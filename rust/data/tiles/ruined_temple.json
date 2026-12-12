@@ -1,0 +1,23 @@
+{
+	"schema_version": 1,
+	"id": "tile.qinghe.ruined_temple",
+	"display_name": "破庙",
+	"coords": [7, 5],
+	"terrain": "ruin",
+	"tags": ["ruin", "hidden_path"],
+	"owner_faction": null,
+	"nearby_factions": ["faction.black_wind"],
+	"danger_tier": 2,
+	"law_heat": 500,
+	"bandit_activity": 2000,
+	"market_access": 200,
+	"resource_pools": {"incense": 5, "old_coin": 8},
+	"visibility": "unknown",
+	"known_pois": [],
+	"hidden_pois": ["poi.qinghe.ruined_temple.well_path"],
+	"encounter_tables": ["enc.qinghe.temple_scavenger", "enc.qinghe.temple_thunder_guard"],
+	"loot_tables": ["loot.qinghe.temple_relic"],
+	"travel_cost": 2,
+	"local_seed": 0,
+	"respawn_day": 0
+}

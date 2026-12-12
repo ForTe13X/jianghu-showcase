@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "status.qinghe.tiegu_shen",
+	"display_name": "铁骨神功",
+	"tags": ["shield"],
+	"flat_reduction": 6,
+	"control_toughness": {"threshold": 100, "gain_per_attempt": 40, "decay_per_turn": 15},
+	"max_stacks": 1,
+	"stack_rule": "refresh_duration",
+	"stack_scaling": "none"
+}

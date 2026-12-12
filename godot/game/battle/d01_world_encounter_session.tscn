@@ -1,0 +1,24 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/battle_lab.tscn" id="1_lab"]
+[ext_resource type="Script" path="res://game/battle/d01_world_encounter_session.gd" id="2_session"]
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/d01_world_board.gd" id="3_board"]
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/d01_world_draft.gd" id="4_draft"]
+
+[node name="D01WorldEncounterSession" instance=ExtResource("1_lab")]
+script = ExtResource("2_session")
+scenario_id = ""
+content_directory = ""
+player_actor_id = "player"
+actor_display_names = {"player": "陈羽", "robber_a": "盗墓贼甲", "robber_b": "盗墓贼乙"}
+gamepad_input_enabled = true
+standalone_exit_button_text = "返回世界"
+
+[node name="BoardCanvas" parent="Margin/Layout/MainRow/BoardView/Padding/Layout" index="2"]
+script = ExtResource("3_board")
+
+[node name="DraftPanel" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn" index="3"]
+script = ExtResource("4_draft")
+
+[editable path="Margin/Layout/MainRow/BoardView"]
+[editable path="Margin/Layout/MainRow/ActorScroll/ActorColumn/DraftPanel"]

@@ -1,0 +1,39 @@
+{
+  "title": "Bamboo macro ground and road preview V50",
+  "date": "2026-09-29",
+  "disposition": "rejected",
+  "pixel_lab_id": "e8373f2b-9e29-4e16-9d56-ca9154a38520",
+  "seed": 4901,
+  "atlas_sha256": "BC09084AE8F560245C7F938664C8B35D01D5D9B6D7402E857764BCA70FBC32E9",
+  "road_cells": 148,
+  "isolated_or_diagonal_cells": 0,
+  "waypoints_reached": 22,
+  "canonical_state_unchanged": true,
+  "world_rng_unchanged": true,
+  "video": {
+    "width": 1280,
+    "frames": 1524,
+    "duration_seconds": 50.8,
+    "codec": "H.264",
+    "fps": 30,
+    "file": "bamboo_v50_macro_road_preview.mp4",
+    "height": 720
+  },
+  "review_stills": [
+    "preview_08s.png",
+    "preview_22s.png",
+    "preview_39s.png"
+  ],
+  "sha256": {
+    "bamboo_v50_macro_road_preview.mp4": "8A87892AFB1CD1CE763102B21265C542DFAA30566D2FF0807F6008C703F753E4",
+    "preview_22s.png": "80F5258A50ED5E50A35F7C371942B53520F3C95F858F09A515E9BDB74609B951",
+    "preview_08s.png": "6FC6C9FF4A496ACAAE9D42B1A279867D02E8A854EEC620F2C04EB215FBCA4D27",
+    "capture_bamboo_v50_macro_road_preview.gd": "9DB4DA03F859373E78B2F75AA02035DC0C1361A2354EB5A8DAA8EAA3C8CA8E33",
+    "preview_39s.png": "01CDB39C7DD118E7EE58CFB69101C947C4DCF345BFB0E9AC8DCC1065D00751B0"
+  },
+  "next_pixel_lab_job": {
+    "status": "processing",
+    "seed": 4927,
+    "id": "a5c1f944-e759-454f-ae5a-0b057f1a64fd"
+  }
+}

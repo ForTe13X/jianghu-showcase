@@ -1,0 +1,23 @@
+{
+	"schema_version": 2,
+	"id": "tile.qinghe.blackwind_foothill",
+	"display_name": "黑风寨山脚",
+	"coords": [8, 5],
+	"terrain": "camp",
+	"tags": ["camp", "forbidden", "black_market"],
+	"owner_faction": "faction.black_wind",
+	"nearby_factions": ["faction.black_wind"],
+	"danger_tier": 3,
+	"law_heat": 0,
+	"bandit_activity": 10000,
+	"market_access": 500,
+	"resource_pools": {"iron_ore": 10, "stolen_goods": 15},
+	"resource_capacity": {"iron_ore": 10, "stolen_goods": 15},
+	"visibility": "unknown",
+	"known_pois": ["poi.qinghe.blackwind_foothill.outer_gate"],
+	"hidden_pois": ["poi.qinghe.blackwind_foothill.grain_store"],
+	"encounter_tables": ["enc.qinghe.blackwind_patrol"],
+	"loot_tables": ["loot.qinghe.blackwind_stash"],
+	"travel_cost": 3,
+	"respawn_day": 0
+}

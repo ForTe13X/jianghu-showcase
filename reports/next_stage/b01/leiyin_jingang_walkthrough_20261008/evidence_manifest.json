@@ -1,0 +1,117 @@
+{
+  "schema": "jianghu.b01.leiyin_jingang_walkthrough_evidence.v1",
+  "generated_date": "2026-10-08",
+  "narration": {
+    "service": "Edge TTS",
+    "voice": "en-US-AriaNeural",
+    "rate": "-6%"
+  },
+  "capture": {
+    "mode": "Godot 4.6.2 live game ViewportTexture",
+    "seed": 71904,
+    "frame_count": 5,
+    "report_sha256": "d65c80a890462a8795505174db92c26ac54c43c06dfc5e36a001325df06a2df7"
+  },
+  "chapter": {
+    "duration_seconds": 150.376,
+    "probe": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 1280,
+          "height": 720,
+          "pix_fmt": "yuvj420p",
+          "r_frame_rate": "30/1"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "sample_rate": "48000",
+          "channels": 2,
+          "r_frame_rate": "0/0"
+        }
+      ],
+      "format": {
+        "duration": "150.376000"
+      }
+    },
+    "captions_burned_in": true,
+    "full_transcript_subtitle": "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/leiyin_jingang_subtitles.srt"
+  },
+  "refreshed_walkthrough": {
+    "duration_seconds": 1096.112,
+    "probe": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 1280,
+          "height": 720,
+          "pix_fmt": "yuvj420p",
+          "r_frame_rate": "30/1"
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "sample_rate": "48000",
+          "channels": 2,
+          "r_frame_rate": "0/0"
+        }
+      ],
+      "format": {
+        "duration": "1096.112333"
+      }
+    },
+    "subtitle_path": "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/jianghu_next_stage_walkthrough_2026-10-08_full_with_leiyin.srt",
+    "base_duration_seconds": 945.736
+  },
+  "source_sha256": {
+    "godot/reports/next_stage/b01/leiyin_walkthrough_20261008/capture_report.json": "d65c80a890462a8795505174db92c26ac54c43c06dfc5e36a001325df06a2df7",
+    "godot/reports/next_stage/b01/b01_jingang_leiyin_walkthrough_capture_20261008.gd": "2afb8bfa155703ee9ed07de72014444b0874424b21c9650445e3842e1a18edc5",
+    "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/build_leiyin_jingang_walkthrough.py": "4ed9c065e8caa61f810275701687afc62d65df97c705b337a954be882614c87c",
+    "godot/tests/unit/test_rt_b01_jingang_leiyin_contact.gd": "bc268ff0df58a90179ab4867b2142ecfe9df0293d611fff18ebada3384528727",
+    "godot/labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/rulesets.json": "5f355f317c196c32487d3ee122ef5fabf19dbeed9641566b28b653b0224ae278",
+    "godot/labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/skills.json": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276",
+    "godot/labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/decks.json": "02ed0251d9cc1d623728fcf54dd8b5b4968acbe0b2686646b5ba0f85d7eb3356",
+    "godot/labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/scenarios.json": "bcce72954759e35d830292c373a9442f722941d20a04e2c2d9c6c12fe5f17194",
+    "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/jianghu_next_stage_walkthrough_2026-10-08_full_current.mp4": "0618268c655692c812ddb3d70a325f84e8fd3d47cf00e56fc46d301d41594280",
+    "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/jianghu_next_stage_walkthrough_2026-10-08_full_oneshot.srt": "d00f74049b4279c51c84858ceb5b5f249874bd480699347e17859c3438396575"
+  },
+  "outputs": {
+    "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/leiyin_jingang_narrated_chapter.mp4": {
+      "sha256": "4e818b4bcfbb0f78c3c750fc0d76c6c3c546ae889fdbcc37fba669b04028780b",
+      "bytes": 3587256
+    },
+    "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/leiyin_jingang_subtitles.srt": {
+      "sha256": "3ca1dff7608b73ac0e4fceccdf77837c19f9615f53d420a52c9978c41f2ceb4c",
+      "bytes": 2379
+    },
+    "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/leiyin_jingang_edge_tts_audio.mp3": {
+      "sha256": "06eafaaed79f97b52f2199cab58b344c95ffc0bafeea53e59fd91a5987eb508f",
+      "bytes": 3007725
+    },
+    "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/leiyin_jingang_burned_captions.ass": {
+      "sha256": "a432b4f055c5e547b60ba497c3dea91ea4dcb9808d59d601d3fd56744e2116ae",
+      "bytes": 1808
+    },
+    "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/jianghu_next_stage_walkthrough_2026-10-08_full_with_leiyin.mp4": {
+      "sha256": "d77b21c41d7b60b8b9755a64f20a0458018038636abece01e5e63ed8ffbdf808",
+      "bytes": 66190689
+    },
+    "reports/next_stage/b01/leiyin_jingang_walkthrough_20261008/jianghu_next_stage_walkthrough_2026-10-08_full_with_leiyin.srt": {
+      "sha256": "69ee678656497166932a5fbe40988891b3d7a1a58dbf12e8a074be51f5dcafd0",
+      "bytes": 13573
+    }
+  },
+  "limits": [
+    "The appended chapter is a narrated sequence of Godot in-game viewport captures from one fixed-seed detached trace.",
+    "The pre-existing long walkthrough remains the source of continuous live-route footage; this chapter is not a human-input playtest.",
+    "No world battle, persistent save, settlement, or reward path ran.",
+    "The 3x3 board and selected timing, Qi, poise, and toughness cadence are candidate values; source portal endpoints and inner walls remain unavailable."
+  ]
+}

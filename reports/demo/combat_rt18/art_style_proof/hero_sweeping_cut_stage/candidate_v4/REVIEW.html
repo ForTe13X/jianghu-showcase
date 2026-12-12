@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Hero sweeping cut | east V4</title>
+<style>
+  :root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #17202a; color: #ece7dc; }
+  body { max-width: 980px; margin: 24px auto; padding: 0 18px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  p { color: #b9b5ad; line-height: 1.5; }
+  .panel { display: flex; gap: 22px; align-items: start; margin: 18px 0; }
+  .stage { display: grid; place-items: center; background: #202630; border: 1px solid #394654; width: 290px; height: 290px; }
+  .stage img { width: 240px; height: 240px; image-rendering: pixelated; }
+  .details { max-width: 620px; }
+  .native { display: flex; align-items: center; gap: 10px; }
+  .native img { width: 48px; height: 48px; image-rendering: pixelated; background: #202630; }
+  #status { font-variant-numeric: tabular-nums; color: #eec783; }
+  button { color: inherit; background: #344656; border: 1px solid #6a7d8b; padding: 6px 12px; cursor: pointer; }
+  .reference { max-width: 100%; image-rendering: pixelated; background: #101d1c; }
+</style>
+<h1>Hero sweeping cut — east V4</h1>
+<p>A staged 48×48 body and sword source. One clock plays the nine lossless native PNGs at the PixelLab export’s 770 ms schedule. The enlarged image uses nearest-neighbor integer scaling. The first and last frames are accepted east Idle.</p>
+<p><button id="toggle">Pause</button> &nbsp; <span id="status">Starting…</span></p>
+<div class="panel">
+  <div class="stage"><img id="frame" alt="Hero sweeping cut animated frame"></div>
+  <div class="details">
+    <h2>Inspect at native size</h2><div class="native"><img id="native" alt="Unscaled 48-pixel frame">48×48 source</div>
+    <p>Watch the hand and blade connection, the high windup, the lateral rise and contact, the downward follow-through, planted boots, and the final-to-first loop.</p>
+    <p>Phase durations: 120 / 80 / 100 / 70 / 50 / 50 / 80 / 100 / 120 ms. This player reviews art timing; Godot combat timing has not been checked.</p>
+  </div>
+</div>
+<h2>Existing piercing-bolt motion reference</h2>
+<p>The bolt source below uses a different 48×64 padded review canvas; compare the held weapon and body silhouette rather than canvas occupancy. The new cut traces a raised-to-horizontal-to-low blade path.</p>
+<img class="reference" src="../../hero_bolt_full_recovery_east/review_contact.png" alt="Existing east-facing piercing-bolt pose strip">
+<script>
+const durations = [120,80,100,70,50,50,80,100,120];
+const phases = ['idle','ready','windup','uncoil','sweep rise','sweep contact','follow-through','recover','idle'];
+const files = durations.map((_,i)=>`native_48/frame_${String(i).padStart(2,'0')}.png`);
+for (const src of files) { const preload = new Image(); preload.src = src; }
+const total = durations.reduce((a,b)=>a+b,0);
+let start = performance.now(), pauseStart = 0, paused = false, shown = -1;
+function render(i,time) {
+  if (shown !== i) { document.getElementById('frame').src = files[i]; document.getElementById('native').src = files[i]; shown = i; }
+  document.getElementById('status').textContent = `Frame ${i+1}/9 · ${phases[i]} · ${Math.floor(time)} / ${total} ms`;
+  window.reviewState = {frame:i, phase:phases[i], elapsed_ms:time, paused};
+}
+function tick(now) {
+  const time = ((paused ? pauseStart : now) - start) % total;
+  let boundary = 0, i = 0;
+  for (; i < durations.length - 1; i++) { boundary += durations[i]; if (time < boundary) break; }
+  render(i,time); requestAnimationFrame(tick);
+}
+document.getElementById('toggle').addEventListener('click',()=>{
+  if (paused) { start += performance.now() - pauseStart; paused = false; }
+  else { pauseStart = performance.now(); paused = true; }
+  document.getElementById('toggle').textContent = paused ? 'Play' : 'Pause';
+});
+requestAnimationFrame(tick);
+</script>
+</html>

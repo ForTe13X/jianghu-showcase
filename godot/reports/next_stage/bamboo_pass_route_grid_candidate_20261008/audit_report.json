@@ -1,0 +1,847 @@
+{
+  "schema": "jianghu.qinghe.bamboo_pass_route_grid_audit.v1",
+  "candidate_only": true,
+  "runtime_registration": false,
+  "world_state_mutated": false,
+  "rng_service_used": false,
+  "source_blueprint": {
+    "path": "docs/design/QINGHE_ENCOUNTER_REGION_BLUEPRINT_V1.md",
+    "sha256": "bda6e1e2625fe3e7ed23e006c51ee2badd98dc60ce023823ebc0282ba5527926"
+  },
+  "layout_sha256": "459ccfc5ffcaa2cdd0374e8d8f3490c78692dca28a08d6916f6d79d65af48d90",
+  "region": {
+    "width_cells": 32,
+    "height_cells": 18,
+    "cell_px": 64,
+    "reference_viewport_px": [
+      640,
+      360
+    ],
+    "camera_cell_window": [
+      10,
+      6
+    ],
+    "max_interactive_markers_per_view": 2
+  },
+  "route_graph": {
+    "road_cells": 95,
+    "edges": 98,
+    "connected_components": 1,
+    "cycle_rank": 4,
+    "expected_loops": 4,
+    "endpoints": [
+      [
+        16,
+        0
+      ],
+      [
+        16,
+        17
+      ],
+      [
+        27,
+        14
+      ]
+    ],
+    "exits_connected": true,
+    "atlas_masks_used": [
+      1,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      12,
+      15
+    ],
+    "cell_masks": [
+      {
+        "cell": [
+          16,
+          0
+        ],
+        "mask": 4
+      },
+      {
+        "cell": [
+          16,
+          1
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          2
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          3
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          8,
+          4
+        ],
+        "mask": 6
+      },
+      {
+        "cell": [
+          9,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          10,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          11,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          12,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          13,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          14,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          15,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          16,
+          4
+        ],
+        "mask": 15
+      },
+      {
+        "cell": [
+          17,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          18,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          19,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          20,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          21,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          22,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          23,
+          4
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          24,
+          4
+        ],
+        "mask": 12
+      },
+      {
+        "cell": [
+          8,
+          5
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          5
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          24,
+          5
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          8,
+          6
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          6
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          24,
+          6
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          8,
+          7
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          7
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          24,
+          7
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          8,
+          8
+        ],
+        "mask": 3
+      },
+      {
+        "cell": [
+          9,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          10,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          11,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          12,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          13,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          14,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          15,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          16,
+          8
+        ],
+        "mask": 15
+      },
+      {
+        "cell": [
+          17,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          18,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          19,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          20,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          21,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          22,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          23,
+          8
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          24,
+          8
+        ],
+        "mask": 9
+      },
+      {
+        "cell": [
+          16,
+          9
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          10
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          11
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          8,
+          12
+        ],
+        "mask": 6
+      },
+      {
+        "cell": [
+          9,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          10,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          11,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          12,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          13,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          14,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          15,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          16,
+          12
+        ],
+        "mask": 15
+      },
+      {
+        "cell": [
+          17,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          18,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          19,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          20,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          21,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          22,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          23,
+          12
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          24,
+          12
+        ],
+        "mask": 12
+      },
+      {
+        "cell": [
+          8,
+          13
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          13
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          24,
+          13
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          8,
+          14
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          14
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          24,
+          14
+        ],
+        "mask": 7
+      },
+      {
+        "cell": [
+          25,
+          14
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          26,
+          14
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          27,
+          14
+        ],
+        "mask": 8
+      },
+      {
+        "cell": [
+          8,
+          15
+        ],
+        "mask": 3
+      },
+      {
+        "cell": [
+          9,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          10,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          11,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          12,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          13,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          14,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          15,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          16,
+          15
+        ],
+        "mask": 15
+      },
+      {
+        "cell": [
+          17,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          18,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          19,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          20,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          21,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          22,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          23,
+          15
+        ],
+        "mask": 10
+      },
+      {
+        "cell": [
+          24,
+          15
+        ],
+        "mask": 9
+      },
+      {
+        "cell": [
+          16,
+          16
+        ],
+        "mask": 5
+      },
+      {
+        "cell": [
+          16,
+          17
+        ],
+        "mask": 1
+      }
+    ]
+  },
+  "activities": [
+    {
+      "id": "clue",
+      "kind": "clue",
+      "cell": [
+        14,
+        3
+      ],
+      "marker_tile": 0
+    },
+    {
+      "id": "east_field_forage",
+      "kind": "forage",
+      "cell": [
+        23,
+        6
+      ],
+      "marker_tile": 1
+    },
+    {
+      "id": "wetland_forage",
+      "kind": "forage",
+      "cell": [
+        9,
+        14
+      ],
+      "marker_tile": 1
+    },
+    {
+      "id": "visible_battle",
+      "kind": "danger",
+      "cell": [
+        24,
+        13
+      ],
+      "marker_tile": 3
+    },
+    {
+      "id": "cache",
+      "kind": "cache",
+      "cell": [
+        27,
+        14
+      ],
+      "marker_tile": 2
+    }
+  ],
+  "decorative_placement_audit": {
+    "single_cell_placements": 38,
+    "scenery_items": 1,
+    "scenery_footprint_cells": 9,
+    "placements_clear_of_route_and_markers": true,
+    "scenery_clear_of_route_and_markers": true
+  },
+  "marker_density": {
+    "maximum_in_camera_window": 2,
+    "limit": 2,
+    "camera_window_cells": [
+      10,
+      6
+    ],
+    "densest_window": {
+      "count": 2,
+      "origin": [
+        14,
+        1
+      ],
+      "marker_ids": [
+        "clue",
+        "east_field_forage"
+      ]
+    }
+  },
+  "asset_sha256": {
+    "path_connectors": {
+      "texture": "9b87d41479a60fce9c09f5ee8b5b9e26ebbceba4a46e2f10a15a8560e873ad7c",
+      "manifest": "54420d92a015922f1eff38584c35a1a1cd6407afa1c9ce29f56cc750b11dfd48"
+    },
+    "bamboo_boundary": {
+      "texture": "3a583e2419f3b0b0c829681803c4248c6c737038368d67cc5fa864d3ae5c2a2b"
+    },
+    "field_rows": {
+      "texture": "23c254cdaf888a21f2602b5b078319a69bd426f7047473aef53d4a31e76bdc86"
+    },
+    "wetland_props": {
+      "texture": "ccebaa4b222193ef0c38aa38860ab858bb35d6677fc438ef789e97aea3cce61e"
+    },
+    "cliff_stones": {
+      "texture": "8d77851331a95374e5229d367267fe749ddc9e850f7896161caa4cf3ac149541"
+    },
+    "cliff_faces": {
+      "texture": "b8f6043adda21591cb6a663cbcfae6215909a037c9705f917d045edab75e163d"
+    },
+    "cliff_accents": {
+      "texture": "fdd1bdc64d46def5c479fe7dfdc3ea659970168bbcf65a28fcc9108360fb3f83"
+    },
+    "bridge_approach": {
+      "texture": "0ec384896b5b7e9461d32d5b054287f74bb1b7a8b6c768da242a9346af608e37"
+    },
+    "roadside_shrine": {
+      "texture": "859055c314bcb3bd0db3f1ed9dbd419f538f9d804a81ad4648d05746294aa99b"
+    },
+    "route_markers": {
+      "texture": "34cf7d488e40c552889849d3b791f1e69715bc49057f0dc2b20499cb51271517",
+      "manifest": "ff4c985c4824a3027255d460a8c24fbd7738db418812ec1b796c915caea6dce7"
+    },
+    "central_district": {
+      "texture": "6c3c822ff608228e06d7a0bc0aedddc9aee1d5f2bb16803b8e098d2c2268109d"
+    },
+    "pond_base": {
+      "texture": "7db2b4b699cb229371dad81b3480968b74a696314639b868c739d28f54994c68"
+    }
+  },
+  "limitations": [
+    "The tile graph and candidate prop placements are review content, not a runtime map.",
+    "Path masks describe visual connections only; they do not define collision, navigation, portal authority, or world-battle geometry.",
+    "Activity markers and the patrol loop are planning anchors; world resources, cooldowns, encounters, and RNG remain under existing authorities.",
+    "No candidate art asset is approved for runtime registration by this review."
+  ]
+}

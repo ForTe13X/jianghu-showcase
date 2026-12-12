@@ -1,0 +1,21 @@
+{
+	"schema_version": 1,
+	"id": "skill.fist.leishen_yin",
+	"display_name": "雷神印",
+	"school": "external",
+	"tags": ["fist", "thunder", "control"],
+	"action_type": "control",
+	"cooldown": 2,
+	"qi_cost": 8,
+	"range": 1,
+	"aoe": {"shape": "adjacent_all", "size": 1},
+	"power": 20,
+	"damage_type": "physical",
+	"accuracy_mod": 3000,
+	"target_rules_allowed": ["all_adjacent_enemies"],
+	"target_rule_default": "all_adjacent_enemies",
+	"effects": [
+		{"type": "damage"},
+		{"type": "apply_status", "status": "status.stun", "stacks": 1, "duration": 3, "chance": 10000}
+	]
+}

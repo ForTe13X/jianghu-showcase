@@ -1,0 +1,49 @@
+1
+00:00:00,000 --> 00:00:18,974
+This chapter reviews the detached B zero one source-turn candidate. The
+selected mapping uses thirty realtime ticks for each legacy turn. Godot's
+in-game viewport supplies every image, and the open three by three arena
+remains an isolated test fixture.
+
+2
+00:00:19,324 --> 00:00:44,658
+The first Leiyin effect probe uses the source skill's ninety five hundred
+basis point chance and sixty tick duration. Its chance roll passes, and the
+Jin'gang meter rises from zero to forty. The effect is resisted because the
+candidate threshold is one hundred. This probe removes Qi cost, damage and
+cooldown so it only demonstrates the control gate.
+
+3
+00:00:45,008 --> 00:01:02,806
+The second chance roll also passes. Jin'gang's meter moves from forty to
+eighty, still below the selected threshold, so the control effect remains
+resisted. These gain and threshold values are candidate tuning for the
+detached boss profile.
+
+4
+00:01:03,156 --> 00:01:21,722
+The third chance roll passes and adds forty, reaching one hundred. This
+attempt applies the control effect, then resets the toughness meter to zero.
+The selected two legacy turn duration maps to sixty realtime ticks at the
+current thirty tick cadence.
+
+5
+00:01:22,072 --> 00:01:40,878
+At tick thirty, Chen Yu gains six Qi and the detached Jin'gang candidate
+gains four. Jin'gang's control toughness decays by fifteen, from thirty five
+to twenty. The capture starts both Qi values below their caps so the source
+turn increase is visible.
+
+6
+00:01:41,228 --> 00:01:57,394
+At tick sixty, the same per-turn effects run again: Chen Yu gains six Qi,
+Jin'gang gains four, and toughness decays another fifteen. These updates use
+the normal reducer path and do not draw from a new random stream.
+
+7
+00:01:57,744 --> 00:02:22,646
+The final probe places a draft opening on the same tick thirty boundary.
+Source-turn effects apply first, then the battle enters draft phase. This
+scripted detached trace does not establish timing feel or balance.
+Authoritative portal endpoints and inner alley walls are still missing, so
+world battle entry, save and settlement remain closed.

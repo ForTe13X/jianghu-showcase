@@ -1,0 +1,129 @@
+{
+  "kind": "offline_native_source_review_not_runtime_evidence",
+  "source": {
+    "path": "docs/design/art_trials/bamboo_v35/stone_cluster.png",
+    "size": [
+      128,
+      128
+    ],
+    "bytes": 16576,
+    "sha256": "566CB972D43E5587C04923607CDF758EEE612775DAD190A008FCBD82F798EBF3",
+    "alpha_bounds_exclusive": [
+      13,
+      12,
+      111,
+      115
+    ],
+    "transparent_pixels": 10070,
+    "partial_alpha_pixels": 0
+  },
+  "style_reference": {
+    "path": "docs/design/art_trials/bamboo_v35/stone_style_reference.png",
+    "size": [
+      128,
+      128
+    ],
+    "bytes": 12996,
+    "sha256": "80EADD2E487C15B5FA0017BDBFCC87556C9684F3C7E2FEB411BB6ED5D30D93B4",
+    "alpha_bounds_exclusive": [
+      0,
+      0,
+      128,
+      128
+    ],
+    "transparent_pixels": 0,
+    "partial_alpha_pixels": 0
+  },
+  "context_reference": {
+    "path": "docs/design/art_trials/bamboo_v35/stone_context_reference.png",
+    "size": [
+      148,
+      160
+    ],
+    "bytes": 17074,
+    "sha256": "5E49636CCEE1B4377603EB3B6A1146EBDC6F58D4D5A082BEF94A5813B2DE39CB",
+    "alpha_bounds_exclusive": [
+      0,
+      0,
+      148,
+      160
+    ],
+    "transparent_pixels": 0,
+    "partial_alpha_pixels": 0
+  },
+  "ground_reference": {
+    "path": "docs/design/art_trials/bamboo_v34/ground.png",
+    "size": [
+      640,
+      360
+    ],
+    "bytes": 80632,
+    "sha256": "D2C098920C33B1024E96FE3BB83ACBB10C1063376D6404E41408C5D03651B076"
+  },
+  "actor_reference": {
+    "path": "labs/skeleton_lab/assets/qinghe_town_v3/actor_chen_yu.png",
+    "size": [
+      144,
+      192
+    ],
+    "bytes": 13009,
+    "sha256": "314E27219D4FE30F657BE143AD0652ED0F86B981FE7D72847C871586BD7A4CFD",
+    "alpha_bounds_exclusive": [
+      12,
+      1,
+      132,
+      190
+    ],
+    "transparent_pixels": 21660,
+    "partial_alpha_pixels": 0
+  },
+  "actor_display": {
+    "source_cell_crop": [
+      8,
+      0,
+      32,
+      48
+    ],
+    "display_size": [
+      24,
+      36
+    ]
+  },
+  "contact_placement": {
+    "ground_crop": [
+      240,
+      80,
+      360,
+      240
+    ],
+    "stone_top_left": [
+      172,
+      34
+    ],
+    "actor_top_left": [
+      124,
+      128
+    ],
+    "world_placement": false
+  },
+  "contacts": [
+    {
+      "path": "docs/design/art_trials/bamboo_v35/stone_native_contact.png",
+      "size": [
+        360,
+        172
+      ],
+      "bytes": 31688,
+      "sha256": "7986754D879A479A4570C45136F3704EE0D0867BF29027063416B2C55D3C89B8"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/stone_ground_contact.png",
+      "size": [
+        360,
+        240
+      ],
+      "bytes": 40177,
+      "sha256": "657CA318855089CF37E394B77F82C9A10C36C44766035670BFDD40A34DCB6224"
+    }
+  ]
+}

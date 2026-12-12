@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 1,
+      "id": "rt.scenario.rt18_causeway_demo_v2",
+      "ruleset_id": "rt.ruleset.rt18_causeway_demo_v2",
+      "width": 9,
+      "height": 5,
+      "objective": "defeat",
+      "terrain": [
+        ".........",
+        "..##..#..",
+        ".........",
+        "..#..##..",
+        "........."
+      ],
+      "units": [
+        {
+          "unit_id": "hero",
+          "side": "player",
+          "cell": [
+            2,
+            2
+          ],
+          "deck_id": "rt.deck.rt18_causeway_demo_v2",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 10,
+            "qi_max": 10,
+            "poise": 40,
+            "poise_max": 40,
+            "attack": 2,
+            "defense": 1
+          }
+        },
+        {
+          "unit_id": "bridge_guard",
+          "side": "enemy",
+          "cell": [
+            6,
+            2
+          ],
+          "deck_id": "rt.deck.rt18_guard_demo_v2",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 85,
+            "hp_max": 85,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 35,
+            "poise_max": 35,
+            "attack": 2,
+            "defense": 1
+          }
+        }
+      ],
+      "reinforcements": []
+    }
+  ]
+}

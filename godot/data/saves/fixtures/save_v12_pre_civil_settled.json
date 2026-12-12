@@ -1,0 +1,1048 @@
+{
+	"save_version": 12,
+	"state": {
+		"active_battle": {
+
+		},
+		"battles_fought": 2,
+		"coin": 0,
+		"commodities": {
+			"bamboo_shoot": 1,
+			"cloth": 2,
+			"grain": 2,
+			"incense": 1,
+			"snake_gall": 1,
+			"stone_chip": 1
+		},
+		"current_day": 7,
+		"inventory": {
+			"equipped": {
+				"accessory": "",
+				"armor": "",
+				"main_hand": "item.weapon.old_iron_sword",
+				"off_hand": "",
+				"trinket": ""
+			},
+			"learned_skills": [],
+			"owned": {
+				"item.armor.qingzhu_jia": 1,
+				"item.armor.xuanwu_zhongjia": 1,
+				"item.consumable.jinchuang_yao": 1,
+				"item.consumable.qinghe_shaobing": 0,
+				"item.curio.zhenlei_fu": 1,
+				"item.weapon.liufeng_dao": 1,
+				"item.weapon.old_iron_sword": 2
+			}
+		},
+		"morale": 100,
+		"next_attempt_seq": 3,
+		"next_seed": 1,
+		"player": {
+			"current_qi": 60,
+			"hp_max": 120,
+			"loadout_id": "npc.qinghe.chen_yu",
+			"stats": {
+				"attack": 24,
+				"defense": 12,
+				"evasion": 8,
+				"hp": 120,
+				"inner": 60,
+				"speed": 14,
+				"stamina": 0
+			}
+		},
+		"player_tile": "tile.qinghe.mass_grave",
+		"qinghe_town": {
+			"a_he_tea_last_day": -1,
+			"schema_version": 1
+		},
+		"record": {
+			"defeated": {
+				"npc.qinghe.grave_robber_a": 2,
+				"npc.qinghe.grave_robber_b": 2
+			},
+			"loss_streak": 0,
+			"losses": 0,
+			"wins": 2
+		},
+		"run_seed": 1,
+		"satiety": 20,
+		"scavenged": {
+			"tile.qinghe.south_fields": 1,
+			"tile.qinghe.south_marsh": 3,
+			"tile.qinghe.southeast_terrace": 5,
+			"tile.qinghe.town": 0
+		},
+		"schema_version": 4,
+		"settlement_receipts": {
+			"rt.battle.d01_mass_grave_000001": {
+				"attempt_seq": 1,
+				"battle_id": "rt.battle.d01_mass_grave_000001",
+				"outcome_hash": "95a36c93bf37d046c54086abeab2435065a4b635b9dd650b4d5c5fad3095b948",
+				"receipt_payload": {
+					"checkpoint_state_hash": "13e6102f130b0334cc289f789f7b5bb9e5f81c4cd889b749a1eace377354f6cc",
+					"combat_tick": 1224,
+					"combat_tick_limit": 36000,
+					"context_kind": "ordinary_encounter",
+					"downed_enemy_ids": [
+						"robber_a",
+						"robber_b"
+					],
+					"encounter_id": "encounter.qinghe.grave_robbers",
+					"enemy_resources": [
+						{
+							"character_id": "npc.qinghe.grave_robber_a",
+							"downed_tick": 750,
+							"hp": 0,
+							"hp_max": 120,
+							"id": "robber_a",
+							"qi": 10,
+							"qi_max": 10
+						},
+						{
+							"character_id": "npc.qinghe.grave_robber_b",
+							"downed_tick": 1223,
+							"hp": 0,
+							"hp_max": 120,
+							"id": "robber_b",
+							"qi": 10,
+							"qi_max": 10
+						}
+					],
+					"loot_cursor_after": "-2407748372848756143",
+					"loot_cursor_before": "-1331773543200344646",
+					"loot_report": {
+						"from_table": "loot.qinghe.escort_scrap",
+						"items": [
+							"item.weapon.liufeng_dao",
+							"item.weapon.old_iron_sword"
+						]
+					},
+					"player": {
+						"downed_tick": -1,
+						"hp_after": 120,
+						"hp_before": 120,
+						"hp_max_after": 120,
+						"hp_max_before": 120,
+						"qi_after": 50,
+						"qi_before": 60,
+						"qi_max": 60
+					},
+					"record_after": {
+						"defeated": {
+							"npc.qinghe.grave_robber_a": 1,
+							"npc.qinghe.grave_robber_b": 1
+						},
+						"loss_streak": 0,
+						"losses": 0,
+						"wins": 1
+					},
+					"record_before": {
+						"defeated": {
+
+						},
+						"loss_streak": 0,
+						"losses": 0,
+						"wins": 0
+					},
+					"result": "player_win",
+					"schema_version": 1,
+					"source_admission_id": "d01_mass_grave_source_v2",
+					"source_pins": {
+						"content_hash": "59a929423a0ac92cd7cafa4d2e8980b17710a0824f4c66d9d7964f6fe2a12320",
+						"mapping_version": 2,
+						"reward_snapshot": {
+							"item_definition_hashes": {
+								"item.armor.bugui_ruanjia": "a13fe8caa1cb2f043d72bab433ae90a0f1f3214517065559438b59cbd09aea62",
+								"item.armor.fanzhen_zhanpao": "92c72d8428e2f84363053914e346468a37e2e5ade61dcbffcf52abe10119712a",
+								"item.armor.tiegu_jia": "386f531ad274cc771c56dd3bafcb5436794d08da31595c724baa70eb4eb508e9",
+								"item.armor.xuanwu_zhongjia": "9fd4d1e704f8cd5f55709fe76af8e57928b8c795e20a55bc501d0da78b04a904",
+								"item.hidden_weapon.liuye_feidao": "7e32ab679cf3519fd3082e7c0ba9ef0bcd79d12f2408abb21767a8387c9a3f21",
+								"item.hidden_weapon.xiuli_jian": "0e85f427441c69a2641e404aa65e96215109424d841e2c93952d6792a1c024bd",
+								"item.weapon.liufeng_dao": "5ff36c1882d84fd1c7b0496221e6d18b8af813bf44f5bf2f41475eb447eea947",
+								"item.weapon.old_iron_sword": "5cc260784085e8bcbf8494568e78aaa4be23478b1af962a9b862b88f8b336bb7"
+							},
+							"schema_version": 1,
+							"table_hash": "c4193abcea86f84e5521f16f63be9d0b33aaf5b6ea7c88b88d883edb0461e32d",
+							"table_id": "loot.qinghe.escort_scrap"
+						},
+						"ruleset_id": "rt.ruleset.d01_mass_grave_source_v2",
+						"ruleset_version": 1,
+						"scenario_id": "rt.scenario.d01_mass_grave_source_baseline_v2",
+						"seed": 1670965485,
+						"setup_hash": "32fa4187238a820d568eaf31784d2efe3a45069258d586fbb1afda8e3bed0725",
+						"world_revision_hash": "a0598672160177ad752de0bfb37fef7553fa1f6f0b2ec11ccd3ddc4ee934c3d7"
+					},
+					"trigger_id": "enc.qinghe.grave_robbers",
+					"world_result": "win"
+				},
+				"schema_version": 2,
+				"settlement_policy_version": "qinghe_ordinary_encounter_v1"
+			},
+			"rt.battle.d01_mass_grave_000002": {
+				"attempt_seq": 2,
+				"battle_id": "rt.battle.d01_mass_grave_000002",
+				"outcome_hash": "a56beba11b1f495762b79ef3c6b09f6ffa1fb9abb2a88c10513f33c80e07773b",
+				"receipt_payload": {
+					"checkpoint_state_hash": "2390641e17dd9706c4de754ea0c2d596ebbe94d2d6a93882eed76e46bd5803ce",
+					"combat_tick": 1176,
+					"combat_tick_limit": 36000,
+					"context_kind": "ordinary_encounter",
+					"downed_enemy_ids": [
+						"robber_a",
+						"robber_b"
+					],
+					"encounter_id": "encounter.qinghe.grave_robbers",
+					"enemy_resources": [
+						{
+							"character_id": "npc.qinghe.grave_robber_a",
+							"downed_tick": 952,
+							"hp": 0,
+							"hp_max": 120,
+							"id": "robber_a",
+							"qi": 10,
+							"qi_max": 10
+						},
+						{
+							"character_id": "npc.qinghe.grave_robber_b",
+							"downed_tick": 1175,
+							"hp": 0,
+							"hp_max": 120,
+							"id": "robber_b",
+							"qi": 10,
+							"qi_max": 10
+						}
+					],
+					"loot_cursor_after": "7912360913871794652",
+					"loot_cursor_before": "-2407748372848756143",
+					"loot_report": {
+						"from_table": "loot.qinghe.escort_scrap",
+						"items": [
+							"item.armor.xuanwu_zhongjia",
+							"item.weapon.old_iron_sword"
+						]
+					},
+					"player": {
+						"downed_tick": -1,
+						"hp_after": 120,
+						"hp_before": 120,
+						"hp_max_after": 120,
+						"hp_max_before": 120,
+						"qi_after": 60,
+						"qi_before": 50,
+						"qi_max": 60
+					},
+					"record_after": {
+						"defeated": {
+							"npc.qinghe.grave_robber_a": 2,
+							"npc.qinghe.grave_robber_b": 2
+						},
+						"loss_streak": 0,
+						"losses": 0,
+						"wins": 2
+					},
+					"record_before": {
+						"defeated": {
+							"npc.qinghe.grave_robber_a": 1,
+							"npc.qinghe.grave_robber_b": 1
+						},
+						"loss_streak": 0,
+						"losses": 0,
+						"wins": 1
+					},
+					"result": "player_win",
+					"schema_version": 1,
+					"source_admission_id": "d01_mass_grave_source_v2",
+					"source_pins": {
+						"content_hash": "59a929423a0ac92cd7cafa4d2e8980b17710a0824f4c66d9d7964f6fe2a12320",
+						"mapping_version": 2,
+						"reward_snapshot": {
+							"item_definition_hashes": {
+								"item.armor.bugui_ruanjia": "a13fe8caa1cb2f043d72bab433ae90a0f1f3214517065559438b59cbd09aea62",
+								"item.armor.fanzhen_zhanpao": "92c72d8428e2f84363053914e346468a37e2e5ade61dcbffcf52abe10119712a",
+								"item.armor.tiegu_jia": "386f531ad274cc771c56dd3bafcb5436794d08da31595c724baa70eb4eb508e9",
+								"item.armor.xuanwu_zhongjia": "9fd4d1e704f8cd5f55709fe76af8e57928b8c795e20a55bc501d0da78b04a904",
+								"item.hidden_weapon.liuye_feidao": "7e32ab679cf3519fd3082e7c0ba9ef0bcd79d12f2408abb21767a8387c9a3f21",
+								"item.hidden_weapon.xiuli_jian": "0e85f427441c69a2641e404aa65e96215109424d841e2c93952d6792a1c024bd",
+								"item.weapon.liufeng_dao": "5ff36c1882d84fd1c7b0496221e6d18b8af813bf44f5bf2f41475eb447eea947",
+								"item.weapon.old_iron_sword": "5cc260784085e8bcbf8494568e78aaa4be23478b1af962a9b862b88f8b336bb7"
+							},
+							"schema_version": 1,
+							"table_hash": "c4193abcea86f84e5521f16f63be9d0b33aaf5b6ea7c88b88d883edb0461e32d",
+							"table_id": "loot.qinghe.escort_scrap"
+						},
+						"ruleset_id": "rt.ruleset.d01_mass_grave_source_v2",
+						"ruleset_version": 1,
+						"scenario_id": "rt.scenario.d01_mass_grave_source_sword_v2",
+						"seed": 513372871,
+						"setup_hash": "82263f544afd4d4bdcd6a4b08c13491fbbab59e1efd9e75af5a3e0c03b40e471",
+						"world_revision_hash": "d334447907358f0060626eb7e01a60897710af1906af0e95cfde558a1f3f4d7d"
+					},
+					"trigger_id": "enc.qinghe.grave_robbers",
+					"world_result": "win"
+				},
+				"schema_version": 2,
+				"settlement_policy_version": "qinghe_ordinary_encounter_v1"
+			}
+		},
+		"wanted": {
+			"bounty": 0,
+			"crimes": [],
+			"heat_by_faction": {
+
+			},
+			"last_crime_day": 0,
+			"wanted_points": 0,
+			"wanted_tier": "clean"
+		},
+		"world": {
+			"region_id": "region.qinghe.hex19_v1",
+			"tiles": {
+				"tile.qinghe.abandoned_escort": {
+					"bandit_activity": 2500,
+					"coords": [
+						8,
+						9
+					],
+					"danger_tier": 2,
+					"display_name": "废弃镖局",
+					"encounter_tables": [
+						"enc.qinghe.escort_looter",
+						"enc.qinghe.escort_loot_split",
+						"enc.qinghe.escort_chain_grab",
+						"enc.qinghe.escort_ironclad"
+					],
+					"hidden_pois": [
+						"poi.qinghe.abandoned_escort.underground_vault"
+					],
+					"id": "tile.qinghe.abandoned_escort",
+					"known_pois": [],
+					"law_heat": 300,
+					"loot_tables": [
+						"loot.qinghe.escort_scrap"
+					],
+					"market_access": 300,
+					"nearby_factions": [
+						"faction.six_doors"
+					],
+					"owner_faction": null,
+					"resource_capacity": {
+						"old_ledger": 3,
+						"scrap_iron": 20
+					},
+					"resource_pools": {
+						"old_ledger": 3,
+						"scrap_iron": 20
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"ruin",
+						"night_danger"
+					],
+					"terrain": "ruin",
+					"travel_cost": 2,
+					"visibility": "rough"
+				},
+				"tile.qinghe.bamboo_road": {
+					"bandit_activity": 3000,
+					"coords": [
+						8,
+						8
+					],
+					"danger_tier": 1,
+					"display_name": "竹林道",
+					"encounter_tables": [
+						"enc.qinghe.bamboo_ambush"
+					],
+					"hidden_pois": [],
+					"id": "tile.qinghe.bamboo_road",
+					"known_pois": [],
+					"law_heat": 800,
+					"loot_tables": [
+						"loot.qinghe.bamboo_common"
+					],
+					"market_access": 1000,
+					"nearby_factions": [
+						"faction.black_wind",
+						"faction.six_doors"
+					],
+					"owner_faction": null,
+					"resource_capacity": {
+						"bamboo_shoot": 25,
+						"snake_gall": 10
+					},
+					"resource_pools": {
+						"bamboo_shoot": 25,
+						"snake_gall": 10
+					},
+					"respawn_day": 20,
+					"schema_version": 2,
+					"tags": [
+						"forest",
+						"ambush_prone",
+						"night_danger"
+					],
+					"terrain": "bamboo_forest",
+					"travel_cost": 2,
+					"visibility": "rough"
+				},
+				"tile.qinghe.blackwind_foothill": {
+					"bandit_activity": 6500,
+					"coords": [
+						10,
+						7
+					],
+					"danger_tier": 3,
+					"display_name": "黑风山麓",
+					"encounter_tables": [
+						"enc.qinghe.blackwind_patrol"
+					],
+					"hidden_pois": [
+						"poi.qinghe.blackwind_foothill.grain_store"
+					],
+					"id": "tile.qinghe.blackwind_foothill",
+					"known_pois": [
+						"poi.qinghe.blackwind_foothill.outer_gate"
+					],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.blackwind_stash"
+					],
+					"market_access": 500,
+					"nearby_factions": [
+						"faction.black_wind"
+					],
+					"owner_faction": "faction.black_wind",
+					"resource_capacity": {
+						"iron_ore": 10,
+						"stolen_goods": 15
+					},
+					"resource_pools": {
+						"iron_ore": 10,
+						"stolen_goods": 15
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"camp",
+						"forbidden",
+						"black_market"
+					],
+					"terrain": "camp",
+					"travel_cost": 3,
+					"visibility": "unknown"
+				},
+				"tile.qinghe.east_hills": {
+					"bandit_activity": 0,
+					"coords": [
+						10,
+						8
+					],
+					"danger_tier": 2,
+					"display_name": "东麓荒丘",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.east_hills",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.blackwind_stash"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"grain": 8,
+						"wood": 12
+					},
+					"resource_pools": {
+						"grain": 8,
+						"wood": 12
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"camp",
+						"forbidden",
+						"black_market"
+					],
+					"terrain": "camp",
+					"travel_cost": 2,
+					"visibility": "rough"
+				},
+				"tile.qinghe.eastern_fields": {
+					"bandit_activity": 0,
+					"coords": [
+						9,
+						8
+					],
+					"danger_tier": 1,
+					"display_name": "东郊田畴",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.eastern_fields",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.farmland_provisions"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"cloth": 6,
+						"grain": 18
+					},
+					"resource_pools": {
+						"cloth": 6,
+						"grain": 18
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"road"
+					],
+					"terrain": "plain",
+					"travel_cost": 1,
+					"visibility": "rough"
+				},
+				"tile.qinghe.eastern_ridge": {
+					"bandit_activity": 0,
+					"coords": [
+						10,
+						6
+					],
+					"danger_tier": 2,
+					"display_name": "东脊石梁",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.eastern_ridge",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"incense": 2,
+						"stone_chip": 10
+					},
+					"resource_pools": {
+						"incense": 2,
+						"stone_chip": 10
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"mountain",
+						"hidden_path"
+					],
+					"terrain": "mountain",
+					"travel_cost": 2,
+					"visibility": "unknown"
+				},
+				"tile.qinghe.lower_river": {
+					"bandit_activity": 0,
+					"coords": [
+						6,
+						9
+					],
+					"danger_tier": 1,
+					"display_name": "下河芦荡",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.lower_river",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.bamboo_common"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"bamboo_shoot": 10,
+						"snake_gall": 4
+					},
+					"resource_pools": {
+						"bamboo_shoot": 10,
+						"snake_gall": 4
+					},
+					"respawn_day": 20,
+					"schema_version": 2,
+					"tags": [
+						"forest",
+						"ambush_prone"
+					],
+					"terrain": "hill",
+					"travel_cost": 2,
+					"visibility": "rough"
+				},
+				"tile.qinghe.mass_grave": {
+					"bandit_activity": 6000,
+					"coords": [
+						9,
+						9
+					],
+					"danger_tier": 2,
+					"display_name": "乱葬岗",
+					"encounter_tables": [
+						"enc.qinghe.grave_robbers"
+					],
+					"hidden_pois": [],
+					"id": "tile.qinghe.mass_grave",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [],
+					"market_access": 0,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"grave_soil": 18,
+						"old_coin": 6
+					},
+					"resource_pools": {
+						"grave_soil": 18,
+						"old_coin": 6
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"night_danger",
+						"ambush_prone"
+					],
+					"terrain": "hill",
+					"travel_cost": 2,
+					"visibility": "known"
+				},
+				"tile.qinghe.north_bamboo": {
+					"bandit_activity": 0,
+					"coords": [
+						8,
+						7
+					],
+					"danger_tier": 1,
+					"display_name": "北坡竹海",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.north_bamboo",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.bamboo_common"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"bamboo_shoot": 15,
+						"snake_gall": 5
+					},
+					"resource_pools": {
+						"bamboo_shoot": 15,
+						"snake_gall": 5
+					},
+					"respawn_day": 20,
+					"schema_version": 2,
+					"tags": [
+						"forest",
+						"ambush_prone",
+						"night_danger"
+					],
+					"terrain": "bamboo_forest",
+					"travel_cost": 2,
+					"visibility": "rough"
+				},
+				"tile.qinghe.north_woodland": {
+					"bandit_activity": 0,
+					"coords": [
+						8,
+						6
+					],
+					"danger_tier": 1,
+					"display_name": "北岭林地",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.north_woodland",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.temple_relic"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"incense": 3,
+						"wood": 12
+					},
+					"resource_pools": {
+						"incense": 3,
+						"wood": 12
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"ruin",
+						"hidden_path"
+					],
+					"terrain": "ruin",
+					"travel_cost": 2,
+					"visibility": "unknown"
+				},
+				"tile.qinghe.ruined_temple": {
+					"bandit_activity": 2000,
+					"coords": [
+						9,
+						7
+					],
+					"danger_tier": 2,
+					"display_name": "破庙",
+					"encounter_tables": [
+						"enc.qinghe.temple_scavenger",
+						"enc.qinghe.temple_thunder_guard"
+					],
+					"hidden_pois": [
+						"poi.qinghe.ruined_temple.well_path"
+					],
+					"id": "tile.qinghe.ruined_temple",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.temple_relic"
+					],
+					"market_access": 200,
+					"nearby_factions": [
+						"faction.black_wind"
+					],
+					"owner_faction": null,
+					"resource_capacity": {
+						"incense": 5,
+						"old_coin": 8
+					},
+					"resource_pools": {
+						"incense": 5,
+						"old_coin": 8
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"ruin",
+						"hidden_path"
+					],
+					"terrain": "ruin",
+					"travel_cost": 1,
+					"visibility": "unknown"
+				},
+				"tile.qinghe.south_fields": {
+					"bandit_activity": 0,
+					"coords": [
+						7,
+						9
+					],
+					"danger_tier": 0,
+					"display_name": "南乡桑田",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.south_fields",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.farmland_provisions"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"cloth": 10,
+						"grain": 14
+					},
+					"resource_pools": {
+						"cloth": 9,
+						"grain": 13
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"road"
+					],
+					"terrain": "village",
+					"travel_cost": 1,
+					"visibility": "known"
+				},
+				"tile.qinghe.south_marsh": {
+					"bandit_activity": 0,
+					"coords": [
+						7,
+						10
+					],
+					"danger_tier": 2,
+					"display_name": "南泽湿地",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.south_marsh",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.bamboo_common"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"bamboo_shoot": 8,
+						"snake_gall": 6
+					},
+					"resource_pools": {
+						"bamboo_shoot": 8,
+						"snake_gall": 6
+					},
+					"respawn_day": 20,
+					"schema_version": 2,
+					"tags": [
+						"forest",
+						"ambush_prone"
+					],
+					"terrain": "hill",
+					"travel_cost": 2,
+					"visibility": "known"
+				},
+				"tile.qinghe.southeast_terrace": {
+					"bandit_activity": 0,
+					"coords": [
+						8,
+						10
+					],
+					"danger_tier": 2,
+					"display_name": "东南山台",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.southeast_terrace",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"incense": 3,
+						"stone_chip": 8
+					},
+					"resource_pools": {
+						"incense": 2,
+						"stone_chip": 7
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"mountain",
+						"hidden_path"
+					],
+					"terrain": "mountain",
+					"travel_cost": 2,
+					"visibility": "known"
+				},
+				"tile.qinghe.southwest_wood": {
+					"bandit_activity": 0,
+					"coords": [
+						6,
+						10
+					],
+					"danger_tier": 1,
+					"display_name": "西南竹溪",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.southwest_wood",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.bamboo_common"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"bamboo_shoot": 12,
+						"snake_gall": 4
+					},
+					"resource_pools": {
+						"bamboo_shoot": 12,
+						"snake_gall": 4
+					},
+					"respawn_day": 20,
+					"schema_version": 2,
+					"tags": [
+						"forest",
+						"ambush_prone",
+						"night_danger"
+					],
+					"terrain": "bamboo_forest",
+					"travel_cost": 2,
+					"visibility": "rough"
+				},
+				"tile.qinghe.stone_buddha_cliff": {
+					"bandit_activity": 2000,
+					"coords": [
+						9,
+						6
+					],
+					"danger_tier": 3,
+					"display_name": "石佛崖",
+					"encounter_tables": [
+						"enc.qinghe.stone_arhat"
+					],
+					"hidden_pois": [],
+					"id": "tile.qinghe.stone_buddha_cliff",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [],
+					"market_access": 0,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"incense": 4,
+						"stone_chip": 12
+					},
+					"resource_pools": {
+						"incense": 4,
+						"stone_chip": 12
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"mountain",
+						"hidden_path"
+					],
+					"terrain": "mountain",
+					"travel_cost": 2,
+					"visibility": "unknown"
+				},
+				"tile.qinghe.town": {
+					"bandit_activity": 200,
+					"coords": [
+						7,
+						8
+					],
+					"danger_tier": 0,
+					"display_name": "清河镇",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.town",
+					"known_pois": [
+						"poi.qinghe.town.inn",
+						"poi.qinghe.town.six_doors_office",
+						"poi.qinghe.town.teahouse"
+					],
+					"law_heat": 3300,
+					"loot_tables": [
+						"loot.qinghe.market_common"
+					],
+					"market_access": 9000,
+					"nearby_factions": [
+						"faction.six_doors"
+					],
+					"owner_faction": null,
+					"resource_capacity": {
+						"cloth": 30,
+						"grain": 50
+					},
+					"resource_pools": {
+						"cloth": 30,
+						"grain": 50
+					},
+					"respawn_day": 30,
+					"schema_version": 2,
+					"tags": [
+						"town",
+						"official"
+					],
+					"terrain": "town",
+					"travel_cost": 1,
+					"visibility": "known"
+				},
+				"tile.qinghe.upper_west_hills": {
+					"bandit_activity": 0,
+					"coords": [
+						7,
+						7
+					],
+					"danger_tier": 1,
+					"display_name": "西上丘陵",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.upper_west_hills",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.temple_relic"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"incense": 2,
+						"wood": 9
+					},
+					"resource_pools": {
+						"incense": 2,
+						"wood": 9
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"ruin",
+						"hidden_path"
+					],
+					"terrain": "ruin",
+					"travel_cost": 2,
+					"visibility": "rough"
+				},
+				"tile.qinghe.western_riverbank": {
+					"bandit_activity": 0,
+					"coords": [
+						6,
+						8
+					],
+					"danger_tier": 0,
+					"display_name": "西河平岸",
+					"encounter_tables": [],
+					"hidden_pois": [],
+					"id": "tile.qinghe.western_riverbank",
+					"known_pois": [],
+					"law_heat": 0,
+					"loot_tables": [
+						"loot.qinghe.escort_scrap"
+					],
+					"market_access": 1200,
+					"nearby_factions": [],
+					"owner_faction": null,
+					"resource_capacity": {
+						"cloth": 8,
+						"grain": 16
+					},
+					"resource_pools": {
+						"cloth": 8,
+						"grain": 16
+					},
+					"respawn_day": 0,
+					"schema_version": 2,
+					"tags": [
+						"ruin",
+						"night_danger"
+					],
+					"terrain": "ruin",
+					"travel_cost": 1,
+					"visibility": "rough"
+				}
+			},
+			"topology_id": "hex_axial_6_v1"
+		},
+		"world_rng_cursors": {
+			"battle": "4999765430767492122",
+			"loot": "7912360913871794652",
+			"world": "6308937048973160393"
+		}
+	},
+	"state_hash": "10e73be3a219e68fe4b1637400a5d1adb107c1d6b9a48509ac15d4ff30ae8ad5"
+}

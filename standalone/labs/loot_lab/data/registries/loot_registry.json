@@ -1,0 +1,27 @@
+{
+	"schema_version": 1,
+	"type": "loot_registry",
+	"doc": "loot_lab 物品/掉落三闭集词库（loot_lab L2 新建；对标 crime wanted_tier_registry / world terrain_registry / combat target_rule·element registry）。三个独立闭集，各为一个 [{id, doc}] 数组（同 rules[] 成员文法，仅顶层键名从 rules 换成 section 名 item_type/equip_slot/rarity），承载 LtItemDef 的三枚举字段：item_type（一件物品是什么品类，七品类）· equip_slot（可装备品类占哪个槽，五槽）· rarity（掉落品质档，四档）。**机器可读单一权威**，与消费方 loader 常量 LtItemDef.ITEM_TYPES / EQUIP_SLOTS / RARITIES（以及 L3 起 LtInventory.EQUIP_SLOTS）由 test_loot_registry.gd 的 drift 门逐位锁死（section[].id ↔ 常量，含顺序）。**枚举合法性走 R5**：item 是 data/items/ 下内容 def，被 tools/check_content.py 消费——item_def.schema.json 的 lint.registry_fields 声明 item_type→item_type / equip_slot→equip_slot / rarity→rarity 三个 registry（equip_slot 对 consumable/manual 缺省/null → R5 空值跳过）。区别于 wanted_tier（运行时状态字段非 R5，合法性只由 loader 常量 + GUT drift 门保证）。token 一律英文 snake_case（CLAUDE.md #4）。**manual 双身份**（同 element/terrain 复用先例）：manual 同时是 core tag_registry economy 域的 tag 与本 registry item_type 的枚举值——允许的同 token 跨库复用（registry-vs-tag，无需 cross_domain 登记）。**扩充红线**：加品类/槽/品质即在此加 section 项 + 同步 LtItemDef 常量（drift 门会变红提醒）。与 terrain/element/archetype/wanted_tier 同惯例：词库分离、独立维护、不合并。",
+	"item_type": [
+		{"id": "weapon", "doc": "武器——主手/双手兵刃（如老铁剑）；占 main_hand 或 off_hand 槽。"},
+		{"id": "armor", "doc": "护甲——身上防具（如铁骨甲）；占 armor 槽。"},
+		{"id": "accessory", "doc": "饰品——玉佩/护符类随身佩戴（如北冥玉佩）；占 accessory 槽。"},
+		{"id": "hidden_weapon", "doc": "暗器——飞刀/袖箭类；占 off_hand 或 trinket 槽（内容侧定）。"},
+		{"id": "curio", "doc": "奇物——机关/异宝类杂项装备；占 trinket 槽。"},
+		{"id": "consumable", "doc": "消耗品——金创药/丹药类（如金创药）；无槽（不可装备）。"},
+		{"id": "manual", "doc": "秘籍——功法谱/心法册（如寒潭掌谱），携 learn_skill_id 参悟习得；无槽（不可装备）。"}
+	],
+	"equip_slot": [
+		{"id": "main_hand", "doc": "主手——主兵刃槽（weapon 主武器）。"},
+		{"id": "off_hand", "doc": "副手——副兵/暗器/盾类槽。"},
+		{"id": "armor", "doc": "护甲——身防槽。"},
+		{"id": "accessory", "doc": "饰品——佩戴槽（玉佩/护符）。"},
+		{"id": "trinket", "doc": "杂饰——奇物/杂项装备槽。"}
+	],
+	"rarity": [
+		{"id": "common", "doc": "寻常——最低档掉落品质（灰）。"},
+		{"id": "uncommon", "doc": "精良——次低档（绿）。"},
+		{"id": "rare", "doc": "稀有——高档（蓝）；攻击词条须成对负项（§0.5 build 宪法，装备版收口门 a，L8 校验）。"},
+		{"id": "epic", "doc": "史诗——最高档（紫）；同 rare 须自带内生弱点，不做无代价的 epic。"}
+	]
+}

@@ -1,0 +1,6 @@
+{
+	"schema_version": 1,
+	"id": "enc.qinghe.blackwind_patrol",
+	"display_name": "黑风寨巡逻队",
+	"encounter_id": "encounter.qinghe.skirmish_1v3"
+}

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v88_scene/capture_new_blocker_audit_v89.gd" id="1_probe"]
+
+[node name="CaptureNewBlockerAuditV89" type="Node2D"]
+script = ExtResource("1_probe")

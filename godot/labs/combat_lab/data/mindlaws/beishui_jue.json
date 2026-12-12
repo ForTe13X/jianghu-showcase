@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "mindlaw.beishui_jue",
+	"display_name": "背水诀",
+	"tags": [],
+	"trigger": "on_battle_start",
+	"effects": [
+		{"type": "apply_status", "status": "status.beishui", "stacks": 1, "duration": -1, "chance": 10000}
+	],
+	"charges_per_battle": 1
+}

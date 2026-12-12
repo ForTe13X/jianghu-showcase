@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "item.weapon.liufeng_dao",
+	"display_name": "流风刀",
+	"item_type": "weapon",
+	"equip_slot": "main_hand",
+	"rarity": "uncommon",
+	"stat_mods": {"attack": 14, "speed": 1},
+	"base_value": 45,
+	"tags": ["weapon", "iron"]
+}

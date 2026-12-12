@@ -1,0 +1,899 @@
+//! Cache-friendly Structure-of-Arrays (SoA) storage for 100,000+ Song Dynasty inhabitants
+//! partitioned into 3 coupled simulation LOD tiers with a min-heap regional event ledger.
+
+use crate::kernels::{DT_60HZ_Q16, integrate_positions_q16};
+use jianghu_core::{
+    ChunkCoord, Faction, RngService, RngStreamId, atan2_u16, cos_bps, rng::mix_u64, sin_bps,
+};
+use jianghu_world::{QINGHE_COUNTY_ID, QINGHE_ORIGIN_CHUNK, SettlementScene, SongRegionAtlas};
+use rustc_hash::FxHashMap;
+use std::{cmp::Reverse, collections::BinaryHeap};
+
+pub const DEFAULT_POPULATION: usize = 100_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SimTier {
+    /// 0–80 m around player: continuous combat/steering/avoidance/witnessing every tick.
+    Tier0Tactile = 0,
+    /// 80–600 m district belt: staggered bucket waypoint integration using AVX2/ASM.
+    Tier1District = 1,
+    /// > 600 m across all 23 Song circuits: zero idle per-tick work; event-driven analytical catch-up.
+    Tier2Regional = 2,
+}
+
+pub const AI_IDLE: u8 = 0;
+pub const AI_PATROL: u8 = 1;
+pub const AI_CHASE: u8 = 2;
+pub const AI_ATTACK: u8 = 3;
+pub const AI_FLEE: u8 = 4;
+pub const AI_GUARD: u8 = 5;
+pub const AI_STUNNED: u8 = 6;
+pub const AI_DEAD: u8 = 7;
+
+pub const ANIM_IDLE: u8 = 0;
+pub const ANIM_WALK: u8 = 1;
+pub const ANIM_RUN: u8 = 2;
+pub const ANIM_ATTACK: u8 = 3;
+pub const ANIM_GUARD: u8 = 4;
+pub const ANIM_DASH: u8 = 5;
+pub const ANIM_DEAD: u8 = 6;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MacroEventKind {
+    MarketOpen,
+    GrainConvoyArrival,
+    SixDoorsWarrantDispatch,
+    DuskCurfewBell,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct MacroEvent {
+    pub tick: u64,
+    pub county_id: u16,
+    pub kind: MacroEventKind,
+}
+
+/// Sparse cold record attached only to named champions, bosses, or alerted witnesses.
+#[derive(Clone, Debug)]
+pub struct ColdAgentDetail {
+    pub title_zh: &'static str,
+    pub is_boss: bool,
+    pub alert_ticks: u16,
+}
+
+/// Generation-stamped uniform planar spatial grid (2 m cell grain) for O(1) neighbor lookups.
+pub struct SpatialHash {
+    cell_shift: u32,
+    table_mask: usize,
+    stamps: Vec<u32>,
+    heads: Vec<i32>,
+    next: Vec<i32>,
+    indices: Vec<u32>,
+    gen_stamp: u32,
+}
+
+impl SpatialHash {
+    pub fn new(buckets_pow2: usize) -> Self {
+        let cap = buckets_pow2.next_power_of_two();
+        Self {
+            cell_shift: 11, // 2048 mm ≈ 2.05 m cells
+            table_mask: cap - 1,
+            stamps: vec![0; cap],
+            heads: vec![-1; cap],
+            next: Vec::with_capacity(2048),
+            indices: Vec::with_capacity(2048),
+            gen_stamp: 1,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.gen_stamp = self.gen_stamp.wrapping_add(1);
+        if self.gen_stamp == 0 {
+            self.stamps.fill(0);
+            self.gen_stamp = 1;
+        }
+        self.next.clear();
+        self.indices.clear();
+    }
+
+    #[inline]
+    fn bucket(&self, cx: i32, cz: i32) -> usize {
+        let h = (cx as u32).wrapping_mul(73856093) ^ (cz as u32).wrapping_mul(19349663);
+        (h as usize) & self.table_mask
+    }
+
+    #[inline]
+    pub fn insert(&mut self, agent_idx: u32, x_mm: i32, z_mm: i32) {
+        let b = self.bucket(x_mm >> self.cell_shift, z_mm >> self.cell_shift);
+        let head = if self.stamps[b] == self.gen_stamp {
+            self.heads[b]
+        } else {
+            self.stamps[b] = self.gen_stamp;
+            -1
+        };
+        let slot = self.indices.len() as i32;
+        self.indices.push(agent_idx);
+        self.next.push(head);
+        self.heads[b] = slot;
+    }
+
+    pub fn query_rect(&self, x_mm: i32, z_mm: i32, radius_mm: i32, mut f: impl FnMut(u32)) {
+        let min_cx = (x_mm - radius_mm) >> self.cell_shift;
+        let max_cx = (x_mm + radius_mm) >> self.cell_shift;
+        let min_cz = (z_mm - radius_mm) >> self.cell_shift;
+        let max_cz = (z_mm + radius_mm) >> self.cell_shift;
+        for cz in min_cz..=max_cz {
+            for cx in min_cx..=max_cx {
+                let b = self.bucket(cx, cz);
+                if self.stamps[b] != self.gen_stamp {
+                    continue;
+                }
+                let mut slot = self.heads[b];
+                while slot >= 0 {
+                    let s = slot as usize;
+                    f(self.indices[s]);
+                    slot = self.next[s];
+                }
+            }
+        }
+    }
+}
+
+/// Dense SoA citizen & combatant store capable of scaling past 100k–1M characters smoothly.
+pub struct AgentStore {
+    pub origin_chunk: ChunkCoord,
+    // Hot planar coordinates relative to origin_chunk for Tier 0/1 AVX2 slices (0 for distant Tier 2 until promoted).
+    pub rel_x_mm: Vec<i32>,
+    pub rel_z_mm: Vec<i32>,
+    pub vel_x_mm: Vec<i32>,
+    pub vel_z_mm: Vec<i32>,
+    pub home_x_mm: Vec<i32>,
+    pub home_z_mm: Vec<i32>,
+    pub chunk_x: Vec<i32>,
+    pub chunk_z: Vec<i32>,
+    pub yaw_u16: Vec<u16>,
+    pub anim_phase: Vec<u16>,
+    pub hp: Vec<i16>,
+    pub max_hp: Vec<i16>,
+    pub posture: Vec<i16>,
+    pub tier: Vec<u8>,
+    pub faction: Vec<u8>,
+    pub ai_state: Vec<u8>,
+    pub anim_state: Vec<u8>,
+    pub hit_flash: Vec<u8>,
+    pub stun_ticks: Vec<u16>,
+    pub chill_ticks: Vec<u16>,
+    pub snare_ticks: Vec<u16>,
+    pub burn_ticks: Vec<u16>,
+    pub attack_cd: Vec<u16>,
+    pub attack_windup: Vec<u8>,
+    pub palette_idx: Vec<u8>,
+    pub has_hat: Vec<u8>,
+    // Warm demographic/regional fields
+    pub seed_id: Vec<u64>,
+    pub county_id: Vec<u16>,
+    pub satiety: Vec<u8>,
+    pub morale: Vec<u8>,
+    pub last_sim_tick: Vec<u64>,
+    // Dense index partitions (Tier 0 is contiguous slice 0..tier0_count; Tier 1 is tier0_count..tier1_end)
+    pub tier0_count: usize,
+    pub tier1_end: usize,
+    pub county_ranges: Vec<(usize, usize)>,
+    pub county_last_tick: Vec<u64>,
+    pub macro_queue: BinaryHeap<Reverse<MacroEvent>>,
+    pub macro_events_processed: u64,
+    pub cold: FxHashMap<u32, ColdAgentDetail>,
+    pub spatial: SpatialHash,
+}
+
+impl AgentStore {
+    pub fn generate(
+        total_population: usize,
+        visible_crowd_target: usize,
+        atlas: &SongRegionAtlas,
+        scene: &SettlementScene,
+        rng: &mut RngService,
+    ) -> Self {
+        let total = total_population.max(96);
+        let s = rng.stream(RngStreamId::AgentVariation);
+
+        let mut store = Self {
+            origin_chunk: QINGHE_ORIGIN_CHUNK,
+            rel_x_mm: Vec::with_capacity(total),
+            rel_z_mm: Vec::with_capacity(total),
+            vel_x_mm: vec![0; total],
+            vel_z_mm: vec![0; total],
+            home_x_mm: Vec::with_capacity(total),
+            home_z_mm: Vec::with_capacity(total),
+            chunk_x: Vec::with_capacity(total),
+            chunk_z: Vec::with_capacity(total),
+            yaw_u16: Vec::with_capacity(total),
+            anim_phase: Vec::with_capacity(total),
+            hp: Vec::with_capacity(total),
+            max_hp: Vec::with_capacity(total),
+            posture: Vec::with_capacity(total),
+            tier: Vec::with_capacity(total),
+            faction: Vec::with_capacity(total),
+            ai_state: Vec::with_capacity(total),
+            anim_state: Vec::with_capacity(total),
+            hit_flash: vec![0; total],
+            stun_ticks: vec![0; total],
+            chill_ticks: vec![0; total],
+            snare_ticks: vec![0; total],
+            burn_ticks: vec![0; total],
+            attack_cd: vec![0; total],
+            attack_windup: vec![0; total],
+            palette_idx: Vec::with_capacity(total),
+            has_hat: Vec::with_capacity(total),
+            seed_id: Vec::with_capacity(total),
+            county_id: Vec::with_capacity(total),
+            satiety: Vec::with_capacity(total),
+            morale: Vec::with_capacity(total),
+            last_sim_tick: vec![0; total],
+            tier0_count: 0,
+            tier1_end: 0,
+            county_ranges: vec![(0, 0); atlas.counties.len()],
+            county_last_tick: vec![0; atlas.counties.len()],
+            macro_queue: BinaryHeap::new(),
+            macro_events_processed: 0,
+            cold: FxHashMap::default(),
+            spatial: SpatialHash::new(2048),
+        };
+
+        // --- Curated tactical Tier 0 anchors in Qinghe Town (bandits, constables, diners, citizens) ---
+        // 1. Outdoor Blackwind bandits near wine jar stall, street plaza, bamboo woods & smithy fringe
+        let outdoor_bandits: &[(i32, i32, bool)] = &[
+            (950, 6_150, false),
+            (2_550, 6_650, false),
+            (4_150, 6_250, true), // Iron-Mask Bandit Captain!
+            (5_600, 7_150, false),
+            (-8_600, 6_650, false),
+            // Bamboo grove ambushers
+            (-16_200, -4_800, false),
+            (-18_400, -7_200, false),
+            (-19_900, -3_900, false),
+            // Indoor winehouse bandits (inside 酒楼大堂 & 听竹雅间!)
+            (-6_100, -3_600, false),
+            (-3_200, -5_900, true), // Indoor Tavern Enforcer Captain!
+            (-7_400, -5_600, false),
+            (-4_100, -8_600, false),
+            (2_400, -4_400, false),
+            (3_800, -7_600, false),
+            // Northeast Stone Fortress garrison: 伏牛山寨 · 黑风堡
+            (61_400, -54_200, false),
+            (66_800, -54_400, false),
+            (59_200, -59_600, false),
+            (68_800, -59_600, false),
+            (64_000, -61_800, true), // Fortress Warlord Boss: 镇山虎
+            (61_200, -65_800, false),
+            (66_800, -65_800, false),
+            // Cutaway Fortress Armory & War-Room: 黑风堡 · 军械议事厅
+            (83_800, -60_200, false),
+            (86_200, -57_400, false),
+            (88_400, -59_800, true), // Fortress Armory Quartermaster Boss: 黑风铁匠·爆炎校尉
+            (94_400, -59_500, false),
+            // Northwest Sunken Underground Palace sentinels: 昭陵秘窟 · 玄宫
+            (-65_800, -52_200, false),
+            (-60_200, -52_200, false),
+            (-67_600, -58_600, false),
+            (-58_400, -58_600, false),
+            (-63_000, -61_200, true), // Underground Palace Sentinel Boss: 玄甲煞
+            (-66_200, -65_800, false),
+            (-59_800, -65_800, false),
+            // Cutaway Subterranean Tomb Wing: 昭陵地宫 · 秘藏偏殿 (`前厅 · 兵马石室` & `内室 · 琉璃丹室`)
+            (-84_600, -61_800, false),
+            (-84_600, -57_200, false),
+            (-87_800, -59_500, true), // Tomb Wing Stone Sentinel Boss: 玄宫护陵·石甲傀
+            (-94_200, -59_500, false),
+            // West Bandit Outpost stockade: 黑风外哨
+            (-36_400, -30_600, false),
+            (-31_600, -30_800, false),
+            (-34_000, -31_800, true),
+            // M12 Megaproject: 5-Chamber Stronghold Labyrinth (`黑风暗窟 · 连环迷宫`)
+            (-47_400, -30_000, false),
+            (-52_200, -37_600, false),
+            (-55_800, -29_600, false),
+            (-51_600, -22_000, false),
+            (-64_600, -30_000, true), // Labyrinth Warden Boss: 黑风密探·鬼影校尉
+            // M22 Stormveil-Inspired Vertical Citadel Garrison (`听风悬城 · 绝壁雄关`)
+            (-128_000, -94_600, false), // Lower Barbican kill-box sentry W (`0.0 m`, strictly north of sky-bridge!)
+            (-120_000, -94_600, false), // Lower Barbican kill-box sentry E (`0.0 m`, strictly north of sky-bridge!)
+            (-124_000, -97_800, false), // Lower Barbican halberdier (`0.0 m`)
+            (-113_500, -88_700, false), // Sky-Rampart East Bridge watchman (`4.6 m`)
+            (-146_000, -98_000, false), // West Curtain-Wall Battlement guard (`4.6 m`)
+            (-146_000, -114_000, false), // West Rampart watch guard (`4.6 m`)
+            (-102_000, -98_000, false), // East Battlement archer/guard (`4.6 m`)
+            (-124_000, -113_000, false), // Inner Keep `听风主堡` 1F guard (`4.65 m`)
+            (-132_000, -138_000, false), // Summit Arena vanguard (`8.4 m`)
+            (-124_000, -139_000, true), // Citadel Lord Boss: 镇关铁帅·独孤啸天 (`8.4 m`)
+        ];
+        for (idx, &(bx, bz, is_boss)) in outdoor_bandits.iter().enumerate() {
+            let is_citadel_lord = is_boss && bx < -100_000 && bz < -125_000;
+            let hp = if is_citadel_lord {
+                1_450
+            } else if is_boss {
+                260
+            } else {
+                118
+            };
+            let id = store.push_agent(
+                QINGHE_ORIGIN_CHUNK,
+                bx,
+                bz,
+                SimTier::Tier0Tactile,
+                Faction::BlackwindBandit,
+                AI_IDLE,
+                hp,
+                if is_boss { 12 } else { 11 },
+                1,
+                mix_u64(atlas.seed ^ (1000 + idx as u64)),
+                QINGHE_COUNTY_ID,
+            );
+            if is_boss {
+                let title_zh = if bx < -100_000 && bz < -125_000 {
+                    "镇关铁帅·独孤啸天"
+                } else if bx > 80_000 && bz < -42_000 {
+                    "黑风铁匠·爆炎校尉"
+                } else if bx > 46_000 && bz < -42_000 {
+                    "伏牛堡主·镇山虎"
+                } else if bx < -80_000 && bz < -42_000 {
+                    "玄宫护陵·石甲傀"
+                } else if bx < -44_000 && bz < -42_000 {
+                    "玄宫镇陵·玄甲煞"
+                } else if bx < -43_000 && (-42_000..=-18_000).contains(&bz) {
+                    "黑风密探·鬼影校尉"
+                } else if bx < -22_000 && bz < -22_000 {
+                    "黑风哨长·独眼狼"
+                } else {
+                    "黑风铁面头目"
+                };
+                store.cold.insert(
+                    id,
+                    ColdAgentDetail {
+                        title_zh,
+                        is_boss: true,
+                        alert_ticks: 0,
+                    },
+                );
+            }
+        }
+
+        // 2. Six Doors constables patrolling east plaza & inside 六扇门巡亭
+        let constables: &[(i32, i32)] = &[
+            (11_400, 1_900),
+            (13_800, 2_400),
+            (16_600, 1_800),
+            (9_400, 6_800),
+            (13_600, -5_800),
+            (16_400, -6_400),
+        ];
+        for (idx, &(cx, cz)) in constables.iter().enumerate() {
+            let id = store.push_agent(
+                QINGHE_ORIGIN_CHUNK,
+                cx,
+                cz,
+                SimTier::Tier0Tactile,
+                Faction::SixDoorsConstable,
+                AI_PATROL,
+                175,
+                13,
+                1,
+                mix_u64(atlas.seed ^ (2000 + idx as u64)),
+                QINGHE_COUNTY_ID,
+            );
+            store.cold.insert(
+                id,
+                ColdAgentDetail {
+                    title_zh: "六扇门捕快",
+                    is_boss: false,
+                    alert_ticks: 0,
+                },
+            );
+        }
+
+        // 3. Innkeeper, merchants, diners, scholars, bridge pedestrians (flee smoothly when violence starts)
+        let named_civs: &[(i32, i32, Faction)] = &[
+            (-9_100, -9_100, Faction::Merchant), // Winehouse innkeeper behind/near counter
+            (-9_600, -4_600, Faction::Civilian),
+            (-1_200, -6_400, Faction::Scholar),
+            (1_800, -7_800, Faction::Scholar),
+            (2_600, 2_850, Faction::Merchant),
+            (-10_400, 2_900, Faction::Merchant),
+            (13_400, 3_100, Faction::Merchant),
+            (-4_800, 14_200, Faction::Scholar),
+            (-3_600, 16_800, Faction::Civilian),
+            (-5_600, 17_900, Faction::Civilian),
+            (-12_800, 7_800, Faction::Civilian),
+            (-6_800, 8_400, Faction::Civilian),
+            (-1_400, 8_600, Faction::Scholar),
+            (6_900, 8_200, Faction::Civilian),
+            (15_800, 7_900, Faction::Civilian),
+            (19_400, 6_600, Faction::Merchant),
+            (-19_200, 7_100, Faction::Civilian),
+            (-24_400, 6_400, Faction::Civilian),
+            (-4_400, 22_800, Faction::Scholar),
+            (-3_200, 25_600, Faction::Civilian),
+            // Scholar garden, apothecary, smithy, watchtower & training yard cast
+            (28_400, -8_600, Faction::Merchant), // Huichun Apothecary herbalist
+            (37_200, -7_400, Faction::Merchant), // Xuantie Blacksmith
+            (26_200, 14_800, Faction::Civilian), // Bridge pedestrian
+            (19_500, 31_800, Faction::Scholar),  // Lotus gazebo poet
+            (13_400, 34_200, Faction::Scholar),  // Lotus garden walker
+            (28_800, 34_000, Faction::Scholar),  // Lotus garden viewer
+            (19_400, 24_800, Faction::Scholar),  // Moon gate scholar
+            (15_800, 44_400, Faction::Scholar),  // Academy avenue
+            (24_600, 44_200, Faction::Scholar),  // Academy avenue
+            (31_800, 5_600, Faction::Merchant),  // Artisan lane
+            (38_600, 6_400, Faction::Civilian),  // Smithy street
+            (-28_600, -17_400, Faction::Monk),   // Bamboo ruined shrine monk
+            (-30_800, -17_800, Faction::Monk),   // Shrine companion monk
+            (-19_200, 38_400, Faction::Civilian), // Meadow villager
+            (-22_400, 52_600, Faction::Civilian), // Wheat terrace farmer
+            // M14 Region 2 (`西山药谷`) & Region 3 (`南岸渔港`) inhabitants
+            (-27_400, -7_200, Faction::Merchant), // West Herb Valley gatherer/herbalist
+            (-29_800, -6_400, Faction::Civilian), // Mountain herb picker
+            (49_600, 22_000, Faction::Merchant),  // South Fishery fresh carp fishmonger
+            (55_800, 22_200, Faction::Merchant),  // Lotus root vendor
+            (63_200, 22_200, Faction::Merchant),  // Fishing net & salt merchant
+            (50_600, 18_800, Faction::Civilian),  // Wharf fisherman
+            (61_800, 18_900, Faction::Civilian),  // Sampan ferryman
+            (58_200, 24_800, Faction::Scholar),   // Waterfront poet visitor
+            // M20 Region 5 (`武当山 · 紫霄仙观`) Taoist sword disciples across cliff tiers
+            (-100_000, 129_000, Faction::Monk), // Wudang Mountain Gate acolyte
+            (-104_000, 105_000, Faction::Scholar), // 72-Steps cliff guardian
+            (-119_000, 83_000, Faction::Scholar), // Zixiao Taiji Plaza sword disciple
+            (-111_000, 84_000, Faction::Scholar), // Zixiao Taiji Plaza sparring disciple
+            (-116_000, 80_500, Faction::Monk),  // Wudang Elder observer
+            (-114_000, 61_500, Faction::Monk),  // Summit Hall Taoist master
+            // M20 Region 6 (`汴京御街 · 樊楼坊市`) bustling Northern Song capital citizens
+            (108_000, 112_000, Faction::Merchant), // Capital silk guild merchant
+            (114_000, 112_000, Faction::Merchant), // Imperial kiln porcelain vendor
+            (111_000, 100_000, Faction::Scholar),  // Imperial Academy scholar
+            (108_500, 86_000, Faction::Civilian),  // Fanlou avenue patron
+            (114_500, 84_000, Faction::Scholar),   // Jinming pavilion poet
+            (111_000, 76_000, Faction::Civilian),  // Grand avenue stroller
+        ];
+        for (idx, &(px, pz, fac)) in named_civs.iter().enumerate() {
+            let pal = match fac {
+                Faction::Merchant => 6 + (idx as u8 % 2),
+                Faction::Scholar => 8 + (idx as u8 % 3),
+                Faction::Monk => 14,
+                _ => idx as u8 % 6,
+            };
+            store.push_agent(
+                QINGHE_ORIGIN_CHUNK,
+                px,
+                pz,
+                SimTier::Tier0Tactile,
+                fac,
+                AI_PATROL,
+                60,
+                pal,
+                u8::from(fac != Faction::Monk && idx % 4 == 0),
+                mix_u64(atlas.seed ^ (3000 + idx as u64)),
+                QINGHE_COUNTY_ID,
+            );
+        }
+
+        // 3b. Extra drilling Six Doors constables on the rear muster yard
+        for (idx, &(cx, cz)) in [
+            (13_200, -14_600),
+            (16_400, -14_800),
+            (18_600, -15_400),
+            (27_400, 6_800),
+        ]
+        .iter()
+        .enumerate()
+        {
+            store.push_agent(
+                QINGHE_ORIGIN_CHUNK,
+                cx,
+                cz,
+                SimTier::Tier0Tactile,
+                Faction::SixDoorsConstable,
+                AI_PATROL,
+                175,
+                13,
+                1,
+                mix_u64(atlas.seed ^ (2500 + idx as u64)),
+                QINGHE_COUNTY_ID,
+            );
+        }
+
+        // 3c. Autonomous Wildlings across meadow lawns, lotus edge, wheat fringe & deep mixed forests!
+        let wildlings: &[(i32, i32, Faction, i16)] = &[
+            // Peaceful grazing sika deer herds (*梅花鹿*) on sunlit south meadow & scholar lawn
+            (-11_800, 34_600, Faction::WildlingDeer, 65),
+            (-14_200, 35_800, Faction::WildlingDeer, 65),
+            (-16_400, 33_900, Faction::WildlingDeer, 65),
+            (-24_800, 36_200, Faction::WildlingDeer, 65),
+            (-26_600, 38_100, Faction::WildlingDeer, 65),
+            (-19_800, 41_000, Faction::WildlingDeer, 65),
+            (3_800, 27_400, Faction::WildlingDeer, 65),
+            (4_400, 37_600, Faction::WildlingDeer, 65),
+            (37_800, 38_400, Faction::WildlingDeer, 65),
+            (40_200, 40_600, Faction::WildlingDeer, 65),
+            // Prowling mountain wolf packs (*苍狼*) in southwest forest & west highland bamboo woods
+            (-42_600, 37_200, Faction::WildlingWolf, 105),
+            (-45_200, 38_900, Faction::WildlingWolf, 115),
+            (-43_800, 41_400, Faction::WildlingWolf, 105),
+            (-48_400, 39_600, Faction::WildlingWolf, 105),
+            (-52_600, 34_200, Faction::WildlingWolf, 105),
+            (-39_400, -16_400, Faction::WildlingWolf, 105),
+            (-42_200, -18_600, Faction::WildlingWolf, 115),
+            (-41_000, -21_200, Faction::WildlingWolf, 105),
+            (-36_800, -25_600, Faction::WildlingWolf, 105),
+            // Territorial wild boars (*山猪*) near wheat terrace fringe & bamboo slope
+            (-36_800, 53_200, Faction::WildlingBoar, 130),
+            (-38_400, 56_800, Faction::WildlingBoar, 130),
+            (-29_400, 44_200, Faction::WildlingBoar, 130),
+            (-24_600, -24_800, Faction::WildlingBoar, 130),
+            (-21_800, -27_400, Faction::WildlingBoar, 130),
+            (-46_200, 2_800, Faction::WildlingBoar, 130),
+            (52_400, 38_600, Faction::WildlingBoar, 130),
+        ];
+        for (idx, &(wx, wz, fac, hp)) in wildlings.iter().enumerate() {
+            let pal = match fac {
+                Faction::WildlingDeer => 15,
+                Faction::WildlingWolf => 16,
+                _ => 17,
+            };
+            let title = match fac {
+                Faction::WildlingDeer => "林间梅花鹿",
+                Faction::WildlingWolf => "苍林野狼",
+                _ => "山林野猪",
+            };
+            let id = store.push_agent(
+                QINGHE_ORIGIN_CHUNK,
+                wx,
+                wz,
+                SimTier::Tier0Tactile,
+                fac,
+                AI_PATROL,
+                hp,
+                pal,
+                u8::from(idx % 2 == 0), // antler flag for deer stags / alpha flag for wolves
+                mix_u64(atlas.seed ^ (4500 + idx as u64)),
+                QINGHE_COUNTY_ID,
+            );
+            store.cold.insert(
+                id,
+                ColdAgentDetail {
+                    title_zh: title,
+                    is_boss: false,
+                    alert_ticks: 0,
+                },
+            );
+        }
+
+        // 4. Fill remaining Tier 0 bustling town citizens (higher density in crowd-showcase mode)
+        let target_t0 = visible_crowd_target.clamp(160, total.min(2_800));
+        while store.len() < target_t0 {
+            let i = store.len() as u64;
+            let (mut x, mut z) = if visible_crowd_target > 260 {
+                // Dense Qinghe market avenues, scholar garden boulevard, artisan lanes & south road
+                let band = s.range_i32(0, 5);
+                match band {
+                    0 => (s.range_i32(-78_000, 78_000), s.range_i32(2_400, 10_200)),
+                    1 => (s.range_i32(-64_000, 64_000), s.range_i32(20_600, 23_400)),
+                    2 => (s.range_i32(-62_000, 62_000), s.range_i32(41_800, 46_200)),
+                    3 => (s.range_i32(-42_000, 62_000), s.range_i32(-23_000, -18_800)),
+                    4 => (s.range_i32(-7_000, -1_800), s.range_i32(21_000, 68_000)),
+                    _ => (s.range_i32(-54_000, 54_000), s.range_i32(-42_000, -24_000)),
+                }
+            } else {
+                let band = s.range_i32(0, 3);
+                match band {
+                    0 => (s.range_i32(-48_000, 56_000), s.range_i32(6_000, 10_200)),
+                    1 => (s.range_i32(-32_000, 38_000), s.range_i32(20_400, 26_000)),
+                    2 => (s.range_i32(-26_000, 44_000), s.range_i32(-22_800, -15_000)),
+                    _ => (s.range_i32(6_800, 36_000), s.range_i32(42_000, 45_600)),
+                }
+            };
+            // Keep hero opening framing readable right in front of winehouse door.
+            if (x + 4_400).abs() < 4_200 && (z - 5_500).abs() < 3_600 {
+                x += 11_000;
+            }
+            scene.resolve_circle_collision(&mut x, &mut z, 360, false);
+            let fac = match s.range_i32(0, 9) {
+                0..=1 => Faction::Scholar,
+                2..=3 => Faction::Merchant,
+                _ => Faction::Civilian,
+            };
+            let pal = (s.next_u32() % 11) as u8;
+            let hat = u8::from(s.chance_bps(2_800));
+            let yaw = (s.next_u32() & 0xFFFF) as u16;
+            let idx = store.push_agent(
+                QINGHE_ORIGIN_CHUNK,
+                x,
+                z,
+                SimTier::Tier0Tactile,
+                fac,
+                AI_PATROL,
+                60,
+                pal,
+                hat,
+                mix_u64(atlas.seed ^ (10_000 + i)),
+                QINGHE_COUNTY_ID,
+            );
+            store.yaw_u16[idx as usize] = yaw;
+            store.anim_phase[idx as usize] = (s.next_u32() & 0xFFFF) as u16;
+        }
+        store.tier0_count = store.len();
+
+        // 5. Tier 1 District Abstract crowd (~2,500 minus Tier 0, ringing Qinghe 80 m..580 m)
+        let qinghe_total = (atlas.counties[0].target_population as usize)
+            .max(store.tier0_count + 200)
+            .min(total);
+        while store.len() < qinghe_total {
+            let i = store.len() as u64;
+            let angle = (s.next_u32() & 0xFFFF) as u16;
+            let dist = s.range_i32(82_000, 560_000);
+            let rx = (i64::from(cos_bps(angle)) * i64::from(dist) / 10_000) as i32;
+            let rz = (i64::from(sin_bps(angle)) * i64::from(dist) / 10_000) as i32;
+            let vx = (i64::from(cos_bps(angle.wrapping_add(16_384))) * 1_150 / 10_000) as i32;
+            let vz = (i64::from(sin_bps(angle.wrapping_add(16_384))) * 1_150 / 10_000) as i32;
+            let chunk = ChunkCoord::new(
+                QINGHE_ORIGIN_CHUNK.x + rx.div_euclid(24_000),
+                QINGHE_ORIGIN_CHUNK.z + rz.div_euclid(24_000),
+            );
+            let idx = store.push_agent(
+                chunk,
+                rx,
+                rz,
+                SimTier::Tier1District,
+                Faction::Civilian,
+                AI_PATROL,
+                60,
+                (i % 11) as u8,
+                u8::from(i.is_multiple_of(3)),
+                mix_u64(atlas.seed ^ (100_000 + i)),
+                QINGHE_COUNTY_ID,
+            ) as usize;
+            store.vel_x_mm[idx] = vx;
+            store.vel_z_mm[idx] = vz;
+        }
+        store.tier1_end = store.len();
+        store.county_ranges[0] = (0, store.tier1_end);
+
+        // 6. Tier 2 Regional Statistical inhabitants spanning all remaining 319 counties across 23 Song circuits
+        let mut cursor = store.len();
+        for county in atlas.counties.iter().skip(1) {
+            if cursor >= total {
+                break;
+            }
+            let start = cursor;
+            let want = (county.target_population as usize).min(total - cursor);
+            for local_i in 0..want {
+                let h = mix_u64(atlas.seed ^ ((county.id as u64) << 32) ^ local_i as u64);
+                let cx = county.center_chunk.x + (((h & 0x3F) as i32) - 32);
+                let cz = county.center_chunk.z + ((((h >> 6) & 0x3F) as i32) - 32);
+                let lx = ((h >> 12) % 24_000) as i32;
+                let lz = ((h >> 28) % 24_000) as i32;
+                store.chunk_x.push(cx);
+                store.chunk_z.push(cz);
+                store.rel_x_mm.push(lx);
+                store.rel_z_mm.push(lz);
+                store.home_x_mm.push(lx);
+                store.home_z_mm.push(lz);
+                store.yaw_u16.push((h >> 40) as u16);
+                store.anim_phase.push((h >> 48) as u16);
+                store.hp.push(60);
+                store.max_hp.push(60);
+                store.posture.push(50);
+                store.tier.push(SimTier::Tier2Regional as u8);
+                store.faction.push(Faction::Civilian as u8);
+                store.ai_state.push(AI_PATROL);
+                store.anim_state.push(ANIM_WALK);
+                store.palette_idx.push((local_i % 11) as u8);
+                store.has_hat.push(u8::from(local_i % 4 == 0));
+                store.seed_id.push(h);
+                store.county_id.push(county.id);
+                store.satiety.push(195);
+                store.morale.push(185);
+            }
+            cursor = store.len();
+            store.county_ranges[county.id as usize] = (start, cursor);
+        }
+        // Top off any rounding remainder in county 1 so `store.len() == total` holds strictly.
+        while store.len() < total {
+            let idx = store.len() as u64;
+            let h = mix_u64(atlas.seed ^ idx.wrapping_mul(0x9e37_79b9));
+            let c = &atlas.counties[1];
+            store.push_agent(
+                c.center_chunk,
+                0,
+                0,
+                SimTier::Tier2Regional,
+                Faction::Civilian,
+                AI_PATROL,
+                60,
+                (idx % 11) as u8,
+                0,
+                h,
+                c.id,
+            );
+        }
+
+        // Seed initial min-heap macro simulation events across all 320 counties.
+        for county in &atlas.counties {
+            let stagger = u64::from(county.id) * 3;
+            store.macro_queue.push(Reverse(MacroEvent {
+                tick: 60 + stagger,
+                county_id: county.id,
+                kind: MacroEventKind::MarketOpen,
+            }));
+            store.macro_queue.push(Reverse(MacroEvent {
+                tick: 240 + stagger * 2,
+                county_id: county.id,
+                kind: MacroEventKind::GrainConvoyArrival,
+            }));
+        }
+
+        store.rebuild_tier0_spatial();
+        store
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_agent(
+        &mut self,
+        chunk: ChunkCoord,
+        rel_x_mm: i32,
+        rel_z_mm: i32,
+        tier: SimTier,
+        faction: Faction,
+        ai_state: u8,
+        hp: i16,
+        palette_idx: u8,
+        has_hat: u8,
+        seed_id: u64,
+        county_id: u16,
+    ) -> u32 {
+        let id = self.rel_x_mm.len() as u32;
+        self.chunk_x.push(chunk.x);
+        self.chunk_z.push(chunk.z);
+        self.rel_x_mm.push(rel_x_mm);
+        self.rel_z_mm.push(rel_z_mm);
+        self.home_x_mm.push(rel_x_mm);
+        self.home_z_mm.push(rel_z_mm);
+        self.yaw_u16.push(16_384);
+        self.anim_phase.push((seed_id & 0xFFFF) as u16);
+        self.hp.push(hp);
+        self.max_hp.push(hp);
+        self.posture.push(100);
+        self.tier.push(tier as u8);
+        self.faction.push(faction as u8);
+        self.ai_state.push(ai_state);
+        self.anim_state.push(ANIM_IDLE);
+        self.palette_idx.push(palette_idx);
+        self.has_hat.push(has_hat);
+        self.seed_id.push(seed_id);
+        self.county_id.push(county_id);
+        self.satiety.push(210);
+        self.morale.push(200);
+        id
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.rel_x_mm.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.rel_x_mm.is_empty()
+    }
+
+    #[inline]
+    pub fn tier1_count(&self) -> usize {
+        self.tier1_end.saturating_sub(self.tier0_count)
+    }
+
+    #[inline]
+    pub fn tier2_count(&self) -> usize {
+        self.len().saturating_sub(self.tier1_end)
+    }
+
+    pub fn approx_dense_bytes(&self) -> usize {
+        let n = self.len();
+        // Sum of hot + warm SoA element widths (bytes/agent).
+        n * (4 * 8 + 2 * 8 + 10 + 8 * 2)
+    }
+
+    pub fn rebuild_tier0_spatial(&mut self) {
+        self.spatial.clear();
+        for i in 0..self.tier0_count {
+            if self.ai_state[i] != AI_DEAD {
+                self.spatial
+                    .insert(i as u32, self.rel_x_mm[i], self.rel_z_mm[i]);
+            }
+        }
+    }
+
+    /// Steps 1/8th of Tier 1 district agents each tick using the AVX2/inline-asm integrator.
+    pub fn step_tier1_staggered(&mut self, tick: u64) {
+        let count = self.tier1_count();
+        if count == 0 {
+            return;
+        }
+        let buckets = 8usize;
+        let bucket = (tick as usize) % buckets;
+        let span = count.div_ceil(buckets);
+        let lo = (self.tier0_count + bucket * span).min(self.tier1_end);
+        let hi = (lo + span).min(self.tier1_end);
+        if lo >= hi {
+            return;
+        }
+        integrate_positions_q16(
+            &mut self.rel_x_mm[lo..hi],
+            &mut self.rel_z_mm[lo..hi],
+            &self.vel_x_mm[lo..hi],
+            &self.vel_z_mm[lo..hi],
+            DT_60HZ_Q16 * buckets as i32,
+        );
+        // Gentle orbital tether back toward home parcel when drifting > 18 m away.
+        for i in lo..hi {
+            let dx = self.home_x_mm[i] - self.rel_x_mm[i];
+            let dz = self.home_z_mm[i] - self.rel_z_mm[i];
+            if dx.abs() > 18_000 || dz.abs() > 18_000 {
+                let yaw = atan2_u16(dz, dx);
+                self.vel_x_mm[i] = (cos_bps(yaw) * 1_250) / 10_000;
+                self.vel_z_mm[i] = (sin_bps(yaw) * 1_250) / 10_000;
+                self.yaw_u16[i] = yaw;
+            }
+            self.last_sim_tick[i] = tick;
+        }
+    }
+
+    /// Pops and processes due Tier 2 macro regional events in O(k log C) — 0 idle work per character.
+    pub fn step_tier2_events(&mut self, tick: u64) {
+        let mut budget = 16usize;
+        while budget > 0 {
+            let Some(&Reverse(ev)) = self.macro_queue.peek() else {
+                break;
+            };
+            if ev.tick > tick {
+                break;
+            }
+            self.macro_queue.pop();
+            self.macro_events_processed += 1;
+            let next_tick = tick
+                + match ev.kind {
+                    MacroEventKind::MarketOpen => 1_800,
+                    MacroEventKind::GrainConvoyArrival => 2_400,
+                    MacroEventKind::SixDoorsWarrantDispatch => 3_600,
+                    MacroEventKind::DuskCurfewBell => 3_600,
+                };
+            self.macro_queue.push(Reverse(MacroEvent {
+                tick: next_tick,
+                county_id: ev.county_id,
+                kind: ev.kind,
+            }));
+            budget -= 1;
+        }
+    }
+
+    /// Analytically catches up a Tier 2 county slice on promotion/entry across arbitrarily many ticks.
+    pub fn catch_up_county(&mut self, county_id: u16, now_tick: u64) -> usize {
+        let cid = county_id as usize;
+        let Some(&(start, end)) = self.county_ranges.get(cid) else {
+            return 0;
+        };
+        let prev = self.county_last_tick[cid];
+        if now_tick <= prev {
+            return 0;
+        }
+        let elapsed_minutes = ((now_tick - prev) / 3_600).min(120) as u8;
+        for i in start..end {
+            // Cyclic daily satiety curve representing meals consumed during off-screen schedule.
+            let phase = ((self.seed_id[i] + now_tick / 900) & 0x3F) as u8;
+            self.satiety[i] = 160u8
+                .saturating_add(phase)
+                .saturating_sub(elapsed_minutes / 4);
+            self.last_sim_tick[i] = now_tick;
+        }
+        self.county_last_tick[cid] = now_tick;
+        end - start
+    }
+}

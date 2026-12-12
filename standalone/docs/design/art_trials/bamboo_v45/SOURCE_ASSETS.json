@@ -1,0 +1,39 @@
+{
+  "study": "Bamboo V45 west loop road fit",
+  "date": "2026-09-28",
+  "status": "camera_crop_explains_absent_frame_rejected_for_gameplay",
+  "pixel_lab_drawing_id": "37eae660-db7f-4bfc-9a35-78c1a8531b5c",
+  "asset": "west_loop_road_v1.png",
+  "asset_sha256": "416E84DC9F9ED2AC6B3B15973AA821BAAD46921E4FDE3CAA68A7CBD4B811A02C",
+  "narrow_candidate": {
+    "asset": "west_loop_road_narrow.png",
+    "pixel_lab_drawing_id": "5cc3ea9f-94ee-425b-b64f-5f20ef5e004a",
+    "sha256": "C0C00424094279F511FD6A1377D1C75BF9A9F823419643D060DCD9A176D5CDB3",
+    "status": "preview_only_render_unverified"
+  },
+  "scene": "bamboo_west_loop_road_review.tscn",
+  "diagnostic_scene": "bamboo_west_loop_road_ontop_review.tscn",
+  "scene_source": "res://labs/skeleton_lab/screens/encounter/maps/bamboo_pass.tscn",
+  "placement": {
+    "position": [448, 320],
+    "centerline": "world x=480 south leg, x=480..544 turn at y=352, north leg x=544"
+  },
+  "native_road_stamp_radius": 5.5,
+  "candidate_outer_brush": 25,
+  "review_frame": "west_loop_review00000000.png",
+  "review_frame_sha256": "15DD446BC5F71E16CFBABFA78064D66EEA8F444F4871B9800D03B865BF218E8B",
+  "frame_identical_to_v43": true,
+  "diagnostics": {
+    "on_top_z_index": 4096,
+    "minimal_sprite_movie_frame": "road_asset_test00000000.png",
+    "dual_asset_movie_frame": "road_dual_asset_test00000000.png",
+    "dual_asset_result": "V44 at x=760 is inside the view; V45 opaque west leg at x=471..489 is outside the view",
+    "direct_script_capture": "road_script_capture.png uses a different crop and shows the texture",
+    "root_cause": "review camera crop; 640x360 logical viewport at zoom 2 around (710,500) views approximately x=550..870 and y=410..590",
+    "corrected_map_capture": "../bamboo_v46/map_road_preview_v200000000.png",
+    "composition_issue_found": "visible southwest bent cane crosses the road; see ../bamboo_v46/REVIEW.md"
+  },
+  "runtime_map_modified": false,
+  "gameplay_capture": false,
+  "godot": "4.6.2"
+}

@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/temple_v1_macro/temple_site_preview_v2.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_site_instances_v5.tscn" id="2_site"]
+
+[node name="TempleSitePreviewV5" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="TempleSite" parent="." instance=ExtResource("2_site")]
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(1024, 576)
+zoom = Vector2(0.58, 0.58)

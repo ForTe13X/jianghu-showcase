@@ -1,0 +1,38 @@
+1
+00:00:00,000 --> 00:00:18,202
+This fixed seed, detached B zero one duel uses Chen Yu and Jin'gang on an
+open three by three board. The Godot game viewport supplies every frame.
+Source portal endpoints and inner walls remain unknown, so world entry stays
+closed.
+
+2
+00:00:18,502 --> 00:00:43,496
+Chen Yu's four source skills each have two candidate card copies; he drafts
+three, then switches to automatic control. Jin'gang stays an NPC. Leiyin
+first hits at tick twenty one, then at seven hundred eleven. Both stun rolls
+pass, but each forty point gain starts at zero and stays below the one
+hundred threshold.
+
+3
+00:00:43,796 --> 00:01:10,182
+The full trace spans two thousand seven hundred eighty seven realtime ticks.
+It records one hundred twenty seven actions, one hundred twenty two hits,
+thirty nine misses, and thirty eight Qi regeneration events. Chen Yu deals
+one hundred sixty damage; Jin'gang deals one hundred twenty. The repeated
+reducer test reproduces the same final state hash.
+
+4
+00:01:10,482 --> 00:01:33,028
+The third Leiyin stun chance passes at tick two thousand five hundred ten.
+Its meter is zero, the attempt adds forty, and Jin'gang's one hundred point
+threshold resists it. The selected source turn cadence decays toughness by
+fifteen every thirty ticks, which explains the reset between attempts in
+this trace.
+
+5
+00:01:33,328 --> 00:02:03,122
+At tick two thousand seven hundred eighty seven, Chen Yu is defeated at zero
+HP, and Jin'gang has one hundred twenty of two hundred eighty HP remaining.
+This is an automatic policy result, not evidence of human input or balance.
+No world battle, save, settlement, or reward path ran. B zero one and B zero
+two remain closed until authoritative source arena geometry is established.

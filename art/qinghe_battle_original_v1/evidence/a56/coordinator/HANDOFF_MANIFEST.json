@@ -1,0 +1,68 @@
+{
+  "frozen_at": "2026-09-06T18:54:46.911369+08:00",
+  "token": "A56_ORIGINAL_DIRECTIONAL_IDLE_WALK_SOURCE_ACCEPTED_BOUNDED",
+  "members": [
+    {
+      "path": "a55_art_consumed.json",
+      "bytes": 23228,
+      "sha256": "d263fdffe2578ad82f81be50bcd1974dd77ac7a40807e144a9cc6587c46db9b4"
+    },
+    {
+      "path": "a55_review_consumed.json",
+      "bytes": 3379,
+      "sha256": "3971e2c9dcd3ea023a645ca7efcd387f5976e65315ec912af081725d9bcb66dd"
+    },
+    {
+      "path": "a56_art_consumed.json",
+      "bytes": 56449,
+      "sha256": "600895f704783f2e381358493f6e3ce94e159d1e080db56200ddcd19907ec658"
+    },
+    {
+      "path": "a56_contract_consumed.json",
+      "bytes": 1580,
+      "sha256": "93aa5ba947b080dc14cb1dd3471d80511b8df0544bba4883b2e5bdc3fb7caf2f"
+    },
+    {
+      "path": "a56_refute_consumed.json",
+      "bytes": 9018,
+      "sha256": "2213c7f80a48d1cd56487965e7d0af0712db6fb2cf03a007933692c24993b5f5"
+    },
+    {
+      "path": "a56_visual_review_consumed.json",
+      "bytes": 1850,
+      "sha256": "9a9f964e7808f6621ebc9188ae2d484c131d6778f7b60db8e2be8472c9c9525f"
+    },
+    {
+      "path": "AUTHOR_RUN_RECEIPT.md",
+      "bytes": 1422,
+      "sha256": "5d1f6bc15a35874733f27d720efdc73b136541144fae485775601333d0d5e720"
+    },
+    {
+      "path": "FINAL_ADOPTION.json",
+      "bytes": 2812,
+      "sha256": "1e6806f2af5faafeecbfc6c240fcd400b2ff2b40db881917fea04556dabc639d"
+    },
+    {
+      "path": "finalize.py",
+      "bytes": 3115,
+      "sha256": "a0c630350518767ec147b39bcad65dc01e60ba9d486ea1ea542bac4eee36f700"
+    },
+    {
+      "path": "HANDOFF.md",
+      "bytes": 3330,
+      "sha256": "3e1fdfeb965dd00051f22b776bc02eff1bbd095f6e29eefc1c075749ea9c2cb7"
+    },
+    {
+      "path": "REVIEW_SCOPE.md",
+      "bytes": 2460,
+      "sha256": "2c1aea31672b76c7dc72d461fae5ed172e955f9b80b264edb6e17d262a0592ba"
+    },
+    {
+      "path": "SOURCE_FINAL_STATE.json",
+      "bytes": 371,
+      "sha256": "27e0f1bb7b888bb10c5fd0110781cbb071c89dd73bca5b44043bb8720874bcf5"
+    }
+  ],
+  "member_count": 12,
+  "total_bytes": 109014
+}

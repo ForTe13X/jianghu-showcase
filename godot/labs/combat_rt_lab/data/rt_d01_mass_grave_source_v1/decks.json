@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 2,
+      "id": "rt.deck.d01_mass_grave_source_hero_v1",
+      "ruleset_id": "rt.ruleset.d01_mass_grave_source_v1",
+      "cards": [
+        {
+          "instance_id": "d01_hero_hengsao_01",
+          "skill_id": "rt.skill.d01_hengsao_qianjun"
+        },
+        {
+          "instance_id": "d01_hero_hengsao_02",
+          "skill_id": "rt.skill.d01_hengsao_qianjun"
+        },
+        {
+          "instance_id": "d01_hero_hantan_01",
+          "skill_id": "rt.skill.d01_hantan_zhang",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "d01_hero_hantan_02",
+          "skill_id": "rt.skill.d01_hantan_zhang",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "d01_hero_liuye_01",
+          "skill_id": "rt.skill.d01_liuye_feidao",
+          "target_policy": "priority_controller"
+        },
+        {
+          "instance_id": "d01_hero_liuye_02",
+          "skill_id": "rt.skill.d01_liuye_feidao",
+          "target_policy": "priority_controller"
+        },
+        {
+          "instance_id": "d01_hero_pofeng_01",
+          "skill_id": "rt.skill.d01_pofeng_dao",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "d01_hero_pofeng_02",
+          "skill_id": "rt.skill.d01_pofeng_dao",
+          "target_policy": "nearest_enemy"
+        }
+      ]
+    },
+    {
+      "schema_version": 2,
+      "id": "rt.deck.d01_mass_grave_source_robber_v1",
+      "ruleset_id": "rt.ruleset.d01_mass_grave_source_v1",
+      "cards": [
+        {
+          "instance_id": "d01_robber_liuye_01",
+          "skill_id": "rt.skill.d01_liuye_feidao",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "d01_robber_liuye_02",
+          "skill_id": "rt.skill.d01_liuye_feidao",
+          "target_policy": "nearest_enemy"
+        }
+      ]
+    }
+  ]
+}

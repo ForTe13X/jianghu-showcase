@@ -1,0 +1,1 @@
+This fixed seed detached duel puts Chen Yu against Jin'gang on an open three by three candidate board. Every frame comes from the Godot game viewport. Source portal endpoints and inner walls remain unverified, so B zero one world entry stays closed.

@@ -1,0 +1,22 @@
+[package]
+name = "jianghu_client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = [
+    "2d",
+    "3d",
+    "ui",
+    "audio",
+    "wav",
+    "jpeg",
+] }
+image.workspace = true
+jianghu_core.workspace = true
+jianghu_sim.workspace = true
+jianghu_world.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+serde_json.workspace = true

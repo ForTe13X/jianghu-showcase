@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v12.tscn" id="1_base"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/escort_v1_macro/escort_road_fine_crop_240.png" id="2_road"]
+
+[node name="EscortRegionCandidateV15" instance=ExtResource("1_base")]
+
+[node name="TerrainV1" parent="."]
+road_texture = ExtResource("2_road")
+road_uv_size = 240.0
+
+[node name="LandscapeV4" parent="."]
+zone_texture = ExtResource("2_road")
+road_texture = ExtResource("2_road")
+zone_uv_size = 240.0
+road_uv_size = 240.0

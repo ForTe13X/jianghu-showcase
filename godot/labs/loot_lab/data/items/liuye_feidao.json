@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.hidden_weapon.liuye_feidao",
+	"display_name": "柳叶飞刀",
+	"item_type": "hidden_weapon",
+	"equip_slot": "off_hand",
+	"rarity": "uncommon",
+	"stat_mods": {"attack": 6, "speed": 2},
+	"grant_skill_ids": ["skill.hidden_weapon.liuye_feidao"],
+	"base_value": 45,
+	"tags": ["weapon", "scarce"]
+}

@@ -1,0 +1,290 @@
+{
+	"audit_rules": {
+		"draft_cadence": "600 RT ticks remains an inherited candidate value and is not changed or validated here",
+		"limits": [
+			"Seed sample covers only 1..2048 plus the displayed seed 71000.",
+			"Does not model player choices, later draft rounds, combat outcomes, or balance."
+		],
+		"meaning": "deterministic seed sample over the actual initializer; not a probability claim or balance test",
+		"offer_size": "min(ruleset.draft_offer_size, authored deck card count)",
+		"opening_core": "RtDeckDef uses its first authored card instance; DeckRules places it first in every opening offer",
+		"runtime_path": "RtContentLoader.load_directory -> RtBattleFactory.begin -> RtDeckRules.initialize_actor"
+	},
+	"battle_id": "rt.battle.b01_deck_offer_profile",
+	"candidate_content_hash": "3cd7de1fe7ac09ff20c8e6e264fd0c576412c17b69ab6e2d5db1114f267fed83",
+	"capture_engine": "4.6.2-stable (official)",
+	"content_directory": "res://labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1",
+	"errors": [],
+	"ok": true,
+	"preview_seed": 71000,
+	"ruleset_ids": [
+		"rt.ruleset.b01_world_duel_playtest_v1"
+	],
+	"scenarios": [
+		{
+			"actors": {
+				"rival": {
+					"actor_id": "rival",
+					"card_offer_counts": {
+						"rival_pofeng_dao_01": 2048,
+						"rival_pofeng_dao_02": 2048,
+						"rival_pudao_kan_01": 2048,
+						"rival_pudao_kan_02": 2048
+					},
+					"core_first_count": 2048,
+					"core_instance_id": "rival_pofeng_dao_01",
+					"core_present_count": 2048,
+					"deck_id": "rt.deck.b01_world_duel_rival_v1",
+					"deck_size": 4,
+					"distinct_skill_count_histogram": {
+						"2": 2048
+					},
+					"expected_offer_size": 4,
+					"offer_limit": 5,
+					"offer_size_counts": {
+						"4": 2048
+					},
+					"preview_seed_offer_instances": [
+						"rival_pofeng_dao_01",
+						"rival_pudao_kan_02",
+						"rival_pofeng_dao_02",
+						"rival_pudao_kan_01"
+					],
+					"preview_seed_offer_skills": [
+						"rt.skill.world_candidate_pofeng_dao",
+						"rt.skill.world_candidate_pudao_kan",
+						"rt.skill.world_candidate_pofeng_dao",
+						"rt.skill.world_candidate_pudao_kan"
+					],
+					"sample_count": 2048,
+					"skill_composition_histogram": {
+						"pofeng_dao:2,pudao_kan:2": 2048
+					},
+					"skill_presence_counts": {
+						"rt.skill.world_candidate_pofeng_dao": 2048,
+						"rt.skill.world_candidate_pudao_kan": 2048
+					}
+				},
+				"world_player": {
+					"actor_id": "world_player",
+					"card_offer_counts": {
+						"world_hantan_zhang_01": 1135,
+						"world_hantan_zhang_02": 1210,
+						"world_hengsao_qianjun_01": 2048,
+						"world_hengsao_qianjun_02": 1204,
+						"world_liuye_feidao_01": 1171,
+						"world_liuye_feidao_02": 1171,
+						"world_pofeng_dao_01": 1168,
+						"world_pofeng_dao_02": 1133
+					},
+					"core_first_count": 2048,
+					"core_instance_id": "world_hengsao_qianjun_01",
+					"core_present_count": 2048,
+					"deck_id": "rt.deck.b01_world_duel_player_baseline_v1",
+					"deck_size": 8,
+					"distinct_skill_count_histogram": {
+						"3": 886,
+						"4": 1162
+					},
+					"expected_offer_size": 5,
+					"offer_limit": 5,
+					"offer_size_counts": {
+						"5": 2048
+					},
+					"preview_seed_offer_instances": [
+						"world_hengsao_qianjun_01",
+						"world_pofeng_dao_01",
+						"world_hantan_zhang_02",
+						"world_hantan_zhang_01",
+						"world_liuye_feidao_01"
+					],
+					"preview_seed_offer_skills": [
+						"rt.skill.world_candidate_hengsao_qianjun",
+						"rt.skill.world_candidate_pofeng_dao",
+						"rt.skill.world_candidate_hantan_zhang",
+						"rt.skill.world_candidate_hantan_zhang",
+						"rt.skill.world_candidate_liuye_feidao"
+					],
+					"sample_count": 2048,
+					"skill_composition_histogram": {
+						"hantan_zhang:1,hengsao_qianjun:1,liuye_feidao:1,pofeng_dao:2": 204,
+						"hantan_zhang:1,hengsao_qianjun:1,liuye_feidao:2,pofeng_dao:1": 241,
+						"hantan_zhang:1,hengsao_qianjun:2,liuye_feidao:1,pofeng_dao:1": 483,
+						"hantan_zhang:1,hengsao_qianjun:2,liuye_feidao:2": 118,
+						"hantan_zhang:1,hengsao_qianjun:2,pofeng_dao:2": 121,
+						"hantan_zhang:2,hengsao_qianjun:1,liuye_feidao:1,pofeng_dao:1": 234,
+						"hantan_zhang:2,hengsao_qianjun:1,liuye_feidao:2": 62,
+						"hantan_zhang:2,hengsao_qianjun:1,pofeng_dao:2": 56,
+						"hantan_zhang:2,hengsao_qianjun:2,liuye_feidao:1": 129,
+						"hantan_zhang:2,hengsao_qianjun:2,pofeng_dao:1": 108,
+						"hengsao_qianjun:1,liuye_feidao:2,pofeng_dao:2": 47,
+						"hengsao_qianjun:2,liuye_feidao:1,pofeng_dao:2": 134,
+						"hengsao_qianjun:2,liuye_feidao:2,pofeng_dao:1": 111
+					},
+					"skill_presence_counts": {
+						"rt.skill.world_candidate_hantan_zhang": 1756,
+						"rt.skill.world_candidate_hengsao_qianjun": 2048,
+						"rt.skill.world_candidate_liuye_feidao": 1763,
+						"rt.skill.world_candidate_pofeng_dao": 1739
+					}
+				}
+			},
+			"scenario_id": "rt.scenario.b01_world_duel_baseline_timing"
+		},
+		{
+			"actors": {
+				"rival": {
+					"actor_id": "rival",
+					"card_offer_counts": {
+						"rival_pofeng_dao_01": 2048,
+						"rival_pofeng_dao_02": 2048,
+						"rival_pudao_kan_01": 2048,
+						"rival_pudao_kan_02": 2048
+					},
+					"core_first_count": 2048,
+					"core_instance_id": "rival_pofeng_dao_01",
+					"core_present_count": 2048,
+					"deck_id": "rt.deck.b01_world_duel_rival_v1",
+					"deck_size": 4,
+					"distinct_skill_count_histogram": {
+						"2": 2048
+					},
+					"expected_offer_size": 4,
+					"offer_limit": 5,
+					"offer_size_counts": {
+						"4": 2048
+					},
+					"preview_seed_offer_instances": [
+						"rival_pofeng_dao_01",
+						"rival_pudao_kan_02",
+						"rival_pofeng_dao_02",
+						"rival_pudao_kan_01"
+					],
+					"preview_seed_offer_skills": [
+						"rt.skill.world_candidate_pofeng_dao",
+						"rt.skill.world_candidate_pudao_kan",
+						"rt.skill.world_candidate_pofeng_dao",
+						"rt.skill.world_candidate_pudao_kan"
+					],
+					"sample_count": 2048,
+					"skill_composition_histogram": {
+						"pofeng_dao:2,pudao_kan:2": 2048
+					},
+					"skill_presence_counts": {
+						"rt.skill.world_candidate_pofeng_dao": 2048,
+						"rt.skill.world_candidate_pudao_kan": 2048
+					}
+				},
+				"world_player": {
+					"actor_id": "world_player",
+					"card_offer_counts": {
+						"world_hantan_zhang_01": 1178,
+						"world_hantan_zhang_02": 1175,
+						"world_hengsao_qianjun_01": 1180,
+						"world_hengsao_qianjun_02": 1176,
+						"world_leiyin_quan_01": 2048,
+						"world_leiyin_quan_02": 1164,
+						"world_pofeng_dao_01": 1147,
+						"world_pofeng_dao_02": 1172
+					},
+					"core_first_count": 2048,
+					"core_instance_id": "world_leiyin_quan_01",
+					"core_present_count": 2048,
+					"deck_id": "rt.deck.b01_world_duel_player_control_v1",
+					"deck_size": 8,
+					"distinct_skill_count_histogram": {
+						"3": 887,
+						"4": 1161
+					},
+					"expected_offer_size": 5,
+					"offer_limit": 5,
+					"offer_size_counts": {
+						"5": 2048
+					},
+					"preview_seed_offer_instances": [
+						"world_leiyin_quan_01",
+						"world_hengsao_qianjun_02",
+						"world_hengsao_qianjun_01",
+						"world_leiyin_quan_02",
+						"world_hantan_zhang_02"
+					],
+					"preview_seed_offer_skills": [
+						"rt.skill.world_candidate_leiyin_quan",
+						"rt.skill.world_candidate_hengsao_qianjun",
+						"rt.skill.world_candidate_hengsao_qianjun",
+						"rt.skill.world_candidate_leiyin_quan",
+						"rt.skill.world_candidate_hantan_zhang"
+					],
+					"sample_count": 2048,
+					"skill_composition_histogram": {
+						"hantan_zhang:1,hengsao_qianjun:1,leiyin_quan:1,pofeng_dao:2": 223,
+						"hantan_zhang:1,hengsao_qianjun:1,leiyin_quan:2,pofeng_dao:1": 471,
+						"hantan_zhang:1,hengsao_qianjun:2,leiyin_quan:1,pofeng_dao:1": 242,
+						"hantan_zhang:1,hengsao_qianjun:2,leiyin_quan:2": 116,
+						"hantan_zhang:1,leiyin_quan:2,pofeng_dao:2": 115,
+						"hantan_zhang:2,hengsao_qianjun:1,leiyin_quan:1,pofeng_dao:1": 225,
+						"hantan_zhang:2,hengsao_qianjun:1,leiyin_quan:2": 116,
+						"hantan_zhang:2,hengsao_qianjun:2,leiyin_quan:1": 72,
+						"hantan_zhang:2,leiyin_quan:1,pofeng_dao:2": 61,
+						"hantan_zhang:2,leiyin_quan:2,pofeng_dao:1": 119,
+						"hengsao_qianjun:1,leiyin_quan:2,pofeng_dao:2": 115,
+						"hengsao_qianjun:2,leiyin_quan:1,pofeng_dao:2": 61,
+						"hengsao_qianjun:2,leiyin_quan:2,pofeng_dao:1": 112
+					},
+					"skill_presence_counts": {
+						"rt.skill.world_candidate_hantan_zhang": 1760,
+						"rt.skill.world_candidate_hengsao_qianjun": 1753,
+						"rt.skill.world_candidate_leiyin_quan": 2048,
+						"rt.skill.world_candidate_pofeng_dao": 1744
+					}
+				}
+			},
+			"scenario_id": "rt.scenario.b01_world_duel_control_timing"
+		}
+	],
+	"schema_version": 1,
+	"seed_count_per_scenario": 2048,
+	"seed_range_inclusive": [
+		1,
+		2048
+	],
+	"source_hashes": [
+		{
+			"path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/rulesets.json",
+			"sha256": "e6966303ee8baee57d1efdba1393eda02b6e8a5d9bd87c61e3d703a54afdb0b2"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/skills.json",
+			"sha256": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/decks.json",
+			"sha256": "eb5eb62aa4ee511e964126bc9a27e250ebd34586b427b288b0ed4bb0733d157c"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/scenarios.json",
+			"sha256": "bbfb44312ffe190db1523bd3f0dba3c200dac719df0ef58fcc86238791e33fc8"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/rt_content_loader.gd",
+			"sha256": "8ef644842c98186c672f2e60fe918f2c32641e6108b76efc38ca0b98869b0fb8"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/rt_deck_def.gd",
+			"sha256": "304dcfaadf6cdad37e3a016436ea0b67e392e4fe71011488bb51e90638e90b18"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/rt_battle_factory.gd",
+			"sha256": "27bdc171be27971177944d84d32ecf5b271eaf995f56e2ee4b4c411b023b5b5e"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/deck_rules.gd",
+			"sha256": "4aa0e72941613e26613808cb7186de3fff3f1acb1487089b83a9a64f9695ef41"
+		},
+		{
+			"path": "godot/reports/next_stage/b01/deck_offer_profile_runner.gd",
+			"sha256": "3a19623f13f4bbbaeb55b10b61f280fcfa1c2fe31506503ab68e157c880b8305"
+		}
+	],
+	"status": "detached_candidate_offer_audit"
+}

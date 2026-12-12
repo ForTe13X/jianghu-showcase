@@ -1,0 +1,98 @@
+[gd_resource type="Theme" format=3 uid="uid://627daete8vg0"]
+
+[ext_resource type="FontFile" uid="uid://b5gyuoaqhb8kw" path="res://assets/fonts/fusion-pixel-12px-monospaced-zh_hans.ttf" id="1_font"]
+[ext_resource type="Texture2D" uid="uid://bcd4r8t2d43t4" path="res://assets/ui/world_map/wood_panel_96.png" id="2_panel"]
+[ext_resource type="Texture2D" uid="uid://dar1my8nbq8us" path="res://assets/ui/world_map/wood_tab_96x32.png" id="3_tab"]
+[ext_resource type="Texture2D" uid="uid://ck1qlftnbyfor" path="res://assets/ui/world_map/wood_bar_192x32.png" id="4_bar"]
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_bar"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 3.0
+texture = ExtResource("4_bar")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_panel"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+texture = ExtResource("2_panel")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[sub_resource type="StyleBoxEmpty" id="StyleBox_empty"]
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_tab_active"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 3.0
+texture = ExtResource("3_tab")
+texture_margin_left = 12.0
+texture_margin_top = 7.0
+texture_margin_right = 12.0
+texture_margin_bottom = 7.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+modulate_color = Color(0.58, 0.25, 0.18, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_tab_hover"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 3.0
+texture = ExtResource("3_tab")
+texture_margin_left = 12.0
+texture_margin_top = 7.0
+texture_margin_right = 12.0
+texture_margin_bottom = 7.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+modulate_color = Color(0.94, 0.77, 0.54, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_tab"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 3.0
+texture = ExtResource("3_tab")
+texture_margin_left = 12.0
+texture_margin_top = 7.0
+texture_margin_right = 12.0
+texture_margin_bottom = 7.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+modulate_color = Color(0.74, 0.62, 0.5, 0.94)
+
+[resource]
+default_font = ExtResource("1_font")
+default_font_size = 12
+WorldBarPanel/base_type = &"PanelContainer"
+WorldBarPanel/styles/panel = SubResource("StyleBox_bar")
+WorldPanel/base_type = &"PanelContainer"
+WorldPanel/styles/panel = SubResource("StyleBox_panel")
+WorldTabActiveButton/base_type = &"Button"
+WorldTabActiveButton/colors/font_color = Color(0.98, 0.82, 0.58, 1)
+WorldTabActiveButton/colors/font_hover_color = Color(1, 0.95, 0.78, 1)
+WorldTabActiveButton/colors/font_pressed_color = Color(1, 0.95, 0.78, 1)
+WorldTabActiveButton/styles/focus = SubResource("StyleBox_empty")
+WorldTabActiveButton/styles/hover = SubResource("StyleBox_tab_active")
+WorldTabActiveButton/styles/normal = SubResource("StyleBox_tab_active")
+WorldTabActiveButton/styles/pressed = SubResource("StyleBox_tab_active")
+WorldTabButton/base_type = &"Button"
+WorldTabButton/colors/font_color = Color(0.84, 0.75, 0.61, 1)
+WorldTabButton/colors/font_hover_color = Color(0.98, 0.86, 0.65, 1)
+WorldTabButton/colors/font_pressed_color = Color(0.98, 0.86, 0.65, 1)
+WorldTabButton/styles/focus = SubResource("StyleBox_empty")
+WorldTabButton/styles/hover = SubResource("StyleBox_tab_hover")
+WorldTabButton/styles/normal = SubResource("StyleBox_tab")
+WorldTabButton/styles/pressed = SubResource("StyleBox_tab_active")

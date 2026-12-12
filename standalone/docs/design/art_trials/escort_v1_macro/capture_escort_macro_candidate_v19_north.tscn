@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/escort_v1_macro/capture_escort_macro_baseline.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v19.tscn" id="2_map"]
+
+[node name="CaptureEscortMacroCandidateV19North" type="Node2D"]
+script = ExtResource("1_script")
+map_scene = ExtResource("2_map")
+camera_center = Vector2(1024, 415)
+camera_zoom = Vector2(0.85, 0.85)

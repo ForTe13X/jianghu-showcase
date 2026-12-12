@@ -1,0 +1,43 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Texture2D" path="res://labs/standalone_qinghe/evidence/bamboo_bezier_layer_v1/source/bamboo_dense_understory_ground_32.png" id="1_understory"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/vegetation_mass_2d.tscn" id="2_mass_scene"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/bamboo_pass_v1/dense_bamboo.png" id="3_bamboo"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/grass_cover_patch_2d.tscn" id="4_grass_scene"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/nature/grass_clump_24.png" id="5_grass_texture"]
+
+[node name="BambooNorthwestForestBlock" type="Node2D"]
+position = Vector2(220.0000, 330.0000)
+
+[node name="ForestFloor" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(440.9052, 0.0000, 435.3467, 37.6489, 421.2656, 73.5761, 402.8882, 107.3105, 383.7857, 139.5827, 365.2509, 171.4221, 346.0241, 203.0100, 323.4301, 233.0624, 295.2130, 259.2114, 260.9999, 279.2452, 222.5906, 292.5047, 182.9775, 300.5797, 144.7297, 306.7977, 108.7138, 314.6764, 73.8791, 326.1209, 38.1762, 340.3399, 0.0000, 354.0960, -40.7396, 363.1930, -82.5578, 364.4308, -123.3380, 357.0065, -161.6414, 342.6470, -197.5161, 324.4623, -220.0000, 305.1950, -220.0000, 285.8454, -220.0000, 265.3974, -220.0000, 241.7248, -220.0000, 213.0882, -220.0000, 179.3330, -220.0000, 142.1098, -220.0000, 104.0409, -220.0000, 67.3734, -220.0000, 32.9360, -220.0000, 0.0000, -220.0000, -32.9234, -220.0000, -66.8890, -220.0000, -101.6944, -220.0000, -135.9493, -220.0000, -167.9836, -220.0000, -197.0005, -220.0000, -223.7007, -220.0000, -249.9055, -220.0000, -277.3223, -220.0000, -306.1534, -203.5678, -330.0000, -169.0707, -330.0000, -129.3196, -330.0000, -86.0949, -330.0000, -42.1979, -330.0000, -0.0000, -330.0000, 39.6344, -330.0000, 77.4162, -330.0000, 114.6955, -330.0000, 152.1590, -322.5462, 189.0293, -310.5210, 223.3199, -293.4631, 253.0337, -270.7222, 277.5694, -243.7194, 298.4174, -215.0384, 318.6032, -186.9224, 341.0685, -160.0726, 366.8473, -133.4222, 394.0785, -104.9641, 418.4919, -73.0916, 435.2013, -37.6363)
+uv = PackedVector2Array(660.9052, 330.0000, 655.3467, 367.6489, 641.2656, 403.5761, 622.8882, 437.3105, 603.7857, 469.5827, 585.2509, 501.4221, 566.0241, 533.0100, 543.4301, 563.0624, 515.2130, 589.2114, 480.9999, 609.2452, 442.5906, 622.5047, 402.9775, 630.5797, 364.7297, 636.7977, 328.7138, 644.6764, 293.8791, 656.1209, 258.1762, 670.3399, 220.0000, 684.0960, 179.2604, 693.1930, 137.4422, 694.4308, 96.6620, 687.0065, 58.3586, 672.6470, 22.4839, 654.4623, 0.0000, 635.1950, 0.0000, 615.8454, 0.0000, 595.3974, 0.0000, 571.7248, 0.0000, 543.0882, 0.0000, 509.3330, 0.0000, 472.1098, 0.0000, 434.0409, 0.0000, 397.3734, 0.0000, 362.9360, 0.0000, 330.0000, 0.0000, 297.0766, 0.0000, 263.1110, 0.0000, 228.3056, 0.0000, 194.0507, 0.0000, 162.0164, 0.0000, 132.9995, 0.0000, 106.2993, 0.0000, 80.0945, 0.0000, 52.6777, 0.0000, 23.8466, 16.4322, 0.0000, 50.9293, 0.0000, 90.6804, 0.0000, 133.9051, 0.0000, 177.8021, 0.0000, 220.0000, 0.0000, 259.6344, 0.0000, 297.4162, 0.0000, 334.6955, 0.0000, 372.1590, 7.4538, 409.0293, 19.4790, 443.3199, 36.5369, 473.0337, 59.2778, 497.5694, 86.2806, 518.4174, 114.9616, 538.6032, 143.0776, 561.0685, 169.9274, 586.8473, 196.5778, 614.0785, 225.0359, 638.4919, 256.9084, 655.2013, 292.3637)
+texture = ExtResource("1_understory")
+texture_filter = 1
+texture_repeat = 1
+modulate = Color(0.82, 1, 0.76, 0.58)
+z_index = -10
+
+[node name="NorthwestBambooMass" parent="." instance=ExtResource("2_mass_scene")]
+position = Vector2(16.0000, -58.0000)
+texture = ExtResource("3_bamboo")
+patch_scale = Vector2(1.3500, 1.3500)
+flip_h = false
+flip_v = false
+
+[node name="NorthwestBambooMassSecondary" parent="." instance=ExtResource("2_mass_scene")]
+position = Vector2(140.0000, 100.0000)
+texture = ExtResource("3_bamboo")
+patch_scale = Vector2(1.3500, 1.3500)
+flip_h = true
+flip_v = false
+
+[node name="WestMeadowCover" parent="." instance=ExtResource("4_grass_scene")]
+position = Vector2(76.0000, 132.0000)
+tuft_texture = ExtResource("5_grass_texture")
+coverage_size = Vector2(350.0000, 250.0000)
+tuft_count = 220
+random_seed = 1301
+minimum_scale = 0.8
+maximum_scale = 1.35
+z_index = -8

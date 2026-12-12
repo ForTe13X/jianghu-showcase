@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.beishui_duel_serious",
+	"base_scenario": "encounter.qinghe.beishui_duel_serious",
+	"build_id": "build.dp2.beishui_desperation",
+	"power_tier": "normal",
+	"archetype": "desperation",
+	"matrix_role": "off_matrix",
+	"variant_role": "candidate",
+	"pair_id": "pair.dp2.beishui_ab",
+	"metric": "objective_success_bp",
+	"threshold_bp": 2500,
+	"seed_start": 1,
+	"runs": 300
+}

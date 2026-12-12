@@ -1,0 +1,66 @@
+{
+  "capture_id": "c01_qinghe_walkthrough_v3",
+  "source_head_at_capture": "390e8316129b0b0c0cb51f8a90e4bd22789849fa",
+  "tracked_worktree_dirty": true,
+  "tracked_dirty_paths": [
+    " M docs/design/RT_WORLD_SPARRING_B00.md",
+    " M godot/labs/combat_rt_lab/presentation/battle_session.gd",
+    " M godot/labs/combat_rt_lab/presentation/board_canvas.gd",
+    " M godot/labs/combat_rt_lab/presentation/board_view.gd",
+    " M godot/labs/combat_rt_lab/presentation/combatant_view.gd",
+    " M godot/labs/combat_rt_lab/presentation/draft_panel.gd",
+    " M godot/labs/combat_rt_lab/runtime/objective_rules.gd",
+    " M godot/labs/combat_rt_lab/runtime/policy_rules.gd",
+    " M godot/project.godot"
+  ],
+  "tracked_worktree_diff_sha256": "c411aa38efdc8db851bb1db257d85e09403e4b48eb72019df19e1f51beb00bc4",
+  "runtime_source_sha256": {
+    "godot/project.godot": "72ddb9ffe95989a187bb7f0b08dd1b9a80023bf9d10b8f3273fc42927a96fc09",
+    "godot/labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn": "cfedde62ed58e0d590ad31d6365d72c2149282d41251c3906c9056c7c555d131",
+    "godot/labs/combat_rt_lab/presentation/battle_session.gd": "231a365f9a8614bf10088285f1495e1f77b7bc73c7acd825429d6ea470ddd752",
+    "godot/labs/combat_rt_lab/presentation/board_canvas.gd": "e083d4e359cc3a5b40fdf82b2d86dd7fb9a342d607b260fb9381b17a0f1a4162",
+    "godot/labs/combat_rt_lab/presentation/board_view.gd": "3609c86ec24edfffa2ded1ae0b6125a2fa9bfa0f34064b5e2cfa112c52c919a1",
+    "godot/labs/combat_rt_lab/presentation/combatant_view.gd": "4cd5ccfde66aa44465a616448442ad06a2fe24a76ee52ba9e9122b7245cd77fe",
+    "godot/labs/combat_rt_lab/presentation/draft_panel.gd": "bfb6f73f28d828540f961444b9f7be07ee330d9ab0ab1193ab012fb3b1bd158f",
+    "godot/labs/combat_rt_lab/runtime/objective_rules.gd": "26cf5bef5612e583588419b60b907dc334e7e8b6bd82abf16b1b0e9bb2f06360",
+    "godot/labs/combat_rt_lab/runtime/policy_rules.gd": "200726d0cf980a247849041370614454bb21079bb2ab0f57bba0e64c20a22c09",
+    "godot/reports/next_stage/c01_qinghe_walkthrough_v3_runner.gd": "e153a8feb5847eecad428098eb291a90510fd6658bcb1da4cc77e413935a5d8e",
+    "godot/reports/next_stage/c01_qinghe_walkthrough_v3_runner.tscn": "d747e81542e7b95f1cae19155b428ab60624bf7b71d2dccb70c1ed42eab5eb6a"
+  },
+  "runner_sha256_at_capture": "d93aead6a6d9191d103a599c90b33906b300e03e5a0b9a7d71480fa732437c3e",
+  "runner_sha256_current": "e153a8feb5847eecad428098eb291a90510fd6658bcb1da4cc77e413935a5d8e",
+  "post_capture_source_change": "runner comment only; capture behavior unchanged",
+  "godot_capture": {
+    "engine": "4.6.2-stable (official)",
+    "scene": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+    "samples": 2100,
+    "sample_fps": 10.0,
+    "viewport_source": [
+      1280,
+      720
+    ],
+    "sample_resolution": [
+      640,
+      360
+    ],
+    "order_panel_paused": true,
+    "canonical_order_committed": {
+      "actor_id": "companion",
+      "order": "focus_target",
+      "target_id": "netter"
+    },
+    "focus_action_observed": true,
+    "focus_action_tick": 66,
+    "final_state": {
+      "combat_tick": 1821,
+      "companion_action_phase": "idle",
+      "companion_action_target_id": "netter",
+      "hero_control_mode": "auto",
+      "hero_hp": 68,
+      "hero_hp_max": 120,
+      "terminal_result": ""
+    },
+    "evidence_class": "synthetic UI signal/input-action setup followed by sampled in-game Godot viewport"
+  },
+  "capture_tool": "Godot MCP Pro 1.16.0 CLI via port 6511; in-game Viewport.get_texture() recorder"
+}

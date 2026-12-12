@@ -1,0 +1,9 @@
+{
+	"schema_version": 1,
+	"id": "crime.jailbreak",
+	"display_name": "劫狱拒捕",
+	"wanted_delta": 150,
+	"law_heat_delta": 5000,
+	"bounty_delta": 800,
+	"tags": ["jailbreak"]
+}

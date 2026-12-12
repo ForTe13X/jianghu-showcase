@@ -1,0 +1,3607 @@
+{
+  "schema": "jianghu.sihai_runtime_model.source_binding.v1",
+  "created_utc": "2026-10-19T10:51:06.802565+00:00",
+  "kind": "READ_ONLY_SOURCE_EXTRACTION_AND_PYTHON_ARITHMETIC_MIRROR",
+  "evidence_limits": [
+    "No Godot engine, unit suite, Blender, provider, render or runtime interaction was executed in this audit.",
+    "BFS/counts are independently enumerated from source rules in Python, not engine evidence.",
+    "Source declarations and renderer semantics are facts; model height, material, mesh detail, camera and export implementation remain prototype tuning."
+  ],
+  "source": {
+    "checkout": "E:\\Jianghu\\worktrees\\d01-compact-draft-20261019",
+    "commit": "20e983b7a8614b9b69f6ffebb39fd32f55172ff7",
+    "clean_status": true,
+    "files": [
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "sha256_raw_bytes": "a99f933a691642caac17334a41fc9522fd5370a147acff3e0dac723fed0f7103",
+        "size_bytes": 55297
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_art.gd",
+        "sha256_raw_bytes": "a8ff972539c6489cc065e72b55878ac47dd5a6a2e3420913bd2be543d5b37652",
+        "size_bytes": 28464
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+        "sha256_raw_bytes": "d6977355b68b1f430144cc22032a93cc6661491573f6da680c0531f9bd80688d",
+        "size_bytes": 150625
+      },
+      {
+        "path": "godot/labs/skeleton_lab/life/qinghe_town_life_catalog.gd",
+        "sha256_raw_bytes": "a22e71f8f45595b35f72f733771cabc0d4a4f2a77cb4192cb2143ab46f91d965",
+        "size_bytes": 26840
+      },
+      {
+        "path": "godot/labs/skeleton_lab/game_state.gd",
+        "sha256_raw_bytes": "5e4f05122ddce08f3dda7a49e60cd889585fd4971e931b01d673339af7e1bf32",
+        "size_bytes": 399535
+      },
+      {
+        "path": "godot/labs/skeleton_lab/main.gd",
+        "sha256_raw_bytes": "d110c94c705111ff71fe351f876690271f87ed0574ff5dfbb538056f51dbb5f4",
+        "size_bytes": 447384
+      },
+      {
+        "path": "godot/labs/skeleton_lab/battle_log.gd",
+        "sha256_raw_bytes": "91465358e474db53d755ed9d99639580d67ccb2e2cf1139ea9dfa91824956d74",
+        "size_bytes": 100226
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.tscn",
+        "sha256_raw_bytes": "57f51886f88acb9c96758cd782b614ed6705f721069900cfe2161f29175f11a6",
+        "size_bytes": 639
+      },
+      {
+        "path": "godot/labs/skeleton_lab/presentation/qinghe_life_projection.gd",
+        "sha256_raw_bytes": "3035c2b727425c26a968db45867f423991604e0a797f953c416e2aa7ce42a5f2",
+        "size_bytes": 3855
+      },
+      {
+        "path": "godot/tests/unit/test_qinghe_town_density.gd",
+        "sha256_raw_bytes": "ba8a5e3f63e0ad7c9ec970548a5f7891d065c7e53ac80c29491eecd6c1cefea3",
+        "size_bytes": 20243
+      },
+      {
+        "path": "godot/tests/unit/test_qinghe_runtime_visual_catalog.gd",
+        "sha256_raw_bytes": "6d10f0221df94b4bf2ccf7f1cb5dbb8a2a4e6ace36aa9b5787494d44d6bac6ed",
+        "size_bytes": 40192
+      }
+    ]
+  },
+  "authority": {
+    "geometry": "QingheTownLayout authored source and is_solid public function",
+    "live_npc_position": "Canonical CivilLifeProjection roster, not static NPC anchor array",
+    "persistent_state": "Owning Main/GameState/Reducer and existing save transactions",
+    "model": "Presentation geometry only; cannot create portals, services, NPC identities, walkable space, crime, rewards, HP/time changes or additional canonical writers"
+  },
+  "town": {
+    "tile_id": "tile.qinghe.town",
+    "template_tile_ids": [
+      "tile.qinghe.town",
+      "tile.qinghe.stone_buddha_cliff"
+    ],
+    "site_exterior": "street",
+    "floor_exterior": "exterior",
+    "grid_cells": [
+      160,
+      112
+    ],
+    "cell_size_source_pixels": 16,
+    "map_source_pixels": [
+      2560,
+      1792
+    ],
+    "logical_viewport_pixels": [
+      640,
+      360
+    ],
+    "coordinate_convention": {
+      "source_2d": "X increases right/east, Y increases down/south; north is decreasing Y; Rect2i end is exclusive.",
+      "cell_corner_pixels": "(16*x,16*y)",
+      "cell_center_pixels": "(16*x+8,16*y+8)",
+      "pixel_to_cell": "floor(pixel/16), never truncate negatives"
+    },
+    "source_refs": [
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "line_start": 21,
+        "line_end": 32
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "line_start": 46,
+        "line_end": 64
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "line_start": 796,
+        "line_end": 809
+      }
+    ]
+  },
+  "inn": {
+    "source_building": {
+      "id": "qinghe.sihai_inn",
+      "name_key": "building_sihai_inn",
+      "footprint": [
+        10,
+        36,
+        15,
+        15
+      ],
+      "door_cell": [
+        17,
+        36
+      ],
+      "art_column": 2,
+      "sign_column": 2,
+      "floors": [
+        "floor_1",
+        "floor_2"
+      ],
+      "stair_cell": [
+        23,
+        48
+      ],
+      "partitions": {
+        "floor_1": [
+          [
+            17,
+            39,
+            1,
+            4
+          ],
+          [
+            17,
+            44,
+            1,
+            6
+          ]
+        ],
+        "floor_2": [
+          [
+            18,
+            39,
+            1,
+            4
+          ],
+          [
+            18,
+            44,
+            1,
+            3
+          ]
+        ]
+      },
+      "expected_reachable": {
+        "floor_1": 145,
+        "floor_2": 152
+      }
+    },
+    "display_name": "四海客栈",
+    "source_name_ref": {
+      "path": "godot/labs/skeleton_lab/battle_log.gd",
+      "line_start": 281,
+      "line_end": 281
+    },
+    "orientation": "north-facing entrance",
+    "source_footprint_pixels": [
+      160,
+      576,
+      240,
+      240
+    ],
+    "local_cell_origin": [
+      10,
+      36
+    ],
+    "door": {
+      "cell": [
+        17,
+        36
+      ],
+      "local_cell": [
+        7,
+        0
+      ],
+      "source_pixel_rect": [
+        272,
+        576,
+        16,
+        16
+      ],
+      "interior_spawn_pixels": [
+        280,
+        584
+      ],
+      "exterior_arrival_cell": [
+        17,
+        35
+      ],
+      "exterior_arrival_pixels": [
+        280,
+        568
+      ],
+      "floor_1_walkable": true,
+      "floor_2_same_cell_is_solid_boundary": true,
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+          "line_start": 139,
+          "line_end": 147
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+          "line_start": 825,
+          "line_end": 853
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+          "line_start": 1168,
+          "line_end": 1179
+        }
+      ]
+    },
+    "stairs": {
+      "cell": [
+        23,
+        48
+      ],
+      "local_cell": [
+        13,
+        12
+      ],
+      "source_pixel_rect": [
+        368,
+        768,
+        16,
+        16
+      ],
+      "landing_pixels": [
+        376,
+        776
+      ],
+      "interaction_rect_grow_8_pixels": [
+        360,
+        760,
+        32,
+        32
+      ],
+      "from_to_floor_ids": [
+        "floor_1",
+        "floor_2"
+      ],
+      "source_semantics": "Same cell portal between distinct planes, not an authored continuous rise/ramp. Exact physical stair run, rise and headroom are not source facts.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+          "line_start": 656,
+          "line_end": 660
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+          "line_start": 833,
+          "line_end": 834
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1464,
+          "line_end": 1479
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1739,
+          "line_end": 1741
+        }
+      ]
+    },
+    "floor_data": {
+      "floor_1": {
+        "source_partition_rects_cells": [
+          [
+            17,
+            39,
+            1,
+            4
+          ],
+          [
+            17,
+            44,
+            1,
+            6
+          ]
+        ],
+        "source_furnishings": [
+          {
+            "cell": [
+              11,
+              37
+            ],
+            "art": 38
+          },
+          {
+            "cell": [
+              12,
+              46
+            ],
+            "art": 3
+          },
+          {
+            "cell": [
+              14,
+              48
+            ],
+            "art": 7
+          },
+          {
+            "cell": [
+              22,
+              38
+            ],
+            "art": 61
+          },
+          {
+            "cell": [
+              23,
+              38
+            ],
+            "art": 60
+          },
+          {
+            "cell": [
+              19,
+              41
+            ],
+            "art": 8
+          },
+          {
+            "cell": [
+              23,
+              44
+            ],
+            "art": 10
+          },
+          {
+            "cell": [
+              12,
+              39
+            ],
+            "art": 63
+          },
+          {
+            "cell": [
+              11,
+              41
+            ],
+            "art": 8
+          },
+          {
+            "cell": [
+              12,
+              44
+            ],
+            "art": 0
+          },
+          {
+            "cell": [
+              15,
+              45
+            ],
+            "art": 9
+          },
+          {
+            "cell": [
+              19,
+              44
+            ],
+            "art": 56
+          },
+          {
+            "cell": [
+              22,
+              46
+            ],
+            "art": 59
+          },
+          {
+            "cell": [
+              19,
+              48
+            ],
+            "art": 22
+          },
+          {
+            "cell": [
+              23,
+              41
+            ],
+            "art": 45
+          }
+        ],
+        "source_expected_reachable_count": 145,
+        "derived_count": {
+          "footprint_cells": 225,
+          "solid_boundary_cells": 55,
+          "partition_cells": 10,
+          "furnishing_cells": 15,
+          "total_solid_cells": 80,
+          "standable_cells": 145,
+          "cardinal_reachable_cells": 145
+        },
+        "derived_bfs_start_cell": [
+          17,
+          36
+        ],
+        "derived_solid_cells_row_major": [
+          [
+            10,
+            36
+          ],
+          [
+            11,
+            36
+          ],
+          [
+            12,
+            36
+          ],
+          [
+            13,
+            36
+          ],
+          [
+            14,
+            36
+          ],
+          [
+            15,
+            36
+          ],
+          [
+            16,
+            36
+          ],
+          [
+            18,
+            36
+          ],
+          [
+            19,
+            36
+          ],
+          [
+            20,
+            36
+          ],
+          [
+            21,
+            36
+          ],
+          [
+            22,
+            36
+          ],
+          [
+            23,
+            36
+          ],
+          [
+            24,
+            36
+          ],
+          [
+            10,
+            37
+          ],
+          [
+            11,
+            37
+          ],
+          [
+            24,
+            37
+          ],
+          [
+            10,
+            38
+          ],
+          [
+            22,
+            38
+          ],
+          [
+            23,
+            38
+          ],
+          [
+            24,
+            38
+          ],
+          [
+            10,
+            39
+          ],
+          [
+            12,
+            39
+          ],
+          [
+            17,
+            39
+          ],
+          [
+            24,
+            39
+          ],
+          [
+            10,
+            40
+          ],
+          [
+            17,
+            40
+          ],
+          [
+            24,
+            40
+          ],
+          [
+            10,
+            41
+          ],
+          [
+            11,
+            41
+          ],
+          [
+            17,
+            41
+          ],
+          [
+            19,
+            41
+          ],
+          [
+            23,
+            41
+          ],
+          [
+            24,
+            41
+          ],
+          [
+            10,
+            42
+          ],
+          [
+            17,
+            42
+          ],
+          [
+            24,
+            42
+          ],
+          [
+            10,
+            43
+          ],
+          [
+            24,
+            43
+          ],
+          [
+            10,
+            44
+          ],
+          [
+            12,
+            44
+          ],
+          [
+            17,
+            44
+          ],
+          [
+            19,
+            44
+          ],
+          [
+            23,
+            44
+          ],
+          [
+            24,
+            44
+          ],
+          [
+            10,
+            45
+          ],
+          [
+            15,
+            45
+          ],
+          [
+            17,
+            45
+          ],
+          [
+            24,
+            45
+          ],
+          [
+            10,
+            46
+          ],
+          [
+            12,
+            46
+          ],
+          [
+            17,
+            46
+          ],
+          [
+            22,
+            46
+          ],
+          [
+            24,
+            46
+          ],
+          [
+            10,
+            47
+          ],
+          [
+            17,
+            47
+          ],
+          [
+            24,
+            47
+          ],
+          [
+            10,
+            48
+          ],
+          [
+            14,
+            48
+          ],
+          [
+            17,
+            48
+          ],
+          [
+            19,
+            48
+          ],
+          [
+            24,
+            48
+          ],
+          [
+            10,
+            49
+          ],
+          [
+            17,
+            49
+          ],
+          [
+            24,
+            49
+          ],
+          [
+            10,
+            50
+          ],
+          [
+            11,
+            50
+          ],
+          [
+            12,
+            50
+          ],
+          [
+            13,
+            50
+          ],
+          [
+            14,
+            50
+          ],
+          [
+            15,
+            50
+          ],
+          [
+            16,
+            50
+          ],
+          [
+            17,
+            50
+          ],
+          [
+            18,
+            50
+          ],
+          [
+            19,
+            50
+          ],
+          [
+            20,
+            50
+          ],
+          [
+            21,
+            50
+          ],
+          [
+            22,
+            50
+          ],
+          [
+            23,
+            50
+          ],
+          [
+            24,
+            50
+          ]
+        ],
+        "derived_standable_cells_row_major": [
+          [
+            17,
+            36
+          ],
+          [
+            12,
+            37
+          ],
+          [
+            13,
+            37
+          ],
+          [
+            14,
+            37
+          ],
+          [
+            15,
+            37
+          ],
+          [
+            16,
+            37
+          ],
+          [
+            17,
+            37
+          ],
+          [
+            18,
+            37
+          ],
+          [
+            19,
+            37
+          ],
+          [
+            20,
+            37
+          ],
+          [
+            21,
+            37
+          ],
+          [
+            22,
+            37
+          ],
+          [
+            23,
+            37
+          ],
+          [
+            11,
+            38
+          ],
+          [
+            12,
+            38
+          ],
+          [
+            13,
+            38
+          ],
+          [
+            14,
+            38
+          ],
+          [
+            15,
+            38
+          ],
+          [
+            16,
+            38
+          ],
+          [
+            17,
+            38
+          ],
+          [
+            18,
+            38
+          ],
+          [
+            19,
+            38
+          ],
+          [
+            20,
+            38
+          ],
+          [
+            21,
+            38
+          ],
+          [
+            11,
+            39
+          ],
+          [
+            13,
+            39
+          ],
+          [
+            14,
+            39
+          ],
+          [
+            15,
+            39
+          ],
+          [
+            16,
+            39
+          ],
+          [
+            18,
+            39
+          ],
+          [
+            19,
+            39
+          ],
+          [
+            20,
+            39
+          ],
+          [
+            21,
+            39
+          ],
+          [
+            22,
+            39
+          ],
+          [
+            23,
+            39
+          ],
+          [
+            11,
+            40
+          ],
+          [
+            12,
+            40
+          ],
+          [
+            13,
+            40
+          ],
+          [
+            14,
+            40
+          ],
+          [
+            15,
+            40
+          ],
+          [
+            16,
+            40
+          ],
+          [
+            18,
+            40
+          ],
+          [
+            19,
+            40
+          ],
+          [
+            20,
+            40
+          ],
+          [
+            21,
+            40
+          ],
+          [
+            22,
+            40
+          ],
+          [
+            23,
+            40
+          ],
+          [
+            12,
+            41
+          ],
+          [
+            13,
+            41
+          ],
+          [
+            14,
+            41
+          ],
+          [
+            15,
+            41
+          ],
+          [
+            16,
+            41
+          ],
+          [
+            18,
+            41
+          ],
+          [
+            20,
+            41
+          ],
+          [
+            21,
+            41
+          ],
+          [
+            22,
+            41
+          ],
+          [
+            11,
+            42
+          ],
+          [
+            12,
+            42
+          ],
+          [
+            13,
+            42
+          ],
+          [
+            14,
+            42
+          ],
+          [
+            15,
+            42
+          ],
+          [
+            16,
+            42
+          ],
+          [
+            18,
+            42
+          ],
+          [
+            19,
+            42
+          ],
+          [
+            20,
+            42
+          ],
+          [
+            21,
+            42
+          ],
+          [
+            22,
+            42
+          ],
+          [
+            23,
+            42
+          ],
+          [
+            11,
+            43
+          ],
+          [
+            12,
+            43
+          ],
+          [
+            13,
+            43
+          ],
+          [
+            14,
+            43
+          ],
+          [
+            15,
+            43
+          ],
+          [
+            16,
+            43
+          ],
+          [
+            17,
+            43
+          ],
+          [
+            18,
+            43
+          ],
+          [
+            19,
+            43
+          ],
+          [
+            20,
+            43
+          ],
+          [
+            21,
+            43
+          ],
+          [
+            22,
+            43
+          ],
+          [
+            23,
+            43
+          ],
+          [
+            11,
+            44
+          ],
+          [
+            13,
+            44
+          ],
+          [
+            14,
+            44
+          ],
+          [
+            15,
+            44
+          ],
+          [
+            16,
+            44
+          ],
+          [
+            18,
+            44
+          ],
+          [
+            20,
+            44
+          ],
+          [
+            21,
+            44
+          ],
+          [
+            22,
+            44
+          ],
+          [
+            11,
+            45
+          ],
+          [
+            12,
+            45
+          ],
+          [
+            13,
+            45
+          ],
+          [
+            14,
+            45
+          ],
+          [
+            16,
+            45
+          ],
+          [
+            18,
+            45
+          ],
+          [
+            19,
+            45
+          ],
+          [
+            20,
+            45
+          ],
+          [
+            21,
+            45
+          ],
+          [
+            22,
+            45
+          ],
+          [
+            23,
+            45
+          ],
+          [
+            11,
+            46
+          ],
+          [
+            13,
+            46
+          ],
+          [
+            14,
+            46
+          ],
+          [
+            15,
+            46
+          ],
+          [
+            16,
+            46
+          ],
+          [
+            18,
+            46
+          ],
+          [
+            19,
+            46
+          ],
+          [
+            20,
+            46
+          ],
+          [
+            21,
+            46
+          ],
+          [
+            23,
+            46
+          ],
+          [
+            11,
+            47
+          ],
+          [
+            12,
+            47
+          ],
+          [
+            13,
+            47
+          ],
+          [
+            14,
+            47
+          ],
+          [
+            15,
+            47
+          ],
+          [
+            16,
+            47
+          ],
+          [
+            18,
+            47
+          ],
+          [
+            19,
+            47
+          ],
+          [
+            20,
+            47
+          ],
+          [
+            21,
+            47
+          ],
+          [
+            22,
+            47
+          ],
+          [
+            23,
+            47
+          ],
+          [
+            11,
+            48
+          ],
+          [
+            12,
+            48
+          ],
+          [
+            13,
+            48
+          ],
+          [
+            15,
+            48
+          ],
+          [
+            16,
+            48
+          ],
+          [
+            18,
+            48
+          ],
+          [
+            20,
+            48
+          ],
+          [
+            21,
+            48
+          ],
+          [
+            22,
+            48
+          ],
+          [
+            23,
+            48
+          ],
+          [
+            11,
+            49
+          ],
+          [
+            12,
+            49
+          ],
+          [
+            13,
+            49
+          ],
+          [
+            14,
+            49
+          ],
+          [
+            15,
+            49
+          ],
+          [
+            16,
+            49
+          ],
+          [
+            18,
+            49
+          ],
+          [
+            19,
+            49
+          ],
+          [
+            20,
+            49
+          ],
+          [
+            21,
+            49
+          ],
+          [
+            22,
+            49
+          ],
+          [
+            23,
+            49
+          ]
+        ],
+        "source_refs": [
+          {
+            "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+            "line_start": 139,
+            "line_end": 147
+          },
+          {
+            "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+            "line_start": 568,
+            "line_end": 591
+          },
+          {
+            "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+            "line_start": 1168,
+            "line_end": 1188
+          }
+        ]
+      },
+      "floor_2": {
+        "source_partition_rects_cells": [
+          [
+            18,
+            39,
+            1,
+            4
+          ],
+          [
+            18,
+            44,
+            1,
+            3
+          ]
+        ],
+        "source_furnishings": [
+          {
+            "cell": [
+              20,
+              38
+            ],
+            "art": 29
+          },
+          {
+            "cell": [
+              22,
+              38
+            ],
+            "art": 30
+          },
+          {
+            "cell": [
+              11,
+              48
+            ],
+            "art": 41
+          },
+          {
+            "cell": [
+              20,
+              45
+            ],
+            "art": 31
+          },
+          {
+            "cell": [
+              14,
+              38
+            ],
+            "art": 20
+          },
+          {
+            "cell": [
+              12,
+              41
+            ],
+            "art": 21
+          },
+          {
+            "cell": [
+              12,
+              45
+            ],
+            "art": 19
+          },
+          {
+            "cell": [
+              21,
+              41
+            ],
+            "art": 16
+          },
+          {
+            "cell": [
+              21,
+              48
+            ],
+            "art": 23
+          },
+          {
+            "cell": [
+              15,
+              38
+            ],
+            "art": 17
+          }
+        ],
+        "source_expected_reachable_count": 152,
+        "derived_count": {
+          "footprint_cells": 225,
+          "solid_boundary_cells": 56,
+          "partition_cells": 7,
+          "furnishing_cells": 10,
+          "total_solid_cells": 73,
+          "standable_cells": 152,
+          "cardinal_reachable_cells": 152
+        },
+        "derived_bfs_start_cell": [
+          23,
+          48
+        ],
+        "derived_solid_cells_row_major": [
+          [
+            10,
+            36
+          ],
+          [
+            11,
+            36
+          ],
+          [
+            12,
+            36
+          ],
+          [
+            13,
+            36
+          ],
+          [
+            14,
+            36
+          ],
+          [
+            15,
+            36
+          ],
+          [
+            16,
+            36
+          ],
+          [
+            17,
+            36
+          ],
+          [
+            18,
+            36
+          ],
+          [
+            19,
+            36
+          ],
+          [
+            20,
+            36
+          ],
+          [
+            21,
+            36
+          ],
+          [
+            22,
+            36
+          ],
+          [
+            23,
+            36
+          ],
+          [
+            24,
+            36
+          ],
+          [
+            10,
+            37
+          ],
+          [
+            24,
+            37
+          ],
+          [
+            10,
+            38
+          ],
+          [
+            14,
+            38
+          ],
+          [
+            15,
+            38
+          ],
+          [
+            20,
+            38
+          ],
+          [
+            22,
+            38
+          ],
+          [
+            24,
+            38
+          ],
+          [
+            10,
+            39
+          ],
+          [
+            18,
+            39
+          ],
+          [
+            24,
+            39
+          ],
+          [
+            10,
+            40
+          ],
+          [
+            18,
+            40
+          ],
+          [
+            24,
+            40
+          ],
+          [
+            10,
+            41
+          ],
+          [
+            12,
+            41
+          ],
+          [
+            18,
+            41
+          ],
+          [
+            21,
+            41
+          ],
+          [
+            24,
+            41
+          ],
+          [
+            10,
+            42
+          ],
+          [
+            18,
+            42
+          ],
+          [
+            24,
+            42
+          ],
+          [
+            10,
+            43
+          ],
+          [
+            24,
+            43
+          ],
+          [
+            10,
+            44
+          ],
+          [
+            18,
+            44
+          ],
+          [
+            24,
+            44
+          ],
+          [
+            10,
+            45
+          ],
+          [
+            12,
+            45
+          ],
+          [
+            18,
+            45
+          ],
+          [
+            20,
+            45
+          ],
+          [
+            24,
+            45
+          ],
+          [
+            10,
+            46
+          ],
+          [
+            18,
+            46
+          ],
+          [
+            24,
+            46
+          ],
+          [
+            10,
+            47
+          ],
+          [
+            24,
+            47
+          ],
+          [
+            10,
+            48
+          ],
+          [
+            11,
+            48
+          ],
+          [
+            21,
+            48
+          ],
+          [
+            24,
+            48
+          ],
+          [
+            10,
+            49
+          ],
+          [
+            24,
+            49
+          ],
+          [
+            10,
+            50
+          ],
+          [
+            11,
+            50
+          ],
+          [
+            12,
+            50
+          ],
+          [
+            13,
+            50
+          ],
+          [
+            14,
+            50
+          ],
+          [
+            15,
+            50
+          ],
+          [
+            16,
+            50
+          ],
+          [
+            17,
+            50
+          ],
+          [
+            18,
+            50
+          ],
+          [
+            19,
+            50
+          ],
+          [
+            20,
+            50
+          ],
+          [
+            21,
+            50
+          ],
+          [
+            22,
+            50
+          ],
+          [
+            23,
+            50
+          ],
+          [
+            24,
+            50
+          ]
+        ],
+        "derived_standable_cells_row_major": [
+          [
+            11,
+            37
+          ],
+          [
+            12,
+            37
+          ],
+          [
+            13,
+            37
+          ],
+          [
+            14,
+            37
+          ],
+          [
+            15,
+            37
+          ],
+          [
+            16,
+            37
+          ],
+          [
+            17,
+            37
+          ],
+          [
+            18,
+            37
+          ],
+          [
+            19,
+            37
+          ],
+          [
+            20,
+            37
+          ],
+          [
+            21,
+            37
+          ],
+          [
+            22,
+            37
+          ],
+          [
+            23,
+            37
+          ],
+          [
+            11,
+            38
+          ],
+          [
+            12,
+            38
+          ],
+          [
+            13,
+            38
+          ],
+          [
+            16,
+            38
+          ],
+          [
+            17,
+            38
+          ],
+          [
+            18,
+            38
+          ],
+          [
+            19,
+            38
+          ],
+          [
+            21,
+            38
+          ],
+          [
+            23,
+            38
+          ],
+          [
+            11,
+            39
+          ],
+          [
+            12,
+            39
+          ],
+          [
+            13,
+            39
+          ],
+          [
+            14,
+            39
+          ],
+          [
+            15,
+            39
+          ],
+          [
+            16,
+            39
+          ],
+          [
+            17,
+            39
+          ],
+          [
+            19,
+            39
+          ],
+          [
+            20,
+            39
+          ],
+          [
+            21,
+            39
+          ],
+          [
+            22,
+            39
+          ],
+          [
+            23,
+            39
+          ],
+          [
+            11,
+            40
+          ],
+          [
+            12,
+            40
+          ],
+          [
+            13,
+            40
+          ],
+          [
+            14,
+            40
+          ],
+          [
+            15,
+            40
+          ],
+          [
+            16,
+            40
+          ],
+          [
+            17,
+            40
+          ],
+          [
+            19,
+            40
+          ],
+          [
+            20,
+            40
+          ],
+          [
+            21,
+            40
+          ],
+          [
+            22,
+            40
+          ],
+          [
+            23,
+            40
+          ],
+          [
+            11,
+            41
+          ],
+          [
+            13,
+            41
+          ],
+          [
+            14,
+            41
+          ],
+          [
+            15,
+            41
+          ],
+          [
+            16,
+            41
+          ],
+          [
+            17,
+            41
+          ],
+          [
+            19,
+            41
+          ],
+          [
+            20,
+            41
+          ],
+          [
+            22,
+            41
+          ],
+          [
+            23,
+            41
+          ],
+          [
+            11,
+            42
+          ],
+          [
+            12,
+            42
+          ],
+          [
+            13,
+            42
+          ],
+          [
+            14,
+            42
+          ],
+          [
+            15,
+            42
+          ],
+          [
+            16,
+            42
+          ],
+          [
+            17,
+            42
+          ],
+          [
+            19,
+            42
+          ],
+          [
+            20,
+            42
+          ],
+          [
+            21,
+            42
+          ],
+          [
+            22,
+            42
+          ],
+          [
+            23,
+            42
+          ],
+          [
+            11,
+            43
+          ],
+          [
+            12,
+            43
+          ],
+          [
+            13,
+            43
+          ],
+          [
+            14,
+            43
+          ],
+          [
+            15,
+            43
+          ],
+          [
+            16,
+            43
+          ],
+          [
+            17,
+            43
+          ],
+          [
+            18,
+            43
+          ],
+          [
+            19,
+            43
+          ],
+          [
+            20,
+            43
+          ],
+          [
+            21,
+            43
+          ],
+          [
+            22,
+            43
+          ],
+          [
+            23,
+            43
+          ],
+          [
+            11,
+            44
+          ],
+          [
+            12,
+            44
+          ],
+          [
+            13,
+            44
+          ],
+          [
+            14,
+            44
+          ],
+          [
+            15,
+            44
+          ],
+          [
+            16,
+            44
+          ],
+          [
+            17,
+            44
+          ],
+          [
+            19,
+            44
+          ],
+          [
+            20,
+            44
+          ],
+          [
+            21,
+            44
+          ],
+          [
+            22,
+            44
+          ],
+          [
+            23,
+            44
+          ],
+          [
+            11,
+            45
+          ],
+          [
+            13,
+            45
+          ],
+          [
+            14,
+            45
+          ],
+          [
+            15,
+            45
+          ],
+          [
+            16,
+            45
+          ],
+          [
+            17,
+            45
+          ],
+          [
+            19,
+            45
+          ],
+          [
+            21,
+            45
+          ],
+          [
+            22,
+            45
+          ],
+          [
+            23,
+            45
+          ],
+          [
+            11,
+            46
+          ],
+          [
+            12,
+            46
+          ],
+          [
+            13,
+            46
+          ],
+          [
+            14,
+            46
+          ],
+          [
+            15,
+            46
+          ],
+          [
+            16,
+            46
+          ],
+          [
+            17,
+            46
+          ],
+          [
+            19,
+            46
+          ],
+          [
+            20,
+            46
+          ],
+          [
+            21,
+            46
+          ],
+          [
+            22,
+            46
+          ],
+          [
+            23,
+            46
+          ],
+          [
+            11,
+            47
+          ],
+          [
+            12,
+            47
+          ],
+          [
+            13,
+            47
+          ],
+          [
+            14,
+            47
+          ],
+          [
+            15,
+            47
+          ],
+          [
+            16,
+            47
+          ],
+          [
+            17,
+            47
+          ],
+          [
+            18,
+            47
+          ],
+          [
+            19,
+            47
+          ],
+          [
+            20,
+            47
+          ],
+          [
+            21,
+            47
+          ],
+          [
+            22,
+            47
+          ],
+          [
+            23,
+            47
+          ],
+          [
+            12,
+            48
+          ],
+          [
+            13,
+            48
+          ],
+          [
+            14,
+            48
+          ],
+          [
+            15,
+            48
+          ],
+          [
+            16,
+            48
+          ],
+          [
+            17,
+            48
+          ],
+          [
+            18,
+            48
+          ],
+          [
+            19,
+            48
+          ],
+          [
+            20,
+            48
+          ],
+          [
+            22,
+            48
+          ],
+          [
+            23,
+            48
+          ],
+          [
+            11,
+            49
+          ],
+          [
+            12,
+            49
+          ],
+          [
+            13,
+            49
+          ],
+          [
+            14,
+            49
+          ],
+          [
+            15,
+            49
+          ],
+          [
+            16,
+            49
+          ],
+          [
+            17,
+            49
+          ],
+          [
+            18,
+            49
+          ],
+          [
+            19,
+            49
+          ],
+          [
+            20,
+            49
+          ],
+          [
+            21,
+            49
+          ],
+          [
+            22,
+            49
+          ],
+          [
+            23,
+            49
+          ]
+        ],
+        "source_refs": [
+          {
+            "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+            "line_start": 139,
+            "line_end": 147
+          },
+          {
+            "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+            "line_start": 568,
+            "line_end": 591
+          },
+          {
+            "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+            "line_start": 1168,
+            "line_end": 1188
+          }
+        ]
+      }
+    }
+  },
+  "source_life_links": [
+    {
+      "id": "qinghe.sihai_inn.door_in",
+      "kind": "door",
+      "from": {
+        "site_id": "street",
+        "floor_id": "exterior",
+        "cell": [
+          17,
+          35
+        ]
+      },
+      "to": {
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          17,
+          36
+        ]
+      }
+    },
+    {
+      "id": "qinghe.sihai_inn.door_out",
+      "kind": "door",
+      "from": {
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          17,
+          36
+        ]
+      },
+      "to": {
+        "site_id": "street",
+        "floor_id": "exterior",
+        "cell": [
+          17,
+          35
+        ]
+      }
+    },
+    {
+      "id": "qinghe.sihai_inn.stairs_up",
+      "kind": "stairs",
+      "from": {
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          23,
+          48
+        ]
+      },
+      "to": {
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_2",
+        "cell": [
+          23,
+          48
+        ]
+      }
+    },
+    {
+      "id": "qinghe.sihai_inn.stairs_down",
+      "kind": "stairs",
+      "from": {
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_2",
+        "cell": [
+          23,
+          48
+        ]
+      },
+      "to": {
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          23,
+          48
+        ]
+      }
+    }
+  ],
+  "npcs": {
+    "source_initial_static_anchors": [
+      {
+        "id": "npc.qinghe.liang_sihai",
+        "name_key": "npc_liang_sihai_name",
+        "talk_key": "talk_liang_sihai",
+        "role_key": "role_innkeeper",
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          13,
+          42
+        ],
+        "art_kind": "ambient",
+        "art_column": 0
+      },
+      {
+        "id": "npc.qinghe.song_sao",
+        "name_key": "npc_song_sao_name",
+        "talk_key": "talk_song_sao",
+        "role_key": "role_kitchen",
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          20,
+          46
+        ],
+        "art_kind": "ambient",
+        "art_column": 1
+      }
+    ],
+    "display_names": {
+      "npc.qinghe.liang_sihai": "梁四海",
+      "npc.qinghe.song_sao": "宋嫂"
+    },
+    "source_expanded_life_anchors_in_inn": [
+      {
+        "id": "home_liang_sihai",
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_2",
+        "cell": [
+          14,
+          39
+        ],
+        "capacity": 1
+      },
+      {
+        "id": "home_song_sao",
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_2",
+        "cell": [
+          13,
+          41
+        ],
+        "capacity": 1
+      },
+      {
+        "id": "home_zhao_yicheng",
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_2",
+        "cell": [
+          13,
+          45
+        ],
+        "capacity": 1
+      },
+      {
+        "id": "work_liang_sihai",
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          13,
+          42
+        ],
+        "capacity": 1
+      },
+      {
+        "id": "work_song_sao",
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          20,
+          46
+        ],
+        "capacity": 1
+      }
+    ],
+    "source_daily_schedules": {
+      "npc.qinghe.liang_sihai": {
+        "source_ref": {
+          "path": "godot/labs/skeleton_lab/life/qinghe_town_life_catalog.gd",
+          "line_start": 321,
+          "line_end": 330
+        },
+        "periods": [
+          {
+            "start_minute": 0,
+            "end_minute_exclusive": 390,
+            "activity": "sleep",
+            "anchor_id": "home_liang_sihai"
+          },
+          {
+            "start_minute": 390,
+            "end_minute_exclusive": 450,
+            "activity": "rest",
+            "anchor_id": "home_liang_sihai"
+          },
+          {
+            "start_minute": 450,
+            "end_minute_exclusive": 750,
+            "activity": "work",
+            "anchor_id": "work_liang_sihai"
+          },
+          {
+            "start_minute": 750,
+            "end_minute_exclusive": 810,
+            "activity": "eat",
+            "anchor_id": "meal_liang_sihai"
+          },
+          {
+            "start_minute": 810,
+            "end_minute_exclusive": 1170,
+            "activity": "work",
+            "anchor_id": "work_liang_sihai"
+          },
+          {
+            "start_minute": 1170,
+            "end_minute_exclusive": 1260,
+            "activity": "social",
+            "anchor_id": "social_liang_sihai"
+          },
+          {
+            "start_minute": 1260,
+            "end_minute_exclusive": 1380,
+            "activity": "rest",
+            "anchor_id": "home_liang_sihai"
+          },
+          {
+            "start_minute": 1380,
+            "end_minute_exclusive": 1440,
+            "activity": "sleep",
+            "anchor_id": "home_liang_sihai"
+          }
+        ]
+      },
+      "npc.qinghe.song_sao": {
+        "source_ref": {
+          "path": "godot/labs/skeleton_lab/life/qinghe_town_life_catalog.gd",
+          "line_start": 331,
+          "line_end": 340
+        },
+        "periods": [
+          {
+            "start_minute": 0,
+            "end_minute_exclusive": 330,
+            "activity": "sleep",
+            "anchor_id": "home_song_sao"
+          },
+          {
+            "start_minute": 330,
+            "end_minute_exclusive": 390,
+            "activity": "rest",
+            "anchor_id": "home_song_sao"
+          },
+          {
+            "start_minute": 390,
+            "end_minute_exclusive": 660,
+            "activity": "work",
+            "anchor_id": "work_song_sao"
+          },
+          {
+            "start_minute": 660,
+            "end_minute_exclusive": 720,
+            "activity": "eat",
+            "anchor_id": "meal_song_sao"
+          },
+          {
+            "start_minute": 720,
+            "end_minute_exclusive": 1050,
+            "activity": "work",
+            "anchor_id": "work_song_sao"
+          },
+          {
+            "start_minute": 1050,
+            "end_minute_exclusive": 1170,
+            "activity": "social",
+            "anchor_id": "social_song_sao"
+          },
+          {
+            "start_minute": 1170,
+            "end_minute_exclusive": 1320,
+            "activity": "rest",
+            "anchor_id": "home_song_sao"
+          },
+          {
+            "start_minute": 1320,
+            "end_minute_exclusive": 1440,
+            "activity": "sleep",
+            "anchor_id": "home_song_sao"
+          }
+        ]
+      }
+    },
+    "other_inn_resident": "npc.qinghe.zhao_yicheng has upstairs home [13,45], works in post station. Do not infer that only two people occupy this inn.",
+    "source_refs": [
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "line_start": 189,
+        "line_end": 194
+      },
+      {
+        "path": "godot/labs/skeleton_lab/life/qinghe_town_life_catalog.gd",
+        "line_start": 50,
+        "line_end": 68
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+        "line_start": 3470,
+        "line_end": 3503
+      }
+    ]
+  },
+  "keep_clear": {
+    "all_source_standable_cells": "Every standable cell listed in inn.floor_data must remain standable in first model prototype; extra collision means source geometry change.",
+    "highlighted_cells": [
+      {
+        "floor_id": "floor_1",
+        "cell": [
+          17,
+          36
+        ],
+        "reason": "Authored sole north entry/exit and interior spawn"
+      },
+      {
+        "floor_id": "floor_1",
+        "cell": [
+          17,
+          37
+        ],
+        "reason": "Derived immediately inward cardinal approach to north door"
+      },
+      {
+        "floor_id": "floor_1",
+        "cell": [
+          17,
+          43
+        ],
+        "reason": "Derived one-cell gap between the two source partition runs"
+      },
+      {
+        "floor_id": "floor_2",
+        "cell": [
+          18,
+          43
+        ],
+        "reason": "Derived gap between second-floor source partition runs"
+      },
+      {
+        "floor_id": "floor_2",
+        "cell": [
+          12,
+          38
+        ],
+        "reason": "Explicitly left unfurnished by source comment; rest zone center cell"
+      },
+      {
+        "floor_id": "floor_1",
+        "cell": [
+          23,
+          48
+        ],
+        "reason": "Authored stair portal landing"
+      },
+      {
+        "floor_id": "floor_2",
+        "cell": [
+          23,
+          48
+        ],
+        "reason": "Authored stair portal landing"
+      },
+      {
+        "floor_id": "floor_2",
+        "cell": [
+          14,
+          39
+        ],
+        "reason": "Authored civil-life anchor home_liang_sihai"
+      },
+      {
+        "floor_id": "floor_2",
+        "cell": [
+          13,
+          41
+        ],
+        "reason": "Authored civil-life anchor home_song_sao"
+      },
+      {
+        "floor_id": "floor_2",
+        "cell": [
+          13,
+          45
+        ],
+        "reason": "Authored civil-life anchor home_zhao_yicheng"
+      },
+      {
+        "floor_id": "floor_1",
+        "cell": [
+          13,
+          42
+        ],
+        "reason": "Authored civil-life anchor work_liang_sihai"
+      },
+      {
+        "floor_id": "floor_1",
+        "cell": [
+          20,
+          46
+        ],
+        "reason": "Authored civil-life anchor work_song_sao"
+      }
+    ],
+    "exterior_door_approach_cell": [
+      17,
+      35
+    ],
+    "road_access_strip_cells_rect": [
+      16,
+      31,
+      3,
+      5
+    ],
+    "floor_2_rest_zone_center_point_pixels": [
+      196,
+      623
+    ],
+    "floor_2_rest_zone_center_cell": [
+      12,
+      38
+    ],
+    "floor_2_standable_cells_with_centers_in_rest_zone": [
+      [
+        11,
+        37
+      ],
+      [
+        12,
+        37
+      ],
+      [
+        13,
+        37
+      ],
+      [
+        11,
+        38
+      ],
+      [
+        12,
+        38
+      ],
+      [
+        13,
+        38
+      ],
+      [
+        11,
+        39
+      ],
+      [
+        12,
+        39
+      ],
+      [
+        13,
+        39
+      ],
+      [
+        11,
+        40
+      ],
+      [
+        12,
+        40
+      ],
+      [
+        13,
+        40
+      ]
+    ],
+    "limits": "Highlighted gaps/approach are derived critical examples, not permission to block unhighlighted standable cells. Decorative mesh overhang must not occlude/obstruct the approved path or mutate source solids."
+  },
+  "services": {
+    "canonical_service_id": "No separate canonical service content ID found for these interactions; existing named signals/planners own the entry points. Do not invent one in the mesh.",
+    "rest_zone": {
+      "floor_id": "floor_2",
+      "rect_pixels": [
+        164,
+        591,
+        64,
+        64
+      ],
+      "center_pixels": [
+        196,
+        623
+      ],
+      "definition": "Rect2(building_origin + (20,31),(32,32)).grow(16)",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+          "line_start": 837,
+          "line_end": 843
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 3031,
+          "line_end": 3053
+        }
+      ]
+    },
+    "short_rest": {
+      "signal": "qinghe_inn_rest_requested",
+      "screen_public_gate": "housing_rest_context_allowed()",
+      "planner": "SkeletonGameState.plan_qinghe_inn_rest",
+      "coin_cost": 5,
+      "max_hp_gain": 30,
+      "elapsed_minutes": 0,
+      "rng": "zero-RNG canonical planner",
+      "gates": "Actual live inn floor_2 rest locality; living nonterminal guest in canonical town, missing HP and enough coins; Main replans, reducer applies exact ordered deltas, save before promotion.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/game_state.gd",
+          "line_start": 198,
+          "line_end": 200
+        },
+        {
+          "path": "godot/labs/skeleton_lab/game_state.gd",
+          "line_start": 2888,
+          "line_end": 2927
+        },
+        {
+          "path": "godot/labs/skeleton_lab/main.gd",
+          "line_start": 5313,
+          "line_end": 5372
+        }
+      ]
+    },
+    "civil_sleep": {
+      "signal": "qinghe_civil_sleep_requested",
+      "screen_public_gate": "civil_sleep_context_allowed()",
+      "planner": "SkeletonGameState.plan_qinghe_civil_sleep",
+      "coin_cost": 5,
+      "max_hp_gain": 30,
+      "elapsed_minutes": 480,
+      "gates": "Live same floor_2 rest zone and availability; full HP allowed; advances canonical civil time, elapsed-time consequences apply before healing, Main commit/save path.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/game_state.gd",
+          "line_start": 130,
+          "line_end": 130
+        },
+        {
+          "path": "godot/labs/skeleton_lab/game_state.gd",
+          "line_start": 1392,
+          "line_end": 1429
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 3081,
+          "line_end": 3084
+        },
+        {
+          "path": "godot/labs/skeleton_lab/main.gd",
+          "line_start": 5295,
+          "line_end": 5310
+        }
+      ]
+    },
+    "companion_recovery": {
+      "character_id": "npc.qinghe.lu_qing",
+      "signal": "lu_qing_rest_requested",
+      "coin_cost": 5,
+      "elapsed_minutes": 480,
+      "max_hp_gain": 30,
+      "gates": "Actual canonical inn locality plus injured returned companion and current eligibility; Town dispatch further requires rest zone. Reuse existing complete recovery transaction.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/game_state.gd",
+          "line_start": 125,
+          "line_end": 127
+        },
+        {
+          "path": "godot/labs/skeleton_lab/game_state.gd",
+          "line_start": 4340,
+          "line_end": 4349
+        },
+        {
+          "path": "godot/labs/skeleton_lab/game_state.gd",
+          "line_start": 4451,
+          "line_end": 4500
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 2950,
+          "line_end": 2959
+        }
+      ]
+    }
+  },
+  "nearby_source_context": {
+    "suggested_model_stage_crop_cells": [
+      0,
+      23,
+      50,
+      34
+    ],
+    "crop_is_prototype_framing_only": true,
+    "neighbor_buildings": [
+      {
+        "id": "qinghe.post_station",
+        "name_key": "building_post_station",
+        "footprint": [
+          34,
+          36,
+          15,
+          14
+        ],
+        "door_cell": [
+          41,
+          36
+        ],
+        "art_column": 3,
+        "sign_column": 3,
+        "floors": [
+          "floor_1"
+        ],
+        "partitions": {
+          "floor_1": [
+            [
+              35,
+              42,
+              6,
+              1
+            ],
+            [
+              42,
+              42,
+              2,
+              1
+            ]
+          ]
+        },
+        "expected_reachable": {
+          "floor_1": 135
+        }
+      }
+    ],
+    "road_rects_intersecting_crop": [
+      [
+        0,
+        27,
+        95,
+        4
+      ],
+      [
+        42,
+        23,
+        20,
+        12
+      ],
+      [
+        13,
+        19,
+        3,
+        8
+      ],
+      [
+        32,
+        19,
+        3,
+        8
+      ],
+      [
+        16,
+        31,
+        3,
+        5
+      ],
+      [
+        40,
+        31,
+        3,
+        5
+      ],
+      [
+        28,
+        33,
+        4,
+        35
+      ]
+    ],
+    "scenery_intersecting_crop": [
+      {
+        "kind": "house",
+        "art": "dwelling_mirror",
+        "solid": [
+          1,
+          38,
+          7,
+          11
+        ],
+        "source_line": 308
+      },
+      {
+        "kind": "stall",
+        "art": 0,
+        "solid": [
+          36,
+          23,
+          3,
+          2
+        ],
+        "source_line": 311
+      },
+      {
+        "kind": "stall",
+        "art": 1,
+        "solid": [
+          21,
+          23,
+          3,
+          2
+        ],
+        "source_line": 312
+      },
+      {
+        "kind": "stall",
+        "art": 3,
+        "solid": [
+          26,
+          31,
+          3,
+          2
+        ],
+        "source_line": 314
+      },
+      {
+        "kind": "stall",
+        "art": 1,
+        "solid": [
+          28,
+          23,
+          3,
+          2
+        ],
+        "source_line": 315
+      },
+      {
+        "kind": "stall",
+        "art": 3,
+        "solid": [
+          18,
+          23,
+          3,
+          2
+        ],
+        "source_line": 316
+      },
+      {
+        "kind": "stall",
+        "art": 0,
+        "solid": [
+          36,
+          31,
+          3,
+          2
+        ],
+        "source_line": 317
+      },
+      {
+        "kind": "decor",
+        "art": 4,
+        "solid": [
+          6,
+          26,
+          1,
+          1
+        ],
+        "source_line": 319
+      },
+      {
+        "kind": "decor",
+        "art": 4,
+        "solid": [
+          25,
+          26,
+          1,
+          1
+        ],
+        "source_line": 320
+      },
+      {
+        "kind": "decor",
+        "art": 4,
+        "solid": [
+          40,
+          26,
+          1,
+          1
+        ],
+        "source_line": 321
+      },
+      {
+        "kind": "decor",
+        "art": 4,
+        "solid": [
+          8,
+          31,
+          1,
+          1
+        ],
+        "source_line": 324
+      },
+      {
+        "kind": "decor",
+        "art": 4,
+        "solid": [
+          31,
+          31,
+          1,
+          1
+        ],
+        "source_line": 325
+      },
+      {
+        "kind": "decor",
+        "art": 0,
+        "solid": [
+          34,
+          51,
+          2,
+          2
+        ],
+        "source_line": 329
+      },
+      {
+        "kind": "decor",
+        "art": 2,
+        "solid": [
+          49,
+          44,
+          2,
+          1
+        ],
+        "source_line": 330
+      },
+      {
+        "kind": "decor",
+        "art": 12,
+        "solid": [
+          38,
+          51,
+          2,
+          1
+        ],
+        "source_line": 333
+      },
+      {
+        "kind": "prop",
+        "art": 20,
+        "solid": [
+          11,
+          35,
+          1,
+          1
+        ],
+        "source_line": 349
+      },
+      {
+        "kind": "prop",
+        "art": 22,
+        "solid": [
+          12,
+          35,
+          1,
+          1
+        ],
+        "source_line": 350
+      },
+      {
+        "kind": "prop",
+        "art": 2,
+        "solid": [
+          23,
+          35,
+          1,
+          1
+        ],
+        "source_line": 351
+      },
+      {
+        "kind": "prop",
+        "art": 32,
+        "solid": [
+          35,
+          35,
+          1,
+          1
+        ],
+        "source_line": 352
+      },
+      {
+        "kind": "prop",
+        "art": 33,
+        "solid": [
+          47,
+          35,
+          1,
+          1
+        ],
+        "source_line": 353
+      },
+      {
+        "kind": "tree",
+        "art": 3,
+        "solid": [
+          3,
+          33,
+          1,
+          1
+        ],
+        "source_line": 365
+      },
+      {
+        "kind": "tree",
+        "art": 4,
+        "solid": [
+          9,
+          51,
+          1,
+          1
+        ],
+        "source_line": 366
+      },
+      {
+        "kind": "tree",
+        "art": 0,
+        "solid": [
+          27,
+          51,
+          1,
+          1
+        ],
+        "source_line": 367
+      },
+      {
+        "kind": "decor",
+        "art": 8,
+        "solid": [
+          2,
+          52,
+          1,
+          1
+        ],
+        "source_line": 370
+      },
+      {
+        "kind": "decor",
+        "art": 9,
+        "solid": [
+          46,
+          51,
+          1,
+          1
+        ],
+        "source_line": 373
+      },
+      {
+        "kind": "house",
+        "art": "dwelling",
+        "solid": [
+          4,
+          54,
+          7,
+          11
+        ],
+        "source_line": 383
+      },
+      {
+        "kind": "house",
+        "art": "smithy",
+        "solid": [
+          35,
+          54,
+          8,
+          11
+        ],
+        "source_line": 384
+      },
+      {
+        "kind": "wall_h",
+        "art": 0,
+        "solid": [
+          12,
+          53,
+          12,
+          1
+        ],
+        "source_line": 399
+      },
+      {
+        "kind": "wall_v",
+        "art": 0,
+        "solid": [
+          12,
+          54,
+          1,
+          10
+        ],
+        "source_line": 405
+      },
+      {
+        "kind": "wall_v",
+        "art": 0,
+        "solid": [
+          24,
+          54,
+          1,
+          10
+        ],
+        "source_line": 406
+      }
+    ],
+    "surface_patches_intersecting_crop": [
+      {
+        "kind": "packed_earth",
+        "rect": [
+          14,
+          55,
+          10,
+          9
+        ]
+      }
+    ],
+    "source_refs": [
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "line_start": 69,
+        "line_end": 110
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "line_start": 149,
+        "line_end": 154
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "line_start": 280,
+        "line_end": 293
+      },
+      {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_layout.gd",
+        "line_start": 295,
+        "line_end": 505
+      }
+    ],
+    "notes": [
+      "Inn entry connects north through x16..18, y31..35 to main east-west street y27..30.",
+      "Post station is the actual civic neighbor east; western dwelling is noninteractive source scenery.",
+      "Do not call suggested crop a new world tile, add extra canonical sites, or move the inn door to face camera."
+    ]
+  },
+  "prototype_mapping_proposal": {
+    "authority": "PROPOSED_PRESENTATION_CONVENTION_NOT_SOURCE_GEOMETRY",
+    "cell_to_model_unit_scale": 1.0,
+    "unit_scale_is_tuning": true,
+    "global_source_cell_corner_blender": "(X=cell.x, Y=-cell.y, Z=visual_height)",
+    "global_source_cell_corner_godot": "(X=cell.x, Y=visual_height, Z=cell.y)",
+    "inn_local_cell_corner_blender": "(X=cell.x-10, Y=-(cell.y-36), Z=visual_height)",
+    "inn_local_cell_corner_godot": "(X=cell.x-10, Y=visual_height, Z=cell.y-36)",
+    "cell_centers": "Blender (cell.x-10+0.5, -(cell.y-36+0.5), visual_height); Godot (cell.x-10+0.5, visual_height, cell.y-36+0.5). Height never changes source 2D coordinates.",
+    "floor_heights": null,
+    "height_policy": "Choose and label floor heights/roof pitch/thickness/stair representation as prototype tuning. Source defines floor IDs, no metric rise.",
+    "export_caveat": "Accepted prototype convention negates Blender Y before standard glTF axis conversion: Blender (x,-source_y,h) -> Godot (x,h,+source_y). Record actual export transform and verify asymmetrical named anchors + winding/normals after import. Earlier abstract Blender Y=source_y proposal is superseded; do not mirror the north door to make a render convenient.",
+    "required_anchor_checks": [
+      "inn origin [10,36]",
+      "north door [17,36] / local [7,0]",
+      "outside approach [17,35] / local [7,-1]",
+      "stairs [23,48] / local [13,12]",
+      "upstairs rest [12,38] / local [2,2]"
+    ],
+    "view_policy": "Cardinal gameplay axes unrotated; inspect-only camera may vary angle locally without changing canonical input/picking/source geometry.",
+    "mesh_policy": "Editable true roof/wall/floor/door/window/furniture geometry and GLB; render PNG is review evidence only, not final flat runtime building texture.",
+    "possible_local_node_labels": [
+      "SihaiInn_Visual",
+      "Floor1_Visual",
+      "Floor2_Visual",
+      "Roof_Visual",
+      "SourceAnchor_DoorNorth",
+      "SourceAnchor_Stairs_Floor1",
+      "SourceAnchor_Stairs_Floor2",
+      "SourceAnchor_RestFloor2"
+    ],
+    "labels_are_proposed_not_canonical_ids": true
+  },
+  "integration_seams": [
+    {
+      "name": "Current scene ownership",
+      "facts": "Control + Camera2D + HUD CanvasLayer; no current Node3D building renderer in this scene. A runtime model needs an explicit parent-owned 3D view/SubViewport adapter rather than assuming the GLB replaces a Texture2D assignment.",
+      "source_ref": {
+        "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.tscn",
+        "line_start": 1,
+        "line_end": 25
+      }
+    },
+    {
+      "name": "Current exterior/interior painting",
+      "facts": "QingheTownArt draws Texture2D into the exact layout footprint, then a north porch overlay. Entered floor is procedural 2D cutaway plus sorted furnishings; model upgrade must replace visual painter surface while reading the same source geometry.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_art.gd",
+          "line_start": 27,
+          "line_end": 35
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_art.gd",
+          "line_start": 467,
+          "line_end": 478
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town_art.gd",
+          "line_start": 495,
+          "line_end": 536
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 3325,
+          "line_end": 3413
+        }
+      ]
+    },
+    {
+      "name": "Current movement and picking",
+      "facts": "Accepted swept 2D movement uses layout pixel_cell/is_solid; locality focus uses door/exit/stair/rest regions and nearest visible NPC, not visual mesh triangle picking. Mesh ray hit may propose an authored source anchor; existing source/locality/visibility/gates still decide. Do not add mesh-derived collision facts.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1146,
+          "line_end": 1187
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1249,
+          "line_end": 1288
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1710,
+          "line_end": 1748
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1973,
+          "line_end": 1982
+        }
+      ]
+    },
+    {
+      "name": "Door/floor transitions",
+      "facts": "Walking into exact door or validated E/button action shares _enter_building/_exit_building. _change_floor moves to same source stair center on destination plane. No 3D physics callback can become another persistent-state writer.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1249,
+          "line_end": 1272
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1425,
+          "line_end": 1479
+        }
+      ]
+    },
+    {
+      "name": "Camera and controller",
+      "facts": "Current camera_target uses source 2D point, facing, indoors, 12px lead/lift and map clamp; currently no orbit model inspector. A new inspect angle needs explicit local camera state and input mode, while preserving direction mapping and existing modal/action gates.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 923,
+          "line_end": 1038
+        },
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 1291,
+          "line_end": 1338
+        }
+      ]
+    },
+    {
+      "name": "NPC life and save authority",
+      "facts": "Visible roster and current position come from canonical CivilLifeProjection; render interpolation local. Main commits local pose through public GameState planner/reducer. Use real residents, floor IDs, anchors and current availability; no fixed posed actor substituted for live identity.",
+      "source_refs": [
+        {
+          "path": "godot/labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd",
+          "line_start": 3470,
+          "line_end": 3503
+        },
+        {
+          "path": "godot/labs/skeleton_lab/main.gd",
+          "line_start": 1880,
+          "line_end": 1887
+        },
+        {
+          "path": "godot/labs/skeleton_lab/game_state.gd",
+          "line_start": 1128,
+          "line_end": 1140
+        }
+      ]
+    }
+  ],
+  "audit_validation": {
+    "source_lexical_extraction": "PASS",
+    "exact_checkout_and_clean_status": "PASS",
+    "furnishings_disjoint_from_boundary_and_partitions": "PASS",
+    "full_cardinal_connectivity_both_floors": "PASS_PYTHON_MIRROR",
+    "highlighted_keep_clear_cells_standable": "PASS",
+    "current_godot_or_blender_runtime": "NOT_RUN",
+    "existing_unit_tests": "READ_ONLY_SOURCE_NOT_RUN",
+    "test_source_refs": [
+      {
+        "path": "godot/tests/unit/test_qinghe_town_density.gd",
+        "line_start": 150,
+        "line_end": 172
+      },
+      {
+        "path": "godot/tests/unit/test_qinghe_runtime_visual_catalog.gd",
+        "line_start": 688,
+        "line_end": 707
+      }
+    ]
+  }
+}

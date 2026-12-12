@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v67_shared_ground/shared_ground_preview_v67.gd" id="1_script"]
+
+[node name="EastForestDistrictV68" type="Node2D"]
+script = ExtResource("1_script")
+use_road_contacts = true
+east_forest_enabled = true
+camera_zoom = Vector2(1, 1)

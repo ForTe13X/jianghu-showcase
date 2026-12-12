@@ -1,0 +1,144 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/escort_yard_wilderness_688x384.png" id="1_backdrop"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/patrol_actor.tscn" id="2_actor"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/sprites/escort_looter.png" id="3_looter"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/sprites/a_he.png" id="4_escort"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/interaction_anchor.tscn" id="5_anchor"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/world_prop.tscn" id="6_prop"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/eastern_field_192.png" id="7_field"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/farmstead_192.png" id="8_farmstead"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/nature/farm_hedgerow_96x48.png" id="9_hedgerow"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/nature/dry_thorn_scrub_96x64.png" id="10_scrub"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/player_actor.tscn" id="11_player"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/maps/components/escort_yard_blockers.tscn" id="12_blockers"]
+
+[node name="EscortYard" type="Node2D"]
+texture_filter = 1
+
+[node name="Ground" type="ColorRect" parent="."]
+z_index = -11
+offset_right = 2048.0
+offset_bottom = 1152.0
+mouse_filter = 2
+color = Color(0.19, 0.18, 0.14, 1)
+
+[node name="EscortYardBackdrop" type="Sprite2D" parent="."]
+z_index = -9
+position = Vector2(680, 384)
+texture = ExtResource("1_backdrop")
+centered = false
+
+[node name="Blockers" parent="." instance=ExtResource("12_blockers")]
+
+[node name="Props" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Actor_盗宝贼" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(1138, 584)
+actor_name = "盗宝贼"
+role = "hostile"
+sprite_texture = ExtResource("3_looter")
+patrol_points = PackedVector2Array(1138, 584, 1184, 610, 1106, 626)
+patrol_speed = 21.0
+awareness_radius = 92.0
+linked_action_id = "engage"
+
+[node name="Actor_负伤镖师" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(858, 608)
+actor_name = "负伤镖师"
+role = "neutral"
+sprite_texture = ExtResource("4_escort")
+patrol_points = PackedVector2Array(858, 608)
+patrol_speed = 0.0
+awareness_radius = 0.0
+linked_action_id = "talk"
+
+[node name="Actor_截道探子" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(580, 850)
+actor_name = "截道探子"
+role = "hostile"
+sprite_texture = ExtResource("3_looter")
+patrol_points = PackedVector2Array(580, 850, 490, 906, 620, 982)
+patrol_speed = 22.0
+awareness_radius = 102.0
+linked_action_id = "wild_engage"
+
+[node name="PlayerActor" parent="Props" instance=ExtResource("11_player")]
+position = Vector2(1006, 654)
+
+[node name="EasternField" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1690, 552)
+texture = ExtResource("7_field")
+sprite_offset = Vector2(-96, -144)
+
+[node name="Farmstead" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1630, 880)
+texture = ExtResource("8_farmstead")
+sprite_offset = Vector2(-96, -144)
+
+[node name="Hedgerow" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1460, 724)
+texture = ExtResource("9_hedgerow")
+sprite_offset = Vector2(-48, -42)
+
+[node name="DryScrub" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(420, 936)
+texture = ExtResource("10_scrub")
+sprite_offset = Vector2(-48, -54)
+
+[node name="Spawn" type="Marker2D" parent="."]
+position = Vector2(1006, 654)
+gizmo_extents = 18.0
+metadata/anchor_kind = "player_spawn"
+metadata/coordinate_system = "player_foot"
+
+[node name="ActionAnchors" type="Node2D" parent="."]
+
+[node name="talk" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(866, 618)
+action_id = "talk"
+action_label = "问镖师"
+action_kind = "narrative"
+
+[node name="explore" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(966, 598)
+action_id = "explore"
+action_label = "查看翻车"
+action_kind = "narrative"
+
+[node name="loot" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1032, 622)
+action_id = "loot"
+action_label = "清点残货"
+action_kind = "scavenge"
+
+[node name="engage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1150, 596)
+action_id = "engage"
+action_label = "夺回前院"
+action_kind = "battle"
+actor_name = "盗宝贼"
+
+[node name="trail_clue" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1530, 258)
+action_id = "trail_clue"
+action_label = "核对里程碑"
+action_kind = "narrative"
+
+[node name="wild_forage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(480, 850)
+action_id = "wild_forage"
+action_label = "搜翻覆货车"
+action_kind = "scavenge"
+
+[node name="wild_engage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(580, 850)
+action_id = "wild_engage"
+action_label = "截住探子"
+action_kind = "battle"
+actor_name = "截道探子"

@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.hidden_weapon.dumang_zhen",
+	"display_name": "毒芒针",
+	"item_type": "hidden_weapon",
+	"equip_slot": "off_hand",
+	"rarity": "rare",
+	"stat_mods": {"attack": 5, "defense": -2, "speed": -2},
+	"grant_skill_ids": ["skill.palm.fugu_zhang"],
+	"base_value": 130,
+	"tags": ["weapon", "illegal", "scarce"]
+}

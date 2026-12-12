@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.encircle_breakout_master",
+	"base_scenario": "encounter.qinghe.encircle_breakout_master",
+	"build_id": "build.dp2.chen_yu_master",
+	"power_tier": "master",
+	"archetype": "baseline",
+	"matrix_role": "cell",
+	"variant_role": "baseline",
+	"pair_id": "pair.dp2.encircle_breakout_master",
+	"metric": "objective_success_bp",
+	"threshold_bp": 7000,
+	"seed_start": 1,
+	"runs": 300
+}

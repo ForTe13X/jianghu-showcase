@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "purpose": "Genuine unchanged save14 native writer fixtures for civilian save15 identity/provenance migration; historical evidence, not new gameplay execution.",
+  "source_snapshot": {
+    "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\source_snapshot_candidate01.json",
+    "sha256": "16bac9a9ad8039051f29b1f0aa71d3e2cb2f82d0fe42905c6fe630d216855931"
+  },
+  "actual_old_writer": {
+    "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\candidate01\\godot\\core\\save_manager.gd",
+    "sha256": "335762b221645f4416db338d107add12808b66a8d6ff5455300b235a2e3f1ec0",
+    "CURRENT_SAVE_VERSION": 14
+  },
+  "fixtures": [
+    {
+      "fixture": "save_v14_civilian_prestate_rich_common.json",
+      "sha256": "3e2a87fefc067b6d549b6e97a12e022f298786040d7fb576a0999254accbb9bd",
+      "bytes": 44868,
+      "state_hash": "e7eb2772fb82d5eaddd582e13801e5f3ae2cd82a4f235cd1b834f68d1472a0a6",
+      "original_actual_save": "E:\\Jianghu\\validation\\full_build_progression_20261016\\acquire_native1280_candidate01_v4\\actual_save\\save.json",
+      "actual_capture_supervisor": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\acquire_native1280_candidate01_v4\\capture_supervisor.json",
+        "sha256": "82391f6f1382b5295933210202a49372f62bf999a438c853ac4defa8719d8452"
+      },
+      "capture_report": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\acquire_native1280_candidate01_v4\\capture_report.json",
+        "sha256": "fa7293f78d028f7f979be5780629f95a26b0d19f0e82429bc62757ad47f3bb60"
+      },
+      "capture_audit": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\acquire_native1280_candidate01_v4\\capture_audit.json",
+        "sha256": "7b9a2dfd10565c10b881f80d86ff797fb6f9992a0e7c537f34fea255ec56d65d"
+      }
+    },
+    {
+      "fixture": "save_v14_civilian_prestate_rich_pending_active4.json",
+      "sha256": "e1d145e8fa5b0167a15b8c9291540515c90990462bdea719b2013e013055bf43",
+      "bytes": 127818,
+      "state_hash": "3cbac6cd4bc04fe13325b5445fc6468e87f571e84bd05e3c7ca7c23710ea5732",
+      "original_actual_save": "E:\\Jianghu\\validation\\full_build_progression_20261016\\branch_tieyi_two_native1280_candidate01_v4_lossless\\actual_save\\save.1.json",
+      "actual_capture_supervisor": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\branch_tieyi_two_native1280_candidate01_v4_lossless\\capture_supervisor.json",
+        "sha256": "b53ca7d7f388c8c24a1b4cc5f27211e439f77326cf8d26bcee3902ad29780e33"
+      },
+      "capture_report": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\branch_tieyi_two_native1280_candidate01_v4_lossless\\capture_report.json",
+        "sha256": "7be53b11988ea95be2cc4f477e7c8bc0c85db608b487e768c643c3ef78373b27"
+      },
+      "capture_audit": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\branch_tieyi_two_native1280_candidate01_v4_lossless\\capture_audit.json",
+        "sha256": "29dba91a527170b9747d814bae92dd59ff4818c35dc3df8a71622f11ba98d457"
+      }
+    },
+    {
+      "fixture": "save_v14_civilian_prestate_rich_settled_receipt3.json",
+      "sha256": "b5479b08156065e4aafcd0f9c1ae1211cd3637e296caddd0c067dfa160ac1044",
+      "bytes": 53769,
+      "state_hash": "a798c46747ce79c0344a7067547baf644a7b88e1ed529f52567fc83c4a6c052a",
+      "original_actual_save": "E:\\Jianghu\\validation\\full_build_progression_20261016\\branch_tieyi_two_native1280_candidate01_v4_lossless\\actual_save\\save.json",
+      "actual_capture_supervisor": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\branch_tieyi_two_native1280_candidate01_v4_lossless\\capture_supervisor.json",
+        "sha256": "b53ca7d7f388c8c24a1b4cc5f27211e439f77326cf8d26bcee3902ad29780e33"
+      },
+      "capture_report": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\branch_tieyi_two_native1280_candidate01_v4_lossless\\capture_report.json",
+        "sha256": "7be53b11988ea95be2cc4f477e7c8bc0c85db608b487e768c643c3ef78373b27"
+      },
+      "capture_audit": {
+        "path": "E:\\Jianghu\\validation\\full_build_progression_20261016\\branch_tieyi_two_native1280_candidate01_v4_lossless\\capture_audit.json",
+        "sha256": "29dba91a527170b9747d814bae92dd59ff4818c35dc3df8a71622f11ba98d457"
+      }
+    }
+  ],
+  "copied_without_reencoding": true,
+  "current15_writer_executed": false,
+  "engine_Git_API_provider_calls": 0
+}

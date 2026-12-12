@@ -1,0 +1,14 @@
+{
+	"schema_version": 1,
+	"character_id": "npc.qinghe.chen_yu.legend",
+	"grade": "master",
+	"stance": "breakout",
+	"passive_id": "mindlaw.zhanshen_jue",
+	"lightness_id": "",
+	"slots": [
+		{"skill_id": "skill.fist.leishen_yin", "target_rule": "all_adjacent_enemies", "conditions": []},
+		{"skill_id": "skill.palm.hantan_zhang", "target_rule": "lowest_hp_enemy", "conditions": []},
+		{"skill_id": "skill.blade.pofeng_dao", "target_rule": "lowest_hp_enemy", "conditions": []},
+		{"skill_id": "skill.blade.pudao_kan", "target_rule": "lowest_hp_enemy", "conditions": []}
+	]
+}

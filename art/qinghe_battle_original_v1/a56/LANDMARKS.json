@@ -1,0 +1,1874 @@
+{
+  "chen_yu/idle_south_00": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      2,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_south_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      1,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_south_02": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      2,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_south_03": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      2,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_west_00": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "chen_yu/idle_west_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "chen_yu/idle_west_02": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "chen_yu/idle_west_03": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "chen_yu/idle_east_00": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_east_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_east_02": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_east_03": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_north_00": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_north_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_north_02": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/idle_north_03": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_south_00": {
+    "body_bob_px": 0,
+    "stride_px": 4,
+    "arm_swing_px": 2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        38,
+        30,
+        41
+      ]
+    ],
+    "body_bounds": [
+      12,
+      2,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_south_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": -1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        17,
+        38,
+        22,
+        41
+      ],
+      [
+        24,
+        40,
+        29,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      1,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_south_02": {
+    "body_bob_px": 0,
+    "stride_px": -4,
+    "arm_swing_px": -2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        38,
+        21,
+        41
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      2,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_south_03": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        17,
+        40,
+        22,
+        43
+      ],
+      [
+        24,
+        38,
+        29,
+        41
+      ]
+    ],
+    "body_bounds": [
+      12,
+      1,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_west_00": {
+    "body_bob_px": 0,
+    "stride_px": 4,
+    "arm_swing_px": 2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        24,
+        40,
+        30,
+        43
+      ],
+      [
+        18,
+        40,
+        24,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "chen_yu/walk_west_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": -1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        38,
+        26,
+        41
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "chen_yu/walk_west_02": {
+    "body_bob_px": 0,
+    "stride_px": -4,
+    "arm_swing_px": -2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        22,
+        43
+      ],
+      [
+        26,
+        40,
+        32,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "chen_yu/walk_west_03": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        38,
+        28,
+        41
+      ]
+    ],
+    "body_bounds": [
+      13,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "chen_yu/walk_east_00": {
+    "body_bob_px": 0,
+    "stride_px": 4,
+    "arm_swing_px": 2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        24,
+        40,
+        30,
+        43
+      ],
+      [
+        18,
+        40,
+        24,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_east_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": -1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        38,
+        26,
+        41
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_east_02": {
+    "body_bob_px": 0,
+    "stride_px": -4,
+    "arm_swing_px": -2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        22,
+        43
+      ],
+      [
+        26,
+        40,
+        32,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_east_03": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        38,
+        28,
+        41
+      ]
+    ],
+    "body_bounds": [
+      11,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_north_00": {
+    "body_bob_px": 0,
+    "stride_px": 4,
+    "arm_swing_px": 2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        38,
+        30,
+        41
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_north_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": -1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        17,
+        38,
+        22,
+        41
+      ],
+      [
+        24,
+        40,
+        29,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_north_02": {
+    "body_bob_px": 0,
+    "stride_px": -4,
+    "arm_swing_px": -2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        38,
+        21,
+        41
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      11,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "chen_yu/walk_north_03": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        17,
+        40,
+        22,
+        43
+      ],
+      [
+        24,
+        38,
+        29,
+        41
+      ]
+    ],
+    "body_bounds": [
+      11,
+      1,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/idle_south_00": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/idle_west_00": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      9,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "a_he/idle_east_00": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      4,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/idle_north_00": {
+    "body_bob_px": 0,
+    "stride_px": 0,
+    "arm_swing_px": 0,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      4,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_south_00": {
+    "body_bob_px": 0,
+    "stride_px": 4,
+    "arm_swing_px": 2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        38,
+        30,
+        41
+      ]
+    ],
+    "body_bounds": [
+      12,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_south_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": -1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        17,
+        38,
+        22,
+        41
+      ],
+      [
+        24,
+        40,
+        29,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_south_02": {
+    "body_bob_px": 0,
+    "stride_px": -4,
+    "arm_swing_px": -2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        38,
+        21,
+        41
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_south_03": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        17,
+        40,
+        22,
+        43
+      ],
+      [
+        24,
+        38,
+        29,
+        41
+      ]
+    ],
+    "body_bounds": [
+      12,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_west_00": {
+    "body_bob_px": 0,
+    "stride_px": 4,
+    "arm_swing_px": 2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        24,
+        40,
+        30,
+        43
+      ],
+      [
+        18,
+        40,
+        24,
+        43
+      ]
+    ],
+    "body_bounds": [
+      9,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "a_he/walk_west_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": -1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        38,
+        26,
+        41
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      9,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "a_he/walk_west_02": {
+    "body_bob_px": 0,
+    "stride_px": -4,
+    "arm_swing_px": -2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        22,
+        43
+      ],
+      [
+        26,
+        40,
+        32,
+        43
+      ]
+    ],
+    "body_bounds": [
+      9,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "a_he/walk_west_03": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        38,
+        28,
+        41
+      ]
+    ],
+    "body_bounds": [
+      9,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "a_he/walk_east_00": {
+    "body_bob_px": 0,
+    "stride_px": 4,
+    "arm_swing_px": 2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        24,
+        40,
+        30,
+        43
+      ],
+      [
+        18,
+        40,
+        24,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      4,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_east_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": -1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        38,
+        26,
+        41
+      ],
+      [
+        22,
+        40,
+        28,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      3,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_east_02": {
+    "body_bob_px": 0,
+    "stride_px": -4,
+    "arm_swing_px": -2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        22,
+        43
+      ],
+      [
+        26,
+        40,
+        32,
+        43
+      ]
+    ],
+    "body_bounds": [
+      13,
+      4,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_east_03": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        20,
+        40,
+        26,
+        43
+      ],
+      [
+        22,
+        38,
+        28,
+        41
+      ]
+    ],
+    "body_bounds": [
+      13,
+      3,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_north_00": {
+    "body_bob_px": 0,
+    "stride_px": 4,
+    "arm_swing_px": 2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        40,
+        21,
+        43
+      ],
+      [
+        25,
+        38,
+        30,
+        41
+      ]
+    ],
+    "body_bounds": [
+      12,
+      4,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_north_01": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": -1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        17,
+        38,
+        22,
+        41
+      ],
+      [
+        24,
+        40,
+        29,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      3,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_north_02": {
+    "body_bob_px": 0,
+    "stride_px": -4,
+    "arm_swing_px": -2,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        16,
+        38,
+        21,
+        41
+      ],
+      [
+        25,
+        40,
+        30,
+        43
+      ]
+    ],
+    "body_bounds": [
+      12,
+      4,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "a_he/walk_north_03": {
+    "body_bob_px": -1,
+    "stride_px": 0,
+    "arm_swing_px": 1,
+    "fixed_pivot": [
+      24,
+      44
+    ],
+    "fixed_shadow_rect": [
+      13,
+      41,
+      34,
+      45
+    ],
+    "unreflected_boot_bounds": [
+      [
+        17,
+        40,
+        22,
+        43
+      ],
+      [
+        24,
+        38,
+        29,
+        41
+      ]
+    ],
+    "body_bounds": [
+      12,
+      3,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  }
+}

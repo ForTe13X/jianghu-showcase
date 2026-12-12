@@ -1,0 +1,126 @@
+{
+	"battle_id": "rt.battle.b05_terminal_projectile_capture",
+	"candidate_only": true,
+	"capture_frame_rate_cap": 60,
+	"capture_method": "Godot live game ViewportTexture",
+	"content_directory": "res://labs/combat_rt_lab/data/rt_c01_group_decisions",
+	"content_hash": "9978167c1af6578181001bd96ae429302df67e052bc5c1a45a7876d3b4e95f12",
+	"errors": [],
+	"fixture_kind": "synthetic two-actor variant of the C01 content scenario",
+	"frame_count": 135,
+	"frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/b05_terminal_projectile_20261009",
+	"frame_pattern": "frame_%05d.jpg",
+	"frame_size": [
+		1280,
+		720
+	],
+	"keyframes": [
+		{
+			"name": "terminal_pending",
+			"path": "reports/next_stage/b05_terminal_projectile_20261009/terminal_pending.png",
+			"sample": {
+				"hero_downed": false,
+				"hero_downed_tick": -1,
+				"hero_hp": 77,
+				"label": "terminal_pending",
+				"projectile_count": 1,
+				"projectile_view_fact_count": 1,
+				"state_hash": "752908f19d65055de8b89f53b8288e9c348a8dda9918dc16cf75e133123363bd",
+				"terminal_result": "player_win",
+				"tick": 6
+			},
+			"sha256": "d3ec547b7b4b4e9b14f6e94d0523d39043038c730f35fcc817333bf2ffe77390"
+		},
+		{
+			"name": "drain_wait",
+			"path": "reports/next_stage/b05_terminal_projectile_20261009/drain_wait.png",
+			"sample": {
+				"hero_downed": false,
+				"hero_downed_tick": -1,
+				"hero_hp": 77,
+				"label": "drain_wait",
+				"projectile_count": 1,
+				"projectile_view_fact_count": 1,
+				"state_hash": "f2cde247b612d724faf30f88fa4c06ea4da6c57dfa18a9cd7134a6b83d0d74cd",
+				"terminal_result": "player_win",
+				"tick": 7
+			},
+			"sha256": "8d9deefa92297029d04477929c3d2ed6fa22deefb9dbf182b087a7abe9a15b1c"
+		},
+		{
+			"name": "impact_drained",
+			"path": "reports/next_stage/b05_terminal_projectile_20261009/impact_drained.png",
+			"sample": {
+				"hero_downed": true,
+				"hero_downed_tick": 7,
+				"hero_hp": 0,
+				"label": "impact_drained",
+				"projectile_count": 0,
+				"projectile_view_fact_count": 0,
+				"state_hash": "6f1165956b458898ae334678e973ffd301c9743391cbaddb19cdceb0067a3ceb",
+				"terminal_result": "player_win",
+				"tick": 8
+			},
+			"sha256": "15cb60d5e45b8a02f4547897696844fc04a24193667357646c011a2b2ddd2a3f"
+		}
+	],
+	"limits": [
+		"Synthetic C01-backed two-actor state; not a source-authored Qinghe encounter.",
+		"The already released projectile is inserted in the test setup, not launched through player input.",
+		"No world route, save, settlement, reward, human input, or balance claim is exercised."
+	],
+	"physics_observed_ticks": [
+		7,
+		8
+	],
+	"released_projectile": "late_blade_bolt|blade|enemy|2|3|-1|0|7|1|1000|1|0|0",
+	"samples": [
+		{
+			"hero_downed": false,
+			"hero_downed_tick": -1,
+			"hero_hp": 77,
+			"label": "terminal_pending",
+			"projectile_count": 1,
+			"projectile_view_fact_count": 1,
+			"state_hash": "752908f19d65055de8b89f53b8288e9c348a8dda9918dc16cf75e133123363bd",
+			"terminal_result": "player_win",
+			"tick": 6
+		},
+		{
+			"hero_downed": false,
+			"hero_downed_tick": -1,
+			"hero_hp": 77,
+			"label": "drain_wait",
+			"projectile_count": 1,
+			"projectile_view_fact_count": 1,
+			"state_hash": "f2cde247b612d724faf30f88fa4c06ea4da6c57dfa18a9cd7134a6b83d0d74cd",
+			"terminal_result": "player_win",
+			"tick": 7
+		},
+		{
+			"hero_downed": true,
+			"hero_downed_tick": 7,
+			"hero_hp": 0,
+			"label": "impact_drained",
+			"projectile_count": 0,
+			"projectile_view_fact_count": 0,
+			"state_hash": "6f1165956b458898ae334678e973ffd301c9743391cbaddb19cdceb0067a3ceb",
+			"terminal_result": "player_win",
+			"tick": 8
+		}
+	],
+	"scenario_hash": "cc6a8e879a038d2b3ebcc95bfb16708979a4f7ab7e6e840d52e82f6e57ca3bf9",
+	"schema": "jianghu.b05.synthetic_terminal_projectile_capture.v1",
+	"seed": 71905,
+	"source_hashes": {
+		"labs/combat_rt_lab/presentation/battle_session.gd": "96d38bac76abae716aacde1e7053b07799b7c5d1c2a5b510090e1dc859c60976",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"reports/next_stage/b05_terminal_projectile_20261009/capture.gd": "969c4ad62fea394429dc485c18107789b61bd4718625ad700beee5c290b7249f",
+		"reports/next_stage/b05_terminal_projectile_20261009/capture.tscn": "0866458be2fde18ed82567338bede0c55c5176c73316aea6e620d28d1f14681f"
+	},
+	"source_scenario_id": "rt.scenario.rt10_2v3",
+	"start_state_hash": "752908f19d65055de8b89f53b8288e9c348a8dda9918dc16cf75e133123363bd",
+	"step_path": "RtBattleSession._physics_process -> _advance_tick -> RtBattleStep.step",
+	"success": true,
+	"world_entry_allowed": false
+}

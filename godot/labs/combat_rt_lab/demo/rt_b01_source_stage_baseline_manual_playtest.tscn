@@ -1,0 +1,18 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/battle_lab.tscn" id="1_lab"]
+
+[node name="RTB01SourceStageBaselineManualPlaytest" instance=ExtResource("1_lab")]
+scenario_id = "rt.scenario.b01_source_stage_baseline_v1"
+content_directory = "res://labs/combat_rt_lab/data/rt_b01_qinghe_source_stage_v1"
+preview_seed = 71011
+preview_battle_id = "rt.battle.b01_source_stage_baseline_manual_71011"
+player_actor_id = "world_player"
+actor_display_names = {"world_player": "陈羽", "world_rival": "校场对手"}
+actor_board_marks = {"world_player": "羽", "world_rival": "敌"}
+qinghe_spar_art = true
+b01_full_prepared_labels = true
+gamepad_input_enabled = true
+
+[node name="Title" parent="Margin/Layout/Header" index="0"]
+text = "B01 SOURCE STAGE · BASELINE"

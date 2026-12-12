@@ -1,0 +1,189 @@
+{
+  "at": "2026-09-06T21:13:42.031483+08:00",
+  "token": "A58_ORIGINAL_SHEN_RESIDENT_BODY_SOURCE_ACCEPTED_BOUNDED",
+  "source_branch": "codex/qinghe-battle-fx-lifetime-a54",
+  "source_head": "317a810f15dffd1a1e9f713fc30f674a9d537bc5",
+  "source_tree": "2e54844b6430fabdb45b703608609cf8da9c5691",
+  "source_worktree_clean": true,
+  "source_pr": "https://github.com/ForTe13X/Jianghu/pull/59",
+  "source_pr_state": "DRAFT",
+  "external_packets": [
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a53-r1-native-teahouse-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "9b80b688e6ce619a0baeb29f3773bab5185cab8def8bb2cf9e3ed0daa4c0cd2e",
+      "members": 40,
+      "bytes": 403918,
+      "receipt": "a53_identity_source_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "58d338d4a0a9a022bb3320d8b9bc86fd5a9bb0605ad09856e766d206b2e6a541",
+      "members": 184,
+      "bytes": 1638045,
+      "receipt": "a56_identity_source_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-art-r1-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "570136297cdc8fbb2e98804ee65f191bd397b684f273357e1a38c6ae7b404a1f",
+      "members": 295,
+      "bytes": 2664340,
+      "receipt": "a57_action_source_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-coordinator-20260906\\HANDOFF_MANIFEST.json",
+      "sha256": "1cc609ca7c7a9a9353edbeefa811c22a0d09007a36cf2b8dc66efeaf6ef0e4bd",
+      "members": 58,
+      "bytes": 1062934,
+      "receipt": "a57_handoff_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-shen-resident-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "702d986bf559ff18bb3d6d59a9f640345d174da6e5e1e4d7cbbc24a4061acaf6",
+      "members": 297,
+      "bytes": 3373837,
+      "receipt": "a58_art_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-shen-contract-review-20260906\\CONTRACT_FILE_MANIFEST.json",
+      "sha256": "a8d3431358b53eafadd92b0b0b5af26749c810629c6f474086e02ae73629f7f8",
+      "members": 23,
+      "bytes": 1933914,
+      "receipt": "a58_contract_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-coordinator-20260906\\git-audit\\artifact-manifest.json",
+      "sha256": "aa4d1ceec3c0454c0952466e8ca3e88ee224e1fa4c1930d180955aeca6e411cd",
+      "members": 27,
+      "bytes": 562874,
+      "receipt": "a58_git_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-shen-source-refute-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "373d8d35f11a14e16f4b6d887bdb0ad5557e985cfab212f8fbd8385c108439eb",
+      "members": 38,
+      "bytes": 1453991,
+      "receipt": "a58_refute_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-shen-native-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "4909801282347c6b319f425ecf027716d939185ae48846f82e624ed2750742f9",
+      "members": 7,
+      "bytes": 150981,
+      "receipt": "a58_visual_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-coordinator-20260906\\HANDOFF_MANIFEST.json",
+      "sha256": "e449b6d64413b7b51e0a929dba4c057aa36c0f05814c2cbdd9576f05b39bc37c",
+      "members": 12,
+      "bytes": 109014
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-source-refute-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "47fc86d685b6530a82045f2a3a1d90786121b9af18403ffd2fbbbbb12700b3c5",
+      "members": 27,
+      "bytes": 739624
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-native-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "99256f8b1751b671b6ece9da970e7f2eef7e2281abb17635bda534a7f94cc5f3",
+      "members": 5,
+      "bytes": 53324
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "f83a70fffde0b3de6869383ca4a5393339fb31a0010d100be2767c613b5aa749",
+      "members": 293,
+      "bytes": 2567053
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-contract-review-20260906\\CONTRACT_FILE_MANIFEST.json",
+      "sha256": "071de1bfd5bf9b1f4be72a124c1c6a8ee0a421303f15db942a34114da450ffa4",
+      "members": 7,
+      "bytes": 188285
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-coordinator-20260906\\git-audit\\artifact-manifest.json",
+      "sha256": "dd9d56fdcc7984c8b2a3918c5aa985a9a55ad8e382c9f16f68769a0d9a06f0ae",
+      "members": 26,
+      "bytes": 557956
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-r1-source-refute-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "0f38ad64b38f5a36249d75e8f66c37f86ec5fe86fa26802f636ed7c3505b784d",
+      "members": 43,
+      "bytes": 1672118
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-r1-native-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "ca7596299f04f5d771081578b6ecbf25b72b896d0603991c43328b766d0880d0",
+      "members": 5,
+      "bytes": 93169
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-source-refute-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "1b2c054ddb5a438f4d1984e2d73f166eff9be673fa38dea8fe5b533bf917c945",
+      "members": 34,
+      "bytes": 1494361
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-native-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "c633829a5586d783a5ed70f0b5e2435646921f248a1e00ec6c7ab35d69b613ce",
+      "members": 5,
+      "bytes": 85736
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "0c06eb52dfd596663225049048d33d25f04fb7fc628dbc35f72a8605385a1f26",
+      "members": 74,
+      "bytes": 1051717
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "eb8fad57ca98e340db08d62d817a69e7fbe22b1061928c6229658848807b75e5",
+      "members": 10,
+      "bytes": 69660
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-contract-review-20260906\\CONTRACT_FILE_MANIFEST.json",
+      "sha256": "df233bdb9dc7777a65e42045de33aa34ac2e1de7b69a0ddb8e87b23dbab1a641",
+      "members": 4,
+      "bytes": 76463
+    }
+  ],
+  "independent_reviews": {
+    "technical": {
+      "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-shen-source-refute-20260906\\REVIEW.json",
+      "sha256": "b8fbfc7d2a9f42b292c8cafd800514a5aa496c38390245c218e566a4406ef2a4",
+      "verdict": "PASS_BOUNDED_SHEN_SOURCE_BINDINGS_AND_EXPORTS",
+      "receipt": "a58_refute_consumed.json"
+    },
+    "native_visual": {
+      "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-shen-native-review-20260906\\REVIEW.json",
+      "sha256": "8d0544ff6eb15ddbca42e9d51f021b96a0dd4790491891e89b4dbfdc0df88276",
+      "verdict": "PASS_BOUNDED_SOURCE_SEQUENCE",
+      "receipt": "a58_visual_consumed.json"
+    }
+  },
+  "source_manifest_sha256": "702d986bf559ff18bb3d6d59a9f640345d174da6e5e1e4d7cbbc24a4061acaf6",
+  "shen_body_bindings": 68,
+  "cumulative_a56_a57_a58_body_bindings": 216,
+  "existing_total_body_bindings": 328,
+  "remaining_body_bindings": 112,
+  "remaining_fx_bindings": 28,
+  "source_export_pass": true,
+  "static_source_sequence_pass": true,
+  "runtime_admitted": false,
+  "godot_run": false,
+  "real_time_animation_observed": false,
+  "gameplay_observed": false,
+  "complete_four_reference_aesthetic_bar": "NOT_ESTABLISHED",
+  "human_acceptance": "NOT_RUN",
+  "new_git_commit": false,
+  "remote_mutation": false,
+  "ordinary_fetch": true,
+  "full_project_tests_rerun": false,
+  "final_live_git_at": "2026-09-06T21:09:43.801616+08:00",
+  "leases": "All author and independent review leases complete; packets immutable",
+  "next_ready": "Fresh exact seven Chen skill body and FX source contract, then exclusive art and independent reviews; see READY_NEXT_SKILL_SOURCE.md",
+  "following": "Full body/FX admission and fixtures, room/HUD refinements and actual native runtime/presentation/Human"
+}

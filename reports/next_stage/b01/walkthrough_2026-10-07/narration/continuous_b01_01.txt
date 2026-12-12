@@ -1,0 +1,1 @@
+This is a continuous Godot viewport recording of the B zero one sparring candidate. The reducer owns the fight state. The two actors start on a compact three by three board; the old encounter records zone contacts, while its cell-level alley width remains open.

@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v27.tscn" id="1_base"]
+
+[node name="EscortRegionCandidateV28" instance=ExtResource("1_base")]
+
+[node name="NorthBackgroundPilotV25" parent="."]
+position = Vector2(680, 340)

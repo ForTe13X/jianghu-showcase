@@ -1,0 +1,45 @@
+{
+  "frozen_at": "2026-09-06T20:01:25.364321+08:00",
+  "classification": "A57_R1_INDEPENDENT_NATIVE_VISUAL_REVIEW_FROZEN",
+  "verdict": "PASS_BOUNDED_BASIC_ACTION_SOURCE",
+  "closed_findings": [
+    "V1"
+  ],
+  "new_blockers": [],
+  "source_manifest_sha256": "570136297cdc8fbb2e98804ee65f191bd397b684f273357e1a38c6ae7b404a1f",
+  "member_count": 5,
+  "member_bytes": 93169,
+  "members": [
+    {
+      "path": "INPUT_AND_VIEW_RECEIPT.json",
+      "bytes": 78289,
+      "sha256": "eedf034b6a60243b1ffb93a1c3533975255a98d77e1597ca71133ba4731247d1"
+    },
+    {
+      "path": "REVIEW.json",
+      "bytes": 4533,
+      "sha256": "9820d1df124bb0d2227ee4f994157866163d78e7d32ed52d5937283d5381c2b7"
+    },
+    {
+      "path": "REVIEW.md",
+      "bytes": 2477,
+      "sha256": "a73c2b98586e82788e51d40cf495f38581ffc05363e5d4c1a98b7a7512bea463"
+    },
+    {
+      "path": "seal_review.py",
+      "bytes": 2875,
+      "sha256": "e581c8065112ce375f130e16a7ca006dbfde52c4ae88f0b8680064cb3de514a7"
+    },
+    {
+      "path": "verify_review_inputs.py",
+      "bytes": 4995,
+      "sha256": "f50cebfd9a52e1159b58a88966e0e23008174dcb898c4d80febcb37d7e9d8e24"
+    }
+  ],
+  "excluded": {
+    "LEASE.md": "root-owned authority",
+    "REVIEW_MANIFEST.json": "self"
+  },
+  "handoff_token": "A57_R1_BASIC_ACTION_NATIVE_VISUAL_REVIEW_COMPLETE",
+  "state": "IMMUTABLE; reviewer STOP"
+}

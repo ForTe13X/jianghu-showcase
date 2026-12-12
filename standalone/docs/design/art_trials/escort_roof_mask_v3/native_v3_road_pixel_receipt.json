@@ -1,0 +1,47 @@
+{
+  "full": {
+    "size": [
+      1280,
+      720
+    ],
+    "changed_pixels": 103541,
+    "changed_fraction": 0.112349,
+    "identical": false
+  },
+  "north": {
+    "size": [
+      1280,
+      720
+    ],
+    "changed_pixels": 0,
+    "changed_fraction": 0.0,
+    "identical": true
+  },
+  "gate": {
+    "size": [
+      1280,
+      720
+    ],
+    "changed_pixels": 514120,
+    "changed_fraction": 0.557856,
+    "identical": false
+  },
+  "west": {
+    "size": [
+      1280,
+      720
+    ],
+    "changed_pixels": 300220,
+    "changed_fraction": 0.32576,
+    "identical": false
+  },
+  "east": {
+    "size": [
+      1280,
+      720
+    ],
+    "changed_pixels": 165833,
+    "changed_fraction": 0.17994,
+    "identical": false
+  }
+}

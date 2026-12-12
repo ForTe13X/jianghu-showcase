@@ -1,0 +1,40 @@
+{
+	"schema_version": 1,
+	"type": "mindlaw_def",
+	"doc": "combat_lab MindlawDef 归一化契约（一门被动心法 = 1 触发器 + 1 效果 + 反应预算）。权威见 godot/labs/combat_lab/CONTRACT.md。字段草案 docs/design/COMBAT_DESIGN.md §2『被动心法 = 1 trigger + 1 effect』。ID（mindlaw.*，namespace 可省，见 ids_and_tags §1）/tag/枚举一律英文 snake_case，中文只进 display_name（CLAUDE.md #4）。数值全整数/定点（万分比，CLAUDE.md #3）。trigger 是 loader 枚举（同 school/action_type），非独立 registry——不属『目标规则库/条件库/tag 词库』三分离词库；扩充红线：不加万能触发器。effects 复用 skill_def 的 effect 结构（不新写 effect 类型）。此文件与 mindlaw_def.gd 常量由 test_mindlaw_def.gd 的 drift 门锁死，改字段须同改两处；`lint` 段被 tools/check_content.py 消费。schema 未冻结（skeleton 接入前允许破坏性变更）。",
+	"keys": [
+		"schema_version", "id", "display_name", "tags", "trigger", "trigger_param",
+		"effects", "charges_per_battle"
+	],
+	"enums": {
+		"trigger": [
+			"on_battle_start", "on_turn_start", "on_hit_taken", "on_crit_dealt", "on_kill",
+			"on_hp_below", "on_status_gained"
+		]
+	},
+	"trigger_int_param": ["on_hp_below"],
+	"trigger_status_param": ["on_status_gained"],
+	"basis_points_max": 10000,
+	"charges_default": 3,
+	"fields": {
+		"schema_version": {"value_type": "int", "required": false, "default": 1, "doc": "内容 schema 版本；当前仅支持 1。T2/T3 上线时旧内容零迁移"},
+		"id": {"value_type": "string", "required": true, "doc": "mindlaw.* 内容 ID（namespace 可省，两段合法）；格式校验归 content linter，loader 只查非空"},
+		"display_name": {"value_type": "string", "required": false, "default": "", "doc": "唯一允许中文的字段"},
+		"tags": {"value_type": "string_array", "required": false, "default": [], "doc": "combat 域 tag（tag_registry.json 登记，content linter R3 校验）"},
+		"trigger": {"value_type": "enum", "enum": "trigger", "required": true, "doc": "7 触发器白名单（闭集）。前 5 无参；on_hp_below/on_status_gained 带参（见 trigger_param）"},
+		"trigger_param": {"value_type": "nullable_variant", "required": false, "default": null, "doc": "触发器参数：on_hp_below → int 万分比阈值 1..10000（hp/hp_max < 阈值 时触发）；on_status_gained → 非空 status.* ID；其余 5 触发器须缺省/null。参数与触发器不匹配 → loader fail-loud"},
+		"effects": {"value_type": "effect_array", "required": false, "default": [], "doc": "触发后效果列表，复用 skill_def 的 effect 结构（enums/约束见 skill_def.schema.json 的 effect 段），经 SkillDef.normalize_effects 归一"},
+		"charges_per_battle": {"value_type": "int", "required": false, "default": 3, "min": 1, "doc": "反应预算（PP，圣兽之王式）：本场触发次数上限，恒为正整数（默认 3）。被动触发硬有界 = 确定性收敛保险 + build 旋钮（装备/境界可加上限）。与主动招 SkillDef.charges_per_battle 默认 null(不限) 不同"}
+	},
+	"lint": {
+		"id_field": "id",
+		"ref_fields": [
+			{"path": "effects[].status", "category": "status"}
+		],
+		"tag_fields": [
+			{"path": "tags", "domain": "combat"}
+		],
+		"weight_fields": [],
+		"bp_endpoint_fields": [{"path": "effects[].chance"}], "registry_fields": []
+	}
+}

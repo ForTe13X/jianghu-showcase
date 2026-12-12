@@ -1,0 +1,1114 @@
+{
+  "at": "2026-09-06T18:47:28.412717+08:00",
+  "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+  "manifest_sha256": "58d338d4a0a9a022bb3320d8b9bc86fd5a9bb0605ad09856e766d206b2e6a541",
+  "member_count": 184,
+  "total_bytes": 1638045,
+  "root_adoption": "BYTE_INTEGRITY_ONLY_NOT_AESTHETIC_OR_RUNTIME_ACCEPTANCE",
+  "verified_members": [
+    {
+      "path": "ART_DIRECTION.md",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\ART_DIRECTION.md",
+      "bytes": 4815,
+      "sha256": "a2f4cb5d95d5763ce1430b003873455e48a92860679af22bb55accc517dbe9dc"
+    },
+    {
+      "path": "AUTHOR_CHECKS.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\AUTHOR_CHECKS.json",
+      "bytes": 15760,
+      "sha256": "3239733b14435ba70234e1d11ce4521b151649a7cb65f63ba5f5b93120d27ed1"
+    },
+    {
+      "path": "BINDINGS.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\BINDINGS.json",
+      "bytes": 37719,
+      "sha256": "2cdb9cdaa598e192e1eac003796822f29242ff4923dbd132aee6c7181a29fd90"
+    },
+    {
+      "path": "build_directional.py",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\build_directional.py",
+      "bytes": 17077,
+      "sha256": "50f50624ceb3128d28686659fa630c67c6b759c49ea744201c023c5215f3cc06"
+    },
+    {
+      "path": "cycles/a_he_idle_east.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\a_he_idle_east.png",
+      "bytes": 681,
+      "sha256": "8c78476ef7d39269ecdc03089f46e0b5a8c56ed6437b9bf3970d7a87c85fe671"
+    },
+    {
+      "path": "cycles/a_he_idle_north.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\a_he_idle_north.png",
+      "bytes": 671,
+      "sha256": "5afe3617d10e73539dd0365d085c4a2f02a59bbe32364dce10ef848ec617f216"
+    },
+    {
+      "path": "cycles/a_he_idle_south.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\a_he_idle_south.png",
+      "bytes": 667,
+      "sha256": "1acc833484b7f0b848a368d6b1add03bea7152d74003929b7a3f0d3ad01a176b"
+    },
+    {
+      "path": "cycles/a_he_idle_west.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\a_he_idle_west.png",
+      "bytes": 655,
+      "sha256": "921fd96af2e067c006923f606dd4dbffff0e321392e3a5dbdedbead61f0e8d96"
+    },
+    {
+      "path": "cycles/a_he_walk_east.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\a_he_walk_east.png",
+      "bytes": 2687,
+      "sha256": "914c31a449b7fa4d43fe27239dbe2da585c92e0480d38dbe6d712b1ac810338a"
+    },
+    {
+      "path": "cycles/a_he_walk_north.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\a_he_walk_north.png",
+      "bytes": 2638,
+      "sha256": "10d5f7a408b6ac4a0fca9bfbd02da80245d287426510cc1611b53461e75e3875"
+    },
+    {
+      "path": "cycles/a_he_walk_south.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\a_he_walk_south.png",
+      "bytes": 2599,
+      "sha256": "5c95661d7491ee002cdc7ea78c80afdd0fa02d718d1b757c350644f5012a07a5"
+    },
+    {
+      "path": "cycles/a_he_walk_west.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\a_he_walk_west.png",
+      "bytes": 2580,
+      "sha256": "1a8224cae61c7dd7ded767365ae8df253458892f8a141affa2221dcf3a2f632f"
+    },
+    {
+      "path": "cycles/chen_yu_idle_east.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\chen_yu_idle_east.png",
+      "bytes": 2375,
+      "sha256": "05b1f94f1c907c8bdc43424609e4e34633d83c97ce9873cde0668f3570495641"
+    },
+    {
+      "path": "cycles/chen_yu_idle_north.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\chen_yu_idle_north.png",
+      "bytes": 2131,
+      "sha256": "f00f46c9b86ab0b99147f29836f2107b8603b5b50a2fd6280229a00a3f3d65d4"
+    },
+    {
+      "path": "cycles/chen_yu_idle_south.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\chen_yu_idle_south.png",
+      "bytes": 2503,
+      "sha256": "86a7b228d0aafd229f43db521f608960935372715c97d817b42dbf13dad489fc"
+    },
+    {
+      "path": "cycles/chen_yu_idle_west.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\chen_yu_idle_west.png",
+      "bytes": 2200,
+      "sha256": "acc01112885c18b625e20a4c732d6739c1128def355e8464c87f00b857a632e5"
+    },
+    {
+      "path": "cycles/chen_yu_walk_east.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\chen_yu_walk_east.png",
+      "bytes": 2942,
+      "sha256": "89ed9bd6b8d6610ab9dc174573b627b222500fac2a05ba229f0ebd751b18ceba"
+    },
+    {
+      "path": "cycles/chen_yu_walk_north.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\chen_yu_walk_north.png",
+      "bytes": 2685,
+      "sha256": "9cdef39cbcdfa2aa46c8ae229f02a28e55d82a2445cfa17f5a90851db1e631b2"
+    },
+    {
+      "path": "cycles/chen_yu_walk_south.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\chen_yu_walk_south.png",
+      "bytes": 3172,
+      "sha256": "989388a8980413293209c05c0903fa1c34a7c2594483058a66749d5a4d7ec487"
+    },
+    {
+      "path": "cycles/chen_yu_walk_west.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\cycles\\chen_yu_walk_west.png",
+      "bytes": 2690,
+      "sha256": "0c03ea85747bdd776545f9dca31759ef7722c0ce0cd9e005e5e1df0475507569"
+    },
+    {
+      "path": "FONT_OFL.txt",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\FONT_OFL.txt",
+      "bytes": 4514,
+      "sha256": "9291281eaa1275afe06285d010362c175efcf8766a37c9bac274a770550fe4fc"
+    },
+    {
+      "path": "frames/a_he/idle_east_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\idle_east_00.png",
+      "bytes": 681,
+      "sha256": "8c78476ef7d39269ecdc03089f46e0b5a8c56ed6437b9bf3970d7a87c85fe671"
+    },
+    {
+      "path": "frames/a_he/idle_north_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\idle_north_00.png",
+      "bytes": 671,
+      "sha256": "5afe3617d10e73539dd0365d085c4a2f02a59bbe32364dce10ef848ec617f216"
+    },
+    {
+      "path": "frames/a_he/idle_south_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\idle_south_00.png",
+      "bytes": 667,
+      "sha256": "1acc833484b7f0b848a368d6b1add03bea7152d74003929b7a3f0d3ad01a176b"
+    },
+    {
+      "path": "frames/a_he/idle_west_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\idle_west_00.png",
+      "bytes": 655,
+      "sha256": "921fd96af2e067c006923f606dd4dbffff0e321392e3a5dbdedbead61f0e8d96"
+    },
+    {
+      "path": "frames/a_he/walk_east_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_east_00.png",
+      "bytes": 702,
+      "sha256": "20ffbd0973b80047126702a61a78aca8839f5045258e4c62d60fbfb2b730f6dd"
+    },
+    {
+      "path": "frames/a_he/walk_east_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_east_01.png",
+      "bytes": 705,
+      "sha256": "3e82802499bc6d678d681588b2795b7cc29d587a3882e3ee2600f8aee4cc1990"
+    },
+    {
+      "path": "frames/a_he/walk_east_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_east_02.png",
+      "bytes": 704,
+      "sha256": "7f8ebdd451bfc2c69489da742a762d8aff4e451614be7348b0869b2ce51cc4ff"
+    },
+    {
+      "path": "frames/a_he/walk_east_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_east_03.png",
+      "bytes": 695,
+      "sha256": "78c7260774b99015db15ea6febc4c37b3cef2e56889aa74f12685d0fe55db080"
+    },
+    {
+      "path": "frames/a_he/walk_north_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_north_00.png",
+      "bytes": 687,
+      "sha256": "01aebc6cb02cebe58ee41bd4a25472f9a2ddb70e52218a4222246c174dafab3f"
+    },
+    {
+      "path": "frames/a_he/walk_north_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_north_01.png",
+      "bytes": 696,
+      "sha256": "36429227368b43e00b8f5205da6be0eeee4b9b08efdf65a3f892f4642cd54b7e"
+    },
+    {
+      "path": "frames/a_he/walk_north_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_north_02.png",
+      "bytes": 680,
+      "sha256": "f3126febc6992e204522b5961b2e4813ee2882df7a79567787d669d9824390ae"
+    },
+    {
+      "path": "frames/a_he/walk_north_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_north_03.png",
+      "bytes": 691,
+      "sha256": "f5aa28a52d61fc08e5da5739c5502c1f8d3fb1ff3925692285f3af34a63986ef"
+    },
+    {
+      "path": "frames/a_he/walk_south_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_south_00.png",
+      "bytes": 682,
+      "sha256": "6174bf88d92c6779aef1eaa9dfa3b4dd492cf1c0cb81144e2c4f754c57ff529f"
+    },
+    {
+      "path": "frames/a_he/walk_south_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_south_01.png",
+      "bytes": 693,
+      "sha256": "f06b6830b8ade3fc8e628be79e396aad4b7bac978fd962368a7aa5243e10e722"
+    },
+    {
+      "path": "frames/a_he/walk_south_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_south_02.png",
+      "bytes": 680,
+      "sha256": "f4884488a9ba75b15896279543f6b20cce4eaf3edc95442d89ec272b942306db"
+    },
+    {
+      "path": "frames/a_he/walk_south_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_south_03.png",
+      "bytes": 692,
+      "sha256": "170e71308f9bcf1aa4ef1a8dd82ccd16804b59a85d72fc73c884ea3f0f272fec"
+    },
+    {
+      "path": "frames/a_he/walk_west_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_west_00.png",
+      "bytes": 687,
+      "sha256": "8126a44fb846a43448bd1542c2d3c8dda39e7c1c03c81860035a1d9749cfdea0"
+    },
+    {
+      "path": "frames/a_he/walk_west_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_west_01.png",
+      "bytes": 671,
+      "sha256": "4df5a1d7998204379e6deace79f5955a817f760121e46e12d3a521f2d2df3544"
+    },
+    {
+      "path": "frames/a_he/walk_west_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_west_02.png",
+      "bytes": 666,
+      "sha256": "5643eb9e3392db6205eae457ebc2ab897ce71db8fa4387ea6d2a21c880940191"
+    },
+    {
+      "path": "frames/a_he/walk_west_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\a_he\\walk_west_03.png",
+      "bytes": 675,
+      "sha256": "0271073ec45d57ce312e5fad6ada81706676fa4f7cdadd7448dc69bde1118afb"
+    },
+    {
+      "path": "frames/chen_yu/idle_east_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_east_00.png",
+      "bytes": 752,
+      "sha256": "c47d7d9cf347e4eba8c1eb8567631616e102bfc2beae36292d3c59a4c9b0256a"
+    },
+    {
+      "path": "frames/chen_yu/idle_east_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_east_01.png",
+      "bytes": 761,
+      "sha256": "8ecb88d7253c8be50fe1c42a50f1ef3705063fa659911c4a6ec2b3a09c0c4eb3"
+    },
+    {
+      "path": "frames/chen_yu/idle_east_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_east_02.png",
+      "bytes": 767,
+      "sha256": "e59d14eb796b405a5d99d7630e1f924ce95125f6f1dd97196400486befb24391"
+    },
+    {
+      "path": "frames/chen_yu/idle_east_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_east_03.png",
+      "bytes": 752,
+      "sha256": "c47d7d9cf347e4eba8c1eb8567631616e102bfc2beae36292d3c59a4c9b0256a"
+    },
+    {
+      "path": "frames/chen_yu/idle_north_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_north_00.png",
+      "bytes": 675,
+      "sha256": "06679aa808fb466694aefb57bba9e5e70c5a33216c998447e4b4965a1a3de96c"
+    },
+    {
+      "path": "frames/chen_yu/idle_north_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_north_01.png",
+      "bytes": 677,
+      "sha256": "e58a0fb04473c84fa4e6d3535015eb7f32fc2bda2f57177bb045d123c9b4cd87"
+    },
+    {
+      "path": "frames/chen_yu/idle_north_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_north_02.png",
+      "bytes": 676,
+      "sha256": "2aec07b0b9addaa2d4076f49a6760c617a088ec7d20a57cad88d6cadcdf72793"
+    },
+    {
+      "path": "frames/chen_yu/idle_north_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_north_03.png",
+      "bytes": 675,
+      "sha256": "06679aa808fb466694aefb57bba9e5e70c5a33216c998447e4b4965a1a3de96c"
+    },
+    {
+      "path": "frames/chen_yu/idle_south_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_south_00.png",
+      "bytes": 798,
+      "sha256": "59a0184c722fe136930fe66b22fe558896a59f0ddf295479e1b5952eae78a8d7"
+    },
+    {
+      "path": "frames/chen_yu/idle_south_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_south_01.png",
+      "bytes": 806,
+      "sha256": "fdc10ea23557478300131b9c80598d40cfc033fcc1b93e061acaeb5cc817f264"
+    },
+    {
+      "path": "frames/chen_yu/idle_south_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_south_02.png",
+      "bytes": 800,
+      "sha256": "bbb72637e6c7fcbf5b62d46c7085e2e734db6c774fbfc3d6eff43da87ee0d0fc"
+    },
+    {
+      "path": "frames/chen_yu/idle_south_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_south_03.png",
+      "bytes": 798,
+      "sha256": "59a0184c722fe136930fe66b22fe558896a59f0ddf295479e1b5952eae78a8d7"
+    },
+    {
+      "path": "frames/chen_yu/idle_west_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_west_00.png",
+      "bytes": 712,
+      "sha256": "ee76178505524c0e35a6a88c3e2d162925da5e01e8d7e900a1fbebe15bfcb315"
+    },
+    {
+      "path": "frames/chen_yu/idle_west_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_west_01.png",
+      "bytes": 726,
+      "sha256": "831322d068d03ae3c9de2151f5eedfa65a047008ea6759ef05089156e57dab21"
+    },
+    {
+      "path": "frames/chen_yu/idle_west_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_west_02.png",
+      "bytes": 712,
+      "sha256": "788ebb14fe4cb15e07a7b65c76989a9e9462ef9d4a6ecbece9d846e0abca88af"
+    },
+    {
+      "path": "frames/chen_yu/idle_west_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\idle_west_03.png",
+      "bytes": 712,
+      "sha256": "ee76178505524c0e35a6a88c3e2d162925da5e01e8d7e900a1fbebe15bfcb315"
+    },
+    {
+      "path": "frames/chen_yu/walk_east_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_east_00.png",
+      "bytes": 786,
+      "sha256": "15aa0addfaaf944cd6c2e4cfca822c1cf0901b2d3fbd9d64dae005852e3e0e19"
+    },
+    {
+      "path": "frames/chen_yu/walk_east_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_east_01.png",
+      "bytes": 749,
+      "sha256": "1bac35116ab4c87080bab3bba3ca57bc72fac1258b0964a0e2d6136402b81bec"
+    },
+    {
+      "path": "frames/chen_yu/walk_east_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_east_02.png",
+      "bytes": 760,
+      "sha256": "5dc67a675f8f114b177ef3282d1c7485940e952bc142b07a65e29ca0d1311c0f"
+    },
+    {
+      "path": "frames/chen_yu/walk_east_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_east_03.png",
+      "bytes": 778,
+      "sha256": "f5647d37d3e069f0fa6ca68fe029a5a78336810b537d2955ea7d59ee2fa33228"
+    },
+    {
+      "path": "frames/chen_yu/walk_north_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_north_00.png",
+      "bytes": 680,
+      "sha256": "2a7d872cc9b753369d36eba24b0abffac411289de7f37e4fa0b429bf89b80c6d"
+    },
+    {
+      "path": "frames/chen_yu/walk_north_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_north_01.png",
+      "bytes": 719,
+      "sha256": "b4ed06150b18b92c2fa21615b83fb7e8fde626914e1f4e916efa4a7cf8a7c169"
+    },
+    {
+      "path": "frames/chen_yu/walk_north_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_north_02.png",
+      "bytes": 683,
+      "sha256": "cd27399c2a0b3c40a2eee28fa52c004181d42258abf74f7699967437dcdfd870"
+    },
+    {
+      "path": "frames/chen_yu/walk_north_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_north_03.png",
+      "bytes": 701,
+      "sha256": "1a3471443bdb4f025b34f50a84ac4f6414d48f6af53a34a87474f547c66c2cfe"
+    },
+    {
+      "path": "frames/chen_yu/walk_south_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_south_00.png",
+      "bytes": 809,
+      "sha256": "789074a4c464da9c5b962b872475a67d6a79643a0a32d8f27f539181ae0e0252"
+    },
+    {
+      "path": "frames/chen_yu/walk_south_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_south_01.png",
+      "bytes": 831,
+      "sha256": "5d17a534375dd9b9b59b2c9959fe8345866dbec2e28e8d0bdd4ccdfea6b8ff95"
+    },
+    {
+      "path": "frames/chen_yu/walk_south_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_south_02.png",
+      "bytes": 803,
+      "sha256": "746674943c165a8a6c2140331e6a3d7030b3a366d5aaf800fad86ad3f7a61f1e"
+    },
+    {
+      "path": "frames/chen_yu/walk_south_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_south_03.png",
+      "bytes": 822,
+      "sha256": "1e0ec0b9a879d68a500b24dea4c16f6ff600da9993abbb73daa38bce339ccd8b"
+    },
+    {
+      "path": "frames/chen_yu/walk_west_00.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_west_00.png",
+      "bytes": 739,
+      "sha256": "e1708f84843c6020376ccf4d05bfd38d126b12463d7a64edc0edbbfa48177dd7"
+    },
+    {
+      "path": "frames/chen_yu/walk_west_01.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_west_01.png",
+      "bytes": 721,
+      "sha256": "2421b32828960510b4028d2c9cfff13e5e437269218e20ec9a53e5aed8bed4ac"
+    },
+    {
+      "path": "frames/chen_yu/walk_west_02.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_west_02.png",
+      "bytes": 698,
+      "sha256": "61d093c9496d395d4ce92eaca0ba10b23ad59a4aedab4503a28b642e9d32b219"
+    },
+    {
+      "path": "frames/chen_yu/walk_west_03.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\frames\\chen_yu\\walk_west_03.png",
+      "bytes": 723,
+      "sha256": "771b88e8312625f52f0bede1b270eea17243e9487713fc1aa958c36cebddfece"
+    },
+    {
+      "path": "INPUT_PINS.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\INPUT_PINS.json",
+      "bytes": 2716,
+      "sha256": "ec95f2c2c0a968c4d005017738b5b8a37b0993be8c79fb1a9d0712b058e57e90"
+    },
+    {
+      "path": "LANDMARKS.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\LANDMARKS.json",
+      "bytes": 24994,
+      "sha256": "7b1fcf13823a096d00105ef17d5468f5ac5dbae1d3ddc828dc5fad4dd585098b"
+    },
+    {
+      "path": "OUTPUT_INVENTORY.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\OUTPUT_INVENTORY.json",
+      "bytes": 27072,
+      "sha256": "314fcb3f1b066614dbc2d2efbbc0da45263668e1511c1772e979a6d1b1474397"
+    },
+    {
+      "path": "PALETTE.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\PALETTE.json",
+      "bytes": 547,
+      "sha256": "9c9c28f108344df0aac1b95f1b45a6aaad1ab92f6a2db861a39536e0583de24e"
+    },
+    {
+      "path": "preview/ALL_FRAMES_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\ALL_FRAMES_NATIVE_1x.png",
+      "bytes": 16090,
+      "sha256": "b6be5aad5c4b91e602092e3138dcafddaa1462a5bc6d40665cfb66e17c0244cf"
+    },
+    {
+      "path": "preview/DIRECTIONAL_CYCLES_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\DIRECTIONAL_CYCLES_NATIVE_1x.png",
+      "bytes": 36124,
+      "sha256": "8771b1b3f83146b7e8efe2fc0eba5ef1cb80d9bbfe0f55d7a30f178cec4f1342"
+    },
+    {
+      "path": "preview/THREE_BACKGROUNDS_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\THREE_BACKGROUNDS_NATIVE_1x.png",
+      "bytes": 9731,
+      "sha256": "b2ffadc867c1e6ab1ad758efeb9017108b51c3ca20ae46f7d195c351680c379c"
+    },
+    {
+      "path": "preview/timeline_00_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\timeline_00_NATIVE_1x.png",
+      "bytes": 7659,
+      "sha256": "e4ce9cf001b15e2da1cdb28b91d852f66849769fc9a917576f91ad883469c230"
+    },
+    {
+      "path": "preview/timeline_01_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\timeline_01_NATIVE_1x.png",
+      "bytes": 7580,
+      "sha256": "ace34931a7616fa4af2495b78322317381d4c1be1071e8835a15c5faaef652e9"
+    },
+    {
+      "path": "preview/timeline_02_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\timeline_02_NATIVE_1x.png",
+      "bytes": 7696,
+      "sha256": "31076073f951dda00fccbbdf3d2001ad017dc81d5b141a62d75d9ea3c9682bd7"
+    },
+    {
+      "path": "preview/timeline_03_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\timeline_03_NATIVE_1x.png",
+      "bytes": 7823,
+      "sha256": "d9eb4c0e4b9b934765362991f404b4f356be9a2ba92be21a50cb0db84ecd2947"
+    },
+    {
+      "path": "preview/timeline_04_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\timeline_04_NATIVE_1x.png",
+      "bytes": 7713,
+      "sha256": "161f1940769e43eb9b0223baa600300753d9ace7d1969d961d98929a6827196a"
+    },
+    {
+      "path": "preview/timeline_05_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\timeline_05_NATIVE_1x.png",
+      "bytes": 7638,
+      "sha256": "c0df903d41ecabb6421fb5789bc4f540a7fff24e9c15b8a788010dbcc153bf5d"
+    },
+    {
+      "path": "preview/timeline_06_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\timeline_06_NATIVE_1x.png",
+      "bytes": 7570,
+      "sha256": "a00ae99a1ce7e6450aa3f36f61ba2936b7d66bbb30cdcc4f8be99650aca13fa9"
+    },
+    {
+      "path": "preview/timeline_07_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\timeline_07_NATIVE_1x.png",
+      "bytes": 7702,
+      "sha256": "f5de65cb37a79a9bdc5afab6c6183b002dd845b5a9c614863c4014107533acd4"
+    },
+    {
+      "path": "preview/unlabelled_00_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\unlabelled_00_NATIVE_1x.png",
+      "bytes": 5454,
+      "sha256": "e9ef50f36eaf86d28e68b55512bfdd8ff8708baa95375775fdf0a7762de274ac"
+    },
+    {
+      "path": "preview/unlabelled_01_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\unlabelled_01_NATIVE_1x.png",
+      "bytes": 5366,
+      "sha256": "202838ad87e6473f7e281ff860227e3476eba3c922b4326f992a6cd055d7464e"
+    },
+    {
+      "path": "preview/unlabelled_02_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\unlabelled_02_NATIVE_1x.png",
+      "bytes": 5485,
+      "sha256": "f677ed99c5e83df803d53595556c86333451967555aa5fda4748236a28341f8f"
+    },
+    {
+      "path": "preview/unlabelled_03_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\unlabelled_03_NATIVE_1x.png",
+      "bytes": 5607,
+      "sha256": "b2db23887d2b6438181af1c55abbec8cf652af39a7e170422728e924c6e25529"
+    },
+    {
+      "path": "preview/unlabelled_04_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\unlabelled_04_NATIVE_1x.png",
+      "bytes": 5513,
+      "sha256": "43d2b104eb78291f5f0147cb27d3e7627749895a699fbe681a66a55bcb4d50c7"
+    },
+    {
+      "path": "preview/unlabelled_05_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\unlabelled_05_NATIVE_1x.png",
+      "bytes": 5430,
+      "sha256": "c3c39d9b6a5cac1d06be2170f77e275aacec3de87d454ed6956bb0dec58e4993"
+    },
+    {
+      "path": "preview/unlabelled_06_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\unlabelled_06_NATIVE_1x.png",
+      "bytes": 5376,
+      "sha256": "38f01962446e1c4c0fcf6bb47f88c8c32cae715c0c91a8f4c22ffa050a67fe14"
+    },
+    {
+      "path": "preview/unlabelled_07_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\unlabelled_07_NATIVE_1x.png",
+      "bytes": 5492,
+      "sha256": "3235d0c3df14060ea5405576606fa70524bb163f97d1b35036b7ba706ac069f8"
+    },
+    {
+      "path": "preview/UNLABELLED_CYCLES_NATIVE_1x.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\preview\\UNLABELLED_CYCLES_NATIVE_1x.png",
+      "bytes": 30660,
+      "sha256": "31b94e6ebbf7764212b38d7aa2e96d4fada12a2df77630fef4faa3413e8cc195"
+    },
+    {
+      "path": "PROVENANCE.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\PROVENANCE.json",
+      "bytes": 728,
+      "sha256": "f3182fd09dc22200ccd8199e274ecff25807a07a75214721d009b56c7e5670b3"
+    },
+    {
+      "path": "README.md",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\README.md",
+      "bytes": 1328,
+      "sha256": "ae66a3fd388e86a5ba584b9171975b4a193d841c66e52736f18790e1ea1c3b0d"
+    },
+    {
+      "path": "sheets/a_he_idle_east.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_idle_east.png",
+      "bytes": 681,
+      "sha256": "8c78476ef7d39269ecdc03089f46e0b5a8c56ed6437b9bf3970d7a87c85fe671"
+    },
+    {
+      "path": "sheets/a_he_idle_east.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_idle_east.svg",
+      "bytes": 10349,
+      "sha256": "7077f2a6ccb2c3c94e4fe1ae0574151596bb7b791d4d6e375d389b827818c034"
+    },
+    {
+      "path": "sheets/a_he_idle_north.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_idle_north.png",
+      "bytes": 671,
+      "sha256": "5afe3617d10e73539dd0365d085c4a2f02a59bbe32364dce10ef848ec617f216"
+    },
+    {
+      "path": "sheets/a_he_idle_north.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_idle_north.svg",
+      "bytes": 11458,
+      "sha256": "7669b31079317201e4f040152344fc7a185fc6cbee061ded4fc3056083afd5af"
+    },
+    {
+      "path": "sheets/a_he_idle_south.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_idle_south.png",
+      "bytes": 667,
+      "sha256": "1acc833484b7f0b848a368d6b1add03bea7152d74003929b7a3f0d3ad01a176b"
+    },
+    {
+      "path": "sheets/a_he_idle_south.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_idle_south.svg",
+      "bytes": 10126,
+      "sha256": "bd0a1d1792bbb67f9bec2c52c61edc7ee4c70c501362555b8ceb09b274990e10"
+    },
+    {
+      "path": "sheets/a_he_idle_west.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_idle_west.png",
+      "bytes": 655,
+      "sha256": "921fd96af2e067c006923f606dd4dbffff0e321392e3a5dbdedbead61f0e8d96"
+    },
+    {
+      "path": "sheets/a_he_idle_west.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_idle_west.svg",
+      "bytes": 10287,
+      "sha256": "2024addce1d2760ef5fead1864e5ec454678d5d6f70d83e4ff7501e09337db32"
+    },
+    {
+      "path": "sheets/a_he_walk_east.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_walk_east.png",
+      "bytes": 1228,
+      "sha256": "e179f2447b5f0c58dc1cfa7e0cb61cffd40c36f4d615a0ab15906be951d326fb"
+    },
+    {
+      "path": "sheets/a_he_walk_east.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_walk_east.svg",
+      "bytes": 41645,
+      "sha256": "5f4436cf5880cccf394aa8d5b59178961ce017d202b75700ff2b824e0902b0cb"
+    },
+    {
+      "path": "sheets/a_he_walk_north.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_walk_north.png",
+      "bytes": 1179,
+      "sha256": "cfa4c4034619d0de527731d1649ec579f63532dbbbafd5f9c9cd0f1e86bad92f"
+    },
+    {
+      "path": "sheets/a_he_walk_north.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_walk_north.svg",
+      "bytes": 44834,
+      "sha256": "aa28a5ec59760d6e48391191561f0c6ca787db286cabbe39295b2faeed7fb6ae"
+    },
+    {
+      "path": "sheets/a_he_walk_south.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_walk_south.png",
+      "bytes": 1204,
+      "sha256": "50145343342a0fbe6583c7022e7acea26304bacfb1b319ec8505c7e1711b3ce9"
+    },
+    {
+      "path": "sheets/a_he_walk_south.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_walk_south.svg",
+      "bytes": 39456,
+      "sha256": "54ce264c8c32a68a45ef1583948abceb328db0ac140ed030ad9a192dd3b6f759"
+    },
+    {
+      "path": "sheets/a_he_walk_west.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_walk_west.png",
+      "bytes": 1148,
+      "sha256": "37d2b60f52733e1a0fe858c8d1257579ab0f01b9370c7746501409b7cc752832"
+    },
+    {
+      "path": "sheets/a_he_walk_west.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\a_he_walk_west.svg",
+      "bytes": 41409,
+      "sha256": "f67d153e8b5da11db1c5c85865c0a68ac0826855a41f749254ea2c184a93e58c"
+    },
+    {
+      "path": "sheets/chen_yu_idle_east.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_idle_east.png",
+      "bytes": 1291,
+      "sha256": "6cb81e8e5b88700bd88cafe263a4d8ff3e335d04db2aa393c17f766bff1faddd"
+    },
+    {
+      "path": "sheets/chen_yu_idle_east.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_idle_east.svg",
+      "bytes": 49114,
+      "sha256": "09bc54322f395e01b9893342fa85ebc39252fbd4feab7c36c1b3326cad82edff"
+    },
+    {
+      "path": "sheets/chen_yu_idle_north.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_idle_north.png",
+      "bytes": 1099,
+      "sha256": "99df7137fc66b31e9ac786b32b852b4d5fe48f35800437005e10d38420b7c44c"
+    },
+    {
+      "path": "sheets/chen_yu_idle_north.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_idle_north.svg",
+      "bytes": 50010,
+      "sha256": "38f68c2a7c34cbbb1826e3e0eb884b6bd0c45fc6d6d661d5cfc416a95c7f1187"
+    },
+    {
+      "path": "sheets/chen_yu_idle_south.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_idle_south.png",
+      "bytes": 1272,
+      "sha256": "3f7b6e6fb62bc86cc4e4b03cb0af27d8300ad8d8682bf49e8dbe69625c03b700"
+    },
+    {
+      "path": "sheets/chen_yu_idle_south.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_idle_south.svg",
+      "bytes": 52392,
+      "sha256": "2c1ea5ee7881544cc4618c131992b5ad6a7abe0ebcf880222658f75b25979d57"
+    },
+    {
+      "path": "sheets/chen_yu_idle_west.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_idle_west.png",
+      "bytes": 1177,
+      "sha256": "23122fa45264004537d1262d8b77ea6a875641558195bf35d4eb0cce70841a3d"
+    },
+    {
+      "path": "sheets/chen_yu_idle_west.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_idle_west.svg",
+      "bytes": 46300,
+      "sha256": "e67fe3e4122dc89bdfedbd412c2cc22886d7cb92eed0d70e8c9443949db31c30"
+    },
+    {
+      "path": "sheets/chen_yu_walk_east.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_walk_east.png",
+      "bytes": 1459,
+      "sha256": "56043c8eaa8d97660a834b4059803de3b03c7a920fe79d4b8f98e8d1bed18ca6"
+    },
+    {
+      "path": "sheets/chen_yu_walk_east.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_walk_east.svg",
+      "bytes": 48703,
+      "sha256": "aeeea5baed14c4ade495372eb67533c0540235666d59abd2f907bd80cdc838cd"
+    },
+    {
+      "path": "sheets/chen_yu_walk_north.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_walk_north.png",
+      "bytes": 1257,
+      "sha256": "8741239898e2080c8ad5554b35f45868986c21beed542b20c9a72732bcfebacd"
+    },
+    {
+      "path": "sheets/chen_yu_walk_north.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_walk_north.svg",
+      "bytes": 49136,
+      "sha256": "8ded6bca8941ba0bffc128a532d0b6fc6b64c0462eecdee5ae995688dd2accca"
+    },
+    {
+      "path": "sheets/chen_yu_walk_south.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_walk_south.png",
+      "bytes": 1463,
+      "sha256": "af85ea111d46f0bb0abed4f01118ff1708f8f894b98a548b2acaf79f4f1eddc0"
+    },
+    {
+      "path": "sheets/chen_yu_walk_south.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_walk_south.svg",
+      "bytes": 51750,
+      "sha256": "3fe1d50f06a38b07cc060ab7b0c74b16ebcd1cc229ac8ad944383a7a4c407d90"
+    },
+    {
+      "path": "sheets/chen_yu_walk_west.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_walk_west.png",
+      "bytes": 1351,
+      "sha256": "184149bd5183d108c8519f8c4fd0cb11a24c8c136f5fdf8dff67a668c1257f25"
+    },
+    {
+      "path": "sheets/chen_yu_walk_west.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\sheets\\chen_yu_walk_west.svg",
+      "bytes": 46589,
+      "sha256": "3738cf4e255a8a8985f0e256194a14412eed3209b423a905c1b0f334a18fb701"
+    },
+    {
+      "path": "source/a_he/idle_east_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\idle_east_00.svg",
+      "bytes": 10352,
+      "sha256": "e73cbf3711a91085fe1ec5ddfbeff3dac488b589d61445028328beb936292510"
+    },
+    {
+      "path": "source/a_he/idle_north_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\idle_north_00.svg",
+      "bytes": 11461,
+      "sha256": "76c79279059b39d7bad37d29b2db305eee2f40d38c6c5d5737560a422f803e0f"
+    },
+    {
+      "path": "source/a_he/idle_south_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\idle_south_00.svg",
+      "bytes": 10129,
+      "sha256": "d2b0e89e0726830c0a3aa10ee36b46a20cdef3c7de411c478da4fe50278b32c0"
+    },
+    {
+      "path": "source/a_he/idle_west_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\idle_west_00.svg",
+      "bytes": 10290,
+      "sha256": "b62483e26766b3e027ea966fc7732bc027be0780e538581a5a6d54659beac31f"
+    },
+    {
+      "path": "source/a_he/walk_east_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_east_00.svg",
+      "bytes": 10471,
+      "sha256": "3956f01e1e9c0848482576f7be9cb835199ed87032a570d825831c2228e26b5c"
+    },
+    {
+      "path": "source/a_he/walk_east_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_east_01.svg",
+      "bytes": 10230,
+      "sha256": "9dd22a3b5cc645ffddaecb014b41ac216257e1b3aef065a485147d92747f4846"
+    },
+    {
+      "path": "source/a_he/walk_east_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_east_02.svg",
+      "bytes": 10468,
+      "sha256": "cd29ca84a75e0a9256fc6c9f97cb8cdfd1cd2b2545213aed8c5b7f6f2691430c"
+    },
+    {
+      "path": "source/a_he/walk_east_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_east_03.svg",
+      "bytes": 10578,
+      "sha256": "85b72dd96906a7b83ba7e248e640a2171b077325cedeb6627b8241c9d2d8f973"
+    },
+    {
+      "path": "source/a_he/walk_north_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_north_00.svg",
+      "bytes": 11173,
+      "sha256": "59a7ebf5832dd48899f42e7764dd92ad7e859340528bed380fd190c60e97f600"
+    },
+    {
+      "path": "source/a_he/walk_north_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_north_01.svg",
+      "bytes": 11343,
+      "sha256": "4a8eb0f80659bc91fb3478a3f5d16ef28cae0a8b2fb6d7f630aea64f1f2e745a"
+    },
+    {
+      "path": "source/a_he/walk_north_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_north_02.svg",
+      "bytes": 11173,
+      "sha256": "cf941ba6a8590bcf720e3fb46b2f295fe09ca6f1508d07169ae9c7b77ad8800c"
+    },
+    {
+      "path": "source/a_he/walk_north_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_north_03.svg",
+      "bytes": 11227,
+      "sha256": "ebb4deeb5cceff3cd1509e29ca6dd52345bd11d4a661230810a130dcc7198a57"
+    },
+    {
+      "path": "source/a_he/walk_south_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_south_00.svg",
+      "bytes": 9841,
+      "sha256": "c59bc6b1776c5e74fe6a9b341af3ae4f06223a8aeb8a6bbe759ed427add204ca"
+    },
+    {
+      "path": "source/a_he/walk_south_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_south_01.svg",
+      "bytes": 10009,
+      "sha256": "263e5f7526e95a704112e544dec8adc8c97dc4b361e038ad1f71e91ddfec441e"
+    },
+    {
+      "path": "source/a_he/walk_south_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_south_02.svg",
+      "bytes": 9841,
+      "sha256": "c7afcd49dd35a0395ef2cad5e38e63a03ade391c8f2609055a3337cdc965657f"
+    },
+    {
+      "path": "source/a_he/walk_south_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_south_03.svg",
+      "bytes": 9893,
+      "sha256": "d24b0acffd2d0bd32f561c342a791ca492bc805fa3769447eb8f959116dbf014"
+    },
+    {
+      "path": "source/a_he/walk_west_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_west_00.svg",
+      "bytes": 10409,
+      "sha256": "3cee65b2f665fe282292bd70ec76af0fe2fd32c05a090ff2cb8410b5b10322e7"
+    },
+    {
+      "path": "source/a_he/walk_west_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_west_01.svg",
+      "bytes": 10169,
+      "sha256": "3881ffc920e7d3ee54402c4f1082a674367e9e534cf70352ea645145c82bc455"
+    },
+    {
+      "path": "source/a_he/walk_west_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_west_02.svg",
+      "bytes": 10406,
+      "sha256": "cd25c6ccab93f3aab465259e328e47601f6ecd2562607bee722a7bcf06c28cb6"
+    },
+    {
+      "path": "source/a_he/walk_west_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\a_he\\walk_west_03.svg",
+      "bytes": 10517,
+      "sha256": "0f69d54b53848ee9bf7daaa9e876c4b69a3161f1e0182ca21c9aa0e90d383aa1"
+    },
+    {
+      "path": "source/chen_yu/idle_east_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_east_00.svg",
+      "bytes": 12205,
+      "sha256": "53ecb979c9c67530b95981397948aebee36013a25920f9e71e1b26dabaa25aec"
+    },
+    {
+      "path": "source/chen_yu/idle_east_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_east_01.svg",
+      "bytes": 12315,
+      "sha256": "0d80d7f402bd8e4682c33f7dc1efafdb0679d70ad966f772f345669cbb0a60cf"
+    },
+    {
+      "path": "source/chen_yu/idle_east_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_east_02.svg",
+      "bytes": 12438,
+      "sha256": "681adc844f83d13829108a7acabcf6bd3efed94e1a5b909159d26485c701df5e"
+    },
+    {
+      "path": "source/chen_yu/idle_east_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_east_03.svg",
+      "bytes": 12205,
+      "sha256": "6421d4d788c51b4a1ff1eafcca7a2de1653d124feca7df87c853e28349e324e2"
+    },
+    {
+      "path": "source/chen_yu/idle_north_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_north_00.svg",
+      "bytes": 12501,
+      "sha256": "af1a8dd3c184e332435dd9f7c8a45add5d2e9f09c41823c5cb38117c5c2b781d"
+    },
+    {
+      "path": "source/chen_yu/idle_north_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_north_01.svg",
+      "bytes": 12613,
+      "sha256": "39308262756d967cc34139b13e7507c8ad17e44eaaa01307581aa774cbcc9fd4"
+    },
+    {
+      "path": "source/chen_yu/idle_north_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_north_02.svg",
+      "bytes": 12442,
+      "sha256": "199e5d998c7adeb1dec645a472a43dad22bdd095f88ebd053add0dfe1feb323f"
+    },
+    {
+      "path": "source/chen_yu/idle_north_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_north_03.svg",
+      "bytes": 12501,
+      "sha256": "8dcb2b59808dd85b3f98f659e51898edcdf6239e45dc44959b5d113d34a007b0"
+    },
+    {
+      "path": "source/chen_yu/idle_south_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_south_00.svg",
+      "bytes": 13077,
+      "sha256": "f3199ca6166cc1332d09bb5f25a1344877c9a6238511280b675721657e48611e"
+    },
+    {
+      "path": "source/chen_yu/idle_south_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_south_01.svg",
+      "bytes": 13187,
+      "sha256": "f8e0e570a7b0922df9199b228905fa6f62318358f7e14b4e00b0b4a3c2890d7e"
+    },
+    {
+      "path": "source/chen_yu/idle_south_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_south_02.svg",
+      "bytes": 13077,
+      "sha256": "eaeb27eff462e38e6fd4b38856cfd8d3bf3f2d965d6426e2c4c089c85a0bdb31"
+    },
+    {
+      "path": "source/chen_yu/idle_south_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_south_03.svg",
+      "bytes": 13077,
+      "sha256": "3a0409683d7e83c6faf8c0d97c09b60dd2b3b04e7fb59b5d5f640694836e24fc"
+    },
+    {
+      "path": "source/chen_yu/idle_west_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_west_00.svg",
+      "bytes": 11449,
+      "sha256": "cccda8cda7e4bc0b3acaa872fc43558f693250b8e4ed26cecefe4e6f5e7a86b5"
+    },
+    {
+      "path": "source/chen_yu/idle_west_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_west_01.svg",
+      "bytes": 11560,
+      "sha256": "b7e73072da2a7b5451bccd8a75fdcd66aebee819e90b20dc4b010df8dc563ed4"
+    },
+    {
+      "path": "source/chen_yu/idle_west_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_west_02.svg",
+      "bytes": 11913,
+      "sha256": "be75dec3ea0cbfd31496b36e81be9ced62f7cfc38b90313ed191f1207b2fb996"
+    },
+    {
+      "path": "source/chen_yu/idle_west_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\idle_west_03.svg",
+      "bytes": 11449,
+      "sha256": "73d779c054db09fc2d8a6702b2c81cbc10da1f8894915dc197bfa3e2baa005cd"
+    },
+    {
+      "path": "source/chen_yu/walk_east_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_east_00.svg",
+      "bytes": 12499,
+      "sha256": "6f2c89f79a29754c6823e189b5ea01ca1f665be9bac0b17bd7eec9c56449d736"
+    },
+    {
+      "path": "source/chen_yu/walk_east_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_east_01.svg",
+      "bytes": 11793,
+      "sha256": "89270e8785c2c6bd558a970e66844f79c8acce2ddc9c968514adedd1f7105698"
+    },
+    {
+      "path": "source/chen_yu/walk_east_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_east_02.svg",
+      "bytes": 11915,
+      "sha256": "71bbebcfe583949657500e4fd7b1ef7f21e3dd2b2a4854f97e86c8db306a5014"
+    },
+    {
+      "path": "source/chen_yu/walk_east_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_east_03.svg",
+      "bytes": 12548,
+      "sha256": "633af86b7561bde1e3e8d9b7215eb801ecf7b9913ef2daff32742238337ecee8"
+    },
+    {
+      "path": "source/chen_yu/walk_north_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_north_00.svg",
+      "bytes": 12037,
+      "sha256": "f3b019746e6ef0658bba1119c21d1e69075490feae2d229d637102368ac98e42"
+    },
+    {
+      "path": "source/chen_yu/walk_north_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_north_01.svg",
+      "bytes": 12499,
+      "sha256": "580c59fa6c2977d6108deb88545eced5f4f7e9915e8a7671d9f9412f6d38cb04"
+    },
+    {
+      "path": "source/chen_yu/walk_north_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_north_02.svg",
+      "bytes": 12444,
+      "sha256": "96c7241a457884544a2aa60fcbfe19ca4bc7dac2b0158c27fd8177604a949502"
+    },
+    {
+      "path": "source/chen_yu/walk_north_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_north_03.svg",
+      "bytes": 12208,
+      "sha256": "e1e5109d17bd4b3aad96491ca52f18a904e4de4e70a0c5160414c7adaac76e54"
+    },
+    {
+      "path": "source/chen_yu/walk_south_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_south_00.svg",
+      "bytes": 12789,
+      "sha256": "e8591b60fd35794c13977c5153c6a3191bc5e572ef4cb7f3f67e33215ea92eae"
+    },
+    {
+      "path": "source/chen_yu/walk_south_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_south_01.svg",
+      "bytes": 13131,
+      "sha256": "0708c39190105e06388d6a2c3632448fc1988f2d7ea6036a7c3c20a60183f209"
+    },
+    {
+      "path": "source/chen_yu/walk_south_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_south_02.svg",
+      "bytes": 13020,
+      "sha256": "14007ba6134c5505c022d16a1f2c64b38fea856dc6d6051bbb0dce1ba8151267"
+    },
+    {
+      "path": "source/chen_yu/walk_south_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_south_03.svg",
+      "bytes": 12841,
+      "sha256": "e7e98750fa87313f35ef39f00ccd8387379f420b7c49bb1071116e52a0fada48"
+    },
+    {
+      "path": "source/chen_yu/walk_west_00.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_west_00.svg",
+      "bytes": 11974,
+      "sha256": "a297de160cd3cb13f724df83939c12a13c3c387ccdf9140f325ccc21b2b3cece"
+    },
+    {
+      "path": "source/chen_yu/walk_west_01.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_west_01.svg",
+      "bytes": 11270,
+      "sha256": "bc7549fbc94a89e622d0440147d2ed865b7f7fafd98ec92e74f79239d15a6b77"
+    },
+    {
+      "path": "source/chen_yu/walk_west_02.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_west_02.svg",
+      "bytes": 11391,
+      "sha256": "7596873393b551b008fdde788b6fed0d8a6dcc1a19c67ebc17770e0bec097cb5"
+    },
+    {
+      "path": "source/chen_yu/walk_west_03.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\source\\chen_yu\\walk_west_03.svg",
+      "bytes": 12024,
+      "sha256": "1d8482aafbcf2777a05545db4e5de59ca6ba2eede8d38ea870c14d1f1ecd58cb"
+    },
+    {
+      "path": "validate_and_seal.py",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\validate_and_seal.py",
+      "bytes": 5977,
+      "sha256": "6fdb3b3644fbe82e79229fb5ce6da7168b9b50ea2583384d5573a4d6d855211b"
+    }
+  ]
+}

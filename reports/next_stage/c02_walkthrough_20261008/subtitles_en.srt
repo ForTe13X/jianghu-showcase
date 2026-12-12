@@ -1,0 +1,27 @@
+1
+00:00:00,000 --> 00:00:20,815
+This C zero two walkthrough starts from the factory-loaded realtime battle. Chen Yu begins in automatic mode on the two-versus-three training board. The compact command strip shows the current mode while the fight continues. The board and characters are the isolated C zero two lab scenario.
+
+2
+00:00:20,815 --> 00:00:42,126
+The first M input changes the hero from auto to manual. The player identity stays on hero, and the player view remains bound to that same actor. One prepared card is still available at the change, so manual control can take over the active fight without rebuilding the battle or switching to a different character.
+
+3
+00:00:42,126 --> 00:01:03,733
+While manual, E cycles the target from archer to blade. L then plays the prepared head card, and the prepared count falls from one to zero. The capture report checks both changes in the live scene state after each key event. These inputs use the normal Godot input queue and BattleSession path.
+
+4
+00:01:03,733 --> 00:01:25,093
+The next M input changes the same hero from manual to assist. The mode label updates with it. The hero identifier and view binding stay unchanged, while the encounter continues to resolve through the shared realtime battle step. This section shows control changing during an ongoing fight.
+
+5
+00:01:25,093 --> 00:01:48,705
+A third M input restores automatic mode. The recorded sequence is auto, manual, assist, then auto, and each requested mode change is confirmed by the scene state. Target selection and prepared-card play are also checked separately. The compact label stays visible so the current policy can be read during combat.
+
+6
+00:01:48,705 --> 00:02:09,422
+The remaining recording follows the same battle as action markers, health, poise, and cards change. Godot Movie Maker captured the game at thirty frames per second and normal engine time scale. The milestone images were also saved from the running game's viewport, with no desktop capture.
+
+7
+00:02:09,422 --> 00:02:30,633
+The keys were scripted as Godot input events. They demonstrate the game input path, but they are not an independent human or physical-controller playtest. This is an isolated lab encounter; it does not enter a world battle, change a canonical save, test settlement, or establish combat balance.

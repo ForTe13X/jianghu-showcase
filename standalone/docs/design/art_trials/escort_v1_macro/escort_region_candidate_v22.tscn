@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v19.tscn" id="1_base"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/escort_v1_macro/escort_imagegen_forest_v22.png" id="2_forest"]
+
+[node name="EscortRegionCandidateV22" instance=ExtResource("1_base")]
+
+[node name="NorthForestBackdropV22" type="Sprite2D" parent="."]
+z_index = -10
+position = Vector2(500, 54)
+scale = Vector2(0.48, 0.48)
+texture_filter = 1
+texture = ExtResource("2_forest")
+centered = false

@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "status.stun",
+	"display_name": "眩晕",
+	"tags": ["control"],
+	"action_gate": "skip",
+	"max_stacks": 1,
+	"stack_rule": "refresh_duration",
+	"stack_scaling": "none"
+}

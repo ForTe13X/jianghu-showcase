@@ -1,0 +1,36 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/board_view.gd" id="1_board"]
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/board_canvas.gd" id="2_canvas"]
+
+[node name="BoardView" type="PanelContainer"]
+custom_minimum_size = Vector2(580, 440)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("1_board")
+
+[node name="Padding" type="MarginContainer" parent="."]
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Layout" type="VBoxContainer" parent="Padding"]
+theme_override_constants/separation = 7
+
+[node name="BoardTitle" type="Label" parent="Padding/Layout"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 16
+text = "战盘 / READ-ONLY BOARD"
+
+[node name="BoardSubtitle" type="Label" parent="Padding/Layout"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.62, 0.7, 0.66, 1)
+theme_override_font_sizes/font_size = 10
+text = "FIXTURE NOT LOADED"
+
+[node name="BoardCanvas" type="Control" parent="Padding/Layout"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("2_canvas")

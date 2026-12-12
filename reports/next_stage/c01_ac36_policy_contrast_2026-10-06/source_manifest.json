@@ -1,0 +1,151 @@
+{
+  "source_revision": "6cbe697721a26b0a6212a6864bca87f01d39c59b",
+  "source_worktree_dirty": true,
+  "project_root": "godot/",
+  "godot_version": "4.6.2.stable.official.71f334935",
+  "godot_mcp": "Godot MCP Pro 1.16.0",
+  "scene": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+  "scenario": "rt.scenario.rt10_2v3",
+  "capture": "Godot runtime Viewport.get_texture().get_image().save_png",
+  "input": "MCP in-game clicks; scripted picker and cell setup; visible Issue Order button clicked",
+  "human_playtest": false,
+  "same_seed_live_pair": false,
+  "observations": [
+    {
+      "order": "focus_target",
+      "target": "netter",
+      "tick": 14
+    },
+    {
+      "hero_hp": 46,
+      "netter_hp": 30,
+      "companion_cell": [
+        3,
+        4
+      ],
+      "tick": 808
+    },
+    {
+      "order": "withdraw",
+      "destination": [
+        0,
+        5
+      ],
+      "tick": 1201
+    },
+    {
+      "hero_hp": 0,
+      "hero_downed": true,
+      "terminal": "defeat",
+      "companion_cell": [
+        2,
+        4
+      ],
+      "tick": 1222
+    }
+  ],
+  "focused_test": {
+    "assertions": 23,
+    "passed": 2,
+    "total": 2,
+    "exit_code": 0,
+    "test": "test_rt_c01_party_order_pressure.gd",
+    "import_command": "Godot_v4.6.2-stable_win64_console.exe --headless --path %TEMP%\\jianghu-c01-ac36-20261006\\godot --editor --quit --import",
+    "command": "Godot_v4.6.2-stable_win64_console.exe --headless --path %TEMP%\\jianghu-c01-ac36-20261006\\godot -s res://addons/gut/gut_cmdln.gd -gtest=res://tests/unit/test_rt_c01_party_order_pressure.gd -gexit"
+  },
+  "source_files": [
+    {
+      "path": "godot/project.godot",
+      "sha256": "3be9af5ad0c3f7c6d36b73329cb16b3d289b731a96fabfb193d148bfb0478295"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/presentation/battle_session.gd",
+      "sha256": "231a365f9a8614bf10088285f1495e1f77b7bc73c7acd825429d6ea470ddd752"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/presentation/party_orders.gd",
+      "sha256": "8d02bb13d01e067c16ed511518b12822ad31645dc5a76743bfe22b8df9382eee"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/presentation/board_view.gd",
+      "sha256": "b4535845a822c990125f52aa3804fcc333f376b14f0ad8f69fbc8de3ccde6d8b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/presentation/board_canvas.gd",
+      "sha256": "89ef0913f9460a94a80252576317304df2a5d4696b51d601a223b63fb909b661"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/presentation/combatant_view.gd",
+      "sha256": "4cd5ccfde66aa44465a616448442ad06a2fe24a76ee52ba9e9122b7245cd77fe"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/runtime/policy_rules.gd",
+      "sha256": "200726d0cf980a247849041370614454bb21079bb2ab0f57bba0e64c20a22c09"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/runtime/rt_battle_step.gd",
+      "sha256": "30044adb29579b6161379d362cca77b548fa87077be80a094c87d3ec342652d8"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/runtime/rt_battle_reducer.gd",
+      "sha256": "d59e962ad28b482f6753008bd6e7b105f4c04a9b0c304657c29621bccffc5656"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/scenarios.json",
+      "sha256": "6e38c36d6fce366bdfd10825e37de6e585420f8961cc922ae5f8fc96a4f88581"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/rulesets.json",
+      "sha256": "cd59aaec67491037e673f9aff9c4db8ccb3d10f7626057d917dfece4b0734f87"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/skills.json",
+      "sha256": "20d74e0e9987cc897695ca1468ee08ff572cd0632412e067dfca40e7ef84690c"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/decks.json",
+      "sha256": "32ee78392b79402e5e7b4f958f3655498f3d7edc1ea7f88592c8500cdbbe116c"
+    },
+    {
+      "path": "godot/tests/unit/test_rt_c01_party_order_pressure.gd",
+      "sha256": "6c4b293103239da802c88903f9af586b255cc690ba399b82cd8470248ad6e53d"
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "godot/reports/next_stage/c01_ac36_policy_contrast_2026-10-06/restarted_action.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 41547,
+      "sha256": "5266a242c9d0e13c0882a267322152c392fb2830f9380eaa1aff52c9880a02cf"
+    },
+    {
+      "path": "godot/reports/next_stage/c01_ac36_policy_contrast_2026-10-06/focus_order_armed.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 9422,
+      "sha256": "2d137fd97148e61b79adc42a9d4a1425d18995830a93dacc57f58e125432701d"
+    },
+    {
+      "path": "godot/reports/next_stage/c01_ac36_policy_contrast_2026-10-06/focus_live_window.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 9582,
+      "sha256": "7a268b247aa329ac58a42a7728b451ce5ed5677ffcb2a5045d9a43fe869ffc83"
+    },
+    {
+      "path": "godot/reports/next_stage/c01_ac36_policy_contrast_2026-10-06/withdraw_order_armed.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 11252,
+      "sha256": "9c2896ecfdcffbba208e6d95cd12d0d9bc848b9fcb24ac515b92d9a45ef8cd59"
+    },
+    {
+      "path": "godot/reports/next_stage/c01_ac36_policy_contrast_2026-10-06/withdraw_defeat_board.png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 41635,
+      "sha256": "3c48a9d98a79972659cb164175967d32cea0da3ac2b550bef6a5ded2164bd603"
+    }
+  ]
+}

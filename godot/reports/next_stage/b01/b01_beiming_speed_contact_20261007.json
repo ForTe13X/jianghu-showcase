@@ -1,0 +1,149 @@
+{
+  "report_id": "b01_beiming_speed_contact_20261007",
+  "captured_at_utc": "2026-10-07T22:01:41Z",
+  "git_head": "0257b3d",
+  "branch": "codex/jianghu-next-stage",
+  "worktree_dirty_at_capture": true,
+  "method": {
+    "environment": "Connected Godot MCP Pro editor",
+    "godot_version": "4.6.2-stable",
+    "execution": "Detached B01 contact replay through test_world_sparring_duel_playtest.gd::_run_core_contact_action; the same control battle ID, seed and commands were replayed at speed 14 and speed 11.",
+    "test_case_added": "test_real_beiming_speed_moves_leiyin_contact_without_changing_rng_result",
+    "test_source": "godot/tests/unit/test_world_sparring_duel_playtest.gd"
+  },
+  "source_mapping": {
+    "world_identity": "Chen Yu",
+    "selected_loadout_id": "npc.qinghe.chen_yu.control",
+    "accessory_id": "item.accessory.beiming_pei",
+    "accessory_equipped_through": "LtLootLedger.equip and Reducer.apply",
+    "effective_speed": 11,
+    "source_state_hash": "80e0cf1e8a808ca4e1feb32d322e2164e9489f52d6052f4ac5f31e37083fa8d7",
+    "setup_preview_hash": "2c7a25fa6e4b026ccee3ce828c9da285cc95b000fd276a6255b9823eae41f141",
+    "source_state_unchanged": true,
+    "mapper_ok": false,
+    "mapper_blocker_count": 11
+  },
+  "detached_comparison": {
+    "candidate_scenario_id": "rt.scenario.b01_world_duel_control_hold",
+    "candidate_battle_id": "rt.battle.b01_core_compare_control",
+    "seed": 71000,
+    "candidate_skill_id": "rt.skill.world_candidate_leiyin_quan",
+    "experiment_content_hash": "3cd7de1fe7ac09ff20c8e6e264fd0c576412c17b69ab6e2d5db1114f267fed83",
+    "source_runtime_content_hash": "9391dea49fa573678b25ef964e39df26ed9176f12e7b0bd0827dcb319adadddd",
+    "cases": [
+      {
+        "label": "control reference speed",
+        "actor_speed": 14,
+        "startup_active_recovery_ticks": [14, 2, 17],
+        "contact_tick": 14,
+        "hit_roll": 5180,
+        "poise_damage": 2
+      },
+      {
+        "label": "real Beiming-adjusted source speed",
+        "actor_speed": 11,
+        "startup_active_recovery_ticks": [18, 3, 21],
+        "counter_window_ticks": [12, 18],
+        "contact_tick": 18,
+        "hit_roll": 5180,
+        "poise_damage": 2,
+        "stun_applied": true,
+        "stun_duration_ticks": 60,
+        "rival_final_hp": 135
+      }
+    ],
+    "same_first_hit_rng_roll": true,
+    "same_final_hit_rng_cursor": true,
+    "same_final_effect_rng_cursor": true
+  },
+  "checks": {
+    "godot_mcp_validate_script": "PASS: test_world_sparring_duel_playtest.gd compiles.",
+    "godot_mcp_editor_replay": "PASS: both detached action traces reached contact; the speed-11 trace retained the same hit roll, poise result and stun outcome.",
+    "focused_gut": "TIMED_OUT_NO_RESULT: the MCP headless invocation exceeded 120 seconds and returned no test summary.",
+    "full_gut": "NOT_RUN",
+    "screenshot_or_video": "PASS: three separate Godot in-game viewport stills were captured; continuous video remains NOT_RUN."
+  },
+  "visual_capture": {
+    "captured_at_utc": "2026-10-07T22:07:31Z",
+    "method": "Godot in-game ViewportTexture from b01_beiming_speed_contact_capture_probe.tscn; no direct computer-use capture.",
+    "scenario_id": "rt.scenario.b01_world_duel_control_hold",
+    "battle_id": "rt.battle.b01_core_compare_control",
+    "seed": 71000,
+    "actor_speed": 11,
+    "screenshots": [
+      {
+        "label": "draft_ready",
+        "path": "godot/reports/next_stage/b01/b01_beiming_speed11_leiyin_draft_ready_20261007.png",
+        "size_px": [1280, 720],
+        "sha256": "2595ac440f1d6257234f7743017f2b14511ed7818133d0311adfbd3c0f69b4f3",
+        "combat_tick": 0
+      },
+      {
+        "label": "startup",
+        "path": "godot/reports/next_stage/b01/b01_beiming_speed11_leiyin_startup_20261007.png",
+        "size_px": [1280, 720],
+        "sha256": "fb55348b72b783b542f55e4e41b598899ce99a0eff65e377dad47a43d6889b45",
+        "action_start_tick": 0,
+        "windup_ticks": 18,
+        "active_ticks": 3,
+        "recovery_ticks": 21
+      },
+      {
+        "label": "contact",
+        "path": "godot/reports/next_stage/b01/b01_beiming_speed11_leiyin_contact_20261007.png",
+        "size_px": [1280, 720],
+        "sha256": "e0aaa676c07609f7ebcf762a8b3d7296e20aacc2581b90eb6e161c8ff5871c93",
+        "contact_tick": 18,
+        "hit_roll": 5180,
+        "poise_damage": 2,
+        "stun_duration_ticks": 60
+      }
+    ]
+  },
+  "limits": [
+    "Only the mapped effective speed was transferred from the real world preview. The remaining player and rival data came from the detached candidate scenario.",
+    "This fixed-seed comparison checks one Leiyin contact and effect outcome; it does not measure balance, win rates or human pacing.",
+    "The mapper remains blocked with 11 reasons, and the candidate bundle remains outside closed runtime content.",
+    "The separate Godot in-game capture produced still images only; no continuous walkthrough was produced. Source-to-cell alley geometry and world entry/settlement remain open."
+  ],
+  "provenance_note": "The test and capture sources were uncommitted worktree modifications at capture; their SHA-256 values below pin the exact bytes. Other unrelated dirty and untracked work existed and is outside this report.",
+  "source_file_sha256": [
+    {"path":"godot/tests/unit/test_world_sparring_duel_playtest.gd","sha256":"a19328f3e9c7fa084377566505d6077e16b3946507a4d2fef35942314b7b7e5c"},
+    {"path":"godot/labs/combat_rt_lab/runtime/rt_battle_step.gd","sha256":"30044adb29579b6161379d362cca77b548fa87077be80a094c87d3ec342652d8"},
+    {"path":"godot/labs/combat_rt_lab/runtime/hit_rules.gd","sha256":"cbaa86ec0379c8020cd014bef9cfea5d099a299fd4e5370596a38cea31313eff"},
+    {"path":"godot/labs/combat_rt_lab/runtime/action_rules.gd","sha256":"d003c5f8084a70892299e3aadf631c71b8366b94334224b183ba17b290c31b5a"},
+    {"path":"godot/labs/combat_rt_lab/runtime/rt_battle_factory.gd","sha256":"27bdc171be27971177944d84d32ecf5b271eaf995f56e2ee4b4c411b023b5b5e"},
+    {"path":"godot/labs/combat_rt_lab/runtime/rt_content_loader.gd","sha256":"8ef644842c98186c672f2e60fe918f2c32641e6108b76efc38ca0b98869b0fb8"},
+    {"path":"godot/labs/combat_rt_lab/runtime/rt_skill_def.gd","sha256":"88facf09ff83d185d610a815aa7dd7b94f6a184577eba50843f5762fd01d2e23"},
+    {"path":"godot/labs/combat_rt_lab/runtime/rt_battle_reducer.gd","sha256":"d59e962ad28b482f6753008bd6e7b105f4c04a9b0c304657c29621bccffc5656"},
+    {"path":"godot/core/reducer.gd","sha256":"825ca217ae87d0544f4a3262b26bf979e1ad475cc5dee3fb44a98f9183f24602"},
+    {"path":"godot/core/rng_service.gd","sha256":"67d215a2ccd46d7d90f3f7e026bd2f4c73fd12a34bf4f9ff887dfddd6d0f1920"},
+    {"path":"godot/game/battle/world_sparring_mapper.gd","sha256":"5e3b68c008216daa2dc046bd179d7072f53f330780551fa6f63d4b67e30c1e13"},
+    {"path":"godot/labs/skeleton_lab/game_state.gd","sha256":"5226d1fc840b1f66e3744d9e0fef681b37193319a619f273204576dc27d012b7"},
+    {"path":"godot/labs/loot_lab/loot_ledger.gd","sha256":"55ecf4ad43b76e2d34ddf34afe016dd6e247bfaa8ad4d54a054f06d33660691e"},
+    {"path":"godot/labs/loot_lab/item_def.gd","sha256":"a6600f4d40bbcacf722ec4b08f3a56ac86f80e6af27d2df116c5282811708c2f"},
+    {"path":"godot/labs/combat_lab/battle_assembler.gd","sha256":"06306d0c5ae5f2124685dd1c6f9badf0d9088840f2f5c5ba0cf30e83316f8c4f"},
+    {"path":"godot/labs/combat_lab/skill_def.gd","sha256":"fd8e1d7c536905058a9c5be75c77905ac06c3a474755bb028d6d7ddc9bfb355b"},
+    {"path":"godot/labs/combat_lab/mindlaw_def.gd","sha256":"d1875a344e96241e7cc775e3ad1a7fd0b5152cf5cf3fed1db631c1cbd6c2052c"},
+    {"path":"godot/labs/combat_lab/status_def.gd","sha256":"dae6da47a3462fe98aa60bf4832978e2026e254dcd2309147e8bb3ef2a4b0353"},
+    {"path":"godot/labs/combat_lab/data/loadouts/chen_yu_control.json","sha256":"175b573288e329f7ecac8fa3b550a3765504b237f5f77fe6c0390cead36558af"},
+    {"path":"godot/labs/combat_lab/data/skills/leiyin_quan.json","sha256":"a092bae2c46f0d3ef741d2991d66befe42852eb3baea7d6fd718c8bc40fdaefe"},
+    {"path":"godot/labs/combat_lab/data/skills/hengsao_qianjun.json","sha256":"3eb27918cd539839fd84991203997602b2af1c32fa8fa89e6d5ebfa0cbef0a68"},
+    {"path":"godot/labs/combat_lab/data/skills/hantan_zhang.json","sha256":"672cf67ee69496b4fe42a347e9efcbb63260dff4bb58328564df50fc65314f97"},
+    {"path":"godot/labs/combat_lab/data/skills/pofeng_dao.json","sha256":"5a87c74e727465b9be955997b3de9b202ead75f37814d32f7d3b40fc3124c0f7"},
+    {"path":"godot/labs/combat_lab/data/mindlaws/tiebushan.json","sha256":"47707835ff4b511588f95c0dd11c21faed47e3a0bf66ba0bdc2fe22aeb9168e3"},
+    {"path":"godot/labs/combat_lab/data/statuses/beiming.json","sha256":"d741e9776a3db7a3ae435510594cf1a41f0ec2de52237fb85357fee027c30e8f"},
+    {"path":"godot/labs/loot_lab/data/items/beiming_pei.json","sha256":"b180226d51144ecdc7348de2c645d01609dd5ad9bc660f8004a1c597a390b947"},
+    {"path":"godot/labs/loot_lab/data/items/fugu_zhang_pu.json","sha256":"55dbc12fd1755867c6bbf50009c7929a82185c9098407fa3a9e3b00e65f2cb27"},
+    {"path":"godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/rulesets.json","sha256":"e6966303ee8baee57d1efdba1393eda02b6e8a5d9bd87c61e3d703a54afdb0b2"},
+    {"path":"godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/skills.json","sha256":"dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276"},
+    {"path":"godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/decks.json","sha256":"eb5eb62aa4ee511e964126bc9a27e250ebd34586b427b288b0ed4bb0733d157c"},
+    {"path":"godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/scenarios.json","sha256":"bbfb44312ffe190db1523bd3f0dba3c200dac719df0ef58fcc86238791e33fc8"},
+    {"path":"godot/labs/combat_rt_lab/data/rt18_causeway_demo_v2/rulesets.json","sha256":"00e5bec39e9a30c4753389139820277e8baf6252fe2841c3f0c0e047fdfdd921"},
+    {"path":"godot/labs/combat_rt_lab/data/rt18_causeway_demo_v2/skills.json","sha256":"62695e6525ff04f1a894ae420a95a42834c8b6c9f7d1cbbf149a6dc07df12e56"},
+    {"path":"godot/labs/combat_rt_lab/data/rt18_causeway_demo_v2/decks.json","sha256":"b5ea923811123d6eaf2f23941a471fc42d4600e6c8bfb95f9f469e6bb914a3b7"},
+    {"path":"godot/labs/combat_rt_lab/data/rt18_causeway_demo_v2/scenarios.json","sha256":"45cd6a5477ebb3c7ac166f69a86a98ededd1cd0c84fa4576347a7b95859c6b2d"},
+    {"path":"godot/reports/next_stage/b01/b01_beiming_speed_contact_capture_probe.gd","sha256":"8c3eb7e781012ad576c9d6834d4f7368b06590da126d4f0594d388060e387a82"},
+    {"path":"godot/reports/next_stage/b01/b01_beiming_speed_contact_capture_probe.tscn","sha256":"9ab3eec7cd071462240af1d7a755a453245c65790da3c0a5d687b575b10ce299"}
+  ]
+}

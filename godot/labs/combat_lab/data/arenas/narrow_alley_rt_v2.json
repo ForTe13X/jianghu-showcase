@@ -1,0 +1,37 @@
+{
+	"schema_version": 2,
+	"id": "topology.arena.narrow_alley_rt_v2",
+	"display_name": "清河会武·窄巷格点",
+	"zones": [
+		{"id": "exit_far", "owner": "neutral", "width": 1, "height": 1, "tags": [], "origin": [0, 1]},
+		{"id": "player_stand", "owner": "player", "width": 1, "height": 3, "tags": [], "origin": [1, 0]},
+		{"id": "alley_entrance", "owner": "enemy", "width": 1, "height": 3, "tags": [], "origin": [2, 0]}
+	],
+	"contact_edges": [
+		{"a": "player_stand", "b": "alley_entrance", "portals": [
+			{"a_cell": [0, 0], "b_cell": [0, 0]},
+			{"a_cell": [0, 1], "b_cell": [0, 1]},
+			{"a_cell": [0, 2], "b_cell": [0, 2]}
+		]},
+		{"a": "player_stand", "b": "exit_far", "portals": [
+			{"a_cell": [0, 1], "b_cell": [0, 0]}
+		]}
+	],
+	"exit_zone": "exit_far",
+	"enemy_max_onfield": 2,
+	"reinforce_zones": ["alley_entrance"],
+	"deployment_bands": [
+		{"side": "player", "boundary": "west", "positions": [
+			{"zone": "exit_far", "cell": [0, 0]}
+		], "min_opponent_distance": 2},
+		{"side": "enemy", "boundary": "east", "positions": [
+			{"zone": "alley_entrance", "cell": [0, 0]},
+			{"zone": "alley_entrance", "cell": [0, 1]},
+			{"zone": "alley_entrance", "cell": [0, 2]}
+		], "min_opponent_distance": 2}
+	],
+	"obstacles": [
+		{"key": "north_stand_cost", "zone": "player_stand", "cell": [0, 0], "traversal": "costly", "move_cost": 2, "use_kind": "none", "use_cells": [], "modifiers": {}},
+		{"key": "south_stand_cost", "zone": "player_stand", "cell": [0, 2], "traversal": "costly", "move_cost": 2, "use_kind": "none", "use_cells": [], "modifiers": {}}
+	]
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "kind": "synthetic_compatibility_writer_fixture",
+  "writer_save_version": 13,
+  "source_snapshot": "E:/Jianghu/validation/civil_life_foundation_20261015/source_snapshot_candidate10.json",
+  "source_snapshot_sha256": "c4f464c71a30ba9a564c9312db44a1cfa43edf691e809604343d7bf6acec78ce",
+  "supervisor_report": "E:\\Jianghu\\validation\\deep_build_protocol_20261015\\v13_compat_writer_v1\\supervisor_report.json",
+  "supervisor_report_sha256": "620698c0aedf8621cc32f2d8c00d7efb2dd36144ecac26d7f5c7b146f64dcbc1",
+  "writer_script": "E:\\Jianghu\\validation\\deep_build_protocol_20261015\\write_v13_compat_fixtures_v1.gd",
+  "writer_script_sha256": "185073185f88e36e4953dd222e3150673db37651a42349771ab9913040d97559",
+  "inputs": [
+    "save_v12_pre_civil_settled.json",
+    "save_v12_pre_civil_pending_active4.json"
+  ],
+  "policy": "Actual v13 SaveManager compare-save; settled input public civil adoption then actual Main pending allocation; historical pending identity roundtrip. No envelope version fabrication, relocation or fixture loot grant. Compatibility evidence only, not new ordinary gameplay.",
+  "outputs": [
+    {
+      "path": "res://data/saves/fixtures/save_v13_rich_build_pre_adoption_pending_active4.json",
+      "sha256": "4ee02a06a134ad9bf5bb61a1671e5918dde84fa1da00a2fe8967423aa45ac228",
+      "bytes": 93646
+    },
+    {
+      "path": "res://data/saves/fixtures/save_v13_rich_build_pre_adoption_pending_child1.json",
+      "sha256": "11e4f161783ca310b591d4d546f11779e6751a52885c8f72a2572cb822ec5bf4",
+      "bytes": 91685
+    },
+    {
+      "path": "res://data/saves/fixtures/save_v13_rich_build_pre_adoption_settled.json",
+      "sha256": "0f46284f3f81d4312ca385af391ea3f9c6c85016bae7984bb92e144d96fca19d",
+      "bytes": 27243
+    }
+  ]
+}

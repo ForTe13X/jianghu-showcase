@@ -1,0 +1,75 @@
+{
+  "schema": "jianghu.sihai_grouping_saved_source_glb_audit.v1",
+  "status": "PASS_SAVED_SOURCE_GRAPH_AND_EXACT_SURFACE_PRESERVATION",
+  "producer": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\repair_cutaway_grouping_v4.py",
+    "bytes": 22172,
+    "sha256": "b304b12445ba9e1442024a64cfc9cb7c8d5b62d0946f6ef141de034def12463f"
+  },
+  "build_receipt": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\build_receipt_v1.json",
+    "bytes": 772803,
+    "sha256": "39811ee23e63b6a883f65a253d256fd40397735db75a9c7a06da7533d0feb9c7"
+  },
+  "blend": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\sihai_inn_live_v3.blend",
+    "bytes": 5894364,
+    "sha256": "ac5c27ef975d6d626d41e4285e0f581005a371003b311fbd335327e1cecda504"
+  },
+  "glb": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\sihai_inn_live_v3.glb",
+    "bytes": 19373336,
+    "sha256": "65ee5ee926dd9db26347f0f1684b56eb38085584fbdee40dea72005f27a1871b"
+  },
+  "contract": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\export_contract.expected.v3.json",
+    "bytes": 549335,
+    "sha256": "da90dce247c07736529711a1a08dd9d08ba6364600697ee78600084edefe1f1b"
+  },
+  "base_blend": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v2\\sihai_inn_live_v2.blend",
+    "bytes": 5891611,
+    "sha256": "71b4cc336babc472019fc7630ac1af6f61a09ccdf3a110efae330cf24ca8c6d4"
+  },
+  "base_glb": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v2\\sihai_inn_live_v2.glb",
+    "bytes": 19374916,
+    "sha256": "ec02ba45e89b47903dda75172fbeb03da494104219f840e4930a7a428f9763e3"
+  },
+  "source_binding": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v2\\source_binding.json",
+    "bytes": 72670,
+    "sha256": "92275303c02e2e645847b6b9714c935f28bbaecdba904bdc6e7b2f7b336271cb"
+  },
+  "source_geometry_material_uv_multiset_exact": true,
+  "decoded_glb_f32_world_geometry_material_uv_multiset_exact": true,
+  "glb_signature": {
+    "sha256": "0ba9984887b033cbaa8c98989ef3360c0949e9b26cb7d4fd3796dc654adbb80c",
+    "triangles": 261212,
+    "unique_oriented_surface_signatures": 261212
+  },
+  "source_signature": {
+    "sha256": "ffc28fc720112fe5607e1692288f3c892292ab816256b037dce2a1727835e21f",
+    "triangles": 261212,
+    "unique_oriented_surface_signatures": 261212
+  },
+  "glb_comparison_numeric_policy": "Decode accessors as stored IEEE754 f32, compose GLB world matrices with Blender mathutils f32 arithmetic, cyclic-normalize oriented triangles and require exact multiset equality. No position or UV tolerance used for V2/V3 GLB comparison. Source-axis anchor comparison alone allows maximum component error 1e-5m.",
+  "counts": {
+    "nodes": 545,
+    "source_mesh_objects": 222,
+    "positive_mesh_owners": 220,
+    "zero_surface_meshes": 2,
+    "triangles": 261212,
+    "source_anchors": 307,
+    "source_cell_markers": 297,
+    "direct_groups": 15
+  },
+  "max_anchor_component_error": 0.0,
+  "all_source_anchor_properties_equal": true,
+  "all_name_parent_mesh_owner_triangle_checks_equal": true,
+  "all_saved_images_unchanged": true,
+  "packed_map_missing_files": [],
+  "canonical_geometry_or_collision_changed": false,
+  "game_engine_executed": false,
+  "render_executed": false
+}

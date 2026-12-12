@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "created_utc": "2026-10-13T00:14:47.547492+00:00",
+  "service": "PixelLab official MCP",
+  "tool": "pixelart_workbench draw",
+  "method": "free exact drawing, no generative model or source image",
+  "drawing_id": "ca89bc9f-b55f-452e-bf43-e77917d6f310",
+  "native_tile_size": [
+    64,
+    32
+  ],
+  "native_height_rise": 22,
+  "projection": "orthographic 2:1 isometric",
+  "alpha": "RGBA transparent",
+  "concept_used_as_pixels": false,
+  "engine_tested": false,
+  "assets": [
+    {
+      "file": "fascia_east.png",
+      "size": [
+        96,
+        80
+      ],
+      "anchor": [
+        40,
+        24
+      ],
+      "alpha_bbox": [
+        40,
+        24,
+        73,
+        63
+      ],
+      "sha256": "b77e07915d3b4f86e99deb1cca1c6b9f7e262e3f10e776515f4a7291e5127447",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/ca89bc9f-b55f-452e-bf43-e77917d6f310/assets/fascia-east/full.png",
+      "view": "fascia-east"
+    },
+    {
+      "file": "fascia_south.png",
+      "size": [
+        96,
+        80
+      ],
+      "anchor": [
+        40,
+        24
+      ],
+      "alpha_bbox": [
+        8,
+        24,
+        41,
+        63
+      ],
+      "sha256": "53d155b1c8dadeed16ddd572539c9f7bb484e6752424c3a4c51e52bbe88fc7ec",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/ca89bc9f-b55f-452e-bf43-e77917d6f310/assets/fascia-south/full.png",
+      "view": "fascia-south"
+    },
+    {
+      "file": "stairs_x_up.png",
+      "size": [
+        96,
+        80
+      ],
+      "anchor": [
+        24,
+        48
+      ],
+      "alpha_bbox": [
+        8,
+        30,
+        73,
+        73
+      ],
+      "sha256": "fe31986ff3ff22d9e710433774a45d9e70cc93709d9d08692bc6341682b4ff92",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/ca89bc9f-b55f-452e-bf43-e77917d6f310/assets/stairs-x-up/full.png",
+      "view": "stairs-x-up"
+    }
+  ],
+  "reuse": {
+    "character": "res://labs/skeleton_lab/assets/sprites/bailian_crossbow{,_attack,_hit,_down}.png",
+    "provenance": "res://labs/skeleton_lab/assets/qinghe_town_v3/ASSET_MANIFEST.md",
+    "source_character_id": "b9729c3d-bd59-4d85-9ea7-055775d2d56e",
+    "view": "west"
+  },
+  "terms": "https://pixellab.ai/termsofservice",
+  "licence_note": "Service-output provenance. Prior hall production packet retains the terms snapshot checked 2026-10-12. No new CC0 or third-party-reference licence asserted."
+}

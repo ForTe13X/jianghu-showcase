@@ -1,0 +1,9 @@
+{
+	"schema_version": 1,
+	"id": "crime.contraband",
+	"display_name": "走私违禁",
+	"wanted_delta": 20,
+	"law_heat_delta": 500,
+	"bounty_delta": 50,
+	"tags": ["contraband"]
+}

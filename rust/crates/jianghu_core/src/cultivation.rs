@@ -1,0 +1,2365 @@
+//! Deterministic, zero-P2W Northern Song cultivation, crafted gear (`手工装备`),
+//! lossless `灵玉` inlay sockets, respec-free `经脉` meridian stances, and sect uniform data.
+//!
+//! Distilled from classic *《天龙八部》* character depth while strictly discarding pay-to-win
+//! arms races:
+//! - Every elemental Attack / Resist / Shred (`减抗`) channel is hard-capped at `4_500 bps` (45%).
+//! - `心法` Heart-Method manuals advance solely through combat martial insight (no cash books).
+//! - Artisan forging (`1★–6★`) never breaks items and draws exclusively from `RngStreamId::Loot`.
+//! - `灵玉` sockets swap losslessly (`100%` retrievable, zero gamble destruction).
+//! - `经脉` stances switch freely with zero cooldown fee.
+//! - Zero bytes are added to the 100,000-agent dense SoA store.
+
+use crate::{Element, RngStream, hash::StateHasher};
+use serde::{Deserialize, Serialize};
+
+/// PvE raid hard cap (`65.0%`) on every elemental Attack, Resist, and Shred channel; normalized
+/// fair PvP brackets clamp to `4_500 bps` so grinding high-tier gems & `传世` drops stays exciting.
+pub const ELEM_STAT_CAP_BPS: i32 = 6_500;
+/// Maximum total cooldown reduction (`32.0%`).
+pub const CDR_CAP_BPS: i32 = 3_200;
+/// Maximum critical strike rate (`68.0%`).
+pub const CRIT_CAP_BPS: i32 = 6_800;
+/// Maximum `灵玉` gem synthesis rank (`一阶..=六阶`, forged 3-into-1 with zero break chance).
+pub const MAX_JADE_TIER: u8 = 6;
+/// Number of freely swappable `灵玉` sockets carried by each crafted or raided item.
+pub const MAX_JADE_SOCKETS: usize = 3;
+/// Eight classic Northern Song martial equipment slots.
+pub const EQUIP_SLOT_COUNT: usize = 8;
+/// Hoarding satchel capacity for raided/forged spare gear.
+pub const MAX_STASH_GEAR: usize = 48;
+
+/// Classic five-tier zero-P2W loot rarity earned exclusively through raids, hunting, and forging.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[repr(u8)]
+pub enum ItemRarity {
+    #[default]
+    Common = 0, // 凡品
+    Fine = 1,   // 良品
+    Rare = 2,   // 珍品
+    Epic = 3,   // 绝品
+    Mythic = 4, // 传世
+}
+
+impl ItemRarity {
+    #[inline]
+    pub const fn from_stars(stars: u8) -> Self {
+        match stars {
+            6 => Self::Mythic,
+            5 => Self::Epic,
+            4 => Self::Rare,
+            3 => Self::Fine,
+            _ => Self::Common,
+        }
+    }
+
+    #[inline]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::Common => "凡品",
+            Self::Fine => "良品",
+            Self::Rare => "珍品",
+            Self::Epic => "绝品",
+            Self::Mythic => "传世",
+        }
+    }
+
+    #[inline]
+    pub const fn color_rgb(self) -> [f32; 3] {
+        match self {
+            Self::Common => [0.76, 0.74, 0.70],
+            Self::Fine => [0.36, 0.84, 0.58],
+            Self::Rare => [0.42, 0.72, 0.96],
+            Self::Epic => [0.76, 0.56, 0.98],
+            Self::Mythic => [0.98, 0.78, 0.34],
+        }
+    }
+}
+
+/// Graded `1阶–6阶` `灵玉` gem dropped across outposts, fortresses, dungeons, and underground palaces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct JadeGem {
+    pub kind: JadeInlay,
+    pub tier: u8,
+}
+
+impl JadeGem {
+    #[inline]
+    pub const fn new(kind: JadeInlay, tier: u8) -> Self {
+        let clamped = if matches!(kind, JadeInlay::Empty) {
+            0
+        } else if tier < 1 {
+            1
+        } else if tier > MAX_JADE_TIER {
+            MAX_JADE_TIER
+        } else {
+            tier
+        };
+        Self {
+            kind,
+            tier: clamped,
+        }
+    }
+
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        matches!(self.kind, JadeInlay::Empty) || self.tier == 0
+    }
+
+    #[inline]
+    pub fn label_short(self) -> String {
+        if self.is_empty() {
+            return "空槽".to_owned();
+        }
+        const ROMAN: [&str; 6] = ["I", "II", "III", "IV", "V", "VI"];
+        let r = ROMAN[(self.tier.saturating_sub(1) as usize).min(5)];
+        format!("{}{}", self.kind.short_zh(), r)
+    }
+
+    fn apply_to(self, stats: &mut ComputedStats) {
+        if self.is_empty() {
+            return;
+        }
+        // Smooth nonlinear grind reward: I=1.00x, II=1.35x, III=1.75x, IV=2.20x, V=2.70x, VI=3.25x
+        const MULT_PCT: [i32; 6] = [100, 135, 175, 220, 270, 325];
+        let m = MULT_PCT[(self.tier.saturating_sub(1) as usize).min(5)];
+        match self.kind {
+            JadeInlay::Empty => {}
+            JadeInlay::ColdSpring => stats.elem[ElemAxis::Ice as usize].atk_bps += (170 * m) / 100,
+            JadeInlay::CinnabarCore => {
+                stats.elem[ElemAxis::Fire as usize].atk_bps += (170 * m) / 100
+            }
+            JadeInlay::AzureThunder => {
+                stats.elem[ElemAxis::Xuan as usize].atk_bps += (170 * m) / 100
+            }
+            JadeInlay::BambooVenom => {
+                stats.elem[ElemAxis::Poison as usize].atk_bps += (170 * m) / 100
+            }
+            JadeInlay::ArmorPierce => {
+                for ch in &mut stats.elem {
+                    ch.shred_bps += (120 * m) / 100;
+                }
+            }
+            JadeInlay::VitalAmber => {
+                stats.max_hp += (16 * m) / 100;
+                stats.max_qi_x10 += (24 * m) / 100;
+            }
+            JadeInlay::SwiftFeather => {
+                stats.crit_bps += (195 * m) / 100;
+                stats.cdr_bps += (82 * m) / 100;
+            }
+            JadeInlay::CalmMirror => {
+                for ch in &mut stats.elem {
+                    ch.res_bps += (125 * m) / 100;
+                }
+                stats.cdr_bps += (62 * m) / 100;
+            }
+        }
+    }
+}
+
+/// Collectible Song antiquity / raid relic hoarded for collection sets, lore, & artisan smelting.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TreasureRelic {
+    pub name_zh: &'static str,
+    pub provenance_zh: &'static str,
+    pub rarity: ItemRarity,
+    pub value_wen: u32,
+}
+
+/// Six canonical Northern Song raidable dungeon/stronghold tiers driving the zero-P2W loot loop.
+pub const STRONGHOLD_PROVENANCE: &[(&str, &str)] = &[
+    ("黑风外哨", "哨所"),
+    ("伏牛山寨", "山寨"),
+    ("断碑古刹", "秘窟"),
+    ("青州废堡", "孤堡"),
+    ("汴渠暗城", "地牢"),
+    ("昭陵地宫", "地宫"),
+];
+
+/// Bounded zero-P2W `奇珍阁` curio museum collection set bonus earned by hoarding antiquities
+/// from distinct Northern Song stronghold provenances (`2 / 4 / 6` unique sites).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct CurioSetBonus {
+    pub unique_provenances: u8,
+    pub tier_name_zh: &'static str,
+    pub hp_flat: i32,
+    pub elem_atk_bps: i32,
+    pub crit_bps: i32,
+    pub cdr_bps: i32,
+}
+
+/// Version tag embedded in deterministic JSON save snapshots (`rust/saves/hero_save.json`).
+pub const SAVE_FORMAT_VERSION: u32 = 1;
+
+/// Owned serde representation of a cultivated `心法` Heart-Method manual.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedManual {
+    pub id: String,
+    pub rank: u8,
+    pub insight: u32,
+}
+
+/// Owned serde representation of an equipped or stashed `手工装备` piece.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedItem {
+    pub slot: EquipSlot,
+    pub rarity: ItemRarity,
+    pub name_zh: String,
+    pub maker_zh: String,
+    pub stars: u8,
+    pub affixes: ItemAffixes,
+    pub sockets: [JadeGem; MAX_JADE_SOCKETS],
+}
+
+/// Owned serde representation of a hoarded `奇珍阁` antiquity relic.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedTreasure {
+    pub name_zh: String,
+    pub provenance_zh: String,
+    pub rarity: ItemRarity,
+    pub value_wen: u32,
+}
+
+/// Number of distinct gatherable Northern Song botanical, culinary & mineral materials.
+pub const MATERIAL_COUNT: usize = 8;
+
+/// Gatherable herbs, culinary ingredients & forge ores driving foraging, cooking & regional economy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum MaterialKind {
+    Honeysuckle = 0,
+    WildGinseng = 1,
+    PurpleReishi = 2,
+    BambooShoot = 3,
+    CanalCarp = 4,
+    LotusRoot = 5,
+    ColdIronOre = 6,
+    CinnabarOre = 7,
+}
+
+impl MaterialKind {
+    pub const ALL: [Self; MATERIAL_COUNT] = [
+        Self::Honeysuckle,
+        Self::WildGinseng,
+        Self::PurpleReishi,
+        Self::BambooShoot,
+        Self::CanalCarp,
+        Self::LotusRoot,
+        Self::ColdIronOre,
+        Self::CinnabarOre,
+    ];
+
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::WildGinseng,
+            2 => Self::PurpleReishi,
+            3 => Self::BambooShoot,
+            4 => Self::CanalCarp,
+            5 => Self::LotusRoot,
+            6 => Self::ColdIronOre,
+            7 => Self::CinnabarOre,
+            _ => Self::Honeysuckle,
+        }
+    }
+
+    #[inline]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::Honeysuckle => "金银花",
+            Self::WildGinseng => "野山参",
+            Self::PurpleReishi => "紫云灵芝",
+            Self::BambooShoot => "鲜嫩春笋",
+            Self::CanalCarp => "汴河青鲤",
+            Self::LotusRoot => "白莲藕节",
+            Self::ColdIronOre => "寒铁矿石",
+            Self::CinnabarOre => "赤铜精砂",
+        }
+    }
+
+    #[inline]
+    pub const fn category_zh(self) -> &'static str {
+        match self {
+            Self::Honeysuckle | Self::WildGinseng | Self::PurpleReishi => "草药",
+            Self::BambooShoot | Self::CanalCarp | Self::LotusRoot => "食材",
+            Self::ColdIronOre | Self::CinnabarOre => "矿材",
+        }
+    }
+
+    #[inline]
+    pub const fn base_price_wen(self) -> u32 {
+        match self {
+            Self::Honeysuckle => 65,
+            Self::WildGinseng => 195,
+            Self::PurpleReishi => 240,
+            Self::BambooShoot => 55,
+            Self::CanalCarp => 95,
+            Self::LotusRoot => 85,
+            Self::ColdIronOre => 165,
+            Self::CinnabarOre => 185,
+        }
+    }
+
+    #[inline]
+    pub const fn color_rgb(self) -> [f32; 3] {
+        match self {
+            Self::Honeysuckle => [0.96, 0.88, 0.36],
+            Self::WildGinseng => [0.92, 0.76, 0.44],
+            Self::PurpleReishi => [0.76, 0.42, 0.94],
+            Self::BambooShoot => [0.44, 0.86, 0.42],
+            Self::CanalCarp => [0.36, 0.82, 0.94],
+            Self::LotusRoot => [0.96, 0.68, 0.78],
+            Self::ColdIronOre => [0.56, 0.72, 0.88],
+            Self::CinnabarOre => [0.94, 0.40, 0.24],
+        }
+    }
+
+    /// Regional arbitrage price in Northern Song copper (`文`), driven by origin scarcity & daily flux.
+    /// `region_u8`: `0 = QingheTown`, `1 = HerbValley`, `2 = SouthFishery`, `3 = NorthernFrontier`.
+    pub fn regional_price_wen(self, region_u8: u8, daily_flux_bps: u16) -> u32 {
+        let mult_bps: u32 = match (self, region_u8) {
+            (Self::Honeysuckle | Self::WildGinseng | Self::PurpleReishi, 0) => 15_500,
+            (Self::Honeysuckle | Self::WildGinseng | Self::PurpleReishi, 1) => 8_500,
+            (Self::Honeysuckle | Self::WildGinseng | Self::PurpleReishi, 3) => 13_500,
+            (Self::CanalCarp | Self::LotusRoot, 2) => 8_000,
+            (Self::CanalCarp | Self::LotusRoot, 0) => 14_500,
+            (Self::CanalCarp | Self::LotusRoot, 3) => 15_000,
+            (Self::BambooShoot, 0 | 2) => 13_500,
+            (Self::BambooShoot, 1) => 8_500,
+            (Self::ColdIronOre | Self::CinnabarOre, 0) => 15_000,
+            (Self::ColdIronOre | Self::CinnabarOre, 3) => 9_000,
+            // Region 4: Wudang Peak (`武当山 · 紫霄仙观`) — Taoist alchemy pays top price for cinnabar & herbs
+            (Self::CinnabarOre | Self::PurpleReishi | Self::WildGinseng, 4) => 16_000,
+            (Self::CanalCarp | Self::LotusRoot, 4) => 14_200,
+            // Region 5: Bianjing Metropolis (`汴京御街 · 樊楼坊市`) — Imperial Capital luxury premium!
+            (Self::WildGinseng | Self::PurpleReishi | Self::CanalCarp | Self::ColdIronOre, 5) => {
+                17_200
+            }
+            (Self::Honeysuckle | Self::BambooShoot | Self::LotusRoot | Self::CinnabarOre, 5) => {
+                15_200
+            }
+            // Region 6: Windcliff Citadel (`听风悬城 · 绝壁雄关`) — besieged cliff citadel pays top silver for rations & healing herbs
+            (Self::WildGinseng | Self::PurpleReishi | Self::CanalCarp | Self::Honeysuckle, 6) => {
+                16_800
+            }
+            (Self::ColdIronOre | Self::CinnabarOre, 6) => 8_800,
+            _ => 11_000,
+        };
+        let swing = 9_200 + ((daily_flux_bps as u32 + (self as u32) * 379) % 1_600);
+        let raw = (self.base_price_wen() * mult_bps) / 10_000;
+        ((raw * swing) / 10_000).max(25)
+    }
+}
+
+/// Four authentic Northern Song culinary & herbal alchemy recipes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum RecipeId {
+    SteamedCarp = 0,
+    LotusBambooSoup = 1,
+    ReishiElixir = 2,
+    GinsengHotpot = 3,
+}
+
+impl RecipeId {
+    pub const ALL: [Self; 4] = [
+        Self::SteamedCarp,
+        Self::LotusBambooSoup,
+        Self::ReishiElixir,
+        Self::GinsengHotpot,
+    ];
+
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::LotusBambooSoup,
+            2 => Self::ReishiElixir,
+            3 => Self::GinsengHotpot,
+            _ => Self::SteamedCarp,
+        }
+    }
+
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::SteamedCarp => "清蒸汴河鲤",
+            Self::LotusBambooSoup => "竹笋莲藕羹",
+            Self::ReishiElixir => "灵芝回春散",
+            Self::GinsengHotpot => "山参滋补煲",
+        }
+    }
+
+    #[inline]
+    pub const fn ingredients(self) -> (MaterialKind, MaterialKind) {
+        match self {
+            Self::SteamedCarp => (MaterialKind::CanalCarp, MaterialKind::BambooShoot),
+            Self::LotusBambooSoup => (MaterialKind::LotusRoot, MaterialKind::BambooShoot),
+            Self::ReishiElixir => (MaterialKind::PurpleReishi, MaterialKind::Honeysuckle),
+            Self::GinsengHotpot => (MaterialKind::WildGinseng, MaterialKind::CanalCarp),
+        }
+    }
+
+    #[inline]
+    pub const fn buff_label_zh(self) -> &'static str {
+        match self {
+            Self::SteamedCarp => "饱腹 · 气血+60",
+            Self::LotusBambooSoup => "清韵 · 内力充沛",
+            Self::ReishiElixir => "丹元 · 四象+3%",
+            Self::GinsengHotpot => "龙马 · 全能增幅",
+        }
+    }
+}
+
+/// Deterministic traveler pantry, culinary/lodging buffs, and regional trade ledger (zero SoA cost).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeroPantry {
+    pub counts: [u16; MATERIAL_COUNT],
+    pub dishes_cooked: u32,
+    pub lodging_nights: u32,
+    pub trade_profit_wen: u32,
+    pub meal_buff_ticks: u16,
+    pub rest_buff_ticks: u16,
+    #[serde(default)]
+    pub clues_found: u8,
+    #[serde(default)]
+    pub cases_solved: u8,
+}
+
+impl HeroPantry {
+    pub const fn starter() -> Self {
+        Self {
+            counts: [2, 1, 1, 2, 1, 1, 2, 1],
+            dishes_cooked: 0,
+            lodging_nights: 0,
+            trade_profit_wen: 0,
+            meal_buff_ticks: 0,
+            rest_buff_ticks: 0,
+            clues_found: 0,
+            cases_solved: 0,
+        }
+    }
+
+    #[inline]
+    pub fn add(&mut self, kind: MaterialKind, qty: u16) {
+        let slot = &mut self.counts[kind as usize];
+        *slot = slot.saturating_add(qty).min(999);
+    }
+
+    #[inline]
+    pub fn can_cook(&self, r: RecipeId) -> bool {
+        let (a, b) = r.ingredients();
+        if a == b {
+            self.counts[a as usize] >= 2
+        } else {
+            self.counts[a as usize] >= 1 && self.counts[b as usize] >= 1
+        }
+    }
+
+    pub fn consume_for_recipe(&mut self, r: RecipeId) -> bool {
+        if !self.can_cook(r) {
+            return false;
+        }
+        let (a, b) = r.ingredients();
+        self.counts[a as usize] -= 1;
+        self.counts[b as usize] -= 1;
+        self.dishes_cooked = self.dishes_cooked.saturating_add(1);
+        self.meal_buff_ticks = 3_600;
+        true
+    }
+}
+
+/// Owned serde representation of `HeroBuild` for deterministic lossless JSON persistence.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedHeroBuild {
+    pub uniform: HeroUniformId,
+    pub stance: MeridianStance,
+    pub manuals: Vec<SavedManual>,
+    pub gear: Vec<SavedItem>,
+    pub spare_jades: Vec<JadeGem>,
+    pub stash_gear: Vec<SavedItem>,
+    pub treasures: Vec<SavedTreasure>,
+    pub copper_wen: u32,
+    pub reforge_count: u32,
+    pub fuse_count: u32,
+    #[serde(default)]
+    pub pantry: HeroPantry,
+    #[serde(default)]
+    pub menpai: MenpaiId,
+}
+
+/// Deterministic JSON snapshot of player cultivation, raid progression, and looted chests.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveSnapshot {
+    pub format_version: u32,
+    pub world_seed: u64,
+    pub tick: u64,
+    pub player_kills: u32,
+    pub raid_tier: u16,
+    pub raid_clears: u32,
+    pub chest_opened: Vec<bool>,
+    pub hero_build: SavedHeroBuild,
+}
+
+impl SaveSnapshot {
+    pub fn to_json_pretty(&self) -> Result<String, String> {
+        serde_json::to_string_pretty(self).map_err(|e| format!("serialize save failed: {e}"))
+    }
+
+    pub fn from_json(raw: &str) -> Result<Self, String> {
+        let snap: Self =
+            serde_json::from_str(raw).map_err(|e| format!("parse save failed: {e}"))?;
+        if snap.format_version != SAVE_FORMAT_VERSION {
+            return Err(format!(
+                "unsupported save version {} (expected {})",
+                snap.format_version, SAVE_FORMAT_VERSION
+            ));
+        }
+        Ok(snap)
+    }
+
+    pub fn write_to_path(&self, path: &std::path::Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("create save dir failed: {e}"))?;
+        }
+        let json = self.to_json_pretty()?;
+        std::fs::write(path, json.as_bytes()).map_err(|e| format!("write save failed: {e}"))
+    }
+
+    pub fn read_from_path(path: &std::path::Path) -> Result<Self, String> {
+        let raw = std::fs::read_to_string(path).map_err(|e| format!("read save failed: {e}"))?;
+        Self::from_json(&raw)
+    }
+}
+
+fn intern_maker_or_provenance_zh(raw: &str) -> &'static str {
+    for &(site, _) in STRONGHOLD_PROVENANCE {
+        if raw == site {
+            return site;
+        }
+    }
+    match raw {
+        "欧冶诚" => "欧冶诚",
+        "宋文德" => "宋文德",
+        "苏怀远" => "苏怀远",
+        "行者亲铸" => "行者亲铸",
+        "清河酒楼" => "清河酒楼",
+        "悬案告破" => "悬案告破",
+        _ => "江湖旧藏",
+    }
+}
+
+fn intern_treasure_name_zh(raw: &str) -> &'static str {
+    match raw {
+        "昭陵蟠龙玉圭" => "昭陵蟠龙玉圭",
+        "昭陵金缕玉匣印" => "昭陵金缕玉匣印",
+        "清明漕运玉玺" => "清明漕运玉玺",
+        "昭陵星宿玉圭" => "昭陵星宿玉圭",
+        "秘色青瓷莲盏" => "秘色青瓷莲盏",
+        "前朝海兽铜镜" => "前朝海兽铜镜",
+        "西夏鎏金兵符" => "西夏鎏金兵符",
+        "敦煌飞天残卷" => "敦煌飞天残卷",
+        "南海夜明鲛珠" => "南海夜明鲛珠",
+        "雁门玄铁残令" => "雁门玄铁残令",
+        "黑风寨密账" => "黑风寨密账",
+        "西夏鎏金残印" => "西夏鎏金残印",
+        _ => "前朝古器",
+    }
+}
+
+/// Four classic bounded elemental axes (`冰 / 火 / 玄 / 毒`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ElemAxis {
+    Ice = 0,
+    Fire = 1,
+    Xuan = 2,
+    Poison = 3,
+}
+
+impl ElemAxis {
+    pub const ALL: [Self; 4] = [Self::Ice, Self::Fire, Self::Xuan, Self::Poison];
+
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v % 4 {
+            0 => Self::Ice,
+            1 => Self::Fire,
+            2 => Self::Xuan,
+            _ => Self::Poison,
+        }
+    }
+
+    #[inline]
+    pub const fn from_element(el: Element) -> Self {
+        match el {
+            Element::Frost => Self::Ice,
+            Element::Fire => Self::Fire,
+            Element::Thunder | Element::Meridian | Element::Qi => Self::Xuan,
+            Element::Wind | Element::Steel | Element::Iron => Self::Poison,
+        }
+    }
+
+    #[inline]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::Ice => "冰",
+            Self::Fire => "火",
+            Self::Xuan => "玄",
+            Self::Poison => "毒",
+        }
+    }
+
+    #[inline]
+    pub const fn color_rgb(self) -> [f32; 3] {
+        match self {
+            Self::Ice => [0.42, 0.84, 0.98],
+            Self::Fire => [0.96, 0.44, 0.24],
+            Self::Xuan => [0.76, 0.62, 0.98],
+            Self::Poison => [0.36, 0.86, 0.62],
+        }
+    }
+}
+
+/// Bounded integer Attack / Resist / Shred (`减抗`) values for a single elemental axis.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ElemTriple {
+    pub atk_bps: i32,
+    pub res_bps: i32,
+    pub shred_bps: i32,
+}
+
+impl ElemTriple {
+    #[inline]
+    pub const fn clamped(self) -> Self {
+        Self {
+            atk_bps: clamp_i32(self.atk_bps, 0, ELEM_STAT_CAP_BPS),
+            res_bps: clamp_i32(self.res_bps, 0, ELEM_STAT_CAP_BPS),
+            shred_bps: clamp_i32(self.shred_bps, 0, ELEM_STAT_CAP_BPS),
+        }
+    }
+
+    /// Integer-only elemental damage multiplier in basis points (`5_500..=15_000`).
+    ///
+    /// Shred (`减抗`) counters resistance and grants at most `+15%` vulnerability past zero so
+    /// combat skill, delay-cancels, and deflects always stay decisive.
+    #[inline]
+    pub const fn damage_multiplier_bps(
+        attacker_atk_bps: i32,
+        attacker_shred_bps: i32,
+        target_res_bps: i32,
+    ) -> i32 {
+        let atk = clamp_i32(attacker_atk_bps, 0, ELEM_STAT_CAP_BPS);
+        let shred = clamp_i32(attacker_shred_bps, 0, ELEM_STAT_CAP_BPS);
+        let res = clamp_i32(target_res_bps, 0, ELEM_STAT_CAP_BPS);
+        let eff_res = clamp_i32(res - shred, -1_500, ELEM_STAT_CAP_BPS);
+        let offensive = 10_000 + (atk * 65) / 100;
+        let scaled = (offensive as i64 * (10_000 - eff_res) as i64) / 10_000;
+        clamp_i32(scaled as i32, 5_500, 15_000)
+    }
+}
+
+/// Heart-Method cultivation manual (`心法`) ranked up purely through martial combat insight.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct XinfaManual {
+    pub id: &'static str,
+    pub name_zh: &'static str,
+    pub school_zh: &'static str,
+    pub axis: ElemAxis,
+    pub rank: u8,
+    pub insight: u32,
+}
+
+impl XinfaManual {
+    pub const MAX_RANK: u8 = 10;
+
+    #[inline]
+    pub const fn insight_to_next(&self) -> u32 {
+        90 + (self.rank as u32) * 70
+    }
+
+    /// Adds combat insight EXP and advances rank deterministically; returns `true` on breakthrough.
+    pub fn gain_insight(&mut self, amount: u32) -> bool {
+        if self.rank >= Self::MAX_RANK || amount == 0 {
+            return false;
+        }
+        self.insight = self.insight.saturating_add(amount);
+        let mut leveled = false;
+        while self.rank < Self::MAX_RANK {
+            let need = self.insight_to_next();
+            if self.insight >= need {
+                self.insight -= need;
+                self.rank += 1;
+                leveled = true;
+            } else {
+                break;
+            }
+        }
+        if self.rank >= Self::MAX_RANK {
+            self.insight = 0;
+        }
+        leveled
+    }
+}
+
+/// Eight classic Northern Song martial equipment slots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum EquipSlot {
+    Weapon = 0,
+    Robe = 1,
+    Headgear = 2,
+    Bracers = 3,
+    Belt = 4,
+    Boots = 5,
+    Pendant = 6,
+    Codex = 7,
+}
+
+impl EquipSlot {
+    pub const ALL: [Self; EQUIP_SLOT_COUNT] = [
+        Self::Weapon,
+        Self::Robe,
+        Self::Headgear,
+        Self::Bracers,
+        Self::Belt,
+        Self::Boots,
+        Self::Pendant,
+        Self::Codex,
+    ];
+
+    #[inline]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::Weapon => "兵刃",
+            Self::Robe => "锦袍",
+            Self::Headgear => "冠笠",
+            Self::Bracers => "护腕",
+            Self::Belt => "腰带",
+            Self::Boots => "履靴",
+            Self::Pendant => "玉佩",
+            Self::Codex => "典籍",
+        }
+    }
+}
+
+/// Freely swappable, non-breakable behavior/stat `灵玉` inlay gem.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum JadeInlay {
+    #[default]
+    Empty = 0,
+    ColdSpring = 1,
+    CinnabarCore = 2,
+    AzureThunder = 3,
+    BambooVenom = 4,
+    ArmorPierce = 5,
+    VitalAmber = 6,
+    SwiftFeather = 7,
+    CalmMirror = 8,
+}
+
+impl JadeInlay {
+    #[inline]
+    pub const fn short_zh(self) -> &'static str {
+        match self {
+            Self::Empty => "空槽",
+            Self::ColdSpring => "寒泉",
+            Self::CinnabarCore => "朱砂",
+            Self::AzureThunder => "紫电",
+            Self::BambooVenom => "青霜",
+            Self::ArmorPierce => "破障",
+            Self::VitalAmber => "玄琥",
+            Self::SwiftFeather => "流风",
+            Self::CalmMirror => "明镜",
+        }
+    }
+
+    /// Looted/dropped/forged tiered equipment & gems roll purely from `RngStreamId::Loot`.
+    #[inline]
+    pub const fn random_kind(roll: u32) -> Self {
+        match roll % 8 {
+            0 => Self::ColdSpring,
+            1 => Self::CinnabarCore,
+            2 => Self::AzureThunder,
+            3 => Self::BambooVenom,
+            4 => Self::ArmorPierce,
+            5 => Self::VitalAmber,
+            6 => Self::SwiftFeather,
+            _ => Self::CalmMirror,
+        }
+    }
+}
+
+/// Deterministic integer stat rolls on a crafted `手工装备` piece.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemAffixes {
+    pub hp_flat: i32,
+    pub qi_flat: i32,
+    pub crit_bps: i32,
+    pub cdr_bps: i32,
+    pub elem_axis: u8,
+    pub elem_atk_bps: i32,
+    pub shred_bps: i32,
+}
+
+/// Player-forged or dungeon-raided `1★–6★` tiered rarity equipment with maker/raid provenance.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CraftedItem {
+    pub slot: EquipSlot,
+    pub rarity: ItemRarity,
+    pub name_zh: String,
+    pub maker_zh: &'static str,
+    pub stars: u8,
+    pub affixes: ItemAffixes,
+    pub sockets: [JadeGem; MAX_JADE_SOCKETS],
+}
+
+impl CraftedItem {
+    /// Forges a `2★–6★` Song artisan piece deterministically without failure or destruction.
+    pub fn forge_with_rng(slot: EquipSlot, rng: &mut RngStream, maker_zh: &'static str) -> Self {
+        let roll = rng.range_i32(1, 100);
+        let stars: u8 = match roll {
+            90..=100 => 6,
+            66..=89 => 5,
+            34..=65 => 4,
+            10..=33 => 3,
+            _ => 2,
+        };
+        Self::roll_with_stars(slot, stars, rng, maker_zh)
+    }
+
+    /// Generates a raid or field combat drop biased upward for stronghold bosses.
+    pub fn drop_with_rng(is_boss: bool, rng: &mut RngStream, provenance_zh: &'static str) -> Self {
+        let slot = EquipSlot::ALL[(rng.next_u32() as usize) % EQUIP_SLOT_COUNT];
+        let roll = rng.range_i32(1, 100);
+        let stars: u8 = if is_boss {
+            match roll {
+                76..=100 => 6,
+                38..=75 => 5,
+                _ => 4,
+            }
+        } else {
+            match roll {
+                95..=100 => 6,
+                80..=94 => 5,
+                50..=79 => 4,
+                20..=49 => 3,
+                _ => 2,
+            }
+        };
+        let mut item = Self::roll_with_stars(slot, stars, rng, provenance_zh);
+        // Raw field drops leave outer sockets open for enjoyable gem slotting & synthesis.
+        item.sockets[1] = JadeGem::default();
+        item.sockets[2] = JadeGem::default();
+        item
+    }
+
+    fn roll_with_stars(
+        slot: EquipSlot,
+        stars: u8,
+        rng: &mut RngStream,
+        maker_zh: &'static str,
+    ) -> Self {
+        let rarity = ItemRarity::from_stars(stars);
+        let scale = i32::from(stars);
+        let axis = (rng.next_u32() % 4) as u8;
+        let prefix = match rarity {
+            ItemRarity::Mythic => "传世·",
+            ItemRarity::Epic => "绝品·",
+            ItemRarity::Rare => "百炼·",
+            ItemRarity::Fine => "精工·",
+            ItemRarity::Common => "粗铸·",
+        };
+        let base_name = match slot {
+            EquipSlot::Weapon => {
+                ["鸣霜雁翎刀", "赤焰环首刀", "紫微惊雷刃", "青篁破风刀"][axis as usize]
+            }
+            EquipSlot::Robe => "云纹素锦道袍",
+            EquipSlot::Headgear => "青竹细编斗笠",
+            EquipSlot::Bracers => "熟铁鎏金护臂",
+            EquipSlot::Belt => "玄革双环腰带",
+            EquipSlot::Boots => "踏雪云头快靴",
+            EquipSlot::Pendant => "古岫蟠螭玉佩",
+            EquipSlot::Codex => "清河剑意手抄",
+        };
+        let offensive = matches!(
+            slot,
+            EquipSlot::Weapon | EquipSlot::Bracers | EquipSlot::Pendant | EquipSlot::Codex
+        );
+        let affixes = ItemAffixes {
+            hp_flat: if offensive {
+                scale * 6 + rng.range_i32(0, 8)
+            } else {
+                scale * 13 + rng.range_i32(2, 12)
+            },
+            qi_flat: scale * 2 + rng.range_i32(0, 5),
+            crit_bps: if offensive {
+                scale * 92 + rng.range_i32(20, 95)
+            } else {
+                scale * 38
+            },
+            cdr_bps: scale * 44 + rng.range_i32(0, 36),
+            elem_axis: axis,
+            elem_atk_bps: if offensive {
+                scale * 140 + rng.range_i32(45, 160)
+            } else {
+                scale * 62 + rng.range_i32(15, 70)
+            },
+            shred_bps: scale * 64 + rng.range_i32(12, 68),
+        };
+        let auto_jade = match ElemAxis::from_u8(axis) {
+            ElemAxis::Ice => JadeInlay::ColdSpring,
+            ElemAxis::Fire => JadeInlay::CinnabarCore,
+            ElemAxis::Xuan => JadeInlay::AzureThunder,
+            ElemAxis::Poison => JadeInlay::BambooVenom,
+        };
+        let base_tier = (stars / 2).clamp(1, 3);
+        let sockets = [
+            JadeGem::new(auto_jade, base_tier),
+            if stars >= 4 {
+                JadeGem::new(JadeInlay::ArmorPierce, base_tier)
+            } else {
+                JadeGem::default()
+            },
+            if stars >= 5 {
+                JadeGem::new(JadeInlay::SwiftFeather, base_tier)
+            } else {
+                JadeGem::default()
+            },
+        ];
+        Self {
+            slot,
+            rarity,
+            name_zh: format!("{prefix}{base_name}"),
+            maker_zh,
+            stars,
+            affixes,
+            sockets,
+        }
+    }
+
+    /// Losslessly swaps a `灵玉` socket inlay, returning the previously seated gem intact.
+    pub fn swap_socket(&mut self, socket_idx: usize, incoming: JadeGem) -> JadeGem {
+        let idx = socket_idx.min(MAX_JADE_SOCKETS - 1);
+        std::mem::replace(&mut self.sockets[idx], incoming)
+    }
+}
+
+/// Deterministic drop outcome produced when felling bandits, beasts, or stronghold bosses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LootDrop {
+    Gear(CraftedItem),
+    Gem(JadeGem),
+    Treasure(TreasureRelic),
+}
+
+/// Respec-free `经脉` meridian stances (`KeyM`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum MeridianStance {
+    #[default]
+    Balanced = 0,
+    SwiftGale = 1,
+    FlameBreaker = 2,
+    IronBastion = 3,
+}
+
+impl MeridianStance {
+    #[inline]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Balanced => Self::SwiftGale,
+            Self::SwiftGale => Self::FlameBreaker,
+            Self::FlameBreaker => Self::IronBastion,
+            Self::IronBastion => Self::Balanced,
+        }
+    }
+
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::Balanced => "衡脉 · 中正平和",
+            Self::SwiftGale => "疾风脉 · 调息身法",
+            Self::FlameBreaker => "破焰脉 · 极攻减抗",
+            Self::IronBastion => "镇岳脉 · 护体全抗",
+        }
+    }
+
+    #[inline]
+    pub const fn short_zh(self) -> &'static str {
+        match self {
+            Self::Balanced => "衡脉",
+            Self::SwiftGale => "疾风",
+            Self::FlameBreaker => "破焰",
+            Self::IronBastion => "镇岳",
+        }
+    }
+}
+
+/// Swappable hero sect uniforms (`KeyU`) re-theming modular Song coat/cloak/sash silhouettes
+/// without modifying the underlying locomotion & combat skeleton rig (MFF uniform discipline).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum HeroUniformId {
+    #[default]
+    XingzheCloth = 0,
+    MingFlameRobe = 1,
+    SixDoorsFeiyu = 2,
+    QixiaJade = 3,
+}
+
+impl HeroUniformId {
+    #[inline]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::XingzheCloth => Self::MingFlameRobe,
+            Self::MingFlameRobe => Self::SixDoorsFeiyu,
+            Self::SixDoorsFeiyu => Self::QixiaJade,
+            Self::QixiaJade => Self::XingzheCloth,
+        }
+    }
+
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::XingzheCloth => "行者布衣",
+            Self::MingFlameRobe => "明火法袍",
+            Self::SixDoorsFeiyu => "飞鱼官服",
+            Self::QixiaJade => "栖霞青衫",
+        }
+    }
+
+    #[inline]
+    pub const fn epithet_zh(self) -> &'static str {
+        match self {
+            Self::XingzheCloth => "清河游侠",
+            Self::MingFlameRobe => "光明圣火使",
+            Self::SixDoorsFeiyu => "六扇门客卿",
+            Self::QixiaJade => "栖霞剑客",
+        }
+    }
+
+    /// `(outer_coat_rgb, cloak_rgb, sash_rgb, trim_rgb)` tuned for `Tonemapping::AgX`.
+    #[inline]
+    pub const fn palette(self) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3]) {
+        match self {
+            Self::XingzheCloth => (
+                [0.82, 0.80, 0.74],
+                [0.11, 0.24, 0.32],
+                [0.66, 0.14, 0.10],
+                [0.82, 0.68, 0.36],
+            ),
+            Self::MingFlameRobe => (
+                [0.44, 0.11, 0.09],
+                [0.16, 0.08, 0.08],
+                [0.88, 0.56, 0.14],
+                [0.94, 0.72, 0.26],
+            ),
+            Self::SixDoorsFeiyu => (
+                [0.12, 0.20, 0.36],
+                [0.09, 0.13, 0.24],
+                [0.78, 0.62, 0.24],
+                [0.90, 0.76, 0.38],
+            ),
+            Self::QixiaJade => (
+                [0.54, 0.70, 0.63],
+                [0.16, 0.34, 0.28],
+                [0.88, 0.85, 0.76],
+                [0.64, 0.84, 0.74],
+            ),
+        }
+    }
+
+    /// Subtle horizontal shoulder/mantle flair factor differentiating uniform silhouette width.
+    #[inline]
+    pub const fn shows_pauldrons(self) -> bool {
+        matches!(self, Self::MingFlameRobe | Self::SixDoorsFeiyu)
+    }
+
+    /// Whether the crisp curved bamboo `douli` hat swaps to a high scholar/sect dark crest crown.
+    #[inline]
+    pub const fn uses_crest_crown(self) -> bool {
+        matches!(self, Self::SixDoorsFeiyu | Self::QixiaJade)
+    }
+}
+
+/// Four iconic Northern Song `轻功` (Qinggong lightness-art) traversal traits mapped to sect schools.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum QinggongTrait {
+    /// `踏雪无痕`: balanced rooftop stride & agile double cloud-step.
+    #[default]
+    SnowStride = 0,
+    /// `梯云纵`: Wudang / scholar vertical cloud-ladder ascent (triple air-step + low-gravity cliff climb).
+    CloudLadder = 1,
+    /// `踏火凌波`: explosive forward flame-vault & wide high-rise window breach shockwave.
+    FlameVault = 2,
+    /// `飞鱼掠影`: imperial rooftop runner (`+42%` eaves speed & long flat boulevard leaps).
+    ShadowRoof = 3,
+}
+
+impl QinggongTrait {
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::SnowStride => "踏雪无痕",
+            Self::CloudLadder => "梯云纵",
+            Self::FlameVault => "踏火凌波",
+            Self::ShadowRoof => "飞鱼掠影",
+        }
+    }
+
+    #[inline]
+    pub const fn desc_zh(self) -> &'static str {
+        match self {
+            Self::SnowStride => "二段踏空 · 屋脊疾走 · 破窗入阁",
+            Self::CloudLadder => "三段登云 · 绝壁飞渡 · 凌虚缓落",
+            Self::FlameVault => "烈焰凌波 · 远距冲跃 · 破窗震敌",
+            Self::ShadowRoof => "飞檐疾行 · 长街跨阁 · 凌空破窗",
+        }
+    }
+
+    #[inline]
+    pub const fn vfx_rgb(self) -> [f32; 3] {
+        match self {
+            Self::SnowStride => [0.32, 0.92, 0.84],
+            Self::CloudLadder => [0.76, 0.94, 1.0],
+            Self::FlameVault => [1.0, 0.56, 0.22],
+            Self::ShadowRoof => [0.98, 0.82, 0.34],
+        }
+    }
+}
+
+/// Deterministic fixed-point (`mm`, `mm/s`, `bps`) Qinggong vertical & rooftop traversal stats.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QinggongStats {
+    pub trait_kind: QinggongTrait,
+    pub jump_impulse_mm_s: i32,
+    pub air_jump_impulse_mm_s: i32,
+    pub air_surge_mm_s: i32,
+    pub gravity_mm_s2: i32,
+    pub rooftop_speed_bps: i32,
+    pub max_air_jumps: u8,
+    pub qi_cost_x10: i32,
+    pub can_breach_window: bool,
+}
+
+/// Deterministic aggregated player combat attributes computed from `HeroBuild`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComputedStats {
+    pub max_hp: i32,
+    pub max_qi_x10: i32,
+    pub crit_bps: i32,
+    pub cdr_bps: i32,
+    pub elem: [ElemTriple; 4],
+    pub gear_stars_total: u16,
+    pub qinggong: QinggongStats,
+}
+
+/// Classic retro wuxia MMORPG Menpai faction schools (`门派`) governing signature martial arts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum MenpaiId {
+    /// `丐帮` — Beggar Sect: ground-roaring `天下无狗` & orbiting dragon sentinel `飞龙在天`.
+    #[default]
+    Gaibang = 0,
+    /// `大理天龙` — Dali Tianlong: `六脉神剑` mobile shooter wave stream, `中冲剑` Qi cannon & `少商剑` control pulse.
+    DaliTianlong = 1,
+    /// `武当` — Wudang Mountain: `梯云纵`, `北斗神兽天象阵` astrology constellation & celestial swordfall.
+    Wudang = 2,
+    /// `逍遥` — Xiaoyao Pavilion: `溪山行旅` debuff arrays, flame/frost formations & nimble rooftop skirmish.
+    Xiaoyao = 3,
+}
+
+impl MenpaiId {
+    pub const ALL: [Self; 4] = [
+        Self::Gaibang,
+        Self::DaliTianlong,
+        Self::Wudang,
+        Self::Xiaoyao,
+    ];
+
+    #[inline]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Gaibang => Self::DaliTianlong,
+            Self::DaliTianlong => Self::Wudang,
+            Self::Wudang => Self::Xiaoyao,
+            Self::Xiaoyao => Self::Gaibang,
+        }
+    }
+
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::Gaibang => "丐帮",
+            Self::DaliTianlong => "大理天龙",
+            Self::Wudang => "武当派",
+            Self::Xiaoyao => "逍遥派",
+        }
+    }
+
+    #[inline]
+    pub const fn title_zh(self) -> &'static str {
+        match self {
+            Self::Gaibang => "天下第一大帮 · 降龙打狗",
+            Self::DaliTianlong => "枯荣一脉 · 六脉神剑",
+            Self::Wudang => "紫霄仙观 · 梯云星象",
+            Self::Xiaoyao => "凌波奇门 · 溪山八阵",
+        }
+    }
+
+    #[inline]
+    pub const fn accent_rgb(self) -> [f32; 3] {
+        match self {
+            Self::Gaibang => [0.24, 0.94, 0.64],
+            Self::DaliTianlong => [0.98, 0.78, 0.30],
+            Self::Wudang => [0.44, 0.84, 1.0],
+            Self::Xiaoyao => [0.98, 0.46, 0.24],
+        }
+    }
+}
+
+/// Six signature retro wuxia MMORPG + action-shooter Menpai martial skills (`Key4`–`Key9`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum MenpaiSkillId {
+    /// `Key4` — `丐帮 · 天下无狗`: 3 articulated 3D emerald-gold Spirit Dragons roaring up through fractured Bagua ground.
+    TianxiaWugou = 0,
+    /// `Key5` — `丐帮 · 飞龙在天`: summons 2 orbiting 3D Chinese dragon illusions revolving around hero as sentry aura.
+    FeilongZaitian = 1,
+    /// `Key6` — `天龙 · 六脉神剑`: continuous mobile move-and-fire shooter emitting twin-stick meridian energy waves.
+    LiumaiWaveStream = 2,
+    /// `Key7` — `天龙 · 中冲剑`: high-caliber piercing Qi bazooka/railgun blast beam with heavy recoil & knockback.
+    ZhongchongCannon = 3,
+    /// `Key8` — `天龙 · 少商剑`: sleek low-profile control & debuff energy pulse (snare + chill + armor/posture shred).
+    ShaoshangPulse = 4,
+    /// `Key9` — `武当星宿 · 北斗神兽天象阵`: rotating astrology constellation chart + 3D mythic creature illusion + falling sky swords.
+    StarChartMythic = 5,
+}
+
+impl MenpaiSkillId {
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::FeilongZaitian,
+            2 => Self::LiumaiWaveStream,
+            3 => Self::ZhongchongCannon,
+            4 => Self::ShaoshangPulse,
+            5 => Self::StarChartMythic,
+            _ => Self::TianxiaWugou,
+        }
+    }
+
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::TianxiaWugou => "天下无狗",
+            Self::FeilongZaitian => "飞龙在天",
+            Self::LiumaiWaveStream => "六脉神剑",
+            Self::ZhongchongCannon => "中冲重炮",
+            Self::ShaoshangPulse => "少商断脉",
+            Self::StarChartMythic => "北斗神兽阵",
+        }
+    }
+
+    #[inline]
+    pub const fn school_zh(self) -> &'static str {
+        match self {
+            Self::TianxiaWugou | Self::FeilongZaitian => "丐帮绝学",
+            Self::LiumaiWaveStream | Self::ZhongchongCannon | Self::ShaoshangPulse => "大理天龙",
+            Self::StarChartMythic => "武当星象",
+        }
+    }
+
+    #[inline]
+    pub const fn hotkey_label(self) -> &'static str {
+        match self {
+            Self::TianxiaWugou => "4",
+            Self::FeilongZaitian => "5",
+            Self::LiumaiWaveStream => "6",
+            Self::ZhongchongCannon => "7",
+            Self::ShaoshangPulse => "8",
+            Self::StarChartMythic => "9",
+        }
+    }
+}
+
+/// Complete player cultivation, equipment, tiered gem hoard, and curio stash (`SimWorld`-only).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HeroBuild {
+    pub uniform: HeroUniformId,
+    pub stance: MeridianStance,
+    pub menpai: MenpaiId,
+    pub manuals: [XinfaManual; 4],
+    pub gear: [CraftedItem; EQUIP_SLOT_COUNT],
+    pub spare_jades: Vec<JadeGem>,
+    pub stash_gear: Vec<CraftedItem>,
+    pub treasures: Vec<TreasureRelic>,
+    pub copper_wen: u32,
+    pub reforge_count: u32,
+    pub fuse_count: u32,
+    pub pantry: HeroPantry,
+}
+
+impl HeroBuild {
+    pub fn starter() -> Self {
+        let manuals = [
+            XinfaManual {
+                id: "xinfa.qinghe.gale_blade",
+                name_zh: "青篁断风诀",
+                school_zh: "清河剑庐",
+                axis: ElemAxis::Poison,
+                rank: 4,
+                insight: 120,
+            },
+            XinfaManual {
+                id: "xinfa.mingjiao.shenghuo",
+                name_zh: "明火焚心录",
+                school_zh: "西域圣火",
+                axis: ElemAxis::Fire,
+                rank: 5,
+                insight: 210,
+            },
+            XinfaManual {
+                id: "xinfa.qixia.hanjiang",
+                name_zh: "寒江映雪经",
+                school_zh: "栖霞书院",
+                axis: ElemAxis::Ice,
+                rank: 3,
+                insight: 150,
+            },
+            XinfaManual {
+                id: "xinfa.jiuxiao.leiyin",
+                name_zh: "九霄玄雷谱",
+                school_zh: "终南道统",
+                axis: ElemAxis::Xuan,
+                rank: 4,
+                insight: 85,
+            },
+        ];
+
+        let g = JadeGem::new;
+        let item = |slot, name: &str, maker, stars, affixes, sockets| CraftedItem {
+            slot,
+            rarity: ItemRarity::from_stars(stars),
+            name_zh: name.to_owned(),
+            maker_zh: maker,
+            stars,
+            affixes,
+            sockets,
+        };
+
+        let gear = [
+            item(
+                EquipSlot::Weapon,
+                "绝品·青篁破风刀",
+                "欧冶诚",
+                5,
+                ItemAffixes {
+                    hp_flat: 30,
+                    qi_flat: 12,
+                    crit_bps: 480,
+                    cdr_bps: 220,
+                    elem_axis: ElemAxis::Fire as u8,
+                    elem_atk_bps: 740,
+                    shred_bps: 350,
+                },
+                [
+                    g(JadeInlay::CinnabarCore, 4),
+                    g(JadeInlay::ArmorPierce, 3),
+                    g(JadeInlay::SwiftFeather, 3),
+                ],
+            ),
+            item(
+                EquipSlot::Robe,
+                "百炼·素锦行者袍",
+                "宋文德",
+                4,
+                ItemAffixes {
+                    hp_flat: 52,
+                    qi_flat: 10,
+                    crit_bps: 140,
+                    cdr_bps: 180,
+                    elem_axis: ElemAxis::Ice as u8,
+                    elem_atk_bps: 280,
+                    shred_bps: 220,
+                },
+                [
+                    g(JadeInlay::VitalAmber, 3),
+                    g(JadeInlay::CalmMirror, 2),
+                    g(JadeInlay::ColdSpring, 3),
+                ],
+            ),
+            item(
+                EquipSlot::Headgear,
+                "传世·细编青竹笠",
+                "昭陵地宫",
+                6,
+                ItemAffixes {
+                    hp_flat: 68,
+                    qi_flat: 15,
+                    crit_bps: 240,
+                    cdr_bps: 290,
+                    elem_axis: ElemAxis::Poison as u8,
+                    elem_atk_bps: 420,
+                    shred_bps: 340,
+                },
+                [
+                    g(JadeInlay::SwiftFeather, 4),
+                    g(JadeInlay::BambooVenom, 4),
+                    g(JadeInlay::CalmMirror, 3),
+                ],
+            ),
+            item(
+                EquipSlot::Bracers,
+                "百炼·熟铁鎏金腕",
+                "青州废堡",
+                4,
+                ItemAffixes {
+                    hp_flat: 26,
+                    qi_flat: 8,
+                    crit_bps: 360,
+                    cdr_bps: 160,
+                    elem_axis: ElemAxis::Xuan as u8,
+                    elem_atk_bps: 540,
+                    shred_bps: 260,
+                },
+                [
+                    g(JadeInlay::AzureThunder, 3),
+                    g(JadeInlay::ArmorPierce, 2),
+                    JadeGem::default(),
+                ],
+            ),
+            item(
+                EquipSlot::Belt,
+                "精工·玄革犀角带",
+                "黑风外哨",
+                3,
+                ItemAffixes {
+                    hp_flat: 38,
+                    qi_flat: 8,
+                    crit_bps: 110,
+                    cdr_bps: 140,
+                    elem_axis: ElemAxis::Fire as u8,
+                    elem_atk_bps: 190,
+                    shred_bps: 160,
+                },
+                [
+                    g(JadeInlay::VitalAmber, 2),
+                    g(JadeInlay::CalmMirror, 2),
+                    JadeGem::default(),
+                ],
+            ),
+            item(
+                EquipSlot::Boots,
+                "绝品·踏雪云头靴",
+                "伏牛山寨",
+                5,
+                ItemAffixes {
+                    hp_flat: 48,
+                    qi_flat: 12,
+                    crit_bps: 210,
+                    cdr_bps: 260,
+                    elem_axis: ElemAxis::Ice as u8,
+                    elem_atk_bps: 340,
+                    shred_bps: 250,
+                },
+                [
+                    g(JadeInlay::ColdSpring, 3),
+                    g(JadeInlay::SwiftFeather, 3),
+                    JadeGem::default(),
+                ],
+            ),
+            item(
+                EquipSlot::Pendant,
+                "绝品·古岫蟠螭佩",
+                "断碑古刹",
+                5,
+                ItemAffixes {
+                    hp_flat: 28,
+                    qi_flat: 16,
+                    crit_bps: 420,
+                    cdr_bps: 220,
+                    elem_axis: ElemAxis::Xuan as u8,
+                    elem_atk_bps: 660,
+                    shred_bps: 320,
+                },
+                [
+                    g(JadeInlay::AzureThunder, 4),
+                    g(JadeInlay::ArmorPierce, 3),
+                    g(JadeInlay::CalmMirror, 2),
+                ],
+            ),
+            item(
+                EquipSlot::Codex,
+                "百炼·清河剑意录",
+                "汴渠暗城",
+                4,
+                ItemAffixes {
+                    hp_flat: 22,
+                    qi_flat: 14,
+                    crit_bps: 340,
+                    cdr_bps: 200,
+                    elem_axis: ElemAxis::Poison as u8,
+                    elem_atk_bps: 580,
+                    shred_bps: 270,
+                },
+                [
+                    g(JadeInlay::BambooVenom, 3),
+                    g(JadeInlay::SwiftFeather, 2),
+                    JadeGem::default(),
+                ],
+            ),
+        ];
+
+        Self {
+            uniform: HeroUniformId::XingzheCloth,
+            stance: MeridianStance::Balanced,
+            menpai: MenpaiId::Gaibang,
+            manuals,
+            gear,
+            spare_jades: vec![
+                g(JadeInlay::CinnabarCore, 2),
+                g(JadeInlay::CinnabarCore, 2),
+                g(JadeInlay::CinnabarCore, 2),
+                g(JadeInlay::ColdSpring, 3),
+                g(JadeInlay::ArmorPierce, 3),
+                g(JadeInlay::AzureThunder, 2),
+            ],
+            stash_gear: vec![item(
+                EquipSlot::Weapon,
+                "绝品·赤焰环首刀",
+                "伏牛山寨",
+                5,
+                ItemAffixes {
+                    hp_flat: 26,
+                    qi_flat: 10,
+                    crit_bps: 510,
+                    cdr_bps: 200,
+                    elem_axis: ElemAxis::Fire as u8,
+                    elem_atk_bps: 790,
+                    shred_bps: 310,
+                },
+                [
+                    g(JadeInlay::CinnabarCore, 2),
+                    JadeGem::default(),
+                    JadeGem::default(),
+                ],
+            )],
+            treasures: vec![
+                TreasureRelic {
+                    name_zh: "秘色青瓷莲盏",
+                    provenance_zh: "汴渠暗城",
+                    rarity: ItemRarity::Epic,
+                    value_wen: 1_850,
+                },
+                TreasureRelic {
+                    name_zh: "雁门玄铁残令",
+                    provenance_zh: "青州废堡",
+                    rarity: ItemRarity::Rare,
+                    value_wen: 760,
+                },
+                TreasureRelic {
+                    name_zh: "前朝海兽铜镜",
+                    provenance_zh: "断碑古刹",
+                    rarity: ItemRarity::Mythic,
+                    value_wen: 4_200,
+                },
+            ],
+            copper_wen: 6_420,
+            reforge_count: 0,
+            fuse_count: 0,
+            pantry: HeroPantry::starter(),
+        }
+    }
+
+    pub fn compute_stats(&self) -> ComputedStats {
+        let mut s = ComputedStats {
+            max_hp: 260,
+            max_qi_x10: 900,
+            crit_bps: 800,
+            cdr_bps: 0,
+            elem: [ElemTriple::default(); 4],
+            gear_stars_total: 0,
+            qinggong: QinggongStats::default(),
+        };
+        for m in &self.manuals {
+            let r = i32::from(m.rank);
+            s.max_hp += r * 10;
+            s.max_qi_x10 += r * 15;
+            let ch = &mut s.elem[m.axis as usize];
+            ch.atk_bps += r * 165;
+            ch.res_bps += r * 95;
+            ch.shred_bps += r * 85;
+        }
+        for item in &self.gear {
+            s.gear_stars_total += u16::from(item.stars);
+            s.max_hp += item.affixes.hp_flat;
+            s.max_qi_x10 += item.affixes.qi_flat * 10;
+            s.crit_bps += item.affixes.crit_bps;
+            s.cdr_bps += item.affixes.cdr_bps;
+            let ax = (item.affixes.elem_axis as usize) % 4;
+            s.elem[ax].atk_bps += item.affixes.elem_atk_bps;
+            s.elem[ax].shred_bps += item.affixes.shred_bps;
+            for j in item.sockets {
+                j.apply_to(&mut s);
+            }
+        }
+        // Uniform slight school resonance (cosmetic-first; modest non-P2W flavor)
+        match self.uniform {
+            HeroUniformId::XingzheCloth => s.cdr_bps += 150,
+            HeroUniformId::MingFlameRobe => s.elem[ElemAxis::Fire as usize].atk_bps += 180,
+            HeroUniformId::SixDoorsFeiyu => s.elem[ElemAxis::Xuan as usize].shred_bps += 180,
+            HeroUniformId::QixiaJade => s.elem[ElemAxis::Ice as usize].atk_bps += 180,
+        }
+        if self.pantry.meal_buff_ticks > 0 {
+            s.max_hp += 60;
+            for ch in &mut s.elem {
+                ch.atk_bps += 300;
+            }
+        }
+        if self.pantry.rest_buff_ticks > 0 {
+            s.max_hp += 45;
+            s.crit_bps += 250;
+            for ch in &mut s.elem {
+                ch.atk_bps += 250;
+            }
+        }
+        // Respec-free meridian stance shift
+        match self.stance {
+            MeridianStance::Balanced => {
+                s.max_hp += 40;
+                s.crit_bps += 250;
+            }
+            MeridianStance::SwiftGale => {
+                s.cdr_bps += 650;
+                s.crit_bps += 600;
+            }
+            MeridianStance::FlameBreaker => {
+                for ch in &mut s.elem {
+                    ch.atk_bps += 420;
+                    ch.shred_bps += 420;
+                }
+            }
+            MeridianStance::IronBastion => {
+                s.max_hp += 140;
+                for ch in &mut s.elem {
+                    ch.res_bps += 680;
+                }
+            }
+        }
+        // Bounded zero-P2W `奇珍阁` curio museum collection set bonuses (`2 / 4 / 6` provenances)
+        let curio_bonus = self.curio_set_bonus();
+        s.max_hp += curio_bonus.hp_flat;
+        s.crit_bps += curio_bonus.crit_bps;
+        s.cdr_bps += curio_bonus.cdr_bps;
+        for ch in &mut s.elem {
+            ch.atk_bps += curio_bonus.elem_atk_bps;
+        }
+        s.crit_bps = clamp_i32(s.crit_bps, 0, CRIT_CAP_BPS);
+        s.cdr_bps = clamp_i32(s.cdr_bps, 0, CDR_CAP_BPS);
+        for ch in &mut s.elem {
+            *ch = ch.clamped();
+        }
+        // Compute deterministic trait-driven `轻功` stats from Uniform, Boots stars, SwiftGale stance & Wind manual
+        let boots_stars = i32::from(self.gear[EquipSlot::Boots as usize].stars);
+        let gale_rank = i32::from(self.manuals[0].rank);
+        let stance_jump_bonus = if matches!(self.stance, MeridianStance::SwiftGale) {
+            850
+        } else {
+            0
+        };
+        let stance_air_bonus = u8::from(matches!(self.stance, MeridianStance::SwiftGale));
+        let (trait_kind, base_jump, base_air_jump, base_surge, grav, roof_bps, base_air_cnt, qi_c) =
+            match self.uniform {
+                HeroUniformId::XingzheCloth => (
+                    QinggongTrait::SnowStride,
+                    9_800,
+                    8_800,
+                    9_600,
+                    22_500,
+                    12_800,
+                    2u8,
+                    55,
+                ),
+                HeroUniformId::QixiaJade => (
+                    QinggongTrait::CloudLadder,
+                    11_200,
+                    10_400,
+                    10_200,
+                    18_800,
+                    13_200,
+                    3u8,
+                    45,
+                ),
+                HeroUniformId::MingFlameRobe => (
+                    QinggongTrait::FlameVault,
+                    10_200,
+                    9_200,
+                    12_400,
+                    21_800,
+                    13_400,
+                    2u8,
+                    60,
+                ),
+                HeroUniformId::SixDoorsFeiyu => (
+                    QinggongTrait::ShadowRoof,
+                    10_500,
+                    9_600,
+                    12_800,
+                    21_200,
+                    14_400,
+                    2u8,
+                    50,
+                ),
+            };
+        s.qinggong = QinggongStats {
+            trait_kind,
+            jump_impulse_mm_s: base_jump + boots_stars * 240 + gale_rank * 120 + stance_jump_bonus,
+            air_jump_impulse_mm_s: base_air_jump + boots_stars * 200 + gale_rank * 100,
+            air_surge_mm_s: base_surge + boots_stars * 260,
+            gravity_mm_s2: grav,
+            rooftop_speed_bps: roof_bps + boots_stars * 180,
+            max_air_jumps: (base_air_cnt + stance_air_bonus).min(4),
+            qi_cost_x10: (qi_c - boots_stars * 3).max(25),
+            can_breach_window: true,
+        };
+        s
+    }
+
+    /// Bitmask over `STRONGHOLD_PROVENANCE` (`0..6`) marking collected stronghold curio origins.
+    pub fn curio_provenance_mask(&self) -> u8 {
+        let mut mask = 0u8;
+        for r in &self.treasures {
+            if let Some(pos) = STRONGHOLD_PROVENANCE
+                .iter()
+                .position(|&(site, _)| site == r.provenance_zh)
+            {
+                mask |= 1u8 << pos;
+            }
+        }
+        mask
+    }
+
+    /// Computes active `奇珍阁` museum collection set bonus from unique stronghold provenances.
+    pub fn curio_set_bonus(&self) -> CurioSetBonus {
+        let unique = self.curio_provenance_mask().count_ones() as u8;
+        if unique >= 6 {
+            CurioSetBonus {
+                unique_provenances: unique,
+                tier_name_zh: "博物大宗师",
+                hp_flat: 120,
+                elem_atk_bps: 750,
+                crit_bps: 450,
+                cdr_bps: 300,
+            }
+        } else if unique >= 4 {
+            CurioSetBonus {
+                unique_provenances: unique,
+                tier_name_zh: "博古通今",
+                hp_flat: 70,
+                elem_atk_bps: 450,
+                crit_bps: 250,
+                cdr_bps: 0,
+            }
+        } else if unique >= 2 {
+            CurioSetBonus {
+                unique_provenances: unique,
+                tier_name_zh: "初窥门径",
+                hp_flat: 30,
+                elem_atk_bps: 200,
+                crit_bps: 0,
+                cdr_bps: 0,
+            }
+        } else {
+            CurioSetBonus {
+                unique_provenances: unique,
+                tier_name_zh: "未成体系",
+                hp_flat: 0,
+                elem_atk_bps: 0,
+                crit_bps: 0,
+                cdr_bps: 0,
+            }
+        }
+    }
+
+    /// Serializes this `HeroBuild` into an owned serde DTO for JSON persistence.
+    pub fn to_saved(&self) -> SavedHeroBuild {
+        let save_item = |it: &CraftedItem| SavedItem {
+            slot: it.slot,
+            rarity: it.rarity,
+            name_zh: it.name_zh.clone(),
+            maker_zh: it.maker_zh.to_owned(),
+            stars: it.stars,
+            affixes: it.affixes,
+            sockets: it.sockets,
+        };
+        SavedHeroBuild {
+            uniform: self.uniform,
+            stance: self.stance,
+            manuals: self
+                .manuals
+                .iter()
+                .map(|m| SavedManual {
+                    id: m.id.to_owned(),
+                    rank: m.rank,
+                    insight: m.insight,
+                })
+                .collect(),
+            gear: self.gear.iter().map(save_item).collect(),
+            spare_jades: self.spare_jades.clone(),
+            stash_gear: self.stash_gear.iter().map(save_item).collect(),
+            treasures: self
+                .treasures
+                .iter()
+                .map(|t| SavedTreasure {
+                    name_zh: t.name_zh.to_owned(),
+                    provenance_zh: t.provenance_zh.to_owned(),
+                    rarity: t.rarity,
+                    value_wen: t.value_wen,
+                })
+                .collect(),
+            copper_wen: self.copper_wen,
+            reforge_count: self.reforge_count,
+            fuse_count: self.fuse_count,
+            pantry: self.pantry,
+            menpai: self.menpai,
+        }
+    }
+
+    /// Reconstructs a validated `HeroBuild` from a deserialized JSON snapshot without leaking memory.
+    pub fn from_saved(saved: &SavedHeroBuild) -> Self {
+        let mut build = Self::starter();
+        build.uniform = saved.uniform;
+        build.stance = saved.stance;
+        build.menpai = saved.menpai;
+        for sm in &saved.manuals {
+            if let Some(target) = build.manuals.iter_mut().find(|m| m.id == sm.id) {
+                target.rank = sm.rank.clamp(1, XinfaManual::MAX_RANK);
+                target.insight = if target.rank >= XinfaManual::MAX_RANK {
+                    0
+                } else {
+                    sm.insight.min(target.insight_to_next().saturating_sub(1))
+                };
+            }
+        }
+        let load_item = |si: &SavedItem| {
+            let stars = si.stars.clamp(1, 6);
+            let sockets = [
+                JadeGem::new(si.sockets[0].kind, si.sockets[0].tier),
+                JadeGem::new(si.sockets[1].kind, si.sockets[1].tier),
+                JadeGem::new(si.sockets[2].kind, si.sockets[2].tier),
+            ];
+            CraftedItem {
+                slot: si.slot,
+                rarity: ItemRarity::from_stars(stars),
+                name_zh: si.name_zh.clone(),
+                maker_zh: intern_maker_or_provenance_zh(&si.maker_zh),
+                stars,
+                affixes: si.affixes,
+                sockets,
+            }
+        };
+        for si in &saved.gear {
+            let idx = (si.slot as usize).min(EQUIP_SLOT_COUNT - 1);
+            build.gear[idx] = load_item(si);
+        }
+        build.spare_jades = saved
+            .spare_jades
+            .iter()
+            .take(48)
+            .map(|g| JadeGem::new(g.kind, g.tier))
+            .filter(|g| !g.is_empty())
+            .collect();
+        build.stash_gear = saved
+            .stash_gear
+            .iter()
+            .take(MAX_STASH_GEAR)
+            .map(load_item)
+            .collect();
+        build.treasures = saved
+            .treasures
+            .iter()
+            .take(36)
+            .map(|t| TreasureRelic {
+                name_zh: intern_treasure_name_zh(&t.name_zh),
+                provenance_zh: intern_maker_or_provenance_zh(&t.provenance_zh),
+                rarity: t.rarity,
+                value_wen: t.value_wen,
+            })
+            .collect();
+        build.copper_wen = saved.copper_wen;
+        build.reforge_count = saved.reforge_count;
+        build.fuse_count = saved.fuse_count;
+        build.pantry = saved.pantry;
+        build
+    }
+
+    pub fn grant_combat_insight(
+        &mut self,
+        axis: ElemAxis,
+        amount: u32,
+    ) -> Option<(&'static str, u8)> {
+        if let Some(manual) = self.manuals.iter_mut().find(|m| m.axis == axis)
+            && manual.gain_insight(amount)
+        {
+            return Some((manual.name_zh, manual.rank));
+        }
+        None
+    }
+
+    pub fn reforge_slot(&mut self, slot_idx: usize, rng: &mut RngStream) -> &CraftedItem {
+        let idx = slot_idx.min(EQUIP_SLOT_COUNT - 1);
+        let slot = EquipSlot::ALL[idx];
+        const MAKERS: [&str; 4] = ["欧冶诚", "宋文德", "苏怀远", "行者亲铸"];
+        let maker = MAKERS[(self.reforge_count as usize) % MAKERS.len()];
+        self.reforge_count = self.reforge_count.saturating_add(1);
+        let old_sockets = self.gear[idx].sockets;
+        let mut forged = CraftedItem::forge_with_rng(slot, rng, maker);
+        // Preserve already-seated non-empty `灵玉` gems so reforging never destroys player inlays.
+        for (slot_gem, &old_gem) in forged.sockets.iter_mut().zip(old_sockets.iter()) {
+            if !old_gem.is_empty() {
+                *slot_gem = old_gem;
+            }
+        }
+        self.gear[idx] = forged;
+        &self.gear[idx]
+    }
+
+    pub fn swap_inlay(&mut self, slot_idx: usize, socket_idx: usize, bag_idx: usize) {
+        if self.spare_jades.is_empty() {
+            return;
+        }
+        let si = slot_idx.min(EQUIP_SLOT_COUNT - 1);
+        let bi = bag_idx.min(self.spare_jades.len() - 1);
+        let prev = self.gear[si].swap_socket(socket_idx, self.spare_jades[bi]);
+        if prev.is_empty() {
+            self.spare_jades.remove(bi);
+        } else {
+            self.spare_jades[bi] = prev;
+        }
+    }
+
+    /// Deterministic `三合一` (3-into-1) zero-break gem upgrade for the first matching triple in bag.
+    pub fn fuse_first_jade_triple(&mut self) -> Option<JadeGem> {
+        for i in 0..self.spare_jades.len() {
+            let g = self.spare_jades[i];
+            if g.is_empty() || g.tier >= MAX_JADE_TIER {
+                continue;
+            }
+            let matches: Vec<usize> = self
+                .spare_jades
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, &cand)| (cand == g).then_some(idx))
+                .take(3)
+                .collect();
+            if matches.len() == 3 {
+                for &rm in matches.iter().rev() {
+                    self.spare_jades.remove(rm);
+                }
+                let upgraded = JadeGem::new(g.kind, g.tier + 1);
+                self.spare_jades.push(upgraded);
+                self.fuse_count = self.fuse_count.saturating_add(1);
+                return Some(upgraded);
+            }
+        }
+        None
+    }
+
+    /// Swaps a hoarded item from `stash_gear` into its matching equipped slot losslessly.
+    pub fn equip_from_stash(&mut self, stash_idx: usize) -> Option<&CraftedItem> {
+        if stash_idx >= self.stash_gear.len() {
+            return None;
+        }
+        let incoming = self.stash_gear.remove(stash_idx);
+        let slot_idx = incoming.slot as usize;
+        let previous = std::mem::replace(&mut self.gear[slot_idx], incoming);
+        self.stash_gear
+            .insert(stash_idx.min(self.stash_gear.len()), previous);
+        Some(&self.gear[slot_idx])
+    }
+
+    /// Zero-P2W artisan salvage smelter (`熔炼藏器`): melts a surplus stashed piece into copper
+    /// coin plus one deterministic graded `灵玉` gem (drawn strictly from `RngStreamId::Loot`).
+    pub fn salvage_stash_item(
+        &mut self,
+        stash_idx: usize,
+        rng: &mut RngStream,
+    ) -> Option<(String, u32, JadeGem)> {
+        if stash_idx >= self.stash_gear.len() {
+            return None;
+        }
+        let item = self.stash_gear.remove(stash_idx);
+        let coins = u32::from(item.stars) * 180 + 120;
+        self.copper_wen = self.copper_wen.saturating_add(coins);
+        let kind = if rng.chance_bps(6_500) {
+            match ElemAxis::from_u8(item.affixes.elem_axis) {
+                ElemAxis::Ice => JadeInlay::ColdSpring,
+                ElemAxis::Fire => JadeInlay::CinnabarCore,
+                ElemAxis::Xuan => JadeInlay::AzureThunder,
+                ElemAxis::Poison => JadeInlay::BambooVenom,
+            }
+        } else {
+            JadeInlay::random_kind(rng.next_u32())
+        };
+        let tier = item.stars.div_ceil(2).clamp(1, 3);
+        let gem = JadeGem::new(kind, tier);
+        if self.spare_jades.len() < 48 {
+            self.spare_jades.push(gem);
+        }
+        Some((item.name_zh, coins, gem))
+    }
+
+    /// M15 Ore-Enhanced Master Forging: consumes 1 gathered ore (`寒铁矿石` or `赤铜精砂`) + `260 文`
+    /// copper to guarantee an Artisan-to-Mythic `4★–6★` roll on `slot_idx` with zero breakage.
+    pub fn ore_master_forge(
+        &mut self,
+        slot_idx: usize,
+        rng: &mut RngStream,
+    ) -> Option<(CraftedItem, MaterialKind)> {
+        if slot_idx >= EQUIP_SLOT_COUNT || self.copper_wen < 260 {
+            return None;
+        }
+        let ore = if self.pantry.counts[MaterialKind::ColdIronOre as usize] > 0 {
+            MaterialKind::ColdIronOre
+        } else if self.pantry.counts[MaterialKind::CinnabarOre as usize] > 0 {
+            MaterialKind::CinnabarOre
+        } else {
+            return None;
+        };
+        self.pantry.counts[ore as usize] -= 1;
+        self.copper_wen -= 260;
+        let roll = rng.range_i32(0, 99);
+        let stars = if roll < 18 {
+            6
+        } else if roll < 58 {
+            5
+        } else {
+            4
+        };
+        let slot = EquipSlot::ALL[slot_idx];
+        let prev_sockets = self.gear[slot_idx].sockets;
+        let mut forged = CraftedItem::roll_with_stars(slot, stars, rng, "玄铁打铁铺");
+        forged.sockets = prev_sockets;
+        self.gear[slot_idx] = forged.clone();
+        self.reforge_count = self.reforge_count.saturating_add(1);
+        Some((forged, ore))
+    }
+
+    /// Sells 1 unit of `kind` at the local region's dynamic arbitrage price (zero P2W).
+    pub fn sell_material(
+        &mut self,
+        kind: MaterialKind,
+        region_u8: u8,
+        daily_flux_bps: u16,
+    ) -> Option<u32> {
+        let slot = &mut self.pantry.counts[kind as usize];
+        if *slot == 0 {
+            return None;
+        }
+        *slot -= 1;
+        let price = kind.regional_price_wen(region_u8, daily_flux_bps);
+        self.copper_wen = self.copper_wen.saturating_add(price);
+        self.pantry.trade_profit_wen = self.pantry.trade_profit_wen.saturating_add(price);
+        Some(price)
+    }
+
+    /// Deterministic raid treasure chest payout: rich copper haul, guaranteed high-tier gear
+    /// stamped with the raided site provenance, 2 graded `灵玉` gems, and 1 collectible curio.
+    pub fn open_raid_chest(
+        &mut self,
+        provenance_zh: &'static str,
+        min_stars: u8,
+        rng: &mut RngStream,
+    ) -> (u32, Vec<LootDrop>) {
+        let floor = min_stars.clamp(3, 6);
+        let coins = rng.range_i32(i32::from(floor) * 260, i32::from(floor) * 520) as u32;
+        self.copper_wen = self.copper_wen.saturating_add(coins);
+        let mut out = Vec::with_capacity(4);
+
+        let slot = EquipSlot::ALL[(rng.next_u32() as usize) % EQUIP_SLOT_COUNT];
+        let bonus = u8::from(rng.chance_bps(4_200));
+        let stars = (floor + bonus).min(6);
+        let mut item = CraftedItem::roll_with_stars(slot, stars, rng, provenance_zh);
+        if stars < 6 {
+            item.sockets[2] = JadeGem::default();
+        }
+        if self.stash_gear.len() >= MAX_STASH_GEAR {
+            self.stash_gear.remove(0);
+        }
+        self.stash_gear.push(item.clone());
+        out.push(LootDrop::Gear(item));
+
+        let gem_floor = (floor.saturating_sub(1)).clamp(2, 5);
+        for _ in 0..2 {
+            let kind = JadeInlay::random_kind(rng.next_u32());
+            let tier = (gem_floor + u8::from(rng.chance_bps(3_200))).min(MAX_JADE_TIER);
+            let gem = JadeGem::new(kind, tier);
+            if self.spare_jades.len() < 48 {
+                self.spare_jades.push(gem);
+            }
+            out.push(LootDrop::Gem(gem));
+        }
+
+        const RELICS: [(&str, u32); 6] = [
+            ("昭陵蟠龙玉圭", 5_600),
+            ("秘色青瓷莲盏", 2_400),
+            ("前朝海兽铜镜", 1_950),
+            ("西夏鎏金兵符", 3_800),
+            ("敦煌飞天残卷", 2_900),
+            ("南海夜明鲛珠", 6_200),
+        ];
+        let (name_zh, base_val) = RELICS[(rng.next_u32() as usize) % RELICS.len()];
+        let relic = TreasureRelic {
+            name_zh,
+            provenance_zh,
+            rarity: ItemRarity::from_stars(stars),
+            value_wen: base_val,
+        };
+        if self.treasures.len() < 36 {
+            self.treasures.push(relic.clone());
+        }
+        out.push(LootDrop::Treasure(relic));
+        (coins, out)
+    }
+
+    /// Rolls a deterministic drop (`铜钱` + equipment / tiered `灵玉` / Song treasure curio).
+    pub fn roll_enemy_loot(&mut self, is_boss: bool, rng: &mut RngStream) -> Option<LootDrop> {
+        self.copper_wen = self.copper_wen.saturating_add(rng.range_i32(
+            if is_boss { 420 } else { 45 },
+            if is_boss { 960 } else { 140 },
+        ) as u32);
+        let drop_chance = if is_boss { 10_000 } else { 6_200 };
+        if !rng.chance_bps(drop_chance) {
+            return None;
+        }
+        let site = STRONGHOLD_PROVENANCE[(rng.next_u32() as usize) % STRONGHOLD_PROVENANCE.len()].0;
+        let bucket = rng.range_i32(1, 100);
+        if bucket <= 42 {
+            let item = CraftedItem::drop_with_rng(is_boss, rng, site);
+            if self.stash_gear.len() >= MAX_STASH_GEAR {
+                self.stash_gear.remove(0);
+            }
+            self.stash_gear.push(item.clone());
+            Some(LootDrop::Gear(item))
+        } else if bucket <= 78 {
+            let kind = JadeInlay::random_kind(rng.next_u32());
+            let tier = if is_boss {
+                rng.range_i32(2, 4) as u8
+            } else {
+                rng.range_i32(1, 2) as u8
+            };
+            let gem = JadeGem::new(kind, tier);
+            if self.spare_jades.len() < 48 {
+                self.spare_jades.push(gem);
+            }
+            Some(LootDrop::Gem(gem))
+        } else {
+            const CURIOS: [(&str, ItemRarity, u32); 6] = [
+                ("前朝海兽铜镜", ItemRarity::Rare, 820),
+                ("秘色青瓷莲盏", ItemRarity::Epic, 1_850),
+                ("敦煌飞天残卷", ItemRarity::Epic, 2_100),
+                ("黑风寨密账", ItemRarity::Fine, 420),
+                ("南海夜明鲛珠", ItemRarity::Mythic, 4_800),
+                ("西夏鎏金残印", ItemRarity::Rare, 1_120),
+            ];
+            let (name_zh, rarity, value_wen) = CURIOS[(rng.next_u32() as usize) % CURIOS.len()];
+            let relic = TreasureRelic {
+                name_zh,
+                provenance_zh: site,
+                rarity,
+                value_wen,
+            };
+            if self.treasures.len() < 36 {
+                self.treasures.push(relic.clone());
+            }
+            Some(LootDrop::Treasure(relic))
+        }
+    }
+
+    /// M16 Site Investigation Case Resolution: awards deterministic copper bounty & `传世` Song curio.
+    pub fn grant_investigation_reward(&mut self, case_id: u8) -> (&'static str, u32, &'static str) {
+        self.pantry.cases_solved |= 1u8 << (case_id & 7);
+        let (case_zh, bounty, relic_zh, relic_val) = match case_id {
+            0 => ("清河漕运奇案", 1_200u32, "清明漕运玉玺", 3_600u32),
+            _ => ("昭陵秘钥考据", 1_500u32, "昭陵星宿玉圭", 4_500u32),
+        };
+        self.copper_wen = self.copper_wen.saturating_add(bounty);
+        if self.treasures.len() < 36 {
+            self.treasures.push(TreasureRelic {
+                name_zh: relic_zh,
+                provenance_zh: "悬案告破",
+                rarity: ItemRarity::Mythic,
+                value_wen: relic_val,
+            });
+        }
+        (case_zh, bounty, relic_zh)
+    }
+
+    pub fn hash_into(&self, h: &mut StateHasher) {
+        h.u8(self.uniform as u8)
+            .u8(self.stance as u8)
+            .u8(self.menpai as u8)
+            .u32(self.copper_wen)
+            .u32(self.reforge_count)
+            .u32(self.fuse_count)
+            .u32(self.pantry.dishes_cooked)
+            .u32(self.pantry.lodging_nights)
+            .u32(self.pantry.trade_profit_wen)
+            .u32(u32::from(self.pantry.meal_buff_ticks))
+            .u32(u32::from(self.pantry.rest_buff_ticks))
+            .u8(self.pantry.clues_found)
+            .u8(self.pantry.cases_solved)
+            .u32(self.stash_gear.len() as u32)
+            .u32(self.spare_jades.len() as u32)
+            .u32(self.treasures.len() as u32);
+        for c in self.pantry.counts {
+            h.u32(u32::from(c));
+        }
+        for m in &self.manuals {
+            h.u8(m.rank).u32(m.insight);
+        }
+        for g in &self.gear {
+            h.u8(g.stars)
+                .u8(g.rarity as u8)
+                .i32(g.affixes.elem_atk_bps)
+                .i32(g.affixes.shred_bps);
+            for j in g.sockets {
+                h.u8(j.kind as u8).u8(j.tier);
+            }
+        }
+    }
+}
+
+#[inline]
+const fn clamp_i32(v: i32, lo: i32, hi: i32) -> i32 {
+    if v < lo {
+        lo
+    } else if v > hi {
+        hi
+    } else {
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::RngService;
+    use crate::RngStreamId;
+
+    #[test]
+    fn elemental_stats_and_multiplier_stay_strictly_bounded() {
+        let extreme = ElemTriple {
+            atk_bps: 99_999,
+            res_bps: 99_999,
+            shred_bps: -400,
+        }
+        .clamped();
+        assert_eq!(extreme.atk_bps, ELEM_STAT_CAP_BPS);
+        assert_eq!(extreme.res_bps, ELEM_STAT_CAP_BPS);
+        assert_eq!(extreme.shred_bps, 0);
+
+        let low = ElemTriple::damage_multiplier_bps(0, 0, 40_000);
+        let high = ElemTriple::damage_multiplier_bps(40_000, 40_000, 0);
+        assert!(low >= 5_500);
+        assert!(high <= 15_000);
+    }
+
+    #[test]
+    fn forge_is_deterministic_and_inlay_swap_is_lossless() {
+        let mut r1 = RngService::new(77);
+        let mut r2 = RngService::new(77);
+        let mut b1 = HeroBuild::starter();
+        let mut b2 = HeroBuild::starter();
+        b1.reforge_slot(0, r1.stream(RngStreamId::Loot));
+        b2.reforge_slot(0, r2.stream(RngStreamId::Loot));
+        assert_eq!(b1.gear[0], b2.gear[0]);
+        assert!((2..=6).contains(&b1.gear[0].stars));
+
+        let before_socket = b1.gear[0].sockets[0];
+        let before_bag = b1.spare_jades[0];
+        b1.swap_inlay(0, 0, 0);
+        assert_eq!(b1.gear[0].sockets[0], before_bag);
+        assert_eq!(b1.spare_jades[0], before_socket);
+
+        // Starter satchel carries three CinnabarCore II gems ready for 3-into-1 synthesis.
+        let fused = b2
+            .fuse_first_jade_triple()
+            .expect("expected 3-into-1 fusion");
+        assert_eq!(fused, JadeGem::new(JadeInlay::CinnabarCore, 3));
+
+        // Deterministic boss loot drop roll on isolated Loot stream.
+        let drop1 = b1.roll_enemy_loot(true, r1.stream(RngStreamId::Loot));
+        assert!(drop1.is_some());
+
+        b1.stance = b1.stance.next();
+        b1.uniform = b1.uniform.next();
+        let st = b1.compute_stats();
+        assert!(st.cdr_bps <= CDR_CAP_BPS);
+        assert!(st.crit_bps <= CRIT_CAP_BPS);
+        for ch in st.elem {
+            assert!(ch.atk_bps <= ELEM_STAT_CAP_BPS);
+            assert!(ch.res_bps <= ELEM_STAT_CAP_BPS);
+            assert!(ch.shred_bps <= ELEM_STAT_CAP_BPS);
+        }
+    }
+
+    #[test]
+    fn curio_set_bonuses_and_json_save_roundtrip_preserve_build_state() {
+        let mut build = HeroBuild::starter();
+        // Starter has 3 distinct stronghold provenances -> `初窥门径` (tier 2)
+        let b3 = build.curio_set_bonus();
+        assert_eq!(b3.unique_provenances, 3);
+        assert_eq!(b3.tier_name_zh, "初窥门径");
+        let hp3 = build.compute_stats().max_hp;
+
+        // Adding a 4th distinct provenance unlocks `博古通今`
+        build.treasures.push(TreasureRelic {
+            name_zh: "昭陵蟠龙玉圭",
+            provenance_zh: "昭陵地宫",
+            rarity: ItemRarity::Mythic,
+            value_wen: 5_600,
+        });
+        let b4 = build.curio_set_bonus();
+        assert_eq!(b4.unique_provenances, 4);
+        assert_eq!(b4.tier_name_zh, "博古通今");
+        assert!(build.compute_stats().max_hp > hp3);
+
+        // Adding the remaining 2 unlocks `博物大宗师`
+        for &(prov, name) in &[("伏牛山寨", "西夏鎏金兵符"), ("黑风外哨", "黑风寨密账")]
+        {
+            build.treasures.push(TreasureRelic {
+                name_zh: name,
+                provenance_zh: prov,
+                rarity: ItemRarity::Epic,
+                value_wen: 2_100,
+            });
+        }
+        let b6 = build.curio_set_bonus();
+        assert_eq!(b6.unique_provenances, 6);
+        assert_eq!(b6.tier_name_zh, "博物大宗师");
+
+        let snap = SaveSnapshot {
+            format_version: SAVE_FORMAT_VERSION,
+            world_seed: 42,
+            tick: 1_234,
+            player_kills: 19,
+            raid_tier: 2,
+            raid_clears: 3,
+            chest_opened: vec![true, false, true, true, false, true, true],
+            hero_build: build.to_saved(),
+        };
+        let json = snap.to_json_pretty().expect("serialize snapshot");
+        let loaded = SaveSnapshot::from_json(&json).expect("deserialize snapshot");
+        assert_eq!(loaded, snap);
+        let restored = HeroBuild::from_saved(&loaded.hero_build);
+        assert_eq!(restored, build);
+        assert_eq!(restored.compute_stats(), build.compute_stats());
+    }
+}

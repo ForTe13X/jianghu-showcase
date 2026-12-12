@@ -1,0 +1,32 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[1m[INFO]:  [0musing [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+[4m
+
+res://tests/unit/test_rt_b01_jingang_matchup_contact.gd
+[0m* test_source_benlei_resolves_jingang_weakness_reduction_and_huiyan_critical
+B01 exact Benlei/Jin'gang matchup seed 71902: tick 12 roll 1724/8100, thunder -10000 bp, flat reduction 10, critical 25000 bp, damage 30, Jin'gang HP 250
+[1m1/1 passed.
+[0m
+
+
+
+[33m==============================================
+[0m[33m= Run Summary
+[0m[33m==============================================
+[0m
+Totals
+------
+Scripts               1
+Tests                 1
+Passing Tests         1
+Asserts              44
+Time              0.413s
+
+
+Ran Scripts matching "test_rt_b01_jingang_matchup_contact"
+[32m---- All tests passed! ----
+[0m

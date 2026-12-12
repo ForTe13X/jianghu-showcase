@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/world_prop.tscn" id="1_prop"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_wind_pine_128x192.png" id="2_texture"]
+
+[node name="TempleWindPine" instance=ExtResource("1_prop")]
+modulate = Color(1, 0.94, 0.81, 1)
+texture = ExtResource("2_texture")
+sprite_offset = Vector2(-64, -171)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])

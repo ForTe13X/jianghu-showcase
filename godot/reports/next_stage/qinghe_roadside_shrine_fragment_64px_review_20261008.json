@@ -1,0 +1,34 @@
+{
+	"asset": "res://labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_roadside_shrine_fragment_64px_2026-10-08/qinghe_roadside_shrine_fragment_64px.png",
+	"capture_method": "Godot running-scene ViewportTexture saved by this scene; no desktop capture",
+	"captured_utc": "2026-10-08T20:42:24",
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "qinghe_shrine_prop_godot_viewport_capture",
+	"git_head": "68e4ac429edd0e4c56cb3be83fe477b1e7a2cd42",
+	"image_sha256": "2ca310576335a052da82bcf93513ffcc36de3877c6a940266961d5957442f633",
+	"limits": [
+		"Static art review only; this is not gameplay or human acceptance evidence.",
+		"The prop does not define collision, navigation, walkability, a connected wall, portal, or route.",
+		"Owner visual approval and full kit review remain pending."
+	],
+	"scene": "res://labs/skeleton_lab/demo/qinghe_roadside_shrine_fragment_64px_review.tscn",
+	"schema_version": 1,
+	"source_sha256": [
+		{
+			"path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_roadside_shrine_fragment_64px_2026-10-08/qinghe_roadside_shrine_fragment_64px.png",
+			"sha256": "859055c314bcb3bd0db3f1ed9dbd419f538f9d804a81ad4648d05746294aa99b"
+		},
+		{
+			"path": "godot/labs/skeleton_lab/demo/qinghe_roadside_shrine_fragment_64px_review.gd",
+			"sha256": "d4162cd0e5c83006bdd0d4ecc8f4998c1aa07a177cf0b0e923babbd20070247c"
+		},
+		{
+			"path": "godot/labs/skeleton_lab/demo/qinghe_roadside_shrine_fragment_64px_review.tscn",
+			"sha256": "7be75ef5e73daa9103c9f6196824572ffed6553b9f2de229997f4cc3bb3b7e5f"
+		}
+	],
+	"viewport_resolution": [
+		1280,
+		720
+	]
+}

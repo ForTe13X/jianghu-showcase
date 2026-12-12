@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 3,
+      "id": "rt.deck.escort_ledger_hero_v1",
+      "ruleset_id": "rt.ruleset.escort_ledger_source_v1",
+      "cards": [
+        {
+          "instance_id": "escort_hero_0",
+          "skill_id": "rt.skill.d01_pofeng_dao"
+        },
+        {
+          "instance_id": "escort_hero_1",
+          "skill_id": "rt.skill.d01_pofeng_dao"
+        }
+      ]
+    },
+    {
+      "schema_version": 3,
+      "id": "rt.deck.escort_ledger_saber_v1",
+      "ruleset_id": "rt.ruleset.escort_ledger_source_v1",
+      "cards": [
+        {
+          "instance_id": "escort_saber_0",
+          "skill_id": "rt.skill.escort_ledger_saber_v1"
+        },
+        {
+          "instance_id": "escort_saber_1",
+          "skill_id": "rt.skill.escort_ledger_saber_v1"
+        }
+      ]
+    },
+    {
+      "schema_version": 3,
+      "id": "rt.deck.escort_ledger_crossbow_v1",
+      "ruleset_id": "rt.ruleset.escort_ledger_source_v1",
+      "cards": [
+        {
+          "instance_id": "escort_crossbow_0",
+          "skill_id": "rt.skill.escort_ledger_bolt_v1"
+        },
+        {
+          "instance_id": "escort_crossbow_1",
+          "skill_id": "rt.skill.escort_ledger_bolt_v1"
+        }
+      ]
+    }
+  ]
+}

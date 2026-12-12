@@ -1,0 +1,363 @@
+{
+  "schema": "jianghu.b01.detached_world_duel_source_qi_seed_sweep.v1",
+  "captured_date": "2026-10-08",
+  "tested_head": "bf63332b7414249e0c9cda135363f362407cfde4",
+  "working_tree_was_dirty": true,
+  "gut_log": "godot/reports/next_stage/b01/b01_world_duel_source_qi_gut_20261008.log",
+  "gut_log_sha256": "9b4a2574ad622a6cc6c68661562d7153d0cf1e8f28ae51c6c856d163ccbc8374",
+  "test_source_sha256": "0bb516039f4ff53ee410b98dbf2fe48f450250df6153dd7544e3a13a38df5bed",
+  "project_root": "godot/",
+  "engine": "4.6.2-stable (official)",
+  "gut": "9.6.0",
+  "content_directory": "res://labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1",
+  "content_hash": "d9c09781ca620897e2f45d4017751b1a0bb68b12d94988c735d1194dc771edc3",
+  "candidate_only": true,
+  "route": {
+    "test": "res://tests/unit/test_world_sparring_duel_playtest.gd::_run_candidate_policy_duel",
+    "simulation": "RtBattleFactory.begin + RtBattleStep.step",
+    "player_policy": "opening draft selected by test policy, then Auto mode",
+    "rival_policy": "authored NPC policy",
+    "draft_policy": "select one offered copy per unique source skill first, then fill to the authored selection count",
+    "matched_seed_range": [
+      71000,
+      71009
+    ],
+    "trial_count": 20
+  },
+  "owner_selected_candidate_policies": {
+    "legacy_damage_mapping": "fixed median divided by 5",
+    "hit_chance": "preserve per-skill legacy hit chance with deterministic rolls and explicit save/RNG compatibility",
+    "cooldown": "count the actor's future action windows",
+    "stun_starting_tuning": "30 realtime ticks per legacy turn; Chen Yu's two-turn Leiyin stun maps to 60 ticks",
+    "chill": "delay the target's future action windows by the mapped duration",
+    "deck_frequency": "two copies per source skill",
+    "speed": "scale action cycle by source speed ratio",
+    "range": "keep RT cell range",
+    "poise_tuning": "40/35 for this detached candidate only; not world character stats",
+    "timing": "try the current unvalidated timing profiles in the detached duel",
+    "source_turn_cadence": "30 RT ticks per legacy turn",
+    "source_qi_regeneration": {
+      "world_player": 6,
+      "rival": 5
+    },
+    "topology": "blocked pending authoritative source cell portals and interior wall geometry"
+  },
+  "results": [
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71000",
+      "seed": 71000,
+      "terminal_result": "defeat",
+      "combat_tick": 1935,
+      "player_hp": 0,
+      "rival_hp": 1,
+      "actions": 100,
+      "hits": 93,
+      "misses": 28
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71000",
+      "seed": 71000,
+      "terminal_result": "player_win",
+      "combat_tick": 1750,
+      "player_hp": 41,
+      "rival_hp": 0,
+      "actions": 88,
+      "hits": 83,
+      "misses": 24
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71001",
+      "seed": 71001,
+      "terminal_result": "defeat",
+      "combat_tick": 1369,
+      "player_hp": 0,
+      "rival_hp": 96,
+      "actions": 73,
+      "hits": 70,
+      "misses": 21
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71001",
+      "seed": 71001,
+      "terminal_result": "player_win",
+      "combat_tick": 1787,
+      "player_hp": 18,
+      "rival_hp": 0,
+      "actions": 90,
+      "hits": 86,
+      "misses": 20
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71002",
+      "seed": 71002,
+      "terminal_result": "defeat",
+      "combat_tick": 1591,
+      "player_hp": 0,
+      "rival_hp": 79,
+      "actions": 85,
+      "hits": 81,
+      "misses": 28
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71002",
+      "seed": 71002,
+      "terminal_result": "player_win",
+      "combat_tick": 1887,
+      "player_hp": 15,
+      "rival_hp": 0,
+      "actions": 96,
+      "hits": 88,
+      "misses": 28
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71003",
+      "seed": 71003,
+      "terminal_result": "defeat",
+      "combat_tick": 2081,
+      "player_hp": 0,
+      "rival_hp": 1,
+      "actions": 108,
+      "hits": 99,
+      "misses": 29
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71003",
+      "seed": 71003,
+      "terminal_result": "defeat",
+      "combat_tick": 1959,
+      "player_hp": 0,
+      "rival_hp": 7,
+      "actions": 100,
+      "hits": 91,
+      "misses": 26
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71004",
+      "seed": 71004,
+      "terminal_result": "defeat",
+      "combat_tick": 1895,
+      "player_hp": 0,
+      "rival_hp": 52,
+      "actions": 101,
+      "hits": 93,
+      "misses": 28
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71004",
+      "seed": 71004,
+      "terminal_result": "player_win",
+      "combat_tick": 1834,
+      "player_hp": 15,
+      "rival_hp": 0,
+      "actions": 94,
+      "hits": 89,
+      "misses": 28
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71005",
+      "seed": 71005,
+      "terminal_result": "defeat",
+      "combat_tick": 1429,
+      "player_hp": 0,
+      "rival_hp": 57,
+      "actions": 75,
+      "hits": 71,
+      "misses": 28
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71005",
+      "seed": 71005,
+      "terminal_result": "defeat",
+      "combat_tick": 1820,
+      "player_hp": 0,
+      "rival_hp": 5,
+      "actions": 96,
+      "hits": 90,
+      "misses": 30
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71006",
+      "seed": 71006,
+      "terminal_result": "defeat",
+      "combat_tick": 1466,
+      "player_hp": 0,
+      "rival_hp": 58,
+      "actions": 76,
+      "hits": 72,
+      "misses": 28
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71006",
+      "seed": 71006,
+      "terminal_result": "player_win",
+      "combat_tick": 1875,
+      "player_hp": 18,
+      "rival_hp": 0,
+      "actions": 94,
+      "hits": 88,
+      "misses": 22
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71007",
+      "seed": 71007,
+      "terminal_result": "defeat",
+      "combat_tick": 1844,
+      "player_hp": 0,
+      "rival_hp": 29,
+      "actions": 97,
+      "hits": 90,
+      "misses": 28
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71007",
+      "seed": 71007,
+      "terminal_result": "player_win",
+      "combat_tick": 1824,
+      "player_hp": 12,
+      "rival_hp": 0,
+      "actions": 94,
+      "hits": 88,
+      "misses": 20
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71008",
+      "seed": 71008,
+      "terminal_result": "defeat",
+      "combat_tick": 1332,
+      "player_hp": 0,
+      "rival_hp": 82,
+      "actions": 71,
+      "hits": 69,
+      "misses": 24
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71008",
+      "seed": 71008,
+      "terminal_result": "defeat",
+      "combat_tick": 1494,
+      "player_hp": 0,
+      "rival_hp": 85,
+      "actions": 75,
+      "hits": 70,
+      "misses": 18
+    },
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71009",
+      "seed": 71009,
+      "terminal_result": "defeat",
+      "combat_tick": 1628,
+      "player_hp": 0,
+      "rival_hp": 61,
+      "actions": 87,
+      "hits": 82,
+      "misses": 28
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71009",
+      "seed": 71009,
+      "terminal_result": "player_win",
+      "combat_tick": 1869,
+      "player_hp": 12,
+      "rival_hp": 0,
+      "actions": 95,
+      "hits": 89,
+      "misses": 30
+    }
+  ],
+  "summary": {
+    "baseline": {
+      "trials": 10,
+      "player_wins": 0,
+      "defeats": 10,
+      "draws": 0,
+      "rival_hp_mean": 51.6,
+      "rival_hp_median": 57.5,
+      "rival_hp_range": [
+        1,
+        96
+      ]
+    },
+    "control": {
+      "trials": 10,
+      "player_wins": 7,
+      "defeats": 3,
+      "draws": 0,
+      "rival_hp_mean": 9.7,
+      "rival_hp_median": 0.0,
+      "rival_hp_range": [
+        0,
+        85
+      ]
+    },
+    "matched_seed_rival_hp_comparison": {
+      "control_lower": 8,
+      "control_higher": 2,
+      "equal": 0
+    }
+  },
+  "validation": {
+    "focused_gut": {
+      "command": "Godot_v4.6.2-stable_win64_console.exe --headless --path godot -s res://addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gselect=test_world_sparring_duel_playtest -gexit",
+      "result": "pass",
+      "scripts": 1,
+      "tests": 13,
+      "assertions": 1492,
+      "failures": 0,
+      "elapsed_seconds": 10.388
+    }
+  },
+  "visual_evidence": {
+    "boundary_capture_report": "godot/reports/next_stage/b01/world_duel_source_qi_20261008/capture_report.json",
+    "continuous_capture_report": "godot/reports/next_stage/b01/world_duel_source_qi_20261008/continuous_capture_report.json",
+    "walkthrough_manifest": "reports/next_stage/b01/world_duel_source_qi_20261008/evidence_manifest.json",
+    "extended_walkthrough": "reports/next_stage/b01/world_duel_source_qi_20261008/jianghu_next_stage_walkthrough_2026-10-08_full_world_duel_qi.mp4",
+    "scope": "The 120-second continuous game-side capture and tick-30 screenshots cover candidate behavior; they are not human input or balance acceptance."
+  },
+  "limits": [
+    "The trials use an automated player policy against the authored NPC policy; there was no ordinary human input or balance review.",
+    "The sweep is deterministic candidate evidence, not a balance target or a production win-rate estimate.",
+    "The source-turn cadence changes candidate outcomes; this report does not attribute outcomes to Qi alone or recommend combat tuning.",
+    "The detached route does not run production world battle entry, canonical saves, settlement, or rewards.",
+    "The source-geometry hold remains active; B01 world entry and B02 remain closed."
+  ]
+}

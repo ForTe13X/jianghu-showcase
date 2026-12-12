@@ -1,0 +1,15 @@
+{
+  "source": "pavilion_ground_source_256x160.png",
+  "mask": "pavilion_ground_mask_256x160.png",
+  "result": "pavilion_ground_pixellab_raw_256x160.png",
+  "output_overlay": "pavilion_ground_overlay_256x160.png",
+  "size": [
+    256,
+    160
+  ],
+  "inside_mask_pixels": 11639,
+  "changed_inside_mask": 11600,
+  "changed_outside_mask": 0,
+  "overlay_alpha_outside_mask": 0,
+  "overlay_sha256": "7989CE3E56FBF6D6D54A6619A8EB7766BAB70926690AB5ECE2B235DE6DAB56C6"
+}

@@ -1,0 +1,167 @@
+{
+	"battle_id": "rt.battle.b01_beiming_qi_transfer_71009",
+	"candidate_hashes": {
+		"content": "d9c09781ca620897e2f45d4017751b1a0bb68b12d94988c735d1194dc771edc3",
+		"setup": "6750a144ebefa0e06ca8b7f1e3b63dbc139b6168446e61ea2b47961ed57a966a",
+		"source_setup": "73aab8114b4aa520ffbf4851c54ea2199fc0b5c5787b128b09e30397a6290d18",
+		"source_world": "9bce96e38b9678b0e4dd9ec8bed55bb173747dd2442395e9c0d107eb0fbf7288"
+	},
+	"candidate_only": true,
+	"capture_method": "Godot in-game viewport texture; no desktop capture path",
+	"equipment": "item.accessory.beiming_pei",
+	"errors": [],
+	"execution_mode": "Godot 4.6.2 rendered game viewport; reducer step after each captured frame",
+	"first_positive_transfer": {
+		"candidate_state_after": {
+			"player_qi": 60,
+			"rival_passive_charges": 0,
+			"rival_qi": 34,
+			"rival_shield": 0
+		},
+		"candidate_state_before": {
+			"player_qi": 56,
+			"rival_passive_charges": 0,
+			"rival_qi": 45,
+			"rival_shield": 6
+		},
+		"event": {
+			"attacker_id": "world_player",
+			"counter_eligible": false,
+			"countered": false,
+			"damage": 23,
+			"guarded": false,
+			"hit_chance_bp": 7800,
+			"hit_key": "704|act_world_player_683_rt09_world_player_683|0|rival",
+			"hp_loss": 23,
+			"kind": "hit",
+			"ledger_key": "act_world_player_683_rt09_world_player_683|rival",
+			"poise_damage": 5,
+			"pre_shield_damage": 29,
+			"precise_guard": false,
+			"qi_gained": 4,
+			"qi_transfer": 11,
+			"roll": 2216,
+			"shield_absorbed": 6,
+			"source": "melee",
+			"target_id": "rival",
+			"tick": 704
+		}
+	},
+	"hit_effect_profile": {
+		"qi_steal_bp": 5000,
+		"source_status_id": "status.beiming"
+	},
+	"keyframes": [
+		{
+			"caption": "Real control build • Beiming Pei • detached start",
+			"name": "opening_setup",
+			"path": "reports/next_stage/b01/beiming_qi_transfer_20261009/opening_setup.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "631830468c981a76d85fa7c9619f8b3badef587b84db89c00fb967b97d8bb056",
+			"tick": 0
+		},
+		{
+			"caption": "Automatic candidate policy • source decks",
+			"name": "action_start",
+			"path": "reports/next_stage/b01/beiming_qi_transfer_20261009/action_start.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "983255164ae013e991f80156263dd1775f3f5a0afeecbfffecd8a848c5847e18",
+			"tick": 1
+		},
+		{
+			"caption": "BEIMING 11 QI STOLEN • TICK 704 • RIVAL 45→34 • CHEN YU 56→60",
+			"name": "first_positive_qi_transfer",
+			"path": "reports/next_stage/b01/beiming_qi_transfer_20261009/first_positive_qi_transfer.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "5a5c264b641fb9343dec04d0ffc4e9e5a9d600c736c16eaf2b2d6fa0cd4a6d73",
+			"tick": 705
+		},
+		{
+			"caption": "DEFEAT • RT TICK 1515",
+			"name": "terminal",
+			"path": "reports/next_stage/b01/beiming_qi_transfer_20261009/terminal.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "e29e04d1f25d34d217e8e48a19c83bbe44fc39813aff37882a5f8f221e9f7c55",
+			"tick": 1515
+		}
+	],
+	"limits": [
+		"Fixed-seed automatic candidate trace, not human-input acceptance or balance evidence.",
+		"The transfer is calculated after shield absorption; the rival's mapped Tiebushan passive is exercised naturally in this duel.",
+		"No production world entry, user save, settlement or reward path ran.",
+		"Authoritative source portal endpoints and interior-wall geometry remain unavailable."
+	],
+	"result": {
+		"event_counts": {
+			"hit": 64,
+			"miss": 27,
+			"qi_gained": 17,
+			"qi_regenerated": 38,
+			"qi_transfer": 16
+		},
+		"player_hp": 0,
+		"rival_hp": 2,
+		"terminal": "defeat",
+		"tick": 1515
+	},
+	"rival_passive": {
+		"initial_charges_remaining": 3,
+		"profile": {
+			"amount": 40,
+			"charges_per_battle": 3,
+			"effect_kind": "shield",
+			"source_id": "mindlaw.tiebushan",
+			"trigger": "on_hit_taken"
+		}
+	},
+	"scenario_id": "rt.scenario.b01_world_duel_control_timing",
+	"schema": "jianghu.b01.beiming_qi_transfer_capture.v1",
+	"seed": 71009,
+	"source_build": "npc.qinghe.chen_yu.control",
+	"source_hashes": {
+		"game/battle/world_sparring_candidate_factory.gd": "524626a32b0aa8eb2bf2377f95678fcfc60d68159388f992c11a070263f08fd0",
+		"game/battle/world_sparring_mapper.gd": "f5e47d053b4702b170ec7496d48e1d8b7757742fca7f25d9ce91a1465669259a",
+		"game/battle/world_sparring_preflight_service.gd": "43d05d89becd41abda39abf24c0af4ce99e713c85b73a039d3b7c363d3609d00",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/decks.json": "eb5eb62aa4ee511e964126bc9a27e250ebd34586b427b288b0ed4bb0733d157c",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/rulesets.json": "af9af5882244647614dd80d1f65e0eb901e18af00fec60ffea1bde1da50d2033",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/scenarios.json": "4be45afc5b552013dafe90b691b5022bbe5b7735f16aae0a02ba44c9ddfb44d3",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/skills.json": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"reports/next_stage/b01/beiming_qi_transfer_20261009/beiming_qi_transfer_capture.gd": "cd7518c1f732cfadf12e850e3c8d474e04c36ce4178a6f0506c05ca7d575df2d",
+		"reports/next_stage/b01/beiming_qi_transfer_20261009/beiming_qi_transfer_capture.tscn": "0fa2ab8c6440f6024ef7cf5190bb53658c8507bccc86702f49869582944c4f5b",
+		"reports/next_stage/b01/source_setup_duel_20261009/source_setup_duel_capture.gd": "a17ddec90df3eed7f1fb1678b1a8cb1323369755846f85da337c96fe2eca7970"
+	},
+	"source_input": {
+		"construction": "new_game with the control loadout unlocked, player HP 83, and Beiming Pei equipped once",
+		"kind": "ephemeral_game_generated_world_state",
+		"user_save_loaded": false
+	},
+	"source_setup_unchanged": true,
+	"source_world_unchanged": true,
+	"success": true,
+	"viewport_recording": {
+		"duration_at_30fps_seconds": 50.667,
+		"frame_count": 1520,
+		"frame_pattern": "frame_%05d.jpg",
+		"frame_rate": 30,
+		"raw_frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/b01_beiming_qi_transfer_20261009",
+		"resolution": [
+			1280,
+			720
+		]
+	},
+	"world_entry_allowed": false
+}

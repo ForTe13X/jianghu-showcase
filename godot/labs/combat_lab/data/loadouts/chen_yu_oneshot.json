@@ -1,0 +1,13 @@
+{
+	"schema_version": 1,
+	"character_id": "npc.qinghe.chen_yu.oneshot",
+	"grade": "master",
+	"stance": "kill",
+	"passive_id": "mindlaw.huiyan_jue",
+	"lightness_id": "",
+	"slots": [
+		{"skill_id": "skill.blade.benlei_dao", "target_rule": "nearest_enemy", "conditions": [{"kind": "target_has_status", "status": "status.qinghe.jingang_bufang"}]},
+		{"skill_id": "skill.palm.hantan_zhang", "target_rule": "nearest_enemy", "conditions": []},
+		{"skill_id": "skill.blade.benlei_dao", "target_rule": "nearest_enemy", "conditions": []}
+	]
+}

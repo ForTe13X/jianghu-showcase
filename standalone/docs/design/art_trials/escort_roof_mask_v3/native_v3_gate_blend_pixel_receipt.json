@@ -1,0 +1,32 @@
+{
+  "north": {
+    "baseline": "composite",
+    "changed_pixels": 0,
+    "sha256": "1BAD298259653A8F3288D6B4813B6E9C77A75102CDC5A2AE9A56EA748D6D77BA",
+    "protected_roof_boxes": {
+      "high roof interior": 0,
+      "left wing roof": 0,
+      "right wing roof": 0
+    }
+  },
+  "full": {
+    "baseline": "composite",
+    "changed_pixels": 6440,
+    "sha256": "EEA46A3AA873B64741E29AFF939BF9E469683F1052B2149985E7A7A1BD399885"
+  },
+  "gate": {
+    "baseline": "composite",
+    "changed_pixels": 54977,
+    "sha256": "060F35DCD4F4C65CA318FCF1DBCB54C4E09B7C6972EF1CC8EC0192D161CDA716"
+  },
+  "west": {
+    "baseline": "composite",
+    "changed_pixels": 8945,
+    "sha256": "9686DD4936A786244D3F777206AD71EEA71AFA9CFFEF78566DF6896686EC3019"
+  },
+  "east": {
+    "baseline": "road",
+    "changed_pixels": 0,
+    "sha256": "B3CF062E86B66A03002B36DED462BFA806596B8D2B8707D6E659D9CD44499014"
+  }
+}

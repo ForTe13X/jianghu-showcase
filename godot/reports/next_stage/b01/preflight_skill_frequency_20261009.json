@@ -1,0 +1,42 @@
+{
+	"capture": {
+		"error": 0,
+		"method": "Godot in-game ViewportTexture saved by scene-owned capture script",
+		"path": "godot/reports/next_stage/b01/preflight_skill_frequency_20261009.png",
+		"resolution": [
+			1280,
+			720
+		],
+		"sha256": "a7a7eabd31145ce87dd5679d976f5fc563a86c21070975da1d864e6cf6812c04"
+	},
+	"checks": {
+		"candidate_only_notice_visible": true,
+		"production_mapping_still_blocked": true,
+		"source_geometry_blocker_visible": true,
+		"source_skill_frequencies_visible": true,
+		"start_button_disabled": true,
+		"viewport_png_saved": true
+	},
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "b01_preflight_source_skill_frequency_viewport_capture",
+	"limits": [
+		"Automated read-only preflight capture; no battle starts.",
+		"This is not human usability or balance evidence."
+	],
+	"mapping_ok": false,
+	"mapping_version": 31,
+	"route_ready": false,
+	"schema_version": 1,
+	"source_sha256": {
+		"game/battle/data/rt_world_sparring_deck_candidates_v1.json": "93798e669ed5a108c415d12ee79f7ad38763ac9811ae455f1028e35fb47bb69c",
+		"game/battle/world_sparring_mapper.gd": "6ae37b5a1a5eebd8aaa3c19070f639e05948169abd1de36c9ddf09e5b43eeb2d",
+		"game/battle/world_sparring_preflight_service.gd": "43d05d89becd41abda39abf24c0af4ce99e713c85b73a039d3b7c363d3609d00",
+		"game/battle/world_sparring_preflight_view.gd": "ff0f03c43370fee96e89ff77ed19fab6c073308402824d34bff015beb12e6280",
+		"game/battle/world_sparring_preflight_view.tscn": "1c58ed67ddaeb9f1ca2e9e3ee75f23f6b2c47813f2250dc5e27a338c3c2a36b3",
+		"reports/next_stage/b01/preflight_skill_frequency_capture_20261009.gd": "f2a11bd25f9802cf1e8e5a565cf8273b756aa4bb62cb19e9bc152e87a518d78e",
+		"reports/next_stage/b01/preflight_skill_frequency_capture_20261009.tscn": "32a0d7012f60fe50d1d9d9316783a673eb990289d5260efc66f4800ba8ba0233"
+	},
+	"visible_blockers": "横扫千军：招式有离线候选映射，尚未纳入正式实时战斗内容\n寒潭掌：招式有离线候选映射，尚未纳入正式实时战斗内容\n柳叶飞刀：招式有离线候选映射，尚未纳入正式实时战斗内容\n破风刀：招式有离线候选映射，尚未纳入正式实时战斗内容\nnpc.qinghe.chen_yu：牌组与来源槽位匹配，但只有离线候选，尚未纳入正式实时内容\ntopology.arena.narrow_alley：狭巷区域和进出路线尚未完成来源地图映射\n破风刀：招式有离线候选映射，尚未纳入正式实时战斗内容\nskill.blade.pudao_kan：招式有离线候选映射，尚未纳入正式实时战斗内容\nnpc.qinghe.rival：牌组与来源槽位匹配，但只有离线候选，尚未纳入正式实时内容\n",
+	"visible_deck_breakdown": "你：横扫千军 ×2 · 寒潭掌 ×2 · 柳叶飞刀 ×2 · 破风刀 ×2\n对手：破风刀 ×2 · 朴刀劈砍 ×2",
+	"visible_notice": "只读；不改档/气血/日期/RNG，不换演示牌。离线候选牌组：你 8 张/对手 4 张，未纳入正式内容。"
+}

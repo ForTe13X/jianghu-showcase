@@ -1,0 +1,32 @@
+{
+  "status": "opt-in F1 macro route candidate",
+  "source": "BAMBOO_V89_MACRO_BLUEPRINT_LEGEND.md; V80/V87 existing anchors",
+  "map_size": [2048, 1152],
+  "field_gate_anchor": [1774, 518],
+  "route_join": [1802, 548],
+  "routes": [
+    {
+      "id": "HousewardServiceTrack",
+      "start_width": 52,
+      "finish_width": 25,
+      "points": [
+        {"at": [1802, 548], "in": [0, 0], "out": [25, -2]},
+        {"at": [1851, 535], "in": [-21, 10], "out": [22, -11]},
+        {"at": [1880, 489], "in": [0, 23], "out": [0, -24]},
+        {"at": [1880, 420], "in": [0, 22], "out": [0, -22]},
+        {"at": [1880, 360], "in": [0, 20], "out": [-18, -10]},
+        {"at": [1825, 300], "in": [28, 30], "out": [0, 0]}
+      ]
+    },
+    {
+      "id": "FieldGateApproach",
+      "start_width": 34,
+      "finish_width": 21,
+      "points": [
+        {"at": [1802, 548], "in": [0, 0], "out": [-18, -2]},
+        {"at": [1778, 528], "in": [15, 8], "out": [-4, -12]},
+        {"at": [1774, 481], "in": [0, 18], "out": [0, 0]}
+      ]
+    }
+  ]
+}

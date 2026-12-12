@@ -1,0 +1,96 @@
+{
+	"actors": {
+		"archer": {
+			"cell": [
+				6,
+				1
+			],
+			"control_mode": "npc",
+			"side": "enemy"
+		},
+		"blade": {
+			"cell": [
+				5,
+				3
+			],
+			"control_mode": "npc",
+			"side": "enemy"
+		},
+		"companion": {
+			"cell": [
+				1,
+				5
+			],
+			"control_mode": "assist",
+			"side": "player"
+		},
+		"hero": {
+			"cell": [
+				1,
+				3
+			],
+			"control_mode": "manual",
+			"side": "player"
+		},
+		"netter": {
+			"cell": [
+				6,
+				5
+			],
+			"control_mode": "npc",
+			"side": "enemy"
+		}
+	},
+	"battle_id": "rt.battle.rt10_preview",
+	"capture_method": "Godot running-scene ViewportTexture saved by this capture node; no desktop capture",
+	"captured_utc": "2026-10-08T20:23:45",
+	"combat_tick": 0,
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "c01_interactive_opening_godot_viewport_capture",
+	"git_head": "04c4a0c8341087001153da3907a4535d1c53f4ff",
+	"image": {
+		"path": "godot/reports/next_stage/c01/live_opening_20261008/c01_live_opening_20261008.png",
+		"sha256": "c65ed82e867272d46dfe5a3767be97c55da2a018a015f00edeffc55aa6cb5691"
+	},
+	"input_class": "No input was sent before this opening frame; the scene remains interactive after capture",
+	"limits": [
+		"This is an opening-state rendering check, not a gameplay result or human usability review.",
+		"The capture does not exercise world battle entry, save, settlement, or rewards.",
+		"B01 source portal and inner-wall geometry remains held; B01 world entry and B02 stay closed."
+	],
+	"phase": "draft",
+	"scenario_id": "rt.scenario.rt10_2v3",
+	"scene": "res://reports/next_stage/c01/live_opening_20261008/c01_live_opening_capture.tscn",
+	"schema_version": 1,
+	"source_sha256": [
+		{
+			"path": "godot/project.godot",
+			"sha256": "72ddb9ffe95989a187bb7f0b08dd1b9a80023bf9d10b8f3273fc42927a96fc09"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+			"sha256": "cfedde62ed58e0d590ad31d6365d72c2149282d41251c3906c9056c7c555d131"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/presentation/battle_session.gd",
+			"sha256": "1283141fd6bdc677186f68c7de8df7b5d97db92332f274f9c99a4e36c0dd2ac3"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/presentation/party_orders.gd",
+			"sha256": "8d02bb13d01e067c16ed511518b12822ad31645dc5a76743bfe22b8df9382eee"
+		},
+		{
+			"path": "godot/reports/next_stage/c01/live_opening_20261008/c01_live_opening_capture.gd",
+			"sha256": "6c791cb69dddb5072bf06591b69a8f8a8efc08f508200f38fa376963b3abbba9"
+		},
+		{
+			"path": "godot/reports/next_stage/c01/live_opening_20261008/c01_live_opening_capture.tscn",
+			"sha256": "547cbf16da997de64dbc4eba7b01d3ab5c6271a5c69efc2db080e6279cc6deb9"
+		}
+	],
+	"terminal_result": "",
+	"viewport_resolution": [
+		1280,
+		720
+	]
+}

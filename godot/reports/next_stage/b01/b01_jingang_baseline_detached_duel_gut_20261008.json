@@ -1,0 +1,32 @@
+{
+	"assertions": 4950,
+	"assertions_failed": 0,
+	"assertions_passed": 4950,
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "b01_baseline_detached_duel_gut_run",
+	"execution_mode": "Godot MCP connected runtime scene",
+	"limits": [
+		"One focused reducer test and fixed seed only; not the full GUT suite or a human-input balance result."
+	],
+	"pending": 0,
+	"schema_version": 1,
+	"source_sha256": {
+		"labs/combat_rt_lab/data/experiments/b01_jingang_baseline_candidate_v1/decks.json": "05224e186d18981c6a575c3a8ac85b628a48b630150d765293159f3ca639ec12",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_baseline_candidate_v1/rulesets.json": "b55c1a423002a6b414f2b260bdb8925654ca2236047157783195d9ef74a15231",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_baseline_candidate_v1/scenarios.json": "d2b205cd411931f5b0cf25f3aa35b5c58b03e034d06a0c025ced4606efb559dc",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_baseline_candidate_v1/skills.json": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276",
+		"labs/combat_rt_lab/presentation/battle_session.gd": "3361a98062e53b9b84b2d516e02ea22b32b26e7604297bfd0050546a02f5e239",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"labs/combat_rt_lab/runtime/rt_content_loader.gd": "8ef644842c98186c672f2e60fe918f2c32641e6108b76efc38ca0b98869b0fb8",
+		"reports/next_stage/b01/b01_jingang_baseline_detached_duel_gut_probe_20261008.gd": "6e49d1a296d037dc57e1d56dc8fb0f1af65432bf5bbede7d133b852ae828d433",
+		"reports/next_stage/b01/b01_jingang_baseline_detached_duel_gut_probe_20261008.tscn": "7358bcfbe5407fc3ff81d7fdd943e28cd9f6557ac7217ca01b51e3b36944229b",
+		"tests/unit/test_rt_b01_jingang_baseline_detached_duel.gd": "0b81d034cd1d3956da7d6c823f0c6f78c0b00dd97917b6d78fe031816deecb09"
+	},
+	"success": true,
+	"test_name_filter": "test_two_copy_baseline_build_resolves_a_deterministic_detached_duel",
+	"test_path": "res://tests/unit/test_rt_b01_jingang_baseline_detached_duel.gd",
+	"tests": 1
+}

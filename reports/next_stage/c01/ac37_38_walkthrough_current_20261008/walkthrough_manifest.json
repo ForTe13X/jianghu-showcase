@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "evidence_type": "godot_in_game_viewport_walkthrough_with_edge_tts_and_burned_subtitles",
+  "source_revision": "afeadce890f4a0415a1789dde6022d93cb936a47",
+  "capture_report": {
+    "path": "godot/reports/next_stage/c01/ac37_38_playback_current_20261008/capture_report.json",
+    "sha256": "aeee35f3ffe1a725eea7aaff47179c516db767e86f4b39ffbe6877dafd87d611",
+    "capture_method": "Godot game ViewportTexture saved by this running scene; no desktop capture",
+    "input_class": "deterministic RtBattleStep and kernel traces; not ordinary human input",
+    "viewport_resolution": [
+      1280,
+      720
+    ]
+  },
+  "builder": {
+    "path": "reports/next_stage/c01/ac37_38_walkthrough_current_20261008/build_walkthrough.py",
+    "sha256": "9c68f693314851f8703ca1180e4cb7b8495af26110155830f70f23534e5f80ae"
+  },
+  "duration_seconds": 121.512,
+  "audio_duration_seconds": 121.512,
+  "frame_count": 3646,
+  "fps": 30,
+  "voice": "en-US-AriaNeural",
+  "rate": "+0%",
+  "video": {
+    "path": "c01_ac37_38_walkthrough.mp4",
+    "sha256": "d3ab11af5c8b966a9dec38e69e1ea3a5e1dc4af7f23f862fa5cd3ab46c038df8"
+  },
+  "audio": {
+    "path": "narration_en-US-AriaNeural.mp3",
+    "sha256": "6b3c01609117eae2b84bad740b6348d847dd63404baf8a24366df5495f6e678a"
+  },
+  "subtitles": {
+    "path": "subtitles_en.srt",
+    "sha256": "e038fed123407f8e843cea07c67b566a04ea45c132268492422b104982910d5c",
+    "burned_in": true
+  },
+  "narration_segments": [
+    {
+      "index": 1,
+      "kind": "introduction",
+      "start_seconds": 0.0,
+      "end_seconds": 18.504,
+      "duration_seconds": 18.504,
+      "text": "This evidence chapter returns to the C01 Qinghe group fight, with five actors, pillars, and an exit. We trace AC-37 cell movement and AC-38 chained control using the current realtime kernel. Every image was captured inside the running Godot game.",
+      "subtitle_cues": 3,
+      "source_images": [
+        "ac37_01_contested_claim.png"
+      ]
+    },
+    {
+      "index": 2,
+      "kind": "same_tick_claim",
+      "start_seconds": 18.504,
+      "end_seconds": 37.104,
+      "duration_seconds": 18.6,
+      "text": "Two allies claim the same escape cell on the same battle tick. Stable actor IDs settle the tie: the companion reserves the cell and crosses; the hero's request waits. When the companion arrives, the cell is occupied, so the waiting request receives a clear diagnostic.",
+      "subtitle_cues": 3,
+      "source_images": [
+        "ac37_exit_motion_003.png",
+        "ac37_02_exit_occupied.png"
+      ]
+    },
+    {
+      "index": 3,
+      "kind": "escape_recovery",
+      "start_seconds": 37.104,
+      "end_seconds": 55.032,
+      "duration_seconds": 17.928,
+      "text": "The exit remains single-occupancy. After the companion escapes, its cell and reservation are removed. The hero can request that same cell on the next tick and claim it. The test also checks for unique occupancy and no ghost reservations at each step.",
+      "subtitle_cues": 4,
+      "source_images": [
+        "ac37_03_exit_cleared.png",
+        "ac37_04_exit_retry.png"
+      ]
+    },
+    {
+      "index": 4,
+      "kind": "corridor_follow",
+      "start_seconds": 55.032,
+      "end_seconds": 75.528,
+      "duration_seconds": 20.496,
+      "text": "In a one-cell corridor, the hero leads while the companion follows. The companion waits until the next cell clears, then reserves the vacated cell. The trace ends with one occupied cell per character and no leftover reservation. This is a constrained route fixture, not broad pathfinding proof.",
+      "subtitle_cues": 4,
+      "source_images": [
+        "ac37_05_corridor_follow.png",
+        "ac37_corridor_motion_022.png",
+        "ac37_corridor_motion_028.png",
+        "ac37_corridor_motion_036.png",
+        "ac37_06_corridor_complete.png"
+      ]
+    },
+    {
+      "index": 5,
+      "kind": "chained_control",
+      "start_seconds": 75.528,
+      "end_seconds": 97.08,
+      "duration_seconds": 21.552,
+      "text": "At kernel probe tick one, two stuns hit together with durations eight and twelve. The hero receives the longer twelve-tick stun, while the net's root lasts sixty ticks. At tick fourteen, active protection rejects a renewed stun and the existing root rejects stacking. Three hit points and the remaining poise still land.",
+      "subtitle_cues": 4,
+      "source_images": [
+        "ac38_01_control_applied.png",
+        "ac38_02_protected_damage.png"
+      ]
+    },
+    {
+      "index": 6,
+      "kind": "limits",
+      "start_seconds": 97.08,
+      "end_seconds": 121.512,
+      "duration_seconds": 24.432,
+      "text": "The focused Godot GUT run passed eleven tests with six hundred sixty-six assertions across AC-34 through AC-38; its source-hashed report is linked in the capture report. This playback uses scripted commands and kernel calls. It does not establish ordinary-input usability, balance, independent player observations, or world encounter readiness.",
+      "subtitle_cues": 3,
+      "source_images": [
+        "ac38_02_protected_damage.png"
+      ]
+    }
+  ],
+  "limits": [
+    "The traces reproduce the corresponding focused rule tests in the isolated C01 lab.",
+    "The viewport frames show scripted canonical states; they do not establish ordinary-input usability, independent human observation, or balance.",
+    "This evidence does not clear B01 source geometry, world entry, settlement, or B02."
+  ]
+}

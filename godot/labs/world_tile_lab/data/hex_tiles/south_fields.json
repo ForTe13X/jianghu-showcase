@@ -1,0 +1,23 @@
+{
+	"schema_version": 2,
+	"id": "tile.qinghe.south_fields",
+	"display_name": "南乡桑田",
+	"coords": [7, 9],
+	"terrain": "village",
+	"tags": ["road"],
+	"owner_faction": null,
+	"nearby_factions": [],
+	"danger_tier": 0,
+	"law_heat": 500,
+	"bandit_activity": 0,
+	"market_access": 1200,
+	"resource_pools": {"cloth": 10, "grain": 14},
+	"resource_capacity": {"cloth": 10, "grain": 14},
+	"visibility": "unknown",
+	"known_pois": [],
+	"hidden_pois": [],
+	"encounter_tables": [],
+	"loot_tables": ["loot.qinghe.farmland_provisions"],
+	"travel_cost": 1,
+	"respawn_day": 0
+}

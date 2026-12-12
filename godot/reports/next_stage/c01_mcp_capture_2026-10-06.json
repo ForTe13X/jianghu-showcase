@@ -1,0 +1,62 @@
+{
+  "capture_date": "2026-10-06",
+  "source_head": "a03a27ca8bcff92197056433915db20e8c5ad90a",
+  "working_tree_dirty": true,
+  "project_root": "C:/Users/Administrator/.codex/worktrees/ffd2/jianghu/godot",
+  "scene": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+  "godot_version": "4.6.2-stable (official)",
+  "godot_mcp_pro_version": "1.16.0",
+  "godot_mcp_port": 6510,
+  "logical_viewport": {
+    "width": 640,
+    "height": 360
+  },
+  "input_route": "Godot MCP simulate_mouse_click at Godot viewport coordinates; first three draft offers selected, then confirm pressed.",
+  "viewport_click_centers": [
+    {"target": "offer 1", "x": 282, "y": 87},
+    {"target": "offer 2", "x": 282, "y": 115},
+    {"target": "offer 3", "x": 282, "y": 143},
+    {"target": "confirm", "x": 320, "y": 240}
+  ],
+  "selected_instances": [
+    "c01_close_01",
+    "c01_close_09",
+    "c01_close_03"
+  ],
+  "confirmed_queue_names": [
+    "石桥快斩",
+    "破阵飞梭",
+    "横桥扫刃"
+  ],
+  "captures": [
+    {
+      "file": "c01_group_decisions_current_draft_2026-10-06.png",
+      "width": 1063,
+      "height": 598,
+      "state": "opening draft, zero offers selected"
+    },
+    {
+      "file": "c01_group_decisions_selected_cards_2026-10-06.png",
+      "width": 1280,
+      "height": 720,
+      "state": "three offers selected in queue order"
+    },
+    {
+      "file": "c01_group_decisions_live_board_2026-10-06.png",
+      "width": 1280,
+      "height": 720,
+      "state": {
+        "combat_tick": 18,
+        "phase": "action",
+        "outcome": ""
+      }
+    }
+  ],
+  "long_walkthrough": "../../../reports/next_stage/walkthrough/c01_group_decisions_walkthrough.mp4",
+  "limits": [
+    "Synthetic Godot MCP input; not a human playtest.",
+    "The current board capture is early combat and does not show encounter completion.",
+    "C01 is an isolated lab scene; this route does not create a world battle or settle world state.",
+    "This screenshot set has no audio or subtitles; the linked long walkthrough includes Edge-TTS narration and captions."
+  ]
+}

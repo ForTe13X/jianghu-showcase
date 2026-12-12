@@ -1,0 +1,30 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.stone_arhat",
+	"display_name": "石佛崖·断臂罗汉",
+	"topology_id": "topology.arena.standoff",
+	"objective": "defeat",
+	"doctrine": "",
+	"sweep_allowed": true,
+	"intel_level": 1,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "player_line",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 120, "inner": 60, "attack": 24, "defense": 12, "speed": 14, "evasion": 8}},
+			"loadout_id": "npc.qinghe.chen_yu",
+			"qi_regen": 6
+		},
+		{
+			"id": "arhat",
+			"side": "enemy",
+			"zone": "enemy_line",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.stone_arhat", "display_name": "断臂罗汉", "stats": {"hp": 130, "inner": 60, "attack": 50, "defense": 52, "speed": 6, "evasion": 2}, "statuses": [{"status_id": "status.qinghe.shishen", "duration": -1, "stacks": 1}]},
+			"loadout_id": "npc.qinghe.stone_arhat",
+			"qi_regen": 6
+		}
+	]
+}

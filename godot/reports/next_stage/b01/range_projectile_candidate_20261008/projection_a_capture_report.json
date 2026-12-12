@@ -1,0 +1,301 @@
+{
+	"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+	"candidate_only": true,
+	"capture_method": "Godot game-side ViewportTexture",
+	"captures": [
+		{
+			"label": "opening_draft",
+			"path": "godot/reports/next_stage/b01/range_projectile_candidate_20261008/projection_a_opening_draft.png",
+			"phase": "draft",
+			"player_action_phase": "idle",
+			"player_cell": [
+				1,
+				1
+			],
+			"projectile_count": 0,
+			"projectile_view_fact_count": 0,
+			"resolution": [
+				1280,
+				720
+			],
+			"rival_cell": [
+				2,
+				1
+			],
+			"save_error": 0,
+			"sha256": "68ce841496f1b8f3e3bbdc0018ea8a98e0bb57ef1ee39985b49366082992f6ea",
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"tick": 0
+		},
+		{
+			"label": "two_cell_lane_ready",
+			"path": "godot/reports/next_stage/b01/range_projectile_candidate_20261008/projection_a_two_cell_lane_ready.png",
+			"phase": "action",
+			"player_action_phase": "idle",
+			"player_cell": [
+				0,
+				1
+			],
+			"projectile_count": 0,
+			"projectile_view_fact_count": 0,
+			"resolution": [
+				1280,
+				720
+			],
+			"rival_cell": [
+				2,
+				1
+			],
+			"save_error": 0,
+			"sha256": "d584baf198ce9a848ac2bbaae70b1bfa5121e175b0911b550e4653fadbfacc3d",
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"tick": 9
+		},
+		{
+			"label": "projectile_windup",
+			"path": "godot/reports/next_stage/b01/range_projectile_candidate_20261008/projection_a_projectile_windup.png",
+			"phase": "action",
+			"player_action_phase": "windup",
+			"player_cell": [
+				0,
+				1
+			],
+			"projectile_count": 0,
+			"projectile_view_fact_count": 0,
+			"resolution": [
+				1280,
+				720
+			],
+			"rival_cell": [
+				2,
+				1
+			],
+			"save_error": 0,
+			"sha256": "efdadaa05716824c27e93e13875ff0969ea4e457d3cfcce4d603ff0ccd595656",
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"tick": 10
+		},
+		{
+			"label": "projectile_in_flight",
+			"path": "godot/reports/next_stage/b01/range_projectile_candidate_20261008/projection_a_projectile_in_flight.png",
+			"phase": "action",
+			"player_action_phase": "active",
+			"player_cell": [
+				0,
+				1
+			],
+			"projectile_count": 1,
+			"projectile_view_fact_count": 1,
+			"resolution": [
+				1280,
+				720
+			],
+			"rival_cell": [
+				2,
+				1
+			],
+			"save_error": 0,
+			"sha256": "70f76a885c35a237fe0cadf188a64dabf9fdb3221dbb52466555ebf356f9c201",
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"tick": 20
+		},
+		{
+			"label": "projectile_contact",
+			"path": "godot/reports/next_stage/b01/range_projectile_candidate_20261008/projection_a_projectile_contact.png",
+			"phase": "action",
+			"player_action_phase": "recovery",
+			"player_cell": [
+				0,
+				1
+			],
+			"projectile_count": 0,
+			"projectile_view_fact_count": 0,
+			"resolution": [
+				1280,
+				720
+			],
+			"rival_cell": [
+				2,
+				1
+			],
+			"save_error": 0,
+			"sha256": "94e28d2bde1f86eeb949cb10fcec6b4896ea8ba747d282fdd8a6d2c5e8b1970e",
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"tick": 22
+		}
+	],
+	"content_hash": "d9c09781ca620897e2f45d4017751b1a0bb68b12d94988c735d1194dc771edc3",
+	"engine": {
+		"build": "official",
+		"hash": "71f334935c000924d403448e698df4441130df18",
+		"hex": 263682,
+		"major": 4,
+		"minor": 6,
+		"patch": 2,
+		"status": "stable",
+		"string": "4.6.2-stable (official)",
+		"timestamp": 0
+	},
+	"errors": [],
+	"events": [
+		{
+			"actor_id": "world_player",
+			"finish_tick": 8,
+			"from": [
+				1,
+				1
+			],
+			"kind": "move_started",
+			"start_tick": 0,
+			"to": [
+				0,
+				1
+			]
+		},
+		{
+			"actor_id": "world_player",
+			"from": [
+				1,
+				1
+			],
+			"kind": "move_completed",
+			"to": [
+				0,
+				1
+			]
+		},
+		{
+			"action_id": "act_world_player_9_b01_range_projectile_a",
+			"active_end_tick": 20,
+			"actor_id": "world_player",
+			"kind": "action_started",
+			"recovery_end_tick": 32,
+			"start_tick": 9,
+			"target_id": "rival",
+			"windup_end_tick": 19
+		},
+		{
+			"action_id": "act_world_player_9_b01_range_projectile_a",
+			"actor_id": "world_player",
+			"from": "windup",
+			"kind": "phase_changed",
+			"tick": 19,
+			"to": "active"
+		},
+		{
+			"actor_id": "world_player",
+			"kind": "projectile_spawned",
+			"projectile_id": "act_world_player_9_b01_range_projectile_a_p0",
+			"tick": 19
+		},
+		{
+			"action_id": "act_world_player_9_b01_range_projectile_a",
+			"actor_id": "world_player",
+			"from": "active",
+			"kind": "phase_changed",
+			"tick": 20,
+			"to": "recovery"
+		},
+		{
+			"kind": "projectile_contact",
+			"projectile_id": "act_world_player_9_b01_range_projectile_a_p0",
+			"target_id": "rival",
+			"tick": 21
+		},
+		{
+			"actor_id": "rival",
+			"amount": 40,
+			"charges_remaining": 2,
+			"effect_kind": "shield",
+			"kind": "passive_effect_resolved",
+			"passive_id": "mindlaw.tiebushan",
+			"trigger": "on_hit_taken"
+		},
+		{
+			"attacker_id": "world_player",
+			"counter_eligible": false,
+			"countered": false,
+			"damage": 0,
+			"guarded": false,
+			"hit_chance_bp": 7800,
+			"hit_key": "21|act_world_player_9_b01_range_projectile_a_p0|0|rival",
+			"kind": "hit",
+			"ledger_key": "act_world_player_9_b01_range_projectile_a_p0|rival",
+			"poise_damage": 1,
+			"pre_shield_damage": 14,
+			"precise_guard": false,
+			"roll": 333,
+			"shield_absorbed": 14,
+			"source": "projectile",
+			"target_id": "rival",
+			"tick": 21
+		}
+	],
+	"limitations": [
+		"The A/B boards are detached topology candidates, not authoritative alley geometry.",
+		"This is a scripted candidate trace, not human timing or balance evidence.",
+		"The projectile result is a deterministic hit-or-miss observation, not a damage-equivalence claim.",
+		"No world state, production runtime content, save, settlement, or reward path ran."
+	],
+	"projection_id": "a",
+	"result": {
+		"hit_or_miss": {
+			"attacker_id": "world_player",
+			"counter_eligible": false,
+			"countered": false,
+			"damage": 0,
+			"guarded": false,
+			"hit_chance_bp": 7800,
+			"hit_key": "21|act_world_player_9_b01_range_projectile_a_p0|0|rival",
+			"kind": "hit",
+			"ledger_key": "act_world_player_9_b01_range_projectile_a_p0|rival",
+			"poise_damage": 1,
+			"pre_shield_damage": 14,
+			"precise_guard": false,
+			"roll": 333,
+			"shield_absorbed": 14,
+			"source": "projectile",
+			"target_id": "rival",
+			"tick": 21
+		},
+		"player_card_instance_id": "world_liuye_feidao_01",
+		"projectile_contact": {
+			"kind": "projectile_contact",
+			"projectile_id": "act_world_player_9_b01_range_projectile_a_p0",
+			"target_id": "rival",
+			"tick": 21
+		},
+		"projectile_spawn": {
+			"actor_id": "world_player",
+			"kind": "projectile_spawned",
+			"projectile_id": "act_world_player_9_b01_range_projectile_a_p0",
+			"tick": 19
+		},
+		"projection_id": "a",
+		"start_distance_cells": 2
+	},
+	"scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+	"scene": "res://reports/next_stage/b01/b01_range_projection_a_capture_20261008.tscn",
+	"schema": "jianghu.b01.range_projectile_candidate_capture.v1",
+	"world_seed": 71000
+}

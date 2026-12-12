@@ -1,0 +1,83 @@
+{
+  "classification": "INDEPENDENT_R1_NATIVE_VISUAL_CORRECTION_REVIEW",
+  "role": "Independent QA/Evidence reviewer",
+  "verdict": "PASS_BOUNDED_BASIC_ACTION_SOURCE",
+  "scope": "R1 corrections to 16 south/north basic_attack frames of chen_yu and a_he, including static sequence and selected composite regression observations",
+  "input": {
+    "source_manifest": "D:/Documents/Dev/Jianghu-outputs/qinghe-a57-basic-action-art-r1-20260906/SOURCE_OUTPUT_MANIFEST.json",
+    "source_manifest_sha256": "570136297cdc8fbb2e98804ee65f191bd397b684f273357e1a38c6ae7b404a1f",
+    "verified_member_count": 295,
+    "verified_member_bytes": 2664340,
+    "receipt": "INPUT_AND_VIEW_RECEIPT.json",
+    "receipt_sha256": "eedf034b6a60243b1ffb93a1c3533975255a98d77e1597ca71133ba4731247d1"
+  },
+  "original_hold": {
+    "manifest": "D:/Documents/Dev/Jianghu-outputs/qinghe-a57-basic-action-native-review-20260906/REVIEW_MANIFEST.json",
+    "manifest_sha256": "c633829a5586d783a5ed70f0b5e2435646921f248a1e00ec6c7ab35d69b613ce",
+    "finding_id": "V1",
+    "finding": "Both characters' south/north ordinary attack hands remain hidden or read too similarly to idle, especially ordinals 01/02.",
+    "status_in_r1": "CLOSED",
+    "old_packet_status": "V1 HOLD unchanged and immutable"
+  },
+  "actual_visual_method": {
+    "tool": "tools.view_image",
+    "detail": "original",
+    "actual_view_count": 38,
+    "r1_images": 26,
+    "v1_comparison_images": 8,
+    "a56_idle_images": 4,
+    "r1_selected_single_frames": 16,
+    "r1_selected_four_frame_strips": 4,
+    "r1_additional_views": [
+      "preview/basic_attack_ALL_FRAMES_NATIVE_1x.png",
+      "preview/IDENTITY_COMPARISON_NATIVE_1x.png",
+      "preview/timeline_00_NATIVE_1x.png",
+      "preview/timeline_03_NATIVE_1x.png",
+      "preview/timeline_05_NATIVE_1x.png",
+      "preview/timeline_11_NATIVE_1x.png"
+    ],
+    "mode": "Static native images and strip sequence comparison; no real-time playback.",
+    "exact_view_paths": "INPUT_AND_VIEW_RECEIPT.json#/actual_views"
+  },
+  "closure_evidence": [
+    {
+      "character": "chen_yu", "direction": "south", "old_finding": "V1", "result": "CLOSED",
+      "observation": "Ordinals 01/02 expose an attached foreshortened forearm and closed fist below and outside the collar/torso silhouette. Shoulder and weight change distinguish attack from idle."
+    },
+    {
+      "character": "a_he", "direction": "south", "old_finding": "V1", "result": "CLOSED",
+      "observation": "Ordinals 01/02 expose the open palm and fingers outside the apron. The carried tray stays on the non-striking side without covering the attacking hand or appearing thrown."
+    },
+    {
+      "character": "chen_yu", "direction": "north", "old_finding": "V1", "result": "CLOSED",
+      "observation": "Attached forearm and compact fist extend beside and above the head silhouette. Guard, extension, peak and return are visible across 00/01/02/03."
+    },
+    {
+      "character": "a_he", "direction": "north", "old_finding": "V1", "result": "CLOSED",
+      "observation": "Connected forearm and open fingers are visible above/beside the rear head, distinct from the closed fist and idle. The four-frame strip shows extension and return."
+    }
+  ],
+  "regression_observations": {
+    "orientation": "North rear-head/body and south foreshortening remain readable.",
+    "identity": "Chen Yu retains jade cross-collar, bun and carried sheath; A He retains cap, apron and tray.",
+    "props": "No observed detached tray or sheath, drawn weapon, thrown tray or added FX.",
+    "clipping_and_position": "No apparent hand/head canvas clipping or whole-character montage position jump in the viewed revised frames and composites.",
+    "new_visual_blockers": []
+  },
+  "closed_findings": ["V1"],
+  "new_blockers": [],
+  "required_visual_repairs": [],
+  "separate_dependency": "Independent technical REFUTE owns byte-identical preservation of the other 80 source frames and technical contract verification; this visual verdict does not substitute for that result.",
+  "not_claimed": [
+    "Real-time animation playback or temporal smoothness acceptance",
+    "Godot runtime or gameplay acceptance",
+    "Full four-game aesthetic integration acceptance",
+    "Complete profession asset set or production animation acceptance",
+    "Human acceptance",
+    "Technical preservation of the other 80 source frames"
+  ],
+  "author_code_executed": false,
+  "image_or_source_changes": false,
+  "handoff_token": "A57_R1_BASIC_ACTION_NATIVE_VISUAL_REVIEW_COMPLETE",
+  "after_seal": "STOP"
+}

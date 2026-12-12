@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "id": "qinghe.local_civilian_combat.v1",
+  "profiles": [
+    {
+      "id": "npc.qinghe.a_he",
+      "name_key": "npc_a_he_name",
+      "source_kind": "legacy_encounter_v1",
+      "legacy_source": {
+        "encounter_id": "encounter.qinghe.a_he_teahouse_assault",
+        "encounter_path": "res://labs/combat_lab/data/encounters/a_he_teahouse_assault.json",
+        "loadout_path": "res://labs/combat_lab/data/loadouts/a_he.json",
+        "unit_id": "a_he"
+      },
+      "authored_stats": {},
+      "authored_pose": {
+        "site_id": "qinghe.east_teahouse",
+        "floor_id": "floor_1",
+        "cell": [
+          49,
+          10
+        ]
+      },
+      "pose_policy": "canonical_life_required_v1",
+      "poise": 25,
+      "qi_regen": 0,
+      "self_defense_skill_id": "rt.skill.local_civilian_self_defense_v1",
+      "content_note": "Existing genuine character/loadout unchanged; only explicit RT self-defense and poise are provisional tuning."
+    },
+    {
+      "id": "npc.qinghe.shen_shuoshu",
+      "name_key": "npc_shen_shuoshu_name",
+      "source_kind": "legacy_encounter_v1",
+      "legacy_source": {
+        "encounter_id": "encounter.qinghe.shen_shuoshu_teahouse_assault",
+        "encounter_path": "res://labs/combat_lab/data/encounters/shen_shuoshu_teahouse_assault.json",
+        "loadout_path": "res://labs/combat_lab/data/loadouts/shen_shuoshu.json",
+        "unit_id": "shen_shuoshu"
+      },
+      "authored_stats": {},
+      "authored_pose": {
+        "site_id": "qinghe.east_teahouse",
+        "floor_id": "floor_1",
+        "cell": [
+          57,
+          12
+        ]
+      },
+      "pose_policy": "canonical_life_required_v1",
+      "poise": 25,
+      "qi_regen": 0,
+      "self_defense_skill_id": "rt.skill.local_civilian_self_defense_v1",
+      "content_note": "Existing genuine character/loadout unchanged; only explicit RT self-defense and poise are provisional tuning."
+    },
+    {
+      "id": "npc.qinghe.lin_wan",
+      "name_key": "npc_lin_wan_name",
+      "source_kind": "authored_provisional_v1",
+      "legacy_source": {},
+      "authored_stats": {
+        "hp": 64,
+        "stamina": 0,
+        "inner": 0,
+        "attack": 6,
+        "defense": 4,
+        "speed": 12,
+        "evasion": 6
+      },
+      "authored_pose": {
+        "site_id": "qinghe.huichun_clinic",
+        "floor_id": "floor_1",
+        "cell": [
+          30,
+          10
+        ]
+      },
+      "pose_policy": "canonical_life_required_v1",
+      "poise": 25,
+      "qi_regen": 0,
+      "self_defense_skill_id": "rt.skill.local_civilian_self_defense_v1",
+      "content_note": "New deliberately authored provisional combat profile; not inferred from occupation or copied as legacy facts."
+    },
+    {
+      "id": "npc.qinghe.lu_qing",
+      "name_key": "npc_lu_qing_name",
+      "source_kind": "authored_provisional_v1",
+      "legacy_source": {},
+      "authored_stats": {
+        "hp": 96,
+        "stamina": 0,
+        "inner": 0,
+        "attack": 12,
+        "defense": 10,
+        "speed": 12,
+        "evasion": 6
+      },
+      "authored_pose": {
+        "site_id": "qinghe.six_doors",
+        "floor_id": "floor_1",
+        "cell": [
+          78,
+          43
+        ]
+      },
+      "pose_policy": "canonical_life_required_v1",
+      "poise": 25,
+      "qi_regen": 0,
+      "self_defense_skill_id": "rt.skill.local_civilian_self_defense_v1",
+      "content_note": "New deliberately authored provisional combat profile; not inferred from occupation or copied as legacy facts."
+    },
+    {
+      "id": "npc.qinghe.liu_yunniang",
+      "name_key": "npc_liu_yunniang_name",
+      "source_kind": "authored_provisional_v1",
+      "legacy_source": {},
+      "authored_stats": {
+        "hp": 58,
+        "stamina": 0,
+        "inner": 0,
+        "attack": 5,
+        "defense": 3,
+        "speed": 12,
+        "evasion": 5
+      },
+      "authored_pose": {
+        "site_id": "qinghe.yunshang_cloth",
+        "floor_id": "floor_1",
+        "cell": [
+          11,
+          10
+        ]
+      },
+      "pose_policy": "canonical_or_authored_v1",
+      "poise": 25,
+      "qi_regen": 0,
+      "self_defense_skill_id": "rt.skill.local_civilian_self_defense_v1",
+      "content_note": "New deliberately authored provisional combat profile; not inferred from occupation or copied as legacy facts."
+    },
+    {
+      "id": "npc.qinghe.liang_sihai",
+      "name_key": "npc_liang_sihai_name",
+      "source_kind": "authored_provisional_v1",
+      "legacy_source": {},
+      "authored_stats": {
+        "hp": 88,
+        "stamina": 0,
+        "inner": 0,
+        "attack": 10,
+        "defense": 6,
+        "speed": 10,
+        "evasion": 4
+      },
+      "authored_pose": {
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          13,
+          42
+        ]
+      },
+      "pose_policy": "canonical_or_authored_v1",
+      "poise": 25,
+      "qi_regen": 0,
+      "self_defense_skill_id": "rt.skill.local_civilian_self_defense_v1",
+      "content_note": "New deliberately authored provisional combat profile; not inferred from occupation or copied as legacy facts."
+    },
+    {
+      "id": "npc.qinghe.song_sao",
+      "name_key": "npc_song_sao_name",
+      "source_kind": "authored_provisional_v1",
+      "legacy_source": {},
+      "authored_stats": {
+        "hp": 64,
+        "stamina": 0,
+        "inner": 0,
+        "attack": 7,
+        "defense": 3,
+        "speed": 10,
+        "evasion": 4
+      },
+      "authored_pose": {
+        "site_id": "qinghe.sihai_inn",
+        "floor_id": "floor_1",
+        "cell": [
+          20,
+          46
+        ]
+      },
+      "pose_policy": "canonical_or_authored_v1",
+      "poise": 25,
+      "qi_regen": 0,
+      "self_defense_skill_id": "rt.skill.local_civilian_self_defense_v1",
+      "content_note": "New deliberately authored provisional combat profile; not inferred from occupation or copied as legacy facts."
+    },
+    {
+      "id": "npc.qinghe.zhao_yicheng",
+      "name_key": "npc_zhao_yicheng_name",
+      "source_kind": "authored_provisional_v1",
+      "legacy_source": {},
+      "authored_stats": {
+        "hp": 76,
+        "stamina": 0,
+        "inner": 0,
+        "attack": 8,
+        "defense": 5,
+        "speed": 11,
+        "evasion": 4
+      },
+      "authored_pose": {
+        "site_id": "qinghe.post_station",
+        "floor_id": "floor_1",
+        "cell": [
+          44,
+          42
+        ]
+      },
+      "pose_policy": "canonical_or_authored_v1",
+      "poise": 25,
+      "qi_regen": 0,
+      "self_defense_skill_id": "rt.skill.local_civilian_self_defense_v1",
+      "content_note": "New deliberately authored provisional combat profile; not inferred from occupation or copied as legacy facts."
+    }
+  ]
+}

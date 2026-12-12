@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 18,
+      "id": "rt.scenario.local_civilian_v2",
+      "ruleset_id": "rt.ruleset.local_civilian_v2",
+      "width": 2,
+      "height": 1,
+      "terrain": [
+        ".."
+      ],
+      "objective": "defeat",
+      "units": [
+        {
+          "unit_id": "player",
+          "side": "player",
+          "cell": [
+            0,
+            0
+          ],
+          "deck_id": "rt.deck.local_civilian_template_hero_v2",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 60,
+            "qi_max": 60,
+            "poise": 40,
+            "poise_max": 40,
+            "attack": 4,
+            "defense": 2,
+            "speed": 14,
+            "evasion": 8
+          },
+          "qi_regen_per_legacy_turn": 6,
+          "passive_reactions": {
+            "schema_version": 1,
+            "entries": []
+          }
+        },
+        {
+          "unit_id": "resident",
+          "side": "enemy",
+          "cell": [
+            1,
+            0
+          ],
+          "deck_id": "rt.deck.local_civilian_self_defense_v2",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 72,
+            "hp_max": 72,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 25,
+            "poise_max": 25,
+            "attack": 1,
+            "defense": 0,
+            "speed": 10,
+            "evasion": 4
+          },
+          "qi_regen_per_legacy_turn": 0,
+          "passive_reactions": {
+            "schema_version": 1,
+            "entries": []
+          },
+          "retaliation_trigger_actor_id": "player"
+        }
+      ],
+      "reinforcements": [],
+      "tile_metadata": {
+        "traversal_costs": [],
+        "cover_cells": [],
+        "walk_costs_bp": []
+      },
+      "navigation_policy": "best_path_v1"
+    }
+  ]
+}

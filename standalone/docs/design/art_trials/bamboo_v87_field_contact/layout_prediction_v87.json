@@ -1,0 +1,34 @@
+{
+  "source": "bamboo_v86_collision_audit/shoulder_audit_v86.json",
+  "kind": "static rectangle prediction, not live Godot physics evidence",
+  "old_field_collider_world_rect": [
+    1694,
+    360,
+    1854,
+    496
+  ],
+  "v87_field_collider_world_rect": [
+    1694,
+    328,
+    1854,
+    464
+  ],
+  "field_sprite_world_rect": [
+    1678,
+    316,
+    1870,
+    508
+  ],
+  "preserved_field_forage_anchor": [
+    1774,
+    518
+  ],
+  "field_shift_world_px": [
+    0,
+    -32
+  ],
+  "source_query_rows": 1386,
+  "old_live_east_branch_hits": 15,
+  "predicted_new_field_hits": 0,
+  "predicted_new_field_hit_rows": []
+}

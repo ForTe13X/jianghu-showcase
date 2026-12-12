@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "evidence_type": "continuous_godot_viewport_recording_with_edge_tts_and_burned_subtitles",
+  "capture_report": "godot/reports/next_stage/c01/ac36_same_seed_pair_20261007/video_capture_report.json",
+  "capture_report_sha256": "806a9e2b8ffd42fd8155fd19488ab8185fa418f0f620da661580da0350a33e58",
+  "builder_script": {
+    "path": "godot/reports/next_stage/c01/ac36_same_seed_pair_20261007/build_ac36_policy_walkthrough.py",
+    "sha256": "ded50e3909ed3781fa3e5e51058bc585e05070b80eb9f1af826951aac66a6438"
+  },
+  "ui_capture_report": {
+    "path": "godot/reports/next_stage/c01/ac36_same_seed_pair_20261007/ui_input_capture_report.json",
+    "sha256": "106a45a878c93baca25a1a8955796758be6c90be83647acf1005fd030e2e9a41",
+    "input_class": "Automated pressed-signal activation on the rendered IssueButton; the actual RtPartyOrders _on_issue, order_requested signal, and BattleSession handler process each order. OptionButton selections and SpinBox coordinates are configured on their visible controls by the in-game capture runner.",
+    "ordinary_human_input": false,
+    "order_panel_images": {
+      "focus_target": {
+        "file": "reports/next_stage/c01/ac36_same_seed_pair_20261007/focus_target_ui_seed811_after_order.png",
+        "height": 720,
+        "save_error": "OK",
+        "sha256": "7b5760eed6e70966bd1b1fabbc9d68d76e3e1104dc0c639f0658a7ec325a55aa",
+        "width": 1280
+      },
+      "withdraw": {
+        "file": "reports/next_stage/c01/ac36_same_seed_pair_20261007/withdraw_ui_seed811_after_order.png",
+        "height": 720,
+        "save_error": "OK",
+        "sha256": "b0c159b5cdcbdbea4af0691a2039ea5c92809a48696031070a4f608a1b2cd52f",
+        "width": 1280
+      }
+    }
+  },
+  "initial_state_sha256": "1b5f714bf1f497346f3f162e94bac67a6f631a0432d7bcad82c682d1a9447c20",
+  "same_initial_state": true,
+  "frame_count_per_branch": 121,
+  "frame_sampling": "Godot game viewport image after every second reducer step, with terminal branch frame retained",
+  "nominal_output_fps": 30,
+  "duration_seconds": 87.648,
+  "audio_duration_seconds": 87.648,
+  "video_stream_duration_seconds": 87.633,
+  "audio_stream_duration_seconds": 87.648,
+  "voice": "zh-CN-YunxiNeural",
+  "rate": "+0%",
+  "video": {
+    "path": "ac36_same_seed_policy_walkthrough.mp4",
+    "sha256": "f4565afa17920c40bc1c8640a0b6c92e1656748296c0bbc6fd0728bd8d81a4b8"
+  },
+  "audio": {
+    "path": "narration_zh-CN-YunxiNeural.mp3",
+    "sha256": "d3503d2d1f3ea3f187cc7d6edf25b46499f5e82c43fd9dbc5149034726f3ff75"
+  },
+  "subtitles": {
+    "path": "subtitles_zh-CN.srt",
+    "sha256": "b0a96bf92ae6e0a7e4e180a9b26c544c419b37fcc3723267b309931526df1b15",
+    "burned_in": true
+  },
+  "narration_segments": [
+    {
+      "index": 1,
+      "kind": "intro",
+      "start_seconds": 0.0,
+      "end_seconds": 10.608,
+      "duration_seconds": 10.608,
+      "text": "这是同一个两对三切磋场景的同 seed 对照。两边使用相同开局、同一战斗编号和 seed 八一一，只改变同伴的方针。"
+    },
+    {
+      "index": 2,
+      "kind": "focus_order",
+      "start_seconds": 10.608,
+      "end_seconds": 19.752,
+      "duration_seconds": 9.144,
+      "text": "第一条路线先在同伴方针面板选择集火，并指定网手。下达后再观察路线和承伤如何变化。"
+    },
+    {
+      "index": 3,
+      "kind": "focus_target",
+      "start_seconds": 19.752,
+      "end_seconds": 32.352,
+      "duration_seconds": 12.6,
+      "text": "先看聚焦网手。下达后，同伴沿底线接近网手。少侠和其他敌人仍按各自节奏行动，观察这次推进如何改变战场位置。"
+    },
+    {
+      "index": 4,
+      "kind": "withdraw_order",
+      "start_seconds": 32.352,
+      "end_seconds": 42.816,
+      "duration_seconds": 10.464,
+      "text": "现在恢复相同开局，在同伴方针面板选择撤退到零五。下达后观察同伴移到边缘，队伍承受方式随之改变。"
+    },
+    {
+      "index": 5,
+      "kind": "withdraw",
+      "start_seconds": 42.816,
+      "end_seconds": 55.08,
+      "duration_seconds": 12.264,
+      "text": "现在恢复相同开局，改为撤退到零五。同伴远离敌人，少侠仍留在战线承受压力。接下来比较两条路线最终的伤害和承伤。"
+    },
+    {
+      "index": 6,
+      "kind": "comparison",
+      "start_seconds": 55.08,
+      "end_seconds": 74.184,
+      "duration_seconds": 19.104,
+      "text": "二百四十步后，聚焦使同伴对网手造成十点伤害，少侠和同伴分别承受十二点与十点；撤退让同伴保持九十点生命并造成零伤害，二十点伤害全部由少侠承受。路线、压力分配和伤害共同构成取舍。"
+    },
+    {
+      "index": 7,
+      "kind": "limits",
+      "start_seconds": 74.184,
+      "end_seconds": 87.648,
+      "duration_seconds": 13.464,
+      "text": "这是固定 seed 的脚本化复现，画面由 Godot 游戏内视口连续采样。它不是独立玩家测试，也不能单独证明游戏平衡或真实世界切磋已经接入。"
+    }
+  ],
+  "branches": {
+    "focus_target": {
+      "combat_tick": 241,
+      "completed_steps": 240,
+      "companion_route": [
+        [
+          2,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "companion_damage_to_netter": 10,
+      "incoming_damage": {
+        "companion": 10,
+        "hero": 12
+      },
+      "actors": {
+        "archer": {
+          "cell": [
+            2,
+            3
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 60,
+          "hp_max": 60
+        },
+        "blade": {
+          "cell": [
+            1,
+            2
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 75,
+          "hp_max": 75
+        },
+        "companion": {
+          "cell": [
+            3,
+            4
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 80,
+          "hp_max": 90
+        },
+        "hero": {
+          "cell": [
+            1,
+            3
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 108,
+          "hp_max": 120
+        },
+        "netter": {
+          "cell": [
+            4,
+            4
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 60,
+          "hp_max": 70
+        }
+      },
+      "frame_count": 121
+    },
+    "withdraw": {
+      "combat_tick": 241,
+      "completed_steps": 240,
+      "companion_route": [
+        [
+          0,
+          5
+        ]
+      ],
+      "companion_damage_to_netter": 0,
+      "incoming_damage": {
+        "companion": 0,
+        "hero": 20
+      },
+      "actors": {
+        "archer": {
+          "cell": [
+            2,
+            3
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 60,
+          "hp_max": 60
+        },
+        "blade": {
+          "cell": [
+            1,
+            2
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 75,
+          "hp_max": 75
+        },
+        "companion": {
+          "cell": [
+            0,
+            5
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 90,
+          "hp_max": 90
+        },
+        "hero": {
+          "cell": [
+            1,
+            3
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 100,
+          "hp_max": 120
+        },
+        "netter": {
+          "cell": [
+            1,
+            4
+          ],
+          "downed": false,
+          "escaped": false,
+          "hp": 70,
+          "hp_max": 70
+        }
+      },
+      "frame_count": 121
+    }
+  },
+  "limitations": [
+    "Both policies use scripted deterministic RtBattleStep commands at seed 811; this is not independent human input.",
+    "Order panels show live C01 widgets, but the capture runner activates the IssueButton pressed signal and sets widget selections programmatically; OS pointer hit testing is not exercised.",
+    "This fixed-seed comparison demonstrates routes and pressure distribution, not balance or win rates.",
+    "The footage is from the isolated C01 combat lab; B01 world geometry and entry remain blocked."
+  ]
+}

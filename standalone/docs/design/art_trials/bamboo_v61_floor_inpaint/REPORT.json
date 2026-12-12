@@ -1,0 +1,28 @@
+{
+  "pixellab_job_id": "eb55883f-bc96-44f0-b407-6f5080d7465c",
+  "pixellab_asset_id": "db6daa9e-8427-53ae-a5db-1b99ecc6e797",
+  "pixellab_seed": 260961,
+  "source": "docs/design/art_trials/bamboo_v34/corrected_ground_source.png",
+  "source_sha256": "856492324d22243eadc485eca6de4061b7e07a6e58eb7d1f4bbf69b8234ccd5f",
+  "input_sha256": "a1e68b34879e75d12fbd855b7b18d84b9a7fdfeb298baa95cbb49b774673c5ac",
+  "returned_sha256": "b8a82215137da0a88f49e5e5b889759077f31afd7f47ed3082fa9e0dff589acd",
+  "mask_sha256": "4c0a9a171826a5363964036e3a9cc5093cf1014a6388656885a3590d2e9a4a68",
+  "crop_origin": [
+    128,
+    0
+  ],
+  "mask_pixels": 48584,
+  "returned_changed_inside_mask": 48583,
+  "returned_changed_outside_mask": 0,
+  "route_pixels_protected": 9634,
+  "floor_pixels_replaced": 38950,
+  "clearing_median_luma_before": 96.8,
+  "clearing_median_luma_returned": 90.1,
+  "outputs": {
+    "ground_candidate.png": "18c4271b18fa4fd36592dfd18cbc05190018de66437eaeacf3d6f15ad6a64e51",
+    "route_ground_candidate.png": "6ecd6dec4960ababbeef9b52d4b01b614fb3f261c2e4c21d8a0f21ff727b88ae",
+    "layered_camera_candidate.png": "b450b1b225777f679a1742555cd7f9caf421a7e07fbc004c2eeff1bd2de9b324",
+    "actor_scale_candidate.png": "85672dac9a6b24e700028002885633bb18ba87f0985f5c84bc170f827c750cbd",
+    "v34_v61_same_camera.png": "1984f1aab494b97cc7d44156e56d559aa1254470aa2ae412f2761e885a293d0a"
+  }
+}

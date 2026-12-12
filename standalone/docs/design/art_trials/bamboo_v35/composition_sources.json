@@ -1,0 +1,100 @@
+{
+  "pavilion_back_bamboo": {
+    "sha256": "b942b967b89ae26b0bed5ffb4c8b17ff5713fa86320a885dbb9ff88d4560f5bc",
+    "size": [
+      128,
+      160
+    ]
+  },
+  "east_bamboo": {
+    "sha256": "5f9b3a34890e2efd17da663865d887edde0e69dcb21700f4b1d2e92aecb81c2b",
+    "size": [
+      160,
+      192
+    ]
+  },
+  "west_bamboo": {
+    "sha256": "b942b967b89ae26b0bed5ffb4c8b17ff5713fa86320a885dbb9ff88d4560f5bc",
+    "size": [
+      128,
+      160
+    ]
+  },
+  "hero_trunk": {
+    "sha256": "aea0f27765c219d8a8e9675c4a6d9b3f460df3404c9ff798620a5f2075a48aba",
+    "size": [
+      128,
+      128
+    ]
+  },
+  "hero_canopy": {
+    "sha256": "4fa65fd320d6805e0acefb179cf59f155db52c0f16adca91b573af718547f8d0",
+    "size": [
+      160,
+      160
+    ]
+  },
+  "stone_pavilion": {
+    "sha256": "4d85e837477396cd285f192be3aa61ab246a6fcaae44da3646b484b314b2ded2",
+    "size": [
+      224,
+      160
+    ]
+  },
+  "root_understory": {
+    "sha256": "72aa1dc70e9e8fd1ac878b54ba7451b3416a10707dd9bfe1f8c8e37e3dd551d6",
+    "size": [
+      96,
+      64
+    ]
+  },
+  "district_grove": {
+    "sha256": "fbdfb4c79c8b33b3f7b5b2c22d3380d13d3c6b7660a2fedc48a55b0e62e63c40",
+    "size": [
+      256,
+      192
+    ]
+  },
+  "district_tree": {
+    "sha256": "221cf8589138ee522e5c1acfb05357f28eefbdff19c617a4b5cb53a0827f568a",
+    "size": [
+      224,
+      256
+    ]
+  },
+  "district_understory": {
+    "sha256": "72aa1dc70e9e8fd1ac878b54ba7451b3416a10707dd9bfe1f8c8e37e3dd551d6",
+    "size": [
+      96,
+      64
+    ]
+  },
+  "southwest_bamboo": {
+    "sha256": "c7b3cbc83880fb12672e2cbc9c28ed7b0c15697d7d91b3f4d8af4799f4f713e0",
+    "size": [
+      160,
+      160
+    ]
+  },
+  "southern_understory": {
+    "sha256": "e6e5b14265542bf79dfdb98b11bb03c00fdf406bc53607e441a2ac19ef5bc46b",
+    "size": [
+      192,
+      64
+    ]
+  },
+  "district_stones": {
+    "sha256": "566cb972d43e5587c04923607cdf758eee612775dad190a008fcbd82f798ebf3",
+    "size": [
+      128,
+      128
+    ]
+  },
+  "eastern_bank_bamboo": {
+    "sha256": "5f9b3a34890e2efd17da663865d887edde0e69dcb21700f4b1d2e92aecb81c2b",
+    "size": [
+      160,
+      192
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "macro": {
+    "changed_pixels": 19310,
+    "total_pixels": 921600,
+    "bbox": [
+      16,
+      359,
+      1023,
+      705
+    ]
+  },
+  "w1": {
+    "changed_pixels": 0,
+    "total_pixels": 921600,
+    "bbox": null
+  },
+  "s1": {
+    "changed_pixels": 104345,
+    "total_pixels": 921600,
+    "bbox": [
+      6,
+      186,
+      743,
+      720
+    ]
+  },
+  "s2": {
+    "changed_pixels": 0,
+    "total_pixels": 921600,
+    "bbox": null
+  },
+  "c1": {
+    "changed_pixels": 742,
+    "total_pixels": 921600,
+    "bbox": [
+      1010,
+      113,
+      1043,
+      197
+    ]
+  },
+  "stderr_bytes": 0,
+  "c1_protected_macro_box": {
+    "box": [
+      416,
+      404,
+      551,
+      491
+    ],
+    "changed_pixels": 0,
+    "total_pixels": 11745
+  }
+}

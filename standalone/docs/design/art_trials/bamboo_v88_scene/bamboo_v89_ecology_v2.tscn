@@ -1,0 +1,20 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v88_scene/bamboo_v89_ecology_v1.tscn" id="1_v1"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v88_scene/bamboo_v89_ecology_v2_baked_layers.scn" id="2_layers"]
+
+[node name="BambooV89EcologyV2" instance=ExtResource("1_v1")]
+
+[node name="Grass" parent="W1WestForest"]
+visible = false
+
+[node name="LowCover" parent="W1WestForest"]
+visible = false
+
+[node name="Grass" parent="S1WetlandEdge"]
+visible = false
+
+[node name="LowCover" parent="S1WetlandEdge"]
+visible = false
+
+[node name="W1S1ConnectedLayers" parent="." instance=ExtResource("2_layers")]

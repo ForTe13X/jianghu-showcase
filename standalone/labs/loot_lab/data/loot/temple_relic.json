@@ -1,0 +1,18 @@
+{
+	"schema_version": 1,
+	"id": "loot.qinghe.temple_relic",
+	"display_name": "破庙遗珍",
+	"entries": [
+		{"item_id": "item.manual.hantan_zhang_pu", "weight": 6},
+		{"item_id": "item.manual.xihun_zhang_pu", "weight": 6},
+		{"item_id": "item.manual.leiyin_quan_pu", "weight": 5},
+		{"item_id": "item.manual.fugu_zhang_pu", "weight": 4},
+		{"item_id": "item.accessory.beiming_pei", "weight": 4},
+		{"item_id": "item.accessory.poyun_zhui", "weight": 2},
+		{"item_id": "item.curio.bagua_pan", "weight": 3},
+		{"item_id": "item.weapon.huiyan_cijian", "weight": 2},
+		{"item_id": "item.consumable.jinchuang_yao", "weight": 18}
+	],
+	"roll_count": 1,
+	"guaranteed": []
+}

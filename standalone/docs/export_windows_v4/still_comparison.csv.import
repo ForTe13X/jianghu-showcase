@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://ljvxwxbdcrmc"
+
+[deps]
+
+files=["res://docs/export_windows_v4/still_comparison.SourceSHA256.translation", "res://docs/export_windows_v4/still_comparison.PackedSHA256.translation", "res://docs/export_windows_v4/still_comparison.ByteIdentical.translation"]
+
+source_file="res://docs/export_windows_v4/still_comparison.csv"
+dest_files=["res://docs/export_windows_v4/still_comparison.SourceSHA256.translation", "res://docs/export_windows_v4/still_comparison.PackedSHA256.translation", "res://docs/export_windows_v4/still_comparison.ByteIdentical.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

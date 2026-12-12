@@ -1,0 +1,163 @@
+{
+  "id": "qinghe_cliff_path_accents_64px_candidate_v1",
+  "status": "review_candidate_not_runtime",
+  "atlas": {
+    "path": "qinghe_cliff_path_accents_64px.png",
+    "width_px": 256,
+    "height_px": 128,
+    "tile_width_px": 64,
+    "tile_height_px": 64,
+    "columns": 4,
+    "rows": 2,
+    "background": "transparent"
+  },
+  "palette": {
+    "ink": "#0D1015",
+    "deep": "#182130",
+    "wet": "#24454A",
+    "moss": "#2E5B54",
+    "leaf": "#3E6B53",
+    "bark": "#6D4129",
+    "wood": "#865130",
+    "tan": "#A07E5E",
+    "straw": "#B0926F",
+    "slate": "#2E4B59",
+    "stone": "#455E68",
+    "lichen": "#647D5B"
+  },
+  "tiles": [
+    {
+      "index": 0,
+      "name": "mossy_cairn",
+      "rect": [
+        0,
+        0,
+        64,
+        64
+      ],
+      "description": "three small moss-flecked slate stones stacked loosely"
+    },
+    {
+      "index": 1,
+      "name": "root_bound_slate",
+      "rect": [
+        64,
+        0,
+        64,
+        64
+      ],
+      "description": "split slate stone with roots curling across its face"
+    },
+    {
+      "index": 2,
+      "name": "fern_cluster",
+      "rect": [
+        128,
+        0,
+        64,
+        64
+      ],
+      "description": "compact fern with connected arcing fronds"
+    },
+    {
+      "index": 3,
+      "name": "cliff_reed_tuft",
+      "rect": [
+        192,
+        0,
+        64,
+        64
+      ],
+      "description": "isolated narrow reed and grass blades"
+    },
+    {
+      "index": 4,
+      "name": "scattered_shale",
+      "rect": [
+        0,
+        64,
+        64,
+        64
+      ],
+      "description": "small detached shale fragments with sparse highlights"
+    },
+    {
+      "index": 5,
+      "name": "moss_cushion",
+      "rect": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "description": "low irregular moss patch with a few embedded details"
+    },
+    {
+      "index": 6,
+      "name": "scrub_sapling",
+      "rect": [
+        128,
+        64,
+        64,
+        64
+      ],
+      "description": "small scrub plant beside two separate stones"
+    },
+    {
+      "index": 7,
+      "name": "cracked_stone_marker",
+      "rect": [
+        192,
+        64,
+        64,
+        64
+      ],
+      "description": "uninscribed standing stone with a single crack"
+    }
+  ],
+  "source": {
+    "tool": "PixelLab Workbench exact drawing",
+    "drawing_id": "20a3a0b0-7ad9-4e5e-975d-5cc9b303c325",
+    "recipe_path": "pixel_lab_recipe.json",
+    "palette_references": [
+      "res://labs/skeleton_lab/assets/encounter_tiles/stone_cliff_wilderness_688x384.png",
+      "res://labs/skeleton_lab/assets/encounter_tiles/qinghe_forest_road_64.png"
+    ],
+    "palette_reference_use": "Read-only palette/material references; source pixels were not copied.",
+    "aseprite_mcp_version": "1.2.2",
+    "aseprite_mcp_port": 6517,
+    "aseprite_grid_px": [
+      64,
+      64
+    ],
+    "godot_mcp_version": "4.6.2",
+    "godot_mcp_port": 6510,
+    "created_date": "2026-10-08",
+    "license_note": "Drawn with PixelLab Workbench; PixelLab service terms apply."
+  },
+  "review": {
+    "workbench_score": 96.0,
+    "lint": {
+      "errors": 0,
+      "warnings": 0,
+      "informational_findings": 12,
+      "notes": [
+        "small 1-2 pixel clusters",
+        "possible banding",
+        "pillow-shading observations"
+      ]
+    },
+    "opaque_pixels": 6544,
+    "opaque_colors": 12,
+    "cell_bounds_check": "PASS: every polygon/path coordinate and ellipse bound stays within local 0..63 coordinates.",
+    "aseprite_round_trip": "PASS: Aseprite MCP 1.2.2 exported 256x128 with 0 differing pixels, eight named 64x64 slices, and a 64x64 grid.",
+    "godot_review_scene": "PASS: Godot MCP 4.6.2 compiled and ran the static review scene with 0 editor errors. Scene-owned ViewportTexture capture saved at res://reports/next_stage/qinghe_cliff_path_accents_64px_review_20261008.png.",
+    "visual_review": "The atlas and four enlarged cells were inspected in the in-game capture; labels fit and the mat is explicitly illustrative.",
+    "runtime_integration": false
+  },
+  "limits": [
+    "Detached decorative props only; no trail, cliff edge, transition, wall, passage, portal endpoint, collision, navigation, walkability, or traversal is defined.",
+    "The uninscribed marker is a standalone prop and grants no route meaning.",
+    "Do not register this candidate in the active encounter catalog before review of the complete Bamboo Pass art kit and source geometry."
+  ]
+}

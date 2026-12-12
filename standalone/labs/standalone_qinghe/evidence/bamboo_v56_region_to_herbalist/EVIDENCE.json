@@ -1,0 +1,48 @@
+{
+  "title": "Bamboo full-region to herbalist V56",
+  "date": "2026-09-29",
+  "engine": "Godot 4.6.2.stable.official.71f334935",
+  "renderer": "Compatibility / OpenGL 3.3 NVIDIA GeForce RTX 4090",
+  "godot_mcp": "Godot MCP Pro 1.16.0",
+  "capture_command": "Godot console --path <standalone-project> --rendering-method gl_compatibility --write-movie <raw AVI> --fixed-fps 30 res://labs/standalone_qinghe/evidence/bamboo_v56_region_to_herbalist/capture_bamboo_v56_region_to_herbalist.tscn",
+  "encode_command": "ffmpeg -y -i <raw AVI> -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -movflags +faststart <MP4>",
+  "exit_code": 0,
+  "route_waypoint_count": 26,
+  "all_route_targets_reached": true,
+  "canonical_state_hash_unchanged": true,
+  "world_rng_cursors_unchanged": true,
+  "herbalist_e_interaction": "Catalog narrative displayed through normal player input",
+  "video": {
+    "file": "bamboo_v56_region_to_herbalist.mp4",
+    "codec": "H.264",
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "frames": 1674,
+    "duration_seconds": 55.8
+  },
+  "inspected_stills": [
+    "southwest_wetland_route.png",
+    "eastern_loop_route.png",
+    "northwest_return_route.png",
+    "herbalist_talk_receipt.png"
+  ],
+  "sha256": {
+    "northwest_return_route.png": "A93C397EAA880C20520E1536C514D80EB80A4D1D1805B62793B294D2D452A64B",
+    "capture_bamboo_v56_region_to_herbalist.gd": "5858106E825063E668D1F0F4C999955F4497D85B33D513CF4D94C9B2369D6521",
+    "encode.log": "3EE22C757640C84EDD93F476B96007FCE69C3F3D6D0F00E7D7733EF197BEC89A",
+    "capture.log": "830AB12A37F2C29F262877A8AA216E82123B77B5D5A092B75A838B36583AFFDC",
+    "bamboo_v56_region_to_herbalist.mp4": "95E769DC11D911D563C46258E99A0C32784AB90FF2D8B23F3BBB26E5EEE0FFF6",
+    "capture_bamboo_v56_region_to_herbalist.tscn": "0D5FF59517492078C4619884365300E25C6CC4FA5CDA133C8F0381112F613058",
+    "southwest_wetland_route.png": "FE5C1FE568CFB1EC27E2B977B4158994B95ACFF253DCAECE63469E7DE6EE596A",
+    "herbalist_talk_receipt.png": "37AC2A3CF18737817BB4ADBB60192FC74E31C624CE105F2D639F556860E4830E",
+    "eastern_loop_route.png": "FCD0E65D5F02EF88132BC6428C4776B559ACBC35316D7D015BEFBCECE4B5BAC1"
+  },
+  "limitations": [
+    "Automated route begins after World travel and is not a human playtest.",
+    "Reachable waypoints do not establish a road-following authored route.",
+    "Outer ground and biome transitions remain visually unfinished.",
+    "No exported build check.",
+    "No production art or runtime resources changed during this capture."
+  ]
+}

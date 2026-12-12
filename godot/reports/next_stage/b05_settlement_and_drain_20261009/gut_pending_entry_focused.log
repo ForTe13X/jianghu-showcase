@@ -1,0 +1,37 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[INFO]:  using [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+
+
+res://tests/unit/test_rt_b00_pending_entry.gd
+* test_pending_entry_restores_only_the_explicit_checkpoint_and_identity
+* test_pending_session_uses_the_pinned_bundle_checkpoint_and_sink
+* test_pending_session_pauses_on_checkpoint_failure_and_resumes_after_retry
+* test_manual_pause_checkpoint_failure_recovers_on_resume_without_extra_write
+* test_terminal_session_drains_projectiles_before_final_checkpoint_and_exit
+* test_pending_entry_restores_current_producer_style_projectile_record
+* test_pending_entry_rejects_missing_context_before_loading_default_fixture
+* test_pending_entry_rejects_malformed_projectile_ledger
+* test_pending_entry_rejects_fixture_experiment_hash_and_actor_mismatches
+9/9 passed.
+
+
+
+
+==============================================
+= Run Summary
+==============================================
+
+Totals
+------
+Scripts               1
+Tests                 9
+Passing Tests         9
+Asserts             151
+Time              1.507s
+
+
+---- All tests passed! ----

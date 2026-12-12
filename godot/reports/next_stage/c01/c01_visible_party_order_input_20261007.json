@@ -1,0 +1,102 @@
+{
+  "schema": "jianghu.c01.visible_party_order_input_evidence.v1",
+  "captured_date": "2026-10-07",
+  "git_head": "311164c03f8d0262ef15d02c58fe1a8fe4d80c21",
+  "scene": {
+    "path": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+    "scenario_id": "rt.scenario.rt10_2v3",
+    "battle_id": "rt.battle.rt10_preview",
+    "preview_seed": 1701,
+    "godot_version": "4.6.2",
+    "logical_viewport": [640, 360],
+    "capture_resolution": [1280, 720]
+  },
+  "input_method": {
+    "tool": "Godot MCP Pro simulate_mouse_click",
+    "interaction": "Automated mouse events targeted the visible in-game draft, party-order, target, issue, and pause controls. UI centers were read from find_ui_elements; popup choices were clicked at their visible viewport locations.",
+    "engine_time_scale_requested": 0.05,
+    "engine_time_scale_restored_after_capture": 1.0,
+    "independent_human_input": false
+  },
+  "draft": {
+    "actor": "hero",
+    "selected_source_cards": ["石桥快斩", "横桥扫刃", "虚步探锋"]
+  },
+  "party_order": {
+    "actor": "companion",
+    "kind": "focus_target",
+    "target_id": "netter",
+    "accepted_by_visible_issue_control": true
+  },
+  "state_readbacks": [
+    {
+      "combat_tick": 377,
+      "phase": "action",
+      "terminal_result": "",
+      "companion_order_kind": "focus_target",
+      "companion_order_target_id": "netter",
+      "companion_cell": [3, 4]
+    },
+    {
+      "combat_tick": 449,
+      "phase": "action",
+      "paused": true,
+      "terminal_result": "",
+      "companion_order_kind": "focus_target",
+      "companion_order_target_id": "netter",
+      "companion_cell": [3, 4],
+      "hero_hp": 84,
+      "netter_hp": 48
+    }
+  ],
+  "captures": [
+    {
+      "path": "godot/reports/next_stage/c01/c01_mcp_live_slow_hero_draft_20261007.png",
+      "sha256": "9afac85d485da87bdd92b443bc641c4e7e44ef613a855f326df70ca0fbe94466",
+      "what": "Three visible hero cards selected before confirmation."
+    },
+    {
+      "path": "godot/reports/next_stage/c01/c01_mcp_live_slow_focus_netter_issued_20261007.png",
+      "sha256": "dc3b87504a140ff9e48aae80c02ba89c106939394dc30032c13a352c99b5bbdb",
+      "what": "Visible party-order panel showing Focus and netter before/at issue."
+    },
+    {
+      "path": "godot/reports/next_stage/c01/c01_mcp_live_focus_netter_board_paused_20261007.png",
+      "sha256": "9b27a065feaf1b3715b41426112d56f5096b5c4e563c7e8befecf2ff742d532d",
+      "what": "Paused in-game board after the canonical order readback."
+    }
+  ],
+  "source_hashes": [
+    {
+      "path": "godot/project.godot",
+      "sha256": "3be9af5ad0c3f7c6d36b73329cb16b3d289b731a96fabfb193d148bfb0478295",
+      "note": "Working-tree project file used by the editor at capture time."
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+      "sha256": "cfedde62ed58e0d590ad31d6365d72c2149282d41251c3906c9056c7c555d131"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/presentation/battle_session.gd",
+      "sha256": "231a365f9a8614bf10088285f1495e1f77b7bc73c7acd825429d6ea470ddd752"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/presentation/party_orders.gd",
+      "sha256": "8d02bb13d01e067c16ed511518b12822ad31645dc5a76743bfe22b8df9382eee"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/scenarios.json",
+      "sha256": "68579801d88ac0ae23db2e2efd22c4a1b8eea7a4795735020431b5b77ba4b5be"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/decks.json",
+      "sha256": "326aedc5e6c1728233f9a75631693bb188780b0c66a8016d98d4c272f5626024"
+    }
+  ],
+  "limits": [
+    "This is one automated Focus-on-netter route, not a same-seed Focus-versus-Withdraw comparison.",
+    "The run was paused before a terminal result; the observed HP values are a live snapshot, not a balance or success claim.",
+    "Godot MCP mouse events are synthetic input, not independent human observation or a physical OS pointer test.",
+    "No world entry, save, settlement, or reward path was exercised."
+  ]
+}

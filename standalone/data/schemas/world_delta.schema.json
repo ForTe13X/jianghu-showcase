@@ -1,0 +1,20 @@
+{
+	"schema_version": 1,
+	"type": "world_delta",
+	"doc": "全项目共享 WorldDelta 归一化契约（改状态意向；仅 reducer S6 执行，ADR-0002 #1）。权威见 godot/labs/core_lab/CONTRACT.md。此文件与 core/world_delta.gd 常量由 test_world_delta.gd 的 drift 门锁死一致——改字段/op/分隔符须同改两处。",
+	"keys": ["target_path", "op", "value", "source_system", "reason"],
+	"ops": ["set", "add", "mul", "append", "remove"],
+	"fields": {
+		"target_path": {"value_type": "string", "required": true, "doc": "目标路径，结构见 target_path_spec；结构校验由 WorldDelta.parse_target_path，op×value×字段是否存在等语义归 reducer"},
+		"op": {"value_type": "enum", "required": true, "enum_ref": "ops", "doc": "操作，取自 ops 白名单"},
+		"value": {"value_type": "scalar", "required": true, "doc": "determinism-safe 标量：int（whole-number float 回收）/ string / bool；小数/inf/nan/数组/对象/null 非法（ADR-0002 #4）。op 与 value 语义相容由 reducer 校验"},
+		"source_system": {"value_type": "string", "required": false, "default": "", "doc": "产出系统标识"},
+		"reason": {"value_type": "string", "required": false, "default": "", "doc": "人读注释/审计"}
+	},
+	"target_path_spec": {
+		"separator": ".",
+		"wrap": "/",
+		"doc": "路径 = '.' 分隔的段（key）序列，逐段导航嵌套状态。普通段：字段/键名，不含 '.' 也不含 '/'。含点段：内容 ID（含 '.'）整段用 '/' 包裹（如 /market.qinghe_town/），包裹内 '.' 为字面量；包裹体须非空、不含 '/'、且必须含 '.'。无点 token 一律用普通段（禁 /food/），确保每逻辑路径唯一拼写（canonical 双射：含点⇔包裹，护 state_hash/golden）。备选反斜杠转义 \\. 已舍弃（转义与包裹并存产生同物两写，破坏双射）。core 只校验路径结构，不校验 ID 内部文法（snake_case/三段式归 content linter）。",
+		"example": "markets./market.qinghe_town/.stock_index.food"
+	}
+}

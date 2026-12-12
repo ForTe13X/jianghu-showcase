@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "mindlaw.xunfeng_jue",
+	"display_name": "寻缝诀",
+	"tags": ["armor_break"],
+	"trigger": "on_turn_start",
+	"effects": [
+		{"type": "apply_status", "status": "status.qinghe.jiaxi", "stacks": 1, "duration": -1, "chance": 10000}
+	],
+	"charges_per_battle": 3
+}

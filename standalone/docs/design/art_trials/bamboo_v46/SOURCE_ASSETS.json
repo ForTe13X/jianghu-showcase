@@ -1,0 +1,72 @@
+{
+  "study": "Bamboo west-loop road and canopy review V46",
+  "date": "2026-09-28",
+  "status": "gap_variants_rejected_road_renders_but_intersects_bamboo",
+  "godot_runtime_modified": false,
+  "gameplay_capture": false,
+  "assets": [
+    {
+      "name": "west_bamboo_original.png",
+      "dimensions": [128, 160],
+      "sha256": "B942B967B89AE26B0BED5FFB4C8B17FF5713FA86320A885DBB9FF88D4560F5BC",
+      "role": "original reference"
+    },
+    {
+      "name": "west_bamboo_trail_gap.png",
+      "pixellab_drawing_id": "b5aae393-fdde-43db-a857-7b5ba0836788",
+      "dimensions": [128, 160],
+      "sha256": "B942B967B89AE26B0BED5FFB4C8B17FF5713FA86320A885DBB9FF88D4560F5BC",
+      "role": "rejected; identical to original"
+    },
+    {
+      "name": "southwest_bamboo_original.png",
+      "dimensions": [160, 160],
+      "sha256": "C7B3CBC83880FB12672E2CBC9C28ED7B0C15697D7D91B3F4D8AF4799F4F713E0",
+      "role": "original reference"
+    },
+    {
+      "name": "southwest_bamboo_trail_gap.png",
+      "pixellab_drawing_id": "21fc03d9-2834-4058-9271-2bdeece5486a",
+      "dimensions": [160, 160],
+      "sha256": "BFC52790F31694F8A108CC125307F6A1E759B313F061E2F4227D1DF10F9EADAA",
+      "difference_bbox_from_original": [123, 34, 138, 107],
+      "changed_pixel_count": 328,
+      "role": "rejected; cuts a visible bent cane and leaves detached pixels"
+    },
+    {
+      "name": "west_loop_road_narrow.png",
+      "pixellab_drawing_id": "5cc3ea9f-94ee-425b-b64f-5f20ef5e004a",
+      "dimensions": [448, 384],
+      "sha256": "C0C00424094279F511FD6A1377D1C75BF9A9F823419643D060DCD9A176D5CDB3",
+      "role": "Godot verified preview; crosses the bent southwest cane and stops before the full route segment"
+    },
+    {
+      "name": "asset_review.png",
+      "dimensions": [1080, 860],
+      "sha256": "788BA89EC3F08C4D573BEA62337C6B29669819D1FDFDE00B164FC3BC52F87BB1",
+      "role": "native-scale contact sheet"
+    }
+  ],
+  "godot_preview": {
+    "scene": "bamboo_road_fit_preview.tscn",
+    "camera_position": [520, 512],
+    "camera_zoom": [0.9, 0.9],
+    "logical_viewport": [640, 360],
+    "frame": "map_road_preview_v200000000.png",
+    "frame_sha256": "BC6593F280B37CEE64B9FE2CDB76873514B8EF18691A15E7A8E87DA7CF4D20C3",
+    "contact_zoom": "map_road_contact_zoom.png",
+    "contact_zoom_sha256": "A253B500184608ACE9C18EB39324298B8C158039E336A9891DC8680FC6E732CD",
+    "shifted_prop_probe": "prop_shift_probe00000000.png",
+    "shifted_prop_probe_sha256": "9F49D03544A03595FC3E8E37EE3E5C7FECBE803DB6B179471FCF106A756208F0",
+    "engine": "Godot 4.6.2"
+  },
+  "pixellab_redraw": {
+    "job_id": "8954d402-5bed-4a8b-af4c-cce2cfa7fcf6",
+    "source_image_id": "f386a79e-3d10-5a7d-8493-52b4222ce8f8",
+    "status": "completed_candidate_v47",
+    "candidate": "../bamboo_v47/southwest_bamboo_corridor_candidate.png",
+    "scope": "redraw bent cane inward and keep a transparent right-side corridor"
+  },
+  "godot_version": "4.6.2",
+  "test_result": "Godot art preview captured and visually inspected; no gameplay tests run and no gameplay MP4 produced. V45 camera-crop investigation is documented in ../bamboo_v45/REVIEW.md."
+}

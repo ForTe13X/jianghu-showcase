@@ -1,0 +1,27 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/battle_lab.tscn" id="1_lab"]
+
+[node name="RTC01AC34TargetLocal" instance=ExtResource("1_lab")]
+scenario_id = "rt.scenario.c01_ac34_target_local"
+content_directory = "res://labs/combat_rt_lab/data/rt_c01_group_decisions"
+preview_seed = 34
+preview_battle_id = "rt.battle.c01_ac34_target_local_showcase"
+player_actor_id = "hero"
+actor_display_names = {
+"hero": "少侠",
+"companion": "同伴",
+"blade": "刀手",
+"archer": "弩手",
+"netter": "网手"
+}
+actor_board_marks = {
+"hero": "侠",
+"companion": "伴",
+"blade": "刀",
+"archer": "弩",
+"netter": "网"
+}
+
+[node name="BoardView" parent="Margin/Layout/MainRow" index=0]
+qinghe_c01_environment_art = true

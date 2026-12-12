@@ -1,0 +1,1 @@
+The third Leiyin stun chance passes at tick two thousand five hundred ten. Its meter is zero, the attempt adds forty, and Jin'gang's one hundred point threshold resists it. The selected source turn cadence decays toughness by fifteen every thirty ticks, which explains the reset between attempts in this trace.

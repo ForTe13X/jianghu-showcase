@@ -1,0 +1,32 @@
+[
+  {
+    "name": "west",
+    "source": "seam_overlay_512x360.png",
+    "output": "west_road_contact_only_512x360.png",
+    "world_top_left": [
+      518,
+      320
+    ],
+    "nonzero_alpha_pixels": 9330
+  },
+  {
+    "name": "south",
+    "source": "south_overlay_512x360.png",
+    "output": "south_road_contact_only_512x360.png",
+    "world_top_left": [
+      530,
+      570
+    ],
+    "nonzero_alpha_pixels": 7231
+  },
+  {
+    "name": "east",
+    "source": "east_road_overlay_512x360.png",
+    "output": "east_road_contact_only_512x360.png",
+    "world_top_left": [
+      960,
+      320
+    ],
+    "nonzero_alpha_pixels": 9356
+  }
+]

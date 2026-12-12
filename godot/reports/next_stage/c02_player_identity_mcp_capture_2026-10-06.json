@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "capture_id": "c02_player_identity_mcp_capture_2026-10-06",
+  "captured_on": "2026-10-06",
+  "source_revision": "499a89fc0e2533828f4149a9e3c4e4af1c7375cd",
+  "working_tree_dirty": true,
+  "project_root": "godot/",
+  "scene": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+  "runtime": "Godot 4.6.2.stable.official.71f334935",
+  "capture_route": {
+    "tool": "Godot MCP Pro",
+    "attached_tool_port": 6505,
+    "input": "synthetic MCP mouse clicks through the game viewport",
+    "direct_computer_use": false
+  },
+  "observed_runtime_state_after_confirm": {
+    "player_actor_id": "hero",
+    "session_hero_id": "hero",
+    "control_mode": "manual",
+    "phase": "action",
+    "combat_tick": 624,
+    "prepared_instances": [
+      "c01_close_11",
+      "c01_close_02",
+      "c01_close_07"
+    ],
+    "terminal_result": "",
+    "content_hash": "9fa6c9cd5b17cd6454779f2dcdb541dc0e43fc23460cdd2900b33890a4c1b365"
+  },
+  "screenshots": [
+    {
+      "path": "godot/reports/next_stage/c02_player_identity_initial_2026-10-06.png",
+      "size_px": [1063, 598],
+      "sha256": "37AF882C227C477A23282FECDAAFBDA159BF6F2B724A3EB6A632FDBA2D1DCACF"
+    },
+    {
+      "path": "godot/reports/next_stage/c02_player_identity_selected_2026-10-06.png",
+      "size_px": [1280, 720],
+      "sha256": "88482ECDADEE86567EED660E73980083A82BAC93688EC85E53D9715C50C372B2"
+    }
+  ],
+  "limitations": [
+    "Both screenshots show the manual-mode draft; initial-auto view selection is covered by the focused unit test, not a rendered auto-start scenario.",
+    "The editor focus-loss pause prevented a verified live mode-cycle input.",
+    "The existing 178.7-second narrated and subtitled C01 walkthrough is broader observation and does not show this C02 identity case."
+  ]
+}

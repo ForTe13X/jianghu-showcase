@@ -1,0 +1,1 @@
+The normal speed Godot capture runs for one hundred twenty seconds and records one thousand seven hundred ninety eight frames. Across separate source-build traces it includes drafts, movement, projectiles, attacks and seventy six Qi regeneration events. Commands are scripted; no world state or rewards are used.

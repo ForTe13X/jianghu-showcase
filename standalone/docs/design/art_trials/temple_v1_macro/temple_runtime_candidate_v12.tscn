@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_runtime_candidate_v11.tscn" id="1_site"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_east_wing_pro_v12.tscn" id="2_wing"]
+
+[node name="RuinedTempleCandidateV12" instance=ExtResource("1_site")]
+
+[node name="EastWingPiece" parent="."]
+visible = false
+
+[node name="EastWingPro" parent="." instance=ExtResource("2_wing")]

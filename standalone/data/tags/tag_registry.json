@@ -1,0 +1,27 @@
+{
+	"schema_version": 1,
+	"type": "tag_registry",
+	"doc": "全项目共享 tag 词库的机器可读单一权威。docs/ids_and_tags.md §2 为其散文伴生说明；本文件为 core（TagRegistry）与 content linter（tools/，C1 起）共同消费的唯一权威。tag 一律英文 snake_case（CLAUDE.md #4 / ids_and_tags §1.5）。域按 ids_and_tags §2『按域分离、禁止合并』维护——同一 token 可跨域复用（域内含义不同），跨域复用必须登记于 cross_domain_allowed。",
+	"cross_domain_allowed": ["contraband"],
+	"domains": {
+		"combat": [
+			"sword", "blade", "palm", "fist", "hidden_weapon", "staff", "bow",
+			"cold", "yang", "poison", "blood", "thunder", "neutral",
+			"control", "counter", "combo", "armor_break", "shield", "execute", "escape", "stealth"
+		],
+		"world": [
+			"town", "road", "forest", "mountain", "river", "ruin", "temple", "camp", "forbidden", "official",
+			"night_danger", "ambush_prone", "patrol_heavy", "hidden_path", "black_market"
+		],
+		"economy": [
+			"food", "herb", "medicine", "iron", "weapon", "cloth", "luxury", "information", "contraband", "manual", "tool",
+			"local_product", "imported", "illegal", "scarce", "bulk", "perishable"
+		],
+		"relationship": [
+			"trustworthy", "oath_breaker", "compassionate", "cruel", "lawful", "outlaw", "loyal", "flirtatious", "devoted", "detached"
+		],
+		"law": [
+			"theft", "assault", "murder", "official_murder", "contraband", "forbidden_manual", "robbery", "jailbreak", "evidence", "witness", "warrant"
+		]
+	}
+}

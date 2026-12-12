@@ -1,0 +1,14 @@
+{
+  "source_sha256": "5d1e2bc6d908cbd3b9761608e34c89b4069875e98f883d1c4592b3e05fb8cf1e",
+  "mask_sha256": "1f055786318546d701338715c3bb6b216f6590cc90cd60b8dfe42255209e2d5f",
+  "result_sha256": "1471c2f3a02dc8698a948e05b95b588e16fae63a6104ef34db9d100a440391e3",
+  "overlay_sha256": "d0fe6d21de7aad908a0e327c6ef647ece6966ed6abf1ac4056516cfe74787167",
+  "mask_pixels": 21122,
+  "changed_inside_mask": 15961,
+  "changed_outside_mask": 0,
+  "world_top_left": [
+    1152,
+    580
+  ],
+  "status": "pixel check only; runtime visual acceptance still required"
+}

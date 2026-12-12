@@ -1,0 +1,37 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,18,&H00FFFFFF,&H000000FF,&H00000000,&H66000000,0,0,3,0,0,2,64,64,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:13.75,Default,,0,0,0,,{\an2\pos(640,620)}Qinghe route preview, followed by a detached B01 duel candidate.
+Dialogue: 0,0:00:15.80,0:00:27.55,Default,,0,0,0,,{\an2\pos(640,620)}Native sixteen-pixel terrain and a soft district edge.
+Dialogue: 0,0:00:29.63,0:00:42.49,Default,,0,0,0,,{\an2\pos(640,620)}The path stays continuous around turns and side branches.
+Dialogue: 0,0:00:44.57,0:00:57.52,Default,,0,0,0,,{\an2\pos(640,620)}At most two action markers remain in view along this route.
+Dialogue: 0,0:00:59.60,0:01:11.86,Default,,0,0,0,,{\an2\pos(640,620)}The south exit closes the reviewed loop.
+Dialogue: 0,0:01:13.93,0:01:28.18,Default,,0,0,0,,{\an2\pos(640,620)}The source records zone footprints and contacts, but no cell portal width.
+Dialogue: 0,0:01:30.23,0:01:48.23,Default,,0,0,0,,{\an2\pos(640,620)}Four player source skills become eight candidate cards and five offers.
+Dialogue: 0,0:01:50.30,0:02:03.83,Default,,0,0,0,,{\an2\pos(640,620)}This selection is a test trace; source loadouts do not define an opening core.
+Dialogue: 0,0:02:05.90,0:02:17.63,Default,,0,0,0,,{\an2\pos(640,620)}Hengsao starts with eighteen startup ticks at speed fourteen.
+Dialogue: 0,0:02:19.70,0:02:40.43,Default,,0,0,0,,{\an2\pos(640,620)}Fixed-median damage divided by five; shield absorbs eighteen; poise loses four.
+Dialogue: 0,0:02:42.50,0:02:54.16,Default,,0,0,0,,{\an2\pos(640,620)}The player retreats one cell to open a projectile lane.
+Dialogue: 0,0:02:56.23,0:03:09.38,Default,,0,0,0,,{\an2\pos(640,620)}The actors now stand two cells apart.
+Dialogue: 0,0:03:11.43,0:03:23.40,Default,,0,0,0,,{\an2\pos(640,620)}Range three lets Liuye begin across the two-cell opening.
+Dialogue: 0,0:03:25.47,0:03:38.54,Default,,0,0,0,,{\an2\pos(640,620)}The projectile contacts at tick sixty-one; the shield absorbs fourteen.
+Dialogue: 0,0:03:40.60,0:03:54.68,Default,,0,0,0,,{\an2\pos(640,620)}The projected EXIT label is decorative under this defeat objective.
+Dialogue: 0,0:03:56.73,0:04:10.24,Default,,0,0,0,,{\an2\pos(640,620)}At speed thirteen, rival Pofeng uses a thirteen, one, fourteen cycle.
+Dialogue: 0,0:04:12.30,0:04:24.63,Default,,0,0,0,,{\an2\pos(640,620)}Pudao's roll misses once; this is not a hit-rate sample.
+Dialogue: 0,0:04:26.70,0:04:38.98,Default,,0,0,0,,{\an2\pos(640,620)}The player Pofeng uses its speed-fourteen candidate timing.
+Dialogue: 0,0:04:41.03,0:04:59.12,Default,,0,0,0,,{\an2\pos(640,620)}A separate seeded Leiyin hit applies the sixty-tick stun candidate.
+Dialogue: 0,0:05:01.20,0:05:16.58,Default,,0,0,0,,{\an2\pos(640,620)}The tick-seventeen badge shows fifty-nine delayed ticks remaining.
+Dialogue: 0,0:05:18.63,0:05:31.83,Default,,0,0,0,,{\an2\pos(640,620)}The next draft opens at logical tick six hundred.
+Dialogue: 0,0:05:33.90,0:05:46.28,Default,,0,0,0,,{\an2\pos(640,620)}Committing the draft returns to action and sets the next deadline.
+Dialogue: 0,0:05:48.33,0:06:01.22,Default,,0,0,0,,{\an2\pos(640,620)}A preserves the projected footprints; B adds two walls for a center throat.
+Dialogue: 0,0:06:03.27,0:06:19.80,Default,,0,0,0,,{\an2\pos(640,620)}Detached candidate evidence only; world entry and settlement remain gated.

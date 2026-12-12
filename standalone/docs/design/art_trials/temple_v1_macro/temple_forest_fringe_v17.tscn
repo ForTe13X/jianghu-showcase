@@ -1,0 +1,453 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/world_prop.tscn" id="1_prop"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_mountain_fir_128x192.png" id="2_fir"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_dark_cypress_128x192.png" id="3_cypress"]
+
+[node name="TempleForestFringeV17" type="Node2D"]
+y_sort_enabled = true
+texture_filter = 1
+
+[node name="WestFringe_00" parent="." instance=ExtResource("1_prop")]
+position = Vector2(626, 313)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_01" parent="." instance=ExtResource("1_prop")]
+position = Vector2(530, 394)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_02" parent="." instance=ExtResource("1_prop")]
+position = Vector2(607, 424)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_03" parent="." instance=ExtResource("1_prop")]
+position = Vector2(671, 487)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_04" parent="." instance=ExtResource("1_prop")]
+position = Vector2(583, 522)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_05" parent="." instance=ExtResource("1_prop")]
+position = Vector2(504, 312)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_06" parent="." instance=ExtResource("1_prop")]
+position = Vector2(581, 701)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_07" parent="." instance=ExtResource("1_prop")]
+position = Vector2(651, 683)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_08" parent="." instance=ExtResource("1_prop")]
+position = Vector2(499, 453)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_09" parent="." instance=ExtResource("1_prop")]
+position = Vector2(621, 753)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_10" parent="." instance=ExtResource("1_prop")]
+position = Vector2(489, 633)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_11" parent="." instance=ExtResource("1_prop")]
+position = Vector2(491, 524)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_12" parent="." instance=ExtResource("1_prop")]
+position = Vector2(671, 568)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_13" parent="." instance=ExtResource("1_prop")]
+position = Vector2(664, 397)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_14" parent="." instance=ExtResource("1_prop")]
+position = Vector2(614, 632)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_15" parent="." instance=ExtResource("1_prop")]
+position = Vector2(566, 270)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_16" parent="." instance=ExtResource("1_prop")]
+position = Vector2(535, 587)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="WestFringe_17" parent="." instance=ExtResource("1_prop")]
+position = Vector2(576, 350)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_18" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1436, 413)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_19" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1373, 719)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_20" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1434, 785)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_21" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1421, 646)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_22" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1403, 487)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_23" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1378, 274)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_24" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1374, 574)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_25" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1379, 352)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_26" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1439, 572)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_27" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1374, 425)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_28" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1379, 816)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="EastFringe_29" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1439, 708)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_30" parent="." instance=ExtResource("1_prop")]
+position = Vector2(914, 230)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_31" parent="." instance=ExtResource("1_prop")]
+position = Vector2(873, 302)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_32" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1059, 327)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_33" parent="." instance=ExtResource("1_prop")]
+position = Vector2(995, 226)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_34" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1191, 293)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_35" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1260, 222)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_36" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1123, 294)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_37" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1308, 356)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_38" parent="." instance=ExtResource("1_prop")]
+position = Vector2(952, 302)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_39" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1316, 285)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_40" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1152, 227)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_41" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1059, 233)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_42" parent="." instance=ExtResource("1_prop")]
+position = Vector2(927, 362)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_43" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1257, 318)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_44" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1143, 359)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_45" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1002, 352)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_46" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1330, 224)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="NorthWood_47" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1206, 357)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_48" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1194, 1097)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_49" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1060, 1080)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_50" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1346, 1061)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_51" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1258, 1104)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_52" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1416, 1081)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_53" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1130, 1110)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_54" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1217, 845)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_55" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1145, 837)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_56" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1317, 849)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="SouthWood_57" parent="." instance=ExtResource("1_prop")]
+position = Vector2(1436, 847)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_58" parent="." instance=ExtResource("1_prop")]
+position = Vector2(99, 662)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_59" parent="." instance=ExtResource("1_prop")]
+position = Vector2(235, 736)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_60" parent="." instance=ExtResource("1_prop")]
+position = Vector2(233, 624)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_61" parent="." instance=ExtResource("1_prop")]
+position = Vector2(158, 972)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_62" parent="." instance=ExtResource("1_prop")]
+position = Vector2(168, 637)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_63" parent="." instance=ExtResource("1_prop")]
+position = Vector2(169, 485)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_64" parent="." instance=ExtResource("1_prop")]
+position = Vector2(143, 809)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_65" parent="." instance=ExtResource("1_prop")]
+position = Vector2(96, 471)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_66" parent="." instance=ExtResource("1_prop")]
+position = Vector2(227, 971)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_67" parent="." instance=ExtResource("1_prop")]
+position = Vector2(191, 1056)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_68" parent="." instance=ExtResource("1_prop")]
+position = Vector2(229, 546)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_69" parent="." instance=ExtResource("1_prop")]
+position = Vector2(95, 929)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_70" parent="." instance=ExtResource("1_prop")]
+position = Vector2(256, 898)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_71" parent="." instance=ExtResource("1_prop")]
+position = Vector2(135, 556)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_72" parent="." instance=ExtResource("1_prop")]
+position = Vector2(135, 720)
+texture = ExtResource("2_fir")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="OuterWest_73" parent="." instance=ExtResource("1_prop")]
+position = Vector2(76, 1046)
+texture = ExtResource("3_cypress")
+sprite_offset = Vector2(-64, -180)
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])

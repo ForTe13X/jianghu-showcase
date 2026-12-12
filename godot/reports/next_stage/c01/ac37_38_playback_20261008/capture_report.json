@@ -1,0 +1,463 @@
+{
+	"capture_method": "Godot game ViewportTexture saved by this running scene; no desktop capture",
+	"captures": [
+		{
+			"caption": "AC-37 · same tick claim · companion holds the exit reservation",
+			"combat_tick": 1,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_01_contested_claim.png",
+			"height": 720,
+			"sha256": "ae2a5b0e4348aeb9544737bb3488939efb5c8377f2caf77e7e7900aa806423cb",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · exit approach · companion advances while hero waits",
+			"combat_tick": 3,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_exit_motion_003.png",
+			"height": 720,
+			"sha256": "d8725941abb6b391f94c07c7f8a7776b0d6df949e23cc562e4869f1985bb5bf0",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · exit approach · companion advances while hero waits",
+			"combat_tick": 6,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_exit_motion_006.png",
+			"height": 720,
+			"sha256": "d8725941abb6b391f94c07c7f8a7776b0d6df949e23cc562e4869f1985bb5bf0",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · exit occupied · hero receives occupied-cell feedback",
+			"combat_tick": 9,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_02_exit_occupied.png",
+			"height": 720,
+			"sha256": "65e394c019bc2f4844aacf785741d5049141e886c4aae443ca6b69f39fdd2fb0",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · escape completes · exit occupancy and reservations clear",
+			"combat_tick": 98,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_03_exit_cleared.png",
+			"height": 720,
+			"sha256": "fa2f321f45c3b04d05bc9c5648b2c3681c14f2c8d5f381c97b4300f9ecc7ae60",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · second actor can reserve the cleared exit",
+			"combat_tick": 99,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_04_exit_retry.png",
+			"height": 720,
+			"sha256": "169ce8ead687f571926aac6707bee6bf50e4af2b2499f13db2a2a08ecae0ec5c",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · one-cell corridor · companion advances after the lead vacates cells",
+			"combat_tick": 20,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_05_corridor_follow.png",
+			"height": 720,
+			"sha256": "074627c8accb029f61e32b07b6c79fdb67d037aed9d88d4b91ad147fdc892423",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor movement · companion follows through the vacated cell",
+			"combat_tick": 22,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_022.png",
+			"height": 720,
+			"sha256": "65d07f03b0ffb1917b3b703ab12fe464f7908d3c4e187909808a51dbaab750f0",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor movement · companion follows through the vacated cell",
+			"combat_tick": 24,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_024.png",
+			"height": 720,
+			"sha256": "65d07f03b0ffb1917b3b703ab12fe464f7908d3c4e187909808a51dbaab750f0",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor movement · companion follows through the vacated cell",
+			"combat_tick": 26,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_026.png",
+			"height": 720,
+			"sha256": "65d07f03b0ffb1917b3b703ab12fe464f7908d3c4e187909808a51dbaab750f0",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor movement · companion follows through the vacated cell",
+			"combat_tick": 28,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_028.png",
+			"height": 720,
+			"sha256": "48cce93e481195c6fe56ddc2c0d7fb726eb8ce4d6ecf1c09c3343c5ea57b9257",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor movement · companion follows through the vacated cell",
+			"combat_tick": 30,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_030.png",
+			"height": 720,
+			"sha256": "48cce93e481195c6fe56ddc2c0d7fb726eb8ce4d6ecf1c09c3343c5ea57b9257",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor movement · companion follows through the vacated cell",
+			"combat_tick": 32,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_032.png",
+			"height": 720,
+			"sha256": "48cce93e481195c6fe56ddc2c0d7fb726eb8ce4d6ecf1c09c3343c5ea57b9257",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor movement · companion follows through the vacated cell",
+			"combat_tick": 34,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_034.png",
+			"height": 720,
+			"sha256": "48cce93e481195c6fe56ddc2c0d7fb726eb8ce4d6ecf1c09c3343c5ea57b9257",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor movement · companion follows through the vacated cell",
+			"combat_tick": 36,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_036.png",
+			"height": 720,
+			"sha256": "acfa95b778caaa3f85f9ef0ca460f121eb6c56d24a83b9bac8b13f012b3986b5",
+			"width": 1280
+		},
+		{
+			"caption": "AC-37 · corridor complete · hero and companion remain in separate cells",
+			"combat_tick": 36,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac37_06_corridor_complete.png",
+			"height": 720,
+			"sha256": "713d58d8fffee9cd401e0e9e3408c212d8c666036ff13eb3b11ae712330a734f",
+			"width": 1280
+		},
+		{
+			"caption": "AC-38 · probe tick 1 · longest stun wins while root keeps its own timer",
+			"combat_tick": 0,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac38_01_control_applied.png",
+			"height": 720,
+			"sha256": "e459420015ed66f0d2e5493a0214e7056676aac5ab3ebaf6ab234df4274e6d3e",
+			"width": 1280
+		},
+		{
+			"caption": "AC-38 · probe tick 14 · controls rejected · hit damage and poise break still land",
+			"combat_tick": 0,
+			"file": "reports/next_stage/c01/ac37_38_playback_20261008/ac38_02_protected_damage.png",
+			"height": 720,
+			"sha256": "fc2e51211ea6afaa8427d089c97a3bad7fec21a4fd08a30d46f42e70208a5266",
+			"width": 1280
+		}
+	],
+	"cases": {
+		"AC-37": {
+			"after_escape": {
+				"combat_tick": 98,
+				"companion": {
+					"cell": [
+						2,
+						4
+					],
+					"has_move_intent": false,
+					"is_escaped": true,
+					"is_moving": false,
+					"move_intent_cell": []
+				},
+				"exit_occupant": "",
+				"hero": {
+					"cell": [
+						1,
+						4
+					],
+					"has_move_intent": false,
+					"is_escaped": false,
+					"is_moving": false,
+					"move_intent_cell": []
+				},
+				"move_reservations": [],
+				"occupancy": [
+					"1,4=hero"
+				]
+			},
+			"corridor_follow": {
+				"companion_move_events": 1,
+				"final_state": {
+					"combat_tick": 36,
+					"companion": {
+						"cell": [
+							2,
+							3
+						],
+						"has_move_intent": false,
+						"is_escaped": false,
+						"is_moving": false,
+						"move_intent_cell": []
+					},
+					"exit_occupant": "",
+					"hero": {
+						"cell": [
+							6,
+							3
+						],
+						"has_move_intent": false,
+						"is_escaped": false,
+						"is_moving": false,
+						"move_intent_cell": []
+					},
+					"move_reservations": [],
+					"occupancy": [
+						"2,3=companion",
+						"6,3=hero"
+					]
+				},
+				"first_follow_frame": {
+					"combat_tick": 20,
+					"companion": {
+						"cell": [
+							1,
+							3
+						],
+						"has_move_intent": false,
+						"is_escaped": false,
+						"is_moving": true,
+						"move_intent_cell": []
+					},
+					"exit_occupant": "",
+					"hero": {
+						"cell": [
+							4,
+							3
+						],
+						"has_move_intent": false,
+						"is_escaped": false,
+						"is_moving": true,
+						"move_intent_cell": []
+					},
+					"move_reservations": [
+						"5,3=hero",
+						"2,3=companion"
+					],
+					"occupancy": [
+						"1,3=companion",
+						"4,3=hero"
+					]
+				},
+				"motion_frames": [
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_05_corridor_follow.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_022.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_024.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_026.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_028.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_030.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_032.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_034.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_corridor_motion_036.png"
+				]
+			},
+			"occupied_exit": {
+				"approach_motion_frames": [
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_exit_motion_003.png",
+					"reports/next_stage/c01/ac37_38_playback_20261008/ac37_exit_motion_006.png"
+				],
+				"summary": {
+					"combat_tick": 9,
+					"companion": {
+						"cell": [
+							2,
+							4
+						],
+						"has_move_intent": false,
+						"is_escaped": false,
+						"is_moving": false,
+						"move_intent_cell": []
+					},
+					"exit_occupant": "companion",
+					"hero": {
+						"cell": [
+							1,
+							4
+						],
+						"has_move_intent": false,
+						"is_escaped": false,
+						"is_moving": false,
+						"move_intent_cell": []
+					},
+					"move_reservations": [],
+					"occupancy": [
+						"1,4=hero",
+						"2,4=companion"
+					]
+				},
+				"waiting_actor_diagnostic_seen": true,
+				"winner_occupied_frame_captured": true
+			},
+			"ok": true,
+			"retry_after_escape": {
+				"combat_tick": 99,
+				"companion": {
+					"cell": [
+						2,
+						4
+					],
+					"has_move_intent": false,
+					"is_escaped": true,
+					"is_moving": false,
+					"move_intent_cell": []
+				},
+				"exit_occupant": "",
+				"hero": {
+					"cell": [
+						1,
+						4
+					],
+					"has_move_intent": false,
+					"is_escaped": false,
+					"is_moving": true,
+					"move_intent_cell": []
+				},
+				"move_reservations": [
+					"2,4=hero"
+				],
+				"occupancy": [
+					"1,4=hero"
+				]
+			},
+			"same_tick_claim": {
+				"combat_tick": 1,
+				"companion": {
+					"cell": [
+						3,
+						4
+					],
+					"has_move_intent": false,
+					"is_escaped": false,
+					"is_moving": true,
+					"move_intent_cell": []
+				},
+				"exit_occupant": "",
+				"hero": {
+					"cell": [
+						1,
+						4
+					],
+					"has_move_intent": true,
+					"is_escaped": false,
+					"is_moving": false,
+					"move_intent_cell": []
+				},
+				"move_reservations": [
+					"2,4=companion"
+				],
+				"occupancy": [
+					"1,4=hero",
+					"3,4=companion"
+				]
+			}
+		},
+		"AC-38": {
+			"followup": {
+				"control_rejections": [
+					{
+						"actor_id": "hero",
+						"control": "hard_cc",
+						"kind": "control_rejected",
+						"reason": "protected",
+						"requested_ticks": 36,
+						"tick": 14
+					},
+					{
+						"actor_id": "hero",
+						"control": "root",
+						"kind": "control_rejected",
+						"reason": "already_rooted",
+						"sources": [
+							"net:blade"
+						],
+						"tick": 14
+					}
+				],
+				"hard_cc_until_tick": 13,
+				"hp_after": 111,
+				"hp_before": 114,
+				"ordinary_damage_landed": true,
+				"poise_after": 0,
+				"poise_break_landed": true,
+				"root_until_tick": 61
+			},
+			"initial_pressure": {
+				"accepted_hard_control": {
+					"actor_id": "hero",
+					"control": "hard_cc",
+					"duration_ticks": 12,
+					"kind": "hard_cc_started",
+					"related_action_ids": [
+						"act_archer_0_stun_archer",
+						"act_blade_0_stun_blade"
+					],
+					"requested_ticks": 12,
+					"sources": [
+						"stun:archer",
+						"stun:blade"
+					],
+					"tick": 1
+				},
+				"accepted_root": {
+					"actor_id": "hero",
+					"duration_ticks": 60,
+					"kind": "root_started",
+					"sources": [
+						"net:netter"
+					],
+					"tick": 1
+				},
+				"hard_cc_until_tick": 13,
+				"root_until_tick": 61
+			},
+			"ok": true
+		}
+	},
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "godot_viewport_scripted_ac37_ac38_playback",
+	"focused_gut_rerun": {
+		"assertions_failed": 0,
+		"assertions_passed": 666,
+		"engine_version": "4.6.2-stable (official)",
+		"pending": 0,
+		"project_snapshot_revision": "0580ebef0134c6bc09ae2829b695ea1177de4799",
+		"run_location": "isolated Godot project snapshot",
+		"scripts": [
+			"test_rt_c01_stun_effect.gd",
+			"test_rt_c01_bow_projectile_interrupt.gd",
+			"test_rt_c01_party_order_pressure.gd",
+			"test_rt_c01_cell_reservations.gd",
+			"test_rt_c01_control_pressure.gd"
+		],
+		"tests": 11
+	},
+	"git_head": "0580ebef0134c6bc09ae2829b695ea1177de4799",
+	"input_class": "deterministic RtBattleStep and kernel traces; not ordinary human input",
+	"limits": [
+		"The traces reproduce the corresponding focused rule tests in the isolated C01 lab.",
+		"The viewport frames show scripted canonical states; they do not establish ordinary-input usability, independent human observation, or balance.",
+		"This evidence does not clear B01 source geometry, world entry, settlement, or B02."
+	],
+	"ruleset_id": "rt.ruleset.c01_group_decisions",
+	"scenario_id": "rt.scenario.rt10_2v3",
+	"scene": "res://reports/next_stage/c01/ac37_38_playback_20261008/ac37_38_playback_capture.tscn",
+	"schema_version": 1,
+	"source_sha256": {
+		"core/reducer.gd": "825ca217ae87d0544f4a3262b26bf979e1ad475cc5dee3fb44a98f9183f24602",
+		"labs/combat_rt_lab/presentation/battle_session.gd": "231a365f9a8614bf10088285f1495e1f77b7bc73c7acd825429d6ea470ddd752",
+		"labs/combat_rt_lab/presentation/board_view.gd": "3071ee8cc1010c6e545ef90154020de925e993a78194be566b9ff27bc549c7eb",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"labs/combat_rt_lab/runtime/rt_grid_rules.gd": "e6e58bf2dca0e3a2b03045ba72886248748a847a65c9642f111dadd31568c381",
+		"labs/combat_rt_lab/runtime/rt_skill_def.gd": "942bad782b4454f73a3413601a9b89b281ffac723d08e660aa21dfaa5a0099a6",
+		"reports/next_stage/c01/ac37_38_playback_20261008/ac37_38_playback_capture.tscn": "2c84b10bd0e07cf0b8e5e543a8cb5a399b84a9a2eadaa8f8dd3fe2537cccdd23",
+		"reports/next_stage/c01/ac37_38_playback_20261008/c01_ac37_38_playback_capture.gd": "c72ce2c41c1de6c58482077000b3307eae04fda27aa5c13e9526a4ce89e1b0d5",
+		"tests/unit/test_rt_c01_cell_reservations.gd": "815c4113d09f48e4499f8cf0dd25199a2853692d0d64051c8365f3641360b5d8",
+		"tests/unit/test_rt_c01_control_pressure.gd": "8b41bee1fca59c5f9ef270809d24f4abf97833e2ee7eb351f30fb020b2ad2107"
+	},
+	"viewport_resolution": [
+		1280,
+		720
+	]
+}

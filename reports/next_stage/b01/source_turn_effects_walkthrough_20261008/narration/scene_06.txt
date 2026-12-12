@@ -1,0 +1,1 @@
+At tick sixty, the same per-turn effects run again: Chen Yu gains six Qi, Jin'gang gains four, and toughness decays another fifteen. These updates use the normal reducer path and do not draw from a new random stream.

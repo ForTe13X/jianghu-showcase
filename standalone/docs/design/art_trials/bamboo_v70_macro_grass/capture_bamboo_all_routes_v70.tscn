@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v68_east_forest/capture_bamboo_all_routes_v68.gd" id="1_runner"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v69_batched_grass/east_forest_patch_v69.tscn" id="2_forest"]
+
+[node name="CaptureBambooAllRoutesV70" type="Node"]
+script = ExtResource("1_runner")
+optional_east_forest_scene = ExtResource("2_forest")
+candidate_save_dir = "user://bamboo_bezier_curve_route_v70_saves"
+batch_macro_grass_enabled = true

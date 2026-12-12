@@ -1,0 +1,42 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_canopy_cutout_v21.tscn" id="1_canopy"]
+
+[node name="EscortNorthCanopyPatchV21" type="Node2D"]
+z_index = -8
+
+[node name="WestOuter" parent="." instance=ExtResource("1_canopy")]
+position = Vector2(606, 322)
+modulate = Color(0.89, 0.96, 0.85, 1)
+
+[node name="WestSecond" parent="." instance=ExtResource("1_canopy")]
+position = Vector2(676, 330)
+flip_h = true
+modulate = Color(0.96, 0.93, 0.84, 1)
+
+[node name="WestThird" parent="." instance=ExtResource("1_canopy")]
+position = Vector2(746, 324)
+modulate = Color(0.88, 0.94, 0.87, 1)
+
+[node name="WestRoofEdge" parent="." instance=ExtResource("1_canopy")]
+position = Vector2(816, 332)
+flip_h = true
+modulate = Color(0.91, 0.92, 0.83, 1)
+
+[node name="EastRoofEdge" parent="." instance=ExtResource("1_canopy")]
+position = Vector2(1106, 330)
+modulate = Color(0.90, 0.95, 0.85, 1)
+
+[node name="EastThird" parent="." instance=ExtResource("1_canopy")]
+position = Vector2(1176, 323)
+flip_h = true
+modulate = Color(0.95, 0.93, 0.86, 1)
+
+[node name="EastSecond" parent="." instance=ExtResource("1_canopy")]
+position = Vector2(1246, 331)
+modulate = Color(0.88, 0.94, 0.86, 1)
+
+[node name="EastOuter" parent="." instance=ExtResource("1_canopy")]
+position = Vector2(1316, 325)
+flip_h = true
+modulate = Color(0.91, 0.96, 0.83, 1)

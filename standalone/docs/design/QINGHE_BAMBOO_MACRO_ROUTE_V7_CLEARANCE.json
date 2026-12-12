@@ -1,0 +1,74 @@
+{
+  "status": "static V7 geometry diagnostic; gameplay movement and visual alignment require separate evidence",
+  "source_audit": "docs/design/QINGHE_BAMBOO_MACRO_LAYOUT_AUDIT_V1.json",
+  "base_routes": "docs/design/QINGHE_BAMBOO_MACRO_COMPOSITION_V4.json",
+  "v7_route": "docs/design/QINGHE_BAMBOO_MACRO_ROUTE_V7.json",
+  "blocker_count": 50,
+  "new_v7_bamboo_footprint_count": 3,
+  "sample_spacing_px": 2,
+  "routes": [
+    {
+      "route": "north_to_district",
+      "sample_count": 224,
+      "player_clear": true,
+      "player_hits": [],
+      "48px_ribbon_clear": true,
+      "ribbon_hits": [],
+      "24px_road_core_clear": true,
+      "road_core_hits": []
+    },
+    {
+      "route": "district_hub",
+      "sample_count": 189,
+      "player_clear": true,
+      "player_hits": [],
+      "48px_ribbon_clear": true,
+      "ribbon_hits": [],
+      "24px_road_core_clear": true,
+      "road_core_hits": []
+    },
+    {
+      "route": "district_to_south",
+      "sample_count": 343,
+      "player_clear": true,
+      "player_hits": [],
+      "48px_ribbon_clear": true,
+      "ribbon_hits": [],
+      "24px_road_core_clear": true,
+      "road_core_hits": []
+    },
+    {
+      "route": "west_exploration_branch",
+      "sample_count": 333,
+      "player_clear": true,
+      "player_hits": [],
+      "48px_ribbon_clear": true,
+      "ribbon_hits": [],
+      "24px_road_core_clear": true,
+      "road_core_hits": []
+    },
+    {
+      "route": "east_exploration_branch",
+      "sample_count": 622,
+      "player_clear": true,
+      "player_hits": [],
+      "48px_ribbon_clear": true,
+      "ribbon_hits": [],
+      "24px_road_core_clear": true,
+      "road_core_hits": []
+    },
+    {
+      "route": "west_loop_inner",
+      "sample_count": 425,
+      "player_clear": true,
+      "player_hits": [],
+      "48px_ribbon_clear": true,
+      "ribbon_hits": [],
+      "24px_road_core_clear": true,
+      "road_core_hits": []
+    }
+  ],
+  "all_player_clear": true,
+  "all_ribbons_clear": true,
+  "all_road_cores_clear": true
+}

@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/cliff_v1_macro/capture_cliff_lower_candidate_v2.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_height_v7.tscn" id="2_map"]
+
+[node name="CaptureCliffLowerHeightV7" type="Node"]
+script = ExtResource("1_script")
+candidate_scene = ExtResource("2_map")
+bridge_route = true
+audit_bridge_gates = true

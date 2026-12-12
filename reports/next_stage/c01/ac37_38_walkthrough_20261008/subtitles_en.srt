@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:18,504
+This evidence chapter returns to the C01 Qinghe group fight, with five actors, pillars, and an exit. We trace AC-37 cell movement and AC-38 chained control using the current realtime kernel. Every image was captured inside the running Godot game.
+
+2
+00:00:18,504 --> 00:00:37,104
+Two allies claim the same escape cell on the same battle tick. Stable actor IDs settle the tie: the companion reserves the cell and crosses; the hero's request waits. When the companion arrives, the cell is occupied, so the waiting request receives a clear diagnostic.
+
+3
+00:00:37,104 --> 00:00:55,032
+The exit remains single-occupancy. After the companion escapes, its cell and reservation are removed. The hero can request that same cell on the next tick and claim it. The test also checks for unique occupancy and no ghost reservations at each step.
+
+4
+00:00:55,032 --> 00:01:15,528
+In a one-cell corridor, the hero leads while the companion follows. The companion waits until the next cell clears, then reserves the vacated cell. The trace ends with one occupied cell per character and no leftover reservation. This is a constrained route fixture, not broad pathfinding proof.
+
+5
+00:01:15,528 --> 00:01:37,080
+At kernel probe tick one, two stuns hit together with durations eight and twelve. The hero receives the longer twelve-tick stun, while the net's root lasts sixty ticks. At tick fourteen, active protection rejects a renewed stun and the existing root rejects stacking. Three hit points and the remaining poise still land.
+
+6
+00:01:37,080 --> 00:02:02,544
+The focused Godot GUT run passed eleven tests with six hundred sixty-six assertions across AC-34 through AC-38 on an isolated snapshot at revision 0580ebe. This playback uses scripted commands and kernel calls. It does not establish ordinary-input usability, balance, independent player observations, or world encounter readiness.

@@ -1,0 +1,386 @@
+{
+	"action_trace": [
+		{
+			"completion_tick": 9,
+			"kind": "move_completed",
+			"player_cell": [
+				1,
+				1
+			],
+			"rival_cell": [
+				2,
+				1
+			],
+			"start_tick": 0,
+			"steps": 8
+		},
+		{
+			"action_emitted": false,
+			"action_id": "act_world_player_9_rt08_play_prepared_4",
+			"action_phase": "windup",
+			"action_skill_id": "rt.skill.world_candidate_hengsao_qianjun",
+			"action_start_tick": 9,
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"combat_tick": 10,
+			"events": [],
+			"issued_tick": 9,
+			"kind": "action_phase_capture",
+			"label": "hengsao_windup",
+			"melee_hit_events": [],
+			"player_hp": 120,
+			"player_poise": 40,
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"startup_active_recovery_ticks": [
+				18,
+				2,
+				19
+			],
+			"target_id": "rival"
+		},
+		{
+			"action_emitted": false,
+			"action_id": "act_world_player_9_rt08_play_prepared_4",
+			"action_phase": "active",
+			"action_skill_id": "rt.skill.world_candidate_hengsao_qianjun",
+			"action_start_tick": 9,
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"combat_tick": 28,
+			"events": [
+				{
+					"action_id": "act_world_player_9_rt08_play_prepared_4",
+					"actor_id": "world_player",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 27,
+					"to": "active"
+				}
+			],
+			"kind": "action_phase_capture",
+			"label": "hengsao_active_start",
+			"melee_hit_events": [],
+			"player_hp": 120,
+			"player_poise": 40,
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"startup_active_recovery_ticks": [
+				18,
+				2,
+				19
+			],
+			"steps_from_previous_boundary": 18,
+			"target_id": "rival"
+		},
+		{
+			"action_emitted": false,
+			"action_id": "act_world_player_9_rt08_play_prepared_4",
+			"action_phase": "recovery",
+			"action_skill_id": "rt.skill.world_candidate_hengsao_qianjun",
+			"action_start_tick": 9,
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"combat_tick": 30,
+			"events": [
+				{
+					"action_id": "act_world_player_9_rt08_play_prepared_4",
+					"actor_id": "world_player",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 29,
+					"to": "recovery"
+				}
+			],
+			"kind": "action_phase_capture",
+			"label": "hengsao_recovery",
+			"melee_hit_events": [],
+			"player_hp": 120,
+			"player_poise": 40,
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"startup_active_recovery_ticks": [
+				18,
+				2,
+				19
+			],
+			"steps_from_previous_boundary": 2,
+			"target_id": "rival"
+		},
+		{
+			"action_emitted": false,
+			"action_id": "",
+			"action_phase": "idle",
+			"action_skill_id": "rt.skill.world_candidate_hengsao_qianjun",
+			"action_start_tick": 9,
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"combat_tick": 49,
+			"events": [
+				{
+					"action_id": "act_world_player_9_rt08_play_prepared_4",
+					"actor_id": "world_player",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 48,
+					"to": "idle"
+				}
+			],
+			"kind": "action_phase_capture",
+			"label": "hengsao_idle",
+			"melee_hit_events": [],
+			"player_hp": 120,
+			"player_poise": 40,
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"startup_active_recovery_ticks": [
+				18,
+				2,
+				19
+			],
+			"steps_from_previous_boundary": 19,
+			"target_id": "rival"
+		}
+	],
+	"battle_id": "rt.battle.b01_world_duel_projection_a_timing",
+	"captures": [
+		{
+			"captured": true,
+			"combat_tick": 0,
+			"label": "opening",
+			"path": "res://reports/next_stage/b01/b01_timing_candidate_a_opening_20261007.png",
+			"phase": "draft",
+			"player_action_emitted": false,
+			"player_action_phase": "idle",
+			"player_action_start_tick": -1,
+			"player_cell": [
+				0,
+				1
+			],
+			"player_hp": 120,
+			"player_poise": 40,
+			"render_frame": 1,
+			"rival_cell": [
+				2,
+				1
+			],
+			"rival_control_mode": "npc",
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"save_error": 0,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"viewport_size": [
+				1280,
+				720
+			]
+		},
+		{
+			"captured": true,
+			"combat_tick": 0,
+			"label": "action_board",
+			"path": "res://reports/next_stage/b01/b01_timing_candidate_a_action_board_20261007.png",
+			"phase": "action",
+			"player_action_emitted": false,
+			"player_action_phase": "idle",
+			"player_action_start_tick": -1,
+			"player_cell": [
+				0,
+				1
+			],
+			"player_hp": 120,
+			"player_poise": 40,
+			"render_frame": 3,
+			"rival_cell": [
+				2,
+				1
+			],
+			"rival_control_mode": "npc",
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"save_error": 0,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"viewport_size": [
+				1280,
+				720
+			]
+		},
+		{
+			"captured": true,
+			"combat_tick": 9,
+			"label": "single_center_contact",
+			"path": "res://reports/next_stage/b01/b01_timing_candidate_a_single_center_contact_20261007.png",
+			"phase": "action",
+			"player_action_emitted": false,
+			"player_action_phase": "idle",
+			"player_action_start_tick": -1,
+			"player_cell": [
+				1,
+				1
+			],
+			"player_hp": 120,
+			"player_poise": 40,
+			"render_frame": 5,
+			"rival_cell": [
+				2,
+				1
+			],
+			"rival_control_mode": "npc",
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"save_error": 0,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"viewport_size": [
+				1280,
+				720
+			]
+		},
+		{
+			"captured": true,
+			"combat_tick": 10,
+			"label": "hengsao_windup",
+			"path": "res://reports/next_stage/b01/b01_timing_candidate_a_hengsao_windup_20261007.png",
+			"phase": "action",
+			"player_action_emitted": false,
+			"player_action_phase": "windup",
+			"player_action_start_tick": 9,
+			"player_cell": [
+				1,
+				1
+			],
+			"player_hp": 120,
+			"player_poise": 40,
+			"render_frame": 7,
+			"rival_cell": [
+				2,
+				1
+			],
+			"rival_control_mode": "npc",
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"save_error": 0,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"viewport_size": [
+				1280,
+				720
+			]
+		},
+		{
+			"captured": true,
+			"combat_tick": 28,
+			"label": "hengsao_active_start",
+			"path": "res://reports/next_stage/b01/b01_timing_candidate_a_hengsao_active_start_20261007.png",
+			"phase": "action",
+			"player_action_emitted": false,
+			"player_action_phase": "active",
+			"player_action_start_tick": 9,
+			"player_cell": [
+				1,
+				1
+			],
+			"player_hp": 120,
+			"player_poise": 40,
+			"render_frame": 26,
+			"rival_cell": [
+				2,
+				0
+			],
+			"rival_control_mode": "npc",
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"save_error": 0,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"viewport_size": [
+				1280,
+				720
+			]
+		},
+		{
+			"captured": true,
+			"combat_tick": 30,
+			"label": "hengsao_recovery",
+			"path": "res://reports/next_stage/b01/b01_timing_candidate_a_hengsao_recovery_20261007.png",
+			"phase": "action",
+			"player_action_emitted": false,
+			"player_action_phase": "recovery",
+			"player_action_start_tick": 9,
+			"player_cell": [
+				1,
+				1
+			],
+			"player_hp": 120,
+			"player_poise": 40,
+			"render_frame": 29,
+			"rival_cell": [
+				2,
+				0
+			],
+			"rival_control_mode": "npc",
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"save_error": 0,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"viewport_size": [
+				1280,
+				720
+			]
+		},
+		{
+			"captured": true,
+			"combat_tick": 49,
+			"label": "hengsao_idle",
+			"path": "res://reports/next_stage/b01/b01_timing_candidate_a_hengsao_idle_20261007.png",
+			"phase": "action",
+			"player_action_emitted": false,
+			"player_action_phase": "idle",
+			"player_action_start_tick": 9,
+			"player_cell": [
+				1,
+				1
+			],
+			"player_hp": 120,
+			"player_poise": 40,
+			"render_frame": 49,
+			"rival_cell": [
+				1,
+				0
+			],
+			"rival_control_mode": "npc",
+			"rival_hp": 135,
+			"rival_poise": 35,
+			"save_error": 0,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"viewport_size": [
+				1280,
+				720
+			]
+		}
+	],
+	"preview_seed": 71000,
+	"scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+	"scene": "res://reports/next_stage/b01/b01_topology_projection_a_capture_probe.tscn",
+	"topology_candidate_id": "a"
+}

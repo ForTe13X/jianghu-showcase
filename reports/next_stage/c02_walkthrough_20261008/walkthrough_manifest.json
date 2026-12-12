@@ -1,0 +1,538 @@
+{
+  "schema_version": 1,
+  "evidence_type": "godot_movie_maker_c02_walkthrough_with_edge_tts_and_burned_subtitles",
+  "source_revision": "1281bebaa07dc2ca0d72f868189d37880086371",
+  "capture_report": {
+    "path": "godot/reports/next_stage/c02_walkthrough_20261008/capture_report.json",
+    "sha256": "3e4eb2b40cf85f0143d3364413deb63cee4436025e029c072baf9652cc902089",
+    "capture_method": "Godot Movie Maker at fixed 30 fps plus in-game ViewportTexture milestone captures; no desktop capture",
+    "input_route": "synthetic InputEventKey events parsed by Godot and handled by BattleSession",
+    "engine_time_scale": 1.0,
+    "viewport_resolution": [
+      1280,
+      720
+    ],
+    "movie_fps": 30,
+    "movie_frame_target": 4500,
+    "input_events": [
+      {
+        "accepted_by_scene": true,
+        "after": {
+          "combat_tick": 135,
+          "compact_mode_label": "MODE MANUAL [M]",
+          "compact_mode_visible": true,
+          "control_mode": "manual",
+          "hero_hp": 118,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 1,
+          "target_id": "archer",
+          "terminal_result": ""
+        },
+        "before": {
+          "combat_tick": 129,
+          "compact_mode_label": "MODE AUTO [M]",
+          "compact_mode_visible": true,
+          "control_mode": "auto",
+          "hero_hp": 118,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 1,
+          "target_id": "archer",
+          "terminal_result": ""
+        },
+        "event": "mode_auto_to_manual",
+        "key": "M",
+        "round": 1
+      },
+      {
+        "accepted_by_scene": true,
+        "after": {
+          "combat_tick": 231,
+          "compact_mode_label": "MODE MANUAL [M]",
+          "compact_mode_visible": true,
+          "control_mode": "manual",
+          "hero_hp": 112,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 1,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "before": {
+          "combat_tick": 225,
+          "compact_mode_label": "MODE MANUAL [M]",
+          "compact_mode_visible": true,
+          "control_mode": "manual",
+          "hero_hp": 112,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 1,
+          "target_id": "archer",
+          "terminal_result": ""
+        },
+        "event": "target_cycle",
+        "key": "E",
+        "round": 1
+      },
+      {
+        "accepted_by_scene": true,
+        "after": {
+          "combat_tick": 237,
+          "compact_mode_label": "MODE MANUAL [M]",
+          "compact_mode_visible": true,
+          "control_mode": "manual",
+          "hero_hp": 112,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 0,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "before": {
+          "combat_tick": 231,
+          "compact_mode_label": "MODE MANUAL [M]",
+          "compact_mode_visible": true,
+          "control_mode": "manual",
+          "hero_hp": 112,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 1,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "event": "play_prepared_card",
+        "key": "L",
+        "round": 1
+      },
+      {
+        "accepted_by_scene": true,
+        "after": {
+          "combat_tick": 393,
+          "compact_mode_label": "MODE ASSIST [M]",
+          "compact_mode_visible": true,
+          "control_mode": "assist",
+          "hero_hp": 104,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 0,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "before": {
+          "combat_tick": 387,
+          "compact_mode_label": "MODE MANUAL [M]",
+          "compact_mode_visible": true,
+          "control_mode": "manual",
+          "hero_hp": 104,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 0,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "event": "mode_manual_to_assist",
+        "key": "M",
+        "round": 1
+      },
+      {
+        "accepted_by_scene": true,
+        "after": {
+          "combat_tick": 519,
+          "compact_mode_label": "MODE AUTO [M]",
+          "compact_mode_visible": true,
+          "control_mode": "auto",
+          "hero_hp": 96,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 0,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "before": {
+          "combat_tick": 513,
+          "compact_mode_label": "MODE ASSIST [M]",
+          "compact_mode_visible": true,
+          "control_mode": "assist",
+          "hero_hp": 96,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 0,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "event": "mode_assist_to_auto",
+        "key": "M",
+        "round": 1
+      }
+    ],
+    "milestones": [
+      {
+        "capture_frame": 3,
+        "combat_tick": 7,
+        "file": "c02_opening_auto.png",
+        "height": 720,
+        "name": "opening_auto",
+        "round": 1,
+        "state": {
+          "combat_tick": 7,
+          "compact_mode_label": "MODE AUTO [M]",
+          "compact_mode_visible": true,
+          "control_mode": "auto",
+          "hero_hp": 120,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 3,
+          "target_id": "archer",
+          "terminal_result": ""
+        },
+        "width": 1280
+      },
+      {
+        "capture_frame": 67,
+        "combat_tick": 135,
+        "file": "c02_round_01_manual_control.png",
+        "height": 720,
+        "name": "round_01_manual_control",
+        "round": 1,
+        "state": {
+          "combat_tick": 135,
+          "compact_mode_label": "MODE MANUAL [M]",
+          "compact_mode_visible": true,
+          "control_mode": "manual",
+          "hero_hp": 118,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 1,
+          "target_id": "archer",
+          "terminal_result": ""
+        },
+        "width": 1280
+      },
+      {
+        "capture_frame": 118,
+        "combat_tick": 237,
+        "file": "c02_round_01_manual_card_input.png",
+        "height": 720,
+        "name": "round_01_manual_card_input",
+        "round": 1,
+        "state": {
+          "combat_tick": 237,
+          "compact_mode_label": "MODE MANUAL [M]",
+          "compact_mode_visible": true,
+          "control_mode": "manual",
+          "hero_hp": 112,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 0,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "width": 1280
+      },
+      {
+        "capture_frame": 196,
+        "combat_tick": 393,
+        "file": "c02_round_01_assist_control.png",
+        "height": 720,
+        "name": "round_01_assist_control",
+        "round": 1,
+        "state": {
+          "combat_tick": 393,
+          "compact_mode_label": "MODE ASSIST [M]",
+          "compact_mode_visible": true,
+          "control_mode": "assist",
+          "hero_hp": 104,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 0,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "width": 1280
+      },
+      {
+        "capture_frame": 259,
+        "combat_tick": 519,
+        "file": "c02_round_01_auto_restored.png",
+        "height": 720,
+        "name": "round_01_auto_restored",
+        "round": 1,
+        "state": {
+          "combat_tick": 519,
+          "compact_mode_label": "MODE AUTO [M]",
+          "compact_mode_visible": true,
+          "control_mode": "auto",
+          "hero_hp": 96,
+          "hero_id": "hero",
+          "phase": "action",
+          "player_actor_id": "hero",
+          "player_view_bound_to_hero": true,
+          "prepared_cards": 0,
+          "target_id": "blade",
+          "terminal_result": ""
+        },
+        "width": 1280
+      }
+    ],
+    "capture_errors": [],
+    "source_sha256": {
+      "labs/combat_rt_lab/data/rt_c01_group_decisions/scenarios.json": "68579801d88ac0ae23db2e2efd22c4a1b8eea7a4795735020431b5b77ba4b5be",
+      "labs/combat_rt_lab/demo/rt_c02_initial_auto.tscn": "e8ea634c0b31b5df52580ccd7abfc6ade116905f0b1ef9d0e98a37752c29f150",
+      "labs/combat_rt_lab/presentation/battle_lab.tscn": "3b54cf6d6a84335b0f3b6d9a27f7194963a7df55f5ad63c1ae4199decc2b1c6f",
+      "labs/combat_rt_lab/presentation/battle_session.gd": "1283141fd6bdc677186f68c7de8df7b5d97db92332f274f9c99a4e36c0dd2ac3",
+      "reports/next_stage/c02_walkthrough_20261008/c02_walkthrough_capture.gd": "d2b0a97f0b3aee6b25667985e8e72edff61c638658e49c4729a766a53b8e5688",
+      "reports/next_stage/c02_walkthrough_20261008/c02_walkthrough_capture.tscn": "9b9103f4e176a67be58040da696e795c0685724bbea08a6da737baa71c31f6ba",
+      "tests/unit/test_rt_c02_initial_auto_scene.gd": "2851a63e61d8a154a0155f0780f931840f472048196dbdcba24a5b2b5d5c1e58"
+    }
+  },
+  "source_movie": {
+    "path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\jianghu-c02-verify-8e7516ee2237437f953623c7176062f9\\c02_movie_writer_full_v2.avi",
+    "sha256": "5e81b99d18896458b0b8ea913836feb79c2d712734f66806c0a4619d3d101d13",
+    "sha256_was_recorded_by_godot": false,
+    "duration_seconds": 150.633,
+    "size_bytes": 326654106,
+    "video_stream": {
+      "index": 0,
+      "codec_name": "mjpeg",
+      "codec_long_name": "Motion JPEG",
+      "profile": "Baseline",
+      "codec_type": "video",
+      "codec_tag_string": "MJPG",
+      "codec_tag": "0x47504a4d",
+      "width": 1280,
+      "height": 720,
+      "coded_width": 1280,
+      "coded_height": 720,
+      "has_b_frames": 0,
+      "sample_aspect_ratio": "1:1",
+      "display_aspect_ratio": "16:9",
+      "pix_fmt": "yuvj420p",
+      "level": -99,
+      "color_range": "pc",
+      "color_space": "bt470bg",
+      "chroma_location": "center",
+      "r_frame_rate": "30/1",
+      "avg_frame_rate": "30/1",
+      "time_base": "1/30",
+      "start_pts": 0,
+      "start_time": "0.000000",
+      "duration_ts": 4519,
+      "duration": "150.633333",
+      "bit_rate": "15804263",
+      "bits_per_raw_sample": "8",
+      "nb_frames": "4519",
+      "disposition": {
+        "default": 0,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+      }
+    }
+  },
+  "duration_seconds": 150.633,
+  "width": 1280,
+  "height": 720,
+  "fps": 30,
+  "frame_count": 4519,
+  "voice": "en-US-AriaNeural",
+  "edge_tts_rate": "-4%",
+  "audio_tempo_factor": 0.969666,
+  "audio_duration_seconds": 150.633,
+  "video": {
+    "path": "jianghu_c02_control_modes_walkthrough.mp4",
+    "sha256": "97885fef5e6c34b891720810e06974e193ba09e9d268eb31925df2d03dec964d"
+  },
+  "audio": {
+    "path": "narration_en-US-AriaNeural.mp3",
+    "sha256": "72fcafa99c6cc0e8b7eed6081a4ef8b1731a418af99db78d829f2d449dfb7b91"
+  },
+  "transcript": {
+    "path": "subtitles_en.srt",
+    "sha256": "06ab5e627e1bd87c5be87e227e52adfb946aa55b7416ab4a1fd6d872731085bb",
+    "full_text": true
+  },
+  "captions": {
+    "path": "captions_en.ass",
+    "sha256": "c4a28584645de984a18da968d50b88059b57ac3f04cf3497d44f66aee3efbc5a",
+    "burned_in": true,
+    "placement": "single-line, top center at y=43 to keep the battle board visible",
+    "cue_timing": "sentence chunks are split to one line and timed by word count within each synthesized segment"
+  },
+  "narration_segments": [
+    {
+      "index": 1,
+      "kind": "opening",
+      "duration_seconds": 20.184,
+      "text": "This C zero two walkthrough starts from the factory-loaded realtime battle. Chen Yu begins in automatic mode on the two-versus-three training board. The compact command strip shows the current mode while the fight continues. The board and characters are the isolated C zero two lab scenario."
+    },
+    {
+      "index": 2,
+      "kind": "manual_takeover",
+      "duration_seconds": 20.664,
+      "text": "The first M input changes the hero from auto to manual. The player identity stays on hero, and the player view remains bound to that same actor. One prepared card is still available at the change, so manual control can take over the active fight without rebuilding the battle or switching to a different character."
+    },
+    {
+      "index": 3,
+      "kind": "target_and_card",
+      "duration_seconds": 20.952,
+      "text": "While manual, E cycles the target from archer to blade. L then plays the prepared head card, and the prepared count falls from one to zero. The capture report checks both changes in the live scene state after each key event. These inputs use the normal Godot input queue and BattleSession path."
+    },
+    {
+      "index": 4,
+      "kind": "assist_takeover",
+      "duration_seconds": 20.712,
+      "text": "The next M input changes the same hero from manual to assist. The mode label updates with it. The hero identifier and view binding stay unchanged, while the encounter continues to resolve through the shared realtime battle step. This section shows control changing during an ongoing fight."
+    },
+    {
+      "index": 5,
+      "kind": "automatic_restored",
+      "duration_seconds": 22.896,
+      "text": "A third M input restores automatic mode. The recorded sequence is auto, manual, assist, then auto, and each requested mode change is confirmed by the scene state. Target selection and prepared-card play are also checked separately. The compact label stays visible so the current policy can be read during combat."
+    },
+    {
+      "index": 6,
+      "kind": "continued_combat",
+      "duration_seconds": 20.088,
+      "text": "The remaining recording follows the same battle as action markers, health, poise, and cards change. Godot Movie Maker captured the game at thirty frames per second and normal engine time scale. The milestone images were also saved from the running game's viewport, with no desktop capture."
+    },
+    {
+      "index": 7,
+      "kind": "evidence_limits",
+      "duration_seconds": 20.568,
+      "text": "The keys were scripted as Godot input events. They demonstrate the game input path, but they are not an independent human or physical-controller playtest. This is an isolated lab encounter; it does not enter a world battle, change a canonical save, test settlement, or establish combat balance."
+    }
+  ],
+  "milestone_images": [
+    {
+      "path": "godot/reports/next_stage/c02_walkthrough_20261008/c02_opening_auto.png",
+      "sha256": "3fadae70818f1da46ce7534a48162cd3467a47d06b8fd7766bed60b91532691f",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "milestone": "opening_auto",
+      "round": 1
+    },
+    {
+      "path": "godot/reports/next_stage/c02_walkthrough_20261008/c02_round_01_manual_control.png",
+      "sha256": "d6e15e5f05dd06f2c5bef5d80fab8b77bf339a44e5dc4fab3fb2d016b780b9d8",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "milestone": "round_01_manual_control",
+      "round": 1
+    },
+    {
+      "path": "godot/reports/next_stage/c02_walkthrough_20261008/c02_round_01_manual_card_input.png",
+      "sha256": "c6ec9ca20e1a47b977897743d8904cb4d2b99c2a5836c20f22732106595e48ef",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "milestone": "round_01_manual_card_input",
+      "round": 1
+    },
+    {
+      "path": "godot/reports/next_stage/c02_walkthrough_20261008/c02_round_01_assist_control.png",
+      "sha256": "48667d0bea375d96270fa749e4ffe158b1a1e91ef71942cf9f97e2ccc4e32bdf",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "milestone": "round_01_assist_control",
+      "round": 1
+    },
+    {
+      "path": "godot/reports/next_stage/c02_walkthrough_20261008/c02_round_01_auto_restored.png",
+      "sha256": "caaac727ed663f23d84cd744db8ac711d6094fdd3ad2960f739bb16251ce94b0",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "milestone": "round_01_auto_restored",
+      "round": 1
+    }
+  ],
+  "qa_frames": [
+    {
+      "path": "frame_01_002s.jpg",
+      "time_seconds": 2,
+      "sha256": "86e9128cb752b55d84f185b59ccb3386870b4d5e49463703cffffc040ac10695"
+    },
+    {
+      "path": "frame_02_008s.jpg",
+      "time_seconds": 8,
+      "sha256": "ff66411272fca4e0fdc32d251bafaeb45b63406e94834ff9d3a8bd33756d8ba5"
+    },
+    {
+      "path": "frame_03_015s.jpg",
+      "time_seconds": 15,
+      "sha256": "e52f818c847bd3d74fe8f6a3f8cc808294bd7cb324a048beeb8e72c974289108"
+    },
+    {
+      "path": "frame_04_045s.jpg",
+      "time_seconds": 45,
+      "sha256": "5a8e377dbf6924126ef962b6837e9b01ce25366ae4eeca78e98ef8921fdc2762"
+    },
+    {
+      "path": "frame_05_090s.jpg",
+      "time_seconds": 90,
+      "sha256": "9deb3be3de7274520b11aaa37c358a52cdb0baeacb3eb1aa1586785327b47357"
+    },
+    {
+      "path": "frame_06_145s.jpg",
+      "time_seconds": 145,
+      "sha256": "29426d3cb11f3a9cd8c2354fa4c23138c09c3cc8655343e240845f8e952ce73d"
+    }
+  ],
+  "limits": [
+    "Inputs are scripted through Godot's input queue and are not an independent human or controller playtest.",
+    "This is an isolated C02 lab scenario, not a production world battle or balance result.",
+    "AC-39 through AC-41 retain their separate deterministic regression evidence."
+  ]
+}

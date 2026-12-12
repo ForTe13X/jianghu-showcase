@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 1152" width="2048" height="1152">
+  <title>Bamboo Pass V81 west road junction planning diagram</title>
+  <rect width="2048" height="1152" fill="#334f42"/>
+  <rect x="512" y="320" width="448" height="384" fill="#224535" opacity=".8" stroke="#add29b" stroke-width="4" stroke-dasharray="18 10"/>
+  <rect x="680" y="384" width="688" height="384" fill="#715b42" opacity=".55" stroke="#e7be84" stroke-width="4"/>
+  <path d="M500 800L500 670Q505 615 590 608L680 608L750 608L890 608L930 630" fill="none" stroke="#d38b58" stroke-width="48" stroke-linejoin="round"/>
+  <path d="M550 608L680 608L750 608" fill="none" stroke="#a4805a" stroke-width="69" stroke-linejoin="round" opacity=".75"/>
+  <circle cx="680" cy="608" r="15" fill="#eed59f"/>
+  <g fill="#f3e0b7" font-family="sans-serif" font-weight="bold">
+    <text x="62" y="82" font-size="36">V81 west road contact — planning only</text>
+    <text x="550" y="304" font-size="25">block 1 review camera (710,500)</text>
+    <text x="625" y="845" font-size="25">48px exterior ribbon → 72px district contact</text>
+    <text x="690" y="565" font-size="24">existing opening (680,608)</text>
+  </g>
+</svg>

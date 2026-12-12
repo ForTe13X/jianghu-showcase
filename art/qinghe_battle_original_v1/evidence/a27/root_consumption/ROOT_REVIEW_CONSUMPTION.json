@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "packet": "A27_BATTLE_ACTION_SOURCE_REVIEW",
+  "consumed_at": "2026-09-04T04:59:50.6020851+08:00",
+  "coordinator_verdict": "ACCEPT_SOURCE_CANDIDATE_FOR_RUNTIME_CONVERSION_ONLY",
+  "source_manifest_sha256": "bbb2111080999d10172b01bff7e154653750829d1729168e2d37ee89bdf19f3b",
+  "source_process_release_sha256": "77c516f168b5aec3f7aecac028e5b3eeba97ea5b498727a0d32765ebdf5b5cf3",
+  "review_manifest_sha256": "67558f86fbc18d133df4da6a6984a54dcd82f618f774e5b98b09461d20c5cdb4",
+  "reader_release_sha256": "16dbb1ecd84738e61e6e3d88175f518f402938146ee53507003cb2f3ae182f82",
+  "verified_closure": {
+    "listed_members": 3,
+    "actual_members_excluding_manifest": 3,
+    "missing": 0,
+    "extra": 0,
+    "hash_or_size_mismatches": 0,
+    "temporary_reviewer_files": 0
+  },
+  "admission_limits_preserved": [
+    "source candidate only; repository and runtime admission remain separate",
+    "derive actor frames without scaling or resampling and fail on visible clipping",
+    "preserve baked-accent, weapon-jitter, subtle-FX, top-edge and sparse-terminal-frame review findings",
+    "art never authors collision, navigation, path, cover, damage or report facts"
+  ],
+  "runtime_admission": "NOT_RUN",
+  "runtime_binding": "NOT_RUN",
+  "native_exact_head_evidence": "NOT_RUN",
+  "human_acceptance": "NOT_RUN",
+  "next_consumer": "QINGHE_REPORT_ONLY_BATTLE_VISUAL_RUNTIME_CONSUMER"
+}

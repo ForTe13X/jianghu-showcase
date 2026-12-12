@@ -1,0 +1,19 @@
+{
+	"schema_version": 1,
+	"id": "skill.palm.hantan_zhang",
+	"display_name": "寒潭掌",
+	"school": "internal",
+	"tags": ["palm", "cold", "control"],
+	"action_type": "attack",
+	"cooldown": 2,
+	"qi_cost": 10,
+	"range": 1,
+	"power": 120,
+	"damage_type": "internal",
+	"target_rules_allowed": ["nearest_enemy", "lowest_hp_enemy", "priority_controller"],
+	"target_rule_default": "nearest_enemy",
+	"effects": [
+		{"type": "damage"},
+		{"type": "apply_status", "status": "status.chill", "stacks": 1, "duration": 2, "chance": 3500}
+	]
+}

@@ -1,0 +1,1 @@
+This detached candidate uses thirty realtime ticks per mapped legacy turn. Chen Yu regenerates six Qi and Jin'gang four at those boundaries. The baseline deck has no Leiyin, so it produces no control-toughness attempt in this trace. The selected thirty-tick toughness decay remains a candidate policy.

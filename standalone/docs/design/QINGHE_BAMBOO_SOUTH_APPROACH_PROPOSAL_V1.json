@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "status": "rejected after ordinary Main-host collision test; retained as a trial record",
+  "purpose": "macro route candidate that approaches the Bamboo district from its south edge and follows the existing painted trail",
+  "source_images": {
+    "docs/design/QINGHE_BAMBOO_PASS_CURRENT_ROUTE_LAYOUT_V1.png": "4a1152212e53f14ce046fbbd088f510721b9c20949f1c0dba107493a15eaff99",
+    "labs/skeleton_lab/screens/encounter/maps/bamboo_road_detail.png": "e43b16b7175f3b59e38d905d547058e844eb8c36af2b4ed2a5c848063a7f3bb7",
+    "labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png": "6c3c822ff608228e06d7a0bc0aedddc9aee1d5f2bb16803b8e098d2c2268109d"
+  },
+  "displayed_actor_footprint_px": [
+    24,
+    36
+  ],
+  "corridor_width_world_px": 24,
+  "world_waypoints": [
+    [
+      480,
+      795
+    ],
+    [
+      604,
+      797
+    ],
+    [
+      720,
+      797
+    ],
+    [
+      820,
+      797
+    ],
+    [
+      900,
+      790
+    ],
+    [
+      930,
+      768
+    ],
+    [
+      908,
+      738
+    ],
+    [
+      878,
+      708
+    ],
+    [
+      858,
+      676
+    ],
+    [
+      870,
+      650
+    ],
+    [
+      914,
+      628
+    ],
+    [
+      956,
+      612
+    ],
+    [
+      978,
+      608
+    ]
+  ],
+  "current_route_relation": {
+    "starts_at": "V49 west-loop reached point (480,795); first segment follows reached point (604,797)",
+    "district_contact": "district south edge near world (930,768), aligning with the existing master trail's southern endpoint",
+    "target": "V49 central approach (978,608)"
+  },
+  "collision_test": {
+    "evidence": "labs/standalone_qinghe/evidence/bamboo_south_approach_v1/EVIDENCE.md",
+    "reached_through": [
+      "(480,608)",
+      "(480,800)",
+      "(608,800)",
+      "(820,800)",
+      "(930,768)",
+      "(878,708)"
+    ],
+    "blocked_at_foot": [
+      870.0038,
+      687.0667
+    ],
+    "target_that_stalled": [
+      858,
+      676
+    ],
+    "obstruction": "southern_understory footprint x=699..861, y=656..706",
+    "state_hash_unchanged": "not reached; test terminated at collision",
+    "world_rng_unchanged": "not checked after route; test terminated at collision"
+  },
+  "validation_needed": [
+    "input-driven Main-host traversal with ordinary movement and a moving camera",
+    "measured collision clearance for the full actor footprint, not centerline only",
+    "review ground ownership and visible continuity across the south edge",
+    "confirm no landmark/log obstruction or broken interaction approach",
+    "compare unchanged canonical state hash and world RNG cursors"
+  ],
+  "limits": [
+    "the route failed the ordinary movement collision gate and is rejected",
+    "the 24 px corridor is a conservative overlay width, not a measured collision sweep"
+  ]
+}

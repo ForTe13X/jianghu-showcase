@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "item.manual.xihun_zhang_pu",
+	"display_name": "吸魂掌谱",
+	"item_type": "manual",
+	"rarity": "rare",
+	"learn_skill_id": "skill.palm.xihun_zhang",
+	"base_value": 120,
+	"tags": ["manual", "scarce"]
+}

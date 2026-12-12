@@ -1,0 +1,19 @@
+{
+	"schema_version": 1,
+	"id": "skill.blade.xuedao",
+	"display_name": "血刀",
+	"school": "external",
+	"tags": ["blade", "blood"],
+	"action_type": "attack",
+	"cooldown": 1,
+	"qi_cost": 5,
+	"range": 1,
+	"power": 70,
+	"damage_type": "physical",
+	"target_rules_allowed": ["nearest_enemy", "lowest_hp_enemy"],
+	"target_rule_default": "nearest_enemy",
+	"effects": [
+		{"type": "damage"},
+		{"type": "apply_status", "status": "status.bleed", "stacks": 1, "duration": 3, "chance": 10000}
+	]
+}

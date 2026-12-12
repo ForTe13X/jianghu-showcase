@@ -1,0 +1,34 @@
+{
+  "schema": "jianghu.b02_pending_disk_conflict_gut.v1",
+  "recorded_date": "2026-10-09",
+  "source_commit": "34e8f98c3edaad6d545767c908177316811aba2f",
+  "working_tree_changes_present": true,
+  "engine_version": "4.6.2-stable.official.71f334935",
+  "gut_version": "9.6.0",
+  "command": "Godot_v4.6.2-stable_win64_console.exe --headless --path godot -s res://addons/gut/gut_cmdln.gd -gtest=res://tests/unit/test_skeleton_main.gd -gexit",
+  "test_path": "godot/tests/unit/test_skeleton_main.gd",
+  "test_sha256": "190008c35fbe181cfbc21a8e86d83268918134f4ce02eaf0878cbca99961188a",
+  "result": {
+    "tests": 200,
+    "assertions": 1858,
+    "failures": 0,
+    "pending": 0,
+    "duration_seconds": 50.142
+  },
+  "focused_case": "test_rt_sparring_pending_commit_rejects_stale_disk_candidate_and_retries_after_reload",
+  "case_claims": [
+    "stale pending candidate is rejected after a newer valid SaveManager commit",
+    "Main state and named RNG cursors are unchanged on rejection",
+    "primary and previous committed save slot bytes remain unchanged by rejection",
+    "the slot writer lock is released",
+    "cold reload and reinspection publish the pending record with the newer world state"
+  ],
+  "output_log": "godot/reports/next_stage/b02/pending_disk_conflict_20261009/gut_test_skeleton_main_20261009.log",
+  "output_log_sha256": "a903e24a2e60472fdd69d7341516201e2950897f124a2ee11a6ef1f655e95ee2",
+  "limits": [
+    "The intervening writer is modeled by a second in-process SaveManager commit; this Main-level case does not launch a second Godot process.",
+    "The production Main/world battle route and disk-backed RT checkpoint callback are not connected or exercised.",
+    "No battle tick, settlement, reward, or human input was exercised.",
+    "B01 world entry and B02 remain blocked pending authoritative portal endpoints and interior-wall geometry."
+  ]
+}

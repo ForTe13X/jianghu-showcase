@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "mindlaw.huiyan_jue",
+	"display_name": "慧眼诀",
+	"tags": [],
+	"trigger": "on_battle_start",
+	"effects": [
+		{"type": "apply_status", "status": "status.qinghe.huiyan", "stacks": 1, "duration": -1, "chance": 10000}
+	],
+	"charges_per_battle": 1
+}

@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/encounter/components/camera_rig.gd" id="1_camera_rig"]
+
+[node name="CameraRig" type="Node2D"]
+script = ExtResource("1_camera_rig")
+target_path = NodePath("../PlayerActor")
+world_bounds = Rect2(0, 0, 2048, 1152)
+screen_anchor = Vector2(0.5, 0.58)
+
+[node name="Camera2D" type="Camera2D" parent="."]
+unique_name_in_owner = true
+position_smoothing_enabled = false

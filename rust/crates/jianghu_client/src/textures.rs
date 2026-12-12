@@ -1,0 +1,994 @@
+//! Scanned KTX2 PBR triple loader (CC0 Poly Haven & sibling `survival-lab` original kit) paired
+//! with procedural Song lattice window, shan-shui ink screen, and calligraphic decal RGBA maps.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    image::{
+        ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
+        ImageSamplerDescriptor,
+    },
+    pbr::{ExtendedMaterial, MaterialExtension},
+    prelude::*,
+    render::render_resource::{AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat},
+    shader::ShaderRef,
+};
+
+#[derive(ShaderType, Clone, Debug)]
+pub struct SongWaterParams {
+    pub deep_color: Vec4,
+    pub shallow_color: Vec4,
+    pub flow_params: Vec4,
+    pub bounds_z: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct SongWaterExt {
+    #[uniform(100)]
+    pub water: SongWaterParams,
+    #[texture(101)]
+    #[sampler(102)]
+    pub water_normal_map: Handle<Image>,
+}
+
+impl MaterialExtension for SongWaterExt {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/song_water.wesl".into()
+    }
+}
+
+pub type SongWaterMaterial = ExtendedMaterial<StandardMaterial, SongWaterExt>;
+
+#[derive(Clone)]
+pub struct PbrTriple {
+    pub diffuse: Handle<Image>,
+    pub normal: Handle<Image>,
+    pub arm: Handle<Image>,
+}
+
+impl PbrTriple {
+    fn load(asset_server: &AssetServer, stem: &str, diff_suffix: &str) -> Self {
+        Self::load_mode(asset_server, stem, diff_suffix, ImageAddressMode::Repeat)
+    }
+
+    fn load_clamped(asset_server: &AssetServer, stem: &str, diff_suffix: &str) -> Self {
+        Self::load_mode(
+            asset_server,
+            stem,
+            diff_suffix,
+            ImageAddressMode::ClampToEdge,
+        )
+    }
+
+    fn load_mode(
+        asset_server: &AssetServer,
+        stem: &str,
+        diff_suffix: &str,
+        mode: ImageAddressMode,
+    ) -> Self {
+        let diff_path = if diff_suffix.is_empty() {
+            format!("pbr/{stem}.ktx2")
+        } else {
+            format!("pbr/{stem}-{diff_suffix}.ktx2")
+        };
+        Self {
+            diffuse: load_ktx2(asset_server, diff_path, true, mode),
+            normal: load_ktx2(asset_server, format!("pbr/{stem}-nor_gl.ktx2"), false, mode),
+            arm: load_ktx2(asset_server, format!("pbr/{stem}-arm.ktx2"), false, mode),
+        }
+    }
+
+    fn load_custom(
+        asset_server: &AssetServer,
+        diff: &str,
+        norm: &str,
+        arm: &str,
+        mode: ImageAddressMode,
+    ) -> Self {
+        Self {
+            diffuse: load_ktx2(asset_server, format!("pbr/{diff}.ktx2"), true, mode),
+            normal: load_ktx2(asset_server, format!("pbr/{norm}.ktx2"), false, mode),
+            arm: load_ktx2(asset_server, format!("pbr/{arm}.ktx2"), false, mode),
+        }
+    }
+
+    pub fn to_material(
+        &self,
+        materials: &mut Assets<StandardMaterial>,
+        tint: Color,
+        roughness: f32,
+        metallic: f32,
+    ) -> Handle<StandardMaterial> {
+        materials.add(StandardMaterial {
+            base_color: tint,
+            base_color_texture: Some(self.diffuse.clone()),
+            normal_map_texture: Some(self.normal.clone()),
+            occlusion_texture: Some(self.arm.clone()),
+            metallic_roughness_texture: Some(self.arm.clone()),
+            perceptual_roughness: roughness,
+            metallic,
+            ..default()
+        })
+    }
+
+    pub fn to_decal_material(
+        &self,
+        materials: &mut Assets<StandardMaterial>,
+        tint: Color,
+        roughness: f32,
+        reflectance: f32,
+    ) -> Handle<StandardMaterial> {
+        materials.add(StandardMaterial {
+            base_color: tint,
+            base_color_texture: Some(self.diffuse.clone()),
+            normal_map_texture: Some(self.normal.clone()),
+            occlusion_texture: Some(self.arm.clone()),
+            metallic_roughness_texture: Some(self.arm.clone()),
+            perceptual_roughness: roughness,
+            reflectance,
+            metallic: 0.0,
+            alpha_mode: AlphaMode::Blend,
+            depth_bias: 2.0,
+            ..default()
+        })
+    }
+}
+
+fn load_ktx2(
+    asset_server: &AssetServer,
+    path: String,
+    is_srgb: bool,
+    mode: ImageAddressMode,
+) -> Handle<Image> {
+    asset_server
+        .load_builder()
+        .with_settings(move |s: &mut ImageLoaderSettings| {
+            s.is_srgb = is_srgb;
+            s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                address_mode_u: mode,
+                address_mode_v: mode,
+                anisotropy_clamp: 8,
+                ..ImageSamplerDescriptor::linear()
+            });
+        })
+        .load(path)
+}
+
+#[derive(Resource)]
+#[allow(dead_code)]
+pub struct ProceduralTextures {
+    // Scanned 1024×1024 Zstd KTX2 full PBR triples (Diffuse + normal + AO/roughness/metal)
+    pub grass: PbrTriple,
+    pub pasture: PbrTriple,
+    pub lawn: PbrTriple,
+    pub woodland: PbrTriple,
+    pub forest_litter: PbrTriple,
+    pub dry_loam: PbrTriple,
+    pub dirt: PbrTriple,
+    pub gravel: PbrTriple,
+    pub flagstone: PbrTriple,
+    pub park_setts: PbrTriple,
+    pub yard_drain_stone: PbrTriple,
+    pub clay_setts: PbrTriple,
+    pub slate_yard: PbrTriple,
+    pub limestone: PbrTriple,
+    pub wood_floor: PbrTriple,
+    pub oak_plank: PbrTriple,
+    pub reading_oak: PbrTriple,
+    pub plaster_wall: PbrTriple,
+    pub limewash: PbrTriple,
+    pub roof_tile: PbrTriple,
+    pub roof_slate: PbrTriple,
+    pub red_brick: PbrTriple,
+    pub aged_wood: PbrTriple,
+    pub oak_timber: PbrTriple,
+    pub door_timber: PbrTriple,
+    pub linen_fabric: PbrTriple,
+    pub leather: PbrTriple,
+    pub bare_steel: PbrTriple,
+    pub brass: PbrTriple,
+    // Botanical bark + clamped alpha-cutout foliage leaf-spray & understory triples
+    pub oak_bark_pbr: PbrTriple,
+    pub birch_bark_pbr: PbrTriple,
+    pub oak_spray: PbrTriple,
+    pub birch_spray: PbrTriple,
+    pub woodland_bough: PbrTriple,
+    pub prairie_understory: PbrTriple,
+    // Scanned 256×256 BC7 weathering decals (clamped)
+    pub curb_dirt_a: PbrTriple,
+    pub curb_dirt_b: PbrTriple,
+    pub leaf_scatter_a: PbrTriple,
+    pub leaf_scatter_b: PbrTriple,
+    pub plinth_moss_a: PbrTriple,
+    pub plinth_damp_a: PbrTriple,
+    pub mud_track_a: PbrTriple,
+    pub puddle_a: PbrTriple,
+    pub water_normal: Handle<Image>,
+    // Procedural specialty textures & calligraphic alpha masks
+    pub celadon_tile: Handle<Image>,
+    pub lattice_window: Handle<Image>,
+    pub ink_screen: Handle<Image>,
+    pub foliage_leaf: Handle<Image>,
+    pub decal_wine: Handle<Image>,
+    pub decal_scorch: Handle<Image>,
+    pub decal_frost: Handle<Image>,
+    pub decal_ink: Handle<Image>,
+    pub decal_thunder: Handle<Image>,
+    pub decal_snare: Handle<Image>,
+    pub decal_dust: Handle<Image>,
+    pub decal_molten_crack: Handle<Image>,
+    pub plaza_medallion: Handle<Image>,
+    // High-detail painted procedural VFX sprites & Daoist `八卦剑阵` formation rune map
+    pub vfx_bagua_array: Handle<Image>,
+    pub vfx_flame_plume: Handle<Image>,
+    pub vfx_smoke_wisp: Handle<Image>,
+    pub vfx_spark_streak: Handle<Image>,
+    pub vfx_frost_shard: Handle<Image>,
+    pub vfx_aura_flare: Handle<Image>,
+    // Blender-baked Song Dynasty PBR-textured/UV/tangent/AO GLB scenes (22 models)
+    pub glb_wine_jar: Handle<WorldAsset>,
+    pub glb_wine_vat: Handle<WorldAsset>,
+    pub glb_tea_table: Handle<WorldAsset>,
+    pub glb_song_lantern: Handle<WorldAsset>,
+    pub glb_bronze_ding: Handle<WorldAsset>,
+    pub glb_sampan_boat: Handle<WorldAsset>,
+    pub glb_taihu_rock: Handle<WorldAsset>,
+    pub glb_stone_lantern: Handle<WorldAsset>,
+    pub glb_war_drum: Handle<WorldAsset>,
+    pub glb_apothecary_cabinet: Handle<WorldAsset>,
+    pub glb_gourd_douli: Handle<WorldAsset>,
+    pub glb_stone_paifang: Handle<WorldAsset>,
+    pub glb_hongqiao_bridge: Handle<WorldAsset>,
+    pub glb_grain_barge: Handle<WorldAsset>,
+    pub glb_promenade_lamp: Handle<WorldAsset>,
+    pub glb_oxcart: Handle<WorldAsset>,
+    pub glb_song_hero_coat: Handle<WorldAsset>,
+    pub glb_rig_humanoid_song: Handle<WorldAsset>,
+    /// Exported alphabetically from `rig_humanoid_song.glb`:
+    /// `[0]=cast_ultimate, [1]=dash, [2]=idle, [3]=run, [4]=slash`.
+    pub rig_humanoid_anims: [Handle<AnimationClip>; 5],
+    pub glb_sika_deer: Handle<WorldAsset>,
+    pub glb_mountain_wolf: Handle<WorldAsset>,
+    pub glb_wild_boar: Handle<WorldAsset>,
+    // Single-primitive meshes for GPU-instanced 1,600+ crowd citizens
+    pub mesh_song_robe: Handle<Mesh>,
+    pub mesh_song_head: Handle<Mesh>,
+    // Curated classical textured CC0/original GLBs (`rust/assets/pbr/props/`)
+    pub prop_market_crates: Handle<WorldAsset>,
+    pub prop_stoneware: Handle<WorldAsset>,
+    pub prop_marsh_rug: Handle<WorldAsset>,
+    pub prop_river_print: Handle<WorldAsset>,
+}
+
+impl ProceduralTextures {
+    pub fn build(asset_server: &AssetServer, images: &mut Assets<Image>) -> Self {
+        let glb = |name: &str| {
+            asset_server.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{name}.glb")))
+        };
+        let prop_glb = |name: &str| {
+            asset_server.load(GltfAssetLabel::Scene(0).from_asset(format!("pbr/props/{name}.glb")))
+        };
+        Self {
+            grass: PbrTriple::load(asset_server, "grass_ground", "Diffuse"),
+            pasture: PbrTriple::load(asset_server, "regional-pasture", "Diffuse"),
+            lawn: PbrTriple::load(asset_server, "regional-cut-turf", "Diffuse"),
+            woodland: PbrTriple::load(asset_server, "woodland211-floor", "Diffuse"),
+            forest_litter: PbrTriple::load(asset_server, "natural-forest-litter", "Diffuse"),
+            dry_loam: PbrTriple::load(asset_server, "natural-dry-loam", "Diffuse"),
+            dirt: PbrTriple::load(asset_server, "brown_mud_dry", "Diffuse"),
+            gravel: PbrTriple::load(asset_server, "sandy_gravel", "Diffuse"),
+            flagstone: PbrTriple::load(asset_server, "tower-dressed-stone", "Diffuse"),
+            park_setts: PbrTriple::load(asset_server, "park-setts", "Diffuse"),
+            yard_drain_stone: PbrTriple::load(asset_server, "yard-drain-stone", "Diffuse"),
+            clay_setts: PbrTriple::load(asset_server, "corner-clay-setts", "Diffuse"),
+            slate_yard: PbrTriple::load(asset_server, "yard-graded-stone", "Diffuse"),
+            limestone: PbrTriple::load(asset_server, "residential-limestone", "Diffuse"),
+            wood_floor: PbrTriple::load(asset_server, "wood_floor", "Diffuse"),
+            oak_plank: PbrTriple::load(asset_server, "upper-strip-oak", "Diffuse"),
+            reading_oak: PbrTriple::load(asset_server, "library138-reading-oak", "Diffuse"),
+            plaster_wall: PbrTriple::load(asset_server, "auditorium-plaster", "Diffuse"),
+            limewash: PbrTriple::load(asset_server, "upper-limewash", "Diffuse"),
+            roof_tile: PbrTriple::load(asset_server, "roof_tiles", "Diffuse"),
+            roof_slate: PbrTriple::load(asset_server, "roof_slates_02", "Diffuse"),
+            red_brick: PbrTriple::load(asset_server, "red_brick_03", "Diffuse"),
+            aged_wood: PbrTriple::load(asset_server, "aged-wood", "Diffuse"),
+            oak_timber: PbrTriple::load(asset_server, "oak-timber", "Diffuse"),
+            door_timber: PbrTriple::load(asset_server, "door-timber", "Diffuse"),
+            linen_fabric: PbrTriple::load(asset_server, "linen-fabric", "Diffuse"),
+            leather: PbrTriple::load(asset_server, "leather", "Diffuse"),
+            bare_steel: PbrTriple::load(asset_server, "bare-steel", "Diffuse"),
+            brass: PbrTriple::load(asset_server, "brass", "Diffuse"),
+            oak_bark_pbr: PbrTriple::load_custom(
+                asset_server,
+                "oak-bark",
+                "oak-normal",
+                "oak-arm",
+                ImageAddressMode::Repeat,
+            ),
+            birch_bark_pbr: PbrTriple::load_custom(
+                asset_server,
+                "birch-bark",
+                "birch-normal",
+                "birch-arm",
+                ImageAddressMode::Repeat,
+            ),
+            oak_spray: PbrTriple::load_clamped(asset_server, "oak-spray", ""),
+            birch_spray: PbrTriple::load_clamped(asset_server, "birch-spray", ""),
+            woodland_bough: PbrTriple::load_clamped(asset_server, "woodland-bough", "Diffuse"),
+            prairie_understory: PbrTriple::load_clamped(
+                asset_server,
+                "prairie-understory",
+                "Diffuse",
+            ),
+            curb_dirt_a: PbrTriple::load_clamped(asset_server, "curb-gutter-dirt-01", "Diffuse"),
+            curb_dirt_b: PbrTriple::load_clamped(asset_server, "curb-gutter-dirt-02", "Diffuse"),
+            leaf_scatter_a: PbrTriple::load_clamped(asset_server, "leaf-scatter-01", "Diffuse"),
+            leaf_scatter_b: PbrTriple::load_clamped(asset_server, "leaf-scatter-02", "Diffuse"),
+            plinth_moss_a: PbrTriple::load_clamped(asset_server, "plinth-moss-01", "Diffuse"),
+            plinth_damp_a: PbrTriple::load_clamped(asset_server, "plinth-damp-01", "Diffuse"),
+            mud_track_a: PbrTriple::load_clamped(asset_server, "mud-track-01", "Diffuse"),
+            puddle_a: PbrTriple::load_clamped(asset_server, "puddle-01", "Diffuse"),
+            water_normal: load_ktx2(
+                asset_server,
+                "pbr/water-nor_gl.ktx2".to_owned(),
+                false,
+                ImageAddressMode::Repeat,
+            ),
+            celadon_tile: images.add(make_tiled(256, celadon_tile_px)),
+            lattice_window: images.add(make_clamped(256, lattice_px)),
+            ink_screen: images.add(make_clamped(256, ink_screen_px)),
+            foliage_leaf: images.add(make_tiled(256, foliage_px)),
+            decal_wine: images.add(make_clamped(192, decal_wine_px)),
+            decal_scorch: images.add(make_clamped(192, decal_scorch_px)),
+            decal_frost: images.add(make_clamped(192, decal_frost_px)),
+            decal_ink: images.add(make_clamped(192, decal_ink_px)),
+            decal_thunder: images.add(make_clamped(192, decal_thunder_px)),
+            decal_snare: images.add(make_clamped(192, decal_snare_px)),
+            decal_dust: images.add(make_clamped(192, decal_dust_px)),
+            decal_molten_crack: images.add(make_clamped(256, decal_molten_crack_px)),
+            plaza_medallion: images.add(make_clamped(384, plaza_medallion_px)),
+            vfx_bagua_array: images.add(make_clamped(512, vfx_bagua_array_px)),
+            vfx_flame_plume: images.add(make_clamped(256, vfx_flame_plume_px)),
+            vfx_smoke_wisp: images.add(make_clamped(192, vfx_smoke_wisp_px)),
+            vfx_spark_streak: images.add(make_clamped(128, vfx_spark_streak_px)),
+            vfx_frost_shard: images.add(make_clamped(256, vfx_frost_shard_px)),
+            vfx_aura_flare: images.add(make_clamped(192, vfx_aura_flare_px)),
+            glb_wine_jar: glb("wine_jar"),
+            glb_wine_vat: glb("wine_vat"),
+            glb_tea_table: glb("tea_table"),
+            glb_song_lantern: glb("song_lantern"),
+            glb_bronze_ding: glb("bronze_ding"),
+            glb_sampan_boat: glb("sampan_boat"),
+            glb_taihu_rock: glb("taihu_rock"),
+            glb_stone_lantern: glb("stone_lantern"),
+            glb_war_drum: glb("war_drum"),
+            glb_apothecary_cabinet: glb("apothecary_cabinet"),
+            glb_gourd_douli: glb("gourd_douli"),
+            glb_stone_paifang: glb("stone_paifang"),
+            glb_hongqiao_bridge: glb("hongqiao_bridge"),
+            glb_grain_barge: glb("grain_barge"),
+            glb_promenade_lamp: glb("promenade_lamp"),
+            glb_oxcart: glb("oxcart"),
+            glb_song_hero_coat: glb("song_hero_coat"),
+            glb_rig_humanoid_song: glb("rig_humanoid_song"),
+            rig_humanoid_anims: std::array::from_fn(|i| {
+                asset_server
+                    .load(GltfAssetLabel::Animation(i).from_asset("models/rig_humanoid_song.glb"))
+            }),
+            glb_sika_deer: glb("sika_deer"),
+            glb_mountain_wolf: glb("mountain_wolf"),
+            glb_wild_boar: glb("wild_boar"),
+            mesh_song_robe: asset_server.load(
+                GltfAssetLabel::Primitive {
+                    mesh: 0,
+                    primitive: 0,
+                }
+                .from_asset("models/song_robe_male.glb"),
+            ),
+            mesh_song_head: asset_server.load(
+                GltfAssetLabel::Primitive {
+                    mesh: 0,
+                    primitive: 0,
+                }
+                .from_asset("models/song_head.glb"),
+            ),
+            prop_market_crates: prop_glb("market-crates"),
+            prop_stoneware: prop_glb("gallery-stoneware"),
+            prop_marsh_rug: prop_glb("marsh-rug"),
+            prop_river_print: prop_glb("river-print"),
+        }
+    }
+
+    pub fn all_critical_loaded(&self, asset_server: &AssetServer) -> bool {
+        let imgs = [
+            &self.grass.diffuse,
+            &self.pasture.diffuse,
+            &self.lawn.diffuse,
+            &self.forest_litter.diffuse,
+            &self.park_setts.diffuse,
+            &self.yard_drain_stone.diffuse,
+            &self.reading_oak.diffuse,
+            &self.roof_tile.diffuse,
+            &self.roof_slate.diffuse,
+            &self.limewash.diffuse,
+            &self.linen_fabric.diffuse,
+            &self.oak_bark_pbr.diffuse,
+            &self.birch_bark_pbr.diffuse,
+            &self.oak_spray.diffuse,
+            &self.birch_spray.diffuse,
+            &self.woodland_bough.diffuse,
+            &self.prairie_understory.diffuse,
+            &self.curb_dirt_a.diffuse,
+            &self.leaf_scatter_a.diffuse,
+            &self.puddle_a.diffuse,
+            &self.water_normal,
+        ];
+        if imgs
+            .iter()
+            .any(|h| !asset_server.is_loaded_with_dependencies(h.id()))
+        {
+            return false;
+        }
+        if !asset_server.is_loaded_with_dependencies(self.mesh_song_robe.id())
+            || !asset_server.is_loaded_with_dependencies(self.mesh_song_head.id())
+        {
+            return false;
+        }
+        let scenes = [
+            &self.glb_wine_jar,
+            &self.glb_tea_table,
+            &self.glb_song_lantern,
+            &self.glb_bronze_ding,
+            &self.glb_sampan_boat,
+            &self.glb_taihu_rock,
+            &self.glb_stone_lantern,
+            &self.glb_war_drum,
+            &self.glb_apothecary_cabinet,
+            &self.glb_gourd_douli,
+            &self.glb_stone_paifang,
+            &self.glb_hongqiao_bridge,
+            &self.glb_grain_barge,
+            &self.glb_promenade_lamp,
+            &self.glb_oxcart,
+            &self.glb_song_hero_coat,
+            &self.glb_rig_humanoid_song,
+            &self.glb_sika_deer,
+            &self.glb_mountain_wolf,
+            &self.glb_wild_boar,
+            &self.prop_market_crates,
+            &self.prop_stoneware,
+            &self.prop_marsh_rug,
+            &self.prop_river_print,
+        ];
+        scenes
+            .iter()
+            .all(|h| asset_server.is_loaded_with_dependencies(h.id()))
+            && self
+                .rig_humanoid_anims
+                .iter()
+                .all(|h| asset_server.is_loaded_with_dependencies(h.id()))
+    }
+}
+
+fn make_image(size: u32, mode: ImageAddressMode, f: fn(u32, u32, u32) -> [u8; 4]) -> Image {
+    let mut data = Vec::with_capacity((size * size * 4) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            data.extend_from_slice(&f(x, y, size));
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: mode,
+        address_mode_v: mode,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: 8,
+        ..default()
+    });
+    img
+}
+
+fn make_tiled(size: u32, f: fn(u32, u32, u32) -> [u8; 4]) -> Image {
+    make_image(size, ImageAddressMode::Repeat, f)
+}
+
+fn make_clamped(size: u32, f: fn(u32, u32, u32) -> [u8; 4]) -> Image {
+    make_image(size, ImageAddressMode::ClampToEdge, f)
+}
+
+#[inline]
+fn hash2(x: i32, y: i32) -> f32 {
+    let mut n = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263);
+    n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
+    ((n ^ (n >> 16)) & 0xFFFF) as f32 / 65_535.0
+}
+
+fn tile_noise(u: f32, v: f32, period: i32) -> f32 {
+    let x = u * period as f32;
+    let y = v * period as f32;
+    let ix = x.floor() as i32;
+    let iy = y.floor() as i32;
+    let fx = x - ix as f32;
+    let fy = y - iy as f32;
+    let sx = fx * fx * (3.0 - 2.0 * fx);
+    let sy = fy * fy * (3.0 - 2.0 * fy);
+    let a = hash2(ix.rem_euclid(period), iy.rem_euclid(period));
+    let b = hash2((ix + 1).rem_euclid(period), iy.rem_euclid(period));
+    let c = hash2(ix.rem_euclid(period), (iy + 1).rem_euclid(period));
+    let d = hash2((ix + 1).rem_euclid(period), (iy + 1).rem_euclid(period));
+    (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy
+}
+
+fn fbm_tile(u: f32, v: f32, base: i32) -> f32 {
+    tile_noise(u, v, base) * 0.55
+        + tile_noise(u, v, base * 2) * 0.30
+        + tile_noise(u, v, base * 4) * 0.15
+}
+
+#[inline]
+fn rgba(r: f32, g: f32, b: f32, a: f32) -> [u8; 4] {
+    [
+        (r.clamp(0.0, 1.0) * 255.0) as u8,
+        (g.clamp(0.0, 1.0) * 255.0) as u8,
+        (b.clamp(0.0, 1.0) * 255.0) as u8,
+        (a.clamp(0.0, 1.0) * 255.0) as u8,
+    ]
+}
+
+fn foliage_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32;
+    let clump = fbm_tile(u, v, 10);
+    let leaf = tile_noise(u, v, 36);
+    let fleck = tile_noise(u + 0.43, v + 0.29, 72);
+    let cavity = if leaf < 0.30 {
+        0.56
+    } else if leaf > 0.72 {
+        1.18
+    } else {
+        0.90
+    };
+    let tone = (0.58 + clump * 0.42) * cavity + (fleck - 0.5) * 0.14;
+    rgba(tone * 0.92, tone, tone * 0.86, 1.0)
+}
+
+fn celadon_tile_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let step = s / 4;
+    let lx = x % step;
+    let ly = y % step;
+    let n = (fbm_tile(x as f32 / s as f32, y as f32 / s as f32, 12) - 0.5) * 0.05;
+    if lx < 2 || ly < 2 {
+        return rgba(0.27, 0.35, 0.33, 1.0);
+    }
+    if lx == 5 || ly == 5 || lx == step - 4 || ly == step - 4 {
+        return rgba(0.41 + n, 0.53 + n, 0.49 + n, 1.0);
+    }
+    rgba(0.67 + n, 0.69 + n, 0.63 + n, 1.0)
+}
+
+fn lattice_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32;
+    let border = !(0.07..=0.93).contains(&u) || !(0.07..=0.93).contains(&v);
+    let gx = (u * 6.0).fract();
+    let gy = (v * 8.0).fract();
+    if border || gx < 0.14 || gy < 0.13 {
+        return rgba(0.30, 0.14, 0.08, 1.0);
+    }
+    let glow = 1.0 - ((u - 0.5).powi(2) + (v - 0.5).powi(2)).sqrt() * 0.42;
+    rgba(0.96 * glow, 0.80 * glow, 0.52 * glow, 1.0)
+}
+
+fn ink_screen_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32;
+    if !(0.04..=0.96).contains(&u) || !(0.05..=0.95).contains(&v) || ((u * 4.0).fract() < 0.045) {
+        return rgba(0.28, 0.14, 0.08, 1.0);
+    }
+    let far_h = 0.42 + (u * 6.8).sin() * 0.09 + (u * 14.0 + 1.1).cos() * 0.04;
+    let mid_h = 0.58 + (u * 9.5 + 2.2).sin() * 0.08 + (u * 19.0).cos() * 0.03;
+    let near_h = 0.74 + (u * 5.2 + 0.5).cos() * 0.06;
+    if ((u - 0.73).powi(2) + (v - 0.25).powi(2)).sqrt() < 0.055 {
+        return rgba(0.76, 0.22, 0.16, 1.0);
+    }
+    let paper = 0.87 + (hash2(x as i32, y as i32) - 0.5) * 0.04;
+    if v > near_h {
+        let c = 0.15 + ((v - near_h) / 0.16).clamp(0.0, 1.0) * 0.14;
+        rgba(c, c * 1.04, c * 1.02, 1.0)
+    } else if v > mid_h {
+        let c = 0.34 + ((v - mid_h) / 0.18).clamp(0.0, 1.0) * 0.24;
+        rgba(c * 0.96, c * 1.02, c, 1.0)
+    } else if v > far_h {
+        let c = 0.56 + ((v - far_h) / 0.18).clamp(0.0, 1.0) * 0.22;
+        rgba(c * 0.95, c, c * 0.98, 1.0)
+    } else {
+        rgba(paper, paper * 0.95, paper * 0.85, 1.0)
+    }
+}
+
+fn polar(x: u32, y: u32, s: u32) -> (f32, f32) {
+    let dx = (x as f32 / s as f32) * 2.0 - 1.0;
+    let dy = (y as f32 / s as f32) * 2.0 - 1.0;
+    ((dx * dx + dy * dy).sqrt(), dy.atan2(dx))
+}
+
+fn decal_wine_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    let edge = 0.72 + (a * 5.0).sin() * 0.12 + (a * 9.0 + 1.3).cos() * 0.08;
+    let alpha = ((edge - r) * 6.5).clamp(0.0, 1.0) * 0.78;
+    let rim = if r > edge - 0.11 { 0.82 } else { 1.0 };
+    rgba(0.56 * rim, 0.32 * rim, 0.08, alpha)
+}
+
+fn decal_scorch_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    let rays = 0.78 + (a * 11.0).sin() * 0.11 + (a * 7.0).cos() * 0.07;
+    let alpha = ((rays - r) / rays).clamp(0.0, 1.0).powf(1.35) * 0.88;
+    let glow = (1.0 - r / 0.36).clamp(0.0, 1.0).powf(2.0);
+    rgba(0.07 + glow * 0.82, 0.05 + glow * 0.28, 0.04, alpha)
+}
+
+fn decal_frost_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    let star = 0.76 + (a * 6.0).cos().abs() * 0.18;
+    let ring = ((r * 10.0).sin() * 0.5 + 0.5) * 0.22;
+    let alpha = ((star - r) * 3.8).clamp(0.0, 1.0) * 0.74;
+    rgba(0.52 + ring, 0.88 + ring * 0.4, 0.99, alpha)
+}
+
+fn decal_ink_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let dx = (x as f32 / s as f32) * 2.0 - 1.0;
+    let dy = ((y as f32 / s as f32) * 2.0 - 1.0) * 1.9;
+    let r = (dx * dx + dy * dy).sqrt();
+    let a = dy.atan2(dx);
+    let jitter = 0.78 + (a * 8.0).sin() * 0.14;
+    let ring = ((r - 0.56).abs() < 0.22) as u8 as f32;
+    let core = ((jitter - r) * 3.2).clamp(0.0, 1.0);
+    rgba(0.05, 0.07, 0.09, (core * (0.45 + ring * 0.32)).min(0.76))
+}
+
+fn decal_thunder_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    let outer = (1.0 - ((r - 0.82).abs() / 0.065)).clamp(0.0, 1.0);
+    let inner = (1.0 - ((r - 0.56).abs() / 0.045)).clamp(0.0, 1.0);
+    let spokes = ((a * 4.0).sin().abs() < 0.10 && r > 0.22 && r < 0.84) as u8 as f32;
+    let burn = (1.0 - r / 0.72).clamp(0.0, 1.0) * 0.52;
+    let rune = (outer + inner + spokes * 0.75).clamp(0.0, 1.0);
+    rgba(
+        0.08 + rune * 0.58,
+        0.07 + rune * 0.48,
+        0.13 + rune * 0.85,
+        (burn + rune * 0.78).min(0.92),
+    )
+}
+
+fn decal_snare_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    if r > 0.94 {
+        return [0, 0, 0, 0];
+    }
+    let dx = ((x as f32 / s as f32) * 8.0).fract();
+    let dy = ((y as f32 / s as f32) * 8.0).fract();
+    let rim = r > 0.84;
+    if rim && ((a * 4.0).sin().abs() > 0.92) {
+        rgba(0.84, 0.64, 0.26, 0.96)
+    } else if dx < 0.14 || dy < 0.14 || rim {
+        rgba(0.76, 0.62, 0.38, 0.88)
+    } else {
+        rgba(0.18, 0.14, 0.09, 0.12)
+    }
+}
+
+fn decal_dust_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    let edge = 0.76 + (a * 6.0).cos() * 0.14;
+    let alpha = ((edge - r) / edge).clamp(0.0, 1.0) * 0.52;
+    rgba(0.56, 0.45, 0.31, alpha)
+}
+
+/// High-contrast jagged obsidian-and-lava radial ground fissure web (TLBB *光明殿* fire burst tribute).
+fn decal_molten_crack_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    if r > 0.98 {
+        return [0, 0, 0, 0];
+    }
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32;
+    let warp = (fbm_tile(u, v, 8) - 0.5) * 0.44 + (r * 14.0).sin() * 0.085;
+    let a_w = a + warp;
+    // 9 primary jagged radial magma veins + secondary ring fracture
+    let spokes = ((a_w * 4.5).sin().abs()).powf(0.45);
+    let sub_spokes = (((a_w + 0.35) * 9.0).sin().abs()).powf(0.48);
+    let fall = (1.0 - r / 0.96).clamp(0.0, 1.0);
+    let crack_w = 0.24 * fall + 0.06;
+    let primary = (1.0 - (spokes / crack_w)).clamp(0.0, 1.0);
+    let secondary = (1.0 - (sub_spokes / (crack_w * 0.62))).clamp(0.0, 1.0) * (1.0 - r * 0.85);
+    let ring_f = (1.0 - ((r - 0.50 - warp * 0.18).abs() / 0.048)).clamp(0.0, 1.0) * 0.82;
+    let core = (1.0 - r / 0.30).clamp(0.0, 1.0).powf(1.55);
+    let lava = (primary.max(secondary).max(ring_f) * fall.powf(0.45) + core).clamp(0.0, 1.0);
+    let basalt_rim = (1.0 - (spokes / (crack_w * 2.15))).clamp(0.0, 1.0) * fall;
+    let scorch = (1.0 - r / 0.86).clamp(0.0, 1.0).powf(1.6) * 0.68;
+    let alpha = (scorch + basalt_rim * 0.72 + lava * 0.98).clamp(0.0, 0.96);
+    if lava > 0.58 {
+        let hot = ((lava - 0.58) / 0.42).clamp(0.0, 1.0);
+        rgba(1.0, 0.44 + hot * 0.50, 0.06 + hot * 0.46, alpha)
+    } else if lava > 0.18 {
+        let mid = (lava - 0.18) / 0.40;
+        rgba(0.28 + mid * 0.70, 0.05 + mid * 0.28, 0.02, alpha)
+    } else {
+        rgba(0.06, 0.04, 0.035, alpha)
+    }
+}
+
+/// Dark charcoal-slate concentric radial fan-stone Northern Song ceremonial medallion plaza
+/// framed with inlaid warm sandstone & tarnished antique-bronze compass rings (TLBB *光明殿* value discipline).
+fn plaza_medallion_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    if r > 0.97 {
+        return [0, 0, 0, 0];
+    }
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32;
+    let grain = (fbm_tile(u, v, 14) - 0.5) * 0.09 + (tile_noise(u, v, 48) - 0.5) * 0.045;
+    let edge_aa = ((0.97 - r) / 0.045).clamp(0.0, 1.0);
+
+    // Subtle concentric ashlar fan rings inspired by classical Song temple courtyards
+    let rings = 6.0f32;
+    let rf = r * rings;
+    let ring_idx = rf.floor() as i32;
+    let r_local = rf.fract();
+    let segs = match ring_idx {
+        0 => 1.0,
+        1 => 8.0,
+        2 => 16.0,
+        3 => 24.0,
+        4 => 32.0,
+        _ => 40.0,
+    };
+    let ang_norm = (a + std::f32::consts::PI) / std::f32::consts::TAU;
+    let offset = if ring_idx % 2 == 0 { 0.0 } else { 0.5 };
+    let af = (ang_norm * segs + offset).fract();
+    let stone_id = hash2(ring_idx * 17, (ang_norm * segs + offset).floor() as i32);
+    let mortar = r_local < 0.075 || (segs > 1.0 && af < (0.065 / (ring_idx as f32 * 0.42 + 0.6)));
+    let bronze_ring =
+        (r - 0.905).abs() < 0.022 || (r - 0.51).abs() < 0.014 || (r - 0.19).abs() < 0.015;
+    let trigram_tick = (0.54..=0.61).contains(&r) && ((a * 4.0).sin().abs() < 0.09);
+
+    let (cr, cg, cb) = if bronze_ring || trigram_tick {
+        (0.56 + grain * 0.6, 0.44 + grain * 0.5, 0.24 + grain * 0.3)
+    } else if mortar {
+        (0.11, 0.105, 0.11)
+    } else {
+        // Deep charcoal-plum slate darkening slightly toward center so actors & elemental VFX pop cleanly
+        let tone = 0.22 + (stone_id - 0.5) * 0.07 + r * 0.08 + grain;
+        (tone * 1.04, tone * 0.95, tone * 0.96)
+    };
+    rgba(cr, cg, cb, edge_aa * 0.86)
+}
+
+/// 512×512 concentric Northern Song Daoist `八卦剑阵` calligraphic formation array decal:
+/// triple hairline seal borders, 64 outer astrolabe notches, authentic 8 broken/solid Bagua
+/// trigram stacks, interlocking octagram star lines, and radial inner talisman ticks.
+fn vfx_bagua_array_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, a) = polar(x, y, s);
+    if r > 0.99 {
+        return [0, 0, 0, 0];
+    }
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32;
+    let brush = 0.82 + 0.30 * fbm_tile(u, v, 14);
+    let ang = (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU);
+
+    let ring =
+        |radius: f32, half_w: f32| -> f32 { (1.0 - ((r - radius).abs() / half_w)).clamp(0.0, 1.0) };
+    let mut ink = 0.0f32;
+    ink = ink.max(ring(0.94, 0.014));
+    ink = ink.max(ring(0.88, 0.008));
+    ink = ink.max(ring(0.65, 0.011));
+    ink = ink.max(ring(0.61, 0.006));
+    ink = ink.max(ring(0.39, 0.010));
+    ink = ink.max(ring(0.18, 0.009));
+
+    // 64 crisp outer compass notches + 8 cardinal seal bosses
+    if (0.88..=0.94).contains(&r) {
+        let tick = ((ang * 32.0).cos().abs()).powf(8.0);
+        ink = ink.max(tick * 0.82);
+    }
+    let oct_idx = ((ang / std::f32::consts::TAU) * 8.0).floor() as usize % 8;
+    let oct_local = ((ang / std::f32::consts::TAU) * 8.0).fract() - 0.5;
+    if oct_local.abs() < 0.032 && (0.61..=0.88).contains(&r) {
+        ink = ink.max(0.75);
+    }
+
+    // Authentic Early-Heaven Bagua trigram patterns (bit 0 = inner, bit 2 = outer; 1 = solid yang)
+    const TRIGRAMS: [u8; 8] = [0b111, 0b011, 0b101, 0b001, 0b100, 0b010, 0b110, 0b000];
+    let bars = TRIGRAMS[oct_idx];
+    if oct_local.abs() < 0.32 {
+        for b in 0..3u8 {
+            let br = 0.705 + f32::from(b) * 0.056;
+            let band = ring(br, 0.015);
+            let is_solid = (bars >> b) & 1 == 1;
+            let gap = if is_solid {
+                1.0
+            } else {
+                ((oct_local.abs() - 0.058) / 0.025).clamp(0.0, 1.0)
+            };
+            ink = ink.max(band * gap * 0.98);
+        }
+    }
+
+    // Interlocking twin rotated squares forming an 8-pointed Daoist sword-formation octagram
+    let px = u * 2.0 - 1.0;
+    let py = v * 2.0 - 1.0;
+    let d_sq1 = px.abs().max(py.abs());
+    let rx = (px + py) * std::f32::consts::FRAC_1_SQRT_2;
+    let ry = (py - px) * std::f32::consts::FRAC_1_SQRT_2;
+    let d_sq2 = rx.abs().max(ry.abs());
+    let star_w = 0.013;
+    let s1 = (1.0 - (d_sq1 - 0.435).abs() / star_w).clamp(0.0, 1.0);
+    let s2 = (1.0 - (d_sq2 - 0.435).abs() / star_w).clamp(0.0, 1.0);
+    ink = ink.max(s1.max(s2) * 0.90);
+
+    // Inner talisman brush ticks radiating between r=0.21..0.36
+    if (0.21..=0.36).contains(&r) {
+        let spoke = ((ang * 8.0).sin().abs()).powf(14.0);
+        let wave = ((r * 38.0 + ang * 4.0).sin() * 0.5 + 0.5).powf(2.0);
+        ink = ink.max(spoke * wave * 0.72);
+    }
+
+    // Soft feathered dark sumi-wash disc beneath the bright calligraphy linework
+    let wash = (1.0 - r / 0.96).clamp(0.0, 1.0).powf(1.9) * 0.34;
+    let line = (ink * brush).clamp(0.0, 1.0);
+    let alpha = (line * 0.96 + wash).clamp(0.0, 0.96);
+    if line > 0.16 {
+        let vcol = 0.52 + line * 0.48;
+        rgba(vcol, vcol, vcol, alpha)
+    } else {
+        rgba(0.05, 0.06, 0.07, wash)
+    }
+}
+
+/// 256×256 domain-warped roaring organic flame plume (v=1 base hot core, v=0 flickering curled tips).
+fn vfx_flame_plume_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32; // 0 = tip top, 1 = fiery root bottom
+    let rise = 1.0 - v;
+    let cx = (u - 0.5) * 2.0;
+    let curl = (fbm_tile(u * 1.4, v * 1.6, 4) - 0.5) * (0.28 + rise * 0.92)
+        + (rise * 9.5 + u * 4.0).sin() * 0.10 * rise;
+    let wx = cx + curl;
+    let width = (1.0 - rise.powf(1.22)).clamp(0.04, 1.0) * 0.92;
+    let body = (1.0 - (wx.abs() / width)).clamp(0.0, 1.0);
+    let root_soft = ((1.0 - v) / 0.14).clamp(0.0, 1.0);
+    let tip_noise = fbm_tile(u + curl * 0.22, v * 1.35, 6);
+    let density = (body.powf(0.85) * (0.52 + 0.88 * tip_noise) - rise * 0.36) * root_soft;
+    let alpha = ((density - 0.08) / 0.24).clamp(0.0, 1.0);
+    if alpha < 0.01 {
+        return [0, 0, 0, 0];
+    }
+    let heat = (density * 1.48 * (1.0 - rise * 0.48)).clamp(0.0, 1.0);
+    if heat > 0.72 {
+        let t = (heat - 0.72) / 0.28;
+        rgba(1.0, 0.76 + t * 0.20, 0.24 + t * 0.44, alpha)
+    } else if heat > 0.36 {
+        let t = (heat - 0.36) / 0.36;
+        rgba(0.96 + t * 0.04, 0.24 + t * 0.52, 0.04 + t * 0.18, alpha)
+    } else {
+        let t = heat / 0.36;
+        rgba(
+            0.14 + t * 0.78,
+            0.05 + t * 0.17,
+            0.04,
+            alpha * (0.65 + 0.35 * t),
+        )
+    }
+}
+
+/// 192×192 painted multi-lobe billowing watercolor smoke/sumi-ink wisp with fibrous dry-brush rim.
+fn vfx_smoke_wisp_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32;
+    let px = u * 2.0 - 1.0;
+    let py = v * 2.0 - 1.0;
+    let lobes: [(f32, f32, f32); 5] = [
+        (0.0, 0.02, 0.62),
+        (-0.34, 0.12, 0.44),
+        (0.32, 0.08, 0.46),
+        (-0.14, -0.28, 0.44),
+        (0.20, -0.24, 0.40),
+    ];
+    let mut base = 0.0f32;
+    for &(lx, ly, lr) in &lobes {
+        let d = ((px - lx).powi(2) + (py - ly).powi(2)).sqrt() / lr;
+        base = base.max((1.0 - d).clamp(0.0, 1.0));
+    }
+    let n = fbm_tile(u, v, 6) * 0.68 + tile_noise(u, v, 18) * 0.32;
+    let shape = base * (0.48 + 0.84 * n);
+    let alpha = ((shape - 0.18) / 0.48).clamp(0.0, 1.0).powf(1.25);
+    let shade = (0.66 - py * 0.18 + (n - 0.5) * 0.28).clamp(0.35, 1.0);
+    rgba(shade, shade, shade, alpha)
+}
+
+/// 128×128 diamond-headed motion-blurred horizontal spark streak / petal silhouette (pointing `+X`).
+fn vfx_spark_streak_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let u = x as f32 / s as f32;
+    let v = (y as f32 / s as f32 - 0.5) * 2.0;
+    // Asymmetric sleek profile: bright tapered tip at u=0.88, silky feathered tail fading to u=0.0
+    let env_x = if u > 0.78 {
+        ((1.0 - u) / 0.22).clamp(0.0, 1.0).powf(0.65)
+    } else {
+        (u / 0.78).clamp(0.0, 1.0).powf(1.65)
+    };
+    let half_w = (env_x * 0.72).max(0.001);
+    let env_y = (1.0 - (v.abs() / half_w)).clamp(0.0, 1.0).powf(1.75);
+    let alpha = (env_x * env_y).clamp(0.0, 1.0);
+    let core = (alpha * (0.55 + 0.65 * u)).clamp(0.0, 1.0);
+    rgba(
+        0.75 + core * 0.25,
+        0.78 + core * 0.22,
+        0.80 + core * 0.20,
+        alpha,
+    )
+}
+
+/// 256×256 sculpted faceted translucent glacial ice spire sprite with sharp internal fracture planes.
+fn vfx_frost_shard_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let u = x as f32 / s as f32;
+    let v = y as f32 / s as f32; // 0 = needle apex, 1 = fractured root
+    let cx = (u - 0.5) * 2.0;
+    let jagged = ((v * 11.0).sin() * 0.08 + (v * 23.0 + 1.1).cos() * 0.04) * v;
+    let half_w = if v < 0.72 {
+        (v / 0.72).powf(0.78) * 0.72 + jagged
+    } else {
+        ((1.0 - v) / 0.28).powf(0.55) * 0.74
+    }
+    .max(0.001);
+    let edge = ((half_w - cx.abs()) / 0.08).clamp(0.0, 1.0);
+    if edge < 0.01 {
+        return [0, 0, 0, 0];
+    }
+    // Split crisp central bevel ridge + diagonal internal refraction fracture lines
+    let ridge = (cx / half_w + 0.08).clamp(-1.0, 1.0);
+    let facet = if ridge < 0.0 {
+        0.54 + (1.0 + ridge) * 0.34
+    } else {
+        0.92 - ridge * 0.52
+    };
+    let crack = (1.0 - (((cx * 5.2 + v * 7.8 + fbm_tile(u, v, 8) * 1.4).sin().abs()) / 0.07))
+        .clamp(0.0, 1.0);
+    let rim = (1.0 - ((half_w - cx.abs()) / 0.16).clamp(0.0, 1.0)) * 0.55;
+    let tip = (1.0 - v).powf(2.0) * 0.36;
+    let lum = (facet + crack * 0.42 + rim + tip).clamp(0.20, 1.0);
+    rgba(
+        lum * 0.48,
+        lum * 0.86,
+        lum,
+        edge * (0.76 + 0.22 * (1.0 - v * 0.3)),
+    )
+}
+
+/// 192×192 silky feathered atmospheric glow with delicate 4-point calligraphic diamond flare rays.
+fn vfx_aura_flare_px(x: u32, y: u32, s: u32) -> [u8; 4] {
+    let (r, _) = polar(x, y, s);
+    if r > 0.99 {
+        return [0, 0, 0, 0];
+    }
+    let px = (x as f32 / s as f32 - 0.5).abs() * 2.0;
+    let py = (y as f32 / s as f32 - 0.5).abs() * 2.0;
+    let core = (1.0 - r).powf(3.2);
+    let ray_h = (1.0 - py / (0.14 * (1.0 - px) + 0.012)).clamp(0.0, 1.0) * (1.0 - px).powf(1.8);
+    let ray_v = (1.0 - px / (0.14 * (1.0 - py) + 0.012)).clamp(0.0, 1.0) * (1.0 - py).powf(1.8);
+    let v = (core * 0.95 + ray_h.max(ray_v) * 0.85).clamp(0.0, 1.0);
+    rgba(1.0, 0.97, 0.90, v)
+}

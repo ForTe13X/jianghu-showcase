@@ -1,0 +1,9 @@
+{
+	"schema_version": 1,
+	"id": "crime.assault",
+	"display_name": "斗殴伤人",
+	"wanted_delta": 30,
+	"law_heat_delta": 800,
+	"bounty_delta": 80,
+	"tags": ["assault"]
+}

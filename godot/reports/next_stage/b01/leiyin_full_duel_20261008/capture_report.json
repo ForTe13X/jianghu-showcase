@@ -1,0 +1,192 @@
+{
+	"battle_id": "rt.battle.b01_jingang_leiyin_contact_71904",
+	"candidate_only": true,
+	"captured_date": "2026-10-08",
+	"deck_copies_per_unique_source_skill": 2,
+	"execution_mode": "Godot 4.6.2 live game ViewportTexture per RT tick",
+	"keyframes": [
+		{
+			"name": "draft",
+			"overlay": "Detached draft • seed 71904",
+			"path": "reports/next_stage/b01/leiyin_full_duel_20261008/draft.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "084b28e14adb79b83fb62871c2dac46740533458f9913de3423c079790669e50",
+			"tick": 0
+		},
+		{
+			"name": "action_start",
+			"overlay": "Auto policy • full detached duel",
+			"path": "reports/next_stage/b01/leiyin_full_duel_20261008/action_start.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "c1ff48a4044a15f0c1ed2bd734bf0a9fcce7b0286e1922910de75503721285a2",
+			"tick": 1
+		},
+		{
+			"name": "first_action",
+			"overlay": "AUTO DUEL • RT TICK 7",
+			"path": "reports/next_stage/b01/leiyin_full_duel_20261008/first_action.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "8b6fea19a2acb221c64e1fbed30e68932947c6e000ca6a9a4bcdd05016c8a696",
+			"tick": 7
+		},
+		{
+			"name": "first_control_attempt",
+			"overlay": "LEIYIN ATTEMPT 1 • 40 / 100",
+			"path": "reports/next_stage/b01/leiyin_full_duel_20261008/first_control_attempt.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "a7a90f814603c01da9bf5a99a68ffa1cca507d3833ce6dc5f2b3f33ec1bd6025",
+			"tick": 22
+		},
+		{
+			"name": "second_control_attempt",
+			"overlay": "LEIYIN ATTEMPT 2 • 40 / 100",
+			"path": "reports/next_stage/b01/leiyin_full_duel_20261008/second_control_attempt.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "d3f126c95dd91c466e8289deee7ad12ed8c6ae3cd12c287f33efb6a43f73fe0b",
+			"tick": 712
+		},
+		{
+			"name": "midpoint",
+			"overlay": "AUTO DUEL • RT TICK 1400",
+			"path": "reports/next_stage/b01/leiyin_full_duel_20261008/midpoint.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "1f5abca3440ae434ec1bbb67757a81fb06f5b23e6dc29cd5c4eac57520f0df81",
+			"tick": 1400
+		},
+		{
+			"name": "third_control_attempt",
+			"overlay": "LEIYIN ATTEMPT 3 • 40 / 100",
+			"path": "reports/next_stage/b01/leiyin_full_duel_20261008/third_control_attempt.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "39aaf2191e65fc2f4f18e177cf64a458b0686b8b8d14d3ec0d83426699961973",
+			"tick": 2511
+		},
+		{
+			"name": "terminal",
+			"overlay": "DEFEAT • TICK 2787",
+			"path": "reports/next_stage/b01/leiyin_full_duel_20261008/terminal.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "6f5f83b1a300d193621ae889c28cd1850d1e0106849ea07388f17d7970d9c90d",
+			"tick": 2787
+		}
+	],
+	"limits": [
+		"This is the selected automatic policy on one fixed-seed detached 3x3 candidate duel, not a human-input playtest.",
+		"Chen Yu is defeated at tick 2787 with Jin'gang at 120/280 HP; the result does not establish player-controlled balance.",
+		"All three chance-passing Leiyin attempts begin at a zero toughness meter and add 40, so none reaches the 100 threshold.",
+		"The candidate deck, timing, Qi and toughness cadence, poise and open board are not source arena or balance claims.",
+		"B01 world entry and B02 remain closed pending authoritative portal endpoints and inner-wall geometry."
+	],
+	"player_control": "auto",
+	"result": {
+		"boss_hp": 120,
+		"boss_max_hp": 280,
+		"control_attempts": [
+			{
+				"accepted": false,
+				"gain": 40,
+				"meter_after": 40,
+				"meter_before": 0,
+				"threshold": 100,
+				"tick": 21
+			},
+			{
+				"accepted": false,
+				"gain": 40,
+				"meter_after": 40,
+				"meter_before": 0,
+				"threshold": 100,
+				"tick": 711
+			},
+			{
+				"accepted": false,
+				"gain": 40,
+				"meter_after": 40,
+				"meter_before": 0,
+				"threshold": 100,
+				"tick": 2510
+			}
+		],
+		"damage_by_attacker": {
+			"world_boss_jingang": 120,
+			"world_player": 160
+		},
+		"event_counts": {
+			"action_started": 127,
+			"control_toughness_attempt": 3,
+			"control_toughness_decayed": 9,
+			"hit": 122,
+			"miss": 39,
+			"qi_regenerated": 38,
+			"skill_effect_resolved": 7
+		},
+		"final_state_hash": "d1c8d7f50fd90bc6c7e61337ad25438486adedc069e2fe9e3ed74a19433ed0a9",
+		"player_hp": 0,
+		"start_state_hash": "38c0aa7dadbecb859bd94c175b8d4b39490884bc95b610a1b4247e030b881c86",
+		"terminal": "defeat",
+		"tick": 2787
+	},
+	"scenario_id": "rt.scenario.b01_jingang_leiyin_candidate_v1",
+	"schema": "jianghu.b01.leiyin_full_duel_capture.v1",
+	"seed": 71904,
+	"source_sha256": {
+		"labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/decks.json": "02ed0251d9cc1d623728fcf54dd8b5b4968acbe0b2686646b5ba0f85d7eb3356",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/rulesets.json": "5f355f317c196c32487d3ee122ef5fabf19dbeed9641566b28b653b0224ae278",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/scenarios.json": "bcce72954759e35d830292c373a9442f722941d20a04e2c2d9c6c12fe5f17194",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/skills.json": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276",
+		"labs/combat_rt_lab/presentation/battle_session.gd": "3361a98062e53b9b84b2d516e02ea22b32b26e7604297bfd0050546a02f5e239",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"reports/next_stage/b01/b01_jingang_leiyin_full_duel_capture_20261008.gd": "7ee3f3ec7d761993b239159f3127d897cc0fe1fd60017358571cb3a4bf09f6d5",
+		"reports/next_stage/b01/b01_jingang_leiyin_full_duel_capture_20261008.tscn": "87b0d1578586d031615831d09df2ae7b3b7ff1cbb75a4270658b197d4cb3bda0",
+		"tests/unit/test_rt_b01_jingang_leiyin_contact.gd": "bc268ff0df58a90179ab4867b2142ecfe9df0293d611fff18ebada3384528727",
+		"tests/unit/test_rt_b01_jingang_leiyin_detached_duel.gd": "99ad350a89d85c5407917e22358672108fa40959ee7c09c47862e2f98a9d0bce"
+	},
+	"source_topology_gate": "blocked_pending_authoritative_portal_endpoints_and_inner_wall_geometry",
+	"source_turn_policy": {
+		"boss_qi_regen": 4,
+		"boss_toughness_profile": {
+			"decay_per_legacy_turn": 15,
+			"gain_per_attempt": 40,
+			"source_status_id": "status.qinghe.jingang_bufang",
+			"threshold": 100
+		},
+		"player_qi_regen": 6,
+		"ticks_per_legacy_turn": 30
+	},
+	"success": true,
+	"viewport_recording": {
+		"duration_at_30fps_seconds": 93.2,
+		"frame_count": 2796,
+		"frame_pattern": "frame_%05d.jpg",
+		"frame_rate": 30,
+		"frames_per_simulation_tick": 1,
+		"raw_frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/b01_jingang_leiyin_full_duel_20261008"
+	}
+}

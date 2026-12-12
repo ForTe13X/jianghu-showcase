@@ -1,0 +1,139 @@
+{
+  "at": "2026-09-06T20:04:49.716416+08:00",
+  "token": "A57_ORIGINAL_BASIC_ACTION_SOURCE_R1_ACCEPTED_BOUNDED",
+  "source_branch": "codex/qinghe-battle-fx-lifetime-a54",
+  "source_head": "317a810f15dffd1a1e9f713fc30f674a9d537bc5",
+  "source_tree": "2e54844b6430fabdb45b703608609cf8da9c5691",
+  "source_worktree_clean": true,
+  "source_pr": "https://github.com/ForTe13X/Jianghu/pull/59",
+  "source_pr_state": "DRAFT",
+  "external_packets": [
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "58d338d4a0a9a022bb3320d8b9bc86fd5a9bb0605ad09856e766d206b2e6a541",
+      "members": 184,
+      "bytes": 1638045,
+      "receipt": "a56_art_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-coordinator-20260906\\HANDOFF_MANIFEST.json",
+      "sha256": "e449b6d64413b7b51e0a929dba4c057aa36c0f05814c2cbdd9576f05b39bc37c",
+      "members": 12,
+      "bytes": 109014,
+      "receipt": "a56_handoff_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-source-refute-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "47fc86d685b6530a82045f2a3a1d90786121b9af18403ffd2fbbbbb12700b3c5",
+      "members": 27,
+      "bytes": 739624,
+      "receipt": "a56_refute_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-native-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "99256f8b1751b671b6ece9da970e7f2eef7e2281abb17635bda534a7f94cc5f3",
+      "members": 5,
+      "bytes": 53324,
+      "receipt": "a56_visual_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "f83a70fffde0b3de6869383ca4a5393339fb31a0010d100be2767c613b5aa749",
+      "members": 293,
+      "bytes": 2567053,
+      "receipt": "a57_art_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-contract-review-20260906\\CONTRACT_FILE_MANIFEST.json",
+      "sha256": "071de1bfd5bf9b1f4be72a124c1c6a8ee0a421303f15db942a34114da450ffa4",
+      "members": 7,
+      "bytes": 188285,
+      "receipt": "a57_contract_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-coordinator-20260906\\git-audit\\artifact-manifest.json",
+      "sha256": "dd9d56fdcc7984c8b2a3918c5aa985a9a55ad8e382c9f16f68769a0d9a06f0ae",
+      "members": 26,
+      "bytes": 557956,
+      "receipt": "a57_git_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-art-r1-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "570136297cdc8fbb2e98804ee65f191bd397b684f273357e1a38c6ae7b404a1f",
+      "members": 295,
+      "bytes": 2664340,
+      "receipt": "a57_r1_art_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-r1-source-refute-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "0f38ad64b38f5a36249d75e8f66c37f86ec5fe86fa26802f636ed7c3505b784d",
+      "members": 43,
+      "bytes": 1672118,
+      "receipt": "a57_r1_refute_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-r1-native-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "ca7596299f04f5d771081578b6ecbf25b72b896d0603991c43328b766d0880d0",
+      "members": 5,
+      "bytes": 93169,
+      "receipt": "a57_r1_visual_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-source-refute-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "1b2c054ddb5a438f4d1984e2d73f166eff9be673fa38dea8fe5b533bf917c945",
+      "members": 34,
+      "bytes": 1494361,
+      "receipt": "a57_v1_refute_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-native-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "c633829a5586d783a5ed70f0b5e2435646921f248a1e00ec6c7ab35d69b613ce",
+      "members": 5,
+      "bytes": 85736,
+      "receipt": "a57_v1_visual_hold_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "0c06eb52dfd596663225049048d33d25f04fb7fc628dbc35f72a8605385a1f26",
+      "members": 74,
+      "bytes": 1051717
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "eb8fad57ca98e340db08d62d817a69e7fbe22b1061928c6229658848807b75e5",
+      "members": 10,
+      "bytes": 69660
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-contract-review-20260906\\CONTRACT_FILE_MANIFEST.json",
+      "sha256": "df233bdb9dc7777a65e42045de33aa34ac2e1de7b69a0ddb8e87b23dbab1a641",
+      "members": 4,
+      "bytes": 76463
+    }
+  ],
+  "r1_bindings": 96,
+  "cumulative_a56_a57_body_bindings": 148,
+  "existing_total_body_bindings": 328,
+  "r1_changed_frames": 16,
+  "v1_preserved_frames": 80,
+  "independent_technical_checks": 1242,
+  "independent_actual_negatives": 31,
+  "independent_native_image_views": 38,
+  "v1_visual_hold": "PRESERVED_IMMUTABLE_CLOSED_ONLY_FOR_R1",
+  "technical_export_pass": true,
+  "static_source_sequence_pass": true,
+  "runtime_admitted": false,
+  "godot_run": false,
+  "real_time_animation_observed": false,
+  "gameplay_observed": false,
+  "complete_four_reference_aesthetic_bar": "NOT_ESTABLISHED",
+  "human_acceptance": "NOT_RUN",
+  "new_git_commit": false,
+  "remote_mutation": false,
+  "ordinary_fetch": true,
+  "full_project_tests_rerun": false,
+  "final_live_git_at": "2026-09-06T20:00:36.108030+08:00",
+  "leases": "All author and review leases ended; frozen packets immutable",
+  "next_ready": "Shen Shuoshu 68 existing body bindings; fresh contract/provenance first",
+  "following": "Chen Yu 112 skill body bindings and corresponding FX; then full admission and runtime presentation"
+}

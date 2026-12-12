@@ -1,0 +1,49 @@
+{
+	"schema_version": 1,
+	"evidence_type": "qinghe_bamboo_pass_candidate_art_kit_review",
+	"status": "review_candidate_not_runtime",
+	"base_git_revision": "9dcd013fc1a2c35afbd487372c091a19a4a28ed1",
+	"godot": {
+		"version": "4.6.2-stable (official)",
+		"capture_method": "Godot editor runtime; scene-owned ViewportTexture saved after RenderingServer.frame_post_draw",
+		"direct_desktop_capture": false,
+		"scene": "res://labs/skeleton_lab/demo/qinghe_bamboo_pass_kit_review.tscn",
+		"scene_run": "PASS",
+		"editor_errors_after_run": 0
+	},
+	"capture": {
+		"path": "godot/reports/next_stage/qinghe_bamboo_pass_kit_review_v3_20261008.png",
+		"resolution_px": [1280, 720],
+		"sha256": "7f4b2daba9098a5561c4f47bbd143c4b2301167f14c887f199859468fb4bad83"
+	},
+	"review_board": {
+		"candidate_sheet_count": 10,
+		"all_sheets_visible": true,
+		"scene_script": "godot/labs/skeleton_lab/demo/qinghe_bamboo_pass_kit_review.gd",
+		"scene_script_sha256": "62269d4fa948a20db6133a7a8eff67be08b43501237162ef60bde200b998a2c1",
+		"scene_sha256": "76679454f1212b9afe24d3b09c451c93b3a87508f93d7acfc897609de0bbcf00",
+		"board_readme": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/bamboo_path_kit_64px_2026-10-08/KIT_REVIEW_BOARD.md",
+		"board_readme_sha256": "9fb913588dea11c10319a85b460e8479e0c3c97115a94b6fbd46cc5f9cdbeafc"
+	},
+	"candidate_images": [
+		{"label": "16 px path masks", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/bamboo_path_kit_2026-10-08/bamboo_path_masks_16px.png", "sha256": "d431cbddf174ee71311d34cd90c0535c177b5f16637b357020b5b9df7d8b776b"},
+		{"label": "64 px road connectors", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/bamboo_path_kit_64px_2026-10-08/bamboo_path_connectors_64px.png", "sha256": "9b87d41479a60fce9c09f5ee8b5b9e26ebbceba4a46e2f10a15a8560e873ad7c"},
+		{"label": "Bamboo boundary", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_bamboo_boundary_64px_2026-10-08/qinghe_bamboo_boundary_64px.png", "sha256": "3a583e2419f3b0b0c829681803c4248c6c737038368d67cc5fa864d3ae5c2a2b"},
+		{"label": "East Field rows", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_east_field_rows_64px_2026-10-08/qinghe_east_field_rows_64px.png", "sha256": "23c254cdaf888a21f2602b5b078319a69bd426f7047473aef53d4a31e76bdc86"},
+		{"label": "Wetland props", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_wetland_props_64px_2026-10-08/qinghe_wetland_props_64px.png", "sha256": "ccebaa4b222193ef0c38aa38860ab858bb35d6677fc438ef789e97aea3cce61e"},
+		{"label": "Cliff stones", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_cliff_stone_props_64px_2026-10-08/qinghe_cliff_stone_props_64px.png", "sha256": "8d77851331a95374e5229d367267fe749ddc9e850f7896161caa4cf3ac149541"},
+		{"label": "Bridge approach", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_bridge_approach_props_64px_2026-10-08/qinghe_bridge_approach_props_64px.png", "sha256": "0ec384896b5b7e9461d32d5b054287f74bb1b7a8b6c768da242a9346af608e37"},
+		{"label": "Cliff path accents", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_cliff_path_accents_64px_2026-10-08/qinghe_cliff_path_accents_64px.png", "sha256": "fdd1bdc64d46def5c479fe7dfdc3ea659970168bbcf65a28fcc9108360fb3f83"},
+		{"label": "Cliff face fragments", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_cliff_face_fragments_64px_2026-10-08/qinghe_cliff_face_fragments_64px.png", "sha256": "b8f6043adda21591cb6a663cbcfae6215909a037c9705f917d045edab75e163d"},
+		{"label": "Roadside shrine", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_roadside_shrine_fragment_64px_2026-10-08/qinghe_roadside_shrine_fragment_64px.png", "sha256": "859055c314bcb3bd0db3f1ed9dbd419f538f9d804a81ad4648d05746294aa99b"}
+	],
+	"not_run": [
+		"Owner visual approval and full art-kit approval",
+		"Runtime registration, collision, navigation, walkability, route integration, and gameplay walkthrough"
+	],
+	"limits": [
+		"This is a comparison board of separate assets, not an assembled encounter or authoritative map.",
+		"No portal endpoints, inner walls, collision, navigation, or world-entry authority are inferred.",
+		"Runtime visual registration and B01/B02 remain closed pending owner art review and source-backed geometry."
+	]
+}

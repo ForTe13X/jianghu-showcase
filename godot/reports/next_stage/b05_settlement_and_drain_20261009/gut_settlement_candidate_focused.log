@@ -1,0 +1,32 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[INFO]:  using [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+
+
+res://tests/unit/test_world_sparring_settlement_candidate.gd
+* test_exact_terminal_healing_and_qi_gain_are_detached_and_deterministic
+* test_defeat_persists_zero_terminal_resources_without_legacy_seed_advance
+* test_first_win_result_can_carry_zero_terminal_hp_after_late_contact
+* test_nonterminal_stale_and_mismatched_source_resources_are_refused
+4/4 passed.
+
+
+
+
+==============================================
+= Run Summary
+==============================================
+
+Totals
+------
+Scripts               1
+Tests                 4
+Passing Tests         4
+Asserts              51
+Time              0.504s
+
+
+---- All tests passed! ----

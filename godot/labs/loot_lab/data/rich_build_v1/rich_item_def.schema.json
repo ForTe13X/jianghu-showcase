@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "type": "rich_item_def",
+  "keys": [
+    "schema_version",
+    "id",
+    "display_name",
+    "item_type",
+    "compatible_slots",
+    "rarity",
+    "stat_mods",
+    "consume_effects",
+    "grant_status_ids",
+    "grant_skill_ids",
+    "base_value",
+    "tags",
+    "set_id",
+    "set_part_key",
+    "fixed_affix_option_ids",
+    "learning"
+  ],
+  "equipment_slots": [
+    "main_hand",
+    "off_hand",
+    "armor",
+    "accessory",
+    "trinket",
+    "head",
+    "wrist",
+    "gloves",
+    "belt",
+    "feet",
+    "cloak",
+    "neck",
+    "ring_left",
+    "ring_right",
+    "talisman_left",
+    "talisman_right"
+  ],
+  "stat_mod_keys": [
+    "attack",
+    "defense",
+    "speed",
+    "evasion"
+  ],
+  "skill_mod_keys": [
+    "shield_amount",
+    "startup_ticks",
+    "recovery_ticks"
+  ],
+  "learning_keys": [
+    "kind",
+    "id"
+  ],
+  "learning_kinds": [
+    "skill",
+    "mindlaw",
+    "meridian_graph"
+  ],
+  "unknown_keys": "reject",
+  "integer_mod_abs_max": 10000,
+  "base_value_max": 1000000000,
+  "doc": "Separate schema2 loader; historical schema1 semantic serialization stays unchanged. All fields required; manuals are nonconsuming study. New consumption effects remain empty."
+}

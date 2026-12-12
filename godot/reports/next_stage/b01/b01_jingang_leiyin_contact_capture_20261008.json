@@ -1,0 +1,169 @@
+{
+	"battle_id": "rt.battle.b01_jingang_leiyin_contact_71904",
+	"board": [
+		"...",
+		"...",
+		"..."
+	],
+	"candidate_only": true,
+	"captured_date": "2026-10-08",
+	"content_hash": "6844ad5bd9e2b631333fa54ae1114e93a1855d7d6daa6ea11ed7cd32281bd96c",
+	"execution_mode": "Godot 4.6.2 live game ViewportTexture",
+	"limits": [
+		"This is one scripted reducer-backed candidate card contact against an exact source boss statline on an open detached 3x3 board.",
+		"The 95% Leiyin effect roll passes, but one 40-point attempt is below Jin'gang's 100-point source toughness threshold and applies no stun.",
+		"Qi regeneration and toughness decay follow the selected 30 RT tick starting cadence; this is not legacy timing equivalence or balance evidence.",
+		"Poise 40/35 is experiment tuning only. No source arena topology, world entry, save, settlement, or reward path ran.",
+		"B01 world entry and B02 remain closed pending authoritative portal endpoints and inner-wall geometry."
+	],
+	"scenario_id": "rt.scenario.b01_jingang_leiyin_candidate_v1",
+	"schema": "jianghu.b01.jingang_leiyin_contact_capture.v1",
+	"screenshot": {
+		"path": "reports/next_stage/b01/b01_jingang_leiyin_contact_20261008.png",
+		"resolution": [
+			1280,
+			720
+		],
+		"sha256": "95451c223ead212b61a6ce1d3118517d2b7a1141b10a7c57bf2d9e28e93141d4"
+	},
+	"seed": 71904,
+	"source_action": {
+		"action_profile_ticks": [
+			14,
+			2,
+			17
+		],
+		"candidate_skill_id": "rt.skill.world_candidate_leiyin_quan",
+		"card_instance_id": "world_leiyin_quan_01",
+		"control_toughness_attempt": {
+			"accepted_by_source_profile": false,
+			"accumulated": 40,
+			"actor_id": "world_boss_jingang",
+			"attacker_id": "world_player",
+			"effect_kind": "stun",
+			"gain": 40,
+			"kind": "control_toughness_attempt",
+			"meter_after": 40,
+			"meter_before": 0,
+			"source_status_id": "status.qinghe.jingang_bufang",
+			"threshold": 100,
+			"tick": 14
+		},
+		"hit_event": {
+			"attacker_id": "world_player",
+			"counter_eligible": false,
+			"countered": false,
+			"damage": 1,
+			"flat_damage_reduction": 10,
+			"guarded": false,
+			"hit_chance_bp": 9900,
+			"hit_key": "14|act_world_player_0_leiyin_jingang_viewport_contact|0|world_boss_jingang",
+			"kind": "hit",
+			"ledger_key": "act_world_player_0_leiyin_jingang_viewport_contact|world_boss_jingang",
+			"poise_damage": 2,
+			"precise_guard": false,
+			"roll": 2259,
+			"source": "melee",
+			"target_id": "world_boss_jingang",
+			"tick": 14
+		},
+		"qi_after_cost": 50,
+		"qi_before": 60,
+		"source_skill_id": "skill.fist.leiyin_quan",
+		"start_tick": 0,
+		"stun_effect_event": {
+			"applied": false,
+			"attacker_id": "world_player",
+			"chance_bp": 9500,
+			"chance_passed": true,
+			"effect_kind": "stun",
+			"kind": "skill_effect_resolved",
+			"resisted_by_control_toughness": true,
+			"source": "melee",
+			"target_id": "world_boss_jingang",
+			"tick": 14
+		}
+	},
+	"source_policy": {
+		"jingang_control_toughness": {
+			"decay_per_legacy_turn": 15,
+			"gain_per_attempt": 40,
+			"source_status_id": "status.qinghe.jingang_bufang",
+			"threshold": 100
+		},
+		"jingang_qi_regeneration": 4,
+		"legacy_turn_ticks": 30,
+		"player_qi_regeneration": 6
+	},
+	"source_sha256": {
+		"game/battle/data/rt_world_sparring_skill_candidates_v1.json": "4cfd8d8ce9a773d783edc9c1a78f174741d05c17463b8213df36d80a3382d918",
+		"game/battle/world_sparring_mapper.gd": "b2d8a058cc888e4c0abf142c7c7f69be7120d85b864c6d558fbeebac7fe14023",
+		"labs/combat_lab/data/encounters/pareto_boss_elemental.json": "7650c31c7eb7c8d992384d314a599b5a0109fa834fa047d93842982b4e3aa88d",
+		"labs/combat_lab/data/loadouts/boss_jingang.json": "15426ee35b67fd3f9bf3dd72ca7bff4cc81f9f1bf9a7d60953aee48689a9780c",
+		"labs/combat_lab/data/loadouts/chen_yu_control.json": "175b573288e329f7ecac8fa3b550a3765504b237f5f77fe6c0390cead36558af",
+		"labs/combat_lab/data/skills/leiyin_quan.json": "a092bae2c46f0d3ef741d2991d66befe42852eb3baea7d6fd718c8bc40fdaefe",
+		"labs/combat_lab/data/statuses/jingang_bufang.json": "8b1a308068c3b486dfc1f7251f429857ad88f83bd46ba2e0655552f180ea6e40",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/decks.json": "02ed0251d9cc1d623728fcf54dd8b5b4968acbe0b2686646b5ba0f85d7eb3356",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/rulesets.json": "5f355f317c196c32487d3ee122ef5fabf19dbeed9641566b28b653b0224ae278",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/scenarios.json": "bcce72954759e35d830292c373a9442f722941d20a04e2c2d9c6c12fe5f17194",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_leiyin_candidate_v1/skills.json": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276",
+		"labs/combat_rt_lab/presentation/battle_session.gd": "3361a98062e53b9b84b2d516e02ea22b32b26e7604297bfd0050546a02f5e239",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+		"labs/combat_rt_lab/runtime/rt_battle_reducer.gd": "d59e962ad28b482f6753008bd6e7b105f4c04a9b0c304657c29621bccffc5656",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"reports/next_stage/b01/b01_jingang_leiyin_candidate_20261008.md": "62fcc94f78f275e49ab72fcea063c18e71ff0daf6de7636bbb74f959a883e5c5",
+		"reports/next_stage/b01/b01_jingang_leiyin_contact_capture_probe_20261008.gd": "527abbd851a00b890f12e5601784d7344b907aaf3b6804beb4cd2cdb4e428f3d",
+		"reports/next_stage/b01/b01_jingang_leiyin_contact_capture_probe_20261008.tscn": "46b5e1732f14352ff37a5afee8c1e59d4d55d09d277a8f444d4ca1f585e0932d",
+		"tests/unit/test_rt_b01_jingang_leiyin_contact.gd": "bc268ff0df58a90179ab4867b2142ecfe9df0293d611fff18ebada3384528727"
+	},
+	"source_turn_boundary": {
+		"events": [
+			{
+				"actor_id": "world_boss_jingang",
+				"amount": 4,
+				"kind": "qi_regenerated",
+				"qi": 20,
+				"source": "legacy_turn_source_candidate_v1",
+				"tick": 30
+			},
+			{
+				"actor_id": "world_boss_jingang",
+				"decay": 15,
+				"interval_ticks": 30,
+				"kind": "control_toughness_decayed",
+				"meter_after": 25,
+				"meter_before": 40,
+				"source_status_id": "status.qinghe.jingang_bufang",
+				"tick": 30
+			},
+			{
+				"actor_id": "world_player",
+				"amount": 6,
+				"kind": "qi_regenerated",
+				"qi": 56,
+				"source": "legacy_turn_source_candidate_v1",
+				"tick": 30
+			}
+		],
+		"jingang_qi_regenerated": 4,
+		"jingang_toughness_decay": 15,
+		"player_qi_regenerated": 6,
+		"rng_unchanged_during_boundary": true,
+		"tick": 30
+	},
+	"success": true,
+	"target": {
+		"actor_id": "world_boss_jingang",
+		"control_toughness_after_tick_30": 25,
+		"control_toughness_at_contact": 40,
+		"hard_cc_until_tick": 0,
+		"hp_at_capture": 279,
+		"hp_before": 280,
+		"source_status_ids": [
+			"status.qinghe.jingang_bufang"
+		]
+	},
+	"topology_gate": "blocked_pending_authoritative_portal_endpoints_and_inner_wall_geometry"
+}

@@ -1,0 +1,11 @@
+[package]
+name = "jianghu_sim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+jianghu_core.workspace = true
+jianghu_world.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true

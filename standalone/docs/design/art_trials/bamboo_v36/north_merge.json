@@ -1,0 +1,23 @@
+{
+  "stage": "north",
+  "source_rect_halo_exclusive": [
+    672,
+    0,
+    1042,
+    192
+  ],
+  "changed_inside": 36587,
+  "changed_outside_ignored": 0,
+  "outer_ring_unchanged": true,
+  "v34_upper_interior_unchanged": true,
+  "v34_reopened_southern_band": [
+    64,
+    352,
+    672,
+    392
+  ],
+  "no_current_pixels_changed_outside_job_mask": true,
+  "road_pixels_unchanged": 44106,
+  "return_sha256": "f3138ed9649f9466d038981f58bc62b141be50b8e4b4661e48a1f47dd41fb039",
+  "output_sha256": "8ec2ce06e3a7c8797759be6e6ab4c576d28e7475b589f3796ae4264c581b3014"
+}

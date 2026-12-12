@@ -1,0 +1,1 @@
+This playtest also carries the accepted B zero one policies: cooldowns count the actor's future action windows, action cycles scale by the source speed ratio, and range uses realtime board cells. Action phase values and the forty and thirty-five poise starting values remain detached tuning inputs.

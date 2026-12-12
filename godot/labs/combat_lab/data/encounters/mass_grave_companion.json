@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "id": "encounter.qinghe.mass_grave_companion",
+  "display_name": "乱葬岗·截路者",
+  "topology_id": "topology.arena.standoff",
+  "objective": "defeat",
+  "doctrine": "",
+  "sweep_allowed": false,
+  "intel_level": 1,
+  "units": [
+    {
+      "id": "player",
+      "side": "player",
+      "zone": "player_line",
+      "cell": [
+        1,
+        1
+      ],
+      "character": {
+        "id": "npc.qinghe.chen_yu",
+        "display_name": "陈羽",
+        "stats": {
+          "hp": 120,
+          "inner": 60,
+          "attack": 24,
+          "defense": 12,
+          "speed": 14,
+          "evasion": 8
+        }
+      },
+      "loadout_id": "npc.qinghe.chen_yu",
+      "qi_regen": 6
+    },
+    {
+      "id": "saber",
+      "side": "enemy",
+      "zone": "enemy_line",
+      "cell": [
+        0,
+        1
+      ],
+      "character": {
+        "id": "npc.qinghe.bailian_thug_b",
+        "display_name": "白莲教众·乙",
+        "stats": {
+          "hp": 85,
+          "inner": 16,
+          "attack": 18,
+          "defense": 7,
+          "speed": 13,
+          "evasion": 6
+        }
+      },
+      "loadout_id": "npc.qinghe.bailian_thug",
+      "qi_regen": 1,
+      "wave": 0
+    },
+    {
+      "id": "netter",
+      "side": "enemy",
+      "zone": "enemy_line",
+      "cell": [
+        1,
+        1
+      ],
+      "character": {
+        "id": "npc.qinghe.bailian_netter",
+        "display_name": "白莲捕网手",
+        "stats": {
+          "hp": 65,
+          "inner": 16,
+          "attack": 18,
+          "defense": 7,
+          "speed": 14,
+          "evasion": 6
+        }
+      },
+      "loadout_id": "npc.qinghe.bailian_netter",
+      "roles": [
+        "controller"
+      ],
+      "qi_regen": 1,
+      "wave": 0
+    },
+    {
+      "id": "crossbow",
+      "side": "enemy",
+      "zone": "enemy_line",
+      "cell": [
+        2,
+        1
+      ],
+      "character": {
+        "id": "npc.qinghe.grave_robber_a",
+        "display_name": "盗尸贼·甲",
+        "stats": {
+          "hp": 120,
+          "inner": 10,
+          "attack": 6,
+          "defense": 5,
+          "speed": 8,
+          "evasion": 3
+        }
+      },
+      "loadout_id": "npc.qinghe.bailian_crossbow",
+      "qi_regen": 1,
+      "wave": 0
+    }
+  ]
+}

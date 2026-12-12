@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "status.qinghe.huiyan",
+	"display_name": "慧眼（识破罩门）",
+	"tags": [],
+	"crit_chance_mod_bp": 10000,
+	"crit_mult_mod_bp": 10000,
+	"max_stacks": 1,
+	"stack_rule": "refresh_duration",
+	"stack_scaling": "none"
+}

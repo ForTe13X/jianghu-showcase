@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt18_causeway_demo_v2_front_door.tscn" id="1_front"]
+[ext_resource type="Script" path="res://labs/combat_rt_lab/demo/rt18_causeway_demo_v2_frontdoor_gamepad_capture.gd" id="2_driver"]
+
+[node name="RT18CausewayDemoV2FrontdoorGamepadCapture" instance=ExtResource("1_front")]
+
+[node name="SyntheticGamepadCaptureDriver" type="Node" parent="."]
+script = ExtResource("2_driver")

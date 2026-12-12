@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://bfs7r10p0x7y7"]
+
+[ext_resource type="Texture2D" uid="uid://c4o5ntvo860ot" path="res://docs/design/art_trials/temple_v1_macro/temple_kit_v1/courtyard_floor_64.png" id="1_o21wm"]
+
+[node name="TempleFloorTileV1" type="Sprite2D" unique_id=1718451970]
+texture_filter = 1
+texture = ExtResource("1_o21wm")
+centered = false

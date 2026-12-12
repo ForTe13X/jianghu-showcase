@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://reports/next_stage/b01/b01_jingang_hantan_contact_capture_probe_20261008.gd" id="1_probe"]
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt_b01_jingang_source_statline.tscn" id="2_playtest"]
+
+[node name="B01JingangHantanContactCaptureProbe" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_probe")
+
+[node name="Playtest" parent="." instance=ExtResource("2_playtest")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+preview_seed = 71903
+preview_battle_id = "rt.battle.b01_hantan_jingang_matchup_71903"

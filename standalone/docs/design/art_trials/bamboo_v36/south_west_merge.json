@@ -1,0 +1,23 @@
+{
+  "stage": "south_west",
+  "source_rect_halo_exclusive": [
+    0,
+    256,
+    512,
+    512
+  ],
+  "changed_inside": 45887,
+  "changed_outside_ignored": 0,
+  "outer_ring_unchanged": true,
+  "v34_upper_interior_unchanged": true,
+  "v34_reopened_southern_band": [
+    64,
+    352,
+    672,
+    392
+  ],
+  "no_current_pixels_changed_outside_job_mask": true,
+  "road_pixels_unchanged": 44106,
+  "return_sha256": "9bc044a0a1f142ef93c3895193f1f7c5d39a7c73698b9771c698dec200aaaf78",
+  "output_sha256": "a2c0ed8f463ae62cc20e6c039838879e96dfc01e712f19dafe691afd886b738b"
+}

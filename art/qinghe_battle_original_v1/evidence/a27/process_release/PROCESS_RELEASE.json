@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "packet_id": "A27-QINGHE-BATTLE-ACTION-SOURCE-V1",
+  "classification": "OUTPUTS_ONLY_SOURCE_CANDIDATE_RELEASE",
+  "status": "READY_FOR_INDEPENDENT_SOURCE_REVIEW",
+  "sealed_at_utc": "2026-09-03T20:28:23Z",
+  "handoff_token": "A27_BATTLE_ACTION_SOURCE_READY_OR_BLOCKED",
+  "authority": {
+    "lease_sha256": "8d655f96197d99cf80be4e87619232b173bf57e00dba2db64bf00fc311a8e09b",
+    "contract_manifest_sha256": "f9e6909f22a29f426d65d39704b0658164f003af1dde4285f84434639461547a",
+    "baseline_commit": "97e057f501a868b78f225d08ab94748bc47027f3",
+    "baseline_tree": "4316713a416ceece0b5c1f424711d162fc496cd8",
+    "named_consumer": "QINGHE_REPORT_ONLY_BATTLE_VISUAL_RUNTIME_CONSUMER",
+    "repository_or_git_writes": 0
+  },
+  "provider": {
+    "name": "PixelLab authenticated MCP subscription",
+    "terms": "https://pixellab.ai/termsofservice",
+    "mode": "v3 for every actor animation call",
+    "preflight": {
+      "generations_remaining": 4341,
+      "generations_used": 659,
+      "usd_credits": 0.0,
+      "active_jobs": 0
+    },
+    "final": {
+      "observed_utc": "2026-09-03T20:27:36Z",
+      "generations_remaining": 4250,
+      "generations_used": 750,
+      "usd_credits": 0.0,
+      "active_jobs": 0
+    },
+    "exact_generations_charged": 91,
+    "hard_cap": 96,
+    "headroom": 5,
+    "pro_used": false,
+    "purchase_or_upgrade": false,
+    "paid_credit_fallback": false,
+    "subjective_rerolls": 0,
+    "provider_switch": false
+  },
+  "job_outcomes": {
+    "actor_groups": [
+      {"group_id":"753f9c5b-6db2-4ea3-b022-b3b33c0ecd30","scope":"chen_yu/breathing_idle/all_four_facings","status":"completed_selected"},
+      {"group_id":"71215f86-0949-47b4-8616-01252ba58d59","scope":"chen_yu/basic_attack/all_four_facings","status":"completed_selected"},
+      {"group_id":"13187709-c57b-422e-94e6-639cc018aecc","scope":"chen_yu/hit/all_four_facings","status":"completed_selected"},
+      {"group_id":"2cb332aa-9c70-410f-8e3d-0c973c70c58f","scope":"chen_yu/down/all_four_facings","status":"completed_selected"},
+      {"group_id":"822996ac-ae5b-4ed0-bf81-d87f82088254","scope":"chen_yu/fist_sweeping_arc/all_four_facings","status":"completed_selected_after_uncharged_north_retry"},
+      {"group_id":"087ff2ef-64f8-4586-adb6-92d948351bb9","scope":"chen_yu/palm_cold_wave/all_four_facings","status":"completed_selected"},
+      {"group_id":"47c4e7de-5aac-4c05-afa5-1588769ab351","scope":"chen_yu/hidden_knife_flight/all_four_facings","status":"completed_selected"},
+      {"group_id":"02db3873-6dc6-491c-b7ba-a5eca518ef99","scope":"chen_yu/blade_wind_cleave/all_four_facings","status":"completed_selected"},
+      {"group_id":"31051660-3e83-496b-bf82-c9c43bf2d7bf","scope":"chen_yu/blade_pudao_chop/all_four_facings","status":"completed_selected"},
+      {"group_id":"32a67db4-1ba4-4071-9dc0-3e0d0ca0a0a9","scope":"chen_yu/fist_thunder_pulse/south_west_east_selected_north_rejected","status":"completed_partially_selected"},
+      {"group_id":"e021f045-92d6-450e-833e-8dafcbf5438e","job_id":"1cc2a82f-5c4b-402f-acec-3857951c94a8","scope":"chen_yu/fist_thunder_pulse/north","status":"completed_selected_one_time_technical_retry"},
+      {"group_id":"5d673df6-dcf9-4dd0-9e04-2807a1f8f7fb","scope":"chen_yu/blade_thunder_strike/all_four_facings","status":"completed_selected"},
+      {"group_id":"795fa60b-1f72-4045-8616-01252ba58d59","scope":"a_he/basic_attack/all_four_facings","status":"completed_selected"},
+      {"group_id":"083eb9e4-4f12-4516-a24b-f7fb0d571fc6","scope":"a_he/hit/all_four_facings","status":"completed_selected"},
+      {"group_id":"7ce34849-988d-4731-8442-d8f45ebf6513","scope":"a_he/down/all_four_facings","status":"completed_selected"},
+      {"group_id":"954114b5-8228-4795-81e0-d03c6315f4c0","scope":"shen_shuoshu/basic_attack/all_four_facings","status":"completed_selected"},
+      {"group_id":"4808c37c-5f28-4ec7-9d92-c9c3a5315d6d","scope":"shen_shuoshu/hit/all_four_facings","status":"completed_selected"},
+      {"group_id":"52b7776c-8cff-4b98-991c-53722878f2ad","scope":"shen_shuoshu/down/all_four_facings","status":"completed_selected"}
+    ],
+    "technical_actor_job": {"job_id":"73c258e9-d378-424a-9aff-8848cbaa2a74","scope":"chen_yu/fist_sweeping_arc/north/first_submission","status":"failed_uncharged_then_retried_once_in_group"},
+    "fx": [
+      {"scope":"fist_sweeping_arc","base_job_id":"a66911e3-8984-4cb8-ae48-1340abc7c036","selected_motion_job_id":"a6d7f75e-c470-4583-ab6f-4965322bf169","status":"completed_selected"},
+      {"scope":"palm_cold_wave","base_job_id":"d759a904-0521-41f8-b03e-b32db51e40a5","selected_motion_job_id":"f57ad390-9392-4e4a-bbbb-d70fc7e93386","status":"completed_selected"},
+      {"scope":"hidden_knife_flight","base_job_id":"7947b6a3-9568-4bc7-be6d-7841d2b26788","selected_motion_job_id":"56614e94-189f-4a4b-a49d-37e1771b2d57","status":"completed_selected"},
+      {"scope":"blade_wind_cleave","base_job_id":"fc156429-ad67-4273-b520-6f8001729821","selected_motion_job_id":"716f712e-53c6-4a42-ad7b-52d36b1544a9","status":"completed_selected"},
+      {"scope":"blade_pudao_chop","base_job_id":"c576b3c9-6e3b-4626-b777-e92692d67ff1","selected_motion_job_id":"238234f4-2ef0-4aad-b773-1b04280fa089","status":"completed_selected"},
+      {"scope":"fist_thunder_pulse","base_job_id":"d883b2d9-da1b-46b4-81ed-da75f8286142","selected_motion_job_id":"54b3823a-a572-4dd7-a440-1fac4b0232f4","status":"completed_selected"},
+      {"scope":"blade_thunder_strike","base_job_id":"6d6381de-2e2a-4320-905b-f97def5d0e75","rejected_motion_job_id":"9d090c27-86b1-41c2-8e9f-d1ecde6836a9","selected_motion_job_id":"75a79208-8bf4-4365-8a09-ac7203c4b282","status":"completed_selected_after_one_time_technical_retry"}
+    ],
+    "obstacles": [
+      {"scope":"topology.arena.qinghe_spatial_lane/market_mud","job_id":"9f0e1873-0f7d-4717-a5c6-9f91a61f21a4","status":"completed_selected"},
+      {"scope":"topology.arena.qinghe_spatial_lane/west_gate_post","job_id":"d48492a3-1e5e-45a5-bf35-33557b53d384","status":"completed_selected"},
+      {"scope":"topology.arena.qinghe_spatial_lane/east_market_cart","job_id":"8b57ee28-bec8-4785-bedc-ef4a5a49993c","status":"completed_selected"},
+      {"scope":"topology.arena.qinghe_east_teahouse_floor_1/tea_counter","job_id":"f3bd3bc3-5443-48b5-a053-be896fc27dd5","status":"completed_selected"},
+      {"scope":"topology.arena.qinghe_east_teahouse_floor_1/teahouse_partition_upper","job_id":"ef2b8a0d-cde7-4419-9851-b40848729bdc","status":"completed_selected"},
+      {"scope":"topology.arena.qinghe_east_teahouse_floor_1/teahouse_partition_lower","job_id":"0c1eb51b-28c8-4017-9bf3-48dde3ed5b41","status":"completed_selected"},
+      {"scope":"topology.arena.qinghe_east_teahouse_floor_1/east_tea_table","job_id":"2153081d-c798-4d95-8c9a-dbb0032dc7f9","status":"completed_selected"}
+    ],
+    "capacity_rejections": {"status":"closed_uncharged_no_job_created","outcome":"later submitted in bounded asynchronous batches"}
+  },
+  "source_set": {
+    "logical_actor_action_groups": 17,
+    "selected_actor_facings": 68,
+    "selected_actor_frames_48x48": 272,
+    "selected_fx_sequences": 7,
+    "selected_fx_frames_64x64": 28,
+    "selected_obstacles_32x32": 7,
+    "all_selected_pngs_have_visible_and_transparent_pixels": true
+  },
+  "normalization": {
+    "records": 272,
+    "raw_canvas_distribution": {"48x48":88,"52x52":12,"56x56":148,"60x60":12,"64x64":12},
+    "algorithm": "symmetric center crop to 48x48 only after proving every pixel outside the crop has alpha zero",
+    "resize_or_resampling": false,
+    "interpolation": false,
+    "repaint_or_recolor": false,
+    "clipped_visible_pixels": 0,
+    "original_unrecoverable_north_sequence_clipped": false,
+    "original_unrecoverable_north_sequence_selected": false
+  },
+  "inspection": {
+    "status": "PASS",
+    "script_exit_code": 0,
+    "missing_count": 0,
+    "actor_frame_count": 272,
+    "fx_frame_count": 28,
+    "obstacle_count": 7,
+    "all_pngs_pass": true,
+    "seven_body_alpha_sequences_unique": true,
+    "seven_body_rgba_sequences_unique": true,
+    "seven_fx_alpha_sequences_unique": true,
+    "seven_fx_rgba_sequences_unique": true,
+    "a_he_shen_share_no_png_or_rgba_sha": true,
+    "obstacle_pngs_and_alpha_shapes_unique": true
+  },
+  "anchor_hashes": {
+    "INSPECTION.json": "79b3e3f153a4803247620ae4b92895d87b406623cd7952aee058798b622eec22",
+    "NORMALIZATION.json": "4f2af94c0b0f428c619ee0cfb088a1920870db152133ea6363c2097f96ac9766",
+    "PROVIDER_CALLS.json": "b3dff2e18f7caf46ccdddf08dc6292349391301f9965be83f96bf342f32356cf",
+    "review/actor_action_contact_sheet.png": "9494a63bd5fc198c44632b3a06c7912dbf052c8eeea52d0be07f633152a19554",
+    "review/fx_obstacle_contact_sheet.png": "d81177610b8c32b00ae82bb268eddf125ae57f7088375b3ff6a820ef7019fe10",
+    "provider/actors/chen_yu/official_export_before_north_retry.zip": "a114c66e43352421a2bdca3a7e470ac20f6d68d5933fc296cbde92237f7e8a3e",
+    "provider/actors/chen_yu/official_export.zip": "553bd0f00ac4c7571803f660a90927adc558ab94df2676623c87a05cfdffc8ed",
+    "provider/actors/a_he/official_export.zip": "16d8c6608df105e2f583ee9fed1154039a4e8d0dd30b596d68d590501fba87a4",
+    "provider/actors/shen_shuoshu/official_export.zip": "2f88d828e74eedcf1cef312bbb2603245d05b7daae42990728f793241626c8b7"
+  },
+  "rights_decision": {
+    "status": "APPROVED_FOR_PROJECT_INTERNAL_SOURCE_REVIEW_ONLY",
+    "basis": "authenticated existing PixelLab subscription and recorded provider provenance",
+    "legal_opinion": false,
+    "runtime_or_distribution_clearance": false
+  },
+  "decision_question": "Does the coordinator accept this closed source packet for independent review and a later separately owned runtime conversion/admission task?",
+  "stop_line": "Do not copy, bind, publish, or call these files runtime-ready until an independent consumer verifies the closed manifest, decides conversion/pivot/timing policy, and completes the contract admission gates.",
+  "evidence_boundary": {
+    "runtime_admission": "NOT_ADMITTED",
+    "runtime_binding": "NOT_BOUND",
+    "native_exact_head_evidence": "NOT_RUN",
+    "gameplay_evidence": "NOT_RUN",
+    "human_acceptance": "NOT_RUN",
+    "tactical_authority": "NONE",
+    "report_field": "animation_cue"
+  },
+  "manifest_policy": {
+    "path": "FILE_MANIFEST.json",
+    "unlisted_payloads_allowed": false,
+    "self_hash": "reported in handoff after this release receipt is included"
+  }
+}

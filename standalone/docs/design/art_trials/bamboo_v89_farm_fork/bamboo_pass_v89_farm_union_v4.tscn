@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v88_scene/bamboo_pass_v89_ecology_v2.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v89_farm_fork/bamboo_v89_farm_union_v4_baked.scn" id="2_union"]
+
+[node name="BambooPassV89FarmUnionV4" instance=ExtResource("1_base")]
+
+[node name="Bezier_east_exploration_branch" parent="BambooV88BakedLayers"]
+visible = false
+
+[node name="FarmsteadServiceLane" parent="BambooV88BakedLayers/FarmsteadAccessV80"]
+visible = false
+
+[node name="FieldGateSpur" parent="BambooV88BakedLayers/FieldContactV87"]
+visible = false
+
+[node name="FarmRoadUnionV4" parent="." instance=ExtResource("2_union")]

@@ -1,0 +1,17 @@
+{
+	"schema_version": 1,
+	"id": "loot.qinghe.escort_scrap",
+	"display_name": "废镖局残料",
+	"entries": [
+		{"item_id": "item.armor.tiegu_jia", "weight": 14},
+		{"item_id": "item.armor.bugui_ruanjia", "weight": 10},
+		{"item_id": "item.armor.xuanwu_zhongjia", "weight": 4},
+		{"item_id": "item.armor.fanzhen_zhanpao", "weight": 4},
+		{"item_id": "item.weapon.old_iron_sword", "weight": 18},
+		{"item_id": "item.weapon.liufeng_dao", "weight": 8},
+		{"item_id": "item.hidden_weapon.liuye_feidao", "weight": 8},
+		{"item_id": "item.hidden_weapon.xiuli_jian", "weight": 10}
+	],
+	"roll_count": 1,
+	"guaranteed": ["item.weapon.old_iron_sword"]
+}

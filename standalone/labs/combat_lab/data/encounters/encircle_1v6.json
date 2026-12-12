@@ -1,0 +1,84 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.encircle_1v6",
+	"display_name": "三面围捕·一对六",
+	"topology_id": "topology.arena.encircle",
+	"objective": "defeat",
+	"doctrine": "capture_priority",
+	"sweep_allowed": false,
+	"intel_level": 1,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "player_pocket",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 140, "inner": 80, "attack": 26, "defense": 14, "speed": 15, "evasion": 9}},
+			"loadout_id": "npc.qinghe.chen_yu",
+			"qi_regen": 8
+		},
+		{
+			"id": "catcher_left",
+			"side": "enemy",
+			"zone": "enemy_left",
+			"cell": [0, 1],
+			"character": {"id": "npc.qinghe.bailian_controller", "display_name": "白莲锁链手", "stats": {"hp": 80, "inner": 40, "attack": 16, "defense": 8, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.bailian_controller",
+			"roles": ["controller"],
+			"qi_regen": 4,
+			"wave": 0
+		},
+		{
+			"id": "crossbow_right",
+			"side": "enemy",
+			"zone": "enemy_right",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.bailian_crossbow", "display_name": "白莲弩手", "stats": {"hp": 70, "inner": 30, "attack": 20, "defense": 6, "speed": 11, "evasion": 5}},
+			"loadout_id": "npc.qinghe.bailian_crossbow",
+			"roles": ["crossbow"],
+			"qi_regen": 3,
+			"wave": 0
+		},
+		{
+			"id": "boss_rear",
+			"side": "enemy",
+			"zone": "enemy_rear",
+			"cell": [1, 0],
+			"character": {"id": "npc.qinghe.bailian_leader", "display_name": "白莲头目", "stats": {"hp": 120, "inner": 60, "attack": 24, "defense": 12, "speed": 13, "evasion": 7}},
+			"loadout_id": "npc.qinghe.bailian_leader",
+			"roles": ["leader"],
+			"qi_regen": 5,
+			"wave": 0
+		},
+		{
+			"id": "reinforce_1",
+			"side": "enemy",
+			"zone": "enemy_rear",
+			"cell": [0, 0],
+			"character": {"id": "npc.qinghe.bailian_thug_a", "display_name": "白莲教众·甲", "stats": {"hp": 75, "inner": 25, "attack": 18, "defense": 7, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 3,
+			"wave": 1
+		},
+		{
+			"id": "reinforce_2",
+			"side": "enemy",
+			"zone": "enemy_rear",
+			"cell": [2, 0],
+			"character": {"id": "npc.qinghe.bailian_thug_b", "display_name": "白莲教众·乙", "stats": {"hp": 75, "inner": 25, "attack": 18, "defense": 7, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 3,
+			"wave": 2
+		},
+		{
+			"id": "reinforce_3",
+			"side": "enemy",
+			"zone": "enemy_rear",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.bailian_thug_c", "display_name": "白莲教众·丙", "stats": {"hp": 75, "inner": 25, "attack": 18, "defense": 7, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 3,
+			"wave": 3
+		}
+	]
+}

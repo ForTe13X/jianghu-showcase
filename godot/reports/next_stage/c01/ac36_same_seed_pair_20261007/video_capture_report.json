@@ -1,0 +1,206 @@
+{
+	"battle_id": "rt.battle.c01_pressure_same_seed",
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "godot_continuous_viewport_capture_scripted_same_seed_pair",
+	"focus_target": {
+		"actors": {
+			"archer": {
+				"cell": [
+					2,
+					3
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 60,
+				"hp_max": 60
+			},
+			"blade": {
+				"cell": [
+					1,
+					2
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 75,
+				"hp_max": 75
+			},
+			"companion": {
+				"cell": [
+					3,
+					4
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 80,
+				"hp_max": 90
+			},
+			"hero": {
+				"cell": [
+					1,
+					3
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 108,
+				"hp_max": 120
+			},
+			"netter": {
+				"cell": [
+					4,
+					4
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 60,
+				"hp_max": 70
+			}
+		},
+		"caption": "FOCUS NETTER",
+		"combat_tick": 241,
+		"companion_damage_to_netter": 10,
+		"companion_route": [
+			[
+				2,
+				5
+			],
+			[
+				3,
+				5
+			],
+			[
+				3,
+				4
+			]
+		],
+		"completed_steps": 240,
+		"first_frame": {
+			"file": "0000.png",
+			"sha256": "e3ecb329722da997c5d06de9d37a8dfbfa6424184a004cb3f31b3869ad2f9a83",
+			"tick": 2
+		},
+		"frame_count": 121,
+		"frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/ac36_same_seed_pair_20261007/frames/focus_target",
+		"incoming_damage": {
+			"companion": 10,
+			"hero": 12
+		},
+		"last_frame": {
+			"file": "0120.png",
+			"sha256": "81f724ddec7b764fc888d1951ac0af49a30992e18dd121dc0b876e3d027c8be8",
+			"tick": 241
+		},
+		"ok": true,
+		"policy": "focus_target",
+		"terminal_result": ""
+	},
+	"frame_interval_ticks": 2,
+	"git_head": "342d10fc37e65d13ef339b72f83775934d8f8e09",
+	"initial_state_sha256": "1b5f714bf1f497346f3f162e94bac67a6f631a0432d7bcad82c682d1a9447c20",
+	"input_class": "deterministic RtBattleStep commands; each captured frame comes from the running Godot game viewport; not ordinary human input",
+	"limits": [
+		"The paired policies are one scripted fixed-seed C01 comparison, not independent human input or balance evidence.",
+		"The reducer advances 240 steps per branch; viewport sampling waits for the game to render each sampled state.",
+		"This is isolated C01 lab evidence and does not authorize B01 world entry or settlement."
+	],
+	"nominal_capture_fps": 30,
+	"same_initial_state": true,
+	"scenario_id": "rt.scenario.rt10_2v3",
+	"scene": "res://reports/next_stage/c01/ac36_same_seed_pair_20261007/ac36_pair_walkthrough_capture.tscn",
+	"schema_version": 1,
+	"source_sha256": {
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/rulesets.json": "cd59aaec67491037e673f9aff9c4db8ccb3d10f7626057d917dfece4b0734f87",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/scenarios.json": "68579801d88ac0ae23db2e2efd22c4a1b8eea7a4795735020431b5b77ba4b5be",
+		"labs/combat_rt_lab/presentation/battle_session.gd": "1283141fd6bdc677186f68c7de8df7b5d97db92332f274f9c99a4e36c0dd2ac3",
+		"labs/combat_rt_lab/presentation/board_view.gd": "3071ee8cc1010c6e545ef90154020de925e993a78194be566b9ff27bc549c7eb",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"reports/next_stage/c01/ac36_same_seed_pair_20261007/ac36_pair_walkthrough_capture.gd": "7201ae39f4c4921a0d269019943d8e7aed47c8241a8c909eea9821e85b46eb00",
+		"reports/next_stage/c01/ac36_same_seed_pair_20261007/ac36_pair_walkthrough_capture.tscn": "2b362e64a45cc4924d3c77848a16a6fcbfbaa07b2acde21b4b3da5b30fc2473e",
+		"tests/unit/test_rt_c01_party_order_pressure.gd": "6c4b293103239da802c88903f9af586b255cc690ba399b82cd8470248ad6e53d"
+	},
+	"source_state": "working_tree files pinned by source_sha256",
+	"user_frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/ac36_same_seed_pair_20261007/frames",
+	"withdraw": {
+		"actors": {
+			"archer": {
+				"cell": [
+					2,
+					3
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 60,
+				"hp_max": 60
+			},
+			"blade": {
+				"cell": [
+					1,
+					2
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 75,
+				"hp_max": 75
+			},
+			"companion": {
+				"cell": [
+					0,
+					5
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 90,
+				"hp_max": 90
+			},
+			"hero": {
+				"cell": [
+					1,
+					3
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 100,
+				"hp_max": 120
+			},
+			"netter": {
+				"cell": [
+					1,
+					4
+				],
+				"downed": false,
+				"escaped": false,
+				"hp": 70,
+				"hp_max": 70
+			}
+		},
+		"caption": "WITHDRAW TO 0,5",
+		"combat_tick": 241,
+		"companion_damage_to_netter": 0,
+		"companion_route": [
+			[
+				0,
+				5
+			]
+		],
+		"completed_steps": 240,
+		"first_frame": {
+			"file": "0000.png",
+			"sha256": "d2cbea85718a752f36a5e3cb6b464d2ce35367d6630d33c55feff0040c574dea",
+			"tick": 2
+		},
+		"frame_count": 121,
+		"frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/ac36_same_seed_pair_20261007/frames/withdraw",
+		"incoming_damage": {
+			"companion": 0,
+			"hero": 20
+		},
+		"last_frame": {
+			"file": "0120.png",
+			"sha256": "62c798a2d623e869e2e416968a8c0446b4c45a6e59752ec12b319ad45325c6a6",
+			"tick": 241
+		},
+		"ok": true,
+		"policy": "withdraw",
+		"terminal_result": ""
+	},
+	"world_seed": 811
+}

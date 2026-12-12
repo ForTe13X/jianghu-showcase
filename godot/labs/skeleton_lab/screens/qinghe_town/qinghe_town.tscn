@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd" id="1_town"]
+[ext_resource type="Theme" path="res://assets/themes/jianghu_theme.tres" id="2_theme"]
+
+[node name="QingheTown" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+clip_contents = false
+theme = ExtResource("2_theme")
+script = ExtResource("1_town")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(320, 456)
+position_smoothing_enabled = false
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 10

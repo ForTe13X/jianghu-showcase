@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 1152" width="2048" height="1152">
+  <title>Bamboo Pass V82 hidden-cache spur planning diagram</title>
+  <rect width="2048" height="1152" fill="#304c42"/>
+  <path d="M1134 570C1430 570 1780 530 1790 620C1750 730 1620 858C1630 900 1680 935 1700 950" fill="none" stroke="#ba8053" stroke-width="54" stroke-linecap="round"/>
+  <path d="M1675 922C1700 944 1715 963 1750 982C1766 991 1778 997 1785 995" fill="none" stroke="#e3ac70" stroke-width="36" stroke-linecap="round"/>
+  <circle cx="1790" cy="1000" r="24" fill="#f4d592" stroke="#5a452d" stroke-width="5"/>
+  <rect x="1700" y="812" width="165" height="174" rx="44" fill="#67715b" stroke="#a4b48b" stroke-width="5"/>
+  <g fill="#f1deb2" font-family="sans-serif" font-weight="bold">
+    <text x="75" y="85" font-size="37">V82 east-loop cache spur — planning only</text>
+    <text x="1490" y="760" font-size="27">existing rock and cache approach</text>
+    <text x="1435" y="1090" font-size="24">same PixelLab road material · visual-only mesh</text>
+  </g>
+</svg>

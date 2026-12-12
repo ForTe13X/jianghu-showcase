@@ -1,0 +1,211 @@
+{
+  "job": {
+    "canvas": [
+      64,
+      64
+    ],
+    "frame_count": 1,
+    "durations_ms": [
+      100
+    ],
+    "views": [
+      {
+        "id": "jump-start",
+        "offset": [
+          16,
+          8
+        ]
+      },
+      {
+        "id": "jump-air",
+        "offset": [
+          16,
+          8
+        ]
+      },
+      {
+        "id": "jump-land",
+        "offset": [
+          16,
+          8
+        ]
+      }
+    ],
+    "source_bookends_exact": false,
+    "body_palette_exact": true,
+    "require_clear_border": true
+  },
+  "scene": {
+    "layers": [
+      {
+        "id": "legs",
+        "name": "Body - legs"
+      },
+      {
+        "id": "body",
+        "name": "Body - upper"
+      }
+    ],
+    "views": {
+      "jump-start": {
+        "selections": {
+          "legs": {
+            "regions": [
+              [
+                10,
+                31,
+                22,
+                47
+              ]
+            ]
+          },
+          "upper": {}
+        },
+        "nodes": {
+          "legs": {
+            "layer": "legs",
+            "at": [
+              16,
+              8
+            ],
+            "pivot": [
+              16,
+              32
+            ],
+            "angle": -12,
+            "draw": [
+              {
+                "op": "copy",
+                "part": "legs"
+              }
+            ]
+          },
+          "upper": {
+            "layer": "body",
+            "at": [
+              16,
+              11
+            ],
+            "pivot": [
+              16,
+              32
+            ],
+            "angle": 8,
+            "draw": [
+              {
+                "op": "copy",
+                "part": "upper"
+              }
+            ]
+          }
+        }
+      },
+      "jump-air": {
+        "selections": {
+          "legs": {
+            "regions": [
+              [
+                10,
+                31,
+                22,
+                47
+              ]
+            ]
+          },
+          "upper": {}
+        },
+        "nodes": {
+          "legs": {
+            "layer": "legs",
+            "at": [
+              16,
+              8
+            ],
+            "pivot": [
+              16,
+              32
+            ],
+            "angle": 55,
+            "draw": [
+              {
+                "op": "copy",
+                "part": "legs"
+              }
+            ]
+          },
+          "upper": {
+            "layer": "body",
+            "at": [
+              16,
+              8
+            ],
+            "pivot": [
+              16,
+              32
+            ],
+            "angle": -8,
+            "draw": [
+              {
+                "op": "copy",
+                "part": "upper"
+              }
+            ]
+          }
+        }
+      },
+      "jump-land": {
+        "selections": {
+          "legs": {
+            "regions": [
+              [
+                10,
+                31,
+                22,
+                47
+              ]
+            ]
+          },
+          "upper": {}
+        },
+        "nodes": {
+          "legs": {
+            "layer": "legs",
+            "at": [
+              16,
+              8
+            ],
+            "pivot": [
+              16,
+              32
+            ],
+            "angle": -20,
+            "draw": [
+              {
+                "op": "copy",
+                "part": "legs"
+              }
+            ]
+          },
+          "upper": {
+            "layer": "body",
+            "at": [
+              16,
+              12
+            ],
+            "pivot": [
+              16,
+              32
+            ],
+            "angle": 14,
+            "draw": [
+              {
+                "op": "copy",
+                "part": "upper"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

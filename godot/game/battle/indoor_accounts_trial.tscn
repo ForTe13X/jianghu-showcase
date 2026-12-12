@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt_escort_depth_detached.tscn" id="1_battle"]
+
+[node name="IndoorAccountsTrial" instance=ExtResource("1_battle")]
+standalone_exit_scene_path = "res://game/launch/jianghu_start.tscn"
+standalone_exit_button_text = "返回菜单"

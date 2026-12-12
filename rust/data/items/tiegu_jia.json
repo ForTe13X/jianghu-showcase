@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.armor.tiegu_jia",
+	"display_name": "铁骨甲",
+	"item_type": "armor",
+	"equip_slot": "armor",
+	"rarity": "uncommon",
+	"stat_mods": {"defense": 6},
+	"grant_status_ids": ["status.qinghe.tiegu_shen"],
+	"base_value": 40,
+	"tags": ["iron"]
+}

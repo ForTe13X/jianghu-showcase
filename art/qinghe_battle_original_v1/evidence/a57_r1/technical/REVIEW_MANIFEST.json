@@ -1,0 +1,232 @@
+{
+  "classification": "FROZEN_INDEPENDENT_A57_R1_DELTA_EXPORT_REVIEW",
+  "verdict": "PASS_BOUNDED_R1_BASIC_ACTION_DELTA_AND_EXPORTS",
+  "source_manifest_sha256": "570136297cdc8fbb2e98804ee65f191bd397b684f273357e1a38c6ae7b404a1f",
+  "v1_source_manifest_sha256": "f83a70fffde0b3de6869383ca4a5393339fb31a0010d100be2767c613b5aa749",
+  "contract_manifest_sha256": "071de1bfd5bf9b1f4be72a124c1c6a8ee0a421303f15db942a34114da450ffa4",
+  "v1_visual_hold_manifest_sha256": "c633829a5586d783a5ed70f0b5e2435646921f248a1e00ec6c7ab35d69b613ce",
+  "native_visual_acceptance": "NOT_ASSESSED",
+  "member_count": 43,
+  "total_bytes": 1672118,
+  "members": [
+    {
+      "path": "CHECKS.json",
+      "bytes": 174816,
+      "sha256": "f3dded81e8369676f45472187ec0bac411665d435560bd45123a233531fc529d"
+    },
+    {
+      "path": "delta_negative_cases/missing_selected_png_change.png",
+      "bytes": 709,
+      "sha256": "a384ace15f4351bdb0940ee984cb3b6c5dd3d223e8beddc8403864ed35ca53f1"
+    },
+    {
+      "path": "delta_negative_cases/missing_selected_svg_change.svg",
+      "bytes": 12974,
+      "sha256": "53e2c24c50177289c8ffbcd1b31a3946310594d3c2136515d86c103736b75f22"
+    },
+    {
+      "path": "delta_negative_cases/unexpected_protected_frame.png",
+      "bytes": 745,
+      "sha256": "d7f6372768b4e136534946f75092e93ce13c5e3907e9a81a09a0e90cfeda18cc"
+    },
+    {
+      "path": "delta_negative_cases/unexpected_protected_strip.png",
+      "bytes": 1392,
+      "sha256": "865dc69e54ab1a469c3e2d50845eb167274fc146780ae3ac3dd01394a90a7feb"
+    },
+    {
+      "path": "delta_negative_cases/wrong_selected_count.json",
+      "bytes": 805,
+      "sha256": "e22a311ed2c90d7c82bb0ae237a884e1ce380e8223c6a88b3120da78a3c38a7c"
+    },
+    {
+      "path": "delta_negative_cases/wrong_selected_direction_set.json",
+      "bytes": 804,
+      "sha256": "4bcabb1386ee0fd784ff111606f9ba6fbe88bcd50e8b05a72e633871ee9260ce"
+    },
+    {
+      "path": "DELTA_NEGATIVE_CASES.json",
+      "bytes": 1937,
+      "sha256": "dd9ca8742597cfca7b8c106e3bc46b82b33bf848445f06e5b8b6fccfc743d475"
+    },
+    {
+      "path": "DELTA_VERIFICATION.json",
+      "bytes": 60012,
+      "sha256": "6fc3f8399731df85aade5abacb813cfec280582462c326f2e2aeffcc2eb1565b"
+    },
+    {
+      "path": "EXPORT_VERIFICATION.json",
+      "bytes": 136041,
+      "sha256": "f29ad1a8acfde82329c530bd4d1a174c0429b070778dd1a534196066cdceca17"
+    },
+    {
+      "path": "independent_codec.py",
+      "bytes": 5277,
+      "sha256": "6ce42a69b808dc2bd67fcde4ad293bdc3b5ce6b21068b6f0da06029e6ab52026"
+    },
+    {
+      "path": "independent_delta.py",
+      "bytes": 11573,
+      "sha256": "fda894dbf20a5640d3309072340e9c4868ea37fc5160e865710a1f4d76876366"
+    },
+    {
+      "path": "independent_review.log",
+      "bytes": 316,
+      "sha256": "4cad38aa60722bf9234b932109ed43da292282dd3627feb050c3e11450827c1f"
+    },
+    {
+      "path": "independent_review.py",
+      "bytes": 25659,
+      "sha256": "38a8b71bab5bc6191f0c86f20f0552b3bb9277b5a83ec625bcbb9b192e91fd80"
+    },
+    {
+      "path": "negative_cases/apng_rounded_83ms.png",
+      "bytes": 1975,
+      "sha256": "bab9ccbc76cff980a1e685a71f01e1389aabb0e08a6a5b6207a304e589a31be5"
+    },
+    {
+      "path": "negative_cases/apng_wrong_duration.png",
+      "bytes": 1975,
+      "sha256": "80ca4348077b2b8c9b783f76022012dfc9bea9fdabfbdeac75ec9fabf3d51777"
+    },
+    {
+      "path": "negative_cases/apng_wrong_frame_order.png",
+      "bytes": 2994,
+      "sha256": "618553b32bdc10bd6f9777b826b54e9a3f847e9240d3778c294cb4443e864fcf"
+    },
+    {
+      "path": "negative_cases/apng_wrong_plays.png",
+      "bytes": 1975,
+      "sha256": "a7ebebe1af6732dbba773b014efb91279ab55b05b73c112462a490772c1310b1"
+    },
+    {
+      "path": "negative_cases/extra_binding.json",
+      "bytes": 70722,
+      "sha256": "a419afa6ff95d66c5c54c599dcb8be3299ec2815c6bc0f4cc2706fc5e33b6f8b"
+    },
+    {
+      "path": "negative_cases/inherited_runtime_admission.json",
+      "bytes": 70023,
+      "sha256": "3cdc524d7f5c8a33c5ad24f17609fead2352bd9b25c09e9ee8e58518ed648933"
+    },
+    {
+      "path": "negative_cases/looping_group.json",
+      "bytes": 70027,
+      "sha256": "7af63d739a6acf38ac855ffa9f3b532e3930ace979f8d2f91f77cd9c78e34b3f"
+    },
+    {
+      "path": "negative_cases/missing_binding.json",
+      "bytes": 69362,
+      "sha256": "c4094a82ea7b2ac875e50ad5512e17f40ff8ddc6039b2d06603bbe8d92e0bb21"
+    },
+    {
+      "path": "negative_cases/negative_ordinal.json",
+      "bytes": 70028,
+      "sha256": "10c554c0a79cf5971a0af1a434cd82f17f97b2a71e0db88f20a329de3f28c97c"
+    },
+    {
+      "path": "negative_cases/normal_down_always_last.json",
+      "bytes": 160,
+      "sha256": "d068b676f9e17f1b3c9bffe5ba7ff8e406fe18f157a5660be2babe7645d24a67"
+    },
+    {
+      "path": "negative_cases/normal_hit_plays_source_sequence.json",
+      "bytes": 160,
+      "sha256": "5d471eb867fb39669f2e625ac316e6850ebabfe89a88774adf7d7c3c9eb1edef"
+    },
+    {
+      "path": "negative_cases/out_of_range_ordinal.json",
+      "bytes": 70027,
+      "sha256": "a56b139b921c1495ecbc3733b99486c226d1dc731c82d6fd9e71556f93adfb77"
+    },
+    {
+      "path": "negative_cases/overview_rounded_first_duration.png",
+      "bytes": 100248,
+      "sha256": "353a41e401871734160525f11327b9827cf1ce6f3a18ac9958e777dd338355c3"
+    },
+    {
+      "path": "negative_cases/rounded_group_83ms.json",
+      "bytes": 70030,
+      "sha256": "248e7a006a36ab805bf3e4cf25221071a0430c3bce739d6822c6fd8e838b7be7"
+    },
+    {
+      "path": "negative_cases/self_consistent_swapped_frame_reference.json",
+      "bytes": 70027,
+      "sha256": "e8fc4c28b91e0ad9309eb1641682de1c35d9f37baa86892afe213796c5f893ba"
+    },
+    {
+      "path": "negative_cases/source_timing_is_runtime_timing.json",
+      "bytes": 160,
+      "sha256": "b8191dec873164417a91068eda1f7f89c86122dbf0ba1287d3ab8372254fce0b"
+    },
+    {
+      "path": "negative_cases/strip_swapped_frames.png",
+      "bytes": 1467,
+      "sha256": "5b3b035a14d3e63e2490f716c1ba3c200b2e8bb1697918ae9d805abe472cceb5"
+    },
+    {
+      "path": "negative_cases/svg_pixel_mismatch.svg",
+      "bytes": 13491,
+      "sha256": "033ba70eb4b5534111432d0ddc9e86959382dc6b314d8cdabdb89456310054f6"
+    },
+    {
+      "path": "negative_cases/swapped_original_rect.json",
+      "bytes": 70028,
+      "sha256": "5575ff7d927b1c0bad7304edae727c55c87c3713f624f030cedd1c2d005b2097"
+    },
+    {
+      "path": "negative_cases/swapped_row_order.json",
+      "bytes": 70027,
+      "sha256": "7d309d48c8fbc0e3b6e8ff2c88982bd1dee77bc4548dc4b63ef1fa93d1ad6283"
+    },
+    {
+      "path": "negative_cases/wrong_actor.json",
+      "bytes": 70016,
+      "sha256": "a96e0a0a23cde247dc5b7fc0af810bffd7d7b00850148dfc9d3ceee857dc063f"
+    },
+    {
+      "path": "negative_cases/wrong_direction.json",
+      "bytes": 70026,
+      "sha256": "c444b187106bebc92805e23df8d57b0855f08df6f60a62df47cbc9595ffea885"
+    },
+    {
+      "path": "negative_cases/wrong_fps.json",
+      "bytes": 70027,
+      "sha256": "4fdcc95b5f5ee9c5a6e61b606e02c8a5b7f51e921719f0fbf02e64c1fbd41520"
+    },
+    {
+      "path": "negative_cases/wrong_loop.json",
+      "bytes": 70026,
+      "sha256": "1b4f84ca00960a93373a6841f10d322c30752075e3109feb7e1e42363becd977"
+    },
+    {
+      "path": "negative_cases/wrong_pivot.json",
+      "bytes": 70027,
+      "sha256": "20ae74df112fd7f558222bef03033bf05644ffaa3bc5635a2d0c252733087d9f"
+    },
+    {
+      "path": "NEGATIVE_CASES.json",
+      "bytes": 6457,
+      "sha256": "f629e248f09bb0cfa50afff801a34ece09d2e77cb1fe7401554d6cc65c0bd04a"
+    },
+    {
+      "path": "REVIEW.json",
+      "bytes": 4208,
+      "sha256": "a02a7e694f393fcde0bbc8082bcc2d68a74eb73fbad238c7452fa567a8c5186a"
+    },
+    {
+      "path": "REVIEW.md",
+      "bytes": 3069,
+      "sha256": "be5f84f32c50d866a3762818321f546dcf00f839f25d141d88159a2d646131de"
+    },
+    {
+      "path": "SOURCE_REHASH.json",
+      "bytes": 50296,
+      "sha256": "269bfd9187bf26e206c4dbb22defaf88b89d5404afdee13a28b188be578c955f"
+    }
+  ],
+  "excluded": [
+    "LEASE.md",
+    "REVIEW_MANIFEST.json"
+  ]
+}

@@ -1,0 +1,7 @@
+# Bamboo PackedScene override hook
+
+Main already forwards a tile-specific `PackedScene` as `native_map_scene_override` when a native Encounter view opens. The Bamboo preview now reads that context for the `bamboo_pass` biome, replaces its authored map instance, and keeps the candidate under the expected `BambooPass` node name. With no override, the original scene instance in `bamboo_movement_preview.tscn` remains active. The change is confined to `labs/skeleton_lab/screens/encounter/preview/bamboo_movement_preview.gd`; Main, canonical state, save handling, and RNG code were not edited.
+
+The focused GUT test in `tests/unit/test_encounter_tile_screen.gd` packs a minimal map scene with a review marker. It enters Bamboo through Main, checks that the candidate mounts, removes the override, returns through Main, and checks that the authored terrain mounts again. State hashes and named world RNG cursors match before and after both enters. The full encounter screen test file passed **25/25 tests and 1,014 assertions**, Godot exit 0, in [focused_gut.log](focused_gut.log). The log's two `ERROR:` lines are expected errors from the pre-existing forged-action rejection test and were consumed by GUT.
+
+This verifies the selection path and authority boundary. The focused test uses a small contract scene; it does not establish that the V88 candidate is ready for normal gameplay, that all nine Bamboo actions work in that candidate, or that its visual layout is approved. Those gates need a Main-host in-game capture and action review of the exact candidate scene.

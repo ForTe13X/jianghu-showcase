@@ -1,0 +1,23 @@
+1
+00:00:00,100 --> 00:00:07,682
+This is a detached synthetic fixture using the C zero one content bundle, not a Qinghe world encounter.
+
+2
+00:00:07,632 --> 00:00:13,962
+A projectile was already released when the rival fell, and the first result became player win.
+
+3
+00:00:13,962 --> 00:00:20,319
+The live Godot battle session continues its physics ticks while that projectile remains in flight.
+
+4
+00:00:20,319 --> 00:00:25,119
+At tick seven, it hits the hero and reduces health to zero.
+
+5
+00:00:25,119 --> 00:00:30,545
+The projectile queue drains, while the first terminal result stays player win.
+
+6
+00:00:30,545 --> 00:00:36,768
+This recording does not enter the world, save, settle a battle, or grant rewards.

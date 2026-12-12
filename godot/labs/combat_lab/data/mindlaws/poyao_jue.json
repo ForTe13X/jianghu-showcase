@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "mindlaw.poyao_jue",
+	"display_name": "破釜诀",
+	"tags": [],
+	"trigger": "on_battle_start",
+	"effects": [
+		{"type": "apply_status", "status": "status.poyao", "stacks": 1, "duration": -1, "chance": 10000}
+	],
+	"charges_per_battle": 1
+}

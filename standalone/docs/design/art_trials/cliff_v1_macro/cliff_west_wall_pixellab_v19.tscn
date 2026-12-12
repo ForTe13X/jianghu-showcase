@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/cliff_v1_macro/cliff_west_wall_cutout_v19.png" id="1_wall"]
+
+[node name="CliffWestWallPixelLabV19" type="Node2D"]
+
+[node name="WestWall" type="Sprite2D" parent="."]
+z_index = -12
+position = Vector2(320, 576)
+texture_filter = 1
+texture = ExtResource("1_wall")
+centered = false

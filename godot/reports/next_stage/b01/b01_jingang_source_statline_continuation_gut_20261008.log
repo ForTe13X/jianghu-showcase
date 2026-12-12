@@ -1,0 +1,34 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[1m[INFO]:  [0musing [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+[4m
+
+res://tests/unit/test_rt_b01_jingang_source_statline.gd
+[0m* test_detached_boss_profile_maps_supported_fields_and_keeps_gaps_explicit
+* test_source_turn_qi_and_control_toughness_decay_follow_30_tick_candidate
+* test_source_turn_effects_run_before_a_draft_opening_at_the_same_boundary
+* test_jingang_toughness_resists_first_two_stuns_and_accepts_threshold_attempt
+[1m4/4 passed.
+[0m
+
+
+
+[33m==============================================
+[0m[33m= Run Summary
+[0m[33m==============================================
+[0m
+Totals
+------
+Scripts               1
+Tests                 4
+Passing Tests         4
+Asserts             131
+Time              0.428s
+
+
+Ran Scripts matching "test_rt_b01_jingang_source_statline"
+[32m---- All tests passed! ----
+[0m

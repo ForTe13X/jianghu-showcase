@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.curio.xuantie_ling",
+	"display_name": "玄铁令",
+	"item_type": "curio",
+	"equip_slot": "trinket",
+	"rarity": "rare",
+	"stat_mods": {"attack": 8, "speed": -3},
+	"grant_status_ids": ["status.poyao"],
+	"base_value": 135,
+	"tags": ["iron", "scarce"]
+}

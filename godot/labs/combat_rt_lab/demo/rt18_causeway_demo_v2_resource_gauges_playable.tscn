@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt18_causeway_demo_v2_polished_candidate_calm_v2_playable.tscn" id="1_base"]
+
+[node name="RT18CausewayDemoV2ResourceGaugesPlayable" instance=ExtResource("1_base")]
+causeway_resource_gauges_preview = true

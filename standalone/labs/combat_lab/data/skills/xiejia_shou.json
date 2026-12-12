@@ -1,0 +1,18 @@
+{
+	"schema_version": 1,
+	"id": "skill.grapple.xiejia_shou",
+	"display_name": "卸甲手",
+	"school": "external",
+	"tags": ["control", "armor_break"],
+	"action_type": "attack",
+	"cooldown": 3,
+	"qi_cost": 8,
+	"range": 1,
+	"power": 60,
+	"damage_type": "physical",
+	"target_rules_allowed": ["nearest_enemy", "lowest_hp_enemy"],
+	"target_rule_default": "nearest_enemy",
+	"effects": [
+		{"type": "remove_status", "status": "status.qinghe.jingang_bufang", "chance": 10000}
+	]
+}

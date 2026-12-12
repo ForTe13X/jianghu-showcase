@@ -1,0 +1,89 @@
+{
+  "status": "PASS_DIRECT_BLENDER_CLI_CLOSED",
+  "mode": "audit",
+  "method": "EXPLICITLY_AUTHORIZED_DIRECT_INSTALLED_BLENDER_CLI_NOT_MCP",
+  "producer": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\run_cutaway_grouping_v4.py",
+    "bytes": 3885,
+    "sha256": "ffcda08f6f7dcde99a954de694b3aeda64cf916f177241dd4a223687cdb1575c"
+  },
+  "script": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\repair_cutaway_grouping_v4.py",
+    "bytes": 22172,
+    "sha256": "b304b12445ba9e1442024a64cfc9cb7c8d5b62d0946f6ef141de034def12463f"
+  },
+  "engine": {
+    "path": "D:\\Program Files\\Blender\\blender.exe",
+    "bytes": 113022936,
+    "sha256": "f141a3c5754500e6f84361099a4cd53f0bb7662b6a0d2cfaaa8fbb63e92234a0"
+  },
+  "frozen_inputs": [
+    {
+      "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\repair_cutaway_grouping_v4.py",
+      "bytes": 22172,
+      "sha256": "b304b12445ba9e1442024a64cfc9cb7c8d5b62d0946f6ef141de034def12463f"
+    },
+    {
+      "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\run_cutaway_grouping_v4.py",
+      "bytes": 3885,
+      "sha256": "ffcda08f6f7dcde99a954de694b3aeda64cf916f177241dd4a223687cdb1575c"
+    },
+    {
+      "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v2\\sihai_inn_live_v2.blend",
+      "bytes": 5891611,
+      "sha256": "71b4cc336babc472019fc7630ac1af6f61a09ccdf3a110efae330cf24ca8c6d4"
+    },
+    {
+      "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v2\\sihai_inn_live_v2.glb",
+      "bytes": 19374916,
+      "sha256": "ec02ba45e89b47903dda75172fbeb03da494104219f840e4930a7a428f9763e3"
+    },
+    {
+      "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v2\\source_binding.json",
+      "bytes": 72670,
+      "sha256": "92275303c02e2e645847b6b9714c935f28bbaecdba904bdc6e7b2f7b336271cb"
+    },
+    {
+      "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v2\\export_contract.expected.v2.json",
+      "bytes": 233583,
+      "sha256": "2aa398fdb2d02020e8ced5895e3018baaf2be28bcfe17986f695b969b8bf9735"
+    },
+    {
+      "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\sihai_inn_live_v3.blend",
+      "bytes": 5894364,
+      "sha256": "ac5c27ef975d6d626d41e4285e0f581005a371003b311fbd335327e1cecda504"
+    },
+    {
+      "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\sihai_inn_live_v3.glb",
+      "bytes": 19373336,
+      "sha256": "65ee5ee926dd9db26347f0f1684b56eb38085584fbdee40dea72005f27a1871b"
+    }
+  ],
+  "all_frozen_inputs_unchanged": true,
+  "command": [
+    "D:\\Program Files\\Blender\\blender.exe",
+    "--background",
+    "--factory-startup",
+    "--disable-autoexec",
+    "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\sihai_inn_live_v3.blend",
+    "--python-expr",
+    "import runpy;runpy.run_path('E:\\\\Jianghu\\\\design_review\\\\sihai_live_inn_20261019_v1\\\\model\\\\refinement_v3\\\\repair_cutaway_grouping_v4.py',init_globals={'MODE':'audit'},run_name='__main__')"
+  ],
+  "pid": 43672,
+  "closed": true,
+  "exit_code": 0,
+  "timed_out": false,
+  "seconds": 14.203,
+  "stdout": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\direct_audit_v4\\stdout.log",
+    "bytes": 582,
+    "sha256": "6386236397d6eb796411bb95efa37b2ac76a1bef3e09a7c5387121add82ca167"
+  },
+  "stderr": {
+    "path": "E:\\Jianghu\\design_review\\sihai_live_inn_20261019_v1\\model\\refinement_v3\\direct_audit_v4\\stderr.log",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "remaining_blender_processes": [],
+  "godot_executed": false
+}

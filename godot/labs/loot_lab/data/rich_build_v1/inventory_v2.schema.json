@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "type": "inventory_v2",
+  "keys": [
+    "schema_version",
+    "stack_counts",
+    "seen_equipment_ids",
+    "instances",
+    "equipped",
+    "learned_skills",
+    "next_instance_seq"
+  ],
+  "slot_keys": [
+    "main_hand",
+    "off_hand",
+    "armor",
+    "accessory",
+    "trinket",
+    "head",
+    "wrist",
+    "gloves",
+    "belt",
+    "feet",
+    "cloak",
+    "neck",
+    "ring_left",
+    "ring_right",
+    "talisman_left",
+    "talisman_right"
+  ],
+  "instance_keys": [
+    "definition_id",
+    "definition_hash",
+    "resolved_affixes",
+    "origin"
+  ],
+  "affix_snapshot_keys": [
+    "id",
+    "definition_hash",
+    "stat_mods",
+    "skill_mods",
+    "value_delta"
+  ],
+  "origin_keys": [
+    "kind",
+    "source_id",
+    "transaction_id",
+    "ordinal"
+  ],
+  "instance_id_prefix": "equip.player.i",
+  "instance_id_decimal_digits": 19,
+  "max_instances": 4096,
+  "max_stack_definitions": 4096,
+  "max_affixes": 16,
+  "unknown_keys": "reject",
+  "doc": "Only stacks or instances own quantity. Seen equipment IDs retain zero/history, not counts. Sixteen instance-ref slots are unique. Allocator is canonical, never RNG."
+}

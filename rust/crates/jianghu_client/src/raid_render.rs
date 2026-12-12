@@ -1,0 +1,1181 @@
+//! Architectural dressing for the three seamless M7 raid zones and interactive 3D treasure chests:
+//! - `伏牛山寨 · 黑风堡` (NE Stone Fortress): crenulated battlement merlons, twin towering corner
+//!   watch-bastions, heavy timber gatehouse portal, fluttering crimson war banners, stepped carpet
+//!   warlord dais, and central ceremonial battle medallion.
+//! - `昭陵秘窟 · 玄宫` (NW Sunken Underground Palace): weathered stone *que* twin tomb gate towers,
+//!   8 carved lotus guardian spirit-way columns (`华表/望柱`), mossy monolithic lintels, and a
+//!   luminous turquoise-bronze `八卦玄坛` subterranean sanctuary array with eerie jade torchlight.
+//! - `黑风外哨` (West Bandit Outpost): timber watch-scaffold, sharpening posts & red clan pennants.
+//! - Interactive ironbound / gilded imperial chests with animated hinged lids and tapering vertical
+//!   rarity light beams (`珍品` cobalt, `绝品` amethyst, `传世` imperial gold).
+
+use crate::{
+    SimRes,
+    actors::{build_ring_mesh, m, sim_yaw_quat},
+    foliage_arch::spawn_curved_song_roof,
+    textures::ProceduralTextures,
+    world_render::CutawayGroup,
+};
+use bevy::{light::NotShadowCaster, prelude::*};
+use jianghu_world::{BuildingId, RaidSiteKind, SettlementScene};
+
+#[derive(Component)]
+pub struct RaidChestLid {
+    pub idx: usize,
+}
+
+#[derive(Component)]
+pub struct RaidChestBeacon {
+    pub idx: usize,
+    pub building_id: Option<BuildingId>,
+}
+
+/// Rotating arcane vermilion-gold seal ward hovering over boss-guarded imperial vault chests.
+#[derive(Component)]
+pub struct RaidVaultSeal {
+    pub idx: usize,
+}
+
+#[derive(Component)]
+pub struct RaidBannerWave {
+    pub phase: f32,
+}
+
+#[derive(Component)]
+pub struct PalaceAltarSpin;
+
+/// Glowing ritual brazier seal ring inside `昭陵地宫 · 秘藏偏殿` (`玄宫火阵` puzzle 0..4).
+#[derive(Component)]
+pub struct TombBrazierSeal {
+    pub bit: u8,
+}
+
+/// Interactive bronze lever handle inside `黑风暗窟 · 连环迷宫` (`机关掣` 0..2).
+#[derive(Component)]
+pub struct MazeLeverArm {
+    pub id: u8,
+    pub building_id: BuildingId,
+}
+
+/// Crimson (locked) or jade (pulled) indicator crystal hovering over each labyrinth lever.
+#[derive(Component)]
+pub struct MazeLeverOrb {
+    pub id: u8,
+    pub building_id: BuildingId,
+    pub show_when_pulled: bool,
+}
+
+/// Sliding heavy blackened-iron portcullis grate sealing labyrinth/citadel passages until levers pulled.
+#[derive(Component)]
+pub struct MazeGateVis {
+    pub id: u8,
+    pub building_id: BuildingId,
+    pub base_y: f32,
+}
+
+#[allow(clippy::too_many_lines)]
+pub fn spawn_raid_zones_and_chests(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    tex: &ProceduralTextures,
+    scene: &SettlementScene,
+) {
+    let cube = meshes.add(Cuboid::from_length(1.0));
+    let cyl = meshes.add(Cylinder::new(1.0, 1.0));
+    let quad = meshes.add(Plane3d::default().mesh().size(2.0, 2.0).build());
+    let ring = meshes.add(build_ring_mesh(0.88, 1.0, 40));
+
+    let stone_dark = tex
+        .flagstone
+        .to_material(materials, Color::srgb(0.42, 0.41, 0.40), 0.88, 0.0);
+    let stone_moss =
+        tex.slate_yard
+            .to_material(materials, Color::srgb(0.30, 0.35, 0.33), 0.90, 0.0);
+    let stone_cap = tex
+        .limestone
+        .to_material(materials, Color::srgb(0.56, 0.54, 0.50), 0.82, 0.0);
+    let timber_dark =
+        tex.oak_timber
+            .to_material(materials, Color::srgb(0.32, 0.21, 0.14), 0.80, 0.0);
+    let lacquer_red =
+        tex.linen_fabric
+            .to_material(materials, Color::srgb(0.58, 0.13, 0.11), 0.72, 0.0);
+    let carpet_red =
+        tex.linen_fabric
+            .to_material(materials, Color::srgb(0.48, 0.11, 0.10), 0.88, 0.0);
+    let iron_dark =
+        tex.bare_steel
+            .to_material(materials, Color::srgb(0.22, 0.23, 0.25), 0.42, 0.84);
+    let gold_trim = tex
+        .brass
+        .to_material(materials, Color::srgb(0.90, 0.73, 0.34), 0.28, 0.90);
+    let jade_stone = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.16, 0.42, 0.37),
+        perceptual_roughness: 0.34,
+        metallic: 0.12,
+        ..default()
+    });
+    let roof_mat = tex
+        .roof_slate
+        .to_material(materials, Color::srgb(0.26, 0.28, 0.32), 0.62, 0.08);
+    let medallion_mat = materials.add(StandardMaterial {
+        base_color_texture: Some(tex.plaza_medallion.clone()),
+        alpha_mode: AlphaMode::Blend,
+        unlit: false,
+        perceptual_roughness: 0.78,
+        depth_bias: 2.0,
+        ..default()
+    });
+    let palace_bagua_mat = materials.add(StandardMaterial {
+        base_color_texture: Some(tex.vfx_bagua_array.clone()),
+        base_color: Color::linear_rgba(0.24, 1.85, 1.48, 0.90),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        depth_bias: 3.0,
+        ..default()
+    });
+    let jade_flame_mat = materials.add(StandardMaterial {
+        base_color_texture: Some(tex.vfx_flame_plume.clone()),
+        base_color: Color::linear_rgba(0.32, 2.55, 1.98, 0.95),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        cull_mode: None,
+        ..default()
+    });
+
+    for site in &scene.raid_sites {
+        let min_x = m(site.min_x);
+        let max_x = m(site.max_x);
+        let min_z = m(site.min_z);
+        let max_z = m(site.max_z);
+        let ax = m(site.altar_x_mm);
+        let az = m(site.altar_z_mm);
+
+        match site.kind {
+            RaidSiteKind::Fortress => {
+                // Crenulated stone battlement merlons along north (high) & west (high) curtain walls
+                let mut mx = min_x + 1.0;
+                while mx <= max_x - 1.0 {
+                    commands.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(stone_cap.clone()),
+                        Transform::from_xyz(mx, 3.92, min_z - 0.5)
+                            .with_scale(Vec3::new(1.18, 0.72, 1.48)),
+                    ));
+                    mx += 2.2;
+                }
+                let mut mz = min_z + 1.2;
+                while mz <= max_z - 1.2 {
+                    commands.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(stone_cap.clone()),
+                        Transform::from_xyz(min_x - 0.5, 3.72, mz)
+                            .with_scale(Vec3::new(1.48, 0.68, 1.18)),
+                    ));
+                    mz += 2.2;
+                }
+                // Twin fortified corner bastion watchtowers with curved dark-slate Song hip roofs
+                for &(tx, tz) in &[(min_x + 0.6, min_z + 0.6), (max_x - 0.6, min_z + 0.6)] {
+                    commands
+                        .spawn((Transform::from_xyz(tx, 0.0, tz), Visibility::Visible))
+                        .with_children(|tw| {
+                            tw.spawn((
+                                Mesh3d(cube.clone()),
+                                MeshMaterial3d(stone_dark.clone()),
+                                Transform::from_xyz(0.0, 2.8, 0.0)
+                                    .with_scale(Vec3::new(4.8, 5.6, 4.8)),
+                            ));
+                            tw.spawn((
+                                Mesh3d(cube.clone()),
+                                MeshMaterial3d(timber_dark.clone()),
+                                Transform::from_xyz(0.0, 6.2, 0.0)
+                                    .with_scale(Vec3::new(4.1, 1.8, 4.1)),
+                            ));
+                            spawn_curved_song_roof(
+                                tw,
+                                meshes,
+                                &cube,
+                                roof_mat.clone(),
+                                timber_dark.clone(),
+                                timber_dark.clone(),
+                                stone_dark.clone(),
+                                gold_trim.clone(),
+                                6.2,
+                                6.2,
+                                7.1,
+                                1.95,
+                                true,
+                            );
+                        });
+                }
+                // Heavy timber south gatehouse pylons flanking the breach road
+                for &gx in &[ax - 3.6, ax + 3.6] {
+                    commands.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(stone_dark.clone()),
+                        Transform::from_xyz(gx, 2.1, max_z - 0.5)
+                            .with_scale(Vec3::new(1.9, 4.2, 1.9)),
+                    ));
+                    commands.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(stone_cap.clone()),
+                        Transform::from_xyz(gx, 4.35, max_z - 0.5)
+                            .with_scale(Vec3::new(2.25, 0.36, 2.25)),
+                    ));
+                }
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(timber_dark.clone()),
+                    Transform::from_xyz(ax, 3.9, max_z - 0.5)
+                        .with_scale(Vec3::new(8.6, 0.55, 0.72)),
+                ));
+                // Stepped crimson-carpet warlord throne dais along the north rampart
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(stone_dark.clone()),
+                    Transform::from_xyz(ax, 0.16, min_z + 5.6)
+                        .with_scale(Vec3::new(13.8, 0.32, 6.4)),
+                ));
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(carpet_red.clone()),
+                    Transform::from_xyz(ax, 0.34, min_z + 5.8)
+                        .with_scale(Vec3::new(4.6, 0.04, 10.8)),
+                ));
+                // Ceremonial radial stone sparring medallion inside the central fortress bailey
+                commands.spawn((
+                    Mesh3d(quad.clone()),
+                    MeshMaterial3d(medallion_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(ax, 0.045, az).with_scale(Vec3::splat(6.2)),
+                ));
+                // Six fluttering tall crimson Blackwind clan war banners
+                for (i, &(bx, bz)) in [
+                    (ax - 6.8, min_z + 2.8),
+                    (ax + 6.8, min_z + 2.8),
+                    (ax - 3.6, min_z + 2.6),
+                    (ax + 3.6, min_z + 2.6),
+                    (ax - 4.4, max_z - 1.2),
+                    (ax + 4.4, max_z - 1.2),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    commands.spawn((
+                        Mesh3d(cyl.clone()),
+                        MeshMaterial3d(timber_dark.clone()),
+                        Transform::from_xyz(bx, 3.4, bz).with_scale(Vec3::new(0.085, 6.8, 0.085)),
+                    ));
+                    commands.spawn((
+                        RaidBannerWave {
+                            phase: i as f32 * 1.15,
+                        },
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(lacquer_red.clone()),
+                        Transform::from_xyz(bx + 0.52, 5.2, bz)
+                            .with_scale(Vec3::new(0.96, 2.65, 0.055)),
+                    ));
+                }
+                commands.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.58, 0.24),
+                        intensity: 680_000.0,
+                        range: 26.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(ax, 4.2, min_z + 6.0),
+                ));
+
+                // --- Walkable cutaway Fortress Armory & War-Room (`黑风堡 · 军械议事厅`) dressing ---
+                let armory_bid = scene.building_containing(92_000, -59_500).map(|b| b.id);
+                for &(az_pier, cut_pier) in &[(-62.4f32, false), (-56.6, true)] {
+                    let mut pier = commands.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(stone_dark.clone()),
+                        Transform::from_xyz(79.6, 1.85, az_pier)
+                            .with_scale(Vec3::new(1.55, 3.7, 1.05)),
+                    ));
+                    if cut_pier && let Some(bid) = armory_bid {
+                        pier.insert(CutawayGroup::front_wall(bid, 0));
+                    }
+                }
+                let mut a_lintel = commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(timber_dark.clone()),
+                    Transform::from_xyz(79.6, 3.88, -59.5).with_scale(Vec3::new(1.85, 0.62, 7.4)),
+                ));
+                if let Some(bid) = armory_bid {
+                    a_lintel.insert(CutawayGroup::front_wall(bid, 0));
+                }
+                // Inner war-room crimson carpet dais & tactical medallion beneath `堡主密库兵匣`
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(carpet_red.clone()),
+                    Transform::from_xyz(96.8, 0.068, -59.5).with_scale(Vec3::new(4.8, 0.04, 5.6)),
+                ));
+                commands.spawn((
+                    Mesh3d(quad.clone()),
+                    MeshMaterial3d(medallion_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(85.6, 0.064, -59.5).with_scale(Vec3::splat(4.2)),
+                ));
+                commands.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.56, 0.22),
+                        intensity: 640_000.0,
+                        range: 20.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(85.6, 3.2, -59.5),
+                ));
+                commands.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.78, 0.34),
+                        intensity: 660_000.0,
+                        range: 20.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(96.4, 3.2, -59.5),
+                ));
+            }
+            RaidSiteKind::UndergroundPalace => {
+                // Twin monumental weathered Song burial *que* stone gate towers (`石阙`)
+                for &gx in &[ax - 4.2, ax + 4.2] {
+                    commands
+                        .spawn((
+                            Transform::from_xyz(gx, 0.0, max_z - 0.6),
+                            Visibility::Visible,
+                        ))
+                        .with_children(|gt| {
+                            gt.spawn((
+                                Mesh3d(cube.clone()),
+                                MeshMaterial3d(stone_moss.clone()),
+                                Transform::from_xyz(0.0, 2.75, 0.0)
+                                    .with_scale(Vec3::new(2.6, 5.5, 2.6)),
+                            ));
+                            spawn_curved_song_roof(
+                                gt,
+                                meshes,
+                                &cube,
+                                roof_mat.clone(),
+                                stone_cap.clone(),
+                                timber_dark.clone(),
+                                stone_moss.clone(),
+                                jade_stone.clone(),
+                                4.2,
+                                4.2,
+                                5.5,
+                                1.35,
+                                true,
+                            );
+                        });
+                }
+                // Stepped north imperial reliquary tomb alcove framed by jade-crested shrine roof
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(stone_moss.clone()),
+                    Transform::from_xyz(ax, 0.22, min_z + 5.2)
+                        .with_scale(Vec3::new(14.5, 0.44, 6.6)),
+                ));
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(stone_cap.clone()),
+                    Transform::from_xyz(ax, 2.7, min_z + 2.2).with_scale(Vec3::new(9.6, 5.0, 1.4)),
+                ));
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(jade_stone.clone()),
+                    Transform::from_xyz(ax, 2.8, min_z + 3.0).with_scale(Vec3::new(3.4, 3.8, 0.22)),
+                ));
+                // 8 tall carved lotus guardian spirit-way columns (`华表`) lining the sunken avenue
+                for &side in &[-1.0f32, 1.0] {
+                    for &rz in &[-49.8f32, -55.8, -61.8, -67.6] {
+                        let px = ax + side * 6.8;
+                        commands.spawn((
+                            Mesh3d(cube.clone()),
+                            MeshMaterial3d(stone_cap.clone()),
+                            Transform::from_xyz(px, 0.32, rz)
+                                .with_scale(Vec3::new(1.32, 0.64, 1.32)),
+                        ));
+                        commands.spawn((
+                            Mesh3d(cyl.clone()),
+                            MeshMaterial3d(stone_moss.clone()),
+                            Transform::from_xyz(px, 2.65, rz)
+                                .with_scale(Vec3::new(0.42, 4.2, 0.42)),
+                        ));
+                        commands.spawn((
+                            Mesh3d(cube.clone()),
+                            MeshMaterial3d(gold_trim.clone()),
+                            Transform::from_xyz(px, 4.55, rz)
+                                .with_scale(Vec3::new(1.48, 0.22, 0.26)),
+                        ));
+                        // Eerie hovering turquoise ghost-fire crossed flame ribbons crowning each column
+                        for &rot_y in &[0.4f32, 1.97] {
+                            commands.spawn((
+                                Mesh3d(meshes.add(Rectangle::new(0.88, 1.48))),
+                                MeshMaterial3d(jade_flame_mat.clone()),
+                                NotShadowCaster,
+                                Transform::from_xyz(px, 5.38, rz)
+                                    .with_rotation(Quat::from_rotation_y(rot_y)),
+                            ));
+                        }
+                    }
+                }
+                // Towering northwest imperial stone monolith corner ruins
+                for &(tx, tz, h) in &[
+                    (min_x + 1.4, min_z + 1.4, 6.4f32),
+                    (max_x - 1.4, min_z + 1.4, 5.8),
+                ] {
+                    commands.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(stone_moss.clone()),
+                        Transform::from_xyz(tx, h * 0.5, tz).with_scale(Vec3::new(3.6, h, 3.6)),
+                    ));
+                }
+                // Rotating glowing turquoise-bronze `八卦玄坛` sanctuary circle in center of mausoleum
+                commands.spawn((
+                    Mesh3d(quad.clone()),
+                    MeshMaterial3d(medallion_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(ax, 0.04, az).with_scale(Vec3::splat(7.4)),
+                ));
+                commands.spawn((
+                    PalaceAltarSpin,
+                    Mesh3d(quad.clone()),
+                    MeshMaterial3d(palace_bagua_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(ax, 0.065, az).with_scale(Vec3::splat(6.6)),
+                ));
+                commands.spawn((
+                    PointLight {
+                        color: Color::srgb(0.28, 0.94, 0.80),
+                        intensity: 760_000.0,
+                        range: 28.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(ax, 3.6, az),
+                ));
+                commands.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.78, 0.34),
+                        intensity: 520_000.0,
+                        range: 18.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(ax, 3.0, min_z + 5.8),
+                ));
+
+                // --- Walkable cutaway subterranean tomb wing (`昭陵地宫 · 秘藏偏殿`) dressing ---
+                // Carved imperial burial archway lintel + 8 sentinel terracotta guardian statues
+                // (`兵马石俑`) + inner sanctum `琉璃丹室` Bagua reliquary array & emerald lighting.
+                let tomb_bid = scene.building_containing(-95_000, -59_500).map(|b| b.id);
+                for &(az_pier, cut_pier) in &[(-62.4f32, false), (-56.6, true)] {
+                    let mut pier = commands.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(stone_cap.clone()),
+                        Transform::from_xyz(-79.5, 2.0, az_pier)
+                            .with_scale(Vec3::new(1.75, 4.0, 1.1)),
+                    ));
+                    if cut_pier && let Some(bid) = tomb_bid {
+                        pier.insert(CutawayGroup::front_wall(bid, 0));
+                    }
+                }
+                let mut lintel = commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(stone_moss.clone()),
+                    Transform::from_xyz(-79.5, 4.18, -59.5).with_scale(Vec3::new(2.05, 0.72, 7.6)),
+                ));
+                if let Some(bid) = tomb_bid {
+                    lintel.insert(CutawayGroup::front_wall(bid, 0));
+                }
+                // 8 silent terracotta guardian warriors lining north & south niches of `兵马石室`
+                for &(gx, gz, face_z) in &[
+                    (-82.2f32, -69.1f32, 1.0f32),
+                    (-85.0, -69.1, 1.0),
+                    (-88.8, -69.1, 1.0),
+                    (-93.4, -69.1, 1.0),
+                    (-82.2, -49.9, -1.0),
+                    (-85.0, -49.9, -1.0),
+                    (-88.8, -49.9, -1.0),
+                    (-93.4, -49.9, -1.0),
+                ] {
+                    commands
+                        .spawn((Transform::from_xyz(gx, 0.05, gz), Visibility::Visible))
+                        .with_children(|st| {
+                            // Carved limestone pedestal
+                            st.spawn((
+                                Mesh3d(cube.clone()),
+                                MeshMaterial3d(stone_cap.clone()),
+                                Transform::from_xyz(0.0, 0.22, 0.0)
+                                    .with_scale(Vec3::new(0.92, 0.44, 0.92)),
+                            ));
+                            // Terracotta armored torso & lamellar skirt
+                            st.spawn((
+                                Mesh3d(cyl.clone()),
+                                MeshMaterial3d(stone_moss.clone()),
+                                Transform::from_xyz(0.0, 1.08, 0.0)
+                                    .with_scale(Vec3::new(0.28, 1.28, 0.24)),
+                            ));
+                            st.spawn((
+                                Mesh3d(cube.clone()),
+                                MeshMaterial3d(jade_stone.clone()),
+                                Transform::from_xyz(0.0, 1.38, face_z * 0.06)
+                                    .with_scale(Vec3::new(0.62, 0.42, 0.34)),
+                            ));
+                            // Helmeted head + ceremonial halberd shaft
+                            st.spawn((
+                                Mesh3d(cyl.clone()),
+                                MeshMaterial3d(stone_cap.clone()),
+                                Transform::from_xyz(0.0, 1.84, 0.0)
+                                    .with_scale(Vec3::new(0.16, 0.30, 0.16)),
+                            ));
+                            st.spawn((
+                                Mesh3d(cyl.clone()),
+                                MeshMaterial3d(gold_trim.clone()),
+                                Transform::from_xyz(0.36, 1.36, face_z * 0.14)
+                                    .with_scale(Vec3::new(0.032, 2.25, 0.032)),
+                            ));
+                        });
+                }
+                // Inner reliquary sanctum (`内室 · 琉璃丹室`) raised jade dais + spinning Bagua seal
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(stone_moss.clone()),
+                    Transform::from_xyz(-97.4, 0.04, -59.5).with_scale(Vec3::new(4.2, 0.08, 5.2)),
+                ));
+                commands.spawn((
+                    PalaceAltarSpin,
+                    Mesh3d(quad.clone()),
+                    MeshMaterial3d(palace_bagua_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(-96.2, 0.08, -59.5).with_scale(Vec3::splat(3.9)),
+                ));
+                commands.spawn((
+                    PointLight {
+                        color: Color::srgb(0.32, 0.96, 0.82),
+                        intensity: 620_000.0,
+                        range: 20.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(-85.8, 3.2, -59.5),
+                ));
+                commands.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.80, 0.36),
+                        intensity: 640_000.0,
+                        range: 19.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(-96.8, 3.1, -59.5),
+                ));
+                // 4 ritual brazier puzzle seal rings (`玄宫火阵`) flaring bright gold-crimson when lit
+                let brazier_seal_mat = materials.add(StandardMaterial {
+                    base_color: Color::linear_rgba(3.4, 1.35, 0.24, 0.92),
+                    alpha_mode: AlphaMode::Add,
+                    unlit: true,
+                    cull_mode: None,
+                    ..default()
+                });
+                for (bit, &(bx, bz)) in [
+                    (-83.8f32, -63.6f32),
+                    (-83.8, -55.4),
+                    (-93.2, -63.6),
+                    (-93.2, -55.4),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    commands.spawn((
+                        TombBrazierSeal { bit: bit as u8 },
+                        Mesh3d(ring.clone()),
+                        MeshMaterial3d(brazier_seal_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(bx, 0.14, bz).with_scale(Vec3::splat(1.15)),
+                        Visibility::Hidden,
+                    ));
+                }
+            }
+            RaidSiteKind::Outpost => {
+                // Timber lookout corner scaffold (placed on NE stockade corner, clear of labyrinth archway) + pennant
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(timber_dark.clone()),
+                    Transform::from_xyz(max_x - 2.4, 1.8, min_z + 2.2)
+                        .with_scale(Vec3::new(2.8, 3.6, 2.8)),
+                ));
+                commands.spawn((
+                    Mesh3d(cyl.clone()),
+                    MeshMaterial3d(timber_dark.clone()),
+                    Transform::from_xyz(max_x - 2.2, 2.8, max_z - 2.2)
+                        .with_scale(Vec3::new(0.08, 5.6, 0.08)),
+                ));
+                commands.spawn((
+                    RaidBannerWave { phase: 2.3 },
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(lacquer_red.clone()),
+                    Transform::from_xyz(max_x - 1.75, 4.4, max_z - 2.2)
+                        .with_scale(Vec3::new(0.86, 2.1, 0.05)),
+                ));
+                // --- M12 Megaproject: 5-Chamber Stronghold Labyrinth (`黑风暗窟 · 连环迷宫`) dressing ---
+                let maze_bid = scene.building_containing(-65_000, -30_000).map(|b| b.id);
+                for &(az_pier, cut_pier) in &[(-33.4f32, false), (-28.6, true)] {
+                    let mut pier = commands.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(timber_dark.clone()),
+                        Transform::from_xyz(-42.7, 1.80, az_pier)
+                            .with_scale(Vec3::new(0.78, 3.6, 0.78)),
+                    ));
+                    if cut_pier && let Some(bid) = maze_bid {
+                        pier.insert(CutawayGroup::front_wall(bid, 0));
+                    }
+                }
+                let mut m_lintel = commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(timber_dark.clone()),
+                    Transform::from_xyz(-42.7, 3.74, -31.0).with_scale(Vec3::new(1.05, 0.48, 5.8)),
+                ));
+                if let Some(bid) = maze_bid {
+                    m_lintel.insert(CutawayGroup::front_wall(bid, 0));
+                }
+                // Inner treasury vault (`绝壁密室 · 暗窟金库`) carpet dais + spinning arcane seal + lights
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(carpet_red.clone()),
+                    Transform::from_xyz(-66.0, 0.068, -30.0).with_scale(Vec3::new(4.4, 0.04, 5.4)),
+                ));
+                commands.spawn((
+                    PalaceAltarSpin,
+                    Mesh3d(quad.clone()),
+                    MeshMaterial3d(palace_bagua_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(-65.4, 0.082, -30.0).with_scale(Vec3::splat(3.6)),
+                ));
+                for &(lx, lz, col, inten) in &[
+                    (
+                        -47.0f32,
+                        -30.0f32,
+                        Color::srgb(1.0, 0.62, 0.28),
+                        540_000.0f32,
+                    ),
+                    (-55.6, -30.0, Color::srgb(1.0, 0.52, 0.22), 560_000.0),
+                    (-51.0, -21.8, Color::srgb(1.0, 0.72, 0.36), 460_000.0),
+                    (-65.4, -30.0, Color::srgb(0.98, 0.80, 0.34), 680_000.0),
+                ] {
+                    commands.spawn((
+                        PointLight {
+                            color: col,
+                            intensity: inten,
+                            range: 18.0,
+                            ..default()
+                        },
+                        Transform::from_xyz(lx, 3.1, lz),
+                    ));
+                }
+            }
+        }
+    }
+
+    // --- Spawn ornate interactive 3D Treasure Chests + tapering rarity loot light spires ---
+    let beacon_cone = meshes.add(Cone::new(1.0, 1.0));
+    for (idx, ch) in scene.chests.iter().enumerate() {
+        let building_id = scene.building_containing(ch.x_mm, ch.z_mm).map(|b| b.id);
+        let body_mat = if ch.is_imperial {
+            gold_trim.clone()
+        } else {
+            lacquer_red.clone()
+        };
+        let band_mat = if ch.is_imperial {
+            jade_stone.clone()
+        } else {
+            iron_dark.clone()
+        };
+        let (core_col, halo_col) = if ch.min_stars >= 6 {
+            (
+                Color::linear_rgba(2.35, 1.58, 0.28, 0.56),
+                Color::linear_rgba(1.45, 0.86, 0.14, 0.18),
+            )
+        } else if ch.min_stars >= 5 {
+            (
+                Color::linear_rgba(1.48, 0.76, 2.65, 0.52),
+                Color::linear_rgba(0.88, 0.42, 1.65, 0.17),
+            )
+        } else {
+            (
+                Color::linear_rgba(0.54, 1.38, 2.45, 0.46),
+                Color::linear_rgba(0.28, 0.82, 1.55, 0.15),
+            )
+        };
+        let beam_core_mat = materials.add(StandardMaterial {
+            base_color: core_col,
+            alpha_mode: AlphaMode::Add,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        });
+        let beam_halo_mat = materials.add(StandardMaterial {
+            base_color: halo_col,
+            alpha_mode: AlphaMode::Add,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        });
+        let ring_mat = materials.add(StandardMaterial {
+            base_color: core_col,
+            alpha_mode: AlphaMode::Add,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        });
+        let terr_y = m(scene.terrain_height_at(ch.x_mm, ch.z_mm, 20_000).0);
+        let y_base = terr_y
+            + if ch.is_imperial && terr_y < 1.0 {
+                0.44
+            } else {
+                0.06
+            };
+        let scale = if ch.is_imperial { 1.26 } else { 1.0 };
+
+        commands
+            .spawn((
+                Transform::from_xyz(m(ch.x_mm), y_base, m(ch.z_mm))
+                    .with_rotation(sim_yaw_quat(ch.yaw_u16))
+                    .with_scale(Vec3::splat(scale)),
+                Visibility::Visible,
+            ))
+            .with_children(|root| {
+                // Chest lower trunk + corner strapping bands + central brass clasp
+                root.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(body_mat.clone()),
+                    Transform::from_xyz(0.0, 0.34, 0.0).with_scale(Vec3::new(0.84, 0.64, 1.32)),
+                ));
+                for &bz in &[-0.46f32, 0.0, 0.46] {
+                    root.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(band_mat.clone()),
+                        Transform::from_xyz(0.0, 0.35, bz).with_scale(Vec3::new(0.90, 0.67, 0.11)),
+                    ));
+                }
+                root.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(gold_trim.clone()),
+                    Transform::from_xyz(0.45, 0.56, 0.0).with_scale(Vec3::new(0.08, 0.24, 0.22)),
+                ));
+                // Hinged arched upper lid (flips open backward upon interaction/attack)
+                root.spawn((
+                    RaidChestLid { idx },
+                    Transform::from_xyz(-0.42, 0.66, 0.0),
+                    Visibility::Visible,
+                ))
+                .with_children(|lid| {
+                    lid.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(body_mat),
+                        Transform::from_xyz(0.42, 0.14, 0.0)
+                            .with_scale(Vec3::new(0.88, 0.28, 1.36)),
+                    ));
+                    lid.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(band_mat),
+                        Transform::from_xyz(0.42, 0.29, 0.0)
+                            .with_scale(Vec3::new(0.62, 0.10, 1.38)),
+                    ));
+                });
+                // Tapering vertical Diablo-inspired chromatic rarity spire + pulsing floor halo
+                let start_vis = if building_id.is_some() {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Visible
+                };
+                root.spawn((
+                    RaidChestBeacon { idx, building_id },
+                    Transform::from_xyz(0.0, 0.10, 0.0),
+                    start_vis,
+                ))
+                .with_children(|bc| {
+                    bc.spawn((
+                        Mesh3d(beacon_cone.clone()),
+                        MeshMaterial3d(beam_core_mat),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 3.6, 0.0).with_scale(Vec3::new(0.16, 7.2, 0.16)),
+                    ));
+                    bc.spawn((
+                        Mesh3d(beacon_cone.clone()),
+                        MeshMaterial3d(beam_halo_mat),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 2.6, 0.0).with_scale(Vec3::new(0.52, 5.2, 0.52)),
+                    ));
+                    bc.spawn((
+                        Mesh3d(ring.clone()),
+                        MeshMaterial3d(ring_mat),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.06, 0.0).with_scale(Vec3::splat(1.28)),
+                    ));
+                });
+                if ch.is_imperial {
+                    let seal_ring_mat = materials.add(StandardMaterial {
+                        base_color: Color::linear_rgba(3.1, 0.56, 0.18, 0.88),
+                        alpha_mode: AlphaMode::Add,
+                        unlit: true,
+                        cull_mode: None,
+                        ..default()
+                    });
+                    let seal_bagua_mat = materials.add(StandardMaterial {
+                        base_color_texture: Some(tex.vfx_bagua_array.clone()),
+                        base_color: Color::linear_rgba(2.8, 0.72, 0.24, 0.84),
+                        alpha_mode: AlphaMode::Blend,
+                        unlit: true,
+                        cull_mode: None,
+                        depth_bias: 3.0,
+                        ..default()
+                    });
+                    root.spawn((
+                        RaidVaultSeal { idx },
+                        Transform::from_xyz(0.0, 0.88, 0.0),
+                        Visibility::Visible,
+                    ))
+                    .with_children(|sl| {
+                        sl.spawn((
+                            Mesh3d(ring.clone()),
+                            MeshMaterial3d(seal_ring_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, -0.22, 0.0).with_scale(Vec3::splat(1.18)),
+                        ));
+                        sl.spawn((
+                            Mesh3d(ring.clone()),
+                            MeshMaterial3d(seal_ring_mat),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, 0.34, 0.0)
+                                .with_rotation(Quat::from_rotation_x(0.28))
+                                .with_scale(Vec3::splat(1.02)),
+                        ));
+                        sl.spawn((
+                            Mesh3d(quad.clone()),
+                            MeshMaterial3d(seal_bagua_mat),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, 0.12, 0.0).with_scale(Vec3::splat(1.95)),
+                        ));
+                    });
+                }
+            });
+    }
+
+    // --- M16 Interactive Labyrinth Levers (`机关掣`) & Iron Portcullis Vault Gates (`玄铁闸门`) ---
+    let sphere = meshes.add(Sphere::new(0.24).mesh().uv(18, 12));
+    let orb_locked_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.98, 0.24, 0.16),
+        emissive: LinearRgba::new(5.8, 0.9, 0.4, 1.0),
+        unlit: true,
+        ..default()
+    });
+    let orb_open_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.22, 0.96, 0.76),
+        emissive: LinearRgba::new(0.7, 5.6, 4.2, 1.0),
+        unlit: true,
+        ..default()
+    });
+    for lv in &scene.maze_levers {
+        let lx = m(lv.x_mm);
+        let ly = m(lv.y_mm);
+        let lz = m(lv.z_mm);
+        commands
+            .spawn((Transform::from_xyz(lx, ly, lz), Visibility::Visible))
+            .with_children(|root| {
+                // Carved stone base plinth + brass housing
+                root.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(stone_dark.clone()),
+                    Transform::from_xyz(0.0, 0.28, 0.0).with_scale(Vec3::new(0.76, 0.56, 0.76)),
+                ));
+                root.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(gold_trim.clone()),
+                    Transform::from_xyz(0.0, 0.59, 0.0).with_scale(Vec3::new(0.54, 0.10, 0.34)),
+                ));
+                // Rotating bronze lever shaft + grip
+                root.spawn((
+                    MazeLeverArm {
+                        id: lv.id,
+                        building_id: lv.building_id,
+                    },
+                    Transform::from_xyz(0.0, 0.62, 0.0).with_rotation(Quat::from_rotation_z(0.55)),
+                    Visibility::Visible,
+                ))
+                .with_children(|arm| {
+                    arm.spawn((
+                        Mesh3d(cyl.clone()),
+                        MeshMaterial3d(iron_dark.clone()),
+                        Transform::from_xyz(0.0, 0.52, 0.0).with_scale(Vec3::new(0.06, 1.04, 0.06)),
+                    ));
+                    arm.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(gold_trim.clone()),
+                        Transform::from_xyz(0.0, 1.04, 0.0).with_scale(Vec3::new(0.36, 0.12, 0.12)),
+                    ));
+                });
+                // Crimson (locked) and Jade (pulled) beacon orbs + ring
+                root.spawn((
+                    MazeLeverOrb {
+                        id: lv.id,
+                        building_id: lv.building_id,
+                        show_when_pulled: false,
+                    },
+                    Mesh3d(sphere.clone()),
+                    MeshMaterial3d(orb_locked_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 1.85, 0.0),
+                    Visibility::Hidden,
+                ));
+                root.spawn((
+                    MazeLeverOrb {
+                        id: lv.id,
+                        building_id: lv.building_id,
+                        show_when_pulled: true,
+                    },
+                    Mesh3d(sphere.clone()),
+                    MeshMaterial3d(orb_open_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 1.85, 0.0),
+                    Visibility::Hidden,
+                ));
+            });
+    }
+    for g in &scene.maze_gates {
+        let gx = m((g.min_x + g.max_x) / 2);
+        let gz = m((g.min_z + g.max_z) / 2);
+        let dx_m = m(g.max_x - g.min_x);
+        let dz_m = m(g.max_z - g.min_z);
+        let span = dx_m.max(dz_m);
+        let rot = if dx_m > dz_m {
+            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+        } else {
+            Quat::IDENTITY
+        };
+        let gh = m(g.height_mm);
+        let init_vis = if g.building_id == 250 {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        commands
+            .spawn((
+                MazeGateVis {
+                    id: g.id,
+                    building_id: g.building_id,
+                    base_y: 0.05,
+                },
+                Transform::from_xyz(gx, 0.05, gz).with_rotation(rot),
+                init_vis,
+            ))
+            .with_children(|gt| {
+                // Top & bottom heavy cast-iron crossbars with brass studs
+                gt.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(iron_dark.clone()),
+                    Transform::from_xyz(0.0, gh - 0.18, 0.0)
+                        .with_scale(Vec3::new(0.26, 0.24, span)),
+                ));
+                gt.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(iron_dark.clone()),
+                    Transform::from_xyz(0.0, 0.92, 0.0).with_scale(Vec3::new(0.22, 0.16, span)),
+                ));
+                gt.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(gold_trim.clone()),
+                    Transform::from_xyz(0.0, 1.82, 0.0).with_scale(Vec3::new(
+                        0.24,
+                        0.12,
+                        span - 0.14,
+                    )),
+                ));
+                // Vertical iron portcullis bars scaled cleanly to gate span
+                let bars = ((span / 0.55).round() as usize).clamp(6, 12);
+                for b in 0..bars {
+                    let u = (b as f32 + 0.5) / bars as f32 - 0.5;
+                    gt.spawn((
+                        Mesh3d(cyl.clone()),
+                        MeshMaterial3d(iron_dark.clone()),
+                        Transform::from_xyz(0.0, gh * 0.5, u * (span - 0.22))
+                            .with_scale(Vec3::new(0.055, gh, 0.055)),
+                    ));
+                }
+            });
+    }
+}
+
+#[allow(clippy::type_complexity)]
+pub fn sync_raid_zones_and_chests(
+    sim_res: Res<SimRes>,
+    mut lid_q: Query<
+        (&RaidChestLid, &mut Transform),
+        (
+            Without<RaidBannerWave>,
+            Without<PalaceAltarSpin>,
+            Without<RaidVaultSeal>,
+            Without<TombBrazierSeal>,
+        ),
+    >,
+    mut beacon_q: Query<
+        (&RaidChestBeacon, &mut Transform, &mut Visibility),
+        (
+            Without<RaidChestLid>,
+            Without<RaidBannerWave>,
+            Without<PalaceAltarSpin>,
+            Without<RaidVaultSeal>,
+            Without<TombBrazierSeal>,
+        ),
+    >,
+    mut seal_q: Query<
+        (&RaidVaultSeal, &mut Transform, &mut Visibility),
+        (
+            Without<RaidChestLid>,
+            Without<RaidChestBeacon>,
+            Without<RaidBannerWave>,
+            Without<PalaceAltarSpin>,
+            Without<TombBrazierSeal>,
+        ),
+    >,
+    mut banner_q: Query<
+        (&RaidBannerWave, &mut Transform),
+        (
+            Without<RaidChestLid>,
+            Without<PalaceAltarSpin>,
+            Without<RaidVaultSeal>,
+            Without<TombBrazierSeal>,
+        ),
+    >,
+    mut altar_q: Query<
+        &mut Transform,
+        (
+            With<PalaceAltarSpin>,
+            Without<RaidVaultSeal>,
+            Without<TombBrazierSeal>,
+        ),
+    >,
+    mut brazier_seal_q: Query<
+        (&TombBrazierSeal, &mut Transform, &mut Visibility),
+        (
+            Without<RaidChestLid>,
+            Without<RaidChestBeacon>,
+            Without<RaidVaultSeal>,
+            Without<RaidBannerWave>,
+            Without<PalaceAltarSpin>,
+        ),
+    >,
+) {
+    let sim = &sim_res.0;
+    let t = sim.tick as f32 / 60.0;
+    for (lid, mut tf) in &mut lid_q {
+        let opened = sim.chest_opened.get(lid.idx).copied().unwrap_or(false);
+        let target_z = if opened { 1.65 } else { 0.0 };
+        tf.rotation = Quat::from_rotation_z(target_z);
+    }
+    for (bc, mut tf, mut vis) in &mut beacon_q {
+        let opened = sim.chest_opened.get(bc.idx).copied().unwrap_or(true);
+        let occluded_by_roof = bc.building_id.is_some_and(|bid| {
+            sim.player.active_building != Some(bid) || sim.player.floor_level > 0
+        });
+        if opened || occluded_by_roof {
+            *vis = Visibility::Hidden;
+        } else {
+            *vis = Visibility::Visible;
+            let pulse = 0.90 + 0.14 * (t * 4.2 + bc.idx as f32).sin();
+            tf.scale = Vec3::new(pulse, 1.0, pulse);
+            tf.rotation = Quat::from_rotation_y(t * 1.4);
+        }
+    }
+    for (seal, mut tf, mut vis) in &mut seal_q {
+        if sim.is_chest_vault_sealed(seal.idx) {
+            *vis = Visibility::Visible;
+            tf.rotation = Quat::from_rotation_y(-t * 1.85);
+            tf.translation.y = 0.88 + (t * 3.1 + seal.idx as f32).sin() * 0.08;
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+    for (bn, mut tf) in &mut banner_q {
+        let sway = (t * 3.8 + bn.phase).sin() * 0.14;
+        tf.rotation = Quat::from_euler(EulerRot::YXZ, sway * 1.8, sway * 0.5, sway * 0.35);
+    }
+    for mut tf in &mut altar_q {
+        tf.rotation = Quat::from_rotation_y(t * 0.36);
+    }
+    let tomb_bid = sim
+        .scene
+        .building_containing(-95_000, -59_500)
+        .map(|b| b.id);
+    let inside_tomb = tomb_bid.is_some() && sim.player.active_building == tomb_bid;
+    for (bs, mut tf, mut vis) in &mut brazier_seal_q {
+        let lit = (sim.tomb_braziers_lit & (1u8 << bs.bit)) != 0;
+        if lit && inside_tomb {
+            *vis = Visibility::Visible;
+            let pulse = 1.05 + 0.16 * (t * 5.2 + f32::from(bs.bit)).sin();
+            tf.scale = Vec3::new(pulse, 1.0, pulse);
+            tf.rotation = Quat::from_rotation_y(t * 1.9);
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+}
+
+/// Synchronizes M16 interactive labyrinth levers (`机关掣`) and sliding iron portcullis gates.
+#[allow(clippy::type_complexity)]
+pub fn sync_maze_mechanisms(
+    sim_res: Res<SimRes>,
+    mut arm_q: Query<
+        (&MazeLeverArm, &mut Transform, &mut Visibility),
+        (Without<MazeLeverOrb>, Without<MazeGateVis>),
+    >,
+    mut orb_q: Query<
+        (&MazeLeverOrb, &mut Transform, &mut Visibility),
+        (Without<MazeLeverArm>, Without<MazeGateVis>),
+    >,
+    mut gate_q: Query<
+        (&MazeGateVis, &mut Transform, &mut Visibility),
+        (Without<MazeLeverArm>, Without<MazeLeverOrb>),
+    >,
+) {
+    let sim = &sim_res.0;
+    let t = sim.tick as f32 / 60.0;
+    let gate_mask = sim.unlocked_gate_mask();
+    for (arm, mut tf, mut vis) in &mut arm_q {
+        let visible_here =
+            arm.building_id == 250 || sim.player.active_building == Some(arm.building_id);
+        *vis = if visible_here {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        let pulled = (sim.maze_levers_pulled & (1u8 << arm.id)) != 0;
+        let target_z = if pulled { -0.62 } else { 0.55 };
+        tf.rotation = tf.rotation.slerp(Quat::from_rotation_z(target_z), 0.18);
+    }
+    for (orb, mut tf, mut vis) in &mut orb_q {
+        let visible_here =
+            orb.building_id == 250 || sim.player.active_building == Some(orb.building_id);
+        let pulled = (sim.maze_levers_pulled & (1u8 << orb.id)) != 0;
+        if visible_here && pulled == orb.show_when_pulled {
+            *vis = Visibility::Visible;
+            let bob = (t * 3.4 + f32::from(orb.id) * 1.4).sin() * 0.08;
+            tf.translation.y = 1.85 + bob;
+            let sc = 0.92 + 0.14 * (t * 4.5).sin();
+            tf.scale = Vec3::splat(sc);
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+    for (g, mut tf, mut vis) in &mut gate_q {
+        let visible_here =
+            g.building_id == 250 || sim.player.active_building == Some(g.building_id);
+        let unlocked = (gate_mask & (1u8 << (g.id & 7))) != 0;
+        let target_y = if unlocked { g.base_y + 3.25 } else { g.base_y };
+        tf.translation.y += (target_y - tf.translation.y) * 0.16;
+        *vis = if visible_here && tf.translation.y < g.base_y + 3.05 {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+    }
+}

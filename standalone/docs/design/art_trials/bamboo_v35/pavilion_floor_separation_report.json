@@ -1,0 +1,15 @@
+{
+  "operation": "Manual native binary alpha removal of under-roof soil ownership; no new RGB pixels.",
+  "source_sha256": "E3EFCBF0AD4E025EEC04492F1FC3DEFD0D391BA434487A03CB5EA588A780428B",
+  "mask_sha256": "8B63C2040A02D2AF95FF117B67D90BF34B939F9AF92850E3A0B7303279D583E6",
+  "clean_sha256": "4D85E837477396CD285F192BE3AA61AB246A6FCAAE44DA3646B484B314B2DED2",
+  "dimensions": [
+    224,
+    160
+  ],
+  "removed_opaque_pixels": 3307,
+  "changed_rgb_pixels": 0,
+  "changed_pixels_outside_mask": 0,
+  "retained_opaque_pixels": 16093,
+  "status": "native_architecture_candidate_reviewed_on_V34_ground_not_live_admission"
+}

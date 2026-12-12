@@ -1,0 +1,37 @@
+{
+  "v1_sha256": "AEF97B7BAFC8FD79E5AA2D0E2E9684DA84E894FF30B8B7EB65D2F5D7CD64EA40",
+  "v2_sha256": "31C868E3AB8DC54592436F6FD6837ECC257E27B55016C352672BA6EBFAAE3C6A",
+  "total_changed_pixels": 24838,
+  "protected_roof_boxes": [
+    {
+      "name": "high roof interior",
+      "screen_rect": [
+        542.0,
+        334.0,
+        736.0,
+        393.0
+      ],
+      "changed_pixels": 0
+    },
+    {
+      "name": "left wing roof",
+      "screen_rect": [
+        219.0,
+        454.0,
+        401.0,
+        517.0
+      ],
+      "changed_pixels": 0
+    },
+    {
+      "name": "right wing roof",
+      "screen_rect": [
+        877.0,
+        454.0,
+        1061.0,
+        517.0
+      ],
+      "changed_pixels": 0
+    }
+  ]
+}

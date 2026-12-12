@@ -1,0 +1,1 @@
+The open three by three board exists only to exercise the chosen realtime action rules. Source records still lack authoritative portal endpoints and interior wall geometry for the alley, so world battle entry stays blocked at that topology seam. No map boundary is inferred from this presentation.

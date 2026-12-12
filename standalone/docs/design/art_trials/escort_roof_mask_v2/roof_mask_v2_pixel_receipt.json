@@ -1,0 +1,16 @@
+{
+  "source_sha256": "FDAD80670254CC301A31C37805BCA741BEB08B69A6E6BE4044F6DCDD7F857782",
+  "old_mask_sha256": "DD901A070A10ECDB9E372F04B240940304B2578D787AD0388347939F69006B3F",
+  "new_mask_sha256": "B42ED9DDF48EA7A0074C2029B3877523FF56F9ADEB0898D5099CB4DD98B7604F",
+  "cutout_sha256": "D08C2F8D8F2559AE2C6F3F59CA7BFAF5306996EFCA0875A0754A676CCD54F11B",
+  "dimensions": "688x384",
+  "inherited_white_pixels": 20780,
+  "added_upper_sky_pixels": 3770,
+  "exact_preserved_rgba_pixels": 239642,
+  "transparent_pixels": 24550,
+  "protected_roof_boxes": [
+    "high-roof core",
+    "left-wing roof",
+    "right-wing roof"
+  ]
+}

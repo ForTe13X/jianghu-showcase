@@ -1,0 +1,2122 @@
+{
+  "frozen_at": "2026-09-06T22:25:05.021154+08:00",
+  "classification": "ORIGINAL_CHEN_SKILL_BODY_FX_SOURCE_R1_READY_FOR_INDEPENDENT_REVIEW",
+  "members": [
+    {
+      "path": "apng_codec.py",
+      "bytes": 1158,
+      "sha256": "c857a62c235d9586027f2652921ba8681542986cdc375d07962cd84cdf4e6c91"
+    },
+    {
+      "path": "ART_INTENT.md",
+      "bytes": 2275,
+      "sha256": "479a0e81983f01a76f0b5dac6243a3abc1a870489193b3ea42b9ed17c84a6d24"
+    },
+    {
+      "path": "AUTHOR_CHECKS.json",
+      "bytes": 58166,
+      "sha256": "de5009828593fda7c86ca9c9264088b8edbb6be75f8fc92ef17a2ae0a7946b62"
+    },
+    {
+      "path": "BINDINGS.json",
+      "bytes": 130743,
+      "sha256": "4529e52ee0d5e12d8540ea06649d0f15084f4053d9755f58a17eca1d8e729aeb"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_pudao_chop_east.png",
+      "bytes": 2278,
+      "sha256": "806e3beeb3e672fc48dabb340a5c8e9356a11f02316a6cad7d09df8418d9d9f4"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_pudao_chop_north.png",
+      "bytes": 2197,
+      "sha256": "a9f23d2769b20fe28f83c5ca4ca8fc40994ef9aa200de4e61473e3c92099e1a7"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_pudao_chop_south.png",
+      "bytes": 2303,
+      "sha256": "fe45e0724ab9f316386e7ef05b492b697bebbe4239813ff98cab8e0eaaf71b72"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_pudao_chop_west.png",
+      "bytes": 2268,
+      "sha256": "20236bb50bf3d5d5b0bf0a49d44e432dbf9ab600c02d057ba0cbd32c65d7c7b8"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_thunder_strike_east.png",
+      "bytes": 2154,
+      "sha256": "8a1eef4ed15176f3b8226fbd1b4f3baf3ac0de9ce52762b7ca2c958ec4fec629"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_thunder_strike_north.png",
+      "bytes": 2086,
+      "sha256": "e144a6e7bc980bd248f16d44ff11b88e38376973215cdeb1000a0f0d2e2b2e01"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_thunder_strike_south.png",
+      "bytes": 2211,
+      "sha256": "6a943b0fd1a4506a6ee3cbef92adfcc316d4c35fd4dac37f234e7b7c023ae595"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_thunder_strike_west.png",
+      "bytes": 2155,
+      "sha256": "647b6d6ddf33ff7fdf3a6c7c6865a140c27d983d160e4616a7fa3c4606d0fea4"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_wind_cleave_east.png",
+      "bytes": 2106,
+      "sha256": "5538f9a407e031733bca5b49311fdede7822ded6ec4c6d3d0344b51bbef6c33d"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_wind_cleave_north.png",
+      "bytes": 2076,
+      "sha256": "1489e7d9d3227131bbbe3954a677b4ca4392bb2fc0a5e2ae7f8a2cc27e6b9ff8"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_wind_cleave_south.png",
+      "bytes": 2181,
+      "sha256": "d736540525bad75fae59baa1b1e826bb79d42f38a2843172116b7bc875a856e1"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_blade_wind_cleave_west.png",
+      "bytes": 2118,
+      "sha256": "5b12dde64983c8982e3c847716f35433d7a916ad1ab6fe935b25a036ed43a89e"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_fist_sweeping_arc_east.png",
+      "bytes": 1997,
+      "sha256": "d3d6af8ed10bd0229682bdfbe9026836442889844a48fb22036d444e34862c89"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_fist_sweeping_arc_north.png",
+      "bytes": 1939,
+      "sha256": "160996af1a74b00e37b0e8c9e67e9d2de032b8f402d1d35eb904c4ed02ffb165"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_fist_sweeping_arc_south.png",
+      "bytes": 2037,
+      "sha256": "b337674e721febbdd9bba2a1049bf90ae7641a8f74580b3d6be3add3702b3598"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_fist_sweeping_arc_west.png",
+      "bytes": 1999,
+      "sha256": "eff41368c292183b5a6642c66084db8c50ce3a7aece071e1b49f331784a11600"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_fist_thunder_pulse_east.png",
+      "bytes": 1952,
+      "sha256": "b00aa21849c354c470c60bb567e0c7fdbb1d7c22cf7f5782b6474688355113da"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_fist_thunder_pulse_north.png",
+      "bytes": 1897,
+      "sha256": "75a2b10d34ef6cfc1cac6844ee2a495376a6a93cf4e06209e7ebd0cca3fad4ac"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_fist_thunder_pulse_south.png",
+      "bytes": 2017,
+      "sha256": "32408f19771129e313c150ad40f64527fe31e09dea2924221e48f0ae49d036cf"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_fist_thunder_pulse_west.png",
+      "bytes": 1953,
+      "sha256": "b0858f85362546dc6ed6d00c501b91efc91736ac5bfe235075b73d80ae386010"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_hidden_knife_flight_east.png",
+      "bytes": 1977,
+      "sha256": "433281374b635839a92e2d3d10bec11078ac88c6372f9433a93778f003bb3c3c"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_hidden_knife_flight_north.png",
+      "bytes": 1919,
+      "sha256": "2a4ddfb0309e688e84a6ea8466dd4f9c0b6f5132e63386baf39e1fee6b82968a"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_hidden_knife_flight_south.png",
+      "bytes": 2013,
+      "sha256": "89e72281aa499a9f45a1b5175f8db25165733d18e34d2f7779186cac3fc8724f"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_hidden_knife_flight_west.png",
+      "bytes": 1983,
+      "sha256": "caa08374c5301746218d8f7be3b7ff654c777d2412801957506749448975b983"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_palm_cold_wave_east.png",
+      "bytes": 1981,
+      "sha256": "1bbfecee907fe8ac8ce5b5f0a62968744150e99a3c32968f21b67c065ad01a94"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_palm_cold_wave_north.png",
+      "bytes": 1927,
+      "sha256": "c8bed1752299b5b290a96b55a8578b17a186b37164e384508678022b0fe9bd51"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_palm_cold_wave_south.png",
+      "bytes": 2036,
+      "sha256": "e182197d70524514d4550e1eb53b75f4ab9bc6b4e3fd8e31fdea8c68ceb98e86"
+    },
+    {
+      "path": "cycles/body/chen_yu_skill_palm_cold_wave_west.png",
+      "bytes": 2003,
+      "sha256": "6cda564441f8d189a4f3cd92ca792b4e958d5f0fc70a588f6c4ed99ac591c156"
+    },
+    {
+      "path": "cycles/fx/fx_blade_pudao_chop.png",
+      "bytes": 1157,
+      "sha256": "fb9db3dcf3a781bacc5bd3c845481aa9c552c7cab4c1837be9d9db550b30934b"
+    },
+    {
+      "path": "cycles/fx/fx_blade_thunder_strike.png",
+      "bytes": 1224,
+      "sha256": "cc7ce50308ed6e7b515a490799882e05eaf3a456712201d0c037d0bc56c9ae96"
+    },
+    {
+      "path": "cycles/fx/fx_blade_wind_cleave.png",
+      "bytes": 1239,
+      "sha256": "c05c33576a7e80c4ca663f1e4ee1b52ec0dae4783ef67a9bf9e83048dc2950fa"
+    },
+    {
+      "path": "cycles/fx/fx_fist_sweeping_arc.png",
+      "bytes": 937,
+      "sha256": "19d7c9bb51ff7bfe4c834a40b60db17a1eeb87a59ed0d48c5926614d77e425c3"
+    },
+    {
+      "path": "cycles/fx/fx_fist_thunder_pulse.png",
+      "bytes": 1188,
+      "sha256": "26735758f1f2481451470578df51cdaa8bbda318253f0fb6fb9ebcce9e33fbbf"
+    },
+    {
+      "path": "cycles/fx/fx_hidden_knife_flight.png",
+      "bytes": 1142,
+      "sha256": "f8a261edd02e0b1e787ad354be8ee22b8adcdf128df35f2c8d427504564d9eff"
+    },
+    {
+      "path": "cycles/fx/fx_palm_cold_wave.png",
+      "bytes": 1271,
+      "sha256": "ba2664ce2536ebc48559cb5a36b203c213b8f25e09aa4330a9d786bb291a1cb5"
+    },
+    {
+      "path": "directional_base.py",
+      "bytes": 17077,
+      "sha256": "50f50624ceb3128d28686659fa630c67c6b759c49ea744201c023c5215f3cc06"
+    },
+    {
+      "path": "draw_skills.py",
+      "bytes": 14768,
+      "sha256": "94e51ad0f264069efb9bbe12229706f6aa752703ee256c84d37f3644ecfdcc65"
+    },
+    {
+      "path": "export_skills.py",
+      "bytes": 8328,
+      "sha256": "fef5738769502dca5a7681e2bad8b52297c673c7e3728566d7d62e7d372da5b3"
+    },
+    {
+      "path": "FONT_OFL.txt",
+      "bytes": 4514,
+      "sha256": "9291281eaa1275afe06285d010362c175efcf8766a37c9bac274a770550fe4fc"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_east_00.png",
+      "bytes": 882,
+      "sha256": "feb0bf6c2c64642482496ccd573c8051fe3c31531476d32f5f8baadf676bfe89"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_east_01.png",
+      "bytes": 944,
+      "sha256": "51bcee810f140519469b503a464b9365acf8cec2c77b9f0bf288c4932067cdd2"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_east_02.png",
+      "bytes": 990,
+      "sha256": "dfbcf0bf7abd4b6fb1df623111166d90251479d39ccaed722b892457105f7afe"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_east_03.png",
+      "bytes": 969,
+      "sha256": "7a652c8d702cbd0f807b064eb445ea6f574477d43fc31c2b0ff736c8952d1605"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_north_00.png",
+      "bytes": 866,
+      "sha256": "6f049a1338cee4d2c3f990f6604acf9b072171bd8a1dcf87ab434f9cf097b5c3"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_north_01.png",
+      "bytes": 906,
+      "sha256": "c54273637962d339a5c77a08890c8680a570e89842921fdcaae44008e8776646"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_north_02.png",
+      "bytes": 890,
+      "sha256": "19e5dd62b9311d9a83210ead21a21c2aaa8906284c10d4f3926fd87dd41c0794"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_north_03.png",
+      "bytes": 939,
+      "sha256": "7e2c213b66b82e9f18367dcd6037a603a35ad8eefbfaad4dba759d1fb99955a0"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_south_00.png",
+      "bytes": 936,
+      "sha256": "be77dc8dbe80c35da75dde25b2f3c8a49a64a2667ae67e5c2b5df9f0593834bc"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_south_01.png",
+      "bytes": 969,
+      "sha256": "333d69e29e4d735a97a26bc6cb08c326f539957ca90ad7d0f0608e403c617866"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_south_02.png",
+      "bytes": 996,
+      "sha256": "36c87542e2ec8a800a1fb23db7bbe55a0e12f644ab5588bf888d85a9658e8453"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_south_03.png",
+      "bytes": 971,
+      "sha256": "eabb7f420beadefa611d489471b36323ae2b1fdfe71b043f15373a0f94ba53d3"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_west_00.png",
+      "bytes": 929,
+      "sha256": "8abdaab9235684839caf3ed42329f6f956677229f9f0b921980191c05384beda"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_west_01.png",
+      "bytes": 1000,
+      "sha256": "89d900dec448e60abe2000dac946d34f7fc3d3afdf7cd6ea66fc2955f3b8dbed"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_west_02.png",
+      "bytes": 966,
+      "sha256": "ffa0378ac2bc412702b0b293faad027a2d0d64bd3da5f4f669fe01152ad64584"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_pudao_chop_west_03.png",
+      "bytes": 932,
+      "sha256": "387b4a37029c7042d257188331ad321f38ed4f1447ed18d939c5dd02788ab4a5"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_east_00.png",
+      "bytes": 851,
+      "sha256": "a86ca3bb582a1dacd673521a29bdf597a2345e4597d14313af4e84f77691286f"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_east_01.png",
+      "bytes": 951,
+      "sha256": "e6b306a1ae9a6c4561b1e1e417655a8fabead77a2698294d09cd574bcef1cfe1"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_east_02.png",
+      "bytes": 970,
+      "sha256": "2accdc9318ee7a16b771566d0be8d7008a0ea0347a2d3ae72bf05809d2312fe0"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_east_03.png",
+      "bytes": 882,
+      "sha256": "e7609eaf54b8ed2d7af5319e6c5fbaee5b8d9a2955a7d59eab02fc5d660bddf8"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_north_00.png",
+      "bytes": 865,
+      "sha256": "f2c26192e7901f8eeb39f6c78d61444fe0925acd1a00de6c6d37d1b907ca6480"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_north_01.png",
+      "bytes": 896,
+      "sha256": "c0885f59909b7327b964e987d5dfbaeb7dc206088e1c141ed784d85b1e5bb168"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_north_02.png",
+      "bytes": 854,
+      "sha256": "cb0dcc2720fa96a4d77b3a20e67c5db4c147b24be9709a59694ee5a36a69e4f5"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_north_03.png",
+      "bytes": 826,
+      "sha256": "e1a5f1c166be14704a212f5675f6e6778993de866e18f05876dd74d56d89b1d2"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_south_00.png",
+      "bytes": 917,
+      "sha256": "c7d7c5e346d4d644050eff67548866a83f53b20f63df5de19e60cc31469ea692"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_south_01.png",
+      "bytes": 977,
+      "sha256": "de64037dbbf8f595d1c5b5d35c45351a75b596be7cfd5c08187aa2583e49531e"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_south_02.png",
+      "bytes": 923,
+      "sha256": "acec59f85f9bc4aba65b6ec6e29e5d67c15c0736a7472c7add008d6281e25d9c"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_south_03.png",
+      "bytes": 914,
+      "sha256": "ff1fba5096ba7f9c25b0633bba1d011be67f2d92434837cede2e298d981e1efd"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_west_00.png",
+      "bytes": 876,
+      "sha256": "1419f022dd7f103cf9964bce88209459b97eb6830b85dd630f926133fd4c4f57"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_west_01.png",
+      "bytes": 986,
+      "sha256": "6076a9c056e8c844b6eee9c4053a405f539d88c67286645d9ae1defcd23a7f55"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_west_02.png",
+      "bytes": 958,
+      "sha256": "1747f07f83e868a04fbc811825b68e2af92654190232eeb1297083417f36b6b7"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_thunder_strike_west_03.png",
+      "bytes": 859,
+      "sha256": "c475499a7196f9b033eb9901b8f26e1ad65db4af3bb1cd72ff8b96a5b0dea60c"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_east_00.png",
+      "bytes": 892,
+      "sha256": "9470e6996194b887efeeb3bff222e053d198b8e52cf440a941552d2378a1318e"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_east_01.png",
+      "bytes": 851,
+      "sha256": "b52dc20912e7973395321e929d8872e946b15e399b3cdd87565131f317fd7209"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_east_02.png",
+      "bytes": 926,
+      "sha256": "769871470fdde2fa57b79c3ec9bc267ef52be618fc70359d53694ad333aeddf3"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_east_03.png",
+      "bytes": 923,
+      "sha256": "a9c293bc543b1217d58522fd3ca3f928ed47e4a55e41984034890b8a42027574"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_north_00.png",
+      "bytes": 883,
+      "sha256": "2987464a1c45d91a5bab4b3245a900d6da3e0bbf0a1b13b2530af66f9db1f15e"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_north_01.png",
+      "bytes": 857,
+      "sha256": "12e8ba3eeace06f43ee1daadb6817544106986d8c07cfca53ee550cfe9591edc"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_north_02.png",
+      "bytes": 831,
+      "sha256": "db2f50a12ce050a1284d62e29b7d8937a745af23859aa37b8837790a3416ed8c"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_north_03.png",
+      "bytes": 850,
+      "sha256": "648fa1f74f738931e387f7f7cd0a71f9399542c47b77844bd6856e0f5e53db14"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_south_00.png",
+      "bytes": 931,
+      "sha256": "a93ff019c9a3e9b41de2d8dddc31700192dda072403e5be4aa076f589388b857"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_south_01.png",
+      "bytes": 943,
+      "sha256": "8e1b81d0615b504dc473bdc3ff60e477a3a4a3119e0e697a05c43089a9c1aa87"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_south_02.png",
+      "bytes": 927,
+      "sha256": "0dadd920b9c5a55c479dfd4a7e5c5ebe3193365d7d79fa368544b8770741deed"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_south_03.png",
+      "bytes": 921,
+      "sha256": "89d945942383739868a88c63b52b9578c6e5451ce14d0729881feb314909d170"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_west_00.png",
+      "bytes": 878,
+      "sha256": "a491f0d7664726605cedb54fc807e904b6f66f80c372b182ce1d41d51b4b4100"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_west_01.png",
+      "bytes": 882,
+      "sha256": "893bb95f22a570109f1e3190fc43e920eecd3d035414b92ff67ac7a665b51533"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_west_02.png",
+      "bytes": 964,
+      "sha256": "5c60f8933d29a299768bddb5cee2ac919eb37cf17a2c105079e1dc0b7a4d9a3c"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_blade_wind_cleave_west_03.png",
+      "bytes": 885,
+      "sha256": "82d274d23093c5aba5e316bfe424fb489b3c7b89da7a0db37d07cdb4a0d0deaa"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_east_00.png",
+      "bytes": 789,
+      "sha256": "74f9e00b95a7ce3c000d7b6644757c0434e2fdd1e53cdceec52d98cf6bc99cb4"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_east_01.png",
+      "bytes": 795,
+      "sha256": "32bde5ec3d8f122768351287875063698eb7d157f07034b3ff6119cc16c434fc"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_east_02.png",
+      "bytes": 880,
+      "sha256": "e112178efba507d97f55bc6b6ef404ee28979840746bf7b2c26608994f326b9f"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_east_03.png",
+      "bytes": 798,
+      "sha256": "990f969088ce1f539457a2061066708830a25101a362e1e2ccd45659f2178272"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_north_00.png",
+      "bytes": 729,
+      "sha256": "ec4a797841741d9c7424d4be264c15631c7e9bfd3b7d765198d6368b29925189"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_north_01.png",
+      "bytes": 746,
+      "sha256": "22e167446753734289cf0d47da42abaa62d90677df0d755b67507ba6abfa5489"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_north_02.png",
+      "bytes": 831,
+      "sha256": "7b47e8bfde7e6c80dbc75ba9e27a8af8a50355fdc7b89013688e694e155ea6f9"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_north_03.png",
+      "bytes": 739,
+      "sha256": "94755fb6f4fb92aecfcc184cd61db4120bc58b83df49e653b503e004e28e1879"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_south_00.png",
+      "bytes": 829,
+      "sha256": "6d25519c74398a597fab6b3c3a68ab7be8306e16bf93d9e97da2017d5c9140f1"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_south_01.png",
+      "bytes": 813,
+      "sha256": "b08aabda936d255f3421c3461ccca0b818811fced572ce98ed9c497634d270df"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_south_02.png",
+      "bytes": 891,
+      "sha256": "3b5a60f39fa9003b0a9a451328d0e4cac13ebc2e09f4ed740fc2a26c71370567"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_south_03.png",
+      "bytes": 798,
+      "sha256": "94ca2e766d73d48f2000d78978bffb1aa52152164a3c0eb3c62e2d8cdaed0c28"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_west_00.png",
+      "bytes": 783,
+      "sha256": "ed7712885d40d1fd4832aeb2643f858c3522a3539e694340b5fdbf8979c06075"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_west_01.png",
+      "bytes": 811,
+      "sha256": "9dde4ebc66455a84e4c30bfeaf63a3fa31964b8ed1299b5b1403350df2e65ca7"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_west_02.png",
+      "bytes": 852,
+      "sha256": "93630d54eb1d9f1bae63289c765470fd3c61e515f7aade2fdfc827d448852c85"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_sweeping_arc_west_03.png",
+      "bytes": 789,
+      "sha256": "9b323daf7dcbc781a44acc72e023a60d8ae4c335ec38c20329da416608646d02"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_east_00.png",
+      "bytes": 716,
+      "sha256": "6cf245d35e7d28eaf4079ea0269139c4fe6a9f2efa43288ea4ef6922b8db6ea0"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_east_01.png",
+      "bytes": 785,
+      "sha256": "213ce7ea31e663431a582fea8d8e18b02a823a5bcdbcb8bcaba48c17a50da3c9"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_east_02.png",
+      "bytes": 863,
+      "sha256": "060770f589fc6b9772f38bf99a0bc744212122256e0bb7c6b4bcc13dadbb4e30"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_east_03.png",
+      "bytes": 803,
+      "sha256": "8f1efbc175e62989aec8a85f5fcdb6270c615fa99381894636d88d2dc8ce90a9"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_north_00.png",
+      "bytes": 720,
+      "sha256": "20816103607d8f59d21a21b2e78e0c62a72c1df2132978e6b02290f7abfa3a3b"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_north_01.png",
+      "bytes": 730,
+      "sha256": "dec007f46db0456cc4e8014cbe1d8f839226cb6d8ec20536804b59ba2f058dcb"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_north_02.png",
+      "bytes": 785,
+      "sha256": "1e85a0f22f1a403728d641090ea8d0ae413685ea7364bd508d100911db7d2af2"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_north_03.png",
+      "bytes": 741,
+      "sha256": "f9c76e875bdafb9d1057fa3b5fae326044ac8c6808cad034bb6afabe23865edc"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_south_00.png",
+      "bytes": 819,
+      "sha256": "80d9a663028dacb1e546d872cab85f28661add7fe66a27ffc136550686f2fcda"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_south_01.png",
+      "bytes": 808,
+      "sha256": "d6154b3863a8504117a78cbfcc7a15d83d8eaea168692bb13b4f3809f09b8546"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_south_02.png",
+      "bytes": 850,
+      "sha256": "95b50850b03d47f2cc80376e8c6f3d14cf088ce0be7fb7c15201347a0789bb9e"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_south_03.png",
+      "bytes": 800,
+      "sha256": "09442a0d7dc7fb54a1e0fa73e4491fe7408e4d05727a2a9f9223325958376896"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_west_00.png",
+      "bytes": 736,
+      "sha256": "b02b5e33d026b2a17677520e3b75b86658762ee785a6976e2eb724748c7301e8"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_west_01.png",
+      "bytes": 788,
+      "sha256": "e1cd8e7b5961af98f1e15f57972159e2251db2986980859e3476ff92e56464c1"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_west_02.png",
+      "bytes": 844,
+      "sha256": "6b22dc2f5f1c672afc40ba2b53d9bac20664295e8b271cb8e6f36b37d486fdf0"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_fist_thunder_pulse_west_03.png",
+      "bytes": 791,
+      "sha256": "b259dfb7287362fa8ddd79db806abeabc8371a877a2dec155a0ca446f1c2bd2c"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_east_00.png",
+      "bytes": 803,
+      "sha256": "03e81a1a69b958e4137f4300877d6232ea1596af2f1c9d660239fd01b5eebb22"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_east_01.png",
+      "bytes": 835,
+      "sha256": "ebc43598cf2865a31866a69a183216524d8d6c85ac5a1032b9c98f5c72be7292"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_east_02.png",
+      "bytes": 871,
+      "sha256": "d5cf7c2cfbf7d29beddc470cba2739f05c3ef7710d0ed1a7c8a5e36b6428d0b3"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_east_03.png",
+      "bytes": 799,
+      "sha256": "c4e1194363ffb41e0988067d7be9e615e770aed8962548eff7d006edd8634cdc"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_north_00.png",
+      "bytes": 744,
+      "sha256": "f406fde0cf0b2d5a7b40ecf2fd22c39e86198255d715c72cd6bf9fcbe06c4fd9"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_north_01.png",
+      "bytes": 800,
+      "sha256": "de35833514e03505627f8ba797519b4eac77987ccc4f551c57b16c9bbf0add61"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_north_02.png",
+      "bytes": 827,
+      "sha256": "ec2bbd1b60900088ae922bec39ddaf17d71abaf917ba2a582251ab99329f5dc7"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_north_03.png",
+      "bytes": 730,
+      "sha256": "93d84b0411141537493e2298557b4d191f94f573b58c9855c65226041e1b2552"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_south_00.png",
+      "bytes": 824,
+      "sha256": "466b2e8975dc3a0df1e79944025795745b6b54722d90ed6100176b03f141326a"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_south_01.png",
+      "bytes": 848,
+      "sha256": "e4a6de67aec4dba264d4c08e6bd9aa4dbba36f829f58b9c5c9b12a7fd1b3b828"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_south_02.png",
+      "bytes": 839,
+      "sha256": "41a367dea568396747db5831fb31b31bf05c49a69881b0d05c94612686aa032b"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_south_03.png",
+      "bytes": 808,
+      "sha256": "cf9fcc73dcc17185f47ccaf65ae16abb75ed06f562d269d44c57f76988ec44d2"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_west_00.png",
+      "bytes": 791,
+      "sha256": "0dcc40e75e701b680e69f59619e799e175d95ac55525aad47912dda1dd84dd64"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_west_01.png",
+      "bytes": 799,
+      "sha256": "3d9ae9718029fbc99cf2c35dc7e590ad063ebb72b705ebfbe788f2e03d958e70"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_west_02.png",
+      "bytes": 907,
+      "sha256": "d0eaf08b1ff855e40fc9ca98dfce82fcddd9efe9eacba9a09b3a3ad47b0935db"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_hidden_knife_flight_west_03.png",
+      "bytes": 789,
+      "sha256": "9c9fb49915f967b1a0c002df12595de4f9d01a650e4cd9ff3a4b48eac6a50774"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_east_00.png",
+      "bytes": 788,
+      "sha256": "ebd3b9ed6dc84084eca37fd0c2c464961176b2187ef10046198b2e014da8a0bc"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_east_01.png",
+      "bytes": 851,
+      "sha256": "195fb7d7f962b8ba3c614cc2b0fe7c74a52c23734885c27efe5cbc37ad7c4ae7"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_east_02.png",
+      "bytes": 873,
+      "sha256": "03d0ef93967ebae9b80930d9b3f413e179a71685cc158cb1b10632520905de10"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_east_03.png",
+      "bytes": 805,
+      "sha256": "da041104fb67c834f6e964c8e1b82bb0e84ffc419c20e98a36564b0fc2b0f77f"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_north_00.png",
+      "bytes": 734,
+      "sha256": "596908e5baf138f0357ad8bfc5f94ad594803162779b8d34e9dc3fdf5850e370"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_north_01.png",
+      "bytes": 753,
+      "sha256": "63a3d4cd359c851f5207b6e8c7fbb6145ce89295267caa4b583c653a23ba4684"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_north_02.png",
+      "bytes": 797,
+      "sha256": "5cede5b0ad73a3e54c7b277e83489efc01360c090284f5709a3d8373d08cd19d"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_north_03.png",
+      "bytes": 737,
+      "sha256": "cc6c191848af89c0260d40517b13ba8b0cd12c48f0352c47cd16ddf89e9c15d2"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_south_00.png",
+      "bytes": 800,
+      "sha256": "bea82258eafec4c694e83617fdbfc71cf9c3ffa2793b16e9214cfc792ec97b25"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_south_01.png",
+      "bytes": 841,
+      "sha256": "9a3b13ab533b08ac7e729b98c47c3b6dbd9ad7102b2461bebfc3c6c7898944c6"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_south_02.png",
+      "bytes": 861,
+      "sha256": "f68636a5be71f3bcfe1468e09db069e01163c463f634fce71a036d0825df6437"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_south_03.png",
+      "bytes": 847,
+      "sha256": "7d02abdf423ee0e902aba56f4c30f1c6d42d8b289a134a9e37bb4a54c006e571"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_west_00.png",
+      "bytes": 777,
+      "sha256": "23386dfc2940409bee0c46c02b57db8453b1207cd46aea834d2fb3ace932f9b6"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_west_01.png",
+      "bytes": 815,
+      "sha256": "4d6df9df4dc747da70f50123f4ff6857f5dae0af869b3202869e958315bc9863"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_west_02.png",
+      "bytes": 895,
+      "sha256": "cec4c298a155b8252253de64a5eda7a6f18fb42351c8c76b670944c5f0bd467a"
+    },
+    {
+      "path": "frames/body/chen_yu/skill_palm_cold_wave_west_03.png",
+      "bytes": 789,
+      "sha256": "5bc43738be0c9fbafb10dc4f3368f7f2cc0dd26740c2160395b5aa0cb4a0383a"
+    },
+    {
+      "path": "frames/fx/fx_blade_pudao_chop_00.png",
+      "bytes": 409,
+      "sha256": "eae630ddf57d0b4d520cbd62e0025f15cf0b174475123f5042ae1a3f71d07933"
+    },
+    {
+      "path": "frames/fx/fx_blade_pudao_chop_01.png",
+      "bytes": 427,
+      "sha256": "349dbb3bfd9ee87ebbb83241f72cfcfa52766b1ad6cd44e68b3f767db58b6985"
+    },
+    {
+      "path": "frames/fx/fx_blade_pudao_chop_02.png",
+      "bytes": 438,
+      "sha256": "8427800377d07112bf003b348e69f039baa637acddeadf901e61026e233c0d83"
+    },
+    {
+      "path": "frames/fx/fx_blade_pudao_chop_03.png",
+      "bytes": 420,
+      "sha256": "9cbb4943f48023a27f85dcdfd0da1cf9badb281e9b095990bb630d284745e56f"
+    },
+    {
+      "path": "frames/fx/fx_blade_thunder_strike_00.png",
+      "bytes": 519,
+      "sha256": "d4bc22f9e445435b618d7c032ed3fb3f15027fce840592c4f1cc560fcb585267"
+    },
+    {
+      "path": "frames/fx/fx_blade_thunder_strike_01.png",
+      "bytes": 580,
+      "sha256": "7e3e3a34419b8aa8c36e3da83ef9dcc739897df7047fe8f622dc8a45aacbb451"
+    },
+    {
+      "path": "frames/fx/fx_blade_thunder_strike_02.png",
+      "bytes": 581,
+      "sha256": "a4fb54fa11d725cc7ee68546e86133b496b01ca3baef9cfe170524d5533e02b2"
+    },
+    {
+      "path": "frames/fx/fx_blade_thunder_strike_03.png",
+      "bytes": 601,
+      "sha256": "be4c2032464202741d9a71bbd64ad0152e8774c60f3520252fa7a867a4c61976"
+    },
+    {
+      "path": "frames/fx/fx_blade_wind_cleave_00.png",
+      "bytes": 402,
+      "sha256": "9e1cccc91c98ec83457d048198b6129acc07a71173bb506e55adccb58acacf9a"
+    },
+    {
+      "path": "frames/fx/fx_blade_wind_cleave_01.png",
+      "bytes": 442,
+      "sha256": "9ad2bd481f4b41b5cee2604da748f14000852893889693fb651ff21a8dfde945"
+    },
+    {
+      "path": "frames/fx/fx_blade_wind_cleave_02.png",
+      "bytes": 466,
+      "sha256": "d9537d1f01c692381a2b6d855a534f92cf7ce745e5b0a9d39461c95ebd971a33"
+    },
+    {
+      "path": "frames/fx/fx_blade_wind_cleave_03.png",
+      "bytes": 452,
+      "sha256": "0a0b9ea7fbc2f86cd8140893ec1e3c394e127e27aaa491102dc4917ba39198b2"
+    },
+    {
+      "path": "frames/fx/fx_fist_sweeping_arc_00.png",
+      "bytes": 257,
+      "sha256": "4042fb26211cb3581148e13138f80c6f7bc6563091094981978e37d731d259cd"
+    },
+    {
+      "path": "frames/fx/fx_fist_sweeping_arc_01.png",
+      "bytes": 300,
+      "sha256": "73b3e3adeb97c37733fda619f796a517ac7d22cde84aa4e8be05a4d70a8917cb"
+    },
+    {
+      "path": "frames/fx/fx_fist_sweeping_arc_02.png",
+      "bytes": 310,
+      "sha256": "71577d58188835981a59d32cf5984101df4f97ed096e7de6d4e72429d198e91b"
+    },
+    {
+      "path": "frames/fx/fx_fist_sweeping_arc_03.png",
+      "bytes": 325,
+      "sha256": "d35a5b0491eb27384e6ea122c592a4a89b5729aa95f10fa264c447470f62af82"
+    },
+    {
+      "path": "frames/fx/fx_fist_thunder_pulse_00.png",
+      "bytes": 346,
+      "sha256": "38f8dfb8145d43ed43b8427a2484e73e9853e4c2d96f325039edf8aaba6c1bc7"
+    },
+    {
+      "path": "frames/fx/fx_fist_thunder_pulse_01.png",
+      "bytes": 437,
+      "sha256": "a1ef28d106ae87b1cbeec2e58180742bcc156df4f95be6a5b66e6c6abc0515e1"
+    },
+    {
+      "path": "frames/fx/fx_fist_thunder_pulse_02.png",
+      "bytes": 463,
+      "sha256": "1a966f5f8d3b33f4f905110541d6f40801b70b6bc1346bdf8d776d12956b9569"
+    },
+    {
+      "path": "frames/fx/fx_fist_thunder_pulse_03.png",
+      "bytes": 342,
+      "sha256": "ce093578a73e092fad36a5aab3e5d43caeb28666721c6d873a58eb08b73b6274"
+    },
+    {
+      "path": "frames/fx/fx_hidden_knife_flight_00.png",
+      "bytes": 336,
+      "sha256": "a397a2790803f91f16112b88b70f78d38b002cde8ea95df3dbc0351f3fa561d4"
+    },
+    {
+      "path": "frames/fx/fx_hidden_knife_flight_01.png",
+      "bytes": 336,
+      "sha256": "ed95a0e101d8997f92317f60a6543d76ad25d7ee7abb1c2e7c55e9d3b7c832f0"
+    },
+    {
+      "path": "frames/fx/fx_hidden_knife_flight_02.png",
+      "bytes": 382,
+      "sha256": "1e49cd2e8a8a07923e984b2e801b10c044e5ab24c25f0273421328b1f7033439"
+    },
+    {
+      "path": "frames/fx/fx_hidden_knife_flight_03.png",
+      "bytes": 343,
+      "sha256": "f6fca5f13c8d43069095ccefe4689265fac9fab5e0f98fd68531b4665586a01e"
+    },
+    {
+      "path": "frames/fx/fx_palm_cold_wave_00.png",
+      "bytes": 445,
+      "sha256": "d9312cfcff73813e0ef853d4b6aa4b828bb267d279aed4b333fb8c643e98bb43"
+    },
+    {
+      "path": "frames/fx/fx_palm_cold_wave_01.png",
+      "bytes": 457,
+      "sha256": "ba193d97fb9d3fff0774deaf82fe301eb85daaf1c4dfbd1bc5d6f4b3959bbcfc"
+    },
+    {
+      "path": "frames/fx/fx_palm_cold_wave_02.png",
+      "bytes": 475,
+      "sha256": "587f64aad852448ed7b6cb2e18b9ed2cb475ae8cd63597f88374af90db26f2ce"
+    },
+    {
+      "path": "frames/fx/fx_palm_cold_wave_03.png",
+      "bytes": 432,
+      "sha256": "4e118a2456610c556e309702be81bb85f72e53fbfa0e56fc7ee3eef988394770"
+    },
+    {
+      "path": "INPUT_PINS.json",
+      "bytes": 5358,
+      "sha256": "c27b24d0086d0f2ea2cf002169a75fbd77fde042c18825e6935727ec3cc7cb6a"
+    },
+    {
+      "path": "LANDMARKS.json",
+      "bytes": 75622,
+      "sha256": "c597de5ddafd52c213aa70d67e6567fdaea46ca58b6d65fe89e6f4f7bb1f330e"
+    },
+    {
+      "path": "OUTPUT_INVENTORY.json",
+      "bytes": 71720,
+      "sha256": "a92633e5a01347aa7194b16a8bfc4ef423ad58c2068d308989f45ee68fa3b41b"
+    },
+    {
+      "path": "PALETTE.json",
+      "bytes": 701,
+      "sha256": "4926614da909d416e40191608b1478fc911cc003aeead7d4dc68a5a7d7dc1d2e"
+    },
+    {
+      "path": "preview/blade_pudao_chop_BODY_NATIVE_1x.png",
+      "bytes": 10818,
+      "sha256": "183d72451459780a9d44e238a5a34784dcb74099f2e984993f6d755bbdef00d4"
+    },
+    {
+      "path": "preview/blade_thunder_strike_BODY_NATIVE_1x.png",
+      "bytes": 9897,
+      "sha256": "21507268a2f1e6b183eb486615fa8c5ba21b56560b9f11559dd8abe7c083c598"
+    },
+    {
+      "path": "preview/blade_wind_cleave_BODY_NATIVE_1x.png",
+      "bytes": 9963,
+      "sha256": "ee222ae593a377ec26bddf823cd9222e242f237ce4d8a833435835a4a13c28f2"
+    },
+    {
+      "path": "preview/fist_sweeping_arc_BODY_NATIVE_1x.png",
+      "bytes": 8528,
+      "sha256": "7a926f76cab9960d7dd453fba4f593f7e987621034944564d9f6f9eb0acf1b42"
+    },
+    {
+      "path": "preview/fist_thunder_pulse_BODY_NATIVE_1x.png",
+      "bytes": 8195,
+      "sha256": "a8b8f29532cea8f450ff55b7a64c3e854f9c5818799b40efaa466483264adae6"
+    },
+    {
+      "path": "preview/FX_ALL_FRAMES_NATIVE_1x.png",
+      "bytes": 9209,
+      "sha256": "fea23e46b00df104320902801b553ef37c75770be8cfb8b5f1df8ebdce5f5a93"
+    },
+    {
+      "path": "preview/FX_ON_INK_NATIVE_1x.png",
+      "bytes": 3469,
+      "sha256": "9da4713d308afb20d733b0a8644b46820e5bfa4527363dbc3775d91e800016e7"
+    },
+    {
+      "path": "preview/FX_ON_PAPER_NATIVE_1x.png",
+      "bytes": 3084,
+      "sha256": "1839b3d99e3d11481318ba435b554ee9749df38b98cbc63d463ea8b7bb3416ac"
+    },
+    {
+      "path": "preview/FX_ON_WOOD_NATIVE_1x.png",
+      "bytes": 3528,
+      "sha256": "074dee722444b3e8eac4166160ee15adccc1ae2f9156e15160ab6181d989e9dc"
+    },
+    {
+      "path": "preview/hidden_knife_flight_BODY_NATIVE_1x.png",
+      "bytes": 8551,
+      "sha256": "b9f3a1da600479544fffe1601116fd9b2979238fc95832ca236a8ff440c8b20f"
+    },
+    {
+      "path": "preview/palm_cold_wave_BODY_NATIVE_1x.png",
+      "bytes": 8493,
+      "sha256": "b19f3831e5365cf9ad5864017c49c367a94a69c8a06a4ad771e99e3d34bbff78"
+    },
+    {
+      "path": "preview/SKILL_BODY_FX_SOURCE_NATIVE_1x.png",
+      "bytes": 58897,
+      "sha256": "3a88213d032afb54844ebd31617a52dc25dd1f28b98f83145c330cef06fd4877"
+    },
+    {
+      "path": "preview/timeline_00_NATIVE_1x.png",
+      "bytes": 21020,
+      "sha256": "7f8bb4a0f238c9db329f9435e8726a6befc4b2f1447ec4c42b89d390278e98a5"
+    },
+    {
+      "path": "preview/timeline_01_NATIVE_1x.png",
+      "bytes": 21772,
+      "sha256": "9fa8ef6940afbd31cbb5782064ef20b0f74078d91f53f9e79b6d66f8fa6f66c6"
+    },
+    {
+      "path": "preview/timeline_02_NATIVE_1x.png",
+      "bytes": 22769,
+      "sha256": "1502172ffd492146aaac30b13b32542bd2c0e9760c8b6f1b111a568d0d694ed3"
+    },
+    {
+      "path": "preview/timeline_03_NATIVE_1x.png",
+      "bytes": 21582,
+      "sha256": "9f492a93fa9062bd29a5f7a60da0525195eea7b99897f83f96b2a54e482109ef"
+    },
+    {
+      "path": "preview/unlabelled_00_NATIVE_1x.png",
+      "bytes": 17183,
+      "sha256": "6319eb36c5508b16df97ceab3f4a4bf61fd38d95bcf9880b5b2f259f94c32806"
+    },
+    {
+      "path": "preview/unlabelled_01_NATIVE_1x.png",
+      "bytes": 18030,
+      "sha256": "0878a1452e09f5272bf796cf327ac57692bfc14ebbea4a98900b2cab8a9fc762"
+    },
+    {
+      "path": "preview/unlabelled_02_NATIVE_1x.png",
+      "bytes": 18769,
+      "sha256": "3c3862e04b6bf1bda2a23230504dddf9bb1720c646b3f7a218242beb8653e5a1"
+    },
+    {
+      "path": "preview/unlabelled_03_NATIVE_1x.png",
+      "bytes": 17839,
+      "sha256": "603f8a675d5b92e4502a1e3b0d7cf84d99fd8321c8e75e39f28a3031e3862848"
+    },
+    {
+      "path": "preview/UNLABELLED_SOURCE_NATIVE_1x.png",
+      "bytes": 47097,
+      "sha256": "72bd83db11f34a9243b750b7b09be7fe8c21272f89cc4c6548de5038f35857d1"
+    },
+    {
+      "path": "PROVENANCE.json",
+      "bytes": 1294,
+      "sha256": "76fe333f49396b65e744d3f7cbf52e15f3ecaf5f16836c0321f4922d5c39f473"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2045,
+      "sha256": "c7024da7de13122ada38648a3fb4feffa5ed1444ac33984977683f0d5ca923cf"
+    },
+    {
+      "path": "REPAIR_DELTA.json",
+      "bytes": 17444,
+      "sha256": "f97e0684f867be3e336e4a7f9d7b325d972a93824864fdbb8f169e829f076714"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_pudao_chop_east.png",
+      "bytes": 2345,
+      "sha256": "2011aab08d5fd5b8aa42fbe66f4895ff942e2d4f8f6fdc57e4b021f37fe444c8"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_pudao_chop_east.svg",
+      "bytes": 69898,
+      "sha256": "91205e6682fba420b2a4c7348184928785288797b89292c077dd9b290c70783e"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_pudao_chop_north.png",
+      "bytes": 2336,
+      "sha256": "8d7babc79e12da89a50084c12c591719f92f15121439711e362471ff7ec17c84"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_pudao_chop_north.svg",
+      "bytes": 75074,
+      "sha256": "336320b6c0ea721481dd72d7960df302772bd76fe4af7b18f34e0436987e4f9a"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_pudao_chop_south.png",
+      "bytes": 2500,
+      "sha256": "b5b5ccad311e6d8582cc96d19da65566ed48578960c0a5bb83b94c49ca3eec62"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_pudao_chop_south.svg",
+      "bytes": 75053,
+      "sha256": "9241d67a9f6a5961fba436249b7c1357f6a8da30795835eea5ee6337d0f68e9c"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_pudao_chop_west.png",
+      "bytes": 2455,
+      "sha256": "6f5fbe579cbd3509e1c172f02acc7879141aa6531c403027ad463a4fc9cdd954"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_pudao_chop_west.svg",
+      "bytes": 70420,
+      "sha256": "b38ef15283c46d17effb3ec1ca0ac7e3fca0f6da244847cc7f1c2ece9df6cfa8"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_thunder_strike_east.png",
+      "bytes": 2236,
+      "sha256": "65820a9fcd0d513c6716508fd7792dc517aa81d528c61a63c1f7dabb6cf3008f"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_thunder_strike_east.svg",
+      "bytes": 65965,
+      "sha256": "20362ed587bd57281fb6f75051ffbfb7052be2898c1788f17df9f4fc6e386f85"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_thunder_strike_north.png",
+      "bytes": 2092,
+      "sha256": "df2009ed6169f72a20e61459fe3f4696f3afc9d3b6b82fa878d7744ea045de8c"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_thunder_strike_north.svg",
+      "bytes": 71378,
+      "sha256": "5c84767714c4969d8db5048eaac60dc995beb8cc20df56c29756ddcc38f41b42"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_thunder_strike_south.png",
+      "bytes": 2274,
+      "sha256": "a3d05326ff95aaaf9cff924e5c5e4c2423b80d63aa4105306c2603f73ecfc21a"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_thunder_strike_south.svg",
+      "bytes": 71704,
+      "sha256": "b8cf23eaab6507b5c76256116e3319bd6fc17f4afa264fc51784b788461a6b92"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_thunder_strike_west.png",
+      "bytes": 2218,
+      "sha256": "4f3768c236beb03aa9fd36f986218059d4f50441084e1644a2074ff2a4deaf4d"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_thunder_strike_west.svg",
+      "bytes": 66313,
+      "sha256": "bd83db2d4bb6745399a5952ee0dca4a6e0f19d860dc18717d394744a7ebf764e"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_wind_cleave_east.png",
+      "bytes": 2184,
+      "sha256": "9b9e994ca6f9fb98073c3a7d91c39f8675c67fdd5a6560336a3c23738f8874d6"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_wind_cleave_east.svg",
+      "bytes": 64224,
+      "sha256": "ab9ab50708983d99bd3dbbe7c453c513db8ea918dbcdafed08c6f11e78471458"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_wind_cleave_north.png",
+      "bytes": 2231,
+      "sha256": "601c19c6bd58b6779d8bffcb07cc54e507bc2542bd702d6de7d98a2e15a582af"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_wind_cleave_north.svg",
+      "bytes": 68886,
+      "sha256": "9d00c8d3ff283eacc6beadfe5c40f845522448d023b9fc655969555a57375068"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_wind_cleave_south.png",
+      "bytes": 2305,
+      "sha256": "0dcf3c281333e72d47b5aca34363cc783603f0950c03114d1cb23bc5362f6808"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_wind_cleave_south.svg",
+      "bytes": 69768,
+      "sha256": "440d684d9c2b58f77e8a7b8fa115ff00a988bc2530ab5d135267ace89655269a"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_wind_cleave_west.png",
+      "bytes": 2188,
+      "sha256": "44e4f21df23524db7d6d1b86eeb53f87e3c31fa9fbc475500f4cfe564b0ef1ae"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_blade_wind_cleave_west.svg",
+      "bytes": 64745,
+      "sha256": "0f6409ebce791c5c0c378997962ccc43935e58d3e64ee958adb190515d381b27"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_sweeping_arc_east.png",
+      "bytes": 1852,
+      "sha256": "fe37e090cac2dcef542b514c95098646ac93068aace3e0f929eaafdbb07681d4"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_sweeping_arc_east.svg",
+      "bytes": 58927,
+      "sha256": "89d96ae4833e4285e5453c191e64f3991bbcc94a9046181d95ee646d1ba1f9ea"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_sweeping_arc_north.png",
+      "bytes": 1805,
+      "sha256": "8255317f2a45f0d2fd61c8d0b4873b4f7efcc2f4304858357cad0b256bccb6dd"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_sweeping_arc_north.svg",
+      "bytes": 62970,
+      "sha256": "e92937b0ed26b7e3be0bf26b9eabe609f6e9246b1e5354b33af7d02175177b3e"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_sweeping_arc_south.png",
+      "bytes": 1916,
+      "sha256": "80557503bde7d42a4bf33eac1b0231a5282d0f9a1ab4b29873b12d90ee742d93"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_sweeping_arc_south.svg",
+      "bytes": 64195,
+      "sha256": "9e3136133886af499b67b873d41052a08f11dbc9e28bfa2d44cef2472a7f6ed5"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_sweeping_arc_west.png",
+      "bytes": 1848,
+      "sha256": "39134f189ad79dae9e0c3378bcadbccd0a6c751bd9623c0b69e209c4347a0e10"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_sweeping_arc_west.svg",
+      "bytes": 59217,
+      "sha256": "8f42c7b95ea70bd9d3b470b88328a8ee22e81b560560d15c3f326495894be2d1"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_thunder_pulse_east.png",
+      "bytes": 1779,
+      "sha256": "8bbc44debcf15e7af0bcb5b9b5ae3fbc6481734b3a721bbac3e2f092127f56c9"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_thunder_pulse_east.svg",
+      "bytes": 57354,
+      "sha256": "09e3d8bb1d3bbb9b67d3b75ac263f81a52377ce4790e88c6b872c2b66903213b"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_thunder_pulse_north.png",
+      "bytes": 1718,
+      "sha256": "f436b3b8fd480219470e2d68ef54bdbe5e3656c3c99f5b794a385973452d4c9a"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_thunder_pulse_north.svg",
+      "bytes": 60673,
+      "sha256": "1ddb7bdbdcdc11467aa88b8b31f53eaed0f55bdcbdf9ef90413301f90246f8ad"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_thunder_pulse_south.png",
+      "bytes": 1829,
+      "sha256": "880fa78fe103a18c421c5380737d7674c8a7fe06d7babcde9ab224feaec1691d"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_thunder_pulse_south.svg",
+      "bytes": 66172,
+      "sha256": "096404562e333a66feff8a2128ddd3fac0949c564f70c97c1e675722304f6dd1"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_thunder_pulse_west.png",
+      "bytes": 1738,
+      "sha256": "9df20607c69ccecc9accdeb1fd11427ecce8d3cd7e36c3a48201c573a4626728"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_fist_thunder_pulse_west.svg",
+      "bytes": 57645,
+      "sha256": "5e8203b067f8469e07e7702a28369d9422e8b0c561e24cece4a4514bac1465b1"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_hidden_knife_flight_east.png",
+      "bytes": 1835,
+      "sha256": "1b3ade0691a21d0193d000207564cbe9cd917767562b5cf7beb5745fc44c8ac8"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_hidden_knife_flight_east.svg",
+      "bytes": 58970,
+      "sha256": "3df54b953012f26ffd97b6fedac351921a12cc7cdcf3a54182313d0d5e73cf07"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_hidden_knife_flight_north.png",
+      "bytes": 1856,
+      "sha256": "127e2ba68b2ea437af4a09b512b8b5f41fbaa60634e771c13ab9a75d4d14f0d7"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_hidden_knife_flight_north.svg",
+      "bytes": 63703,
+      "sha256": "fc5c44a73ac5767c23fad1b833fc21ba299849011ac87c7dea7d0b06b44deae3"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_hidden_knife_flight_south.png",
+      "bytes": 1963,
+      "sha256": "ecbf3d51b69f310742e2d96126f6cbdd2c58b85c50bdcde2a931074a2f8e905b"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_hidden_knife_flight_south.svg",
+      "bytes": 65056,
+      "sha256": "f5f5ccf9b3d8614e42ebf2ad523e7e7f3d0c2b76553710e81835cc307fe14e68"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_hidden_knife_flight_west.png",
+      "bytes": 1878,
+      "sha256": "b56d70be64c6c0c4a371a3ee1ba9497c5cd833c575e49c1080c5a7368ded7475"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_hidden_knife_flight_west.svg",
+      "bytes": 59317,
+      "sha256": "8273a1012cc21f15f67858f94c636bf1c2044a0152a26a7d0aaf1099540e379e"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_palm_cold_wave_east.png",
+      "bytes": 1900,
+      "sha256": "e48eee5a5ada07e16b0737648264189fe76123195e9a4f17c33aefa7389e4aa6"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_palm_cold_wave_east.svg",
+      "bytes": 60544,
+      "sha256": "3cf80394f8b1bbacca6b45e15e24e08bbd1c864906e8f59d6c32e8f5a013869a"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_palm_cold_wave_north.png",
+      "bytes": 1806,
+      "sha256": "cc12dec4693c92647a4b38dc8b5b22c1e827a431d69db4fd350502151d5dd35f"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_palm_cold_wave_north.svg",
+      "bytes": 63639,
+      "sha256": "ea40a1fe47a54d41c216cf08c6fd7bbbd0edb89ed2662ffde1b7f3cdfd46de90"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_palm_cold_wave_south.png",
+      "bytes": 1981,
+      "sha256": "b732877dd63bd0d31987fc96d5a54e0c88ba906408607ea447687ae2e983ff0c"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_palm_cold_wave_south.svg",
+      "bytes": 66808,
+      "sha256": "2c24c6ffebd8c7c73ab6761978c8205f64909b51453df9220d32b10bf0272d8e"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_palm_cold_wave_west.png",
+      "bytes": 1841,
+      "sha256": "c09c3c20d2cfa34ba3c980f0ada55d71b7e09ed0f3e2c253d2034606383060a7"
+    },
+    {
+      "path": "sheets/body/chen_yu_skill_palm_cold_wave_west.svg",
+      "bytes": 60947,
+      "sha256": "f8f4af24b2265379cba09cc060911c50bf06c6cc130ce0ff23bb5c1974e2e40b"
+    },
+    {
+      "path": "sheets/fx/fx_blade_pudao_chop.png",
+      "bytes": 845,
+      "sha256": "148e28593d5c6c4bd1e2c8d366697aad96ce81496ccafb4d6ba8a1eb46c8e537"
+    },
+    {
+      "path": "sheets/fx/fx_blade_pudao_chop.svg",
+      "bytes": 38025,
+      "sha256": "997bc0092acae3b34f81931936cea28f36e43a1b521fcfda1ffc699e09e9d39d"
+    },
+    {
+      "path": "sheets/fx/fx_blade_thunder_strike.png",
+      "bytes": 1015,
+      "sha256": "002a3855e18b2765604ea2a50b6649f1cb7dd07e816a1fb67da939543f06fe4a"
+    },
+    {
+      "path": "sheets/fx/fx_blade_thunder_strike.svg",
+      "bytes": 40827,
+      "sha256": "d7df7aa66f85a339e42b6cf1a88846a93a9f416fb4e24b482f33c371987f0c8a"
+    },
+    {
+      "path": "sheets/fx/fx_blade_wind_cleave.png",
+      "bytes": 986,
+      "sha256": "2311a452a010489c8aaeeba55bf40aff84bee55cdf4779f9c041df6571cb8407"
+    },
+    {
+      "path": "sheets/fx/fx_blade_wind_cleave.svg",
+      "bytes": 32211,
+      "sha256": "874c6662232149b2e7f8a87b49e496efd8a1bab51e83312125bf925df514d821"
+    },
+    {
+      "path": "sheets/fx/fx_fist_sweeping_arc.png",
+      "bytes": 708,
+      "sha256": "bcd3a141e93459ed31f72894d8e5ba3e1dbafe09e771e5ab91b1fe40e147ec6f"
+    },
+    {
+      "path": "sheets/fx/fx_fist_sweeping_arc.svg",
+      "bytes": 12126,
+      "sha256": "55141e5b500f3aed26c2773ce755889c8a7e586468ff58437d2a50dd28ccb92f"
+    },
+    {
+      "path": "sheets/fx/fx_fist_thunder_pulse.png",
+      "bytes": 1191,
+      "sha256": "a841ad73362fb9e9a170ae10bf47934ae6d0c081cef519d324ed13b80cdea207"
+    },
+    {
+      "path": "sheets/fx/fx_fist_thunder_pulse.svg",
+      "bytes": 21494,
+      "sha256": "13ddabf6f734774ae229e8cf8520809f049e8df2a822fa146fc363c80a84ba3c"
+    },
+    {
+      "path": "sheets/fx/fx_hidden_knife_flight.png",
+      "bytes": 669,
+      "sha256": "e64a76c0e2181d00f805238a1474e97761d843eadc2f8bdfd8bb5e0ee074781d"
+    },
+    {
+      "path": "sheets/fx/fx_hidden_knife_flight.svg",
+      "bytes": 20196,
+      "sha256": "9c2acc03d7c89142ce84f9f3e1ae77a22da2c6741688047201a94bcccedbd02b"
+    },
+    {
+      "path": "sheets/fx/fx_palm_cold_wave.png",
+      "bytes": 1104,
+      "sha256": "9d17b69d3c7404d85d6696d736aed3d5c7fe744aa5ec2636a879e1df3e681b94"
+    },
+    {
+      "path": "sheets/fx/fx_palm_cold_wave.svg",
+      "bytes": 21701,
+      "sha256": "4f3ea5411d790e6a85f2a393ff82a477348a368081d7609098784e6810f28c5c"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_east_00.svg",
+      "bytes": 17249,
+      "sha256": "92805d0b8202bac10f1074b31aa3fd4168a59ee9013aa240a57b2b87753fb01b"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_east_01.svg",
+      "bytes": 18864,
+      "sha256": "bd62a2a3edc070561908de867f5bd1a0cb8afb67d57a3dce1b6a124791941035"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_east_02.svg",
+      "bytes": 17503,
+      "sha256": "59e45d73421d661522161247a2d504d44ffe77465d827884acbbe46aca42d012"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_east_03.svg",
+      "bytes": 16229,
+      "sha256": "63e3fe64b314420fb62d6a7d2fdc59bf0fe986aa9e8f4b85dfdc76959e43f52d"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_north_00.svg",
+      "bytes": 18911,
+      "sha256": "93cc6bbc8efe6ed9243831df667b8ee9b1854e2f93ee63bae3124a0e22f399ab"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_north_01.svg",
+      "bytes": 20258,
+      "sha256": "014a6ad36cdd2bb76b4ab1efc70a99dab62ccd65ab014388d77b31c001669a5e"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_north_02.svg",
+      "bytes": 18255,
+      "sha256": "4fe9a3f81c786d5483f2b0502a13ca2d187187e2a41ad02f8a063c8e5a4858a6"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_north_03.svg",
+      "bytes": 17564,
+      "sha256": "42a7d1ea2c27fd35e1aef508f59a6dbac0e89cb64bfd1db76d1f6b089d5b544c"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_south_00.svg",
+      "bytes": 19376,
+      "sha256": "d3c6e7e98dc526bfdcdf3a79b326a50f870391a59d4038985d62f687bb336dce"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_south_01.svg",
+      "bytes": 21069,
+      "sha256": "793ff2567b1f6628c705908f1a8577d82b33cb37c28de29820b8f0a9c0152dcd"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_south_02.svg",
+      "bytes": 17734,
+      "sha256": "03ab32f5d1e69088990743807f7ea09ae84e75720d027d7fb59bd9baf03a1caf"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_south_03.svg",
+      "bytes": 16810,
+      "sha256": "5e30a4fce459b68e08495574af90a5ec4fe1eb340cbd969468e15aeb1e31651f"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_west_00.svg",
+      "bytes": 17246,
+      "sha256": "b03896f93085d3fb24f73b7e6312713b4c7f707f74825f1adcf63853288833d5"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_west_01.svg",
+      "bytes": 19011,
+      "sha256": "2814e36fb745f7b9b5be772c0a6f26ed2344078b5c5e441c302a1b23b1b7c81e"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_west_02.svg",
+      "bytes": 17775,
+      "sha256": "66ccab6f38dac2ef7caaf2fe1f56488beb97dd90fed440429cd1ecfcb30ca86c"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_pudao_chop_west_03.svg",
+      "bytes": 16277,
+      "sha256": "7c6345448ea0cea0255f8eec7ce0ebcfb466a8764a2b33c1ce71e63fb6eab504"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_east_00.svg",
+      "bytes": 15122,
+      "sha256": "327ce83199161c76eab22b640c16dda8c709c2daac278b9cd6f9e97f679f3983"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_east_01.svg",
+      "bytes": 17773,
+      "sha256": "eb4dd7b9b49170b93d3539be104e6f9197ca4a7a3e0af7fb1ff8f47cf1808e90"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_east_02.svg",
+      "bytes": 17679,
+      "sha256": "bc04dc7b5e24f3c6b56580e7fce80fcfb12a33821f3d5b235a4e00d71357bdfb"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_east_03.svg",
+      "bytes": 15362,
+      "sha256": "dd9eabb4029e4298a6b39ebd6d4d88d84166e31561470173b79a226cc9fdbaa2"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_north_00.svg",
+      "bytes": 17894,
+      "sha256": "297742c7a2635c8b049fc773f64587a4fe68e83468760e5886d482f1cbdda904"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_north_01.svg",
+      "bytes": 18763,
+      "sha256": "630171d9fcad7a17bba89fd47783af4490638515d046ac275249adaab319dac3"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_north_02.svg",
+      "bytes": 17738,
+      "sha256": "9276b032372621e5e076d64297be3f19f315b4707211a5f5593aacc49fa08507"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_north_03.svg",
+      "bytes": 16929,
+      "sha256": "7b63658a30af3f66a1a95d90191afea18cec2202cf1b1d49180ec6c7e380f496"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_south_00.svg",
+      "bytes": 18186,
+      "sha256": "05a1e2d18920c3434047e7ac921195ae4f7c712395cb3423b486baa9b80c35e8"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_south_01.svg",
+      "bytes": 20212,
+      "sha256": "4d7a5b7455294e7f6c81a6b21daef6a3fb561daa4a18a376837515b2e15b7bb7"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_south_02.svg",
+      "bytes": 16811,
+      "sha256": "e2336cd688944e9a880461aff3c79b7bffd7671ff7705d383c571168d8c7731a"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_south_03.svg",
+      "bytes": 16465,
+      "sha256": "b84b91fac222e31bd02cd60db3373272bcd47a6e690725568f17fa1ac4d7d971"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_west_00.svg",
+      "bytes": 15179,
+      "sha256": "4c95ca4dc6023208b2e4732394331591bf8a7be1efce5fc62ad27379d872dc25"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_west_01.svg",
+      "bytes": 17822,
+      "sha256": "1fff6842b7d6094d18b69c849d9cc2caf9d694b141e8b1a7ef035bfd0345b952"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_west_02.svg",
+      "bytes": 17837,
+      "sha256": "84f8160679da6879eca85798cd47746ae55f954655a2621ccbfcf815030ea49c"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_thunder_strike_west_03.svg",
+      "bytes": 15419,
+      "sha256": "1957242fbcebe385e8abd473f916a260de18cf7ebb7bb10848089bfab5a657b7"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_east_00.svg",
+      "bytes": 15648,
+      "sha256": "88a7eeeedca6e3f780f63228d622c617f6c976159c1583a3a27455c15d8906f6"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_east_01.svg",
+      "bytes": 16565,
+      "sha256": "a1c22bef2ff1ccef4c2753c225e015f92450d2c810cb9925c378490ebc25f5f3"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_east_02.svg",
+      "bytes": 16458,
+      "sha256": "cdba7281e624e8ed3abdf2a47d14ba6a0651fca65df6c722c301624ec704cbae"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_east_03.svg",
+      "bytes": 15533,
+      "sha256": "71f3033b988ba9d75acb891065db4ad9b05a056eca175f7029897fe4ccfc0adf"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_north_00.svg",
+      "bytes": 17027,
+      "sha256": "a18a919a3f565d122ff4fcccc5e5db5a3442dcaf131608c435ba6cd1db46345b"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_north_01.svg",
+      "bytes": 18020,
+      "sha256": "1468cd1c2469bee58db4cc39e1081a04dc9e13a58a286987cfeb6cfb0b161e29"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_north_02.svg",
+      "bytes": 17155,
+      "sha256": "88cd7e962e5d579e83fdf47e569b2133de6069e134e0bd681795065d7eb17a49"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_north_03.svg",
+      "bytes": 16636,
+      "sha256": "5f7a1ad19e419743641c75cc9bae03ee91d956ceb14b9ee335398de3d51fec0a"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_south_00.svg",
+      "bytes": 17492,
+      "sha256": "30b1ba0160ffecc9fca52a96887d54c9d9408d18ccada1b8b6d85cb2a961c842"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_south_01.svg",
+      "bytes": 17787,
+      "sha256": "768f6c4c797cd61357fe0912ba98a8e1113e8fd57da64a7a3a68f81611c9c172"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_south_02.svg",
+      "bytes": 17736,
+      "sha256": "108b2fdf74a035ed2073ff7a404d77c06f55b5af6b37fb4597a4292d91a724af"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_south_03.svg",
+      "bytes": 16694,
+      "sha256": "b7fb7a2740d2746f6f08524a0a7af6cd693459356e2f231cf27918b3c36716e1"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_west_00.svg",
+      "bytes": 15819,
+      "sha256": "9fbdbd65555dd354b0dbdf0cee2530717353a19097ede67181b45486652d7ffb"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_west_01.svg",
+      "bytes": 16564,
+      "sha256": "89fff912d35c6e7d0ecc493e631be0dcec4c652e3d31762e9e9815f15c218303"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_west_02.svg",
+      "bytes": 16676,
+      "sha256": "1d5180d13b7289bb43447510d2bc59f74923705e31d3fc2ec0ed6c2c984000cc"
+    },
+    {
+      "path": "source/body/chen_yu/skill_blade_wind_cleave_west_03.svg",
+      "bytes": 15648,
+      "sha256": "29181ef078d0a3dc7b6e922393a16f9bcc6472e1cb6028f793137c75daf2ba45"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_east_00.svg",
+      "bytes": 14431,
+      "sha256": "ad42ceb842c35525fec659fbd157a13e88bb4341b0b5aa0a7e01d4d3f227823d"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_east_01.svg",
+      "bytes": 14660,
+      "sha256": "cae58868f0679eb2d8241cf111e5c03275848b0a11945a67278420f2cb7ad189"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_east_02.svg",
+      "bytes": 15479,
+      "sha256": "5e98e5aa4170be99526cb5daf5bb60b44666b4d39c4bca85f6a8c3d54619427e"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_east_03.svg",
+      "bytes": 14374,
+      "sha256": "3ef3ca8b98c27f05258fd002d922eda0540d13ecd9b7b13a74fdc0d49646236c"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_north_00.svg",
+      "bytes": 15535,
+      "sha256": "f5fc357f5078956690365e80ad9dd5387b3cead895df91c2c3aec1fd4fe9259a"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_north_01.svg",
+      "bytes": 15356,
+      "sha256": "031b3d0566146df3f5376223543c13d9b61e8e8848ca2b5a5c09a7553fabf32a"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_north_02.svg",
+      "bytes": 16466,
+      "sha256": "0fc0383abaf55c18f7853a920e768d1560d41ff836b7f058e1173f4822ffc2dd"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_north_03.svg",
+      "bytes": 15593,
+      "sha256": "68d25bfa64aa42172630cef923064a5111df63bae137de16dd21a32345819b2d"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_south_00.svg",
+      "bytes": 16462,
+      "sha256": "1af2a2db9ff628ec3152809603cc8d0b4506247e6374c461db31448f3f8c7494"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_south_01.svg",
+      "bytes": 15242,
+      "sha256": "0c23199d6ee075b3c510b333457485f32bf18cb66270e296bf2025dede2bb6a1"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_south_02.svg",
+      "bytes": 17221,
+      "sha256": "aace9af57f01bcc5a25be33da39774741d7fea8f7fa3b6fd0309be3d2dc4fab7"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_south_03.svg",
+      "bytes": 15245,
+      "sha256": "9eb08e1db3eded194ed1cb624465345e729b2c91cfcaf457fb7ff8dbf2591372"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_west_00.svg",
+      "bytes": 14547,
+      "sha256": "a3be19cdbebd9341f7a886edbc364d77a8b4d06ae8f48be5fa16ccdd34279579"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_west_01.svg",
+      "bytes": 14716,
+      "sha256": "b404a0ebce964f26d71041461ae807e7341f0c1dab41f8c67cffecce35f9ada8"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_west_02.svg",
+      "bytes": 15411,
+      "sha256": "ecaad45afde8a6aeb4a2191eec2e8ab82b16dae6669e6142d1d82711ac87d1fb"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_sweeping_arc_west_03.svg",
+      "bytes": 14548,
+      "sha256": "c17db0b2f5cf7c7e47490826d35dc4065cda40c9d31f9b4e3464b50a81ec973f"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_east_00.svg",
+      "bytes": 14142,
+      "sha256": "d8138b6bb061aba930af1688a070002270d96907ca0ba53a920ea578c67684c1"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_east_01.svg",
+      "bytes": 13908,
+      "sha256": "929fba04d85e9b7814b9edc35a0cf5fef03d80024261f9bae2e8f32636f94b88"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_east_02.svg",
+      "bytes": 14901,
+      "sha256": "27fd93325c7305d99faabf482e5ed5938b2bb8197d305ed85ba04f8b0b3daa74"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_east_03.svg",
+      "bytes": 14432,
+      "sha256": "c6d1c22eeb360ffbffb6951be85bbdd2d7f29d4308abb790b3a6032a747b4120"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_north_00.svg",
+      "bytes": 15303,
+      "sha256": "5efa66e1f1bda3f16bd22f23b58834ba344c6de664cfa76d74d918b8c7aab03a"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_north_01.svg",
+      "bytes": 15590,
+      "sha256": "9b98e9b4d13266b1d946515c0092f386a6fcbfeea89767a902934231ac3f46e9"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_north_02.svg",
+      "bytes": 15132,
+      "sha256": "192a2a076d616c24accb9d74d410e7dee89b57cec2002c16b2e68d5ee511ab77"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_north_03.svg",
+      "bytes": 14667,
+      "sha256": "671687b85c89487f0e75fb024b34866a7b4c41e643d996e7b8273d9b6a13e53a"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_south_00.svg",
+      "bytes": 16522,
+      "sha256": "a8d6f582490f907af7499fe25b741a1ba7825723d3e48fbe8114cdca22c23fa9"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_south_01.svg",
+      "bytes": 16808,
+      "sha256": "90fc8f76763f651459e6824f60429019ecfc326ad5e6c1caa640af805b2be686"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_south_02.svg",
+      "bytes": 16230,
+      "sha256": "e188b478fa7173048530ee3f295f4b30f38ebc84d13c5df8d273b5a51bfc0d53"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_south_03.svg",
+      "bytes": 16579,
+      "sha256": "fa9922510b358cea6ba8c81cda900877a934ac4e72ba25ff514d6adab2b2acba"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_west_00.svg",
+      "bytes": 14200,
+      "sha256": "436a157543f92d54e485a94d5eebd2af9954e632f24823786974c368dfe0b6fa"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_west_01.svg",
+      "bytes": 13964,
+      "sha256": "2bd23ed98096168c543d053155dbdba6cc0b2795408a12e9a518a6b99c7c1425"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_west_02.svg",
+      "bytes": 14901,
+      "sha256": "5ef88223df9fcb00b005ddda1afbbf6af9aeec855b0a7722f327715c2aa1536e"
+    },
+    {
+      "path": "source/body/chen_yu/skill_fist_thunder_pulse_west_03.svg",
+      "bytes": 14606,
+      "sha256": "374c8c4b72191e850520a8a0b4fac6ec953bf4cd70a52fd44434d24815087057"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_east_00.svg",
+      "bytes": 14605,
+      "sha256": "de38146be30589f682597cb33c1ed888bb0ed8505bfd7f07dbb2c19f833b44d6"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_east_01.svg",
+      "bytes": 14598,
+      "sha256": "ad8da757901c7f8c77816048ecb92db15c3d836ff4968b1b5d18b4c5488328e5"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_east_02.svg",
+      "bytes": 15358,
+      "sha256": "3eed73016a70fef0c9b3c955e00600cfc2eaf9c9e4575c25be69159af3ac1ce6"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_east_03.svg",
+      "bytes": 14433,
+      "sha256": "7d145bc1e828c960a96b07ef909ec6425729d5a6a754e6278eba5aa9f70d3c9e"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_north_00.svg",
+      "bytes": 15358,
+      "sha256": "29972d0f3ffeb6230f978ba061dc92ece878a24fb9c602815e7648dcff1f1111"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_north_01.svg",
+      "bytes": 16631,
+      "sha256": "251855bd58be5ba2af67abc7ff899d7528a8343840d8e647b896d3021893d8e2"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_north_02.svg",
+      "bytes": 16287,
+      "sha256": "426c3d95a9b4ff1778b6755dff4a61ccd16f443086f305bcf928cb8d4c35e83b"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_north_03.svg",
+      "bytes": 15421,
+      "sha256": "c4042154378b18f26c7fcb6ee5a6e12013ad06f2da270d2310682b4537826636"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_south_00.svg",
+      "bytes": 16172,
+      "sha256": "ce0842a13c164b46b85ab48947553ca3931249dd1cb9dce641951d0d14fd67bf"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_south_01.svg",
+      "bytes": 16167,
+      "sha256": "02235b683c5cb62a1984f501cc4acf95bc86b5df5fced45451ac92faaf87b528"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_south_02.svg",
+      "bytes": 16462,
+      "sha256": "d3cc0b19634a52d21ecf303e296be2e293b136030903e639d3e492765800fd85"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_south_03.svg",
+      "bytes": 16232,
+      "sha256": "db2770f76ff18d61abd11c5fd1772a72935579cad1d330e210bd326ec9dd908b"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_west_00.svg",
+      "bytes": 14718,
+      "sha256": "1d459cbed61db1f67864327045f191eb49af9ac53255ee7e6faec9cc068f6e16"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_west_01.svg",
+      "bytes": 14539,
+      "sha256": "25252993675a449d8252955291717ef4011c3fbf650b9cebf9b84232d1dc3f60"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_west_02.svg",
+      "bytes": 15519,
+      "sha256": "0af82d2b065b8ea5c04538f383a2e734d16ef1cd5851bf9ae424ae7ba12eb942"
+    },
+    {
+      "path": "source/body/chen_yu/skill_hidden_knife_flight_west_03.svg",
+      "bytes": 14549,
+      "sha256": "03bcaa14f7fcf491017defe366a54bc9553a37f0f734d4a735ed1f4c9eaa1067"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_east_00.svg",
+      "bytes": 14716,
+      "sha256": "f2ad2c0d7acbffdab97e6cf299ea0b11299a92e3d5d0b28a81e002fa53926124"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_east_01.svg",
+      "bytes": 15464,
+      "sha256": "ff4de7ae3656e71ca8b507488cd844a8d54358b69fd527845c70217134ef78e5"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_east_02.svg",
+      "bytes": 15934,
+      "sha256": "0f9f6346065effac657be282904620b8143c822c75b07ffe4f1a60d5898a82c3"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_east_03.svg",
+      "bytes": 14429,
+      "sha256": "0a56346aec34735fac012a3593313275fc97350c820c5ef623d22002c967fcd2"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_north_00.svg",
+      "bytes": 15586,
+      "sha256": "89534f397c17c8a3dc0685a664498eee06487aa2972bf3f11a0eacc43d5ceffb"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_north_01.svg",
+      "bytes": 16453,
+      "sha256": "1f5be2d0b6ff2b9aa3a0e397fc6862435060280353605fd13562442119df96ea"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_north_02.svg",
+      "bytes": 16282,
+      "sha256": "3b7542c6c76b81c2e0b11e8b04225b744eef0685e5f8ebe57b4b364387edaa55"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_north_03.svg",
+      "bytes": 15299,
+      "sha256": "3acdeb8e9607f5804076caf2a4ade1318d6a7f9a3bc73bc5d8ebb351a966d60d"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_south_00.svg",
+      "bytes": 16630,
+      "sha256": "6cdd0356ff9990ed2421380cc34068b0611456e416424295ffd58eabe8159797"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_south_01.svg",
+      "bytes": 16334,
+      "sha256": "18dbb57b0c7c2638b860def7d532c26131c6c3cace71647d0d8c67b7cae950d9"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_south_02.svg",
+      "bytes": 16574,
+      "sha256": "26fb6fc2ed53ce019f93b45854994af4a440543d3bfefc753fb6db6ec3f6d134"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_south_03.svg",
+      "bytes": 17213,
+      "sha256": "7240cdfac7d8f033fbc1bbdb8b5e795c3de8458af346c46b457ccd8eb47a33bd"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_west_00.svg",
+      "bytes": 14829,
+      "sha256": "fcd1270559ecb0489726ec298d3a9c8982511eb02e44f72718f14ccb21a9de0c"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_west_01.svg",
+      "bytes": 15579,
+      "sha256": "bd7d4d00a9f371e78e7fd4327d56bcb5afdc88df6bddc6f06562c606c36b78a9"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_west_02.svg",
+      "bytes": 16036,
+      "sha256": "49c29734b718b89c2c0438adf3c4b830dd51119fedc8c66adb19508b0323a01e"
+    },
+    {
+      "path": "source/body/chen_yu/skill_palm_cold_wave_west_03.svg",
+      "bytes": 14487,
+      "sha256": "088bec6c7d8fb5a842fa309d2416861496c0095ad260df70d3f7758143448785"
+    },
+    {
+      "path": "source/fx/fx_blade_pudao_chop_00.svg",
+      "bytes": 10307,
+      "sha256": "8859c3d6a580817d9bbf5a7643c83139ddec93e6f02bd048cea007f7dd5bc89c"
+    },
+    {
+      "path": "source/fx/fx_blade_pudao_chop_01.svg",
+      "bytes": 10134,
+      "sha256": "1cb78fe8b2faab82eec3f26e9c27b724867dea2a21569fa61c7bca8c63ee5c75"
+    },
+    {
+      "path": "source/fx/fx_blade_pudao_chop_02.svg",
+      "bytes": 8800,
+      "sha256": "f7bc1377e01af26ad73f95538c0510819378eb519bbdd0c40273369d7149499d"
+    },
+    {
+      "path": "source/fx/fx_blade_pudao_chop_03.svg",
+      "bytes": 8916,
+      "sha256": "f6164bcabed23be667bc0b436eb11fea000faf46c4674ab58adad23b6ac9b5df"
+    },
+    {
+      "path": "source/fx/fx_blade_thunder_strike_00.svg",
+      "bytes": 9671,
+      "sha256": "f8ffdd738cfc907da4f0aed2275dda940cbae36f9143bece86da9faea4df4a6e"
+    },
+    {
+      "path": "source/fx/fx_blade_thunder_strike_01.svg",
+      "bytes": 10193,
+      "sha256": "21be060869770e4b65562a34cae11017405814942d3c78a4182e6f223389e587"
+    },
+    {
+      "path": "source/fx/fx_blade_thunder_strike_02.svg",
+      "bytes": 10599,
+      "sha256": "aac222048eaaf60dfb17f49b66ac5315f46f1ee24ee85151e8290cc92e2ac7ed"
+    },
+    {
+      "path": "source/fx/fx_blade_thunder_strike_03.svg",
+      "bytes": 10425,
+      "sha256": "6ec5160587835d53e8af6342feec7fc04d3756eed3000bd71942162554bd200e"
+    },
+    {
+      "path": "source/fx/fx_blade_wind_cleave_00.svg",
+      "bytes": 6945,
+      "sha256": "2c6d580c2938737b30ea809209acb8e4fbe735d7274f241c0388f3ca7a852a56"
+    },
+    {
+      "path": "source/fx/fx_blade_wind_cleave_01.svg",
+      "bytes": 7583,
+      "sha256": "09b799d37f4aede76abfbbee50cafea0c220593c3eed253f7ff5467e5b3789ba"
+    },
+    {
+      "path": "source/fx/fx_blade_wind_cleave_02.svg",
+      "bytes": 8394,
+      "sha256": "09e63700dab1ed3a51e544c14e0370361a6e31312acdf2acfe417d23b8a2dfe0"
+    },
+    {
+      "path": "source/fx/fx_blade_wind_cleave_03.svg",
+      "bytes": 9372,
+      "sha256": "001ddef9389d59f628b201dbc596e638f90c776e44f5839a7928dd5c59b97eba"
+    },
+    {
+      "path": "source/fx/fx_fist_sweeping_arc_00.svg",
+      "bytes": 2769,
+      "sha256": "f841de1d2c806c9610c197ee6ccf6720d0dccf5c438bc3c4938194ae1b5398a7"
+    },
+    {
+      "path": "source/fx/fx_fist_sweeping_arc_01.svg",
+      "bytes": 3061,
+      "sha256": "c7de176bf2c4f896c37201dbc2f8d97d77534f0dad507ca9bde87b666f84fb6a"
+    },
+    {
+      "path": "source/fx/fx_fist_sweeping_arc_02.svg",
+      "bytes": 3178,
+      "sha256": "cac076d2e5a0395b7080848d9f80000e650ce02f7003c136565441fb9765b0dc"
+    },
+    {
+      "path": "source/fx/fx_fist_sweeping_arc_03.svg",
+      "bytes": 3469,
+      "sha256": "58aa662784a32a7d248c116884688b103265d9da7d0b1f941bc0fcc32df189e7"
+    },
+    {
+      "path": "source/fx/fx_fist_thunder_pulse_00.svg",
+      "bytes": 4279,
+      "sha256": "74973c6e666c12973fce7d01eebd8de555705a14f21a8d5631bba1f18b5999fb"
+    },
+    {
+      "path": "source/fx/fx_fist_thunder_pulse_01.svg",
+      "bytes": 5789,
+      "sha256": "3102d1312ca23c4f93b64df712973e63f45637ca32793defd6e04e8597af2385"
+    },
+    {
+      "path": "source/fx/fx_fist_thunder_pulse_02.svg",
+      "bytes": 6882,
+      "sha256": "722ccd0bb6dcc8078022bb2e7b204b2e6c2c5e1d07de5aa5b21945023b5bd53c"
+    },
+    {
+      "path": "source/fx/fx_fist_thunder_pulse_03.svg",
+      "bytes": 4788,
+      "sha256": "e491c259226ba5d7ea31ee953eec91e459c6215cb15730477247e2ee9a1d231d"
+    },
+    {
+      "path": "source/fx/fx_hidden_knife_flight_00.svg",
+      "bytes": 5033,
+      "sha256": "3684ddabd0a83bc02b2f8b8665da38ad1c9f030aa7986835a8ba920ac5ac4aeb"
+    },
+    {
+      "path": "source/fx/fx_hidden_knife_flight_01.svg",
+      "bytes": 5033,
+      "sha256": "f8163859b5bdc1a3c34c77d53854e682877de8a6aa3ddc4b597afde939edcdf3"
+    },
+    {
+      "path": "source/fx/fx_hidden_knife_flight_02.svg",
+      "bytes": 5382,
+      "sha256": "5493552fcd602e840456cc11743af32627e73f0e56634c4beec4e270adc50a5e"
+    },
+    {
+      "path": "source/fx/fx_hidden_knife_flight_03.svg",
+      "bytes": 5034,
+      "sha256": "ac3a16d85cc88cf987da1783465e71b24727ddf576cb61e9004091c3b2977553"
+    },
+    {
+      "path": "source/fx/fx_palm_cold_wave_00.svg",
+      "bytes": 5666,
+      "sha256": "21a3da35b7ccf7ce9c65e6a42e677e2c84928aac10df2051f3c066edc3670560"
+    },
+    {
+      "path": "source/fx/fx_palm_cold_wave_01.svg",
+      "bytes": 5435,
+      "sha256": "f4f97f772b59b75d2536146daf11ab9339d0787e2297481a1bf3a9bd8bf7578f"
+    },
+    {
+      "path": "source/fx/fx_palm_cold_wave_02.svg",
+      "bytes": 5433,
+      "sha256": "a63869e263259b69964dd9e09c8fbc79d03dd8dff3a21fef5666201911a7ed5d"
+    },
+    {
+      "path": "source/fx/fx_palm_cold_wave_03.svg",
+      "bytes": 5435,
+      "sha256": "fb713737395e9ab847b36a22be85d055df2ed950f17332dbcb3b44f9afb2317b"
+    },
+    {
+      "path": "validate_and_seal.py",
+      "bytes": 12970,
+      "sha256": "03b17448777327c3c4a596b3dd986ae0c97e4fcc1a92625f3fe49ce4937a525a"
+    }
+  ],
+  "member_count": 422,
+  "total_bytes": 5022305,
+  "excluded": [
+    "LEASE.md",
+    "SOURCE_OUTPUT_MANIFEST.json"
+  ]
+}

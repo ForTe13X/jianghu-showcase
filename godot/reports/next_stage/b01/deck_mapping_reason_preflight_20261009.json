@@ -1,0 +1,60 @@
+{
+	"capture": {
+		"error": 0,
+		"method": "Godot game ViewportTexture after the live Main world-screen rival action opened preflight",
+		"path": "godot/reports/next_stage/b01/deck_mapping_reason_preflight_20261009.png",
+		"resolution": [
+			2560,
+			1440
+		],
+		"sha256": "463b6bc91eba26fb45fb035af442c90fc63f115bb13b077b965cf6450b5e9df2"
+	},
+	"captured_date": "2026-10-09",
+	"checks": {
+		"battle_start_disabled": true,
+		"candidate_deck_summary_visible": true,
+		"canonical_state_unchanged": true,
+		"disabled_start_emitted_no_intent": true,
+		"experiment_only_deck_reason_visible": true,
+		"isolated_save_files_unchanged": true,
+		"live_world_rival_action_opened_preflight": true,
+		"missing_deck_reason_not_shown_for_candidate": true,
+		"screenshot_saved": true,
+		"source_topology_blocker_still_visible": true
+	},
+	"engine_version": "4.6.2-stable (official)",
+	"head_commit": "c318f617e5fe7cb5ab2c802292ec106800d7d7f0",
+	"isolated_save_dir": "user://codex_b01_deck_reason_capture_20261009",
+	"limits": [
+		"This fixed-seed automated route displays the real preflight and does not start or settle a battle.",
+		"The isolated save directory is not changed; no human-input or balance claim is made.",
+		"B01 world entry and B02 remain blocked pending authoritative arena geometry."
+	],
+	"mapping_ok": false,
+	"mapping_version": 31,
+	"read_only": {
+		"source_state_hash_after_close": "1f51002d135c56a02d9d415a12497f2726f393f628903dd7ae7c6f760821abf6",
+		"source_state_hash_before": "1f51002d135c56a02d9d415a12497f2726f393f628903dd7ae7c6f760821abf6",
+		"source_state_hash_while_open": "1f51002d135c56a02d9d415a12497f2726f393f628903dd7ae7c6f760821abf6",
+		"unchanged": true
+	},
+	"route_ready": false,
+	"save_files_after": [],
+	"save_files_before": [],
+	"schema": "jianghu.b01.deck_mapping_reason_capture.v1",
+	"source_sha256": {
+		"game/battle/world_sparring_mapper.gd": "6ae37b5a1a5eebd8aaa3c19070f639e05948169abd1de36c9ddf09e5b43eeb2d",
+		"game/battle/world_sparring_preflight_service.gd": "43d05d89becd41abda39abf24c0af4ce99e713c85b73a039d3b7c363d3609d00",
+		"game/battle/world_sparring_preflight_view.gd": "a345ecec38e4819813932dca3dec59bbe5c98e22ee819b5ede89b018a9da4d2e",
+		"game/battle/world_sparring_preflight_view.tscn": "8227c664859d775e69b17887c50a1b74039f0fb5e084433aed0db73c405617d6",
+		"labs/skeleton_lab/main.gd": "55dbfcaece9e265004d956f74d823bf24bd99668dfe26bdc93711a714bc76181",
+		"labs/skeleton_lab/main.tscn": "734dd61f4fa2999e5e946fc534cc6af1aa556a47e01e5c2de9c80c2aaa2b5a85",
+		"labs/skeleton_lab/screens/world_screen.gd": "68b4a10d2409209f87d8aa02c31f7b8e5da9b2b633fd822788c28a459b16fd36",
+		"labs/skeleton_lab/screens/world_screen.tscn": "579f707d5fd466d85e37bc84c47eb4e2eb7aeab99991516801b4a6be3c5fa3e7",
+		"reports/next_stage/b01/deck_mapping_reason_capture_20261009.gd": "c714a566ff72caaa19bb18663e53d4411a40e72a851fe892376b70da05bf1b26",
+		"reports/next_stage/b01/deck_mapping_reason_capture_20261009.tscn": "5a6e06cc50cc4b615e8da7083675020341f21dd440661d23fda850d513cd0d67",
+		"tests/unit/test_world_sparring_preflight_view.gd": "ad1d8d3a964491ffb2d30f393e0174ebd9a47ebbbd9454a08bd359c9e01c531f"
+	},
+	"visible_blockers": "横扫千军：招式有离线候选映射，尚未纳入正式实时战斗内容\n寒潭掌：招式有离线候选映射，尚未纳入正式实时战斗内容\n柳叶飞刀：招式有离线候选映射，尚未纳入正式实时战斗内容\n破风刀：招式有离线候选映射，尚未纳入正式实时战斗内容\nnpc.qinghe.chen_yu：牌组与来源槽位匹配，但只有离线候选，尚未纳入正式实时内容\ntopology.arena.narrow_alley：狭巷区域和进出路线尚未完成来源地图映射\n破风刀：招式有离线候选映射，尚未纳入正式实时战斗内容\nskill.blade.pudao_kan：招式有离线候选映射，尚未纳入正式实时战斗内容\nnpc.qinghe.rival：牌组与来源槽位匹配，但只有离线候选，尚未纳入正式实时内容\n",
+	"visible_notice": "只读；不改档/气血/日期/RNG，不换演示牌。离线候选牌组：你 8 张/对手 4 张，未纳入正式内容。"
+}

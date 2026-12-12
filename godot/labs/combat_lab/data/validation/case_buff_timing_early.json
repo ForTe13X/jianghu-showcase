@@ -1,0 +1,16 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.buff_timing_early",
+	"base_scenario": "encounter.qinghe.buff_timing_early",
+	"build_id": "build.dp2.chen_yu_buff_early",
+	"power_tier": "normal",
+	"archetype": "baseline",
+	"matrix_role": "off_matrix",
+	"variant_role": "candidate",
+	"rearrange_role": "timing_buff",
+	"pair_id": "pair.dp2.buff_timing_early",
+	"metric": "objective_success_bp",
+	"threshold_bp": 300,
+	"seed_start": 1,
+	"runs": 300
+}

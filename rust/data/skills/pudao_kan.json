@@ -1,0 +1,18 @@
+{
+	"schema_version": 1,
+	"id": "skill.blade.pudao_kan",
+	"display_name": "朴刀劈砍",
+	"school": "external",
+	"tags": ["blade"],
+	"action_type": "attack",
+	"cooldown": 1,
+	"qi_cost": 4,
+	"range": 1,
+	"power": 90,
+	"damage_type": "physical",
+	"target_rules_allowed": ["nearest_enemy", "lowest_hp_enemy", "priority_controller"],
+	"target_rule_default": "nearest_enemy",
+	"effects": [
+		{"type": "damage"}
+	]
+}

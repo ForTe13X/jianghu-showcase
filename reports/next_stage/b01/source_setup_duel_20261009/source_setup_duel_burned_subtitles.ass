@@ -1,0 +1,35 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,18,&H00FFFFFF,&H000000FF,&H00000000,&H99000000,1,0,1,2,1,8,64,64,8,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:07.21,Default,,0,0,0,,{\an8\pos(640,82)}This chapter starts from an ephemeral, source-backed Qinghe rival setup; no user save is loaded.
+Dialogue: 0,0:00:06.76,0:00:15.32,Default,,0,0,0,,{\an8\pos(640,82)}Chen Yu's selected starting health is eighty-three of one hundred twenty, with the control loadout and Beiming Pei.
+Dialogue: 0,0:00:14.87,0:00:19.82,Default,,0,0,0,,{\an8\pos(640,82)}Applying the accessory once gives attack six and speed eleven.
+Dialogue: 0,0:00:19.37,0:00:23.88,Default,,0,0,0,,{\an8\pos(640,82)}The source deck has two candidate cards per skill.
+Dialogue: 0,0:00:23.43,0:00:28.83,Default,,0,0,0,,{\an8\pos(640,82)}Its setup hash is separate from the fixed experiment content hash.
+Dialogue: 0,0:00:28.38,0:00:31.99,Default,,0,0,0,,{\an8\pos(640,82)}This route remains detached from world entry.
+Dialogue: 0,0:00:32.34,0:00:37.85,Default,,0,0,0,,{\an8\pos(640,82)}The opening draft offers five cards from the source-matched candidate deck.
+Dialogue: 0,0:00:37.40,0:00:43.83,Default,,0,0,0,,{\an8\pos(640,82)}The scripted policy commits three, then both actors use their candidate automatic policy.
+Dialogue: 0,0:00:43.38,0:00:47.97,Default,,0,0,0,,{\an8\pos(640,82)}Chen Yu's first hit lands at real-time tick fifty-eight.
+Dialogue: 0,0:00:47.52,0:00:56.26,Default,,0,0,0,,{\an8\pos(640,82)}This shows the current action timing under one seed; it does not establish human control feel or balance.
+Dialogue: 0,0:00:56.61,0:01:03.44,Default,,0,0,0,,{\an8\pos(640,82)}This continuous segment follows the reducer trace from the opening actions through the terminal result.
+Dialogue: 0,0:01:02.99,0:01:08.54,Default,,0,0,0,,{\an8\pos(640,82)}Godot's live game viewport supplied each frame at thirty frames per second.
+Dialogue: 0,0:01:08.09,0:01:14.49,Default,,0,0,0,,{\an8\pos(640,82)}The candidate uses the experiment's open three by three board and selected action profiles.
+Dialogue: 0,0:01:14.04,0:01:22.57,Default,,0,0,0,,{\an8\pos(640,82)}That board is a test stand-in because the source portal endpoints and inner alley walls have not been mapped.
+Dialogue: 0,0:01:39.01,0:01:50.42,Default,,0,0,0,,{\an8\pos(640,82)}At real-time tick thirty, the selected source-turn cadence regenerates six Qi for Chen Yu and five for the rival, subject to their Qi caps.
+Dialogue: 0,0:01:49.97,0:01:54.07,Default,,0,0,0,,{\an8\pos(640,82)}The full trace records thirty-one Qi regeneration events.
+Dialogue: 0,0:01:53.62,0:01:59.55,Default,,0,0,0,,{\an8\pos(640,82)}The same owner-selected thirty tick boundary governs Jin'gang's detached control-toughness decay candidate.
+Dialogue: 0,0:01:59.10,0:02:09.15,Default,,0,0,0,,{\an8\pos(640,82)}Jin'gang is not in this rival duel, so that decay is covered by the separate source-statline test rather than this footage.
+Dialogue: 0,0:02:09.50,0:02:21.05,Default,,0,0,0,,{\an8\pos(640,82)}The fixed-seed candidate ends in Chen Yu's defeat at tick twelve sixty-five, with zero hit points against the rival's thirty-eight of one hundred thirty-five.
+Dialogue: 0,0:02:20.60,0:02:29.84,Default,,0,0,0,,{\an8\pos(640,82)}The recorded final state hash is listed in the report, and the source world and encounter setup remain unchanged.
+Dialogue: 0,0:02:29.38,0:02:32.61,Default,,0,0,0,,{\an8\pos(640,82)}This is one scripted candidate result.
+Dialogue: 0,0:02:32.16,0:02:40.47,Default,,0,0,0,,{\an8\pos(640,82)}World entry, saving, settlement and rewards stay closed until authoritative portal endpoints and inner-wall geometry are supplied.

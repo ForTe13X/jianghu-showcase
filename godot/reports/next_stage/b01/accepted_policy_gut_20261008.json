@@ -1,0 +1,23 @@
+{
+	"assertions": 780,
+	"assertions_failed": 0,
+	"assertions_passed": 780,
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "b01_accepted_policy_catalog_gut_run",
+	"execution_mode": "Godot MCP connected runtime scene",
+	"limits": [
+		"One focused catalog test only; not the full skill-candidate file or full GUT suite."
+	],
+	"pending": 0,
+	"schema_version": 1,
+	"source_sha256": {
+		"game/battle/data/rt_world_sparring_skill_candidates_v1.json": "4cfd8d8ce9a773d783edc9c1a78f174741d05c17463b8213df36d80a3382d918",
+		"reports/next_stage/b01/accepted_policy_gut_probe_20261008.gd": "dd9a4839f010b725994f86356ce96276d4f20e94bfeef7df08845569f22e5d33",
+		"reports/next_stage/b01/accepted_policy_gut_probe_20261008.tscn": "86d532b6cfc209f19f811ed516aa379f7b5f7318a8ec7c2e080ed41c073f57e5",
+		"tests/unit/test_world_sparring_skill_candidates.gd": "bac536017f6c52a1578849aff9dfa14d99dec7f745f27dd596d2f59c42c386b4"
+	},
+	"success": true,
+	"test_name_filter": "test_candidate_profiles_are_complete_unit_annotated_and_parse_as_rt_skills",
+	"test_path": "res://tests/unit/test_world_sparring_skill_candidates.gd",
+	"tests": 1
+}

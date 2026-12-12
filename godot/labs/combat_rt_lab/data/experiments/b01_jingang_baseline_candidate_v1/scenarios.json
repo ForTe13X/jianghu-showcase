@@ -1,0 +1,61 @@
+{
+	"schema_version": 1,
+	"items": [
+		{
+			"schema_version": 9,
+			"id": "rt.scenario.b01_jingang_baseline_candidate_v1",
+			"ruleset_id": "rt.ruleset.b01_jingang_baseline_candidate_v1",
+			"width": 3,
+			"height": 3,
+			"objective": "defeat",
+			"terrain": ["...", "...", "..."],
+			"units": [
+				{
+					"unit_id": "world_player",
+					"side": "player",
+					"cell": [0, 1],
+					"deck_id": "rt.deck.b01_jingang_baseline_player_candidate_v1",
+					"control_mode": "manual",
+					"stats": {
+						"hp": 120, "hp_max": 120, "qi": 60, "qi_max": 60,
+						"poise": 40, "poise_max": 40, "attack": 4, "defense": 2,
+						"evasion": 8, "speed": 14
+					},
+					"passive_reaction": {
+						"source_id": "mindlaw.tiebushan",
+						"trigger": "on_hit_taken",
+						"effect_kind": "shield",
+						"amount": 40,
+						"charges_per_battle": 3
+					},
+					"source_status_ids": [],
+					"qi_regen_per_legacy_turn": 6
+				},
+				{
+					"unit_id": "world_boss_jingang",
+					"side": "enemy",
+					"cell": [1, 1],
+					"deck_id": "rt.deck.b01_jingang_baseline_boss_candidate_v1",
+					"control_mode": "npc",
+					"stats": {
+						"hp": 280, "hp_max": 280, "qi": 20, "qi_max": 20,
+						"poise": 35, "poise_max": 35, "attack": 3, "defense": 3,
+						"evasion": 4, "speed": 10
+					},
+					"source_status_ids": ["status.qinghe.jingang_bufang"],
+					"qi_regen_per_legacy_turn": 4,
+					"control_toughness_profile": {
+						"source_status_id": "status.qinghe.jingang_bufang",
+						"threshold": 100,
+						"gain_per_attempt": 40,
+						"decay_per_legacy_turn": 15
+					},
+					"element_resists_bp": {"thunder": -10000},
+					"flat_damage_reduction": 10
+				}
+			],
+			"reinforcements": [],
+			"tile_metadata": {"traversal_costs": [], "cover_cells": []}
+		}
+	]
+}

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/temple_v1_macro/temple_understory_masses_v18.gd" id="1_script"]
+
+[node name="TempleUnderstoryMassesV18" type="Node2D"]
+script = ExtResource("1_script")

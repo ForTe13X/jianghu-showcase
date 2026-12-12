@@ -1,0 +1,55 @@
+{
+	"acceptance_cases": {
+		"AC-34": "res://tests/unit/test_rt_c01_stun_effect.gd",
+		"AC-35": "res://tests/unit/test_rt_c01_bow_projectile_interrupt.gd",
+		"AC-36": "res://tests/unit/test_rt_c01_party_order_pressure.gd",
+		"AC-37": "res://tests/unit/test_rt_c01_cell_reservations.gd",
+		"AC-38": "res://tests/unit/test_rt_c01_control_pressure.gd"
+	},
+	"assertions": 666,
+	"assertions_failed": 0,
+	"assertions_passed": 666,
+	"base_git_revision": "914ea6bc7532fa25793996a74cc5735e3c3dd1d8",
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "focused_c01_acceptance_gut_run_current_checkout",
+	"failed_tests": [],
+	"limits": [
+		"Focused GUT coverage for AC-34 through AC-38; not the full GUT suite.",
+		"These rules tests do not establish independent human input, usability or balance.",
+		"This isolated C01 lab result does not open B01 world battle entry or B02."
+	],
+	"missing_sources": [],
+	"pending": 0,
+	"schema_version": 1,
+	"source_sha256": {
+		"core/reducer.gd": "825ca217ae87d0544f4a3262b26bf979e1ad475cc5dee3fb44a98f9183f24602",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/decks.json": "326aedc5e6c1728233f9a75631693bb188780b0c66a8016d98d4c272f5626024",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/rulesets.json": "cd59aaec67491037e673f9aff9c4db8ccb3d10f7626057d917dfece4b0734f87",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/scenarios.json": "68579801d88ac0ae23db2e2efd22c4a1b8eea7a4795735020431b5b77ba4b5be",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/skills.json": "6b025d35d3db1d6bfae677cb06b55757b995d4e7e6ea3a0f3d482edbc2e4b353",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/party_order_rules.gd": "2219780054b308db4c5b78c0e19969774e9c3e20d680fb52c888fa7da1f23d84",
+		"labs/combat_rt_lab/runtime/policy_rules.gd": "33ada12a9f2b423b09f5189833a5791ecd74331f9ae7139ac200e14b295c8bd2",
+		"labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"labs/combat_rt_lab/runtime/rt_grid_rules.gd": "e6e58bf2dca0e3a2b03045ba72886248748a847a65c9642f111dadd31568c381",
+		"labs/combat_rt_lab/runtime/snapshot_codec.gd": "0aec5c1d6984c313dd5605da29c754adf8d9bf4ed1483bb186920db52c3bee08",
+		"reports/next_stage/c01/c01_acceptance_gut_probe.gd": "ec127a18ca9cbebee481618ca6469d57f1c2ee79dc43f5ee6fc7697b6fbc68ef",
+		"reports/next_stage/c01/c01_acceptance_gut_probe.tscn": "421c9990f0307608c1c8c9f72c18b8b2f68501359266c05caee64fa31fb82aaa",
+		"tests/unit/test_rt_c01_bow_projectile_interrupt.gd": "da5314d14b2a8a36433579f09a7c3785bc6ce06ab9af8c0713dff49ff1cee28b",
+		"tests/unit/test_rt_c01_cell_reservations.gd": "815c4113d09f48e4499f8cf0dd25199a2853692d0d64051c8365f3641360b5d8",
+		"tests/unit/test_rt_c01_control_pressure.gd": "8b41bee1fca59c5f9ef270809d24f4abf97833e2ee7eb351f30fb020b2ad2107",
+		"tests/unit/test_rt_c01_party_order_pressure.gd": "6c4b293103239da802c88903f9af586b255cc690ba399b82cd8470248ad6e53d",
+		"tests/unit/test_rt_c01_stun_effect.gd": "eab87a5ff6b9c6396350dc51f5f7e4f2e1ff249825699db91acec0fcc0b613c8"
+	},
+	"success": true,
+	"test_paths": [
+		"res://tests/unit/test_rt_c01_stun_effect.gd",
+		"res://tests/unit/test_rt_c01_bow_projectile_interrupt.gd",
+		"res://tests/unit/test_rt_c01_party_order_pressure.gd",
+		"res://tests/unit/test_rt_c01_cell_reservations.gd",
+		"res://tests/unit/test_rt_c01_control_pressure.gd"
+	],
+	"tests": 11
+}

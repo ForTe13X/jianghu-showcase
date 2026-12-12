@@ -1,0 +1,29 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt18_causeway_demo_v2_defense_result_playable.tscn" id="1_lab"]
+[ext_resource type="Script" path="res://labs/combat_rt_lab/demo/rt18_causeway_outer_bands.gd" id="2_bands"]
+
+[node name="RT18CausewayDemoV2FrontDoorPlayable" instance=ExtResource("1_lab")]
+standalone_exit_scene_path = "res://labs/combat_rt_lab/demo/rt18_causeway_demo_v2_front_door.tscn"
+causeway_gamepad_input_preview = true
+causeway_guard_west_thrust_preview = true
+causeway_showcase_hero_motion_preview = true
+causeway_grounded_recovery_preview = true
+causeway_slot_motif_preview = true
+causeway_release_name_preview = true
+causeway_hp_readability_preview = true
+causeway_card_release_audio_preview = true
+
+[node name="DemoV2Audio" parent="." index="3"]
+draft_ui_audio_preview = true
+
+[node name="OuterBands" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_bands")

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 1152" width="2048" height="1152">
+  <title>Bamboo Pass V78 southern ecology layout blueprint</title>
+  <rect width="2048" height="1152" fill="#304b42"/>
+  <path d="M0 0H730Q670 330 680 610L600 700 0 660Z" fill="#244436" stroke="#8aa66f" stroke-width="4"/>
+  <path d="M0 660Q390 600 700 670L680 1152H0Z" fill="#2a4e46" stroke="#83a99a" stroke-width="4"/>
+  <path d="M1320 0H2048V650Q1730 600 1510 660L1360 600Z" fill="#466348" stroke="#aec17a" stroke-width="4"/>
+  <path d="M1360 610Q1690 590 2048 660V1152H1368Q1330 1000 1360 840Z" fill="#454f45" stroke="#a4a68a" stroke-width="4"/>
+  <rect x="680" y="384" width="688" height="384" rx="18" fill="#617063" fill-opacity=".55" stroke="#dfd2a1" stroke-width="4"/>
+  <path d="M1051 0C1055 110 930 250 930 384C970 410 1010 495 1010 570L1134 570M930 630C900 710 900 790 910 810C930 830 1054 835 1054 920L1054 1152M930 630C880 600 690 600 520 608C490 700 500 860 510 944C630 850 720 820 910 810M1134 570C1350 590 1650 520 1774 518C1830 650 1620 850 1700 950" fill="none" stroke="#c48b55" stroke-width="48" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>
+  <path d="M570 960C590 900 670 865 760 875C890 865 975 930 985 1030C990 1110 930 1150 790 1150H650C560 1120 535 1030 570 960Z" fill="#2d593d" fill-opacity=".82" stroke="#a1ca86" stroke-width="6" stroke-dasharray="18 9"/>
+  <path d="M1110 960C1150 890 1240 865 1340 875C1480 875 1530 935 1540 1030C1550 1115 1460 1150 1310 1150H1180C1120 1120 1090 1030 1110 960Z" fill="#395844" fill-opacity=".82" stroke="#a1ca86" stroke-width="6" stroke-dasharray="18 9"/>
+  <g fill="#ead6a0" font-family="sans-serif" font-size="36" font-weight="bold">
+    <text x="60" y="70">V78 southern ecology — planning only</text>
+    <text x="620" y="1010">Wetland grove</text>
+    <text x="1190" y="1000">South ridge thicket</text>
+  </g>
+  <g fill="#f3d484" stroke="#503c2a" stroke-width="4">
+    <circle cx="510" cy="944" r="20"/><circle cx="874" cy="632" r="20"/>
+    <circle cx="1620" cy="858" r="20"/><circle cx="1790" cy="1000" r="20"/>
+  </g>
+  <g fill="#ffedba" font-family="sans-serif" font-size="26">
+    <text x="370" y="1000">wetland forage</text><text x="1550" y="825">patrol</text>
+    <text x="1730" y="1050">cache</text>
+  </g>
+  <rect x="40" y="1080" width="480" height="42" fill="#172b27" opacity=".85"/>
+  <text x="55" y="1110" fill="#f1dfb2" font-family="sans-serif" font-size="25">2048×1152 world pixels · 48px road core</text>
+</svg>

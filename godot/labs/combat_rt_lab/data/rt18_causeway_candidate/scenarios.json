@@ -1,0 +1,655 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 1,
+      "id": "rt.scenario.loader_smoke",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "width": 3,
+      "height": 1,
+      "objective": "defeat",
+      "terrain": [
+        "..."
+      ],
+      "units": [
+        {
+          "unit_id": "hero",
+          "side": "player",
+          "cell": [
+            0,
+            0
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 1,
+            "hp_max": 1,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "blade",
+          "side": "enemy",
+          "cell": [
+            2,
+            0
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 1,
+            "hp_max": 1,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        }
+      ],
+      "reinforcements": []
+    },
+    {
+      "schema_version": 1,
+      "id": "rt.scenario.rt10_2v3",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "width": 7,
+      "height": 5,
+      "objective": "defeat",
+      "terrain": [
+        ".......",
+        ".......",
+        ".......",
+        ".......",
+        "......."
+      ],
+      "units": [
+        {
+          "unit_id": "hero",
+          "side": "player",
+          "cell": [
+            2,
+            1
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "companion",
+          "side": "player",
+          "cell": [
+            2,
+            4
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "assist",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "blade",
+          "side": "enemy",
+          "cell": [
+            6,
+            2
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "archer",
+          "side": "enemy",
+          "cell": [
+            2,
+            0
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "netter",
+          "side": "enemy",
+          "cell": [
+            4,
+            4
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        }
+      ],
+      "reinforcements": []
+    },
+    {
+      "schema_version": 1,
+      "id": "rt.scenario.rt13_burst_showcase",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "width": 7,
+      "height": 5,
+      "objective": "defeat",
+      "terrain": [
+        ".......",
+        ".......",
+        ".......",
+        ".......",
+        "......."
+      ],
+      "units": [
+        {
+          "unit_id": "hero",
+          "side": "player",
+          "cell": [
+            2,
+            1
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          },
+          "initial_momentum": 100
+        },
+        {
+          "unit_id": "companion",
+          "side": "player",
+          "cell": [
+            2,
+            4
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "assist",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "blade",
+          "side": "enemy",
+          "cell": [
+            6,
+            2
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "archer",
+          "side": "enemy",
+          "cell": [
+            2,
+            0
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "netter",
+          "side": "enemy",
+          "cell": [
+            4,
+            4
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        }
+      ],
+      "reinforcements": []
+    },
+    {
+      "schema_version": 1,
+      "id": "rt.scenario.rt12_escape_3v5",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "width": 10,
+      "height": 6,
+      "objective": "escape",
+      "terrain": [
+        "..........",
+        "....#.....",
+        "E.........",
+        "E.........",
+        "....#.....",
+        ".........."
+      ],
+      "units": [
+        {
+          "unit_id": "hero",
+          "side": "player",
+          "cell": [
+            3,
+            2
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "ally_a",
+          "side": "player",
+          "cell": [
+            2,
+            1
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "assist",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "ally_b",
+          "side": "player",
+          "cell": [
+            2,
+            4
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "assist",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "blade_a",
+          "side": "enemy",
+          "cell": [
+            7,
+            0
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "shield_a",
+          "side": "enemy",
+          "cell": [
+            7,
+            5
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        },
+        {
+          "unit_id": "bolt_a",
+          "side": "enemy",
+          "cell": [
+            9,
+            1
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 300,
+            "hp_max": 300,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 1,
+            "poise_max": 1,
+            "attack": 1,
+            "defense": 0
+          }
+        }
+      ],
+      "reinforcements": [
+        {
+          "at_tick": 10,
+          "units": [
+            {
+              "unit_id": "net_b",
+              "side": "enemy",
+              "cell": [
+                9,
+                2
+              ],
+              "deck_id": "rt.deck.loader_smoke",
+              "control_mode": "npc",
+              "stats": {
+                "hp": 300,
+                "hp_max": 300,
+                "qi": 0,
+                "qi_max": 0,
+                "poise": 1,
+                "poise_max": 1,
+                "attack": 1,
+                "defense": 0
+              }
+            },
+            {
+              "unit_id": "leader_b",
+              "side": "enemy",
+              "cell": [
+                9,
+                4
+              ],
+              "deck_id": "rt.deck.loader_smoke",
+              "control_mode": "npc",
+              "stats": {
+                "hp": 300,
+                "hp_max": 300,
+                "qi": 0,
+                "qi_max": 0,
+                "poise": 1,
+                "poise_max": 1,
+                "attack": 1,
+                "defense": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "rt.scenario.qinghe_sparring",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "width": 7,
+      "height": 5,
+      "objective": "defeat",
+      "terrain": [
+        ".......",
+        ".......",
+        ".......",
+        ".......",
+        "......."
+      ],
+      "units": [
+        {
+          "unit_id": "hero",
+          "side": "player",
+          "cell": [
+            2,
+            2
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 0,
+            "qi_max": 10,
+            "poise": 100,
+            "poise_max": 100,
+            "attack": 24,
+            "defense": 12
+          }
+        },
+        {
+          "unit_id": "rival",
+          "side": "enemy",
+          "cell": [
+            4,
+            2
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 0,
+            "qi_max": 10,
+            "poise": 100,
+            "poise_max": 100,
+            "attack": 18,
+            "defense": 8
+          }
+        }
+      ],
+      "reinforcements": []
+    },
+    {
+      "schema_version": 1,
+      "id": "rt.scenario.rt18_causeway",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "width": 9,
+      "height": 5,
+      "objective": "defeat",
+      "terrain": [
+        ".........",
+        "..##..#..",
+        ".........",
+        "..#..##..",
+        "........."
+      ],
+      "units": [
+        {
+          "unit_id": "hero",
+          "side": "player",
+          "cell": [
+            2,
+            2
+          ],
+          "deck_id": "rt.deck.causeway_ranged",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 10,
+            "qi_max": 10,
+            "poise": 40,
+            "poise_max": 40,
+            "attack": 2,
+            "defense": 1
+          }
+        },
+        {
+          "unit_id": "bridge_guard",
+          "side": "enemy",
+          "cell": [
+            6,
+            2
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 85,
+            "hp_max": 85,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 35,
+            "poise_max": 35,
+            "attack": 2,
+            "defense": 1
+          }
+        }
+      ],
+      "reinforcements": []
+    },
+    {
+      "schema_version": 1,
+      "id": "rt.scenario.rt18_causeway_blocked",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "width": 9,
+      "height": 5,
+      "objective": "defeat",
+      "terrain": [
+        ".........",
+        "..##.....",
+        ".........",
+        "..#..##..",
+        "........."
+      ],
+      "units": [
+        {
+          "unit_id": "hero",
+          "side": "player",
+          "cell": [
+            1,
+            1
+          ],
+          "deck_id": "rt.deck.causeway_ranged",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 10,
+            "qi_max": 10,
+            "poise": 40,
+            "poise_max": 40,
+            "attack": 2,
+            "defense": 1
+          }
+        },
+        {
+          "unit_id": "bridge_guard",
+          "side": "enemy",
+          "cell": [
+            5,
+            1
+          ],
+          "deck_id": "rt.deck.loader_smoke",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 85,
+            "hp_max": 85,
+            "qi": 0,
+            "qi_max": 0,
+            "poise": 35,
+            "poise_max": 35,
+            "attack": 2,
+            "defense": 1
+          }
+        }
+      ],
+      "reinforcements": []
+    }
+  ]
+}

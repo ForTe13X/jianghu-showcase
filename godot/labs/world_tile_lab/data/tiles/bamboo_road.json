@@ -1,0 +1,23 @@
+{
+	"schema_version": 2,
+	"id": "tile.qinghe.bamboo_road",
+	"display_name": "竹林道",
+	"coords": [6, 5],
+	"terrain": "bamboo_forest",
+	"tags": ["forest", "ambush_prone", "night_danger"],
+	"owner_faction": null,
+	"nearby_factions": ["faction.black_wind", "faction.six_doors"],
+	"danger_tier": 1,
+	"law_heat": 1500,
+	"bandit_activity": 3000,
+	"market_access": 1000,
+	"resource_pools": {"bamboo_shoot": 25, "snake_gall": 10},
+	"resource_capacity": {"bamboo_shoot": 25, "snake_gall": 10},
+	"visibility": "unknown",
+	"known_pois": [],
+	"hidden_pois": [],
+	"encounter_tables": ["enc.qinghe.bamboo_ambush"],
+	"loot_tables": ["loot.qinghe.bamboo_common"],
+	"travel_cost": 2,
+	"respawn_day": 20
+}

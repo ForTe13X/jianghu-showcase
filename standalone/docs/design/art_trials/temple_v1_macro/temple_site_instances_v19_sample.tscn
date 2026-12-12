@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_site_instances_v18.tscn" id="1_site"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_forest_fringe_v19_sample.tscn" id="2_forest"]
+
+[node name="TempleSiteInstancesV19Sample" instance=ExtResource("1_site")]
+
+[node name="ForestFringe" parent="NativeTemple/Props"]
+visible = false
+
+[node name="ForestSample" parent="NativeTemple/Props" instance=ExtResource("2_forest")]

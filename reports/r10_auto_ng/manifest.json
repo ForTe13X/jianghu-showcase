@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "task_id": "R10-AUTO-NG-1",
+  "verdict": "contradicted",
+  "source": {
+    "branch": "codex/r10-auto-ng-1",
+    "commit": "8432dcc7f810424f32289caa3ba20c23e484a1bc",
+    "tree": "4e740af12e711c28150b3a0839a7c60d365d4228",
+    "godot": "4.6.2.stable",
+    "ffmpeg": "8.1.2"
+  },
+  "protocol": {
+    "production_new_game": true,
+    "initial_save_empty": true,
+    "seed_selected": false,
+    "state_injection": false,
+    "private_gameplay_calls": false,
+    "restart_or_seed_swap": false,
+    "ui_only_agent": true,
+    "recording_resolution": "1536x864",
+    "recording_fps": 30,
+    "player_viewport": "640x360"
+  },
+  "attempt": {
+    "id": "001",
+    "run_seed": 1786528854170,
+    "first_blocker": "The visible route Qinghe Town -> Bamboo Road -> Ruined Temple consumes the remaining 80 satiety. The player arrives at the authored boss tile on day 7 with satiety 0, so terminal suppresses the boss action and the only CTA is to start a new journey.",
+    "terminal_state_hash": "6e60e18108aabe1a730fa5a6ad760d4133bcc26b579356e14f13d8368730d6d8",
+    "terminal_save_sha256": "36853f6a560ab6433131e5481b037961762cff4b737c23c5bf4fe965a1915ad3",
+    "terminal": {
+      "day": 7,
+      "tile": "tile.qinghe.ruined_temple",
+      "hp": 41,
+      "hp_max": 96,
+      "satiety": 0,
+      "coin": 0,
+      "battles_fought": 1,
+      "wins": 0,
+      "losses": 1,
+      "next_seed": 1786528854171,
+      "world_rng_cursors": {
+        "loot": "7668839451584818188",
+        "world": "6205218684377572117"
+      }
+    },
+    "timeline": [
+      "New Game -> Qinghe Town",
+      "scavenge in Qinghe Town -> recovery supplies and thunder talisman",
+      "travel to Bamboo Road -> lose Bamboo Ambush",
+      "Return -> rally -> consume recovery items -> return to Qinghe Town",
+      "scavenge/trade -> hp 41/96, satiety 80, two wound medicines, coin 0",
+      "equip thunder talisman",
+      "Qinghe Town -> Bamboo Road: day 3 to 5, satiety 80 to 40",
+      "Bamboo Road -> Ruined Temple: day 5 to 7, satiety 40 to 0",
+      "terminal at boss tile before a boss attempt"
+    ]
+  },
+  "segments": [
+    {
+      "role": "formal attempt from New Game through first loss and recovery",
+      "raw_locator": "reports/raw/r10_auto_ng/attempt_001_20260812_175956.mp4",
+      "duration_seconds": 1450.8,
+      "bytes": 13429130,
+      "sha256": "96af3090cd6775f67d106f3da80940d12d7e28409a4db321577ef2c2a1cf124b"
+    },
+    {
+      "role": "quarantined evaluator-prompt contamination; internal Continue name incorrectly selected the visible sparring action",
+      "raw_locator": "reports/raw/r10_auto_ng/attempt_001_segment_b_20260812_184622.mp4",
+      "duration_seconds": 305.366667,
+      "bytes": 2942496,
+      "sha256": "c377daf6aae955859b866d3884c64fd5daa9e09088128af4bf9a3cf90d293e45"
+    },
+    {
+      "role": "protocol-corrected continuation from the same save to terminal",
+      "raw_locator": "reports/raw/r10_auto_ng/attempt_001_segment_c_20260812_185339.mp4",
+      "duration_seconds": 315.7,
+      "bytes": 3203369,
+      "sha256": "066c892a039593e794ec3dac972189f537bc5a52503b1b49027ee13e89f71483"
+    }
+  ],
+  "frames": [
+    {
+      "role": "loaded world state after choosing visible Continue Journey copy",
+      "raw_locator": "reports/raw/r10_auto_ng/segment_c_t090.png",
+      "sha256": "8dbb73aae470af97fe300e24c18c9b7d7a30f54fd0a89a23fd591eb97bfefdf5"
+    },
+    {
+      "role": "route arrival at Ruined Temple",
+      "raw_locator": "reports/raw/r10_auto_ng/segment_c_t280.png",
+      "sha256": "99f4233e3c4ff82f8d7c71e968624d3a4fb55e721097940a099b418ef74aecb5"
+    },
+    {
+      "role": "terminal product frame",
+      "raw_locator": "reports/raw/r10_auto_ng/segment_c_t298.png",
+      "sha256": "9ddd374069013c418089346927b924f63d8bacff372bf1213fa90515e182d677"
+    }
+  ],
+  "save_ring": [
+    {
+      "raw_locator": "reports/raw/r10_auto_ng/attempt_001_terminal_save.json",
+      "role": "day 7 terminal",
+      "sha256": "36853f6a560ab6433131e5481b037961762cff4b737c23c5bf4fe965a1915ad3"
+    },
+    {
+      "raw_locator": "reports/raw/r10_auto_ng/attempt_001_terminal_save.1.json",
+      "role": "day 5 Bamboo Road checkpoint",
+      "sha256": "194f4b809a5c2682ec204d8f134c6c14a01d35fcac26295a733a9bccbcfec68a"
+    },
+    {
+      "raw_locator": "reports/raw/r10_auto_ng/attempt_001_terminal_save.2.json",
+      "role": "day 3 Qinghe Town checkpoint",
+      "sha256": "5964fde2a048f5fa0bc46bf3d7e08329f6c4c4668ba6fa7f9e2d4aa5bb9a79a1"
+    }
+  ],
+  "runner": {
+    "path": "reports/r10_auto_ng/record_capture.ps1",
+    "sha256": "25156dccae7a46a32c91085bcc7022cd9e7e75fb631fed1908c058ae941d0eed"
+  },
+  "non_claims": [
+    "No boss completion or reload-after-completion was reached.",
+    "The failure does not prove that every route or every seed is terminal.",
+    "The UI is an engineering projection and does not pass the demo presentation gate.",
+    "Segment B is not gameplay evidence because the evaluator named an internal control instead of stating a player goal."
+  ]
+}

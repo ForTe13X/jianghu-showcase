@@ -1,0 +1,108 @@
+{
+	"battle_id": "rt.battle.b01_source_setup_capture",
+	"candidate_content_hash": "d9c09781ca620897e2f45d4017751b1a0bb68b12d94988c735d1194dc771edc3",
+	"candidate_only": true,
+	"candidate_setup_hash": "a0021308128d03c0160b92170b7b747aa841fe0461b06a710a69e8cb9e1f4181",
+	"capture_method": "Godot game viewport texture after scene render; no desktop screenshot path",
+	"engine_version": "4.6.2-stable (official)",
+	"errors": [],
+	"evidence_type": "detached_b01_current_source_setup_in_game_capture",
+	"git_head": "a91dfb56e3d03cdd96017cd734c6d22ce0474305",
+	"held_topology_blockers": [
+		{
+			"code": "unmapped_world_topology",
+			"detail": "狭巷区域与通行转换尚无经审阅的 RT 格子/传送门投影",
+			"source_id": "topology.arena.narrow_alley"
+		}
+	],
+	"image": {
+		"path": "godot/reports/next_stage/b01/source_setup_candidate_20261009/source_setup_candidate_opening.png",
+		"sha256": "4b5e13eb16fb39c26dadc512ef673a93f54835b42f6725dc57be75dc330933a6",
+		"size_px": [
+			1063,
+			598
+		]
+	},
+	"inspection_blockers": [
+		{
+			"code": "experiment_only_world_skill",
+			"detail": "Source-matched candidate profile is pinned for detached review; it remains outside RtContentLoader. Runtime blockers: [\"adjacent-all contact policy is an experiment assumption pending gameplay review\", \"world poise has no source field; exact-duel 40/35 values are unvalidated tuning\"]",
+			"source_id": "skill.fist.leiyin_quan"
+		},
+		{
+			"code": "experiment_only_world_skill",
+			"detail": "Source-matched candidate profile is pinned for detached review; it remains outside RtContentLoader. Runtime blockers: [\"adjacent-all contact policy is an experiment assumption pending gameplay review\", \"world poise has no source field; exact-duel 40/35 values are unvalidated tuning\"]",
+			"source_id": "skill.fist.hengsao_qianjun"
+		},
+		{
+			"code": "experiment_only_world_skill",
+			"detail": "Source-matched candidate profile is pinned for detached review; it remains outside RtContentLoader. Runtime blockers: [\"world poise has no source field; exact-duel 40/35 values are unvalidated tuning\"]",
+			"source_id": "skill.palm.hantan_zhang"
+		},
+		{
+			"code": "experiment_only_world_skill",
+			"detail": "Source-matched candidate profile is pinned for detached review; it remains outside RtContentLoader. Runtime blockers: [\"world poise has no source field; exact-duel 40/35 values are unvalidated tuning\"]",
+			"source_id": "skill.blade.pofeng_dao"
+		},
+		{
+			"code": "experiment_only_world_deck",
+			"detail": "An exact source-slot deck is pinned only in an experiment catalog outside runtime content",
+			"source_id": "npc.qinghe.chen_yu.control"
+		},
+		{
+			"code": "unmapped_world_topology",
+			"detail": "狭巷区域与通行转换尚无经审阅的 RT 格子/传送门投影",
+			"source_id": "topology.arena.narrow_alley"
+		},
+		{
+			"code": "experiment_only_world_skill",
+			"detail": "Source-matched candidate profile is pinned for detached review; it remains outside RtContentLoader. Runtime blockers: [\"world poise has no source field; exact-duel 40/35 values are unvalidated tuning\"]",
+			"source_id": "skill.blade.pofeng_dao"
+		},
+		{
+			"code": "experiment_only_world_skill",
+			"detail": "Source-matched candidate profile is pinned for detached review; it remains outside RtContentLoader. Runtime blockers: [\"world poise has no source field; exact-duel 40/35 values are unvalidated tuning\"]",
+			"source_id": "skill.blade.pudao_kan"
+		},
+		{
+			"code": "experiment_only_world_deck",
+			"detail": "An exact source-slot deck is pinned only in an experiment catalog outside runtime content",
+			"source_id": "npc.qinghe.rival"
+		}
+	],
+	"legacy_turn_ticks": 30,
+	"mapping_version": 32,
+	"ok": true,
+	"player": {
+		"attack": 6,
+		"equipped_accessory": "item.accessory.beiming_pei",
+		"hp": 83,
+		"hp_max": 120,
+		"loadout_id": "npc.qinghe.chen_yu.control",
+		"qi": 60,
+		"qi_regen_per_legacy_turn": 6,
+		"source_actor_id": "world_player",
+		"speed": 11
+	},
+	"rival": {
+		"hp": 135,
+		"hp_max": 135,
+		"qi_regen_per_legacy_turn": 5,
+		"source_actor_id": "world_rival"
+	},
+	"scenario_id": "rt.scenario.b01_world_duel_control_hold",
+	"schema_version": 1,
+	"source_hashes": {
+		"candidate_factory": "524626a32b0aa8eb2bf2377f95678fcfc60d68159388f992c11a070263f08fd0",
+		"mapper": "f5e47d053b4702b170ec7496d48e1d8b7757742fca7f25d9ce91a1465669259a",
+		"probe": "446c4ad320ee68f19f91c574df8b5ffd0aa403d6848222abe184b05761452a6f",
+		"rt_battle_factory": "5019c22a31e99e4cb40ab0cb5122a1de93358584ac0816d25e85d4398b9d5543",
+		"scene": "05d0ed1a8fab2460372839d6e090a0030f617cb26c3ae828c4feae005ef15cc3",
+		"test": "8e338847e8657c127963a48ba80d1fd77f555f13e4b897ebc973cb3907283d82"
+	},
+	"source_setup_hash": "73aab8114b4aa520ffbf4851c54ea2199fc0b5c5787b128b09e30397a6290d18",
+	"source_setup_unchanged": true,
+	"source_world_hash": "9bce96e38b9678b0e4dd9ec8bed55bb173747dd2442395e9c0d107eb0fbf7288",
+	"source_world_unchanged": true,
+	"world_entry_allowed": false
+}

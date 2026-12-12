@@ -1,0 +1,686 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/world_screen.gd" id="1_world"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/world_map_panel.tscn" id="2_map"]
+[ext_resource type="Theme" path="res://assets/ui/world_map/world_ui_theme.tres" id="3_world_theme"]
+[ext_resource type="Texture2D" path="res://assets/ui/world_map/wood_bar_192x32.png" id="5_world_bar"]
+[ext_resource type="Texture2D" path="res://assets/ui/world_map/icons/map.png" id="6_map_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/world_map/icons/martial.png" id="7_martial_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/world_map/icons/inventory.png" id="8_inventory_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/world_map/icons/affairs.png" id="9_affairs_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/world_map/icons/back.png" id="10_back_icon"]
+
+[node name="WorldScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_world")
+theme = ExtResource("3_world_theme")
+
+[node name="SceneBackdrop" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+modulate = Color(0.3, 0.3, 0.3, 1)
+
+[node name="SceneShade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.035, 0.018, 0.014, 0.56)
+
+[node name="PageBackdrop" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 2.0
+offset_top = 40.0
+offset_right = -2.0
+offset_bottom = -76.0
+mouse_filter = 2
+color = Color(0.125, 0.098, 0.069, 0.96)
+
+[node name="PageAccent" type="ColorRect" parent="PageBackdrop"]
+layout_mode = 1
+anchor_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.65, 0.46, 0.23, 0.88)
+
+[node name="TransitionOverlay" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_left = 0.1
+anchor_top = 0.02
+anchor_right = 1.0
+anchor_bottom = 0.02
+offset_right = -64.0
+offset_bottom = 30.0
+mouse_filter = 2
+color = Color(0.04, 0.055, 0.06, 0.94)
+z_index = 20
+
+[node name="TransitionText" type="Label" parent="TransitionOverlay"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 14
+text = "行路 · 抵达"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HudBar" type="NinePatchRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 39.0
+grow_horizontal = 2
+mouse_filter = 2
+texture_filter = 1
+texture = ExtResource("5_world_bar")
+patch_margin_left = 8
+patch_margin_top = 6
+patch_margin_right = 8
+patch_margin_bottom = 6
+
+[node name="HudAccent" type="ColorRect" parent="HudBar"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -3.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(0.54, 0.31, 0.16, 0.88)
+
+[node name="HudLocation" type="Label" parent="HudBar"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 10.0
+offset_top = 8.0
+offset_right = 146.0
+offset_bottom = 29.0
+theme_override_colors/font_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_colors/font_outline_color = Color(0.035, 0.016, 0.012, 1)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 15
+text = "清河镇"
+text_overrun_behavior = 3
+
+[node name="HudDay" type="Label" parent="HudBar"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 150.0
+offset_top = 8.0
+offset_right = 206.0
+offset_bottom = 29.0
+text = "第0天"
+
+[node name="HudVitals" type="Label" parent="HudBar"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 210.0
+offset_top = 8.0
+offset_right = 354.0
+offset_bottom = 29.0
+text = "气血120/120 · 温饱100"
+
+[node name="HudResources" type="Label" parent="HudBar"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 358.0
+offset_top = 8.0
+offset_right = 548.0
+offset_bottom = 29.0
+text = "行囊0 · 货资0 · 余材80"
+text_overrun_behavior = 3
+
+[node name="HudLaw" type="Label" parent="HudBar"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 552.0
+offset_top = 8.0
+offset_right = 630.0
+offset_bottom = 29.0
+theme_override_colors/font_color = Color(0.72, 0.65, 0.52, 1)
+text = "清白"
+horizontal_alignment = 2
+
+[node name="DividerLocation" type="ColorRect" parent="HudBar"]
+layout_mode = 0
+offset_left = 145.0
+offset_top = 9.0
+offset_right = 146.0
+offset_bottom = 30.0
+mouse_filter = 2
+color = Color(0.67, 0.5, 0.27, 0.46)
+
+[node name="DividerDay" type="ColorRect" parent="HudBar"]
+layout_mode = 0
+offset_left = 205.0
+offset_top = 9.0
+offset_right = 206.0
+offset_bottom = 30.0
+mouse_filter = 2
+color = Color(0.67, 0.5, 0.27, 0.46)
+
+[node name="DividerVitals" type="ColorRect" parent="HudBar"]
+layout_mode = 0
+offset_left = 353.0
+offset_top = 9.0
+offset_right = 354.0
+offset_bottom = 30.0
+mouse_filter = 2
+color = Color(0.67, 0.5, 0.27, 0.46)
+
+[node name="DividerResources" type="ColorRect" parent="HudBar"]
+layout_mode = 0
+offset_left = 547.0
+offset_top = 9.0
+offset_right = 548.0
+offset_bottom = 30.0
+mouse_filter = 2
+color = Color(0.67, 0.5, 0.27, 0.46)
+
+[node name="SideRail" type="NinePatchRect" parent="."]
+layout_mode = 0
+offset_left = 466.0
+offset_top = 5.0
+offset_right = 634.0
+offset_bottom = 39.0
+z_index = 9
+texture_filter = 1
+texture = ExtResource("5_world_bar")
+patch_margin_left = 8
+patch_margin_top = 6
+patch_margin_right = 8
+patch_margin_bottom = 6
+
+[node name="MapTab" type="Button" parent="SideRail"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 4.0
+offset_top = 2.0
+offset_right = 42.0
+offset_bottom = 32.0
+theme_type_variation = &"WorldTabButton"
+theme_override_constants/icon_max_width = 20
+tooltip_text = "地图"
+accessibility_name = "地图"
+icon = ExtResource("6_map_icon")
+expand_icon = true
+
+[node name="BuildTab" type="Button" parent="SideRail"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 44.0
+offset_top = 2.0
+offset_right = 82.0
+offset_bottom = 32.0
+theme_type_variation = &"WorldTabButton"
+theme_override_constants/icon_max_width = 20
+tooltip_text = "武学"
+accessibility_name = "武学"
+icon = ExtResource("7_martial_icon")
+expand_icon = true
+
+[node name="InventoryTab" type="Button" parent="SideRail"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 84.0
+offset_top = 2.0
+offset_right = 122.0
+offset_bottom = 32.0
+theme_type_variation = &"WorldTabButton"
+theme_override_constants/icon_max_width = 20
+tooltip_text = "行装"
+accessibility_name = "行装"
+icon = ExtResource("8_inventory_icon")
+expand_icon = true
+
+[node name="ActionTab" type="Button" parent="SideRail"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 124.0
+offset_top = 2.0
+offset_right = 164.0
+offset_bottom = 32.0
+theme_type_variation = &"WorldTabButton"
+theme_override_constants/icon_max_width = 20
+tooltip_text = "事务"
+accessibility_name = "事务"
+icon = ExtResource("9_affairs_icon")
+expand_icon = true
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 2
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 2
+theme_override_constants/margin_bottom = 2
+
+[node name="RivalLayer" type="Control" parent="Margin"]
+layout_mode = 2
+mouse_filter = 2
+z_index = 5
+
+[node name="RivalFight" type="Button" parent="Margin/RivalLayer"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -234.0
+offset_top = -34.0
+offset_right = 0.0
+offset_bottom = -8.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_default_cursor_shape = 2
+
+[node name="Outer" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="CompletionLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 6.0
+offset_top = 4.0
+offset_right = 450.0
+offset_bottom = 24.0
+mouse_filter = 2
+z_index = 10
+theme_override_colors/font_color = Color(0.93, 0.78, 0.43, 1)
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Outer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Box" type="VBoxContainer" parent="Margin/Outer/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="DayLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RecoveryPanel" type="PanelContainer" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"WorldPanel"
+
+[node name="Margin" type="MarginContainer" parent="Margin/Outer/Scroll/Box/RecoveryPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 4
+
+[node name="Content" type="VBoxContainer" parent="Margin/Outer/Scroll/Box/RecoveryPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="RecoveryTitle" type="Label" parent="Margin/Outer/Scroll/Box/RecoveryPanel/Margin/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.901961, 0.654902, 1)
+
+[node name="RecoveryActions" type="VBoxContainer" parent="Margin/Outer/Scroll/Box/RecoveryPanel/Margin/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="RecoveryPrepare" type="Button" parent="Margin/Outer/Scroll/Box/RecoveryPanel/Margin/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+
+[node name="Rally" type="Button" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "勉强起身"
+
+[node name="WantedLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HereLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HereEchoLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="ExposureLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="LootLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LootFound" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Scavenge" type="Button" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "就地搜刮"
+
+[node name="EncounterEntry" type="Button" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "进入地点"
+
+[node name="BossLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BossExposureLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="BossPreparationLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.901961, 0.654902, 1)
+
+[node name="BossFight" type="Button" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "挑战"
+
+[node name="NeighborsTitle" type="Label" parent="Margin/Outer/Scroll/Box"]
+visible = false
+layout_mode = 2
+text = "出行路线（选择后再按一次）"
+
+[node name="NeighborsBox" type="VBoxContainer" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="WorldMapPanel" parent="Margin/Outer/Scroll/Box/NeighborsBox" instance=ExtResource("2_map")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BuildTitle" type="Label" parent="Margin/Outer/Scroll/Box"]
+layout_mode = 2
+text = "武学"
+
+[node name="BuildLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BuildBox" type="HFlowContainer" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 2
+
+[node name="EquipTitle" type="Label" parent="Margin/Outer/Scroll/Box"]
+layout_mode = 2
+text = "行装"
+
+[node name="EquipLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="EquipBox" type="VBoxContainer" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="LearnTitle" type="Label" parent="Margin/Outer/Scroll/Box"]
+layout_mode = 2
+text = "参悟"
+
+[node name="LearnLabel" type="Label" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LearnBox" type="VBoxContainer" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="CrimeTitle" type="Label" parent="Margin/Outer/Scroll/Box"]
+layout_mode = 2
+text = "作恶"
+
+[node name="CrimeBox" type="VBoxContainer" parent="Margin/Outer/Scroll/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Outer"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="FooterSpacer" type="Control" parent="Margin/Outer/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Back" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -38.0
+offset_top = -36.0
+offset_right = -6.0
+offset_bottom = -8.0
+grow_horizontal = 0
+grow_vertical = 0
+z_index = 9
+theme_override_constants/icon_max_width = 20
+tooltip_text = "返回"
+accessibility_name = "返回"
+icon = ExtResource("10_back_icon")
+expand_icon = true
+
+[node name="LogDialog" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 0.0
+anchor_top = 1.0
+anchor_right = 0.0
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = -74.0
+offset_right = 256.0
+offset_bottom = -6.0
+grow_vertical = 0
+mouse_filter = 2
+z_index = 8
+theme_type_variation = &"WorldPanel"
+self_modulate = Color(1, 1, 1, 0.9)
+
+[node name="LogMargin" type="MarginContainer" parent="LogDialog"]
+layout_mode = 2
+theme_override_constants/margin_left = 5
+theme_override_constants/margin_top = 3
+theme_override_constants/margin_right = 5
+theme_override_constants/margin_bottom = 3
+
+[node name="LogLines" type="VBoxContainer" parent="LogDialog/LogMargin"]
+layout_mode = 2
+theme_override_constants/separation = 1
+
+[node name="RouteDetail" type="Label" parent="LogDialog/LogMargin/LogLines"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 7
+autowrap_mode = 3
+max_lines_visible = 2
+text_overrun_behavior = 3
+
+[node name="RivalLabel" type="Label" parent="LogDialog/LogMargin/LogLines"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 7
+autowrap_mode = 3
+max_lines_visible = 1
+text_overrun_behavior = 3
+
+[node name="IntentLabel" type="Label" parent="LogDialog/LogMargin/LogLines"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.74, 0.65, 0.49, 1)
+theme_override_font_sizes/font_size = 7
+text = "当前操作"
+autowrap_mode = 3
+max_lines_visible = 1
+text_overrun_behavior = 3
+
+[node name="BuildPreviewOverlay" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 10
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0, 0, 0, 0.82)
+
+[node name="BuildPreviewMargin" type="MarginContainer" parent="BuildPreviewOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="BuildPreviewPanel" type="PanelContainer" parent="BuildPreviewOverlay/BuildPreviewMargin"]
+layout_mode = 2
+theme_type_variation = &"WorldPanel"
+
+[node name="BuildPreviewLayout" type="VBoxContainer" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BuildPreviewHeader" type="Label" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BuildPreviewNote" type="Label" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BuildPreviewTabs" type="HFlowContainer" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 2
+
+[node name="BuildPreviewScroll" type="ScrollContainer" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 2
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="BuildPreviewDetails" type="VBoxContainer" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout/BuildPreviewScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="BuildPreviewStrengths" type="Label" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout/BuildPreviewScroll/BuildPreviewDetails"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="BuildPreviewCosts" type="Label" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout/BuildPreviewScroll/BuildPreviewDetails"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="BuildPreviewElements" type="Label" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout/BuildPreviewScroll/BuildPreviewDetails"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="BuildPreviewQi" type="Label" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout/BuildPreviewScroll/BuildPreviewDetails"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="BuildPreviewFooter" type="HBoxContainer" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BuildPreviewApply" type="Button" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout/BuildPreviewFooter"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BuildPreviewClose" type="Button" parent="BuildPreviewOverlay/BuildPreviewMargin/BuildPreviewPanel/BuildPreviewLayout/BuildPreviewFooter"]
+unique_name_in_owner = true
+layout_mode = 2

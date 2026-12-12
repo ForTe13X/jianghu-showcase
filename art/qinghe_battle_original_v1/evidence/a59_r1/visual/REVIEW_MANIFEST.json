@@ -1,0 +1,53 @@
+{
+  "frozen_at": "2026-09-06T22:33:26.922464+08:00",
+  "classification": "A59_R1_INDEPENDENT_SKILL_NATIVE_VISUAL_REVIEW_FROZEN",
+  "verdict": "PASS_BOUNDED_SKILL_SOURCE_R1",
+  "r1_source_manifest_sha256": "f1381c62ceea73574fac9733e157739dbcef6edf066dcfda760d1c37d0ddfdd6",
+  "v1_source_manifest_sha256": "8aa3e33422f8ecdcb5f3ac8c1eeac79608f9ab12f6f3115dd52961996ee7ff76",
+  "v1_review_manifest_sha256": "4005cc2470ce43044a3c157abd3ed2281cf0c5ba424cdc37149b9a9d3ebd99ef",
+  "member_count": 7,
+  "member_bytes": 529850,
+  "members": [
+    {
+      "path": "ACTUAL_VIEW_RECEIPT.json",
+      "bytes": 29328,
+      "sha256": "ffcaeb4278d32501547f4769f73fa9263da39e36cf32e20166d5cc23fbd8f2e2"
+    },
+    {
+      "path": "FINAL_INPUT_VERIFICATION.json",
+      "bytes": 239903,
+      "sha256": "9b7a56521ddd8165719b94fc53e9d8b71a24415d49405ab60e07a69ae1044e9b"
+    },
+    {
+      "path": "INITIAL_INPUT_VERIFICATION.json",
+      "bytes": 239903,
+      "sha256": "6617e360d3e22267d93e8a3f7aaa8b4f0f41caf79d5fc5084affe6aa8e70d345"
+    },
+    {
+      "path": "make_view_receipt.py",
+      "bytes": 8182,
+      "sha256": "7daee4f5fc4661dba700a9db085b08c1606cd43eb87fcc7661a6ba189ec25688"
+    },
+    {
+      "path": "REVIEW.json",
+      "bytes": 4473,
+      "sha256": "875399680a720c91372192d003d55eccf483c578296049a1e0f05b9315fe107b"
+    },
+    {
+      "path": "REVIEW.md",
+      "bytes": 2862,
+      "sha256": "31cd8730e6960164d49637c2663fd606d80382a9183fc0b1f539522dc6f5c9bc"
+    },
+    {
+      "path": "verify_and_seal.py",
+      "bytes": 5199,
+      "sha256": "d476ead201637846e792fb6fcb07ab64379276b609b3ccc7d1c9643584771ce5"
+    }
+  ],
+  "excluded": {
+    "LEASE.md": "root-owned authority",
+    "REVIEW_MANIFEST.json": "self"
+  },
+  "handoff_token": "A59_R1_SKILL_NATIVE_VISUAL_REVIEW_COMPLETE",
+  "state": "IMMUTABLE; reviewer STOP"
+}

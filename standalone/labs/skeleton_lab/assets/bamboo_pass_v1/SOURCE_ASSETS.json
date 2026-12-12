@@ -1,0 +1,77 @@
+{
+  "sources": [
+    {
+      "source": "docs/design/art_trials/bamboo_v29/bamboo_edge_mass_candidate.png",
+      "destination": "bamboo_edge_mass_candidate.png",
+      "sha256": "b942b967b89ae26b0bed5ffb4c8b17ff5713fa86320a885dbb9ff88d4560f5bc"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v29/hero_tree_trunk_candidate.png",
+      "destination": "hero_tree_trunk_candidate.png",
+      "sha256": "aea0f27765c219d8a8e9675c4a6d9b3f460df3404c9ff798620a5f2075a48aba"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v29/hero_canopy_candidate_14.png",
+      "destination": "hero_canopy_candidate_14.png",
+      "sha256": "4fa65fd320d6805e0acefb179cf59f155db52c0f16adca91b573af718547f8d0"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v29/understory_low_19.png",
+      "destination": "understory_low_19.png",
+      "sha256": "72aa1dc70e9e8fd1ac878b54ba7451b3416a10707dd9bfe1f8c8e37e3dd551d6"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v34/dense_bamboo.png",
+      "destination": "dense_bamboo.png",
+      "sha256": "fbdfb4c79c8b33b3f7b5b2c22d3380d13d3c6b7660a2fedc48a55b0e62e63c40"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v29/bamboo_edge_culms_26.png",
+      "destination": "bamboo_edge_culms_26.png",
+      "sha256": "5f9b3a34890e2efd17da663865d887edde0e69dcb21700f4b1d2e92aecb81c2b"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v34/low_forest_edge.png",
+      "destination": "low_forest_edge.png",
+      "sha256": "e6e5b14265542bf79dfdb98b11bb03c00fdf406bc53607e441a2ac19ef5bc46b"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v29/bamboo_lateral_candidate.png",
+      "destination": "bamboo_lateral_candidate.png",
+      "sha256": "c7b3cbc83880fb12672e2cbc9c28ed7b0c15697d7d91b3f4d8af4799f4f713e0"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v47/southwest_bamboo_corridor_candidate.png",
+      "destination": "bamboo_lateral_corridor_v47.png",
+      "sha256": "708f5dce943971e871e689dc8c515e3dbdbc95aefbd8519dfa75d243b8a77e69"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v35/district_tree.png",
+      "destination": "district_tree.png",
+      "sha256": "221cf8589138ee522e5c1acfb05357f28eefbdff19c617a4b5cb53a0827f568a"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v35/stone_pavilion_clean.png",
+      "destination": "stone_pavilion_clean.png",
+      "sha256": "4d85e837477396cd285f192be3aa61ab246a6fcaae44da3646b484b314b2ded2"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v35/stone_cluster.png",
+      "destination": "stone_cluster.png",
+      "sha256": "566cb972d43e5587c04923607cdf758eee612775dad190a008fcbd82f798ebf3"
+    },
+    {
+      "source": "docs/design/art_trials/bamboo_v37/ground.png",
+      "destination": "ground.png",
+      "sha256": "41fc21a69f7921b288b41636418533583bcbccecc2bd2706361b9318a2bca37f"
+    }
+  ],
+  "lineage": [
+    "docs/design/art_trials/bamboo_v35/SOURCE_ASSETS.json",
+    "docs/design/art_trials/bamboo_v36/GENERATION.md",
+    "docs/design/art_trials/bamboo_v37/south_finish.json",
+    "docs/design/art_trials/bamboo_v47/SOURCE_ASSETS.json"
+  ],
+  "native_sources_copied_verbatim": true,
+  "blueprint_pixels_used": false
+}

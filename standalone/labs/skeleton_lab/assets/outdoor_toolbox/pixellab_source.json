@@ -1,0 +1,26 @@
+{
+  "provider": "PixelLab",
+  "tool": "create_tiles_pro",
+  "job_id": "a10e71ed-23f0-4984-8c75-72d33647d732",
+  "seed": 61904,
+  "tile_size": [64, 64],
+  "files": [
+    {"file":"source/outdoor_00.png","role":"temple courtyard","sha256":"28d902e2fe552014613d762977ef99442c99bbb9889f7996e15bc283c6712653"},
+    {"file":"source/outdoor_01.png","role":"overgrown ruins","sha256":"d76f1ffed2891094b8f70ad4dabc29c188c5bea5a33d29f16a40d862f2af8fe9"},
+    {"file":"source/outdoor_02.png","role":"bamboo forest","sha256":"369fdc9324ab6766e80bfa18fe3dcd9c5c01d4785d7342c14ee4843ba4bd18bb"},
+    {"file":"source/outdoor_03.png","role":"reed swamp","sha256":"d1d8f8d0715d148518b2dbbe17fc586571260860f5d7a8f4a32e4c0713361f11"},
+    {"file":"source/outdoor_04.png","role":"village","sha256":"9cdf781e3b7acdbd2458de3bb2435c8288b55ed442cd49ec86fcace4738415ca"},
+    {"file":"source/outdoor_05.png","role":"riverside hamlet","sha256":"b727f0ef567cad15c2343caee4980a2f5c1649b40b675eff84e7476c80286e7a"},
+    {"file":"source/outdoor_06.png","role":"caravan camp","sha256":"d85a79d7c11a36c6dedcbea5085f384020810f7f448b388fe6e8da3662b39722"},
+    {"file":"source/outdoor_07.png","role":"graveyard","sha256":"d402bc79f39945da28e3539c72d18792f42def20c28f1564c5b7e5a6307c5c84"},
+    {"file":"source/outdoor_08.png","role":"mountain pass","sha256":"06291f2b9f68db29ead391dd0e2c438c745960a617df61ede22ee67a317c1c63"},
+    {"file":"source/outdoor_09.png","role":"lotus pond","sha256":"c78ff1e4aabb3a3f37aa88e6872a733a119517ab19e548e975ef0a7f32984d6d"},
+    {"file":"source/outdoor_10.png","role":"rice fields","sha256":"65332cc3aa2c466cbda34851a18749e3bf02f6473bf603480baf2bae6dddf376"},
+    {"file":"source/outdoor_11.png","role":"pine clearing","sha256":"7d6d0fa151c4016ee0f014c3743a91e256dd5444addf9c23a60d353039c2484f"},
+    {"file":"source/outdoor_12.png","role":"hill shrine","sha256":"27395004cf0b43a5275aa156a822d3836771c7e5351f7d6a25fc4c06aca83016"},
+    {"file":"source/outdoor_13.png","role":"stone bridge","sha256":"3755e47a2b662ddd438b49589035ca14b12e3cc5ae3cfaed4577b97632600967"},
+    {"file":"source/outdoor_14.png","role":"orchard","sha256":"9706b83413b78874351b94b990e2573180181321aecc546c1c94fb2c2015b9e7"},
+    {"file":"source/outdoor_15.png","role":"watch post","sha256":"4242598a6d42f12dfa26bd3e0e48e2e49cc9bcd674bfc7b9d7a4358d106532b2"}
+  ],
+  "runtime_role": "deterministic presentation vignettes selected from atomic-cell profiles; no collision, topology, NPC, state, save, reducer, or RNG authority"
+}

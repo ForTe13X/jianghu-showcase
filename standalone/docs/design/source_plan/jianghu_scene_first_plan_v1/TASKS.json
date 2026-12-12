@@ -1,0 +1,564 @@
+{
+  "schema_version": 1,
+  "status": "PROPOSED",
+  "source_commit": "ef2c45e088ecc0597d8e39e4e50079f9b44a16dd",
+  "tasks": [
+    {
+      "id": "SF-00",
+      "title": "建立当前基线与窄迁移决策",
+      "dependencies": [],
+      "lane": "integrator",
+      "category": "baseline",
+      "goal": "确认真实当前分支、源树、公共接口及旧场景可达行为；形成可比较的基线。",
+      "reads": [
+        "PROJECT_CHARTER.md",
+        "SESSION_PROTOCOL.md",
+        "RUN_TESTS.md",
+        "godot/labs/skeleton_lab/CONTRACT.md",
+        "godot/labs/skeleton_lab/screens/encounter_tile_screen.gd",
+        "godot/tests/unit/test_encounter_tile_screen.gd"
+      ],
+      "owns": [
+        "当前迁移ADR（编号由仓库分配）",
+        "docs/EXEC_PLAN.md 的当前入口",
+        "本批基线证据目录"
+      ],
+      "steps": [
+        "重新确认HEAD及工作树；不覆盖未提交工作",
+        "确认当前PR/ADR状态，不将历史报告当作当前门",
+        "实际运行现有受影响测试并记录NOT_RUN项目",
+        "固定六图、动作、坐标、回执与战后返回基线",
+        "写明本轮不改规则/存档，物理行为差异独立验收"
+      ],
+      "acceptance": [
+        "A01",
+        "A02",
+        "A29"
+      ],
+      "evidence": [
+        "pinned source commit",
+        "真实命令/退出码/日志",
+        "基线动作与空间语义清单"
+      ],
+      "rollback": "本任务不改产品行为；错误事实通过普通文档修正恢复。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "optional": false,
+      "shared_patch_requests": [],
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "SF-01",
+      "title": "保留原宿主，提取LegacyEncounterView",
+      "dependencies": [
+        "SF-00"
+      ],
+      "lane": "integrator",
+      "category": "structure_preserving",
+      "goal": "Main仍面对SkeletonEncounterTileScreen，但内部已有单一活动view的可替换边界。",
+      "reads": [
+        "02_SCENE_CONTRACTS.md §2-4",
+        "当前Main的场景切换与encounter handlers",
+        "现有Screen公共信号与测试"
+      ],
+      "owns": [
+        "godot/labs/skeleton_lab/screens/encounter_tile_screen.gd",
+        "godot/labs/skeleton_lab/screens/encounter_tile_screen.tscn",
+        "godot/labs/skeleton_lab/screens/encounter/legacy/**",
+        "godot/tests/unit/test_encounter_tile_screen.gd（限定结构测试）"
+      ],
+      "steps": [
+        "移动旧view实现，不改变算法和语义",
+        "原class_name、外部信号和Main实际调用的方法保持",
+        "宿主明确挂载/释放一个view，子view不直接访问Main",
+        "迁移层级绑定测试，不构造假Control保绿",
+        "对六图实际挂载与动作发送做回归"
+      ],
+      "acceptance": [
+        "A02",
+        "A18",
+        "A21",
+        "A38"
+      ],
+      "evidence": [
+        "六图自动回归",
+        "旧外部接口消费者对照",
+        "限定diff"
+      ],
+      "rollback": "revert此提取PR；未更改存档与资源，可直接恢复旧结构。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "optional": false,
+      "shared_patch_requests": [],
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "SF-02",
+      "title": "构建编辑器可见的竹林静态场景",
+      "dependencies": [
+        "SF-00"
+      ],
+      "lane": "scene",
+      "category": "structure_preserving",
+      "goal": "F6可见旧布局的TileMapLayer、地标、Props与Spawn，不等到运行脚本才出现。",
+      "reads": [
+        "06_ASSET_PIPELINE.md",
+        "02_SCENE_CONTRACTS.md §5、10、11",
+        "当前catalog竹林条目",
+        "PR134蓝图（只区分后续内容）"
+      ],
+      "owns": [
+        "godot/labs/skeleton_lab/screens/encounter/maps/bamboo_pass.tscn",
+        "godot/labs/skeleton_lab/screens/encounter/resources/qinghe_terrain.tres",
+        "godot/labs/skeleton_lab/screens/encounter/components/world_prop.tscn",
+        "本批资产/布局测试"
+      ],
+      "steps": [
+        "复用256×512 atlas与688×384地标",
+        "制作外部TileSet，铺32×18地面",
+        "把旧静态摆放烘焙为可编辑scene实例",
+        "只转换一次district/region坐标",
+        "检查owner和Resource共享，保存后重新打开编辑器"
+      ],
+      "acceptance": [
+        "A03",
+        "A04",
+        "A05",
+        "A34"
+      ],
+      "evidence": [
+        "编辑器场景树截图",
+        "相同视角布局对照",
+        "导入与资源检查"
+      ],
+      "rollback": "native未接生产前直接撤回新资产绑定；不影响旧图。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "optional": false,
+      "shared_patch_requests": [],
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "SF-03",
+      "title": "PlayerActor、InputMap与CameraRig",
+      "dependencies": [
+        "SF-00"
+      ],
+      "lane": "movement",
+      "category": "movement_behavior_change",
+      "goal": "在独立验证场景里得到能按现有交互语义移动的原生角色，不改战斗。",
+      "reads": [
+        "02_SCENE_CONTRACTS.md §5-6、9-10",
+        "Godot4.6 CharacterBody2D/InputEvent docs",
+        "当前project.godot"
+      ],
+      "owns": [
+        "godot/labs/skeleton_lab/screens/encounter/components/player_actor.gd",
+        "godot/labs/skeleton_lab/screens/encounter/components/player_actor.tscn",
+        "godot/labs/skeleton_lab/screens/encounter/preview/**",
+        "本批移动/输入测试"
+      ],
+      "shared_patch_requests": [
+        "project.godot 的新增InputMap和未占用碰撞层：仅integrator应用",
+        "camera组件及其共享名称需冻结后使用"
+      ],
+      "steps": [
+        "脚底root、visual offset和InteractionOrigin分别定义",
+        "使用floating body及118速度基线；move_and_slide不重复乘delta",
+        "显式门控input_enabled、失焦、modal与pending",
+        "把点碰撞到面积碰撞的差异列出来",
+        "验证窄通道、spawn、镜头边界和非1x窗口"
+      ],
+      "acceptance": [
+        "A06",
+        "A07",
+        "A08",
+        "A09",
+        "A10",
+        "A12",
+        "A13",
+        "A32",
+        "A33"
+      ],
+      "evidence": [
+        "原生物理路径验证",
+        "普通输入短录像",
+        "已批准碰撞差异表"
+      ],
+      "rollback": "保留静态地图，可回到legacy移动；不回滚无关内容。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "optional": false,
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "SF-04",
+      "title": "组合三名Actor与七个动作锚点",
+      "dependencies": [
+        "SF-01",
+        "SF-02",
+        "SF-03"
+      ],
+      "lane": "scene",
+      "category": "structure_preserving",
+      "goal": "以小组件表达真实存在的互动与巡逻，action语义仍来自catalog。",
+      "reads": [
+        "02_SCENE_CONTRACTS.md §7-8",
+        "当前catalog七动作和三个actor",
+        "现有interaction_available/nearest语义"
+      ],
+      "owns": [
+        "godot/labs/skeleton_lab/screens/encounter/components/patrol_actor.gd",
+        "godot/labs/skeleton_lab/screens/encounter/components/patrol_actor.tscn",
+        "godot/labs/skeleton_lab/screens/encounter/components/interaction_anchor.gd",
+        "godot/labs/skeleton_lab/screens/encounter/components/interaction_anchor.tscn",
+        "godot/labs/skeleton_lab/screens/encounter/components/interaction_controller.gd",
+        "godot/labs/skeleton_lab/screens/encounter/ui/**",
+        "bamboo_pass.tscn（当前阶段由此任务独占）",
+        "本批互动/巡逻测试"
+      ],
+      "steps": [
+        "绑定现有action，不产生新reward或cooldown字段",
+        "实现精确58px校验，Area不成为唯一权威",
+        "鼠标/E走同一路径，保留最近目标选择顺序",
+        "动态锚点跟随actor，警觉仅作已有提示",
+        "为缺配置提供编辑器warning"
+      ],
+      "acceptance": [
+        "A14",
+        "A15",
+        "A16",
+        "A17",
+        "A19",
+        "A20",
+        "A23",
+        "A31",
+        "A39",
+        "A40"
+      ],
+      "evidence": [
+        "七动作映射表",
+        "动态NPC互动记录",
+        "缺配置负例"
+      ],
+      "rollback": "撤销新组件挂载，legacy入口仍有效。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "optional": false,
+      "shared_patch_requests": [],
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "SF-05",
+      "title": "接入真实规则，切换竹林Native View",
+      "dependencies": [
+        "SF-04"
+      ],
+      "lane": "integrator",
+      "category": "integration",
+      "goal": "普通F5流程能进入新竹林并完成真实采集/战斗/返回，且无双写。",
+      "reads": [
+        "02_SCENE_CONTRACTS.md §3-4、7",
+        "03_ACCEPTANCE_AND_ROLLBACK.md",
+        "Main的实际encounter/refesh/battle return代码"
+      ],
+      "owns": [
+        "encounter宿主映射与实际装配方法",
+        "main.gd 的必要最小请求/回执/过期实例守卫",
+        "相关集成测试和证据"
+      ],
+      "steps": [
+        "只对竹林选择native，每地点运行一个view",
+        "复用Main当前合法action及账本校验",
+        "覆盖pending成功/失败/取消/换屏全终点",
+        "将脚底内部坐标转换回旧Main公开坐标",
+        "同命令对拍和普通输入分别验收"
+      ],
+      "acceptance": [
+        "A18",
+        "A20",
+        "A21",
+        "A22",
+        "A23",
+        "A24",
+        "A25",
+        "A26",
+        "A27",
+        "A28",
+        "A29",
+        "A30",
+        "A35",
+        "A38"
+      ],
+      "evidence": [
+        "规则对拍逐步结果",
+        "F5普通输入录像",
+        "保存/重载与战报跳过负例"
+      ],
+      "rollback": "撤回竹林native映射与本PR桥接改动；无需存档迁移。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "optional": false,
+      "shared_patch_requests": [],
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "SF-06",
+      "title": "用第二张已存在地图验证复用",
+      "dependencies": [
+        "SF-05"
+      ],
+      "lane": "scene",
+      "category": "reuse_validation",
+      "goal": "石佛崖或另一现有地点通过数据/场景组合复用，而不是复制大脚本。",
+      "reads": [
+        "已验收竹林场景",
+        "目标地点现有catalog条目",
+        "02_SCENE_CONTRACTS.md",
+        "04_MULTI_AGENT_RUNBOOK.md §6"
+      ],
+      "owns": [
+        "godot/labs/skeleton_lab/screens/encounter/maps/stone_buddha_cliff.tscn",
+        "该地图专有视觉资源/测试",
+        "模型小任务试验记录"
+      ],
+      "shared_patch_requests": [
+        "宿主view映射新增一项，仅integrator应用"
+      ],
+      "steps": [
+        "使用目标地点自身素材/动作/encounter绑定",
+        "复用Player/Patrol/Anchor/HUD，禁止新增地点专属规则分支",
+        "实际走到全部已有关键动作",
+        "运行三个封闭内容修改任务并记录Agent返工",
+        "确认其余四图仍由legacy服务"
+      ],
+      "acceptance": [
+        "A04",
+        "A07",
+        "A23",
+        "A25",
+        "A29",
+        "A36",
+        "A37",
+        "A38"
+      ],
+      "evidence": [
+        "第二图F5路径",
+        "组件复用与diff范围",
+        "模型试验的有限结论"
+      ],
+      "rollback": "只撤第二图映射；竹林与旧图不受影响。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "optional": false,
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "SF-07",
+      "title": "验收M1/M2、记录后续Rollout",
+      "dependencies": [
+        "SF-06"
+      ],
+      "lane": "integrator",
+      "category": "acceptance",
+      "goal": "让当前成果可恢复、可说明，而不是把未完成的全仓迁移标成完成。",
+      "reads": [
+        "03_ACCEPTANCE_AND_ROLLBACK.md",
+        "各实现PR证据",
+        "当前实际Git树"
+      ],
+      "owns": [
+        "当前STATUS与执行入口",
+        "验收manifest",
+        "本轮完成/未完成与后续四图清单"
+      ],
+      "steps": [
+        "稳定整合树运行规定检查",
+        "检查普通输入、用户试玩与性能各自状态",
+        "写实际native/legacy数量及消费者",
+        "记录模板是否采用，没采用不得算已复用",
+        "M3逐图迁移，最后一消费者消失后才删legacy"
+      ],
+      "acceptance": [
+        "A01",
+        "A29",
+        "A30",
+        "A32",
+        "A33",
+        "A35",
+        "A36",
+        "A37",
+        "A38"
+      ],
+      "evidence": [
+        "pinned整合树测试",
+        "普通输入与用户反馈",
+        "性能baseline对照或NOT_RUN",
+        "当前入口"
+      ],
+      "rollback": "有规则级回归则撤回相应切换PR；不发布虚假的全完成状态。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "optional": false,
+      "shared_patch_requests": [],
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "T-01",
+      "title": "冻结模板与组件依赖评估",
+      "dependencies": [
+        "SF-00"
+      ],
+      "lane": "template_readonly",
+      "category": "third_party_review",
+      "optional": true,
+      "goal": "明确究竟复用什么、带来哪些依赖与风险。",
+      "reads": [
+        "05_TEMPLATE_REUSE.md",
+        "upstream README/project.godot及拟采用入口",
+        "上游代码许可与素材说明"
+      ],
+      "owns": [
+        "第三方采用记录与候选依赖图"
+      ],
+      "steps": [
+        "固定上游commit并读取真实依赖",
+        "列class_name/InputMap/autoload/audio bus冲突",
+        "记录4.6.2/Compatibility验证计划",
+        "选择一个小组件，不以整包copy作为成果"
+      ],
+      "acceptance": [
+        "来源commit与许可项明确",
+        "依赖闭包可解释",
+        "有真实或已批准的独立preview消费者"
+      ],
+      "evidence": [
+        "只读源码评估",
+        "采用/不采用理由"
+      ],
+      "rollback": "取消候选采用，不影响迁移主线。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "shared_patch_requests": [],
+      "tests_status": "NOT_RUN"
+    },
+    {
+      "id": "T-02",
+      "title": "输入重绑定组件独立试点",
+      "dependencies": [
+        "T-01",
+        "SF-03"
+      ],
+      "lane": "template",
+      "category": "third_party_adoption",
+      "optional": true,
+      "goal": "以一个实际KeybindRow/设置preview减少重复造轮子，先不宣称全游戏支持。",
+      "reads": [
+        "模板候选组件真实源码",
+        "当前InputMap",
+        "05_TEMPLATE_REUSE.md §5"
+      ],
+      "owns": [
+        "隔离的设置preview与被批准的移植组件",
+        "该组件必要测试",
+        "来源/修改清单"
+      ],
+      "shared_patch_requests": [
+        "用户设置存储和正式菜单接入需单独integrator批准"
+      ],
+      "steps": [
+        "只移植所需依赖并适配主题",
+        "取消捕获/默认恢复/冲突/损坏配置均有反馈",
+        "输入捕获不穿透世界",
+        "不碰角色存档或Steam/autoload",
+        "正式全局设置发布前完成所有受影响屏幕覆盖"
+      ],
+      "acceptance": [
+        "A11",
+        "A12",
+        "A19",
+        "来源声明保留",
+        "采用范围在界面/文档里诚实"
+      ],
+      "evidence": [
+        "4.6.2编译与preview操作",
+        "源码采用清单",
+        "发布范围未覆盖项"
+      ],
+      "rollback": "撤回该组件，恢复原InputMap默认；不改变存档。",
+      "status": "PLANNED",
+      "forbidden_paths": [
+        "godot/core/**",
+        "godot/labs/combat_lab/**",
+        "godot/labs/loot_lab/**",
+        "godot/labs/crime_law_lab/**",
+        "游戏存档schema",
+        "未经授权的世界内容/资源/encounter规则"
+      ],
+      "tests_status": "NOT_RUN"
+    }
+  ]
+}

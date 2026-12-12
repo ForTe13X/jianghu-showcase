@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "manifest_id": "L8-LOOTSIM-AUTHORIZED-MANIFEST-1",
+  "seed_window": {"seed_start": 1, "runs": 100, "seed_rule": "seed_start + run_index"},
+  "player_unit_id": "player",
+  "rows": [
+    {"row_id":"control","identity":"control","build_id":"npc.qinghe.chen_yu.control","equipment":{"main_hand":"item.weapon.liufeng_dao","off_hand":"item.hidden_weapon.liuye_feidao","armor":"item.armor.tiegu_jia","accessory":"item.accessory.pingan_yupei","trinket":"item.curio.bagua_pan"},"advantage_cell":"encounter.qinghe.pareto_swarm_control","disadvantage_cell":"encounter.qinghe.pareto_boss_control"},
+    {"row_id":"poison_stall","identity":"poison-stall","build_id":"npc.qinghe.chen_yu.debuff","equipment":{"main_hand":"item.weapon.poyao_zhandao","off_hand":"item.hidden_weapon.dumang_zhen","armor":"item.armor.qingzhu_jia","accessory":"item.accessory.liebao_hufu","trinket":"item.curio.xuantie_ling"},"advantage_cell":"encounter.qinghe.debuff_timing_early","disadvantage_cell":"encounter.qinghe.skirmish_boss_ragqi"},
+    {"row_id":"burst","identity":"burst","build_id":"npc.qinghe.chen_yu.curve_burst","equipment":{"main_hand":"item.weapon.huiyan_cijian","off_hand":"item.hidden_weapon.zhuiming_biao","armor":"item.armor.fanzhen_zhanpao","accessory":"item.accessory.poyun_zhui","trinket":"item.curio.hupo_zhu"},"advantage_cell":"encounter.qinghe.curve_1v3_burst","disadvantage_cell":"encounter.qinghe.curve_1v6_burst"},
+    {"row_id":"lifesteal_qisteal","identity":"lifesteal/qisteal","build_id":"npc.qinghe.chen_yu.lifesteal","equipment":{"main_hand":"item.weapon.xuepo_dao","off_hand":"item.hidden_weapon.liuye_feidao","armor":"item.armor.bugui_ruanjia","accessory":"item.accessory.beiming_pei","trinket":"item.curio.hupo_zhu"},"advantage_cell":"encounter.qinghe.skirmish_lifesteal_qisteal","disadvantage_cell":"encounter.qinghe.skirmish_boss_ragqi"},
+    {"row_id":"beishui","identity":"beishui","build_id":"npc.qinghe.chen_yu.beishui","equipment":{"main_hand":"item.weapon.beishui_canjian","off_hand":"item.hidden_weapon.xiuli_jian","armor":"item.armor.xuanwu_zhongjia","accessory":"item.accessory.pingan_yupei","trinket":"item.curio.zhenlei_fu"},"advantage_cell":"encounter.qinghe.beishui_duel_serious","disadvantage_cell":"encounter.qinghe.encircle_1v6"}
+  ]
+}

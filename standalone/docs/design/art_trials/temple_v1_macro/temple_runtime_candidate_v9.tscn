@@ -1,0 +1,44 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/maps/ruined_temple.tscn" id="1_map"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_woodland_fine_256.png" id="2_ground"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_understory_masses_v18.tscn" id="3_understory"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_south_road_v2.tscn" id="4_road"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_forest_fringe_v18.tscn" id="5_forest"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_west_wing_piece_v5.tscn" id="6_west"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_east_wing_piece_v5.tscn" id="7_east"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_courtyard_piece_v5.tscn" id="8_court"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_hall_context_v9.tscn" id="9_context"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_main_hall_pro_v6.tscn" id="10_hall"]
+
+[node name="RuinedTempleCandidateV9" instance=ExtResource("1_map")]
+
+[node name="Ground" parent="."]
+visible = false
+
+[node name="RuinedTempleBackdrop" parent="."]
+visible = false
+
+[node name="WoodlandGround" type="TextureRect" parent="."]
+z_index = -11
+offset_right = 2048.0
+offset_bottom = 1152.0
+mouse_filter = 2
+texture = ExtResource("2_ground")
+stretch_mode = 1
+
+[node name="Understory" parent="." instance=ExtResource("3_understory")]
+
+[node name="SouthRoad" parent="." instance=ExtResource("4_road")]
+
+[node name="WestWingPiece" parent="." instance=ExtResource("6_west")]
+
+[node name="EastWingPiece" parent="." instance=ExtResource("7_east")]
+
+[node name="CourtyardPiece" parent="." instance=ExtResource("8_court")]
+
+[node name="HallContext" parent="." instance=ExtResource("9_context")]
+
+[node name="MainHallPro" parent="." instance=ExtResource("10_hall")]
+
+[node name="ForestFringe" parent="Props" instance=ExtResource("5_forest")]

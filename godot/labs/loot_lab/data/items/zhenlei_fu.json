@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "item.curio.zhenlei_fu",
+	"display_name": "镇雷符",
+	"item_type": "curio",
+	"equip_slot": "trinket",
+	"rarity": "common",
+	"grant_status_ids": ["status.thunder_ward"],
+	"base_value": 14,
+	"tags": ["tool", "local_product"]
+}

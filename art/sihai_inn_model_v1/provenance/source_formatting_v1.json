@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "status": "FORMATTING_ONLY_REPOSITORY_DERIVATIVE_AST_EQUAL_NOT_EXECUTED",
+  "original": {
+    "path": "E:/Jianghu/design_review/sihai_live_inn_20261019_v1/model/build_sihai_live_v3.py",
+    "sha256": "3b3cee597e1e8b07923e41c66ee56cca45d119304085ff7d943ce66b817605c0",
+    "bytes": 58826
+  },
+  "repository_copy": {
+    "path": "art/sihai_inn_model_v1/sources/build_sihai_live_v3.py",
+    "sha256": "1443e16b0598ac83ce3bd09891bd39f8d8f9de2e8991e7d8ff3bd0079dfcf029",
+    "bytes": 58818
+  },
+  "edit": {
+    "line": 517,
+    "removed": "eight U+0020 bytes on one otherwise blank line",
+    "all_other_bytes_unchanged": true
+  },
+  "python_ast": "EQUAL",
+  "formatted_copy_execution": "NOT_RUN",
+  "historical_build_and_promotion_receipts": "UNCHANGED; they describe the actual original executed producer",
+  "model_and_runtime_assets": "UNCHANGED",
+  "archive_attributes": "Preserve original text newline bytes; keep trailing-space checks enabled"
+}

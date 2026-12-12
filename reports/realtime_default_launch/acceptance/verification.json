@@ -1,0 +1,40 @@
+{
+  "pr": 137,
+  "date_local": "2026-10-04",
+  "timezone": "America/Los_Angeles",
+  "starting_pr_head": "49156d6f8d4e5cb49d893fb95f926e320af967d5",
+  "tested_code_commit": "d3405bd5ff746e0cbd23af88a3b3fbf23f655bb0",
+  "project_root": "godot/",
+  "godot_version": "4.6.2.stable.official.71f334935",
+  "project_viewport": "640x360",
+  "window_observation": "Rendered Windows window; outer bounds set to 1300x760 for capture; Godot framebuffer PNGs are 2574x1449 on this display.",
+  "checks": {
+    "launcher_static": {"status": "PASS", "command": "PYTHONUTF8=1 python -m unittest tools.tests.test_realtime_default_launch -v", "result": "8/8"},
+    "project_settings": {"status": "PASS", "command": "python tools/check_project.py", "result": "10/10"},
+    "changed_script_compile": {"status": "PASS", "command": "python tools/check_gd.py godot/game/launch/jianghu_start.gd godot/game/launch/tests/smoke_launch.gd godot/labs/combat_rt_lab/presentation/battle_session.gd", "result": "3/3"},
+    "rng": {"status": "PASS", "result": "0 violations in changed runtime script"},
+    "lab_boundary": {"status": "PASS", "result": "0 violations in changed runtime script"},
+    "final_import": {"status": "PASS", "command": "godot --headless --path godot --import --quit", "exit_code": 0, "error_diagnostics": 0},
+    "launch_smoke": {"status": "PASS", "command": "godot --headless --path godot --script res://game/launch/tests/smoke_launch.gd", "result": "23/23"}
+  },
+  "ordinary_input": {
+    "status": "PASS",
+    "method": "Windows keyboard and mouse events delivered to the rendered Godot window; framebuffer captured in Godot via root.get_texture().get_image().save_png().",
+    "route": "default menu -> help -> background start blocked -> close help -> Causeway -> select three cards -> confirm -> combat -> Space pause -> Space resume -> player_win -> Enter retry -> fresh draft -> exit -> default menu",
+    "observed_facts": ["pause at combat tick 66", "resumed combat at tick 286", "player_win at tick 1246 with hero HP 56 and guard HP 0", "retry returned to draft at tick 0 with hero HP 120 and guard HP 85"],
+    "captures": ["help.png", "help_blocks_start.png", "draft.png", "paused.png", "combat_resumed.png", "victory.png", "retry_draft.png", "returned_menu.png"]
+  },
+  "legacy_continue": {
+    "status": "PASS",
+    "method": "Copied a local compatible version-7 test save into user://saves, entered the legacy world from the default menu, pressed Continue, and observed the world map.",
+    "captures": ["legacy_menu.png", "legacy_continue.png"],
+    "save_protection": "The active user://saves directory was absent before the test; the copied test save was hash-unchanged and the directory was removed afterward. Source backup was preserved."
+  },
+  "resolved_initial_failures": [
+    "Fresh checkout first import emitted missing imported-cache diagnostics; subsequent and final imports had zero error diagnostics.",
+    "A version-9 local save was newer than the current version-7 reader and was rejected as designed; Continue was checked with a compatible version-7 save."
+  ],
+  "fail": [],
+  "not_run": ["physical controller route", "independent human playtest", "full GUT suite", "all-world realtime encounter and settlement acceptance"],
+  "scope_limit": "The Causeway is an isolated fixture and awards no world reward. No world adaptation, save migration, balance change, asset copy, or standalone/ synchronization was performed."
+}

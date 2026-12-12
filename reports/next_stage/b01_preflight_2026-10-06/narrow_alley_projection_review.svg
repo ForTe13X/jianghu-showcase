@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="680" viewBox="0 0 1240 680" role="img" aria-labelledby="title desc">
+  <title id="title">清河窄巷：来源拓扑与 RT 接缝候选对照</title>
+  <desc id="desc">左侧是 schema v1 的三个来源区域和两条抽象连接；右侧并列显示保留三格通道的候选 A，以及用墙格把通道收窄到一格的候选 B。两张格图都不是运行时地图或生产美术。</desc>
+  <defs>
+    <pattern id="void" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="12" height="12" fill="#e8e1d1"/>
+      <line x1="0" y1="0" x2="0" y2="12" stroke="#c6bdab" stroke-width="3"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#485b64"/>
+    </marker>
+    <style>
+      text { font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #26333a; }
+      .title { font-size: 28px; font-weight: 700; }
+      .section { font-size: 19px; font-weight: 700; }
+      .label { font-size: 15px; font-weight: 600; }
+      .small { font-size: 13px; }
+      .tiny { font-size: 11px; }
+      .box { stroke: #52636a; stroke-width: 2; rx: 8; }
+      .cell { stroke: #384950; stroke-width: 2; }
+    </style>
+  </defs>
+
+  <rect width="1240" height="680" fill="#f4f0e6"/>
+  <text x="48" y="52" class="title">清河窄巷 · 来源拓扑到 RT 格子的候选</text>
+  <rect x="925" y="25" width="268" height="38" rx="19" fill="#a74332"/>
+  <text x="1059" y="50" text-anchor="middle" font-size="15" font-weight="700" style="fill:#fff9eb">A / B 均为实验候选</text>
+  <line x1="48" y1="78" x2="1192" y2="78" stroke="#c5bca9" stroke-width="2"/>
+
+  <text x="64" y="120" class="section">来源事实 · schema v1</text>
+  <text x="64" y="145" class="small">只有区域尺寸和连接；没有格子原点、门位或墙体。</text>
+
+  <rect x="68" y="236" width="120" height="70" class="box" fill="#d7d4cd"/>
+  <text x="128" y="264" text-anchor="middle" class="label">远端出口</text>
+  <text x="128" y="286" text-anchor="middle" class="small">exit_far · 中立 · 1×1</text>
+
+  <rect x="292" y="185" width="120" height="210" class="box" fill="#b9d5e4"/>
+  <text x="352" y="270" text-anchor="middle" class="label">我方阵位</text>
+  <text x="352" y="295" text-anchor="middle" class="small">player_stand</text>
+  <text x="352" y="318" text-anchor="middle" class="small">玩家 · 1×3</text>
+
+  <rect x="516" y="185" width="120" height="210" class="box" fill="#e5c5a1"/>
+  <text x="576" y="270" text-anchor="middle" class="label">巷口</text>
+  <text x="576" y="295" text-anchor="middle" class="small">alley_entrance</text>
+  <text x="576" y="318" text-anchor="middle" class="small">敌方 · 1×3</text>
+
+  <line x1="190" y1="270" x2="284" y2="270" stroke="#485b64" stroke-width="3" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <line x1="414" y1="270" x2="508" y2="270" stroke="#485b64" stroke-width="3" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="236" y="248" text-anchor="middle" class="tiny">区域边</text>
+  <text x="460" y="248" text-anchor="middle" class="tiny">区域边</text>
+
+  <rect x="68" y="438" width="568" height="91" rx="8" fill="#fffaf0" stroke="#c5bca9"/>
+  <text x="88" y="468" class="label">真实起点</text>
+  <circle cx="112" cy="497" r="13" fill="#2d789d"/>
+  <text x="135" y="502" class="small">陈羽：exit_far [0,0]</text>
+  <circle cx="350" cy="497" r="13" fill="#a74332"/>
+  <text x="373" y="502" class="small">校场对手：alley_entrance [0,1]</text>
+
+  <line x1="682" y1="112" x2="682" y2="548" stroke="#c5bca9" stroke-width="2"/>
+
+  <text x="722" y="120" class="section">同尺寸投影 · 3×3 格子</text>
+  <text x="722" y="145" class="small">起点都相距 2 格；分歧只在阵位 / 巷口接缝。</text>
+
+  <text x="740" y="177" class="label">候选 A · 三格接缝</text>
+  <text x="1000" y="177" class="label">候选 B · 中心单格</text>
+
+  <!-- Candidate A: every cell pair implied by the projected rectangles is open. -->
+  <rect x="740" y="190" width="50" height="50" class="cell" fill="url(#void)"/>
+  <rect x="792" y="190" width="50" height="50" class="cell" fill="#b9d5e4"/>
+  <rect x="844" y="190" width="50" height="50" class="cell" fill="#e5c5a1"/>
+  <rect x="740" y="242" width="50" height="50" class="cell" fill="#d7d4cd"/>
+  <rect x="792" y="242" width="50" height="50" class="cell" fill="#b9d5e4"/>
+  <rect x="844" y="242" width="50" height="50" class="cell" fill="#e5c5a1"/>
+  <rect x="740" y="294" width="50" height="50" class="cell" fill="url(#void)"/>
+  <rect x="792" y="294" width="50" height="50" class="cell" fill="#b9d5e4"/>
+  <rect x="844" y="294" width="50" height="50" class="cell" fill="#e5c5a1"/>
+
+  <!-- Candidate B: only the middle player-stand cell stays open. -->
+  <rect x="1000" y="190" width="50" height="50" class="cell" fill="url(#void)"/>
+  <rect x="1052" y="190" width="50" height="50" class="cell" fill="#5c6669"/>
+  <rect x="1104" y="190" width="50" height="50" class="cell" fill="#e5c5a1"/>
+  <rect x="1000" y="242" width="50" height="50" class="cell" fill="#d7d4cd"/>
+  <rect x="1052" y="242" width="50" height="50" class="cell" fill="#b9d5e4"/>
+  <rect x="1104" y="242" width="50" height="50" class="cell" fill="#e5c5a1"/>
+  <rect x="1000" y="294" width="50" height="50" class="cell" fill="url(#void)"/>
+  <rect x="1052" y="294" width="50" height="50" class="cell" fill="#5c6669"/>
+  <rect x="1104" y="294" width="50" height="50" class="cell" fill="#e5c5a1"/>
+
+  <text x="765" y="273" text-anchor="middle" class="tiny">E</text>
+  <text x="1025" y="273" text-anchor="middle" class="tiny">E</text>
+  <text x="1077" y="225" text-anchor="middle" font-size="9" font-weight="700" style="fill:#fff">墙</text>
+  <text x="1077" y="329" text-anchor="middle" font-size="9" font-weight="700" style="fill:#fff">墙</text>
+  <circle cx="765" cy="267" r="12" fill="#2d789d" stroke="#f4f0e6" stroke-width="2"/>
+  <text x="765" y="271" text-anchor="middle" font-size="10" font-weight="700" style="fill:#fff">陈</text>
+  <circle cx="869" cy="267" r="12" fill="#a74332" stroke="#f4f0e6" stroke-width="2"/>
+  <text x="869" y="271" text-anchor="middle" font-size="10" font-weight="700" style="fill:#fff">敌</text>
+  <circle cx="1025" cy="267" r="12" fill="#2d789d" stroke="#f4f0e6" stroke-width="2"/>
+  <text x="1025" y="271" text-anchor="middle" font-size="10" font-weight="700" style="fill:#fff">陈</text>
+  <circle cx="1129" cy="267" r="12" fill="#a74332" stroke="#f4f0e6" stroke-width="2"/>
+  <text x="1129" y="271" text-anchor="middle" font-size="10" font-weight="700" style="fill:#fff">敌</text>
+
+  <text x="740" y="376" class="small">A：阵位与巷口 3 个通行接触</text>
+  <text x="740" y="398" class="small">区域内 7 格可走；出口距巷口 2 格</text>
+  <text x="1000" y="376" class="small">B：墙格收窄到 1 个中心接触</text>
+  <text x="1000" y="398" class="small">区域内 5 格可走；起点仍相距 2 格</text>
+
+  <rect x="48" y="568" width="1144" height="72" rx="8" fill="#e7e0d2"/>
+  <text x="70" y="597" class="label">当前实验边界</text>
+  <text x="70" y="621" class="small">来源 v1 没有门宽或墙格证据；A/B 都是待审阅候选。没有生产美术、实时内容或 B02 开战入口。</text>
+</svg>

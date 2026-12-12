@@ -1,0 +1,45 @@
+# Godot
+godot/.godot/
+standalone/.godot/
+standalone/build/
+standalone/**/*.avi
+standalone/**/*.log
+*.translation
+
+# 参数扫描/模拟原始产物（只提交聚合报告与被 bless 的样本）
+reports/raw/
+
+# 冗余打包
+docs/phase0/*.zip
+
+# Claude Code 本地工作台（settings.json 若配 hooks 则显式提交）
+.claude/*
+!.claude/settings.json
+
+# Python 工具缓存
+__pycache__/
+*.pyc
+
+# 系统杂物
+Thumbs.db
+Desktop.ini
+*.tmp
+
+# 变异钉备份 / 一次性探针 / 跑门日志（棒书要求「备份目录带唯一前缀」，但没说别放仓库里）
+# 2026-07-30：U2 用了仓库相对的 scratchpad/，被 `git add -A` 扫进 ca64571（约 6.3 万行）。
+# 首选仍是系统临时目录；放这里也不会再入库。
+scratchpad/
+
+# Lore foundation keeps authored records separate from generated/cache output.
+lore/build/
+lore/cache/
+lore/*.sqlite
+lore/**/*.sqlite
+
+# Bevy / Rust migration build artifacts & synced KTX2 PBR textures (resident on E:, reproducible via sync script)
+rust/target/
+rust/saves/
+rust/assets/pbr/*.ktx2
+rust/assets/pbr/shared_pbr/*.ktx2
+rust/assets/pbr/props/*.glb
+local/

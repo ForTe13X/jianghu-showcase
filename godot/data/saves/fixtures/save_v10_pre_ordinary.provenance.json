@@ -1,0 +1,15 @@
+{
+  "save_manager_sha256": "ce0a547588359e9ae2c35ccf255b74788cfe00486536e221c1f4c464a19b3245",
+  "source_commit": "154c32fb03588e3b071bdf33cadf1ee09603ae27",
+  "generated_with": "Godot4.6.2 / old SaveManager.save and SkeletonGameState.new_game(43)",
+  "kind": "genuine_pre_ordinary_save_v10",
+  "exit_code": 0,
+  "source_payload_edited_after_generation": false,
+  "source_project": "E:/Jianghu/validation/indoor_depth_20261013/project/godot",
+  "save_version": 10,
+  "game_state_sha256": "378b6bb4d3617d954c0bbac1d28bc5e3bbbc8f742100405889876fb7823507aa",
+  "evidence_run": "E:/Jianghu/validation/ordinary_world_transaction_20261013/v10_fixture_run_01",
+  "state_hash": "88dab0cb0277743cb94369970c5299ccdeb45330b66bfbd760da57ab7dc79967",
+  "seed": 43,
+  "envelope_sha256": "0f77b8cd025b7c6abebe7bac0ecb4487a41b1e376587f5344e437a74376a4993"
+}

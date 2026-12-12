@@ -1,0 +1,6 @@
+# Receipt hashes are byte-exact across Windows and POSIX checkouts.
+*.md binary
+*.json binary
+*.png binary
+*.zip binary
+*.import text eol=lf

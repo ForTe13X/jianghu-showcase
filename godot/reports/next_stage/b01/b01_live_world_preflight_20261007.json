@@ -1,0 +1,64 @@
+{
+	"base_commit": "48a6dbf",
+	"capture": {
+		"error": 0,
+		"method": "Godot game ViewportTexture after the real Main world-screen rival button opened the overlay",
+		"path": "godot/reports/next_stage/b01/b01_live_world_preflight_20261007.png",
+		"resolution": [
+			2560,
+			1440
+		],
+		"sha256": "47b2c665f02976dc4ec4369002ea5693a6771049559467690f73e44ef817e08f"
+	},
+	"checks": {
+		"battle_start_disabled": true,
+		"canonical_state_unchanged": true,
+		"disabled_start_emitted_no_intent": true,
+		"experiment_only_label_visible": true,
+		"focus_returns_to_real_world_button": true,
+		"isolated_save_files_unchanged": true,
+		"live_world_rival_action_reached_main": true,
+		"narrow_alley_topology_blocker_visible": true,
+		"screenshot_saved": true,
+		"source_geometry_hold_visible": true,
+		"source_matched_candidate_counts_visible": true
+	},
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "b01_live_world_preflight_route_capture",
+	"isolated_save_dir": "user://codex_b01_live_preflight_capture_20261007",
+	"limits": [
+		"The source GameState is a canonical fixed-seed in-memory new-game value; this probe does not start, save, or settle a battle.",
+		"The capture uses an automated button signal and does not establish human usability or combat balance."
+	],
+	"route_ready": false,
+	"save_files_after": [],
+	"save_files_before": [],
+	"schema_version": 1,
+	"source_hash_after_close": "854bb15f5e8c8854e8b85d2d2796074df2769c4eba195d89a8c3c5ad30bb3051",
+	"source_hash_before": "854bb15f5e8c8854e8b85d2d2796074df2769c4eba195d89a8c3c5ad30bb3051",
+	"source_hash_while_open": "854bb15f5e8c8854e8b85d2d2796074df2769c4eba195d89a8c3c5ad30bb3051",
+	"source_sha256": {
+		"game/battle/data/rt_world_sparring_deck_candidates_v1.json": "81ff60af3eacd027d54acc9d40f6f8dfa8b50feef8a82edce067cdc49f69e19c",
+		"game/battle/data/rt_world_sparring_skill_candidates_v1.json": "26182df68aa9551f982bcec2011d82b4412c25a72f89b1d9f5b04412093b7c8d",
+		"game/battle/world_sparring_mapper.gd": "f07a41d574d930b21edfc6e7539af3a713e8b3e99903b5a1910b5f652ffe775d",
+		"game/battle/world_sparring_preflight_service.gd": "17c3b8d9170a80a021c76154c771dfa80d5726f6bdbad41ddd0fcf05c4cb4bc2",
+		"game/battle/world_sparring_preflight_view.gd": "1048287df119f6f9f85b7256868a329a71b0833643ba88fa5f34738c2a26d1ed",
+		"game/battle/world_sparring_preflight_view.tscn": "8227c664859d775e69b17887c50a1b74039f0fb5e084433aed0db73c405617d6",
+		"labs/combat_lab/data/arenas/narrow_alley.json": "e152cba94e59bbc1d40390b40567408aad089ebc61f66ba204363083a2143941",
+		"labs/combat_lab/data/encounters/duel_rival.json": "3db579024f6a5b396b4e960be363aee82980b8008066b533157278aa476f89c6",
+		"labs/skeleton_lab/main.gd": "d7c85a5dd17d8f2fb2f79c8136d7a7f925322d424f0db05757e114347fdc4b65",
+		"labs/skeleton_lab/screens/world_screen.gd": "c642f806339c95aa73e7ba7e5ef5cbedc3c2c566b2ad443c1e9931a1dc5d9c1b",
+		"labs/skeleton_lab/screens/world_screen.tscn": "579f707d5fd466d85e37bc84c47eb4e2eb7aeab99991516801b4a6be3c5fa3e7",
+		"reports/next_stage/b01/b01_live_world_preflight_capture_probe.gd": "f1eb877b8bcaea2b7d0ec87689537e9789002e0a85d1b05fc282437a417dad8c",
+		"reports/next_stage/b01/b01_live_world_preflight_capture_probe.tscn": "e306ae59fb47adcd736f3a9ac4bf6baf04fd53359441bac790208796dc18735a",
+		"tests/unit/test_skeleton_main.gd": "699b3e3f518b65642e0346664d06edf7210ac04efbb3cc10e4d9841f91001e5f"
+	},
+	"topology_decision": "keep_blocked_until_source_cell_geometry_is_authoritative",
+	"visible_blockers": "横扫千军：招式有离线候选映射，尚未纳入正式实时战斗内容\n寒潭掌：招式有离线候选映射，尚未纳入正式实时战斗内容\n柳叶飞刀：招式有离线候选映射，尚未纳入正式实时战斗内容\n破风刀：招式有离线候选映射，尚未纳入正式实时战斗内容\nnpc.qinghe.chen_yu：该构筑尚无来源对应的实时牌组\ntopology.arena.narrow_alley：狭巷区域和进出路线尚未完成来源地图映射\n破风刀：招式有离线候选映射，尚未纳入正式实时战斗内容\nskill.blade.pudao_kan：招式有离线候选映射，尚未纳入正式实时战斗内容\nnpc.qinghe.rival：该构筑尚无来源对应的实时牌组\n",
+	"visible_deck_summary": "只读；不改档/气血/日期/RNG，不换演示牌。离线候选牌组：你 8 张/对手 4 张，未纳入正式内容。",
+	"working_tree_changes": [
+		"world preflight displays candidate deck sizes",
+		"skeleton main AC-09 integration assertion",
+		"this capture probe"
+	]
+}

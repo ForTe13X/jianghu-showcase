@@ -1,0 +1,1 @@
+The source loadout supplies Benlei Dao and Hantan Zhang. The accepted candidate policy creates two realtime card instances per unique source skill, so this build has four cards. Drafts offer the four available cards and allow up to three prepared picks.

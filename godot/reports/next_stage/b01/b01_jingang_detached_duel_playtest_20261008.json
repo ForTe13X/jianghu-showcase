@@ -1,0 +1,122 @@
+{
+  "schema": "jianghu.b01.detached_jingang_duel_playtest.v1",
+  "captured_date": "2026-10-08",
+  "base_commit": "c35a8031ef9a024b33107b721d59e1cee4fa6aab",
+  "engine": "Godot 4.6.2.stable.official.71f334935",
+  "gut_version": "9.6.0",
+  "candidate_only": true,
+  "source_topology_gate": "blocked_pending_owner_supplied_portal_endpoints_and_inner_wall_geometry",
+  "content": {
+    "directory": "res://labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1",
+    "hash": "ca9a28ff7fe6b3d14f8c5eec765016d434362d53741cc4bd1f37e400ce9b2675",
+    "scenario_id": "rt.scenario.b01_jingang_source_statline_detached",
+    "battle_id": "rt.battle.b01_jingang_source_statline_duel_71902",
+    "seed": 71902,
+    "board": ["...", "...", "..."],
+    "actors": {
+      "world_player": {
+        "source_identity": "Chen Yu",
+        "starting_hp": 120,
+        "poise": 40,
+        "cards": "two copies per included source skill"
+      },
+      "world_boss_jingang": {
+        "source_identity": "Jin'gang Venerable",
+        "starting_hp": 280,
+        "inner_qi": 20,
+        "attack": 3,
+        "defense": 3,
+        "speed": 10,
+        "evasion": 4,
+        "candidate_poise": 35,
+        "cards": "two Pudaokan copies for the single source loadout slot",
+        "source_status": "permanent Jin'gang protection with thunder weakness and ten-point flat reduction"
+      }
+    }
+  },
+  "source_sha256": {
+    "labs/combat_rt_lab/demo/rt_b01_jingang_source_statline.tscn": "56D3F9EC78E7B5F1E8A1DF4FE01982236060055A23CA28ED85C38B848EB9FC8F",
+    "labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/rulesets.json": "C8E7988CB292E558D086F3358EF977092F59055E6E583BDF6703D284C405915E",
+    "labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/skills.json": "CEF2B37EEB9B32F18216D3C8679D48D816B8187B3AEE283824C0E64EA421F272",
+    "labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/decks.json": "6345FB336C7A13C329EBDA0094A073B3F0509D48FEFD43AA2E621368FEC5A5D6",
+    "labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/scenarios.json": "ADBE5746D7B67D89F2EB5D91100BC7D2E3C0946D398ABF36B607850110541934",
+    "reports/next_stage/b01/b01_jingang_source_statline_capture_probe.gd": "1C37B0A7D0B000F7159E36F2EE78D613A0ECFDC319BF4C03D96BA3149D1ED2C4",
+    "reports/next_stage/b01/b01_jingang_source_statline_capture_probe.tscn": "6859BA06100673E933E411D42AD59D11F2D3363D407C98A092130E7C2EC297A1",
+    "labs/combat_rt_lab/runtime/rt_battle_step.gd": "4A47755A9DF08E973597C81C621CBE58FC6E6C9B08EE3A9321F15D4A7E533C24",
+    "labs/combat_rt_lab/runtime/rt_ruleset_def.gd": "154B16C0C138BFD8780E25C497C5A262F4DBB5DD9DE7D8A7AECFAAB729650D5A",
+    "labs/combat_rt_lab/runtime/rt_scenario_def.gd": "760C379A3C56E2FFAEDABFBDE18332E043930355E519A7B830850554ECE94129",
+    "tests/unit/test_rt_b01_jingang_detached_duel.gd": "DCD696F44030D19C262B1B2E503F6F2DEF0524D1ED4E1CF13EC40DEF55EBE9AD",
+    "reports/next_stage/b01/b01_source_turn_effects_capture_probe.gd": "13176E33E4D3F9BD51799F09A7B2825ED07FEAFF95904CE2AF9F785A8735DF01",
+    "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/capture_report.json": "78A87A123DD6F47B474CC1F6C86748C2FC4EB317B3AED1F23D27C10E42294429"
+  },
+  "route": {
+    "simulation": "RtBattleFactory.begin + RtBattleStep.step",
+    "opening_draft": "choose at most one copy of each offered source skill first, then fill to the authored selection count",
+    "player_policy": "switch Chen Yu to Auto after the opening draft",
+    "boss_policy": "authored NPC policy",
+    "rng": "fixed world seed 71902; candidate hit rolls use the selected deterministic per-skill stream",
+    "range_note": "the actors begin one RT cell apart, so this trial does not discriminate the accepted RT cell-range policy",
+    "capture": "a Godot game-side script read the live game ViewportTexture and saved the opening draft; no direct computer capture"
+  },
+  "owner_selected_candidate_policies": {
+    "damage": "fixed median with the accepted /5 mapping",
+    "accuracy": "preserve legacy per-skill hit chance with deterministic rolls and explicit save/RNG compatibility",
+    "cooldown": "count the actor's future action windows",
+    "stun_tuning": "30 RT ticks per legacy turn; this candidate duel does not include Chen Yu's Leiyin skill",
+    "source_turn_effects": "30 RT ticks per legacy turn; Chen Yu gains 6 Qi, Jin'gang gains 4 Qi, Jin'gang control toughness decays by 15",
+    "control_toughness": "threshold 100; a chance-passing root/stun attempt gains 40; effects below threshold are resisted; threshold-reaching effects apply and reset the meter",
+    "chill": "delay the target's future action windows by the mapped duration",
+    "deck_frequency": "two copies per source skill",
+    "speed": "scale action cycle by source speed ratio",
+    "poise": "40/35 candidate tuning values, not world character stats",
+    "timing": "current unvalidated action timing profiles exercised in a detached duel",
+    "topology": "keep source geometry blocked"
+  },
+  "result": {
+    "terminal_result": "defeat",
+    "combat_tick": 1279,
+    "tick_limit": 36000,
+    "chen_yu_hp": 0,
+    "jingang_hp": 80,
+    "actions_started": 60,
+    "hits": 56,
+    "misses": 12
+  },
+  "validation": {
+    "focused_gut_command": "Godot_v4.6.2-stable_win64_console.exe --headless --path godot -s res://addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gselect=test_rt_b01_jingang_detached_duel -gexit",
+    "focused_gut_result": "pass",
+    "tests": 1,
+    "assertions": 1297,
+    "failures": 0,
+    "pending": 0,
+    "elapsed_seconds": 0.705,
+    "process_exit_code": 0,
+    "test_sha256": "DCD696F44030D19C262B1B2E503F6F2DEF0524D1ED4E1CF13EC40DEF55EBE9AD"
+  },
+  "captures": [
+    {
+      "file": "reports/next_stage/b01/b01_jingang_source_statline_opening_20261008.png",
+      "stage": "live game opening draft at tick 0",
+      "resolution": "1280x720",
+      "sha256": "2840FDFE4B1A84215AF43BA49CD7E4B19AEC05D6E3DCC08BE62B05394883A526"
+    }
+  ],
+  "capture_diagnostics": {
+    "mcp_game_inspector": "get_game_scene_tree timed out after 5 seconds",
+    "mcp_screenshot_autoload": "get_game_screenshot timed out",
+    "recovery": "the in-game capture probe saved and visually verified the 1280x720 viewport image"
+  },
+  "related_walkthrough": {
+    "file": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/jianghu_next_stage_walkthrough_2026-10-08_full_oneshot.mp4",
+    "updated_for_this_duel": true,
+    "source_turn_addendum": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/source_turn_effects_addendum.mp4",
+    "source_turn_capture_manifest": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/evidence_manifest.json"
+  },
+  "limits": [
+    "One fixed-seed automated-policy duel ended in player defeat; it is not a win-rate or balance conclusion.",
+    "The duel result is a fixed-seed automated-policy run. Its appended narrated source-turn chapter is a scripted viewport walkthrough, not a continuous human-input recording or balance result.",
+    "The 30-tick source-turn cadence, Qi regeneration and Jin'gang control-toughness values are detached candidate mappings, not independently validated balance. Source kill-stance behavior remains unmapped.",
+    "The open board is a detached rules fixture, not source arena geometry. No world save, battle entry, settlement, or reward path ran.",
+    "B01 world battle entry and B02 remain closed."
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 1,
+      "id": "rt.ruleset.loader_smoke_v1",
+      "version": 1,
+      "tick_rate_hz": 60,
+      "qi_cap": 10,
+      "deck_size": 12,
+      "draft_offer_size": 5,
+      "draft_select_count": 3,
+      "prepared_limit": 3,
+      "draft_period_ticks": 20,
+      "move_ticks_per_cell": 2,
+      "board_cell_limit": 64,
+      "enabled_effect_kinds": []
+    }
+  ]
+}

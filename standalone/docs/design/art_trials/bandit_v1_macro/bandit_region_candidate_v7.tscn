@@ -1,0 +1,15 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bandit_v1_macro/bandit_region_candidate_v6.tscn" id="1_base"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/bandit_v1_macro/bandit_gate_contact_v7_pixellab.png" id="2_gate"]
+[ext_resource type="Material" path="res://docs/design/art_trials/bandit_v1_macro/bandit_gate_contact_v7.tres" id="3_fade"]
+
+[node name="BanditRegionCandidateV7" instance=ExtResource("1_base")]
+
+[node name="GateContactV7" type="Sprite2D" parent="."]
+material = ExtResource("3_fade")
+texture_filter = 1
+z_index = -8
+position = Vector2(896, 640)
+texture = ExtResource("2_gate")
+centered = false

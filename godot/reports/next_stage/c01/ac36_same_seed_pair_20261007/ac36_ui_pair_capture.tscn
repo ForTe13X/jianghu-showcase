@@ -1,0 +1,23 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn" id="1_battle"]
+[ext_resource type="Script" path="res://reports/next_stage/c01/ac36_same_seed_pair_20261007/ac36_ui_pair_capture.gd" id="2_capture"]
+
+[node name="Ac36UiPairCapture" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="BattleLab" parent="." instance=ExtResource("1_battle")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Capture" type="Node" parent="."]
+script = ExtResource("2_capture")

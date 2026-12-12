@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "status.beiming",
+	"display_name": "北冥心法",
+	"tags": [],
+	"qi_steal_bp": 5000,
+	"max_stacks": 1,
+	"stack_rule": "refresh_duration",
+	"stack_scaling": "none"
+}

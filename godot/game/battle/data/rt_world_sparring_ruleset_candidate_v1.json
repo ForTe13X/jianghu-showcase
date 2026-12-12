@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "status": "experiment_candidate_only",
+  "not_runtime_content": true,
+  "candidate_ruleset_id": "rt.ruleset.world_sparring_baseline_v1",
+  "based_on_ruleset_id": "rt.ruleset.rt18_causeway_demo_v2",
+  "baseline_sources": {
+    "world_player_character_id": "npc.qinghe.chen_yu",
+    "world_player_inner": 60,
+    "reference_duel_id": "encounter.qinghe.spatial_duel",
+    "reference_duel_rival_inner": 50
+  },
+  "candidate_definition": {
+    "schema_version": 8,
+    "version": 1,
+    "tick_rate_hz": 60,
+    "qi_cap": 60,
+    "deck_size": 8,
+    "draft_offer_size": 5,
+    "draft_select_count": 3,
+    "prepared_limit": 3,
+    "draft_period_ticks": 600,
+    "move_ticks_per_cell": 8,
+    "board_cell_limit": 64,
+    "enabled_effect_kinds": ["action_delay", "elemental_damage", "flat_damage_reduction", "guaranteed_crit", "qi_steal", "shield_on_hit", "shield_on_hp_below", "stun"],
+    "hit_chance_policy": "legacy_skill_evasion_v1",
+    "action_speed_policy": "source_ratio_v1",
+    "action_speed_reference": 14,
+    "legacy_turn_ticks": 30
+  },
+  "route_candidate_ruleset_id": "rt.ruleset.b01_qinghe_route_candidate_v1",
+  "route_candidate_definition": {
+    "schema_version": 6,
+    "version": 1,
+    "tick_rate_hz": 60,
+    "qi_cap": 60,
+    "deck_size": 4,
+    "draft_offer_size": 4,
+    "draft_select_count": 3,
+    "prepared_limit": 3,
+    "draft_period_ticks": 600,
+    "move_ticks_per_cell": 8,
+    "board_cell_limit": 64,
+    "enabled_effect_kinds": ["action_delay", "elemental_damage", "stun", "qi_steal", "shield_on_hit", "shield_on_hp_below"],
+    "hit_chance_policy": "legacy_skill_evasion_v1",
+    "action_speed_policy": "source_ratio_v1",
+    "action_speed_reference": 14
+  },
+  "field_provenance": {
+    "tick_rate_hz": "fixed by RtTickClock at 60 logical ticks per second; candidate action values use this tick unit",
+    "qi_cap": "identity from the current mapped world player's effective inner=60; the reference duel rival has inner=50",
+    "deck_size": "owner-selected B01 starting policy: four distinct source slots receive two RT card instances each for candidate deck size 8, within the RtDeckDef per-skill maximum; legacy loadouts define no card-copy frequency and gameplay value needs review",
+    "draft_offer_size": "five offers, matching the accepted realtime one-page design",
+    "draft_select_count": "up to three picks from five offers, matching the accepted realtime one-page design",
+    "prepared_limit": "three queued cards, matching the accepted maximum selection count",
+    "draft_period_ticks": "600 ticks retained from the current Causeway runtime while periodic-draft behavior is characterized; not inferred from legacy turns",
+    "move_ticks_per_cell": "8 ticks retained from the current Causeway experiment; no legacy movement-time conversion exists",
+    "board_cell_limit": "64 cells retained from the current Causeway experiment; no world encounter board has been approved",
+    "enabled_effect_kinds": {
+      "action_delay": "owner-selected Hantan chill mapping: delay the target's next foreground action window by 60 RT ticks after any current commitment ends",
+      "guaranteed_crit": "source-matched Huiyan passive: one battle-start application grants guaranteed critical hits with a 25000 basis-point multiplier; 10000 chance consumes no random draw",
+      "stun": "required by the control build's source-mapped Leiyin effect",
+      "qi_steal": "required by the source-mapped Beiming accessory effect",
+      "shield_on_hit": "required by mindlaw.tiebushan on the exact Chen Yu and rival loadouts",
+      "shield_on_hp_below": "source-matched Huti Shengong candidate: 120 shield below 40% HP, twice per battle; breakout stance remains unsupported",
+      "elemental_damage": "source-backed candidate support for registered skill elements and signed scenario resistance profiles; preserves resist-before-critical integer folding and adds no RNG stream",
+      "flat_damage_reduction": "source-backed candidate support for a static target reduction value applied after defense and before elemental resistance and critical folds, with the minimum-damage floor afterward"
+    },
+    "hit_chance_policy": "owner-selected legacy_skill_evasion_v1 formula; actor-local hit stream is separately derived, checkpoint-pinned and does not shift deck or effect RNG",
+    "action_speed_policy": "owner-selected source_ratio_v1; each action phase boundary is ceil(base_tick * 14 / the actor's effective source speed), with cumulative boundaries preserving the scaled action cycle; the ratio changes action-cycle time and does not reproduce legacy initiative order",
+    "action_speed_reference": "Chen Yu's source effective speed 14 is the baseline; source speed 13 produces a longer cycle, and equipment such as Beiming Pei can lower the player's source speed to 11",
+    "legacy_turn_ticks": "owner-selected 30 RT ticks per legacy turn for detached stun/chill duration, source-turn Qi regeneration, and Jin'gang control-toughness decay; this candidate cadence does not define world entry",
+    "carried_unreviewed_fields": [
+      "draft_period_ticks",
+      "move_ticks_per_cell",
+      "board_cell_limit"
+    ]
+  },
+  "limitations": [
+    "The Qi cap fits the current Chen Yu base and control build previews plus the reference duel rival; reevaluate qi_cap_min for every actual setup.",
+    "The owner selected the eight-card deck and two copies per source skill as the B01 starting policy; this remains a candidate pending gameplay tuning and is not a legacy source fact or a balance result.",
+    "The selected action-delay chill mapping reproduces neither legacy speed nor initiative; its 60-tick duration is a starting tuning hypothesis.",
+    "The selected speed ratio scales authored RT action timing from effective source speed; it does not preserve legacy turn order, and action phase values still need gameplay tuning.",
+    "The hit policy maps source per-skill accuracy and evasion; surround, suppression and obstacle-cover modifiers remain unresolved.",
+    "Draft cadence, movement time and board limit remain inherited experiment values; review them against the first actual world arena before runtime use.",
+    "This candidate stays outside the closed RT bundle and does not authorize battle entry; other B01 mapping blockers remain.",
+    "The test-only Qinghe source-route candidate uses four cards and four offers to retain the rival's exact two-slot loadout within the two-copy per-skill limit; it is not the five-offer world runtime candidate."
+  ]
+}

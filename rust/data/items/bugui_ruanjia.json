@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.armor.bugui_ruanjia",
+	"display_name": "步龟软甲",
+	"item_type": "armor",
+	"equip_slot": "armor",
+	"rarity": "uncommon",
+	"stat_mods": {"defense": 8, "evasion": -2},
+	"grant_status_ids": ["status.thunder_ward"],
+	"base_value": 55,
+	"tags": ["cloth", "iron"]
+}

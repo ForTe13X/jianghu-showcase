@@ -1,0 +1,23 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/burial_v1_macro/burial_region_candidate_v6.tscn" id="1_base"]
+[ext_resource type="Shader" path="res://docs/design/art_trials/burial_v1_macro/burial_extension_feather_v7.gdshader" id="2_shader"]
+
+[sub_resource type="ShaderMaterial" id="WestFeather"]
+shader = ExtResource("2_shader")
+shader_parameter/fade_edges = Vector4(50, 42, 0, 0)
+
+[sub_resource type="ShaderMaterial" id="SouthwestFeather"]
+shader = ExtResource("2_shader")
+shader_parameter/fade_edges = Vector4(50, 0, 58, 70)
+
+[node name="BurialRegionCandidateV7" instance=ExtResource("1_base")]
+
+[node name="WangGroundV2" parent="."]
+west_extension_ownership = true
+
+[node name="PixelLabWestExcavation" parent="."]
+material = SubResource("WestFeather")
+
+[node name="PixelLabSouthwestApproach" parent="."]
+material = SubResource("SouthwestFeather")

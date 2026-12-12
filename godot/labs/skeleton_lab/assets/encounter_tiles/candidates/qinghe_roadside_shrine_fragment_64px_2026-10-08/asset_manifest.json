@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "asset_id": "qinghe.roadside_shrine_fragment.64px.review.2026-10-08",
+  "status": "review_candidate",
+  "asset_type": "isolated_pixel_art_prop",
+  "canvas": {
+    "width": 64,
+    "height": 64,
+    "projection": "square_top_down",
+    "background": "transparent"
+  },
+  "provenance": {
+    "generator": "PixelLab Pixel Art Workbench",
+    "drawing_id": "14ef6580-ef82-4fba-9825-ffdeaa5f3fcb",
+    "recipe": "pixel_lab_recipe.json",
+    "layer_archive": "pixel_lab_layers.npz",
+    "palette_source": "Local Qinghe cliff-face review candidate palette; no source pixels copied",
+    "third_party_reference_pixels_copied": false
+  },
+  "validation": {
+    "pixel_workbench_score": 98.3,
+    "lint_errors": 0,
+    "lint_warnings": 0,
+    "lint_informational_findings": 8,
+    "opaque_pixel_bounds": [10, 9, 54, 60],
+    "opaque_pixel_count": 1380,
+    "unique_opaque_colors": 9,
+    "aseprite_mcp_port": 6517,
+    "aseprite_png_export_dimensions": [64, 64],
+    "aseprite_png_export_pixel_differences": 0
+  },
+  "godot_viewport_capture": {
+    "path": "godot/reports/next_stage/qinghe_roadside_shrine_fragment_64px_review_20261008.png",
+    "sha256": "2ca310576335a052da82bcf93513ffcc36de3877c6a940266961d5957442f633",
+    "resolution": [1280, 720],
+    "scene": "res://labs/skeleton_lab/demo/qinghe_roadside_shrine_fragment_64px_review.tscn",
+    "capture_method": "Godot running-scene ViewportTexture; no desktop capture",
+    "git_head": "68e4ac429edd0e4c56cb3be83fe477b1e7a2cd42"
+  },
+  "runtime": {
+    "registered": false,
+    "collision": "none",
+    "navigation": "none",
+    "topology_authority": false,
+    "world_entry_authority": false
+  },
+  "owner_review": "pending",
+  "files": {
+    "qinghe_roadside_shrine_fragment_64px.png": "859055C314BCB3BD0DB3F1ED9DBD419F538F9D804A81AD4648D05746294AA99B",
+    "qinghe_roadside_shrine_fragment_64px.aseprite": "063F2B898DD4EC14F51B01DE4941D29B47F44ADFFC57B29FE7BBA8700DDC70D9",
+    "pixel_lab_recipe.json": "AD7B13CB63230976F886AD06D2AF0F5174C69C61785F0FD809FEFBA6544D75C2",
+    "pixel_lab_layers.npz": "C7D695BD402637C09E79ECC23E597B65F78793E3BB1A30038857132278AB7013"
+  }
+}

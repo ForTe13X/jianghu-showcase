@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 11,
+      "version": 1,
+      "tick_rate_hz": 60,
+      "qi_cap": 60,
+      "deck_size": 8,
+      "draft_offer_size": 5,
+      "draft_select_count": 3,
+      "prepared_limit": 3,
+      "draft_period_ticks": 600,
+      "move_ticks_per_cell": 20,
+      "board_cell_limit": 140,
+      "enabled_effect_kinds": [
+        "action_delay",
+        "shield_on_hit"
+      ],
+      "hit_chance_policy": "legacy_skill_evasion_v1",
+      "action_speed_policy": "source_ratio_v1",
+      "action_speed_reference": 14,
+      "id": "rt.ruleset.escort_traversal_trial_v1",
+      "legacy_turn_ticks": 30,
+      "movement_policy": "terrain_stairs_v1",
+      "minimum_walk_ticks": 4,
+      "lightness_policy": "authored_link_v1"
+    }
+  ]
+}

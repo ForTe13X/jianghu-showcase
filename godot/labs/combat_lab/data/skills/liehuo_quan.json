@@ -1,0 +1,20 @@
+{
+	"schema_version": 1,
+	"id": "skill.fist.liehuo_quan",
+	"display_name": "烈火拳",
+	"school": "external",
+	"tags": ["fist", "yang"],
+	"action_type": "attack",
+	"cooldown": 2,
+	"qi_cost": 10,
+	"range": 1,
+	"aoe": {"shape": "adjacent_all", "size": 1},
+	"power": 45,
+	"damage_type": "physical",
+	"target_rules_allowed": ["all_adjacent_enemies"],
+	"target_rule_default": "all_adjacent_enemies",
+	"effects": [
+		{"type": "damage"},
+		{"type": "apply_status", "status": "status.burn", "stacks": 1, "duration": 3, "chance": 10000}
+	]
+}

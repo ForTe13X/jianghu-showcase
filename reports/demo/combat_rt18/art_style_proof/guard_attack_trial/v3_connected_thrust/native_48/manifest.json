@@ -1,0 +1,74 @@
+{
+  "source": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/west.png",
+  "source_sha256": "c1e129e8eed0c4463dabad30c5d538c55fb7d8674a9e820a8e77421c2a599952",
+  "sheet_sha256": "702c9b20a64ff880a2dfd4a07dd09a065f392ef0fd553b9cdaa4eabb44717ce5",
+  "drawing_id": "76deba0b-4f7e-4d1b-a495-81a57254cd27",
+  "native_size": [
+    48,
+    48
+  ],
+  "review_canvas": [
+    64,
+    64
+  ],
+  "offset": [
+    8,
+    8
+  ],
+  "foot_pivot_native": [
+    24,
+    44
+  ],
+  "pixel_lab_bookends_visible_exact": true,
+  "export_bookends_source_byte_exact": true,
+  "frames": [
+    {
+      "index": 0,
+      "file": "frame_00.png",
+      "duration_ms": 120,
+      "sha256": "c1e129e8eed0c4463dabad30c5d538c55fb7d8674a9e820a8e77421c2a599952"
+    },
+    {
+      "index": 1,
+      "file": "frame_01.png",
+      "duration_ms": 100,
+      "sha256": "792152bf2c08b57bc40f14a06e94e1dc5309a475e335524531d552ca22a94bdd"
+    },
+    {
+      "index": 2,
+      "file": "frame_02.png",
+      "duration_ms": 100,
+      "sha256": "b9d6e21bfc8dae54947ca897f755654b449a6c4c037b4f9ca277e98f1f6fcdf1"
+    },
+    {
+      "index": 3,
+      "file": "frame_03.png",
+      "duration_ms": 60,
+      "sha256": "0463874144055cfd0bd47c229aab6cbc8c1f9973a50e45834332329bec592ad8"
+    },
+    {
+      "index": 4,
+      "file": "frame_04.png",
+      "duration_ms": 90,
+      "sha256": "0463874144055cfd0bd47c229aab6cbc8c1f9973a50e45834332329bec592ad8"
+    },
+    {
+      "index": 5,
+      "file": "frame_05.png",
+      "duration_ms": 100,
+      "sha256": "e2a9d0fb2e178dca03772b80856972d3e38af69e075cfc158184d564f9db1613"
+    },
+    {
+      "index": 6,
+      "file": "frame_06.png",
+      "duration_ms": 100,
+      "sha256": "2aa3d4869f9cb8987d699a2d217909f07617fcfc925c8f55d670e82d4c53c557"
+    },
+    {
+      "index": 7,
+      "file": "frame_07.png",
+      "duration_ms": 120,
+      "sha256": "c1e129e8eed0c4463dabad30c5d538c55fb7d8674a9e820a8e77421c2a599952"
+    }
+  ]
+}

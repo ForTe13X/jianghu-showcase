@@ -1,0 +1,39 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.armor_probe_plated",
+	"display_name": "穿甲探针·重甲",
+	"topology_id": "topology.arena.standoff",
+	"objective": "defeat",
+	"doctrine": "",
+	"sweep_allowed": true,
+	"intel_level": 1,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "player_line",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 120, "inner": 60, "attack": 24, "defense": 26, "speed": 14, "evasion": 8}, "statuses": [{"status_id": "status.qinghe.jingang_bufang", "duration": -1, "stacks": 1}]},
+			"loadout_id": "npc.qinghe.chen_yu",
+			"qi_regen": 6
+		},
+		{
+			"id": "catcher_a",
+			"side": "enemy",
+			"zone": "enemy_line",
+			"cell": [0, 1],
+			"character": {"id": "npc.qinghe.armor_probe_catcher_a", "display_name": "六扇门捕快·甲", "stats": {"hp": 75, "inner": 25, "attack": 18, "defense": 7, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.six_doors_catcher",
+			"qi_regen": 3
+		},
+		{
+			"id": "catcher_b",
+			"side": "enemy",
+			"zone": "enemy_line",
+			"cell": [2, 1],
+			"character": {"id": "npc.qinghe.armor_probe_catcher_b", "display_name": "六扇门捕快·乙", "stats": {"hp": 75, "inner": 25, "attack": 18, "defense": 7, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.six_doors_catcher",
+			"qi_regen": 3
+		}
+	]
+}

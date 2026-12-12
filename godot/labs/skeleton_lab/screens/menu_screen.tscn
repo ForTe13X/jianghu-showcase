@@ -1,0 +1,392 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/menu_screen.gd" id="1_menu"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/common/entry_shell.tscn" id="2_shell"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_wood"]
+content_margin_left = 16.0
+content_margin_top = 14.0
+content_margin_right = 16.0
+content_margin_bottom = 14.0
+bg_color = Color(0.098039, 0.137255, 0.152941, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.658824, 0.588235, 0.435294, 1)
+shadow_color = Color(0.025, 0.03, 0.025, 0.7)
+shadow_size = 8
+
+[node name="MenuScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="EntryShell" parent="." instance=ExtResource("2_shell")]
+layout_mode = 1
+
+[node name="SafeArea" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ActionFrame" type="PanelContainer" parent="SafeArea"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -256.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBox_wood")
+
+[node name="MenuLayout" type="VBoxContainer" parent="SafeArea/ActionFrame"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Heading" type="Label" parent="SafeArea/ActionFrame/MenuLayout"]
+layout_mode = 2
+theme_type_variation = &"TownGoldLabel"
+theme_override_font_sizes/font_size = 18
+text = "清河行旅"
+
+[node name="Information" type="VBoxContainer" parent="SafeArea/ActionFrame/MenuLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="FirstStepFresh" type="Label" parent="SafeArea/ActionFrame/MenuLayout/Information"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "从清河启程，走进市井与山野。"
+autowrap_mode = 2
+
+[node name="FirstStepSave" type="Label" parent="SafeArea/ActionFrame/MenuLayout/Information"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "回到上次停留之处。"
+autowrap_mode = 2
+
+[node name="FirstStepCompleted" type="Label" parent="SafeArea/ActionFrame/MenuLayout/Information"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "首胜记录已保存，仍可继续游历。"
+autowrap_mode = 2
+
+[node name="FirstStepDeadEnd" type="Label" parent="SafeArea/ActionFrame/MenuLayout/Information"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "此局已无法继续行动。\n可查看存档或另启新旅程。"
+autowrap_mode = 2
+
+[node name="FirstStepPending" type="Label" parent="SafeArea/ActionFrame/MenuLayout/Information"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "这场战斗尚未结算。\n已保存的进度会保留。"
+autowrap_mode = 2
+
+[node name="UnsupportedSave" type="Label" parent="SafeArea/ActionFrame/MenuLayout/Information"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = ""
+autowrap_mode = 2
+
+[node name="UnreadableSave" type="Label" parent="SafeArea/ActionFrame/MenuLayout/Information"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"TownDangerLabel"
+text = "现有存档无法读取。\n请先恢复存档，再启新旅程。"
+autowrap_mode = 2
+
+[node name="Actions" type="VBoxContainer" parent="SafeArea/ActionFrame/MenuLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="World" type="Button" parent="SafeArea/ActionFrame/MenuLayout/Actions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_type_variation = &"TownPrimaryButton"
+text = "继续游历"
+
+[node name="ResumeRt" type="Button" parent="SafeArea/ActionFrame/MenuLayout/Actions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_type_variation = &"TownPrimaryButton"
+text = "继续战斗"
+
+[node name="Continue" type="Button" parent="SafeArea/ActionFrame/MenuLayout/Actions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_type_variation = &"TownPrimaryButton"
+text = "继续旅程"
+
+[node name="SaveSummary" type="Label" parent="SafeArea/ActionFrame/MenuLayout/Actions"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"TownMutedLabel"
+text = ""
+autowrap_mode = 2
+max_lines_visible = 2
+
+[node name="NewGame" type="Button" parent="SafeArea/ActionFrame/MenuLayout/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"TownActionButton"
+text = "初入江湖"
+
+[node name="Space" type="Control" parent="SafeArea/ActionFrame/MenuLayout"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Training" type="Button" parent="SafeArea/ActionFrame/MenuLayout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_type_variation = &"TownActionButton"
+text = "武学演练"
+
+[node name="Footer" type="HBoxContainer" parent="SafeArea/ActionFrame/MenuLayout"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HelpButton" type="Button" parent="SafeArea/ActionFrame/MenuLayout/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TownActionButton"
+text = "操作说明"
+
+[node name="Quit" type="Button" parent="SafeArea/ActionFrame/MenuLayout/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TownActionButton"
+text = "退出游戏"
+
+[node name="ModalOverlay" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Dim" type="ColorRect" parent="ModalOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.025, 0.03, 0.03, 0.82)
+
+[node name="Center" type="CenterContainer" parent="ModalOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ModalFrame" type="PanelContainer" parent="ModalOverlay/Center"]
+custom_minimum_size = Vector2(304, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_wood")
+
+[node name="NewJourneyConfirm" type="VBoxContainer" parent="ModalOverlay/Center/ModalFrame"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Label" parent="ModalOverlay/Center/ModalFrame/NewJourneyConfirm"]
+layout_mode = 2
+theme_type_variation = &"TownGoldLabel"
+theme_override_font_sizes/font_size = 18
+text = "另启新旅程"
+
+[node name="ConfirmDescription" type="Label" parent="ModalOverlay/Center/ModalFrame/NewJourneyConfirm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(272, 48)
+layout_mode = 2
+text = "开启新旅程会覆盖当前存档。"
+autowrap_mode = 2
+
+[node name="CancelNewJourney" type="Button" parent="ModalOverlay/Center/ModalFrame/NewJourneyConfirm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"TownPrimaryButton"
+text = "返回，保留存档"
+
+[node name="ConfirmNewJourney" type="Button" parent="ModalOverlay/Center/ModalFrame/NewJourneyConfirm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"TownDangerButton"
+text = "确认覆盖，开始新旅程"
+
+[node name="TrainingPanel" type="VBoxContainer" parent="ModalOverlay/Center/ModalFrame"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="ModalOverlay/Center/ModalFrame/TrainingPanel"]
+layout_mode = 2
+theme_type_variation = &"TownGoldLabel"
+theme_override_font_sizes/font_size = 18
+text = "武学演练"
+
+[node name="Scope" type="Label" parent="ModalOverlay/Center/ModalFrame/TrainingPanel"]
+custom_minimum_size = Vector2(272, 32)
+layout_mode = 2
+text = "独立演练，不改写旅程，\n不获得世界奖励。"
+autowrap_mode = 2
+
+[node name="RealtimeButton" type="Button" parent="ModalOverlay/Center/ModalFrame/TrainingPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"TownActionButton"
+text = "石桥过招 · 1 对 1"
+
+[node name="GroupTrialButton" type="Button" parent="ModalOverlay/Center/ModalFrame/TrainingPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"TownActionButton"
+text = "群战配合 · 2 对 3"
+
+[node name="IndoorTrialButton" type="Button" parent="ModalOverlay/Center/ModalFrame/TrainingPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"TownActionButton"
+text = "账房走位 · 1 对 2"
+
+[node name="CloseTraining" type="Button" parent="ModalOverlay/Center/ModalFrame/TrainingPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_type_variation = &"TownActionButton"
+text = "返回"
+
+[node name="HelpPanel" type="VBoxContainer" parent="ModalOverlay/Center/ModalFrame"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Label" parent="ModalOverlay/Center/ModalFrame/HelpPanel"]
+layout_mode = 2
+theme_type_variation = &"TownGoldLabel"
+theme_override_font_sizes/font_size = 18
+text = "行走与过招"
+
+[node name="Controls" type="Label" parent="ModalOverlay/Center/ModalFrame/HelpPanel"]
+custom_minimum_size = Vector2(272, 0)
+layout_mode = 2
+text = "方向键 / 左摇杆：行走与选择\nA / Enter：确认、交谈与互动\nB / Esc：返回、取消\n\n战斗实时进行，可暂停理招。\nX：释放当前招式；Y：轮换牌序。\nLT：格挡；Start：暂停。\n\n各演练保留自己的操作提示。\n旧存档与部分遭遇仍使用兼容战报。"
+autowrap_mode = 2
+
+[node name="CloseHelpButton" type="Button" parent="ModalOverlay/Center/ModalFrame/HelpPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_type_variation = &"TownActionButton"
+text = "返回"
+
+[node name="CopySource" type="Control" parent="."]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+
+[node name="FreshNewGameCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "初入江湖"
+
+[node name="SaveNewGameCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "另启新旅程"
+
+[node name="CompletedWorldCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "继续游历"
+
+[node name="DeadEndWorldCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "查看当前存档"
+
+[node name="SavedSummaryCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "清河行旅 · 已保存"
+
+[node name="SavedConfirmCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "新旅程将覆盖当前存档。\n现有行旅进度不会保留。"
+
+
+[node name="UnsupportedSaveCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "存档来自更新版本（v%d）。\n请使用较新版本继续。\n当前存档不会被覆盖。"
+
+[node name="PendingRecoveryDefaultCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "这场战斗尚未结算。\n已保存的进度会保留。"
+
+[node name="PendingRecoveryReadyCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "接续已保存的战斗。\n结算前，世界进度保持冻结。"
+
+[node name="PendingRecoveryFailedCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "战斗恢复暂不可用。\n已保存的进度仍在，可重试或退出。"

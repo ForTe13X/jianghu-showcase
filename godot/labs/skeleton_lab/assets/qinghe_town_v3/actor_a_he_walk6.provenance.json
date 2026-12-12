@@ -1,0 +1,887 @@
+{
+  "name": "a_he",
+  "character_id": "a51014d2-9fc7-4f49-8616-5a791b87563e",
+  "animation_name": "jianghu_a_he_cardinal_walk_v1",
+  "source_zip": {
+    "path": "E:\\Jianghu\\art_preparation\\a_he_gait_20261016\\raw_character_export_v1.zip",
+    "sha256": "a195cf406d9f3463be3352a1e75044bb515ff2dfd941fd5dc2560ee2c7177cff",
+    "bytes": 80977
+  },
+  "source_metadata_sha256": "94f829c212073348642dab37e26a72d8754909bc968f3a5a17b3b6e77a7839c5",
+  "source_runtime_idle": {
+    "path": "E:\\Jianghu\\worktrees\\civilian-act-live-20261016\\godot\\labs\\skeleton_lab\\assets\\qinghe_town_v3\\actor_a_he.png",
+    "sha256": "a172063ac93201a530a514edaa13155355598ce479b2c3411daea1a3f63f01e6",
+    "bytes": 4839
+  },
+  "atlas": {
+    "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\a_he_walk6_cardinal_48.png",
+    "sha256": "e49db2b9659257aa267ee55ba3b2365dcbb28cabf1e9ab525a6d52d6821d86d1",
+    "bytes": 24195
+  },
+  "contact_sheet": {
+    "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\native_contact_sheet.png",
+    "sha256": "73ce06e34ee9f9cb6446fe8217967fe96f33924e43233e9f729d667c724ea111",
+    "bytes": 32802
+  },
+  "frames": [
+    {
+      "direction": "south",
+      "index": 0,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/south/frame_000.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\south_walk_00.png",
+        "sha256": "95b063edcac8d4a4a3e698154b049ebff7dd4d6feb5607c6959880a54d2bce4c",
+        "bytes": 1626
+      },
+      "rgba_sha256": "a30fa7fcbe934dc3f7d339ed13d28c46d128711fe88431e8694cd166f739e6ac",
+      "alpha_bbox": [
+        15,
+        4,
+        34,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 545,
+      "alpha_centroid": [
+        23.952293577981653,
+        24.01284403669725
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "south",
+      "index": 1,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/south/frame_001.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\south_walk_01.png",
+        "sha256": "74492727c1e22f34cabe79201bde74f2577066c9c0917846d6ad1cb33956bd19",
+        "bytes": 1558
+      },
+      "rgba_sha256": "98b736a5a1cfa53eeba3c3fc09a1725cf705f1dc5d2ac2866ad4b9151be03721",
+      "alpha_bbox": [
+        15,
+        3,
+        33,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 548,
+      "alpha_centroid": [
+        23.662408759124087,
+        23.30839416058394
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "south",
+      "index": 2,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/south/frame_002.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\south_walk_02.png",
+        "sha256": "502cd66c7ac04a8c3cf3ecec8ee92d502be9cf64c8a0e862e18b027363f9af5f",
+        "bytes": 1553
+      },
+      "rgba_sha256": "b3628381f490887df0ad19a714f70e4207ac8d8a41de4003636950763474c566",
+      "alpha_bbox": [
+        15,
+        3,
+        33,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 548,
+      "alpha_centroid": [
+        23.68978102189781,
+        23.42153284671533
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "south",
+      "index": 3,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/south/frame_003.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\south_walk_03.png",
+        "sha256": "c8aa477b195e8cd36325f7f575812eaf591a802ba72e9cbd1a51a2c7c8b7d5a5",
+        "bytes": 1689
+      },
+      "rgba_sha256": "fe651396c3f4ab4a3ca5db59ddbd071955033038491d375430938dd556743e3b",
+      "alpha_bbox": [
+        15,
+        3,
+        34,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 571,
+      "alpha_centroid": [
+        23.768826619964972,
+        24.026269702276707
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "south",
+      "index": 4,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/south/frame_004.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\south_walk_04.png",
+        "sha256": "cab0ad07c32c690727d0ba7e163d64a077d29bf1c8ac66d001115f0dbb9c01b5",
+        "bytes": 1562
+      },
+      "rgba_sha256": "d7a8e10c4723afc5fee5e07ab74cba78e34bb057c17f29bc93acf116b84da41b",
+      "alpha_bbox": [
+        15,
+        3,
+        34,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 565,
+      "alpha_centroid": [
+        23.869026548672565,
+        23.527433628318583
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "south",
+      "index": 5,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/south/frame_005.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\south_walk_05.png",
+        "sha256": "989658ac1739d6ff494c2badb496977153f08a758b0267dd06636f32485f57ff",
+        "bytes": 1606
+      },
+      "rgba_sha256": "00b32ad8974f0d61fdd6d0c480046ecb7ce1fc2bb7c658415a24abb9f4c4896a",
+      "alpha_bbox": [
+        15,
+        3,
+        34,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 558,
+      "alpha_centroid": [
+        23.93727598566308,
+        23.483870967741936
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "west",
+      "index": 0,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/west/frame_000.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\west_walk_00.png",
+        "sha256": "1f4c4922c6cc32b95c98d9b937ededd69d58ab15a5d168ceb9c93e03e9a47f85",
+        "bytes": 1099
+      },
+      "rgba_sha256": "7759a7416aed73ca4a2d1ce913d2a025131ec7db76421a7c0e033d844ea65a2c",
+      "alpha_bbox": [
+        18,
+        3,
+        32,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 351,
+      "alpha_centroid": [
+        23.76068376068376,
+        22.037037037037038
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "west",
+      "index": 1,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/west/frame_001.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\west_walk_01.png",
+        "sha256": "ac26652169b489d9a367620d4a1e570c88d10ecbb8088568ce2c6ead3743b53d",
+        "bytes": 1389
+      },
+      "rgba_sha256": "bc1b6b51f3ca041887c59290d6e82781cc488f4f8bc349a3ec8cce75b6f4da7f",
+      "alpha_bbox": [
+        14,
+        3,
+        32,
+        44
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 448,
+      "alpha_centroid": [
+        23.857142857142858,
+        24.65625
+      ],
+      "bbox_bottom_relative_to_pivot_y": -2
+    },
+    {
+      "direction": "west",
+      "index": 2,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/west/frame_002.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\west_walk_02.png",
+        "sha256": "150109efab8d35bdb4f484894c8967bdbeb99cd465a08017898b6753eda0f127",
+        "bytes": 1291
+      },
+      "rgba_sha256": "679a2de7219925d1075392485b2e06d10e9484e83a4995e6a6a97e9a5a1a758c",
+      "alpha_bbox": [
+        17,
+        3,
+        34,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 428,
+      "alpha_centroid": [
+        24.488317757009344,
+        24.376168224299064
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "west",
+      "index": 3,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/west/frame_003.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\west_walk_03.png",
+        "sha256": "9d3e7c567a38f2325b862de585b0c9c08243c07bb4cc8823031306a0ea39c0dc",
+        "bytes": 1105
+      },
+      "rgba_sha256": "b908a24246957dc55076a48d4ccfad0f36d9a78c9f178790e7389082ded97a86",
+      "alpha_bbox": [
+        18,
+        4,
+        32,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 357,
+      "alpha_centroid": [
+        23.983193277310924,
+        23.00280112044818
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "west",
+      "index": 4,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/west/frame_004.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\west_walk_04.png",
+        "sha256": "fa7b3981680790b8532336aa5e89821ab5f84b7956b66f3cee86506cdb80b429",
+        "bytes": 1469
+      },
+      "rgba_sha256": "20928bffb05d48de0dafda1233123a30c5d30f471b8d3b165a42babc796eb46a",
+      "alpha_bbox": [
+        14,
+        4,
+        32,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 471,
+      "alpha_centroid": [
+        23.626326963906582,
+        25.56687898089172
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "west",
+      "index": 5,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/west/frame_005.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\west_walk_05.png",
+        "sha256": "7ca190db6347c03022c46ce67ec0f5c8fef0778520189a75f22efc5bc1c6520d",
+        "bytes": 1191
+      },
+      "rgba_sha256": "69c5674fdf82a87ab4705842f8ab9caf152db662c337e772ff13d235836d5b33",
+      "alpha_bbox": [
+        18,
+        4,
+        32,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 381,
+      "alpha_centroid": [
+        24.03937007874016,
+        24.293963254593177
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "east",
+      "index": 0,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/east/frame_000.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\east_walk_00.png",
+        "sha256": "7d78b21e929369d0e346b4d379e5883cf707c1e515327fedf2b12f0d79b08a2e",
+        "bytes": 1141
+      },
+      "rgba_sha256": "e9b54f29852d5bda053afd1471cb0de81f2100d13fe073930f267eade0e30e16",
+      "alpha_bbox": [
+        18,
+        4,
+        30,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 386,
+      "alpha_centroid": [
+        23.704663212435232,
+        24.240932642487046
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "east",
+      "index": 1,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/east/frame_001.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\east_walk_01.png",
+        "sha256": "cfe83b4479f0ea818a4b209f29a04a3be7fe6081d1c8b984b2b6720669de12d4",
+        "bytes": 1270
+      },
+      "rgba_sha256": "cceb7c71aeff39bf8b3be5e55abd48b8ec6a1d58c655aeec5e7946a02adfadcd",
+      "alpha_bbox": [
+        16,
+        4,
+        35,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 443,
+      "alpha_centroid": [
+        23.92099322799097,
+        26.160270880361175
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "east",
+      "index": 2,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/east/frame_002.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\east_walk_02.png",
+        "sha256": "387e03f1dd95e0e6bbf06430559d94532d4a7cbf3d7c65270bb11537c37e9446",
+        "bytes": 1364
+      },
+      "rgba_sha256": "32e5b2c006dba73ca900395e5ab63df2a9f50ea5934ed8e139050406125232c4",
+      "alpha_bbox": [
+        15,
+        4,
+        33,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 435,
+      "alpha_centroid": [
+        23.34022988505747,
+        25.636781609195403
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "east",
+      "index": 3,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/east/frame_003.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\east_walk_03.png",
+        "sha256": "b418ab7975c142e2cebbe1babd3c6cce3ace86e393e9a551968db549e856b3ce",
+        "bytes": 1149
+      },
+      "rgba_sha256": "d988ec5320f77b3707ad8201bc434bc485c61b1ffe4125a8f2713a35ffda70e8",
+      "alpha_bbox": [
+        17,
+        3,
+        30,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 401,
+      "alpha_centroid": [
+        23.591022443890274,
+        23.64588528678304
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "east",
+      "index": 4,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/east/frame_004.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\east_walk_04.png",
+        "sha256": "cce9137df15fbbb5c0a61ea8ace5f6ca6b7c9087d6ebe05f288c275c743f4007",
+        "bytes": 1499
+      },
+      "rgba_sha256": "104fdc913f3e66e6d730d88954aef021f8a8386d3665d063378446839ad11942",
+      "alpha_bbox": [
+        15,
+        3,
+        35,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 515,
+      "alpha_centroid": [
+        23.667961165048542,
+        25.961165048543688
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "east",
+      "index": 5,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/east/frame_005.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\east_walk_05.png",
+        "sha256": "9cfecfa02c02cc03b031fd3736fd662cddbe1739bee7f5b4a88d434d2ffecdf1",
+        "bytes": 1243
+      },
+      "rgba_sha256": "41ba8b8d5542cb98a38552dbe61051f52c756cdc7803106feca3a0fd6ae0b4b1",
+      "alpha_bbox": [
+        16,
+        3,
+        30,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 434,
+      "alpha_centroid": [
+        23.179723502304146,
+        24.398617511520737
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "north",
+      "index": 0,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/north/frame_000.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\north_walk_00.png",
+        "sha256": "1247a5305829d8b7f373385a2b23290344441f632531202daf100f16acdddc68",
+        "bytes": 1163
+      },
+      "rgba_sha256": "d53f85417e8b7fb0cbd2039ff15c5437eea967eb3bc5b473b97bef131d1b5cba",
+      "alpha_bbox": [
+        14,
+        4,
+        33,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 546,
+      "alpha_centroid": [
+        23.437728937728938,
+        24.02747252747253
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "north",
+      "index": 1,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/north/frame_001.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\north_walk_01.png",
+        "sha256": "c10797b2d84d29e836d3fc58b42c67c0527abf3289078bbf1706c7d5395d3e52",
+        "bytes": 1195
+      },
+      "rgba_sha256": "f6003b4abf212a8a6bd17d9be2f42feb9759d5ad104b47fdb41638b43c5d3025",
+      "alpha_bbox": [
+        15,
+        4,
+        33,
+        46
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 551,
+      "alpha_centroid": [
+        23.566243194192378,
+        24.25589836660617
+      ],
+      "bbox_bottom_relative_to_pivot_y": 0
+    },
+    {
+      "direction": "north",
+      "index": 2,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/north/frame_002.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\north_walk_02.png",
+        "sha256": "a8eb8f853a5b441ff46f61f3319431cbd52bec42f2b56b1c69e4ddc6fd352eb5",
+        "bytes": 1147
+      },
+      "rgba_sha256": "f95aa201158bb3d07b701a7cf74aab0ed4384b654b23ed8ccb01d20b2df8d9b9",
+      "alpha_bbox": [
+        16,
+        4,
+        33,
+        46
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 533,
+      "alpha_centroid": [
+        23.79174484052533,
+        24.225140712945592
+      ],
+      "bbox_bottom_relative_to_pivot_y": 0
+    },
+    {
+      "direction": "north",
+      "index": 3,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/north/frame_003.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\north_walk_03.png",
+        "sha256": "a73c59f6a54db0151e20cff7e64447155796e590364d58c25e46ff2810026b2c",
+        "bytes": 1199
+      },
+      "rgba_sha256": "238de43a063e03795da48ee632c1a499999161e42155c69227d0a55e7e0d99bd",
+      "alpha_bbox": [
+        15,
+        4,
+        34,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 567,
+      "alpha_centroid": [
+        23.64021164021164,
+        24.44268077601411
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "north",
+      "index": 4,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/north/frame_004.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\north_walk_04.png",
+        "sha256": "98fb81cf1817bd131053e97f8ebeb56e77e911105fda2b73f261056c77877061",
+        "bytes": 1185
+      },
+      "rgba_sha256": "c467d95646ee0d061c34dc5fdda473f047903551d2023935e63e01c79ed39b81",
+      "alpha_bbox": [
+        15,
+        4,
+        34,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 548,
+      "alpha_centroid": [
+        23.66788321167883,
+        24.093065693430656
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    },
+    {
+      "direction": "north",
+      "index": 5,
+      "zip_entry": "Idle/animations/jianghu_a_he_cardinal_walk_v1/north/frame_005.png",
+      "raw_png": {
+        "path": "E:\\Jianghu\\art_preparation\\living_cast_gait_20261017\\exact_cast_pack_v2\\a_he\\raw_png\\north_walk_05.png",
+        "sha256": "fff184b8409c38fc37f278854d8e99b10d142b19f234fb6e395bc7d8366c8e0e",
+        "bytes": 1219
+      },
+      "rgba_sha256": "828a70e1f2dfc95d45e1a0f18cca10cf4ce35b7ebb80a6adbb8adebb4b89f1b7",
+      "alpha_bbox": [
+        15,
+        4,
+        34,
+        45
+      ],
+      "touches_canvas_edge": false,
+      "opaque_pixel_count": 548,
+      "alpha_centroid": [
+        23.56934306569343,
+        24.025547445255473
+      ],
+      "bbox_bottom_relative_to_pivot_y": -1
+    }
+  ],
+  "idle_rgba_comparisons": [
+    {
+      "direction": "south",
+      "runtime_column": 0,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "56a52382e300230e2530dbd758aee4bc29abe41878479c3a2956750a00267c5f",
+      "runtime_rgba_sha256": "56a52382e300230e2530dbd758aee4bc29abe41878479c3a2956750a00267c5f"
+    },
+    {
+      "direction": "south",
+      "runtime_column": 1,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "56a52382e300230e2530dbd758aee4bc29abe41878479c3a2956750a00267c5f",
+      "runtime_rgba_sha256": "56a52382e300230e2530dbd758aee4bc29abe41878479c3a2956750a00267c5f"
+    },
+    {
+      "direction": "south",
+      "runtime_column": 2,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "56a52382e300230e2530dbd758aee4bc29abe41878479c3a2956750a00267c5f",
+      "runtime_rgba_sha256": "56a52382e300230e2530dbd758aee4bc29abe41878479c3a2956750a00267c5f"
+    },
+    {
+      "direction": "west",
+      "runtime_column": 0,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "5193c8c0fd0c4f7dded9e57d06b5df0b04c6219ba9bd26117201a583c4de7c9a",
+      "runtime_rgba_sha256": "5193c8c0fd0c4f7dded9e57d06b5df0b04c6219ba9bd26117201a583c4de7c9a"
+    },
+    {
+      "direction": "west",
+      "runtime_column": 1,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "5193c8c0fd0c4f7dded9e57d06b5df0b04c6219ba9bd26117201a583c4de7c9a",
+      "runtime_rgba_sha256": "5193c8c0fd0c4f7dded9e57d06b5df0b04c6219ba9bd26117201a583c4de7c9a"
+    },
+    {
+      "direction": "west",
+      "runtime_column": 2,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "5193c8c0fd0c4f7dded9e57d06b5df0b04c6219ba9bd26117201a583c4de7c9a",
+      "runtime_rgba_sha256": "5193c8c0fd0c4f7dded9e57d06b5df0b04c6219ba9bd26117201a583c4de7c9a"
+    },
+    {
+      "direction": "east",
+      "runtime_column": 0,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "4832942780a4935c50c62e09806c0ca06573e4e8f4c50597f10fc6e67b9929f0",
+      "runtime_rgba_sha256": "4832942780a4935c50c62e09806c0ca06573e4e8f4c50597f10fc6e67b9929f0"
+    },
+    {
+      "direction": "east",
+      "runtime_column": 1,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "4832942780a4935c50c62e09806c0ca06573e4e8f4c50597f10fc6e67b9929f0",
+      "runtime_rgba_sha256": "4832942780a4935c50c62e09806c0ca06573e4e8f4c50597f10fc6e67b9929f0"
+    },
+    {
+      "direction": "east",
+      "runtime_column": 2,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "4832942780a4935c50c62e09806c0ca06573e4e8f4c50597f10fc6e67b9929f0",
+      "runtime_rgba_sha256": "4832942780a4935c50c62e09806c0ca06573e4e8f4c50597f10fc6e67b9929f0"
+    },
+    {
+      "direction": "north",
+      "runtime_column": 0,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "eecc9400ef5943b15669f59b2689fd8745fb04a968d534a19b23f02396e42302",
+      "runtime_rgba_sha256": "eecc9400ef5943b15669f59b2689fd8745fb04a968d534a19b23f02396e42302"
+    },
+    {
+      "direction": "north",
+      "runtime_column": 1,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "eecc9400ef5943b15669f59b2689fd8745fb04a968d534a19b23f02396e42302",
+      "runtime_rgba_sha256": "eecc9400ef5943b15669f59b2689fd8745fb04a968d534a19b23f02396e42302"
+    },
+    {
+      "direction": "north",
+      "runtime_column": 2,
+      "rgba_exact": true,
+      "provider_rgba_sha256": "eecc9400ef5943b15669f59b2689fd8745fb04a968d534a19b23f02396e42302",
+      "runtime_rgba_sha256": "eecc9400ef5943b15669f59b2689fd8745fb04a968d534a19b23f02396e42302"
+    }
+  ],
+  "all_twelve_idle_columns_rgba_exact": true,
+  "all24atlas_crops_rgba_exact": true,
+  "unique_walk_frames_per_direction": {
+    "south": 6,
+    "west": 6,
+    "east": 6,
+    "north": 6
+  },
+  "canvas_edge_touches": 0,
+  "silhouette_diagnostics": {
+    "south": {
+      "min_bbox_bottom": 44,
+      "max_bbox_bottom": 44,
+      "min_bbox_left": 15,
+      "max_bbox_right": 34,
+      "scope": "silhouette extent only; not a detected foot contact or semantic anchor acceptance"
+    },
+    "west": {
+      "min_bbox_bottom": 43,
+      "max_bbox_bottom": 44,
+      "min_bbox_left": 14,
+      "max_bbox_right": 34,
+      "scope": "silhouette extent only; not a detected foot contact or semantic anchor acceptance"
+    },
+    "east": {
+      "min_bbox_bottom": 44,
+      "max_bbox_bottom": 44,
+      "min_bbox_left": 15,
+      "max_bbox_right": 35,
+      "scope": "silhouette extent only; not a detected foot contact or semantic anchor acceptance"
+    },
+    "north": {
+      "min_bbox_bottom": 44,
+      "max_bbox_bottom": 45,
+      "min_bbox_left": 14,
+      "max_bbox_right": 34,
+      "scope": "silhouette extent only; not a detected foot contact or semantic anchor acceptance"
+    }
+  },
+  "cyclic_transition_diagnostics": {
+    "south": [
+      {
+        "from": 0,
+        "to": 1,
+        "changed_rgba_pixels": 460,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "changed_rgba_pixels": 296,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "changed_rgba_pixels": 385,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "changed_rgba_pixels": 345,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "changed_rgba_pixels": 300,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 5,
+        "to": 0,
+        "changed_rgba_pixels": 472,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      }
+    ],
+    "west": [
+      {
+        "from": 0,
+        "to": 1,
+        "changed_rgba_pixels": 389,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "changed_rgba_pixels": 335,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "changed_rgba_pixels": 391,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "changed_rgba_pixels": 387,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "changed_rgba_pixels": 400,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 5,
+        "to": 0,
+        "changed_rgba_pixels": 330,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      }
+    ],
+    "east": [
+      {
+        "from": 0,
+        "to": 1,
+        "changed_rgba_pixels": 365,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "changed_rgba_pixels": 375,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "changed_rgba_pixels": 369,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "changed_rgba_pixels": 393,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "changed_rgba_pixels": 387,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 5,
+        "to": 0,
+        "changed_rgba_pixels": 352,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      }
+    ],
+    "north": [
+      {
+        "from": 0,
+        "to": 1,
+        "changed_rgba_pixels": 289,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "changed_rgba_pixels": 279,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "changed_rgba_pixels": 354,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "changed_rgba_pixels": 261,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "changed_rgba_pixels": 229,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      },
+      {
+        "from": 5,
+        "to": 0,
+        "changed_rgba_pixels": 292,
+        "scope": "diagnostic only; no inferred loop quality pass"
+      }
+    ]
+  },
+  "actual_playback_visual_review": "NOT_RUN",
+  "runtime_path": "res://labs/skeleton_lab/assets/qinghe_town_v3/actor_a_he_walk6.png",
+  "admission": "Native review candidate; identity/exact packing checked, actual Godot playback pending",
+  "lin_edge_limit": ""
+}

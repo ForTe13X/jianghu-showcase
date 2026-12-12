@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.accessory.poyun_zhui",
+	"display_name": "破云坠",
+	"item_type": "accessory",
+	"equip_slot": "accessory",
+	"rarity": "epic",
+	"stat_mods": {"attack": 9, "defense": -6, "evasion": -5},
+	"grant_status_ids": ["status.qinghe.huiyan"],
+	"base_value": 280,
+	"tags": ["luxury", "scarce"]
+}

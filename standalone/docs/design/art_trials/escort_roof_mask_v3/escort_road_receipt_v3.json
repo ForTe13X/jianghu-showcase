@@ -1,0 +1,71 @@
+{
+  "source_tile": "D:\\Documents\\Dev\\jianghu-standalone-20260924\\docs\\design\\art_trials\\escort_whole_region_v1\\escort_road_soil_256_v1.png",
+  "world_size": [
+    2048,
+    1152
+  ],
+  "source_routes": [
+    "escort_landscape_v4.gd west_route/east_route",
+    "escort_terrain_v1.gd south_curve"
+  ],
+  "routes": {
+    "west": {
+      "samples": 161,
+      "start": [
+        1034,
+        830
+      ],
+      "end": [
+        505,
+        850
+      ]
+    },
+    "east": {
+      "samples": 241,
+      "start": [
+        1065,
+        874
+      ],
+      "end": [
+        1530,
+        258
+      ]
+    },
+    "south": {
+      "samples": 241,
+      "start": [
+        1024,
+        758
+      ],
+      "end": [
+        1056,
+        1152
+      ]
+    },
+    "west_cap": {
+      "samples": 29,
+      "start": [
+        505,
+        850
+      ],
+      "end": [
+        458,
+        826
+      ]
+    }
+  },
+  "outer_widths": {
+    "west": 108,
+    "east": 104,
+    "south": 104,
+    "west_cap": 84
+  },
+  "core_widths": {
+    "west": 69,
+    "east": 65,
+    "south": 67,
+    "west_cap": 50
+  },
+  "alpha_policy": "union each route once in full-map mask; two visual layers, no arm overlap accumulation",
+  "runtime_collision_added": false
+}

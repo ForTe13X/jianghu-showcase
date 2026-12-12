@@ -1,0 +1,853 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-09-25",
+  "status": "finalized_local_candidate_evidence_not_production_admission",
+  "scope": "Standalone development candidate at world camera origin [390,320], 640x360 native pixels.",
+  "production_admitted": false,
+  "sources": [
+    {
+      "path": "docs/design/art_trials/bamboo_v34/floor_sources/floor_0.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "Pro",
+      "job_id": "70caa634-9d1d-4569-ad85-4714c78c00da",
+      "asset_id": "a58360ee-3a9b-5dda-adae-f9acc26dce8e",
+      "seed": 260934,
+      "style_reference": "docs/design/art_trials/bamboo_v29/district_moss_style_28.png",
+      "review_status": "rejected_as_production_floor",
+      "review_reason": "Flat floor with widely spaced large marks.",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 3665,
+      "sha256": "3F6E2FB6EC8B959F394C93B8A0CADC7F76C1D54B98D38199ECAD183DA8ED4F84",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        128,
+        128
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/floor_sources/floor_1.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "Pro",
+      "job_id": "70caa634-9d1d-4569-ad85-4714c78c00da",
+      "asset_id": "a58360ee-3a9b-5dda-adae-f9acc26dce8e",
+      "seed": 260934,
+      "style_reference": "docs/design/art_trials/bamboo_v29/district_moss_style_28.png",
+      "review_status": "rejected_as_production_floor",
+      "review_reason": "Flat floor with widely spaced large marks.",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 3266,
+      "sha256": "D73E1685F1E4264C1411126B5B67CF4BE28619A984A94DDA49D5C48E9C05E556",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        128,
+        128
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/floor_sources/floor_2.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "Pro",
+      "job_id": "70caa634-9d1d-4569-ad85-4714c78c00da",
+      "asset_id": "a58360ee-3a9b-5dda-adae-f9acc26dce8e",
+      "seed": 260934,
+      "style_reference": "docs/design/art_trials/bamboo_v29/district_moss_style_28.png",
+      "review_status": "rejected_as_production_floor",
+      "review_reason": "Flat floor with widely spaced large marks.",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 3722,
+      "sha256": "8A66847A30CA56260FDF4D703A6BF9048DBFC1052A0951AEE8103AB1EB1F7275",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        128,
+        128
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/floor_sources/floor_3.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "Pro",
+      "job_id": "70caa634-9d1d-4569-ad85-4714c78c00da",
+      "asset_id": "a58360ee-3a9b-5dda-adae-f9acc26dce8e",
+      "seed": 260934,
+      "style_reference": "docs/design/art_trials/bamboo_v29/district_moss_style_28.png",
+      "review_status": "rejected_as_production_floor",
+      "review_reason": "Flat floor with widely spaced large marks.",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 3621,
+      "sha256": "3FBA5DA66C914B05AB046E346D7177FADD4A203E456B1C5E606CB1DC58E2A762",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        128,
+        128
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/floor_sources/floor_moss.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "Pixenedit",
+      "job_id": "6ac66aaa-0c14-4199-a522-097a6d31a458",
+      "asset_id": "c4737d18-9eb3-57b3-9c3b-5b26ac674ffc",
+      "seed": 260935,
+      "review_status": "rejected",
+      "review_reason": "Circular isolated moss islands.",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 6582,
+      "sha256": "85B2ACA97E185AAE5A840D573F7F1DFB7AD53F159E3AFB1BBD4B8C5BC1EB7475",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        128,
+        128
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/floor_sources/floor_grit.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "Pixenedit",
+      "job_id": "5c71b857-9840-4256-948f-7be844e5563c",
+      "asset_id": "36be6bbf-8f2c-59b6-b649-b2a9f6ee6756",
+      "seed": 260937,
+      "review_status": "engineering_input_only",
+      "review_reason": "Warm noisy texture; first headless route proof only.",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 29478,
+      "sha256": "5ECEF8A75EB6544055739CB7ECF6B1AFA363B18174F7149E626D90F1563400A1",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        128,
+        128
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/floor_sources/floor_palette_grit.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "PixFlux",
+      "job_id": "72e5d4c0-3a79-4c61-b9be-f02294dc5e65",
+      "asset_id": "6589af11-d769-53eb-a7ee-a833821c3b07",
+      "seed": 260938,
+      "review_status": "rejected",
+      "review_reason": "Circular texture remains.",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 9909,
+      "sha256": "095C5E1F9467CC4E5E0A740862BE210C162FFE295E02D6818B15D01EA577B241",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        128,
+        128
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/dense_bamboo.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "object",
+      "object_id": "7e3be776-c819-4348-898d-7c0a1a278b60",
+      "job_id": "c83f0cbd-6142-4ff4-af8a-e9ce45694a10",
+      "group_id": "5159455b-b3a4-4c1d-a1af-2bfe49741258",
+      "seed": 260936,
+      "review_status": "retained_for_reviewed_local_candidate_not_production_admitted",
+      "review_reason": "Current placement appears in the inspected V34 real-renderer tour; broader integration remains open.",
+      "dimensions": [
+        256,
+        192
+      ],
+      "mode": "RGBA",
+      "bytes": 67036,
+      "sha256": "FBDFB4C79C8B33B3F7B5B2C22D3380D13D3C6B7660A2FEDC48A55B0E62E63C40",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        248,
+        192
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/full_ground_source.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "Pro",
+      "job_id": "62404096-e126-4416-9eeb-303ea7aac101",
+      "asset_id": "f64989d5-97e5-5ed9-980c-e0febf144c73",
+      "seed": 260939,
+      "style_reference": "labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png",
+      "review_status": "superseded_by_bounded_correction",
+      "review_reason": "Improved forest palette; unintended far-left path and shelf-like moss shapes.",
+      "dimensions": [
+        640,
+        360
+      ],
+      "mode": "RGBA",
+      "bytes": 85799,
+      "sha256": "225A1A088E1B5400A5FAB7BB8D8E0D95CB4ABF2C37C34F8522367DCF285CFFB5",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        640,
+        360
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/low_forest_edge.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "object",
+      "object_id": "7f73346f-a3f9-4452-b900-637f192e8829",
+      "job_id": "ba37ee6c-b09a-4424-b8c4-007649994ef8",
+      "group_id": "b446c1af-22e1-45e1-b281-e12919630537",
+      "seed": 260940,
+      "review_status": "retained_for_reviewed_local_candidate_not_production_admitted",
+      "review_reason": "Current placement appears in the inspected V34 real-renderer tour; broader integration remains open.",
+      "dimensions": [
+        192,
+        64
+      ],
+      "mode": "RGBA",
+      "bytes": 20190,
+      "sha256": "E6E5B14265542BF79DFDB98B11BB03C00FDF406BC53607E441A2AC19EF5BC46B",
+      "alpha_bounds_exclusive": [
+        7,
+        5,
+        178,
+        62
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/ground_correction_return.png",
+      "category": "new_source",
+      "provider": "PixelLab",
+      "operation_family": "regular_inpaint",
+      "job_id": "dc9fb292-1f55-43f4-b685-b2ce1789d72f",
+      "asset_id": "78f362aa-2ced-59ef-ab64-00e6110b8ed5",
+      "seed": 260941,
+      "input": "docs/design/art_trials/bamboo_v34/ground_correction_input.png",
+      "mask": "docs/design/art_trials/bamboo_v34/ground_correction_mask.png",
+      "review_status": "retained_for_reviewed_local_candidate_not_production_admitted",
+      "dimensions": [
+        512,
+        360
+      ],
+      "mode": "RGBA",
+      "bytes": 68493,
+      "sha256": "733ED17F9E17A4F51F4139FB55FBDEF06971CCB7CBDAD7D930BA89AA439E0D40",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        512,
+        360
+      ],
+      "review_reason": "Current placement appears in the inspected V34 real-renderer tour; broader integration remains open."
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/bamboo_edge_mass_candidate.png",
+      "category": "inherited_source",
+      "provider": "PixelLab",
+      "object_id": "5c1a0042-a7a5-40e5-a5e6-9d56f8363098",
+      "job_id": "32061831-f6ce-49b8-9f6c-d287599eff48",
+      "provenance_review": "docs/design/art_trials/bamboo_v29/REVIEW.md",
+      "review_status": "inherited_isolated_source_only",
+      "dimensions": [
+        128,
+        160
+      ],
+      "mode": "RGBA",
+      "bytes": 23375,
+      "sha256": "B942B967B89AE26B0BED5FFB4C8B17FF5713FA86320A885DBB9FF88D4560F5BC",
+      "alpha_bounds_exclusive": [
+        15,
+        4,
+        112,
+        153
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/hero_tree_trunk_candidate.png",
+      "category": "inherited_source",
+      "provider": "PixelLab",
+      "object_id": "325a9779-2349-4d8f-8b2c-8b598f82705e",
+      "job_id": "9fa0a427-2d43-4a86-9ff6-baa154a3b5d4",
+      "provenance_review": "docs/design/art_trials/bamboo_v29/REVIEW.md",
+      "review_status": "inherited_isolated_source_only",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "bytes": 15051,
+      "sha256": "AEA0F27765C219D8A8E9675C4A6D9B3F460DF3404C9FF798620A5F2075A48ABA",
+      "alpha_bounds_exclusive": [
+        13,
+        5,
+        114,
+        123
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/hero_canopy_candidate_14.png",
+      "category": "inherited_source",
+      "provider": "PixelLab",
+      "object_id": "010db144-6ad3-46da-8ce9-4c06ebf348b3",
+      "job_id": "df364bc9-0312-4b8c-823d-d8d7ad54e089",
+      "provenance_review": "docs/design/art_trials/bamboo_v29/REVIEW.md",
+      "review_status": "inherited_isolated_source_only",
+      "dimensions": [
+        160,
+        160
+      ],
+      "mode": "RGBA",
+      "bytes": 21473,
+      "sha256": "4FA65FD320D6805E0ACEFB179CF59F155DB52C0F16ADCA91B573AF718547F8D0",
+      "alpha_bounds_exclusive": [
+        6,
+        15,
+        154,
+        134
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/understory_low_19.png",
+      "category": "inherited_source",
+      "provider": "PixelLab",
+      "object_id": "bc39a4ce-ad9e-4778-86c7-724684aca096",
+      "job_id": "063bbec9-9caa-4356-83c5-e6d25c5a1d48",
+      "provenance_review": "docs/design/art_trials/bamboo_v29/REVIEW.md",
+      "review_status": "inherited_isolated_source_only",
+      "dimensions": [
+        96,
+        64
+      ],
+      "mode": "RGBA",
+      "bytes": 9397,
+      "sha256": "72AA1DC70E9E8FD1AC878B54BA7451B3416A10707DD9BFE1F8C8E37E3DD551D6",
+      "alpha_bounds_exclusive": [
+        3,
+        6,
+        93,
+        60
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/bamboo_lateral_candidate.png",
+      "category": "inherited_source",
+      "provider": "PixelLab",
+      "object_id": "8b4edd20-0f79-421b-8801-d8b0dd9f5861",
+      "job_id": "f84fac71-26f6-4f9e-880f-8d9a56f2cc5a",
+      "provenance_review": "docs/design/art_trials/bamboo_v29/REVIEW.md",
+      "review_status": "inherited_isolated_source_only",
+      "dimensions": [
+        160,
+        160
+      ],
+      "mode": "RGBA",
+      "bytes": 26310,
+      "sha256": "C7B3CBC83880FB12672E2CBC9C28ED7B0C15697D7D91B3F4D8AF4799F4F713E0",
+      "alpha_bounds_exclusive": [
+        16,
+        5,
+        143,
+        154
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/bamboo_edge_culms_26.png",
+      "category": "inherited_source",
+      "provider": "PixelLab",
+      "object_id": "cefd32dd-53f8-4d80-abbc-8dca045e3b2b",
+      "job_id": "0ca50ed9-d86a-4de9-b62f-ea1a496f2cac",
+      "provenance_review": "docs/design/art_trials/bamboo_v29/REVIEW.md",
+      "review_status": "inherited_isolated_source_only",
+      "dimensions": [
+        160,
+        192
+      ],
+      "mode": "RGBA",
+      "bytes": 30190,
+      "sha256": "5F9B3A34890E2EFD17DA663865D887EDDE0E69DCB21700F4B1D2E92AECB81C2B",
+      "alpha_bounds_exclusive": [
+        20,
+        6,
+        140,
+        187
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/terrain_route_study_18.png",
+      "category": "inherited_source",
+      "provider": "PixelLab_source_pixels_with_offline_assembly",
+      "provenance_review": "docs/design/art_trials/bamboo_v29/REVIEW.md",
+      "purpose": "Earth-road pixels selected under newly audited route ownership; old road alignment is not reused.",
+      "review_status": "inherited_isolated_composite_only",
+      "dimensions": [
+        640,
+        360
+      ],
+      "mode": "RGBA",
+      "bytes": 58273,
+      "sha256": "8E85E4795EA7C00A4F6DB116DAF823D9E5E0FD8ABBD2EF22712AE5EF2E298B5E",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        640,
+        360
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/district_moss_style_28.png",
+      "category": "style_reference",
+      "role": "style_reference_only",
+      "source_crop": [
+        384,
+        128,
+        64,
+        64
+      ],
+      "source_path": "labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png",
+      "dimensions": [
+        64,
+        64
+      ],
+      "mode": "RGBA",
+      "bytes": 3100,
+      "sha256": "1A30A9E776BD377660E5F7537813A52EDD52FA3AEE71EFA8B2380D6272F72474",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        64,
+        64
+      ]
+    },
+    {
+      "path": "labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png",
+      "category": "style_reference",
+      "role": "existing_production_district_and_style_reference",
+      "provenance_review": "labs/skeleton_lab/assets/encounter_tiles/PIXELLAB_PROVENANCE.md",
+      "dimensions": [
+        688,
+        384
+      ],
+      "mode": "RGBA",
+      "bytes": 187191,
+      "sha256": "6C3C822FF608228E06D7A0BC0AEDDDC9AEE1D5F2BB16803B8E098D2C2268109D",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        688,
+        384
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/ground_correction_input.png",
+      "category": "correction_chain",
+      "role": "native_left_crop",
+      "source": "docs/design/art_trials/bamboo_v34/full_ground_source.png",
+      "crop": [
+        0,
+        0,
+        512,
+        360
+      ],
+      "recipe": "docs/design/art_trials/bamboo_v34/prepare_ground_correction.py",
+      "dimensions": [
+        512,
+        360
+      ],
+      "mode": "RGBA",
+      "bytes": 70077,
+      "sha256": "9F23774EB4830C624F0C164B0918BD492A12ED81368B03542966FDCBC684A977",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        512,
+        360
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/ground_correction_mask.png",
+      "category": "correction_chain",
+      "role": "binary_ownership_mask",
+      "recipe": "docs/design/art_trials/bamboo_v34/prepare_ground_correction.py",
+      "dimensions": [
+        512,
+        360
+      ],
+      "mode": "RGB",
+      "bytes": 2014,
+      "sha256": "1CB4CBC968785DF4D6EDDD433D126602D7EC549D1CB99EBC7D6CE6BDB0B070FA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/corrected_ground_source.png",
+      "category": "correction_chain",
+      "role": "bounded_source_merge",
+      "inputs": [
+        "docs/design/art_trials/bamboo_v34/full_ground_source.png",
+        "docs/design/art_trials/bamboo_v34/ground_correction_return.png",
+        "docs/design/art_trials/bamboo_v34/ground_correction_mask.png"
+      ],
+      "recipe": "docs/design/art_trials/bamboo_v34/merge_ground_correction.py",
+      "changed_inside_mask": 60566,
+      "changed_outside_mask": 0,
+      "transform": "Native source pixels at original coordinates; no scaling or alpha fade.",
+      "review_status": "selected_rendered_local_candidate_not_production_admitted",
+      "dimensions": [
+        640,
+        360
+      ],
+      "mode": "RGBA",
+      "bytes": 84317,
+      "sha256": "856492324D22243EADC485ECA6DE4061B7E07A6E58EB7D1F4BBF69B8234CCD5F",
+      "alpha_bounds_exclusive": [
+        0,
+        0,
+        640,
+        360
+      ]
+    }
+  ],
+  "route_audit": "docs/design/art_trials/bamboo_v34/ROUTE_AUDIT.md",
+  "route_data": "docs/design/art_trials/bamboo_v34/runtime_route_audit.json",
+  "engineering_assembly": {
+    "script": "docs/design/art_trials/bamboo_v34/assemble_layered_ground.py",
+    "first_headless_input": "floor_sources/floor_grit.png",
+    "current_default_input": "corrected_ground_source.png",
+    "method": "Native corrected floor with binary ownership of inherited earth pixels under audited west branch and new connector; separate native objects.",
+    "limits": "The final corrected source and current object placements were recorded in the fixed-camera local Main/Encounter tour. External joins and normal production integration remain unverified."
+  },
+  "headless_observation_snapshot": {
+    "path": "docs/design/art_trials/bamboo_v34/headless_tour.log",
+    "bytes": 20202,
+    "sha256": "0E4A487E1F87A8F1F4E6C9D6C8A2FA6973AAF9665229BFE969D62E22BDA7C48A",
+    "accepted_distance_logical_pixels": 1097.39744901657,
+    "hero_root_next_4px_rejected": true,
+    "state_unchanged_before_forage": true,
+    "state_valid_before_and_after_forage": true,
+    "saved_state_matches_before_and_after_forage": true,
+    "forage_receipt": "搜得：轻竹甲, 轻竹甲, 货资 2 份",
+    "visual_evidence": false,
+    "limits": "First warm-floor engineering run; this log renders no pixels and does not certify later asset or placement revisions. Final corrected-camera movie and stills are recorded separately under outputs and rendered_observation. Exported builds and external joins remain unverified."
+  },
+  "open_gates": [
+    "32px external north/south joins",
+    "district water and landmark ownership",
+    "broader regional visual consistency",
+    "normal Encounter production integration",
+    "remaining five encounter profiles and broader project reimplementation"
+  ],
+  "outputs": [
+    {
+      "path": "docs/design/art_trials/bamboo_v34/ground.png",
+      "role": "recorded_candidate_ground",
+      "bytes": 80632,
+      "sha256": "D2C098920C33B1024E96FE3BB83ACBB10C1063376D6404E41408C5D03651B076",
+      "dimensions": [
+        640,
+        360
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/empty_floor.png",
+      "role": "recorded_floor_without_road",
+      "bytes": 78691,
+      "sha256": "1AFED94B91B30482FA27BBC201848B65BBAAE40DB14A82A6C85090C50A5959D4",
+      "dimensions": [
+        640,
+        360
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/layered_composition.png",
+      "role": "offline_layered_contact",
+      "bytes": 271041,
+      "sha256": "DA40253E9DDFF26BA259E955389E6593948F1490C639F785F3911F01895A9E2A",
+      "dimensions": [
+        640,
+        360
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/road_ownership.png",
+      "role": "binary_road_ownership",
+      "bytes": 2369,
+      "sha256": "528B8DE354C577816D9FCA1CEC6EFBCC77A7F9EE10182BD584A1097807A4F365",
+      "dimensions": [
+        640,
+        360
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/objects.json",
+      "role": "recorded_object_positions_and_footprints",
+      "bytes": 1726,
+      "sha256": "AEBD89329011CFF26863838194E30F38D240CB7BB48227305CB0620C01B1ADAC"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/assemble_layered_ground.py",
+      "role": "offline_assembly_recipe",
+      "bytes": 6190,
+      "sha256": "C05755E9551D495F99BB6EE6A4BB99271BB583DB1A4E7FFE3BE3F307AFE48799"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/prepare_ground_correction.py",
+      "role": "native_edit_crop_and_mask_recipe",
+      "bytes": 618,
+      "sha256": "B1AAFC52E164EB445FA0A3F764A788107BF29E3E3CAC528C2EDE0B2C795FA311"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/merge_ground_correction.py",
+      "role": "bounded_edit_merge_recipe",
+      "bytes": 1153,
+      "sha256": "BA5F29137F56638322382C5AEF2DD3B49C20E84E0CE6A794EE9C05C553390EA9"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/ground_correction_report.json",
+      "role": "correction_pixel_ownership_report",
+      "bytes": 220,
+      "sha256": "4076FA49B9903AD49656D2D57D9FBD9ED0A22144C5022E4B17773F6C334B6C59"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/runtime_route_audit.json",
+      "role": "route_and_blocker_planning_geometry",
+      "bytes": 287248,
+      "sha256": "A2B572578D759B8FC2B443F3DA9F0213C32FFFA9FFF2377A1AE5BFB7A47F66B2"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/audit_runtime_route.py",
+      "role": "route_geometry_audit_recipe",
+      "bytes": 13681,
+      "sha256": "2AAC4D00EFE3E383D23872CB8E7184515F1255499B812913D1FE1A11AA0F7F05"
+    },
+    {
+      "path": "labs/standalone_qinghe/bamboo_west_layered_tour.gd",
+      "role": "recorded_development_driver",
+      "bytes": 17370,
+      "sha256": "79E97E60F17B3DA4CC4510A9F47C298D29BF433EC25F6951E402D9CABDDC742B"
+    },
+    {
+      "path": "labs/standalone_qinghe/bamboo_west_layered_tour.tscn",
+      "role": "recorded_development_scene",
+      "bytes": 219,
+      "sha256": "1D0B81597E14647315326542B6C160EEA62B517B00DDB0F48EC9D2453D52C245"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/layered_west_tour.log",
+      "role": "final_corrected_candidate_runtime_log",
+      "bytes": 9929,
+      "sha256": "8EB2D974F0D87E5B5747849674B2089CF74CE53ACD3DF3368221CF4EE22E6534"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/layered_west_tour.mp4",
+      "role": "final_real_renderer_movie",
+      "bytes": 2005298,
+      "sha256": "639D864F70271414ADD875F1D18C7D9980AB730CA97BEAB3E933C099BB908BBD",
+      "codec": "h264",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "fps": 30,
+      "frames": 717,
+      "duration_seconds": 23.9
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/runtime_west_path.png",
+      "role": "inspected_movie_still",
+      "bytes": 998287,
+      "sha256": "D8233D2366C32FE4993F769EF7752C9009F05F19C34846FCD0617CF7C88512D9",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "movie_time_seconds": 8.0
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/runtime_root_collision.png",
+      "role": "inspected_movie_still",
+      "bytes": 994864,
+      "sha256": "5BBCD015AB147C34B12D7E24ACC3181FC9FB50F8904AC55BDD74CCA3999F0A93",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "movie_time_seconds": 11.7
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/runtime_connector.png",
+      "role": "inspected_movie_still",
+      "bytes": 995763,
+      "sha256": "4EA92A025205EC4F777825986AEEA2825868EFB39BA03E16D789AE7B4743271A",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "movie_time_seconds": 18.5
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/runtime_forage.png",
+      "role": "inspected_movie_still",
+      "bytes": 1020053,
+      "sha256": "F635107628A1DA3827DDB141DD2C32EBD70875288422A811A9919DB7ACA570C6",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "movie_time_seconds": 22.7
+    },
+    {
+      "path": "labs/standalone_qinghe/bamboo_west_baseline.gd",
+      "role": "normal_renderer_baseline_driver",
+      "bytes": 1688,
+      "sha256": "E1F656DC2AF59CDF88A9E208FF117E1536C09EF0669892399A534527AD89C67E"
+    },
+    {
+      "path": "labs/standalone_qinghe/bamboo_west_baseline.tscn",
+      "role": "normal_renderer_baseline_scene",
+      "bytes": 202,
+      "sha256": "14858FBDD7CB928BDC22109F76C81CB243845434E9B88ECCBBA55247DD3A9A38"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/runtime_baseline.png",
+      "role": "inspected_godot_mcp_normal_renderer_screenshot",
+      "bytes": 181751,
+      "sha256": "81E11DA02DC20BADE63FDEACD086CD509D3D4C033927C6667D71977A2B6B056D",
+      "dimensions": [
+        1201,
+        676
+      ],
+      "capture_method": "Godot MCP Pro get_game_screenshot",
+      "logical_content_dimensions": [
+        640,
+        360
+      ]
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/runtime_west_comparison.png",
+      "role": "inspected_corresponding_candidate_movie_still",
+      "bytes": 997462,
+      "sha256": "0DF92E9177F30AFA487EBF6FD8932F83CC3514DED3E129E12A13BC143FDDC9DA",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "movie_time_seconds": 10.5,
+      "logical_content_dimensions": [
+        640,
+        360
+      ]
+    }
+  ],
+  "rendered_observation": {
+    "movie": "docs/design/art_trials/bamboo_v34/layered_west_tour.mp4",
+    "log": "docs/design/art_trials/bamboo_v34/layered_west_tour.log",
+    "camera_origin": [
+      390,
+      320
+    ],
+    "native_camera_dimensions": [
+      640,
+      360
+    ],
+    "accepted_distance_logical_pixels": 1097.39744901657,
+    "hero_root_blocked_push_frames": 14,
+    "hero_root_next_4px_rejected": true,
+    "driver_minimum_blocked_push_frames": 3,
+    "state_unchanged_before_forage": true,
+    "state_valid_before_and_after_forage": true,
+    "saved_state_matches_before_and_after_forage": true,
+    "forage_input": "E through normal input dispatcher after accepted traversal",
+    "forage_receipt": "搜得：轻竹甲, 轻竹甲, 货资 2 份",
+    "inspected_stills": 4,
+    "evidence_limit": "Scripted local candidate camera in real Main/Encounter with initial Bamboo tile and transient actor placement staged. No normal art admission, external joins or continuous Town travel.",
+    "inspected_additional_comparison_images": 2
+  },
+  "godot_mcp_pro_validation": {
+    "tool": "validate_script",
+    "results": [
+      {
+        "path": "res://labs/standalone_qinghe/bamboo_west_layered_tour.gd",
+        "valid": true,
+        "message": "Script compiles successfully"
+      },
+      {
+        "path": "res://labs/standalone_qinghe/bamboo_west_baseline.gd",
+        "valid": true,
+        "message": "Script compiles successfully"
+      }
+    ],
+    "scope": "Final development capture and comparison scripts; not a full regression or production art admission."
+  },
+  "normal_renderer_baseline_observation": {
+    "tools": [
+      "play_scene",
+      "get_game_screenshot",
+      "execute_game_script"
+    ],
+    "scene": "res://labs/standalone_qinghe/bamboo_west_baseline.tscn",
+    "save_dir": "user://bamboo_west_baseline_saves",
+    "phase": 3,
+    "content_scale_dimensions": [
+      640,
+      360
+    ],
+    "capture_dimensions": [
+      1201,
+      676
+    ],
+    "world_root_position": [
+      -390,
+      -320
+    ],
+    "player_top_left_world": [
+      468.9034,
+      457.8917
+    ],
+    "player_foot_screen": [
+      90.90335,
+      170.8917
+    ],
+    "state_valid": true,
+    "state_hash_unchanged": true,
+    "saved_state_matches": true,
+    "production_renderer_modified": false,
+    "scene_and_owned_editor_stopped_after_capture": true,
+    "comparison": "runtime_west_comparison.png at movie10.50s, 1280x720; same logical camera and foot, different display resolution and patrol phase."
+  }
+}

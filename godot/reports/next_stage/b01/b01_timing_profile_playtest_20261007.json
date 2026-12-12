@@ -1,0 +1,321 @@
+{
+  "candidate_content_hash": "3cd7de1fe7ac09ff20c8e6e264fd0c576412c17b69ab6e2d5db1114f267fed83",
+  "cases": [
+    {
+      "action_event_boundaries": [
+        18,
+        20,
+        39
+      ],
+      "actor": "world_player",
+      "actor_ended_idle": true,
+      "actual_counter": [
+        12,
+        18
+      ],
+      "actual_profile": [
+        18,
+        2,
+        19
+      ],
+      "card_instance_id": "world_hengsao_qianjun_01",
+      "expected": [
+        18,
+        2,
+        19
+      ],
+      "expected_counter": [
+        12,
+        18
+      ],
+      "expected_event_boundaries": [
+        18,
+        20,
+        39
+      ],
+      "observed_phase_ticks": {
+        "active": 18,
+        "idle": 39,
+        "recovery": 20
+      },
+      "opponent_remained_manual": true,
+      "passed": true,
+      "seed": 71000,
+      "skill": "rt.skill.world_candidate_hengsao_qianjun"
+    },
+    {
+      "action_event_boundaries": [
+        16,
+        17,
+        34
+      ],
+      "actor": "world_player",
+      "actor_ended_idle": true,
+      "actual_counter": [
+        10,
+        16
+      ],
+      "actual_profile": [
+        16,
+        1,
+        17
+      ],
+      "card_instance_id": "world_hantan_zhang_01",
+      "expected": [
+        16,
+        1,
+        17
+      ],
+      "expected_counter": [
+        10,
+        16
+      ],
+      "expected_event_boundaries": [
+        16,
+        17,
+        34
+      ],
+      "observed_phase_ticks": {
+        "active": 16,
+        "idle": 34,
+        "recovery": 17
+      },
+      "opponent_remained_manual": true,
+      "passed": true,
+      "seed": 71000,
+      "skill": "rt.skill.world_candidate_hantan_zhang"
+    },
+    {
+      "action_event_boundaries": [
+        10,
+        11,
+        23
+      ],
+      "actor": "world_player",
+      "actor_ended_idle": true,
+      "actual_counter": [
+        -1,
+        -1
+      ],
+      "actual_profile": [
+        10,
+        1,
+        12
+      ],
+      "card_instance_id": "world_liuye_feidao_02",
+      "expected": [
+        10,
+        1,
+        12
+      ],
+      "expected_counter": [],
+      "expected_event_boundaries": [
+        10,
+        11,
+        23
+      ],
+      "observed_phase_ticks": {
+        "active": 10,
+        "idle": 23,
+        "recovery": 11
+      },
+      "opponent_remained_manual": true,
+      "passed": true,
+      "seed": 71000,
+      "skill": "rt.skill.world_candidate_liuye_feidao"
+    },
+    {
+      "action_event_boundaries": [
+        12,
+        13,
+        26
+      ],
+      "actor": "world_player",
+      "actor_ended_idle": true,
+      "actual_counter": [
+        8,
+        12
+      ],
+      "actual_profile": [
+        12,
+        1,
+        13
+      ],
+      "card_instance_id": "world_pofeng_dao_02",
+      "expected": [
+        12,
+        1,
+        13
+      ],
+      "expected_counter": [
+        8,
+        12
+      ],
+      "expected_event_boundaries": [
+        12,
+        13,
+        26
+      ],
+      "observed_phase_ticks": {
+        "active": 12,
+        "idle": 26,
+        "recovery": 13
+      },
+      "opponent_remained_manual": true,
+      "passed": true,
+      "seed": 71000,
+      "skill": "rt.skill.world_candidate_pofeng_dao"
+    },
+    {
+      "action_event_boundaries": [
+        14,
+        16,
+        33
+      ],
+      "actor": "world_player",
+      "actor_ended_idle": true,
+      "actual_counter": [
+        9,
+        14
+      ],
+      "actual_profile": [
+        14,
+        2,
+        17
+      ],
+      "card_instance_id": "world_leiyin_quan_01",
+      "expected": [
+        14,
+        2,
+        17
+      ],
+      "expected_counter": [
+        9,
+        14
+      ],
+      "expected_event_boundaries": [
+        14,
+        16,
+        33
+      ],
+      "observed_phase_ticks": {
+        "active": 14,
+        "idle": 33,
+        "recovery": 16
+      },
+      "opponent_remained_manual": true,
+      "passed": true,
+      "seed": 71000,
+      "skill": "rt.skill.world_candidate_leiyin_quan"
+    },
+    {
+      "action_event_boundaries": [
+        13,
+        14,
+        28
+      ],
+      "actor": "rival",
+      "actor_ended_idle": true,
+      "actual_counter": [
+        9,
+        13
+      ],
+      "actual_profile": [
+        13,
+        1,
+        14
+      ],
+      "card_instance_id": "rival_pofeng_dao_01",
+      "expected": [
+        13,
+        1,
+        14
+      ],
+      "expected_counter": [
+        9,
+        13
+      ],
+      "expected_event_boundaries": [
+        13,
+        14,
+        28
+      ],
+      "observed_phase_ticks": {
+        "active": 13,
+        "idle": 28,
+        "recovery": 14
+      },
+      "opponent_remained_manual": true,
+      "passed": true,
+      "seed": 71000,
+      "skill": "rt.skill.world_candidate_pofeng_dao"
+    },
+    {
+      "action_event_boundaries": [
+        13,
+        14,
+        28
+      ],
+      "actor": "rival",
+      "actor_ended_idle": true,
+      "actual_counter": [
+        9,
+        13
+      ],
+      "actual_profile": [
+        13,
+        1,
+        14
+      ],
+      "card_instance_id": "rival_pudao_kan_02",
+      "expected": [
+        13,
+        1,
+        14
+      ],
+      "expected_counter": [
+        9,
+        13
+      ],
+      "expected_event_boundaries": [
+        13,
+        14,
+        28
+      ],
+      "observed_phase_ticks": {
+        "active": 13,
+        "idle": 28,
+        "recovery": 14
+      },
+      "opponent_remained_manual": true,
+      "passed": true,
+      "seed": 71000,
+      "skill": "rt.skill.world_candidate_pudao_kan"
+    }
+  ],
+  "date": "2026-10-07",
+  "evidence_type": "b01_detached_action_timing_profile_playtest",
+  "execution": "Godot editor script; RtBattleFactory and RtBattleStep; no SceneTree or canonical world state",
+  "limitations": [
+    "Detached reducer exercise; not a human feel or balance playtest.",
+    "No live combat rendering, save, settlement, rewards, or world entry."
+  ],
+  "ok": true,
+  "passed": 7,
+  "selected_timing_policy": "owner-approved unvalidated starting action-phase profiles",
+  "total": 7,
+  "source_revision": "49ee3e502bdcca8ec55a89ac15e550a50cd09482",
+  "source_hashes": {
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/skills.json": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/decks.json": "eb5eb62aa4ee511e964126bc9a27e250ebd34586b427b288b0ed4bb0733d157c",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/scenarios.json": "bbfb44312ffe190db1523bd3f0dba3c200dac719df0ef58fcc86238791e33fc8",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/rulesets.json": "e6966303ee8baee57d1efdba1393eda02b6e8a5d9bd87c61e3d703a54afdb0b2",
+    "godot/labs/combat_rt_lab/runtime/rt_content_loader.gd": "8ef644842c98186c672f2e60fe918f2c32641e6108b76efc38ca0b98869b0fb8",
+    "godot/labs/combat_rt_lab/runtime/rt_battle_factory.gd": "27bdc171be27971177944d84d32ecf5b271eaf995f56e2ee4b4c411b023b5b5e",
+    "godot/labs/combat_rt_lab/runtime/rt_battle_step.gd": "30044adb29579b6161379d362cca77b548fa87077be80a094c87d3ec342652d8",
+    "godot/labs/combat_rt_lab/runtime/action_rules.gd": "d003c5f8084a70892299e3aadf631c71b8366b94334224b183ba17b290c31b5a",
+    "godot/tests/unit/test_world_sparring_duel_playtest.gd": "7f26a7f97d00c2950e29cf566615fccf3c7664a7de3b547960d58d0d95271120",
+    "godot/game/battle/b01_world_sparring_duel_baseline_hold_playtest.tscn": "492bf0bcfd096b61dc9fe6afec0e91965c9a90f5a3b79d9c2d553e03cd8cef35",
+    "godot/game/battle/b01_world_sparring_duel_control_hold_playtest.tscn": "603f1043ccc494449a85e1a60f99b57aad53dfa1e296fdb3bfb760ad27c9136f"
+  }
+}

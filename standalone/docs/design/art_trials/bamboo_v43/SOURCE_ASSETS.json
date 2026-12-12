@@ -1,0 +1,46 @@
+{
+  "study": "Bamboo V43 district ground V2",
+  "date": "2026-09-28",
+  "status": "preview_only_not_accepted_for_runtime",
+  "factory": "PixelLab pixelart_workbench exact draw and guarded pixel patch",
+  "canvas": { "width": 688, "height": 384 },
+  "blocks": [
+    {
+      "id": "746ec755-0b9c-42d9-af71-9da2edd9bf79",
+      "view": "west-ground-v2",
+      "file": "west_ground_v2.png",
+      "size": [384, 384],
+      "global_offset": [0, 0]
+    },
+    {
+      "id": "0ee58420-72ef-4380-87c0-1b1fac8802e7",
+      "view": "east-ground-v2",
+      "file": "east_ground_v2.png",
+      "size": [336, 384],
+      "global_offset": [352, 0],
+      "note": "Original pre-patch downloaded block; three seam pixels differed from the west block."
+    },
+    {
+      "id": "65f0e427-2c57-480d-8970-8a339edd1d25",
+      "view": "east-ground-v2",
+      "file": "east_ground_v2_pixel_matched.png",
+      "size": [336, 384],
+      "global_offset": [352, 0],
+      "guarded_patch": {
+        "changed_pixels": 3,
+        "local_pixels": [[10, 108], [11, 109], [12, 110]],
+        "expected_rgba": "#475447ff",
+        "replacement_rgba": "#4d473dff"
+      }
+    }
+  ],
+  "palette": ["#475447", "#50604a", "#3f5140", "#59634c", "#66513d", "#4d473d", "#765b3e", "#a08760", "#82785f"],
+  "assembled_sha256": "14FB01988A624EE8C069D0B676F6DC3F5835F1BD940AE22BBE70C587597C92EA",
+  "review_frame_sha256": "15DD446BC5F71E16CFBABFA78064D66EEA8F444F4871B9800D03B865BF218E8B",
+  "seam_check": { "overlap_width": 32, "height": 384, "mismatched_pixels": 0 },
+  "scene": "bamboo_district_ground_v2_review.tscn",
+  "scene_source": "res://labs/skeleton_lab/screens/encounter/maps/bamboo_pass.tscn",
+  "scene_preview_only": true,
+  "gate": "not passed: road absent in review crop, water layer absent, west and north contacts not demonstrated",
+  "runtime_map_modified": false
+}

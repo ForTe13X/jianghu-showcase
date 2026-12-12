@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.skirmish_1v3",
+	"base_scenario": "encounter.qinghe.skirmish_1v3",
+	"build_id": "build.dp2.chen_yu_default",
+	"power_tier": "normal",
+	"archetype": "baseline",
+	"matrix_role": "cell",
+	"variant_role": "baseline",
+	"pair_id": "pair.dp2.skirmish_1v3",
+	"metric": "objective_success_bp",
+	"threshold_bp": 1000,
+	"seed_start": 1,
+	"runs": 300
+}

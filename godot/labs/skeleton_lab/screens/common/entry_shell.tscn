@@ -1,0 +1,107 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/backdrops/qinghe_town.png" id="1_panorama"]
+
+[ext_resource type="FontVariation" path="res://assets/fonts/jianghu_title.tres" id="2_title"]
+
+[sub_resource type="Gradient" id="Gradient_shade"]
+offsets = PackedFloat32Array(0, 0.45, 1)
+colors = PackedColorArray(0.035, 0.035, 0.03, 0.1, 0.035, 0.035, 0.03, 0.04, 0.025, 0.03, 0.03, 0.5)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture_shade"]
+gradient = SubResource("Gradient_shade")
+width = 640
+height = 360
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 0)
+
+[node name="EntryShell" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Backdrop" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("1_panorama")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="LocalShade" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture_shade")
+expand_mode = 1
+
+[node name="Brand" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 38.0
+offset_right = 320.0
+offset_bottom = 132.0
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Brand"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.941176, 0.917647, 0.87451, 1)
+theme_override_colors/font_shadow_color = Color(0.066667, 0.098039, 0.109804, 0.95)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 3
+theme_override_fonts/font = ExtResource("2_title")
+theme_override_font_sizes/font_size = 42
+text = "行者江湖"
+
+[node name="Subtitle" type="Label" parent="Brand"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.941176, 0.917647, 0.87451, 1)
+theme_override_colors/font_shadow_color = Color(0.066667, 0.098039, 0.109804, 0.95)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 14
+text = "一身入世，万般江湖"
+
+[node name="WorldLine" type="Label" parent="."]
+layout_mode = 1
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -76.0
+offset_right = 320.0
+offset_bottom = -54.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.941176, 0.917647, 0.87451, 1)
+theme_override_colors/font_shadow_color = Color(0.066667, 0.098039, 0.109804, 0.95)
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 13
+text = "市井烟火，山水同行。"
+
+[node name="InputHint" type="Label" parent="."]
+layout_mode = 1
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -35.0
+offset_right = 344.0
+offset_bottom = -16.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.941176, 0.917647, 0.87451, 1)
+theme_override_colors/font_shadow_color = Color(0.066667, 0.098039, 0.109804, 0.95)
+theme_override_constants/shadow_offset_y = 1
+text = "方向选择 · A / Enter 确认 · B / Esc 返回"

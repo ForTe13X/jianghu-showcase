@@ -1,0 +1,41 @@
+{
+  "slice": "TS-06 Town street and market prop scenes",
+  "date": "2026-09-28",
+  "godot": "4.6.2.stable.official.71f334935",
+  "mcp_pro": { "version": "1.16.0", "registered_commands": 177 },
+  "full_suite": { "scripts": 106, "tests": 3171, "passing": 3171, "assertions": 98508, "exit_code": 0, "sha256_log": "3B1569F76C65EE427F348DE331B78F2C0F3A786066A973F98AFA7EA40F5E509A" },
+  "town_focus": {
+    "screen": { "tests": 54, "assertions": 1413, "sha256_log": "815274156EA5B0164F3C476B4B375ADFE8FBEAE0427EF61870D4C2889F50CF56" },
+    "density": { "tests": 15, "assertions": 1055, "sha256_log": "F39766376752FDB729854C3A4C20EF2521EBC8EF785066A3F1B6BDA2BA98BB27" },
+    "living_actions": { "tests": 37, "assertions": 1409, "sha256_log": "CC9AF83778778F1047223958384B5648866EC5CA4B071EF7C2E2B1A8E1B4BB6D" }
+  },
+  "captures": {
+    "town_props_tour.mp4": { "frames": 697, "resolution": "1280x720", "fps": 30, "sha256": "9B8F42B0049ACFFBF5A4A72F1304E6EE1CB6C8A6BAE5E58F79F8350C7B386573" },
+    "market_goods_tour.mp4": { "source_frames": 493, "source_fps": 60, "resolution": "1280x720", "encoded_fps": 30, "runtime": "near_kind=market; market context=true; scavenge enabled=true; E changes state=true; final state valid=true; saved state matches=true", "sha256": "37FA8D37BA142EAD600AE24B61E6A58BDFD8F4DFBBCB904942297111167FC13D" },
+    "market_goods_before.png": { "sha256": "53F919EC8670530589E4DD92B50272F7088459DA59C894A0AF7896ECDBCD965C" },
+    "market_goods_after.png": { "sha256": "B4BD19C858325639B30450F3E617EFC9C111DAC7F5712D7BC20965011769A1F9" },
+    "town_exterior.png": { "sha256": "59C30A6EBAF1684FD998923E1C456A26A7B7E429AA1FE9E9E6467C46E389758D" },
+    "ledger_prompt.png": { "sha256": "0EE010E28C6BFCB054950A36B9811F4AB4C06525D919A93182146F7F7938394E" },
+    "ledger_route_detail.png": { "sha256": "7B33ED66B60792917552F3EC100F1722D254DC59F4700E2B388A3AA2531106A2" }
+  },
+  "visual_comparison_to_sf05": {
+    "ledger_prompt": "pixel-identical",
+    "ledger_route_detail": "pixel-identical",
+    "town_exterior_mean_absolute_rgb_delta": [0.3333, 0.3037, 0.3430],
+    "town_exterior_changed_pixel_fraction": 0.27
+  },
+  "pixel_lab_provenance_sha256": {
+    "ASSET_MANIFEST.md": "FF8F9FD394B8C6B6FC08931072509B5C523A7C448992E0193D141C7A32390BC4",
+    "new_street_props/PROVENANCE.md": "1668A88111C327725E8F564BDD653D43F204B77513382A99FBAD0A9302AE8D9D",
+    "new_market_props/PROVENANCE.md": "220BE8D16A3B8E9404CD353B87F19FD0ED13123E8AA172912BF0EF11D90C9A72"
+  },
+  "sha256_files": {
+    "qinghe_town_art.gd": "49532A1BABB27AE1F95DF5C64E75F118B16695993A4ECFE4BDE687BDB9E9FCEA",
+    "qinghe_town.gd": "176187C7BD2D59D4C5B68974433EA9974DA570327907F189936200D09BDDAC2D",
+    "qinghe_town_world.gd": "EC567065D6C7CB2F56FAB41481B5115E61ED0176E25FBBD947D4090E03AF7237",
+    "qinghe_town_prop.gd": "FC3BDBA7092961F09C7456FCFBF0D5FAB582F0CB998FC392C2E24A64D0D85464",
+    "qinghe_town_prop.tscn": "CBE21CFADB2ADA8BB3F0A79409CBDB048D2501B08BD7936DC5E3725C2C857098",
+    "qinghe_town_prop_shadow.gd": "40703181CD8622C33983D805F2B5A5A08BD5E1B56AD5A1D723AE5C1603C2BC4B",
+    "test_qinghe_town_screen.gd": "F207ADFB3C23483452EC417D4B0CFC462F14D004DFFD72405B4E0847190B1B63"
+  }
+}

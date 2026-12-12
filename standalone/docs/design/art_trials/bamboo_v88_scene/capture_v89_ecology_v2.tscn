@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v88_scene/capture_v89_ecology_v2.gd" id="1_capture"]
+
+[node name="CaptureV89EcologyV2" type="Node2D"]
+script = ExtResource("1_capture")

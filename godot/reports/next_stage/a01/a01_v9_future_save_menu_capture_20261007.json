@@ -1,0 +1,74 @@
+{
+	"capture_engine": "4.6.2-stable (official)",
+	"fixture_save_dir": "user://a01_future_version_continue_capture_20261007",
+	"fixture_save_version": 9,
+	"input_check": "NOT_RUN: this capture documents the rendered refusal state only; ordinary-window Continue input remains unverified.",
+	"limits": [
+		"The save is a synthetic current-schema state wrapped in a future-version envelope in an isolated user:// subfolder.",
+		"No ordinary-window or independent human input was exercised in this visual capture.",
+		"The normal user://saves directory, supported v7 save path, and world state are not used or changed."
+	],
+	"ok": true,
+	"project_path": "C:/Users/Administrator/.codex/worktrees/ffd2/jianghu/godot/",
+	"schema_version": 1,
+	"screen": {
+		"capture": {
+			"path": "godot/reports/next_stage/a01/a01_v9_future_save_menu_opening_20261007.png",
+			"save_error": 0,
+			"sha256": "e9443b45ce757ddb5facf12733bf507d2689e464221a2f98e354abaebb7834ab",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		"continue_visible": false,
+		"expected_current_save_version": 7,
+		"focused_control": "Quit",
+		"game_state_empty": true,
+		"label": "refusal_state",
+		"latest_save_version": 9,
+		"new_game_visible": false,
+		"quit_visible": true,
+		"save_fixture_bytes": 7636,
+		"save_fixture_sha256": "1803229895c4476c33cea1b511b71b127d71ce9d9475c05634417620d4b8e4c1",
+		"screen_id": "menu",
+		"unsupported_message": "存档来自更新版本（v9）。请使用较新版本的游戏继续；本版本不会覆盖该存档。",
+		"unsupported_message_visible": true,
+		"world_visible": false
+	},
+	"source_hashes": [
+		{
+			"path": "godot/core/save_manager.gd",
+			"sha256": "f93074d73fb5fea39330fceccfbb3df5a60d277c0cf862c02f221f39a7d48dd1"
+		},
+		{
+			"path": "godot/core/state_hash.gd",
+			"sha256": "2bbfab5921009c46e20f57250073b70ab275a994ea2402293b5f4d75bbd182f6"
+		},
+		{
+			"path": "godot/labs/skeleton_lab/game_state.gd",
+			"sha256": "5226d1fc840b1f66e3744d9e0fef681b37193319a619f273204576dc27d012b7"
+		},
+		{
+			"path": "godot/labs/skeleton_lab/main.gd",
+			"sha256": "7b1542c2141408fbe6ffa9a70affc1634429a1e273ebabd46181c641563da74c"
+		},
+		{
+			"path": "godot/labs/skeleton_lab/screens/menu_screen.gd",
+			"sha256": "7570ab0d97414295554663c759470528149e80645b53f423f82a005279e7e367"
+		},
+		{
+			"path": "godot/labs/skeleton_lab/screens/menu_screen.tscn",
+			"sha256": "06d0100bd4e2ad0de0df7de449d4fc76da7970325fe22f6fe2f9320a0881c1d2"
+		},
+		{
+			"path": "godot/reports/next_stage/a01/future_save_menu_capture_runner.gd",
+			"sha256": "d738f632db5b52863a9a502ad4b301f966df3a72d7b5c58c5587b19f13824cf7"
+		},
+		{
+			"path": "godot/reports/next_stage/a01/a01_future_save_menu_capture.tscn",
+			"sha256": "12c8bb1fa72f71c4b0a56f13cb3500c53d63b1076d11e7c639fad0bd61bd8168"
+		}
+	],
+	"status": "a01_future_save_menu_visual_capture"
+}

@@ -1,0 +1,15 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v3.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_landscape_v4.tscn" id="2_landscape"]
+[ext_resource type="Shader" path="res://labs/skeleton_lab/screens/district_edge_blend.gdshader" id="3_edge"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_edge"]
+shader = ExtResource("3_edge")
+
+[node name="EscortRegionCandidateV4" instance=ExtResource("1_base")]
+
+[node name="EscortYardBackdrop" parent="."]
+material = SubResource("ShaderMaterial_edge")
+
+[node name="LandscapeV4" parent="." instance=ExtResource("2_landscape")]

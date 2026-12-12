@@ -1,0 +1,53 @@
+{
+  "schema": "jianghu.launch_validation.v1",
+  "captured_date": "2026-10-07",
+  "git_head": "74c2de57c675896082059003a6c8db859b66a651",
+  "project_root": "godot/",
+  "godot_version": "4.6.2.stable.official.71f334935",
+  "project_config_sha256": "72ddb9ffe95989a187bb7f0b08dd1b9a80023bf9d10b8f3273fc42927a96fc09",
+  "checks": [
+    {
+      "name": "project_settings",
+      "command": "python tools/check_project.py",
+      "result": "pass",
+      "checks_passed": 10,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "realtime_default_launch_static_tests",
+      "command": "python -m unittest tools.tests.test_realtime_default_launch -v",
+      "environment": {
+        "PYTHONUTF8": "1"
+      },
+      "result": "pass",
+      "tests_passed": 8,
+      "failures": 0,
+      "exit_code": 0,
+      "environment_note": "The default Windows GBK subprocess decoder rejected Godot UTF-8 output on the first invocation; Python UTF-8 mode resolved the host decoding issue."
+    },
+    {
+      "name": "engine_import",
+      "command": "Godot_v4.6.2-stable_win64_console.exe --headless --path godot --import --quit",
+      "result": "pass",
+      "exit_code": 0,
+      "mcp_plugin": {
+        "version": "1.16.0",
+        "port_range": "6505-6514",
+        "startup_and_shutdown_logged": true
+      }
+    },
+    {
+      "name": "launch_smoke",
+      "command": "Godot_v4.6.2-stable_win64_console.exe --headless --path godot --script res://game/launch/tests/smoke_launch.gd",
+      "result": "pass",
+      "checks_passed": 23,
+      "failures": 0,
+      "exit_code": 0
+    }
+  ],
+  "limits": [
+    "The launch smoke used a headless Godot runtime; it does not establish physical mouse/controller input or independent human usability.",
+    "This verifies the default route, help/pending guards, retry, return, and inherited battle mount. It does not exercise world battle entry, save, settlement, or rewards."
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "status": "preview candidate; use only with collision-validated V2 route",
+  "source_atlas": "labs/skeleton_lab/assets/encounter_tiles/qinghe_path_32_atlas.png",
+  "source_atlas_sha256": "581a25c17ce35425e2f744f1110fac60ce5a4e11c623debd9e6c37eba66accfe",
+  "pixellab_provenance": {
+    "tool": "PixelLab path-kit",
+    "job_id": "07ca4181-ab02-49ee-8464-34fdf43a5cdf",
+    "seed": 2409242,
+    "tile_index": 17,
+    "tile_size": [
+      32,
+      32
+    ],
+    "project_manifest": "labs/skeleton_lab/assets/encounter_tiles/PIXELLAB_PROVENANCE.md"
+  },
+  "world_size": [
+    2048,
+    1152
+  ],
+  "path_radius_px": 5.5,
+  "centerline_world_points": [
+    [
+      480,
+      795
+    ],
+    [
+      604,
+      797
+    ],
+    [
+      720,
+      797
+    ],
+    [
+      820,
+      797
+    ],
+    [
+      900,
+      790
+    ],
+    [
+      930,
+      768
+    ]
+  ],
+  "bake_method": "Cubic Hermite interpolation, 3px maximum sample spacing; 11px circular mask; source pixel sampled at native scale and world-space phase from PixelLab atlas tile 17, matching SkeletonLegacyEncounterView._stamp_native_road.",
+  "route_scope": "west-loop branch (480,795) to Bamboo district south trail endpoint (930,768); the landmark covers the continuation inside its boundary.",
+  "output_sha256": "97e0e6364ab005bbed2c5d78d0b56f651585209eae305111674ecd64ec114d45"
+}

@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_outpaint_v4.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_ledge_material_v5.tscn" id="2_ledge"]
+
+[node name="CliffRegionLedgeV5" instance=ExtResource("1_base")]
+
+[node name="CliffLedgeMaterialV5" parent="." instance=ExtResource("2_ledge")]

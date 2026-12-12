@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "purpose": "byte-exact genuine v15 ordinary continuation fixture; no new gameplay claim",
+  "original_path": "E:\\Jianghu\\evidence\\civilian_act_live_20261016\\native1280_candidate13_v5\\actual_save\\save.json",
+  "sha256": "395cf6ffc22a03f4ccec3963a67bff5e0e15e0f750701bdc1d522424331ffb97",
+  "original_project_source": "7a3751d84fdbe0f37a72fb9d2c053d9387d5d54c",
+  "original_evidence": "E:/Jianghu/evidence/civilian_act_live_20261016/native1280_candidate13_v5",
+  "save_version": 15,
+  "writer": "SaveManager; original source13 native capture; prior PR144 delivered",
+  "policy": "preserve every state fact through v15 to v16 identity migration; explicit roster expansion is separate"
+}

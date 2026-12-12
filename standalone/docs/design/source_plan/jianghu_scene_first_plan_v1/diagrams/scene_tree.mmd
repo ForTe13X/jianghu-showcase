@@ -1,0 +1,13 @@
+flowchart TD
+  Main["SkeletonMain: canonical GameState / save"] --> Host["SkeletonEncounterTileScreen: stable facade"]
+  Host --> MapHost["MapHost: exactly one active view"]
+  MapHost --> Map["EncounterMap: bamboo / existing second map"]
+  Map --> Ground["TileMapLayer: ground / roads"]
+  Map --> Props["PackedScene props / static collision"]
+  Map --> Actors["WorldObjects: shared Y-sort"]
+  Actors --> Player["PlayerActor: CharacterBody2D"]
+  Actors --> Patrol["PatrolActor: local motion only"]
+  Map --> Anchors["InteractionAnchor: existing action binding"]
+  Map --> Camera["CameraRig / Camera2D"]
+  Host --> HUD["CanvasLayer / EncounterHUD"]
+  Main -. "view data only" .-> Host

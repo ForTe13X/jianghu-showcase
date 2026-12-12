@@ -1,0 +1,46 @@
+{
+  "layout": "v89_ecology_v2_layout.json",
+  "route_count": 6,
+  "anchor_count": 9,
+  "s2_policy": "no new V2 mesh enters S2 outer polygon",
+  "floor_masses": {
+    "W1NorthTonalMass": {
+      "vertices": 12,
+      "protected_hits_on_8px_grid": 0
+    },
+    "W1ToS1TonalLink": {
+      "vertices": 9,
+      "protected_hits_on_8px_grid": 0
+    },
+    "S1NorthWetlandTone": {
+      "vertices": 8,
+      "protected_hits_on_8px_grid": 0
+    },
+    "S1SouthWetlandTone": {
+      "vertices": 6,
+      "protected_hits_on_8px_grid": 0
+    }
+  },
+  "understory_bands": {
+    "W1NorthCanopyBand": {
+      "samples": 164,
+      "width_px": 88,
+      "minimum_route_shoulder_clearance_px": 140.55
+    },
+    "W1S1JoiningBand": {
+      "samples": 107,
+      "width_px": 78,
+      "minimum_route_shoulder_clearance_px": 74.28
+    },
+    "S1NorthWetlandBand": {
+      "samples": 78,
+      "width_px": 74,
+      "minimum_route_shoulder_clearance_px": 111.42
+    },
+    "S1SouthWetlandBand": {
+      "samples": 74,
+      "width_px": 68,
+      "minimum_route_shoulder_clearance_px": 207.21
+    }
+  }
+}

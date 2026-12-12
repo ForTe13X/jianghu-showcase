@@ -1,0 +1,78 @@
+{
+	"candidate_content_hash": "d9c09781ca620897e2f45d4017751b1a0bb68b12d94988c735d1194dc771edc3",
+	"capture_frame_count": 1798,
+	"capture_frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/b01_continuous_walkthrough_frames_world_duel_source_qi_20261008",
+	"capture_frame_size": [
+		640.0,
+		360.0
+	],
+	"capture_method": "Godot in-game ViewportTexture sampled from the running detached B01 presentation scene",
+	"capture_sample_rate": "one Godot viewport frame every four physics frames (nominally 15 fps)",
+	"draft_actor_commit_count": 22,
+	"draft_round_count_in_current_trace": 2,
+	"errors": [],
+	"event_counts": {
+		"action_started": 61,
+		"action_window_delayed": 2,
+		"actor_downed": 1,
+		"battle_finished": 1,
+		"card_discarded": 1,
+		"draft_closed": 11,
+		"draft_committed": 22,
+		"draft_offered": 20,
+		"draft_opened": 10,
+		"hard_cc_ended": 3,
+		"hard_cc_started": 3,
+		"hit": 51,
+		"miss": 13,
+		"move_completed": 4,
+		"move_started": 4,
+		"passive_effect_resolved": 18,
+		"phase_changed": 182,
+		"projectile_contact": 6,
+		"projectile_spawned": 6,
+		"qi_regenerated": 76,
+		"skill_effect_resolved": 6
+	},
+	"last_combat_tick": 1200,
+	"last_event_summary": [
+		"draft_opened:"
+	],
+	"limitations": [
+		"The playback script selects cards and commits commands; this is not a human-input playtest.",
+		"The speed-11 trace sets the already source-derived speed on the detached candidate actor; it does not mutate or save a world character.",
+		"The two fixed-seed scenarios are separate detached traces shown in one continuous viewport recording.",
+		"Candidate timing, poise, damage and control values remain tuning evidence, not balance results."
+	],
+	"ok": true,
+	"reason": "capture duration reached",
+	"scenario_records": [
+		{
+			"battle_id": "rt.battle.b01_core_compare_control",
+			"initial_combat_tick": 0,
+			"player_source_speed": 11,
+			"scenario_id": "rt.scenario.b01_world_duel_control_hold",
+			"seed": 71000,
+			"started_at_capture_seconds": 0.0
+		},
+		{
+			"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+			"initial_combat_tick": 0,
+			"player_source_speed": 14,
+			"scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+			"seed": 71000,
+			"started_at_capture_seconds": 36.017
+		},
+		{
+			"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+			"initial_combat_tick": 0,
+			"player_source_speed": 14,
+			"scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+			"seed": 71095,
+			"started_at_capture_seconds": 95.983
+		}
+	],
+	"simulation_method": "RtBattleStep stepped at the 60 Hz physics callback; the presentation refreshed only from reducer results",
+	"terminal_result": "",
+	"wall_capture_seconds": 120.017
+}

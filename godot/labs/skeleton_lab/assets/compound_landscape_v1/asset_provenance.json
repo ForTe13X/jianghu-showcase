@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "author": "OpenAI Codex for Jianghu project owner",
+  "license": "CC0-1.0 for original authored Blender geometry/materials and exported renders",
+  "source_directory": "E:\\Jianghu\\art\\compound_landscape_20261014\\terrain_wang_v1",
+  "source_blend": "source_compound_ground_v1.blend",
+  "source_blend_sha256": "919bd36209fd9394c68f2862ffd1735850f969e46f1741b654f96dcd31d9bb7d",
+  "builder_sha256": "0f034932110f6b375591d9c8497cccab0743e8229252bfea28ac6ec428895b7d",
+  "asset_audit_sha256": "063e85f6cf8b870d41be3c7c49507775977ab42985bfc74974f3365712657810",
+  "files": [
+    {
+      "source_name": "grass_path_wang32_atlas_v1.png",
+      "runtime_name": "dirt_grass_wang32.png",
+      "sha256": "16c7492927e3f820e6cdb4679fdd479143f7b287269681009df35d5ee98110f2",
+      "source_sha256": "16c7492927e3f820e6cdb4679fdd479143f7b287269681009df35d5ee98110f2"
+    },
+    {
+      "source_name": "grass_furrow_wang32_atlas_v1.png",
+      "runtime_name": "field_grass_wang32.png",
+      "sha256": "6479dca4bcce987effd0489d661118be14ae2844735f3d8c1d6662c67422bc36",
+      "source_sha256": "6479dca4bcce987effd0489d661118be14ae2844735f3d8c1d6662c67422bc36"
+    },
+    {
+      "source_name": "short_crops64_overlay_v1.png",
+      "runtime_name": "short_crops64.png",
+      "sha256": "0ca103b7de1229284eb36eb7a2b42a243383c64274f21a512663c3f971f0a0c5",
+      "source_sha256": "0ca103b7de1229284eb36eb7a2b42a243383c64274f21a512663c3f971f0a0c5"
+    },
+    {
+      "source_name": "grass_tufts32_overlay_v1.png",
+      "runtime_name": "grass_tufts32.png",
+      "sha256": "adf3233c734db55defb07772d992e51b5e3adf60071856ffddfa0c1f2866ccfc",
+      "source_sha256": "adf3233c734db55defb07772d992e51b5e3adf60071856ffddfa0c1f2866ccfc"
+    }
+  ],
+  "root_visual_review": [
+    "Both128x128atlases at native scale",
+    "Native96x96pathbend andfieldring",
+    "Transparent32grass and64crop overlays"
+  ],
+  "projection": "square orthographic topdown,zero yaw,32pxnative tile; no resampling",
+  "geometry_authority": "presentation only; never defines movement,terrain timing,resources or world facts",
+  "concept_pixels_used": false,
+  "new_pixellab_jobs": [
+    {
+      "tileset_id": "5592a336-e928-4e35-962e-91a3e185d6b9",
+      "status": "failed",
+      "reason": "Insufficient generations5037.5/5000 andcredits0.0"
+    },
+    {
+      "tileset_id": "50768b89-59c2-4914-a203-749b4dbbbec7",
+      "status": "waiting for failed base; not used"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# Qinghe map landscapes
+
+- Runtime seven-hex regional painting: `qinghe_region_hex_landscape_v2.png` (1672×941 PNG, SHA-256 `86D494C07830BF70A9DE249AB11FB7807F779894205D574D01DFEC404BD97549`). This separately generated scenery follows the idealized seven-hex concept's Town/Bamboo/Escort/Grave/Temple/Blackwind/Stone-Buddha placement. Its generation prompt, source image and visual QA are archived in `E:/Jianghu/design_review/world_battle_scale_revamp_20261013/production_candidate/`.
+- Runtime micro-region image: `qinghe_region_landscape_v1.png` (1672×941 PNG, SHA-256 `AE4D181220B14B4A5E032E23265BD871CBC7D823B2C644D89778E3D288240072`).
+- Runtime macro image: `qinghe_macro_landscape_v1.png` (1672×941 PNG, SHA-256 `9F6C129F49DA5F50F3380DCECCC3B308B5726DF55CE8BA0D4E69652F2B3353E9`).
+- Origin: the v1 micro and macro paintings were newly generated for Jianghu with OpenAI image generation on 2026-10-13; the macro image used the original micro painting as a visual reference for palette and landform continuity. The exact v1 production prompts and archived originals are in `E:/Jianghu/design_review/world_battle_scale_revamp_20261013/art/`. The v2 regional painting was independently generated from the seven-hex design reference, not copied from concept pixels.
+- The separate idealized whole-screen concept and its prompt are in `E:/Jianghu/design_review/world_battle_scale_revamp_20261013/concepts/`; no concept pixels were copied into the runtime image.
+- Both images are scenery only. Screen code owns names, routes, fog, selection, current position and controls. They convey no canonical world facts.

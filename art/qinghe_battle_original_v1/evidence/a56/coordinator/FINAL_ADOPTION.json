@@ -1,0 +1,63 @@
+{
+  "at": "2026-09-06T18:54:46.902964+08:00",
+  "token": "A56_ORIGINAL_DIRECTIONAL_IDLE_WALK_SOURCE_ACCEPTED_BOUNDED",
+  "source_head": "317a810f15dffd1a1e9f713fc30f674a9d537bc5",
+  "source_tree": "2e54844b6430fabdb45b703608609cf8da9c5691",
+  "source_worktree_clean": true,
+  "external_packets": [
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "0c06eb52dfd596663225049048d33d25f04fb7fc628dbc35f72a8605385a1f26",
+      "members": 74,
+      "receipt": "a55_art_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "eb8fad57ca98e340db08d62d817a69e7fbe22b1061928c6229658848807b75e5",
+      "members": 10,
+      "receipt": "a55_review_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+      "sha256": "58d338d4a0a9a022bb3320d8b9bc86fd5a9bb0605ad09856e766d206b2e6a541",
+      "members": 184,
+      "receipt": "a56_art_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-contract-review-20260906\\CONTRACT_FILE_MANIFEST.json",
+      "sha256": "df233bdb9dc7777a65e42045de33aa34ac2e1de7b69a0ddb8e87b23dbab1a641",
+      "members": 4,
+      "receipt": "a56_contract_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-source-refute-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "47fc86d685b6530a82045f2a3a1d90786121b9af18403ffd2fbbbbb12700b3c5",
+      "members": 27,
+      "receipt": "a56_refute_consumed.json"
+    },
+    {
+      "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-native-review-20260906\\REVIEW_MANIFEST.json",
+      "sha256": "99256f8b1751b671b6ece9da970e7f2eef7e2281abb17635bda534a7f94cc5f3",
+      "members": 5,
+      "receipt": "a56_visual_review_consumed.json"
+    }
+  ],
+  "runtime_admitted": false,
+  "gameplay_observed": false,
+  "human_acceptance": "NOT_RUN",
+  "new_git_commit": false,
+  "remote_mutation": false,
+  "full_project_tests_rerun": false,
+  "original_source_bindings": 52,
+  "independent_export_checks": 404,
+  "independent_export_negative_cases": 19,
+  "independent_visual_actual_views": 15,
+  "static_source_sequence_pass": true,
+  "source_export_pass": true,
+  "limitations": [
+    "APNG decoded timing and static sequences are not real-time motion review",
+    "No complete four-reference aesthetic acceptance",
+    "Runtime integration and remaining actions/FX/room/HUD still pending"
+  ],
+  "leases": "All author and worker leases complete; packets immutable"
+}

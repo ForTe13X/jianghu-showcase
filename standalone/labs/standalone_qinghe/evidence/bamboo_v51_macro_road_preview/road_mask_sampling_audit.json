@@ -1,0 +1,30 @@
+{
+  "mask": "labs/skeleton_lab/screens/encounter/maps/bamboo_road_detail.png",
+  "mask_size": [
+    2048,
+    1152
+  ],
+  "mask_alpha_pixels": 64940,
+  "center_sample_5x5_offset_6_3_0_cells": 148,
+  "center_sample_components": [
+    30,
+    21,
+    20,
+    20,
+    18,
+    14,
+    9,
+    7,
+    3,
+    3,
+    3
+  ],
+  "any_alpha_in_32px_tile_cells": 297,
+  "any_alpha_components": [
+    297
+  ],
+  "route_waypoints": 22,
+  "route_waypoint_cells_center_sample_misses": 3,
+  "route_waypoint_cells_full_scan_misses": 4,
+  "mask_sha256": "e43b16b7175f3b59e38d905d547058e844eb8c36af2b4ed2a5c848063a7f3bb7"
+}

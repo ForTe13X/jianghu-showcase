@@ -1,0 +1,67 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/maps/ruined_temple.tscn" id="1_map"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_woodland_fine_256.png" id="2_ground"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_understory_masses_v18.tscn" id="3_understory"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_south_road_v2.tscn" id="4_road"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_hall_context_v9.tscn" id="5_context"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_main_hall_pro_v6.tscn" id="6_hall"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_west_wing_pro_v11.tscn" id="7_west"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_east_wing_pro_v12.tscn" id="8_east"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_east_contact_v16.tscn" id="9_east_contact"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_west_contact_v17.tscn" id="10_west_contact"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_courtyard_feather_v13.tscn" id="11_courtyard"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_forest_fringe_v20.tscn" id="12_forest"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_ground_cover_v19.tscn" id="13_cover"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/temple_shaded_canopy_192.png" id="14_canopy"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/temple_weathered_outcrop_128.png" id="15_outcrop"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/temple_weathered_lantern_128.png" id="16_lantern"]
+
+[node name="RuinedTempleRegionV1" instance=ExtResource("1_map")]
+
+[node name="Ground" parent="."]
+visible = false
+
+[node name="RuinedTempleBackdrop" parent="."]
+visible = false
+
+[node name="WoodlandCanopy" parent="Props"]
+texture = ExtResource("14_canopy")
+footprints = Array[Rect2]([Rect2(-20, -13, 40, 17)])
+
+[node name="MossyOutcrop" parent="Props"]
+texture = ExtResource("15_outcrop")
+sprite_offset = Vector2(-64, -102)
+
+[node name="StoneLantern" parent="Props"]
+texture = ExtResource("16_lantern")
+
+[node name="WoodlandGround" type="TextureRect" parent="."]
+z_index = -11
+offset_right = 2048.0
+offset_bottom = 1152.0
+mouse_filter = 2
+texture = ExtResource("2_ground")
+stretch_mode = 1
+
+[node name="Understory" parent="." instance=ExtResource("3_understory")]
+
+[node name="SouthRoad" parent="." instance=ExtResource("4_road")]
+
+[node name="HallContext" parent="." instance=ExtResource("5_context")]
+
+[node name="MainHallPro" parent="." instance=ExtResource("6_hall")]
+
+[node name="WestWingPro" parent="." instance=ExtResource("7_west")]
+
+[node name="EastWingPro" parent="." instance=ExtResource("8_east")]
+
+[node name="EastContact" parent="." instance=ExtResource("9_east_contact")]
+
+[node name="WestContact" parent="." instance=ExtResource("10_west_contact")]
+
+[node name="CourtyardFeather" parent="." instance=ExtResource("11_courtyard")]
+
+[node name="ForestV19" parent="Props" instance=ExtResource("12_forest")]
+
+[node name="GroundCoverV19" parent="Props" instance=ExtResource("13_cover")]

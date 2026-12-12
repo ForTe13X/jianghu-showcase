@@ -1,0 +1,4599 @@
+{
+  "classification": "ORIGINAL_CHEN_SKILL_BODY_AND_FX_SOURCE_NOT_ADMITTED",
+  "source_head": "317a810f15dffd1a1e9f713fc30f674a9d537bc5",
+  "source_tree": "2e54844b6430fabdb45b703608609cf8da9c5691",
+  "runtime_manifest_sha256": "f2975d3596565fac4d5f47b88818413d1885dcfd3c22a3157f953bc796c12cf5",
+  "body_count": 112,
+  "fx_count": 28,
+  "bindings": [
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "south",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_south_00.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_south_00.svg",
+      "png_sha256": "6d25519c74398a597fab6b3c3a68ab7be8306e16bf93d9e97da2017d5c9140f1",
+      "rgba_sha256": "0137678d963c19f1eed2ca35c3333d7f4dc29fa4ee3ad0e2e6315544af379434"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "south",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        48,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_south_01.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_south_01.svg",
+      "png_sha256": "b08aabda936d255f3421c3461ccca0b818811fced572ce98ed9c497634d270df",
+      "rgba_sha256": "8468f93ecf0f1c3082baec27f5668a768adbd12b7faee671baf1ccd5d8158997"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "south",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        96,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_south_02.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_south_02.svg",
+      "png_sha256": "3b5a60f39fa9003b0a9a451328d0e4cac13ebc2e09f4ed740fc2a26c71370567",
+      "rgba_sha256": "d5ca234807fc3df11c670f731249471b8dc030937f85cf37b8edca45fd041c42"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "south",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        144,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_south_03.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_south_03.svg",
+      "png_sha256": "94ca2e766d73d48f2000d78978bffb1aa52152164a3c0eb3c62e2d8cdaed0c28",
+      "rgba_sha256": "9b4d80b1308f4aa511b4a10a28526b0592498f47c45bfb9243c4c71c5e68a0b5"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "west",
+      "ordinal": 0,
+      "original_atlas_frame": 4,
+      "original_atlas_rect": [
+        192,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_west_00.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_west_00.svg",
+      "png_sha256": "ed7712885d40d1fd4832aeb2643f858c3522a3539e694340b5fdbf8979c06075",
+      "rgba_sha256": "7de55915b200acafb0557efa0f40bbfef6ac7f72bd33b9ddc65be3fa89da014c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "west",
+      "ordinal": 1,
+      "original_atlas_frame": 5,
+      "original_atlas_rect": [
+        240,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_west_01.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_west_01.svg",
+      "png_sha256": "9dde4ebc66455a84e4c30bfeaf63a3fa31964b8ed1299b5b1403350df2e65ca7",
+      "rgba_sha256": "05f8775807435074745ef74a471e38f65eb212cdd3e22f7ee233ae13caade8e6"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "west",
+      "ordinal": 2,
+      "original_atlas_frame": 6,
+      "original_atlas_rect": [
+        288,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_west_02.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_west_02.svg",
+      "png_sha256": "93630d54eb1d9f1bae63289c765470fd3c61e515f7aade2fdfc827d448852c85",
+      "rgba_sha256": "c21a2aae64162bf5dcf718d715f7905378099b781216ccfc59c31bea449d1045"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "west",
+      "ordinal": 3,
+      "original_atlas_frame": 7,
+      "original_atlas_rect": [
+        336,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_west_03.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_west_03.svg",
+      "png_sha256": "9b323daf7dcbc781a44acc72e023a60d8ae4c335ec38c20329da416608646d02",
+      "rgba_sha256": "ed4a8b5fcd076654ec1c6f3ca688681f515ebc5705eeaa2a7e5c6e9088f08b1e"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "east",
+      "ordinal": 0,
+      "original_atlas_frame": 8,
+      "original_atlas_rect": [
+        384,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_east_00.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_east_00.svg",
+      "png_sha256": "74f9e00b95a7ce3c000d7b6644757c0434e2fdd1e53cdceec52d98cf6bc99cb4",
+      "rgba_sha256": "758b467b6d9ef9feb611ad46e69e44ec504139ae53d375312add379d81d48460"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "east",
+      "ordinal": 1,
+      "original_atlas_frame": 9,
+      "original_atlas_rect": [
+        432,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_east_01.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_east_01.svg",
+      "png_sha256": "32bde5ec3d8f122768351287875063698eb7d157f07034b3ff6119cc16c434fc",
+      "rgba_sha256": "cea966c1c18aff885e60b5d5a0f1514d980b0f00cb573a07de1e44a4c9a7e153"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "east",
+      "ordinal": 2,
+      "original_atlas_frame": 10,
+      "original_atlas_rect": [
+        480,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_east_02.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_east_02.svg",
+      "png_sha256": "e112178efba507d97f55bc6b6ef404ee28979840746bf7b2c26608994f326b9f",
+      "rgba_sha256": "0a01f84e8ebc2a36c8ad873b4f80db96ec2c18931d7591fc779f35ae49d8742c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "east",
+      "ordinal": 3,
+      "original_atlas_frame": 11,
+      "original_atlas_rect": [
+        528,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_east_03.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_east_03.svg",
+      "png_sha256": "990f969088ce1f539457a2061066708830a25101a362e1e2ccd45659f2178272",
+      "rgba_sha256": "2dc22835d40f20dc529c9a6d58d0eda98cf5ebaa48ff3dcd9dd93ea831955471"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "north",
+      "ordinal": 0,
+      "original_atlas_frame": 12,
+      "original_atlas_rect": [
+        576,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_north_00.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_north_00.svg",
+      "png_sha256": "ec4a797841741d9c7424d4be264c15631c7e9bfd3b7d765198d6368b29925189",
+      "rgba_sha256": "00e3c23f7b1af82c20ea46df49290facab17ae2554b4701bfbae00acac672ea5"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "north",
+      "ordinal": 1,
+      "original_atlas_frame": 13,
+      "original_atlas_rect": [
+        624,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_north_01.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_north_01.svg",
+      "png_sha256": "22e167446753734289cf0d47da42abaa62d90677df0d755b67507ba6abfa5489",
+      "rgba_sha256": "4e9a71786108f3aaeade9270151803557f6f2a888c215b1470500b3ec477cb45"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "north",
+      "ordinal": 2,
+      "original_atlas_frame": 14,
+      "original_atlas_rect": [
+        672,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_north_02.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_north_02.svg",
+      "png_sha256": "7b47e8bfde7e6c80dbc75ba9e27a8af8a50355fdc7b89013688e694e155ea6f9",
+      "rgba_sha256": "d69f1e5a3d538e21b11532be34d68119ab91f5747aba7e14da9056edb31765ef"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "clip": "skill_fist_sweeping_arc",
+      "direction": "north",
+      "ordinal": 3,
+      "original_atlas_frame": 15,
+      "original_atlas_rect": [
+        720,
+        240,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_sweeping_arc_north_03.png",
+      "source_svg": "source/body/chen_yu/skill_fist_sweeping_arc_north_03.svg",
+      "png_sha256": "94755fb6f4fb92aecfcc184cd61db4120bc58b83df49e653b503e004e28e1879",
+      "rgba_sha256": "fde9663992cb63fe9112b20029aaaf6931a214b1089b930a9db0fc8a44ebf263"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "south",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_south_00.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_south_00.svg",
+      "png_sha256": "bea82258eafec4c694e83617fdbfc71cf9c3ffa2793b16e9214cfc792ec97b25",
+      "rgba_sha256": "541c638546a3417bbdf45e89cd53cac10da7bbb928c138c4c485216dec19fad8"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "south",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        48,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_south_01.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_south_01.svg",
+      "png_sha256": "9a3b13ab533b08ac7e729b98c47c3b6dbd9ad7102b2461bebfc3c6c7898944c6",
+      "rgba_sha256": "6201d4473198abe7fde7af33f59b376a8dc59182171deb3fd5f45b6080915ca9"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "south",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        96,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_south_02.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_south_02.svg",
+      "png_sha256": "f68636a5be71f3bcfe1468e09db069e01163c463f634fce71a036d0825df6437",
+      "rgba_sha256": "aae19186a5db2e23689300405ee81b3ec6336a8f35a067e1abf0e8c4ebf02a4f"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "south",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        144,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_south_03.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_south_03.svg",
+      "png_sha256": "7d02abdf423ee0e902aba56f4c30f1c6d42d8b289a134a9e37bb4a54c006e571",
+      "rgba_sha256": "22b0434404e0690ad276b140ed2ff460efc1e85867368d414904402320fc75a0"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "west",
+      "ordinal": 0,
+      "original_atlas_frame": 4,
+      "original_atlas_rect": [
+        192,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_west_00.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_west_00.svg",
+      "png_sha256": "23386dfc2940409bee0c46c02b57db8453b1207cd46aea834d2fb3ace932f9b6",
+      "rgba_sha256": "851f320a21c0c4d42d36004d850b0704c1db25fe7ae5d0ebcf0c98d67352e33e"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "west",
+      "ordinal": 1,
+      "original_atlas_frame": 5,
+      "original_atlas_rect": [
+        240,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_west_01.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_west_01.svg",
+      "png_sha256": "4d6df9df4dc747da70f50123f4ff6857f5dae0af869b3202869e958315bc9863",
+      "rgba_sha256": "ef09b6bfcafcb9d5fc7cc7145431322c5919f58fdcb00e0c2fa20057911d90d8"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "west",
+      "ordinal": 2,
+      "original_atlas_frame": 6,
+      "original_atlas_rect": [
+        288,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_west_02.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_west_02.svg",
+      "png_sha256": "cec4c298a155b8252253de64a5eda7a6f18fb42351c8c76b670944c5f0bd467a",
+      "rgba_sha256": "cc97ad3c84a986d72c0e037b2bbaceb6305a20184d6c8f472f0b2ba7918b4f0c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "west",
+      "ordinal": 3,
+      "original_atlas_frame": 7,
+      "original_atlas_rect": [
+        336,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_west_03.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_west_03.svg",
+      "png_sha256": "5bc43738be0c9fbafb10dc4f3368f7f2cc0dd26740c2160395b5aa0cb4a0383a",
+      "rgba_sha256": "23e9f68a4d602d5fe3d6f1aff8302fd027725e8cca5047f388670183eed6be06"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "east",
+      "ordinal": 0,
+      "original_atlas_frame": 8,
+      "original_atlas_rect": [
+        384,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_east_00.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_east_00.svg",
+      "png_sha256": "ebd3b9ed6dc84084eca37fd0c2c464961176b2187ef10046198b2e014da8a0bc",
+      "rgba_sha256": "e529223bc3924a94164cbd9fc02ce502061fb5d3f5724548001599296e5f57f7"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "east",
+      "ordinal": 1,
+      "original_atlas_frame": 9,
+      "original_atlas_rect": [
+        432,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_east_01.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_east_01.svg",
+      "png_sha256": "195fb7d7f962b8ba3c614cc2b0fe7c74a52c23734885c27efe5cbc37ad7c4ae7",
+      "rgba_sha256": "a3cdd9cffe39a241c2186cb6d523061ffa8e7e775142eaff0582b3e998bd0089"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "east",
+      "ordinal": 2,
+      "original_atlas_frame": 10,
+      "original_atlas_rect": [
+        480,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_east_02.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_east_02.svg",
+      "png_sha256": "03d0ef93967ebae9b80930d9b3f413e179a71685cc158cb1b10632520905de10",
+      "rgba_sha256": "8ed36a03d20a9be1b9338544384d8ffd2775484f1d1b3301f23903c49ac463c9"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "east",
+      "ordinal": 3,
+      "original_atlas_frame": 11,
+      "original_atlas_rect": [
+        528,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_east_03.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_east_03.svg",
+      "png_sha256": "da041104fb67c834f6e964c8e1b82bb0e84ffc419c20e98a36564b0fc2b0f77f",
+      "rgba_sha256": "df681191e285da7f20027a1f317188095374866c8ac5f839b82b12ec964441c7"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "north",
+      "ordinal": 0,
+      "original_atlas_frame": 12,
+      "original_atlas_rect": [
+        576,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_north_00.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_north_00.svg",
+      "png_sha256": "596908e5baf138f0357ad8bfc5f94ad594803162779b8d34e9dc3fdf5850e370",
+      "rgba_sha256": "242f636cd9350b58ff08181ba375e42988998280cbb8007190bb7ff6cb4bae5a"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "north",
+      "ordinal": 1,
+      "original_atlas_frame": 13,
+      "original_atlas_rect": [
+        624,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_north_01.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_north_01.svg",
+      "png_sha256": "63a3d4cd359c851f5207b6e8c7fbb6145ce89295267caa4b583c653a23ba4684",
+      "rgba_sha256": "98fe82e4dc24a9dbea49d0386f21fdec0d5bd5ead295ae567cc5cba81a62f504"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "north",
+      "ordinal": 2,
+      "original_atlas_frame": 14,
+      "original_atlas_rect": [
+        672,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_north_02.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_north_02.svg",
+      "png_sha256": "5cede5b0ad73a3e54c7b277e83489efc01360c090284f5709a3d8373d08cd19d",
+      "rgba_sha256": "cc8150699a3dee10ed2fe34a1bfec0a7f73ab5c590d471b1ff72d63f4446829d"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "clip": "skill_palm_cold_wave",
+      "direction": "north",
+      "ordinal": 3,
+      "original_atlas_frame": 15,
+      "original_atlas_rect": [
+        720,
+        288,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_palm_cold_wave_north_03.png",
+      "source_svg": "source/body/chen_yu/skill_palm_cold_wave_north_03.svg",
+      "png_sha256": "cc6c191848af89c0260d40517b13ba8b0cd12c48f0352c47cd16ddf89e9c15d2",
+      "rgba_sha256": "47a3bfddba873e38164451a956f806053b60e246be4ff3f7f9454e7bc14a54f3"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "south",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_south_00.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_south_00.svg",
+      "png_sha256": "466b2e8975dc3a0df1e79944025795745b6b54722d90ed6100176b03f141326a",
+      "rgba_sha256": "bf53d0b27097793dba522b7ccf01e57a5382e35b31136e898d5c694b7e660cbf"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "south",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        48,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_south_01.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_south_01.svg",
+      "png_sha256": "e4a6de67aec4dba264d4c08e6bd9aa4dbba36f829f58b9c5c9b12a7fd1b3b828",
+      "rgba_sha256": "9d23be5cc21ad04500194d2a954202e6bdd2493a330eadbcefd2c39449c7a801"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "south",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        96,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_south_02.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_south_02.svg",
+      "png_sha256": "41a367dea568396747db5831fb31b31bf05c49a69881b0d05c94612686aa032b",
+      "rgba_sha256": "dcd8fc8fae116be30cf1c8dfe378ba4f851d3a8e690172e69d884b452804be96"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "south",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        144,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_south_03.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_south_03.svg",
+      "png_sha256": "cf9fcc73dcc17185f47ccaf65ae16abb75ed06f562d269d44c57f76988ec44d2",
+      "rgba_sha256": "cadcd3fc9ebe209d7379dcecb65ddc8b60fbde04691e769b80e20541b88b03db"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "west",
+      "ordinal": 0,
+      "original_atlas_frame": 4,
+      "original_atlas_rect": [
+        192,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_west_00.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_west_00.svg",
+      "png_sha256": "0dcc40e75e701b680e69f59619e799e175d95ac55525aad47912dda1dd84dd64",
+      "rgba_sha256": "f052cf81ca9954b910efc4127a32ee19b364055df78d7b125e94eb57d3b16a8b"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "west",
+      "ordinal": 1,
+      "original_atlas_frame": 5,
+      "original_atlas_rect": [
+        240,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_west_01.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_west_01.svg",
+      "png_sha256": "3d9ae9718029fbc99cf2c35dc7e590ad063ebb72b705ebfbe788f2e03d958e70",
+      "rgba_sha256": "29a2dbce9c71b754008e35daa1c79f235f3eb6a1c8cae9dbfb0db74a0c685d1e"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "west",
+      "ordinal": 2,
+      "original_atlas_frame": 6,
+      "original_atlas_rect": [
+        288,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_west_02.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_west_02.svg",
+      "png_sha256": "d0eaf08b1ff855e40fc9ca98dfce82fcddd9efe9eacba9a09b3a3ad47b0935db",
+      "rgba_sha256": "bf51bd14878378349070349f2cce6eb82d945dd9a5ae481bd62cc838f9901187"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "west",
+      "ordinal": 3,
+      "original_atlas_frame": 7,
+      "original_atlas_rect": [
+        336,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_west_03.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_west_03.svg",
+      "png_sha256": "9c9fb49915f967b1a0c002df12595de4f9d01a650e4cd9ff3a4b48eac6a50774",
+      "rgba_sha256": "9c5d10efdafd3d2daaa665ce38f1de8fd639f4685356cdb51f47a4875989a20a"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "east",
+      "ordinal": 0,
+      "original_atlas_frame": 8,
+      "original_atlas_rect": [
+        384,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_east_00.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_east_00.svg",
+      "png_sha256": "03e81a1a69b958e4137f4300877d6232ea1596af2f1c9d660239fd01b5eebb22",
+      "rgba_sha256": "f36d4b387c4b1c8110b1d255072aae7d873d3511047dad04efb5650fd3d5e063"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "east",
+      "ordinal": 1,
+      "original_atlas_frame": 9,
+      "original_atlas_rect": [
+        432,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_east_01.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_east_01.svg",
+      "png_sha256": "ebc43598cf2865a31866a69a183216524d8d6c85ac5a1032b9c98f5c72be7292",
+      "rgba_sha256": "301ba57297b18ffbb0f9604a4337078d9b115c4dd24a2515aa19526c4426c18a"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "east",
+      "ordinal": 2,
+      "original_atlas_frame": 10,
+      "original_atlas_rect": [
+        480,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_east_02.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_east_02.svg",
+      "png_sha256": "d5cf7c2cfbf7d29beddc470cba2739f05c3ef7710d0ed1a7c8a5e36b6428d0b3",
+      "rgba_sha256": "1a402fd9c30cc5da94edf9c5e5f69bd50685776d8ef1bbb1fb3a97ba3ef9c4b8"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "east",
+      "ordinal": 3,
+      "original_atlas_frame": 11,
+      "original_atlas_rect": [
+        528,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_east_03.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_east_03.svg",
+      "png_sha256": "c4e1194363ffb41e0988067d7be9e615e770aed8962548eff7d006edd8634cdc",
+      "rgba_sha256": "9d5b71af15edd705482fa7643cfdbb6a4b5b64512f0cb0df1febf4e2b1d94076"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "north",
+      "ordinal": 0,
+      "original_atlas_frame": 12,
+      "original_atlas_rect": [
+        576,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_north_00.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_north_00.svg",
+      "png_sha256": "f406fde0cf0b2d5a7b40ecf2fd22c39e86198255d715c72cd6bf9fcbe06c4fd9",
+      "rgba_sha256": "0d7ead8c3aa18b3274b960c785f5103f332566b80b02209595dcc3881ffad2d6"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "north",
+      "ordinal": 1,
+      "original_atlas_frame": 13,
+      "original_atlas_rect": [
+        624,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_north_01.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_north_01.svg",
+      "png_sha256": "de35833514e03505627f8ba797519b4eac77987ccc4f551c57b16c9bbf0add61",
+      "rgba_sha256": "2540423b23fef30688cde49143ffe3b5a6dc8b3a02991585864cc2056c9d0f53"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "north",
+      "ordinal": 2,
+      "original_atlas_frame": 14,
+      "original_atlas_rect": [
+        672,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_north_02.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_north_02.svg",
+      "png_sha256": "ec2bbd1b60900088ae922bec39ddaf17d71abaf917ba2a582251ab99329f5dc7",
+      "rgba_sha256": "5cbac1a1a4d46d1fdb865b3a9f87aa749b21c93ad2b1d0ca18161ad6cd7d52ae"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "clip": "skill_hidden_knife_flight",
+      "direction": "north",
+      "ordinal": 3,
+      "original_atlas_frame": 15,
+      "original_atlas_rect": [
+        720,
+        336,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_hidden_knife_flight_north_03.png",
+      "source_svg": "source/body/chen_yu/skill_hidden_knife_flight_north_03.svg",
+      "png_sha256": "93d84b0411141537493e2298557b4d191f94f573b58c9855c65226041e1b2552",
+      "rgba_sha256": "c2fbc12c0b56463a158cd51efb2593ec39a92bb1759e6f0fced215c3e44bcf8f"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "south",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_south_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_south_00.svg",
+      "png_sha256": "a93ff019c9a3e9b41de2d8dddc31700192dda072403e5be4aa076f589388b857",
+      "rgba_sha256": "a7be4129dde1ff856cf74e39edc0ee1c556130925d7ca252811a86fbb3966dff"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "south",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        48,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_south_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_south_01.svg",
+      "png_sha256": "8e1b81d0615b504dc473bdc3ff60e477a3a4a3119e0e697a05c43089a9c1aa87",
+      "rgba_sha256": "4e621bcc92dbb3676baf40714a271e1a5af95e529e69869f5318bc0f361c1e46"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "south",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        96,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_south_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_south_02.svg",
+      "png_sha256": "0dadd920b9c5a55c479dfd4a7e5c5ebe3193365d7d79fa368544b8770741deed",
+      "rgba_sha256": "03566e10bd19d0238022c9138369c423911cebe134c5c3dc74523cd3c72b644b"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "south",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        144,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_south_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_south_03.svg",
+      "png_sha256": "89d945942383739868a88c63b52b9578c6e5451ce14d0729881feb314909d170",
+      "rgba_sha256": "72f5638113974c927315192786f679b231ffb2ac6e7cf1328096c4c66cfe213c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "west",
+      "ordinal": 0,
+      "original_atlas_frame": 4,
+      "original_atlas_rect": [
+        192,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_west_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_west_00.svg",
+      "png_sha256": "a491f0d7664726605cedb54fc807e904b6f66f80c372b182ce1d41d51b4b4100",
+      "rgba_sha256": "c83d3cecaeb68ffbbc18da984377b83b3726f55d28179c15a6c523d3f955e4b6"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "west",
+      "ordinal": 1,
+      "original_atlas_frame": 5,
+      "original_atlas_rect": [
+        240,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_west_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_west_01.svg",
+      "png_sha256": "893bb95f22a570109f1e3190fc43e920eecd3d035414b92ff67ac7a665b51533",
+      "rgba_sha256": "bb918da3ac635d599584850d707655523d123a0ba2f56d9755c65f6922d9fdca"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "west",
+      "ordinal": 2,
+      "original_atlas_frame": 6,
+      "original_atlas_rect": [
+        288,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_west_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_west_02.svg",
+      "png_sha256": "5c60f8933d29a299768bddb5cee2ac919eb37cf17a2c105079e1dc0b7a4d9a3c",
+      "rgba_sha256": "db1a4b17c71c17fdefbc3f583cb7be7242742417dbe2e962d6d5ea2af16d8d61"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "west",
+      "ordinal": 3,
+      "original_atlas_frame": 7,
+      "original_atlas_rect": [
+        336,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_west_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_west_03.svg",
+      "png_sha256": "82d274d23093c5aba5e316bfe424fb489b3c7b89da7a0db37d07cdb4a0d0deaa",
+      "rgba_sha256": "1586065e3399573fed72278e90b3abbaa64afb06bd92361eefa1887fe52650be"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "east",
+      "ordinal": 0,
+      "original_atlas_frame": 8,
+      "original_atlas_rect": [
+        384,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_east_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_east_00.svg",
+      "png_sha256": "9470e6996194b887efeeb3bff222e053d198b8e52cf440a941552d2378a1318e",
+      "rgba_sha256": "f0f4c74e82caf33de55a67f3985d97c312bf4c296793a7cb9a82a712d22c189e"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "east",
+      "ordinal": 1,
+      "original_atlas_frame": 9,
+      "original_atlas_rect": [
+        432,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_east_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_east_01.svg",
+      "png_sha256": "b52dc20912e7973395321e929d8872e946b15e399b3cdd87565131f317fd7209",
+      "rgba_sha256": "384742b571ae9c2a3ba59adda02729a1a58891fcf6cf12b844f0eb5294501023"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "east",
+      "ordinal": 2,
+      "original_atlas_frame": 10,
+      "original_atlas_rect": [
+        480,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_east_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_east_02.svg",
+      "png_sha256": "769871470fdde2fa57b79c3ec9bc267ef52be618fc70359d53694ad333aeddf3",
+      "rgba_sha256": "071896d0089435e5533fec88cd2761fa2cf066984ba60dfb29deca62d26e6dc0"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "east",
+      "ordinal": 3,
+      "original_atlas_frame": 11,
+      "original_atlas_rect": [
+        528,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_east_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_east_03.svg",
+      "png_sha256": "a9c293bc543b1217d58522fd3ca3f928ed47e4a55e41984034890b8a42027574",
+      "rgba_sha256": "f45c9019cf89d17e20a35291d61bdaae1a3e19b047b3297d571d676c393fd8b7"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "north",
+      "ordinal": 0,
+      "original_atlas_frame": 12,
+      "original_atlas_rect": [
+        576,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_north_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_north_00.svg",
+      "png_sha256": "2987464a1c45d91a5bab4b3245a900d6da3e0bbf0a1b13b2530af66f9db1f15e",
+      "rgba_sha256": "5fa86f26e73eeebff3dd5698383c2482b85f6534ce70c9c4fdc6739a4e87c505"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "north",
+      "ordinal": 1,
+      "original_atlas_frame": 13,
+      "original_atlas_rect": [
+        624,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_north_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_north_01.svg",
+      "png_sha256": "12e8ba3eeace06f43ee1daadb6817544106986d8c07cfca53ee550cfe9591edc",
+      "rgba_sha256": "702fd82ae56700e7bbae4224ae9f25b6b6773069600b95af9251640d94f191c2"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "north",
+      "ordinal": 2,
+      "original_atlas_frame": 14,
+      "original_atlas_rect": [
+        672,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_north_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_north_02.svg",
+      "png_sha256": "db2f50a12ce050a1284d62e29b7d8937a745af23859aa37b8837790a3416ed8c",
+      "rgba_sha256": "aa887c629b8cd383f2a653e4762a56c8373ad073d9a70da9809b7021f3b670a9"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "clip": "skill_blade_wind_cleave",
+      "direction": "north",
+      "ordinal": 3,
+      "original_atlas_frame": 15,
+      "original_atlas_rect": [
+        720,
+        384,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_wind_cleave_north_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_wind_cleave_north_03.svg",
+      "png_sha256": "648fa1f74f738931e387f7f7cd0a71f9399542c47b77844bd6856e0f5e53db14",
+      "rgba_sha256": "f9ab7139963e79c343dfb510af47570293fc5a93811aed94073333181f950c29"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "south",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_south_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_south_00.svg",
+      "png_sha256": "be77dc8dbe80c35da75dde25b2f3c8a49a64a2667ae67e5c2b5df9f0593834bc",
+      "rgba_sha256": "3eb6b5f22df277bcce0839dd14beb6753bda351b0d94be17ef3894efecfec3fd"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "south",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        48,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_south_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_south_01.svg",
+      "png_sha256": "333d69e29e4d735a97a26bc6cb08c326f539957ca90ad7d0f0608e403c617866",
+      "rgba_sha256": "c54cae3a8843261f3e4a022ca054cc9637961da1b0445e20a34f72ff665e72fb"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "south",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        96,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_south_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_south_02.svg",
+      "png_sha256": "36c87542e2ec8a800a1fb23db7bbe55a0e12f644ab5588bf888d85a9658e8453",
+      "rgba_sha256": "5de719f4cc4baf8464e5dc3d9caee77c593329db602f50ca3782db4a955cbc83"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "south",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        144,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_south_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_south_03.svg",
+      "png_sha256": "eabb7f420beadefa611d489471b36323ae2b1fdfe71b043f15373a0f94ba53d3",
+      "rgba_sha256": "26fb6e78d2257095e009dbc0447546126bd0056826b81347f45389a87668798f"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "west",
+      "ordinal": 0,
+      "original_atlas_frame": 4,
+      "original_atlas_rect": [
+        192,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_west_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_west_00.svg",
+      "png_sha256": "8abdaab9235684839caf3ed42329f6f956677229f9f0b921980191c05384beda",
+      "rgba_sha256": "536176d7d84b2efe1c1fe31d9e00bf7f1d70b56fff2b12c63fbfb2603afe2d0e"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "west",
+      "ordinal": 1,
+      "original_atlas_frame": 5,
+      "original_atlas_rect": [
+        240,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_west_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_west_01.svg",
+      "png_sha256": "89d900dec448e60abe2000dac946d34f7fc3d3afdf7cd6ea66fc2955f3b8dbed",
+      "rgba_sha256": "2884a633b12f9c734c27ca3a5c2e63166ff8f2d286f78ec889d755375acbe996"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "west",
+      "ordinal": 2,
+      "original_atlas_frame": 6,
+      "original_atlas_rect": [
+        288,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_west_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_west_02.svg",
+      "png_sha256": "ffa0378ac2bc412702b0b293faad027a2d0d64bd3da5f4f669fe01152ad64584",
+      "rgba_sha256": "13f41204f6bf0830cac9c20b8b67d5aa49d2fe0d1b7129b07a4a5d22b4b9a520"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "west",
+      "ordinal": 3,
+      "original_atlas_frame": 7,
+      "original_atlas_rect": [
+        336,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_west_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_west_03.svg",
+      "png_sha256": "387b4a37029c7042d257188331ad321f38ed4f1447ed18d939c5dd02788ab4a5",
+      "rgba_sha256": "fd617f3bf5d2984926c0f382706251af9020269bf7b0d61bab97948af9076e84"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "east",
+      "ordinal": 0,
+      "original_atlas_frame": 8,
+      "original_atlas_rect": [
+        384,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_east_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_east_00.svg",
+      "png_sha256": "feb0bf6c2c64642482496ccd573c8051fe3c31531476d32f5f8baadf676bfe89",
+      "rgba_sha256": "c8f42a6d0ca955cd131db64f388e6eadecd7d597f0c68da225a775ab75d89b6f"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "east",
+      "ordinal": 1,
+      "original_atlas_frame": 9,
+      "original_atlas_rect": [
+        432,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_east_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_east_01.svg",
+      "png_sha256": "51bcee810f140519469b503a464b9365acf8cec2c77b9f0bf288c4932067cdd2",
+      "rgba_sha256": "91313c9a87cea3f8ea690cca6b65a64afb32a6b9dd29224a9539d6b9240a68e0"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "east",
+      "ordinal": 2,
+      "original_atlas_frame": 10,
+      "original_atlas_rect": [
+        480,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_east_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_east_02.svg",
+      "png_sha256": "dfbcf0bf7abd4b6fb1df623111166d90251479d39ccaed722b892457105f7afe",
+      "rgba_sha256": "70070a1fc0fd3d0ba4f4b8ccfbae3dad68ec0b4638a17ee6e2044989bbee595a"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "east",
+      "ordinal": 3,
+      "original_atlas_frame": 11,
+      "original_atlas_rect": [
+        528,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_east_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_east_03.svg",
+      "png_sha256": "7a652c8d702cbd0f807b064eb445ea6f574477d43fc31c2b0ff736c8952d1605",
+      "rgba_sha256": "4486e3b7e590cfcf24ac5d192399944b3718e68609bbe59f9eb205a8933b67b2"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "north",
+      "ordinal": 0,
+      "original_atlas_frame": 12,
+      "original_atlas_rect": [
+        576,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_north_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_north_00.svg",
+      "png_sha256": "6f049a1338cee4d2c3f990f6604acf9b072171bd8a1dcf87ab434f9cf097b5c3",
+      "rgba_sha256": "418bbfb7e52fd91895eaa660acd211b09db36a42d0d2ec2bcababe5e466352b5"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "north",
+      "ordinal": 1,
+      "original_atlas_frame": 13,
+      "original_atlas_rect": [
+        624,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_north_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_north_01.svg",
+      "png_sha256": "c54273637962d339a5c77a08890c8680a570e89842921fdcaae44008e8776646",
+      "rgba_sha256": "29de8170108065877d3946b73b37550960ff8e6d2815de032893ac4974b082c2"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "north",
+      "ordinal": 2,
+      "original_atlas_frame": 14,
+      "original_atlas_rect": [
+        672,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_north_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_north_02.svg",
+      "png_sha256": "19e5dd62b9311d9a83210ead21a21c2aaa8906284c10d4f3926fd87dd41c0794",
+      "rgba_sha256": "87fd41b5264e6826da9160ca3caface1f7b55979b5e90c2863ef0f04fa6f29ce"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "clip": "skill_blade_pudao_chop",
+      "direction": "north",
+      "ordinal": 3,
+      "original_atlas_frame": 15,
+      "original_atlas_rect": [
+        720,
+        432,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_pudao_chop_north_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_pudao_chop_north_03.svg",
+      "png_sha256": "7e2c213b66b82e9f18367dcd6037a603a35ad8eefbfaad4dba759d1fb99955a0",
+      "rgba_sha256": "37fdb0b221df48f8af59297a3486c5576a19da1df83b9e27262a702105e22eb4"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "south",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_south_00.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_south_00.svg",
+      "png_sha256": "80d9a663028dacb1e546d872cab85f28661add7fe66a27ffc136550686f2fcda",
+      "rgba_sha256": "922ec09b6ac55afe47a75602c36af890e9d5c788bbfa68927b7854caa79595d5"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "south",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        48,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_south_01.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_south_01.svg",
+      "png_sha256": "d6154b3863a8504117a78cbfcc7a15d83d8eaea168692bb13b4f3809f09b8546",
+      "rgba_sha256": "25bac226eaca9f69047b56d5bc00b0ffee7d4733a397f43a215c72175dfe5f86"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "south",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        96,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_south_02.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_south_02.svg",
+      "png_sha256": "95b50850b03d47f2cc80376e8c6f3d14cf088ce0be7fb7c15201347a0789bb9e",
+      "rgba_sha256": "286f3592e04da86d0f271fff58099efa074e935bedb08c2f66e5741b47e515ad"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "south",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        144,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_south_03.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_south_03.svg",
+      "png_sha256": "09442a0d7dc7fb54a1e0fa73e4491fe7408e4d05727a2a9f9223325958376896",
+      "rgba_sha256": "90202b83460cbf75cc866fc0eab42f919036294f416aae16794f1b665ca41ac4"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "west",
+      "ordinal": 0,
+      "original_atlas_frame": 4,
+      "original_atlas_rect": [
+        192,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_west_00.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_west_00.svg",
+      "png_sha256": "b02b5e33d026b2a17677520e3b75b86658762ee785a6976e2eb724748c7301e8",
+      "rgba_sha256": "2291252776c390f0e9861ea13ee52e5b6c7295da2435d6323e20ca9b58686f8c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "west",
+      "ordinal": 1,
+      "original_atlas_frame": 5,
+      "original_atlas_rect": [
+        240,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_west_01.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_west_01.svg",
+      "png_sha256": "e1cd8e7b5961af98f1e15f57972159e2251db2986980859e3476ff92e56464c1",
+      "rgba_sha256": "f915634266bddcbc03acfb78a286878f89620a4fbe27d75b29d6aa029ff3af68"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "west",
+      "ordinal": 2,
+      "original_atlas_frame": 6,
+      "original_atlas_rect": [
+        288,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_west_02.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_west_02.svg",
+      "png_sha256": "6b22dc2f5f1c672afc40ba2b53d9bac20664295e8b271cb8e6f36b37d486fdf0",
+      "rgba_sha256": "b9d850f35e0df16f9c147eb613a7efe93d6be230efec6da57c1b44f9ad81905c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "west",
+      "ordinal": 3,
+      "original_atlas_frame": 7,
+      "original_atlas_rect": [
+        336,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_west_03.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_west_03.svg",
+      "png_sha256": "b259dfb7287362fa8ddd79db806abeabc8371a877a2dec155a0ca446f1c2bd2c",
+      "rgba_sha256": "cdb1eda6600fad6af8cfba5b9f27b9c803f3ad78f4aa38a2de7b07950e544356"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "east",
+      "ordinal": 0,
+      "original_atlas_frame": 8,
+      "original_atlas_rect": [
+        384,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_east_00.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_east_00.svg",
+      "png_sha256": "6cf245d35e7d28eaf4079ea0269139c4fe6a9f2efa43288ea4ef6922b8db6ea0",
+      "rgba_sha256": "51d1511f09f11369e7e12106756b0d9e7e6b02fdb30cb0de55a9edddec8fb78b"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "east",
+      "ordinal": 1,
+      "original_atlas_frame": 9,
+      "original_atlas_rect": [
+        432,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_east_01.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_east_01.svg",
+      "png_sha256": "213ce7ea31e663431a582fea8d8e18b02a823a5bcdbcb8bcaba48c17a50da3c9",
+      "rgba_sha256": "b5324b2587a6d469ea7377f199fee461247e60bcbf90356e796ed70677f8fd70"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "east",
+      "ordinal": 2,
+      "original_atlas_frame": 10,
+      "original_atlas_rect": [
+        480,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_east_02.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_east_02.svg",
+      "png_sha256": "060770f589fc6b9772f38bf99a0bc744212122256e0bb7c6b4bcc13dadbb4e30",
+      "rgba_sha256": "fec14b9af3cfbd4790dcf7bba39defee2cb04614acb08bedbcdd4f075a0ee8e9"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "east",
+      "ordinal": 3,
+      "original_atlas_frame": 11,
+      "original_atlas_rect": [
+        528,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_east_03.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_east_03.svg",
+      "png_sha256": "8f1efbc175e62989aec8a85f5fcdb6270c615fa99381894636d88d2dc8ce90a9",
+      "rgba_sha256": "ae34ea9df7d222f3bf3c32e77dbb571e3dd77080d261f9913260ff017fd2f822"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "north",
+      "ordinal": 0,
+      "original_atlas_frame": 12,
+      "original_atlas_rect": [
+        576,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_north_00.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_north_00.svg",
+      "png_sha256": "20816103607d8f59d21a21b2e78e0c62a72c1df2132978e6b02290f7abfa3a3b",
+      "rgba_sha256": "34799458b387d38eddb00e3335f4cde454f70feb7108ffe38977b459a32bbd9c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "north",
+      "ordinal": 1,
+      "original_atlas_frame": 13,
+      "original_atlas_rect": [
+        624,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_north_01.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_north_01.svg",
+      "png_sha256": "dec007f46db0456cc4e8014cbe1d8f839226cb6d8ec20536804b59ba2f058dcb",
+      "rgba_sha256": "1d01be0a69bcd69e93d96cc8ba5ad34f546cf3ed8b62bf61b2c52afa2238806d"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "north",
+      "ordinal": 2,
+      "original_atlas_frame": 14,
+      "original_atlas_rect": [
+        672,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_north_02.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_north_02.svg",
+      "png_sha256": "1e85a0f22f1a403728d641090ea8d0ae413685ea7364bd508d100911db7d2af2",
+      "rgba_sha256": "1a144daaa2c7cfea49241a72dc5b3dab24290b51b442e3dc81872df6f81b6674"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "clip": "skill_fist_thunder_pulse",
+      "direction": "north",
+      "ordinal": 3,
+      "original_atlas_frame": 15,
+      "original_atlas_rect": [
+        720,
+        480,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_fist_thunder_pulse_north_03.png",
+      "source_svg": "source/body/chen_yu/skill_fist_thunder_pulse_north_03.svg",
+      "png_sha256": "f9c76e875bdafb9d1057fa3b5fae326044ac8c6808cad034bb6afabe23865edc",
+      "rgba_sha256": "28d80403a2c9ea8408e2c84e70eb980a4880ac7fef4c16a5a8e80c609da292aa"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "south",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_south_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_south_00.svg",
+      "png_sha256": "c7d7c5e346d4d644050eff67548866a83f53b20f63df5de19e60cc31469ea692",
+      "rgba_sha256": "d00319671a6ea54717d667ebe9ab0ec601411fa5b7987898a56bb5ed7cbafca1"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "south",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        48,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_south_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_south_01.svg",
+      "png_sha256": "de64037dbbf8f595d1c5b5d35c45351a75b596be7cfd5c08187aa2583e49531e",
+      "rgba_sha256": "40e7910e9cc44129f5e8487e118fe906424670ea39101e9282e8ae898eb8cbac"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "south",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        96,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_south_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_south_02.svg",
+      "png_sha256": "acec59f85f9bc4aba65b6ec6e29e5d67c15c0736a7472c7add008d6281e25d9c",
+      "rgba_sha256": "6ccdc7d5eb77726f8bd40bd38301e734440e4fbd3d67fc2c86cfbd0e4cbfc272"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "south",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        144,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_south_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_south_03.svg",
+      "png_sha256": "ff1fba5096ba7f9c25b0633bba1d011be67f2d92434837cede2e298d981e1efd",
+      "rgba_sha256": "ddd97f0edcb2a21f773e8affe72b0cc9b2d15023d3070d35ebe851402b78fa3c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "west",
+      "ordinal": 0,
+      "original_atlas_frame": 4,
+      "original_atlas_rect": [
+        192,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_west_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_west_00.svg",
+      "png_sha256": "1419f022dd7f103cf9964bce88209459b97eb6830b85dd630f926133fd4c4f57",
+      "rgba_sha256": "362301c1f122b98e0aa04f9d899f6783a56ef31b8a5f7d6ebfdcab072c7a0ab0"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "west",
+      "ordinal": 1,
+      "original_atlas_frame": 5,
+      "original_atlas_rect": [
+        240,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_west_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_west_01.svg",
+      "png_sha256": "6076a9c056e8c844b6eee9c4053a405f539d88c67286645d9ae1defcd23a7f55",
+      "rgba_sha256": "0062439389a6873e9cf5829ccd1e5ee186211572e817e609fa8072ceff588b33"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "west",
+      "ordinal": 2,
+      "original_atlas_frame": 6,
+      "original_atlas_rect": [
+        288,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_west_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_west_02.svg",
+      "png_sha256": "1747f07f83e868a04fbc811825b68e2af92654190232eeb1297083417f36b6b7",
+      "rgba_sha256": "695fc1d19adbfe446b7dfcb154394d23a9b4c00b3f80991562d661106b673640"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "west",
+      "ordinal": 3,
+      "original_atlas_frame": 7,
+      "original_atlas_rect": [
+        336,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_west_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_west_03.svg",
+      "png_sha256": "c475499a7196f9b033eb9901b8f26e1ad65db4af3bb1cd72ff8b96a5b0dea60c",
+      "rgba_sha256": "e0bd2e885ce6f2a58809eb7bc21cc3eaa342258b2c4c53bbc37092207f8cc1c9"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "east",
+      "ordinal": 0,
+      "original_atlas_frame": 8,
+      "original_atlas_rect": [
+        384,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_east_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_east_00.svg",
+      "png_sha256": "a86ca3bb582a1dacd673521a29bdf597a2345e4597d14313af4e84f77691286f",
+      "rgba_sha256": "dca6ca979fd2a4e9f455fd6a36483e4ebd2b378123a1b9503b6f8061e298e805"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "east",
+      "ordinal": 1,
+      "original_atlas_frame": 9,
+      "original_atlas_rect": [
+        432,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_east_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_east_01.svg",
+      "png_sha256": "e6b306a1ae9a6c4561b1e1e417655a8fabead77a2698294d09cd574bcef1cfe1",
+      "rgba_sha256": "9df2f927d207495c17e44036f83ae96143a52391e3cfaa8ccf8dc2605f0a1d11"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "east",
+      "ordinal": 2,
+      "original_atlas_frame": 10,
+      "original_atlas_rect": [
+        480,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_east_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_east_02.svg",
+      "png_sha256": "2accdc9318ee7a16b771566d0be8d7008a0ea0347a2d3ae72bf05809d2312fe0",
+      "rgba_sha256": "51946a07c660f9ab4948dfa74a8d2bee55c38499746b5e41d4a624505743c41c"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "east",
+      "ordinal": 3,
+      "original_atlas_frame": 11,
+      "original_atlas_rect": [
+        528,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_east_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_east_03.svg",
+      "png_sha256": "e7609eaf54b8ed2d7af5319e6c5fbaee5b8d9a2955a7d59eab02fc5d660bddf8",
+      "rgba_sha256": "d12486f9e20bc0bfb8b96a0e6b212b122c7ff1999148d303a3b14ff560b2d074"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "north",
+      "ordinal": 0,
+      "original_atlas_frame": 12,
+      "original_atlas_rect": [
+        576,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_north_00.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_north_00.svg",
+      "png_sha256": "f2c26192e7901f8eeb39f6c78d61444fe0925acd1a00de6c6d37d1b907ca6480",
+      "rgba_sha256": "0069c2dad3fe9edbba3fd6989e040d7bb97ad7ad26a21302aa60de7e450a51d8"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "north",
+      "ordinal": 1,
+      "original_atlas_frame": 13,
+      "original_atlas_rect": [
+        624,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_north_01.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_north_01.svg",
+      "png_sha256": "c0885f59909b7327b964e987d5dfbaeb7dc206088e1c141ed784d85b1e5bb168",
+      "rgba_sha256": "98977cfca2fa3278bbe17ec85cd81c2551e3a64c6707b75826a4069f0dae64ca"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "north",
+      "ordinal": 2,
+      "original_atlas_frame": 14,
+      "original_atlas_rect": [
+        672,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_north_02.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_north_02.svg",
+      "png_sha256": "cb0dcc2720fa96a4d77b3a20e67c5db4c147b24be9709a59694ee5a36a69e4f5",
+      "rgba_sha256": "98d0b6f0886dd9bb35ef898b039f4f344a0bbd4dc87d2127fd3c45c82db5923d"
+    },
+    {
+      "actor_id": "npc.qinghe.chen_yu",
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "clip": "skill_blade_thunder_strike",
+      "direction": "north",
+      "ordinal": 3,
+      "original_atlas_frame": 15,
+      "original_atlas_rect": [
+        720,
+        528,
+        48,
+        48
+      ],
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "fps": 12,
+      "loop": false,
+      "source_png": "frames/body/chen_yu/skill_blade_thunder_strike_north_03.png",
+      "source_svg": "source/body/chen_yu/skill_blade_thunder_strike_north_03.svg",
+      "png_sha256": "e1a5f1c166be14704a212f5675f6e6778993de866e18f05876dd74d56d89b1d2",
+      "rgba_sha256": "5c2a4926d8d99d8ac542da6b37730993ff2c641d677824bba8df34950f0dbdb9"
+    }
+  ],
+  "fx_bindings": [
+    {
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_fist_sweeping_arc",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        0,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_fist_sweeping_arc_00.png",
+      "source_svg": "source/fx/fx_fist_sweeping_arc_00.svg",
+      "png_sha256": "4042fb26211cb3581148e13138f80c6f7bc6563091094981978e37d731d259cd",
+      "rgba_sha256": "04b73e12b49d27c5b3c4d3a838d0dd9796914452b93cbed8bf9a9758c57315b9"
+    },
+    {
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_fist_sweeping_arc",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        64,
+        0,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_fist_sweeping_arc_01.png",
+      "source_svg": "source/fx/fx_fist_sweeping_arc_01.svg",
+      "png_sha256": "73b3e3adeb97c37733fda619f796a517ac7d22cde84aa4e8be05a4d70a8917cb",
+      "rgba_sha256": "c2581e32538726706e1d2f7b4267e22b01ff74f9fccdd938db61994b94006b5d"
+    },
+    {
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_fist_sweeping_arc",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        128,
+        0,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_fist_sweeping_arc_02.png",
+      "source_svg": "source/fx/fx_fist_sweeping_arc_02.svg",
+      "png_sha256": "71577d58188835981a59d32cf5984101df4f97ed096e7de6d4e72429d198e91b",
+      "rgba_sha256": "137a544eec97cc950317390fa3b77ae28193490f5bda6c7d8f206bd958f21cd5"
+    },
+    {
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_fist_sweeping_arc",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        192,
+        0,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_fist_sweeping_arc_03.png",
+      "source_svg": "source/fx/fx_fist_sweeping_arc_03.svg",
+      "png_sha256": "d35a5b0491eb27384e6ea122c592a4a89b5729aa95f10fa264c447470f62af82",
+      "rgba_sha256": "6debc9c4e65e06ff36ccd68c2feef2de06b6a65034c514862219a2d9ba4aa256"
+    },
+    {
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_palm_cold_wave",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        64,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_palm_cold_wave_00.png",
+      "source_svg": "source/fx/fx_palm_cold_wave_00.svg",
+      "png_sha256": "d9312cfcff73813e0ef853d4b6aa4b828bb267d279aed4b333fb8c643e98bb43",
+      "rgba_sha256": "43cd56b990bbee8d6f78375cb894013a4c4d519f9a9dafee323cadfdc2acc60e"
+    },
+    {
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_palm_cold_wave",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_palm_cold_wave_01.png",
+      "source_svg": "source/fx/fx_palm_cold_wave_01.svg",
+      "png_sha256": "ba193d97fb9d3fff0774deaf82fe301eb85daaf1c4dfbd1bc5d6f4b3959bbcfc",
+      "rgba_sha256": "b4272b231261ca2630b1f50e620c37b8f005df765acf8eff6c4f808973a6b9f9"
+    },
+    {
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_palm_cold_wave",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        128,
+        64,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_palm_cold_wave_02.png",
+      "source_svg": "source/fx/fx_palm_cold_wave_02.svg",
+      "png_sha256": "587f64aad852448ed7b6cb2e18b9ed2cb475ae8cd63597f88374af90db26f2ce",
+      "rgba_sha256": "7f1aae63f0ec2436b636e1915dcb020e34881015c58b55a3fcd2c71d6070d372"
+    },
+    {
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_palm_cold_wave",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        192,
+        64,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_palm_cold_wave_03.png",
+      "source_svg": "source/fx/fx_palm_cold_wave_03.svg",
+      "png_sha256": "4e118a2456610c556e309702be81bb85f72e53fbfa0e56fc7ee3eef988394770",
+      "rgba_sha256": "cd06e8864c728b641dbbf6539c52f01f2eeab18ef01b52485e5a4b4e0fac3410"
+    },
+    {
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_hidden_knife_flight",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        128,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_hidden_knife_flight_00.png",
+      "source_svg": "source/fx/fx_hidden_knife_flight_00.svg",
+      "png_sha256": "a397a2790803f91f16112b88b70f78d38b002cde8ea95df3dbc0351f3fa561d4",
+      "rgba_sha256": "e5859407c3cf2f08259c97aa73c4e1a3e7d52931657542e7390dbfad0fabf7e6"
+    },
+    {
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_hidden_knife_flight",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        64,
+        128,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_hidden_knife_flight_01.png",
+      "source_svg": "source/fx/fx_hidden_knife_flight_01.svg",
+      "png_sha256": "ed95a0e101d8997f92317f60a6543d76ad25d7ee7abb1c2e7c55e9d3b7c832f0",
+      "rgba_sha256": "6486d232cf61778c74d3db1128b24c90f632ccd59cb734a1fcde9fb5e3eefabd"
+    },
+    {
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_hidden_knife_flight",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        128,
+        128,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_hidden_knife_flight_02.png",
+      "source_svg": "source/fx/fx_hidden_knife_flight_02.svg",
+      "png_sha256": "1e49cd2e8a8a07923e984b2e801b10c044e5ab24c25f0273421328b1f7033439",
+      "rgba_sha256": "bef07da725ebca9c4f4eec44b47b114f11b3b17d7c0931b32a734c50fa473a98"
+    },
+    {
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_hidden_knife_flight",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        192,
+        128,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_hidden_knife_flight_03.png",
+      "source_svg": "source/fx/fx_hidden_knife_flight_03.svg",
+      "png_sha256": "f6fca5f13c8d43069095ccefe4689265fac9fab5e0f98fd68531b4665586a01e",
+      "rgba_sha256": "d23a0b77c5f0ad22f4e01055fabfef0437fd8384af2b10129e072aa0a603380a"
+    },
+    {
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_wind_cleave",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        192,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_wind_cleave_00.png",
+      "source_svg": "source/fx/fx_blade_wind_cleave_00.svg",
+      "png_sha256": "9e1cccc91c98ec83457d048198b6129acc07a71173bb506e55adccb58acacf9a",
+      "rgba_sha256": "a52d59da0412f21b2939932729d75857f8d1f0f3a5983600cbfd630db939008e"
+    },
+    {
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_wind_cleave",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        64,
+        192,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_wind_cleave_01.png",
+      "source_svg": "source/fx/fx_blade_wind_cleave_01.svg",
+      "png_sha256": "9ad2bd481f4b41b5cee2604da748f14000852893889693fb651ff21a8dfde945",
+      "rgba_sha256": "b5af41cf14c6589a0ec686e9e590715ee67d5a9d2a7d614d45094d945db9b65d"
+    },
+    {
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_wind_cleave",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        128,
+        192,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_wind_cleave_02.png",
+      "source_svg": "source/fx/fx_blade_wind_cleave_02.svg",
+      "png_sha256": "d9537d1f01c692381a2b6d855a534f92cf7ce745e5b0a9d39461c95ebd971a33",
+      "rgba_sha256": "91738c2223d980d52294113e2948c2979c6052971775d65b8c17cd8ec749e363"
+    },
+    {
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_wind_cleave",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        192,
+        192,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_wind_cleave_03.png",
+      "source_svg": "source/fx/fx_blade_wind_cleave_03.svg",
+      "png_sha256": "0a0b9ea7fbc2f86cd8140893ec1e3c394e127e27aaa491102dc4917ba39198b2",
+      "rgba_sha256": "9147e4dcc828d8ff4082f02e9503485f80dbbe2d991909ff4b53f3a924f8eefd"
+    },
+    {
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_pudao_chop",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        256,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_pudao_chop_00.png",
+      "source_svg": "source/fx/fx_blade_pudao_chop_00.svg",
+      "png_sha256": "eae630ddf57d0b4d520cbd62e0025f15cf0b174475123f5042ae1a3f71d07933",
+      "rgba_sha256": "47dcdac86434959e58b3c1b4306e9824163e946e59ee3d71eedb88bc934fe6a6"
+    },
+    {
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_pudao_chop",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        64,
+        256,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_pudao_chop_01.png",
+      "source_svg": "source/fx/fx_blade_pudao_chop_01.svg",
+      "png_sha256": "349dbb3bfd9ee87ebbb83241f72cfcfa52766b1ad6cd44e68b3f767db58b6985",
+      "rgba_sha256": "39f6ac4262526e3ba91b423ddf4f3ada8c7a2546987156dc53326ed0750c9679"
+    },
+    {
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_pudao_chop",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        128,
+        256,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_pudao_chop_02.png",
+      "source_svg": "source/fx/fx_blade_pudao_chop_02.svg",
+      "png_sha256": "8427800377d07112bf003b348e69f039baa637acddeadf901e61026e233c0d83",
+      "rgba_sha256": "6b4dcf7a9dead59ce91a60b1c638b143648779986ce702665a08d5299473d282"
+    },
+    {
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_pudao_chop",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        192,
+        256,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_pudao_chop_03.png",
+      "source_svg": "source/fx/fx_blade_pudao_chop_03.svg",
+      "png_sha256": "9cbb4943f48023a27f85dcdfd0da1cf9badb281e9b095990bb630d284745e56f",
+      "rgba_sha256": "66e97bdee27a438815b1508b3b0a7d0d7dbbeed24a0ba4f8e2580fab2bb07f6a"
+    },
+    {
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_fist_thunder_pulse",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        320,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_fist_thunder_pulse_00.png",
+      "source_svg": "source/fx/fx_fist_thunder_pulse_00.svg",
+      "png_sha256": "38f8dfb8145d43ed43b8427a2484e73e9853e4c2d96f325039edf8aaba6c1bc7",
+      "rgba_sha256": "f060b8f3b504c876c8cfa698bc9243f5fb5f0139cbba99243badab954e82c879"
+    },
+    {
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_fist_thunder_pulse",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        64,
+        320,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_fist_thunder_pulse_01.png",
+      "source_svg": "source/fx/fx_fist_thunder_pulse_01.svg",
+      "png_sha256": "a1ef28d106ae87b1cbeec2e58180742bcc156df4f95be6a5b66e6c6abc0515e1",
+      "rgba_sha256": "bfed3ae5b3bf18d7f4833c451445cd59e4c775439062408d5bd671b7a2514e62"
+    },
+    {
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_fist_thunder_pulse",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        128,
+        320,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_fist_thunder_pulse_02.png",
+      "source_svg": "source/fx/fx_fist_thunder_pulse_02.svg",
+      "png_sha256": "1a966f5f8d3b33f4f905110541d6f40801b70b6bc1346bdf8d776d12956b9569",
+      "rgba_sha256": "7a13db9469b630ea59457a780dd4cc590334717a4d4f4c4b8739ea18857aeaa6"
+    },
+    {
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_fist_thunder_pulse",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        192,
+        320,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_fist_thunder_pulse_03.png",
+      "source_svg": "source/fx/fx_fist_thunder_pulse_03.svg",
+      "png_sha256": "ce093578a73e092fad36a5aab3e5d43caeb28666721c6d873a58eb08b73b6274",
+      "rgba_sha256": "dcbd2980b6a35ad50daade3f7e3723642195d56350817b7f9e51706551353982"
+    },
+    {
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_thunder_strike",
+      "ordinal": 0,
+      "original_atlas_frame": 0,
+      "original_atlas_rect": [
+        0,
+        384,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_thunder_strike_00.png",
+      "source_svg": "source/fx/fx_blade_thunder_strike_00.svg",
+      "png_sha256": "d4bc22f9e445435b618d7c032ed3fb3f15027fce840592c4f1cc560fcb585267",
+      "rgba_sha256": "fa0edcab1bc6841f6cdbd115620a7eb98ed0f437c0919975f09086e0bdd6a8f1"
+    },
+    {
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_thunder_strike",
+      "ordinal": 1,
+      "original_atlas_frame": 1,
+      "original_atlas_rect": [
+        64,
+        384,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_thunder_strike_01.png",
+      "source_svg": "source/fx/fx_blade_thunder_strike_01.svg",
+      "png_sha256": "7e3e3a34419b8aa8c36e3da83ef9dcc739897df7047fe8f622dc8a45aacbb451",
+      "rgba_sha256": "fd605b49fc0cf9ba4bd775bbc07e34bfa2e7af8223c0eedc092dd8cb6702f18f"
+    },
+    {
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_thunder_strike",
+      "ordinal": 2,
+      "original_atlas_frame": 2,
+      "original_atlas_rect": [
+        128,
+        384,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_thunder_strike_02.png",
+      "source_svg": "source/fx/fx_blade_thunder_strike_02.svg",
+      "png_sha256": "a4fb54fa11d725cc7ee68546e86133b496b01ca3baef9cfe170524d5533e02b2",
+      "rgba_sha256": "8981430af210c95d7d702fcd7ee6070df7e4c5ccf5ca42f2f9533cfc8109c3ff"
+    },
+    {
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "fx_file_id": "fx.skill_cues",
+      "clip": "fx_blade_thunder_strike",
+      "ordinal": 3,
+      "original_atlas_frame": 3,
+      "original_atlas_rect": [
+        192,
+        384,
+        64,
+        64
+      ],
+      "frame_size": [
+        64,
+        64
+      ],
+      "pivot": [
+        32,
+        32
+      ],
+      "fps": 12,
+      "loop": false,
+      "facing_policy": "SCREEN_ORIENTED_NO_FACING_TRANSFORM",
+      "source_png": "frames/fx/fx_blade_thunder_strike_03.png",
+      "source_svg": "source/fx/fx_blade_thunder_strike_03.svg",
+      "png_sha256": "be4c2032464202741d9a71bbd64ad0152e8774c60f3520252fa7a867a4c61976",
+      "rgba_sha256": "c44dfcb70381ee331c429e156a824e699cd17aff34f2c36f1d8f6c2d0c608a3a"
+    }
+  ],
+  "groups": [
+    {
+      "name": "chen_yu_skill_fist_sweeping_arc_south",
+      "clip": "skill_fist_sweeping_arc",
+      "animation_cue": "fist_sweeping_arc",
+      "direction": "south",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_fist_sweeping_arc_west",
+      "clip": "skill_fist_sweeping_arc",
+      "animation_cue": "fist_sweeping_arc",
+      "direction": "west",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_fist_sweeping_arc_east",
+      "clip": "skill_fist_sweeping_arc",
+      "animation_cue": "fist_sweeping_arc",
+      "direction": "east",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_fist_sweeping_arc_north",
+      "clip": "skill_fist_sweeping_arc",
+      "animation_cue": "fist_sweeping_arc",
+      "direction": "north",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_palm_cold_wave_south",
+      "clip": "skill_palm_cold_wave",
+      "animation_cue": "palm_cold_wave",
+      "direction": "south",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_palm_cold_wave_west",
+      "clip": "skill_palm_cold_wave",
+      "animation_cue": "palm_cold_wave",
+      "direction": "west",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_palm_cold_wave_east",
+      "clip": "skill_palm_cold_wave",
+      "animation_cue": "palm_cold_wave",
+      "direction": "east",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_palm_cold_wave_north",
+      "clip": "skill_palm_cold_wave",
+      "animation_cue": "palm_cold_wave",
+      "direction": "north",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_hidden_knife_flight_south",
+      "clip": "skill_hidden_knife_flight",
+      "animation_cue": "hidden_knife_flight",
+      "direction": "south",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_hidden_knife_flight_west",
+      "clip": "skill_hidden_knife_flight",
+      "animation_cue": "hidden_knife_flight",
+      "direction": "west",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_hidden_knife_flight_east",
+      "clip": "skill_hidden_knife_flight",
+      "animation_cue": "hidden_knife_flight",
+      "direction": "east",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_hidden_knife_flight_north",
+      "clip": "skill_hidden_knife_flight",
+      "animation_cue": "hidden_knife_flight",
+      "direction": "north",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_wind_cleave_south",
+      "clip": "skill_blade_wind_cleave",
+      "animation_cue": "blade_wind_cleave",
+      "direction": "south",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_wind_cleave_west",
+      "clip": "skill_blade_wind_cleave",
+      "animation_cue": "blade_wind_cleave",
+      "direction": "west",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_wind_cleave_east",
+      "clip": "skill_blade_wind_cleave",
+      "animation_cue": "blade_wind_cleave",
+      "direction": "east",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_wind_cleave_north",
+      "clip": "skill_blade_wind_cleave",
+      "animation_cue": "blade_wind_cleave",
+      "direction": "north",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_pudao_chop_south",
+      "clip": "skill_blade_pudao_chop",
+      "animation_cue": "blade_pudao_chop",
+      "direction": "south",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_pudao_chop_west",
+      "clip": "skill_blade_pudao_chop",
+      "animation_cue": "blade_pudao_chop",
+      "direction": "west",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_pudao_chop_east",
+      "clip": "skill_blade_pudao_chop",
+      "animation_cue": "blade_pudao_chop",
+      "direction": "east",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_pudao_chop_north",
+      "clip": "skill_blade_pudao_chop",
+      "animation_cue": "blade_pudao_chop",
+      "direction": "north",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_fist_thunder_pulse_south",
+      "clip": "skill_fist_thunder_pulse",
+      "animation_cue": "fist_thunder_pulse",
+      "direction": "south",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_fist_thunder_pulse_west",
+      "clip": "skill_fist_thunder_pulse",
+      "animation_cue": "fist_thunder_pulse",
+      "direction": "west",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_fist_thunder_pulse_east",
+      "clip": "skill_fist_thunder_pulse",
+      "animation_cue": "fist_thunder_pulse",
+      "direction": "east",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_fist_thunder_pulse_north",
+      "clip": "skill_fist_thunder_pulse",
+      "animation_cue": "fist_thunder_pulse",
+      "direction": "north",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_thunder_strike_south",
+      "clip": "skill_blade_thunder_strike",
+      "animation_cue": "blade_thunder_strike",
+      "direction": "south",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_thunder_strike_west",
+      "clip": "skill_blade_thunder_strike",
+      "animation_cue": "blade_thunder_strike",
+      "direction": "west",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_thunder_strike_east",
+      "clip": "skill_blade_thunder_strike",
+      "animation_cue": "blade_thunder_strike",
+      "direction": "east",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "chen_yu_skill_blade_thunder_strike_north",
+      "clip": "skill_blade_thunder_strike",
+      "animation_cue": "blade_thunder_strike",
+      "direction": "north",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    }
+  ],
+  "fx_groups": [
+    {
+      "name": "fx_fist_sweeping_arc",
+      "animation_cue": "fist_sweeping_arc",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "fx_palm_cold_wave",
+      "animation_cue": "palm_cold_wave",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "fx_hidden_knife_flight",
+      "animation_cue": "hidden_knife_flight",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "fx_blade_wind_cleave",
+      "animation_cue": "blade_wind_cleave",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "fx_blade_pudao_chop",
+      "animation_cue": "blade_pudao_chop",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "fx_fist_thunder_pulse",
+      "animation_cue": "fist_thunder_pulse",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    },
+    {
+      "name": "fx_blade_thunder_strike",
+      "animation_cue": "blade_thunder_strike",
+      "frames": 4,
+      "delay_num": 1,
+      "delay_den": 12,
+      "plays": 1,
+      "loop": false
+    }
+  ],
+  "cue_bindings": [
+    {
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "animation_cue": "fist_sweeping_arc",
+      "actor_character_id": "npc.qinghe.chen_yu",
+      "body_clip_id": "skill_fist_sweeping_arc",
+      "body_ordered_frame_rgba_sha256": "4d1637dddea3d0eb5c7fbf1bd39e92615fa716e8ef20eaffd872d015efd0b651",
+      "fx_file_id": "fx.skill_cues",
+      "fx_clip_id": "fx_fist_sweeping_arc",
+      "fx_row": 0,
+      "fx_frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fx_fps": 12,
+      "fx_loop": false,
+      "fx_ordered_frame_rgba_sha256": "c1239d0b2f56b34ca18cd26b9b7048df23f66d330d97398e68758fffe28192de"
+    },
+    {
+      "skill_id": "skill.palm.hantan_zhang",
+      "animation_cue": "palm_cold_wave",
+      "actor_character_id": "npc.qinghe.chen_yu",
+      "body_clip_id": "skill_palm_cold_wave",
+      "body_ordered_frame_rgba_sha256": "e708d0e6fc860beb4639b85ea33b083b6707bf6042887d8f4d01d31045f3d5ee",
+      "fx_file_id": "fx.skill_cues",
+      "fx_clip_id": "fx_palm_cold_wave",
+      "fx_row": 1,
+      "fx_frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fx_fps": 12,
+      "fx_loop": false,
+      "fx_ordered_frame_rgba_sha256": "b72e412aa086fcadd0adb850555a24b1c65ea6a307f58f2f3a4e39512197c491"
+    },
+    {
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "animation_cue": "hidden_knife_flight",
+      "actor_character_id": "npc.qinghe.chen_yu",
+      "body_clip_id": "skill_hidden_knife_flight",
+      "body_ordered_frame_rgba_sha256": "20160507a2d0a26c97bd578ee71dabc9ea1f9ca8e12d23751057f3df6f079915",
+      "fx_file_id": "fx.skill_cues",
+      "fx_clip_id": "fx_hidden_knife_flight",
+      "fx_row": 2,
+      "fx_frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fx_fps": 12,
+      "fx_loop": false,
+      "fx_ordered_frame_rgba_sha256": "feeb1b594255d52e4bffe6811668eb9fb4cfe2cd89804886bb86ea9feb9a90be"
+    },
+    {
+      "skill_id": "skill.blade.pofeng_dao",
+      "animation_cue": "blade_wind_cleave",
+      "actor_character_id": "npc.qinghe.chen_yu",
+      "body_clip_id": "skill_blade_wind_cleave",
+      "body_ordered_frame_rgba_sha256": "3b1f499cdbf11eb45373f29f1170438f4a4870bb8328be78660a9e7e1452fdee",
+      "fx_file_id": "fx.skill_cues",
+      "fx_clip_id": "fx_blade_wind_cleave",
+      "fx_row": 3,
+      "fx_frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fx_fps": 12,
+      "fx_loop": false,
+      "fx_ordered_frame_rgba_sha256": "6a4431495865f4c122c754aa6b0751eeacdb43be7639e306f5bd87c01a8bf5ee"
+    },
+    {
+      "skill_id": "skill.blade.pudao_kan",
+      "animation_cue": "blade_pudao_chop",
+      "actor_character_id": "npc.qinghe.chen_yu",
+      "body_clip_id": "skill_blade_pudao_chop",
+      "body_ordered_frame_rgba_sha256": "2740d94509fb58e14f3adb3b1f04564d8da0a747bd652b2ed163f734855e1af0",
+      "fx_file_id": "fx.skill_cues",
+      "fx_clip_id": "fx_blade_pudao_chop",
+      "fx_row": 4,
+      "fx_frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fx_fps": 12,
+      "fx_loop": false,
+      "fx_ordered_frame_rgba_sha256": "7d4d3dfa00f375f181a9894ce3a8b2d42135bfef3bb057e0f5b4b62670d919d6"
+    },
+    {
+      "skill_id": "skill.fist.leiyin_quan",
+      "animation_cue": "fist_thunder_pulse",
+      "actor_character_id": "npc.qinghe.chen_yu",
+      "body_clip_id": "skill_fist_thunder_pulse",
+      "body_ordered_frame_rgba_sha256": "a73f76d72c320deb711fbe5ab07e56d51ad1901800ccbdb476b69d402db03ab3",
+      "fx_file_id": "fx.skill_cues",
+      "fx_clip_id": "fx_fist_thunder_pulse",
+      "fx_row": 5,
+      "fx_frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fx_fps": 12,
+      "fx_loop": false,
+      "fx_ordered_frame_rgba_sha256": "18f8025d7c712ff15e6d8546b44a3deb88387a8058aa4f07680331a2d3f4c900"
+    },
+    {
+      "skill_id": "skill.blade.benlei_dao",
+      "animation_cue": "blade_thunder_strike",
+      "actor_character_id": "npc.qinghe.chen_yu",
+      "body_clip_id": "skill_blade_thunder_strike",
+      "body_ordered_frame_rgba_sha256": "cc752a2786fa458bb63fa464a922493b2a6bc8c7133cc9c95f88226d9e40918f",
+      "fx_file_id": "fx.skill_cues",
+      "fx_clip_id": "fx_blade_thunder_strike",
+      "fx_row": 6,
+      "fx_frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fx_fps": 12,
+      "fx_loop": false,
+      "fx_ordered_frame_rgba_sha256": "9357e89f0970888fb915398238fb9e3bf2e303f9b0d1191178ef31d662c31af6"
+    }
+  ],
+  "preview": {
+    "frames": 4,
+    "delay_num": 1,
+    "delay_den": 12,
+    "plays": 1,
+    "duration": [
+      1,
+      3
+    ]
+  },
+  "fx_layout": "Created target-marker centre; no facing rotation/mirror/tracking/world path",
+  "normal_clock": "Synchronized body/FX120ms Tween; initial/snapshot seq modulo4; facing retained from prior valid updates",
+  "source_timing_is_runtime_timing": false,
+  "preview_is_encounter_layout": false,
+  "runtime_admission": "NOT_ADMITTED",
+  "gameplay": "NOT_RUN",
+  "human_acceptance": "NOT_RUN"
+}

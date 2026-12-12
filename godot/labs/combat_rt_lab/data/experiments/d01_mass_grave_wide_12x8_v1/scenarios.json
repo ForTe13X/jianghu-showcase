@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 10,
+      "id": "rt.scenario.d01_mass_grave_wide_12x8_trial_v1",
+      "ruleset_id": "rt.ruleset.d01_mass_grave_wide_trial_v1",
+      "width": 12,
+      "height": 8,
+      "objective": "defeat",
+      "terrain": [
+        "..#......#..",
+        "............",
+        "............",
+        ".####.#####.",
+        "............",
+        "............",
+        "............",
+        "..#......#.."
+      ],
+      "units": [
+        {
+          "unit_id": "player",
+          "side": "player",
+          "cell": [
+            5,
+            2
+          ],
+          "deck_id": "rt.deck.d01_mass_grave_hero_trial_v1",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 60,
+            "qi_max": 60,
+            "poise": 40,
+            "poise_max": 40,
+            "attack": 4,
+            "defense": 2,
+            "evasion": 8,
+            "speed": 14
+          },
+          "qi_regen_per_legacy_turn": 6,
+          "passive_reaction": {
+            "source_id": "mindlaw.tiebushan",
+            "trigger": "on_hit_taken",
+            "effect_kind": "shield",
+            "amount": 40,
+            "charges_per_battle": 3
+          }
+        },
+        {
+          "unit_id": "robber_a",
+          "side": "enemy",
+          "cell": [
+            4,
+            5
+          ],
+          "deck_id": "rt.deck.d01_mass_grave_robber_trial_v1",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 10,
+            "qi_max": 10,
+            "poise": 25,
+            "poise_max": 25,
+            "attack": 1,
+            "defense": 1,
+            "evasion": 3,
+            "speed": 8
+          },
+          "qi_regen_per_legacy_turn": 1
+        },
+        {
+          "unit_id": "robber_b",
+          "side": "enemy",
+          "cell": [
+            6,
+            5
+          ],
+          "deck_id": "rt.deck.d01_mass_grave_robber_trial_v1",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 10,
+            "qi_max": 10,
+            "poise": 25,
+            "poise_max": 25,
+            "attack": 1,
+            "defense": 1,
+            "evasion": 3,
+            "speed": 7
+          },
+          "qi_regen_per_legacy_turn": 1
+        }
+      ],
+      "reinforcements": [],
+      "tile_metadata": {
+        "traversal_costs": [],
+        "cover_cells": []
+      },
+      "navigation_policy": "best_path_v1"
+    }
+  ]
+}

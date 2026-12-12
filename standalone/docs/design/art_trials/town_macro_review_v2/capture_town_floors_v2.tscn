@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/town_macro_review_v2/capture_town_floors_v2.gd" id="1_runner"]
+
+[node name="CaptureTownFloorsV2" type="Node"]
+script = ExtResource("1_runner")

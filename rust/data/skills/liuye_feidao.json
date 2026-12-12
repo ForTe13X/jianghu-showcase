@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "skill.hidden_weapon.liuye_feidao",
+	"display_name": "柳叶飞刀",
+	"school": "external",
+	"tags": ["hidden_weapon"],
+	"action_type": "attack",
+	"cooldown": 0,
+	"qi_cost": 0,
+	"range": 3,
+	"power": 60,
+	"damage_type": "physical",
+	"target_rules_allowed": ["priority_controller", "nearest_enemy"],
+	"target_rule_default": "priority_controller"
+}

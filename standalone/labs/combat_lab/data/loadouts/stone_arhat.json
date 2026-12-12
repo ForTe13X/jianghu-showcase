@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"character_id": "npc.qinghe.stone_arhat",
+	"stance": "kill",
+	"passive_id": "",
+	"lightness_id": "",
+	"slots": [
+		{"skill_id": "skill.palm.hantan_zhang", "target_rule": "nearest_enemy", "conditions": []},
+		{"skill_id": "skill.palm.xihun_zhang", "target_rule": "nearest_enemy", "conditions": []}
+	]
+}

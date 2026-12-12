@@ -1,0 +1,3728 @@
+{
+  "addendum_video": {
+    "path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/jianghu_next_stage_walkthrough_2026-10-08_oneshot_addendum.mp4",
+    "sha256": "bc3e3795358837dd99f3d7f05e96ad0680d5d7a81f37ca19fe042501a7792e96",
+    "duration_seconds": 241.133,
+    "subtitle_path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/oneshot_subtitles.srt",
+    "subtitle_sha256": "9faac0b9a6a5d178ca1c7aba5b562243fad220661cdcd884a5d630b0ed5e2d89",
+    "audio_path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/oneshot_narration.mp3",
+    "audio_sha256": "7546d737a962fdb0280b94f0698331277e6695235fa91cd2342cbdfd6cf93150",
+    "capture_report": "godot/reports/next_stage/b01/b01_oneshot_capture_report_20261008.json",
+    "capture_report_sha256": "6a42020daa710b8f92734f5c63ff5174755e2154be9024361ec5ffca1ff23b3b",
+    "capture_frame_count": 3745,
+    "captured_frame_pixel_size": [
+      1280,
+      720
+    ],
+    "capture_seconds": 250.0,
+    "capture_fps": 15,
+    "capture_method": "Godot in-game ViewportTexture sampled from a detached B01 presentation scene",
+    "simulation_method": "RtBattleStep stepped at the 60 Hz physics callback; presentation refresh follows reducer results",
+    "narration_engine": "Microsoft Edge TTS via edge-tts",
+    "voice": "en-US-AriaNeural",
+    "rate": "-6%",
+    "source_hashes": {
+      "godot/reports/next_stage/b01/b01_oneshot_capture_report_20261008.json": "6a42020daa710b8f92734f5c63ff5174755e2154be9024361ec5ffca1ff23b3b",
+      "godot/reports/next_stage/b01/b01_oneshot_walkthrough_capture.gd": "b0ebe63fe7e936788f7dcf55225dccd60312612887560e40fd314e90046e089c",
+      "godot/reports/next_stage/b01/b01_oneshot_walkthrough_capture.tscn": "f910a078b4a18226a7eaace41bdc798c36bf2c1d878044cf861faabf79a99835",
+      "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/rulesets.json": "c8e7988cb292e558d086f3358ef977092f59055e6e583bdf6703d284c405915e",
+      "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/skills.json": "cef2b37eeb9b32f18216d3c8679d48d816b8187b3aee283824c0e64ea421f272",
+      "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/decks.json": "6345fb336c7a13c329ebda0094a073b3f0509d48fefd43aa2e621368fec5a5d6",
+      "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/scenarios.json": "adbe5746d7b67d89f2eb5d91100bc7d2e3c0946d398abf36b607850110541934",
+      "godot/game/battle/data/rt_world_sparring_ruleset_candidate_v1.json": "02e877491f8a58236a16991e84c9f3750d62165e90b60ac1a3a76bc3ef6d690f",
+      "godot/game/battle/data/rt_world_sparring_deck_candidates_v1.json": "93798e669ed5a108c415d12ee79f7ad38763ac9811ae455f1028e35fb47bb69c",
+      "godot/game/battle/data/rt_world_sparring_skill_candidates_v1.json": "0a0682d61a8ce5c7ffc9365e61a9c83031c08788176d9195c425d7c9b156e707",
+      "godot/tests/unit/test_rt_b01_oneshot_semantics.gd": "27d27e633f5f36758b90789043f665d43dbf654bbb4ee646adff2f5b107652cc",
+      "godot/tests/unit/test_rt_b01_element_damage.gd": "c17079a91991bb83afd230d1561246b5482d10306b3813ecc154c29dac04dd76",
+      "godot/labs/combat_rt_lab/runtime/rt_damage_element_rules.gd": "061035246af39b3d6fb245aea9cd58ba2b4bee5a8873064203dbe7eaf13dacef",
+      "godot/labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+      "godot/labs/combat_rt_lab/runtime/rt_ruleset_def.gd": "154b16c0c138bfd8780e25c497c5a262f4dbb5dd9de7d8a7aecfaab729650d5a",
+      "godot/labs/combat_rt_lab/runtime/rt_scenario_def.gd": "760c379a3c56e2ffaedabfbde18332e043930355e519a7b830850554ece94129",
+      "godot/labs/combat_rt_lab/runtime/rt_skill_def.gd": "942bad782b4454f73a3413601a9b89b281ffac723d08e660aa21dfaa5a0099a6",
+      "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/build_oneshot_walkthrough.py": "8a8c8a3f06cdfd4f8f08f459718804007d4ab259f8bdf5631be397e5f51a9d12"
+    },
+    "scenario_records": [
+      {
+        "battle_id": "rt.battle.b01_oneshot_00",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71081,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 0.0
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_01",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71082,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 12.75
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_02",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71083,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 26.033
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_03",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71084,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 34.4
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_04",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71085,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 47.75
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_05",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71086,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 54.767
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_06",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71087,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 68.7
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_07",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71088,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 75.717
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_08",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71089,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 89.0
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_09",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71090,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 96.017
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_10",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71091,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 109.3
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_11",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71092,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 116.317
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_12",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71093,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 130.183
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_13",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71094,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 141.017
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_14",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71095,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 154.3
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_15",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71096,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 161.3
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_16",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71097,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 175.267
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_17",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71098,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 182.267
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_18",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71099,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 195.65
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_19",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71100,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 208.4
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_20",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71101,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 222.867
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_21",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_jingang_status",
+        "seed": 71102,
+        "source_status_id_on_target": "status.qinghe.jingang_bufang",
+        "started_at_capture_seconds": 229.867
+      },
+      {
+        "battle_id": "rt.battle.b01_oneshot_22",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "rival_source_speed": 13,
+        "scenario_id": "rt.scenario.b01_oneshot_target_unarmored",
+        "seed": 71103,
+        "source_status_id_on_target": "",
+        "started_at_capture_seconds": 243.25
+      }
+    ],
+    "event_counts": {
+      "action_started": 622,
+      "action_window_delayed": 6,
+      "actor_downed": 23,
+      "battle_finished": 23,
+      "card_discarded": 12,
+      "control_rejected": 5,
+      "countered": 13,
+      "draft_closed": 36,
+      "draft_committed": 72,
+      "draft_offered": 26,
+      "draft_opened": 13,
+      "hard_cc_ended": 13,
+      "hard_cc_started": 13,
+      "hit": 552,
+      "miss": 192,
+      "momentum_gained": 13,
+      "phase_changed": 1728,
+      "skill_effect_resolved": 22
+    },
+    "critical_records": [
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 2.167,
+        "combat_tick": 55,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 2.767,
+        "combat_tick": 91,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 3.35,
+        "combat_tick": 126,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 4.033,
+        "combat_tick": 167,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 4.633,
+        "combat_tick": 203,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 5.267,
+        "combat_tick": 241,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 5.867,
+        "combat_tick": 277,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 6.483,
+        "combat_tick": 314,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 7.717,
+        "combat_tick": 388,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 8.333,
+        "combat_tick": 425,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 8.95,
+        "combat_tick": 462,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 9.583,
+        "combat_tick": 500,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 10.183,
+        "combat_tick": 536,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 10.8,
+        "combat_tick": 573,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 12.733,
+        "combat_tick": 610,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 14.233,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 14.883,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 15.433,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 16.017,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 16.717,
+        "combat_tick": 162,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 17.3,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 17.917,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 18.533,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 19.15,
+        "combat_tick": 308,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 19.767,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 20.383,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 21.017,
+        "combat_tick": 420,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 21.633,
+        "combat_tick": 457,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 22.233,
+        "combat_tick": 493,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 22.867,
+        "combat_tick": 531,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 25.367,
+        "combat_tick": 604,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 26.017,
+        "combat_tick": 643,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 27.583,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 28.783,
+        "combat_tick": 89,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 29.4,
+        "combat_tick": 126,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 30.083,
+        "combat_tick": 167,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 30.683,
+        "combat_tick": 203,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 31.3,
+        "combat_tick": 240,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 31.917,
+        "combat_tick": 277,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 32.533,
+        "combat_tick": 314,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 33.167,
+        "combat_tick": 352,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 33.783,
+        "combat_tick": 389,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 34.383,
+        "combat_tick": 425,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 35.883,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 36.533,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 37.083,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 37.667,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 38.333,
+        "combat_tick": 160,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 38.95,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 39.567,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 40.183,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 40.8,
+        "combat_tick": 308,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 41.417,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 42.033,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 42.683,
+        "combat_tick": 421,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 43.3,
+        "combat_tick": 458,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 43.883,
+        "combat_tick": 493,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 44.5,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 45.133,
+        "combat_tick": 568,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 47.033,
+        "combat_tick": 605,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 47.733,
+        "combat_tick": 647,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 49.3,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 50.033,
+        "combat_tick": 61,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 50.5,
+        "combat_tick": 89,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 51.133,
+        "combat_tick": 127,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 51.783,
+        "combat_tick": 166,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 52.4,
+        "combat_tick": 203,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 56.25,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 56.9,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 57.45,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 58.033,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 58.717,
+        "combat_tick": 161,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 59.317,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 59.933,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 60.55,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 61.167,
+        "combat_tick": 308,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 61.783,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 62.4,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 63.033,
+        "combat_tick": 420,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 63.633,
+        "combat_tick": 456,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 64.25,
+        "combat_tick": 493,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 64.867,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 65.483,
+        "combat_tick": 567,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 67.4,
+        "combat_tick": 604,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 68.683,
+        "combat_tick": 681,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 70.25,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 70.983,
+        "combat_tick": 61,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 71.467,
+        "combat_tick": 90,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 72.067,
+        "combat_tick": 126,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 72.733,
+        "combat_tick": 166,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 73.35,
+        "combat_tick": 203,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 77.2,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 77.85,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 78.4,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 79.0,
+        "combat_tick": 121,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 79.65,
+        "combat_tick": 160,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 80.267,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 80.9,
+        "combat_tick": 235,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 81.5,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 82.15,
+        "combat_tick": 310,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 82.733,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 83.35,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 83.967,
+        "combat_tick": 419,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 84.583,
+        "combat_tick": 456,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 85.233,
+        "combat_tick": 495,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 85.817,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 86.433,
+        "combat_tick": 567,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 88.333,
+        "combat_tick": 604,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 88.983,
+        "combat_tick": 643,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 90.55,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 91.283,
+        "combat_tick": 61,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 91.717,
+        "combat_tick": 87,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 92.65,
+        "combat_tick": 143,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 93.267,
+        "combat_tick": 180,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 93.933,
+        "combat_tick": 220,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 97.5,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 98.15,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 98.7,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 99.283,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 100.567,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 101.183,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 101.8,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 102.45,
+        "combat_tick": 310,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 103.033,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 103.683,
+        "combat_tick": 384,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 104.267,
+        "combat_tick": 419,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 104.883,
+        "combat_tick": 456,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 105.517,
+        "combat_tick": 494,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 106.117,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 106.733,
+        "combat_tick": 567,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 108.633,
+        "combat_tick": 604,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 109.283,
+        "combat_tick": 643,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 110.85,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 111.583,
+        "combat_tick": 61,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 112.017,
+        "combat_tick": 87,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 112.95,
+        "combat_tick": 143,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 113.567,
+        "combat_tick": 180,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 114.233,
+        "combat_tick": 220,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 117.8,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 118.45,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 119.0,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 119.583,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 120.25,
+        "combat_tick": 160,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 120.867,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 121.483,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 122.1,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 122.717,
+        "combat_tick": 308,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 123.35,
+        "combat_tick": 346,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 123.95,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 124.6,
+        "combat_tick": 421,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 125.183,
+        "combat_tick": 456,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 125.8,
+        "combat_tick": 493,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 126.417,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 127.033,
+        "combat_tick": 567,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 128.933,
+        "combat_tick": 604,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 130.167,
+        "combat_tick": 678,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 132.367,
+        "combat_tick": 55,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 132.967,
+        "combat_tick": 91,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 133.583,
+        "combat_tick": 128,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 134.217,
+        "combat_tick": 166,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 134.833,
+        "combat_tick": 203,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 135.45,
+        "combat_tick": 240,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 136.067,
+        "combat_tick": 277,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 136.683,
+        "combat_tick": 314,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 137.3,
+        "combat_tick": 351,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 137.917,
+        "combat_tick": 388,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 138.55,
+        "combat_tick": 426,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 139.15,
+        "combat_tick": 462,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 139.767,
+        "combat_tick": 499,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 140.383,
+        "combat_tick": 536,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 141.0,
+        "combat_tick": 573,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 142.5,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 143.15,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 143.7,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 144.283,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 144.95,
+        "combat_tick": 160,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 145.567,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 146.2,
+        "combat_tick": 235,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 146.8,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 147.417,
+        "combat_tick": 308,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 148.033,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 148.65,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 149.283,
+        "combat_tick": 420,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 149.917,
+        "combat_tick": 458,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 150.5,
+        "combat_tick": 493,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 151.117,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 151.75,
+        "combat_tick": 568,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 153.65,
+        "combat_tick": 605,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 154.283,
+        "combat_tick": 643,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 155.85,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 156.583,
+        "combat_tick": 61,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 157.05,
+        "combat_tick": 89,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 157.667,
+        "combat_tick": 126,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 158.333,
+        "combat_tick": 166,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 158.95,
+        "combat_tick": 203,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 162.783,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 163.983,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 164.567,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 165.25,
+        "combat_tick": 161,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 165.85,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 166.467,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 167.1,
+        "combat_tick": 272,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 167.733,
+        "combat_tick": 310,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 168.317,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 168.933,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 169.55,
+        "combat_tick": 419,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 170.783,
+        "combat_tick": 493,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 171.4,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 172.017,
+        "combat_tick": 567,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 173.917,
+        "combat_tick": 604,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 174.633,
+        "combat_tick": 647,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 175.25,
+        "combat_tick": 684,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 176.817,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 177.55,
+        "combat_tick": 61,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 177.967,
+        "combat_tick": 86,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 178.917,
+        "combat_tick": 143,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 179.533,
+        "combat_tick": 180,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 180.2,
+        "combat_tick": 220,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 183.75,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 184.95,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 185.55,
+        "combat_tick": 121,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 186.2,
+        "combat_tick": 160,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 186.817,
+        "combat_tick": 197,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 187.433,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 188.05,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 188.683,
+        "combat_tick": 309,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 189.283,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 189.9,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 190.517,
+        "combat_tick": 419,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 191.133,
+        "combat_tick": 456,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 191.75,
+        "combat_tick": 493,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 192.367,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 192.983,
+        "combat_tick": 567,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 194.883,
+        "combat_tick": 604,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 197.833,
+        "combat_tick": 55,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 198.417,
+        "combat_tick": 90,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 199.017,
+        "combat_tick": 126,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 199.683,
+        "combat_tick": 166,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 200.3,
+        "combat_tick": 203,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 200.917,
+        "combat_tick": 240,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 201.567,
+        "combat_tick": 279,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 202.783,
+        "combat_tick": 352,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 203.383,
+        "combat_tick": 388,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 204.017,
+        "combat_tick": 426,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 204.617,
+        "combat_tick": 462,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 205.267,
+        "combat_tick": 501,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 205.85,
+        "combat_tick": 536,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 206.467,
+        "combat_tick": 573,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 208.383,
+        "combat_tick": 611,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 210.533,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 211.667,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 212.35,
+        "combat_tick": 161,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 212.967,
+        "combat_tick": 198,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 213.567,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 214.183,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 214.8,
+        "combat_tick": 308,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 215.433,
+        "combat_tick": 346,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 216.033,
+        "combat_tick": 382,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 216.683,
+        "combat_tick": 421,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 217.267,
+        "combat_tick": 456,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 217.883,
+        "combat_tick": 493,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 218.5,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 219.117,
+        "combat_tick": 567,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 221.05,
+        "combat_tick": 606,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 221.667,
+        "combat_tick": 643,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 222.3,
+        "combat_tick": 681,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 222.85,
+        "combat_tick": 714,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 224.433,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 225.167,
+        "combat_tick": 61,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 225.633,
+        "combat_tick": 89,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 226.267,
+        "combat_tick": 127,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 226.933,
+        "combat_tick": 167,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 227.55,
+        "combat_tick": 204,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 231.35,
+        "combat_tick": 13,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 232.0,
+        "combat_tick": 52,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 232.55,
+        "combat_tick": 85,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 35,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 233.133,
+        "combat_tick": 120,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 233.8,
+        "combat_tick": 160,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 234.433,
+        "combat_tick": 198,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 235.033,
+        "combat_tick": 234,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 235.65,
+        "combat_tick": 271,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 236.267,
+        "combat_tick": 308,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 236.883,
+        "combat_tick": 345,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 237.517,
+        "combat_tick": 383,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 238.133,
+        "combat_tick": 420,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 238.733,
+        "combat_tick": 456,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 239.367,
+        "combat_tick": 494,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 239.967,
+        "combat_tick": 530,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 240.583,
+        "combat_tick": 567,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 242.5,
+        "combat_tick": 605,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 1,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 244.8,
+        "combat_tick": 17,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 67,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 245.533,
+        "combat_tick": 61,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 42,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 245.967,
+        "combat_tick": 87,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 246.933,
+        "combat_tick": 145,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 247.517,
+        "combat_tick": 180,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      },
+      {
+        "actor_id": "world_player",
+        "capture_seconds": 248.183,
+        "combat_tick": 220,
+        "critical_multiplier_bp": 25000,
+        "critical_passive_id": "mindlaw.huiyan_jue",
+        "damage": 7,
+        "target_id": "rival"
+      }
+    ],
+    "elemental_hit_records": [
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_00",
+        "capture_seconds": 2.167,
+        "combat_tick": 54,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_01",
+        "capture_seconds": 14.233,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_01",
+        "capture_seconds": 15.433,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_01",
+        "capture_seconds": 26.017,
+        "combat_tick": 642,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_03",
+        "capture_seconds": 35.883,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_03",
+        "capture_seconds": 37.083,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_04",
+        "capture_seconds": 50.033,
+        "combat_tick": 60,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_05",
+        "capture_seconds": 56.25,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_05",
+        "capture_seconds": 57.45,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_06",
+        "capture_seconds": 70.983,
+        "combat_tick": 60,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_07",
+        "capture_seconds": 77.2,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_07",
+        "capture_seconds": 78.4,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_07",
+        "capture_seconds": 88.983,
+        "combat_tick": 642,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_08",
+        "capture_seconds": 91.283,
+        "combat_tick": 60,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_09",
+        "capture_seconds": 97.5,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_09",
+        "capture_seconds": 98.7,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_09",
+        "capture_seconds": 109.283,
+        "combat_tick": 642,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_10",
+        "capture_seconds": 111.583,
+        "combat_tick": 60,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_11",
+        "capture_seconds": 117.8,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_11",
+        "capture_seconds": 119.0,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_11",
+        "capture_seconds": 130.167,
+        "combat_tick": 677,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_12",
+        "capture_seconds": 132.367,
+        "combat_tick": 54,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_13",
+        "capture_seconds": 142.5,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_13",
+        "capture_seconds": 143.7,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_13",
+        "capture_seconds": 154.283,
+        "combat_tick": 642,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_14",
+        "capture_seconds": 156.583,
+        "combat_tick": 60,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_15",
+        "capture_seconds": 162.783,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_15",
+        "capture_seconds": 163.983,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_15",
+        "capture_seconds": 175.25,
+        "combat_tick": 683,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_16",
+        "capture_seconds": 177.55,
+        "combat_tick": 60,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_17",
+        "capture_seconds": 183.75,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_17",
+        "capture_seconds": 184.95,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_18",
+        "capture_seconds": 197.833,
+        "combat_tick": 54,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_19",
+        "capture_seconds": 221.667,
+        "combat_tick": 642,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_19",
+        "capture_seconds": 222.85,
+        "combat_tick": 713,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_20",
+        "capture_seconds": 225.167,
+        "combat_tick": 60,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_21",
+        "capture_seconds": 231.35,
+        "combat_tick": 12,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_21",
+        "capture_seconds": 232.55,
+        "combat_tick": 84,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 35,
+        "damage_element": "thunder",
+        "element_factor_bp": 20000,
+        "element_resist_bp": -10000,
+        "flat_damage_reduction": 10,
+        "source": "melee",
+        "target_id": "rival"
+      },
+      {
+        "attacker_id": "world_player",
+        "battle_id": "rt.battle.b01_oneshot_22",
+        "capture_seconds": 245.533,
+        "combat_tick": 60,
+        "critical": true,
+        "critical_multiplier_bp": 25000,
+        "damage": 42,
+        "damage_element": "thunder",
+        "element_factor_bp": 10000,
+        "element_resist_bp": 0,
+        "flat_damage_reduction": 0,
+        "source": "melee",
+        "target_id": "rival"
+      }
+    ],
+    "limitations": [
+      "The playback script selects cards and commits commands; this is scripted detached evidence, not an ordinary-input or balance playtest.",
+      "The rival is a synthetic target carrying the exact source status in one scenario; it is not a full source boss build.",
+      "Benlei thunder, Jin'gang signed thunder resistance and static flat reduction are opt-in candidate mappings; dynamic control toughness and the complete boss setup remain unmapped.",
+      "No source cell portals, inner walls, world entry, canonical save, settlement or reward path is exercised.",
+      "Candidate card timing and 40/35 poise remain unvalidated tuning values."
+    ],
+    "samples": [
+      {
+        "path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/samples/oneshot_unarmored_opening.jpg",
+        "sha256": "8131c1e900300be9bfb8fea28a8300bcc15fda594f48d450ddd5829497c02792",
+        "capture_frame": "frame_000016.jpg",
+        "capture_seconds": 1.0,
+        "pixel_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/samples/oneshot_first_critical.jpg",
+        "sha256": "776e04413eb5d3b65e7e83d701929d6cb0216141a0b66acb197155e7d15ea40f",
+        "capture_frame": "frame_000034.jpg",
+        "capture_seconds": 2.167,
+        "pixel_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/samples/oneshot_source_status_case.jpg",
+        "sha256": "3e14d9037e81e4e14c23dcfe08638cbbed6e55422a993ab683a464dc4d12df17",
+        "capture_frame": "frame_000219.jpg",
+        "capture_seconds": 14.55,
+        "pixel_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/samples/oneshot_thunder_weakness_hit.jpg",
+        "sha256": "108b538195b044d0b86edc760d78f1b00ba3a160b35b68787c6ac48f7bf41640",
+        "capture_frame": "frame_000214.jpg",
+        "capture_seconds": 14.233,
+        "pixel_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/samples/oneshot_mid_capture.jpg",
+        "sha256": "1e4bfe1474d4159574790c20c9e138536aed9236b63a61b742e00798b951e0e2",
+        "capture_frame": "frame_001876.jpg",
+        "capture_seconds": 125.0,
+        "pixel_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/samples/oneshot_final_capture.jpg",
+        "sha256": "733080c42a3d59997c6caff835eec1afcde5224da1f1283a00baea052f0f8ca0",
+        "capture_frame": "frame_003736.jpg",
+        "capture_seconds": 249.0,
+        "pixel_size": [
+          1280,
+          720
+        ]
+      }
+    ],
+    "narration_segments": [
+      {
+        "index": 1,
+        "chapter": "Detached candidate and evidence scope",
+        "caption": "B01 one-shot • detached candidate • Godot in-game viewport capture",
+        "narration": "This addendum extends the B zero one duel review with Chen Yu's one-shot candidate build. The gameplay image comes from Godot's own viewport. Both scenarios run through the realtime reducer in an isolated playtest, with no canonical world state attached.",
+        "audio_file": "narration/scene_01.mp3",
+        "audio_duration_seconds": 18.36,
+        "segment_seconds": 19.06
+      },
+      {
+        "index": 2,
+        "chapter": "Source loadout and candidate cards",
+        "caption": "Benlei Dao and Hantan Zhang • two RT copies per source skill",
+        "narration": "The source loadout supplies Benlei Dao and Hantan Zhang. The accepted candidate policy creates two realtime card instances per unique source skill, so this build has four cards. Drafts offer the four available cards and allow up to three prepared picks.",
+        "audio_file": "narration/scene_02.mp3",
+        "audio_duration_seconds": 18.456,
+        "segment_seconds": 19.156
+      },
+      {
+        "index": 3,
+        "chapter": "Target condition absent",
+        "caption": "Without the source status, the conditional Benlei copy is skipped",
+        "narration": "The first trace removes the target's Jin'gang bodyguard source identity. Its first Benlei copy has a target condition, so the playback avoids that card. The second Benlei copy stays unconditional. The reducer's focused test also verifies that the conditional copy is rejected when its selected target lacks the exact source status.",
+        "audio_file": "narration/scene_03.mp3",
+        "audio_duration_seconds": 23.904,
+        "segment_seconds": 24.604
+      },
+      {
+        "index": 4,
+        "chapter": "Source condition present",
+        "caption": "Target has status.qinghe.jingang_bufang • condition passes after target selection",
+        "narration": "The next trace supplies the exact source label status dot Qinghe dot Jin'gang bodyguard on the detached target. The card first selects its nearest enemy under the chosen realtime cell policy, then checks that target's source status. A failed condition does not silently retarget another actor.",
+        "audio_file": "narration/scene_04.mp3",
+        "audio_duration_seconds": 20.736,
+        "segment_seconds": 21.436
+      },
+      {
+        "index": 5,
+        "chapter": "Huiyan guaranteed critical profile",
+        "caption": "Huiyan • one battle-start application • guaranteed 2.5× critical multiplier",
+        "narration": "Chen Yu carries the mapped Huiyan profile. Factory initialization consumes its single battle-start charge, and accepted hits use the base one point five multiplier plus the source-matched one point zero delta. This is a deterministic candidate effect, not a random critical roll.",
+        "audio_file": "narration/scene_05.mp3",
+        "audio_duration_seconds": 19.944,
+        "segment_seconds": 20.644
+      },
+      {
+        "index": 6,
+        "chapter": "Hit evidence and random streams",
+        "caption": "Seeded hit chance stays separate from deck, effect, and critical resolution",
+        "narration": "The source per-skill hit chance still uses the deterministic actor-local hit stream. Guaranteed critical damage does not draw from deck or effect randomness, and it does not add a separate critical roll. The capture report records the battle seeds, candidate critical events, and the content bundle used for the take.",
+        "audio_file": "narration/scene_06.mp3",
+        "audio_duration_seconds": 21.312,
+        "segment_seconds": 22.012
+      },
+      {
+        "index": 7,
+        "chapter": "Timing and range choices",
+        "caption": "Actor-window cooldowns • source speed scales the RT cycle • RT cell range remains selected",
+        "narration": "This playtest also carries the accepted B zero one policies: cooldowns count the actor's future action windows, action cycles scale by the source speed ratio, and range uses realtime board cells. Action phase values and the forty and thirty-five poise starting values remain detached tuning inputs.",
+        "audio_file": "narration/scene_07.mp3",
+        "audio_duration_seconds": 21.168,
+        "segment_seconds": 21.868
+      },
+      {
+        "index": 8,
+        "chapter": "Mapped thunder resistance component",
+        "caption": "Benlei thunder and signed Jin'gang resistance • opt-in source mapping",
+        "narration": "The source Benlei Dao element, Jin'gang's signed thunder resistance and its static ten-point flat reduction now have opt-in realtime candidate mappings. After defense, the kernel subtracts ten flat damage, then folds the negative ten-thousand basis-point resistance as a two-times factor, floors that result before Huiyan's guaranteed critical, and applies a one-point minimum damage floor last. A focused test at flat damage fifteen produces thirty-seven against a neutral target and twenty-five against the source status with both reduction layers. No extra random draw is used. The captured target remains a status proxy, not a complete Jin'gang boss build: dynamic control toughness and other setup remain unmapped.",
+        "audio_file": "narration/scene_08.mp3",
+        "audio_duration_seconds": 48.936,
+        "segment_seconds": 49.636
+      },
+      {
+        "index": 9,
+        "chapter": "Topology remains on hold",
+        "caption": "RT test board only • source portals, inner walls, and passage width remain unresolved",
+        "narration": "The open three by three board exists only to exercise the chosen realtime action rules. Source records still lack authoritative portal endpoints and interior wall geometry for the alley, so world battle entry stays blocked at that topology seam. No map boundary is inferred from this presentation.",
+        "audio_file": "narration/scene_09.mp3",
+        "audio_duration_seconds": 20.928,
+        "segment_seconds": 21.628
+      },
+      {
+        "index": 10,
+        "chapter": "Review limits and next evidence",
+        "caption": "Scripted detached trace • no human timing, balance, world entry, save, or settlement claim",
+        "narration": "These scenes show that the conditional card and Huiyan profile load and resolve through the detached kernel. The playback commands are scripted; they are not human timing or balance evidence. The next B zero one step remains source-backed cell and portal geometry before any world entry or settlement work.",
+        "audio_file": "narration/scene_10.mp3",
+        "audio_duration_seconds": 20.376,
+        "segment_seconds": 21.076
+      }
+    ]
+  },
+  "full_walkthrough": {
+    "path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/jianghu_next_stage_walkthrough_2026-10-08_full_current.mp4",
+    "sha256": "0618268c655692c812ddb3d70a325f84e8fd3d47cf00e56fc46d301d41594280",
+    "duration_seconds": 945.736,
+    "subtitle_path": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/jianghu_next_stage_walkthrough_2026-10-08_full_oneshot.srt",
+    "subtitle_sha256": "d00f74049b4279c51c84858ceb5b5f249874bd480699347e17859c3438396575",
+    "base_video": "reports/next_stage/b01/walkthrough_2026-10-07/jianghu_next_stage_walkthrough_2026-10-07_live_route_continuous_b01.mp4",
+    "addendum_video": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/jianghu_next_stage_walkthrough_2026-10-08_oneshot_addendum.mp4",
+    "addendum_start_seconds": 561.602,
+    "source_turn_addendum": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/source_turn_effects_addendum.mp4"
+  },
+  "source_turn_follow_up": {
+    "manifest": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/evidence_manifest.json",
+    "manifest_sha256": "8a92f4ef44fa9347aa63876ae96429c7949c1a0a81fe3e1a6196a0546dbac8fb",
+    "candidate_only": true,
+    "capture_method": "Godot game-side ViewportTexture"
+  }
+}

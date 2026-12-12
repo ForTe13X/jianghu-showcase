@@ -1,0 +1,78 @@
+1
+00:00:00,000 --> 00:00:18,710
+This addendum extends the B zero one duel review with Chen Yu's one-shot
+candidate build. The gameplay image comes from Godot's own viewport. Both
+scenarios run through the realtime reducer in an isolated playtest, with no
+canonical world state attached.
+
+2
+00:00:19,060 --> 00:00:37,866
+The source loadout supplies Benlei Dao and Hantan Zhang. The accepted
+candidate policy creates two realtime card instances per unique source skill,
+so this build has four cards. Drafts offer the four available cards and allow
+up to three prepared picks.
+
+3
+00:00:38,216 --> 00:01:02,470
+The first trace removes the target's Jin'gang bodyguard source identity. Its
+first Benlei copy has a target condition, so the playback avoids that card.
+The second Benlei copy stays unconditional. The reducer's focused test also
+verifies that the conditional copy is rejected when its selected target lacks
+the exact source status.
+
+4
+00:01:02,820 --> 00:01:23,906
+The next trace supplies the exact source label status dot Qinghe dot Jin'gang
+bodyguard on the detached target. The card first selects its nearest enemy
+under the chosen realtime cell policy, then checks that target's source
+status. A failed condition does not silently retarget another actor.
+
+5
+00:01:24,256 --> 00:01:44,550
+Chen Yu carries the mapped Huiyan profile. Factory initialization consumes its
+single battle-start charge, and accepted hits use the base one point five
+multiplier plus the source-matched one point zero delta. This is a
+deterministic candidate effect, not a random critical roll.
+
+6
+00:01:44,900 --> 00:02:06,562
+The source per-skill hit chance still uses the deterministic actor-local hit
+stream. Guaranteed critical damage does not draw from deck or effect
+randomness, and it does not add a separate critical roll. The capture report
+records the battle seeds, candidate critical events, and the content bundle
+used for the take.
+
+7
+00:02:06,912 --> 00:02:28,430
+This playtest also carries the accepted B zero one policies: cooldowns count
+the actor's future action windows, action cycles scale by the source speed
+ratio, and range uses realtime board cells. Action phase values and the forty
+and thirty-five poise starting values remain detached tuning inputs.
+
+8
+00:02:28,780 --> 00:03:18,066
+The source Benlei Dao element, Jin'gang's signed thunder resistance and its
+static ten-point flat reduction now have opt-in realtime candidate mappings.
+After defense, the kernel subtracts ten flat damage, then folds the negative
+ten-thousand basis-point resistance as a two-times factor, floors that result
+before Huiyan's guaranteed critical, and applies a one-point minimum damage
+floor last. A focused test at flat damage fifteen produces thirty-seven
+against a neutral target and twenty-five against the source status with both
+reduction layers. No extra random draw is used. The captured target remains a
+status proxy, not a complete Jin'gang boss build: dynamic control toughness
+and other setup remain unmapped.
+
+9
+00:03:18,416 --> 00:03:39,694
+The open three by three board exists only to exercise the chosen realtime
+action rules. Source records still lack authoritative portal endpoints and
+interior wall geometry for the alley, so world battle entry stays blocked at
+that topology seam. No map boundary is inferred from this presentation.
+
+10
+00:03:40,044 --> 00:04:00,770
+These scenes show that the conditional card and Huiyan profile load and
+resolve through the detached kernel. The playback commands are scripted; they
+are not human timing or balance evidence. The next B zero one step remains
+source-backed cell and portal geometry before any world entry or settlement
+work.

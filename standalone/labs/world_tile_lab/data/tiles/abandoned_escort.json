@@ -1,0 +1,23 @@
+{
+	"schema_version": 2,
+	"id": "tile.qinghe.abandoned_escort",
+	"display_name": "废弃镖局",
+	"coords": [6, 6],
+	"terrain": "ruin",
+	"tags": ["ruin", "night_danger"],
+	"owner_faction": null,
+	"nearby_factions": ["faction.six_doors"],
+	"danger_tier": 2,
+	"law_heat": 1000,
+	"bandit_activity": 2500,
+	"market_access": 300,
+	"resource_pools": {"old_ledger": 3, "scrap_iron": 20},
+	"resource_capacity": {"old_ledger": 3, "scrap_iron": 20},
+	"visibility": "unknown",
+	"known_pois": [],
+	"hidden_pois": ["poi.qinghe.abandoned_escort.underground_vault"],
+	"encounter_tables": ["enc.qinghe.escort_looter", "enc.qinghe.escort_loot_split", "enc.qinghe.escort_chain_grab", "enc.qinghe.escort_ironclad"],
+	"loot_tables": ["loot.qinghe.escort_scrap"],
+	"travel_cost": 2,
+	"respawn_day": 0
+}

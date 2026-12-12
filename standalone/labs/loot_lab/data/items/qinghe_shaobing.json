@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "item.consumable.qinghe_shaobing",
+	"display_name": "清河烧饼",
+	"item_type": "consumable",
+	"rarity": "common",
+	"consume_effects": {"hp": 4, "satiety": 20},
+	"base_value": 15,
+	"tags": ["food", "local_product", "perishable"]
+}

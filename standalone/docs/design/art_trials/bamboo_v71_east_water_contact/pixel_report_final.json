@@ -1,0 +1,19 @@
+{
+  "pixellab_jobs": [
+    "ca0fe0e8-4b9a-4ccc-b407-757a0f6cadc7",
+    "693a9e83-dd2f-4ba0-99db-8492d726a1f8"
+  ],
+  "source_sha256": "5d1e2bc6d908cbd3b9761608e34c89b4069875e98f883d1c4592b3e05fb8cf1e",
+  "first_result_sha256": "1471c2f3a02dc8698a948e05b95b588e16fae63a6104ef34db9d100a440391e3",
+  "second_result_sha256": "f144cf731f02e4b40c4d21712d20b390a69dbe97906384b753b3ac6721034f8b",
+  "final_overlay_sha256": "b3d3e0afa334d2879d2f5aacdc20e478856cd34c94d4629df84775f262d16250",
+  "changed_outside_second_mask": 0,
+  "changed_outside_union_mask": 0,
+  "union_mask_pixels": 25959,
+  "changed_inside_union": 19655,
+  "world_top_left": [
+    1152,
+    580
+  ],
+  "status": "pixel check only; runtime visual acceptance still required"
+}

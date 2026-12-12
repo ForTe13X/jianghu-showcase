@@ -1,0 +1,2230 @@
+{
+	"actions": [
+		{
+			"actor_end_state": {
+				"action_delay_until_tick": 0,
+				"action_phase": "idle",
+				"cell": [
+					1,
+					1
+				],
+				"cooldown_windows": [
+					"rt.skill.world_candidate_hengsao_qianjun|2"
+				],
+				"discard": [
+					"world_hengsao_qianjun_02",
+					"world_liuye_feidao_01",
+					"world_hengsao_qianjun_01"
+				],
+				"draw": [
+					"world_hantan_zhang_01",
+					"world_pofeng_dao_02",
+					"world_hantan_zhang_02"
+				],
+				"hp": 120,
+				"hp_max": 120,
+				"poise": 40,
+				"poise_max": 40,
+				"prepared": [
+					"world_liuye_feidao_02",
+					"world_pofeng_dao_01"
+				],
+				"qi": 45,
+				"speed": 14
+			},
+			"actor_id": "world_player",
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"end_tick": 40,
+			"events": [
+				{
+					"action_id": "act_world_player_0_combined_hengsao_3",
+					"active_end_tick": 20,
+					"actor_id": "world_player",
+					"kind": "action_started",
+					"recovery_end_tick": 39,
+					"start_tick": 0,
+					"target_id": "rival",
+					"windup_end_tick": 18
+				},
+				{
+					"action_id": "act_world_player_0_combined_hengsao_3",
+					"actor_id": "world_player",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 18,
+					"to": "active"
+				},
+				{
+					"actor_id": "rival",
+					"amount": 40,
+					"charges_remaining": 2,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "world_player",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7800,
+					"hit_key": "18|act_world_player_0_combined_hengsao_3|0|rival",
+					"kind": "hit",
+					"ledger_key": "act_world_player_0_combined_hengsao_3|rival",
+					"poise_damage": 4,
+					"pre_shield_damage": 18,
+					"precise_guard": false,
+					"roll": 333,
+					"shield_absorbed": 18,
+					"source": "melee",
+					"target_id": "rival",
+					"tick": 18
+				},
+				{
+					"action_id": "act_world_player_0_combined_hengsao_3",
+					"actor_id": "world_player",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 20,
+					"to": "recovery"
+				},
+				{
+					"action_id": "act_world_player_0_combined_hengsao_3",
+					"actor_id": "world_player",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 39,
+					"to": "idle"
+				}
+			],
+			"label": "hengsao",
+			"observed_phase_ticks": {
+				"active": 2,
+				"cycle": 39,
+				"recovery": 19,
+				"startup": 18
+			},
+			"skill_id": "rt.skill.world_candidate_hengsao_qianjun",
+			"speed": 14,
+			"start_tick": 0
+		},
+		{
+			"actor_end_state": {
+				"action_delay_until_tick": 0,
+				"action_phase": "idle",
+				"cell": [
+					0,
+					1
+				],
+				"cooldown_windows": [
+					"rt.skill.world_candidate_hengsao_qianjun|1"
+				],
+				"discard": [
+					"world_hengsao_qianjun_02",
+					"world_liuye_feidao_01",
+					"world_hengsao_qianjun_01",
+					"world_liuye_feidao_02"
+				],
+				"draw": [
+					"world_hantan_zhang_01",
+					"world_pofeng_dao_02",
+					"world_hantan_zhang_02"
+				],
+				"hp": 120,
+				"hp_max": 120,
+				"poise": 40,
+				"poise_max": 40,
+				"prepared": [
+					"world_pofeng_dao_01"
+				],
+				"qi": 45,
+				"speed": 14
+			},
+			"actor_id": "world_player",
+			"card_instance_id": "world_liuye_feidao_02",
+			"end_tick": 73,
+			"events": [
+				{
+					"action_id": "act_world_player_49_combined_liuye_5",
+					"active_end_tick": 60,
+					"actor_id": "world_player",
+					"kind": "action_started",
+					"recovery_end_tick": 72,
+					"start_tick": 49,
+					"target_id": "rival",
+					"windup_end_tick": 59
+				},
+				{
+					"action_id": "act_world_player_49_combined_liuye_5",
+					"actor_id": "world_player",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 59,
+					"to": "active"
+				},
+				{
+					"actor_id": "world_player",
+					"kind": "projectile_spawned",
+					"projectile_id": "act_world_player_49_combined_liuye_5_p0",
+					"tick": 59
+				},
+				{
+					"action_id": "act_world_player_49_combined_liuye_5",
+					"actor_id": "world_player",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 60,
+					"to": "recovery"
+				},
+				{
+					"kind": "projectile_contact",
+					"projectile_id": "act_world_player_49_combined_liuye_5_p0",
+					"target_id": "rival",
+					"tick": 61
+				},
+				{
+					"actor_id": "rival",
+					"amount": 40,
+					"charges_remaining": 1,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "world_player",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7800,
+					"hit_key": "61|act_world_player_49_combined_liuye_5_p0|0|rival",
+					"kind": "hit",
+					"ledger_key": "act_world_player_49_combined_liuye_5_p0|rival",
+					"poise_damage": 1,
+					"pre_shield_damage": 14,
+					"precise_guard": false,
+					"roll": 1849,
+					"shield_absorbed": 14,
+					"source": "projectile",
+					"target_id": "rival",
+					"tick": 61
+				},
+				{
+					"action_id": "act_world_player_49_combined_liuye_5",
+					"actor_id": "world_player",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 72,
+					"to": "idle"
+				}
+			],
+			"label": "liuye",
+			"observed_phase_ticks": {
+				"active": 1,
+				"cycle": 23,
+				"recovery": 12,
+				"startup": 10
+			},
+			"skill_id": "rt.skill.world_candidate_liuye_feidao",
+			"speed": 14,
+			"start_tick": 49
+		},
+		{
+			"actor_end_state": {
+				"action_delay_until_tick": 0,
+				"action_phase": "idle",
+				"cell": [
+					2,
+					1
+				],
+				"cooldown_windows": [],
+				"discard": [
+					"rival_pudao_kan_01",
+					"rival_pofeng_dao_01"
+				],
+				"draw": [],
+				"hp": 135,
+				"hp_max": 135,
+				"poise": 30,
+				"poise_max": 35,
+				"prepared": [
+					"rival_pudao_kan_02",
+					"rival_pofeng_dao_02"
+				],
+				"qi": 45,
+				"speed": 13
+			},
+			"actor_id": "rival",
+			"card_instance_id": "rival_pofeng_dao_01",
+			"end_tick": 111,
+			"events": [
+				{
+					"action_id": "act_rival_82_combined_rival_pofeng_1_7",
+					"active_end_tick": 96,
+					"actor_id": "rival",
+					"kind": "action_started",
+					"recovery_end_tick": 110,
+					"start_tick": 82,
+					"target_id": "world_player",
+					"windup_end_tick": 95
+				},
+				{
+					"action_id": "act_rival_82_combined_rival_pofeng_1_7",
+					"actor_id": "rival",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 95,
+					"to": "active"
+				},
+				{
+					"actor_id": "world_player",
+					"amount": 40,
+					"charges_remaining": 2,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "rival",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7700,
+					"hit_key": "95|act_rival_82_combined_rival_pofeng_1_7|0|world_player",
+					"kind": "hit",
+					"ledger_key": "act_rival_82_combined_rival_pofeng_1_7|world_player",
+					"poise_damage": 3,
+					"pre_shield_damage": 20,
+					"precise_guard": false,
+					"roll": 4491,
+					"shield_absorbed": 20,
+					"source": "melee",
+					"target_id": "world_player",
+					"tick": 95
+				},
+				{
+					"action_id": "act_rival_82_combined_rival_pofeng_1_7",
+					"actor_id": "rival",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 96,
+					"to": "recovery"
+				},
+				{
+					"action_id": "act_rival_82_combined_rival_pofeng_1_7",
+					"actor_id": "rival",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 110,
+					"to": "idle"
+				}
+			],
+			"label": "rival_pofeng_1",
+			"observed_phase_ticks": {
+				"active": 1,
+				"cycle": 28,
+				"recovery": 14,
+				"startup": 13
+			},
+			"skill_id": "rt.skill.world_candidate_pofeng_dao",
+			"speed": 13,
+			"start_tick": 82
+		},
+		{
+			"actor_end_state": {
+				"action_delay_until_tick": 0,
+				"action_phase": "idle",
+				"cell": [
+					2,
+					1
+				],
+				"cooldown_windows": [],
+				"discard": [
+					"rival_pudao_kan_01",
+					"rival_pofeng_dao_01",
+					"rival_pudao_kan_02"
+				],
+				"draw": [],
+				"hp": 135,
+				"hp_max": 135,
+				"poise": 30,
+				"poise_max": 35,
+				"prepared": [
+					"rival_pofeng_dao_02"
+				],
+				"qi": 41,
+				"speed": 13
+			},
+			"actor_id": "rival",
+			"card_instance_id": "rival_pudao_kan_02",
+			"end_tick": 140,
+			"events": [
+				{
+					"action_id": "act_rival_111_combined_rival_pudao_2_8",
+					"active_end_tick": 125,
+					"actor_id": "rival",
+					"kind": "action_started",
+					"recovery_end_tick": 139,
+					"start_tick": 111,
+					"target_id": "world_player",
+					"windup_end_tick": 124
+				},
+				{
+					"action_id": "act_rival_111_combined_rival_pudao_2_8",
+					"actor_id": "rival",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 124,
+					"to": "active"
+				},
+				{
+					"accuracy_mod_bp": 0,
+					"attacker_id": "rival",
+					"evasion": 8,
+					"hit_chance_bp": 7700,
+					"hit_key": "124|act_rival_111_combined_rival_pudao_2_8|0|world_player",
+					"kind": "miss",
+					"roll": 7938,
+					"source": "melee",
+					"target_id": "world_player",
+					"tick": 124
+				},
+				{
+					"action_id": "act_rival_111_combined_rival_pudao_2_8",
+					"actor_id": "rival",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 125,
+					"to": "recovery"
+				},
+				{
+					"action_id": "act_rival_111_combined_rival_pudao_2_8",
+					"actor_id": "rival",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 139,
+					"to": "idle"
+				}
+			],
+			"label": "rival_pudao_2",
+			"observed_phase_ticks": {
+				"active": 1,
+				"cycle": 28,
+				"recovery": 14,
+				"startup": 13
+			},
+			"skill_id": "rt.skill.world_candidate_pudao_kan",
+			"speed": 13,
+			"start_tick": 111
+		},
+		{
+			"actor_end_state": {
+				"action_delay_until_tick": 0,
+				"action_phase": "idle",
+				"cell": [
+					2,
+					1
+				],
+				"cooldown_windows": [],
+				"discard": [
+					"rival_pudao_kan_01",
+					"rival_pofeng_dao_01",
+					"rival_pudao_kan_02",
+					"rival_pofeng_dao_02"
+				],
+				"draw": [],
+				"hp": 135,
+				"hp_max": 135,
+				"poise": 30,
+				"poise_max": 35,
+				"prepared": [],
+				"qi": 36,
+				"speed": 13
+			},
+			"actor_id": "rival",
+			"card_instance_id": "rival_pofeng_dao_02",
+			"end_tick": 169,
+			"events": [
+				{
+					"action_id": "act_rival_140_combined_rival_pofeng_3_9",
+					"active_end_tick": 154,
+					"actor_id": "rival",
+					"kind": "action_started",
+					"recovery_end_tick": 168,
+					"start_tick": 140,
+					"target_id": "world_player",
+					"windup_end_tick": 153
+				},
+				{
+					"action_id": "act_rival_140_combined_rival_pofeng_3_9",
+					"actor_id": "rival",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 153,
+					"to": "active"
+				},
+				{
+					"actor_id": "world_player",
+					"amount": 40,
+					"charges_remaining": 1,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "rival",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7700,
+					"hit_key": "153|act_rival_140_combined_rival_pofeng_3_9|0|world_player",
+					"kind": "hit",
+					"ledger_key": "act_rival_140_combined_rival_pofeng_3_9|world_player",
+					"poise_damage": 3,
+					"pre_shield_damage": 20,
+					"precise_guard": false,
+					"roll": 2375,
+					"shield_absorbed": 20,
+					"source": "melee",
+					"target_id": "world_player",
+					"tick": 153
+				},
+				{
+					"action_id": "act_rival_140_combined_rival_pofeng_3_9",
+					"actor_id": "rival",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 154,
+					"to": "recovery"
+				},
+				{
+					"action_id": "act_rival_140_combined_rival_pofeng_3_9",
+					"actor_id": "rival",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 168,
+					"to": "idle"
+				}
+			],
+			"label": "rival_pofeng_3",
+			"observed_phase_ticks": {
+				"active": 1,
+				"cycle": 28,
+				"recovery": 14,
+				"startup": 13
+			},
+			"skill_id": "rt.skill.world_candidate_pofeng_dao",
+			"speed": 13,
+			"start_tick": 140
+		},
+		{
+			"actor_end_state": {
+				"action_delay_until_tick": 0,
+				"action_phase": "idle",
+				"cell": [
+					1,
+					1
+				],
+				"cooldown_windows": [],
+				"discard": [
+					"world_hengsao_qianjun_02",
+					"world_liuye_feidao_01",
+					"world_hengsao_qianjun_01",
+					"world_liuye_feidao_02",
+					"world_pofeng_dao_01"
+				],
+				"draw": [
+					"world_hantan_zhang_01",
+					"world_pofeng_dao_02",
+					"world_hantan_zhang_02"
+				],
+				"hp": 120,
+				"hp_max": 120,
+				"poise": 34,
+				"poise_max": 40,
+				"prepared": [],
+				"qi": 40,
+				"speed": 14
+			},
+			"actor_id": "world_player",
+			"card_instance_id": "world_pofeng_dao_01",
+			"end_tick": 196,
+			"events": [
+				{
+					"action_id": "act_world_player_169_combined_pofeng_10",
+					"active_end_tick": 182,
+					"actor_id": "world_player",
+					"kind": "action_started",
+					"recovery_end_tick": 195,
+					"start_tick": 169,
+					"target_id": "rival",
+					"windup_end_tick": 181
+				},
+				{
+					"action_id": "act_world_player_169_combined_pofeng_10",
+					"actor_id": "world_player",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 181,
+					"to": "active"
+				},
+				{
+					"actor_id": "rival",
+					"amount": 40,
+					"charges_remaining": 0,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "world_player",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7800,
+					"hit_key": "181|act_world_player_169_combined_pofeng_10|0|rival",
+					"kind": "hit",
+					"ledger_key": "act_world_player_169_combined_pofeng_10|rival",
+					"poise_damage": 3,
+					"pre_shield_damage": 20,
+					"precise_guard": false,
+					"roll": 232,
+					"shield_absorbed": 20,
+					"source": "melee",
+					"target_id": "rival",
+					"tick": 181
+				},
+				{
+					"action_id": "act_world_player_169_combined_pofeng_10",
+					"actor_id": "world_player",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 182,
+					"to": "recovery"
+				},
+				{
+					"action_id": "act_world_player_169_combined_pofeng_10",
+					"actor_id": "world_player",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 195,
+					"to": "idle"
+				}
+			],
+			"label": "pofeng",
+			"observed_phase_ticks": {
+				"active": 1,
+				"cycle": 26,
+				"recovery": 13,
+				"startup": 12
+			},
+			"skill_id": "rt.skill.world_candidate_pofeng_dao",
+			"speed": 14,
+			"start_tick": 169
+		}
+	],
+	"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+	"candidate_content_hash": "3cd7de1fe7ac09ff20c8e6e264fd0c576412c17b69ab6e2d5db1114f267fed83",
+	"candidate_ruleset_id": "rt.ruleset.b01_world_duel_playtest_v1",
+	"capture_method": "Godot in-game ViewportTexture images; scripted commands through RtBattleStep at physics-frame cadence; no direct computer-use capture",
+	"captures": [
+		{
+			"combat_tick": 0,
+			"label": "opening_offers",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_opening_offers_20261007.png",
+			"phase": "draft",
+			"save_error": 0,
+			"sha256": "3f690ea9b8239d1f2d0edf1dcefa9849a9dccc2b0fd5bb4ed0b173be1c22e05d",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 0,
+			"label": "opening_action",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_opening_action_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "55abf1a481b6fc7e95b57f146eb30f204cb4ff7b5e0c80c10c5e0c2494f5554d",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 1,
+			"label": "hengsao_windup",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_hengsao_core_windup_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "77206f6e637a3758193963241e6a9a1b3d4cdeaff5b45e246145315115e7e2ba",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 19,
+			"label": "hengsao_active",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_hengsao_core_active_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "8e6cb4b897fe70459a5d0e2221a658db4736739bc6aad1dd6e56ebd263e88ec7",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 41,
+			"label": "retreat_to_projectile_lane_started",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_retreat_to_projectile_lane_started_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "1fbf33f6db5570faf73a2ca0090e33ff3c08c2a0d0256055e3e06e12aa3a3926",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 49,
+			"label": "retreat_to_projectile_lane_complete",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_retreat_to_projectile_lane_complete_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "ee6e0e64119e2c5fc3cdf9e45d60d96c426ced0d5e3a79d919678c8ce5a79b9c",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 50,
+			"label": "liuye_windup",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_liuye_windup_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "527e1d1285adc8ac891a46ba7f796c947129e98e6e9d687a8d7ccd0132906413",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 60,
+			"label": "liuye_active",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_liuye_active_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "a6ba49fc0cf96184cc219ac464562de9842ee68f0460026b4ddf01a42ddffbdb",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 74,
+			"label": "reapproach_for_melee_started",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_reapproach_for_melee_started_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "9159df61d6887ed9c5578f35f6338e379341df627b08ef79b8025b2ab55d0468",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 82,
+			"label": "reapproach_for_melee_complete",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_reapproach_for_melee_complete_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "a6579e92ef2aedcfacf0210407c92445f5e22bfcae09f5f96acc96ae68a9acc2",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 83,
+			"label": "rival_pofeng_1_windup",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_rival_1_windup_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "cc71b9b4813fb5e9113bea0cc2c5937c793b3c01974972a1db08ff9b9692e402",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 96,
+			"label": "rival_pofeng_1_active",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_rival_1_active_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "965483580db88012b7c3318b610585980204863d2bd8f372bf5b81dad70b1b15",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 112,
+			"label": "rival_pudao_2_windup",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_rival_2_windup_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "7155930230de448437ab6d29aa63c85f096429646aaad741ca1f1193e69e7c2c",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 125,
+			"label": "rival_pudao_2_active",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_rival_2_active_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "965483580db88012b7c3318b610585980204863d2bd8f372bf5b81dad70b1b15",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 141,
+			"label": "rival_pofeng_3_windup",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_rival_3_windup_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "7155930230de448437ab6d29aa63c85f096429646aaad741ca1f1193e69e7c2c",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 154,
+			"label": "rival_pofeng_3_active",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_rival_3_active_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "bd1ba9ec9fc147b52a3e1df5b3567ddac1f8959732bd0f2b926b6366541c475e",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 170,
+			"label": "pofeng_windup",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_player_pofeng_windup_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "7e927620507b9484310ad9d26658d3f02dfd228328a1b5d3b4db43a246119bbf",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 182,
+			"label": "pofeng_active",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_player_pofeng_active_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "81a7ec251143e28335026ada4a951a8bc415a4055c16a3bad91508db9d5fe2a1",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 600,
+			"label": "periodic_draft_tick600",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_periodic_draft_tick600_20261007.png",
+			"phase": "draft",
+			"save_error": 0,
+			"sha256": "90dd997912d5aa9a4c018cd5a468d0056214c9565017c63e9b32bcd29c88d252",
+			"size_px": [
+				1280,
+				720
+			]
+		},
+		{
+			"combat_tick": 600,
+			"label": "post_periodic_draft_action",
+			"path": "godot/reports/next_stage/b01/b01_current_profile_post_periodic_action_20261007.png",
+			"phase": "action",
+			"save_error": 0,
+			"sha256": "5951f17c55839262d6a4bf09646369759207a7e408452b77b97a0b7c286d90e4",
+			"size_px": [
+				1280,
+				720
+			]
+		}
+	],
+	"command_free_steps": 571,
+	"deck_selection": {
+		"player_order": [
+			"world_hengsao_qianjun_01",
+			"world_liuye_feidao_02",
+			"world_pofeng_dao_01"
+		],
+		"player_skill_order": [
+			"rt.skill.world_candidate_hengsao_qianjun",
+			"rt.skill.world_candidate_liuye_feidao",
+			"rt.skill.world_candidate_pofeng_dao"
+		],
+		"policy_note": "This is a deliberate candidate test order, not a production deck-order recommendation.",
+		"rival_order": [
+			"rival_pofeng_dao_01",
+			"rival_pudao_kan_02",
+			"rival_pofeng_dao_02"
+		],
+		"rival_skill_order": [
+			"rt.skill.world_candidate_pofeng_dao",
+			"rt.skill.world_candidate_pudao_kan",
+			"rt.skill.world_candidate_pofeng_dao"
+		]
+	},
+	"engine_version": "4.6.2-stable (official)",
+	"errors": [],
+	"event_count": 50,
+	"eventful_steps": [
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 0,
+					"kind": "draft_commit",
+					"payload": {
+						"card_instance_ids": [
+							"world_hengsao_qianjun_01",
+							"world_liuye_feidao_02",
+							"world_pofeng_dao_01"
+						]
+					},
+					"request_id": "combined_player_draft_1_1",
+					"schema_version": 1,
+					"seq": 0,
+					"source": "manual"
+				},
+				{
+					"actor_id": "rival",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 0,
+					"kind": "draft_commit",
+					"payload": {
+						"card_instance_ids": [
+							"rival_pofeng_dao_01",
+							"rival_pudao_kan_02",
+							"rival_pofeng_dao_02"
+						]
+					},
+					"request_id": "combined_rival_draft_1_2",
+					"schema_version": 1,
+					"seq": 0,
+					"source": "npc"
+				}
+			],
+			"events": [
+				{
+					"actor_id": "rival",
+					"discarded": [
+						"rival_pudao_kan_01"
+					],
+					"kind": "draft_committed",
+					"selected": [
+						"rival_pofeng_dao_01",
+						"rival_pudao_kan_02",
+						"rival_pofeng_dao_02"
+					]
+				},
+				{
+					"actor_id": "world_player",
+					"discarded": [
+						"world_hengsao_qianjun_02",
+						"world_liuye_feidao_01"
+					],
+					"kind": "draft_committed",
+					"selected": [
+						"world_hengsao_qianjun_01",
+						"world_liuye_feidao_02",
+						"world_pofeng_dao_01"
+					]
+				},
+				{
+					"kind": "draft_closed",
+					"tick": 0
+				}
+			],
+			"phase_after": "action",
+			"step_index": 0,
+			"tick_after": 0,
+			"tick_before": 0
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 0,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "world_hengsao_qianjun_01",
+						"target_id": "rival"
+					},
+					"request_id": "combined_hengsao_3",
+					"schema_version": 1,
+					"seq": 1,
+					"source": "manual"
+				}
+			],
+			"events": [
+				{
+					"action_id": "act_world_player_0_combined_hengsao_3",
+					"active_end_tick": 20,
+					"actor_id": "world_player",
+					"kind": "action_started",
+					"recovery_end_tick": 39,
+					"start_tick": 0,
+					"target_id": "rival",
+					"windup_end_tick": 18
+				}
+			],
+			"phase_after": "action",
+			"step_index": 1,
+			"tick_after": 1,
+			"tick_before": 0
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_0_combined_hengsao_3",
+					"actor_id": "world_player",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 18,
+					"to": "active"
+				},
+				{
+					"actor_id": "rival",
+					"amount": 40,
+					"charges_remaining": 2,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "world_player",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7800,
+					"hit_key": "18|act_world_player_0_combined_hengsao_3|0|rival",
+					"kind": "hit",
+					"ledger_key": "act_world_player_0_combined_hengsao_3|rival",
+					"poise_damage": 4,
+					"pre_shield_damage": 18,
+					"precise_guard": false,
+					"roll": 333,
+					"shield_absorbed": 18,
+					"source": "melee",
+					"target_id": "rival",
+					"tick": 18
+				}
+			],
+			"phase_after": "action",
+			"step_index": 19,
+			"tick_after": 19,
+			"tick_before": 18
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_0_combined_hengsao_3",
+					"actor_id": "world_player",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 20,
+					"to": "recovery"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 21,
+			"tick_after": 21,
+			"tick_before": 20
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_0_combined_hengsao_3",
+					"actor_id": "world_player",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 39,
+					"to": "idle"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 40,
+			"tick_after": 40,
+			"tick_before": 39
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 40,
+					"kind": "move",
+					"payload": {
+						"cell": [
+							0,
+							1
+						]
+					},
+					"request_id": "combined_retreat_to_projectile_lane_4",
+					"schema_version": 1,
+					"seq": 2,
+					"source": "manual"
+				}
+			],
+			"events": [
+				{
+					"actor_id": "world_player",
+					"finish_tick": 48,
+					"from": [
+						1,
+						1
+					],
+					"kind": "move_started",
+					"start_tick": 40,
+					"to": [
+						0,
+						1
+					]
+				}
+			],
+			"phase_after": "action",
+			"step_index": 41,
+			"tick_after": 41,
+			"tick_before": 40
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"actor_id": "world_player",
+					"from": [
+						1,
+						1
+					],
+					"kind": "move_completed",
+					"to": [
+						0,
+						1
+					]
+				}
+			],
+			"phase_after": "action",
+			"step_index": 49,
+			"tick_after": 49,
+			"tick_before": 48
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 49,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "world_liuye_feidao_02",
+						"target_id": "rival"
+					},
+					"request_id": "combined_liuye_5",
+					"schema_version": 1,
+					"seq": 3,
+					"source": "manual"
+				}
+			],
+			"events": [
+				{
+					"action_id": "act_world_player_49_combined_liuye_5",
+					"active_end_tick": 60,
+					"actor_id": "world_player",
+					"kind": "action_started",
+					"recovery_end_tick": 72,
+					"start_tick": 49,
+					"target_id": "rival",
+					"windup_end_tick": 59
+				}
+			],
+			"phase_after": "action",
+			"step_index": 50,
+			"tick_after": 50,
+			"tick_before": 49
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_49_combined_liuye_5",
+					"actor_id": "world_player",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 59,
+					"to": "active"
+				},
+				{
+					"actor_id": "world_player",
+					"kind": "projectile_spawned",
+					"projectile_id": "act_world_player_49_combined_liuye_5_p0",
+					"tick": 59
+				}
+			],
+			"phase_after": "action",
+			"step_index": 60,
+			"tick_after": 60,
+			"tick_before": 59
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_49_combined_liuye_5",
+					"actor_id": "world_player",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 60,
+					"to": "recovery"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 61,
+			"tick_after": 61,
+			"tick_before": 60
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"kind": "projectile_contact",
+					"projectile_id": "act_world_player_49_combined_liuye_5_p0",
+					"target_id": "rival",
+					"tick": 61
+				},
+				{
+					"actor_id": "rival",
+					"amount": 40,
+					"charges_remaining": 1,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "world_player",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7800,
+					"hit_key": "61|act_world_player_49_combined_liuye_5_p0|0|rival",
+					"kind": "hit",
+					"ledger_key": "act_world_player_49_combined_liuye_5_p0|rival",
+					"poise_damage": 1,
+					"pre_shield_damage": 14,
+					"precise_guard": false,
+					"roll": 1849,
+					"shield_absorbed": 14,
+					"source": "projectile",
+					"target_id": "rival",
+					"tick": 61
+				}
+			],
+			"phase_after": "action",
+			"step_index": 62,
+			"tick_after": 62,
+			"tick_before": 61
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_49_combined_liuye_5",
+					"actor_id": "world_player",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 72,
+					"to": "idle"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 73,
+			"tick_after": 73,
+			"tick_before": 72
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 73,
+					"kind": "move",
+					"payload": {
+						"cell": [
+							1,
+							1
+						]
+					},
+					"request_id": "combined_reapproach_for_melee_6",
+					"schema_version": 1,
+					"seq": 4,
+					"source": "manual"
+				}
+			],
+			"events": [
+				{
+					"actor_id": "world_player",
+					"finish_tick": 81,
+					"from": [
+						0,
+						1
+					],
+					"kind": "move_started",
+					"start_tick": 73,
+					"to": [
+						1,
+						1
+					]
+				}
+			],
+			"phase_after": "action",
+			"step_index": 74,
+			"tick_after": 74,
+			"tick_before": 73
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"actor_id": "world_player",
+					"from": [
+						0,
+						1
+					],
+					"kind": "move_completed",
+					"to": [
+						1,
+						1
+					]
+				}
+			],
+			"phase_after": "action",
+			"step_index": 82,
+			"tick_after": 82,
+			"tick_before": 81
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "rival",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 82,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "rival_pofeng_dao_01",
+						"target_id": "world_player"
+					},
+					"request_id": "combined_rival_pofeng_1_7",
+					"schema_version": 1,
+					"seq": 1,
+					"source": "npc"
+				}
+			],
+			"events": [
+				{
+					"action_id": "act_rival_82_combined_rival_pofeng_1_7",
+					"active_end_tick": 96,
+					"actor_id": "rival",
+					"kind": "action_started",
+					"recovery_end_tick": 110,
+					"start_tick": 82,
+					"target_id": "world_player",
+					"windup_end_tick": 95
+				}
+			],
+			"phase_after": "action",
+			"step_index": 83,
+			"tick_after": 83,
+			"tick_before": 82
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_82_combined_rival_pofeng_1_7",
+					"actor_id": "rival",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 95,
+					"to": "active"
+				},
+				{
+					"actor_id": "world_player",
+					"amount": 40,
+					"charges_remaining": 2,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "rival",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7700,
+					"hit_key": "95|act_rival_82_combined_rival_pofeng_1_7|0|world_player",
+					"kind": "hit",
+					"ledger_key": "act_rival_82_combined_rival_pofeng_1_7|world_player",
+					"poise_damage": 3,
+					"pre_shield_damage": 20,
+					"precise_guard": false,
+					"roll": 4491,
+					"shield_absorbed": 20,
+					"source": "melee",
+					"target_id": "world_player",
+					"tick": 95
+				}
+			],
+			"phase_after": "action",
+			"step_index": 96,
+			"tick_after": 96,
+			"tick_before": 95
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_82_combined_rival_pofeng_1_7",
+					"actor_id": "rival",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 96,
+					"to": "recovery"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 97,
+			"tick_after": 97,
+			"tick_before": 96
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_82_combined_rival_pofeng_1_7",
+					"actor_id": "rival",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 110,
+					"to": "idle"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 111,
+			"tick_after": 111,
+			"tick_before": 110
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "rival",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 111,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "rival_pudao_kan_02",
+						"target_id": "world_player"
+					},
+					"request_id": "combined_rival_pudao_2_8",
+					"schema_version": 1,
+					"seq": 2,
+					"source": "npc"
+				}
+			],
+			"events": [
+				{
+					"action_id": "act_rival_111_combined_rival_pudao_2_8",
+					"active_end_tick": 125,
+					"actor_id": "rival",
+					"kind": "action_started",
+					"recovery_end_tick": 139,
+					"start_tick": 111,
+					"target_id": "world_player",
+					"windup_end_tick": 124
+				}
+			],
+			"phase_after": "action",
+			"step_index": 112,
+			"tick_after": 112,
+			"tick_before": 111
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_111_combined_rival_pudao_2_8",
+					"actor_id": "rival",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 124,
+					"to": "active"
+				},
+				{
+					"accuracy_mod_bp": 0,
+					"attacker_id": "rival",
+					"evasion": 8,
+					"hit_chance_bp": 7700,
+					"hit_key": "124|act_rival_111_combined_rival_pudao_2_8|0|world_player",
+					"kind": "miss",
+					"roll": 7938,
+					"source": "melee",
+					"target_id": "world_player",
+					"tick": 124
+				}
+			],
+			"phase_after": "action",
+			"step_index": 125,
+			"tick_after": 125,
+			"tick_before": 124
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_111_combined_rival_pudao_2_8",
+					"actor_id": "rival",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 125,
+					"to": "recovery"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 126,
+			"tick_after": 126,
+			"tick_before": 125
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_111_combined_rival_pudao_2_8",
+					"actor_id": "rival",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 139,
+					"to": "idle"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 140,
+			"tick_after": 140,
+			"tick_before": 139
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "rival",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 140,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "rival_pofeng_dao_02",
+						"target_id": "world_player"
+					},
+					"request_id": "combined_rival_pofeng_3_9",
+					"schema_version": 1,
+					"seq": 3,
+					"source": "npc"
+				}
+			],
+			"events": [
+				{
+					"action_id": "act_rival_140_combined_rival_pofeng_3_9",
+					"active_end_tick": 154,
+					"actor_id": "rival",
+					"kind": "action_started",
+					"recovery_end_tick": 168,
+					"start_tick": 140,
+					"target_id": "world_player",
+					"windup_end_tick": 153
+				}
+			],
+			"phase_after": "action",
+			"step_index": 141,
+			"tick_after": 141,
+			"tick_before": 140
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_140_combined_rival_pofeng_3_9",
+					"actor_id": "rival",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 153,
+					"to": "active"
+				},
+				{
+					"actor_id": "world_player",
+					"amount": 40,
+					"charges_remaining": 1,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "rival",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7700,
+					"hit_key": "153|act_rival_140_combined_rival_pofeng_3_9|0|world_player",
+					"kind": "hit",
+					"ledger_key": "act_rival_140_combined_rival_pofeng_3_9|world_player",
+					"poise_damage": 3,
+					"pre_shield_damage": 20,
+					"precise_guard": false,
+					"roll": 2375,
+					"shield_absorbed": 20,
+					"source": "melee",
+					"target_id": "world_player",
+					"tick": 153
+				}
+			],
+			"phase_after": "action",
+			"step_index": 154,
+			"tick_after": 154,
+			"tick_before": 153
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_140_combined_rival_pofeng_3_9",
+					"actor_id": "rival",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 154,
+					"to": "recovery"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 155,
+			"tick_after": 155,
+			"tick_before": 154
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_rival_140_combined_rival_pofeng_3_9",
+					"actor_id": "rival",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 168,
+					"to": "idle"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 169,
+			"tick_after": 169,
+			"tick_before": 168
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 169,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "world_pofeng_dao_01",
+						"target_id": "rival"
+					},
+					"request_id": "combined_pofeng_10",
+					"schema_version": 1,
+					"seq": 5,
+					"source": "manual"
+				}
+			],
+			"events": [
+				{
+					"action_id": "act_world_player_169_combined_pofeng_10",
+					"active_end_tick": 182,
+					"actor_id": "world_player",
+					"kind": "action_started",
+					"recovery_end_tick": 195,
+					"start_tick": 169,
+					"target_id": "rival",
+					"windup_end_tick": 181
+				}
+			],
+			"phase_after": "action",
+			"step_index": 170,
+			"tick_after": 170,
+			"tick_before": 169
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_169_combined_pofeng_10",
+					"actor_id": "world_player",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 181,
+					"to": "active"
+				},
+				{
+					"actor_id": "rival",
+					"amount": 40,
+					"charges_remaining": 0,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "world_player",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7800,
+					"hit_key": "181|act_world_player_169_combined_pofeng_10|0|rival",
+					"kind": "hit",
+					"ledger_key": "act_world_player_169_combined_pofeng_10|rival",
+					"poise_damage": 3,
+					"pre_shield_damage": 20,
+					"precise_guard": false,
+					"roll": 232,
+					"shield_absorbed": 20,
+					"source": "melee",
+					"target_id": "rival",
+					"tick": 181
+				}
+			],
+			"phase_after": "action",
+			"step_index": 182,
+			"tick_after": 182,
+			"tick_before": 181
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_169_combined_pofeng_10",
+					"actor_id": "world_player",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 182,
+					"to": "recovery"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 183,
+			"tick_after": 183,
+			"tick_before": 182
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"action_id": "act_world_player_169_combined_pofeng_10",
+					"actor_id": "world_player",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 195,
+					"to": "idle"
+				}
+			],
+			"phase_after": "action",
+			"step_index": 196,
+			"tick_after": 196,
+			"tick_before": 195
+		},
+		{
+			"commands": [],
+			"events": [
+				{
+					"actor_id": "rival",
+					"candidate_instances": [
+						"rival_pofeng_dao_01",
+						"rival_pofeng_dao_02",
+						"rival_pudao_kan_01",
+						"rival_pudao_kan_02"
+					],
+					"kind": "draft_offered",
+					"tick": 600
+				},
+				{
+					"actor_id": "world_player",
+					"candidate_instances": [
+						"world_hantan_zhang_01",
+						"world_pofeng_dao_02",
+						"world_hantan_zhang_02",
+						"world_hengsao_qianjun_01",
+						"world_liuye_feidao_01"
+					],
+					"kind": "draft_offered",
+					"tick": 600
+				},
+				{
+					"actors": [
+						"rival",
+						"world_player"
+					],
+					"kind": "draft_opened",
+					"tick": 600
+				}
+			],
+			"phase_after": "draft",
+			"step_index": 601,
+			"tick_after": 600,
+			"tick_before": 600
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 600,
+					"kind": "draft_commit",
+					"payload": {
+						"card_instance_ids": [
+							"world_hantan_zhang_01",
+							"world_pofeng_dao_02",
+							"world_hantan_zhang_02"
+						]
+					},
+					"request_id": "combined_player_draft_2_11",
+					"schema_version": 1,
+					"seq": 6,
+					"source": "manual"
+				},
+				{
+					"actor_id": "rival",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 600,
+					"kind": "draft_commit",
+					"payload": {
+						"card_instance_ids": [
+							"rival_pofeng_dao_01",
+							"rival_pofeng_dao_02",
+							"rival_pudao_kan_01"
+						]
+					},
+					"request_id": "combined_rival_draft_2_12",
+					"schema_version": 1,
+					"seq": 4,
+					"source": "npc"
+				}
+			],
+			"events": [
+				{
+					"actor_id": "rival",
+					"discarded": [
+						"rival_pudao_kan_02"
+					],
+					"kind": "draft_committed",
+					"selected": [
+						"rival_pofeng_dao_01",
+						"rival_pofeng_dao_02",
+						"rival_pudao_kan_01"
+					]
+				},
+				{
+					"actor_id": "world_player",
+					"discarded": [
+						"world_hengsao_qianjun_01",
+						"world_liuye_feidao_01"
+					],
+					"kind": "draft_committed",
+					"selected": [
+						"world_hantan_zhang_01",
+						"world_pofeng_dao_02",
+						"world_hantan_zhang_02"
+					]
+				},
+				{
+					"kind": "draft_closed",
+					"tick": 600
+				}
+			],
+			"phase_after": "action",
+			"step_index": 602,
+			"tick_after": 600,
+			"tick_before": 600
+		}
+	],
+	"evidence_type": "detached_b01_current_profile_duel_candidate_preview",
+	"git_head": "b1f02c9",
+	"initial_state": {
+		"actors": {
+			"rival": {
+				"cell": [
+					2,
+					1
+				],
+				"control_mode": "manual",
+				"deck_id": "rt.deck.b01_world_duel_rival_v1",
+				"hp": 135,
+				"hp_max": 135,
+				"offer_count": 4,
+				"poise": 35,
+				"poise_max": 35,
+				"qi": 50,
+				"speed": 13
+			},
+			"world_player": {
+				"cell": [
+					1,
+					1
+				],
+				"control_mode": "manual",
+				"deck_id": "rt.deck.b01_world_duel_player_baseline_v1",
+				"hp": 120,
+				"hp_max": 120,
+				"offer_count": 5,
+				"poise": 40,
+				"poise_max": 40,
+				"qi": 60,
+				"speed": 14
+			}
+		},
+		"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+		"board": {
+			"height": 3,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"tile_metadata": {
+				"cover_cells": [],
+				"traversal_costs": []
+			},
+			"width": 3
+		},
+		"combat_tick": 0,
+		"content_hash": "3cd7de1fe7ac09ff20c8e6e264fd0c576412c17b69ab6e2d5db1114f267fed83",
+		"draft_period_ticks": 600,
+		"next_draft_tick": 600,
+		"phase": "draft",
+		"ruleset_id": "rt.ruleset.b01_world_duel_playtest_v1",
+		"scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+		"tick_rate_hz": 60,
+		"world_seed": 71000
+	},
+	"initial_state_hash": "47b337ba6b2bd9c8f16eed127730bc30152eaf97f6b9575411415a6e453814d7",
+	"limits": [
+		"Detached candidate scenario only; no canonical world build, save, settlement, or reward path was used.",
+		"Card and movement commands are scripted; this is not an independent human playtest or a balance result.",
+		"The logical route advances at Godot physics-frame cadence, but there is no continuous video recording in this slice.",
+		"The alley cell projection and decorative exit marker remain provisional; the route does not prove source portal geometry or escape behavior."
+	],
+	"movement": [
+		{
+			"arrival_tick": 49,
+			"from": [
+				1,
+				1
+			],
+			"label": "retreat_to_projectile_lane",
+			"move_ticks_per_cell": 8,
+			"to": [
+				0,
+				1
+			]
+		},
+		{
+			"arrival_tick": 82,
+			"from": [
+				0,
+				1
+			],
+			"label": "reapproach_for_melee",
+			"move_ticks_per_cell": 8,
+			"to": [
+				1,
+				1
+			]
+		}
+	],
+	"ok": true,
+	"opening_player_offers": [
+		{
+			"instance_id": "world_hengsao_qianjun_01",
+			"skill_id": "rt.skill.world_candidate_hengsao_qianjun"
+		},
+		{
+			"instance_id": "world_hengsao_qianjun_02",
+			"skill_id": "rt.skill.world_candidate_hengsao_qianjun"
+		},
+		{
+			"instance_id": "world_pofeng_dao_01",
+			"skill_id": "rt.skill.world_candidate_pofeng_dao"
+		},
+		{
+			"instance_id": "world_liuye_feidao_02",
+			"skill_id": "rt.skill.world_candidate_liuye_feidao"
+		},
+		{
+			"instance_id": "world_liuye_feidao_01",
+			"skill_id": "rt.skill.world_candidate_liuye_feidao"
+		}
+	],
+	"opening_rival_offers": [
+		{
+			"instance_id": "rival_pofeng_dao_01",
+			"skill_id": "rt.skill.world_candidate_pofeng_dao"
+		},
+		{
+			"instance_id": "rival_pudao_kan_02",
+			"skill_id": "rt.skill.world_candidate_pudao_kan"
+		},
+		{
+			"instance_id": "rival_pudao_kan_01",
+			"skill_id": "rt.skill.world_candidate_pudao_kan"
+		},
+		{
+			"instance_id": "rival_pofeng_dao_02",
+			"skill_id": "rt.skill.world_candidate_pofeng_dao"
+		}
+	],
+	"periodic_draft": {
+		"next_draft_tick_after_commit": 1200,
+		"opened_at_tick": 600,
+		"pending_actors": [
+			"rival",
+			"world_player"
+		],
+		"phase_after_commit": "action",
+		"player_hp_poise_before_second_commit": {
+			"action_delay_until_tick": 0,
+			"action_phase": "idle",
+			"cell": [
+				1,
+				1
+			],
+			"cooldown_windows": [],
+			"discard": [
+				"world_hengsao_qianjun_01",
+				"world_liuye_feidao_01"
+			],
+			"draw": [
+				"world_pofeng_dao_01",
+				"world_liuye_feidao_02",
+				"world_hengsao_qianjun_02"
+			],
+			"hp": 120,
+			"hp_max": 120,
+			"poise": 34,
+			"poise_max": 40,
+			"prepared": [
+				"world_hantan_zhang_01",
+				"world_pofeng_dao_02",
+				"world_hantan_zhang_02"
+			],
+			"qi": 40,
+			"speed": 14
+		},
+		"player_offers": [
+			{
+				"instance_id": "world_hantan_zhang_01",
+				"skill_id": "rt.skill.world_candidate_hantan_zhang"
+			},
+			{
+				"instance_id": "world_pofeng_dao_02",
+				"skill_id": "rt.skill.world_candidate_pofeng_dao"
+			},
+			{
+				"instance_id": "world_hantan_zhang_02",
+				"skill_id": "rt.skill.world_candidate_hantan_zhang"
+			},
+			{
+				"instance_id": "world_hengsao_qianjun_01",
+				"skill_id": "rt.skill.world_candidate_hengsao_qianjun"
+			},
+			{
+				"instance_id": "world_liuye_feidao_01",
+				"skill_id": "rt.skill.world_candidate_liuye_feidao"
+			}
+		],
+		"rival_hp_poise_before_second_commit": {
+			"action_delay_until_tick": 0,
+			"action_phase": "idle",
+			"cell": [
+				2,
+				1
+			],
+			"cooldown_windows": [],
+			"discard": [
+				"rival_pudao_kan_02"
+			],
+			"draw": [],
+			"hp": 135,
+			"hp_max": 135,
+			"poise": 27,
+			"poise_max": 35,
+			"prepared": [
+				"rival_pofeng_dao_01",
+				"rival_pofeng_dao_02",
+				"rival_pudao_kan_01"
+			],
+			"qi": 36,
+			"speed": 13
+		},
+		"rival_offers": [
+			{
+				"instance_id": "rival_pofeng_dao_01",
+				"skill_id": "rt.skill.world_candidate_pofeng_dao"
+			},
+			{
+				"instance_id": "rival_pofeng_dao_02",
+				"skill_id": "rt.skill.world_candidate_pofeng_dao"
+			},
+			{
+				"instance_id": "rival_pudao_kan_01",
+				"skill_id": "rt.skill.world_candidate_pudao_kan"
+			},
+			{
+				"instance_id": "rival_pudao_kan_02",
+				"skill_id": "rt.skill.world_candidate_pudao_kan"
+			}
+		],
+		"second_player_selection": [
+			"world_hantan_zhang_01",
+			"world_pofeng_dao_02",
+			"world_hantan_zhang_02"
+		],
+		"second_rival_selection": [
+			"rival_pofeng_dao_01",
+			"rival_pofeng_dao_02",
+			"rival_pudao_kan_01"
+		]
+	},
+	"reducer_step_count": 603,
+	"scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+	"schema_version": 1,
+	"source_hashes": [
+		{
+			"path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/rulesets.json",
+			"sha256": "e6966303ee8baee57d1efdba1393eda02b6e8a5d9bd87c61e3d703a54afdb0b2"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/skills.json",
+			"sha256": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/decks.json",
+			"sha256": "eb5eb62aa4ee511e964126bc9a27e250ebd34586b427b288b0ed4bb0733d157c"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/scenarios.json",
+			"sha256": "bbfb44312ffe190db1523bd3f0dba3c200dac719df0ef58fcc86238791e33fc8"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/rt_content_loader.gd",
+			"sha256": "8ef644842c98186c672f2e60fe918f2c32641e6108b76efc38ca0b98869b0fb8"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/rt_battle_factory.gd",
+			"sha256": "27bdc171be27971177944d84d32ecf5b271eaf995f56e2ee4b4c411b023b5b5e"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/rt_battle_step.gd",
+			"sha256": "30044adb29579b6161379d362cca77b548fa87077be80a094c87d3ec342652d8"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/action_rules.gd",
+			"sha256": "d003c5f8084a70892299e3aadf631c71b8366b94334224b183ba17b290c31b5a"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/hit_rules.gd",
+			"sha256": "4d44aa01e9ff24cd1c1aa227a3abb152e6047c11a4e1ffd7bbbb900987b949dc"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/deck_rules.gd",
+			"sha256": "4aa0e72941613e26613808cb7186de3fff3f1acb1487089b83a9a64f9695ef41"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/runtime/snapshot_codec.gd",
+			"sha256": "0aec5c1d6984c313dd5605da29c754adf8d9bf4ed1483bb186920db52c3bee08"
+		},
+		{
+			"path": "godot/labs/combat_rt_lab/presentation/battle_session.gd",
+			"sha256": "231a365f9a8614bf10088285f1495e1f77b7bc73c7acd825429d6ea470ddd752"
+		},
+		{
+			"path": "godot/game/battle/b01_world_sparring_duel_baseline_hold_playtest.tscn",
+			"sha256": "492bf0bcfd096b61dc9fe6afec0e91965c9a90f5a3b79d9c2d553e03cd8cef35"
+		},
+		{
+			"path": "godot/reports/next_stage/b01/b01_current_profile_playtest_capture_probe.gd",
+			"sha256": "64ea093018a991f10ff1d5bf02054ecd0285e621f884e3e9470b2287a52d71cc"
+		},
+		{
+			"path": "godot/reports/next_stage/b01/b01_current_profile_playtest_capture_probe.tscn",
+			"sha256": "085f6cae75d3755ed7c0b377b2c0c70ace0d519a7141f11b7aeb993a9e709538"
+		},
+		{
+			"path": "godot/tests/unit/test_world_sparring_duel_playtest.gd",
+			"sha256": "2c75e77af74820c5a50eae3c780eb724d9f55b570bb8757fa2708dbade783fef"
+		}
+	],
+	"transcript": {
+		"final_state_hash": "10e0019d0b707270a1df4a4db34cdcb31e8fa88da41b5482eee2dee8e0931a7d",
+		"path": "godot/reports/next_stage/b01/b01_current_profile_playtest_transcript_20261007.json",
+		"sha256": "11cf6e01a125781ce2ac66534a380975c6e61e4ab000a23ea0b2e6d04153410c",
+		"step_count": 603,
+		"validation": {
+			"diagnostic": "",
+			"ok": true
+		}
+	},
+	"wall_elapsed_ms": 10492,
+	"working_tree_note": "git_head records the base revision at capture; source hashes below pin the exact candidate and test bytes, including uncommitted edits.",
+	"world_seed": 71000
+}

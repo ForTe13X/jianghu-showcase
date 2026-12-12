@@ -1,0 +1,37 @@
+{
+	"capture_elapsed_seconds": 180.19,
+	"capture_id": "c01_qinghe_walkthrough_v2",
+	"capture_time_scale": 0.15,
+	"draft_selection": "first three offers selected through wired CheckButton signals; confirm signal emitted",
+	"engine": "4.6.2-stable (official)",
+	"evidence_class": "synthetic draft/input-action setup plus sampled in-game Godot viewport",
+	"final_state": {
+		"combat_tick": 1639,
+		"hero_control_mode": "auto",
+		"hero_hp": 68,
+		"hero_hp_max": 120,
+		"hero_hp_source": "HP 68/120 displayed in the final sampled Godot viewport",
+		"terminal_result": ""
+	},
+	"frames_between_samples": 6,
+	"frames_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/c01_qinghe_walkthrough_v2/frames",
+	"hero_mode_route": "two rt09_mode input-action taps through the battle session",
+	"not_established": [
+		"human playtest",
+		"balance or winability",
+		"world encounter integration",
+		"full C01 acceptance"
+	],
+	"sample_fps": 10.0,
+	"sample_resolution": [
+		640,
+		360
+	],
+	"samples": 1800,
+	"scenario_id": "rt.scenario.rt10_2v3",
+	"scene": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+	"viewport_source": [
+		1280,
+		720
+	]
+}

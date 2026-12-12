@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/qinghe_town/qinghe_town_prop.gd" id="1_prop"]
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/qinghe_town/qinghe_town_prop_shadow.gd" id="2_shadow"]
+
+[node name="TownProp" type="Node2D"]
+texture_filter = 1
+script = ExtResource("1_prop")
+
+[node name="ContactShadow" type="Node2D" parent="."]
+script = ExtResource("2_shadow")
+
+[node name="ArtAnchor" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="ArtAnchor"]
+centered = false
+

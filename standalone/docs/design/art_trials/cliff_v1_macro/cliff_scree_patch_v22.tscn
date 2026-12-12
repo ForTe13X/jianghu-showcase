@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/cliff_v1_macro/cliff_scree_patch_v22.png" id="1_patch"]
+
+[node name="CliffScreePatchV22" type="Node2D"]
+
+[node name="SouthLandingScree" type="Sprite2D" parent="."]
+position = Vector2(1251, 1053)
+scale = Vector2(0.86, 0.86)
+texture = ExtResource("1_patch")
+texture_filter = 1
+z_index = -11

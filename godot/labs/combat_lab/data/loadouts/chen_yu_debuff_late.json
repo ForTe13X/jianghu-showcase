@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"character_id": "npc.qinghe.chen_yu.debuff_late",
+	"stance": "kill",
+	"passive_id": "",
+	"lightness_id": "",
+	"slots": [
+		{"skill_id": "skill.blade.pofeng_dao", "target_rule": "nearest_enemy", "conditions": []},
+		{"skill_id": "skill.fist.liehuo_quan", "target_rule": "all_adjacent_enemies", "conditions": []}
+	]
+}

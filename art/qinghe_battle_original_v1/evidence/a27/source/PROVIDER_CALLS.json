@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "classification": "CLOSED_PROVIDER_CALL_LEDGER",
+  "provider": "PixelLab authenticated MCP subscription",
+  "provider_terms": "https://pixellab.ai/termsofservice",
+  "lease_sha256": "8d655f96197d99cf80be4e87619232b173bf57e00dba2db64bf00fc311a8e09b",
+  "contract_manifest_sha256": "f9e6909f22a29f426d65d39704b0658164f003af1dde4285f84434639461547a",
+  "preflight": {
+    "generations_remaining": 4341,
+    "generations_used": 659,
+    "generations_total": 5000,
+    "usd_credits": 0.0,
+    "subscription": "active Tier 2 Pixel Artisan",
+    "active_jobs": 0
+  },
+  "final": {
+    "observed_utc": "2026-09-03T20:27:36Z",
+    "generations_remaining": 4250,
+    "generations_used": 750,
+    "generations_total": 5000,
+    "generation_delta": 91,
+    "hard_cap": 96,
+    "headroom": 5,
+    "usd_credits": 0.0,
+    "subscription": "active Tier 2 Pixel Artisan",
+    "active_jobs": 0,
+    "active_jobs_evidence": "no active jobs (nothing pending or processing)"
+  },
+  "actor_calls": [
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"breathing_idle","animation_name":"a27_chen_yu_breathing_idle","group_id":"753f9c5b-6db2-4ea3-b022-b3b33c0ecd30","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"basic_attack","animation_name":"a27_chen_yu_basic_attack","group_id":"71215f86-0949-47b4-8616-01252ba58d59","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"hit","animation_name":"a27_chen_yu_hit","group_id":"13187709-c57b-422e-94e6-639cc018aecc","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"down","animation_name":"a27_chen_yu_down","group_id":"2cb332aa-9c70-410f-8e3d-0c973c70c58f","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"fist_sweeping_arc","animation_name":"a27_skill_fist_sweeping_arc","group_id":"822996ac-ae5b-4ed0-bf81-d87f82088254","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all_after_uncharged_north_retry","failed_job_id":"73c258e9-d378-424a-9aff-8848cbaa2a74","failed_job_charge":0,"technical_retry_count":1},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"palm_cold_wave","animation_name":"a27_skill_palm_cold_wave","group_id":"087ff2ef-64f8-4586-adb6-92d948351bb9","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"hidden_knife_flight","animation_name":"a27_skill_hidden_knife_flight","group_id":"47c4e7de-5aac-4c05-afa5-1588769ab351","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"blade_wind_cleave","animation_name":"a27_skill_blade_wind_cleave","group_id":"02db3873-6dc6-491c-b7ba-a5eca518ef99","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"blade_pudao_chop","animation_name":"a27_skill_blade_pudao_chop","group_id":"31051660-3e83-496b-bf82-c9c43bf2d7bf","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"fist_thunder_pulse","animation_name":"a27_skill_fist_thunder_pulse","group_id":"32a67db4-1ba4-4071-9dc0-3e0d0ca0a0a9","directions":["south","west","east","north"],"selected_directions":["south","west","east"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_north_rejected_visible_union_49px"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"fist_thunder_pulse","animation_name":"a27_skill_fist_thunder_pulse_north_retry","group_id":"e021f045-92d6-450e-833e-8dafcbf5438e","job_id":"1cc2a82f-5c4b-402f-acec-3857951c94a8","directions":["north"],"selected_directions":["north"],"frames_per_direction":4,"mode":"v3","ai_freedom":100,"charged":1,"status":"completed_selected_after_one_technical_retry"},
+    {"actor":"chen_yu","character_id":"c104fecb-7634-49a9-9bd7-38629cdc14f7","action":"blade_thunder_strike","animation_name":"a27_skill_blade_thunder_strike","group_id":"5d673df6-dcf9-4dd0-9e04-2807a1f8f7fb","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"a_he","character_id":"d7ec43e9-ac33-4f4f-a5ad-50e789914bc9","state_id":"2a1ed66d-1fb4-4859-86e1-c8ba941f6d07","action":"basic_attack","animation_name":"a27_a_he_basic_attack","group_id":"795fa60b-1f72-4045-8616-01252ba58d59","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"a_he","character_id":"d7ec43e9-ac33-4f4f-a5ad-50e789914bc9","state_id":"2a1ed66d-1fb4-4859-86e1-c8ba941f6d07","action":"hit","animation_name":"a27_a_he_hit","group_id":"083eb9e4-4f12-4516-a24b-f7fb0d571fc6","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"a_he","character_id":"d7ec43e9-ac33-4f4f-a5ad-50e789914bc9","state_id":"2a1ed66d-1fb4-4859-86e1-c8ba941f6d07","action":"down","animation_name":"a27_a_he_down","group_id":"7ce34849-988d-4731-8442-d8f45ebf6513","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"shen_shuoshu","character_id":"0e4dce96-c4c7-4182-9667-8d35cf8c0e49","state_id":"ae130160-4bc3-4c7c-bd80-fa1487256f3b","action":"basic_attack","animation_name":"a27_shen_shuoshu_basic_attack","group_id":"954114b5-8228-4795-81e0-d03c6315f4c0","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"shen_shuoshu","character_id":"0e4dce96-c4c7-4182-9667-8d35cf8c0e49","state_id":"ae130160-4bc3-4c7c-bd80-fa1487256f3b","action":"hit","animation_name":"a27_shen_shuoshu_hit","group_id":"4808c37c-5f28-4ec7-9d92-c9c3a5315d6d","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"},
+    {"actor":"shen_shuoshu","character_id":"0e4dce96-c4c7-4182-9667-8d35cf8c0e49","state_id":"ae130160-4bc3-4c7c-bd80-fa1487256f3b","action":"down","animation_name":"a27_shen_shuoshu_down","group_id":"52b7776c-8cff-4b98-991c-53722878f2ad","directions":["south","west","east","north"],"frames_per_direction":4,"mode":"v3","ai_freedom":80,"charged":4,"status":"completed_selected_all"}
+  ],
+  "actor_charge": 69,
+  "fx_calls": [
+    {"animation_cue":"fist_sweeping_arc","base_job_id":"a66911e3-8984-4cb8-ae48-1340abc7c036","motion_job_id":"a6d7f75e-c470-4583-ab6f-4965322bf169","seeds":[2701,2801],"generated_motion_indices":[1,2,3,4],"charged":2,"status":"completed_selected"},
+    {"animation_cue":"palm_cold_wave","base_job_id":"d759a904-0521-41f8-b03e-b32db51e40a5","motion_job_id":"f57ad390-9392-4e4a-bbbb-d70fc7e93386","seeds":[2702,2802],"generated_motion_indices":[1,2,3,4],"charged":2,"status":"completed_selected"},
+    {"animation_cue":"hidden_knife_flight","base_job_id":"7947b6a3-9568-4bc7-be6d-7841d2b26788","motion_job_id":"56614e94-189f-4a4b-a49d-37e1771b2d57","seeds":[2703,2803],"generated_motion_indices":[1,2,3,4],"charged":2,"status":"completed_selected"},
+    {"animation_cue":"blade_wind_cleave","base_job_id":"fc156429-ad67-4273-b520-6f8001729821","motion_job_id":"716f712e-53c6-4a42-ad7b-52d36b1544a9","seeds":[2704,2804],"generated_motion_indices":[1,2,3,4],"charged":2,"status":"completed_selected"},
+    {"animation_cue":"blade_pudao_chop","base_job_id":"c576b3c9-6e3b-4626-b777-e92692d67ff1","motion_job_id":"238234f4-2ef0-4aad-b773-1b04280fa089","seeds":[2705,2805],"generated_motion_indices":[1,2,3,4],"charged":2,"status":"completed_selected"},
+    {"animation_cue":"fist_thunder_pulse","base_job_id":"d883b2d9-da1b-46b4-81ed-da75f8286142","motion_job_id":"54b3823a-a572-4dd7-a440-1fac4b0232f4","seeds":[2706,2806],"generated_motion_indices":[1,2,3,4],"charged":2,"status":"completed_selected"},
+    {"animation_cue":"blade_thunder_strike","base_job_id":"6d6381de-2e2a-4320-905b-f97def5d0e75","motion_job_id":"9d090c27-86b1-41c2-8e9f-d1ecde6836a9","seeds":[2707,2807],"generated_motion_indices":[1,2,3,4],"charged":2,"status":"completed_rejected_fourth_generated_frame_fully_transparent","preserved_at":"provider/fx/blade_thunder_strike/motion_attempt_1_raw"},
+    {"animation_cue":"blade_thunder_strike","base_job_id":"6d6381de-2e2a-4320-905b-f97def5d0e75","motion_job_id":"75a79208-8bf4-4365-8a09-ac7203c4b282","seed":2807,"generated_motion_indices":[1,2,3,4],"charged":1,"status":"completed_selected_after_one_technical_retry","selected_at":"provider/fx/blade_thunder_strike/motion_raw"}
+  ],
+  "fx_charge": 15,
+  "obstacle_calls": [
+    {"topology_id":"topology.arena.qinghe_spatial_lane","obstacle_key":"market_mud","job_id":"9f0e1873-0f7d-4717-a5c6-9f91a61f21a4","seed":2901,"charged":1,"status":"completed_selected"},
+    {"topology_id":"topology.arena.qinghe_spatial_lane","obstacle_key":"west_gate_post","job_id":"d48492a3-1e5e-45a5-bf35-33557b53d384","seed":2902,"charged":1,"status":"completed_selected"},
+    {"topology_id":"topology.arena.qinghe_spatial_lane","obstacle_key":"east_market_cart","job_id":"8b57ee28-bec8-4785-bedc-ef4a5a49993c","seed":2903,"charged":1,"status":"completed_selected"},
+    {"topology_id":"topology.arena.qinghe_east_teahouse_floor_1","obstacle_key":"tea_counter","job_id":"f3bd3bc3-5443-48b5-a053-be896fc27dd5","seed":2904,"charged":1,"status":"completed_selected"},
+    {"topology_id":"topology.arena.qinghe_east_teahouse_floor_1","obstacle_key":"teahouse_partition_upper","job_id":"ef2b8a0d-cde7-4419-9851-b40848729bdc","seed":2905,"charged":1,"status":"completed_selected"},
+    {"topology_id":"topology.arena.qinghe_east_teahouse_floor_1","obstacle_key":"teahouse_partition_lower","job_id":"0c1eb51b-28c8-4017-9bf3-48dde3ed5b41","seed":2906,"charged":1,"status":"completed_selected"},
+    {"topology_id":"topology.arena.qinghe_east_teahouse_floor_1","obstacle_key":"east_tea_table","job_id":"2153081d-c798-4d95-8c9a-dbb0032dc7f9","seed":2907,"charged":1,"status":"completed_selected"}
+  ],
+  "obstacle_charge": 7,
+  "technical_failures_and_retries": [
+    {"scope":"chen_yu/fist_sweeping_arc/north","failed_job_id":"73c258e9-d378-424a-9aff-8848cbaa2a74","failed_charge":0,"retry_count":1,"outcome":"completed in original group"},
+    {"scope":"chen_yu/fist_thunder_pulse/north","original_group_id":"32a67db4-1ba4-4071-9dc0-3e0d0ca0a0a9","defect":"visible alpha union was 49 pixels wide and could not be reduced to 48x48 by removing only transparent padding","retry_group_id":"e021f045-92d6-450e-833e-8dafcbf5438e","retry_job_id":"1cc2a82f-5c4b-402f-acec-3857951c94a8","retry_charge":1,"retry_count":1,"outcome":"completed; exact 48x48 transparent-padding normalization passed without clipping"},
+    {"scope":"blade_thunder_strike/fx","original_motion_job_id":"9d090c27-86b1-41c2-8e9f-d1ecde6836a9","defect":"fourth generated motion frame contained zero visible pixels","retry_motion_job_id":"75a79208-8bf4-4365-8a09-ac7203c4b282","retry_charge":1,"retry_count":1,"outcome":"completed; four visible 64x64 transparent generated frames passed"}
+  ],
+  "capacity_rejections": [
+    {"reason":"provider concurrency rejected a batch because four slots were required and only two were available","charged":0,"job_created":false,"outcome":"later submitted asynchronously in bounded batches"}
+  ],
+  "policy_attestation": {
+    "pro_used": false,
+    "purchase_or_upgrade": false,
+    "paid_credit_fallback": false,
+    "subjective_rerolls": 0,
+    "provider_switch": false,
+    "all_retries_technical_and_one_time": true
+  }
+}

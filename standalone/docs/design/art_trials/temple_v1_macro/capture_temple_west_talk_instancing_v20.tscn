@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/temple_v1_macro/capture_temple_west_talk_instancing_v20.gd" id="1_script"]
+
+[node name="CaptureTempleWestTalkInstancingV20" type="Node"]
+script = ExtResource("1_script")
+candidate_save_dir = "user://temple_west_talk_instancing_v20_saves"

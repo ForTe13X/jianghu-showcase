@@ -1,0 +1,31 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/bamboo_block1_art_preview.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/prototypes/bamboo_block1_fullbleed_v25.png" id="2_backdrop"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/qinghe_town_v3/actor_chen_yu.png" id="3_player"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/prototypes/bamboo_block1_canopy_v27.png" id="4_canopy"]
+
+[node name="BambooBlock1ArtPreview" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("2_backdrop")
+centered = false
+
+[node name="Player" type="Sprite2D" parent="."]
+z_index = 1
+texture_filter = 1
+texture = ExtResource("3_player")
+centered = false
+hframes = 3
+vframes = 4
+scale = Vector2(1, 0.8)
+
+[node name="ForegroundCanopy" type="Sprite2D" parent="."]
+z_index = 2
+texture_filter = 1
+texture = ExtResource("4_canopy")
+centered = false
+position = Vector2(128, 0)
+

@@ -1,0 +1,39 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.temple_thunder_guard",
+	"display_name": "破庙·雷部护法",
+	"topology_id": "topology.arena.encircle",
+	"objective": "defeat",
+	"doctrine": "",
+	"sweep_allowed": true,
+	"intel_level": 1,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "exit_front",
+			"cell": [0, 0],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 120, "inner": 60, "attack": 24, "defense": 12, "speed": 14, "evasion": 8}},
+			"loadout_id": "npc.qinghe.chen_yu",
+			"qi_regen": 6
+		},
+		{
+			"id": "thunder_guard",
+			"side": "enemy",
+			"zone": "enemy_rear",
+			"cell": [1, 0],
+			"character": {"id": "npc.qinghe.temple_thunder_guard", "display_name": "雷部护法", "stats": {"hp": 78, "inner": 90, "attack": 16, "defense": 12, "speed": 13, "evasion": 5}},
+			"loadout_id": "npc.qinghe.temple_thunder_guard",
+			"qi_regen": 6
+		},
+		{
+			"id": "temple_bearer",
+			"side": "enemy",
+			"zone": "enemy_rear",
+			"cell": [0, 0],
+			"character": {"id": "npc.qinghe.temple_bearer", "display_name": "雷部力士", "stats": {"hp": 55, "inner": 20, "attack": 8, "defense": 10, "speed": 9, "evasion": 4}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 2
+		}
+	]
+}

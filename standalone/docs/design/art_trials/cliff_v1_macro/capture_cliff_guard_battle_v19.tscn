@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/cliff_v1_macro/capture_cliff_lower_candidate_v2.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_west_wall_v19.tscn" id="2_map"]
+
+[node name="CaptureCliffGuardBattleV19" type="Node"]
+script = ExtResource("1_script")
+candidate_scene = ExtResource("2_map")
+bridge_route = true
+audit_bridge_gates = true
+audit_west_rim = true
+required_west_wall_art = true
+trigger_guard_battle = true

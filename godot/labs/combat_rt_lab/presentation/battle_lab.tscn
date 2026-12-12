@@ -1,0 +1,332 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/battle_session.gd" id="1_session"]
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/board_view.tscn" id="2_board"]
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/combatant_view.tscn" id="3_actor"]
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/draft_panel.tscn" id="4_draft"]
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/prepared_queue.tscn" id="5_queue"]
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/party_orders.tscn" id="6_orders"]
+
+[node name="BattleLab" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_session")
+scenario_id = "rt.scenario.rt10_2v3"
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.055, 0.075, 0.078, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 22
+
+[node name="Layout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Margin/Layout/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.9, 0.85, 0.71, 1)
+theme_override_font_sizes/font_size = 23
+text = "REAL-TIME SPARRING"
+
+[node name="StatusLabel" type="Label" parent="Margin/Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.48, 0.81, 0.7, 1)
+theme_override_font_sizes/font_size = 12
+text = "LOADING FIXTURE…"
+clip_text = true
+
+[node name="PauseButton" type="Button" parent="Margin/Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "暂停 / PAUSE"
+
+[node name="ExitButton" type="Button" parent="Margin/Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "退出 / EXIT"
+
+[node name="CompactVitals" type="HBoxContainer" parent="Margin/Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="HeroHudName" type="Label" parent="Margin/Layout/CompactVitals"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.46, 0.85, 0.75, 1)
+theme_override_font_sizes/font_size = 11
+text = "陈羽"
+
+[node name="HeroHpBar" type="ProgressBar" parent="Margin/Layout/CompactVitals"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(90, 10)
+layout_mode = 2
+size_flags_horizontal = 3
+show_percentage = false
+
+[node name="HeroHudValue" type="Label" parent="Margin/Layout/CompactVitals"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.89, 0.8, 1)
+theme_override_font_sizes/font_size = 10
+text = "120/120"
+
+[node name="FoeHudName" type="Label" parent="Margin/Layout/CompactVitals"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.62, 0.42, 1)
+theme_override_font_sizes/font_size = 11
+text = "校场对手"
+
+[node name="FoeHpBar" type="ProgressBar" parent="Margin/Layout/CompactVitals"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(90, 10)
+layout_mode = 2
+size_flags_horizontal = 3
+show_percentage = false
+
+[node name="FoeHudValue" type="Label" parent="Margin/Layout/CompactVitals"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.89, 0.8, 1)
+theme_override_font_sizes/font_size = 10
+text = "120/120"
+
+[node name="ObjectiveLabel" type="Label" parent="Margin/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.74, 1)
+theme_override_font_sizes/font_size = 12
+text = "OBJECTIVE —     TICK —     COMMANDS DISABLED"
+
+[node name="MainRow" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="BoardView" parent="Margin/Layout/MainRow" instance=ExtResource("2_board")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ActorScroll" type="ScrollContainer" parent="Margin/Layout/MainRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ActorColumn" type="VBoxContainer" parent="Margin/Layout/MainRow/ActorScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="PlayerView" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn" instance=ExtResource("3_actor")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="OpponentView" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn" instance=ExtResource("3_actor")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="GroupDecisionContext" type="VBoxContainer" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="GroupNextCard" type="Label" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn/GroupDecisionContext"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.84, 0.65, 1)
+theme_override_font_sizes/font_size = 14
+text = "NEXT 下一式  —"
+
+[node name="GroupThreat" type="Label" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn/GroupDecisionContext"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.7, 0.46, 1)
+theme_override_font_sizes/font_size = 14
+text = "LIVE 敌情  未见起手或弹道"
+
+[node name="GroupAim" type="Label" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn/GroupDecisionContext"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.48, 0.87, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "AIM 手动目标  —"
+
+[node name="GroupOrder" type="Label" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn/GroupDecisionContext"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.68, 0.98, 1)
+theme_override_font_sizes/font_size = 14
+text = "ORDER 同伴令  未下达"
+
+[node name="GroupExit" type="Label" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn/GroupDecisionContext"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.89, 0.9, 0.64, 1)
+theme_override_font_sizes/font_size = 14
+text = "EXIT 撤离  主0/90 · 伴0/90"
+
+[node name="DraftPanel" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn" instance=ExtResource("4_draft")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PreparedQueue" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn" instance=ExtResource("5_queue")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PartyOrders" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn" instance=ExtResource("6_orders")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CompactBar" type="HBoxContainer" parent="Margin/Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="CompactInfo" type="Label" parent="Margin/Layout/CompactBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "PREPARED —"
+clip_text = true
+
+[node name="CompactMode" type="Label" parent="Margin/Layout/CompactBar"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(104, 0)
+theme_override_colors/font_color = Color(0.46, 0.85, 0.75, 1)
+theme_override_font_sizes/font_size = 12
+text = "MODE AUTO [M]"
+clip_text = true
+
+[node name="CompactPlay" type="Button" parent="Margin/Layout/CompactBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "L 出招"
+
+[node name="CompactDiscard" type="Button" parent="Margin/Layout/CompactBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "U 弃"
+
+[node name="CompactBoard" type="Button" parent="Margin/Layout/CompactBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "盘"
+
+[node name="CompactCards" type="Button" parent="Margin/Layout/CompactBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "牌"
+
+[node name="CompactOrders" type="Button" parent="Margin/Layout/CompactBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "令"
+
+[node name="CompactHelp" type="Button" parent="Margin/Layout/CompactBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "?"
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="InputNote" type="Label" parent="Margin/Layout/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.75, 0.68, 0.51, 1)
+theme_override_font_sizes/font_size = 11
+text = "WASD / ARROWS MOVE · Q/E TARGET · J ATTACK · HOLD K GUARD · L PLAY · U DISCARD · SPACE PAUSE"
+
+[node name="BundleLabel" type="Label" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.52, 0.62, 0.59, 1)
+theme_override_font_sizes/font_size = 10
+text = "FIXTURE BUNDLE —"
+
+[node name="HelpOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 10
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -190.0
+offset_top = -132.0
+offset_right = 190.0
+offset_bottom = 132.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="HelpMargin" type="MarginContainer" parent="HelpOverlay"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="HelpColumn" type="VBoxContainer" parent="HelpOverlay/HelpMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HelpTitle" type="Label" parent="HelpOverlay/HelpMargin/HelpColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "操作说明 · 战斗已暂停"
+
+[node name="HelpText" type="Label" parent="HelpOverlay/HelpMargin/HelpColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 12
+text = "移动  WASD / 方向键\n切换目标  Q / E\n普通攻击  J    格挡  按住 K\n出招  L / 底栏出招    弃牌  U / 底栏弃\n暂停  Space / 顶栏暂停\n爆发  B（势满100）    控制模式  M\n理招  选至多3张，排列顺序后确认\n紫弧起手  红闪生效  蓝弧收招\n盘 / 牌 / 令  切换棋盘、卡牌与同伴指令"
+
+[node name="HelpClose" type="Button" parent="HelpOverlay/HelpMargin/HelpColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "关闭说明 / CLOSE"

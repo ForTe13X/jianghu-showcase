@@ -1,0 +1,2390 @@
+{
+	"final_state_hash": "12feb54abd52faaf292a07a053375419d2effeb91debd42fe9c91e031b28dfbf",
+	"initial_state": {
+		"actors": {
+			"rival": {
+				"action_accuracy_mod_bp": 0,
+				"action_active_ticks": 0,
+				"action_base_damage": 0,
+				"action_can_counter": false,
+				"action_card_instance_id": "",
+				"action_control_chance_bp": 10000,
+				"action_control_kind": "",
+				"action_control_ticks": 0,
+				"action_counter_window_end": -1,
+				"action_counter_window_start": -1,
+				"action_damage_channel": "physical",
+				"action_delay_until_tick": 0,
+				"action_emitted": false,
+				"action_facing_x": 0,
+				"action_facing_y": 0,
+				"action_id": "",
+				"action_phase": "idle",
+				"action_poise_damage": 0,
+				"action_projectile_ticks_per_cell": 1,
+				"action_range": 0,
+				"action_recovery_ticks": 0,
+				"action_root_ticks": 0,
+				"action_shape": "",
+				"action_start_tick": -1,
+				"action_target_id": "",
+				"action_windup_ticks": 0,
+				"burst_active": false,
+				"burst_until_tick": 0,
+				"cell_x": 2,
+				"cell_y": 1,
+				"control_mode": "manual",
+				"countered_action_ids": [],
+				"deck_id": "rt.deck.b01_world_duel_rival_v1",
+				"deck_rng_cursor": "-2030602943687406230",
+				"deck_rng_seed": "-8454155520477722406",
+				"deck_state": {
+					"all_instances": [
+						"rival_pofeng_dao_01",
+						"rival_pofeng_dao_02",
+						"rival_pudao_kan_01",
+						"rival_pudao_kan_02"
+					],
+					"candidates": [
+						"rival_pofeng_dao_01",
+						"rival_pudao_kan_02",
+						"rival_pudao_kan_01",
+						"rival_pofeng_dao_02"
+					],
+					"discard": [],
+					"draw": [],
+					"exhaust": [],
+					"in_flight": [],
+					"prepared": [],
+					"rarity_by_instance": {
+						"rival_pofeng_dao_01": "standard",
+						"rival_pofeng_dao_02": "standard",
+						"rival_pudao_kan_01": "standard",
+						"rival_pudao_kan_02": "standard"
+					},
+					"skill_by_instance": {
+						"rival_pofeng_dao_01": "rt.skill.world_candidate_pofeng_dao",
+						"rival_pofeng_dao_02": "rt.skill.world_candidate_pofeng_dao",
+						"rival_pudao_kan_01": "rt.skill.world_candidate_pudao_kan",
+						"rival_pudao_kan_02": "rt.skill.world_candidate_pudao_kan"
+					},
+					"skill_cooldown_windows": [],
+					"target_policy_by_instance": {
+						"rival_pofeng_dao_01": "nearest_enemy",
+						"rival_pofeng_dao_02": "nearest_enemy",
+						"rival_pudao_kan_01": "nearest_enemy",
+						"rival_pudao_kan_02": "nearest_enemy"
+					}
+				},
+				"downed_tick": -1,
+				"effect_rng_cursor": "2728197830113125331",
+				"effect_rng_seed": "7131518105350029476",
+				"escape_progress": 0,
+				"facing_x": -1,
+				"facing_y": 0,
+				"guard_facing_x": -1,
+				"guard_facing_y": 0,
+				"guard_release_until_tick": 0,
+				"guard_start_tick": -1,
+				"hard_cc_protection_until_tick": 0,
+				"hard_cc_tick_history": [],
+				"hard_cc_until_tick": 0,
+				"has_move_intent": false,
+				"hit_rng_cursor": "-1916610676208980390",
+				"hit_rng_seed": "-5787398038647625856",
+				"initial_momentum": 0,
+				"intent_x": 0,
+				"intent_y": 0,
+				"is_downed": false,
+				"is_escaped": false,
+				"is_guarding": false,
+				"is_moving": false,
+				"last_command_seq": -1,
+				"momentum": 0,
+				"momentum_lock_until_tick": 0,
+				"move_finish_tick": 0,
+				"move_from_x": 0,
+				"move_from_y": 0,
+				"move_start_tick": 0,
+				"move_to_x": 0,
+				"move_to_y": 0,
+				"move_wait_age": 0,
+				"party_order_cell_x": -1,
+				"party_order_cell_y": -1,
+				"party_order_kind": "",
+				"party_order_target_id": "",
+				"passive_charges_remaining": 3,
+				"passive_reaction": {
+					"amount": 40,
+					"charges_per_battle": 3,
+					"effect_kind": "shield",
+					"source_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				"policy_next_evaluate_tick": 0,
+				"policy_pending_cell_x": -1,
+				"policy_pending_cell_y": -1,
+				"policy_pending_delivery_tick": -1,
+				"policy_pending_kind": "",
+				"policy_pending_target_id": "",
+				"root_protection_until_tick": 0,
+				"root_until_tick": 0,
+				"shield": 0,
+				"side": "enemy",
+				"stats": {
+					"attack": 4,
+					"defense": 2,
+					"evasion": 7,
+					"hp": 135,
+					"hp_max": 135,
+					"poise": 35,
+					"poise_max": 35,
+					"qi": 50,
+					"qi_max": 50,
+					"speed": 13
+				},
+				"unit_id": "rival"
+			},
+			"world_player": {
+				"action_accuracy_mod_bp": 0,
+				"action_active_ticks": 0,
+				"action_base_damage": 0,
+				"action_can_counter": false,
+				"action_card_instance_id": "",
+				"action_control_chance_bp": 10000,
+				"action_control_kind": "",
+				"action_control_ticks": 0,
+				"action_counter_window_end": -1,
+				"action_counter_window_start": -1,
+				"action_damage_channel": "physical",
+				"action_delay_until_tick": 0,
+				"action_emitted": false,
+				"action_facing_x": 0,
+				"action_facing_y": 0,
+				"action_id": "",
+				"action_phase": "idle",
+				"action_poise_damage": 0,
+				"action_projectile_ticks_per_cell": 1,
+				"action_range": 0,
+				"action_recovery_ticks": 0,
+				"action_root_ticks": 0,
+				"action_shape": "",
+				"action_start_tick": -1,
+				"action_target_id": "",
+				"action_windup_ticks": 0,
+				"burst_active": false,
+				"burst_until_tick": 0,
+				"cell_x": 1,
+				"cell_y": 1,
+				"control_mode": "manual",
+				"countered_action_ids": [],
+				"deck_id": "rt.deck.b01_world_duel_player_baseline_v1",
+				"deck_rng_cursor": "-5253661428544783501",
+				"deck_rng_seed": "-8317308844708004199",
+				"deck_state": {
+					"all_instances": [
+						"world_hengsao_qianjun_01",
+						"world_hengsao_qianjun_02",
+						"world_hantan_zhang_01",
+						"world_hantan_zhang_02",
+						"world_liuye_feidao_01",
+						"world_liuye_feidao_02",
+						"world_pofeng_dao_01",
+						"world_pofeng_dao_02"
+					],
+					"candidates": [
+						"world_hengsao_qianjun_01",
+						"world_hengsao_qianjun_02",
+						"world_pofeng_dao_01",
+						"world_liuye_feidao_02",
+						"world_liuye_feidao_01"
+					],
+					"discard": [],
+					"draw": [
+						"world_hantan_zhang_01",
+						"world_pofeng_dao_02",
+						"world_hantan_zhang_02"
+					],
+					"exhaust": [],
+					"in_flight": [],
+					"prepared": [],
+					"rarity_by_instance": {
+						"world_hantan_zhang_01": "standard",
+						"world_hantan_zhang_02": "standard",
+						"world_hengsao_qianjun_01": "standard",
+						"world_hengsao_qianjun_02": "standard",
+						"world_liuye_feidao_01": "standard",
+						"world_liuye_feidao_02": "standard",
+						"world_pofeng_dao_01": "standard",
+						"world_pofeng_dao_02": "standard"
+					},
+					"skill_by_instance": {
+						"world_hantan_zhang_01": "rt.skill.world_candidate_hantan_zhang",
+						"world_hantan_zhang_02": "rt.skill.world_candidate_hantan_zhang",
+						"world_hengsao_qianjun_01": "rt.skill.world_candidate_hengsao_qianjun",
+						"world_hengsao_qianjun_02": "rt.skill.world_candidate_hengsao_qianjun",
+						"world_liuye_feidao_01": "rt.skill.world_candidate_liuye_feidao",
+						"world_liuye_feidao_02": "rt.skill.world_candidate_liuye_feidao",
+						"world_pofeng_dao_01": "rt.skill.world_candidate_pofeng_dao",
+						"world_pofeng_dao_02": "rt.skill.world_candidate_pofeng_dao"
+					},
+					"skill_cooldown_windows": [],
+					"target_policy_by_instance": {
+						"world_hantan_zhang_01": "nearest_enemy",
+						"world_hantan_zhang_02": "nearest_enemy",
+						"world_liuye_feidao_01": "priority_controller",
+						"world_liuye_feidao_02": "priority_controller",
+						"world_pofeng_dao_01": "nearest_enemy",
+						"world_pofeng_dao_02": "nearest_enemy"
+					}
+				},
+				"downed_tick": -1,
+				"effect_rng_cursor": "-116183350451239441",
+				"effect_rng_seed": "3957116716989443947",
+				"escape_progress": 0,
+				"facing_x": 1,
+				"facing_y": 0,
+				"guard_facing_x": 1,
+				"guard_facing_y": 0,
+				"guard_release_until_tick": 0,
+				"guard_start_tick": -1,
+				"hard_cc_protection_until_tick": 0,
+				"hard_cc_tick_history": [],
+				"hard_cc_until_tick": 0,
+				"has_move_intent": false,
+				"hit_rng_cursor": "-2650565957895268685",
+				"hit_rng_seed": "1045373903496924919",
+				"initial_momentum": 0,
+				"intent_x": 0,
+				"intent_y": 0,
+				"is_downed": false,
+				"is_escaped": false,
+				"is_guarding": false,
+				"is_moving": false,
+				"last_command_seq": -1,
+				"momentum": 0,
+				"momentum_lock_until_tick": 0,
+				"move_finish_tick": 0,
+				"move_from_x": 0,
+				"move_from_y": 0,
+				"move_start_tick": 0,
+				"move_to_x": 0,
+				"move_to_y": 0,
+				"move_wait_age": 0,
+				"party_order_cell_x": -1,
+				"party_order_cell_y": -1,
+				"party_order_kind": "",
+				"party_order_target_id": "",
+				"passive_charges_remaining": 3,
+				"passive_reaction": {
+					"amount": 40,
+					"charges_per_battle": 3,
+					"effect_kind": "shield",
+					"source_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				"policy_next_evaluate_tick": 0,
+				"policy_pending_cell_x": -1,
+				"policy_pending_cell_y": -1,
+				"policy_pending_delivery_tick": -1,
+				"policy_pending_kind": "",
+				"policy_pending_target_id": "",
+				"root_protection_until_tick": 0,
+				"root_until_tick": 0,
+				"shield": 0,
+				"side": "player",
+				"stats": {
+					"attack": 4,
+					"defense": 2,
+					"evasion": 8,
+					"hp": 120,
+					"hp_max": 120,
+					"poise": 40,
+					"poise_max": 40,
+					"qi": 60,
+					"qi_max": 60,
+					"speed": 14
+				},
+				"unit_id": "world_player"
+			}
+		},
+		"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+		"board": {
+			"height": 3,
+			"terrain": [
+				"#..",
+				"E..",
+				"#.."
+			],
+			"tile_metadata": {
+				"cover_cells": [],
+				"traversal_costs": []
+			},
+			"width": 3
+		},
+		"combat_tick": 0,
+		"combat_tick_limit": 36000,
+		"content_hash": "27ab91ab8d3a4c5b8de19b32a2ccc47b6878fd386b864004405f1ccc1976f1ef",
+		"decks": {
+			"rt.deck.b01_world_duel_player_baseline_v1": {
+				"cards": [
+					{
+						"instance_id": "world_hengsao_qianjun_01",
+						"skill_id": "rt.skill.world_candidate_hengsao_qianjun"
+					},
+					{
+						"instance_id": "world_hengsao_qianjun_02",
+						"skill_id": "rt.skill.world_candidate_hengsao_qianjun"
+					},
+					{
+						"instance_id": "world_hantan_zhang_01",
+						"skill_id": "rt.skill.world_candidate_hantan_zhang",
+						"target_policy": "nearest_enemy"
+					},
+					{
+						"instance_id": "world_hantan_zhang_02",
+						"skill_id": "rt.skill.world_candidate_hantan_zhang",
+						"target_policy": "nearest_enemy"
+					},
+					{
+						"instance_id": "world_liuye_feidao_01",
+						"skill_id": "rt.skill.world_candidate_liuye_feidao",
+						"target_policy": "priority_controller"
+					},
+					{
+						"instance_id": "world_liuye_feidao_02",
+						"skill_id": "rt.skill.world_candidate_liuye_feidao",
+						"target_policy": "priority_controller"
+					},
+					{
+						"instance_id": "world_pofeng_dao_01",
+						"skill_id": "rt.skill.world_candidate_pofeng_dao",
+						"target_policy": "nearest_enemy"
+					},
+					{
+						"instance_id": "world_pofeng_dao_02",
+						"skill_id": "rt.skill.world_candidate_pofeng_dao",
+						"target_policy": "nearest_enemy"
+					}
+				],
+				"id": "rt.deck.b01_world_duel_player_baseline_v1",
+				"ruleset_id": "rt.ruleset.b01_world_duel_playtest_v1",
+				"schema_version": 2
+			},
+			"rt.deck.b01_world_duel_player_control_v1": {
+				"cards": [
+					{
+						"instance_id": "world_leiyin_quan_01",
+						"skill_id": "rt.skill.world_candidate_leiyin_quan"
+					},
+					{
+						"instance_id": "world_leiyin_quan_02",
+						"skill_id": "rt.skill.world_candidate_leiyin_quan"
+					},
+					{
+						"instance_id": "world_hengsao_qianjun_01",
+						"skill_id": "rt.skill.world_candidate_hengsao_qianjun"
+					},
+					{
+						"instance_id": "world_hengsao_qianjun_02",
+						"skill_id": "rt.skill.world_candidate_hengsao_qianjun"
+					},
+					{
+						"instance_id": "world_hantan_zhang_01",
+						"skill_id": "rt.skill.world_candidate_hantan_zhang",
+						"target_policy": "nearest_enemy"
+					},
+					{
+						"instance_id": "world_hantan_zhang_02",
+						"skill_id": "rt.skill.world_candidate_hantan_zhang",
+						"target_policy": "nearest_enemy"
+					},
+					{
+						"instance_id": "world_pofeng_dao_01",
+						"skill_id": "rt.skill.world_candidate_pofeng_dao",
+						"target_policy": "lowest_hp_enemy"
+					},
+					{
+						"instance_id": "world_pofeng_dao_02",
+						"skill_id": "rt.skill.world_candidate_pofeng_dao",
+						"target_policy": "lowest_hp_enemy"
+					}
+				],
+				"id": "rt.deck.b01_world_duel_player_control_v1",
+				"ruleset_id": "rt.ruleset.b01_world_duel_playtest_v1",
+				"schema_version": 2
+			},
+			"rt.deck.b01_world_duel_rival_v1": {
+				"cards": [
+					{
+						"instance_id": "rival_pofeng_dao_01",
+						"skill_id": "rt.skill.world_candidate_pofeng_dao",
+						"target_policy": "nearest_enemy"
+					},
+					{
+						"instance_id": "rival_pofeng_dao_02",
+						"skill_id": "rt.skill.world_candidate_pofeng_dao",
+						"target_policy": "nearest_enemy"
+					},
+					{
+						"instance_id": "rival_pudao_kan_01",
+						"skill_id": "rt.skill.world_candidate_pudao_kan",
+						"target_policy": "nearest_enemy"
+					},
+					{
+						"instance_id": "rival_pudao_kan_02",
+						"skill_id": "rt.skill.world_candidate_pudao_kan",
+						"target_policy": "nearest_enemy"
+					}
+				],
+				"id": "rt.deck.b01_world_duel_rival_v1",
+				"ruleset_id": "rt.ruleset.b01_world_duel_playtest_v1",
+				"schema_version": 2
+			}
+		},
+		"draft_pending_actors": [
+			"rival",
+			"world_player"
+		],
+		"escape_cells": [
+			[
+				0,
+				1
+			]
+		],
+		"hit_ledger": [],
+		"move_reservations": [],
+		"move_ticks_per_cell": 8,
+		"next_draft_tick": 600,
+		"objective": "defeat",
+		"occupancy": [
+			"1,1=world_player",
+			"2,1=rival"
+		],
+		"phase": "draft",
+		"projectile_ticks_per_cell": 1,
+		"projectiles": [],
+		"reinforcement_queue": [],
+		"reinforcement_waves": {
+
+		},
+		"rng_states": {
+
+		},
+		"ruleset": {
+			"action_speed_policy": "source_ratio_v1",
+			"action_speed_reference": 14,
+			"board_cell_limit": 64,
+			"deck_size": 8,
+			"draft_offer_size": 5,
+			"draft_period_ticks": 600,
+			"draft_select_count": 3,
+			"enabled_effect_kinds": [
+				"action_delay",
+				"qi_steal",
+				"shield_on_hit",
+				"stun"
+			],
+			"hit_chance_policy": "legacy_skill_evasion_v1",
+			"id": "rt.ruleset.b01_world_duel_playtest_v1",
+			"move_ticks_per_cell": 8,
+			"prepared_limit": 3,
+			"qi_cap": 60,
+			"schema_version": 4,
+			"tick_rate_hz": 60,
+			"version": 1
+		},
+		"ruleset_id": "rt.ruleset.b01_world_duel_playtest_v1",
+		"ruleset_version": 1,
+		"scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+		"schema_version": 1,
+		"skills": {
+			"rt.skill.world_candidate_hantan_zhang": {
+				"accuracy_mod_bp": 0,
+				"action_kind": "attack",
+				"active_ticks": 1,
+				"can_counter": true,
+				"cooldown_action_windows": 2,
+				"counter_window": [
+					10,
+					16
+				],
+				"damage": 24,
+				"damage_channel": "internal",
+				"display_name": "寒潭掌（试招）",
+				"effects": [
+					{
+						"chance_bp": 3500,
+						"duration_ticks": 60,
+						"kind": "action_delay"
+					}
+				],
+				"id": "rt.skill.world_candidate_hantan_zhang",
+				"poise_damage": 5,
+				"qi_cost": 10,
+				"range_cells": 1,
+				"rarity": "standard",
+				"recovery_ticks": 17,
+				"schema_version": 3,
+				"shape": "single_adjacent",
+				"startup_ticks": 16
+			},
+			"rt.skill.world_candidate_hengsao_qianjun": {
+				"accuracy_mod_bp": 0,
+				"action_kind": "attack",
+				"active_ticks": 2,
+				"can_counter": true,
+				"cooldown_action_windows": 3,
+				"counter_window": [
+					12,
+					18
+				],
+				"damage": 16,
+				"display_name": "横扫千军（试招）",
+				"effects": [],
+				"id": "rt.skill.world_candidate_hengsao_qianjun",
+				"poise_damage": 4,
+				"qi_cost": 15,
+				"range_cells": 1,
+				"rarity": "standard",
+				"recovery_ticks": 19,
+				"schema_version": 3,
+				"shape": "adjacent_all",
+				"startup_ticks": 18
+			},
+			"rt.skill.world_candidate_leiyin_quan": {
+				"accuracy_mod_bp": 2000,
+				"action_kind": "attack",
+				"active_ticks": 2,
+				"can_counter": true,
+				"cooldown_action_windows": 2,
+				"counter_window": [
+					9,
+					14
+				],
+				"damage": 4,
+				"display_name": "雷音拳（试招）",
+				"effects": [
+					{
+						"chance_bp": 9500,
+						"duration_ticks": 60,
+						"kind": "stun"
+					}
+				],
+				"id": "rt.skill.world_candidate_leiyin_quan",
+				"poise_damage": 2,
+				"qi_cost": 10,
+				"range_cells": 1,
+				"rarity": "standard",
+				"recovery_ticks": 17,
+				"schema_version": 3,
+				"shape": "adjacent_all",
+				"startup_ticks": 14
+			},
+			"rt.skill.world_candidate_liuye_feidao": {
+				"accuracy_mod_bp": 0,
+				"action_kind": "attack",
+				"active_ticks": 1,
+				"can_counter": false,
+				"counter_window": [],
+				"damage": 12,
+				"display_name": "柳叶飞刀（试招）",
+				"effects": [],
+				"id": "rt.skill.world_candidate_liuye_feidao",
+				"poise_damage": 1,
+				"qi_cost": 0,
+				"range_cells": 3,
+				"rarity": "standard",
+				"recovery_ticks": 12,
+				"schema_version": 3,
+				"shape": "line_projectile",
+				"startup_ticks": 10
+			},
+			"rt.skill.world_candidate_pofeng_dao": {
+				"accuracy_mod_bp": 0,
+				"action_kind": "attack",
+				"active_ticks": 1,
+				"can_counter": true,
+				"cooldown_action_windows": 1,
+				"counter_window": [
+					8,
+					12
+				],
+				"damage": 18,
+				"display_name": "破风刀（试招）",
+				"effects": [],
+				"id": "rt.skill.world_candidate_pofeng_dao",
+				"poise_damage": 3,
+				"qi_cost": 5,
+				"range_cells": 1,
+				"rarity": "standard",
+				"recovery_ticks": 13,
+				"schema_version": 3,
+				"shape": "single_adjacent",
+				"startup_ticks": 12
+			},
+			"rt.skill.world_candidate_pudao_kan": {
+				"accuracy_mod_bp": 0,
+				"action_kind": "attack",
+				"active_ticks": 1,
+				"can_counter": true,
+				"cooldown_action_windows": 1,
+				"counter_window": [
+					8,
+					12
+				],
+				"damage": 18,
+				"display_name": "朴刀劈砍（试招）",
+				"effects": [],
+				"id": "rt.skill.world_candidate_pudao_kan",
+				"poise_damage": 3,
+				"qi_cost": 4,
+				"range_cells": 1,
+				"rarity": "standard",
+				"recovery_ticks": 13,
+				"schema_version": 3,
+				"shape": "single_adjacent",
+				"startup_ticks": 12
+			}
+		},
+		"terminal_result": "",
+		"world_seed": 71000
+	},
+	"initial_state_hash": "25749f8e6c0a22c8bb5b9603b137b5819fd7855b471bde68026dde0375078682",
+	"pins": {
+		"actor_rng_streams": {
+			"rival": {
+				"deck": {
+					"cursor": "-2030602943687406230",
+					"seed": "-8454155520477722406"
+				},
+				"effects": {
+					"cursor": "2728197830113125331",
+					"seed": "7131518105350029476"
+				},
+				"hit_chance": {
+					"cursor": "-1916610676208980390",
+					"seed": "-5787398038647625856"
+				}
+			},
+			"world_player": {
+				"deck": {
+					"cursor": "-5253661428544783501",
+					"seed": "-8317308844708004199"
+				},
+				"effects": {
+					"cursor": "-116183350451239441",
+					"seed": "3957116716989443947"
+				},
+				"hit_chance": {
+					"cursor": "-2650565957895268685",
+					"seed": "1045373903496924919"
+				}
+			}
+		},
+		"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+		"content_hash": "27ab91ab8d3a4c5b8de19b32a2ccc47b6878fd386b864004405f1ccc1976f1ef",
+		"policy_version": "rt_policy_v1",
+		"rng_protocol": "combat_rt_v1+actor_effects_v1+actor_hit_chance_v1",
+		"ruleset_id": "rt.ruleset.b01_world_duel_playtest_v1",
+		"ruleset_version": 1,
+		"scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+		"state_hash_protocol": "StateHash.sha256.v1",
+		"state_schema_version": 1
+	},
+	"schema_version": 1,
+	"steps": [
+		{
+			"commands": [
+				{
+					"actor_id": "rival",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 0,
+					"kind": "draft_commit",
+					"payload": {
+						"card_instance_ids": [
+							"rival_pofeng_dao_01",
+							"rival_pudao_kan_02",
+							"rival_pudao_kan_01"
+						]
+					},
+					"request_id": "rt09_auto_draft_1",
+					"schema_version": 1,
+					"seq": 0,
+					"source": "npc"
+				}
+			],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "8304f3b6d6f154d7b6a62ad22d74e1855208da43a6b338bf466170768a56d296",
+			"events": [
+				{
+					"actor_id": "rival",
+					"discarded": [
+						"rival_pofeng_dao_02"
+					],
+					"kind": "draft_committed",
+					"selected": [
+						"rival_pofeng_dao_01",
+						"rival_pudao_kan_02",
+						"rival_pudao_kan_01"
+					]
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "ef7f5ba23517b4c1e1bd362ddfb249b5c2eba3b9f46eed78f5a755f192bb5fe1",
+			"step_index": 0,
+			"tick_before": 0
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 0,
+					"kind": "draft_commit",
+					"payload": {
+						"card_instance_ids": [
+							"world_hengsao_qianjun_01"
+						]
+					},
+					"request_id": "rt08_draft_commit_2",
+					"schema_version": 1,
+					"seq": 0,
+					"source": "manual"
+				}
+			],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "78fe7cdfeeb62fcea410f092f7f01a6edd9881fe8121dc5eaa7fe49b35ab8dc3",
+			"events": [
+				{
+					"actor_id": "world_player",
+					"discarded": [
+						"world_hengsao_qianjun_02",
+						"world_pofeng_dao_01",
+						"world_liuye_feidao_02",
+						"world_liuye_feidao_01"
+					],
+					"kind": "draft_committed",
+					"selected": [
+						"world_hengsao_qianjun_01"
+					]
+				},
+				{
+					"kind": "draft_closed",
+					"tick": 0
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "ca6eb5064b8db5415af824643159b772450eab532977047fdcd85735e4b077f1",
+			"step_index": 1,
+			"tick_before": 0
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "world_player",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 0,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "world_hengsao_qianjun_01",
+						"target_id": "rival"
+					},
+					"request_id": "rt08_play_prepared_3",
+					"schema_version": 1,
+					"seq": 1,
+					"source": "manual"
+				}
+			],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "0acb99ea164bd5ac7af5fd47346fac56407fa53d94696f5154c3874d95f14832",
+			"events": [
+				{
+					"action_id": "act_world_player_0_rt08_play_prepared_3",
+					"active_end_tick": 20,
+					"actor_id": "world_player",
+					"kind": "action_started",
+					"recovery_end_tick": 39,
+					"start_tick": 0,
+					"target_id": "rival",
+					"windup_end_tick": 18
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "8929d3baec36916d68628a3c777c9d0764accf36bdc380e7630459463d944070",
+			"step_index": 2,
+			"tick_before": 0
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "2cff71cf75d435f410f2e136e39b39fdef614a4e631a5ecbef580a255e49d4ec",
+			"step_index": 3,
+			"tick_before": 1
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "a89519122a75fe50ceaf90c0833d850242cbd60c754fd435a7373ce7c14b0a09",
+			"step_index": 4,
+			"tick_before": 2
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "0e82af27925f7cf65131972185f8d14b98d51fe590bc6d1a7b8c34e4e9befdf8",
+			"step_index": 5,
+			"tick_before": 3
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "c5d95d2b32992e2a5402b1235c5821c5cefa9f0df47d24f4cd2922020d7cf2f5",
+			"step_index": 6,
+			"tick_before": 4
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "ce3df49fd21f896d25a4e1ddff4ee89e5a0733ca914f25dbd7352e6745486733",
+			"step_index": 7,
+			"tick_before": 5
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "f8cfd6c92461f187a15fdcc0f45fc5bfc959576056cf4e8ca52404b6e4b8cfd5",
+			"step_index": 8,
+			"tick_before": 6
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "a8bb9a76c5b23dab7c13ef66d1a1a68489c3077a202fa7fe3057c7488335584a",
+			"step_index": 9,
+			"tick_before": 7
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "dc33d7af0eaaf7e504202ae3e6c93f07296b4e8544e27e5904dcef928e2a4e21",
+			"step_index": 10,
+			"tick_before": 8
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "a173c80a5c6c58352bb3e85ab8909611156c78f35602ebcc9ed1956df028b14e",
+			"step_index": 11,
+			"tick_before": 9
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "2f3e029257e7ab998a7928196767ef7598d49b10443930e0c78446ab4bb4aa6d",
+			"step_index": 12,
+			"tick_before": 10
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "a019d049ab0d02a296d217aa559344f08efb0753221c7e110c02e5780349d6b2",
+			"step_index": 13,
+			"tick_before": 11
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "b2098bba7461c0cb9e6f930f64cb174fdf41113495adeef238f70da769361209",
+			"step_index": 14,
+			"tick_before": 12
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "ffe6c93ebe1df8fadeb19e84230db96e02d5481ed113b1a4cffdaab3f6095f5d",
+			"step_index": 15,
+			"tick_before": 13
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "cbd4ee21ae89d709968fa1e46bd71d441d7433549f5a67c1097d85fc036e4d54",
+			"step_index": 16,
+			"tick_before": 14
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "e87977c835adcbc339685dbf3ae92f48b889fad8a8d15a6659aec5658ab67385",
+			"step_index": 17,
+			"tick_before": 15
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "34db4f26361720cce557b8de9f6e896d5b4c999e377e228ef7745ebe67ab5d9b",
+			"step_index": 18,
+			"tick_before": 16
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "ea696e8d6b9cb1af9dbd261c0b2f1cb2ecdb51be3a684e8f462a0e240ba9e470",
+			"step_index": 19,
+			"tick_before": 17
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "eda54ae9f75fe51c3ebb04b9c8da0ae5e713951b6e4e0d7c313b5cb0286afe2c",
+			"events": [
+				{
+					"action_id": "act_world_player_0_rt08_play_prepared_3",
+					"actor_id": "world_player",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 18,
+					"to": "active"
+				},
+				{
+					"actor_id": "rival",
+					"amount": 40,
+					"charges_remaining": 2,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "world_player",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7800,
+					"hit_key": "18|act_world_player_0_rt08_play_prepared_3|0|rival",
+					"kind": "hit",
+					"ledger_key": "act_world_player_0_rt08_play_prepared_3|rival",
+					"poise_damage": 4,
+					"pre_shield_damage": 18,
+					"precise_guard": false,
+					"roll": 333,
+					"shield_absorbed": 18,
+					"source": "melee",
+					"target_id": "rival",
+					"tick": 18
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "76ad91b1379f0d35524a247aed6176e851665ae14024bd6eee49d2ce3237485b",
+			"step_index": 20,
+			"tick_before": 18
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "b9edf0811acd9fc55793465afbfa6a07a2863fc40e18c5abc7c15dc92f99c690",
+			"step_index": 21,
+			"tick_before": 19
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "7dd8ef92dd8a2c108fe685d88d12f7f00eca4367ee3c481550d8b04df0d040be",
+			"events": [
+				{
+					"action_id": "act_world_player_0_rt08_play_prepared_3",
+					"actor_id": "world_player",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 20,
+					"to": "recovery"
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "dc5c62def2a51636f534cbf5201595ca8d3b5dec9c6f0e264330f54f27634bba",
+			"step_index": 22,
+			"tick_before": 20
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "de07c8cacd2c7c5f1a3258781823a15715db1660995abc8c295446d2314e4b09",
+			"step_index": 23,
+			"tick_before": 21
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "403f33036fdff164f92329bc538cf6268ec217fce3650e65c94060d39851701c",
+			"step_index": 24,
+			"tick_before": 22
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "e253459a21bccd367063f020f2ab7a976a9f11203f20e995521ef9ad5d1e0a5a",
+			"step_index": 25,
+			"tick_before": 23
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "77f6647670168c46ecd089e1babc448aa5fa7daebabf3325c786a45c8cc1ecaa",
+			"step_index": 26,
+			"tick_before": 24
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "d3334aa4d7be5eda7fba58e90ae2e6ac9c98f330bf7a9babc0648226436bc769",
+			"step_index": 27,
+			"tick_before": 25
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "c5cefabda6571ff5a56d187ea8b99f42842f78b30062dee8a76b3b3dc7f7db42",
+			"step_index": 28,
+			"tick_before": 26
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "c401960526accace7a46b4b2eb0318cefcd28eb22d2820b222f1b0a9742a69d2",
+			"step_index": 29,
+			"tick_before": 27
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "82102b113c4cb229514f01a403710ce3c0800ecc92b400c81058a439481423bc",
+			"step_index": 30,
+			"tick_before": 28
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "b02819210bdbb81b5092866d96497b7cdb4e64d826d9297864ad32f7f7e7617f",
+			"step_index": 31,
+			"tick_before": 29
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "9b2a2fcda4b38b37c50f1db6299fe9abac5f2191104164c1d2011e07bb39c765",
+			"step_index": 32,
+			"tick_before": 30
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "edfc9957bd9fca7c09b45a64b671a4e0ba8ed0bf3d06ea2677275c1b5629d7e5",
+			"step_index": 33,
+			"tick_before": 31
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "6c50054b09b6d770d15be0c351b948b5b9027a3a80f0d42cf7d3a14b1aeef716",
+			"step_index": 34,
+			"tick_before": 32
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "3034be2d5fce1473a556bc9cfa72ad39bce3973e5340ecb5f01cd82d5658f91f",
+			"step_index": 35,
+			"tick_before": 33
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "9290ddf4f7d7de7e1153a34ad5c0e86fdc8ca4d8ca69f0e6ee1d297ad858e34a",
+			"step_index": 36,
+			"tick_before": 34
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "7090e8d1a5d489d4bcd069faca0e17c99b9b6377d68346d9d5a563502a185d3d",
+			"step_index": 37,
+			"tick_before": 35
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "dce17717ca88b13748ffceaa514e1ff2630b196cde6d89491106e372b24909ea",
+			"step_index": 38,
+			"tick_before": 36
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "57c7c33ac04b8487740bc46628a8a793e4f51e6946d56673e518d8de7937479b",
+			"step_index": 39,
+			"tick_before": 37
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "1c27ce592df080048cdfd52dba39c4ea7a8f5c7333862f51b3a718dc6b791231",
+			"step_index": 40,
+			"tick_before": 38
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "910952d13cdf953ccceadfde67d02a79bdfca5351598345b9837db28b9528b4f",
+			"events": [
+				{
+					"action_id": "act_world_player_0_rt08_play_prepared_3",
+					"actor_id": "world_player",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 39,
+					"to": "idle"
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "7c0efda4272cb7d71f9d60403a35faeda681afc78d43f201f7674f0ec12e874a",
+			"step_index": 41,
+			"tick_before": 39
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "rival",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 40,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "rival_pofeng_dao_01",
+						"target_id": "world_player"
+					},
+					"request_id": "b01_timing_live_rival_pofeng",
+					"schema_version": 1,
+					"seq": 1,
+					"source": "manual"
+				}
+			],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "2377bc0b5edb3675d63328c8928c3da98ef133bb28889cd6380a1416246298c2",
+			"events": [
+				{
+					"action_id": "act_rival_40_b01_timing_live_rival_pofeng",
+					"active_end_tick": 54,
+					"actor_id": "rival",
+					"kind": "action_started",
+					"recovery_end_tick": 68,
+					"start_tick": 40,
+					"target_id": "world_player",
+					"windup_end_tick": 53
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "a847bac116978f96bd9784cf13f82a930f8844edbbf2f3de5058263bec2c03e7",
+			"step_index": 42,
+			"tick_before": 40
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "7f97c4fc268ff30e471e431064b6dc43d02ec90898641ce78541c2458b5a2fa9",
+			"step_index": 43,
+			"tick_before": 41
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "2ad7b45fd9f5c757a812966142d5e6f12dd2aa34d6dfd6fa4b033f63d4ca2f09",
+			"step_index": 44,
+			"tick_before": 42
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "36187af0342cd520eb283f4edf319ada1b63307dfff8d0b6052f68de0ed1a397",
+			"step_index": 45,
+			"tick_before": 43
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "7237b59d0dfc09cbc6821c0fec8fd0cce31e9eb832307118d18a5ed5ef441337",
+			"step_index": 46,
+			"tick_before": 44
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "99757137ded3e0c5a82bdcf6587601ad7b65dbcbedb8e799f945edb2a15e6dbe",
+			"step_index": 47,
+			"tick_before": 45
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "17e819783f23261b3b2e41259b1d315e383a3eb66bcd231a0b57dcbfed23f8e8",
+			"step_index": 48,
+			"tick_before": 46
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "93fc94b6f90f35a375bda3a25aadd2530423c66a036a659815d12980d4b8a13f",
+			"step_index": 49,
+			"tick_before": 47
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "e450b18be0b91e11e62fdda368e9bee45c7f70c6157e711b08793c77af327ae7",
+			"step_index": 50,
+			"tick_before": 48
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "aae478ee12eeaab5a2a9ca5ec5db7f7cb25fb4307a0579c118ae28394bc6d71c",
+			"step_index": 51,
+			"tick_before": 49
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "4f699dd95cd9ac407be0f2cb31f321927fd68961ae9e392a89c2673a07c1bbeb",
+			"step_index": 52,
+			"tick_before": 50
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "c403b9d2d65bcd95cc2012bfd9150ea595a7114ebab7c32282eda08800fd2c00",
+			"step_index": 53,
+			"tick_before": 51
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "fc2cdf771c274b9ee83f0262ab103024b892e81b82e01e23fc6fd0febe62af00",
+			"step_index": 54,
+			"tick_before": 52
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "1d56212a646ca24ae0f91ce8ab7da0be7adf02cff3392d32d50e2880cdf9833c",
+			"events": [
+				{
+					"action_id": "act_rival_40_b01_timing_live_rival_pofeng",
+					"actor_id": "rival",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 53,
+					"to": "active"
+				},
+				{
+					"actor_id": "world_player",
+					"amount": 40,
+					"charges_remaining": 2,
+					"effect_kind": "shield",
+					"kind": "passive_effect_resolved",
+					"passive_id": "mindlaw.tiebushan",
+					"trigger": "on_hit_taken"
+				},
+				{
+					"attacker_id": "rival",
+					"counter_eligible": false,
+					"countered": false,
+					"damage": 0,
+					"guarded": false,
+					"hit_chance_bp": 7700,
+					"hit_key": "53|act_rival_40_b01_timing_live_rival_pofeng|0|world_player",
+					"kind": "hit",
+					"ledger_key": "act_rival_40_b01_timing_live_rival_pofeng|world_player",
+					"poise_damage": 3,
+					"pre_shield_damage": 20,
+					"precise_guard": false,
+					"roll": 4491,
+					"shield_absorbed": 20,
+					"source": "melee",
+					"target_id": "world_player",
+					"tick": 53
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "f8565d1317e2480998dc62f6b72699e66d23bd571f2b19d4e521e2285346d8fd",
+			"step_index": 55,
+			"tick_before": 53
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "71f37fb7e29fffb956e487ed9162ed10e8aadbc6af84f56f471eaa150c414ab6",
+			"events": [
+				{
+					"action_id": "act_rival_40_b01_timing_live_rival_pofeng",
+					"actor_id": "rival",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 54,
+					"to": "recovery"
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "e0415f1b3af56d764c3bb9beb2c0b4c0fbc0c76e42f8a80ee7b638a2b7a4f916",
+			"step_index": 56,
+			"tick_before": 54
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "91b42db6ac9317bf3439f0f53e8127009dce2db12c2f9060a08787f37ef27826",
+			"step_index": 57,
+			"tick_before": 55
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "798ce4f6aeec366707fa31c25fa5f3cd0c18e3bbb3c42fefb43c71ff38c604d2",
+			"step_index": 58,
+			"tick_before": 56
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "a612172896b8389fc879f49e951823567a6fe044f9626ab31e245df9dd991c39",
+			"step_index": 59,
+			"tick_before": 57
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "4a55b510aa23e8ff9a59fc7fa2c2d09af90a60702dd4ec9218b5202c2acc56f7",
+			"step_index": 60,
+			"tick_before": 58
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "aae15b9e317a6be12c41360f1b3b756a5d694d31d2553ad6c4d003fb8a213232",
+			"step_index": 61,
+			"tick_before": 59
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "4f904a379a288a05811fa58089ce00d436487e6a308d75bb5589467507c7b239",
+			"step_index": 62,
+			"tick_before": 60
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "2e3e70c379aa1276dc29dce5a24284ffd56f19c33f7c75dc31aa40b0dfde9b67",
+			"step_index": 63,
+			"tick_before": 61
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "8a444d028d8b1b04804445edb17f2b816c8dd16961e7b5253586326d0dad3c5d",
+			"step_index": 64,
+			"tick_before": 62
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "c0a2caaf39d56ec70a19fe8344920e86c1ba2bb242f8f90fdd8a66370d8abc58",
+			"step_index": 65,
+			"tick_before": 63
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "64abf971fecfeccd4e6f7fda68e42f5484da56252976560f9f8668640fc55291",
+			"step_index": 66,
+			"tick_before": 64
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "5eb3b663bb2c3851cb804a35a0d893759426993795e9c13eb242bac5d6298949",
+			"step_index": 67,
+			"tick_before": 65
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "dca73116ed887abb4d4eaefa97d1024998ba75e53c26d4dc0f8ec65e73b72a65",
+			"step_index": 68,
+			"tick_before": 66
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "fa368dfdd0ed8e877d6a9982152f6b8210a15352fa5043aba461cd64101bbb80",
+			"step_index": 69,
+			"tick_before": 67
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "0b04e1d13b43c214f102b9df9023c9bbd9814213d590c1ce0195c6b26ac52f5e",
+			"events": [
+				{
+					"action_id": "act_rival_40_b01_timing_live_rival_pofeng",
+					"actor_id": "rival",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 68,
+					"to": "idle"
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "eba3e5f1a5847b362f5cef6dea2f81761a5d616c4607b68ef5cca09576d0264a",
+			"step_index": 70,
+			"tick_before": 68
+		},
+		{
+			"commands": [
+				{
+					"actor_id": "rival",
+					"battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+					"delivery_tick": 69,
+					"kind": "play_prepared",
+					"payload": {
+						"card_instance_id": "rival_pudao_kan_02",
+						"target_id": "world_player"
+					},
+					"request_id": "b01_timing_live_rival_pudao",
+					"schema_version": 1,
+					"seq": 2,
+					"source": "manual"
+				}
+			],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "1432a6e5551bda824511f5140ab5c71fa81cb08a8aa635b7e0e858fb4656a406",
+			"events": [
+				{
+					"action_id": "act_rival_69_b01_timing_live_rival_pudao",
+					"active_end_tick": 83,
+					"actor_id": "rival",
+					"kind": "action_started",
+					"recovery_end_tick": 97,
+					"start_tick": 69,
+					"target_id": "world_player",
+					"windup_end_tick": 82
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "4e24c821d24cfd77a651ec10da8af1261372ca77d498f7b6a891657e08bbd003",
+			"step_index": 71,
+			"tick_before": 69
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "36810c4b22a73bff92e5f01b7978ca595ec15c1a63b14550d0473970a01383f9",
+			"step_index": 72,
+			"tick_before": 70
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "f550f41dc19d5cd7696d6a0fc2045f8f41cdfb05a8358340fcc6e081d28535c7",
+			"step_index": 73,
+			"tick_before": 71
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "d498ef5cd9b2acccbb40abb3f0d3f7fbd94b650c1b888303b0c970a7fb8ac86b",
+			"step_index": 74,
+			"tick_before": 72
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "de1fd462179c3efa7818232a9d760ccba65df763033a25aa0f1c953f8bd1fe5b",
+			"step_index": 75,
+			"tick_before": 73
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "bcbaf516f7c7739f260616710d223d8de2731282f107f6419f879153fa677476",
+			"step_index": 76,
+			"tick_before": 74
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "08e476047670b530672c4edfc59814d12465b3151062b7d099158ef1a489cd3e",
+			"step_index": 77,
+			"tick_before": 75
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "a89ac2bb863210d4e1a3a36a784b4546f25d1b3a76a4c5bc01f3c967cb19e29d",
+			"step_index": 78,
+			"tick_before": 76
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "0edcd13d8170ae06228fd7742f31ed3a94eda73bd1437c942e63a6e87c58648e",
+			"step_index": 79,
+			"tick_before": 77
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "7aec6f1fdbab4cae63cfe9478dc46f44b88be7dd04b08fec31290077f43cee39",
+			"step_index": 80,
+			"tick_before": 78
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "ba2a91950d18707ac89e6166d8e0ef3589c44920655f9b5ce935821c47a22e4f",
+			"step_index": 81,
+			"tick_before": 79
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "80ae4bab40594c0a113ae53ff8f1da3623e70f64183483fb9fdebca7c4dac774",
+			"step_index": 82,
+			"tick_before": 80
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "8f9eb7c98e0bcba59fedb14aa9d435f06943a9b495c2c72dd58653f0a8dcc141",
+			"step_index": 83,
+			"tick_before": 81
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "9c9bf4e476f05f69fe0a2495834ea84fefbb584c6c49e54d95afefc7a2206665",
+			"events": [
+				{
+					"action_id": "act_rival_69_b01_timing_live_rival_pudao",
+					"actor_id": "rival",
+					"from": "windup",
+					"kind": "phase_changed",
+					"tick": 82,
+					"to": "active"
+				},
+				{
+					"accuracy_mod_bp": 0,
+					"attacker_id": "rival",
+					"evasion": 8,
+					"hit_chance_bp": 7700,
+					"hit_key": "82|act_rival_69_b01_timing_live_rival_pudao|0|world_player",
+					"kind": "miss",
+					"roll": 7938,
+					"source": "melee",
+					"target_id": "world_player",
+					"tick": 82
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "5fcfd5ca70b843408b4921bea8f54739a3e77bbb1381332b18527793a8d81761",
+			"step_index": 84,
+			"tick_before": 82
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "78feffe84a9f3f64537addc2c4460a23939158e715a82781d9206e5d58f90ec6",
+			"events": [
+				{
+					"action_id": "act_rival_69_b01_timing_live_rival_pudao",
+					"actor_id": "rival",
+					"from": "active",
+					"kind": "phase_changed",
+					"tick": 83,
+					"to": "recovery"
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "715d52e7beffb2849ba6ba5d4d6b00db8621cf99cb40f782e34a1a79061c89a8",
+			"step_index": 85,
+			"tick_before": 83
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "24f2e46968c78bdc4b557acadc186198af17a6d5c7cda101d8f056d54c619408",
+			"step_index": 86,
+			"tick_before": 84
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "c8fdebe9d3c2f3b6a1ed0700bc9f5756abece714730e59283ef7e1bed2bc7514",
+			"step_index": 87,
+			"tick_before": 85
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "9672d31f76965bbac8fa18c504dce89f7f30f436e45ccbcab91554047724a338",
+			"step_index": 88,
+			"tick_before": 86
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "8e283b528c1f5e5591e09068e5136cacf92c04b5f6a964026257642d03f9f75c",
+			"step_index": 89,
+			"tick_before": 87
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "d70ad8e83504b6650668bc92b0a503d3bddb5296e6eb1ddd27c06963dcd3734f",
+			"step_index": 90,
+			"tick_before": 88
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "7826f35e02754cbd987f3deadfb1ab61d52c7d51154a9ddd537e896975699fd9",
+			"step_index": 91,
+			"tick_before": 89
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "0ce4bd9f1490db22c64dc43864efe163fb65e49c97f54bacaf9e8401ec88619a",
+			"step_index": 92,
+			"tick_before": 90
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "5791f9d58b9b0df160f3d28c081bfaf2f0ea882914a77924747e35035d22e705",
+			"step_index": 93,
+			"tick_before": 91
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "6ffbbd32186ba460f5dfa09cf201f42025ba6996481cd889332be0f2fec2a531",
+			"step_index": 94,
+			"tick_before": 92
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "8f33d7d825cff75b6e673e0a9d56c0f8515a241812886b51df0a02323a2b1205",
+			"step_index": 95,
+			"tick_before": 93
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "8960f38eb7fe3f427b4b4ca0548f314959d201927775200899cb622081eb8aab",
+			"step_index": 96,
+			"tick_before": 94
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "8a6d7d9ac04b6301fe9a4e3b346c20291269989c91d1cf416ef821d4f74711db",
+			"step_index": 97,
+			"tick_before": 95
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"events": [],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "396957e1fd4b14a0df628881da310fb27a8c2a4cc4880e08cb07cee3b2928f6d",
+			"step_index": 98,
+			"tick_before": 96
+		},
+		{
+			"commands": [],
+			"diagnostics": [],
+			"diagnostics_hash": "5029c36ad5cdc86dc2937cb728e14fb454b0930d481e7839c1b1c4fa60f37d66",
+			"event_hash": "74a3e1b59159080725e9e9eac020e4d501144df72ad8177c9efb078048854e1b",
+			"events": [
+				{
+					"action_id": "act_rival_69_b01_timing_live_rival_pudao",
+					"actor_id": "rival",
+					"from": "recovery",
+					"kind": "phase_changed",
+					"tick": 97,
+					"to": "idle"
+				}
+			],
+			"policy_trace": {
+				"evaluation_deltas": [],
+				"policy_commands": []
+			},
+			"state_hash": "12feb54abd52faaf292a07a053375419d2effeb91debd42fe9c91e031b28dfbf",
+			"step_index": 99,
+			"tick_before": 97
+		}
+	]
+}

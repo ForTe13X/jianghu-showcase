@@ -1,0 +1,29 @@
+{
+	"schema_version": 1,
+	"items": [
+		{
+			"schema_version": 2,
+			"id": "rt.deck.b01_jingang_leiyin_player_candidate_v1",
+			"ruleset_id": "rt.ruleset.b01_jingang_leiyin_candidate_v1",
+			"cards": [
+				{"instance_id": "world_leiyin_quan_01", "skill_id": "rt.skill.world_candidate_leiyin_quan"},
+				{"instance_id": "world_leiyin_quan_02", "skill_id": "rt.skill.world_candidate_leiyin_quan"},
+				{"instance_id": "world_hengsao_qianjun_01", "skill_id": "rt.skill.world_candidate_hengsao_qianjun"},
+				{"instance_id": "world_hengsao_qianjun_02", "skill_id": "rt.skill.world_candidate_hengsao_qianjun"},
+				{"instance_id": "world_hantan_zhang_01", "skill_id": "rt.skill.world_candidate_hantan_zhang", "target_policy": "nearest_enemy"},
+				{"instance_id": "world_hantan_zhang_02", "skill_id": "rt.skill.world_candidate_hantan_zhang", "target_policy": "nearest_enemy"},
+				{"instance_id": "world_pofeng_dao_01", "skill_id": "rt.skill.world_candidate_pofeng_dao", "target_policy": "lowest_hp_enemy"},
+				{"instance_id": "world_pofeng_dao_02", "skill_id": "rt.skill.world_candidate_pofeng_dao", "target_policy": "lowest_hp_enemy"}
+			]
+		},
+		{
+			"schema_version": 2,
+			"id": "rt.deck.b01_jingang_leiyin_boss_candidate_v1",
+			"ruleset_id": "rt.ruleset.b01_jingang_leiyin_candidate_v1",
+			"cards": [
+				{"instance_id": "jingang_pudao_kan_01", "skill_id": "rt.skill.world_candidate_pudao_kan", "target_policy": "nearest_enemy"},
+				{"instance_id": "jingang_pudao_kan_02", "skill_id": "rt.skill.world_candidate_pudao_kan", "target_policy": "nearest_enemy"}
+			]
+		}
+	]
+}

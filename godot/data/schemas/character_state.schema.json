@@ -1,0 +1,33 @@
+{
+	"schema_version": 1,
+	"type": "character_state",
+	"doc": "全项目共享 CharacterState 归一化契约。权威见 godot/labs/core_lab/CONTRACT.md。ID/tag/枚举一律英文 snake_case，中文只进 display_name（CLAUDE.md #4）。此文件与 core/stats.gd + core/character_state.gd 由 test_character_state.gd 的 drift 门锁死一致——改字段须同改三处。",
+	"fields": {
+		"id": {"value_type": "string", "required": true, "doc": "content ID，category.namespace.name 格式；格式校验归 content linter（tools/），loader 只查非空字符串"},
+		"display_name": {"value_type": "string", "required": false, "default": "", "doc": "唯一允许中文的字段"},
+		"stats": {"value_type": "stats", "required": false, "doc": "见 stats 段；缺则七维全默认"},
+		"skills": {"value_type": "string_array", "required": false, "default": [], "doc": "skill.* ID 列表"},
+		"equipped_items": {"value_type": "string_array", "required": false, "default": [], "doc": "item.* ID 列表"},
+		"traits": {"value_type": "string_array", "required": false, "default": [], "doc": "trait ID 列表"},
+		"statuses": {"value_type": "status_effect_array", "required": false, "default": [], "doc": "StatusEffect 列表；S4 起类型化归一化（见 status_effect 段）"},
+		"tags": {"value_type": "string_array", "required": false, "default": [], "doc": "tag 词库（机器可读权威 godot/data/tags/tag_registry.json，散文见 docs/ids_and_tags.md §2）"}
+	},
+	"stats": {
+		"keys": ["hp", "stamina", "inner", "attack", "defense", "speed", "evasion"],
+		"value_type": "int",
+		"min": 0,
+		"default": 0,
+		"doc": "七维全整数、非负（ADR-0002 #4，跨平台位级确定）。缺字段填 default；未知键报错；负值报错。"
+	},
+	"status_effect": {
+		"keys": ["status_id", "stacks", "duration", "source"],
+		"fields": {
+			"status_id": {"value_type": "string", "required": true, "doc": "status.* 内容 ID；格式校验归 content linter，loader 只查非空"},
+			"stacks": {"value_type": "int", "required": false, "default": 1, "min": 1, "doc": "叠层数，整数 >= 1"},
+			"duration": {"value_type": "int", "required": false, "default": -1, "doc": "剩余持续，整数 >= 1；-1 = 永久（DURATION_PERMANENT），0 与其它负数非法"},
+			"source": {"value_type": "string", "required": false, "default": "", "doc": "施加来源 skill.*/npc.*/系统标识"}
+		},
+		"duration_permanent": -1,
+		"doc": "施加在角色上的状态效果。数值全整数（ADR-0002 #4）。叠层/到期规则由 reducer 处理，本段只定义归一化契约。与 core/status_effect.gd 常量由 test_status_effect.gd 的 drift 门锁死一致。"
+	}
+}

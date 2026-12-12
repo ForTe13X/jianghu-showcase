@@ -1,0 +1,24 @@
+# Bamboo V83 north-east forest belt candidate
+
+`NORTH_EAST_BELT_LAYOUT_V83.svg` is a 2048×1152 planning diagram, not runtime art. The opt-in `north_east_belt_v83.tscn` fills the open east side of the Bamboo north road with one irregular, 50px-feathered PixelLab understory mesh, three separately instanced PixelLab bamboo masses with their own trunk collision, two low edge shrubs, and 780 seeded PixelLab grass tufts in a curved MultiMesh patch. It sits beside the V79 northwestern grove and joins the existing V76 eastern forest visually. The route centerlines, clue anchor and normal `bamboo_pass.tscn` remain unchanged. The V83 preview/capture stack also includes the V80 farm access and V82 cache spur.
+
+The scene retains the project's native top-down pixel scale, nearest texture filtering, world-aligned floor UVs and the `VegetationMass2D`/curved-grass PackedScene composition. PixelLab sources and current SHA-256 values:
+
+| Source | Native pixels | SHA-256 |
+| --- | ---: | --- |
+| `labs/standalone_qinghe/evidence/bamboo_bezier_layer_v1/source/bamboo_dense_understory_ground_32.png` | 32×32 | `3579E688DFD03EF4CF644AE526F5E4C154EA42ED9E4320F9AB921D490C1F5527` |
+| `labs/skeleton_lab/assets/bamboo_pass_v1/dense_bamboo.png` | 256×192 | `FBDFB4C79C8B33B3F7B5B2C22D3380D13D3C6B7660A2FEDC48A55B0E62E63C40` |
+| `labs/skeleton_lab/assets/bamboo_pass_v1/bamboo_edge_mass_candidate.png` | 128×160 | `B942B967B89AE26B0BED5FFB4C8B17FF5713FA86320A885DBB9FF88D4560F5BC` |
+| `labs/skeleton_lab/assets/bamboo_pass_v1/bamboo_lateral_corridor_v47.png` | 160×160 | `708F5DCE943971E871E689DC8C515E3DBDBC95AEFBD8519DFA75D243B8A77E69` |
+| `labs/skeleton_lab/assets/bamboo_pass_v1/low_forest_edge.png` | 192×64 | `E6E5B14265542BF79DFDB98B11BB03C00FDF406BC53607E441A2AC19EF5BC46B` |
+| `labs/skeleton_lab/assets/encounter_tiles/nature/grass_clump_24.png` | 24×24 | `1A13AC0433696D878C46CE64A6FD887F263353D8DCB1792FA18A78EAA6668F10` |
+
+The `bamboo_pass_v1/PROVENANCE.md` registry names the jobs for the four bamboo/edge sources. No PixelLab generation was spent on V83. The PixelLab account had two subscription generations remaining on 2026-10-02, so this pass reused accepted source art while fixing composition geometry. The cookbook and the `pixellab-game-assets`/`pixellab-world-building` skills guided native dimensions, reference reuse, separate object/collision ownership and runtime review; they do not imply art acceptance from source generation alone.
+
+Godot MCP Pro reloaded the standalone project, compiled `north_east_belt_v83.gd`, `macro_preview_v83.gd` and `capture_all_routes_v83.gd`, then opened the opt-in previews. `macro_v83.png`, `north_camera_v83.png` and `north_route_camera_v83.png` show the whole map, forest body and north road verge. The aligned `north_route_frame_30_v80.png` and `north_route_frame_30.png` compare the earlier open moss against the new grove at the same actor/camera time. The V83 30- and 34-second moving frames retain an unobscured actor on the road; the 38-second frame shows the unchanged pavilion junction.
+
+`capture_all_routes_v83.tscn` ran through the normal Main host with ordinary input. Its log reports 408 sampled targets over the five Bézier centerlines and tested outward/return itinerary, final foot `(1138.016, 569.8177)`, unchanged canonical state/world RNG, and no movement stalls or script errors. The H.264 `all_routes_v83.mp4` is 1280×720 at 60 FPS, 3,549 frames/59.15 seconds, SHA-256 `430A0878584B5C66819B1E27A06111CEBD739B1B965601F42BCF1AC54DDF61BD`. This proves only the sampled route itinerary and the inspected presentation frames; it does not prove every trunk-side approach or all E actions on V83.
+
+The focused `capture_north_clue_v83.tscn` starts from Main, mounts the complete V83 stack, follows the hub and north spine by ordinary input, approaches the unchanged `(988,182)` clue, and presses E. The exact catalog narrative appears in `north_clue_receipt_v83.png`; the candidate remounts after refresh while canonical state/world RNG stay unchanged. `north_clue_v83.log` exited 0, and the H.264 `north_clue_v83.mp4` is 1280×720 at 60 FPS, 721 frames/12.02 seconds, SHA-256 `5A547FAD6C1F5AB154FFA529028149865850B959BD666D57EA4A6E402457B32A`. The inherited driver still prints `V79` in its success line; V83 installation is separately logged before and after E. This verifies the affected north clue interaction on V83, not every Bamboo action.
+
+The belt improves macro vegetation density and north-road framing, but repeated moss texture, reused bamboo silhouettes, wide quiet verges, the west road material mismatch, other action coverage, cold Continue and production-scene admission remain open. No full regression was run for this opt-in scene. Next resolve the common road/moss ground material across the whole camera span before adding more forest props or furniture.

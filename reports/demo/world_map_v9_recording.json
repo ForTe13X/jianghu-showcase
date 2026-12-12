@@ -1,0 +1,49 @@
+{
+  "schema": "jianghu.visual_evidence.v1",
+  "captured_commit": "79592f7bd2e8a62f06b03e52084b21db53d42e84",
+  "driver": {
+    "path": "godot/labs/skeleton_lab/world_map_visual_evidence_runner.gd",
+    "sha256": "d8e46b3a3a5f25cc4dd285eeb51c53d58d7589fa4806c1fa13e62c111ed13ff7",
+    "run_seed": 61904
+  },
+  "capture": {
+    "producer": "Godot 4.6.2 Movie Maker",
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "frames": 600,
+    "duration_seconds": 20.0,
+    "continuous": true,
+    "timeline": [
+      {"frame": 0, "event": "whole world"},
+      {"frame": 75, "event": "focus Qinghe region"},
+      {"frame": 145, "event": "zoom in"},
+      {"frame": 190, "event": "pan world camera"},
+      {"frame": 245, "event": "enter atomic cell 52,18"},
+      {"frame": 340, "event": "pan local map east"},
+      {"frame": 395, "event": "pan local map south"},
+      {"frame": 465, "event": "return to world"},
+      {"frame": 525, "event": "reset world camera"}
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "reports/demo/world_map_v9_recording.mp4",
+      "bytes": 1136174,
+      "sha256": "86cafda9b1ff8d8236182fae1bd06813534a72176d2b10bf4365cd3dd30ecbd7",
+      "encoding": "H.264 High, yuv420p, AAC stereo"
+    },
+    {
+      "path": "reports/demo/world_map_v9_recording.gif",
+      "bytes": 3102494,
+      "sha256": "f340e8e7e3aeb4a872431e1f71db5b64f9282bc925122eeeddea2c7c8830c16c",
+      "encoding": "GIF, 960x540, 8 fps, 160 frames"
+    },
+    {
+      "path": "reports/shots/world_map_v9_recording_contact_sheet.png",
+      "bytes": 626972,
+      "sha256": "ccf0ccaad292feced2d93b63ca10263bc02c37dd02eb263c7e1943d946853ede",
+      "samples": 10
+    }
+  ]
+}

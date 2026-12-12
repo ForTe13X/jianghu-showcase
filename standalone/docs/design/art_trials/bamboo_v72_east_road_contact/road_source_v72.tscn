@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v67_shared_ground/shared_ground_preview_v67.gd" id="1_preview"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/bamboo_v71_east_water_contact/water_repair_overlay_final_256.png" id="2_water"]
+
+[node name="RoadSourceV72" type="Node2D"]
+script = ExtResource("1_preview")
+camera_center = Vector2(1408, 560)
+camera_zoom = Vector2(1, 1)
+use_road_contacts = true
+materials_only = true
+optional_water_repair_texture = ExtResource("2_water")

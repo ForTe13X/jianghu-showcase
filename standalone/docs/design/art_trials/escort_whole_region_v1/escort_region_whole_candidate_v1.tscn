@@ -1,0 +1,54 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v19.tscn" id="1_base"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/escort_whole_region_v1/escort_landscape_2048x1152_v1.png" id="2_landscape"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/escort_whole_region_v1/escort_road_soil_256_v1.png" id="3_road"]
+[ext_resource type="Script" path="res://docs/design/art_trials/escort_whole_region_v1/escort_road_corridors_v1.gd" id="4_corridors"]
+[ext_resource type="Script" path="res://docs/design/art_trials/escort_whole_region_v1/escort_south_road_v1.gd" id="5_south"]
+[ext_resource type="Script" path="res://docs/design/art_trials/escort_v1_macro/escort_crop_fields_v11.gd" id="6_crops"]
+[ext_resource type="Shader" path="res://docs/design/art_trials/escort_v1_macro/escort_backdrop_matte_v24.gdshader" id="7_mask_shader"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/escort_v1_macro/ESCORT_NORTH_ROOF_MATTE.png" id="8_mask"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_architecture_guard"]
+shader = ExtResource("7_mask_shader")
+shader_parameter/replace_mask = ExtResource("8_mask")
+
+[node name="EscortRegionWholeCandidateV1" instance=ExtResource("1_base")]
+
+[node name="Ground" parent="."]
+visible = false
+
+[node name="TerrainV1" parent="."]
+script = ExtResource("5_south")
+road_texture = ExtResource("3_road")
+road_uv_size = 256.0
+road_z_index = -10
+
+[node name="OutsideSoil" parent="TerrainV1"]
+visible = false
+
+[node name="GateApronV2" parent="."]
+visible = false
+
+[node name="GateVergesV3" parent="."]
+visible = false
+
+[node name="LandscapeV4" parent="."]
+script = ExtResource("4_corridors")
+road_texture = ExtResource("3_road")
+road_uv_size = 256.0
+
+[node name="WangGroundV19" parent="."]
+visible = false
+
+[node name="EscortYardBackdrop" parent="."]
+material = SubResource("ShaderMaterial_architecture_guard")
+
+[node name="CropFields" parent="."]
+script = ExtResource("6_crops")
+
+[node name="WholeLandscapeV1" type="Sprite2D" parent="."]
+z_index = -12
+texture_filter = 1
+texture = ExtResource("2_landscape")
+centered = false

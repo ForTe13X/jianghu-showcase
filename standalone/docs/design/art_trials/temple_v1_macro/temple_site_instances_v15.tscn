@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_site_instances_v14.tscn" id="1_site"]
+
+[node name="TempleSiteInstancesV15" instance=ExtResource("1_site")]
+
+[node name="CourtyardAprons" parent="NativeTemple"]
+modulate = Color(1, 1, 1, 0.42)

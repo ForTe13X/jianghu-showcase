@@ -1,0 +1,1 @@
+Hantan maps chill to a delay on the target's next action window. Every six hundred logical ticks, the detached reducer opens another draft; the capture pauses briefly so the offers can be read before scripted selections are committed.

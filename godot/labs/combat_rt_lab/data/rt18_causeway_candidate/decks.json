@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 1,
+      "id": "rt.deck.loader_smoke",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "cards": [
+        {
+          "instance_id": "card_01",
+          "skill_id": "rt.skill.loader_smoke_attack"
+        },
+        {
+          "instance_id": "card_02",
+          "skill_id": "rt.skill.loader_smoke_attack_b"
+        },
+        {
+          "instance_id": "card_03",
+          "skill_id": "rt.skill.loader_smoke_attack_c"
+        },
+        {
+          "instance_id": "card_04",
+          "skill_id": "rt.skill.loader_smoke_attack_d"
+        },
+        {
+          "instance_id": "card_05",
+          "skill_id": "rt.skill.loader_smoke_attack_e"
+        },
+        {
+          "instance_id": "card_06",
+          "skill_id": "rt.skill.loader_smoke_attack_f"
+        },
+        {
+          "instance_id": "card_07",
+          "skill_id": "rt.skill.loader_smoke_attack"
+        },
+        {
+          "instance_id": "card_08",
+          "skill_id": "rt.skill.loader_smoke_attack_b"
+        },
+        {
+          "instance_id": "card_09",
+          "skill_id": "rt.skill.loader_smoke_attack_c"
+        },
+        {
+          "instance_id": "card_10",
+          "skill_id": "rt.skill.loader_smoke_attack_d"
+        },
+        {
+          "instance_id": "card_11",
+          "skill_id": "rt.skill.loader_smoke_attack_e"
+        },
+        {
+          "instance_id": "card_12",
+          "skill_id": "rt.skill.loader_smoke_ultimate"
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "id": "rt.deck.causeway_ranged",
+      "ruleset_id": "rt.ruleset.loader_smoke_v1",
+      "cards": [
+        {
+          "instance_id": "causeway_01",
+          "skill_id": "rt.skill.causeway_quick_cut"
+        },
+        {
+          "instance_id": "causeway_02",
+          "skill_id": "rt.skill.causeway_sweeping_cut"
+        },
+        {
+          "instance_id": "causeway_03",
+          "skill_id": "rt.skill.causeway_bolt"
+        },
+        {
+          "instance_id": "causeway_04",
+          "skill_id": "rt.skill.causeway_piercing_bolt"
+        },
+        {
+          "instance_id": "causeway_05",
+          "skill_id": "rt.skill.causeway_feint"
+        },
+        {
+          "instance_id": "causeway_06",
+          "skill_id": "rt.skill.causeway_quick_cut"
+        },
+        {
+          "instance_id": "causeway_07",
+          "skill_id": "rt.skill.causeway_sweeping_cut"
+        },
+        {
+          "instance_id": "causeway_08",
+          "skill_id": "rt.skill.causeway_bolt"
+        },
+        {
+          "instance_id": "causeway_09",
+          "skill_id": "rt.skill.causeway_piercing_bolt"
+        },
+        {
+          "instance_id": "causeway_10",
+          "skill_id": "rt.skill.causeway_feint"
+        },
+        {
+          "instance_id": "causeway_11",
+          "skill_id": "rt.skill.causeway_finisher"
+        },
+        {
+          "instance_id": "causeway_12",
+          "skill_id": "rt.skill.causeway_heart_arrow"
+        }
+      ]
+    }
+  ]
+}

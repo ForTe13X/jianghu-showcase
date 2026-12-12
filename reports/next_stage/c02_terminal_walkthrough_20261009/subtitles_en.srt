@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:24,562
+This is the C zero two realtime training encounter, loaded from its normal scenario and played at the standard engine speed. Chen Yu begins in automatic mode with one companion against three opponents: a blade fighter, an archer, and a net user. The board keeps all five combatants visible, so the player can read the group fight as one encounter.
+
+2
+00:00:24,562 --> 00:00:47,504
+The first M input hands Chen Yu from auto to manual. The battle keeps its existing identity, health, movement, cards, and random streams while the player view stays attached to hero. This change affects who supplies later commands. It does not create a replacement character or restart the encounter.
+
+3
+00:00:47,504 --> 00:01:05,920
+D gives Chen Yu a real one-cell manual move through the scene input path. The movement state stays committed when the next M input changes the hero to assist. The companion continues with its own policy, while the player view remains attached to Chen Yu.
+
+4
+00:01:05,920 --> 00:01:32,900
+The next M input returns the same hero from assist to automatic control. The mode label records the full auto, manual, assist, auto cycle, and the encounter keeps its original battle identity. The direct capture driver advances the BattleSession at two simulation ticks for each 30 fps movie frame, keeping the combat clock at 60 ticks per second.
+
+5
+00:01:32,900 --> 00:01:55,045
+The fight keeps moving after control returns to auto. The blade fighter closes the gap, the archer threatens from range, and the net user contests space. Chen Yu and the companion fight the group together; their health, poise, action states, and prepared cards update in the same live battle scene.
+
+6
+00:01:55,045 --> 00:02:16,084
+When the reducer reports a player win, Godot saves a screenshot from the rendered game viewport. The capture then restarts the same factory scenario after the result has remained visible for five seconds. Each reported round includes its start state, terminal frame, and terminal state.
+
+7
+00:02:16,084 --> 00:02:36,299
+The focused BattleSession regression independently checks the same takeover and manual move route to player win. The movie capture also records its own terminal rounds and in-game screenshots. Together they show scene and reducer outcomes without claiming ordinary human play.
+
+8
+00:02:36,299 --> 00:03:01,633
+This is a scripted isolated lab encounter captured through Godot Movie Maker. The capture driver advances the live scene directly at a fixed tick rate, so the clip is not an ordinary keyboard or controller playtest. It does not enter a production world battle, modify a canonical save, run settlement or rewards, or establish combat balance.

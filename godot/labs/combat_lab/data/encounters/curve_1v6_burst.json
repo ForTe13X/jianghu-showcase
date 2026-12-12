@@ -1,0 +1,84 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.curve_1v6_burst",
+	"display_name": "窄巷车轮战·资源曲线（前置爆发）",
+	"topology_id": "topology.arena.narrow_alley",
+	"objective": "defeat",
+	"doctrine": "capture_priority",
+	"sweep_allowed": false,
+	"intel_level": 1,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "player_stand",
+			"cell": [0, 1],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 450, "inner": 100, "attack": 26, "defense": 55, "speed": 15, "evasion": 9}},
+			"loadout_id": "npc.qinghe.chen_yu.curve_burst",
+			"qi_regen": 5
+		},
+		{
+			"id": "gate_1",
+			"side": "enemy",
+			"zone": "alley_entrance",
+			"cell": [0, 0],
+			"character": {"id": "npc.qinghe.bailian_thug_a", "display_name": "白莲教众·甲", "stats": {"hp": 75, "inner": 25, "attack": 18, "defense": 7, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 3,
+			"wave": 0
+		},
+		{
+			"id": "gate_2",
+			"side": "enemy",
+			"zone": "alley_entrance",
+			"cell": [0, 1],
+			"character": {"id": "npc.qinghe.bailian_thug_b", "display_name": "白莲教众·乙", "stats": {"hp": 75, "inner": 25, "attack": 18, "defense": 7, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 3,
+			"wave": 0
+		},
+		{
+			"id": "gate_3",
+			"side": "enemy",
+			"zone": "alley_entrance",
+			"cell": [0, 2],
+			"character": {"id": "npc.qinghe.bailian_thug_c", "display_name": "白莲教众·丙", "stats": {"hp": 75, "inner": 25, "attack": 18, "defense": 7, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 3,
+			"wave": 1
+		},
+		{
+			"id": "gate_4",
+			"side": "enemy",
+			"zone": "alley_entrance",
+			"cell": [0, 0],
+			"character": {"id": "npc.qinghe.bailian_crossbow", "display_name": "白莲弩手", "stats": {"hp": 70, "inner": 30, "attack": 20, "defense": 6, "speed": 11, "evasion": 5}},
+			"loadout_id": "npc.qinghe.bailian_crossbow",
+			"roles": ["crossbow"],
+			"qi_regen": 3,
+			"wave": 2
+		},
+		{
+			"id": "gate_5",
+			"side": "enemy",
+			"zone": "alley_entrance",
+			"cell": [0, 1],
+			"character": {"id": "npc.qinghe.bailian_controller", "display_name": "白莲锁链手", "stats": {"hp": 80, "inner": 40, "attack": 16, "defense": 8, "speed": 12, "evasion": 6}},
+			"loadout_id": "npc.qinghe.bailian_controller",
+			"roles": ["controller"],
+			"qi_regen": 4,
+			"wave": 3
+		},
+		{
+			"id": "gate_6",
+			"side": "enemy",
+			"zone": "alley_entrance",
+			"cell": [0, 2],
+			"character": {"id": "npc.qinghe.bailian_leader", "display_name": "白莲头目", "stats": {"hp": 120, "inner": 60, "attack": 24, "defense": 12, "speed": 13, "evasion": 7}},
+			"loadout_id": "npc.qinghe.bailian_leader",
+			"roles": ["leader"],
+			"qi_regen": 5,
+			"wave": 4
+		}
+	]
+}

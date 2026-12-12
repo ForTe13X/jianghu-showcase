@@ -1,0 +1,76 @@
+{
+  "review": "qinghe_bamboo_pass_flat_route_field",
+  "date": "2026-10-07",
+  "base_revision_before_review": "5e7f7640a0cb13c665a64b013051d415e7ab9038",
+  "code_state": "working-tree changes present; source hashes below pin the rendered version",
+  "project_root": "godot/",
+  "godot_version": "4.6.2-stable",
+  "capture_tool": "Godot MCP Pro 1.16.0 on port 6510",
+  "preview_scene": "res://reports/next_stage/qinghe_bamboo_pass_runtime_preview.tscn",
+  "capture_dimensions": {
+    "logical_viewport": [640, 360],
+    "framebuffer": [1280, 720]
+  },
+  "input_route": "MCP execute_game_script called the live SkeletonEncounterTileScreen.try_move method along the authored Bamboo Pass waypoints. Each reported route waypoint was reached. The preview constructs a fresh canonical state and writes no save, reward, or world mutation.",
+  "review_findings": [
+    "The former 64px route atlas produced cliff faces and rectangular route joins; Bamboo Pass now uses the existing Qinghe flat dirt/grass Wang atlas at native 16px size.",
+    "The reviewed 688x384 Bamboo district master now uses a deterministic wavy alpha fade into the surrounding field.",
+    "The route regression asserts no more than two visible action markers at every tested waypoint."
+  ],
+  "checks": {
+    "focused_gut": "PASS test_encounter_tile_screen: 14/14 tests, 432 assertions",
+    "changed_gd_compile": "PASS Godot 4.6.2 --check-only for encounter_tile_screen.gd, encounter_route_painter.gd, and test_encounter_tile_screen.gd",
+    "project_import": "PASS Godot 4.6.2 headless --import --quit exit 0",
+    "check_rng": "PASS 0 violations in 3 changed GDScript files",
+    "check_lab_boundary": "PASS 0 violations in 2 changed module scripts",
+    "git_diff_check": "PASS",
+    "check_gd_py": "NOT_RUN: this shell resolves the expected godot command to godot-editor-mcp.exe, which returns Invalid wrapper executable name; direct per-file Godot --check-only passed"
+  },
+  "captures": [
+    {
+      "path": "res://reports/next_stage/qinghe_bamboo_pass_flat_spawn_20261007.png",
+      "sha256": "ca86098f9bd54d9b5464b2524527d4bc6fd6f2a93462b061d87509cf9793b7a1",
+      "dimensions": [1280, 720],
+      "player_position": [966, 658]
+    },
+    {
+      "path": "res://reports/next_stage/qinghe_bamboo_pass_flat_east_turn_20261007.png",
+      "sha256": "a479d9f717a46daaa025388eab6f81d376d38cda458ea37183a7b6c9acd02fe8",
+      "dimensions": [1280, 720],
+      "player_position": [1610, 510]
+    },
+    {
+      "path": "res://reports/next_stage/qinghe_bamboo_pass_flat_west_turn_20261007.png",
+      "sha256": "dc922d686c4d0222e45bd801496078da1120787d5bbe75b8c2bd5f6e9afa1975",
+      "dimensions": [1280, 720],
+      "player_position": [640, 470]
+    },
+    {
+      "path": "res://reports/next_stage/qinghe_bamboo_pass_flat_wetland_turn_20261007.png",
+      "sha256": "35ecea18883c391494105389bcedada3bce351f8056f18880db6861b22507973",
+      "dimensions": [1280, 720],
+      "player_position": [430, 900]
+    },
+    {
+      "path": "res://reports/next_stage/qinghe_bamboo_pass_flat_south_exit_20261007.png",
+      "sha256": "a4c68ae6fe69454dcdb076463e4bacf8be4173e11c0a17814eebfd7a5a30b634",
+      "dimensions": [1280, 720],
+      "player_position": [992, 1080]
+    }
+  ],
+  "source_sha256": {
+    "res://labs/skeleton_lab/screens/encounter_tile_screen.gd": "c8480c59062d7cfefd3bf7e45b48a1e75fbe528ad934d3fe185c0ebf9e88449b",
+    "res://labs/skeleton_lab/screens/encounter_route_painter.gd": "22e7c3fff92ff153fc4a50438ef9dd1692d6fb1a88eb27d4d03d8d2711e8c5d9",
+    "res://labs/skeleton_lab/assets/encounter_tiles/district_transition.gdshader": "47e405a658e2c705551d9d6edeef308bac620affe0b7558c4f6fe456175fb9ba",
+    "res://tests/unit/test_encounter_tile_screen.gd": "64721dae793d3e7cbdbcf27b4b0bf1131c0bc10e5cea8d756d7b79b1a9cd26e1",
+    "res://labs/skeleton_lab/assets/encounter_tiles/PIXELLAB_PROVENANCE.md": "40977f76217ead843cf336fc25902cb6a7c2c77a32e6d500650b7f7d5248513b",
+    "res://game/STATUS.md": "c27346ca7b962bf23c76409e3291a068a4d6744b7c7ef67766f6ca06cc02386d",
+    "res://labs/skeleton_lab/assets/qinghe_town_v3/terrain_dirt_grass_wang16.png": "a764b9dd165ea4417621b63818c750f73b78c8a02e0a430dc9c7b2a99590f7c8",
+    "res://labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png": "6c3c822ff608228e06d7a0bc0aedddc9aee1d5f2bb16803b8e098d2c2268109d"
+  },
+  "limits": [
+    "This is scripted in-game route evidence, not independent human playtesting or ordinary keyboard/controller acceptance.",
+    "The preview does not accept rewards, write saves, open realtime world battle entry, or verify settlement.",
+    "B01 alley projection and world-entry gates remain unresolved; the requested long narrated/subtitled walkthrough remains NOT_RUN."
+  ]
+}

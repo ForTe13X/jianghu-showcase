@@ -1,0 +1,55 @@
+{
+  "handoff_token": "A58_SHEN_SOURCE_EXPORT_REFUTE_COMPLETE",
+  "verdict": "PASS_BOUNDED_SHEN_SOURCE_BINDINGS_AND_EXPORTS",
+  "role": "Independent REFUTE",
+  "source_manifest_sha256": "702d986bf559ff18bb3d6d59a9f640345d174da6e5e1e4d7cbbc24a4061acaf6",
+  "source_members": 297,
+  "source_bytes": 3373837,
+  "contract_manifest_sha256": "a8d3431358b53eafadd92b0b0b5af26749c810629c6f474086e02ae73629f7f8",
+  "contract_sha256": "8165c16d2e15176113991a2f3cdfb893691a18815f8b2c26121cc7d4acbff1aa",
+  "binding_count": 68,
+  "group_count": 20,
+  "svg_png_pairs": 88,
+  "svg_rectangles": 27018,
+  "png_files": 195,
+  "decoded_frames": 319,
+  "source_cycles": {
+    "static_idle_pngs": 4,
+    "four_frame_apngs": 16,
+    "unique_rgba_in_each_fourframe_group": true,
+    "walk": "4 groups; exact 1/8 seconds, plays=0",
+    "basic_attack_hit_down": "12 groups; exact 1/12,1/10,1 seconds respectively, plays=1"
+  },
+  "overviews": {
+    "count": 2,
+    "frames_each": 39,
+    "seconds_each_exact": "4",
+    "plays_each": 1,
+    "timeline_rgba_equal": true,
+    "independent_current_frame_placement_checks": 1560,
+    "author_placement_metadata_used": false
+  },
+  "checks": 677,
+  "negative_count": 24,
+  "all_pass": true,
+  "inputs_unchanged": true,
+  "palette_binary_alpha_verified": true,
+  "provenance_audit": "Frozen recipe statically parsed for imports/I-O calls; no bitmap ingestion call found. Author modules never imported/executed. This is not proof of all past author activity or legal originality.",
+  "runtime_acceptance": "NOT_RUN",
+  "aesthetic_acceptance": "NOT_ASSESSED",
+  "human_acceptance": "NOT_RUN",
+  "limits": [
+    "All posture/identity/silhouette labels remain author claims for separate native visual QA; unique RGBA is only a technical nonduplication property.",
+    "Source clock differs from normal 120ms walk/attack Tweens and modulo-pose hit/down; no Godot execution or runtime timing observation.",
+    "Source references, original asset provenance and source-only identity are preserved; no old-source admission or appearance canon promoted.",
+    "No source/Git/task/repository/shared-document writes, paid tools, or author module import/execution. Reviewer-generated files are isolated in this lease."
+  ],
+  "tool_versions": {
+    "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "pillow": "12.3.0"
+  },
+  "reviewer_diagnostics": {
+    "attempt01": "Reviewer initially parsed the A53 palette envelope as flat and received KeyError red_lit before export checks. Actual A53 colors are under colors; parser corrected, exact two-color delta checks retained.",
+    "resolution": "Current complete run passes; no source change or criterion weakening. Historical failure/log/script retained under diagnostics/ and RUN_FAILURE.json."
+  }
+}

@@ -1,0 +1,9 @@
+# Owned manual compatibility
+
+`OwnershipCatalogCompatibility.load_for_inventory(inventory2)` independently loads the actual unchanged V1 gear catalog unless the inventory contains `item.manual.zhuifeng_zong` (including a zero consumed-stack tombstone) or knows `skill.lightness.zhuifeng_zong`. Those exact ownership facts select the complete additive V2 gear catalog. Invalid inventory fails. No item/knowledge is filtered, removed, granted or rewritten, and V2 keeps its real content hash.
+
+D01 sourceV3 and rich settlement, local civilian sourceV1 (the player projector reused by sourceV2–4), and the lossless legacy battle bridge consume this explicit query. Each complete source freezes/rebuilds its actual catalog hash with the existing inventory/build pins. A historical pending inventory without either new fact selects precisely the old V1 catalog; no migration upgrades a frozen source or changes a checkpoint. CatalogV1 and its raw definitions remain unchanged. New ownership cannot be acquired while a battle is pending.
+
+This is ownership compatibility, not universal lightness support. Existing source technique maps and martialV1 checks remain unchanged: baseline selections can still battle after acquiring/studying the unselected manual; selecting the new lightness card fails clearly in consumers with no authored executable mapping. The ledger-room source separately admits that skill through its real V2 martial profile and geometry. No RNG stream, save shape, damage, deck order or canonical fact changes here.
+
+Focused tests distinguish complete ordinary-settlement arithmetic fixtures from replay/host-lineage evidence, retain a genuine old active6 checkpoint unchanged, and cover manual1, consumed manual0/learned skill, baseline projection, actual catalog pins and unsupported selected-card refusal. Engine results are recorded by the owning qualification run, not inferred from source.

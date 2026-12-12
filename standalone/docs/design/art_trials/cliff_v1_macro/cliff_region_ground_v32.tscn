@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_ground_v30.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_south_left_join_overlay_v32.tscn" id="2_join"]
+
+[node name="CliffRegionGroundV32" instance=ExtResource("1_base")]
+
+[node name="CliffSouthLeftJoinOverlayV32" parent="." instance=ExtResource("2_join")]

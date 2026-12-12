@@ -1,0 +1,63 @@
+1
+00:00:00,100 --> 00:00:04,775
+This rendered Godot capture starts from a fresh game-generated state.
+
+2
+00:00:04,725 --> 00:00:11,925
+Chen Yu has eighty-three of one hundred twenty health, uses his real control build, and wears Beiming Pei once.
+
+3
+00:00:11,925 --> 00:00:16,875
+The dynamic setup and static experiment content have separate hashes.
+
+4
+00:00:16,875 --> 00:00:20,200
+This duel stays detached from world entry.
+
+5
+00:00:20,200 --> 00:00:25,162
+The rival's source Tiebushan passive has three forty-point shield charges.
+
+6
+00:00:25,162 --> 00:00:29,650
+They are spent naturally before the first positive Beiming transfer.
+
+7
+00:00:29,650 --> 00:00:34,362
+At RT tick seven hundred four, Chen Yu lands a Leiyin hit.
+
+8
+00:00:34,362 --> 00:00:41,025
+It would deal twenty-nine damage before the remaining shield absorbs six, leaving twenty-three health loss.
+
+9
+00:00:41,025 --> 00:00:46,450
+The mapped accessory steals fifty percent of that loss and floors it to eleven Qi.
+
+10
+00:00:46,450 --> 00:00:50,250
+The rival moves from forty-five Qi to thirty-four.
+
+11
+00:00:50,250 --> 00:00:55,025
+Chen Yu has room for four, so he rises from fifty-six to sixty.
+
+12
+00:00:55,025 --> 00:01:04,687
+The fixed-seed duel records sixteen positive transfers and ends at tick one thousand five hundred fifteen with Chen Yu defeated at zero health and the rival at two.
+
+13
+00:01:04,687 --> 00:01:10,075
+This is a scripted candidate trace, not a human playtest or balance result.
+
+14
+00:01:10,075 --> 00:01:14,437
+The canonical world and source setup hashes remain unchanged.
+
+15
+00:01:14,437 --> 00:01:19,212
+No world battle, save, settlement, or reward path ran.
+
+16
+00:01:19,212 --> 00:01:24,925
+Source alley portal endpoints and inner-wall geometry still hold world entry closed.

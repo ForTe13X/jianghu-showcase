@@ -1,0 +1,18 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,22,&H00FFFFFF,&H000000FF,&H00000000,&HCC000000,1,0,3,1,0,2,64,64,20,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:18.20,Default,,0,0,0,,{\an2\pos(640,675)}Detached B01 candidate • fixed seed 71904
+Dialogue: 0,0:00:18.50,0:00:43.50,Default,,0,0,0,,{\an2\pos(640,675)}Four source skills • two candidate cards each • three drafted
+Dialogue: 0,0:00:43.80,0:01:10.18,Default,,0,0,0,,{\an2\pos(640,675)}One viewport frame per RT tick • 30 frames per second
+Dialogue: 0,0:01:10.48,0:01:33.03,Default,,0,0,0,,{\an2\pos(640,675)}Three Leiyin attempts • 40 toughness each • none reaches 100
+Dialogue: 0,0:01:33.33,0:02:03.12,Default,,0,0,0,,{\an2\pos(640,675)}Defeat at tick 2,787 • Chen Yu 0 • Jin'gang 120 / 280

@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 3,
+      "id": "rt.deck.local_civilian_template_hero_v1",
+      "ruleset_id": "rt.ruleset.local_civilian_v1",
+      "cards": [
+        {
+          "instance_id": "civilian_hero_local_civilian_hengsao_qianjun_1",
+          "skill_id": "rt.skill.local_civilian_hengsao_qianjun",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "civilian_hero_local_civilian_hengsao_qianjun_2",
+          "skill_id": "rt.skill.local_civilian_hengsao_qianjun",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "civilian_hero_local_civilian_hantan_zhang_1",
+          "skill_id": "rt.skill.local_civilian_hantan_zhang",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "civilian_hero_local_civilian_hantan_zhang_2",
+          "skill_id": "rt.skill.local_civilian_hantan_zhang",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "civilian_hero_local_civilian_liuye_feidao_1",
+          "skill_id": "rt.skill.local_civilian_liuye_feidao",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "civilian_hero_local_civilian_liuye_feidao_2",
+          "skill_id": "rt.skill.local_civilian_liuye_feidao",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "civilian_hero_local_civilian_pofeng_dao_1",
+          "skill_id": "rt.skill.local_civilian_pofeng_dao",
+          "target_policy": "nearest_enemy"
+        },
+        {
+          "instance_id": "civilian_hero_local_civilian_pofeng_dao_2",
+          "skill_id": "rt.skill.local_civilian_pofeng_dao",
+          "target_policy": "nearest_enemy"
+        }
+      ]
+    },
+    {
+      "schema_version": 3,
+      "id": "rt.deck.local_civilian_self_defense_v1",
+      "ruleset_id": "rt.ruleset.local_civilian_v1",
+      "cards": [
+        {
+          "instance_id": "resident_self_defense_01",
+          "skill_id": "rt.skill.local_civilian_self_defense_v1",
+          "target_policy": "nearest_enemy"
+        }
+      ]
+    }
+  ]
+}

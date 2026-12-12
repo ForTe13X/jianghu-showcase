@@ -1,0 +1,22 @@
+[gd_scene format=4]
+
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/bamboo_v45/west_loop_road_v1.png" id="1_a"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/bamboo_v44/road_compacted_v2.png" id="2_b"]
+
+[node name="Test" type="Node2D"]
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(710, 500)
+zoom = Vector2(2, 2)
+
+[node name="V45" type="Sprite2D" parent="."]
+z_index = 1
+position = Vector2(448, 320)
+texture = ExtResource("1_a")
+centered = false
+
+[node name="V44" type="Sprite2D" parent="."]
+z_index = 2
+position = Vector2(760, 320)
+texture = ExtResource("2_b")
+centered = false

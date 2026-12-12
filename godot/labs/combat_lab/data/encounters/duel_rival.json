@@ -1,0 +1,30 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.duel_rival",
+	"display_name": "清河演武·会武",
+	"topology_id": "topology.arena.narrow_alley",
+	"objective": "defeat",
+	"doctrine": "",
+	"sweep_allowed": true,
+	"intel_level": 3,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "exit_far",
+			"cell": [0, 0],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 120, "inner": 60, "attack": 24, "defense": 12, "speed": 14, "evasion": 8}},
+			"loadout_id": "npc.qinghe.chen_yu",
+			"qi_regen": 6
+		},
+		{
+			"id": "rival",
+			"side": "enemy",
+			"zone": "alley_entrance",
+			"cell": [0, 1],
+			"character": {"id": "npc.qinghe.rival", "display_name": "校场对手", "stats": {"hp": 135, "inner": 50, "attack": 22, "defense": 10, "speed": 13, "evasion": 7}},
+			"loadout_id": "npc.qinghe.rival",
+			"qi_regen": 5
+		}
+	]
+}

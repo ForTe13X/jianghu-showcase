@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_west_wall_v19.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_scree_patch_v22.tscn" id="2_patch"]
+
+[node name="CliffRegionScreeV22" instance=ExtResource("1_base")]
+
+[node name="CliffScreePatchV22" parent="." instance=ExtResource("2_patch")]

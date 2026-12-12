@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "item.manual.leiyin_quan_pu",
+	"display_name": "雷音拳谱",
+	"item_type": "manual",
+	"rarity": "rare",
+	"learn_skill_id": "skill.fist.leiyin_quan",
+	"base_value": 130,
+	"tags": ["manual", "scarce"]
+}

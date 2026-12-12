@@ -1,0 +1,19 @@
+{
+	"battle_id": "rt.battle.b01_world_sparring_hantan_delay",
+	"capture_route": "Godot MCP screenshot service from the paused detached B01 runtime scene",
+	"captured_combat_tick": 17,
+	"content_hash": "67ad33544ee48f766d820fb8cd87e20348ce758d5a719afd6631edb3e176934e",
+	"reducer_evidence": "b01_hantan_action_delay_playtest_evidence.json",
+	"rival_action_delay_until_tick": 76,
+	"rival_delay_ticks_remaining": 59,
+	"scenario_id": "rt.scenario.b01_world_duel_control_hold",
+	"schema_version": 1,
+	"screenshot": "b01_hantan_delay_badge_t17_seed71000.png",
+	"source_revision": "a57ca11 (action-delay presentation change in working tree)",
+	"state_hash": "cb0b335c01b2da271a3973e90e8777194c4ce334386d07cddf12a84020b1f93c",
+	"viewport": [
+		1280,
+		720
+	],
+	"world_seed": 71000
+}

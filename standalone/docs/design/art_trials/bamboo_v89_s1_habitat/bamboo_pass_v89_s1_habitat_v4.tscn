@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v88_scene/bamboo_pass_v89_ecology_v2.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v89_s1_habitat/s1_habitat_v4_baked.scn" id="2_s1"]
+
+[node name="BambooPassV89S1HabitatV4" instance=ExtResource("1_base")]
+
+[node name="S1HabitatV4" parent="." instance=ExtResource("2_s1")]

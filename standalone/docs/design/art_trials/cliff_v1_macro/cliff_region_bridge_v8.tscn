@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_height_v7.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_bridge_art_v8.tscn" id="2_bridge"]
+
+[node name="CliffRegionBridgeV8" instance=ExtResource("1_base")]
+
+[node name="CliffBridgeArtV8" parent="." instance=ExtResource("2_bridge")]

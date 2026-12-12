@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/journey_temple_cliff_v1/capture_main_roundtrip_v1.gd" id="1_script"]
+
+[node name="CaptureTempleCliffMainRoundtripV1" type="Node"]
+script = ExtResource("1_script")

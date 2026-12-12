@@ -1,0 +1,4381 @@
+{
+  "schema": "jianghu.sihai_model.expected_export.v1",
+  "scope": "Actual refined root descendants before export; source parent/node identities preserved",
+  "root_node": "JH_Sihai_ModelRoot",
+  "source_binding_sha256": "92275303c02e2e645847b6b9714c935f28bbaecdba904bdc6e7b2f7b336271cb",
+  "expected_node_names": [
+    "ANCHOR_ExteriorArrival",
+    "ANCHOR_HomeGuest",
+    "ANCHOR_HomeLiang",
+    "ANCHOR_HomeSong",
+    "ANCHOR_WorkHost",
+    "ANCHOR_WorkKitchen",
+    "CELL_floor_1_11_38",
+    "CELL_floor_1_11_39",
+    "CELL_floor_1_11_40",
+    "CELL_floor_1_11_42",
+    "CELL_floor_1_11_43",
+    "CELL_floor_1_11_44",
+    "CELL_floor_1_11_45",
+    "CELL_floor_1_11_46",
+    "CELL_floor_1_11_47",
+    "CELL_floor_1_11_48",
+    "CELL_floor_1_11_49",
+    "CELL_floor_1_12_37",
+    "CELL_floor_1_12_38",
+    "CELL_floor_1_12_40",
+    "CELL_floor_1_12_41",
+    "CELL_floor_1_12_42",
+    "CELL_floor_1_12_43",
+    "CELL_floor_1_12_45",
+    "CELL_floor_1_12_47",
+    "CELL_floor_1_12_48",
+    "CELL_floor_1_12_49",
+    "CELL_floor_1_13_37",
+    "CELL_floor_1_13_38",
+    "CELL_floor_1_13_39",
+    "CELL_floor_1_13_40",
+    "CELL_floor_1_13_41",
+    "CELL_floor_1_13_42",
+    "CELL_floor_1_13_43",
+    "CELL_floor_1_13_44",
+    "CELL_floor_1_13_45",
+    "CELL_floor_1_13_46",
+    "CELL_floor_1_13_47",
+    "CELL_floor_1_13_48",
+    "CELL_floor_1_13_49",
+    "CELL_floor_1_14_37",
+    "CELL_floor_1_14_38",
+    "CELL_floor_1_14_39",
+    "CELL_floor_1_14_40",
+    "CELL_floor_1_14_41",
+    "CELL_floor_1_14_42",
+    "CELL_floor_1_14_43",
+    "CELL_floor_1_14_44",
+    "CELL_floor_1_14_45",
+    "CELL_floor_1_14_46",
+    "CELL_floor_1_14_47",
+    "CELL_floor_1_14_49",
+    "CELL_floor_1_15_37",
+    "CELL_floor_1_15_38",
+    "CELL_floor_1_15_39",
+    "CELL_floor_1_15_40",
+    "CELL_floor_1_15_41",
+    "CELL_floor_1_15_42",
+    "CELL_floor_1_15_43",
+    "CELL_floor_1_15_44",
+    "CELL_floor_1_15_46",
+    "CELL_floor_1_15_47",
+    "CELL_floor_1_15_48",
+    "CELL_floor_1_15_49",
+    "CELL_floor_1_16_37",
+    "CELL_floor_1_16_38",
+    "CELL_floor_1_16_39",
+    "CELL_floor_1_16_40",
+    "CELL_floor_1_16_41",
+    "CELL_floor_1_16_42",
+    "CELL_floor_1_16_43",
+    "CELL_floor_1_16_44",
+    "CELL_floor_1_16_45",
+    "CELL_floor_1_16_46",
+    "CELL_floor_1_16_47",
+    "CELL_floor_1_16_48",
+    "CELL_floor_1_16_49",
+    "CELL_floor_1_17_36",
+    "CELL_floor_1_17_37",
+    "CELL_floor_1_17_38",
+    "CELL_floor_1_17_43",
+    "CELL_floor_1_18_37",
+    "CELL_floor_1_18_38",
+    "CELL_floor_1_18_39",
+    "CELL_floor_1_18_40",
+    "CELL_floor_1_18_41",
+    "CELL_floor_1_18_42",
+    "CELL_floor_1_18_43",
+    "CELL_floor_1_18_44",
+    "CELL_floor_1_18_45",
+    "CELL_floor_1_18_46",
+    "CELL_floor_1_18_47",
+    "CELL_floor_1_18_48",
+    "CELL_floor_1_18_49",
+    "CELL_floor_1_19_37",
+    "CELL_floor_1_19_38",
+    "CELL_floor_1_19_39",
+    "CELL_floor_1_19_40",
+    "CELL_floor_1_19_42",
+    "CELL_floor_1_19_43",
+    "CELL_floor_1_19_45",
+    "CELL_floor_1_19_46",
+    "CELL_floor_1_19_47",
+    "CELL_floor_1_19_49",
+    "CELL_floor_1_20_37",
+    "CELL_floor_1_20_38",
+    "CELL_floor_1_20_39",
+    "CELL_floor_1_20_40",
+    "CELL_floor_1_20_41",
+    "CELL_floor_1_20_42",
+    "CELL_floor_1_20_43",
+    "CELL_floor_1_20_44",
+    "CELL_floor_1_20_45",
+    "CELL_floor_1_20_46",
+    "CELL_floor_1_20_47",
+    "CELL_floor_1_20_48",
+    "CELL_floor_1_20_49",
+    "CELL_floor_1_21_37",
+    "CELL_floor_1_21_38",
+    "CELL_floor_1_21_39",
+    "CELL_floor_1_21_40",
+    "CELL_floor_1_21_41",
+    "CELL_floor_1_21_42",
+    "CELL_floor_1_21_43",
+    "CELL_floor_1_21_44",
+    "CELL_floor_1_21_45",
+    "CELL_floor_1_21_46",
+    "CELL_floor_1_21_47",
+    "CELL_floor_1_21_48",
+    "CELL_floor_1_21_49",
+    "CELL_floor_1_22_37",
+    "CELL_floor_1_22_39",
+    "CELL_floor_1_22_40",
+    "CELL_floor_1_22_41",
+    "CELL_floor_1_22_42",
+    "CELL_floor_1_22_43",
+    "CELL_floor_1_22_44",
+    "CELL_floor_1_22_45",
+    "CELL_floor_1_22_47",
+    "CELL_floor_1_22_48",
+    "CELL_floor_1_22_49",
+    "CELL_floor_1_23_37",
+    "CELL_floor_1_23_39",
+    "CELL_floor_1_23_40",
+    "CELL_floor_1_23_42",
+    "CELL_floor_1_23_43",
+    "CELL_floor_1_23_45",
+    "CELL_floor_1_23_46",
+    "CELL_floor_1_23_47",
+    "CELL_floor_1_23_48",
+    "CELL_floor_1_23_49",
+    "CELL_floor_2_11_37",
+    "CELL_floor_2_11_38",
+    "CELL_floor_2_11_39",
+    "CELL_floor_2_11_40",
+    "CELL_floor_2_11_41",
+    "CELL_floor_2_11_42",
+    "CELL_floor_2_11_43",
+    "CELL_floor_2_11_44",
+    "CELL_floor_2_11_45",
+    "CELL_floor_2_11_46",
+    "CELL_floor_2_11_47",
+    "CELL_floor_2_11_49",
+    "CELL_floor_2_12_37",
+    "CELL_floor_2_12_38",
+    "CELL_floor_2_12_39",
+    "CELL_floor_2_12_40",
+    "CELL_floor_2_12_42",
+    "CELL_floor_2_12_43",
+    "CELL_floor_2_12_44",
+    "CELL_floor_2_12_46",
+    "CELL_floor_2_12_47",
+    "CELL_floor_2_12_48",
+    "CELL_floor_2_12_49",
+    "CELL_floor_2_13_37",
+    "CELL_floor_2_13_38",
+    "CELL_floor_2_13_39",
+    "CELL_floor_2_13_40",
+    "CELL_floor_2_13_41",
+    "CELL_floor_2_13_42",
+    "CELL_floor_2_13_43",
+    "CELL_floor_2_13_44",
+    "CELL_floor_2_13_45",
+    "CELL_floor_2_13_46",
+    "CELL_floor_2_13_47",
+    "CELL_floor_2_13_48",
+    "CELL_floor_2_13_49",
+    "CELL_floor_2_14_37",
+    "CELL_floor_2_14_39",
+    "CELL_floor_2_14_40",
+    "CELL_floor_2_14_41",
+    "CELL_floor_2_14_42",
+    "CELL_floor_2_14_43",
+    "CELL_floor_2_14_44",
+    "CELL_floor_2_14_45",
+    "CELL_floor_2_14_46",
+    "CELL_floor_2_14_47",
+    "CELL_floor_2_14_48",
+    "CELL_floor_2_14_49",
+    "CELL_floor_2_15_37",
+    "CELL_floor_2_15_39",
+    "CELL_floor_2_15_40",
+    "CELL_floor_2_15_41",
+    "CELL_floor_2_15_42",
+    "CELL_floor_2_15_43",
+    "CELL_floor_2_15_44",
+    "CELL_floor_2_15_45",
+    "CELL_floor_2_15_46",
+    "CELL_floor_2_15_47",
+    "CELL_floor_2_15_48",
+    "CELL_floor_2_15_49",
+    "CELL_floor_2_16_37",
+    "CELL_floor_2_16_38",
+    "CELL_floor_2_16_39",
+    "CELL_floor_2_16_40",
+    "CELL_floor_2_16_41",
+    "CELL_floor_2_16_42",
+    "CELL_floor_2_16_43",
+    "CELL_floor_2_16_44",
+    "CELL_floor_2_16_45",
+    "CELL_floor_2_16_46",
+    "CELL_floor_2_16_47",
+    "CELL_floor_2_16_48",
+    "CELL_floor_2_16_49",
+    "CELL_floor_2_17_37",
+    "CELL_floor_2_17_38",
+    "CELL_floor_2_17_39",
+    "CELL_floor_2_17_40",
+    "CELL_floor_2_17_41",
+    "CELL_floor_2_17_42",
+    "CELL_floor_2_17_43",
+    "CELL_floor_2_17_44",
+    "CELL_floor_2_17_45",
+    "CELL_floor_2_17_46",
+    "CELL_floor_2_17_47",
+    "CELL_floor_2_17_48",
+    "CELL_floor_2_17_49",
+    "CELL_floor_2_18_37",
+    "CELL_floor_2_18_38",
+    "CELL_floor_2_18_43",
+    "CELL_floor_2_18_47",
+    "CELL_floor_2_18_48",
+    "CELL_floor_2_18_49",
+    "CELL_floor_2_19_37",
+    "CELL_floor_2_19_38",
+    "CELL_floor_2_19_39",
+    "CELL_floor_2_19_40",
+    "CELL_floor_2_19_41",
+    "CELL_floor_2_19_42",
+    "CELL_floor_2_19_43",
+    "CELL_floor_2_19_44",
+    "CELL_floor_2_19_45",
+    "CELL_floor_2_19_46",
+    "CELL_floor_2_19_47",
+    "CELL_floor_2_19_48",
+    "CELL_floor_2_19_49",
+    "CELL_floor_2_20_37",
+    "CELL_floor_2_20_39",
+    "CELL_floor_2_20_40",
+    "CELL_floor_2_20_41",
+    "CELL_floor_2_20_42",
+    "CELL_floor_2_20_43",
+    "CELL_floor_2_20_44",
+    "CELL_floor_2_20_46",
+    "CELL_floor_2_20_47",
+    "CELL_floor_2_20_48",
+    "CELL_floor_2_20_49",
+    "CELL_floor_2_21_37",
+    "CELL_floor_2_21_38",
+    "CELL_floor_2_21_39",
+    "CELL_floor_2_21_40",
+    "CELL_floor_2_21_42",
+    "CELL_floor_2_21_43",
+    "CELL_floor_2_21_44",
+    "CELL_floor_2_21_45",
+    "CELL_floor_2_21_46",
+    "CELL_floor_2_21_47",
+    "CELL_floor_2_21_49",
+    "CELL_floor_2_22_37",
+    "CELL_floor_2_22_39",
+    "CELL_floor_2_22_40",
+    "CELL_floor_2_22_41",
+    "CELL_floor_2_22_42",
+    "CELL_floor_2_22_43",
+    "CELL_floor_2_22_44",
+    "CELL_floor_2_22_45",
+    "CELL_floor_2_22_46",
+    "CELL_floor_2_22_47",
+    "CELL_floor_2_22_48",
+    "CELL_floor_2_22_49",
+    "CELL_floor_2_23_37",
+    "CELL_floor_2_23_38",
+    "CELL_floor_2_23_39",
+    "CELL_floor_2_23_40",
+    "CELL_floor_2_23_41",
+    "CELL_floor_2_23_42",
+    "CELL_floor_2_23_43",
+    "CELL_floor_2_23_44",
+    "CELL_floor_2_23_45",
+    "CELL_floor_2_23_46",
+    "CELL_floor_2_23_47",
+    "CELL_floor_2_23_48",
+    "CELL_floor_2_23_49",
+    "Ceiling1",
+    "Ceiling2",
+    "Door_North",
+    "EastWalls1",
+    "EastWalls2",
+    "Floor1",
+    "Floor2",
+    "JH_Sihai_ModelRoot",
+    "NorthWalls1",
+    "NorthWalls2",
+    "Rest_Floor2",
+    "Roof",
+    "Sihai_Exterior_GiltInlay",
+    "Sihai_Exterior_SignAndCarvedBrackets",
+    "Sihai_MainRoof_ClayVariant_0",
+    "Sihai_MainRoof_ClayVariant_1",
+    "Sihai_MainRoof_ClayVariant_2",
+    "Sihai_MainRoof_ClosedPlasterGables",
+    "Sihai_MainRoof_EaveFasciaAndRidge",
+    "Sihai_MainRoof_GableTimberFrames",
+    "Sihai_MainRoof_TimberRoofDeck",
+    "Sihai_NorthCanopy_ClayVariant_0",
+    "Sihai_NorthCanopy_ClayVariant_1",
+    "Sihai_NorthCanopy_ClayVariant_2",
+    "Sihai_NorthCanopy_EaveFasciaAndRidge",
+    "Sihai_NorthCanopy_TimberRoofDeck",
+    "Sihai_NorthDoor_OneSourceCell_Clear",
+    "Sihai_Sign_四海客栈",
+    "Sihai_TwoLanterns_MetalCaps",
+    "Sihai_TwoLanterns_PaperBodies",
+    "Sihai_TwoLanterns_RibsAndTassels",
+    "Sihai_floor_1_AuthoredPartitions",
+    "Sihai_floor_1_East_InteriorCraftedPanelsV2",
+    "Sihai_floor_1_East_InteriorDarkInlayV2",
+    "Sihai_floor_1_East_RecessedWindowLattice",
+    "Sihai_floor_1_East_WindowPaper",
+    "Sihai_floor_1_East_plaster",
+    "Sihai_floor_1_East_stone",
+    "Sihai_floor_1_East_wood",
+    "Sihai_floor_1_FoundationSlab",
+    "Sihai_floor_1_HandLaidFloor",
+    "Sihai_floor_1_HighInteriorLanternJoineryV2",
+    "Sihai_floor_1_HighInteriorLanternPaperV2",
+    "Sihai_floor_1_LowWovenMats",
+    "Sihai_floor_1_NorthFriezeFrameV2",
+    "Sihai_floor_1_NorthFriezeInkV2",
+    "Sihai_floor_1_NorthLandscapeFriezeV2",
+    "Sihai_floor_1_North_InteriorCraftedPanelsV2",
+    "Sihai_floor_1_North_InteriorDarkInlayV2",
+    "Sihai_floor_1_North_RecessedWindowLattice",
+    "Sihai_floor_1_North_WindowPaper",
+    "Sihai_floor_1_North_plaster",
+    "Sihai_floor_1_North_stone",
+    "Sihai_floor_1_North_wood",
+    "Sihai_floor_1_PartitionTimber",
+    "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Details",
+    "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Linen",
+    "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Wood",
+    "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_Ceramic",
+    "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_CraftV2_TeaPot",
+    "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_CraftV2_TeaPotTrim",
+    "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_Wood",
+    "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_Ceramic",
+    "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_CraftV2_TeaPot",
+    "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_CraftV2_TeaPotTrim",
+    "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_Wood",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_BrickMortar",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_FireboxBrickwork",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_FireboxDepth",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Details",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Iron",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Masonry",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Wood",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_BrickMortar",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_FireboxBrickwork",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_FireboxDepth",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Details",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Iron",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Masonry",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Wood",
+    "Sihai_floor_1_SourceFurniture_05_Art8_bench_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_05_Art8_bench_CraftV2_Joinery",
+    "Sihai_floor_1_SourceFurniture_05_Art8_bench_Details",
+    "Sihai_floor_1_SourceFurniture_05_Art8_bench_Wood",
+    "Sihai_floor_1_SourceFurniture_06_Art10_round_stool_Wood",
+    "Sihai_floor_1_SourceFurniture_07_Art63_round_table_Ceramic",
+    "Sihai_floor_1_SourceFurniture_07_Art63_round_table_CraftV2_TeaPot",
+    "Sihai_floor_1_SourceFurniture_07_Art63_round_table_CraftV2_TeaPotTrim",
+    "Sihai_floor_1_SourceFurniture_07_Art63_round_table_Wood",
+    "Sihai_floor_1_SourceFurniture_08_Art8_bench_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_08_Art8_bench_CraftV2_Joinery",
+    "Sihai_floor_1_SourceFurniture_08_Art8_bench_Details",
+    "Sihai_floor_1_SourceFurniture_08_Art8_bench_Wood",
+    "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_Ceramic",
+    "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_CraftV2_TeaPot",
+    "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_CraftV2_TeaPotTrim",
+    "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_Wood",
+    "Sihai_floor_1_SourceFurniture_10_Art9_bench_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_10_Art9_bench_CraftV2_Joinery",
+    "Sihai_floor_1_SourceFurniture_10_Art9_bench_Details",
+    "Sihai_floor_1_SourceFurniture_10_Art9_bench_Wood",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_BrickMortar",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_FireboxBrickwork",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_FireboxDepth",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Details",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Iron",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Masonry",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Wood",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_BrickMortar",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_FireboxBrickwork",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_FireboxDepth",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Details",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Iron",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Masonry",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Wood",
+    "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Details",
+    "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Iron",
+    "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Wood",
+    "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Details",
+    "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Linen",
+    "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Wood",
+    "Sihai_floor_1_South_InteriorCraftedPanelsV2",
+    "Sihai_floor_1_South_InteriorDarkInlayV2",
+    "Sihai_floor_1_South_RecessedWindowLattice",
+    "Sihai_floor_1_South_WindowPaper",
+    "Sihai_floor_1_South_plaster",
+    "Sihai_floor_1_South_stone",
+    "Sihai_floor_1_South_wood",
+    "Sihai_floor_1_StructuralBeamsAboveHeadroom",
+    "Sihai_floor_1_West_InteriorCraftedPanelsV2",
+    "Sihai_floor_1_West_InteriorDarkInlayV2",
+    "Sihai_floor_1_West_RecessedWindowLattice",
+    "Sihai_floor_1_West_WindowPaper",
+    "Sihai_floor_1_West_plaster",
+    "Sihai_floor_1_West_stone",
+    "Sihai_floor_1_West_wood",
+    "Sihai_floor_1_WovenRunnerBordersV2",
+    "Sihai_floor_1_WovenRunnerThreadV2",
+    "Sihai_floor_2_AuthoredPartitions",
+    "Sihai_floor_2_East_InteriorCraftedPanelsV2",
+    "Sihai_floor_2_East_InteriorDarkInlayV2",
+    "Sihai_floor_2_East_RecessedWindowLattice",
+    "Sihai_floor_2_East_WindowPaper",
+    "Sihai_floor_2_East_plaster",
+    "Sihai_floor_2_East_stone",
+    "Sihai_floor_2_East_wood",
+    "Sihai_floor_2_FoundationSlab",
+    "Sihai_floor_2_HandLaidFloor",
+    "Sihai_floor_2_HighInteriorLanternJoineryV2",
+    "Sihai_floor_2_HighInteriorLanternPaperV2",
+    "Sihai_floor_2_LowWovenMats",
+    "Sihai_floor_2_NorthFriezeFrameV2",
+    "Sihai_floor_2_NorthFriezeInkV2",
+    "Sihai_floor_2_NorthLandscapeFriezeV2",
+    "Sihai_floor_2_North_InteriorCraftedPanelsV2",
+    "Sihai_floor_2_North_InteriorDarkInlayV2",
+    "Sihai_floor_2_North_RecessedWindowLattice",
+    "Sihai_floor_2_North_WindowPaper",
+    "Sihai_floor_2_North_plaster",
+    "Sihai_floor_2_North_stone",
+    "Sihai_floor_2_North_wood",
+    "Sihai_floor_2_PartitionTimber",
+    "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_Details",
+    "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_Wood",
+    "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_Details",
+    "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_Wood",
+    "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Details",
+    "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Linen",
+    "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Wood",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Ceramic",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Details",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Wood",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_Details",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_Details",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_Details",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_Details",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_Details",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_09_Art17_bench_CraftV2_ForgedIron",
+    "Sihai_floor_2_SourceFurniture_09_Art17_bench_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_09_Art17_bench_Details",
+    "Sihai_floor_2_SourceFurniture_09_Art17_bench_Wood",
+    "Sihai_floor_2_South_InteriorCraftedPanelsV2",
+    "Sihai_floor_2_South_InteriorDarkInlayV2",
+    "Sihai_floor_2_South_RecessedWindowLattice",
+    "Sihai_floor_2_South_WindowPaper",
+    "Sihai_floor_2_South_plaster",
+    "Sihai_floor_2_South_stone",
+    "Sihai_floor_2_South_wood",
+    "Sihai_floor_2_StructuralBeamsAboveHeadroom",
+    "Sihai_floor_2_West_InteriorCraftedPanelsV2",
+    "Sihai_floor_2_West_InteriorDarkInlayV2",
+    "Sihai_floor_2_West_RecessedWindowLattice",
+    "Sihai_floor_2_West_WindowPaper",
+    "Sihai_floor_2_West_plaster",
+    "Sihai_floor_2_West_stone",
+    "Sihai_floor_2_West_wood",
+    "Sihai_floor_2_WovenRunnerBordersV2",
+    "Sihai_floor_2_WovenRunnerThreadV2",
+    "SourceAnchors",
+    "SouthWalls1",
+    "SouthWalls2",
+    "Stair_Floor1",
+    "Stair_Floor2",
+    "WestWalls1",
+    "WestWalls2"
+  ],
+  "expected_mesh_node_names": [
+    "Sihai_Exterior_GiltInlay",
+    "Sihai_Exterior_SignAndCarvedBrackets",
+    "Sihai_MainRoof_ClayVariant_0",
+    "Sihai_MainRoof_ClayVariant_1",
+    "Sihai_MainRoof_ClayVariant_2",
+    "Sihai_MainRoof_ClosedPlasterGables",
+    "Sihai_MainRoof_EaveFasciaAndRidge",
+    "Sihai_MainRoof_GableTimberFrames",
+    "Sihai_MainRoof_TimberRoofDeck",
+    "Sihai_NorthCanopy_ClayVariant_0",
+    "Sihai_NorthCanopy_ClayVariant_1",
+    "Sihai_NorthCanopy_ClayVariant_2",
+    "Sihai_NorthCanopy_EaveFasciaAndRidge",
+    "Sihai_NorthCanopy_TimberRoofDeck",
+    "Sihai_NorthDoor_OneSourceCell_Clear",
+    "Sihai_Sign_四海客栈",
+    "Sihai_TwoLanterns_MetalCaps",
+    "Sihai_TwoLanterns_PaperBodies",
+    "Sihai_TwoLanterns_RibsAndTassels",
+    "Sihai_floor_1_AuthoredPartitions",
+    "Sihai_floor_1_East_InteriorCraftedPanelsV2",
+    "Sihai_floor_1_East_InteriorDarkInlayV2",
+    "Sihai_floor_1_East_RecessedWindowLattice",
+    "Sihai_floor_1_East_WindowPaper",
+    "Sihai_floor_1_East_plaster",
+    "Sihai_floor_1_East_stone",
+    "Sihai_floor_1_East_wood",
+    "Sihai_floor_1_FoundationSlab",
+    "Sihai_floor_1_HandLaidFloor",
+    "Sihai_floor_1_HighInteriorLanternJoineryV2",
+    "Sihai_floor_1_HighInteriorLanternPaperV2",
+    "Sihai_floor_1_LowWovenMats",
+    "Sihai_floor_1_NorthFriezeFrameV2",
+    "Sihai_floor_1_NorthFriezeInkV2",
+    "Sihai_floor_1_NorthLandscapeFriezeV2",
+    "Sihai_floor_1_North_InteriorCraftedPanelsV2",
+    "Sihai_floor_1_North_InteriorDarkInlayV2",
+    "Sihai_floor_1_North_RecessedWindowLattice",
+    "Sihai_floor_1_North_WindowPaper",
+    "Sihai_floor_1_North_plaster",
+    "Sihai_floor_1_North_stone",
+    "Sihai_floor_1_North_wood",
+    "Sihai_floor_1_PartitionTimber",
+    "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Details",
+    "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Linen",
+    "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Wood",
+    "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_Ceramic",
+    "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_CraftV2_TeaPot",
+    "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_CraftV2_TeaPotTrim",
+    "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_Wood",
+    "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_Ceramic",
+    "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_CraftV2_TeaPot",
+    "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_CraftV2_TeaPotTrim",
+    "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_Wood",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_BrickMortar",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_FireboxBrickwork",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_FireboxDepth",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Details",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Iron",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Masonry",
+    "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Wood",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_BrickMortar",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_FireboxBrickwork",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_FireboxDepth",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Details",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Iron",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Masonry",
+    "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Wood",
+    "Sihai_floor_1_SourceFurniture_05_Art8_bench_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_05_Art8_bench_CraftV2_Joinery",
+    "Sihai_floor_1_SourceFurniture_05_Art8_bench_Details",
+    "Sihai_floor_1_SourceFurniture_05_Art8_bench_Wood",
+    "Sihai_floor_1_SourceFurniture_06_Art10_round_stool_Wood",
+    "Sihai_floor_1_SourceFurniture_07_Art63_round_table_Ceramic",
+    "Sihai_floor_1_SourceFurniture_07_Art63_round_table_CraftV2_TeaPot",
+    "Sihai_floor_1_SourceFurniture_07_Art63_round_table_CraftV2_TeaPotTrim",
+    "Sihai_floor_1_SourceFurniture_07_Art63_round_table_Wood",
+    "Sihai_floor_1_SourceFurniture_08_Art8_bench_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_08_Art8_bench_CraftV2_Joinery",
+    "Sihai_floor_1_SourceFurniture_08_Art8_bench_Details",
+    "Sihai_floor_1_SourceFurniture_08_Art8_bench_Wood",
+    "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_Ceramic",
+    "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_CraftV2_TeaPot",
+    "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_CraftV2_TeaPotTrim",
+    "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_Wood",
+    "Sihai_floor_1_SourceFurniture_10_Art9_bench_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_10_Art9_bench_CraftV2_Joinery",
+    "Sihai_floor_1_SourceFurniture_10_Art9_bench_Details",
+    "Sihai_floor_1_SourceFurniture_10_Art9_bench_Wood",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_BrickMortar",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_FireboxBrickwork",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_FireboxDepth",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Details",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Iron",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Masonry",
+    "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Wood",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_BrickMortar",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_FireboxBrickwork",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_FireboxDepth",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_ForgedIron",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Details",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Iron",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Masonry",
+    "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Wood",
+    "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Details",
+    "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Iron",
+    "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Wood",
+    "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Details",
+    "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Linen",
+    "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Wood",
+    "Sihai_floor_1_South_InteriorCraftedPanelsV2",
+    "Sihai_floor_1_South_InteriorDarkInlayV2",
+    "Sihai_floor_1_South_RecessedWindowLattice",
+    "Sihai_floor_1_South_WindowPaper",
+    "Sihai_floor_1_South_plaster",
+    "Sihai_floor_1_South_stone",
+    "Sihai_floor_1_South_wood",
+    "Sihai_floor_1_StructuralBeamsAboveHeadroom",
+    "Sihai_floor_1_West_InteriorCraftedPanelsV2",
+    "Sihai_floor_1_West_InteriorDarkInlayV2",
+    "Sihai_floor_1_West_RecessedWindowLattice",
+    "Sihai_floor_1_West_WindowPaper",
+    "Sihai_floor_1_West_plaster",
+    "Sihai_floor_1_West_stone",
+    "Sihai_floor_1_West_wood",
+    "Sihai_floor_1_WovenRunnerBordersV2",
+    "Sihai_floor_1_WovenRunnerThreadV2",
+    "Sihai_floor_2_AuthoredPartitions",
+    "Sihai_floor_2_East_InteriorCraftedPanelsV2",
+    "Sihai_floor_2_East_InteriorDarkInlayV2",
+    "Sihai_floor_2_East_RecessedWindowLattice",
+    "Sihai_floor_2_East_WindowPaper",
+    "Sihai_floor_2_East_plaster",
+    "Sihai_floor_2_East_stone",
+    "Sihai_floor_2_East_wood",
+    "Sihai_floor_2_FoundationSlab",
+    "Sihai_floor_2_HandLaidFloor",
+    "Sihai_floor_2_HighInteriorLanternJoineryV2",
+    "Sihai_floor_2_HighInteriorLanternPaperV2",
+    "Sihai_floor_2_LowWovenMats",
+    "Sihai_floor_2_NorthFriezeFrameV2",
+    "Sihai_floor_2_NorthFriezeInkV2",
+    "Sihai_floor_2_NorthLandscapeFriezeV2",
+    "Sihai_floor_2_North_InteriorCraftedPanelsV2",
+    "Sihai_floor_2_North_InteriorDarkInlayV2",
+    "Sihai_floor_2_North_RecessedWindowLattice",
+    "Sihai_floor_2_North_WindowPaper",
+    "Sihai_floor_2_North_plaster",
+    "Sihai_floor_2_North_stone",
+    "Sihai_floor_2_North_wood",
+    "Sihai_floor_2_PartitionTimber",
+    "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_Details",
+    "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_Wood",
+    "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_Details",
+    "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_Wood",
+    "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Details",
+    "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Linen",
+    "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Wood",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Ceramic",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Details",
+    "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Wood",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_Details",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_04_Art20_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_Details",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_05_Art21_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_Details",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_06_Art19_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_Details",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_07_Art16_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_CraftV2_Inlay",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_Details",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_Linen",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_Wood",
+    "Sihai_floor_2_SourceFurniture_08_Art23_bed_WovenCover",
+    "Sihai_floor_2_SourceFurniture_09_Art17_bench_CraftV2_ForgedIron",
+    "Sihai_floor_2_SourceFurniture_09_Art17_bench_CraftV2_Joinery",
+    "Sihai_floor_2_SourceFurniture_09_Art17_bench_Details",
+    "Sihai_floor_2_SourceFurniture_09_Art17_bench_Wood",
+    "Sihai_floor_2_South_InteriorCraftedPanelsV2",
+    "Sihai_floor_2_South_InteriorDarkInlayV2",
+    "Sihai_floor_2_South_RecessedWindowLattice",
+    "Sihai_floor_2_South_WindowPaper",
+    "Sihai_floor_2_South_plaster",
+    "Sihai_floor_2_South_stone",
+    "Sihai_floor_2_South_wood",
+    "Sihai_floor_2_StructuralBeamsAboveHeadroom",
+    "Sihai_floor_2_West_InteriorCraftedPanelsV2",
+    "Sihai_floor_2_West_InteriorDarkInlayV2",
+    "Sihai_floor_2_West_RecessedWindowLattice",
+    "Sihai_floor_2_West_WindowPaper",
+    "Sihai_floor_2_West_plaster",
+    "Sihai_floor_2_West_stone",
+    "Sihai_floor_2_West_wood",
+    "Sihai_floor_2_WovenRunnerBordersV2",
+    "Sihai_floor_2_WovenRunnerThreadV2"
+  ],
+  "expected_empty_node_names": [
+    "ANCHOR_ExteriorArrival",
+    "ANCHOR_HomeGuest",
+    "ANCHOR_HomeLiang",
+    "ANCHOR_HomeSong",
+    "ANCHOR_WorkHost",
+    "ANCHOR_WorkKitchen",
+    "CELL_floor_1_11_38",
+    "CELL_floor_1_11_39",
+    "CELL_floor_1_11_40",
+    "CELL_floor_1_11_42",
+    "CELL_floor_1_11_43",
+    "CELL_floor_1_11_44",
+    "CELL_floor_1_11_45",
+    "CELL_floor_1_11_46",
+    "CELL_floor_1_11_47",
+    "CELL_floor_1_11_48",
+    "CELL_floor_1_11_49",
+    "CELL_floor_1_12_37",
+    "CELL_floor_1_12_38",
+    "CELL_floor_1_12_40",
+    "CELL_floor_1_12_41",
+    "CELL_floor_1_12_42",
+    "CELL_floor_1_12_43",
+    "CELL_floor_1_12_45",
+    "CELL_floor_1_12_47",
+    "CELL_floor_1_12_48",
+    "CELL_floor_1_12_49",
+    "CELL_floor_1_13_37",
+    "CELL_floor_1_13_38",
+    "CELL_floor_1_13_39",
+    "CELL_floor_1_13_40",
+    "CELL_floor_1_13_41",
+    "CELL_floor_1_13_42",
+    "CELL_floor_1_13_43",
+    "CELL_floor_1_13_44",
+    "CELL_floor_1_13_45",
+    "CELL_floor_1_13_46",
+    "CELL_floor_1_13_47",
+    "CELL_floor_1_13_48",
+    "CELL_floor_1_13_49",
+    "CELL_floor_1_14_37",
+    "CELL_floor_1_14_38",
+    "CELL_floor_1_14_39",
+    "CELL_floor_1_14_40",
+    "CELL_floor_1_14_41",
+    "CELL_floor_1_14_42",
+    "CELL_floor_1_14_43",
+    "CELL_floor_1_14_44",
+    "CELL_floor_1_14_45",
+    "CELL_floor_1_14_46",
+    "CELL_floor_1_14_47",
+    "CELL_floor_1_14_49",
+    "CELL_floor_1_15_37",
+    "CELL_floor_1_15_38",
+    "CELL_floor_1_15_39",
+    "CELL_floor_1_15_40",
+    "CELL_floor_1_15_41",
+    "CELL_floor_1_15_42",
+    "CELL_floor_1_15_43",
+    "CELL_floor_1_15_44",
+    "CELL_floor_1_15_46",
+    "CELL_floor_1_15_47",
+    "CELL_floor_1_15_48",
+    "CELL_floor_1_15_49",
+    "CELL_floor_1_16_37",
+    "CELL_floor_1_16_38",
+    "CELL_floor_1_16_39",
+    "CELL_floor_1_16_40",
+    "CELL_floor_1_16_41",
+    "CELL_floor_1_16_42",
+    "CELL_floor_1_16_43",
+    "CELL_floor_1_16_44",
+    "CELL_floor_1_16_45",
+    "CELL_floor_1_16_46",
+    "CELL_floor_1_16_47",
+    "CELL_floor_1_16_48",
+    "CELL_floor_1_16_49",
+    "CELL_floor_1_17_36",
+    "CELL_floor_1_17_37",
+    "CELL_floor_1_17_38",
+    "CELL_floor_1_17_43",
+    "CELL_floor_1_18_37",
+    "CELL_floor_1_18_38",
+    "CELL_floor_1_18_39",
+    "CELL_floor_1_18_40",
+    "CELL_floor_1_18_41",
+    "CELL_floor_1_18_42",
+    "CELL_floor_1_18_43",
+    "CELL_floor_1_18_44",
+    "CELL_floor_1_18_45",
+    "CELL_floor_1_18_46",
+    "CELL_floor_1_18_47",
+    "CELL_floor_1_18_48",
+    "CELL_floor_1_18_49",
+    "CELL_floor_1_19_37",
+    "CELL_floor_1_19_38",
+    "CELL_floor_1_19_39",
+    "CELL_floor_1_19_40",
+    "CELL_floor_1_19_42",
+    "CELL_floor_1_19_43",
+    "CELL_floor_1_19_45",
+    "CELL_floor_1_19_46",
+    "CELL_floor_1_19_47",
+    "CELL_floor_1_19_49",
+    "CELL_floor_1_20_37",
+    "CELL_floor_1_20_38",
+    "CELL_floor_1_20_39",
+    "CELL_floor_1_20_40",
+    "CELL_floor_1_20_41",
+    "CELL_floor_1_20_42",
+    "CELL_floor_1_20_43",
+    "CELL_floor_1_20_44",
+    "CELL_floor_1_20_45",
+    "CELL_floor_1_20_46",
+    "CELL_floor_1_20_47",
+    "CELL_floor_1_20_48",
+    "CELL_floor_1_20_49",
+    "CELL_floor_1_21_37",
+    "CELL_floor_1_21_38",
+    "CELL_floor_1_21_39",
+    "CELL_floor_1_21_40",
+    "CELL_floor_1_21_41",
+    "CELL_floor_1_21_42",
+    "CELL_floor_1_21_43",
+    "CELL_floor_1_21_44",
+    "CELL_floor_1_21_45",
+    "CELL_floor_1_21_46",
+    "CELL_floor_1_21_47",
+    "CELL_floor_1_21_48",
+    "CELL_floor_1_21_49",
+    "CELL_floor_1_22_37",
+    "CELL_floor_1_22_39",
+    "CELL_floor_1_22_40",
+    "CELL_floor_1_22_41",
+    "CELL_floor_1_22_42",
+    "CELL_floor_1_22_43",
+    "CELL_floor_1_22_44",
+    "CELL_floor_1_22_45",
+    "CELL_floor_1_22_47",
+    "CELL_floor_1_22_48",
+    "CELL_floor_1_22_49",
+    "CELL_floor_1_23_37",
+    "CELL_floor_1_23_39",
+    "CELL_floor_1_23_40",
+    "CELL_floor_1_23_42",
+    "CELL_floor_1_23_43",
+    "CELL_floor_1_23_45",
+    "CELL_floor_1_23_46",
+    "CELL_floor_1_23_47",
+    "CELL_floor_1_23_48",
+    "CELL_floor_1_23_49",
+    "CELL_floor_2_11_37",
+    "CELL_floor_2_11_38",
+    "CELL_floor_2_11_39",
+    "CELL_floor_2_11_40",
+    "CELL_floor_2_11_41",
+    "CELL_floor_2_11_42",
+    "CELL_floor_2_11_43",
+    "CELL_floor_2_11_44",
+    "CELL_floor_2_11_45",
+    "CELL_floor_2_11_46",
+    "CELL_floor_2_11_47",
+    "CELL_floor_2_11_49",
+    "CELL_floor_2_12_37",
+    "CELL_floor_2_12_38",
+    "CELL_floor_2_12_39",
+    "CELL_floor_2_12_40",
+    "CELL_floor_2_12_42",
+    "CELL_floor_2_12_43",
+    "CELL_floor_2_12_44",
+    "CELL_floor_2_12_46",
+    "CELL_floor_2_12_47",
+    "CELL_floor_2_12_48",
+    "CELL_floor_2_12_49",
+    "CELL_floor_2_13_37",
+    "CELL_floor_2_13_38",
+    "CELL_floor_2_13_39",
+    "CELL_floor_2_13_40",
+    "CELL_floor_2_13_41",
+    "CELL_floor_2_13_42",
+    "CELL_floor_2_13_43",
+    "CELL_floor_2_13_44",
+    "CELL_floor_2_13_45",
+    "CELL_floor_2_13_46",
+    "CELL_floor_2_13_47",
+    "CELL_floor_2_13_48",
+    "CELL_floor_2_13_49",
+    "CELL_floor_2_14_37",
+    "CELL_floor_2_14_39",
+    "CELL_floor_2_14_40",
+    "CELL_floor_2_14_41",
+    "CELL_floor_2_14_42",
+    "CELL_floor_2_14_43",
+    "CELL_floor_2_14_44",
+    "CELL_floor_2_14_45",
+    "CELL_floor_2_14_46",
+    "CELL_floor_2_14_47",
+    "CELL_floor_2_14_48",
+    "CELL_floor_2_14_49",
+    "CELL_floor_2_15_37",
+    "CELL_floor_2_15_39",
+    "CELL_floor_2_15_40",
+    "CELL_floor_2_15_41",
+    "CELL_floor_2_15_42",
+    "CELL_floor_2_15_43",
+    "CELL_floor_2_15_44",
+    "CELL_floor_2_15_45",
+    "CELL_floor_2_15_46",
+    "CELL_floor_2_15_47",
+    "CELL_floor_2_15_48",
+    "CELL_floor_2_15_49",
+    "CELL_floor_2_16_37",
+    "CELL_floor_2_16_38",
+    "CELL_floor_2_16_39",
+    "CELL_floor_2_16_40",
+    "CELL_floor_2_16_41",
+    "CELL_floor_2_16_42",
+    "CELL_floor_2_16_43",
+    "CELL_floor_2_16_44",
+    "CELL_floor_2_16_45",
+    "CELL_floor_2_16_46",
+    "CELL_floor_2_16_47",
+    "CELL_floor_2_16_48",
+    "CELL_floor_2_16_49",
+    "CELL_floor_2_17_37",
+    "CELL_floor_2_17_38",
+    "CELL_floor_2_17_39",
+    "CELL_floor_2_17_40",
+    "CELL_floor_2_17_41",
+    "CELL_floor_2_17_42",
+    "CELL_floor_2_17_43",
+    "CELL_floor_2_17_44",
+    "CELL_floor_2_17_45",
+    "CELL_floor_2_17_46",
+    "CELL_floor_2_17_47",
+    "CELL_floor_2_17_48",
+    "CELL_floor_2_17_49",
+    "CELL_floor_2_18_37",
+    "CELL_floor_2_18_38",
+    "CELL_floor_2_18_43",
+    "CELL_floor_2_18_47",
+    "CELL_floor_2_18_48",
+    "CELL_floor_2_18_49",
+    "CELL_floor_2_19_37",
+    "CELL_floor_2_19_38",
+    "CELL_floor_2_19_39",
+    "CELL_floor_2_19_40",
+    "CELL_floor_2_19_41",
+    "CELL_floor_2_19_42",
+    "CELL_floor_2_19_43",
+    "CELL_floor_2_19_44",
+    "CELL_floor_2_19_45",
+    "CELL_floor_2_19_46",
+    "CELL_floor_2_19_47",
+    "CELL_floor_2_19_48",
+    "CELL_floor_2_19_49",
+    "CELL_floor_2_20_37",
+    "CELL_floor_2_20_39",
+    "CELL_floor_2_20_40",
+    "CELL_floor_2_20_41",
+    "CELL_floor_2_20_42",
+    "CELL_floor_2_20_43",
+    "CELL_floor_2_20_44",
+    "CELL_floor_2_20_46",
+    "CELL_floor_2_20_47",
+    "CELL_floor_2_20_48",
+    "CELL_floor_2_20_49",
+    "CELL_floor_2_21_37",
+    "CELL_floor_2_21_38",
+    "CELL_floor_2_21_39",
+    "CELL_floor_2_21_40",
+    "CELL_floor_2_21_42",
+    "CELL_floor_2_21_43",
+    "CELL_floor_2_21_44",
+    "CELL_floor_2_21_45",
+    "CELL_floor_2_21_46",
+    "CELL_floor_2_21_47",
+    "CELL_floor_2_21_49",
+    "CELL_floor_2_22_37",
+    "CELL_floor_2_22_39",
+    "CELL_floor_2_22_40",
+    "CELL_floor_2_22_41",
+    "CELL_floor_2_22_42",
+    "CELL_floor_2_22_43",
+    "CELL_floor_2_22_44",
+    "CELL_floor_2_22_45",
+    "CELL_floor_2_22_46",
+    "CELL_floor_2_22_47",
+    "CELL_floor_2_22_48",
+    "CELL_floor_2_22_49",
+    "CELL_floor_2_23_37",
+    "CELL_floor_2_23_38",
+    "CELL_floor_2_23_39",
+    "CELL_floor_2_23_40",
+    "CELL_floor_2_23_41",
+    "CELL_floor_2_23_42",
+    "CELL_floor_2_23_43",
+    "CELL_floor_2_23_44",
+    "CELL_floor_2_23_45",
+    "CELL_floor_2_23_46",
+    "CELL_floor_2_23_47",
+    "CELL_floor_2_23_48",
+    "CELL_floor_2_23_49",
+    "Ceiling1",
+    "Ceiling2",
+    "Door_North",
+    "EastWalls1",
+    "EastWalls2",
+    "Floor1",
+    "Floor2",
+    "JH_Sihai_ModelRoot",
+    "NorthWalls1",
+    "NorthWalls2",
+    "Rest_Floor2",
+    "Roof",
+    "SourceAnchors",
+    "SouthWalls1",
+    "SouthWalls2",
+    "Stair_Floor1",
+    "Stair_Floor2",
+    "WestWalls1",
+    "WestWalls2"
+  ],
+  "objects": [
+    {
+      "name": "ANCHOR_ExteriorArrival",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "ANCHOR_HomeGuest",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "ANCHOR_HomeLiang",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "ANCHOR_HomeSong",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "ANCHOR_WorkHost",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "ANCHOR_WorkKitchen",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_11_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_12_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_13_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_14_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_15_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_16_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_17_36",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_17_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_17_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_17_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_18_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_19_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_20_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_21_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_22_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_1_23_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_11_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_12_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_13_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_14_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_15_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_16_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_17_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_18_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_18_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_18_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_18_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_18_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_18_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_19_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_20_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_21_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_22_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_37",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_38",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_39",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_40",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_41",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_42",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_43",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_44",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_45",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_46",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_47",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_48",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "CELL_floor_2_23_49",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Ceiling1",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Ceiling2",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Door_North",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "EastWalls1",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "EastWalls2",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Floor1",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Floor2",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "JH_Sihai_ModelRoot",
+      "blender_type": "EMPTY",
+      "parent": null,
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "NorthWalls1",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "NorthWalls2",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Rest_Floor2",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Roof",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Sihai_Exterior_GiltInlay",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_Exterior_GiltInlay_Mesh"
+    },
+    {
+      "name": "Sihai_Exterior_SignAndCarvedBrackets",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_Exterior_SignAndCarvedBrackets_Mesh"
+    },
+    {
+      "name": "Sihai_MainRoof_ClayVariant_0",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_MainRoof_ClayVariant_0_Mesh"
+    },
+    {
+      "name": "Sihai_MainRoof_ClayVariant_1",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_MainRoof_ClayVariant_1_Mesh"
+    },
+    {
+      "name": "Sihai_MainRoof_ClayVariant_2",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_MainRoof_ClayVariant_2_Mesh"
+    },
+    {
+      "name": "Sihai_MainRoof_ClosedPlasterGables",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_MainRoof_ClosedPlasterGables_Mesh"
+    },
+    {
+      "name": "Sihai_MainRoof_EaveFasciaAndRidge",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_MainRoof_EaveFasciaAndRidge_Mesh"
+    },
+    {
+      "name": "Sihai_MainRoof_GableTimberFrames",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_MainRoof_GableTimberFrames_Mesh"
+    },
+    {
+      "name": "Sihai_MainRoof_TimberRoofDeck",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_MainRoof_TimberRoofDeck_Mesh"
+    },
+    {
+      "name": "Sihai_NorthCanopy_ClayVariant_0",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_NorthCanopy_ClayVariant_0_Mesh"
+    },
+    {
+      "name": "Sihai_NorthCanopy_ClayVariant_1",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_NorthCanopy_ClayVariant_1_Mesh"
+    },
+    {
+      "name": "Sihai_NorthCanopy_ClayVariant_2",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_NorthCanopy_ClayVariant_2_Mesh"
+    },
+    {
+      "name": "Sihai_NorthCanopy_EaveFasciaAndRidge",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_NorthCanopy_EaveFasciaAndRidge_Mesh"
+    },
+    {
+      "name": "Sihai_NorthCanopy_TimberRoofDeck",
+      "blender_type": "MESH",
+      "parent": "Roof",
+      "mesh_datablock_name": "Sihai_NorthCanopy_TimberRoofDeck_Mesh"
+    },
+    {
+      "name": "Sihai_NorthDoor_OneSourceCell_Clear",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_NorthDoor_OneSourceCell_Clear_Mesh"
+    },
+    {
+      "name": "Sihai_Sign_四海客栈",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_Sign_EditableChineseText"
+    },
+    {
+      "name": "Sihai_TwoLanterns_MetalCaps",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_TwoLanterns_MetalCaps_Mesh"
+    },
+    {
+      "name": "Sihai_TwoLanterns_PaperBodies",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_TwoLanterns_PaperBodies_Mesh"
+    },
+    {
+      "name": "Sihai_TwoLanterns_RibsAndTassels",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_TwoLanterns_RibsAndTassels_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_AuthoredPartitions",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_AuthoredPartitions_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_East_InteriorCraftedPanelsV2",
+      "blender_type": "MESH",
+      "parent": "EastWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_East_InteriorCraftedPanelsV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_East_InteriorDarkInlayV2",
+      "blender_type": "MESH",
+      "parent": "EastWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_East_InteriorDarkInlayV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_East_RecessedWindowLattice",
+      "blender_type": "MESH",
+      "parent": "EastWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_East_RecessedWindowLattice_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_East_WindowPaper",
+      "blender_type": "MESH",
+      "parent": "EastWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_East_WindowPaper_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_East_plaster",
+      "blender_type": "MESH",
+      "parent": "EastWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_East_plaster_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_East_stone",
+      "blender_type": "MESH",
+      "parent": "EastWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_East_stone_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_East_wood",
+      "blender_type": "MESH",
+      "parent": "EastWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_East_wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_FoundationSlab",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_FoundationSlab_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_HandLaidFloor",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_HandLaidFloor_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_HighInteriorLanternJoineryV2",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_HighInteriorLanternJoineryV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_HighInteriorLanternPaperV2",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_HighInteriorLanternPaperV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_LowWovenMats",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_LowWovenMats_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_NorthFriezeFrameV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_NorthFriezeFrameV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_NorthFriezeInkV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_NorthFriezeInkV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_NorthLandscapeFriezeV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_NorthLandscapeFriezeV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_North_InteriorCraftedPanelsV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_North_InteriorCraftedPanelsV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_North_InteriorDarkInlayV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_North_InteriorDarkInlayV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_North_RecessedWindowLattice",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_North_RecessedWindowLattice_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_North_WindowPaper",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_North_WindowPaper_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_North_plaster",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_North_plaster_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_North_stone",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_North_stone_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_North_wood",
+      "blender_type": "MESH",
+      "parent": "NorthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_North_wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_PartitionTimber",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_PartitionTimber_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Linen",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Linen_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_00_Art38_l_counter_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_Ceramic",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_Ceramic_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_CraftV2_TeaPot",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_CraftV2_TeaPot_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_CraftV2_TeaPotTrim",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_CraftV2_TeaPotTrim_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_01_Art3_dining_table_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_Ceramic",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_Ceramic_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_CraftV2_TeaPot",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_CraftV2_TeaPot_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_CraftV2_TeaPotTrim",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_CraftV2_TeaPotTrim_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_02_Art7_dining_table_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_BrickMortar",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_BrickMortar_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_FireboxBrickwork",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_FireboxBrickwork_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_FireboxDepth",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_FireboxDepth_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_ForgedIron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_CraftV2_ForgedIron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Details_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Iron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Iron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Masonry",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Masonry_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_03_Art61_hearth_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_BrickMortar",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_BrickMortar_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_FireboxBrickwork",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_FireboxBrickwork_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_FireboxDepth",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_FireboxDepth_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_ForgedIron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_CraftV2_ForgedIron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Details_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Iron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Iron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Masonry",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Masonry_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_04_Art60_brick_hearth_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_05_Art8_bench_CraftV2_ForgedIron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_05_Art8_bench_CraftV2_ForgedIron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_05_Art8_bench_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_05_Art8_bench_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_05_Art8_bench_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_05_Art8_bench_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_05_Art8_bench_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_05_Art8_bench_Wood_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_06_Art10_round_stool_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_06_Art10_round_stool_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_07_Art63_round_table_Ceramic",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_07_Art63_round_table_Ceramic_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_07_Art63_round_table_CraftV2_TeaPot",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_07_Art63_round_table_CraftV2_TeaPot_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_07_Art63_round_table_CraftV2_TeaPotTrim",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_07_Art63_round_table_CraftV2_TeaPotTrim_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_07_Art63_round_table_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_07_Art63_round_table_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_08_Art8_bench_CraftV2_ForgedIron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_08_Art8_bench_CraftV2_ForgedIron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_08_Art8_bench_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_08_Art8_bench_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_08_Art8_bench_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_08_Art8_bench_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_08_Art8_bench_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_08_Art8_bench_Wood_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_Ceramic",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_Ceramic_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_CraftV2_TeaPot",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_CraftV2_TeaPot_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_CraftV2_TeaPotTrim",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_CraftV2_TeaPotTrim_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_09_Art0_dining_table_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_10_Art9_bench_CraftV2_ForgedIron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_10_Art9_bench_CraftV2_ForgedIron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_10_Art9_bench_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_10_Art9_bench_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_10_Art9_bench_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_10_Art9_bench_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_10_Art9_bench_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_10_Art9_bench_Wood_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_BrickMortar",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_BrickMortar_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_FireboxBrickwork",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_FireboxBrickwork_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_FireboxDepth",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_FireboxDepth_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_ForgedIron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_CraftV2_ForgedIron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Details_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Iron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Iron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Masonry",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Masonry_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_11_Art56_cooking_stove_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_BrickMortar",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_BrickMortar_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_FireboxBrickwork",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_FireboxBrickwork_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_FireboxDepth",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_FireboxDepth_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_ForgedIron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_CraftV2_ForgedIron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Details_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Iron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Iron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Masonry",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Masonry_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_12_Art59_steaming_stove_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Iron",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Iron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_13_Art22_drawer_chest_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Details",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Linen",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Linen_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_SourceFurniture_14_Art45_room_screen_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_South_InteriorCraftedPanelsV2",
+      "blender_type": "MESH",
+      "parent": "SouthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_South_InteriorCraftedPanelsV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_South_InteriorDarkInlayV2",
+      "blender_type": "MESH",
+      "parent": "SouthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_South_InteriorDarkInlayV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_South_RecessedWindowLattice",
+      "blender_type": "MESH",
+      "parent": "SouthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_South_RecessedWindowLattice_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_South_WindowPaper",
+      "blender_type": "MESH",
+      "parent": "SouthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_South_WindowPaper_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_South_plaster",
+      "blender_type": "MESH",
+      "parent": "SouthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_South_plaster_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_South_stone",
+      "blender_type": "MESH",
+      "parent": "SouthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_South_stone_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_South_wood",
+      "blender_type": "MESH",
+      "parent": "SouthWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_South_wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_StructuralBeamsAboveHeadroom",
+      "blender_type": "MESH",
+      "parent": "Ceiling1",
+      "mesh_datablock_name": "Sihai_floor_1_StructuralBeamsAboveHeadroom_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_West_InteriorCraftedPanelsV2",
+      "blender_type": "MESH",
+      "parent": "WestWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_West_InteriorCraftedPanelsV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_West_InteriorDarkInlayV2",
+      "blender_type": "MESH",
+      "parent": "WestWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_West_InteriorDarkInlayV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_West_RecessedWindowLattice",
+      "blender_type": "MESH",
+      "parent": "WestWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_West_RecessedWindowLattice_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_West_WindowPaper",
+      "blender_type": "MESH",
+      "parent": "WestWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_West_WindowPaper_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_West_plaster",
+      "blender_type": "MESH",
+      "parent": "WestWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_West_plaster_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_West_stone",
+      "blender_type": "MESH",
+      "parent": "WestWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_West_stone_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_West_wood",
+      "blender_type": "MESH",
+      "parent": "WestWalls1",
+      "mesh_datablock_name": "Sihai_floor_1_West_wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_WovenRunnerBordersV2",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_WovenRunnerBordersV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_1_WovenRunnerThreadV2",
+      "blender_type": "MESH",
+      "parent": "Floor1",
+      "mesh_datablock_name": "Sihai_floor_1_WovenRunnerThreadV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_AuthoredPartitions",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_AuthoredPartitions_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_East_InteriorCraftedPanelsV2",
+      "blender_type": "MESH",
+      "parent": "EastWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_East_InteriorCraftedPanelsV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_East_InteriorDarkInlayV2",
+      "blender_type": "MESH",
+      "parent": "EastWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_East_InteriorDarkInlayV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_East_RecessedWindowLattice",
+      "blender_type": "MESH",
+      "parent": "EastWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_East_RecessedWindowLattice_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_East_WindowPaper",
+      "blender_type": "MESH",
+      "parent": "EastWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_East_WindowPaper_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_East_plaster",
+      "blender_type": "MESH",
+      "parent": "EastWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_East_plaster_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_East_stone",
+      "blender_type": "MESH",
+      "parent": "EastWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_East_stone_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_East_wood",
+      "blender_type": "MESH",
+      "parent": "EastWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_East_wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_FoundationSlab",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_FoundationSlab_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_HandLaidFloor",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_HandLaidFloor_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_HighInteriorLanternJoineryV2",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_HighInteriorLanternJoineryV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_HighInteriorLanternPaperV2",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_HighInteriorLanternPaperV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_LowWovenMats",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_LowWovenMats_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_NorthFriezeFrameV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_NorthFriezeFrameV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_NorthFriezeInkV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_NorthFriezeInkV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_NorthLandscapeFriezeV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_NorthLandscapeFriezeV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_North_InteriorCraftedPanelsV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_North_InteriorCraftedPanelsV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_North_InteriorDarkInlayV2",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_North_InteriorDarkInlayV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_North_RecessedWindowLattice",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_North_RecessedWindowLattice_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_North_WindowPaper",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_North_WindowPaper_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_North_plaster",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_North_plaster_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_North_stone",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_North_stone_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_North_wood",
+      "blender_type": "MESH",
+      "parent": "NorthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_North_wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_PartitionTimber",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_PartitionTimber_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_CraftV2_Inlay",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_CraftV2_Inlay_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_00_Art29_empty_shelf_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_CraftV2_Inlay",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_CraftV2_Inlay_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_01_Art30_empty_shelf_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Linen",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Linen_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_02_Art41_room_screen_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Ceramic",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Ceramic_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_CraftV2_Inlay",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_CraftV2_Inlay_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_03_Art31_stocked_shelf_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_CraftV2_Inlay",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_CraftV2_Inlay_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_Linen",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_Linen_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_WovenCover",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_04_Art20_bed_WovenCover_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_CraftV2_Inlay",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_CraftV2_Inlay_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_Linen",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_Linen_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_WovenCover",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_05_Art21_bed_WovenCover_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_CraftV2_Inlay",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_CraftV2_Inlay_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_Linen",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_Linen_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_WovenCover",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_06_Art19_bed_WovenCover_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_CraftV2_Inlay",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_CraftV2_Inlay_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_Linen",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_Linen_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_WovenCover",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_07_Art16_bed_WovenCover_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_CraftV2_Inlay",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_CraftV2_Inlay_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_Linen",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_Linen_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_Wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_WovenCover",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_08_Art23_bed_WovenCover_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_09_Art17_bench_CraftV2_ForgedIron",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_09_Art17_bench_CraftV2_ForgedIron_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_09_Art17_bench_CraftV2_Joinery",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_09_Art17_bench_CraftV2_Joinery_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_09_Art17_bench_Details",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_09_Art17_bench_Details_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_SourceFurniture_09_Art17_bench_Wood",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_SourceFurniture_09_Art17_bench_Wood_Mesh_CraftedV2"
+    },
+    {
+      "name": "Sihai_floor_2_South_InteriorCraftedPanelsV2",
+      "blender_type": "MESH",
+      "parent": "SouthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_South_InteriorCraftedPanelsV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_South_InteriorDarkInlayV2",
+      "blender_type": "MESH",
+      "parent": "SouthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_South_InteriorDarkInlayV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_South_RecessedWindowLattice",
+      "blender_type": "MESH",
+      "parent": "SouthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_South_RecessedWindowLattice_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_South_WindowPaper",
+      "blender_type": "MESH",
+      "parent": "SouthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_South_WindowPaper_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_South_plaster",
+      "blender_type": "MESH",
+      "parent": "SouthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_South_plaster_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_South_stone",
+      "blender_type": "MESH",
+      "parent": "SouthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_South_stone_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_South_wood",
+      "blender_type": "MESH",
+      "parent": "SouthWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_South_wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_StructuralBeamsAboveHeadroom",
+      "blender_type": "MESH",
+      "parent": "Ceiling2",
+      "mesh_datablock_name": "Sihai_floor_2_StructuralBeamsAboveHeadroom_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_West_InteriorCraftedPanelsV2",
+      "blender_type": "MESH",
+      "parent": "WestWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_West_InteriorCraftedPanelsV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_West_InteriorDarkInlayV2",
+      "blender_type": "MESH",
+      "parent": "WestWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_West_InteriorDarkInlayV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_West_RecessedWindowLattice",
+      "blender_type": "MESH",
+      "parent": "WestWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_West_RecessedWindowLattice_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_West_WindowPaper",
+      "blender_type": "MESH",
+      "parent": "WestWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_West_WindowPaper_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_West_plaster",
+      "blender_type": "MESH",
+      "parent": "WestWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_West_plaster_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_West_stone",
+      "blender_type": "MESH",
+      "parent": "WestWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_West_stone_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_West_wood",
+      "blender_type": "MESH",
+      "parent": "WestWalls2",
+      "mesh_datablock_name": "Sihai_floor_2_West_wood_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_WovenRunnerBordersV2",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_WovenRunnerBordersV2_Mesh"
+    },
+    {
+      "name": "Sihai_floor_2_WovenRunnerThreadV2",
+      "blender_type": "MESH",
+      "parent": "Floor2",
+      "mesh_datablock_name": "Sihai_floor_2_WovenRunnerThreadV2_Mesh"
+    },
+    {
+      "name": "SourceAnchors",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "SouthWalls1",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "SouthWalls2",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Stair_Floor1",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "Stair_Floor2",
+      "blender_type": "EMPTY",
+      "parent": "SourceAnchors",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "WestWalls1",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    },
+    {
+      "name": "WestWalls2",
+      "blender_type": "EMPTY",
+      "parent": "JH_Sihai_ModelRoot",
+      "mesh_datablock_name": null
+    }
+  ],
+  "forbidden_node_names": [
+    "Cube",
+    "Camera",
+    "Light",
+    "STAGE_ONLY_NeutralGround"
+  ],
+  "required_direct_groups": [
+    "Ceiling1",
+    "Ceiling2",
+    "EastWalls1",
+    "EastWalls2",
+    "Floor1",
+    "Floor2",
+    "NorthWalls1",
+    "NorthWalls2",
+    "Roof",
+    "SourceAnchors",
+    "SouthWalls1",
+    "SouthWalls2",
+    "WestWalls1",
+    "WestWalls2"
+  ],
+  "runtime_gameplay_or_collision_authority": false
+}

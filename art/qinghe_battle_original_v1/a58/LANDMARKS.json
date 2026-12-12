@@ -1,0 +1,2246 @@
+{
+  "shen_shuoshu/idle_south_00": {
+    "category": "idle",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 0,
+    "bbox": [
+      7,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/idle_west_00": {
+    "category": "idle",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      3,
+      39,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/idle_east_00": {
+    "category": "idle",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 0,
+    "bbox": [
+      10,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/idle_north_00": {
+    "category": "idle",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      3,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_south_00": {
+    "category": "walk",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 3,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        39,
+        30,
+        41
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 0,
+    "bbox": [
+      7,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_south_01": {
+    "category": "walk",
+    "body_bob_px": -1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        39,
+        21,
+        41
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 1,
+    "bbox": [
+      7,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_south_02": {
+    "category": "walk",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": -3,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        39,
+        21,
+        41
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 2,
+    "bbox": [
+      7,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_south_03": {
+    "category": "walk",
+    "body_bob_px": -1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        39,
+        30,
+        41
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 3,
+    "bbox": [
+      7,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_west_00": {
+    "category": "walk",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 3,
+    "unreflected_boot_bounds": [
+      [
+        22,
+        41,
+        27,
+        43
+      ],
+      [
+        20,
+        41,
+        25,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      3,
+      39,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/walk_west_01": {
+    "category": "walk",
+    "body_bob_px": -1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        39,
+        24,
+        41
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 1,
+    "bbox": [
+      13,
+      2,
+      39,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/walk_west_02": {
+    "category": "walk",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": -3,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        26,
+        41,
+        31,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 2,
+    "bbox": [
+      13,
+      3,
+      39,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/walk_west_03": {
+    "category": "walk",
+    "body_bob_px": -1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        39,
+        28,
+        41
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 3,
+    "bbox": [
+      13,
+      2,
+      39,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/walk_east_00": {
+    "category": "walk",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 3,
+    "unreflected_boot_bounds": [
+      [
+        22,
+        41,
+        27,
+        43
+      ],
+      [
+        20,
+        41,
+        25,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 0,
+    "bbox": [
+      10,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_east_01": {
+    "category": "walk",
+    "body_bob_px": -1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        39,
+        24,
+        41
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 1,
+    "bbox": [
+      10,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_east_02": {
+    "category": "walk",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": -3,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        26,
+        41,
+        31,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 2,
+    "bbox": [
+      10,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_east_03": {
+    "category": "walk",
+    "body_bob_px": -1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        39,
+        28,
+        41
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 3,
+    "bbox": [
+      10,
+      2,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_north_00": {
+    "category": "walk",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 3,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        39,
+        30,
+        41
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      3,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_north_01": {
+    "category": "walk",
+    "body_bob_px": -1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        39,
+        21,
+        41
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 1,
+    "bbox": [
+      13,
+      2,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_north_02": {
+    "category": "walk",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": -3,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        39,
+        21,
+        41
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 2,
+    "bbox": [
+      13,
+      3,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/walk_north_03": {
+    "category": "walk",
+    "body_bob_px": -1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        39,
+        30,
+        41
+      ]
+    ],
+    "fan": "open_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 3,
+    "bbox": [
+      13,
+      2,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_south_00": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_south_01": {
+    "category": "basic_attack",
+    "body_bob_px": 1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 1,
+    "bbox": [
+      13,
+      4,
+      38,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_south_02": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 2,
+    "bbox": [
+      13,
+      3,
+      40,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_south_03": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 3,
+    "bbox": [
+      13,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_west_00": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 0,
+    "bbox": [
+      12,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/basic_attack_west_01": {
+    "category": "basic_attack",
+    "body_bob_px": 1,
+    "torso_shift_x": 1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 1,
+    "bbox": [
+      7,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/basic_attack_west_02": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 2,
+    "bbox": [
+      4,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/basic_attack_west_03": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 3,
+    "bbox": [
+      11,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/basic_attack_east_00": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      3,
+      37,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_east_01": {
+    "category": "basic_attack",
+    "body_bob_px": 1,
+    "torso_shift_x": 1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 1,
+    "bbox": [
+      13,
+      4,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_east_02": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 2,
+    "bbox": [
+      13,
+      3,
+      45,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_east_03": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 3,
+    "bbox": [
+      13,
+      3,
+      38,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_north_00": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_north_01": {
+    "category": "basic_attack",
+    "body_bob_px": 1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 1,
+    "bbox": [
+      10,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_north_02": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 2,
+    "bbox": [
+      8,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/basic_attack_north_03": {
+    "category": "basic_attack",
+    "body_bob_px": 0,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": false,
+    "attack": "restrained_unarmed_palm",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 3,
+    "bbox": [
+      13,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_south_00": {
+    "category": "hit",
+    "body_bob_px": 1,
+    "torso_shift_x": -2,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 0,
+    "bbox": [
+      11,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_south_01": {
+    "category": "hit",
+    "body_bob_px": 2,
+    "torso_shift_x": -3,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 1,
+    "bbox": [
+      10,
+      5,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_south_02": {
+    "category": "hit",
+    "body_bob_px": 1,
+    "torso_shift_x": -1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 2,
+    "bbox": [
+      12,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_south_03": {
+    "category": "hit",
+    "body_bob_px": 0,
+    "torso_shift_x": -1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 3,
+    "bbox": [
+      12,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_west_00": {
+    "category": "hit",
+    "body_bob_px": 1,
+    "torso_shift_x": -1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/hit_west_01": {
+    "category": "hit",
+    "body_bob_px": 2,
+    "torso_shift_x": -2,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 1,
+    "bbox": [
+      13,
+      5,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/hit_west_02": {
+    "category": "hit",
+    "body_bob_px": 1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 2,
+    "bbox": [
+      13,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/hit_west_03": {
+    "category": "hit",
+    "body_bob_px": 0,
+    "torso_shift_x": -1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 3,
+    "bbox": [
+      13,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/hit_east_00": {
+    "category": "hit",
+    "body_bob_px": 1,
+    "torso_shift_x": -1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 0,
+    "bbox": [
+      13,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_east_01": {
+    "category": "hit",
+    "body_bob_px": 2,
+    "torso_shift_x": -2,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 1,
+    "bbox": [
+      13,
+      5,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_east_02": {
+    "category": "hit",
+    "body_bob_px": 1,
+    "torso_shift_x": 0,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 2,
+    "bbox": [
+      13,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_east_03": {
+    "category": "hit",
+    "body_bob_px": 0,
+    "torso_shift_x": -1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        19,
+        41,
+        24,
+        43
+      ],
+      [
+        23,
+        41,
+        28,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 3,
+    "bbox": [
+      13,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_north_00": {
+    "category": "hit",
+    "body_bob_px": 1,
+    "torso_shift_x": -2,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 0,
+    "bbox": [
+      11,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_north_01": {
+    "category": "hit",
+    "body_bob_px": 2,
+    "torso_shift_x": -3,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 1,
+    "bbox": [
+      10,
+      5,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_north_02": {
+    "category": "hit",
+    "body_bob_px": 1,
+    "torso_shift_x": -1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 2,
+    "bbox": [
+      12,
+      4,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/hit_north_03": {
+    "category": "hit",
+    "body_bob_px": 0,
+    "torso_shift_x": -1,
+    "stride_px": 0,
+    "unreflected_boot_bounds": [
+      [
+        16,
+        41,
+        21,
+        43
+      ],
+      [
+        25,
+        41,
+        30,
+        43
+      ]
+    ],
+    "fan": "folded_held",
+    "every_hit_ordinal_recoiling": true,
+    "attack": null,
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 3,
+    "bbox": [
+      12,
+      3,
+      35,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_south_00": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 0,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 0,
+    "bbox": [
+      7,
+      29,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_south_01": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 1,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 1,
+    "bbox": [
+      7,
+      30,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_south_02": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 1,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 2,
+    "bbox": [
+      7,
+      30,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_south_03": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 2,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "south",
+    "ordinal": 3,
+    "bbox": [
+      7,
+      31,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_west_00": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 0,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 0,
+    "bbox": [
+      7,
+      30,
+      42,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/down_west_01": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 1,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 1,
+    "bbox": [
+      7,
+      31,
+      42,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/down_west_02": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 1,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 2,
+    "bbox": [
+      7,
+      31,
+      42,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/down_west_03": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 2,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "west",
+    "ordinal": 3,
+    "bbox": [
+      7,
+      32,
+      42,
+      46
+    ],
+    "reflection_axis_x": 24
+  },
+  "shen_shuoshu/down_east_00": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 0,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 0,
+    "bbox": [
+      7,
+      30,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_east_01": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 1,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 1,
+    "bbox": [
+      7,
+      31,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_east_02": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 1,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 2,
+    "bbox": [
+      7,
+      31,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_east_03": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 2,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "east",
+    "ordinal": 3,
+    "bbox": [
+      7,
+      32,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_north_00": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 0,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 0,
+    "bbox": [
+      7,
+      29,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_north_01": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 1,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 1,
+    "bbox": [
+      7,
+      30,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_north_02": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 1,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 2,
+    "bbox": [
+      7,
+      30,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  },
+  "shen_shuoshu/down_north_03": {
+    "category": "already_grounded_down",
+    "every_ordinal_grounded": true,
+    "settle_px": 2,
+    "fan": "folded_held",
+    "external_fx_or_weapon": false,
+    "pivot": [
+      24,
+      44
+    ],
+    "direction": "north",
+    "ordinal": 3,
+    "bbox": [
+      7,
+      31,
+      42,
+      46
+    ],
+    "reflection_axis_x": null
+  }
+}

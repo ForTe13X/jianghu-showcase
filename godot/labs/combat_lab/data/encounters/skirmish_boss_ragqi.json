@@ -1,0 +1,39 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.skirmish_boss_ragqi",
+	"display_name": "S4b 演示·罡气护体尊者+金钟罩护法",
+	"topology_id": "topology.arena.standoff",
+	"objective": "defeat",
+	"doctrine": "",
+	"sweep_allowed": true,
+	"intel_level": 2,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "player_line",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 220, "inner": 80, "attack": 22, "defense": 10, "speed": 16, "evasion": 6}},
+			"loadout_id": "npc.qinghe.chen_yu.dianxue",
+			"qi_regen": 8
+		},
+		{
+			"id": "boss_ragqi",
+			"side": "enemy",
+			"zone": "enemy_line",
+			"cell": [0, 1],
+			"character": {"id": "npc.qinghe.boss_ragqi", "display_name": "罡气尊者", "stats": {"hp": 300, "inner": 20, "attack": 20, "defense": 14, "speed": 10, "evasion": 4}, "statuses": [{"status_id": "status.qinghe.tiegu_shen", "duration": -1, "stacks": 1}, {"status_id": "status.qinghe.yidao_huanshi", "duration": -1, "stacks": 1}]},
+			"loadout_id": "npc.qinghe.boss_ragqi",
+			"qi_regen": 3
+		},
+		{
+			"id": "guardian_jinzhong",
+			"side": "enemy",
+			"zone": "enemy_line",
+			"cell": [2, 1],
+			"character": {"id": "npc.qinghe.guardian_jinzhong", "display_name": "金钟罩护法", "stats": {"hp": 80, "inner": 10, "attack": 14, "defense": 6, "speed": 9, "evasion": 4}, "statuses": [{"status_id": "status.qinghe.jinzhong_zhao", "duration": -1, "stacks": 1}]},
+			"loadout_id": "npc.qinghe.guardian_jinzhong",
+			"qi_regen": 3
+		}
+	]
+}

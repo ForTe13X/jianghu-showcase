@@ -1,0 +1,33 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[1m[INFO]:  [0musing [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+[4m
+
+res://tests/unit/test_rt_b01_jingang_leiyin_detached_duel.gd
+[0m* test_two_copy_control_build_resolves_a_deterministic_detached_duel
+B01 Leiyin control duel seed 71904: defeat at tick 2787; Chen Yu HP 0, Jin'gang HP 120; 127 actions, 122 hits, 39 misses, 3 toughness attempts [{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":21},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":711},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":2510}], 0 stun effects applied, 38 source-turn Qi events; damage by attacker {"world_boss_jingang":120,"world_player":160}; final hash d1c8d7f50fd90bc6c7e61337ad25438486adedc069e2fe9e3ed74a19433ed0a9
+* test_manual_control_line_reaches_terminal_with_source_skill_commands
+B01 manual Leiyin control line seed 71905: defeat at tick 3317; Chen Yu HP 0, Jin'gang HP 167; commands {"basic_attack":107,"discard_prepared":0,"draft_commit":6,"play_prepared":7}; events {"action_started":183,"control_toughness_attempt":7,"control_toughness_decayed":21,"hit":182,"miss":39,"qi_regenerated":20,"skill_effect_resolved":7,"stun_applied":0}; control attempts [{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":14},{"accepted":false,"gain":40,"meter_after":50,"meter_before":10,"threshold":100,"tick":77},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":633},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":1218},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":1832},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":2417},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":3031}]; final hash cecdfdd0d373c7e15f422796e2d2298a04155f1a29de1ff728ce86a6e06c2376
+[1m2/2 passed.
+[0m
+
+
+
+[33m==============================================
+[0m[33m= Run Summary
+[0m[33m==============================================
+[0m
+Totals
+------
+Scripts               1
+Tests                 2
+Passing Tests         2
+Asserts            5656
+Time              3.414s
+
+
+[32m---- All tests passed! ----
+[0m

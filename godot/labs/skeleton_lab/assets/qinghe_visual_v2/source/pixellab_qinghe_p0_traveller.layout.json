@@ -1,0 +1,61 @@
+{
+  "schema_id": "jianghu.pixellab_sprite_layout",
+  "schema_version": 1,
+  "source_character_id": "8b161a4d-3f5f-409a-add1-2c00d53eade5",
+  "animation_group_id": "788fd8e0-059d-4e69-a291-f535e73278dd",
+  "sheet": {
+    "width": 256,
+    "height": 160,
+    "cell_width": 32,
+    "cell_height": 32,
+    "columns": 8,
+    "rows": 5,
+    "pivot": "cell-center"
+  },
+  "animations": [
+    {
+      "id": "idle_rotations",
+      "row": 0,
+      "frame_start": 0,
+      "frame_count": 8,
+      "directions": [
+        "south",
+        "south-east",
+        "east",
+        "north-east",
+        "north",
+        "north-west",
+        "west",
+        "south-west"
+      ]
+    },
+    {
+      "id": "walk_south",
+      "row": 1,
+      "frame_start": 0,
+      "frame_count": 6,
+      "directions": ["south"]
+    },
+    {
+      "id": "walk_east",
+      "row": 2,
+      "frame_start": 0,
+      "frame_count": 6,
+      "directions": ["east"]
+    },
+    {
+      "id": "walk_north",
+      "row": 3,
+      "frame_start": 0,
+      "frame_count": 6,
+      "directions": ["north"]
+    },
+    {
+      "id": "walk_west",
+      "row": 4,
+      "frame_start": 0,
+      "frame_count": 6,
+      "directions": ["west"]
+    }
+  ]
+}

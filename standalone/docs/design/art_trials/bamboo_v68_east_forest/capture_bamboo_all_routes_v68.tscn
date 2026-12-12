@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v68_east_forest/capture_bamboo_all_routes_v68.gd" id="1_runner"]
+
+[node name="CaptureBambooAllRoutesV68" type="Node"]
+script = ExtResource("1_runner")

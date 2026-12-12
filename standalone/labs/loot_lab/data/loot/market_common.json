@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "loot.qinghe.market_common",
+	"display_name": "清河集市寻常掉落",
+	"entries": [
+		{"item_id": "item.consumable.jinchuang_yao", "weight": 60},
+		{"item_id": "item.consumable.huipo_dan", "weight": 14},
+		{"item_id": "item.consumable.qinghe_shaobing", "weight": 60},
+		{"item_id": "item.weapon.old_iron_sword", "weight": 12},
+		{"item_id": "item.armor.qingzhu_jia", "weight": 10},
+		{"item_id": "item.weapon.liufeng_dao", "weight": 6}
+	],
+	"roll_count": 1,
+	"guaranteed": ["item.curio.zhenlei_fu"]
+}

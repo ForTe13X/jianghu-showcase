@@ -1,0 +1,352 @@
+{
+  "schema_version": 1,
+  "status": "detached_candidate_comparison",
+  "source_head": "5665dd6",
+  "capture_engine": "Godot 4.6.2-stable, Compatibility renderer, 1280x720",
+  "capture_method": "Godot game ViewportTexture via get_viewport().get_texture().get_image().save_png(); no desktop capture. Scripted draft UI signal and recorded move command through RtBattleSession/BattleStep.",
+  "source_geometry": {
+    "arena": "topology.arena.narrow_alley",
+    "encounter": "encounter.qinghe.duel_rival",
+    "zone_dimensions": {
+      "player_stand": [
+        1,
+        3
+      ],
+      "alley_entrance": [
+        1,
+        3
+      ],
+      "exit_far": [
+        1,
+        1
+      ]
+    },
+    "authored_contact_edges": [
+      {
+        "a": "player_stand",
+        "b": "alley_entrance"
+      },
+      {
+        "a": "player_stand",
+        "b": "exit_far"
+      }
+    ],
+    "cell_portal_endpoints_or_width": "not present in schema v1"
+  },
+  "selected_owner_policy": {
+    "range": "owner_selected_rt_cell_range_v1",
+    "candidate_meaning": "copy SkillDef.range as maximum RT Manhattan cell distance"
+  },
+  "topology_candidates": {
+    "a": {
+      "terrain": [
+        "#..",
+        "E..",
+        "#.."
+      ],
+      "shared_seam_cell_contacts": 3,
+      "wall_additions": [],
+      "interpretation": "preserve both projected 1x3 zone footprints and every cardinal cell contact implied by the rectangles"
+    },
+    "b": {
+      "terrain": [
+        "##.",
+        "E..",
+        "##."
+      ],
+      "shared_seam_cell_contacts": 1,
+      "wall_additions": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "interpretation": "close two cells in player_stand and retain a center-only throat"
+    }
+  },
+  "runtime_routes": [
+    {
+      "candidate": "a",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_world_duel_projection_a_timing",
+      "seed": 71000,
+      "action_trace": [
+        {
+          "completion_tick": 9,
+          "kind": "move_completed",
+          "player_cell": [
+            1,
+            1
+          ],
+          "rival_cell": [
+            2,
+            1
+          ],
+          "start_tick": 0,
+          "steps": 8
+        }
+      ]
+    },
+    {
+      "candidate": "b",
+      "scenario_id": "rt.scenario.b01_world_duel_projection_b_timing",
+      "battle_id": "rt.battle.b01_world_duel_projection_b_timing",
+      "seed": 71000,
+      "action_trace": [
+        {
+          "completion_tick": 9,
+          "kind": "move_completed",
+          "player_cell": [
+            1,
+            1
+          ],
+          "rival_cell": [
+            2,
+            1
+          ],
+          "start_tick": 0,
+          "steps": 8
+        }
+      ]
+    }
+  ],
+  "captures": [
+    {
+      "candidate": "a",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_world_duel_projection_a_timing",
+      "seed": 71000,
+      "label": "opening",
+      "path": "godot/reports/next_stage/b01/b01_topology_projection_a_opening_20261007.png",
+      "sha256": "096ca22cfc8e71319e0d0e6e9d01dc601a94ba1122dab7dfa5cdff434b9869ca",
+      "size_px": [
+        1280,
+        720
+      ],
+      "phase": "draft",
+      "combat_tick": 0,
+      "terrain": [
+        "#..",
+        "E..",
+        "#.."
+      ],
+      "player_cell": [
+        0,
+        1
+      ],
+      "rival_cell": [
+        2,
+        1
+      ],
+      "captured": true,
+      "save_error": 0
+    },
+    {
+      "candidate": "a",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_world_duel_projection_a_timing",
+      "seed": 71000,
+      "label": "action_board",
+      "path": "godot/reports/next_stage/b01/b01_topology_projection_a_action_board_20261007.png",
+      "sha256": "0c1f6090806010f4229e7183b816b9d3d093b671106faa03cd267a0619f4290c",
+      "size_px": [
+        1280,
+        720
+      ],
+      "phase": "action",
+      "combat_tick": 0,
+      "terrain": [
+        "#..",
+        "E..",
+        "#.."
+      ],
+      "player_cell": [
+        0,
+        1
+      ],
+      "rival_cell": [
+        2,
+        1
+      ],
+      "captured": true,
+      "save_error": 0
+    },
+    {
+      "candidate": "a",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_world_duel_projection_a_timing",
+      "seed": 71000,
+      "label": "single_center_contact",
+      "path": "godot/reports/next_stage/b01/b01_topology_projection_a_single_center_contact_20261007.png",
+      "sha256": "1cc0d2a061969b7fa7135f58d36c0400c7930246d5d9c3a86edc7e3cad58fd29",
+      "size_px": [
+        1280,
+        720
+      ],
+      "phase": "action",
+      "combat_tick": 9,
+      "terrain": [
+        "#..",
+        "E..",
+        "#.."
+      ],
+      "player_cell": [
+        1,
+        1
+      ],
+      "rival_cell": [
+        2,
+        1
+      ],
+      "captured": true,
+      "save_error": 0
+    },
+    {
+      "candidate": "b",
+      "scenario_id": "rt.scenario.b01_world_duel_projection_b_timing",
+      "battle_id": "rt.battle.b01_world_duel_projection_b_timing",
+      "seed": 71000,
+      "label": "opening",
+      "path": "godot/reports/next_stage/b01/b01_topology_projection_b_opening_20261007.png",
+      "sha256": "56c4f7605e61bf2c45f4f83fc26037028a8c90e35dbf67c5320022811afd20e6",
+      "size_px": [
+        1280,
+        720
+      ],
+      "phase": "draft",
+      "combat_tick": 0,
+      "terrain": [
+        "##.",
+        "E..",
+        "##."
+      ],
+      "player_cell": [
+        0,
+        1
+      ],
+      "rival_cell": [
+        2,
+        1
+      ],
+      "captured": true,
+      "save_error": 0
+    },
+    {
+      "candidate": "b",
+      "scenario_id": "rt.scenario.b01_world_duel_projection_b_timing",
+      "battle_id": "rt.battle.b01_world_duel_projection_b_timing",
+      "seed": 71000,
+      "label": "action_board",
+      "path": "godot/reports/next_stage/b01/b01_topology_projection_b_action_board_20261007.png",
+      "sha256": "3b019aea83e5147a034bcb003f0449efbf0c7dd196e8101cb1a00b1bdd32bd42",
+      "size_px": [
+        1280,
+        720
+      ],
+      "phase": "action",
+      "combat_tick": 0,
+      "terrain": [
+        "##.",
+        "E..",
+        "##."
+      ],
+      "player_cell": [
+        0,
+        1
+      ],
+      "rival_cell": [
+        2,
+        1
+      ],
+      "captured": true,
+      "save_error": 0
+    },
+    {
+      "candidate": "b",
+      "scenario_id": "rt.scenario.b01_world_duel_projection_b_timing",
+      "battle_id": "rt.battle.b01_world_duel_projection_b_timing",
+      "seed": 71000,
+      "label": "single_center_contact",
+      "path": "godot/reports/next_stage/b01/b01_topology_projection_b_single_center_contact_20261007.png",
+      "sha256": "1c44b697de9069b177ca29da29858734e2414eb2704fdbfec7e7cae41c20b484",
+      "size_px": [
+        1280,
+        720
+      ],
+      "phase": "action",
+      "combat_tick": 9,
+      "terrain": [
+        "##.",
+        "E..",
+        "##."
+      ],
+      "player_cell": [
+        1,
+        1
+      ],
+      "rival_cell": [
+        2,
+        1
+      ],
+      "captured": true,
+      "save_error": 0
+    }
+  ],
+  "source_hashes": [
+    {
+      "path": "godot/labs/combat_lab/data/arenas/narrow_alley.json",
+      "sha256": "e152cba94e59bbc1d40390b40567408aad089ebc61f66ba204363083a2143941"
+    },
+    {
+      "path": "godot/labs/combat_lab/data/encounters/duel_rival.json",
+      "sha256": "3db579024f6a5b396b4e960be363aee82980b8008066b533157278aa476f89c6"
+    },
+    {
+      "path": "godot/game/battle/data/rt_world_sparring_topology_candidate_v1.json",
+      "sha256": "33443caee56481e4328c15110d40aaa46cc7357afa752e7af0f36d2ee477fdff"
+    },
+    {
+      "path": "godot/game/battle/data/rt_world_sparring_topology_candidate_b_v1.json",
+      "sha256": "ee511ccc8eb8b2951730fc8245be4f6f4fb693c62799fd49994325c00ef64076"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/scenarios.json",
+      "sha256": "bbfb44312ffe190db1523bd3f0dba3c200dac719df0ef58fcc86238791e33fc8"
+    },
+    {
+      "path": "godot/game/battle/b01_world_sparring_duel_projection_a_playtest.tscn",
+      "sha256": "6c458ad4c9b24e519c1122476f8020625a6dc02268eccb5145ab7ba96201c8f1"
+    },
+    {
+      "path": "godot/game/battle/b01_world_sparring_duel_projection_b_playtest.tscn",
+      "sha256": "b903935e8d2c3d5d8261cbaeaf7b94c23316947cc4f34c56403a8c4f716c45aa"
+    },
+    {
+      "path": "godot/reports/next_stage/b01/projection_b_capture_probe.gd",
+      "sha256": "3748e0af65a45e04ea216c3c2b11289659db31ab583d92d30621b35bfd7b9325"
+    },
+    {
+      "path": "godot/reports/next_stage/b01/b01_topology_projection_a_capture_probe.tscn",
+      "sha256": "7e7ab67660dcf9535b1f2d56d6436ea3ec0a145bcd7931fc1f1ebf952c5d75c1"
+    },
+    {
+      "path": "godot/reports/next_stage/b01/b01_topology_projection_b_capture_probe.tscn",
+      "sha256": "377fb8efb7a0aaf0adada1494b1045a9e8d912065ac2f82e19d90ccdbc38b871"
+    },
+    {
+      "path": "godot/tests/unit/test_world_sparring_duel_playtest.gd",
+      "sha256": "148003f15b0ac0d5c49c6fafda085d0b5c02608daf0cbed0081f43007f4d1ea5"
+    }
+  ],
+  "limits": [
+    "A and B are projection assumptions because the source arena has zone edges but no cell-level portal width or wall placement.",
+    "A preserves the projected footprints but treats all three implied seam contacts as walkable.",
+    "B adds two blocked cells that are not source-authored.",
+    "This does not clear real-build mapping or authorize runtime content.",
+    "Scripted in-engine capture and reducer movement are not an independent human playtest."
+  ]
+}

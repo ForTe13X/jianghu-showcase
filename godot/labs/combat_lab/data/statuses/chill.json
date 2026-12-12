@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "status.chill",
+	"display_name": "寒气",
+	"tags": ["cold", "control"],
+	"stat_mods": {"speed": -2},
+	"max_stacks": 3,
+	"stack_rule": "refresh_duration",
+	"stack_scaling": "linear"
+}

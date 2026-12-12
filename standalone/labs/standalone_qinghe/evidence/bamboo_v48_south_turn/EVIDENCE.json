@@ -1,0 +1,33 @@
+{
+  "slice": "Bamboo south-turn route V48",
+  "date": "2026-09-28",
+  "status": "verified_scoped_normal_gameplay_route_test",
+  "project": "D:/Documents/Dev/jianghu-standalone-20260924",
+  "godot": "4.6.2",
+  "capture_method": "Godot Movie Maker, normal Main host, ordinary input and collision, isolated save",
+  "instancing": "The native Bamboo map remains a PackedScene composed from reusable actor, prop and interaction-anchor scenes; V48 changes no runtime scene or gameplay authority.",
+  "driver": {
+    "file": "labs/standalone_qinghe/evidence/bamboo_v48_south_turn/capture_bamboo_v48_south_turn.gd",
+    "sha256": "76A7A04667175DA127DED8E53BC04AFAD89E6EA9605835DDFC7D7854B3C7EB3F",
+    "scene": "labs/standalone_qinghe/evidence/bamboo_v48_south_turn/capture_bamboo_v48_south_turn.tscn",
+    "scene_sha256": "BFBD533CAB2CAC194B62E125FE2F404EEEC7070C7B9818FAE6A82E4C29982AFD",
+    "log": "labs/standalone_qinghe/evidence/bamboo_v48_south_turn/capture_30fps.log",
+    "log_sha256": "F08EF061108F1611D98F6CC231EA8DEB716DE07AE29112F1B37B0D8CC967F4DB"
+  },
+  "waypoints_reached": [[978, 608], [480, 608], [480, 800], [608, 800], [608, 992], [608, 800], [480, 800], [480, 352], [544, 352], [544, 160], [230, 160], [230, 260]],
+  "initial_and_final_state_hash_match": true,
+  "world_rng_cursors_unchanged": true,
+  "isolated_save_dir": "user://bamboo_v48_south_turn_trial_saves",
+  "media": {
+    "mp4": "labs/standalone_qinghe/evidence/bamboo_v48_south_turn/bamboo_v48_south_turn.mp4",
+    "sha256": "3333D01BE3F617BA8F1E137C70DC83B8EAF775D0B897C7703DFD4C043AA51E17",
+    "codec": "H.264",
+    "resolution": [1280, 720],
+    "fps": 30,
+    "frames": 753,
+    "duration_seconds": 25.1,
+    "still": "labs/standalone_qinghe/evidence/bamboo_v48_south_turn/south_turn_still.png",
+    "still_sha256": "CE316BA45174000EE7ED888030B9BA74AA4094BF981C16EC79F908FA51BA1C14"
+  },
+  "scope_limit": "Confirms the tested route traversal and state/RNG invariants only. The still shows the south-turn approach; it is not a full-region art/contact acceptance."
+}

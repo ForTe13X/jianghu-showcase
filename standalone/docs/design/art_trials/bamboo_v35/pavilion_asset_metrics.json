@@ -1,0 +1,106 @@
+{
+  "asset": {
+    "path": "docs/design/art_trials/bamboo_v35/stone_pavilion_clean.png",
+    "dimensions": [
+      224,
+      160
+    ],
+    "mode": "RGBA",
+    "bytes": 48867,
+    "sha256": "4D85E837477396CD285F192BE3AA61AB246A6FCAAE44DA3646B484B314B2DED2"
+  },
+  "visible_alpha_bbox": [
+    22,
+    1,
+    201,
+    157
+  ],
+  "alpha_values": [
+    0,
+    255
+  ],
+  "transparent_pixels": 19747,
+  "style_reference": {
+    "path": "docs/design/art_trials/bamboo_v35/pavilion_style_reference_2.png",
+    "dimensions": [
+      224,
+      160
+    ],
+    "mode": "RGBA",
+    "bytes": 26438,
+    "sha256": "1B398104A1BC12BA31786F9A1E090A3419BE7145568937CD74AAC6AAFF20A4A9"
+  },
+  "full_style_source": {
+    "path": "labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png",
+    "dimensions": [
+      688,
+      384
+    ],
+    "mode": "RGBA",
+    "bytes": 187191,
+    "sha256": "6C3C822FF608228E06D7A0BC0AEDDDC9AEE1D5F2BB16803B8E098D2C2268109D"
+  },
+  "actor_atlas": {
+    "path": "labs/skeleton_lab/assets/qinghe_town_v3/actor_chen_yu.png",
+    "dimensions": [
+      144,
+      192
+    ],
+    "mode": "RGBA",
+    "bytes": 13009,
+    "sha256": "314E27219D4FE30F657BE143AD0652ED0F86B981FE7D72847C871586BD7A4CFD"
+  },
+  "ground_reference": {
+    "path": "docs/design/art_trials/bamboo_v34/ground.png",
+    "dimensions": [
+      640,
+      360
+    ],
+    "mode": "RGB",
+    "bytes": 80632,
+    "sha256": "D2C098920C33B1024E96FE3BB83ACBB10C1063376D6404E41408C5D03651B076"
+  },
+  "raw_source": {
+    "path": "docs/design/art_trials/bamboo_v35/stone_pavilion.png",
+    "dimensions": [
+      224,
+      160
+    ],
+    "mode": "RGBA",
+    "bytes": 48848,
+    "sha256": "E3EFCBF0AD4E025EEC04492F1FC3DEFD0D391BA434487A03CB5EA588A780428B"
+  },
+  "contact_sheets": [
+    {
+      "path": "docs/design/art_trials/bamboo_v35/pavilion_native_contact.png",
+      "dimensions": [
+        960,
+        412
+      ],
+      "mode": "RGBA",
+      "bytes": 187013,
+      "sha256": "93FAB9DAD3E592E70DDF49C47D4868D2C26E6849B83B9F5B88F61B9BAE1E0009"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/pavilion_ground_contact.png",
+      "dimensions": [
+        640,
+        360
+      ],
+      "mode": "RGBA",
+      "bytes": 130034,
+      "sha256": "C05A04B3AD49693D8AD719759FE89E86049C9520061BA4B0CADFA07C65529DBD"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/pavilion_floor_before_after.png",
+      "dimensions": [
+        1280,
+        388
+      ],
+      "mode": "RGBA",
+      "bytes": 152512,
+      "sha256": "AB8BF161A090CB0DC80DA90408A2D07EE7971FC0DEF5E953574771F2E4748223"
+    }
+  ],
+  "assembly": "Pavilion 1:1 native pixels, with declared source-soil binary alpha removal when clean asset is selected. Review-only integer translation and alpha composition; no rescale, flip, tint or RGB repaint. Existing actor atlas crop shown at its current runtime 24x36 size."
+}

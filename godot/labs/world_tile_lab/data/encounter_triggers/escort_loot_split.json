@@ -1,0 +1,6 @@
+{
+	"schema_version": 1,
+	"id": "enc.qinghe.escort_loot_split",
+	"display_name": "废镖局·分赃",
+	"encounter_id": "encounter.qinghe.escort_loot_split"
+}

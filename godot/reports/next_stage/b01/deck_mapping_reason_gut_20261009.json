@@ -1,0 +1,75 @@
+{
+  "schema": "jianghu.b01.deck_mapping_reason_gut.v1",
+  "captured_date": "2026-10-09",
+  "checkout_head": "eef454d7026cbf9ff34169fce5e51148b141c8b1",
+  "branch": "codex/jianghu-next-stage",
+  "candidate_only": true,
+  "world_entry_opened": false,
+  "project_root": "godot",
+  "execution_environment": "Godot 4.6.2 console and GUT 9.6.0 in an isolated Godot-only archive of checkout HEAD, with the four current mapper/preflight source and test files overlaid. The committed project.godot was used; the modified working-tree MCP editor setting was excluded.",
+  "import": {
+    "engine": "Godot 4.6.2-stable",
+    "command": "--headless --path godot --import --quit",
+    "exit_code": 0,
+    "log_path": "godot/reports/next_stage/b01/deck_mapping_reason_import_20261009.log",
+    "log_sha256": "a7c81e3066f25e72ed55507baa634051411031c34ba2260821e58944716a396e"
+  },
+  "tests": [
+    {
+      "path": "godot/tests/unit/test_world_sparring_mapper.gd",
+      "engine": "Godot 4.6.2-stable",
+      "gut": "9.6.0",
+      "tests": 26,
+      "assertions": 871,
+      "failures": 0,
+      "exit_code": 0,
+      "log_path": "godot/reports/next_stage/b01/deck_mapping_reason_gut_20261009.log",
+      "log_sha256": "d8f737f573d438b02f96aeb359308db1eed29254e22064ba78948ed288803567"
+    },
+    {
+      "path": "godot/tests/unit/test_world_sparring_preflight_view.gd",
+      "engine": "Godot 4.6.2-stable",
+      "gut": "9.6.0",
+      "tests": 3,
+      "assertions": 27,
+      "failures": 0,
+      "exit_code": 0,
+      "log_path": "godot/reports/next_stage/b01/deck_mapping_reason_gut_20261009.log",
+      "log_sha256": "d8f737f573d438b02f96aeb359308db1eed29254e22064ba78948ed288803567"
+    }
+  ],
+  "totals": {
+    "tests": 29,
+    "assertions": 898,
+    "failures": 0
+  },
+  "project_configuration_used_sha256": "8de142215add0aac38b3e1685d1e03826517a881469c311e1377a8bc85d91e0b",
+  "source_sha256": {
+    "godot/game/battle/world_sparring_mapper.gd": "6ae37b5a1a5eebd8aaa3c19070f639e05948169abd1de36c9ddf09e5b43eeb2d",
+    "godot/game/battle/world_sparring_preflight_view.gd": "a345ecec38e4819813932dca3dec59bbe5c98e22ee819b5ede89b018a9da4d2e",
+    "godot/tests/unit/test_world_sparring_mapper.gd": "04755ceedbd0a8b19afa95f36672ce6e60f51574e968f44036f419cd0ecda2a1",
+    "godot/tests/unit/test_world_sparring_preflight_view.gd": "ad1d8d3a964491ffb2d30f393e0174ebd9a47ebbbd9454a08bd359c9e01c531f",
+    "godot/game/battle/world_sparring_preflight_service.gd": "43d05d89becd41abda39abf24c0af4ce99e713c85b73a039d3b7c363d3609d00",
+    "godot/game/battle/data/rt_world_sparring_deck_candidates_v1.json": "93798e669ed5a108c415d12ee79f7ad38763ac9811ae455f1028e35fb47bb69c"
+  },
+  "limits": [
+    "This verifies detached mapping classification and preflight copy only; it does not change runtime content, combat behavior, world state, saves, settlement, or rewards.",
+    "Full GUT suite and ordinary-input playtest were not run.",
+    "B01 world entry and B02 remain blocked pending authoritative portal endpoints and interior-wall geometry.",
+    "The viewport capture followed the live rival action through an automated Godot route; it does not establish human-input usability or combat balance."
+  ],
+  "in_game_capture": {
+    "revision": "c318f617e5fe7cb5ab2c802292ec106800d7d7f0",
+    "report_path": "godot/reports/next_stage/b01/deck_mapping_reason_preflight_20261009.json",
+    "report_sha256": "eb96ce5ed104588332e8b1d7f7525cd050df4a2d1010c86d577af35d04e3f936",
+    "screenshot_path": "godot/reports/next_stage/b01/deck_mapping_reason_preflight_20261009.png",
+    "screenshot_sha256": "463b6bc91eba26fb45fb035af442c90fc63f115bb13b077b965cf6450b5e9df2",
+    "resolution": [
+      2560,
+      1440
+    ],
+    "method": "Godot game ViewportTexture after the live Main world-screen rival action opened preflight",
+    "passed_checks": 10,
+    "total_checks": 10
+  }
+}

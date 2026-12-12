@@ -1,0 +1,60 @@
+{
+	"capture": {
+		"error": 0,
+		"method": "Godot game ViewportTexture after the real Main world-screen rival button opened the preflight overlay",
+		"path": "godot/reports/next_stage/b01/b01_live_world_preflight_stance_20261008.png",
+		"resolution": [
+			2560,
+			1440
+		],
+		"sha256": "d849229cbb359413001791a4bb153c6341887f705733f23faa3a82b4c32b1043"
+	},
+	"capture_working_tree_changes": [
+		"current preflight screenshot and machine-readable report",
+		"this in-game capture driver and scene"
+	],
+	"checks": {
+		"battle_start_disabled": true,
+		"canonical_state_unchanged": true,
+		"disabled_start_emitted_no_intent": true,
+		"experiment_only_label_visible": true,
+		"focus_returns_to_real_world_button": true,
+		"isolated_save_files_unchanged": true,
+		"live_world_rival_action_reached_main": true,
+		"narrow_alley_topology_blocker_visible": true,
+		"player_kill_stance_candidate_blocker_visible": true,
+		"screenshot_saved": true,
+		"source_geometry_hold_visible": true,
+		"source_matched_candidate_counts_visible": true
+	},
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "b01_live_world_preflight_stance_capture",
+	"head_commit": "5b7f4e0",
+	"isolated_save_dir": "user://codex_b01_live_preflight_stance_20261008",
+	"limits": [
+		"The source GameState is an in-memory fixed-seed new-game value; this probe does not start, save, or settle a battle.",
+		"The capture exercises an automated button signal and does not establish human usability or combat balance."
+	],
+	"mapping_commit": "011f87f",
+	"route_ready": false,
+	"save_files_after": [],
+	"save_files_before": [],
+	"schema_version": 1,
+	"source_sha256": {
+		"game/battle/world_sparring_mapper.gd": "32d131d9d96c3c618b26ca513b34ef2632342fa2bae485bca3726f21af263caf",
+		"game/battle/world_sparring_preflight_service.gd": "17c3b8d9170a80a021c76154c771dfa80d5726f6bdbad41ddd0fcf05c4cb4bc2",
+		"game/battle/world_sparring_preflight_view.gd": "da4320fc3eed342306cade2c6b5a82256c8b093323b6922aa0ae3d838b4aeb02",
+		"game/battle/world_sparring_preflight_view.tscn": "8227c664859d775e69b17887c50a1b74039f0fb5e084433aed0db73c405617d6",
+		"labs/skeleton_lab/main.gd": "d7c85a5dd17d8f2fb2f79c8136d7a7f925322d424f0db05757e114347fdc4b65",
+		"labs/skeleton_lab/main.tscn": "734dd61f4fa2999e5e946fc534cc6af1aa556a47e01e5c2de9c80c2aaa2b5a85",
+		"labs/skeleton_lab/screens/world_screen.gd": "68b4a10d2409209f87d8aa02c31f7b8e5da9b2b633fd822788c28a459b16fd36",
+		"labs/skeleton_lab/screens/world_screen.tscn": "579f707d5fd466d85e37bc84c47eb4e2eb7aeab99991516801b4a6be3c5fa3e7",
+		"reports/next_stage/b01/b01_live_preflight_stance_capture_20261008.gd": "d50106c1132dc0ccf1b07b91677dacd3241a1535b0140365b41f0e46c11f977d",
+		"reports/next_stage/b01/b01_live_preflight_stance_capture_20261008.tscn": "5cfb8059541fc6984eb34ad2b4681e8aadc728e184efa2d2bbdf1f56c498eabb",
+		"tests/unit/test_skeleton_main.gd": "699b3e3f518b65642e0346664d06edf7210ac04efbb3cc10e4d9841f91001e5f",
+		"tests/unit/test_world_sparring_mapper.gd": "3f1f0162dd3ab6e0a91f306ac65ded244f6a312bdf7fb3fa2478b3719c446959"
+	},
+	"topology_decision": "keep_blocked_until_source_cell_geometry_is_authoritative",
+	"visible_blockers": "npc.qinghe.chen_yu：姿态只有离线候选，实时策略未复现来源槽序\n横扫千军：招式有离线候选映射，尚未纳入正式实时战斗内容\n寒潭掌：招式有离线候选映射，尚未纳入正式实时战斗内容\n柳叶飞刀：招式有离线候选映射，尚未纳入正式实时战斗内容\n破风刀：招式有离线候选映射，尚未纳入正式实时战斗内容\nnpc.qinghe.chen_yu：该构筑尚无来源对应的实时牌组\ntopology.arena.narrow_alley：狭巷区域和进出路线尚未完成来源地图映射\n破风刀：招式有离线候选映射，尚未纳入正式实时战斗内容\nskill.blade.pudao_kan：招式有离线候选映射，尚未纳入正式实时战斗内容\nnpc.qinghe.rival：该构筑尚无来源对应的实时牌组\n",
+	"visible_deck_summary": "只读；不改档/气血/日期/RNG，不换演示牌。离线候选牌组：你 8 张/对手 4 张，未纳入正式内容。"
+}

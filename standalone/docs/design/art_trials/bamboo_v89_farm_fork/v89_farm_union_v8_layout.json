@@ -1,0 +1,37 @@
+{
+  "status": "opt-in union with court passage and field fence collision contact",
+  "main_route_source": "res://docs/design/QINGHE_BAMBOO_MACRO_COMPOSITION_V4.json#proposed_route_centerlines/east_exploration_branch",
+  "map_size": [2048, 1152],
+  "grid_step_px": 6,
+  "junction_u_alignment": {"center": [1774, 518]},
+  "walkable_houseward": {"endpoint": [1835, 336], "in": [22, 0], "penultimate_out": [0, -20]},
+  "routes": [
+    {
+      "id": "EastExplorationMain",
+      "source": "v4_main",
+      "width_px": 48
+    },
+    {
+      "id": "HousewardServiceTrack",
+      "source": "explicit",
+      "width_px": 43,
+      "points": [
+        {"at": [1774, 518], "in": [0, 0], "out": [26, 3]},
+        {"at": [1848, 530], "in": [-25, 4], "out": [24, -9]},
+        {"at": [1880, 489], "in": [0, 22], "out": [0, -22]},
+        {"at": [1880, 420], "in": [0, 22], "out": [0, -22]},
+        {"at": [1880, 360], "in": [0, 20], "out": [-18, -10]},
+        {"at": [1825, 300], "in": [28, 30], "out": [0, 0]}
+      ]
+    },
+    {
+      "id": "FieldGateApproach",
+      "source": "explicit",
+      "width_px": 27,
+      "points": [
+        {"at": [1774, 518], "in": [0, 0], "out": [0, -13]},
+        {"at": [1774, 480], "in": [0, 13], "out": [0, 0]}
+      ]
+    }
+  ]
+}

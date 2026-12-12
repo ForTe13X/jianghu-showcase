@@ -1,0 +1,38 @@
+{
+	"assertions": 101,
+	"assertions_failed": 0,
+	"assertions_passed": 101,
+	"engine_version": "4.6.2-stable (official)",
+	"evidence_type": "c01_ac34_focused_gut_run",
+	"failed_tests": [],
+	"limits": [
+		"Focused C01 scenario and target-local stun tests; not full GUT or human playtest."
+	],
+	"pending": 0,
+	"schema_version": 1,
+	"source_sha256": {
+		"core/reducer.gd": "825ca217ae87d0544f4a3262b26bf979e1ad475cc5dee3fb44a98f9183f24602",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/decks.json": "326aedc5e6c1728233f9a75631693bb188780b0c66a8016d98d4c272f5626024",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/rulesets.json": "cd59aaec67491037e673f9aff9c4db8ccb3d10f7626057d917dfece4b0734f87",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/scenarios.json": "68579801d88ac0ae23db2e2efd22c4a1b8eea7a4795735020431b5b77ba4b5be",
+		"labs/combat_rt_lab/data/rt_c01_group_decisions/skills.json": "6b025d35d3db1d6bfae677cb06b55757b995d4e7e6ea3a0f3d482edbc2e4b353",
+		"labs/combat_rt_lab/demo/rt_c01_ac34_target_local.tscn": "6423115f05082acd6b05ab85ff0538cb3ce9c78aecde5dc0c82cde2e3570f8bf",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "d003c5f8084a70892299e3aadf631c71b8366b94334224b183ba17b290c31b5a",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "4d44aa01e9ff24cd1c1aa227a3abb152e6047c11a4e1ffd7bbbb900987b949dc",
+		"labs/combat_rt_lab/runtime/rt_battle_factory.gd": "27bdc171be27971177944d84d32ecf5b271eaf995f56e2ee4b4c411b023b5b5e",
+		"labs/combat_rt_lab/runtime/rt_content_loader.gd": "8ef644842c98186c672f2e60fe918f2c32641e6108b76efc38ca0b98869b0fb8",
+		"labs/combat_rt_lab/runtime/rt_deck_def.gd": "304dcfaadf6cdad37e3a016436ea0b67e392e4fe71011488bb51e90638e90b18",
+		"labs/combat_rt_lab/runtime/rt_scenario_def.gd": "5897a13ca6a7ecc2736d2b254e072afc5e3155c7abacee8a7ac0f3f55d7ee132",
+		"labs/combat_rt_lab/runtime/rt_skill_def.gd": "88facf09ff83d185d610a815aa7dd7b94f6a184577eba50843f5762fd01d2e23",
+		"reports/next_stage/c01/c01_ac34_gut_probe.gd": "7effa08cafab6f02b814e4f2340b67f18eb72a99d3baf8a647c09cf7e824c5fb",
+		"reports/next_stage/c01/c01_ac34_gut_probe.tscn": "25ee72db5037872497e746090dfb897f09c8673183b03c4e59f0880eaa936e38",
+		"tests/unit/test_rt_c01_scenario.gd": "cfe5637e11249de62c35ca1e403131ee6aab0ea0a85c261aefee75903eeaab8e",
+		"tests/unit/test_rt_c01_stun_effect.gd": "eab87a5ff6b9c6396350dc51f5f7e4f2e1ff249825699db91acec0fcc0b613c8"
+	},
+	"success": true,
+	"test_paths": [
+		"res://tests/unit/test_rt_c01_scenario.gd",
+		"res://tests/unit/test_rt_c01_stun_effect.gd"
+	],
+	"tests": 7
+}

@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/nature/grass_clump_24.png" id="1_grass"]
+
+[node name="GrassClumpV89" type="Sprite2D"]
+texture = ExtResource("1_grass")
+texture_filter = 1
+z_index = -9

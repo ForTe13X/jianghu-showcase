@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_east_wing_pro_v12_188x280.png" id="1_wing"]
+
+[node name="TempleEastWingProV12" type="Sprite2D"]
+position = Vector2(1180, 442)
+z_index = -9
+texture_filter = 1
+texture = ExtResource("1_wing")
+centered = false

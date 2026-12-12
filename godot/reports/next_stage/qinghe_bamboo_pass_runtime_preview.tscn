@@ -1,0 +1,24 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://reports/next_stage/qinghe_bamboo_pass_runtime_preview.gd" id="1_preview"]
+[ext_resource type="Script" path="res://addons/godot_mcp/mcp_game_inspector_service.gd" id="2_inspector"]
+[ext_resource type="Script" path="res://addons/godot_mcp/mcp_input_service.gd" id="3_input"]
+[ext_resource type="Script" path="res://addons/godot_mcp/mcp_screenshot_service.gd" id="4_screenshot"]
+
+[node name="QingheBambooPassRuntimePreview" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_preview")
+
+[node name="MCPGameInspector" type="Node" parent="."]
+script = ExtResource("2_inspector")
+
+[node name="MCPInputService" type="Node" parent="."]
+script = ExtResource("3_input")
+
+[node name="MCPScreenshot" type="Node" parent="."]
+script = ExtResource("4_screenshot")

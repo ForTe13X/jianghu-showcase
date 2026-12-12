@@ -1,0 +1,25 @@
+{
+  "provider": "PixelLab",
+  "operation": "create_object_pro_flash",
+  "object_id": "c84a6fcf-b224-4cfb-bfe7-11614cd3ff5c",
+  "job_id": "6fb9ba47-5513-4c94-960f-1fe895bbb673",
+  "seed": 260951,
+  "n_directions": 1,
+  "width": 256,
+  "height": 192,
+  "view": "high top-down",
+  "style_reference": "pavilion_style_reference.png",
+  "style_crop_rect": [
+    432,
+    0,
+    256,
+    192
+  ],
+  "prompt": "One isolated small historical Chinese roadside stone pavilion for a 2D wuxia exploration RPG, transparent background. Native pixel art, high three-quarter top-down camera, one soft upper-left light. 256 by 192 canvas, entire object fits. A humble open-sided rectangular shelter with a charcoal-brown worn clay-tile hip roof, gently upturned eave corners, simple dark weathered timber roof beams resting on four substantial cool-slate stone pillars. Wide open visible south/front access under the roof and a sparse stone bench against the rear. Stone column bases directly touch the ground, just two low stone threshold blocks and tiny compact contact shadows. Roof about 205 pixels wide, visible column height about 45 pixels: scale for a 24 by 36 pixel human. Muted shaded bamboo-forest palette, restrained warm roof highlights, subtle moss confined to stone bases, clearly readable roof tile clusters, careful 1px edge detail. No enclosed cottage walls, no door, no huge staircase, no pedestal, no floating or raised ground island, no lawn, no terrain slab, no large cast-shadow blob, no background, no plants or foliage crowns, no actor, no sign, no symbols, no text. Keep empty background genuinely transparent, including the visible openings between columns.",
+  "status": "completed_rejected",
+  "group_id": "8ee452c4-0cf7-4504-b3f7-eea3e490339d",
+  "local_file": "stone_pavilion_rejected_gate.png",
+  "sha256": "C88C7A93A87DC22D3AFBE4ACBEE1B124F2BADE99D007003B6491C77270DC58AA",
+  "review": "Rejected: symmetrical frontal two-column gate elevation, excessive visible column height for the 24x36 actor, insufficient pavilion roof-plan depth. Palette, true binary transparency and no terrain slab pass isolated checks, but cannot override the camera/scale failure.",
+  "production_admitted": false
+}

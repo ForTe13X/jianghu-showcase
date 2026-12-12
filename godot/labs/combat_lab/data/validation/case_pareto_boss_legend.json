@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.pareto_boss_legend",
+	"base_scenario": "encounter.qinghe.pareto_boss_legend",
+	"build_id": "build.dp2.legend_leishen",
+	"power_tier": "legend",
+	"archetype": "momentum",
+	"matrix_role": "off_matrix",
+	"variant_role": "candidate",
+	"pair_id": "pair.dp2.pareto_boss",
+	"metric": "objective_success_bp",
+	"threshold_bp": 4000,
+	"seed_start": 1,
+	"runs": 300
+}

@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.pareto_swarm_control",
+	"base_scenario": "encounter.qinghe.pareto_swarm_control",
+	"build_id": "build.dp2.control_leiyin",
+	"power_tier": "master",
+	"archetype": "control",
+	"matrix_role": "off_matrix",
+	"variant_role": "baseline",
+	"pair_id": "pair.dp2.pareto_swarm",
+	"metric": "objective_success_bp",
+	"threshold_bp": 6000,
+	"seed_start": 1,
+	"runs": 300
+}

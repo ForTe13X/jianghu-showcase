@@ -1,0 +1,19 @@
+{
+	"schema_version": 1,
+	"type": "target_rule_registry",
+	"doc": "出手规则系统的『目标规则库』（12 个，闭集）机器可读单一权威（combat_lab C3）。设计权威 COMBAT_DESIGN §2『目标规则白名单 12 个』。目标规则库 / 出手条件库 / combat tag 词库三者永久分离、禁止合并（combat_lab CONTRACT『词库分离』红线）；扩充红线：不加万能条件/万能规则。消费方：TargetRules.gd（RULE_IDS 由 test_target_rules.gd drift 门锁死）+ content linter（tools/check_content.py R5 词库成员校验）。rule id 一律英文 snake_case（CLAUDE.md #4 / ids_and_tags §1.5）。target_kind ∈ enemy/ally/self；multi=true 表示可返回多目标（AoE 锚定/横扫）。",
+	"rules": [
+		{"id": "nearest_enemy", "target_kind": "enemy", "multi": false, "doc": "最近敌（zone-hop 最小，同 zone 内格 Chebyshev、再 id 字典序 tie-break）。melee 默认。"},
+		{"id": "lowest_hp_enemy", "target_kind": "enemy", "multi": false, "doc": "血最低敌（斩杀）；tie-break：nearest 再 id。"},
+		{"id": "highest_threat_enemy", "target_kind": "enemy", "multi": false, "doc": "对我（actor）累计输出最高的敌（threat_from）；tie-break：nearest 再 id。"},
+		{"id": "priority_crossbow", "target_kind": "enemy", "multi": false, "doc": "优先弩手（role=crossbow），其中取 nearest；无弩手则无合法目标。"},
+		{"id": "priority_controller", "target_kind": "enemy", "multi": false, "doc": "优先捕网/锁链手（role=controller），取 nearest；直接服务断言 5。无则无合法目标。"},
+		{"id": "enemy_leader", "target_kind": "enemy", "multi": false, "doc": "敌方头目（role=leader，打断协同），取 nearest；无头目则无合法目标。"},
+		{"id": "densest_cell_enemy", "target_kind": "enemy", "multi": false, "doc": "敌最密集格：取 (zone,cell) 聚集敌数最多者的代表敌（该格 id 最小）。⚠️ 只返回那一个代表敌，不溅射——本行原写「AoE 溅射由 sim 依 skill.aoe 从锚点展开（C7）」，而 W5 普查实测 skill.aoe 在 skill_def.gd 的解析/校验/序列化之外零命中，那段代码从未存在。今天唯一的真多目标是 all_adjacent_enemies（target_rules.gd:82，走 zone-hop，不读 skill.aoe）。"},
+		{"id": "blocker_enemy", "target_kind": "enemy", "multi": false, "doc": "挡路者（突围/夺物专用）：位于 actor zone → exit_zone 最短 zone 路径上的敌，取 nearest；无 exit_zone 或路径无敌则无合法目标。"},
+		{"id": "self", "target_kind": "self", "multi": false, "doc": "自身（buff/heal 自身）；恒可达（range 0 亦合法）。"},
+		{"id": "lowest_hp_ally", "target_kind": "ally", "multi": false, "doc": "血最低队友（护主；不含自身）；tie-break：nearest 再 id。独行时无合法目标。"},
+		{"id": "all_adjacent_enemies", "target_kind": "enemy", "multi": true, "doc": "所有邻接敌（zone-hop <=1，横扫反包围）；返回全部，供 adjacent_all AoE 消费。"},
+		{"id": "enemy_with_status", "target_kind": "enemy", "multi": false, "doc": "带指定状态的敌（T3 承接链钩子）：状态取自 skill.consume_status（T3 占位字段）；取 nearest。T1 内容 consume_status 恒 null → 无合法目标（规则已接线但对 T1 内容惰性）。"}
+	]
+}

@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "evidence_type": "godot_in_game_review_only_route_study",
+  "capture_method": "Godot MCP screenshot service from the running study scene; capture saved by Godot, not direct computer-use capture.",
+  "git_head": "85889953923981b4589e358eaeaf8acc3777dd1e",
+  "worktree_note": "The route study files are new. Pre-existing B00/C01 and evidence changes in the checkout were preserved and are outside this artifact.",
+  "engine_version": "4.6.2-stable.official.71f334935",
+  "project_root": "godot/",
+  "scene_path": "res://reports/next_stage/qinghe_bamboo_pass_route_study.tscn",
+  "region_logical_size": [
+    2048,
+    1152
+  ],
+  "planning_grid": [
+    32,
+    18
+  ],
+  "native_cell_size": [
+    64,
+    64
+  ],
+  "project_viewport": [
+    640,
+    360
+  ],
+  "capture_resolution": [
+    1280,
+    720
+  ],
+  "screenshot_path": "res://reports/next_stage/qinghe_bamboo_pass_route_study_20261007.png",
+  "screenshot_sha256": "638ef27eee34abebc29f21fb5a7a15288a4b95833e0ff98a9a5b5f102e6cc23c",
+  "input_sha256": {
+    "godot/reports/next_stage/qinghe_bamboo_pass_route_study.gd": "d4a33e10bac1389136681d6a81503b7979f0a03d65747291dc32a534d94bd3ce",
+    "godot/reports/next_stage/qinghe_bamboo_pass_route_study.tscn": "daf37ea6b526a68ff6ce2cd17edd57305a96c4dca803bf62ea6ab07029358206",
+    "godot/labs/skeleton_lab/assets/encounter_tiles/qinghe_forest_road_64.png": "8a9b2e6894682aae2ba7c5cde429b99af18c981b71459481cefb21802d22dc2b",
+    "godot/labs/skeleton_lab/assets/encounter_tiles/qinghe_forest_road_64.json": "2d3f66477415ffa1b6bbfdec924be046ce945833aeab2cd34db8b5cff71aaf2f",
+    "godot/labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png": "6c3c822ff608228e06d7a0bc0aedddc9aee1d5f2bb16803b8e098d2c2268109d",
+    "godot/labs/skeleton_lab/assets/encounter_tiles/biome_props/bamboo_grove_160.png": "3eeadd94573ba2c0fca53322a87e4a5a5a800adb2dd3427b493fa07c3a03e7c6",
+    "godot/labs/skeleton_lab/assets/encounter_tiles/biome_props/woodland_canopy_192.png": "d7d1e65c8e759a8cfb6d8875c7d355072c2ee3fdee161baf457a56699603439e",
+    "godot/labs/skeleton_lab/assets/encounter_tiles/biome_props/mossy_outcrop_128x112.png": "f6621482b9d954e8fc5aafeb29f0121833493d262c076723886df2248f6bf93d",
+    "godot/labs/skeleton_lab/assets/encounter_tiles/biome_props/woodland_pond_192x144.png": "7db2b4b699cb229371dad81b3480968b74a696314639b868c739d28f54994c68",
+    "godot/labs/skeleton_lab/assets/encounter_tiles/biome_props/farmstead_192.png": "236d7755af0d630d0e3231047baa1634675adfde4ed7617b9a8dd2fa8b9c7aae"
+  },
+  "script_validation": {
+    "valid": true,
+    "method": "Godot MCP validate_script"
+  },
+  "review_limits": [
+    "Routes and activity markers are planning overlays, not final PixelLab road art.",
+    "No collision, walkability, marker reachability, patrol behavior, sightline occlusion, or 640x360 camera-frame density was tested.",
+    "No runtime encounter layout or persistent world state was changed."
+  ]
+}

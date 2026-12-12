@@ -1,0 +1,50 @@
+{
+	"canonical_order_committed": {
+		"actor_id": "companion",
+		"order": "focus_target",
+		"target_id": "netter"
+	},
+	"capture_elapsed_seconds": 210.23,
+	"capture_id": "c01_qinghe_walkthrough_v3",
+	"capture_time_scale": 0.15,
+	"draft_selection": "first three offers selected through wired CheckButton signals; confirm signal emitted",
+	"engine": "4.6.2-stable (official)",
+	"evidence_class": "synthetic UI signal/input-action setup followed by sampled in-game Godot viewport",
+	"final_state": {
+		"combat_tick": 1821,
+		"companion_action_phase": "idle",
+		"companion_action_target_id": "netter",
+		"hero_control_mode": "auto",
+		"hero_hp": 68,
+		"hero_hp_max": 120,
+		"terminal_result": ""
+	},
+	"focus_action_observed": true,
+	"focus_action_screenshot_saved": true,
+	"focus_action_tick": 66,
+	"frames_between_samples": 6,
+	"frames_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/c01_qinghe_walkthrough_v3/frames",
+	"hero_mode_route": "two rt09_mode input-action taps through the battle session",
+	"not_established": [
+		"ordinary-input usability",
+		"human playtest",
+		"balance or winability",
+		"world encounter integration",
+		"full C01 acceptance"
+	],
+	"order_panel_paused": true,
+	"order_panel_video_samples": 105,
+	"party_order_route": "PartyOrders OptionButton signals select companion/focus_target/netter; IssueButton signal enters the session command route",
+	"sample_fps": 10.0,
+	"sample_resolution": [
+		640,
+		360
+	],
+	"samples": 2100,
+	"scenario_id": "rt.scenario.rt10_2v3",
+	"scene": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+	"viewport_source": [
+		1280,
+		720
+	]
+}

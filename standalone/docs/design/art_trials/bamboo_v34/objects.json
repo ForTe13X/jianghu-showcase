@@ -1,0 +1,17 @@
+{
+  "camera_origin": [390, 320],
+  "objects": [
+    {"name":"west_bamboo", "path":"res://docs/design/art_trials/bamboo_v29/bamboo_edge_mass_candidate.png", "top_left":[-29,21], "foot":[50,169], "footprint":[29,148,42,25]},
+    {"name":"hero_trunk", "path":"res://docs/design/art_trials/bamboo_v29/hero_tree_trunk_candidate.png", "top_left":[149,48], "foot":[213,170], "footprint":[191,148,44,36]},
+    {"name":"hero_canopy", "path":"res://docs/design/art_trials/bamboo_v29/hero_canopy_candidate_14.png", "top_left":[133,-5], "foot":[213,170], "footprint":[0,0,0,0]},
+    {"name":"root_understory", "path":"res://docs/design/art_trials/bamboo_v29/understory_low_19.png", "top_left":[150,158], "foot":[197,211], "footprint":[175,194,44,15]},
+    {"name":"district_grove", "path":"res://docs/design/art_trials/bamboo_v34/dense_bamboo.png", "top_left":[282,30], "foot":[407,218], "footprint":[310,184,144,56]},
+    {"name":"east_bamboo", "path":"res://docs/design/art_trials/bamboo_v29/bamboo_edge_culms_26.png", "top_left":[483,-25], "foot":[563,161], "footprint":[541,139,44,28]},
+    {"name":"district_understory", "path":"res://docs/design/art_trials/bamboo_v29/understory_low_19.png", "top_left":[342,206], "foot":[389,259], "footprint":[365,239,46,20]},
+    {"name":"southern_understory", "path":"res://docs/design/art_trials/bamboo_v34/low_forest_edge.png", "top_left":[294,308], "foot":[390,362], "footprint":[309,336,162,24]},
+    {"name":"southwest_bamboo", "path":"res://docs/design/art_trials/bamboo_v29/bamboo_lateral_candidate.png", "top_left":[-40,176], "foot":[48,321], "footprint":[28,300,40,28]}
+  ],
+  "blocker_probes": [
+    {"name":"hero_roots", "approach":[172,170], "toward":[213,170], "seconds":0.6}
+  ]
+}

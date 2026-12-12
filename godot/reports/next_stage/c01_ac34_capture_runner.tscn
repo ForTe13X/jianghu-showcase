@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn" id="1_c01"]
+[ext_resource type="Script" path="res://reports/next_stage/c01_ac34_capture_driver.gd" id="2_driver"]
+
+[node name="RTC01GroupDecisions" instance=ExtResource("1_c01")]
+
+[node name="AC34CaptureDriver" type="Node" parent="."]
+script = ExtResource("2_driver")

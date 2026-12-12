@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt18_causeway_playable.tscn" id="1_base"]
+
+[node name="RT18CausewayIntegratedPlayable" instance=ExtResource("1_base")]
+causeway_bolt_recovery_preview = true
+causeway_walk_cycle_preview = true
+causeway_floor_variation_preview = true
+causeway_draft_style_preview = true
+causeway_prepared_slots_preview = true
+causeway_windup_direction_preview = true
+causeway_melee_contact_preview = true

@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/bamboo_pass_v1/low_forest_edge.png" id="1_cover"]
+
+[node name="LowCoverSwatchV89" type="Sprite2D"]
+texture = ExtResource("1_cover")
+texture_filter = 1
+z_index = -9

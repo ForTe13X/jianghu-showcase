@@ -1,0 +1,29 @@
+{
+  "source_kind": "standalone Godot project copy",
+  "copied_files": 4974,
+  "copied_bytes": 352780844,
+  "selected_evidence": [
+    "docs/design/art_trials/bamboo_v88_scene/BAMBOO_V89_MACRO_BLUEPRINT.png",
+    "docs/design/art_trials/bamboo_v89_combined/combined_v1_east.png",
+    "docs/design/art_trials/bamboo_v89_combined/combined_v1_macro.png",
+    "docs/design/art_trials/bamboo_v89_combined/combined_v1_s1.png",
+    "docs/design/art_trials/bamboo_v89_farm_fork/farm_fork_houseward_v8.mp4",
+    "docs/design/art_trials/bamboo_v89_farm_fork/house_route_fork_return_v8.png",
+    "docs/design/art_trials/bamboo_v89_farm_fork/house_route_house_front_v8.png",
+    "docs/design/art_trials/bamboo_v89_farm_fork/house_route_result_v8.png",
+    "docs/design/art_trials/bamboo_v89_farm_fork/v8_east.png",
+    "docs/design/art_trials/bamboo_v89_farm_fork/v8_fork.png",
+    "docs/design/art_trials/bamboo_v89_farm_fork/v8_macro.png",
+    "docs/design/art_trials/bamboo_v89_s1_habitat/s1_v4_macro.png",
+    "docs/design/art_trials/bamboo_v89_s1_habitat/s1_v4_s1.png",
+    "docs/design/art_trials/bamboo_v89_s1_habitat/s1_v4_s1_south.png",
+    "docs/design/art_trials/bamboo_v89_s1_habitat/s1_v4_sweep.mp4",
+    "docs/design/art_trials/bamboo_v89_s1_habitat/s1_v4_sweep_000.png",
+    "docs/design/art_trials/bamboo_v89_s1_habitat/s1_v4_sweep_059.png",
+    "docs/design/art_trials/bamboo_v89_s1_habitat/s1_v4_sweep_119.png",
+    "docs/design/art_trials/bamboo_v89_s1_habitat/s1_v4_sweep_179.png"
+  ],
+  "referenced_png_count": 354,
+  "omitted_file_count": 4998,
+  "omission_policy": "Godot cache, local Aseprite session, generated logs, raw AVI, exports, and historical MP4/screenshots outside selected evidence; import metadata retained for included assets"
+}

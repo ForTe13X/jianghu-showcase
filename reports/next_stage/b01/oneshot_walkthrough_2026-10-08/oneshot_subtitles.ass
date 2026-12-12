@@ -1,0 +1,23 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,18,&H00FFFFFF,&H000000FF,&H00000000,&H66000000,0,0,3,0,0,2,64,64,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:18.71,Default,,0,0,0,,{\an2\pos(640,604)}B01 one-shot • detached candidate • Godot in-game viewport capture
+Dialogue: 0,0:00:19.06,0:00:37.87,Default,,0,0,0,,{\an2\pos(640,604)}Benlei Dao and Hantan Zhang • two RT copies per source skill
+Dialogue: 0,0:00:38.22,0:01:02.47,Default,,0,0,0,,{\an2\pos(640,604)}Without the source status, the conditional Benlei copy is skipped
+Dialogue: 0,0:01:02.82,0:01:23.91,Default,,0,0,0,,{\an2\pos(640,604)}Target has status.qinghe.jingang_bufang • condition passes after target selection
+Dialogue: 0,0:01:24.26,0:01:44.55,Default,,0,0,0,,{\an2\pos(640,604)}Huiyan • one battle-start application • guaranteed 2.5× critical multiplier
+Dialogue: 0,0:01:44.90,0:02:06.56,Default,,0,0,0,,{\an2\pos(640,604)}Seeded hit chance stays separate from deck, effect, and critical resolution
+Dialogue: 0,0:02:06.91,0:02:28.43,Default,,0,0,0,,{\an2\pos(640,604)}Actor-window cooldowns • source speed scales the RT cycle • RT cell range remains selected
+Dialogue: 0,0:02:28.78,0:03:18.07,Default,,0,0,0,,{\an2\pos(640,604)}Benlei thunder and signed Jin'gang resistance • opt-in source mapping
+Dialogue: 0,0:03:18.42,0:03:39.69,Default,,0,0,0,,{\an2\pos(640,604)}RT test board only • source portals, inner walls, and passage width remain unresolved
+Dialogue: 0,0:03:40.04,0:04:00.77,Default,,0,0,0,,{\an2\pos(640,604)}Scripted detached trace • no human timing, balance, world entry, save, or settlement claim

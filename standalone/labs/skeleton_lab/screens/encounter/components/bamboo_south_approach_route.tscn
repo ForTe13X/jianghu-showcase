@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/bamboo_south_approach_route_v1.png" id="1_route"]
+
+[node name="BambooSouthApproachRoute" type="Node2D"]
+z_index = -9
+metadata/coordinate_space = "region"
+metadata/art_source = "PixelLab path atlas tile 17; see bamboo_south_approach_route_v1.json"
+
+[node name="TrailSprite" type="Sprite2D" parent="."]
+texture_filter = 1
+centered = false
+texture = ExtResource("1_route")

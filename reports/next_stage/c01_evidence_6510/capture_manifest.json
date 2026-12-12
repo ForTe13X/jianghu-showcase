@@ -1,0 +1,17 @@
+{
+  "source_head": "5b0b8d8ccbb279754ef527a090915cabde8e528b",
+  "project_root": "godot/",
+  "scene": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+  "godot": "4.6.2-stable",
+  "godot_mcp_version": "1.16.0",
+  "port": 6510,
+  "capture": "Godot MCP game viewport screenshot",
+  "phase": "draft",
+  "combat_tick": 0,
+  "image": "C:\\Users\\Administrator\\.codex\\worktrees\\ffd2\\jianghu\\reports\\next_stage\\c01_evidence_6510\\c01_opening_draft.png",
+  "dimensions": "1063x598",
+  "limitations": [
+    "C01 isolated lab scene, not a world sparring encounter",
+    "Working tree contains uncommitted user C01 files"
+  ]
+}

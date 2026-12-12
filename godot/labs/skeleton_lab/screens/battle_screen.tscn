@@ -1,0 +1,313 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/battle_screen.gd" id="1_battle"]
+[ext_resource type="FontFile" path="res://assets/fonts/fusion-pixel-12px-monospaced-zh_hans.ttf" id="2_legacy_report_font"]
+[ext_resource type="Theme" path="res://assets/themes/pixel_theme.tres" id="3_legacy_viewer_theme"]
+
+[node name="BattleScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_legacy_viewer_theme")
+script = ExtResource("1_battle")
+
+[node name="Bg" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0902, 0.102, 0.106, 1)
+
+[node name="Backdrop" type="TextureRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 0
+
+[node name="Box" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 1
+
+[node name="EncounterHeader" type="Label" parent="Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+text = "遭遇"
+horizontal_alignment = 1
+
+[node name="Provenance" type="Label" parent="Margin/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+text = "来源：Main 已解析战报 · 仅播放，不重新结算"
+horizontal_alignment = 1
+
+[node name="StatusBar" type="PanelContainer" parent="Margin/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="StatusText" type="Label" parent="Margin/Box/StatusBar"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+horizontal_alignment = 1
+
+[node name="FocusBar" type="PanelContainer" parent="Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 18)
+
+[node name="FocusStack" type="HBoxContainer" parent="Margin/Box/FocusBar"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="TurnText" type="Label" parent="Margin/Box/FocusBar/FocusStack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "战报回放 · 待机"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ActionText" type="Label" parent="Margin/Box/FocusBar/FocusStack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = ""
+horizontal_alignment = 1
+
+[node name="Arena" type="Control" parent="Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+custom_minimum_size = Vector2(0, 260)
+
+[node name="PlayerCol" type="VBoxContainer" parent="Margin/Box/Arena"]
+unique_name_in_owner = true
+layout_mode = 0
+z_index = 12
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 150.0
+offset_bottom = 42.0
+theme_override_constants/separation = 1
+
+[node name="Field" type="Control" parent="Margin/Box/Arena"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 56.0
+offset_top = 0.0
+offset_right = 572.0
+offset_bottom = 260.0
+mouse_filter = 2
+
+[node name="ResultBanner" type="TextureRect" parent="Margin/Box/Arena/Field"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(220, 48)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -110.0
+offset_top = -24.0
+offset_right = 110.0
+offset_bottom = 24.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+z_index = 8
+
+[node name="ResultText" type="Label" parent="Margin/Box/Arena/Field/ResultBanner"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FieldBackdrop" type="ColorRect" parent="Margin/Box/Arena/Field"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.05, 0.08, 0.08, 0.58)
+
+[node name="FieldHeader" type="Label" parent="Margin/Box/Arena/Field"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 148.0
+offset_top = 3.0
+offset_right = 368.0
+offset_bottom = 18.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 9
+text = "战盘 · 阵位投影"
+horizontal_alignment = 1
+
+[node name="Centerline" type="ColorRect" parent="Margin/Box/Arena/Field"]
+layout_mode = 0
+offset_left = 109.0
+offset_top = 22.0
+offset_right = 111.0
+offset_bottom = 96.0
+mouse_filter = 2
+color = Color(0.722, 0.608, 0.369, 0.55)
+
+[node name="Log" type="RichTextLabel" parent="Margin/Box/Arena/Field"]
+unique_name_in_owner = true
+z_index = 14
+layout_mode = 0
+offset_left = 194.0
+offset_top = 200.0
+offset_right = 506.0
+offset_bottom = 248.0
+custom_minimum_size = Vector2(312, 36)
+theme_override_fonts/normal_font = ExtResource("2_legacy_report_font")
+theme_override_font_sizes/normal_font_size = 12
+bbcode_enabled = true
+scroll_following = false
+mouse_filter = 2
+
+[node name="EnemyCol" type="VBoxContainer" parent="Margin/Box/Arena"]
+unique_name_in_owner = true
+layout_mode = 0
+z_index = 12
+offset_left = 478.0
+offset_top = 0.0
+offset_right = 628.0
+offset_bottom = 42.0
+theme_override_constants/separation = 1
+
+[node name="DefeatFeedbackPanel" type="PanelContainer" parent="Margin/Box"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+
+[node name="FeedbackMargin" type="MarginContainer" parent="Margin/Box/DefeatFeedbackPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 4
+
+[node name="DefeatFeedback" type="Label" parent="Margin/Box/DefeatFeedbackPanel/FeedbackMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Controls" type="HBoxContainer" parent="Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 18)
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="Back" type="Button" parent="Margin/Box/Controls"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "返回"
+focus_mode = 2
+
+[node name="Pause" type="Button" parent="Margin/Box/Controls"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "暂停回放"
+
+[node name="Report" type="Button" parent="Margin/Box/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 0)
+layout_mode = 2
+focus_mode = 2
+disabled = true
+text = "战报"
+
+[node name="ReportDialog" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 100
+layout_mode = 0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 624.0
+offset_bottom = 344.0
+mouse_filter = 0
+
+[node name="Box" type="VBoxContainer" parent="ReportDialog"]
+layout_mode = 2
+
+[node name="ReportDetail" type="RichTextLabel" parent="ReportDialog/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 2
+focus_next = NodePath("../ReportClose")
+focus_previous = NodePath("../ReportClose")
+theme_override_fonts/normal_font = ExtResource("2_legacy_report_font")
+theme_override_font_sizes/normal_font_size = 12
+bbcode_enabled = true
+scroll_active = true
+
+[node name="ReportClose" type="Button" parent="ReportDialog/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 2
+focus_next = NodePath("../ReportDetail")
+focus_previous = NodePath("../ReportDetail")
+text = "关闭战报"
+focus_mode = 2
+
+[node name="FloatLayer" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

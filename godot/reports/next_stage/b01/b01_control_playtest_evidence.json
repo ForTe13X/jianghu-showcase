@@ -1,0 +1,375 @@
+{
+  "capture_paths": [
+    "res://reports/next_stage/b01/b01_control_t0_opening_draft.png",
+    "res://reports/next_stage/b01/b01_control_t0_adjacent_leiyin_prepared.png",
+    "res://reports/next_stage/b01/b01_control_t26_leiyin_whiff_recovery.png"
+  ],
+  "combat_tick": 26,
+  "current_actors": {
+    "rival": {
+      "action_active_ticks": 0,
+      "action_control_kind": "",
+      "action_control_ticks": 0,
+      "action_delay_until_tick": 0,
+      "action_emitted": false,
+      "action_id": "",
+      "action_phase": "idle",
+      "action_recovery_ticks": 0,
+      "action_start_tick": -1,
+      "action_windup_ticks": 0,
+      "cell": [
+        2,
+        0
+      ],
+      "hard_cc_until_tick": 0,
+      "hit_rng_cursor": "-1676185940943505955",
+      "hp": 135,
+      "hp_max": 135,
+      "poise": 35,
+      "poise_max": 35,
+      "qi": 50,
+      "speed": 13
+    },
+    "world_player": {
+      "action_active_ticks": 2,
+      "action_control_kind": "stun",
+      "action_control_ticks": 60,
+      "action_delay_until_tick": 0,
+      "action_emitted": false,
+      "action_id": "act_world_player_9_rt08_play_prepared_4",
+      "action_phase": "recovery",
+      "action_recovery_ticks": 17,
+      "action_start_tick": 9,
+      "action_windup_ticks": 14,
+      "cell": [
+        1,
+        1
+      ],
+      "hard_cc_until_tick": 0,
+      "hit_rng_cursor": "-5132588601587607284",
+      "hp": 120,
+      "hp_max": 120,
+      "poise": 40,
+      "poise_max": 40,
+      "qi": 50,
+      "speed": 14
+    }
+  },
+  "evidence_type": "detached_candidate_playtest",
+  "limitations": [
+    "Godot-rendered viewport with scripted input; not a human playtest.",
+    "Detached candidate scene; not world battle entry or save settlement.",
+    "This Leiyin use did not contact the target, so stun application was not observed."
+  ],
+  "opening_positions": {
+    "rival": [
+      2,
+      1
+    ],
+    "world_player": [
+      0,
+      1
+    ]
+  },
+  "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+  "scene": "res://reports/next_stage/b01/b01_control_capture_probe.tscn",
+  "seed": 71005,
+  "steps_with_commands_or_events": [
+    {
+      "commands": [
+        {
+          "actor_id": "rival",
+          "battle_id": "rt.battle.b01_world_duel_control_timing",
+          "delivery_tick": 0,
+          "kind": "draft_commit",
+          "payload": {
+            "card_instance_ids": [
+              "rival_pofeng_dao_01",
+              "rival_pudao_kan_02",
+              "rival_pudao_kan_01"
+            ]
+          },
+          "request_id": "rt09_auto_draft_1",
+          "schema_version": 1,
+          "seq": 0,
+          "source": "npc"
+        }
+      ],
+      "events": [
+        {
+          "actor_id": "rival",
+          "discarded": [
+            "rival_pofeng_dao_02"
+          ],
+          "kind": "draft_committed",
+          "selected": [
+            "rival_pofeng_dao_01",
+            "rival_pudao_kan_02",
+            "rival_pudao_kan_01"
+          ]
+        }
+      ],
+      "tick_before": 0
+    },
+    {
+      "commands": [
+        {
+          "actor_id": "world_player",
+          "battle_id": "rt.battle.b01_world_duel_control_timing",
+          "delivery_tick": 0,
+          "kind": "draft_commit",
+          "payload": {
+            "card_instance_ids": [
+              "world_leiyin_quan_01"
+            ]
+          },
+          "request_id": "rt08_draft_commit_2",
+          "schema_version": 1,
+          "seq": 0,
+          "source": "manual"
+        }
+      ],
+      "events": [
+        {
+          "actor_id": "world_player",
+          "discarded": [
+            "world_hengsao_qianjun_01",
+            "world_leiyin_quan_02",
+            "world_pofeng_dao_02",
+            "world_hengsao_qianjun_02"
+          ],
+          "kind": "draft_committed",
+          "selected": [
+            "world_leiyin_quan_01"
+          ]
+        },
+        {
+          "kind": "draft_closed",
+          "tick": 0
+        }
+      ],
+      "tick_before": 0
+    },
+    {
+      "commands": [
+        {
+          "actor_id": "world_player",
+          "battle_id": "rt.battle.b01_world_duel_control_timing",
+          "delivery_tick": 0,
+          "kind": "move",
+          "payload": {
+            "cell": [
+              1,
+              1
+            ]
+          },
+          "request_id": "rt08_move_3",
+          "schema_version": 1,
+          "seq": 1,
+          "source": "manual"
+        }
+      ],
+      "events": [
+        {
+          "actor_id": "world_player",
+          "finish_tick": 8,
+          "from": [
+            0,
+            1
+          ],
+          "kind": "move_started",
+          "start_tick": 0,
+          "to": [
+            1,
+            1
+          ]
+        }
+      ],
+      "tick_before": 0
+    },
+    {
+      "commands": [],
+      "events": [
+        {
+          "actor_id": "world_player",
+          "from": [
+            0,
+            1
+          ],
+          "kind": "move_completed",
+          "to": [
+            1,
+            1
+          ]
+        }
+      ],
+      "tick_before": 8
+    },
+    {
+      "commands": [
+        {
+          "actor_id": "world_player",
+          "battle_id": "rt.battle.b01_world_duel_control_timing",
+          "delivery_tick": 9,
+          "kind": "play_prepared",
+          "payload": {
+            "card_instance_id": "world_leiyin_quan_01",
+            "target_id": "rival"
+          },
+          "request_id": "rt08_play_prepared_4",
+          "schema_version": 1,
+          "seq": 2,
+          "source": "manual"
+        }
+      ],
+      "events": [
+        {
+          "action_id": "act_world_player_9_rt08_play_prepared_4",
+          "active_end_tick": 25,
+          "actor_id": "world_player",
+          "kind": "action_started",
+          "recovery_end_tick": 42,
+          "start_tick": 9,
+          "target_id": "rival",
+          "windup_end_tick": 23
+        }
+      ],
+      "tick_before": 9
+    },
+    {
+      "commands": [],
+      "events": [
+        {
+          "actor_id": "rival",
+          "finish_tick": 21,
+          "from": [
+            2,
+            1
+          ],
+          "kind": "move_started",
+          "start_tick": 13,
+          "to": [
+            2,
+            0
+          ]
+        }
+      ],
+      "tick_before": 13
+    },
+    {
+      "commands": [],
+      "events": [
+        {
+          "actor_id": "rival",
+          "from": [
+            2,
+            1
+          ],
+          "kind": "move_completed",
+          "to": [
+            2,
+            0
+          ]
+        }
+      ],
+      "tick_before": 21
+    },
+    {
+      "commands": [],
+      "events": [
+        {
+          "action_id": "act_world_player_9_rt08_play_prepared_4",
+          "actor_id": "world_player",
+          "from": "windup",
+          "kind": "phase_changed",
+          "tick": 23,
+          "to": "active"
+        }
+      ],
+      "tick_before": 23
+    },
+    {
+      "commands": [],
+      "events": [
+        {
+          "action_id": "act_world_player_9_rt08_play_prepared_4",
+          "actor_id": "world_player",
+          "from": "active",
+          "kind": "phase_changed",
+          "tick": 25,
+          "to": "recovery"
+        }
+      ],
+      "tick_before": 25
+    }
+  ],
+  "git_head": "9a415ef7cf8e1b4cb4d7bc9d078eef9d33be090e",
+  "worktree_state": "dirty; SHA256 values below pin the files used, and concurrent C01 presentation/policy edits were present during capture",
+  "capture_method": "Godot in-game viewport saved by capture_probe.gd in response to Godot MCP input; no direct computer UI capture",
+  "input_route": "Godot MCP mouse/key input; Engine.time_scale=0 with controlled reducer ticks for the detached control observation",
+  "project_root": "godot/",
+  "source_sha256": {
+    "godot/project.godot": "72ddb9ffe95989a187bb7f0b08dd1b9a80023bf9d10b8f3273fc42927a96fc09",
+    "godot/game/battle/world_sparring_mapper.gd": "9dada99e5bbc3b34cfa5627a4ae0c4704b22c2915426fe6a4e1ca1a5cfa1adcf",
+    "godot/game/battle/data/rt_world_sparring_ruleset_candidate_v1.json": "5115fe58163ce93cdca09beb4358977215daf1d81bde0170631037ed2201c0e9",
+    "godot/game/battle/b01_world_sparring_duel_baseline_playtest.tscn": "c20adbe153c51062c6ba9554e01e608af1f025cf7cf8a4cbfe87c650bfa53e3f",
+    "godot/game/battle/b01_world_sparring_duel_control_playtest.tscn": "9d65787fb332570058b896807bb69cb2dfc16a5af63f204f4ba9fe141db4c6a5",
+    "godot/labs/combat_rt_lab/runtime/rt_deck_def.gd": "304dcfaadf6cdad37e3a016436ea0b67e392e4fe71011488bb51e90638e90b18",
+    "godot/labs/combat_rt_lab/runtime/rt_battle_factory.gd": "27bdc171be27971177944d84d32ecf5b271eaf995f56e2ee4b4c411b023b5b5e",
+    "godot/labs/combat_rt_lab/runtime/rt_battle_step.gd": "30044adb29579b6161379d362cca77b548fa87077be80a094c87d3ec342652d8",
+    "godot/labs/combat_rt_lab/runtime/policy_rules.gd": "5fe31d6e1b85cf750fdb7c5eef4df45c23761a09c27aea70c5b497322f0abb8c",
+    "godot/labs/combat_rt_lab/presentation/battle_session.gd": "231a365f9a8614bf10088285f1495e1f77b7bc73c7acd825429d6ea470ddd752",
+    "godot/labs/combat_rt_lab/presentation/board_canvas.gd": "89ef0913f9460a94a80252576317304df2a5d4696b51d601a223b63fb909b661",
+    "godot/labs/combat_rt_lab/presentation/combatant_view.gd": "4cd5ccfde66aa44465a616448442ad06a2fe24a76ee52ba9e9122b7245cd77fe",
+    "godot/labs/combat_rt_lab/presentation/draft_panel.gd": "bfb6f73f28d828540f961444b9f7be07ee330d9ab0ab1193ab012fb3b1bd158f",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/rulesets.json": "e6966303ee8baee57d1efdba1393eda02b6e8a5d9bd87c61e3d703a54afdb0b2",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/skills.json": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/decks.json": "eb5eb62aa4ee511e964126bc9a27e250ebd34586b427b288b0ed4bb0733d157c",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/scenarios.json": "d63f37fe5b2d9802e908e9ccc2f7adb6f462d3192b6b7c32924a9fedc68a8529",
+    "godot/reports/next_stage/b01/capture_probe.gd": "b813edbc11bceecc54b5964f5439dea5d92d7644a9d7440e8916800135afb398",
+    "godot/reports/next_stage/b01/b01_control_capture_probe.tscn": "96dae71da9dc2d25ebf8b0fbdc00d30cae99c75b48ee84523136bd2a9992dc48"
+  },
+  "baseline_observation": {
+    "scene": "res://game/battle/b01_world_sparring_duel_baseline_playtest.tscn",
+    "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+    "seed": 71004,
+    "opening_cells": {
+      "world_player": [
+        0,
+        1
+      ],
+      "rival": [
+        2,
+        1
+      ]
+    },
+    "selected_card": "Liuye Feidao",
+    "player_speed": 14,
+    "action_ticks": {
+      "recovery": 12,
+      "startup": 10,
+      "active": 1
+    },
+    "range_cells": 3,
+    "projectile_traveled_cells": 2,
+    "hit_chance_bp": 7800,
+    "deterministic_roll": 7833,
+    "result": "miss",
+    "hp_after": {
+      "rival": 135,
+      "world_player": 120
+    },
+    "poise_after": {
+      "rival": 35,
+      "world_player": 40
+    },
+    "capture_paths": [
+      "res://reports/next_stage/b01/b01_baseline_t0_opening_draft.png",
+      "res://reports/next_stage/b01/b01_baseline_t0_draft_liuye_selected.png",
+      "res://reports/next_stage/b01/b01_baseline_t0_two_cell_opening.png",
+      "res://reports/next_stage/b01/b01_baseline_t0_liuye_windup_tick10.png",
+      "res://reports/next_stage/b01/b01_baseline_t0_liuye_projectile_midflight.png"
+    ],
+    "evidence_scope": "Godot MCP viewport screenshots and runtime event/state observations from the detached baseline run"
+  }
+}

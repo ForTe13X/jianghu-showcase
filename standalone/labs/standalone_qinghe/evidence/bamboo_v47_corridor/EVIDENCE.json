@@ -1,0 +1,82 @@
+{
+  "slice": "Bamboo southwest corridor artwork V47",
+  "date": "2026-09-28",
+  "status": "verified_scoped_normal_gameplay_trial",
+  "project": "D:/Documents/Dev/jianghu-standalone-20260924",
+  "godot": "4.6.2",
+  "godot_mcp_pro": "1.16.0 installed and enabled; this capture used the standalone Godot CLI because the attached MCP editor connection was open on another project",
+  "asset": {
+    "pixel_lab_tool": "edit_image_pro_flash",
+    "pixel_lab_job_id": "8954d402-5bed-4a8b-af4c-cce2cfa7fcf6",
+    "pixel_lab_image_id": "f386a79e-3d10-5a7d-8493-52b4222ce8f8",
+    "source_manifest": "labs/skeleton_lab/assets/bamboo_pass_v1/SOURCE_ASSETS.json",
+    "runtime_texture": "labs/skeleton_lab/assets/bamboo_pass_v1/bamboo_lateral_corridor_v47.png",
+    "runtime_texture_sha256": "708F5DCE943971E871E689DC8C515E3DBDBC95AEFBD8519DFA75D243B8A77E69",
+    "native_size": [160, 160],
+    "clear_corridor_local_x": [122, 143],
+    "opaque_pixels_in_corridor": 0
+  },
+  "runtime_binding": {
+    "scene": "labs/skeleton_lab/screens/encounter/maps/bamboo_pass.tscn",
+    "scene_sha256": "A6AAC964B8D0DEBBEA4360337B82710C3A881E8A88951AC983500E385DE2FB25",
+    "instance": "Props/southwest_bamboo",
+    "placement": [438, 641],
+    "sprite_offset": [-88, -145],
+    "footprint": [-20, -21, 40, 28],
+    "action_anchors": 9,
+    "road_authority": "unchanged native Bamboo road painter; V46 road overlay is preview-only"
+  },
+  "focused_gut": {
+    "command": "Godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gtest=res://tests/unit/test_bamboo_static_map.gd -gexit",
+    "result": "4/4 tests passed, 117 assertions",
+    "log": "labs/standalone_qinghe/evidence/bamboo_v47_corridor/focused_gut.log",
+    "log_sha256": "DA280B27B00E44FC0FC1C0CC4316B50E3FD214019C1904A89166AD5DA7B1A90A",
+    "test_source": "tests/unit/test_bamboo_static_map.gd",
+    "test_source_sha256": "30B2F985295B3EAE9C465DC7163207FF70F7E0A5CFAB6CF4B784E63A6567261A",
+    "assertions_cover": [
+      "V47 texture binding and native 160x160 dimensions",
+      "zero opaque pixels in source-band x=122..143",
+      "unchanged placement, sprite offset and rooted footprint",
+      "all nine catalog-bound action anchors remain present",
+      "x=480 player passage remains walkable across y=560..680"
+    ]
+  },
+  "main_host_capture": {
+    "driver": "labs/standalone_qinghe/evidence/bamboo_v47_corridor/capture_bamboo_v47_corridor.gd",
+    "driver_sha256": "7480DDD982B0B63EF6742878F547A6E416873C489C40AA11D258DCB30EC0418A",
+    "capture_scene": "labs/standalone_qinghe/evidence/bamboo_v47_corridor/capture_bamboo_v47_corridor.tscn",
+    "capture_log": "labs/standalone_qinghe/evidence/bamboo_v47_corridor/capture.log",
+    "capture_log_sha256": "25CCC0D23482638E8C65E0F4B0BCCBC70D98A065B3D80BBCD805FF54CA5C6E96",
+    "waypoints_reached": [[978, 608], [480, 608], [480, 352], [544, 352], [544, 160], [230, 160], [230, 260]],
+    "initial_and_final_state_hash_match": true,
+    "world_rng_cursors_unchanged": true,
+    "isolated_save_dir": "user://bamboo_v47_corridor_trial_saves"
+  },
+  "media": {
+    "mp4": "labs/standalone_qinghe/evidence/bamboo_v47_corridor/bamboo_v47_corridor.mp4",
+    "mp4_sha256": "D0630492EB4BE28C825FB65921E1A7C9CB5FC1042E4F586831AB6DC0031F2EC8",
+    "video_codec": "H.264",
+    "audio_codec": "AAC",
+    "resolution": [1280, 720],
+    "fps": 30,
+    "frames": 501,
+    "duration_seconds": 16.7,
+    "raw_movie": "labs/standalone_qinghe/evidence/bamboo_v47_corridor/bamboo_v47_corridor_raw.avi",
+    "raw_movie_sha256": "0070044C6A00629926371B71A86DB1AC13F11216771A10AD022A233E72A09F62",
+    "inspected_stills": [
+      {
+        "file": "labs/standalone_qinghe/evidence/bamboo_v47_corridor/route_south_leg.png",
+        "timestamp_seconds": 5.5,
+        "sha256": "CC442962C86FE94D37234E06F4A62D451210835FDE81BED57A623E1AFA844CD2",
+        "observation": "player on the native road beside the revised southwest bamboo clump"
+      },
+      {
+        "file": "labs/standalone_qinghe/evidence/bamboo_v47_corridor/route_north_leg.png",
+        "timestamp_seconds": 7.5,
+        "sha256": "D6BDF76120AB937ABC0DBF0D9DAB9981BB1C9CC0BC2B32F080092FD670E5E705",
+        "observation": "player completes the x=480 to x=544 route turn toward the northern leg"
+      }
+    ]
+  },
+  "scope_limit": "This validates the southwest clump's local road clearance and a scoped normal Main-host route. It does not complete the Bamboo south turn at y=800, its full northwest loop, other Bamboo regions, other biomes, Town polish, or project-wide completion."
+}

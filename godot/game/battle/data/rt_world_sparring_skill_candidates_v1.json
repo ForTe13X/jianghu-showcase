@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "status": "experiment_candidate_only",
+  "not_runtime_content": true,
+  "accepted_limitations": [
+    "Owner-selected fixed-median /5 mapping matches the sampled 20-pair median matrix and intentionally discards legacy per-hit variance; it does not establish full-battle equivalence."
+  ],
+  "ruleset_context": {
+    "tick_rate_hz": 60,
+    "qi_cap_for_schema_check": 20,
+    "enabled_effect_kinds_for_schema_check": ["action_delay", "elemental_damage", "stun"],
+    "hit_chance_policy": "legacy_skill_evasion_v1"
+  },
+  "conversion_hypotheses": {
+    "power": {
+      "source_unit": "legacy SkillDef.power point",
+      "target_unit": "RT flat damage point before actor attack/defense",
+      "conversion": "floor(source_power / 5)",
+      "status": "accepted_fixed_median_mapping; exact in the 20-pair sampled median matrix; per-hit variance intentionally discarded"
+    },
+    "world_actor_stats": {
+      "source_unit": "legacy effective attack/defense stat point",
+      "target_unit": "RT actor attack/defense point",
+      "conversion": "floor(source_value / 5)",
+      "status": "accepted_fixed_median_detached_preview_mapping; preserve raw values in source provenance"
+    },
+    "action_speed": {
+      "source_unit": "legacy effective actor speed point",
+      "target_unit": "RT action phase tick at 60 Hz",
+      "conversion": "scale every cumulative action phase boundary as ceil(base_tick * 14 / effective_source_speed); reference speed 14 preserves authored RT timings, and cumulative boundaries preserve the scaled cycle total",
+      "status": "owner_selected_source_ratio_v1; kernel supported; gameplay timing still needs review",
+      "source_examples": {"chen_yu": 14, "qinghe_rival": 13, "chen_yu_with_beiming_pei": 11},
+      "legacy_initiative_equivalence": false
+    },
+    "range": {
+      "source_unit": "legacy SkillDef.range integer; source selectors use zone-hop reach while the spatial action gate uses same-zone Manhattan cells or one direct portal contact",
+      "target_unit": "RT board-cell Manhattan distance",
+      "conversion": "copy SkillDef.range as maximum RT cell distance; do not retain the source zone-edge action restriction",
+      "status": "owner_selected_rt_cell_range_v1",
+      "opening_example": "Liuye Feidao range 3 reaches the two-cell B01 opening",
+      "remaining_review": "Scripted A/B Godot captures confirm Liuye reaches the two-cell opening and render one in-flight marker per canonical projectile; human timing and balance review remain open, and both layouts are provisional topology projections."
+    },
+    "variance": {
+      "source_unit": "legacy per-hit basis-point variance roll",
+      "target_unit": "none",
+      "conversion": "none; the selected fixed-median policy intentionally discards per-hit variance",
+      "status": "accepted_policy_discarded"
+    },
+    "damage_channel": {
+      "source_unit": "legacy SkillDef.damage_type category",
+      "target_unit": "RtSkillDef.damage_channel",
+      "conversion": "category identity; physical is the omitted default and internal is explicit",
+      "status": "kernel_supported_candidate_mapping; does not calibrate damage magnitude or variance"
+    },
+    "qi": {
+      "source_unit": "legacy Qi point",
+      "target_unit": "RT Qi point",
+      "conversion": "identity",
+      "source_field": "CharacterState.stats.inner",
+      "source_evidence": "BattleAssembler._unit_state assigns both qi and qi_max from inner",
+      "status": "identity_source_verified; future world ruleset capacity remains pending"
+    },
+    "timing": {
+      "source_unit": "no legacy startup or recovery fields",
+      "target_unit": "RT ticks at 60 Hz",
+      "conversion": "startup, active and recovery are authored experiment values",
+      "status": "owner_selected_detached_starting_tuning",
+      "legacy_timing_equivalence": false,
+      "runtime_ready": false,
+      "detached_playtest_evidence": ["res://reports/next_stage/b01/b01_combined_duel_evidence_20261007.json", "res://reports/next_stage/b01/b01_action_timing_playtest_evidence.json"],
+      "remaining_review": "These are unvalidated starting values; source action shape, reach, cell contact and balance remain under review"
+    },
+    "cooldown": {
+      "source_unit": "legacy SkillDef.cooldown count in battle rounds",
+      "target_unit": "future action windows opened by the same actor",
+      "conversion": "set remaining cooldown to N on use; when the same actor next returns to idle after an action, decrement before skill checks; the skill is available when zero (N=1 at the next such window); no elapsed-time conversion or random draw",
+      "status": "selected_action_window_policy_kernel_supported"
+    },
+    "hit_chance": {
+      "source_unit": "legacy accuracy basis points and target evasion stat",
+      "target_unit": "RT hit chance basis points and deterministic roll",
+      "conversion": "clamp(8500 + accuracy_mod_bp - evasion * 100, 500, 9900); roll one integer in [1,10000] per contact using an actor-local hit_chance_v1 RNG stream",
+      "status": "owner_selected_and_kernel_supported; checkpoint pins include the separate seed and cursor"
+    },
+    "item_granted_skills": {
+      "source_unit": "LtItemDef.grant_skill_ids ledger entry",
+      "target_unit": "none in legacy loot v1 battle construction",
+      "conversion": "retain exact item and skill IDs as source provenance; do not add an RT card",
+      "status": "legacy_ledger_only_v1"
+    },
+    "legacy_turn_duration": {
+      "source_unit": "legacy battle turn",
+      "target_unit": "RT tick",
+      "conversion": "30 RT ticks per legacy battle turn; owner-selected candidate cadence for stun/chill duration, source-turn Qi regeneration, and Jin'gang control-toughness decay",
+      "status": "owner_selected_candidate_cadence_for_stun_chill_qi_and_control_toughness"
+    },
+    "target_selection": {
+      "source_unit": "legacy target_rule policy",
+      "target_unit": "candidate RT target policy",
+      "conversion": "all_adjacent_enemies maps to every living opposing actor in cardinally adjacent cells at contact time with no facing check; nearest_enemy, lowest_hp_enemy and priority_controller have RT selector candidates for the exact one-opponent duel, while source zone-hop ranking and cell contact still need review",
+      "status": "experiment_candidate_only; pending gameplay review"
+    },
+    "poise": {
+      "source_unit": "no world poise-damage source field",
+      "target_unit": "RT poise point",
+      "conversion": "author role-shaped experiment values; the exact 1v1 mapper pins owner-selected 40/35 starting values; do not infer a world stat",
+      "status": "exact_duel_candidate_tuning_only"
+    }
+  },
+  "generated_field_contracts": [
+    {"source_field":"SkillDef.id","source_unit":"stable namespaced content ID","rt_field":"id","target_unit":"RT namespaced content ID","conversion":"prefix with rt.skill.world_candidate_ and preserve the source terminal token","status":"candidate","missing_handling":"missing source ID blocks profile generation"},
+    {"source_field":"SkillDef.display_name","source_unit":"localized UI label","rt_field":"display_name","target_unit":"localized UI label","conversion":"preserve the source label and append （试招）","status":"candidate","missing_handling":"missing label blocks profile generation"},
+    {"source_field":null,"source_unit":"no source rarity field; selected loadout skills are treated as ordinary techniques for this experiment","rt_field":"rarity","candidate_value":"standard","target_unit":"RT card rarity","conversion":"authored default for this experiment only","status":"candidate_design_value","missing_handling":"requires content review before runtime use"}
+  ],
+  "profiles": [
+    {
+      "source_skill_id": "skill.fist.hengsao_qianjun",
+      "source_snapshot": {
+        "action_type": "attack",
+        "cooldown_rounds": 3,
+        "qi_cost": 15,
+        "range_zone_hops": 1,
+        "aoe": {"shape": "adjacent_all", "size": 1},
+        "power": 80,
+        "damage_type": "physical",
+        "accuracy_mod_bp": 0,
+        "effects": []
+      },
+      "candidate_skill": {
+        "schema_version": 3,
+        "id": "rt.skill.world_candidate_hengsao_qianjun",
+        "display_name": "横扫千军（试招）",
+        "accuracy_mod_bp": 0,
+        "action_kind": "attack",
+        "qi_cost": 15,
+        "cooldown_action_windows": 3,
+        "startup_ticks": 18,
+        "active_ticks": 2,
+        "recovery_ticks": 19,
+        "counter_window": [12, 18],
+        "can_counter": true,
+        "damage": 16,
+        "poise_damage": 4,
+        "shape": "adjacent_all",
+        "range_cells": 1,
+        "rarity": "standard",
+        "effects": []
+      },
+      "field_audit": [
+        {"source_field":"SkillDef.action_type","source_value":"attack","source_unit":"legacy action category","rt_field":"action_kind","candidate_value":"attack","rt_unit":"RT action category","conversion":"category identity","status":"candidate","missing_handling":"missing source category blocks the profile"},
+        {"source_field":"SkillDef.qi_cost","source_value":15,"source_unit":"legacy Qi point","rt_field":"qi_cost","candidate_value":15,"rt_unit":"RT Qi point","conversion":"identity","status":"candidate","missing_handling":"missing cost blocks the profile"},
+        {"source_field":"SkillDef.power","source_value":80,"source_unit":"legacy power point","rt_field":"damage","candidate_value":16,"rt_unit":"RT flat damage point","conversion":"floor(power / 5); accepted fixed-median mapping; legacy per-hit variance intentionally discarded","status":"accepted_fixed_median_mapping","missing_handling":"missing power blocks the profile"},
+        {"source_field":"SkillDef.cooldown","source_value":3,"source_unit":"legacy cooldown count in battle rounds","rt_field":"cooldown_action_windows","candidate_value":3,"rt_unit":"future actor action windows","conversion":"set remaining cooldown to N on use; when the same actor next returns to idle after an action, decrement before skill checks; the skill is available when zero (N=1 at the next such window); no elapsed-time conversion or random draw","status":"candidate_kernel_supported","missing_handling":"preserve the source cooldown and fail closed if RT action state has no cooldown window ledger"},
+        {"source_field":"SkillDef.range","source_value":1,"source_unit":"legacy SkillDef.range integer; source selectors use zone-hop reach while the spatial action gate uses same-zone Manhattan cells or one direct portal contact","rt_field":"range_cells","candidate_value":1,"rt_unit":"RT board-cell Manhattan distance","conversion":"owner-selected B01 policy: copy the numeric value as maximum RT cell distance; source zone-edge action restrictions are intentionally not retained","status":"owner_selected_rt_cell_range_v1","missing_handling":"missing range blocks the profile"},
+        {"source_field":"LoadoutDef.slots[].target_rule + SkillDef.range","source_value":"all_adjacent_enemies; exact source range is pinned by each build slot","source_unit":"legacy multi-target selector; range uses zone hops","rt_field":"shape","candidate_value":"adjacent_all","rt_unit":"RT geometric attack shape","conversion":"the source selector returns all living opponents at zone-hop <= 1 within source range; RT cardinal contact at action time is a newly authored projection, not a read of SkillDef.aoe","status":"experiment_executor_supported_policy_assumption","missing_handling":"retain the real-build blocker until source reach, cell topology and contact timing are reviewed"},
+        {"source_field":"SkillDef.damage_type","source_value":"physical","source_unit":"legacy damage channel","rt_field":"damage_channel","candidate_value":"physical (default)","rt_unit":"RT physical/internal category","conversion":"category identity; omit physical to preserve the canonical default","status":"candidate_kernel_supported","missing_handling":"missing or unsupported source channel blocks profile generation"},
+        {"source_field":null,"source_value":null,"source_unit":"not present in world skill or actor state","rt_field":"poise_damage","candidate_value":4,"rt_unit":"RT poise point","conversion":"authored sweep-role test value only","status":"candidate_design_value","missing_handling":"the exact 1v1 uses mapper-pinned 40/35 candidate poise; no world poise is inferred and other encounters remain blocked"},
+        {"source_field":null,"source_value":null,"source_unit":"no legacy startup/active/recovery fields","rt_field":"startup_ticks/active_ticks/recovery_ticks","candidate_value":[18,2,19],"rt_unit":"RT tick at 60 Hz","conversion":"authored broad-sweep tempo hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; timing remains unvalidated, not legacy-equivalent and not approved for world runtime"},
+        {"source_field":null,"source_value":null,"source_unit":"legacy SkillDef has no counter window or counterability fields","rt_field":"counter_window/can_counter","candidate_value":{"window":[12,18],"can_counter":true},"rt_unit":"RT tick offsets and boolean","conversion":"authored reaction window hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; counter timing remains unvalidated, not legacy-equivalent and not approved for world runtime"}
+      ],
+      "runtime_blockers": ["adjacent-all contact policy is an experiment assumption pending gameplay review", "world poise has no source field; exact-duel 40/35 values are unvalidated tuning"]
+    },
+    {
+      "source_skill_id": "skill.palm.hantan_zhang",
+      "source_snapshot": {
+        "action_type": "attack",
+        "cooldown_rounds": 2,
+        "qi_cost": 10,
+        "range_zone_hops": 1,
+        "aoe": {"shape": "single", "size": 1},
+        "power": 120,
+        "damage_type": "internal",
+        "accuracy_mod_bp": 0,
+        "effects": [{"type":"damage"},{"type":"apply_status","status":"status.chill","stacks":1,"duration":2,"chance":3500}]
+      },
+      "candidate_skill": {
+        "schema_version": 3,
+        "id": "rt.skill.world_candidate_hantan_zhang",
+        "display_name": "寒潭掌（试招）",
+        "accuracy_mod_bp": 0,
+        "action_kind": "attack",
+        "qi_cost": 10,
+        "cooldown_action_windows": 2,
+        "startup_ticks": 16,
+        "active_ticks": 1,
+        "recovery_ticks": 17,
+        "counter_window": [10, 16],
+        "can_counter": true,
+        "damage": 24,
+        "damage_channel": "internal",
+        "poise_damage": 5,
+        "shape": "single_adjacent",
+        "range_cells": 1,
+        "rarity": "standard",
+        "effects": [{"kind":"action_delay","duration_ticks":60,"chance_bp":3500}]
+      },
+      "field_audit": [
+        {"source_field":"SkillDef.action_type","source_value":"attack","source_unit":"legacy action category","rt_field":"action_kind","candidate_value":"attack","rt_unit":"RT action category","conversion":"category identity","status":"candidate","missing_handling":"missing source category blocks the profile"},
+        {"source_field":"SkillDef.qi_cost","source_value":10,"source_unit":"legacy Qi point","rt_field":"qi_cost","candidate_value":10,"rt_unit":"RT Qi point","conversion":"identity","status":"candidate","missing_handling":"missing cost blocks the profile"},
+        {"source_field":"SkillDef.power","source_value":120,"source_unit":"legacy power point","rt_field":"damage","candidate_value":24,"rt_unit":"RT flat damage point","conversion":"floor(power / 5); accepted fixed-median mapping; legacy per-hit variance intentionally discarded","status":"accepted_fixed_median_mapping","missing_handling":"missing power blocks the profile"},
+        {"source_field":"SkillDef.cooldown","source_value":2,"source_unit":"legacy cooldown count in battle rounds","rt_field":"cooldown_action_windows","candidate_value":2,"rt_unit":"future actor action windows","conversion":"set remaining cooldown to N on use; when the same actor next returns to idle after an action, decrement before skill checks; the skill is available when zero (N=1 at the next such window); no elapsed-time conversion or random draw","status":"candidate_kernel_supported","missing_handling":"preserve the source cooldown and fail closed if RT action state has no cooldown window ledger"},
+        {"source_field":"SkillDef.range","source_value":1,"source_unit":"legacy SkillDef.range integer; source selectors use zone-hop reach while the spatial action gate uses same-zone Manhattan cells or one direct portal contact","rt_field":"range_cells","candidate_value":1,"rt_unit":"RT board-cell Manhattan distance","conversion":"owner-selected B01 policy: copy the numeric value as maximum RT cell distance; source zone-edge action restrictions are intentionally not retained","status":"owner_selected_rt_cell_range_v1","missing_handling":"missing range blocks the profile"},
+        {"source_field":"LoadoutDef.slots[].target_rule + SkillDef.range","source_value":"per-slot single-target selector and range, pinned by each build","source_unit":"legacy target selector; range uses zone hops","rt_field":"shape","candidate_value":"single_adjacent","rt_unit":"RT adjacent-cell shape","conversion":"the per-slot selector chooses one legal source target; RT shape/range provide an experimental board-cell delivery path and do not read SkillDef.aoe","status":"candidate","missing_handling":"missing target rule or source range blocks profile mapping"},
+        {"source_field":"SkillDef.damage_type","source_value":"internal","source_unit":"legacy damage channel","rt_field":"damage_channel","candidate_value":"internal","rt_unit":"RT physical/internal category","conversion":"category identity; serialize internal explicitly","status":"candidate_kernel_supported","missing_handling":"missing or unsupported source channel blocks profile generation"},
+        {"source_field":"SkillDef.effects[type=damage]","source_value":{"type":"damage"},"source_unit":"legacy base-damage marker","rt_field":"damage","candidate_value":24,"rt_unit":"RT flat damage point","conversion":"marker is represented by SkillDef.power; do not add a second hit","status":"accepted_fixed_median_mapping","missing_handling":"missing marker does not create damage; missing power still blocks"},
+        {"source_field":"SkillDef.effects.status.chill","source_value":{"stacks":1,"duration":2,"chance":3500},"source_unit":"stacks; legacy battle turns; basis points","rt_field":"effects[0].kind/duration_ticks/chance_bp","candidate_value":{"kind":"action_delay","duration_ticks":60,"chance_bp":3500},"rt_unit":"future foreground action-window deadline; RT ticks; basis points","conversion":"owner-selected action-window delay; 2 legacy turns * 30 RT ticks per legacy turn; an in-progress commitment finishes before the delay applies","status":"owner_selected_candidate_kernel_supported","missing_handling":"preserve the source status and keep the profile blocked if its exact speed-modifier source profile changes"},
+        {"source_field":null,"source_value":null,"source_unit":"not present in world skill or actor state","rt_field":"poise_damage","candidate_value":5,"rt_unit":"RT poise point","conversion":"authored palm-role test value only","status":"candidate_design_value","missing_handling":"the exact 1v1 uses mapper-pinned 40/35 candidate poise; no world poise is inferred and other encounters remain blocked"},
+        {"source_field":null,"source_value":null,"source_unit":"no legacy startup/active/recovery fields","rt_field":"startup_ticks/active_ticks/recovery_ticks","candidate_value":[16,1,17],"rt_unit":"RT tick at 60 Hz","conversion":"authored committed-palm tempo hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; timing remains unvalidated, not legacy-equivalent and not approved for world runtime"},
+        {"source_field":null,"source_value":null,"source_unit":"legacy SkillDef has no counter window or counterability fields","rt_field":"counter_window/can_counter","candidate_value":{"window":[10,16],"can_counter":true},"rt_unit":"RT tick offsets and boolean","conversion":"authored reaction window hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; counter timing remains unvalidated, not legacy-equivalent and not approved for world runtime"}
+      ],
+      "runtime_blockers": ["world poise has no source field; exact-duel 40/35 values are unvalidated tuning"]
+    },
+    {
+      "source_skill_id": "skill.hidden_weapon.liuye_feidao",
+      "source_snapshot": {
+        "action_type": "attack",
+        "cooldown_rounds": 0,
+        "qi_cost": 0,
+        "range_zone_hops": 3,
+        "aoe": {"shape": "single", "size": 1},
+        "power": 60,
+        "damage_type": "physical",
+        "accuracy_mod_bp": 0,
+        "effects": []
+      },
+      "candidate_skill": {
+        "schema_version": 3,
+        "id": "rt.skill.world_candidate_liuye_feidao",
+        "display_name": "柳叶飞刀（试招）",
+        "accuracy_mod_bp": 0,
+        "action_kind": "attack",
+        "qi_cost": 0,
+        "startup_ticks": 10,
+        "active_ticks": 1,
+        "recovery_ticks": 12,
+        "counter_window": [],
+        "can_counter": false,
+        "damage": 12,
+        "poise_damage": 1,
+        "shape": "line_projectile",
+        "range_cells": 3,
+        "rarity": "standard",
+        "effects": []
+      },
+      "field_audit": [
+        {"source_field":"SkillDef.action_type","source_value":"attack","source_unit":"legacy action category","rt_field":"action_kind","candidate_value":"attack","rt_unit":"RT action category","conversion":"category identity","status":"candidate","missing_handling":"missing source category blocks the profile"},
+        {"source_field":"SkillDef.qi_cost","source_value":0,"source_unit":"legacy Qi point","rt_field":"qi_cost","candidate_value":0,"rt_unit":"RT Qi point","conversion":"identity","status":"candidate","missing_handling":"missing cost blocks the profile"},
+        {"source_field":"SkillDef.power","source_value":60,"source_unit":"legacy power point","rt_field":"damage","candidate_value":12,"rt_unit":"RT flat damage point","conversion":"floor(power / 5); accepted fixed-median mapping; legacy per-hit variance intentionally discarded","status":"accepted_fixed_median_mapping","missing_handling":"missing power blocks the profile"},
+        {"source_field":"SkillDef.cooldown","source_value":0,"source_unit":"legacy cooldown count in battle rounds","rt_field":"cooldown_action_windows","candidate_value":0,"rt_unit":"future actor action windows","conversion":"set remaining cooldown to N on use; when the same actor next returns to idle after an action, decrement before skill checks; the skill is available when zero; no elapsed-time conversion or random draw","status":"candidate_kernel_supported","missing_handling":"preserve the source value; zero requires no runtime lockout"},
+        {"source_field":"SkillDef.range","source_value":3,"source_unit":"legacy SkillDef.range integer; source selectors use zone-hop reach while the spatial action gate uses same-zone Manhattan cells or one direct portal contact","rt_field":"range_cells","candidate_value":3,"rt_unit":"RT board-cell Manhattan distance","conversion":"owner-selected B01 policy: copy the numeric value as maximum RT cell distance; source zone-edge action restrictions are intentionally not retained","status":"owner_selected_rt_cell_range_v1","missing_handling":"missing range blocks the profile"},
+        {"source_field":"LoadoutDef.slots[].target_rule + SkillDef.range","source_value":"per-slot single-target selector and range, pinned by each build","source_unit":"legacy target selector; range uses zone hops","rt_field":"shape","candidate_value":"line_projectile","rt_unit":"RT projectile line shape","conversion":"the per-slot selector chooses one legal source target; RT shape/range provide an experimental board-cell delivery path and do not read SkillDef.aoe","status":"candidate_unvalidated","missing_handling":"missing target rule or source range blocks profile mapping"},
+        {"source_field":"SkillDef.damage_type","source_value":"physical","source_unit":"legacy damage channel","rt_field":"damage_channel","candidate_value":"physical (default)","rt_unit":"RT physical/internal category","conversion":"category identity; omit physical to preserve the canonical default","status":"candidate_kernel_supported","missing_handling":"missing or unsupported source channel blocks profile generation"},
+        {"source_field":null,"source_value":null,"source_unit":"not present in world skill or actor state","rt_field":"poise_damage","candidate_value":1,"rt_unit":"RT poise point","conversion":"authored light-projectile test value only","status":"candidate_design_value","missing_handling":"the exact 1v1 uses mapper-pinned 40/35 candidate poise; no world poise is inferred and other encounters remain blocked"},
+        {"source_field":null,"source_value":null,"source_unit":"no legacy startup/active/recovery fields","rt_field":"startup_ticks/active_ticks/recovery_ticks","candidate_value":[10,1,12],"rt_unit":"RT tick at 60 Hz","conversion":"authored quick-projectile tempo hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; timing remains unvalidated, not legacy-equivalent and not approved for world runtime"},
+        {"source_field":null,"source_value":null,"source_unit":"legacy SkillDef has no counter window or counterability fields","rt_field":"counter_window/can_counter","candidate_value":{"window":[],"can_counter":false},"rt_unit":"RT tick offsets and boolean","conversion":"authored projectile-counter hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; counter timing remains unvalidated, not legacy-equivalent and not approved for world runtime"}
+      ],
+      "runtime_blockers": ["world poise has no source field; exact-duel 40/35 values are unvalidated tuning"]
+    },
+    {
+      "source_skill_id": "skill.blade.pofeng_dao",
+      "source_snapshot": {
+        "action_type": "attack",
+        "cooldown_rounds": 1,
+        "qi_cost": 5,
+        "range_zone_hops": 1,
+        "aoe": {"shape": "single", "size": 1},
+        "power": 90,
+        "damage_type": "physical",
+        "accuracy_mod_bp": 0,
+        "effects": [{"type":"damage"}]
+      },
+      "candidate_skill": {
+        "schema_version": 3,
+        "id": "rt.skill.world_candidate_pofeng_dao",
+        "display_name": "破风刀（试招）",
+        "accuracy_mod_bp": 0,
+        "action_kind": "attack",
+        "qi_cost": 5,
+        "cooldown_action_windows": 1,
+        "startup_ticks": 12,
+        "active_ticks": 1,
+        "recovery_ticks": 13,
+        "counter_window": [8, 12],
+        "can_counter": true,
+        "damage": 18,
+        "poise_damage": 3,
+        "shape": "single_adjacent",
+        "range_cells": 1,
+        "rarity": "standard",
+        "effects": []
+      },
+      "field_audit": [
+        {"source_field":"SkillDef.action_type","source_value":"attack","source_unit":"legacy action category","rt_field":"action_kind","candidate_value":"attack","rt_unit":"RT action category","conversion":"category identity","status":"candidate","missing_handling":"missing source category blocks the profile"},
+        {"source_field":"SkillDef.qi_cost","source_value":5,"source_unit":"legacy Qi point","rt_field":"qi_cost","candidate_value":5,"rt_unit":"RT Qi point","conversion":"identity","status":"candidate","missing_handling":"missing cost blocks the profile"},
+        {"source_field":"SkillDef.power","source_value":90,"source_unit":"legacy power point","rt_field":"damage","candidate_value":18,"rt_unit":"RT flat damage point","conversion":"floor(power / 5); accepted fixed-median mapping; legacy per-hit variance intentionally discarded","status":"accepted_fixed_median_mapping","missing_handling":"missing power blocks the profile"},
+        {"source_field":"SkillDef.cooldown","source_value":1,"source_unit":"legacy cooldown count in battle rounds","rt_field":"cooldown_action_windows","candidate_value":1,"rt_unit":"future actor action windows","conversion":"set remaining cooldown to N on use; when the same actor next returns to idle after an action, decrement before skill checks; the skill is available when zero (N=1 at the next such window); no elapsed-time conversion or random draw","status":"candidate_kernel_supported","missing_handling":"preserve the source cooldown and fail closed if RT action state has no cooldown window ledger"},
+        {"source_field":"SkillDef.range","source_value":1,"source_unit":"legacy SkillDef.range integer; source selectors use zone-hop reach while the spatial action gate uses same-zone Manhattan cells or one direct portal contact","rt_field":"range_cells","candidate_value":1,"rt_unit":"RT board-cell Manhattan distance","conversion":"owner-selected B01 policy: copy the numeric value as maximum RT cell distance; source zone-edge action restrictions are intentionally not retained","status":"owner_selected_rt_cell_range_v1","missing_handling":"missing range blocks the profile"},
+        {"source_field":"LoadoutDef.slots[].target_rule + SkillDef.range","source_value":"per-slot single-target selector and range, pinned by each build","source_unit":"legacy target selector; range uses zone hops","rt_field":"shape","candidate_value":"single_adjacent","rt_unit":"RT adjacent-cell shape","conversion":"the per-slot selector chooses one legal source target; RT shape/range provide an experimental board-cell delivery path and do not read SkillDef.aoe","status":"candidate","missing_handling":"missing target rule or source range blocks profile mapping"},
+        {"source_field":"SkillDef.damage_type","source_value":"physical","source_unit":"legacy damage channel","rt_field":"damage_channel","candidate_value":"physical (default)","rt_unit":"RT physical/internal category","conversion":"category identity; omit physical to preserve the canonical default","status":"candidate_kernel_supported","missing_handling":"missing or unsupported source channel blocks profile generation"},
+        {"source_field":"SkillDef.effects[type=damage]","source_value":{"type":"damage"},"source_unit":"legacy base-damage marker","rt_field":"damage","candidate_value":18,"rt_unit":"RT flat damage point","conversion":"marker is represented by SkillDef.power; do not add a second hit","status":"accepted_fixed_median_mapping","missing_handling":"missing marker does not create damage; missing power still blocks"},
+        {"source_field":null,"source_value":null,"source_unit":"not present in world skill or actor state","rt_field":"poise_damage","candidate_value":3,"rt_unit":"RT poise point","conversion":"authored blade-role test value only","status":"candidate_design_value","missing_handling":"the exact 1v1 uses mapper-pinned 40/35 candidate poise; no world poise is inferred and other encounters remain blocked"},
+        {"source_field":null,"source_value":null,"source_unit":"no legacy startup/active/recovery fields","rt_field":"startup_ticks/active_ticks/recovery_ticks","candidate_value":[12,1,13],"rt_unit":"RT tick at 60 Hz","conversion":"authored standard-blade tempo hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; timing remains unvalidated, not legacy-equivalent and not approved for world runtime"},
+        {"source_field":null,"source_value":null,"source_unit":"legacy SkillDef has no counter window or counterability fields","rt_field":"counter_window/can_counter","candidate_value":{"window":[8,12],"can_counter":true},"rt_unit":"RT tick offsets and boolean","conversion":"authored reaction window hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; counter timing remains unvalidated, not legacy-equivalent and not approved for world runtime"}
+      ],
+      "runtime_blockers": ["world poise has no source field; exact-duel 40/35 values are unvalidated tuning"]
+    },
+    {
+      "source_skill_id": "skill.blade.pudao_kan",
+      "source_snapshot": {
+        "action_type": "attack",
+        "cooldown_rounds": 1,
+        "qi_cost": 4,
+        "range_zone_hops": 1,
+        "aoe": {"shape": "single", "size": 1},
+        "power": 90,
+        "damage_type": "physical",
+        "accuracy_mod_bp": 0,
+        "effects": [{"type":"damage"}]
+      },
+      "candidate_skill": {
+        "schema_version": 3,
+        "id": "rt.skill.world_candidate_pudao_kan",
+        "display_name": "朴刀劈砍（试招）",
+        "accuracy_mod_bp": 0,
+        "action_kind": "attack",
+        "qi_cost": 4,
+        "cooldown_action_windows": 1,
+        "startup_ticks": 12,
+        "active_ticks": 1,
+        "recovery_ticks": 13,
+        "counter_window": [8, 12],
+        "can_counter": true,
+        "damage": 18,
+        "poise_damage": 3,
+        "shape": "single_adjacent",
+        "range_cells": 1,
+        "rarity": "standard",
+        "effects": []
+      },
+      "field_audit": [
+        {"source_field":"SkillDef.action_type","source_value":"attack","source_unit":"legacy action category","rt_field":"action_kind","candidate_value":"attack","rt_unit":"RT action category","conversion":"category identity","status":"candidate","missing_handling":"missing source category blocks the profile"},
+        {"source_field":"SkillDef.qi_cost","source_value":4,"source_unit":"legacy Qi point","rt_field":"qi_cost","candidate_value":4,"rt_unit":"RT Qi point","conversion":"identity","status":"candidate","missing_handling":"missing cost blocks the profile"},
+        {"source_field":"SkillDef.power","source_value":90,"source_unit":"legacy power point","rt_field":"damage","candidate_value":18,"rt_unit":"RT flat damage point","conversion":"floor(power / 5); accepted fixed-median mapping; legacy per-hit variance intentionally discarded","status":"accepted_fixed_median_mapping","missing_handling":"missing power blocks the profile"},
+        {"source_field":"SkillDef.cooldown","source_value":1,"source_unit":"legacy cooldown count in battle rounds","rt_field":"cooldown_action_windows","candidate_value":1,"rt_unit":"future actor action windows","conversion":"set remaining cooldown to N on use; when the same actor next returns to idle after an action, decrement before skill checks; the skill is available when zero (N=1 at the next such window); no elapsed-time conversion or random draw","status":"candidate_kernel_supported","missing_handling":"preserve the source cooldown and fail closed if RT action state has no cooldown window ledger"},
+        {"source_field":"SkillDef.range","source_value":1,"source_unit":"legacy SkillDef.range integer; source selectors use zone-hop reach while the spatial action gate uses same-zone Manhattan cells or one direct portal contact","rt_field":"range_cells","candidate_value":1,"rt_unit":"RT board-cell Manhattan distance","conversion":"owner-selected B01 policy: copy the numeric value as maximum RT cell distance; source zone-edge action restrictions are intentionally not retained","status":"owner_selected_rt_cell_range_v1","missing_handling":"missing range blocks the profile"},
+        {"source_field":"LoadoutDef.slots[].target_rule + SkillDef.range","source_value":"per-slot single-target selector and range, pinned by each build","source_unit":"legacy target selector; range uses zone hops","rt_field":"shape","candidate_value":"single_adjacent","rt_unit":"RT adjacent-cell shape","conversion":"the per-slot selector chooses one legal source target; RT shape/range provide an experimental board-cell delivery path and do not read SkillDef.aoe","status":"candidate","missing_handling":"missing target rule or source range blocks profile mapping"},
+        {"source_field":"SkillDef.damage_type","source_value":"physical","source_unit":"legacy damage channel","rt_field":"damage_channel","candidate_value":"physical (default)","rt_unit":"RT physical/internal category","conversion":"category identity; omit physical to preserve the canonical default","status":"candidate_kernel_supported","missing_handling":"missing or unsupported source channel blocks profile generation"},
+        {"source_field":"SkillDef.effects[type=damage]","source_value":{"type":"damage"},"source_unit":"legacy base-damage marker","rt_field":"damage","candidate_value":18,"rt_unit":"RT flat damage point","conversion":"marker is represented by SkillDef.power; do not add a second hit","status":"accepted_fixed_median_mapping","missing_handling":"missing marker does not create damage; missing power still blocks"},
+        {"source_field":null,"source_value":null,"source_unit":"not present in world skill or actor state","rt_field":"poise_damage","candidate_value":3,"rt_unit":"RT poise point","conversion":"authored blade-role test value only","status":"candidate_design_value","missing_handling":"the exact 1v1 uses mapper-pinned 40/35 candidate poise; no world poise is inferred and other encounters remain blocked"},
+        {"source_field":null,"source_value":null,"source_unit":"no legacy startup/active/recovery fields","rt_field":"startup_ticks/active_ticks/recovery_ticks","candidate_value":[12,1,13],"rt_unit":"RT tick at 60 Hz","conversion":"authored standard-blade tempo hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; timing remains unvalidated, not legacy-equivalent and not approved for world runtime"},
+        {"source_field":null,"source_value":null,"source_unit":"legacy SkillDef has no counter window or counterability fields","rt_field":"counter_window/can_counter","candidate_value":{"window":[8,12],"can_counter":true},"rt_unit":"RT tick offsets and boolean","conversion":"authored reaction window hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; counter timing remains unvalidated, not legacy-equivalent and not approved for world runtime"}
+      ],
+      "runtime_blockers": ["world poise has no source field; exact-duel 40/35 values are unvalidated tuning"]
+    },
+    {
+      "source_skill_id": "skill.fist.leiyin_quan",
+      "source_snapshot": {
+        "action_type": "control",
+        "cooldown_rounds": 2,
+        "qi_cost": 10,
+        "range_zone_hops": 1,
+        "aoe": {"shape": "adjacent_all", "size": 1},
+        "power": 20,
+        "damage_type": "physical",
+        "accuracy_mod_bp": 2000,
+        "effects": [{"type":"damage"},{"type":"apply_status","status":"status.stun","stacks":1,"duration":2,"chance":9500}]
+      },
+      "candidate_skill": {
+        "schema_version": 3,
+        "id": "rt.skill.world_candidate_leiyin_quan",
+        "display_name": "雷音拳（试招）",
+        "accuracy_mod_bp": 2000,
+        "action_kind": "attack",
+        "qi_cost": 10,
+        "cooldown_action_windows": 2,
+        "startup_ticks": 14,
+        "active_ticks": 2,
+        "recovery_ticks": 17,
+        "counter_window": [9, 14],
+        "can_counter": true,
+        "damage": 4,
+        "poise_damage": 2,
+        "shape": "adjacent_all",
+        "range_cells": 1,
+        "rarity": "standard",
+        "effects": [{"kind":"stun","duration_ticks":60,"chance_bp":9500}]
+      },
+      "field_audit": [
+        {"source_field":"SkillDef.action_type","source_value":"control","source_unit":"legacy action category","rt_field":"action_kind","candidate_value":"attack","rt_unit":"RT action category","conversion":"attack action carries damage plus the separately authored control effect","status":"candidate_unvalidated","missing_handling":"missing source category blocks the profile"},
+        {"source_field":"SkillDef.qi_cost","source_value":10,"source_unit":"legacy Qi point","rt_field":"qi_cost","candidate_value":10,"rt_unit":"RT Qi point","conversion":"identity","status":"candidate","missing_handling":"missing cost blocks the profile"},
+        {"source_field":"SkillDef.power","source_value":20,"source_unit":"legacy power point","rt_field":"damage","candidate_value":4,"rt_unit":"RT flat damage point","conversion":"floor(power / 5); accepted fixed-median mapping; legacy per-hit variance intentionally discarded","status":"accepted_fixed_median_mapping","missing_handling":"missing power blocks the profile"},
+        {"source_field":"SkillDef.cooldown","source_value":2,"source_unit":"legacy cooldown count in battle rounds","rt_field":"cooldown_action_windows","candidate_value":2,"rt_unit":"future actor action windows","conversion":"set remaining cooldown to N on use; when the same actor next returns to idle after an action, decrement before skill checks; the skill is available when zero (N=1 at the next such window); no elapsed-time conversion or random draw","status":"candidate_kernel_supported","missing_handling":"preserve the source cooldown and fail closed if RT action state has no cooldown window ledger"},
+        {"source_field":"SkillDef.range","source_value":1,"source_unit":"legacy SkillDef.range integer; source selectors use zone-hop reach while the spatial action gate uses same-zone Manhattan cells or one direct portal contact","rt_field":"range_cells","candidate_value":1,"rt_unit":"RT board-cell Manhattan distance","conversion":"owner-selected B01 policy: copy the numeric value as maximum RT cell distance; source zone-edge action restrictions are intentionally not retained","status":"owner_selected_rt_cell_range_v1","missing_handling":"missing range blocks the profile"},
+        {"source_field":"LoadoutDef.slots[].target_rule + SkillDef.range","source_value":"all_adjacent_enemies; exact source range is pinned by each build slot","source_unit":"legacy multi-target selector; range uses zone hops","rt_field":"shape","candidate_value":"adjacent_all","rt_unit":"RT geometric attack shape","conversion":"the source selector returns all living opponents at zone-hop <= 1 within source range; RT cardinal contact at action time is a newly authored projection, not a read of SkillDef.aoe","status":"experiment_executor_supported_policy_assumption","missing_handling":"retain the real-build blocker until source reach, cell topology and contact timing are reviewed"},
+        {"source_field":"SkillDef.damage_type","source_value":"physical","source_unit":"legacy damage channel","rt_field":"damage_channel","candidate_value":"physical (default)","rt_unit":"RT physical/internal category","conversion":"category identity; omit physical to preserve the canonical default","status":"candidate_kernel_supported","missing_handling":"missing or unsupported source channel blocks profile generation"},
+        {"source_field":"SkillDef.accuracy_mod","source_value":2000,"source_unit":"legacy accuracy basis points","rt_field":"accuracy_mod_bp","candidate_value":2000,"rt_unit":"RT accuracy basis points","conversion":"identity; resolve with legacy_skill_evasion_v1 and target evasion","status":"owner_selected_candidate_kernel_supported","missing_handling":"preserve the source modifier and keep the profile blocked if the hit-chance policy or versioned hit RNG stream is unavailable"},
+        {"source_field":"SkillDef.effects[type=damage]","source_value":{"type":"damage"},"source_unit":"legacy base-damage marker","rt_field":"damage","candidate_value":4,"rt_unit":"RT flat damage point","conversion":"marker is represented by SkillDef.power; do not add a second hit","status":"accepted_fixed_median_mapping","missing_handling":"missing marker does not create damage; missing power still blocks"},
+        {"source_field":"SkillDef.effects.status.stun.chance","source_value":9500,"source_unit":"basis points out of 10000","rt_field":"effects[0].chance_bp","candidate_value":9500,"rt_unit":"basis points out of 10000","conversion":"identity","status":"candidate","missing_handling":"missing chance blocks the effect mapping"},
+        {"source_field":"SkillDef.effects.status.stun.duration","source_value":2,"source_unit":"legacy battle turn","rt_field":"effects[0].duration_ticks","candidate_value":60,"rt_unit":"RT tick at 60 Hz","conversion":"owner-selected starting value: 30 ticks per legacy turn","status":"accepted_starting_tuning_value","missing_handling":"preserve the source duration and keep the profile blocked if it is not a supported positive integer conversion"},
+        {"source_field":null,"source_value":null,"source_unit":"not present in world skill or actor state","rt_field":"poise_damage","candidate_value":2,"rt_unit":"RT poise point","conversion":"authored control-punch test value only","status":"candidate_design_value","missing_handling":"the exact 1v1 uses mapper-pinned 40/35 candidate poise; no world poise is inferred and other encounters remain blocked"},
+        {"source_field":null,"source_value":null,"source_unit":"no legacy startup/active/recovery fields","rt_field":"startup_ticks/active_ticks/recovery_ticks","candidate_value":[14,2,17],"rt_unit":"RT tick at 60 Hz","conversion":"authored control-punch tempo hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; timing remains unvalidated, not legacy-equivalent and not approved for world runtime"},
+        {"source_field":null,"source_value":null,"source_unit":"legacy SkillDef has no counter window or counterability fields","rt_field":"counter_window/can_counter","candidate_value":{"window":[9,14],"can_counter":true},"rt_unit":"RT tick offsets and boolean","conversion":"authored reaction window hypothesis","status":"owner_selected_detached_starting_tuning","missing_handling":"owner-selected detached starting tuning was exercised in B01 playtests; counter timing remains unvalidated, not legacy-equivalent and not approved for world runtime"}
+      ],
+      "runtime_blockers": ["adjacent-all contact policy is an experiment assumption pending gameplay review", "world poise has no source field; exact-duel 40/35 values are unvalidated tuning"]
+    },
+    {
+      "source_skill_id": "skill.blade.benlei_dao",
+      "source_snapshot": {
+        "action_type": "attack",
+        "cooldown_rounds": 1,
+        "qi_cost": 6,
+        "range_zone_hops": 1,
+        "aoe": {"shape": "single", "size": 1},
+        "power": 75,
+        "damage_type": "physical",
+        "element": "thunder",
+        "accuracy_mod_bp": 0,
+        "effects": [{"type":"damage"}]
+      },
+      "candidate_skill": {
+        "schema_version": 4,
+        "id": "rt.skill.world_candidate_benlei_dao",
+        "display_name": "奔雷刀（试招）",
+        "accuracy_mod_bp": 0,
+        "damage_element": "thunder",
+        "action_kind": "attack",
+        "qi_cost": 6,
+        "cooldown_action_windows": 1,
+        "startup_ticks": 12,
+        "active_ticks": 1,
+        "recovery_ticks": 13,
+        "counter_window": [8, 12],
+        "can_counter": true,
+        "damage": 15,
+        "poise_damage": 3,
+        "shape": "single_adjacent",
+        "range_cells": 1,
+        "rarity": "standard",
+        "effects": []
+      },
+      "field_audit": [
+        {"source_field":"SkillDef.action_type","source_value":"attack","source_unit":"legacy action category","rt_field":"action_kind","candidate_value":"attack","rt_unit":"RT action category","conversion":"category identity","status":"candidate","missing_handling":"missing source category blocks the profile"},
+        {"source_field":"SkillDef.qi_cost","source_value":6,"source_unit":"legacy Qi point","rt_field":"qi_cost","candidate_value":6,"rt_unit":"RT Qi point","conversion":"identity","status":"candidate","missing_handling":"missing cost blocks the profile"},
+        {"source_field":"SkillDef.power","source_value":75,"source_unit":"legacy power point","rt_field":"damage","candidate_value":15,"rt_unit":"RT flat damage point","conversion":"floor(power / 5); accepted fixed-median mapping; legacy per-hit variance intentionally discarded","status":"accepted_fixed_median_mapping","missing_handling":"missing power blocks the profile"},
+        {"source_field":"SkillDef.cooldown","source_value":1,"source_unit":"legacy cooldown count in battle rounds","rt_field":"cooldown_action_windows","candidate_value":1,"rt_unit":"future actor action windows","conversion":"set remaining cooldown to N on use; decrement before skill checks when the same actor next returns to idle after an action; no elapsed-time conversion or random draw","status":"candidate_kernel_supported","missing_handling":"preserve the source value and fail closed if RT action state has no cooldown window ledger"},
+        {"source_field":"SkillDef.range","source_value":1,"source_unit":"legacy zone-hop reach","rt_field":"range_cells","candidate_value":1,"rt_unit":"RT board-cell Manhattan distance","conversion":"owner-selected B01 policy copies the numeric range to RT cells; source zone-edge action restrictions are intentionally not retained","status":"owner_selected_rt_cell_range_v1","missing_handling":"missing range blocks the profile"},
+        {"source_field":"LoadoutDef.slots[].target_rule + SkillDef.range","source_value":"nearest_enemy; range 1","source_unit":"legacy target selector and zone-hop range","rt_field":"shape/target_policy","candidate_value":{"shape":"single_adjacent","target_policy":"nearest_enemy"},"rt_unit":"RT cell shape and per-card selector","conversion":"candidate single-target contact plus nearest Manhattan/actor-ID selector","status":"experiment_candidate_policy","missing_handling":"retain the real-build blocker until source ranking and cell contact are reviewed"},
+        {"source_field":"SkillDef.damage_type","source_value":"physical","source_unit":"legacy damage channel","rt_field":"damage_channel","candidate_value":"physical (default)","rt_unit":"RT physical/internal category","conversion":"category identity; physical uses the omitted RT default","status":"candidate_kernel_supported","missing_handling":"missing or unsupported source damage category blocks generation"},
+        {"source_field":"SkillDef.element","source_value":"thunder","source_unit":"legacy elemental attack category","rt_field":"damage_element","candidate_value":"thunder","rt_unit":"RT registered damage element","conversion":"copy the source element; apply the target's signed resistance as clamp(10000 - sum, 0, 30000), floor this fold before critical damage, and add no random draw","status":"kernel_supported_candidate_mapping","missing_handling":"keep the full source matchup blocked when target resistance or other source status layers are missing"},
+        {"source_field":"StatusDef.flat_reduction","source_value":10,"source_unit":"legacy flat damage point","rt_field":"flat_damage_reduction","candidate_value":10,"rt_unit":"RT flat damage point","conversion":"subtract after defense and before elemental resistance and critical folds; apply the minimum-damage floor after the folds","status":"kernel_supported_candidate_mapping","missing_handling":"keep the full source matchup blocked when the source status profile is absent"},
+        {"source_field":"SkillDef.effects","source_value":[{"type":"damage"}],"source_unit":"legacy effect list","rt_field":"damage","candidate_value":15,"rt_unit":"RT flat damage point","conversion":"the damage marker is represented by the accepted SkillDef.power fixed-median mapping; there is no additional effect","status":"accepted_fixed_median_mapping","missing_handling":"unsupported non-damage effects remain explicit blockers"},
+        {"source_field":"SkillDef.accuracy_mod","source_value":0,"source_unit":"legacy accuracy basis points","rt_field":"accuracy_mod_bp","candidate_value":0,"rt_unit":"RT accuracy basis points","conversion":"identity under the selected deterministic legacy hit-chance policy","status":"candidate_kernel_supported","missing_handling":"preserve accuracy and fail closed when target evasion or the actor hit RNG stream is unavailable"},
+        {"source_field":null,"source_value":null,"source_unit":"not present in world skill or actor state","rt_field":"poise_damage","candidate_value":3,"rt_unit":"RT poise point","conversion":"owner-selected detached starting tuning exercised in the B01 candidate playtest","status":"owner_selected_detached_starting_tuning","missing_handling":"no legacy skill or actor poise source exists; keep this value candidate-only and unvalidated for world runtime"},
+        {"source_field":null,"source_value":null,"source_unit":"no legacy startup/active/recovery fields","rt_field":"startup_ticks/active_ticks/recovery_ticks","candidate_value":[12,1,13],"rt_unit":"RT tick at 60 Hz","conversion":"owner-selected detached starting timing exercised in the B01 candidate playtest","status":"owner_selected_detached_starting_tuning","missing_handling":"timing is not legacy-equivalent; keep this value candidate-only and unvalidated for world runtime"},
+        {"source_field":null,"source_value":null,"source_unit":"legacy SkillDef has no counter window or counterability fields","rt_field":"counter_window/can_counter","candidate_value":{"window":[8,12],"can_counter":true},"rt_unit":"RT tick offsets and boolean","conversion":"owner-selected detached starting counter window exercised in the B01 candidate playtest","status":"owner_selected_detached_starting_tuning","missing_handling":"counter timing is not legacy-equivalent; keep this value candidate-only and unvalidated for world runtime"}
+      ],
+      "runtime_blockers": ["Jin'gang's control_toughness is mapped only in the opt-in detached source-turn candidate; authoritative arena geometry and production boss setup remain blocked, so this candidate does not validate the full boss matchup", "world poise has no source field; per-hit poise_damage=3 and actor poise 40/35 are detached starting tunings that remain unvalidated"]
+    }
+  ],
+  "builds": [
+    {
+      "loadout_id": "npc.qinghe.chen_yu",
+      "source_passive_id": "mindlaw.tiebushan",
+      "source_stance": "kill",
+      "slots": [
+        {"skill_id":"skill.fist.hengsao_qianjun","target_rule":"all_adjacent_enemies","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_hengsao_qianjun","rt_target_policy":"all_cardinal_adjacent_opponents_at_contact","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.palm.hantan_zhang","target_rule":"nearest_enemy","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_hantan_zhang","rt_target_policy":"nearest_opponent_by_manhattan_then_actor_id","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.hidden_weapon.liuye_feidao","target_rule":"priority_controller","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_liuye_feidao","rt_target_policy":"priority_controller_by_manhattan_then_actor_id","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.blade.pofeng_dao","target_rule":"nearest_enemy","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_pofeng_dao","rt_target_policy":"nearest_opponent_by_manhattan_then_actor_id","status":"experiment_candidate_policy"}
+      ],
+      "deck_status":"owner_selected_starting_policy_v1; two copies per unique source skill; gameplay value needs review"
+    },
+    {
+      "loadout_id": "npc.qinghe.chen_yu.control",
+      "source_passive_id": "mindlaw.tiebushan",
+      "source_stance": "kill",
+      "slots": [
+        {"skill_id":"skill.fist.leiyin_quan","target_rule":"all_adjacent_enemies","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_leiyin_quan","rt_target_policy":"all_cardinal_adjacent_opponents_at_contact","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.fist.hengsao_qianjun","target_rule":"all_adjacent_enemies","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_hengsao_qianjun","rt_target_policy":"all_cardinal_adjacent_opponents_at_contact","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.palm.hantan_zhang","target_rule":"nearest_enemy","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_hantan_zhang","rt_target_policy":"nearest_opponent_by_manhattan_then_actor_id","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.blade.pofeng_dao","target_rule":"lowest_hp_enemy","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_pofeng_dao","rt_target_policy":"lowest_hp_then_manhattan_then_actor_id","status":"experiment_candidate_policy"}
+      ],
+      "deck_status":"owner_selected_starting_policy_v1; two copies per unique source skill; gameplay value needs review"
+    },
+    {
+      "loadout_id": "npc.qinghe.chen_yu.oneshot",
+      "source_passive_id": "mindlaw.huiyan_jue",
+      "source_stance": "kill",
+      "slots": [
+        {"skill_id":"skill.blade.benlei_dao","target_rule":"nearest_enemy","conditions":[{"kind":"target_has_status","status":"status.qinghe.jingang_bufang"}],"candidate_skill_id":"rt.skill.world_candidate_benlei_dao","rt_target_policy":"nearest_opponent_by_manhattan_then_actor_id","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.palm.hantan_zhang","target_rule":"nearest_enemy","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_hantan_zhang","rt_target_policy":"nearest_opponent_by_manhattan_then_actor_id","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.blade.benlei_dao","target_rule":"nearest_enemy","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_benlei_dao","rt_target_policy":"nearest_opponent_by_manhattan_then_actor_id","status":"experiment_candidate_policy"}
+      ],
+      "deck_status":"source slots are pinned with two copies per unique skill; the one-shot condition, Huiyan passive, thunder resistance, flat reduction, and control-toughness effects are detached candidates; authoritative boss arena geometry and production entry remain blocked"
+    },
+    {
+      "loadout_id": "npc.qinghe.chen_yu.breakout_focus",
+      "source_passive_id": "mindlaw.huti_shengong",
+      "source_stance": "breakout",
+      "slots": [
+        {"skill_id":"skill.palm.hantan_zhang","target_rule":"priority_controller","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_hantan_zhang","rt_target_policy":"priority_controller_by_manhattan_then_actor_id","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.blade.pofeng_dao","target_rule":"priority_controller","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_pofeng_dao","rt_target_policy":"priority_controller_by_manhattan_then_actor_id","status":"experiment_candidate_policy"},
+        {"skill_id":"skill.blade.pudao_kan","target_rule":"priority_controller","conditions":[],"candidate_skill_id":"rt.skill.world_candidate_pudao_kan","rt_target_policy":"priority_controller_by_manhattan_then_actor_id","status":"experiment_candidate_policy"}
+      ],
+      "deck_status":"source slots are pinned; two copies per unique skill; Huti Shengong has a source-matched shield-threshold candidate; breakout stance remains unmapped pending source geometry"
+    }
+  ],
+  "global_blockers": [
+    "candidate skill profiles remain outside runtime content until each real build maps completely",
+    "candidate combat formulas do not represent surround, suppression, pincer or obstacle-cover modifiers; the authored one-on-one duel proves all four zero for this encounter, while group encounters remain unsupported",
+    "area target timing remains an experiment assumption pending encounter playtest",
+    "stun/chill duration, source-turn Qi regeneration, and Jin'gang control-toughness decay use the owner-selected 30 RT ticks per legacy turn starting cadence; these values still need gameplay tuning and do not claim legacy timing equivalence",
+    "world poise has no authoritative source; the exact 1v1 mapper pins owner-selected 40/35 candidate tuning that still needs gameplay validation, while group scales remain unresolved; source speed maps to RT action cycle duration but does not reproduce legacy initiative (stamina is omitted by the legacy battle assembler and retained in source preview only)",
+    "candidate ruleset qi_cap is 60 for the pinned Chen Yu baseline (inner 60) and reference rival (inner 50); recompute qi_cap_min for every actual setup. Beiming qi_steal is already source-mapped and opt-in in the detached candidate, which is not runtime content",
+    "RT deck instances remain candidate-only under the owner-selected two-copy-per-source-skill starting policy; legacy loadouts define no card-copy frequency and gameplay value needs review. Active player skill selection is source-backed from the slots in the current validated player.loadout_id build; inventory.learned_skills is only a build-unlock gate and does not compose extra cards. RT target selection and cell contact remain unresolved, and item grant_skill_ids remain ledger-only in legacy loot v1"
+  ]
+}

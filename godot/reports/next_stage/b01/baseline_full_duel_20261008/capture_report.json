@@ -1,0 +1,205 @@
+{
+	"battle_id": "rt.battle.b01_jingang_baseline_detached_71904",
+	"candidate_only": true,
+	"captured_date": "2026-10-08",
+	"deck_copies_per_unique_source_skill": 2,
+	"deck_mapping": {
+		"copies_per_source_skill": 2,
+		"unique_source_skills": [
+			"rt.skill.world_candidate_hengsao_qianjun",
+			"rt.skill.world_candidate_hantan_zhang",
+			"rt.skill.world_candidate_liuye_feidao",
+			"rt.skill.world_candidate_pofeng_dao"
+		]
+	},
+	"execution_mode": "Godot 4.6.2 live game ViewportTexture per RT tick",
+	"keyframes": [
+		{
+			"name": "draft",
+			"overlay": "Detached draft • seed 71904",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/draft.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "2b9daaa6d3ee9bced1ca2994aaaf401fcab0a7b86176bfcd430edae63c61fea6",
+			"tick": 0
+		},
+		{
+			"name": "action_start",
+			"overlay": "Auto policy • full detached duel",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/action_start.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "11c870005fdbc9d5c70ccfdef991c83f96ac6e9459f56a49ebe81b18fe749f99",
+			"tick": 1
+		},
+		{
+			"name": "first_action",
+			"overlay": "AUTO DUEL • RT TICK 7",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/first_action.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "6fa3e22a99cf842f560aeba75c56efc37dd3776508a4720f341f31e895ad4ca3",
+			"tick": 7
+		},
+		{
+			"name": "first_hit",
+			"overlay": "FIRST SOURCE HIT • TICK 23",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/first_hit.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "8237e0e8b66ee53eedaa46a12b79539cae9fd684e310d05311edc2c34f77a00e",
+			"tick": 24
+		},
+		{
+			"name": "first_source_turn_qi",
+			"overlay": "SOURCE TURN QI • TICK 30",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/first_source_turn_qi.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "0902a246f9366b86a177612eef15d492e1a3d2744053a21c19e9bb689e7947bf",
+			"tick": 31
+		},
+		{
+			"name": "periodic_draft_tick_600",
+			"overlay": "Periodic draft • RT tick 600",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/periodic_draft_tick_600.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "31c1239666702afd7d5715851052541aeac1ac052413f4654512caa364515378",
+			"tick": 600
+		},
+		{
+			"name": "midpoint",
+			"overlay": "AUTO DUEL • RT TICK 1200",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/midpoint.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "5a1d5812dc7dfccb7cfea1b491a34916f313352fd11adcc50c32db544e249715",
+			"tick": 1200
+		},
+		{
+			"name": "periodic_draft_tick_1200",
+			"overlay": "Periodic draft • RT tick 1200",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/periodic_draft_tick_1200.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "abdcb8620e6c3961c6e73f3c281e5036f51a29a17fc0a8c92f21abf4e2233294",
+			"tick": 1200
+		},
+		{
+			"name": "periodic_draft_tick_1800",
+			"overlay": "Periodic draft • RT tick 1800",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/periodic_draft_tick_1800.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "d9b75dc064fb01b1568b22d102ea6db8ee2f3cf747a2cdc5d8809e721c4dc9b8",
+			"tick": 1800
+		},
+		{
+			"name": "periodic_draft_tick_2400",
+			"overlay": "Periodic draft • RT tick 2400",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/periodic_draft_tick_2400.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "295f27a4998f168031a0d0cbf131503e71e31d9b36bc367d5bbbbde3c30d31f6",
+			"tick": 2400
+		},
+		{
+			"name": "terminal",
+			"overlay": "DEFEAT • TICK 2437",
+			"path": "reports/next_stage/b01/baseline_full_duel_20261008/terminal.png",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "1db3ef5b2151d5c5653e954b98b52c1e4cbd1e2977f08a83a4f9df56a515e4ba",
+			"tick": 2437
+		}
+	],
+	"limits": [
+		"This is the selected automatic policy on one fixed-seed detached 3x3 candidate duel, not a human-input playtest.",
+		"Chen Yu is defeated at tick 2437 with Jin'gang at 193/280 HP; the result does not establish player-controlled balance.",
+		"This build has no Leiyin card; it does not exercise a Jin'gang control-toughness attempt.",
+		"The candidate deck, timing, Qi and toughness cadence, poise and open board are not source arena or balance claims.",
+		"B01 world entry and B02 remain closed pending authoritative portal endpoints and inner-wall geometry."
+	],
+	"player_control": "auto",
+	"result": {
+		"boss_hp": 193,
+		"boss_max_hp": 280,
+		"damage_by_attacker": {
+			"world_boss_jingang": 133,
+			"world_player": 87
+		},
+		"event_counts": {
+			"action_started": 115,
+			"control_toughness_decayed": 0,
+			"hit": 113,
+			"miss": 27,
+			"qi_regenerated": 17
+		},
+		"final_state_hash": "9fb47824cfddbddaee6988eb3985cc8c6f659783b4f2c235cbb255f842b0110c",
+		"player_hp": 0,
+		"start_state_hash": "361ba1ca3573cfd0976086c0f99ed376a10d9bd5168b155f60da7453d0bfbbc7",
+		"terminal": "defeat",
+		"tick": 2437
+	},
+	"scenario_id": "rt.scenario.b01_jingang_baseline_candidate_v1",
+	"schema": "jianghu.b01.baseline_full_duel_capture.v1",
+	"seed": 71904,
+	"source_sha256": {
+		"labs/combat_rt_lab/data/experiments/b01_jingang_baseline_candidate_v1/decks.json": "05224e186d18981c6a575c3a8ac85b628a48b630150d765293159f3ca639ec12",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_baseline_candidate_v1/rulesets.json": "b55c1a423002a6b414f2b260bdb8925654ca2236047157783195d9ef74a15231",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_baseline_candidate_v1/scenarios.json": "d2b205cd411931f5b0cf25f3aa35b5c58b03e034d06a0c025ced4606efb559dc",
+		"labs/combat_rt_lab/data/experiments/b01_jingang_baseline_candidate_v1/skills.json": "dc8a8d78fc56d038cac0910bf7163988671748cb0a3aa5eef1b1525f30e67276",
+		"labs/combat_rt_lab/presentation/battle_session.gd": "3361a98062e53b9b84b2d516e02ea22b32b26e7604297bfd0050546a02f5e239",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"reports/next_stage/b01/b01_jingang_baseline_full_duel_capture_20261008.gd": "2570a58753cdf67544b858a15431551528b391646ab7a601a12a50944237849b",
+		"reports/next_stage/b01/b01_jingang_baseline_full_duel_capture_20261008.tscn": "04202be4619e5c51cd240b36e507657a8aa551a0c31320a2da0c233f132d591b",
+		"tests/unit/test_rt_b01_jingang_baseline_detached_duel.gd": "0b81d034cd1d3956da7d6c823f0c6f78c0b00dd97917b6d78fe031816deecb09"
+	},
+	"source_topology_gate": "blocked_pending_authoritative_portal_endpoints_and_inner_wall_geometry",
+	"source_turn_policy": {
+		"boss_qi_regen": 4,
+		"boss_toughness_profile": {
+			"decay_per_legacy_turn": 15,
+			"gain_per_attempt": 40,
+			"source_status_id": "status.qinghe.jingang_bufang",
+			"threshold": 100
+		},
+		"player_qi_regen": 6,
+		"ticks_per_legacy_turn": 30
+	},
+	"success": true,
+	"viewport_recording": {
+		"duration_at_30fps_seconds": 81.667,
+		"frame_count": 2450,
+		"frame_pattern": "frame_%05d.jpg",
+		"frame_rate": 30,
+		"frames_per_simulation_tick": 1,
+		"raw_frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/b01_jingang_baseline_full_duel_20261008"
+	}
+}

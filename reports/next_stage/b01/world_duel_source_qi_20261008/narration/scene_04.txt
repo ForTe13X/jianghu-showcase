@@ -1,0 +1,1 @@
+At tick thirty, the reducer regenerates six Qi for Chen Yu, moving ten to sixteen, and five for the rival, moving ten to fifteen. Both events are recorded before action work. The deck, hit, and effect random cursors are unchanged.

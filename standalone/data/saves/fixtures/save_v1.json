@@ -1,0 +1,11 @@
+{
+	"save_version": 1,
+	"state_hash": "ad40f90ad6110ebf5ff570c2782cb1ee266a578f7aa81525e823e0f8c8674def",
+	"state": {
+		"day": 1,
+		"party_gold": 100,
+		"flags": {
+			"met_lin_wan": true
+		}
+	}
+}

@@ -1,0 +1,23 @@
+Opening
+This walkthrough follows the current C01 Qinghe group encounter in Godot. It is an isolated five-actor, two-versus-three lab fixture on an eight-by-seven grid, with pillars, a river edge, and a marked exit. Godot Movie Maker captured the running game at a fixed thirty frames per second.
+
+Draft
+The opening phase offers techniques for the hero to prepare. The capture runner selects three visible offers through the real draft controls, then confirms through the panel signal into BattleSession and the owning reducer. This interaction is scripted, so it verifies the connected route rather than ordinary player usability.
+
+Movement and pressure
+Combat advances in fixed sixty-hertz ticks while the recorded movie advances at thirty frames per second. The hero's scripted inputs travel through the same InputMap actions used by the scene. The state timeline records positions, health, action phases, and whether the session is in a draft or action phase.
+
+Companion orders
+The companion begins in assist control. The runner opens the live order panel, chooses Focus, selects the netter, and presses Issue. A readback confirms the companion's canonical order and target after BattleSession handles the request. The order is an isolated lab command and does not write world state.
+
+Actions
+As actors close distance, the capture runner moves the hero around authored blockers and uses a prepared technique when one is available, otherwise a basic attack. Target cycling is sent through the scene's registered action. Each player input is checked against the actor's command sequence before it is recorded as accepted.
+
+Periodic draft
+When the encounter returns to a player draft, the same three-card UI route is used again. The continuous movie keeps each transition in context, while milestone screenshots preserve the opening, selection, order panel, issued order, and combat states at full viewport resolution.
+
+Fresh fixtures
+If a lab round reaches a terminal result, the recording holds that screen and starts a fresh isolated C01 fixture so the walkthrough can continue. This is a capture-only reset, not a retry of a canonical battle. No world encounter, save, settlement, reward, or B01 entry is involved.
+
+Evidence limits
+The final video uses Edge text-to-speech narration, burned-in English captions, and an SRT sidecar. It documents current C01 presentation and scripted rule-path interaction only. It is not independent human observation, balance evidence, or production encounter acceptance. The source-geometry hold for B01 and the B02 gate remain unchanged.

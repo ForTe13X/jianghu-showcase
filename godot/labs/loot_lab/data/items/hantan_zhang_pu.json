@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "item.manual.hantan_zhang_pu",
+	"display_name": "寒潭掌谱",
+	"item_type": "manual",
+	"rarity": "rare",
+	"learn_skill_id": "skill.palm.hantan_zhang",
+	"base_value": 100,
+	"tags": ["manual"]
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="688" height="384" viewBox="0 0 688 384" shape-rendering="crispEdges" role="img" aria-label="Conservative editable background mask for Escort yard source. White may be replaced; black must be preserved.">
+  <title>Escort courtyard north background: conservative binary source-coordinate matte</title>
+  <desc>Source pixel coordinates are integer x in [0,687], y in [0,383]. White is the only replaceable region. Black protects approved architecture, yard, props and any uncertain boundary. The background side of each traced contour is set back by at least several source pixels from the roof silhouettes.</desc>
+  <rect x="0" y="0" width="688" height="384" fill="#000000"/>
+  <!-- Leftmost external foliage and distant background. The inset follows the left roof's outer silhouette conservatively. -->
+  <path id="left-outside" d="M0 0H43V22L34 38 29 62 23 85 17 116 12 152 0 174Z" fill="#ffffff"/>
+  <!-- Distant upper background above the left roof and left of the central high roof. -->
+  <path id="left-upper" d="M61 0H236V9L226 20 226 41 213 49 190 48 175 53 159 49 148 40 134 35 117 35 104 39 90 30 74 25 61 24Z" fill="#ffffff"/>
+  <!-- Distant upper background right of the high roof and above the right wing. -->
+  <path id="right-upper" d="M470 0H622V24L604 25 590 31 571 33 553 40 538 37 527 35 516 42 501 49 484 54 471 60 470 37Z" fill="#ffffff"/>
+  <!-- Rightmost external foliage. The sloping inner edge stays outside the right roof. -->
+  <path id="right-outside" d="M645 0H688V169L680 151 678 122 669 99 661 73 653 48 647 31Z" fill="#ffffff"/>
+</svg>

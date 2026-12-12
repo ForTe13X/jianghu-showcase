@@ -1,0 +1,67 @@
+[gd_scene format=3 uid="uid://cjilg3cmk7orp"]
+
+[ext_resource type="PackedScene" uid="uid://bfs7r10p0x7y7" path="res://docs/design/art_trials/temple_v1_macro/temple_floor_tile_v1.tscn" id="1_y1xpf"]
+[ext_resource type="Texture2D" uid="uid://c4o5ntvo860ot" path="res://docs/design/art_trials/temple_v1_macro/temple_kit_v1/courtyard_floor_64.png" id="2_3uuy8"]
+
+[node name="TempleThresholdLandingV1" type="Node2D" unique_id=1963399457]
+z_index = -8
+
+[node name="Flagstone_896_768" type="Sprite2D" parent="." unique_id=1718451970 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(896, 768)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_960_768" type="Sprite2D" parent="." unique_id=842303097 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(960, 768)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_1024_768" type="Sprite2D" parent="." unique_id=1064968406 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(1024, 768)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_1088_768" type="Sprite2D" parent="." unique_id=122911470 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(1088, 768)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_896_832" type="Sprite2D" parent="." unique_id=1042421054 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(896, 832)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_960_832" type="Sprite2D" parent="." unique_id=639975471 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(960, 832)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_1024_832" type="Sprite2D" parent="." unique_id=1836620879 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(1024, 832)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_1088_832" type="Sprite2D" parent="." unique_id=427312092 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(1088, 832)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_960_896" type="Sprite2D" parent="." unique_id=87269937 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(960, 896)
+texture = ExtResource("2_3uuy8")
+centered = false
+
+[node name="Flagstone_1024_896" type="Sprite2D" parent="." unique_id=914031283 instance=ExtResource("1_y1xpf")]
+texture_filter = 1
+position = Vector2(1024, 896)
+texture = ExtResource("2_3uuy8")
+centered = false

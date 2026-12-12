@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.armor.fanzhen_zhanpao",
+	"display_name": "反震战袍",
+	"item_type": "armor",
+	"equip_slot": "armor",
+	"rarity": "rare",
+	"stat_mods": {"defense": 9, "speed": -3},
+	"grant_status_ids": ["status.qinghe.yidao_huanshi"],
+	"base_value": 150,
+	"tags": ["cloth", "scarce"]
+}

@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "purpose": "Current-checkout recheck of the owner-selected detached B01 source-turn cadence.",
+  "current_checkout_commit": "91b3fd7b07f313a86e868e044ae13a01049694b3",
+  "test_execution": {
+    "engine": "Godot 4.6.2-stable",
+    "gut": "9.6.0",
+    "environment": "isolated temporary Godot project copy based on commit 6225fb9f478b4ebddd228f60f4fe775425025ae9",
+    "current_checkout_source_match": {
+      "files_compared": 16,
+      "mismatches": 0,
+      "sha256_by_path": {
+        "godot/tests/unit/test_rt_b01_jingang_source_statline.gd": "1a9dc0ad7349171d6d679acefc6fc316a8c8b23bbcb2861b1e1380eee6df4e23",
+        "godot/labs/combat_lab/data/encounters/pareto_boss_elemental.json": "7650c31c7eb7c8d992384d314a599b5a0109fa834fa047d93842982b4e3aa88d",
+        "godot/labs/combat_lab/data/statuses/jingang_bufang.json": "8b1a308068c3b486dfc1f7251f429857ad88f83bd46ba2e0655552f180ea6e40",
+        "godot/labs/combat_lab/data/loadouts/boss_jingang.json": "15426ee35b67fd3f9bf3dd72ca7bff4cc81f9f1bf9a7d60953aee48689a9780c",
+        "godot/labs/combat_lab/data/skills/pudao_kan.json": "e4934be8775e66395157c09c87096bcaa0e3a9250d6e2097ff0015f3101da7d1",
+        "godot/labs/combat_rt_lab/runtime/rt_content_loader.gd": "8ef644842c98186c672f2e60fe918f2c32641e6108b76efc38ca0b98869b0fb8",
+        "godot/labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+        "godot/labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+        "godot/labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+        "godot/labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+        "godot/labs/combat_rt_lab/runtime/snapshot_codec.gd": "15ebf10b3e14111ab3cb80190d50c3937e5e3427d1fdfb21f193a467a5aaf292",
+        "godot/core/reducer.gd": "825ca217ae87d0544f4a3262b26bf979e1ad475cc5dee3fb44a98f9183f24602",
+        "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/decks.json": "6345fb336c7a13c329ebda0094a073b3f0509d48fefd43aa2e621368fec5a5d6",
+        "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/rulesets.json": "c8e7988cb292e558d086f3358ef977092f59055e6e583bdf6703d284c405915e",
+        "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/scenarios.json": "adbe5746d7b67d89f2eb5d91100bc7d2e3c0946d398abf36b607850110541934",
+        "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/skills.json": "cef2b37eeb9b32f18216d3c8679d48d816b8187b3aee283824c0e64ea421f272"
+      }
+    },
+    "command": "godot --headless --path <isolated project copy> --script res://addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gselect=test_rt_b01_jingang_source_statline -gexit",
+    "selection": "test_rt_b01_jingang_source_statline.gd",
+    "scripts": 1,
+    "tests": 5,
+    "passing_tests": 5,
+    "assertions": 144,
+    "failures": 0,
+    "pending": 0,
+    "test_names": [
+      "test_detached_boss_profile_maps_supported_fields_and_keeps_gaps_explicit",
+      "test_source_turn_qi_and_control_toughness_decay_follow_30_tick_candidate",
+      "test_source_turn_effects_cap_qi_and_floor_toughness_at_zero",
+      "test_source_turn_effects_run_before_a_draft_opening_at_the_same_boundary",
+      "test_jingang_toughness_resists_first_two_stuns_and_accepts_threshold_attempt"
+    ],
+    "console_log": {
+      "path": "godot/reports/next_stage/b01/source_turn_cadence_recheck_20261009/gut_source_turn.log",
+      "sha256": "b8e39e8035762c9e730ac324100135fc10e7064364ad735648c5547b2f2eedad"
+    }
+  },
+  "owner_selected_candidate_policy": {
+    "legacy_turn_ticks": 30,
+    "source_qi_regen_per_legacy_turn": {
+      "Chen Yu": 6,
+      "Jin-gang source-statline candidate": 4
+    },
+    "control_toughness_decay_per_legacy_turn": 15,
+    "boundary_order": "Qi regeneration and toughness decay occur before same-tick draft opening and combat work.",
+    "random_streams": "No additional random draws; tested cursors remain unchanged.",
+    "tick_30_example": {
+      "player_qi": "10 -> 16",
+      "boss_qi": "10 -> 14",
+      "toughness": "35 -> 20"
+    },
+    "tick_60_example": {
+      "player_qi": "16 -> 22",
+      "boss_qi": "14 -> 18",
+      "toughness": "20 -> 5"
+    }
+  },
+  "limits": [
+    "Detached candidate regression only; source-turn conversion is a starting cadence, not legacy timing equivalence or balance acceptance.",
+    "Poise values remain detached tuning; no authoritative world poise source exists.",
+    "No production arena, world battle entry, persistence, settlement, or reward path was exercised.",
+    "Authoritative portal endpoints and interior wall geometry remain unresolved; B01 world entry and B02 stay closed."
+  ]
+}

@@ -1,0 +1,467 @@
+{
+	"capture_fps": 10,
+	"duration_seconds": 135.0,
+	"events": [
+		{
+			"kind": "round_start",
+			"round": 1
+		},
+		{
+			"card_instance_ids": [
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_02",
+				"world_hengsao_qianjun_01"
+			],
+			"kind": "draft_commit",
+			"round": 1,
+			"tick": 0
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 1,
+			"tick": 17
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_02",
+			"kind": "play_prepared",
+			"round": 1,
+			"tick": 57
+		},
+		{
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"kind": "play_prepared",
+			"round": 1,
+			"tick": 86
+		},
+		{
+			"card_instance_ids": [
+				"world_hantan_zhang_01",
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_01"
+			],
+			"kind": "draft_commit",
+			"round": 1,
+			"tick": 600
+		},
+		{
+			"card_instance_id": "world_hantan_zhang_01",
+			"kind": "play_prepared",
+			"round": 1,
+			"tick": 608
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 1,
+			"tick": 645
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_01",
+			"kind": "play_prepared",
+			"round": 1,
+			"tick": 682
+		},
+		{
+			"card_instance_ids": [
+				"world_hantan_zhang_01",
+				"world_leiyin_quan_02",
+				"world_pofeng_dao_01"
+			],
+			"kind": "draft_commit",
+			"round": 1,
+			"tick": 1200
+		},
+		{
+			"card_instance_ids": [
+				"world_hantan_zhang_02",
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_02"
+			],
+			"kind": "draft_commit",
+			"round": 1,
+			"tick": 1800
+		},
+		{
+			"kind": "round_result",
+			"player_hp": 0,
+			"result": "defeat",
+			"rival_hp": 135,
+			"round": 1,
+			"tick": 1996
+		},
+		{
+			"kind": "round_start",
+			"round": 2
+		},
+		{
+			"card_instance_ids": [
+				"world_pofeng_dao_02",
+				"world_hengsao_qianjun_01",
+				"world_leiyin_quan_01"
+			],
+			"kind": "draft_commit",
+			"round": 2,
+			"tick": 0
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_02",
+			"kind": "play_prepared",
+			"round": 2,
+			"tick": 17
+		},
+		{
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"kind": "play_prepared",
+			"round": 2,
+			"tick": 47
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 2,
+			"tick": 91
+		},
+		{
+			"card_instance_ids": [
+				"world_pofeng_dao_01",
+				"world_hantan_zhang_01",
+				"world_leiyin_quan_01"
+			],
+			"kind": "draft_commit",
+			"round": 2,
+			"tick": 600
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_01",
+			"kind": "play_prepared",
+			"round": 2,
+			"tick": 608
+		},
+		{
+			"card_instance_id": "world_hantan_zhang_01",
+			"kind": "play_prepared",
+			"round": 2,
+			"tick": 638
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 2,
+			"tick": 675
+		},
+		{
+			"card_instance_ids": [
+				"world_pofeng_dao_01",
+				"world_hengsao_qianjun_02",
+				"world_hantan_zhang_01"
+			],
+			"kind": "draft_commit",
+			"round": 2,
+			"tick": 1200
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_01",
+			"kind": "play_prepared",
+			"round": 2,
+			"tick": 1207
+		},
+		{
+			"card_instance_ids": [
+				"world_pofeng_dao_02",
+				"world_hantan_zhang_02",
+				"world_leiyin_quan_01"
+			],
+			"kind": "draft_commit",
+			"round": 2,
+			"tick": 1800
+		},
+		{
+			"kind": "round_result",
+			"player_hp": 0,
+			"result": "defeat",
+			"rival_hp": 135,
+			"round": 2,
+			"tick": 2027
+		},
+		{
+			"kind": "round_start",
+			"round": 3
+		},
+		{
+			"card_instance_ids": [
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_02",
+				"world_hengsao_qianjun_01"
+			],
+			"kind": "draft_commit",
+			"round": 3,
+			"tick": 0
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 3,
+			"tick": 17
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_02",
+			"kind": "play_prepared",
+			"round": 3,
+			"tick": 54
+		},
+		{
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"kind": "play_prepared",
+			"round": 3,
+			"tick": 84
+		},
+		{
+			"card_instance_ids": [
+				"world_hantan_zhang_01",
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_01"
+			],
+			"kind": "draft_commit",
+			"round": 3,
+			"tick": 600
+		},
+		{
+			"card_instance_id": "world_hantan_zhang_01",
+			"kind": "play_prepared",
+			"round": 3,
+			"tick": 608
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 3,
+			"tick": 645
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_01",
+			"kind": "play_prepared",
+			"round": 3,
+			"tick": 682
+		},
+		{
+			"card_instance_ids": [
+				"world_hantan_zhang_01",
+				"world_leiyin_quan_02",
+				"world_pofeng_dao_01"
+			],
+			"kind": "draft_commit",
+			"round": 3,
+			"tick": 1200
+		},
+		{
+			"card_instance_ids": [
+				"world_hantan_zhang_02",
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_02"
+			],
+			"kind": "draft_commit",
+			"round": 3,
+			"tick": 1800
+		},
+		{
+			"kind": "round_result",
+			"player_hp": 0,
+			"result": "defeat",
+			"rival_hp": 135,
+			"round": 3,
+			"tick": 1996
+		},
+		{
+			"kind": "round_start",
+			"round": 4
+		},
+		{
+			"card_instance_ids": [
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_02",
+				"world_hengsao_qianjun_01"
+			],
+			"kind": "draft_commit",
+			"round": 4,
+			"tick": 0
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 4,
+			"tick": 17
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_02",
+			"kind": "play_prepared",
+			"round": 4,
+			"tick": 54
+		},
+		{
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"kind": "play_prepared",
+			"round": 4,
+			"tick": 84
+		},
+		{
+			"card_instance_ids": [
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_01",
+				"world_hantan_zhang_01"
+			],
+			"kind": "draft_commit",
+			"round": 4,
+			"tick": 600
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 4,
+			"tick": 608
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_01",
+			"kind": "play_prepared",
+			"round": 4,
+			"tick": 645
+		},
+		{
+			"card_instance_id": "world_hantan_zhang_01",
+			"kind": "play_prepared",
+			"round": 4,
+			"tick": 675
+		},
+		{
+			"card_instance_ids": [
+				"world_leiyin_quan_02",
+				"world_pofeng_dao_01",
+				"world_hengsao_qianjun_02"
+			],
+			"kind": "draft_commit",
+			"round": 4,
+			"tick": 1200
+		},
+		{
+			"card_instance_ids": [
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_02",
+				"world_hantan_zhang_02"
+			],
+			"kind": "draft_commit",
+			"round": 4,
+			"tick": 1800
+		},
+		{
+			"kind": "round_result",
+			"player_hp": 0,
+			"result": "defeat",
+			"rival_hp": 135,
+			"round": 4,
+			"tick": 1873
+		},
+		{
+			"kind": "round_start",
+			"round": 5
+		},
+		{
+			"card_instance_ids": [
+				"world_hengsao_qianjun_01",
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_02"
+			],
+			"kind": "draft_commit",
+			"round": 5,
+			"tick": 0
+		},
+		{
+			"card_instance_id": "world_hengsao_qianjun_01",
+			"kind": "play_prepared",
+			"round": 5,
+			"tick": 17
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 5,
+			"tick": 60
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_02",
+			"kind": "play_prepared",
+			"round": 5,
+			"tick": 96
+		},
+		{
+			"card_instance_ids": [
+				"world_hantan_zhang_01",
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_01"
+			],
+			"kind": "draft_commit",
+			"round": 5,
+			"tick": 600
+		},
+		{
+			"card_instance_id": "world_hantan_zhang_01",
+			"kind": "play_prepared",
+			"round": 5,
+			"tick": 608
+		},
+		{
+			"card_instance_id": "world_leiyin_quan_01",
+			"kind": "play_prepared",
+			"round": 5,
+			"tick": 645
+		},
+		{
+			"card_instance_id": "world_pofeng_dao_01",
+			"kind": "play_prepared",
+			"round": 5,
+			"tick": 682
+		},
+		{
+			"card_instance_ids": [
+				"world_hengsao_qianjun_02",
+				"world_hantan_zhang_01",
+				"world_leiyin_quan_02"
+			],
+			"kind": "draft_commit",
+			"round": 5,
+			"tick": 1200
+		},
+		{
+			"card_instance_ids": [
+				"world_hantan_zhang_02",
+				"world_leiyin_quan_01",
+				"world_pofeng_dao_02"
+			],
+			"kind": "draft_commit",
+			"round": 5,
+			"tick": 1800
+		},
+		{
+			"kind": "round_result",
+			"player_hp": 0,
+			"result": "defeat",
+			"rival_hp": 135,
+			"round": 5,
+			"tick": 1997
+		}
+	],
+	"failures": [],
+	"final_state": {
+		"combat_tick": 1997,
+		"phase": "action",
+		"rival_hp": 135,
+		"terminal_result": "defeat",
+		"world_player_hp": 0
+	},
+	"frame_count": 1350,
+	"resolution": [
+		1280,
+		720
+	],
+	"rounds_started": 5,
+	"scene": "res://game/battle/b01_world_sparring_duel_control_playtest.tscn"
+}

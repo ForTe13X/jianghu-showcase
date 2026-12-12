@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.skirmish_config_naive",
+	"base_scenario": "encounter.qinghe.skirmish_config_naive",
+	"build_id": "build.dp2.naive_baseline",
+	"power_tier": "normal",
+	"archetype": "naive",
+	"matrix_role": "off_matrix",
+	"variant_role": "baseline",
+	"pair_id": "pair.dp2.config_ab",
+	"metric": "objective_success_bp",
+	"threshold_bp": 2500,
+	"seed_start": 1,
+	"runs": 300
+}

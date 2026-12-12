@@ -1,0 +1,24 @@
+# ADR-0048 — Real Lu Qing assignment and terminal resources
+
+Status: Accepted for the bounded implementation; runtime promotion requires verification.
+
+## Intent and authority
+
+The owner approved real Lu Qing short-term companionship, clean invitation with no unfinished duty, actual absence from Town while away, actual consumption, no victory reward on retreat, and rest after downing. This extends the existing realtime direction; C02 remains independent training. [The slice design](../design/RT_LU_QING_WORLD_COMPANION.md) records the concrete first route and visual reference.
+
+## Decisions
+
+- Main shows a local invitation proposal beside the actual Lu. Cancelling changes no canonical state. Journey confirmation composes explicit adoption, departure and an actual ordinary hex travel edge before one save CAS. The initial finite route is Qinghe → South Fields → South Marsh → Southeast Terrace → Mass Grave and back. It preserves the ordinary travel quote, time and named RNG behavior. Unrelated rolled encounters are never discarded to manufacture the demonstration.
+- New Town6/Life4 and optional `companions` retain the actual civilian profile and profession hashes. Lu has96HP maximum and0Qi maximum from those sources. Sparse presence assignment entries distinguish away and recovering; the eight old resident rows remain unchanged. Away has no Town body, occupancy or duty and freezes Lu's own needs. A recovering Lu retains a real body and actual legal home route.
+- A new authored18×12 shared exploration/ACT source composes three existing enemy identities/loadouts. It declares all three as its initial population, with source pins. Its physical rows come from the declared large D01 study, while its own two southern escape cells and optional paid learned-lightness link are explicit new authorship. Old D01 and C02 do not change identity or roster.
+- Active11/receipt10 bind all five actors, actual entry resources, owned hero build, Lu's assignment, shared geometry and replay lineage. Existing battle RNG allocates once. Checkpoints freeze World resource preimages; only the final reducer changes persistent HP/Qi, inventory, record, count, visit and receipt together.
+- Exact drained HP/Qi are retained, including actual in-battle healing. Ordinary hero collapse/record arithmetic uses a documented no-heal **cost projection** through its public API; the resulting persistent HP delta is replaced with actual terminal HP within the resulting cap. That projection is never described as the actual terminal evidence.
+- Escape increments `battles_fought` once, leaves legacy `next_seed` and win/loss counts unchanged, resets loss streak to0 consistent with ordinary escape, retains factual enemy down-counts and grants no loot/draw. All living party members must actually escape under the existing kernel; downed Lu is excluded by that rule. Shared escaped endpoints may overlap because escaped bodies no longer occupy cells.
+- Lu0HP ends the assignment and stays0 while transported on the macro return route. This is explicit macro casualty transport, without a carry-animation claim. Actual arrival at the source-authored Qinghe gate places his body at a free N/E/S/W neighbor, or rejects the whole arrival. An injured return requires rest; an uninjured return is ready. Wanted status gained while away does not prevent returning.
+- Dedicated companion rest charges5coin, advances480 actual game minutes and restores30HP capped. It can revive0→30 and works when the hero is full. A partially healed living Lu may be invited again. Menu, day changes and entry never heal him. A recovery-only episode may allocate the next assignment handle when no prior handle exists; its receipt must not invent an invitation or departure.
+- New SourceV5/active12/receipt11 preserve the same Lu resources in subsequent Town conflict. Ready injured Lu remains a legal target. Away has no body; recovering/downed Lu cannot be initialized as a fake living combatant. Its actual body is source-pinned reserved geometry. Existing Job1/2 facts must not be erased or forged as delivered when an officer becomes incapacitated.
+- Save21 is an explicit compatibility boundary. Old20 loading is identity-preserving and never adopts companionship or grants resources. Future children/tuples under old envelopes are rejected. Existing active/receipt generations retain their grammar and meanings.
+
+## Evidence limits
+
+An idealized whole-screen reference precedes runtime presentation. Existing production pixels retain provenance; generated concepts are not sliced into assets. Lu's direction-aware static fallback is disclosed. Scripted commands, native framebuffer observation, human controller feel, balance and performance remain distinct evidence categories. B01's manual timing hold is unchanged in scope.

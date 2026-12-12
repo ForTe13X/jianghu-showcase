@@ -1,0 +1,46 @@
+# core_lab STATUS
+
+## 已知问题
+
+- `SaveManager.CURRENT_SAVE_VERSION` 为14（2026-10-15）。新增v13→v14身份步骤；skeleton消费者保持真实InventoryV1旧档与pending原样，拒绝旧信封冒充未来InventoryV2/martial子树。丰富构筑采用单独非pending reducer/CAS升级，load／peek不分配装备实例。root4及Town child1/2保持。真实v13 writer产生的三份兼容fixture与当前组合执行覆盖／历史超时限制见[game/STATUS.md](../../game/STATUS.md)和[账本](E:/Jianghu/validation/deep_build_protocol_20261015/VALIDATION_LEDGER.md)；旧civil及v12全量证据保持原版本范围。
+- `latest_readable_version(dir_path)` 只读扫描槽位，返回首个结构与 canonical hash 均有效的信封版本，供消费层在调用迁移前识别当前 core 不支持的未来版本；不得因检查而改写存档。
+- v5 legacy tiles without capacity 会迁移为显式 `{}`，之后不会再生成资源。这是保留原档语义；改变它需要独立的迁移政策和玩家数据影响证明。
+- `Reducer.apply_with_dictionary_inserts` 已成为公共 additive API：仅能插入 Dictionary 到缺失或空 Dictionary 槽；标量 WorldDelta 仍为唯一 delta 表示，已有填充记录不可覆盖。
+- `Reducer.apply_with_dictionary_transitions` 在同一个 detached 候选中应用标量 deltas、按精确预期替换/清空已有 Dictionary 记录、向缺失键插入记录；任一预期不符则整批失败。实时结算与本轮旧世界扩展使用这条公共事务接口。
+- `RngService` 的命名流、FNV-1a 派生与序列化游标语义保持现状；新增流只可追加，不能重排或改派生公式。
+
+历史核心回归（Godot 4.6.2、GUT 9.6.0；2026-10-09）：
+
+- `test_reducer`：34/34 tests，121 assertions；`test_save_manager`：57/57 tests，278 assertions（B05 foundation focused runs）。
+- 当时全量 GUT：3,340/3,340 tests，119,445 assertions，exit 0；含 core、RT pending 与 detached B05 candidate。见 [B05 验证报告](../../reports/next_stage/b05_settlement_and_drain_20261009/README.md)。
+
+## 下次建议
+
+- 持久化形状变化要 bump `CURRENT_SAVE_VERSION`，同步 envelope schema 与 fixture，并由实际拥有状态语义的消费层注册完整线性迁移链。
+- 修改 reducer 公共写入接口时，同步更新本 contract、直接 reducer 测试和所有调用方；保持 deep-copy、fail-loud 与整批原子性。
+
+## 不要做
+
+- 不要在 core 中推断 world tile 字段、玩家默认值或其它玩法状态迁移。
+- 不要将 v5 saved stock 当作 capacity，也不要在 core 层触发世界资源再生成。
+- 不要更改旧 RNG 流的名称、顺序或种子派生口径来修复单个系统的结果。
+
+## 2026-10-10 — SaveManager 公共写锁生命周期
+
+Windows 写者先在槽目录旁建立带已验证 owner 标记的私有 stage 目录，再用目录 rename 发布公共锁；释放时先 rename 到私有 retired 目录，再清理。崩溃留下的 stage/retired 不占公共锁。死 owner 的公共锁通过唯一 claim 标记回收；活 owner、活 claim 持有者、旧式无 owner 锁及未知形状均 fail-closed。同进程的活 claim 也不能被另一个线程回收。存档信封、版本 10、槽位轮转和 RNG 语义不变。
+
+**PASS:** E: 独立 Godot 4.6.2 运行 `test_save_manager.gd` 68/68、385 assertions，含杀死锁持有进程、把遗留 owner 转为死 claimant 后的双进程 compare-and-save 竞争、崩溃遗留 stage/retired/claim 与同进程活 claim 拒绝；相邻 `test_skeleton_main.gd` 225/225、3,777 assertions。相关静态 RNG/边界扫描均无违规；详见 `E:\Jianghu\validation\ac27_lock_lifecycle_20261010\README.md`。
+
+**LIMITS:** 同进程多线程路径通过活 PID claim 拒绝条件和合成标记测试覆盖，未注入真实并发线程；不声称电源故障持久化语义。完整 GUT 与最终提交快照的检查由集成层另记。
+
+## 2026-10-10 — 写锁跨进程活性修正
+
+`83bad60` 的 Windows 整合 GUT 在死锁双竞争测试中失败：两个 compare-and-save 都被接受，最终主槽成了第二个候选，旧槽缺失（3,436/3,437 tests）。根因是 Godot 4.6.2 的 `OS.is_process_running` 只跟踪调用进程自己启动的子进程；两个平级 Godot 进程会把对方的活 PID 判成死。独立进程探针和原代码对新增平级持有者回归的失败均复现了这一点。该次整合结果保留于 `E:\Jianghu\deliverables\jianghu_current_83bad60\full_gut.log`，不作为通过证据。
+
+回收现在要求完整系统进程快照：Windows 用绝对路径 `tasklist`，Unix 用带完成标记的 `ps`；命令失败、输出畸形或缺少本进程 PID 均拒绝回收。claim 名从已独占的私有 stage 目录派生，避免同进程并发及 Windows 文件 rename 覆写已有标记。Unix 公共锁改用独占 mkdir 发布，避免 POSIX rename 覆写空目录；mkdir 后、owner 标记移入前若崩溃，遗留无 owner 锁会 fail-closed。
+
+**PASS:** E: Windows Godot 4.6.2 修正候选的 `test_save_manager.gd` 70/70、412 assertions；新增平级活持有者拒绝和进程列表探测失败拒绝测试。早期同一 Windows 活性修正候选连续 10 次运行 70/70；最终 Unix 分支加入后再次运行 70/70。`E:\Jianghu\validation\ac27_lock_race_20261010\` 保存逐次日志和旧代码负例。
+
+**PASS (跨平台聚焦):** E: Ubuntu 24.04 WSL / Godot 4.6.2 的独立 `test_save_manager.gd` 运行 70/70、405 assertions，exit 0；同一修正测试文件在独立 Windows Godot 4.6.2 项目运行 70/70、412 assertions，exit 0。测试进程活性探针在 Unix 上独立读取 `ps`，把 zombie 视为已退出，并对不完整或未知结果断言失败，避免 Godot Unix `OS.is_process_running` 对已回收子进程的引擎报错。测试文件两平台 SHA-256 均为 `FF2DFBDE29297D6839284EF0906B83858BE2FB0EBA4824FE67843B13722A787C`；见 `E:\Jianghu\validation\ac27_unix_wsl_20261010\README.md`。
+
+**NOT_RUN:** 本段提交时最终提交快照的完整整合 GUT、Linux/macOS 原生文件系统与同进程真并发线程。WSL 的锁槽位在 E: 的 DrvFs 上，不证明 ext4。此协议假定写者共享同一主机与 PID 命名空间；网络共享槽位不在已验证范围。

@@ -1,0 +1,64 @@
+{
+  "inherits": "D:\\Documents\\Dev\\jianghu-standalone-20260924\\docs\\design\\art_trials\\escort_roof_mask_v2\\ESCORT_NORTH_ROOF_MATTE_V2.png",
+  "size": [
+    688,
+    384
+  ],
+  "opened_black_pixels": 3268,
+  "closed_white_pixels": 0,
+  "regions": {
+    "left": [
+      [
+        125,
+        0
+      ],
+      [
+        224,
+        0
+      ],
+      [
+        224,
+        55
+      ],
+      [
+        216,
+        59
+      ],
+      [
+        205,
+        62
+      ],
+      [
+        133,
+        62
+      ],
+      [
+        125,
+        57
+      ]
+    ],
+    "right": [
+      [
+        452,
+        0
+      ],
+      [
+        567,
+        0
+      ],
+      [
+        567,
+        57
+      ],
+      [
+        559,
+        61
+      ],
+      [
+        452,
+        61
+      ]
+    ]
+  },
+  "approved_source_modified": false
+}

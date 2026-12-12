@@ -1,0 +1,42 @@
+{
+  "status": "opt-in F1 shared-throat macro revision",
+  "source": "V1 native east and fork cameras",
+  "map_size": [2048, 1152],
+  "field_gate_anchor": [1774, 518],
+  "route_join": [1802, 510],
+  "apron": {"center": [1802, 510], "radius": [29, 22]},
+  "routes": [
+    {
+      "id": "SharedForkThroat",
+      "start_width": 49,
+      "finish_width": 50,
+      "points": [
+        {"at": [1802, 510], "in": [0, 0], "out": [1, 18]},
+        {"at": [1802, 575], "in": [0, -20], "out": [0, 0]}
+      ]
+    },
+    {
+      "id": "HousewardServiceTrack",
+      "start_width": 42,
+      "finish_width": 25,
+      "points": [
+        {"at": [1802, 510], "in": [0, 0], "out": [24, 0]},
+        {"at": [1852, 513], "in": [-22, 1], "out": [18, -7]},
+        {"at": [1880, 489], "in": [0, 18], "out": [0, -24]},
+        {"at": [1880, 420], "in": [0, 22], "out": [0, -22]},
+        {"at": [1880, 360], "in": [0, 20], "out": [-18, -10]},
+        {"at": [1825, 300], "in": [28, 30], "out": [0, 0]}
+      ]
+    },
+    {
+      "id": "FieldGateApproach",
+      "start_width": 29,
+      "finish_width": 21,
+      "points": [
+        {"at": [1802, 510], "in": [0, 0], "out": [-14, 1]},
+        {"at": [1774, 518], "in": [15, 0], "out": [0, -10]},
+        {"at": [1774, 481], "in": [0, 13], "out": [0, 0]}
+      ]
+    }
+  ]
+}

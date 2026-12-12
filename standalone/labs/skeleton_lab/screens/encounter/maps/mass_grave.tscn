@@ -1,0 +1,152 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/mass_grave_wilderness_688x384.png" id="1_backdrop"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/patrol_actor.tscn" id="2_actor"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/sprites/a_he.png" id="3_gravekeeper"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/sprites/grave_robber.png" id="4_robber"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/interaction_anchor.tscn" id="5_anchor"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/world_prop.tscn" id="6_prop"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/wetland_boardwalk_192x144.png" id="7_boardwalk"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/woodland_pond_192x144.png" id="8_pond"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/mossy_outcrop_128x112.png" id="9_outcrop"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/nature/marsh_reeds_96x64.png" id="10_reeds"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/nature/marsh_egret_48.png" id="11_egret"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/player_actor.tscn" id="12_player"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/maps/components/mass_grave_blockers.tscn" id="13_blockers"]
+
+[node name="MassGrave" type="Node2D"]
+texture_filter = 1
+
+[node name="Ground" type="ColorRect" parent="."]
+z_index = -11
+offset_right = 2048.0
+offset_bottom = 1152.0
+mouse_filter = 2
+color = Color(0.18, 0.17, 0.13, 1)
+
+[node name="MassGraveBackdrop" type="Sprite2D" parent="."]
+z_index = -9
+position = Vector2(680, 384)
+texture = ExtResource("1_backdrop")
+centered = false
+
+[node name="Blockers" parent="." instance=ExtResource("13_blockers")]
+
+[node name="Props" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Actor_守坟人" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(1130, 522)
+actor_name = "守坟人"
+role = "neutral"
+sprite_texture = ExtResource("3_gravekeeper")
+patrol_points = PackedVector2Array(1130, 522, 1166, 538)
+patrol_speed = 8.0
+awareness_radius = 0.0
+linked_action_id = "talk"
+
+[node name="Actor_盗尸贼" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(904, 552)
+actor_name = "盗尸贼"
+role = "hostile"
+sprite_texture = ExtResource("4_robber")
+patrol_points = PackedVector2Array(904, 552, 870, 568, 928, 598)
+patrol_speed = 20.0
+awareness_radius = 94.0
+linked_action_id = "engage"
+
+[node name="Actor_望风盗墓贼" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(1510, 870)
+actor_name = "望风盗墓贼"
+role = "hostile"
+sprite_texture = ExtResource("4_robber")
+patrol_points = PackedVector2Array(1510, 870, 1600, 916, 1480, 984)
+patrol_speed = 21.0
+awareness_radius = 100.0
+linked_action_id = "wild_engage"
+
+[node name="PlayerActor" parent="Props" instance=ExtResource("12_player")]
+position = Vector2(1004, 654)
+
+[node name="WetlandBoardwalk" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1660, 756)
+texture = ExtResource("7_boardwalk")
+sprite_offset = Vector2(-96, -112)
+
+[node name="WoodlandPond" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1740, 980)
+texture = ExtResource("8_pond")
+sprite_offset = Vector2(-96, -112)
+
+[node name="MossyOutcrop" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1450, 934)
+texture = ExtResource("9_outcrop")
+sprite_offset = Vector2(-64, -96)
+footprints = Array[Rect2]([Rect2(-28, -20, 56, 24)])
+
+[node name="MarshReeds" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(316, 842)
+texture = ExtResource("10_reeds")
+sprite_offset = Vector2(-48, -56)
+
+[node name="MarshEgret" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1810, 1010)
+texture = ExtResource("11_egret")
+sprite_offset = Vector2(-24, -42)
+
+[node name="Spawn" type="Marker2D" parent="."]
+position = Vector2(1004, 654)
+gizmo_extents = 18.0
+metadata/anchor_kind = "player_spawn"
+metadata/coordinate_system = "player_foot"
+
+[node name="ActionAnchors" type="Node2D" parent="."]
+
+[node name="talk" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1138, 536)
+action_id = "talk"
+action_label = "问守坟人"
+action_kind = "narrative"
+
+[node name="explore" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1024, 616)
+action_id = "explore"
+action_label = "查残门"
+action_kind = "narrative"
+
+[node name="forage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(918, 670)
+action_id = "forage"
+action_label = "拣旧钱"
+action_kind = "scavenge"
+
+[node name="engage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(916, 570)
+action_id = "engage"
+action_label = "截住盗尸贼"
+action_kind = "battle"
+actor_name = "盗尸贼"
+
+[node name="trail_clue" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(280, 220)
+action_id = "trail_clue"
+action_label = "查看引水沟"
+action_kind = "narrative"
+
+[node name="wild_forage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(420, 900)
+action_id = "wild_forage"
+action_label = "探淤泥坑"
+action_kind = "scavenge"
+
+[node name="wild_engage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1510, 870)
+action_id = "wild_engage"
+action_label = "拿下望风者"
+action_kind = "battle"
+actor_name = "望风盗墓贼"

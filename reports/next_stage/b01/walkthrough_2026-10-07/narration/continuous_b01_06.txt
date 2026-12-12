@@ -1,0 +1,1 @@
+The player retreats one board cell. Movement and attacks are reducer commands, and the presentation follows the committed cells. The two-cell opening keeps the selected real-time cell-range rule visible during the next exchange.

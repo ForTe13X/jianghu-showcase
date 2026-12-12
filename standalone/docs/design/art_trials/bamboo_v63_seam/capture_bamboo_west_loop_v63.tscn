@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://labs/standalone_qinghe/evidence/bamboo_bezier_layer_v7/capture_bamboo_west_loop_v7.gd" id="1_runner"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/bamboo_v63_seam/seam_overlay_512x360.png" id="2_overlay"]
+
+[node name="CaptureBambooWestLoopV63" type="Node"]
+script = ExtResource("1_runner")
+optional_ground_overlay = ExtResource("2_overlay")

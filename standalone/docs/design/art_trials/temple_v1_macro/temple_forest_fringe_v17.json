@@ -1,0 +1,460 @@
+{
+  "seed": 2733,
+  "count": 74,
+  "counts_by_patch": {
+    "WestFringe": 18,
+    "EastFringe": 12,
+    "NorthWood": 18,
+    "SouthWood": 10,
+    "OuterWest": 16
+  },
+  "minimum_route_centerline_clearance": 94.0,
+  "minimum_anchor_clearance": 147.65,
+  "minimum_tree_base_spacing": 62.03,
+  "trees": [
+    {
+      "patch": "WestFringe",
+      "x": 626,
+      "y": 313,
+      "kind": "fir"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 530,
+      "y": 394,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 607,
+      "y": 424,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 671,
+      "y": 487,
+      "kind": "fir"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 583,
+      "y": 522,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 504,
+      "y": 312,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 581,
+      "y": 701,
+      "kind": "fir"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 651,
+      "y": 683,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 499,
+      "y": 453,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 621,
+      "y": 753,
+      "kind": "fir"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 489,
+      "y": 633,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 491,
+      "y": 524,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 671,
+      "y": 568,
+      "kind": "fir"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 664,
+      "y": 397,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 614,
+      "y": 632,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 566,
+      "y": 270,
+      "kind": "fir"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 535,
+      "y": 587,
+      "kind": "cypress"
+    },
+    {
+      "patch": "WestFringe",
+      "x": 576,
+      "y": 350,
+      "kind": "cypress"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1436,
+      "y": 413,
+      "kind": "fir"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1373,
+      "y": 719,
+      "kind": "cypress"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1434,
+      "y": 785,
+      "kind": "cypress"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1421,
+      "y": 646,
+      "kind": "fir"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1403,
+      "y": 487,
+      "kind": "cypress"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1378,
+      "y": 274,
+      "kind": "cypress"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1374,
+      "y": 574,
+      "kind": "fir"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1379,
+      "y": 352,
+      "kind": "cypress"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1439,
+      "y": 572,
+      "kind": "cypress"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1374,
+      "y": 425,
+      "kind": "fir"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1379,
+      "y": 816,
+      "kind": "cypress"
+    },
+    {
+      "patch": "EastFringe",
+      "x": 1439,
+      "y": 708,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 914,
+      "y": 230,
+      "kind": "fir"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 873,
+      "y": 302,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1059,
+      "y": 327,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 995,
+      "y": 226,
+      "kind": "fir"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1191,
+      "y": 293,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1260,
+      "y": 222,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1123,
+      "y": 294,
+      "kind": "fir"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1308,
+      "y": 356,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 952,
+      "y": 302,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1316,
+      "y": 285,
+      "kind": "fir"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1152,
+      "y": 227,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1059,
+      "y": 233,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 927,
+      "y": 362,
+      "kind": "fir"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1257,
+      "y": 318,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1143,
+      "y": 359,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1002,
+      "y": 352,
+      "kind": "fir"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1330,
+      "y": 224,
+      "kind": "cypress"
+    },
+    {
+      "patch": "NorthWood",
+      "x": 1206,
+      "y": 357,
+      "kind": "cypress"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1194,
+      "y": 1097,
+      "kind": "fir"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1060,
+      "y": 1080,
+      "kind": "cypress"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1346,
+      "y": 1061,
+      "kind": "cypress"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1258,
+      "y": 1104,
+      "kind": "fir"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1416,
+      "y": 1081,
+      "kind": "cypress"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1130,
+      "y": 1110,
+      "kind": "cypress"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1217,
+      "y": 845,
+      "kind": "fir"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1145,
+      "y": 837,
+      "kind": "cypress"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1317,
+      "y": 849,
+      "kind": "cypress"
+    },
+    {
+      "patch": "SouthWood",
+      "x": 1436,
+      "y": 847,
+      "kind": "fir"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 99,
+      "y": 662,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 235,
+      "y": 736,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 233,
+      "y": 624,
+      "kind": "fir"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 158,
+      "y": 972,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 168,
+      "y": 637,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 169,
+      "y": 485,
+      "kind": "fir"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 143,
+      "y": 809,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 96,
+      "y": 471,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 227,
+      "y": 971,
+      "kind": "fir"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 191,
+      "y": 1056,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 229,
+      "y": 546,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 95,
+      "y": 929,
+      "kind": "fir"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 256,
+      "y": 898,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 135,
+      "y": 556,
+      "kind": "cypress"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 135,
+      "y": 720,
+      "kind": "fir"
+    },
+    {
+      "patch": "OuterWest",
+      "x": 76,
+      "y": 1046,
+      "kind": "cypress"
+    }
+  ]
+}

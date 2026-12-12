@@ -1,0 +1,42 @@
+[Script Info]
+Title: Jianghu C02 walkthrough captions
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,18,&H00F7F1E5,&H000000FF,&H00101010,&H800B0E12,0,0,0,0,100,100,0,0,1,2,0,8,30,30,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:04.98,Default,,0,0,0,,{\an8\pos(640,43)}This C zero two walkthrough starts from the factory-loaded realtime battle.
+Dialogue: 0,0:00:04.98,0:00:09.96,Default,,0,0,0,,{\an8\pos(640,43)}Chen Yu begins in automatic mode on the two-versus-three training board.
+Dialogue: 0,0:00:09.96,0:00:15.39,Default,,0,0,0,,{\an8\pos(640,43)}The compact command strip shows the current mode while the fight continues.
+Dialogue: 0,0:00:15.39,0:00:20.82,Default,,0,0,0,,{\an8\pos(640,43)}The board and characters are the isolated C zero two lab scenario.
+Dialogue: 0,0:00:20.82,0:00:25.08,Default,,0,0,0,,{\an8\pos(640,43)}The first M input changes the hero from auto to manual.
+Dialogue: 0,0:00:25.08,0:00:31.28,Default,,0,0,0,,{\an8\pos(640,43)}The player identity stays on hero, and the player view remains bound to that same actor.
+Dialogue: 0,0:00:31.28,0:00:37.09,Default,,0,0,0,,{\an8\pos(640,43)}One prepared card is still available at the change, so manual control can take over
+Dialogue: 0,0:00:37.09,0:00:42.13,Default,,0,0,0,,{\an8\pos(640,43)}the active fight without rebuilding the battle or switching to a different character.
+Dialogue: 0,0:00:42.13,0:00:46.28,Default,,0,0,0,,{\an8\pos(640,43)}While manual, E cycles the target from archer to blade.
+Dialogue: 0,0:00:46.28,0:00:52.93,Default,,0,0,0,,{\an8\pos(640,43)}L then plays the prepared head card, and the prepared count falls from one to zero.
+Dialogue: 0,0:00:52.93,0:00:59.16,Default,,0,0,0,,{\an8\pos(640,43)}The capture report checks both changes in the live scene state after each key event.
+Dialogue: 0,0:00:59.16,0:01:03.73,Default,,0,0,0,,{\an8\pos(640,43)}These inputs use the normal Godot input queue and BattleSession path.
+Dialogue: 0,0:01:03.73,0:01:09.19,Default,,0,0,0,,{\an8\pos(640,43)}The next M input changes the same hero from manual to assist.
+Dialogue: 0,0:01:09.19,0:01:11.91,Default,,0,0,0,,{\an8\pos(640,43)}The mode label updates with it.
+Dialogue: 0,0:01:11.91,0:01:16.46,Default,,0,0,0,,{\an8\pos(640,43)}The hero identifier and view binding stay unchanged, while the
+Dialogue: 0,0:01:16.46,0:01:21.00,Default,,0,0,0,,{\an8\pos(640,43)}encounter continues to resolve through the shared realtime battle step.
+Dialogue: 0,0:01:21.00,0:01:25.09,Default,,0,0,0,,{\an8\pos(640,43)}This section shows control changing during an ongoing fight.
+Dialogue: 0,0:01:25.09,0:01:28.40,Default,,0,0,0,,{\an8\pos(640,43)}A third M input restores automatic mode.
+Dialogue: 0,0:01:28.40,0:01:37.84,Default,,0,0,0,,{\an8\pos(640,43)}The recorded sequence is auto, manual, assist, then auto, and each requested mode change is confirmed by the scene state.
+Dialogue: 0,0:01:37.84,0:01:42.09,Default,,0,0,0,,{\an8\pos(640,43)}Target selection and prepared-card play are also checked separately.
+Dialogue: 0,0:01:42.09,0:01:48.71,Default,,0,0,0,,{\an8\pos(640,43)}The compact label stays visible so the current policy can be read during combat.
+Dialogue: 0,0:01:48.71,0:01:55.46,Default,,0,0,0,,{\an8\pos(640,43)}The remaining recording follows the same battle as action markers, health, poise, and cards change.
+Dialogue: 0,0:01:55.46,0:02:02.67,Default,,0,0,0,,{\an8\pos(640,43)}Godot Movie Maker captured the game at thirty frames per second and normal engine time scale.
+Dialogue: 0,0:02:02.67,0:02:09.42,Default,,0,0,0,,{\an8\pos(640,43)}The milestone images were also saved from the running game's viewport, with no desktop capture.
+Dialogue: 0,0:02:09.42,0:02:13.03,Default,,0,0,0,,{\an8\pos(640,43)}The keys were scripted as Godot input events.
+Dialogue: 0,0:02:13.03,0:02:20.25,Default,,0,0,0,,{\an8\pos(640,43)}They demonstrate the game input path, but they are not an independent human or physical-controller playtest.
+Dialogue: 0,0:02:20.25,0:02:26.12,Default,,0,0,0,,{\an8\pos(640,43)}This is an isolated lab encounter; it does not enter a world battle,
+Dialogue: 0,0:02:26.12,0:02:30.63,Default,,0,0,0,,{\an8\pos(640,43)}change a canonical save, test settlement, or establish combat balance.

@@ -1,0 +1,30 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.pareto_boss_legend",
+	"display_name": "S5 Pareto·boss 格·传奇雪球流",
+	"topology_id": "topology.arena.standoff",
+	"objective": "defeat",
+	"doctrine": "",
+	"sweep_allowed": true,
+	"intel_level": 2,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "player_line",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 160, "inner": 60, "attack": 24, "defense": 12, "speed": 14, "evasion": 8}},
+			"loadout_id": "npc.qinghe.chen_yu.legend",
+			"qi_regen": 6
+		},
+		{
+			"id": "boss",
+			"side": "enemy",
+			"zone": "enemy_line",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.boss_jingang", "display_name": "金刚尊者", "stats": {"hp": 280, "inner": 20, "attack": 18, "defense": 16, "speed": 10, "evasion": 4}, "statuses": [{"status_id": "status.qinghe.jingang_bufang", "duration": -1, "stacks": 1}]},
+			"loadout_id": "npc.qinghe.boss_jingang",
+			"qi_regen": 4
+		}
+	]
+}

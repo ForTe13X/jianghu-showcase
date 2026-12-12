@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "item.accessory.liebao_hufu",
+	"display_name": "烈豹护符",
+	"item_type": "accessory",
+	"equip_slot": "accessory",
+	"rarity": "uncommon",
+	"stat_mods": {"attack": 7, "speed": 2},
+	"base_value": 48,
+	"tags": ["luxury", "scarce"]
+}

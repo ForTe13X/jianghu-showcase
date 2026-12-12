@@ -1,0 +1,36 @@
+{
+  "video": "ac34_target_local_projectile_control.mp4",
+  "runtime_readback": "runtime_readback.json",
+  "live_godot_frames": 90,
+  "live_capture_fps": 60,
+  "engine_time_scale": 1.0,
+  "viewport_size": [
+    1280,
+    720
+  ],
+  "capture_method": "Godot ViewportTexture.get_image",
+  "kernel_tick_states": {
+    "release": 1,
+    "midflight": 2,
+    "impact": 4
+  },
+  "event_frames": {
+    "release": 2,
+    "midflight": 3,
+    "impact": 5
+  },
+  "kernel_step_driver": "RtBattleStep.step once per Godot physics frame",
+  "normal_speed_kernel_stepping": true,
+  "impact_hold_after_resolve": true,
+  "synthetic_scenario": true,
+  "session_auto_tick_disabled": true,
+  "voice": "zh-CN-YunxiNeural",
+  "voice_rate": "+20%",
+  "voice_seconds": 9.672,
+  "subtitle": "subtitles.srt",
+  "caption_burned_in": true,
+  "actor_status_stills": [
+    "netter_hard_cc_actor_card.png",
+    "blade_active_actor_card.png"
+  ]
+}

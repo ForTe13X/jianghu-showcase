@@ -1,0 +1,946 @@
+{
+  "schema_version": 1,
+  "file_count": 235,
+  "files": [
+    {
+      "path": "godot/labs/combat_rt_lab/assets/qinghe_action/chen_yu_heavy_palm_4dir.png",
+      "sha256": "5c01ef0cc513e27e636de0607cb84e672b260eeb42a9c37da13fe196efdcb27d"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/qinghe_action/chen_yu_hit_4dir.png",
+      "sha256": "3d1b2b7d10d5b49d86624f82db2642fc03582192e256a2750693a570a437c35b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/qinghe_action/chen_yu_jing_hong_palm_4dir.png",
+      "sha256": "c3deb4e3d64d676a3186761ad12b2a036a4d70d061366f20544a7ac98a6ec8e5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/qinghe_action/chen_yu_palm_4dir.png",
+      "sha256": "223b4a43afaa52c5cd7a196842aa272699b232b889fcfd96286ce76711f4c5fc"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/qinghe_action/rival_heavy_kick_4dir.png",
+      "sha256": "49f58d33549806014cd8af0b9ed0151944affbe3494812494ea52cf67d571de2"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/qinghe_action/rival_hit_4dir.png",
+      "sha256": "27775a228a581bf333d77879abcb17ab11322e3ed3774164b41280ea5a805c1e"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/qinghe_action/rival_punch_4dir.png",
+      "sha256": "56f4ea2027b05864e39a7e8261f11d444797561ba237fa525d08c77a0cefb435"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/guard_west_thrust_v3/frame_00.png",
+      "sha256": "c1e129e8eed0c4463dabad30c5d538c55fb7d8674a9e820a8e77421c2a599952"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/guard_west_thrust_v3/frame_01.png",
+      "sha256": "792152bf2c08b57bc40f14a06e94e1dc5309a475e335524531d552ca22a94bdd"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/guard_west_thrust_v3/frame_02.png",
+      "sha256": "b9d6e21bfc8dae54947ca897f755654b449a6c4c037b4f9ca277e98f1f6fcdf1"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/guard_west_thrust_v3/frame_03.png",
+      "sha256": "0463874144055cfd0bd47c229aab6cbc8c1f9973a50e45834332329bec592ad8"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/guard_west_thrust_v3/frame_04.png",
+      "sha256": "0463874144055cfd0bd47c229aab6cbc8c1f9973a50e45834332329bec592ad8"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/guard_west_thrust_v3/frame_05.png",
+      "sha256": "e2a9d0fb2e178dca03772b80856972d3e38af69e075cfc158184d564f9db1613"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/guard_west_thrust_v3/frame_06.png",
+      "sha256": "2aa3d4869f9cb8987d699a2d217909f07617fcfc925c8f55d670e82d4c53c557"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/guard_west_thrust_v3/frame_07.png",
+      "sha256": "c1e129e8eed0c4463dabad30c5d538c55fb7d8674a9e820a8e77421c2a599952"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_full_recovery_east/frame_0.png",
+      "sha256": "160ad343cc81cb426bd76d5b0e4fb9360df421917f6e1f816096b7bc2ebbda63"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_full_recovery_east/frame_1.png",
+      "sha256": "a2f41ecf878d24c1d1e32cc4049ac819f34460da8b2d20f6bb375d087ecc95d8"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_full_recovery_east/frame_2.png",
+      "sha256": "d8bfd98a1025ad789a01986d1ffa057d61d6d2391444adcb877f0aae42a79e98"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_full_recovery_east/frame_3.png",
+      "sha256": "f50038bd1c5edb183b76e97875f9e6bc7e31bc03bf81007c7278b95c393219c8"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_full_recovery_east/frame_4.png",
+      "sha256": "4922ab126c1cb8fbcba742029d2e54d1fe180145951063cd758b59b22b3a0ffc"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_full_recovery_east/frame_5.png",
+      "sha256": "5827cdc0917ff59f5d2dd867cb5f1cec9035f25476e7ef09e7060210c9700d90"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_full_recovery_east/frame_6.png",
+      "sha256": "8ff8437a0efaa5874c86aff6acc6f445197927b479948f14bbf894035ee565e2"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_full_recovery_east/frame_7.png",
+      "sha256": "f03984d889be970488d7b6348a14c8427d4a418e08f95bf982e6dba9a98fe6d4"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_launch_east/frame_0.png",
+      "sha256": "0ab296177a3724e5414eb889b5d126a23f1b6eb2ffdeced8093088b15be8a887"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_launch_east/frame_1.png",
+      "sha256": "dc5fac7eda931287692d02537b5242eeaa456c17764087f4a83e57dd713661f1"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_launch_east/frame_2.png",
+      "sha256": "c482d9bd353a8448841a8d8fac149ae1603a0702926401c605be6ada9d1e0747"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_launch_east/frame_3.png",
+      "sha256": "007a81444ebed770791d5db2733b8f2a4db2ce40d32e8579de2d4d08f79e694f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_launch_east/frame_4.png",
+      "sha256": "cc88ba85392138bb991df4cc138052464117b181855cfaa36c3103602b3f4331"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_0.png",
+      "sha256": "2edaaf289542e2a57abec783032c06fef14bfda975c844f5aa4bd0c662b618b5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_1.png",
+      "sha256": "baf466c4dc405ebb61de1e6c33bf306d15a22fb6d6398520751f3afb0fd0697d"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_2.png",
+      "sha256": "6238238d42e480feac11edb783238341bb15279dc630bdfab11b16598ea7ec21"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_3.png",
+      "sha256": "a3b5bd9c11d84f386500519e8ae060afe7472c36d19851705180cb0d84e6e13f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_4.png",
+      "sha256": "10fc7dbd4d73aaa18b3fbefcfe543092632e6721349e4c666001178a09ad0ee5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_5.png",
+      "sha256": "d1af9ac8ce2ab047aeb44a40cf4aee5a76afa0c8bf0ccb68d212d41b81121fae"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_6.png",
+      "sha256": "e650dacc1af36a96dd3b6881d431ed4a873d5217ca3cacf0dfb5cbec83b41451"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_7.png",
+      "sha256": "e281a8245da453b24807f55475b66ad0a631a11587177e97038f6002447e4cd6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_north_clean/frame_8.png",
+      "sha256": "2edaaf289542e2a57abec783032c06fef14bfda975c844f5aa4bd0c662b618b5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_recovery_bridge_east/frame_0.png",
+      "sha256": "f03984d889be970488d7b6348a14c8427d4a418e08f95bf982e6dba9a98fe6d4"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_recovery_bridge_east/frame_1.png",
+      "sha256": "ee0651873034ab3514526a4724e155e73749de9b0220b5ff9dd83a889999db84"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_recovery_bridge_east/frame_2.png",
+      "sha256": "a2632d11c9fd328b984633675e26614265e51a3a2043c8fb6ab074ffb4874661"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_recovery_bridge_east/frame_3.png",
+      "sha256": "ece35c141c20de2110e18311fcbb682fa7f64385fd736a132069ac9a64282613"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_recovery_bridge_east/frame_4.png",
+      "sha256": "160ad343cc81cb426bd76d5b0e4fb9360df421917f6e1f816096b7bc2ebbda63"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_south_clean/frame_0.png",
+      "sha256": "47e9c4bec355921f2803033bf966c6c391eabbb6e86538fa159df9bf2937e9ee"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_south_clean/frame_1.png",
+      "sha256": "49f36cd4093c5308f153c7dbb09f636e4b527da37c352afe579f5a221b9ecd08"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_south_clean/frame_2.png",
+      "sha256": "7036fcc7450154d05e152b627279848f260186fe70e6e985c16b89ec11f6c3dd"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_south_clean/frame_3.png",
+      "sha256": "b42f249571d1ce933d0eb42c05ba27b26e81ae4f113e1c1f5f8281e6f48baf2b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_south_clean/frame_4.png",
+      "sha256": "d823ee790c233d204b2b8fe1dffdc340254cfdb9e076fac7d252c8510482dbdb"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_south_clean/frame_5.png",
+      "sha256": "78e8f664565a3ef0b973b03a0f197737c601b908c6d608e8ec5d2ac4cc2e8081"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_south_clean/frame_6.png",
+      "sha256": "47e9c4bec355921f2803033bf966c6c391eabbb6e86538fa159df9bf2937e9ee"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_launch_v2/frame_0.png",
+      "sha256": "760c54fab9318aac726c4e86f8259c3ce709fdfb6b8f4e5a1aedb489c86d4577"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_launch_v2/frame_1.png",
+      "sha256": "4270a446f1578a6017f7147cd66b42ad4160866f5af52d04d42126ee054956d5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_launch_v2/frame_2.png",
+      "sha256": "b46dc15c1f3e41c51a4e2a4161eda4eb61ba5b3b500ca4c3a0316dc7feea724f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_launch_v2/frame_3.png",
+      "sha256": "a065e11eac9e314dc8ce312ca0c0c43c56d082ae1dece2a353ad0e6a302b1070"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_launch_v2/frame_4.png",
+      "sha256": "d53aec64146e08b12a2f0e8ac68147bd204fdc80abb8d44ac0c94a5637da6a00"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_launch_v2/frame_5.png",
+      "sha256": "9c923e05c01648a0b0adbfddba60dce8077177e831e3346378648a1aa9a38345"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_launch_v2/frame_6.png",
+      "sha256": "8251d93ab200d08a3f9bcc2be6ab5dca575f69d5f532c4259b48e1df6e7e22a3"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_launch_v2/frame_7.png",
+      "sha256": "b8dd73e8e583c86e7927d985344459b7261d042fbb0256e6db9b43362bf9e70c"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_recovery_bridge_v2/frame_0.png",
+      "sha256": "b8dd73e8e583c86e7927d985344459b7261d042fbb0256e6db9b43362bf9e70c"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_recovery_bridge_v2/frame_1.png",
+      "sha256": "792a86a646b4f2ab225c9526bbcde562f36cd4cb76be38f6ad89c585a8fb01af"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_recovery_bridge_v2/frame_2.png",
+      "sha256": "032c342de31634382babd191b3db0030e3da1a76a4d4d0039c646387d7612a2a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_recovery_bridge_v2/frame_3.png",
+      "sha256": "129b891384296d419bb49e4321fcfda7754f85004d169b4bd9879fba1840e852"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_bolt_west_recovery_bridge_v2/frame_4.png",
+      "sha256": "760c54fab9318aac726c4e86f8259c3ce709fdfb6b8f4e5a1aedb489c86d4577"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f01.png",
+      "sha256": "dff4c8baeaba31965d801f33958893bebd0a94165631244bedcc6cc798daa049"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f02.png",
+      "sha256": "97cdc6a1ab055025a2c569253bf53b2460078e89d7700334f8441857d4f1a376"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f03.png",
+      "sha256": "c9a9cfcc7cdd51f1e0fc646b6918d086a50326fece267f8f720c8bb34880d82b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f04.png",
+      "sha256": "5e37db7f7d7d84b060da60178fc035c20b9d56735076fe77398fd2aba5276c54"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f05.png",
+      "sha256": "bf28edbaf728c87f145644eddbb05c8d065d5faf63b124a265ff6d7b920d1e7c"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f06.png",
+      "sha256": "431473b98c01ed8a07938fa4293470ae11e9daede6488385efb9b4bbdd5f7304"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f07.png",
+      "sha256": "432ae8bfe9c57b33069ca4cabce6b8cae265b471a4831a7e54404841a4fd0f28"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f08.png",
+      "sha256": "aaedb86c6e3607480014b32867f93af98c5bd1d898ced43e6abc0b8fc47dd004"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_piercing_bolt_east_v5/f09.png",
+      "sha256": "dff4c8baeaba31965d801f33958893bebd0a94165631244bedcc6cc798daa049"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_00.png",
+      "sha256": "dff4c8baeaba31965d801f33958893bebd0a94165631244bedcc6cc798daa049"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_01.png",
+      "sha256": "a8e415c5771a79d2f3cee115bfa049eb6a472a65090103db85cbd9cbfb7713ab"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_02.png",
+      "sha256": "4ce8d3e5f46324e2d85923a9d7d7e7a7281bd2309c26f4f2b292b39ba2d042f5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_03.png",
+      "sha256": "6b2efe8073854c8d57b0424f2aacbc32dd3b4a535e2ca92d608ffb93829108b6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_04.png",
+      "sha256": "34cd1da4a064cd27a4b0eac2dab661025d97d361945b7c9ce6e95399dee119f9"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_05.png",
+      "sha256": "5f40ed738e73fd75ded712a305e4d489dd2ddeb15ce604cd773809bfbe59b8b9"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_06.png",
+      "sha256": "aec501bfd2758d0dd5a6a1d8b898f4cbbf44182653b6e00263030cb6fb4f3474"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_07.png",
+      "sha256": "850ae07d454c3d08ff908aad2be2b343f8315cea9df8090db77a74a968dddfc5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/action_source/hero_sweeping_cut_east_v4/frame_08.png",
+      "sha256": "dff4c8baeaba31965d801f33958893bebd0a94165631244bedcc6cc798daa049"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/bolt_east_24.png",
+      "sha256": "9c8a3f4d6805f2ffce65135075baa4cd0223e18b2c9e8157ae50e8ea1d184a74"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_preview/calm_wall_left_cutout_56.png",
+      "sha256": "436e66ed8b61b71bb8475fe5f4e4b3f8c9e0d689e1b209b26004f0195016d84a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_preview/calm_wall_right_cutout_56.png",
+      "sha256": "476af7685e22c95a323857ec723d637e6d0cb7fa3af58c0e4e01975f9798cd4b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_preview/calm_wall_single_cutout_56.png",
+      "sha256": "4105e369e0e23db71b0372adb58fd2daf787873b5b5b5571038f023405c273cb"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x0_y0_56.png",
+      "sha256": "34aa40fa675111f129e8c40d5d01022520c7471a525bebcdfaa384327dc5e9ae"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x0_y1_56.png",
+      "sha256": "7f2ffa838b619106e838d3376c1f24208a07a12fa0e2b9746200e76178cea158"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x0_y2_56.png",
+      "sha256": "b7fda971f7ea45a2b46e4af3ef4bd673fa55b137c9ba9b49afe9149e8816572e"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x0_y3_56.png",
+      "sha256": "56e0326eddd7961871a5abdb15c9d6376092c4439f9c5cb3d87595b027a73103"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x0_y4_56.png",
+      "sha256": "f1a73be722aba33d458aa504bb2e9f5974297bf1351e24730586260352f2f536"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x1_y0_56.png",
+      "sha256": "a4b05c758e51953f2b3bdeab541efd61d8060e2d38fedc946739dbeb794a3f6e"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x1_y1_56.png",
+      "sha256": "766ef4c4ee1053851cbfc4dd7b2d8fb5f612b1e7ea8a2a09a6864020ace7b9b2"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x1_y2_56.png",
+      "sha256": "439a3ede92e0abcc9422d022980e3d8f180d7f2a22314a67bd7a277a5d4450c6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x1_y3_56.png",
+      "sha256": "656b8e08ef7dce2d774fc3093b32ad2a2b36346f57bbe4a73166279dbd382722"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x1_y4_56.png",
+      "sha256": "f370c28a1ed0d08ab075e8e6c2b71b6dc0e431a3d07bdde2bf1d970a92073712"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x2_y0_56.png",
+      "sha256": "095a1949779c871a639526276b087e0d0a68aa4d9fc97b5fa6a182ec3b3bcf91"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x2_y1_56.png",
+      "sha256": "d4eff2a257219e0d98d856d163ec79042b19cc941cdd2ccc412a23b0e313ce12"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x2_y2_56.png",
+      "sha256": "22b84e7d07de169a38946a1a3a7bdb74faec900535026db20aba514de0a4d1d1"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x2_y3_56.png",
+      "sha256": "fb253fa33babfee408d92fe478f32f46a2707b86105048609a235e804e18044b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x2_y4_56.png",
+      "sha256": "3151d2dd10c160ac07311121989a01c7de2571490dd0014b6747f6b5e1f79d70"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x3_y0_56.png",
+      "sha256": "a987ccfbcc0a38d20a2d28cdda6cf03f3c87f387faaa28f3aa5cd13010758248"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x3_y1_56.png",
+      "sha256": "9559c34f0ccd0f7cb55b03c3c0104ad9e38c5860cbaf2f914e36eed2eb17eb3f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x3_y2_56.png",
+      "sha256": "70e0f21117b83970973b0222663de5d620bf4bdc47321431548bbfc5c4173db5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x3_y3_56.png",
+      "sha256": "9342c0ca6b5426e9eecfd4f4cdaa30ffa1f66a13ef44fcc869e9743073660064"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x3_y4_56.png",
+      "sha256": "d5df5a589a3906f94e9dd26f13a1ff7bcf301a2b08454925bcdb10669bfa21c3"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x4_y0_56.png",
+      "sha256": "a8a89a31c9171e2f68670d67b138e77985e0cd27cb2fd59d05057f912f4bd5c8"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x4_y1_56.png",
+      "sha256": "a03b811cb98dff8ea6958c783df83ab2d1251bd826cc666a02200f7c6ba44374"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x4_y2_56.png",
+      "sha256": "eb82a58779a7150ddec1b9c80eb1d2ff37596fc024df6a56614d28a9b2b0b778"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x4_y3_56.png",
+      "sha256": "624a6ad62d898d9823ee7f3a71a8db19a51719bb5ddcc684051c02099de7e424"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x4_y4_56.png",
+      "sha256": "738915a78f22a4c047c25515afe494629faf2c0d17ed05c57af2ca4d27146c1a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x5_y0_56.png",
+      "sha256": "1abbfd735edaea4d3527f9f4e801ae9c94902686b5c99dc1f6ceef84eeaaf274"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x5_y1_56.png",
+      "sha256": "3b7abd4e55bcf7b1ad54941911fa9b3e1ae41d41afc12a139ce0970754487efd"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x5_y2_56.png",
+      "sha256": "25eae1503cb39b52f91a5cbe1f2a1d078d37154bbbd6f8f268d3c047ee55e7a9"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x5_y3_56.png",
+      "sha256": "32f729de793c12789e34176d50b8064f1e036d87c01b956708cb63a87511b5be"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x5_y4_56.png",
+      "sha256": "6c6f59115f7a6f48a576dcc7c0403f5d899b266d50fc5a12d37446d06e03ee12"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x6_y0_56.png",
+      "sha256": "d323e284d8ef8c66aab369ec4583646d28117cffe381a3ff605019ce32fa1c55"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x6_y1_56.png",
+      "sha256": "83f55c13b569198fe608446b9f7b4f4027dcb5460309af467c9364bf4157ead2"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x6_y2_56.png",
+      "sha256": "f7930b4b741a514527a3dc59983a5c6d004d14f3e5dd4024049a12aae5eee7de"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x6_y3_56.png",
+      "sha256": "d9707b317d6bcf8311cb9b1c9d775fbf29cb8bc584c77b345e33c8e2a639cf9f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x6_y4_56.png",
+      "sha256": "2a9e117966221d79969de95e72fd410cee9ab12e30235d89f3d46de2267db435"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x7_y0_56.png",
+      "sha256": "be72366cea4cc13bc3086f199799d91cc054cb1cde7941f4e9a1f9840d290025"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x7_y1_56.png",
+      "sha256": "a73e9a05cacbf24e5524a346dec61b76d1599588cbf2f0af923a55925240b3a7"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x7_y2_56.png",
+      "sha256": "5a8cdc77a1d9c99edf25bcf7256d976898921449d44f9ab90fb9701e79fb8d7e"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x7_y3_56.png",
+      "sha256": "d2f0122424397a6d51d294cee89a1b55a8501952b4fdf9e62a2536ccf0175694"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x7_y4_56.png",
+      "sha256": "2a08ab65e1fa37e8f7c80a033674e444628f91e9db48ecfe5c6fba5012b2793b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x8_y0_56.png",
+      "sha256": "ffe8145c49a7a3ebeb74bf7ad22f07b484489404f0933ec2ea23bdcb26e2510a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x8_y1_56.png",
+      "sha256": "61d03c0d2fe51ab2ca5c15cb43e334be30c3552f8bbad98728bf1323e3dfd857"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x8_y2_56.png",
+      "sha256": "5a2098bf503c348378c4adbd29f38fd8445e806fc868b08763dcc242520e8578"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x8_y3_56.png",
+      "sha256": "cc6da37d6397ec410c986ab9f8fa2165075fd15b2f912a07bd8bd6c915558969"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/tiles/v2_x8_y4_56.png",
+      "sha256": "637e3c40da5673ba363b988e999e12147efe694b14a6aa5c9d032e4559e91792"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/v2_wall_left_transition_56.png",
+      "sha256": "acb7633967cb0bc260ef289476052aa546a7910b6d9a905b64b71b4926cfd6d3"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/v2_wall_right_transition_56.png",
+      "sha256": "a6b12a7051ab9ff06ba73eb7560f053deebb26096ab3a297ffb38392a8693e32"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/calm_floor_v2_preview/v2_wall_single_transition_56.png",
+      "sha256": "fad4ff1ee74a64b8a4453d34f50dff30e36d66a96fb87f52e476011fdcf44d39"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/downed_guard_preview/downed_guard_authored_48.png",
+      "sha256": "44ea583f8fb2ce9963e0382bda1af4d1bd3a1bb9c4c8f49cc215d42a5c59eb9e"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/floor_polish_preview/floor_polish_a3_56.png",
+      "sha256": "aa5b844951f7fb74888123ce9ae7b1a459021e57f376937a7784855e9c81af65"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/floor_polish_preview/floor_polish_d3_56.png",
+      "sha256": "03d443061ec655f407a8307a6b61aba91daa8cd398aa36912ec39f10b03066f6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/floor_polish_preview/floor_polish_e3_56.png",
+      "sha256": "5da3ac95f4d8ab2b962a2750cbf5e090c2e026944df36f54453a0fd078fd4d82"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/floor_variation/stone_floor_a2_56.png",
+      "sha256": "c015090064ebd89a2dc6811dc53d0f91458e242c697454418c6ddfa064dc1d4f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/floor_variation/stone_floor_d2_56.png",
+      "sha256": "d50a685f54d81f46ac71d7f7d4bf3801dbfa29e445c0082487ebde494c822222"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/floor_variation/stone_floor_e2_56.png",
+      "sha256": "1f3561420458b47e092c152d32e2f97f3201de092ce30e93ce7579e389dce4b0"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/east.png",
+      "sha256": "59a7fe74b14dba3cd4b9859bf335c965f83d4c614c187d47335306af18125075"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/north-east.png",
+      "sha256": "23fdcd5aa7e061447a3735a39727dd0b4d137ab4f923a9f43e65402df2614c34"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/north-west.png",
+      "sha256": "4560fa9b40c0e4be79745e8a02e691f2255ac4bbcb7ed42e7a66f71293130d64"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/north.png",
+      "sha256": "b0225be6911395cedfbec6daa1758c3e80adab603c8d78680dc163556e4102d9"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/south-east.png",
+      "sha256": "ab67283e50c08f5698cf3faaad7994c8e90acd20b51199178f81d11144fc4697"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/south-west.png",
+      "sha256": "3f393ac0ca778ab733c430873d4269aa163f3a886557f84a814d4f2244a4dfdb"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/south.png",
+      "sha256": "167473844b24c6ea5986203ab7b35f54bdf2680f78b38c2ddd885393cd2d4b81"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_directions/west.png",
+      "sha256": "c1e129e8eed0c4463dabad30c5d538c55fb7d8674a9e820a8e77421c2a599952"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/guard_west_v2_48.png",
+      "sha256": "919a293b2703434314c3ac311d19f8f9480596358bd7509f776b8805cd45b17a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_directions/east.png",
+      "sha256": "040177d09b09d8828edb356f0d845a04c0f730ad310c8490f92a0e80caafa5d7"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_directions/north-east.png",
+      "sha256": "7c09d992e4b0f4bb52d498d9fbeb2e58f81e4d6364e78d751ee2697cece19ea6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_directions/north-west.png",
+      "sha256": "336c2bc7fd6db06bf74a6d246df1a84fc2d247b3fee1fb60d4ad76af504aa5c2"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_directions/north.png",
+      "sha256": "3cf741395c68d6b1d4f0319dd5127ffec1b32d4eaba570d3153fe44c75b90071"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_directions/south-east.png",
+      "sha256": "fa7906ff7430bb80ebffbc6014ddabce1e57ea28b8a8d250c8a2730792d6c892"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_directions/south-west.png",
+      "sha256": "4c5d727725ac4b3a8fb6f7216fbae07970eea811856d43498f050a08ccc5521d"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_directions/south.png",
+      "sha256": "c2bf8be333baf53e8ea8ec28392e9988ee7819001a9cc0c1ce514dc9e3ab94af"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_directions/west.png",
+      "sha256": "41b6f9e86e12f10879563fec6031e5392aa79bba555dc67e89e72551b5171f52"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/hero_east_v2_48.png",
+      "sha256": "ff09bf11cb2c6c9dea09be72ef85db183544c89cd62e0b983278133a100f47e6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/river_gutter_preview/east_gutter_68x280.png",
+      "sha256": "5d45ef84ffbf877bff716d000670602475f6324e23c06268d5f836c5ad62ff43"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/river_gutter_preview/west_gutter_68x280.png",
+      "sha256": "cdb5f771ea9340f0725ce2b09f3d3b61d075756efdd81e1577d3568b119754b1"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/stone_floor_56.png",
+      "sha256": "c9dba17ea29caf092ce3b23a2f206c8d62a877ad2461c57c6e395472e4754d30"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/stone_floor_d_56.png",
+      "sha256": "229a4912e0bf0e74740ebfe385e52f04ba2c0dc0dc2d535de17890cda7feb6cd"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/stone_floor_e_56.png",
+      "sha256": "82ee559c45c0eda130201c59295145527a442875813a1641ef41a7799378d3d8"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/technique_motifs/feint_80.png",
+      "sha256": "2307f0d5c8c1bdda457ca5eea9d381809e2997bcf37cf20c8a41bcb89fdba9df"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/technique_motifs/finisher_80.png",
+      "sha256": "3c8fbbed27fb03a55804d98c189de47a29656439611a661122e38d2e5eec11a4"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/technique_motifs/projectile_80.png",
+      "sha256": "11935e21d8c04803874968dfe0bf4e535529e93589cc8c9d51f62dafad95d54a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/technique_motifs/quick_cut_80.png",
+      "sha256": "9029c87c41ab7bcd11fc210d5ef94143bb53f81a6e67115ea1fd51319f46bef6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/technique_motifs/sweep_80.png",
+      "sha256": "1789edb984a5bd452afdec0d8e157f3098f13dc9ab91baca1a85b422b8089477"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/east/frame_000.png",
+      "sha256": "c730c6d5f4147ba3af0049ddd6046e1cce58e5413efdf5f5d0bd1c5b73b2650b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/east/frame_001.png",
+      "sha256": "dffa8ceb6c26a0e7d47362a043f532e3ee5e644e118fe1c363f80e3d228bb5fd"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/east/frame_002.png",
+      "sha256": "667a83008d06d92afd86378f271ced71052baef6ab35dc37b04adeb637d4f184"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/east/frame_003.png",
+      "sha256": "38a36bd1033ac964334d73470cd680438755f4fb64d3b607d8f87b407fbdd16a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north/frame_000.png",
+      "sha256": "273e945448acc54f19557eb3f4b8b0fce00083ea7ceb9e4c98eb0903b837e2f6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north/frame_001.png",
+      "sha256": "bae5dc88cd04307cef9d29c40c6709cdff1264bc6e359cb3bed3abec07fc8de9"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north/frame_002.png",
+      "sha256": "e07e93c6793c595a3897db592922c0d9581829d3262dceda2d0f1c31f9443787"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north/frame_003.png",
+      "sha256": "01c5bd735d384447fe5f6a3cdea775cfb7d6c2f38d1d648cee8b8dc3a600a56f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north-east/frame_000.png",
+      "sha256": "ab9648b7bcfd9d24df4341e4607b2d2072ce6c5f46892f65edc350097c845f39"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north-east/frame_001.png",
+      "sha256": "234d45efae53eb68687fe1216d997c9ad8305114ed770565f76f5af5fb95399e"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north-east/frame_002.png",
+      "sha256": "cd814066308092c2feca6671fd724e312c7e49325c97632060079261313ee6fb"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north-east/frame_003.png",
+      "sha256": "6b0b79fb2d100fc64f3f67b07ac62aa5e11cd4a2db975264f72f9a905dabd9eb"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north-west/frame_000.png",
+      "sha256": "b3f9705d5aa6a307cd2bc30da88a3b7d80ade8e4f51cd4ff6a1ecc1853602433"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north-west/frame_001.png",
+      "sha256": "b3c9e59c6c94be0f7978b8889c839e07a6cb64921cbb1c056fb42980ec468ad9"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north-west/frame_002.png",
+      "sha256": "0869540f2231380b3836093c22bd0f5e0cf18b7d5f991b7b0fffb03b7bf4149e"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/north-west/frame_003.png",
+      "sha256": "8e31c7aafb6fddf1c1976f1127fa7f3408c2db33d1184909bd020c4c605d9a38"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south/frame_000.png",
+      "sha256": "d1b8391caac4c42c3224835cd98a1131ac4bf21662d77a4bb75530c746d03c0f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south/frame_001.png",
+      "sha256": "20eb350e55b3d3cd1582ee7125458764a346a10d2ced8986e78dacb5b2cd86a4"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south/frame_002.png",
+      "sha256": "89b8f8e26b661bb0a149e1aaf38f7e7d23cbefc2acc98ab40912c9262503ce78"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south/frame_003.png",
+      "sha256": "53534092a4082ebd48e7ef171536d5879657e224c372db2006fe064719e3c0ed"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south-east/frame_000.png",
+      "sha256": "c072f907dcf42fbd3a3bdd8ff90eba977ad100f3300a03bd88e627b1d1559d8d"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south-east/frame_001.png",
+      "sha256": "10cc533ed82a02c5da4e90c55d04c8a6c8beb86353de8f9b403b8471d2021a50"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south-east/frame_002.png",
+      "sha256": "abdbaae8736cbde6629e5354cdb4ab887f97e0bea56bbdf6c770a511af21e651"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south-east/frame_003.png",
+      "sha256": "c1c6f67d01c2fb663dcec400228c34114e6b2ccd7fb3067354954baa688e34aa"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south-west/frame_000.png",
+      "sha256": "39320aa9453d036cf65eaa10085b4dda26ef7671c00c712021387128a7ce59a7"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south-west/frame_001.png",
+      "sha256": "19292df9b175be47579fe3d9689a450ed244bfe5edcf79ea218fdddd4d9b9618"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south-west/frame_002.png",
+      "sha256": "14b7d88416695f9ddb604b066f2b4a3f3075856a01eb4f64a600f38b8393ca5c"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/south-west/frame_003.png",
+      "sha256": "9005ab0422fb63ab1dea5c86274afc96382b4d5abce62117afaa038020f796c9"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/west/frame_000.png",
+      "sha256": "6ce8e99a206c36a385dc5c2e0658d5241bc498340e13d6fdad9d5afd0c31f663"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/west/frame_001.png",
+      "sha256": "a8fce40559f0bbd20ec1398835d5c2891d4e0652b2f8bfa35b513cf1e8776693"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/west/frame_002.png",
+      "sha256": "401080278e838054af297bfa42d44cbde584f1a33cf4cf9d6965c37b41261493"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/guard/west/frame_003.png",
+      "sha256": "ad812a4f3aef2b88643958b47d0fa8afd8b20de9800ce891d35069fd1e6d2400"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/east/frame_000.png",
+      "sha256": "b42bd79811608b8ef0d3090f4a9d24651c1b295694551e4db22c5575d717acbb"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/east/frame_001.png",
+      "sha256": "edd382c609867ff5578245b79e4fa01e9f3dc6a4976a64c4540437a4c10101f3"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/east/frame_002.png",
+      "sha256": "cf3464b72df680b2f34e6529db5dab697e6400e7a19c2fb561c476a5a27f1f37"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/east/frame_003.png",
+      "sha256": "ab39cea108df65a97d6848bdf5ac6e96225a0d32a76f97001f97bad8982a6bb7"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north/frame_000.png",
+      "sha256": "00b3e6b222425fea560f579fdcaea995ae08536327c7ade81d6a378a233aab4c"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north/frame_001.png",
+      "sha256": "9e736bcd83ab999cd9dedcd6243de78f6329e20362f2a1f992e065d52e97e4da"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north/frame_002.png",
+      "sha256": "d7229d102b65ed5f55797108a8e36a5b0b90ce4f3e9cdca7fa53914438ebd19c"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north/frame_003.png",
+      "sha256": "614624e7771be99eec3229b0656a4cfc3906ffa9ec1f81221d7df4fc656e4760"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north-east/frame_000.png",
+      "sha256": "f4ec363aa85b8c592e6aca481cf485ed7db17e408f71ac3c8369e334135d2632"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north-east/frame_001.png",
+      "sha256": "70e8dd2153a6730e2ccc8d4aebc4ba6a0adeeedbb1a5d30a598da5ef302cd0bf"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north-east/frame_002.png",
+      "sha256": "fe72f27cf7963f185663add6668f8eb8480bd75670b890df38a1cc7d78b33fec"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north-east/frame_003.png",
+      "sha256": "95f31c8cac50741058c07497883a058e221fcc2b008c63a81f37c9ceade3d839"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north-west/frame_000.png",
+      "sha256": "b473a6d751a397b2b5cf1b8db3343a7bd1d6963e3be14cb72bdded1393f175e4"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north-west/frame_001.png",
+      "sha256": "7fb30e1b283037beda076faaa5698303f14cca96099665e78d10fb907e97c5a2"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north-west/frame_002.png",
+      "sha256": "62e2da744e3a6085e989e0c15c4ad9a5485bf4122d017a965e5863bcc8cddea2"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/north-west/frame_003.png",
+      "sha256": "068b69dacbf9fbd9f5808bd70b693b42cba04c0f192913ff1af5a17d61b9e788"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south/frame_000.png",
+      "sha256": "73aa9affe985402d75639112dc217a3f24f42d86b890fe069e90fec2cdc9ad1c"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south/frame_001.png",
+      "sha256": "067a9aaa2a25573560a1e450b2948d305203061729a5d1cac039d29b2f44488f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south/frame_002.png",
+      "sha256": "75a6df579aa962a9e1a10f5431e272cddc3eb86bbb453feb306b1c9d832a96b6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south/frame_003.png",
+      "sha256": "9b3bb6dadb649ece1904d4c51198d5c81786835c9c893e3c24fd6e1c14e77a60"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south-east/frame_000.png",
+      "sha256": "750b82a8129d6da788df19ca6565b7b096a77f5637628ad5da3ea3c84203051a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south-east/frame_001.png",
+      "sha256": "7d16e661f045857b28221981cbd9fd9d076f6221b4ff43aa0b69f910044c5648"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south-east/frame_002.png",
+      "sha256": "2c0961723680c3b7e991982a4f73a2f02103d958840908b8c797e4984911528a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south-east/frame_003.png",
+      "sha256": "0331cf115108814b93352f536cc07d500692e0c87a82b2e19c6cdceed1104731"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south-west/frame_000.png",
+      "sha256": "1af992348d9fef79c3ae178773b59e276216c13d074a1b8f20a3171925d202e6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south-west/frame_001.png",
+      "sha256": "965cd38ed23d7c0dceb8e81a8a14a3dd45a0ec91c0be61b39c379ba5f47abf82"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south-west/frame_002.png",
+      "sha256": "0a2657b44f5856017c6e056a683b855bcf66a67dfc4ed1ec198c0db3fc739c19"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/south-west/frame_003.png",
+      "sha256": "f1ed4e45ab7458ee0c38eb05bcc7967e3d5d6b9336020779f955b3753bdc478b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/west/frame_000.png",
+      "sha256": "ac7da4506849696391a8ab7b9bce71001fdbda65b59010d8de55fa9671b3d6f5"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/west/frame_001.png",
+      "sha256": "dfe0b8baf996db07f687690092e6def61d73a383ef7b8d633263fb624ba0c86a"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/west/frame_002.png",
+      "sha256": "3128b3db3c2edcaf2d1cc45a4b5be050e7ec644faa1f403e68df1d44b186878b"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/walk_source/hero/west/frame_003.png",
+      "sha256": "5ce5cdc19da54bee6b7bec3260f7fa774c1039ece605d838e0bf763e73e27b6d"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/wall_contact_48.png",
+      "sha256": "33aaaa8cff3d073a4555a38e7a7119c19b27e217dac1549d48858c1af13220e6"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/wall_left_end_56.png",
+      "sha256": "3e6ccc9cd3dfd572b1826ac8059a776e758372b02318be914ecff39f94ce7f33"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/wall_right_end_56.png",
+      "sha256": "f9d5b9f467508aa3f5c294beb0d7e9b31e120951f9c8d1c70029c1871dbae35f"
+    },
+    {
+      "path": "godot/labs/combat_rt_lab/assets/rt18_causeway/wall_single_56.png",
+      "sha256": "7c1f2d30c16892be8312c679f9b3a4c1f0bc3f0bb69e399e33de8c27fc266de2"
+    }
+  ]
+}

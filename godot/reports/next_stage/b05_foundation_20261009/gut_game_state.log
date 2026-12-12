@@ -1,0 +1,622 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[INFO]:  using [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+
+
+res://tests/unit/test_game_state.gd
+* test_new_game_is_canonical_and_valid
+* test_new_game_seeds_real_world_tiles
+* test_new_game_seeds_player_state
+* test_current_qi_is_a_bounded_resource_separate_from_inner_cap
+* test_new_game_seeds_wanted_state
+* test_advance_bumps_count_and_seed
+* test_advance_does_not_mutate_input
+* test_advance_is_composable
+* test_advance_on_broken_state_fails_loud_and_keeps_input
+ERROR: Reducer: op 'add' 目标 'battles_fought' 不存在（路径 'battles_fought'）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _apply_op (res://core/reducer.gd:182)
+       [1] _apply_one (res://core/reducer.gd:165)
+       [2] apply (res://core/reducer.gd:33)
+       [3] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1053)
+       [4] test_advance_on_broken_state_fails_loud_and_keeps_input (res://tests/unit/test_game_state.gd:152)
+       [5] _run_test (res://addons/gut/gut.gd:615)
+       [6] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [7] test_scripts (res://addons/gut/gut.gd:1030)
+       [8] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [9] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [10] main (res://addons/gut/cli/gut_cli.gd:284)
+       [11] _init (res://addons/gut/gut_cmdln.gd:38)
+ERROR: SkeletonGameState.advance_after_battle: Reducer 拒绝（state 形状不对？）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1055)
+       [1] test_advance_on_broken_state_fails_loud_and_keeps_input (res://tests/unit/test_game_state.gd:152)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] test_scripts (res://addons/gut/gut.gd:1030)
+       [5] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [6] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [7] main (res://addons/gut/cli/gut_cli.gd:284)
+       [8] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '目标 'battles_fought' 不存在'.
+[ExpectedError]Expected push_error error containing 'Reducer 拒绝'.
+* test_is_valid_rejects_bad_shapes
+* test_round_trips_through_save_manager
+* test_wanted_round_trips_through_save_manager
+* test_state_keys_match_new_game_shape
+* test_assemble_world_grid_from_new_game
+* test_assemble_world_grid_rejects_bad_shape
+ERROR: SkeletonGameState.assemble_world_grid: state.world 必须是 Dictionary
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] assemble_world_grid (res://labs/skeleton_lab/game_state.gd:2203)
+       [1] test_assemble_world_grid_rejects_bad_shape (res://tests/unit/test_game_state.gd:353)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'state.world 必须是 Dictionary'.
+ERROR: SkeletonGameState.assemble_world_grid: world.tiles.'tile.x' 必须是 Dictionary
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] assemble_world_grid (res://labs/skeleton_lab/game_state.gd:2213)
+       [1] test_assemble_world_grid_rejects_bad_shape (res://tests/unit/test_game_state.gd:355)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '必须是 Dictionary'.
+* test_find_tile_by_id
+* test_move_to_advances_day_and_relocates_player
+* test_survival_tick_produces_reducer_delta_without_mutating_input
+* test_survival_tick_floors_at_zero_and_zero_is_noop
+* test_survival_tick_rejects_bad_satiety_shape
+ERROR: SkeletonSurvivalTick.day_tick: state.satiety 必须是整数，得到 100
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _validated_satiety (res://labs/skeleton_lab/survival_tick.gd:57)
+       [1] day_tick (res://labs/skeleton_lab/survival_tick.gd:38)
+       [2] test_survival_tick_rejects_bad_satiety_shape (res://tests/unit/test_game_state.gd:419)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'state.satiety 必须是整数'.
+ERROR: SkeletonSurvivalTick.day_tick: state.satiety 须在 [0, 100]，得到 101
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _validated_satiety (res://labs/skeleton_lab/survival_tick.gd:61)
+       [1] day_tick (res://labs/skeleton_lab/survival_tick.gd:38)
+       [2] test_survival_tick_rejects_bad_satiety_shape (res://tests/unit/test_game_state.gd:423)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '须在'.
+* test_travel_offer_is_pure_exact_and_preserves_the_real_day3_route_reserve
+* test_travel_offer_preview_matches_the_executed_route_satiety
+* test_temple_entry_correction_is_destination_costed_not_symmetric
+* test_move_to_promotes_arrival_and_neighbor_visibility
+* test_move_to_does_not_mutate_input
+* test_move_to_is_deterministic
+* test_move_to_surfaces_triggered_encounter
+* test_move_to_unknown_tile_fails_loud_and_keeps_state
+ERROR: TravelResolver.quote: 终点 tile 'tile.nope' 不在网格中
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] quote (res://labs/world_tile_lab/travel_resolver.gd:41)
+       [1] travel_offer (res://labs/skeleton_lab/game_state.gd:2239)
+       [2] move_to (res://labs/skeleton_lab/game_state.gd:2369)
+       [3] test_move_to_unknown_tile_fails_loud_and_keeps_state (res://tests/unit/test_game_state.gd:582)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.move_to: TravelResolver 失败（出行报价见上方 push_error）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] move_to (res://labs/skeleton_lab/game_state.gd:2371)
+       [1] test_move_to_unknown_tile_fails_loud_and_keeps_state (res://tests/unit/test_game_state.gd:582)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '不在网格中'.
+[ExpectedError]Expected push_error error containing 'TravelResolver 失败'.
+* test_moved_world_state_round_trips_bit_identical
+* test_old_save_without_player_is_invalid
+* test_new_game_seeds_empty_rng_cursors
+* test_is_valid_treats_rng_cursors_as_optional
+* test_is_valid_rejects_bad_rng_cursors_shape
+* test_rng_cursor_encode_decode_round_trip
+* test_restored_cursor_reproduces_continued_encounter
+* test_move_to_decays_wanted_points_along_the_way
+* test_move_to_failure_rolls_back_rng_cursor
+ERROR: ClLawSim.day_tick: last_crime_day(99999) > current_day(3) —— 未来锚点，拒（避免衰减被无限冻结）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] day_tick (res://labs/crime_law_lab/law_sim.gd:133)
+       [1] move_to (res://labs/skeleton_lab/game_state.gd:2421)
+       [2] test_move_to_failure_rolls_back_rng_cursor (res://tests/unit/test_game_state.gd:736)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.move_to: ClLawSim.day_tick 失败（见上方 push_error）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _move_bail (res://labs/skeleton_lab/game_state.gd:2468)
+       [1] move_to (res://labs/skeleton_lab/game_state.gd:2423)
+       [2] test_move_to_failure_rolls_back_rng_cursor (res://tests/unit/test_game_state.gd:736)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '未来锚点'.
+[ExpectedError]Expected push_error error containing 'ClLawSim.day_tick 失败'.
+* test_move_to_failure_rolls_back_world_cursor_on_pristine_rng
+ERROR: ClLawSim.day_tick: last_crime_day(99999) > current_day(1) —— 未来锚点，拒（避免衰减被无限冻结）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] day_tick (res://labs/crime_law_lab/law_sim.gd:133)
+       [1] move_to (res://labs/skeleton_lab/game_state.gd:2421)
+       [2] test_move_to_failure_rolls_back_world_cursor_on_pristine_rng (res://tests/unit/test_game_state.gd:788)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.move_to: ClLawSim.day_tick 失败（见上方 push_error）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _move_bail (res://labs/skeleton_lab/game_state.gd:2468)
+       [1] move_to (res://labs/skeleton_lab/game_state.gd:2423)
+       [2] test_move_to_failure_rolls_back_world_cursor_on_pristine_rng (res://tests/unit/test_game_state.gd:788)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '未来锚点'.
+[ExpectedError]Expected push_error error containing 'ClLawSim.day_tick 失败'.
+* test_clean_player_move_does_not_consume_crime_stream
+* test_high_wanted_high_heat_move_triggers_pursuit_encounter
+* test_load_crime_defs_loads_six_crimes_keyed_by_id
+* test_new_game_seeds_empty_inventory_and_scavenged
+* test_is_valid_rejects_bad_inventory_and_scavenged
+* test_inventory_round_trips_through_save_manager
+* test_scavenge_grants_items_and_marks_tile
+* test_scavenge_does_not_mutate_input
+* test_scavenge_is_deterministic
+ERROR: SkeletonGameState.scavenge: state.commodities.'old_coin' + 1 会发生 int64 溢出
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _scavenge_resource_plan (res://labs/skeleton_lab/game_state.gd:2792)
+       [1] scavenge (res://labs/skeleton_lab/game_state.gd:2839)
+       [2] _assert_scavenge_rejects_commodity_overflow_without_state_or_rng_drift (res://tests/unit/test_game_state.gd:1075)
+       [3] test_scavenge_is_deterministic (res://tests/unit/test_game_state.gd:1043)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'int64 溢出'.
+* test_scavenge_twice_in_one_day_is_blocked
+* test_scavenge_available_again_after_a_day_passes
+* test_scavenge_failure_rolls_back_loot_cursor
+ERROR: LtLootLedger: state.inventory 形状非法（见 LtInventory.is_valid：缺字段/owned 值非 int≥0/equipped 槽集非法/learned_skills 有重）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _inventory_or_null (res://labs/loot_lab/loot_ledger.gd:273)
+       [1] grant (res://labs/loot_lab/loot_ledger.gd:56)
+       [2] scavenge (res://labs/skeleton_lab/game_state.gd:2859)
+       [3] test_scavenge_failure_rolls_back_loot_cursor (res://tests/unit/test_game_state.gd:1182)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.scavenge: LtLootLedger.grant 失败（见上方 push_error）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _scavenge_bail (res://labs/skeleton_lab/game_state.gd:2884)
+       [1] scavenge (res://labs/skeleton_lab/game_state.gd:2861)
+       [2] test_scavenge_failure_rolls_back_loot_cursor (res://tests/unit/test_game_state.gd:1182)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'state.inventory 形状非法'.
+[ExpectedError]Expected push_error error containing 'LtLootLedger.grant 失败'.
+* test_scavenge_only_touches_the_loot_stream
+* test_can_act_draws_the_line_at_one_hp
+* test_move_to_refuses_a_spent_player
+ERROR: SkeletonGameState.move_to: 玩家力竭（气血 0/120），无法出行 —— 停在原地（先服药）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] move_to (res://labs/skeleton_lab/game_state.gd:2366)
+       [1] test_move_to_refuses_a_spent_player (res://tests/unit/test_game_state.gd:1243)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '无法出行'.
+* test_scavenge_refuses_a_spent_player
+ERROR: SkeletonGameState.scavenge: 玩家力竭（气血 0/120），搜刮不动（tile 'tile.qinghe.town'）—— 停在原状态（先服药）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] scavenge (res://labs/skeleton_lab/game_state.gd:2834)
+       [1] test_scavenge_refuses_a_spent_player (res://tests/unit/test_game_state.gd:1268)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '搜刮不动'.
+* test_tile_loot_table_id_resolves_seed_tiles
+* test_load_loot_content_dirs_are_keyed_by_id
+* test_status_name_table_matches_what_combat_itself_loads
+* test_state_defaults_seed_a_real_world
+* test_save_state_migrations_cover_every_step
+* test_v1_save_without_inventory_migrates_and_loads
+* test_v2_save_without_inventory_migrates_and_loads
+* test_v5_resource_migration_preserves_state_and_fails_closed_without_guessed_capacity
+* test_v5_resource_migration_rejects_malformed_tile_without_partial_output
+ERROR: WorldTileState.from_dict: resource_capacity 缺少 'herb'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _resource_capacity_is_valid (res://labs/world_tile_lab/world_tile_state.gd:299)
+       [1] from_dict (res://labs/world_tile_lab/world_tile_state.gd:144)
+       [2] <anonymous lambda> (res://labs/skeleton_lab/game_state.gd:734)
+       [3] migrate (res://core/save_manager.gd:368)
+       [4] load_latest (res://core/save_manager.gd:246)
+       [5] test_v5_resource_migration_rejects_malformed_tile_without_partial_output (res://tests/unit/test_game_state.gd:1465)
+       [6] _run_test (res://addons/gut/gut.gd:615)
+       [7] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState v5→v6: tile 'tile.qinghe.bamboo_road' 不合法
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] <anonymous lambda> (res://labs/skeleton_lab/game_state.gd:735)
+       [1] migrate (res://core/save_manager.gd:368)
+       [2] load_latest (res://core/save_manager.gd:246)
+       [3] test_v5_resource_migration_rejects_malformed_tile_without_partial_output (res://tests/unit/test_game_state.gd:1465)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SaveManager.migrate: v5→v6 迁移器返回非对象（失败）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] migrate (res://core/save_manager.gd:370)
+       [1] load_latest (res://core/save_manager.gd:246)
+       [2] test_v5_resource_migration_rejects_malformed_tile_without_partial_output (res://tests/unit/test_game_state.gd:1465)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SaveManager.load_latest: 'user://test_game_state_saves' 无可用存档（缺失/损坏/不可迁移）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_latest (res://core/save_manager.gd:253)
+       [1] test_v5_resource_migration_rejects_malformed_tile_without_partial_output (res://tests/unit/test_game_state.gd:1465)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'resource_capacity 缺少 'herb''.
+[ExpectedError]Expected push_error error containing 'tile 'tile.qinghe.bamboo_road' 不合法'.
+[ExpectedError]Expected push_error error containing 'v5→v6 迁移器返回非对象'.
+[ExpectedError]Expected push_error error containing '无可用存档'.
+* test_build_choices_first_entry_is_the_new_game_loadout
+* test_build_name_covers_every_build_choice
+* test_every_build_choice_assembles_into_a_real_setup
+* test_set_loadout_changes_player_loadout_id_through_reducer
+* test_build_unlock_skill_covers_every_build_choice
+* test_every_locked_build_has_a_manual_that_is_actually_droppable
+* test_new_game_unlocks_exactly_the_starter_build
+* test_learning_the_leiyin_manual_unlocks_the_counter_build
+* test_set_loadout_rejects_a_locked_build
+ERROR: SkeletonGameState.set_loadout: 'npc.qinghe.chen_yu.oneshot' 尚未解锁（需先参悟教授 'skill.fist.leiyin_quan' 的秘籍）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] set_loadout (res://labs/skeleton_lab/game_state.gd:3038)
+       [1] test_set_loadout_rejects_a_locked_build (res://tests/unit/test_game_state.gd:1624)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '尚未解锁'.
+* test_set_loadout_accepts_the_build_once_its_manual_is_learned
+* test_set_loadout_rejects_ids_outside_the_choice_table
+ERROR: SkeletonGameState.set_loadout: 'npc.qinghe.does_not_exist' 不在候选表 BUILD_CHOICES —— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] set_loadout (res://labs/skeleton_lab/game_state.gd:3035)
+       [1] test_set_loadout_rejects_ids_outside_the_choice_table (res://tests/unit/test_game_state.gd:1642)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '不在候选表'.
+* test_can_fight_boss_only_on_the_boss_tile
+* test_boss_trigger_is_wired_to_the_jingang_encounter
+* test_new_game_seeds_hp_max_and_empty_record
+* test_record_keys_match_new_record_shape
+* test_is_valid_rejects_bad_hp_max_and_record
+* test_advance_writes_final_hp_back_into_player_stats
+* test_persisted_hp_max_does_not_follow_the_wound
+* test_equipment_can_never_change_hp_so_writing_it_back_is_safe
+* test_advance_clamps_overkill_hp_to_zero
+* test_advance_records_wins_losses_and_loss_streak
+* test_advance_records_defeated_enemies_by_character_id
+* test_dot_killed_enemies_still_count_as_defeated
+* test_advance_bails_loudly_when_the_player_unit_has_no_hp_key
+ERROR: SkeletonGameState._outcome_deltas: 玩家单位缺 'hp' 键或非整数（得到 <null>）—— 取默认值会把玩家静默写成 0（is_valid 接受、UI 有力竭分支，全测试仍绿），故 fail-loud
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _outcome_deltas (res://labs/skeleton_lab/game_state.gd:1137)
+       [1] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1044)
+       [2] test_advance_bails_loudly_when_the_player_unit_has_no_hp_key (res://tests/unit/test_game_state.gd:1985)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.advance_after_battle: outcome 契约字段读不出来（见上方 push_error）—— 整批不施加
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1046)
+       [1] test_advance_bails_loudly_when_the_player_unit_has_no_hp_key (res://tests/unit/test_game_state.gd:1985)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '玩家单位缺 'hp' 键'.
+[ExpectedError]Expected push_error error containing 'outcome 契约字段读不出来'.
+* test_advance_bails_loudly_on_every_guarded_outcome_field
+ERROR: SkeletonGameState._outcome_deltas: outcome.units 缺失/非数组/为空 —— 非空 outcome 必带单位表，不静默当作「没打过」
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _outcome_deltas (res://labs/skeleton_lab/game_state.gd:1116)
+       [1] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1044)
+       [2] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:1999)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.advance_after_battle: outcome 契约字段读不出来（见上方 push_error）—— 整批不施加
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1046)
+       [1] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:1999)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'outcome.units 缺失/非数组/为空'.
+[ExpectedError]Expected push_error error containing 'outcome 契约字段读不出来'.
+ERROR: SkeletonGameState._outcome_deltas: outcome.units 里没有 side=='player' 的单位 —— 每场战斗必有玩家单位，读不到就不落盘
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _outcome_deltas (res://labs/skeleton_lab/game_state.gd:1133)
+       [1] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1044)
+       [2] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:2005)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.advance_after_battle: outcome 契约字段读不出来（见上方 push_error）—— 整批不施加
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1046)
+       [1] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:2005)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '没有 side=='player' 的单位'.
+[ExpectedError]Expected push_error error containing 'outcome 契约字段读不出来'.
+ERROR: SkeletonGameState._outcome_deltas: outcome.result 缺失/非字符串/为空 —— 不静默记成「既不胜也不败」
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _outcome_deltas (res://labs/skeleton_lab/game_state.gd:1121)
+       [1] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1044)
+       [2] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:2011)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.advance_after_battle: outcome 契约字段读不出来（见上方 push_error）—— 整批不施加
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1046)
+       [1] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:2011)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'outcome.result 缺失'.
+[ExpectedError]Expected push_error error containing 'outcome 契约字段读不出来'.
+ERROR: SkeletonGameState._defeated_counts: outcome.casualties 缺失/非 Dictionary —— 死亡的权威读不到，不静默当作「谁也没打倒」
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _defeated_counts (res://labs/skeleton_lab/game_state.gd:1258)
+       [1] _outcome_deltas (res://labs/skeleton_lab/game_state.gd:1225)
+       [2] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1044)
+       [3] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:2017)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.advance_after_battle: outcome 契约字段读不出来（见上方 push_error）—— 整批不施加
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1046)
+       [1] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:2017)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'outcome.casualties 缺失'.
+[ExpectedError]Expected push_error error containing 'outcome 契约字段读不出来'.
+ERROR: SkeletonGameState._defeated_counts: 死者 uid 'e1' 在 units 里翻不出 character_id —— 不编假身份、也不静默少记一次战果
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _defeated_counts (res://labs/skeleton_lab/game_state.gd:1273)
+       [1] _outcome_deltas (res://labs/skeleton_lab/game_state.gd:1225)
+       [2] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1044)
+       [3] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:2023)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.advance_after_battle: outcome 契约字段读不出来（见上方 push_error）—— 整批不施加
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1046)
+       [1] test_advance_bails_loudly_on_every_guarded_outcome_field (res://tests/unit/test_game_state.gd:2023)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '翻不出 character_id'.
+[ExpectedError]Expected push_error error containing 'outcome 契约字段读不出来'.
+* test_guards_do_not_touch_the_empty_outcome_path
+* test_advance_consumes_a_real_battle_outcome
+* test_advance_without_outcome_only_bumps_counters
+* test_hp_and_record_round_trip_through_save_manager
+* test_v3_save_without_record_and_hp_max_migrates_and_loads
+* test_real_main_v4_fixture_migrates_additively_to_v5
+* test_state_migrator_is_idempotent
+* test_heal_is_clamped_to_hp_max
+* test_heal_adds_the_exact_amount_when_it_does_not_hit_the_cap
+* test_heal_produces_nothing_at_full_hp
+* test_heal_produces_nothing_without_an_hp_effect
+* test_new_game_defaults_to_the_authored_run
+* test_new_game_seeds_both_the_world_line_and_the_battle_line
+* test_new_game_falls_back_to_base_seed_on_a_negative_run_seed
+ERROR: SkeletonGameState.new_game: run_seed 不得为负（得到 -7）—— 回落 BASE_SEED 1
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] new_game (res://labs/skeleton_lab/game_state.gd:521)
+       [1] test_new_game_falls_back_to_base_seed_on_a_negative_run_seed (res://tests/unit/test_game_state.gd:2282)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'run_seed 不得为负'.
+* test_run_seed_reader_falls_back_for_an_old_save
+* test_is_valid_treats_run_seed_as_optional_but_typed
+* test_a_millisecond_run_seed_survives_the_save_round_trip
+* test_new_game_already_sees_what_the_town_can_see
+* test_the_spawn_arrival_is_the_same_arrival_move_to_runs
+* test_the_spawn_arrival_changes_nothing_but_visibility
+* test_bandit_disclosure_tracks_visibility
+* test_bandit_band_thresholds_split_the_gauge_at_20_and_50_percent
+* test_the_bands_actually_separate_the_two_roads_out_of_the_bamboo
+* test_a_tile_with_no_encounter_table_never_ambushes_anyone
+* test_bandit_percent_never_rounds_a_real_risk_down_to_zero
+* test_bandit_band_text_covers_every_band
+* test_repeatedly_zeroing_out_is_strictly_worse_than_never_zeroing_out
+* test_standing_up_never_beats_actually_drinking_a_potion
+* test_standing_up_runs_out_after_a_countable_number_of_times
+* test_standing_up_is_refused_once_the_cap_has_been_ground_to_the_floor
+ERROR: SkeletonGameState.rally: 气血上限已折损到底（24，再折 24 就低于下限 24）—— 起不来了，停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] rally (res://labs/skeleton_lab/game_state.gd:1576)
+       [1] test_standing_up_is_refused_once_the_cap_has_been_ground_to_the_floor (res://tests/unit/test_game_state.gd:2665)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '气血上限已折损到底'.
+* test_a_player_who_can_still_act_is_refused_a_pointless_self_harming_rally
+ERROR: SkeletonGameState.rally: 玩家还站得起来（气血 120/120）—— 起身只在归零之后，停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] rally (res://labs/skeleton_lab/game_state.gd:1570)
+       [1] test_a_player_who_can_still_act_is_refused_a_pointless_self_harming_rally (res://tests/unit/test_game_state.gd:2677)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '玩家还站得起来'.
+* test_the_scar_and_the_stand_up_land_together_and_nowhere_else
+* test_the_scar_reading_is_derived_from_the_one_true_cap
+* test_standing_up_does_not_advance_a_single_day
+* test_losing_at_the_lowest_actionable_hp_is_strictly_worse_than_losing_at_full_hp
+    [Y3] 同一场（enc.qinghe.blackwind_patrol · 战斗种子 1）：入场气血 1 → hp_lost 1 · 终局 hp -16 ｜ 入场 120 → hp_lost 120 · 终局 hp -7
+    [Y3] 两轮之后的旧伤：谷底反复输 = 96 ｜ 正常打 = 48（起身各 2 次 = 各 48 点已含在内）
+* test_a_defeat_above_the_price_of_standing_up_leaves_the_countable_four_untouched
+* test_winning_at_one_hp_never_bruises_the_cap
+* test_the_bruise_never_pushes_the_cap_below_the_floor
+* test_a_defeat_whose_hp_lost_is_unreadable_is_fail_loud
+ERROR: SkeletonGameState._outcome_deltas: 玩家单位缺 'hp_lost' 键或非整数（得到 <null>）—— 取默认值 0 会把每一场败仗都按满额折损收费（is_valid 全部接受），故 fail-loud
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _outcome_deltas (res://labs/skeleton_lab/game_state.gd:1196)
+       [1] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1044)
+       [2] test_a_defeat_whose_hp_lost_is_unreadable_is_fail_loud (res://tests/unit/test_game_state.gd:2940)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.advance_after_battle: outcome 契约字段读不出来（见上方 push_error）—— 整批不施加
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] advance_after_battle (res://labs/skeleton_lab/game_state.gd:1046)
+       [1] test_a_defeat_whose_hp_lost_is_unreadable_is_fail_loud (res://tests/unit/test_game_state.gd:2940)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '缺 'hp_lost' 键或非整数'.
+[ExpectedError]Expected push_error error containing 'outcome 契约字段读不出来'.
+* test_a_scarred_save_round_trips_through_save_manager
+* test_the_screen_count_survives_the_defeat_it_warns_about
+    [Y4] 分母：合法上限 97 个（刻度 5 个 + 老档零头 92 个）→ 共 2424 格，每格都过一次真的战果落盘
+* test_the_cap_only_ever_moves_in_whole_stand_ups
+    [Y4] `player.hp_max` 从新游戏出发的可达集 = [24, 48, 72, 96, 120]
+* test_q1_a_won_battle_pays_out_through_the_real_loot_path
+* test_q1_only_a_win_pays_out_and_the_other_endings_do_not_touch_the_dice
+* test_q1_an_unregistered_encounter_pays_out_nothing
+* test_q1_the_free_to_press_battles_never_drop_anything
+* test_q1_every_spoils_entry_points_at_real_content_on_both_sides
+* test_q1_the_wrong_table_for_this_encounter_is_refused_loudly
+ERROR: SkeletonGameState.battle_spoils: enc 'enc.qinghe.grave_robbers' 登记的战利品表是 'loot.qinghe.escort_scrap'，却传进来 'loot.qinghe.blackwind_stash' —— 掉错表产出的 state 完全合法（是那种「看着正常的错状态」），故停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] battle_spoils (res://labs/skeleton_lab/game_state.gd:2943)
+       [1] test_q1_the_wrong_table_for_this_encounter_is_refused_loudly (res://tests/unit/test_game_state.gd:3266)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '登记的战利品表'.
+* test_q1_spoils_touch_only_the_bag
+* test_q1_the_cheapest_fight_never_pays_out_in_blood
+* test_v1b_cooldown_grows_with_days_and_starts_at_todays_behaviour
+* test_v1b_the_promised_day_does_not_drift
+* test_v1b_a_future_day_in_a_broken_save_does_not_lock_the_tile
+* test_se1_satiety_terminal_caps_both_grind_and_spread_routes
+ERROR: SkeletonGameState.move_to: 玩家力竭（气血 120/120），无法出行 —— 停在原地（先服药）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] move_to (res://labs/skeleton_lab/game_state.gd:2366)
+       [1] _assert_terminal_rejects_world_and_recovery_actions_without_moving_state_or_rng (res://tests/unit/test_game_state.gd:529)
+       [2] test_se1_satiety_terminal_caps_both_grind_and_spread_routes (res://tests/unit/test_game_state.gd:3543)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '无法出行'.
+ERROR: SkeletonGameState.rally: 温饱已经触底，本局已终止 —— 起身不得改变终局状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] rally (res://labs/skeleton_lab/game_state.gd:1567)
+       [1] _assert_terminal_rejects_world_and_recovery_actions_without_moving_state_or_rng (res://tests/unit/test_game_state.gd:535)
+       [2] test_se1_satiety_terminal_caps_both_grind_and_spread_routes (res://tests/unit/test_game_state.gd:3543)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '本局已终止'.
+* test_qinghe_schedule_is_day_derived_for_exactly_four_public_safe_npcs
+* test_new_game_seeds_strict_qinghe_town_subtree_and_rejects_bad_shape
+* test_a_he_tea_plan_has_exact_dto_and_three_ordered_precomputed_set_deltas
+* test_a_he_tea_plan_fails_closed_without_consuming_or_mutating_state
+* test_v6_to_v7_qinghe_migration_is_dedicated_strict_and_idempotent
+ERROR: SkeletonGameState v6→v7: 已有 qinghe_town 子树不合法
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] <anonymous lambda> (res://labs/skeleton_lab/game_state.gd:835)
+       [1] test_v6_to_v7_qinghe_migration_is_dedicated_strict_and_idempotent (res://tests/unit/test_game_state.gd:3682)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'qinghe_town 子树不合法'.
+ERROR: SkeletonGameState v6→v7: root schema_version 必须为 1 或 2
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] <anonymous lambda> (res://labs/skeleton_lab/game_state.gd:823)
+       [1] test_v6_to_v7_qinghe_migration_is_dedicated_strict_and_idempotent (res://tests/unit/test_game_state.gd:3686)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'root schema_version 必须为 1 或 2'.
+ERROR: SkeletonGameState v6→v7: 迁移后 GameState 不合法
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] <anonymous lambda> (res://labs/skeleton_lab/game_state.gd:839)
+       [1] test_v6_to_v7_qinghe_migration_is_dedicated_strict_and_idempotent (res://tests/unit/test_game_state.gd:3690)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '迁移后 GameState 不合法'.
+* test_v7_to_v8_adds_empty_durable_rt_battle_ledger_and_cold_round_trips
+ERROR: SkeletonGameState v7→v8: partial RT battle ledger
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] <anonymous lambda> (res://labs/skeleton_lab/game_state.gd:766)
+       [1] test_v7_to_v8_adds_empty_durable_rt_battle_ledger_and_cold_round_trips (res://tests/unit/test_game_state.gd:3739)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'partial RT battle ledger'.
+* test_v8_to_v9_preserves_a_pending_attempt_and_rebases_only_its_verified_world_pin
+ERROR: SkeletonGameState v8→v9: existing v8 GameState is invalid
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] <anonymous lambda> (res://labs/skeleton_lab/game_state.gd:796)
+       [1] test_v8_to_v9_preserves_a_pending_attempt_and_rebases_only_its_verified_world_pin (res://tests/unit/test_game_state.gd:3830)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'existing v8 GameState is invalid'.
+ERROR: SkeletonGameState v8→v9: existing v8 GameState is invalid
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] <anonymous lambda> (res://labs/skeleton_lab/game_state.gd:796)
+       [1] test_v8_to_v9_preserves_a_pending_attempt_and_rebases_only_its_verified_world_pin (res://tests/unit/test_game_state.gd:3835)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'existing v8 GameState is invalid'.
+* test_rt_battle_ledger_validates_pinned_active_attempt_and_exactly_once_receipt
+* test_is_valid_accepts_every_build_choice_independent_of_unlock_state
+* test_qinghe_inn_rest_plan_is_exact_deterministic_and_two_ordered_set_deltas
+* test_qinghe_inn_rest_caps_hp_and_fails_closed_on_canonical_rejections
+* test_a175_inn_rest_caps_near_int64_max_without_overflow
+154/154 passed.
+
+
+
+
+==============================================
+= Run Summary
+==============================================
+
+Totals
+------
+Scripts               1
+Tests               154
+Passing Tests       154
+Asserts           12268
+Time              8.616s
+
+
+---- All tests passed! ----

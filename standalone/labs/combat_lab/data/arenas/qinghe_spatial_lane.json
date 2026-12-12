@@ -1,0 +1,32 @@
+{
+	"schema_version": 2,
+	"id": "topology.arena.qinghe_spatial_lane",
+	"display_name": "清河校场·东西长巷",
+	"zones": [
+		{"id": "qinghe_west", "owner": "player", "width": 4, "height": 5, "tags": ["outdoor", "market_edge"], "origin": [0, 0]},
+		{"id": "qinghe_east", "owner": "enemy", "width": 5, "height": 5, "tags": ["outdoor", "gate_edge"], "origin": [4, 0]}
+	],
+	"contact_edges": [
+		{"a": "qinghe_west", "b": "qinghe_east", "portals": [{"a_cell": [3, 2], "b_cell": [0, 2]}]}
+	],
+	"exit_zone": "qinghe_west",
+	"enemy_max_onfield": 1,
+	"reinforce_zones": ["qinghe_east"],
+	"deployment_bands": [
+		{"side": "player", "boundary": "west", "positions": [
+			{"zone": "qinghe_west", "cell": [0, 0]},
+			{"zone": "qinghe_west", "cell": [0, 2]},
+			{"zone": "qinghe_west", "cell": [0, 4]}
+		], "min_opponent_distance": 6},
+		{"side": "enemy", "boundary": "east", "positions": [
+			{"zone": "qinghe_east", "cell": [4, 0]},
+			{"zone": "qinghe_east", "cell": [4, 2]},
+			{"zone": "qinghe_east", "cell": [4, 4]}
+		], "min_opponent_distance": 6}
+	],
+	"obstacles": [
+		{"key": "market_mud", "zone": "qinghe_west", "cell": [2, 2], "traversal": "costly", "move_cost": 5, "use_kind": "none", "use_cells": [], "modifiers": {}},
+		{"key": "west_gate_post", "zone": "qinghe_west", "cell": [0, 1], "traversal": "blocked", "move_cost": 0, "use_kind": "chokepoint", "use_cells": [[0, 2]], "modifiers": {"attack_flat": 3}},
+		{"key": "east_market_cart", "zone": "qinghe_east", "cell": [3, 1], "traversal": "blocked", "move_cost": 0, "use_kind": "cover", "use_cells": [[3, 2]], "modifiers": {"defense_flat": 3, "evasion_bp": 800}}
+	]
+}

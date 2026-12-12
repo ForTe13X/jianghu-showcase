@@ -1,0 +1,116 @@
+{
+  "task": "SF-04 scene-instanced Bamboo actors and interactions",
+  "capture_date": "2026-09-28",
+  "standalone_project": "D:\\Documents\\Dev\\jianghu-standalone-20260924",
+  "engine": "Godot 4.6.2 stable",
+  "result": "passed",
+  "godot_scene_pattern": "Reusable PackedScenes instantiated by the Bamboo composition scene",
+  "scene": "res://labs/skeleton_lab/screens/encounter/maps/bamboo_pass.tscn",
+  "composition": {
+    "patrol_actor_instances": 3,
+    "interaction_anchor_instances": 9,
+    "actions_are_catalog_bound": true,
+    "interaction_distance_px": 58,
+    "keyboard_and_pointer": "same exact-distance resolver",
+    "actor_bound_anchor": "retains catalog placement offset and follows transient patrol actor",
+    "area2d": "disabled as authority; distance resolver checks candidate anchors",
+    "player_spawn_foot": [
+      978,
+      691
+    ]
+  },
+  "test_suites": [
+    {
+      "suite": "test_interaction_scene_components.gd",
+      "tests": "3/3",
+      "assertions": 12,
+      "exit_code": 0,
+      "log": "../scene_migration_sf05/components_test.log"
+    },
+    {
+      "suite": "test_bamboo_static_map.gd",
+      "tests": "1/1",
+      "assertions": 90,
+      "exit_code": 0,
+      "log": "../scene_migration_sf05/static_map_test.log"
+    },
+    {
+      "suite": "test_player_actor_preview.gd",
+      "tests": "4/4",
+      "assertions": 30,
+      "exit_code": 0,
+      "log": "../scene_migration_sf05/player_test.log"
+    },
+    {
+      "suite": "test_bamboo_preview_routes.gd",
+      "tests": "1/1",
+      "assertions": 1,
+      "exit_code": 0,
+      "log": "../scene_migration_sf05/route_test.log"
+    },
+    {
+      "suite": "test_encounter_layered_region.gd",
+      "tests": "4/4",
+      "assertions": 85,
+      "exit_code": 0,
+      "log": "../scene_migration_sf05/layered_test.log"
+    },
+    {
+      "suite": "test_encounter_tile_screen.gd",
+      "tests": "16/16",
+      "assertions": 479,
+      "exit_code": 0,
+      "log": "../scene_migration_sf05/encounter_test.log"
+    }
+  ],
+  "test_totals": {
+    "tests": 29,
+    "assertions": 697
+  },
+  "visual_evidence": [
+    {
+      "file": "player_actor_spawn.png",
+      "bytes": 280989,
+      "sha256": "a8e187c278bc9d9c24217609fb7edf7e035a13465d3f6e1f6001ed7b3d4ad3c1"
+    },
+    {
+      "file": "player_actor_interaction.png",
+      "bytes": 341186,
+      "sha256": "88465940d8a364dac50a4814391b7fd7870d37b3b9d8a4e6abcc5a394b8ee7ad"
+    }
+  ],
+  "gameplay_recording": {
+    "file": "bamboo_player_tour.mp4",
+    "bytes": 2661711,
+    "sha256": "b24db138682ce8f8a479fe2db7611b346198a876567432bc02b1691ca2985d25",
+    "codec": "h264",
+    "width": 1280,
+    "height": 720,
+    "frame_rate": "30/1",
+    "frames": 182,
+    "duration_seconds": 6.066667,
+    "capture": "Godot Movie Maker, automated input; not human playtest"
+  },
+  "file_sha256": {
+    "patrol_actor_scene": "0d425c36c838daacc128c9cfd1165dd8c9d547ee92e7783490accc41af3d34b1",
+    "patrol_actor_script": "a33e14856f293af1f25ee4e2cbbea35a64c6dcc378ec9202ef960e20bc169426",
+    "interaction_anchor_scene": "f63ef8b76675a1603a02aaf8c7d291b99f99bc64475d22286d8a0c991ac195a9",
+    "interaction_anchor_script": "b690d45d4089e3584bd8a0a244b458a6e056f0f1242b4bf53d249f2b7f4fed7a",
+    "interaction_controller_script": "c269ff862151c8e6bfde56a0e30d6324587d9c367263ed98610d5d94206bbc18",
+    "bamboo_map_scene": "5dbcf6ff8feb59fa50f3ced261549fe42a0bc33fe50dfc770c549338fece1f54",
+    "preview_script": "ad346708e62e8b0e4128950b268afd8104cec90b717aad94752e62788385ae02",
+    "component_test": "973ea3fb054c233bb3ef8bb05ab8c21437136919674f01a35499940b8ac43e05"
+  },
+  "authority_and_scope": [
+    "Existing catalog action IDs/labels/kinds and actors are reused.",
+    "Preview receipt is presentation-only and says world state did not change.",
+    "Main and canonical game-state/reward/cooldown/RNG authorities were not changed.",
+    "No new art was generated; PixelLab-produced sprites, district art, furniture and props remain the production sources."
+  ],
+  "limitations": [
+    "The native reusable view is wired only for the Bamboo route; other five encounter profiles remain legacy.",
+    "Automated Movie Maker recording is not a human playtest.",
+    "No export was performed."
+  ],
+  "reference": "https://docs.godotengine.org/en/stable/getting_started/step_by_step/instancing.html"
+}

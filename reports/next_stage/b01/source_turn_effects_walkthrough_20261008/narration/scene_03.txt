@@ -1,0 +1,1 @@
+The second chance roll also passes. Jin'gang's meter moves from forty to eighty, still below the selected threshold, so the control effect remains resisted. These gain and threshold values are candidate tuning for the detached boss profile.

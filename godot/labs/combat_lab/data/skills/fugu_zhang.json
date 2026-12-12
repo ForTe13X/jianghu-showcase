@@ -1,0 +1,19 @@
+{
+	"schema_version": 1,
+	"id": "skill.palm.fugu_zhang",
+	"display_name": "腐骨掌",
+	"school": "internal",
+	"tags": ["palm", "poison", "control"],
+	"action_type": "attack",
+	"cooldown": 1,
+	"qi_cost": 6,
+	"range": 1,
+	"power": 55,
+	"damage_type": "internal",
+	"target_rules_allowed": ["nearest_enemy", "lowest_hp_enemy"],
+	"target_rule_default": "nearest_enemy",
+	"effects": [
+		{"type": "damage"},
+		{"type": "apply_status", "status": "status.poison", "stacks": 1, "duration": 3, "chance": 10000}
+	]
+}

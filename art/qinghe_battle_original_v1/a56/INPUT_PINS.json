@@ -1,0 +1,62 @@
+[
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\PROJECT_CHARTER.md",
+    "bytes": 6140,
+    "sha256": "56f11f866a98bbc7f49f597e961dfbb9d8966d1af04f31a3c73a9a5455fd6c5a"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\CLAUDE.md",
+    "bytes": 8202,
+    "sha256": "31b4fe3d3bb40b51cc7ddfda566ef4edf44f64582eff2075184c694f9701d359"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\docs\\EXEC_PLAN.md",
+    "bytes": 219113,
+    "sha256": "398924ff2f263913f809dcb7af36a85063745cf09f4b054bef78075516c1fca9"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\docs\\BACKLOG.md",
+    "bytes": 187116,
+    "sha256": "af55753498fb425b043cbdbc4f5a8b071e73c50ea4dbd8c0bed70224afc28589"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\labs\\skeleton_lab\\CONTRACT.md",
+    "bytes": 447226,
+    "sha256": "3bd999a451b11261f598f586080ebb2a34c3f9e65deb547902ea1c34974951cf"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\labs\\skeleton_lab\\STATUS.md",
+    "bytes": 3421,
+    "sha256": "831eeddd5b6129a65b659b3a167842a8180df412a5c1ef6598729a4ae7c7fc74"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\labs\\skeleton_lab\\assets\\qinghe_battle_runtime_v1\\manifest.json",
+    "bytes": 48307,
+    "sha256": "f2975d3596565fac4d5f47b88818413d1885dcfd3c22a3157f953bc796c12cf5"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\assets\\fonts\\fusion-pixel-12px-monospaced-zh_hans.ttf",
+    "bytes": 6997280,
+    "sha256": "ea0be25a1db3a1292263bd118a73dd2b103412197bbe81cb14d32235c3219dad"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\assets\\fonts\\OFL.txt",
+    "bytes": 4514,
+    "sha256": "9291281eaa1275afe06285d010362c175efcf8766a37c9bac274a770550fe4fc"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-20260906\\pixel_primitives.py",
+    "bytes": 2878,
+    "sha256": "fdcb9cca7b8064e5296b130bd539a12aa606f4b87dfc350ad9fc4d6f449d8ad6"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-20260906\\art_parts.py",
+    "bytes": 9769,
+    "sha256": "460821615d0ac181351dfd8d85dcdbc7f2236e4ec2d181d436fcb0b6665d7b6d"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-contract-review-20260906\\CONTRACT.json",
+    "bytes": 54139,
+    "sha256": "8c0788f5b6d4d8e2946dc571aacb195abb7da365ef3a1df56cf441f5238d5919"
+  }
+]

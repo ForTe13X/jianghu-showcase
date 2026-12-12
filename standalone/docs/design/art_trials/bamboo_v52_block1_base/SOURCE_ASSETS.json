@@ -1,0 +1,26 @@
+{
+  "sources": [
+    {
+      "path": "pixellab_ground_candidate.png",
+      "kind": "PixelLab Pro create_image_pro output",
+      "job_id": "6af412d8-f00b-4853-b7c2-eb4b27456b2a",
+      "asset_id": "560e4a9e-5541-5ac8-abbe-4837ef1787cf",
+      "seed": 4929,
+      "width": 640,
+      "height": 360,
+      "sha256": "FE0BD936538E5EDAE6CB74A31F5FA1739EC3FFABBCEE1287845E87B242675F36"
+    },
+    {
+      "path": "../bamboo_v34/corrected_ground_source.png",
+      "kind": "PixelLab style reference only",
+      "sha256": "856492324D22243EADC485ECA6DE4061B7E07A6E58EB7D1F4BBF69B8234CCD5F"
+    },
+    {
+      "path": "../bamboo_v34/runtime_route_audit.json",
+      "kind": "route and camera geometry reference only",
+      "sha256": "A2B572578D759B8FC2B443F3DA9F0213C32FFFA9FFF2377A1AE5BFB7A47F66B2"
+    }
+  ],
+  "decision": "REJECTED_FOR_PRODUCTION; no normal runtime resource changed"
+}
+

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lore claim record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "subject", "predicate", "object", "authority", "status", "source_refs"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+){2,3}$"},
+    "subject": {"type": "string", "minLength": 1},
+    "predicate": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "object": {},
+    "authority": {"type": "string", "enum": ["author", "proposal"]},
+    "status": {"type": "string", "enum": ["draft", "contested", "accepted", "deprecated"]},
+    "human_validation": {"type": "string", "enum": ["not_run", "pending", "rejected"]},
+    "source_refs": {"type": "array", "minItems": 1, "items": {"type": "string"}, "uniqueItems": true},
+    "notes": {"type": "string"}
+  }
+}

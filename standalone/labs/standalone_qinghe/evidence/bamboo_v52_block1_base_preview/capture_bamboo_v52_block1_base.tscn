@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://labs/standalone_qinghe/evidence/bamboo_v52_block1_base_preview/capture_bamboo_v52_block1_base.gd" id="1_capture"]
+
+[node name="CaptureBambooV52Block1Base" type="Node"]
+script = ExtResource("1_capture")

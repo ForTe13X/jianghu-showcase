@@ -1,0 +1,1255 @@
+{
+  "analysis_kind": "formula_probe_only",
+  "builds": {
+    "npc.qinghe.chen_yu": {
+      "blocker_codes": [
+        "unmapped_rt_deck",
+        "unmapped_world_effect",
+        "unmapped_world_poise",
+        "unmapped_world_skill",
+        "unmapped_world_skill",
+        "unmapped_world_skill",
+        "unmapped_world_skill",
+        "unmapped_world_stat",
+        "unmapped_world_stat",
+        "unmapped_world_target_rule",
+        "unmapped_world_target_rule",
+        "unmapped_world_target_rule",
+        "unmapped_world_target_rule"
+      ],
+      "mapper_ok": false,
+      "rt_actor_stats": {
+        "attack": 4,
+        "defense": 2,
+        "hp": 120,
+        "hp_max": 120,
+        "qi": 60,
+        "qi_max": 60
+      },
+      "setup_hash": "a7e427c2bc4683c1b2ce7ece8f55670c466b2a738c110676edb1b26d14dc2227",
+      "slot_skill_ids": [
+        "skill.fist.hengsao_qianjun",
+        "skill.palm.hantan_zhang",
+        "skill.hidden_weapon.liuye_feidao",
+        "skill.blade.pofeng_dao"
+      ],
+      "source_effective_stats": {
+        "attack": 24,
+        "defense": 12,
+        "evasion": 8,
+        "hp": 120,
+        "inner": 60,
+        "speed": 14,
+        "stamina": 0
+      },
+      "source_hash": "854bb15f5e8c8854e8b85d2d2796074df2769c4eba195d89a8c3c5ad30bb3051"
+    },
+    "npc.qinghe.chen_yu.control": {
+      "blocker_codes": [
+        "unmapped_rt_deck",
+        "unmapped_world_effect",
+        "unmapped_world_effect",
+        "unmapped_world_poise",
+        "unmapped_world_skill",
+        "unmapped_world_skill",
+        "unmapped_world_skill",
+        "unmapped_world_skill",
+        "unmapped_world_stat",
+        "unmapped_world_stat",
+        "unmapped_world_target_rule",
+        "unmapped_world_target_rule",
+        "unmapped_world_target_rule",
+        "unmapped_world_target_rule"
+      ],
+      "mapper_ok": false,
+      "rt_actor_stats": {
+        "attack": 4,
+        "defense": 2,
+        "hp": 120,
+        "hp_max": 120,
+        "qi": 60,
+        "qi_max": 60
+      },
+      "setup_hash": "6e688d2f84db14a7194f5539558a1779f84ceabade3095cfbec8c5e20da05c87",
+      "slot_skill_ids": [
+        "skill.fist.leiyin_quan",
+        "skill.fist.hengsao_qianjun",
+        "skill.palm.hantan_zhang",
+        "skill.blade.pofeng_dao"
+      ],
+      "source_effective_stats": {
+        "attack": 24,
+        "defense": 12,
+        "evasion": 8,
+        "hp": 120,
+        "inner": 60,
+        "speed": 14,
+        "stamina": 0
+      },
+      "source_hash": "3f7b7c0db6fca9bd403fcb55909223bcc40f315b2dea5c1c0bf5aa3d1153c8c8"
+    }
+  },
+  "catalog_status": "experiment_candidate_only",
+  "encounter_id": "encounter.qinghe.duel_standoff",
+  "legacy_formula": {
+    "internal_defense_div": 2,
+    "sample_count_per_pair": 2001,
+    "scale_bp": 2000,
+    "source": "DamagePipeline.resolve",
+    "variance_bp_inclusive": [
+      9000,
+      11000
+    ]
+  },
+  "limitations": [
+    "Neutral status, shield, pincer, critical and hit chance modifiers; this compares hit damage only.",
+    "Legacy damage is sampled exhaustively over the declared variance roll range, not over complete battles.",
+    "The source build and target are real validated project data; the comparison does not establish full-battle equivalence.",
+    "The fixed-median mapping discards variance by policy; the variance sweep is retained as diagnostic comparison evidence and consumes no RT random stream."
+  ],
+  "ok": true,
+  "player_attack_rt_mapped": 4,
+  "player_attack_source": 24,
+  "rt_candidate_catalog_is_runtime_content": false,
+  "rt_formula": "physical: max(1, damage + mapped_attack - mapped_defense); internal: max(1, damage + mapped_attack - floor(mapped_defense / 2))",
+  "scale_preserving_candidate_model": {
+    "exact_median_match_count": 20,
+    "exact_variance_distribution_match_count": 5,
+    "formula": "max(MIN_DAMAGE, floor(power/divisor) + floor(attack/divisor) - floor(max(floor(defense/divisor)-floor(armor_pen/divisor), 0)/channel_defense_divisor))",
+    "limitations": [
+      "The accepted fixed-median policy intentionally discards per-hit variance; this comparison adds no RT random draw.",
+      "Matching sampled damage distributions does not establish matchup or battle equivalence.",
+      "Candidate skill profiles remain outside runtime content until all real-build blockers are mapped."
+    ],
+    "maximum_rank_damage_delta": 1,
+    "mean_absolute_median_delta": 0.0,
+    "mean_absolute_rank_damage_delta": 0.398,
+    "pair_count": 20,
+    "scale_divisor": 5,
+    "status": "accepted_fixed_median_policy",
+    "variance_candidate": "apply each legacy variance basis-point value to the mapped fixed base, then enforce MIN_DAMAGE",
+    "variance_distribution_pair_count": 20,
+    "variance_sample_count_per_pair": 2001
+  },
+  "skills": [
+    {
+      "candidate_delta_vs_legacy_median": 0,
+      "candidate_flat_damage": 18,
+      "candidate_rt_single_hit": 20,
+      "damage_type": "physical",
+      "legacy_cooldown_rounds": 1,
+      "legacy_power": 90,
+      "legacy_single_hit": {
+        "maximum": 22,
+        "mean_3dp": 20.288,
+        "median": 20,
+        "minimum": 18,
+        "sample_count": 2001
+      },
+      "mapped_player_attack": 4,
+      "mapped_target_defense": 2,
+      "skill_id": "skill.blade.pofeng_dao",
+      "used_by_builds": [
+        "npc.qinghe.chen_yu",
+        "npc.qinghe.chen_yu.control"
+      ]
+    },
+    {
+      "candidate_delta_vs_legacy_median": 0,
+      "candidate_flat_damage": 16,
+      "candidate_rt_single_hit": 18,
+      "damage_type": "physical",
+      "legacy_cooldown_rounds": 3,
+      "legacy_power": 80,
+      "legacy_single_hit": {
+        "maximum": 20,
+        "mean_3dp": 18.319,
+        "median": 18,
+        "minimum": 16,
+        "sample_count": 2001
+      },
+      "mapped_player_attack": 4,
+      "mapped_target_defense": 2,
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "used_by_builds": [
+        "npc.qinghe.chen_yu",
+        "npc.qinghe.chen_yu.control"
+      ]
+    },
+    {
+      "candidate_delta_vs_legacy_median": 0,
+      "candidate_flat_damage": 4,
+      "candidate_rt_single_hit": 6,
+      "damage_type": "physical",
+      "legacy_cooldown_rounds": 2,
+      "legacy_power": 20,
+      "legacy_single_hit": {
+        "maximum": 7,
+        "mean_3dp": 6.353,
+        "median": 6,
+        "minimum": 6,
+        "sample_count": 2001
+      },
+      "mapped_player_attack": 4,
+      "mapped_target_defense": 2,
+      "skill_id": "skill.fist.leiyin_quan",
+      "used_by_builds": [
+        "npc.qinghe.chen_yu.control"
+      ]
+    },
+    {
+      "candidate_delta_vs_legacy_median": 0,
+      "candidate_flat_damage": 12,
+      "candidate_rt_single_hit": 14,
+      "damage_type": "physical",
+      "legacy_cooldown_rounds": 0,
+      "legacy_power": 60,
+      "legacy_single_hit": {
+        "maximum": 16,
+        "mean_3dp": 14.297,
+        "median": 14,
+        "minimum": 13,
+        "sample_count": 2001
+      },
+      "mapped_player_attack": 4,
+      "mapped_target_defense": 2,
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "used_by_builds": [
+        "npc.qinghe.chen_yu"
+      ]
+    },
+    {
+      "candidate_delta_vs_legacy_median": 0,
+      "candidate_flat_damage": 24,
+      "candidate_rt_single_hit": 27,
+      "damage_type": "internal",
+      "legacy_cooldown_rounds": 2,
+      "legacy_power": 120,
+      "legacy_single_hit": {
+        "maximum": 30,
+        "mean_3dp": 27.32,
+        "median": 27,
+        "minimum": 25,
+        "sample_count": 2001
+      },
+      "mapped_player_attack": 4,
+      "mapped_target_defense": 2,
+      "skill_id": "skill.palm.hantan_zhang",
+      "used_by_builds": [
+        "npc.qinghe.chen_yu",
+        "npc.qinghe.chen_yu.control"
+      ]
+    }
+  ],
+  "target": {
+    "actor_id": "sparring_thug",
+    "character_id": "npc.qinghe.bailian_spar",
+    "defense": 10,
+    "encounter_id": "encounter.qinghe.duel_standoff",
+    "encounter_path": "res://labs/combat_lab/data/encounters/duel_standoff.json",
+    "hp": 110
+  },
+  "target_matrix": [
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 20,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 22,
+        "mean_3dp": 20.288,
+        "median": 20,
+        "minimum": 18,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 11,
+      "power_div_10_delta_vs_legacy_median": -9,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 20,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 2,
+        "mapped_power": 18
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 22,
+        "mean_3dp": 19.501,
+        "median": 20,
+        "minimum": 18,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 426,
+        "rank_abs_delta_sum": 1575,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.787,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.blade.pofeng_dao",
+      "target": {
+        "actor_id": "sparring_thug",
+        "character_id": "npc.qinghe.bailian_spar",
+        "defense": 10,
+        "encounter_id": "encounter.qinghe.duel_standoff",
+        "encounter_path": "res://labs/combat_lab/data/encounters/duel_standoff.json",
+        "hp": 110
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 21,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 23,
+        "mean_3dp": 20.907,
+        "median": 21,
+        "minimum": 19,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 12,
+      "power_div_10_delta_vs_legacy_median": -9,
+      "rt_mapped_defense": 1,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 21,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 1,
+        "mapped_mitigation_after_channel": 1,
+        "mapped_power": 18
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 23,
+        "mean_3dp": 20.5,
+        "median": 21,
+        "minimum": 18,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1188,
+        "rank_abs_delta_sum": 813,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.406,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.blade.pofeng_dao",
+      "target": {
+        "actor_id": "thug_left",
+        "character_id": "npc.qinghe.bailian_thug_a",
+        "defense": 7,
+        "encounter_id": "encounter.qinghe.encircle_1v3",
+        "encounter_path": "res://labs/combat_lab/data/encounters/encircle_1v3.json",
+        "hp": 75
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 20,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 22,
+        "mean_3dp": 19.501,
+        "median": 20,
+        "minimum": 18,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 11,
+      "power_div_10_delta_vs_legacy_median": -9,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 20,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 2,
+        "mapped_power": 18
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 22,
+        "mean_3dp": 19.501,
+        "median": 20,
+        "minimum": 18,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": true,
+        "exact_rank_matches": 2001,
+        "rank_abs_delta_sum": 0,
+        "rank_max_abs_delta": 0,
+        "rank_mean_abs_delta": 0.0,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.blade.pofeng_dao",
+      "target": {
+        "actor_id": "veteran",
+        "character_id": "npc.qinghe.bailian_veteran",
+        "defense": 14,
+        "encounter_id": "encounter.qinghe.chain_duel_naive",
+        "encounter_path": "res://labs/combat_lab/data/encounters/chain_duel_naive.json",
+        "hp": 150
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 12,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 13,
+        "mean_3dp": 11.92,
+        "median": 12,
+        "minimum": 11,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 3,
+      "power_div_10_delta_vs_legacy_median": -9,
+      "rt_mapped_defense": 10,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 12,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 10,
+        "mapped_mitigation_after_channel": 10,
+        "mapped_power": 18
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 13,
+        "mean_3dp": 11.5,
+        "median": 12,
+        "minimum": 10,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1162,
+        "rank_abs_delta_sum": 839,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.419,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.blade.pofeng_dao",
+      "target": {
+        "actor_id": "arhat",
+        "character_id": "npc.qinghe.stone_arhat",
+        "defense": 52,
+        "encounter_id": "encounter.qinghe.stone_arhat",
+        "encounter_path": "res://labs/combat_lab/data/encounters/stone_arhat.json",
+        "hp": 130
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 18,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 20,
+        "mean_3dp": 18.319,
+        "median": 18,
+        "minimum": 16,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 10,
+      "power_div_10_delta_vs_legacy_median": -8,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 18,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 2,
+        "mapped_power": 16
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 19,
+        "mean_3dp": 17.5,
+        "median": 18,
+        "minimum": 16,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 363,
+        "rank_abs_delta_sum": 1638,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.819,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "target": {
+        "actor_id": "sparring_thug",
+        "character_id": "npc.qinghe.bailian_spar",
+        "defense": 10,
+        "encounter_id": "encounter.qinghe.duel_standoff",
+        "encounter_path": "res://labs/combat_lab/data/encounters/duel_standoff.json",
+        "hp": 110
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 19,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 21,
+        "mean_3dp": 18.897,
+        "median": 19,
+        "minimum": 17,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 11,
+      "power_div_10_delta_vs_legacy_median": -8,
+      "rt_mapped_defense": 1,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 19,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 1,
+        "mapped_mitigation_after_channel": 1,
+        "mapped_power": 16
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 20,
+        "mean_3dp": 18.5,
+        "median": 19,
+        "minimum": 17,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1207,
+        "rank_abs_delta_sum": 794,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.397,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "target": {
+        "actor_id": "thug_left",
+        "character_id": "npc.qinghe.bailian_thug_a",
+        "defense": 7,
+        "encounter_id": "encounter.qinghe.encircle_1v3",
+        "encounter_path": "res://labs/combat_lab/data/encounters/encircle_1v3.json",
+        "hp": 75
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 18,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 19,
+        "mean_3dp": 17.5,
+        "median": 18,
+        "minimum": 16,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 10,
+      "power_div_10_delta_vs_legacy_median": -8,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 18,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 2,
+        "mapped_power": 16
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 19,
+        "mean_3dp": 17.5,
+        "median": 18,
+        "minimum": 16,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": true,
+        "exact_rank_matches": 2001,
+        "rank_abs_delta_sum": 0,
+        "rank_max_abs_delta": 0,
+        "rank_mean_abs_delta": 0.0,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "target": {
+        "actor_id": "veteran",
+        "character_id": "npc.qinghe.bailian_veteran",
+        "defense": 14,
+        "encounter_id": "encounter.qinghe.chain_duel_naive",
+        "encounter_path": "res://labs/combat_lab/data/encounters/chain_duel_naive.json",
+        "hp": 150
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 10,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 11,
+        "mean_3dp": 9.904,
+        "median": 10,
+        "minimum": 9,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 2,
+      "power_div_10_delta_vs_legacy_median": -8,
+      "rt_mapped_defense": 10,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 10,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 10,
+        "mapped_mitigation_after_channel": 10,
+        "mapped_power": 16
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 11,
+        "mean_3dp": 9.501,
+        "median": 10,
+        "minimum": 9,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1194,
+        "rank_abs_delta_sum": 807,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.403,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.fist.hengsao_qianjun",
+      "target": {
+        "actor_id": "arhat",
+        "character_id": "npc.qinghe.stone_arhat",
+        "defense": 52,
+        "encounter_id": "encounter.qinghe.stone_arhat",
+        "encounter_path": "res://labs/combat_lab/data/encounters/stone_arhat.json",
+        "hp": 130
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 6,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 7,
+        "mean_3dp": 6.353,
+        "median": 6,
+        "minimum": 6,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 4,
+      "power_div_10_delta_vs_legacy_median": -2,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 6,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 2,
+        "mapped_power": 4
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 6,
+        "mean_3dp": 5.5,
+        "median": 6,
+        "minimum": 5,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 295,
+        "rank_abs_delta_sum": 1706,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.853,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.fist.leiyin_quan",
+      "target": {
+        "actor_id": "sparring_thug",
+        "character_id": "npc.qinghe.bailian_spar",
+        "defense": 10,
+        "encounter_id": "encounter.qinghe.duel_standoff",
+        "encounter_path": "res://labs/combat_lab/data/encounters/duel_standoff.json",
+        "hp": 110
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 7,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 8,
+        "mean_3dp": 6.865,
+        "median": 7,
+        "minimum": 6,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 5,
+      "power_div_10_delta_vs_legacy_median": -2,
+      "rt_mapped_defense": 1,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 7,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 1,
+        "mapped_mitigation_after_channel": 1,
+        "mapped_power": 4
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 7,
+        "mean_3dp": 6.5,
+        "median": 7,
+        "minimum": 6,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1271,
+        "rank_abs_delta_sum": 730,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.365,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.fist.leiyin_quan",
+      "target": {
+        "actor_id": "thug_left",
+        "character_id": "npc.qinghe.bailian_thug_a",
+        "defense": 7,
+        "encounter_id": "encounter.qinghe.encircle_1v3",
+        "encounter_path": "res://labs/combat_lab/data/encounters/encircle_1v3.json",
+        "hp": 75
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 6,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 6,
+        "mean_3dp": 5.5,
+        "median": 6,
+        "minimum": 5,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 4,
+      "power_div_10_delta_vs_legacy_median": -2,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 6,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 2,
+        "mapped_power": 4
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 6,
+        "mean_3dp": 5.5,
+        "median": 6,
+        "minimum": 5,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": true,
+        "exact_rank_matches": 2001,
+        "rank_abs_delta_sum": 0,
+        "rank_max_abs_delta": 0,
+        "rank_mean_abs_delta": 0.0,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.fist.leiyin_quan",
+      "target": {
+        "actor_id": "veteran",
+        "character_id": "npc.qinghe.bailian_veteran",
+        "defense": 14,
+        "encounter_id": "encounter.qinghe.chain_duel_naive",
+        "encounter_path": "res://labs/combat_lab/data/encounters/chain_duel_naive.json",
+        "hp": 150
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 1,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 1,
+        "mean_3dp": 1.0,
+        "median": 1,
+        "minimum": 1,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 1,
+      "power_div_10_delta_vs_legacy_median": 0,
+      "rt_mapped_defense": 10,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 1,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 10,
+        "mapped_mitigation_after_channel": 10,
+        "mapped_power": 4
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 1,
+        "mean_3dp": 1.0,
+        "median": 1,
+        "minimum": 1,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": true,
+        "exact_rank_matches": 2001,
+        "rank_abs_delta_sum": 0,
+        "rank_max_abs_delta": 0,
+        "rank_mean_abs_delta": 0.0,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.fist.leiyin_quan",
+      "target": {
+        "actor_id": "arhat",
+        "character_id": "npc.qinghe.stone_arhat",
+        "defense": 52,
+        "encounter_id": "encounter.qinghe.stone_arhat",
+        "encounter_path": "res://labs/combat_lab/data/encounters/stone_arhat.json",
+        "hp": 130
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 14,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 16,
+        "mean_3dp": 14.297,
+        "median": 14,
+        "minimum": 13,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 8,
+      "power_div_10_delta_vs_legacy_median": -6,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 14,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 2,
+        "mapped_power": 12
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 15,
+        "mean_3dp": 13.5,
+        "median": 14,
+        "minimum": 12,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 406,
+        "rank_abs_delta_sum": 1595,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.797,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "target": {
+        "actor_id": "sparring_thug",
+        "character_id": "npc.qinghe.bailian_spar",
+        "defense": 10,
+        "encounter_id": "encounter.qinghe.duel_standoff",
+        "encounter_path": "res://labs/combat_lab/data/encounters/duel_standoff.json",
+        "hp": 110
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 15,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 16,
+        "mean_3dp": 14.89,
+        "median": 15,
+        "minimum": 13,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 9,
+      "power_div_10_delta_vs_legacy_median": -6,
+      "rt_mapped_defense": 1,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 15,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 1,
+        "mapped_mitigation_after_channel": 1,
+        "mapped_power": 12
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 16,
+        "mean_3dp": 14.5,
+        "median": 15,
+        "minimum": 13,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1222,
+        "rank_abs_delta_sum": 779,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.389,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "target": {
+        "actor_id": "thug_left",
+        "character_id": "npc.qinghe.bailian_thug_a",
+        "defense": 7,
+        "encounter_id": "encounter.qinghe.encircle_1v3",
+        "encounter_path": "res://labs/combat_lab/data/encounters/encircle_1v3.json",
+        "hp": 75
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 14,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 15,
+        "mean_3dp": 13.5,
+        "median": 14,
+        "minimum": 12,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 8,
+      "power_div_10_delta_vs_legacy_median": -6,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 14,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 2,
+        "mapped_power": 12
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 15,
+        "mean_3dp": 13.5,
+        "median": 14,
+        "minimum": 12,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": true,
+        "exact_rank_matches": 2001,
+        "rank_abs_delta_sum": 0,
+        "rank_max_abs_delta": 0,
+        "rank_mean_abs_delta": 0.0,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "target": {
+        "actor_id": "veteran",
+        "character_id": "npc.qinghe.bailian_veteran",
+        "defense": 14,
+        "encounter_id": "encounter.qinghe.chain_duel_naive",
+        "encounter_path": "res://labs/combat_lab/data/encounters/chain_duel_naive.json",
+        "hp": 150
+      }
+    },
+    {
+      "damage_type": "physical",
+      "fixed_median_candidate_hit": 6,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 7,
+        "mean_3dp": 5.844,
+        "median": 6,
+        "minimum": 5,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 1,
+      "power_div_10_delta_vs_legacy_median": -5,
+      "rt_mapped_defense": 10,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 1,
+        "damage": 6,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 10,
+        "mapped_mitigation_after_channel": 10,
+        "mapped_power": 12
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 6,
+        "mean_3dp": 5.5,
+        "median": 6,
+        "minimum": 5,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1313,
+        "rank_abs_delta_sum": 688,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.344,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.hidden_weapon.liuye_feidao",
+      "target": {
+        "actor_id": "arhat",
+        "character_id": "npc.qinghe.stone_arhat",
+        "defense": 52,
+        "encounter_id": "encounter.qinghe.stone_arhat",
+        "encounter_path": "res://labs/combat_lab/data/encounters/stone_arhat.json",
+        "hp": 130
+      }
+    },
+    {
+      "damage_type": "internal",
+      "fixed_median_candidate_hit": 27,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 30,
+        "mean_3dp": 27.32,
+        "median": 27,
+        "minimum": 25,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 15,
+      "power_div_10_delta_vs_legacy_median": -12,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 2,
+        "damage": 27,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 1,
+        "mapped_power": 24
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 29,
+        "mean_3dp": 26.5,
+        "median": 27,
+        "minimum": 24,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 360,
+        "rank_abs_delta_sum": 1641,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.82,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.palm.hantan_zhang",
+      "target": {
+        "actor_id": "sparring_thug",
+        "character_id": "npc.qinghe.bailian_spar",
+        "defense": 10,
+        "encounter_id": "encounter.qinghe.duel_standoff",
+        "encounter_path": "res://labs/combat_lab/data/encounters/duel_standoff.json",
+        "hp": 110
+      }
+    },
+    {
+      "damage_type": "internal",
+      "fixed_median_candidate_hit": 28,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 31,
+        "mean_3dp": 27.681,
+        "median": 28,
+        "minimum": 25,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 16,
+      "power_div_10_delta_vs_legacy_median": -12,
+      "rt_mapped_defense": 1,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 2,
+        "damage": 28,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 1,
+        "mapped_mitigation_after_channel": 0,
+        "mapped_power": 24
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 30,
+        "mean_3dp": 27.5,
+        "median": 28,
+        "minimum": 25,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1639,
+        "rank_abs_delta_sum": 362,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.181,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.palm.hantan_zhang",
+      "target": {
+        "actor_id": "thug_left",
+        "character_id": "npc.qinghe.bailian_thug_a",
+        "defense": 7,
+        "encounter_id": "encounter.qinghe.encircle_1v3",
+        "encounter_path": "res://labs/combat_lab/data/encounters/encircle_1v3.json",
+        "hp": 75
+      }
+    },
+    {
+      "damage_type": "internal",
+      "fixed_median_candidate_hit": 27,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 30,
+        "mean_3dp": 26.891,
+        "median": 27,
+        "minimum": 24,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 15,
+      "power_div_10_delta_vs_legacy_median": -12,
+      "rt_mapped_defense": 2,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 2,
+        "damage": 27,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 2,
+        "mapped_mitigation_after_channel": 1,
+        "mapped_power": 24
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 29,
+        "mean_3dp": 26.5,
+        "median": 27,
+        "minimum": 24,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 1220,
+        "rank_abs_delta_sum": 781,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.39,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.palm.hantan_zhang",
+      "target": {
+        "actor_id": "veteran",
+        "character_id": "npc.qinghe.bailian_veteran",
+        "defense": 14,
+        "encounter_id": "encounter.qinghe.chain_duel_naive",
+        "encounter_path": "res://labs/combat_lab/data/encounters/chain_duel_naive.json",
+        "hp": 150
+      }
+    },
+    {
+      "damage_type": "internal",
+      "fixed_median_candidate_hit": 23,
+      "fixed_median_delta_vs_legacy_median": 0,
+      "legacy_single_hit": {
+        "maximum": 25,
+        "mean_3dp": 23.084,
+        "median": 23,
+        "minimum": 21,
+        "sample_count": 2001
+      },
+      "power_div_10_candidate_hit": 11,
+      "power_div_10_delta_vs_legacy_median": -12,
+      "rt_mapped_defense": 10,
+      "scale_preserving_candidate": {
+        "channel_defense_divisor": 2,
+        "damage": 23,
+        "mapped_armor_pen": 0,
+        "mapped_attack": 4,
+        "mapped_defense_before_channel": 10,
+        "mapped_mitigation_after_channel": 5,
+        "mapped_power": 24
+      },
+      "scale_preserving_delta_vs_legacy_median": 0,
+      "scale_preserving_exact_median_match": true,
+      "scale_preserving_variance_candidate": {
+        "maximum": 25,
+        "mean_3dp": 22.5,
+        "median": 23,
+        "minimum": 20,
+        "sample_count": 2001
+      },
+      "scale_preserving_variance_comparison": {
+        "distribution_exact": false,
+        "exact_rank_matches": 832,
+        "rank_abs_delta_sum": 1169,
+        "rank_max_abs_delta": 1,
+        "rank_mean_abs_delta": 0.584,
+        "sample_count": 2001
+      },
+      "skill_id": "skill.palm.hantan_zhang",
+      "target": {
+        "actor_id": "arhat",
+        "character_id": "npc.qinghe.stone_arhat",
+        "defense": 52,
+        "encounter_id": "encounter.qinghe.stone_arhat",
+        "encounter_path": "res://labs/combat_lab/data/encounters/stone_arhat.json",
+        "hp": 130
+      }
+    }
+  ],
+  "measured_code_revision": "1275402"
+}

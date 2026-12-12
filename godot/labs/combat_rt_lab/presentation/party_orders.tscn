@@ -1,0 +1,66 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/party_orders.gd" id="1_script"]
+
+[node name="PartyOrders" type="VBoxContainer"]
+custom_minimum_size = Vector2(260, 0)
+theme_override_constants/separation = 5
+script = ExtResource("1_script")
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.85, 0.71, 1)
+theme_override_font_sizes/font_size = 12
+text = "同伴方针 / PARTY ORDER"
+
+[node name="CompanionPicker" type="OptionButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "COMPANION"
+
+[node name="OrderPicker" type="OptionButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ORDER"
+
+[node name="TargetPicker" type="OptionButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "TARGET"
+
+[node name="TargetHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.66, 1, 1)
+theme_override_font_sizes/font_size = 10
+text = "点角色选目标 / CLICK ACTOR"
+
+[node name="CellRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CellX" type="SpinBox" parent="CellRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 4095.0
+prefix = "X "
+
+[node name="CellY" type="SpinBox" parent="CellRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 4095.0
+prefix = "Y "
+
+[node name="CellHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.88, 0.79, 1)
+theme_override_font_sizes/font_size = 10
+text = "点战盘选空格 / CLICK A FREE CELL"
+
+[node name="IssueButton" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "下达 / ISSUE ORDER"

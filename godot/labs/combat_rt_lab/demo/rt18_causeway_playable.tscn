@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/battle_lab.tscn" id="1_lab"]
+
+[node name="RT18CausewayPlayable" instance=ExtResource("1_lab")]
+scenario_id = "rt.scenario.rt18_causeway"
+content_directory = "res://labs/combat_rt_lab/data/rt18_causeway_candidate"
+causeway_art_preview = true
+actor_display_names = {
+"hero": "少侠",
+"bridge_guard": "守桥人"
+}
+actor_board_marks = {
+"hero": "侠",
+"bridge_guard": "守"
+}

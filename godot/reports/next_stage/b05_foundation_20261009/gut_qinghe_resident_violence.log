@@ -1,0 +1,623 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[INFO]:  using [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+
+
+res://tests/unit/test_qinghe_resident_violence.gd
+* test_production_parsers_lock_a_he_encounter_arena_and_basic_attack_loadout
+* test_spatial_report_deploys_opposite_ends_paths_through_partition_and_fights
+* test_only_live_focused_reachable_a_he_gets_exact_allowed_dto
+* test_first_click_arms_only_and_talk_e_tea_never_emit_violence
+* test_second_click_commits_one_report_one_assault_and_cold_reload_cannot_replay
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: wrong screen
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4446)
+       [1] test_second_click_commits_one_report_one_assault_and_cold_reload_cannot_replay (res://tests/unit/test_qinghe_resident_violence.gd:356)
+       [2] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'wrong screen'.
+* test_v3_main_requires_real_second_activation_after_unarmed_cancelled_and_changed_contexts
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: second-stage authorization rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4477)
+       [1] _assert_direct_intent_rejected (res://tests/unit/test_qinghe_resident_violence.gd:165)
+       [2] test_v3_main_requires_real_second_activation_after_unarmed_cancelled_and_changed_contexts (res://tests/unit/test_qinghe_resident_violence.gd:386)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'second-stage authorization rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: second-stage authorization rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4477)
+       [1] _assert_direct_intent_rejected (res://tests/unit/test_qinghe_resident_violence.gd:165)
+       [2] test_v3_main_requires_real_second_activation_after_unarmed_cancelled_and_changed_contexts (res://tests/unit/test_qinghe_resident_violence.gd:393)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'second-stage authorization rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: second-stage authorization rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4477)
+       [1] _assert_direct_intent_rejected (res://tests/unit/test_qinghe_resident_violence.gd:165)
+       [2] test_v3_main_requires_real_second_activation_after_unarmed_cancelled_and_changed_contexts (res://tests/unit/test_qinghe_resident_violence.gd:400)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'second-stage authorization rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: second-stage authorization rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4477)
+       [1] _assert_direct_intent_rejected (res://tests/unit/test_qinghe_resident_violence.gd:165)
+       [2] test_v3_main_requires_real_second_activation_after_unarmed_cancelled_and_changed_contexts (res://tests/unit/test_qinghe_resident_violence.gd:409)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'second-stage authorization rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: second-stage authorization rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4477)
+       [1] _assert_direct_intent_rejected (res://tests/unit/test_qinghe_resident_violence.gd:165)
+       [2] test_v3_main_requires_real_second_activation_after_unarmed_cancelled_and_changed_contexts (res://tests/unit/test_qinghe_resident_violence.gd:416)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'second-stage authorization rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: second-stage authorization rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4477)
+       [1] _assert_direct_intent_rejected (res://tests/unit/test_qinghe_resident_violence.gd:165)
+       [2] test_v3_main_requires_real_second_activation_after_unarmed_cancelled_and_changed_contexts (res://tests/unit/test_qinghe_resident_violence.gd:425)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'second-stage authorization rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: second-stage authorization rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4477)
+       [1] _assert_direct_intent_rejected (res://tests/unit/test_qinghe_resident_violence.gd:165)
+       [2] test_v3_main_requires_real_second_activation_after_unarmed_cancelled_and_changed_contexts (res://tests/unit/test_qinghe_resident_violence.gd:432)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'second-stage authorization rejected'.
+* test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: malformed/unavailable intent
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4454)
+       [1] test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation (res://tests/unit/test_qinghe_resident_violence.gd:442)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'malformed/unavailable intent'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: mapping/binding/presence rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4473)
+       [1] test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation (res://tests/unit/test_qinghe_resident_violence.gd:447)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'mapping/binding/presence rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: live locality rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4461)
+       [1] test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation (res://tests/unit/test_qinghe_resident_violence.gd:454)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'live locality rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: transaction pending
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4443)
+       [1] test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation (res://tests/unit/test_qinghe_resident_violence.gd:462)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'transaction pending'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: mapping/binding/presence rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4473)
+       [1] test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation (res://tests/unit/test_qinghe_resident_violence.gd:471)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'mapping/binding/presence rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: malformed/unavailable intent
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4454)
+       [1] test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation (res://tests/unit/test_qinghe_resident_violence.gd:478)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'malformed/unavailable intent'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: live locality rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4461)
+       [1] test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation (res://tests/unit/test_qinghe_resident_violence.gd:489)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'live locality rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: live locality rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4461)
+       [1] test_handler_rejects_forged_stale_nonlocal_and_pending_intents_without_mutation (res://tests/unit/test_qinghe_resident_violence.gd:498)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'live locality rejected'.
+* test_unknown_protected_defeated_and_cannot_act_targets_fail_closed
+* test_malformed_duplicate_dto_and_movement_cancel_two_stage_signal
+* test_consumer_rejects_tampered_plan_setup_report_witness_and_identity
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:591)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:602)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:611)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:619)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:619)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:628)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:628)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: malformed plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4583)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:635)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'malformed plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:645)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4621)
+       [1] test_consumer_rejects_tampered_plan_setup_report_witness_and_identity (res://tests/unit/test_qinghe_resident_violence.gd:656)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'stale/tampered plan'.
+* test_save_failure_preserves_bytes_state_rng_identity_and_retry_report
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_qinghe_resident_violence_saves/not_a_directory'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:499)
+       [1] _acquire_write_lock (res://core/save_manager.gd:117)
+       [2] save (res://core/save_manager.gd:84)
+       [3] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4506)
+       [4] _on_violent (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:2053)
+       [5] test_save_failure_preserves_bytes_state_rng_identity_and_retry_report (res://tests/unit/test_qinghe_resident_violence.gd:683)
+       [6] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: save failed
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4507)
+       [1] _on_violent (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:2053)
+       [2] test_save_failure_preserves_bytes_state_rng_identity_and_retry_report (res://tests/unit/test_qinghe_resident_violence.gd:683)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing '存档路径已是文件'.
+[ExpectedError]Expected push_error error containing 'save failed'.
+* test_rival_spar_disturb_and_unmapped_residents_remain_unchanged
+* test_a19_closed_mapping_and_exact_sorted_snapshot_seeds_are_atomic
+* test_a19_malformed_unselected_seeds_old_singular_and_snapshot_mismatch_reject
+* test_a19_shen_real_spatial_report_and_existing_skill_cues_keep_identity
+* test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:869)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:891)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:891)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:891)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:891)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:891)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:891)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:891)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_a19_equal_stat_cross_target_reports_and_complete_roster_tampering_reject (res://tests/unit/test_qinghe_resident_violence.gd:891)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+* test_a19_real_nondefeating_settlement_same_day_medicine_rejects_old_public_binding
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: mapping/binding/presence rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4473)
+       [1] _reject_old_binding_without_side_effects (res://tests/unit/test_qinghe_resident_violence.gd:144)
+       [2] _real_nondefeating_recovery_replay (res://tests/unit/test_qinghe_resident_violence.gd:958)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'mapping/binding/presence rejected'.
+* test_a19_real_nondefeating_settlement_medicine_cold_reload_rejects_old_public_binding
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: mapping/binding/presence rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4473)
+       [1] _reject_old_binding_without_side_effects (res://tests/unit/test_qinghe_resident_violence.gd:144)
+       [2] _real_nondefeating_recovery_replay (res://tests/unit/test_qinghe_resident_violence.gd:958)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing 'mapping/binding/presence rejected'.
+* test_a19_two_fresh_targets_have_consecutive_crimes_and_named_history_not_global_lock
+* test_a19_hp_resource_and_equipment_changes_with_same_seed_stale_old_bindings
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: mapping/binding/presence rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4473)
+       [1] _reject_old_binding_without_side_effects (res://tests/unit/test_qinghe_resident_violence.gd:144)
+       [2] test_a19_hp_resource_and_equipment_changes_with_same_seed_stale_old_bindings (res://tests/unit/test_qinghe_resident_violence.gd:1042)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'mapping/binding/presence rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: mapping/binding/presence rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4473)
+       [1] _reject_old_binding_without_side_effects (res://tests/unit/test_qinghe_resident_violence.gd:144)
+       [2] test_a19_hp_resource_and_equipment_changes_with_same_seed_stale_old_bindings (res://tests/unit/test_qinghe_resident_violence.gd:1042)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'mapping/binding/presence rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: mapping/binding/presence rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4473)
+       [1] _reject_old_binding_without_side_effects (res://tests/unit/test_qinghe_resident_violence.gd:144)
+       [2] test_a19_hp_resource_and_equipment_changes_with_same_seed_stale_old_bindings (res://tests/unit/test_qinghe_resident_violence.gd:1042)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'mapping/binding/presence rejected'.
+* test_a19_shen_real_keyboard_hold_echo_release_and_pending_emit_once
+* test_a19_shen_focus_context_floor_page_and_hidden_warning_cancel_arm
+* test_a19_shen_save_failure_preserves_full_state_locality_cursors_and_fresh_retry_identity
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_qinghe_resident_violence_saves/shen_not_directory'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:499)
+       [1] _acquire_write_lock (res://core/save_manager.gd:117)
+       [2] save (res://core/save_manager.gd:84)
+       [3] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4506)
+       [4] _on_violent (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:2053)
+       [5] test_a19_shen_save_failure_preserves_full_state_locality_cursors_and_fresh_retry_identity (res://tests/unit/test_qinghe_resident_violence.gd:1161)
+       [6] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: save failed
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4507)
+       [1] _on_violent (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:2053)
+       [2] test_a19_shen_save_failure_preserves_full_state_locality_cursors_and_fresh_retry_identity (res://tests/unit/test_qinghe_resident_violence.gd:1161)
+       [3] _await_visible_violent_warning (res://tests/unit/test_qinghe_resident_violence.gd:71)
+[ExpectedError]Expected push_error error containing '存档路径已是文件'.
+[ExpectedError]Expected push_error error containing 'save failed'.
+* test_resident_inactive_screen_rejects_both_signal_and_direct_main_intent
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: live locality rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4461)
+       [1] test_resident_inactive_screen_rejects_both_signal_and_direct_main_intent (res://tests/unit/test_qinghe_resident_violence.gd:1205)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'live locality rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: live locality rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4461)
+       [1] test_resident_inactive_screen_rejects_both_signal_and_direct_main_intent (res://tests/unit/test_qinghe_resident_violence.gd:1205)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'live locality rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: live locality rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4461)
+       [1] test_resident_inactive_screen_rejects_both_signal_and_direct_main_intent (res://tests/unit/test_qinghe_resident_violence.gd:1205)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'live locality rejected'.
+ERROR: SkeletonMain._on_qinghe_resident_violent_requested: live locality rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_resident_violent_requested (res://labs/skeleton_lab/main.gd:4461)
+       [1] test_resident_inactive_screen_rejects_both_signal_and_direct_main_intent (res://tests/unit/test_qinghe_resident_violence.gd:1205)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'live locality rejected'.
+* test_opening_journal_cancels_resident_violence_confirmation
+* test_report_consequence_tampering_cannot_erase_defeat_or_change_identity
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_report_consequence_tampering_cannot_erase_defeat_or_change_identity (res://tests/unit/test_qinghe_resident_violence.gd:1243)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_qinghe_resident_violence.gd:16)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonBattleReplay: BattleReport v3 outcome/final-state consequence mismatch
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _fail (res://labs/skeleton_lab/battle_replay.gd:1863)
+       [1] _project_spatial (res://labs/skeleton_lab/battle_replay.gd:193)
+       [2] project (res://labs/skeleton_lab/battle_replay.gd:104)
+       [3] _valid_qinghe_resident_battle_context (res://labs/skeleton_lab/main.gd:4750)
+       [4] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4632)
+       [5] test_report_consequence_tampering_cannot_erase_defeat_or_change_identity (res://tests/unit/test_qinghe_resident_violence.gd:1243)
+       [6] _run_test (res://addons/gut/gut.gd:615)
+       [7] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [8] _run_test (res://addons/gut/gut.gd:643)
+       [9] after_each (res://tests/unit/test_qinghe_resident_violence.gd:16)
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_report_consequence_tampering_cannot_erase_defeat_or_change_identity (res://tests/unit/test_qinghe_resident_violence.gd:1243)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_qinghe_resident_violence.gd:16)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+[ExpectedError]Expected push_error error containing 'outcome/final-state consequence mismatch'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_report_consequence_tampering_cannot_erase_defeat_or_change_identity (res://tests/unit/test_qinghe_resident_violence.gd:1243)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_qinghe_resident_violence.gd:16)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_report_consequence_tampering_cannot_erase_defeat_or_change_identity (res://tests/unit/test_qinghe_resident_violence.gd:1243)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_qinghe_resident_violence.gd:16)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+ERROR: SkeletonMain._commit_qinghe_resident_violence_plan: report/context binding rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_resident_violence_plan (res://labs/skeleton_lab/main.gd:4636)
+       [1] test_report_consequence_tampering_cannot_erase_defeat_or_change_identity (res://tests/unit/test_qinghe_resident_violence.gd:1243)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_qinghe_resident_violence.gd:16)
+[ExpectedError]Expected push_error error containing 'report/context binding rejected'.
+26/26 passed.
+
+
+
+
+==============================================
+= Run Summary
+==============================================
+
+Totals
+------
+Scripts               1
+Tests                26
+Passing Tests        26
+Asserts             920
+Time              23.959s
+
+
+---- All tests passed! ----

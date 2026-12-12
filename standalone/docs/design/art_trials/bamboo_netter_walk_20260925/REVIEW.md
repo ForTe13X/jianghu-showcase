@@ -1,0 +1,5 @@
+# Bamboo lookout walk review — 2026-09-25
+
+PixelLab character `45e49546-858c-4c3a-93ed-dc67b3f53ca0` supplied four six-frame walk directions in animation group `1fb8bf5b-99de-49de-993c-5d6b6d76e266`. The retained PNGs are source art. `netter_walk_contact.png` compares the directions at enlarged scale; `build_sheet.py` packs them into `netter_walk_sheet_224x192.png`. All 28 32×48 crops contain their visible pixels. The production copy is at `labs/skeleton_lab/assets/encounter_tiles/actor_walk/bailian_netter_walk_224x192.png`.
+
+The live Bamboo scene accepts the sheet at existing actor scale: the outfit and net stay legible, footsteps vary, and left/right/up turns follow the existing patrol. The camera-scale visual review is `labs/standalone_qinghe/evidence/canonical_netter_walk_patrol.png` and the complete `canonical_netter_walk_tour.mp4`. The pixel art itself is approved for this lookout; the surrounding Bamboo terrain is still the older normal renderer and the separate Block 1 replacement remains rejected pending its visual and seam gates.

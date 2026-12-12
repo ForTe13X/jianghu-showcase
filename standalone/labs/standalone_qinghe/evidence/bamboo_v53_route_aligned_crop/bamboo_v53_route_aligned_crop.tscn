@@ -1,0 +1,18 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://labs/standalone_qinghe/evidence/bamboo_v53_route_aligned_crop/capture_bamboo_v53_route_aligned_crop.gd" id="1_capture"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/maps/bamboo_pass.tscn" id="2_bamboo"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/player_actor.tscn" id="3_player"]
+
+[node name="BambooV53RouteAlignedCrop" type="Node2D"]
+script = ExtResource("1_capture")
+
+[node name="BambooPass" parent="." instance=ExtResource("2_bamboo")]
+
+[node name="PlayerActor" parent="BambooPass/Props" instance=ExtResource("3_player")]
+position = Vector2(720, 608)
+
+[node name="ReviewCamera" type="Camera2D" parent="."]
+position = Vector2(710, 500)
+enabled = true
+zoom = Vector2(1, 1)

@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.pareto_swarm_elemental",
+	"base_scenario": "encounter.qinghe.pareto_swarm_elemental",
+	"build_id": "build.dp2.elemental_thunder",
+	"power_tier": "legend",
+	"archetype": "elemental",
+	"matrix_role": "off_matrix",
+	"variant_role": "candidate",
+	"pair_id": "pair.dp2.pareto_swarm",
+	"metric": "objective_success_bp",
+	"threshold_bp": 4000,
+	"seed_start": 1,
+	"runs": 300
+}

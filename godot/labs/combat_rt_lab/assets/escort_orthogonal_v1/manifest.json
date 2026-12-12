@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "created": "2026-10-13",
+  "service": "PixelLab official MCP pixelart_workbench",
+  "view": "unrotated orthogonal square ground; shallow front-facing prop depth",
+  "logical_tile_size": [
+    64,
+    64
+  ],
+  "palette": "muted cedar brown / cool weathered stone / olive mud / ink / ivory / muted ochre",
+  "concept_pixels_used": false,
+  "source_assets_modified": false,
+  "terms_url": "https://www.pixellab.ai/termsofservice",
+  "terms_snapshot_checked": "2026-10-12",
+  "terms_snapshot_source": "E:/Jianghu/design_review/indoor_production_kit_20261012/pixellab_terms_snapshot.txt",
+  "license_note": "Original pixel decisions through PixelLab exact drawing tool; service output provenance, not a CC0 claim. Existing PixelLab terms snapshot retained; no new ownership claim for inherited character sprites.",
+  "assets": [
+    {
+      "file": "wood_floor.png",
+      "size": [
+        64,
+        64
+      ],
+      "alpha_bbox": [
+        0,
+        0,
+        64,
+        64
+      ],
+      "alpha_values": [
+        255
+      ],
+      "color_count": 5,
+      "anchor": [
+        32,
+        32
+      ],
+      "footprint_cells": [
+        1,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "a15ce919-43b2-4a48-889d-98b3dcf5e2e5",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/a15ce919-43b2-4a48-889d-98b3dcf5e2e5/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/a15ce919-43b2-4a48-889d-98b3dcf5e2e5/recipe.json",
+      "sha256": "98170dd14846f27a8fdaf34ec2965790dc85a83fb7c5ff75c9e8173b368a6632",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "stone_floor.png",
+      "size": [
+        64,
+        64
+      ],
+      "alpha_bbox": [
+        0,
+        0,
+        64,
+        64
+      ],
+      "alpha_values": [
+        255
+      ],
+      "color_count": 4,
+      "anchor": [
+        32,
+        32
+      ],
+      "footprint_cells": [
+        1,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "aeae398a-edb7-4fc7-9aea-a78d7bf5d9e5",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/aeae398a-edb7-4fc7-9aea-a78d7bf5d9e5/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/aeae398a-edb7-4fc7-9aea-a78d7bf5d9e5/recipe.json",
+      "sha256": "5e21d1198c71dae3800ca8dab84e12d870f7cc55aabf39af8507d8bd6d934947",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "mud_floor.png",
+      "size": [
+        64,
+        64
+      ],
+      "alpha_bbox": [
+        0,
+        0,
+        64,
+        64
+      ],
+      "alpha_values": [
+        255
+      ],
+      "color_count": 4,
+      "anchor": [
+        32,
+        32
+      ],
+      "footprint_cells": [
+        1,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "a1935f4d-f80a-47ce-b7d8-b86d3b210772",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/a1935f4d-f80a-47ce-b7d8-b86d3b210772/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/a1935f4d-f80a-47ce-b7d8-b86d3b210772/recipe.json",
+      "sha256": "cbf466aa0a22571f7be3a1f9aba3c4b51226ab4d4a190c4d51f676bf75c13394",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "pillar.png",
+      "size": [
+        64,
+        64
+      ],
+      "alpha_bbox": [
+        11,
+        17,
+        53,
+        57
+      ],
+      "alpha_values": [
+        0,
+        255
+      ],
+      "color_count": 12,
+      "anchor": [
+        32,
+        32
+      ],
+      "footprint_cells": [
+        1,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "f2979142-a28e-4183-9361-e21f037677af",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/f2979142-a28e-4183-9361-e21f037677af/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/f2979142-a28e-4183-9361-e21f037677af/recipe.json",
+      "sha256": "65c8b366d31567018fefa934a390fef5a1ad0753a35f40c369567362731eec96",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "cargo.png",
+      "size": [
+        64,
+        64
+      ],
+      "alpha_bbox": [
+        5,
+        14,
+        58,
+        58
+      ],
+      "alpha_values": [
+        0,
+        255
+      ],
+      "color_count": 13,
+      "anchor": [
+        32,
+        32
+      ],
+      "footprint_cells": [
+        1,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "d35260ab-4592-4740-ae6b-4252d1838cc9",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/d35260ab-4592-4740-ae6b-4252d1838cc9/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/d35260ab-4592-4740-ae6b-4252d1838cc9/recipe.json",
+      "sha256": "a8801332c5d158bcd9f175d06be441f37d7acf44bde760c0ccb0b099eddb8430",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "ledger_desk.png",
+      "size": [
+        64,
+        64
+      ],
+      "alpha_bbox": [
+        6,
+        13,
+        58,
+        56
+      ],
+      "alpha_values": [
+        0,
+        255
+      ],
+      "color_count": 13,
+      "anchor": [
+        32,
+        32
+      ],
+      "footprint_cells": [
+        1,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "c2549386-d2b7-4a91-ab5b-8b16ea13bf3c",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/c2549386-d2b7-4a91-ab5b-8b16ea13bf3c/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/c2549386-d2b7-4a91-ab5b-8b16ea13bf3c/recipe.json",
+      "sha256": "770f02fd2478e89d8b555edd78c13fa1753b2f724087b5a489adb9e6eba68830",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "drain_void.png",
+      "size": [
+        64,
+        64
+      ],
+      "alpha_bbox": [
+        0,
+        0,
+        64,
+        64
+      ],
+      "alpha_values": [
+        255
+      ],
+      "color_count": 8,
+      "anchor": [
+        32,
+        32
+      ],
+      "footprint_cells": [
+        1,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "7faa8b61-a766-4460-90a2-07913d123d0d",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/7faa8b61-a766-4460-90a2-07913d123d0d/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/7faa8b61-a766-4460-90a2-07913d123d0d/recipe.json",
+      "sha256": "aae01df151e7b68fdfda9533d6bbd8d2fadc0ab0bba7cdb70f7c54aba66d3897",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "stairs_x_up.png",
+      "size": [
+        128,
+        64
+      ],
+      "alpha_bbox": [
+        0,
+        0,
+        128,
+        64
+      ],
+      "alpha_values": [
+        255
+      ],
+      "color_count": 6,
+      "anchor": [
+        64,
+        32
+      ],
+      "footprint_cells": [
+        2,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "ed5ee6f5-d62b-4bfa-b4a1-37feb5fd009d",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/ed5ee6f5-d62b-4bfa-b4a1-37feb5fd009d/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/ed5ee6f5-d62b-4bfa-b4a1-37feb5fd009d/recipe.json",
+      "sha256": "cd296ef94f1c0e0e10ca3768bc1ac8e6f0f8caa2222acef4deb7dc295187a3c6",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "gallery_fascia.png",
+      "size": [
+        64,
+        64
+      ],
+      "alpha_bbox": [
+        0,
+        0,
+        64,
+        64
+      ],
+      "alpha_values": [
+        255
+      ],
+      "color_count": 6,
+      "anchor": [
+        32,
+        32
+      ],
+      "footprint_cells": [
+        1,
+        1
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "9fc97b5c-527a-41e1-8eae-109b874626f8",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/9fc97b5c-527a-41e1-8eae-109b874626f8/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/9fc97b5c-527a-41e1-8eae-109b874626f8/recipe.json",
+      "sha256": "d181e8d4e341c9d536cb546f60222211b76c2a6da690ba62fafa4a8af28cefff",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "icon_blade.png",
+      "size": [
+        24,
+        24
+      ],
+      "alpha_bbox": [
+        2,
+        4,
+        20,
+        23
+      ],
+      "alpha_values": [
+        0,
+        255
+      ],
+      "color_count": 6,
+      "anchor": [
+        12,
+        12
+      ],
+      "footprint_cells": [
+        0,
+        0
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "db44b53d-6dbf-4160-98ed-7f75e0b5968e",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/db44b53d-6dbf-4160-98ed-7f75e0b5968e/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/db44b53d-6dbf-4160-98ed-7f75e0b5968e/recipe.json",
+      "sha256": "290d3c4dfcd26c6db938a27e2251a95819df0637e0e44bcf2afefe1a8ba2a01c",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "icon_palm.png",
+      "size": [
+        24,
+        24
+      ],
+      "alpha_bbox": [
+        3,
+        2,
+        22,
+        21
+      ],
+      "alpha_values": [
+        0,
+        255
+      ],
+      "color_count": 5,
+      "anchor": [
+        12,
+        12
+      ],
+      "footprint_cells": [
+        0,
+        0
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "f1f167b3-4f1f-4b22-94f2-694c01e2b23a",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/f1f167b3-4f1f-4b22-94f2-694c01e2b23a/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/f1f167b3-4f1f-4b22-94f2-694c01e2b23a/recipe.json",
+      "sha256": "8c8cd52f884bb964dcb36602c67218f29191c669f29b54c1af9adb4b63d23710",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "icon_needle.png",
+      "size": [
+        24,
+        24
+      ],
+      "alpha_bbox": [
+        2,
+        7,
+        22,
+        18
+      ],
+      "alpha_values": [
+        0,
+        255
+      ],
+      "color_count": 5,
+      "anchor": [
+        12,
+        12
+      ],
+      "footprint_cells": [
+        0,
+        0
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "ff741ce2-9461-4194-a587-bd662d4f831a",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/ff741ce2-9461-4194-a587-bd662d4f831a/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/ff741ce2-9461-4194-a587-bd662d4f831a/recipe.json",
+      "sha256": "083c0459143cbe12278d52e071c5227a1fc7c34e58f9ef9e9870d5bbd97b6715",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    },
+    {
+      "file": "icon_lightness.png",
+      "size": [
+        24,
+        24
+      ],
+      "alpha_bbox": [
+        2,
+        3,
+        21,
+        22
+      ],
+      "alpha_values": [
+        0,
+        255
+      ],
+      "color_count": 5,
+      "anchor": [
+        12,
+        12
+      ],
+      "footprint_cells": [
+        0,
+        0
+      ],
+      "tool": "pixelart_workbench original draw",
+      "drawing_id": "24f07acf-7b4a-4ada-815a-59394a1af4cd",
+      "source_png_url": "https://api.pixellab.ai/mcp/pixel-tools/24f07acf-7b4a-4ada-815a-59394a1af4cd/assets/top/full.png",
+      "source_recipe_url": "https://api.pixellab.ai/mcp/pixel-tools/24f07acf-7b4a-4ada-815a-59394a1af4cd/recipe.json",
+      "sha256": "e55072a0ce62484a6f778de7fb3244da465a56cc1b3a102293eb3e1379d98d27",
+      "review": "Native pixels and API 4x/6x preview reviewed; engine placement not yet reviewed."
+    }
+  ]
+}

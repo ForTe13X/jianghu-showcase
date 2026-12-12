@@ -1,0 +1,352 @@
+{
+  "schema": "jianghu.b01.world_duel_source_qi_walkthrough.v1",
+  "candidate_only": true,
+  "capture_method": "Godot game-side ViewportTexture at normal engine time scale",
+  "candidate_content_hash": "d9c09781ca620897e2f45d4017751b1a0bb68b12d94988c735d1194dc771edc3",
+  "engine": "4.6.2-stable (official)",
+  "narration_engine": "Microsoft Edge TTS via edge-tts",
+  "voice": "en-US-AriaNeural",
+  "rate": "-6%",
+  "continuous_capture": {
+    "candidate_content_hash": "d9c09781ca620897e2f45d4017751b1a0bb68b12d94988c735d1194dc771edc3",
+    "capture_frame_count": 1798,
+    "capture_frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/b01_continuous_walkthrough_frames_world_duel_source_qi_20261008",
+    "capture_frame_size": [
+      640.0,
+      360.0
+    ],
+    "capture_method": "Godot in-game ViewportTexture sampled from the running detached B01 presentation scene",
+    "capture_sample_rate": "one Godot viewport frame every four physics frames (nominally 15 fps)",
+    "draft_actor_commit_count": 22,
+    "draft_round_count_in_current_trace": 2,
+    "errors": [],
+    "event_counts": {
+      "action_started": 61,
+      "action_window_delayed": 2,
+      "actor_downed": 1,
+      "battle_finished": 1,
+      "card_discarded": 1,
+      "draft_closed": 11,
+      "draft_committed": 22,
+      "draft_offered": 20,
+      "draft_opened": 10,
+      "hard_cc_ended": 3,
+      "hard_cc_started": 3,
+      "hit": 51,
+      "miss": 13,
+      "move_completed": 4,
+      "move_started": 4,
+      "passive_effect_resolved": 18,
+      "phase_changed": 182,
+      "projectile_contact": 6,
+      "projectile_spawned": 6,
+      "qi_regenerated": 76,
+      "skill_effect_resolved": 6
+    },
+    "last_combat_tick": 1200,
+    "last_event_summary": [
+      "draft_opened:"
+    ],
+    "limitations": [
+      "The playback script selects cards and commits commands; this is not a human-input playtest.",
+      "The speed-11 trace sets the already source-derived speed on the detached candidate actor; it does not mutate or save a world character.",
+      "The two fixed-seed scenarios are separate detached traces shown in one continuous viewport recording.",
+      "Candidate timing, poise, damage and control values remain tuning evidence, not balance results."
+    ],
+    "ok": true,
+    "reason": "capture duration reached",
+    "scenario_records": [
+      {
+        "battle_id": "rt.battle.b01_core_compare_control",
+        "initial_combat_tick": 0,
+        "player_source_speed": 11,
+        "scenario_id": "rt.scenario.b01_world_duel_control_hold",
+        "seed": 71000,
+        "started_at_capture_seconds": 0.0
+      },
+      {
+        "battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+        "seed": 71000,
+        "started_at_capture_seconds": 36.017
+      },
+      {
+        "battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+        "initial_combat_tick": 0,
+        "player_source_speed": 14,
+        "scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+        "seed": 71095,
+        "started_at_capture_seconds": 95.983
+      }
+    ],
+    "simulation_method": "RtBattleStep stepped at the 60 Hz physics callback; the presentation refreshed only from reducer results",
+    "terminal_result": "",
+    "wall_capture_seconds": 120.017
+  },
+  "boundary_capture": {
+    "battle_id": "rt.battle.b01_source_qi_game_capture",
+    "candidate_only": true,
+    "capture_method": "Godot game-side ViewportTexture",
+    "captures": [
+      {
+        "file": "reports/next_stage/b01/world_duel_source_qi_20261008/qi_tick_30_before.png",
+        "phase": "action",
+        "resolution": [
+          1280,
+          720
+        ],
+        "sha256": "c6f982b12e91eeaef27c2fbc0ad17a0ea8c8b53e51c0c76c3818bf8a14542ac6",
+        "stage": "candidate state immediately before the tick-30 boundary",
+        "tick": 30
+      },
+      {
+        "file": "reports/next_stage/b01/world_duel_source_qi_20261008/qi_tick_30_after.png",
+        "phase": "action",
+        "resolution": [
+          1280,
+          720
+        ],
+        "sha256": "a5406ad178fc76586b4e41a53b3dbef4c5d08f77bec7cf64634ffc704ac808c5",
+        "stage": "tick-30 source Qi regeneration rendered in the Godot duel viewport",
+        "tick": 31
+      }
+    ],
+    "content_hash": "d9c09781ca620897e2f45d4017751b1a0bb68b12d94988c735d1194dc771edc3",
+    "elapsed_seconds": 0.084,
+    "engine": {
+      "build": "official",
+      "hash": "71f334935c000924d403448e698df4441130df18",
+      "hex": 263682,
+      "major": 4,
+      "minor": 6,
+      "patch": 2,
+      "status": "stable",
+      "string": "4.6.2-stable (official)",
+      "timestamp": 0
+    },
+    "errors": [],
+    "legacy_turn_ticks": 30,
+    "limitations": [
+      "Scripted detached candidate state; not ordinary human input or balance evidence.",
+      "The 3x3 fixture is not source arena geometry; portal endpoints and inner walls remain blocked.",
+      "No world entry, canonical save, settlement, or reward path ran.",
+      "B01 world entry and B02 remain closed."
+    ],
+    "scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+    "schema": "jianghu.b01.world_duel_source_qi_capture.v1",
+    "simulation": "RtBattleFactory.begin + RtBattleStep.step",
+    "source_turn": {
+      "actors": {
+        "rival": {
+          "qi_after": 15,
+          "qi_before": 10,
+          "regenerated": 5,
+          "source_qi_per_turn": 5
+        },
+        "world_player": {
+          "qi_after": 16,
+          "qi_before": 10,
+          "regenerated": 6,
+          "source_qi_per_turn": 6
+        }
+      },
+      "boundary_tick": 30,
+      "events": [
+        {
+          "actor_id": "world_player",
+          "amount": 6,
+          "kind": "qi_regenerated",
+          "qi": 16,
+          "source": "legacy_turn_source_candidate_v1",
+          "tick": 30
+        },
+        {
+          "actor_id": "rival",
+          "amount": 5,
+          "kind": "qi_regenerated",
+          "qi": 15,
+          "source": "legacy_turn_source_candidate_v1",
+          "tick": 30
+        }
+      ],
+      "rng_cursors_unchanged": true,
+      "state_tick_after_step": 31
+    },
+    "world_seed": 71000
+  },
+  "narration_segments": [
+    {
+      "index": 1,
+      "image": "qi_tick_30_before.png",
+      "caption": "B01 realtime sparring • detached exact-pair candidate",
+      "transcript": "This is the current detached B zero one Qinghe duel candidate, using Chen Yu and the authored rival with separate source loadouts. The open three by three board is a test fixture. The source portal cells and inner walls remain unspecified, so the world encounter stays closed.",
+      "audio_file": "reports/next_stage/b01/world_duel_source_qi_20261008/narration/scene_01.mp3",
+      "audio_duration_seconds": 19.296,
+      "start_seconds": 0.0,
+      "end_seconds": 19.296,
+      "slide_duration_seconds": 20.096
+    },
+    {
+      "index": 2,
+      "image": "qi_tick_30_before.png",
+      "caption": "Owner-selected cadence • 30 realtime ticks per source turn",
+      "transcript": "The owner selected thirty realtime ticks for each source legacy turn. That is a half second interval at sixty ticks per second in this candidate, not universal timing equivalence. The detached ruleset pins this cadence, while each actor retains its own source Qi regeneration amount.",
+      "audio_file": "reports/next_stage/b01/world_duel_source_qi_20261008/narration/scene_02.mp3",
+      "audio_duration_seconds": 20.304,
+      "start_seconds": 20.096,
+      "end_seconds": 40.4,
+      "slide_duration_seconds": 21.104
+    },
+    {
+      "index": 3,
+      "image": "qi_tick_30_before.png",
+      "caption": "Before the boundary • Chen Yu and rival remain at 10 Qi",
+      "transcript": "The real encounter supplies six Qi per turn for Chen Yu and five for the rival. This frame shows both actors at ten Qi just before the update. Reaching tick thirty does not apply it until the next reducer step, which makes the boundary visible.",
+      "audio_file": "reports/next_stage/b01/world_duel_source_qi_20261008/narration/scene_03.mp3",
+      "audio_duration_seconds": 16.968,
+      "start_seconds": 41.2,
+      "end_seconds": 58.168,
+      "slide_duration_seconds": 17.768
+    },
+    {
+      "index": 4,
+      "image": "qi_tick_30_after.png",
+      "caption": "Tick 30 • Chen Yu +6 Qi • Qinghe rival +5 Qi",
+      "transcript": "At tick thirty, the reducer regenerates six Qi for Chen Yu, moving ten to sixteen, and five for the rival, moving ten to fifteen. Both events are recorded before action work. The deck, hit, and effect random cursors are unchanged.",
+      "audio_file": "reports/next_stage/b01/world_duel_source_qi_20261008/narration/scene_04.mp3",
+      "audio_duration_seconds": 17.976,
+      "start_seconds": 58.968,
+      "end_seconds": 76.944,
+      "slide_duration_seconds": 18.776
+    },
+    {
+      "index": 5,
+      "image": "qi_tick_30_after.png",
+      "caption": "Continuous Godot capture • scripted detached gameplay",
+      "transcript": "The normal speed Godot capture runs for one hundred twenty seconds and records one thousand seven hundred ninety eight frames. Across separate source-build traces it includes drafts, movement, projectiles, attacks and seventy six Qi regeneration events. Commands are scripted; no world state or rewards are used.",
+      "audio_file": "reports/next_stage/b01/world_duel_source_qi_20261008/narration/scene_05.mp3",
+      "audio_duration_seconds": 22.296,
+      "start_seconds": 77.744,
+      "end_seconds": 100.04,
+      "slide_duration_seconds": 23.096
+    },
+    {
+      "index": 6,
+      "image": "qi_tick_30_after.png",
+      "caption": "Candidate evidence only • B01 world entry and B02 remain closed",
+      "transcript": "This is mapping and gameplay evidence, not human timing acceptance or balance. The open board does not infer portal endpoints or alley walls. No production battle, save, settlement, or reward path ran. World entry stays closed until the authoritative source geometry is supplied, and B zero two remains closed.",
+      "audio_file": "reports/next_stage/b01/world_duel_source_qi_20261008/narration/scene_06.mp3",
+      "audio_duration_seconds": 23.856,
+      "start_seconds": 100.84,
+      "end_seconds": 124.696,
+      "slide_duration_seconds": 24.656
+    }
+  ],
+  "video_review_frames": [
+    {
+      "file": "reports/next_stage/b01/world_duel_source_qi_20261008/qa/addendum_review_1.jpg",
+      "sha256": "5380a8f2201c4be273682248a03a22f559fe3245bda90c5f946ca3eaca8438c6",
+      "playback_seconds": 2.0
+    },
+    {
+      "file": "reports/next_stage/b01/world_duel_source_qi_20261008/qa/addendum_review_2.jpg",
+      "sha256": "26f814ffa91fa7591373e2e990c9832ad54da6996d78dbd8067bf258a58cbfd0",
+      "playback_seconds": 42.0
+    },
+    {
+      "file": "reports/next_stage/b01/world_duel_source_qi_20261008/qa/addendum_review_3.jpg",
+      "sha256": "a15735ea3ec84f0d932fec33b803fc436123f0ca154ca655269c991edbec98eb",
+      "playback_seconds": 82.0
+    },
+    {
+      "file": "reports/next_stage/b01/world_duel_source_qi_20261008/qa/addendum_review_4.jpg",
+      "sha256": "da85166e75c46f5795a1064d875a503c0e4f0a74f218f7f702078f5a611e62b3",
+      "playback_seconds": 124.0
+    }
+  ],
+  "addendum": {
+    "video": "reports/next_stage/b01/world_duel_source_qi_20261008/world_duel_source_qi_addendum.mp4",
+    "video_sha256": "9c28013d140bb52f367ce3e8cc9543d96adcb360526863d3401ca4a3a868eac5",
+    "duration_seconds": 126.0,
+    "continuous_capture_duration_seconds": 119.867,
+    "post_capture_last_frame_hold_seconds": 6.129,
+    "audio": "reports/next_stage/b01/world_duel_source_qi_20261008/world_duel_source_qi_narration.mp3",
+    "audio_sha256": "9b4f8476272b6d2a5774a3b3f06bf0099e356e154755a49a282b586c504a7540",
+    "subtitles": "reports/next_stage/b01/world_duel_source_qi_20261008/world_duel_source_qi_subtitles.srt",
+    "subtitles_sha256": "2aa0b39675be6567862d84bd7092191f57699c6fcbd0ae3f9abd65b6a0e81ff1"
+  },
+  "full_walkthrough": {
+    "base_video": "reports/next_stage/b01/oneshot_walkthrough_2026-10-08/jianghu_next_stage_walkthrough_2026-10-08_full_current.mp4",
+    "base_duration_seconds": 945.736,
+    "video": "reports/next_stage/b01/world_duel_source_qi_20261008/jianghu_next_stage_walkthrough_2026-10-08_full_world_duel_qi.mp4",
+    "video_sha256": "baf52baa903ee3c49354a0694fee32a253be77d45e8fe8d5a6fbcc59ad9daa97",
+    "duration_seconds": 1071.736,
+    "subtitles": "reports/next_stage/b01/world_duel_source_qi_20261008/jianghu_next_stage_walkthrough_2026-10-08_full_world_duel_qi.srt",
+    "subtitles_sha256": "170af51e2d55c114c2565920c532e867b20436466ca7b74a3e86dc410f139021",
+    "appended_addendum": "reports/next_stage/b01/world_duel_source_qi_20261008/world_duel_source_qi_addendum.mp4"
+  },
+  "source_sha256": {
+    "godot/reports/next_stage/b01/world_duel_source_qi_20261008/capture_report.json": "bb1238581a7a209127903daeeb143dbac054b5cbd049ab5e0bd8a618f06fdf46",
+    "godot/reports/next_stage/b01/world_duel_source_qi_20261008/continuous_capture_report.json": "b6431d65e102e55b3fbfd5f6582bdff930899e9feba6dad7e7fa7a73fa281c1a",
+    "godot/reports/next_stage/b01/b01_world_duel_source_qi_capture_20261008.gd": "515f28aacb57d15dc0be597ecee13adf6c0a531d451d4d35b05480020f2c99c6",
+    "godot/reports/next_stage/b01/b01_world_duel_source_qi_continuous_capture_20261008.gd": "9033d5476aacaa24a878cd897836702b4be44f40bdd32e02037c46c732d4eb79",
+    "godot/reports/next_stage/b01/b01_world_duel_source_qi_continuous_capture_20261008.tscn": "9ae8419fb9d0c1635d731270f1280ee5d0506420dfbe44ba429583269ff4aba8",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/rulesets.json": "af9af5882244647614dd80d1f65e0eb901e18af00fec60ffea1bde1da50d2033",
+    "godot/labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1/scenarios.json": "4be45afc5b552013dafe90b691b5022bbe5b7735f16aae0a02ba44c9ddfb44d3",
+    "godot/labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+    "godot/tests/unit/test_world_sparring_duel_playtest.gd": "0bb516039f4ff53ee410b98dbf2fe48f450250df6153dd7544e3a13a38df5bed",
+    "godot/tests/unit/test_world_sparring_mapper.gd": "2a1fadf25de56f8821b9fc9ec4632fbbc560d934eecec64e7e1f10416550e4b9"
+  },
+  "limitations": [
+    "Gameplay inputs are scripted; this is not ordinary human input or balance evidence.",
+    "The continuous run uses separate detached scenario traces; it does not attach to canonical world state.",
+    "The open 3x3 board does not assert source portal or interior wall geometry.",
+    "No production battle entry, world save, settlement, or reward path ran.",
+    "B01 world entry and B02 remain closed pending authoritative source geometry."
+  ],
+  "candidate_sweep": {
+    "report": "godot/reports/next_stage/b01/world_duel_source_qi_20261008/seed_sweep_report.json",
+    "report_sha256": "6a2331fccc3ae68a0258af9b2c749e4a583102a6bd0192ebbbada3dd2b00fac6",
+    "gut_log": "godot/reports/next_stage/b01/b01_world_duel_source_qi_gut_20261008.log",
+    "gut_log_sha256": "9b4a2574ad622a6cc6c68661562d7153d0cf1e8f28ae51c6c856d163ccbc8374",
+    "matched_seed_range": [
+      71000,
+      71009
+    ],
+    "trial_count": 20,
+    "summary": {
+      "baseline": {
+        "trials": 10,
+        "player_wins": 0,
+        "defeats": 10,
+        "draws": 0,
+        "rival_hp_mean": 51.6,
+        "rival_hp_median": 57.5,
+        "rival_hp_range": [
+          1,
+          96
+        ]
+      },
+      "control": {
+        "trials": 10,
+        "player_wins": 7,
+        "defeats": 3,
+        "draws": 0,
+        "rival_hp_mean": 9.7,
+        "rival_hp_median": 0.0,
+        "rival_hp_range": [
+          0,
+          85
+        ]
+      },
+      "matched_seed_rival_hp_comparison": {
+        "control_lower": 8,
+        "control_higher": 2,
+        "equal": 0
+      }
+    },
+    "interpretation": "Scripted detached-candidate evidence only; not balance acceptance."
+  }
+}

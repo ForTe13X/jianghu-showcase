@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.armor.xuanwu_zhongjia",
+	"display_name": "玄武重甲",
+	"item_type": "armor",
+	"equip_slot": "armor",
+	"rarity": "rare",
+	"stat_mods": {"defense": 14, "speed": -4},
+	"grant_status_ids": ["status.qinghe.jingang_bufang"],
+	"base_value": 160,
+	"tags": ["iron", "scarce"]
+}

@@ -1,0 +1,599 @@
+{
+  "schema_version": 1,
+  "date": "2026-09-26",
+  "scope": "Development ground-only comparison over the original Encounter renderer and V35 private overlay; not evidence of the later normal layered helper.",
+  "capture_runtime_snapshot": {
+    "observed_at": "2026-09-26T08:30:32+08:00",
+    "evidence_origin": "Read from disk after root confirmed capture completed and before normal integration edits.",
+    "files": [
+      {
+        "path": "project.godot",
+        "bytes": 1157,
+        "sha256": "E009A3A233514FD2119F4487438096FB83F7CBFD695970175B936C7DDFD5E421",
+        "observed_at": "2026-09-26T08:30:32.0704439+08:00"
+      },
+      {
+        "path": "labs/skeleton_lab/screens/encounter_tile_screen.gd",
+        "bytes": 44838,
+        "sha256": "8988CCAF6911542E27462A24F193470D58CF881186BEF7D8405CA6BB8E937274",
+        "observed_at": "2026-09-26T08:30:32.0736083+08:00"
+      },
+      {
+        "path": "labs/skeleton_lab/screens/encounter_tile_screen.tscn",
+        "bytes": 6392,
+        "sha256": "3F82B1B2B5AC46550FDDB498EAF963370758D922B6F37F2B454C2E8EF508DE2D",
+        "observed_at": "2026-09-26T08:30:32.0739633+08:00"
+      },
+      {
+        "path": "labs/skeleton_lab/encounter_tile_catalog.gd",
+        "bytes": 24892,
+        "sha256": "36CF4BE5C6C505A50AF107F96F96DD3822A6470D453F1E7A7A245A0D01A151C3",
+        "observed_at": "2026-09-26T08:30:32.0742898+08:00"
+      },
+      {
+        "path": "labs/skeleton_lab/main.gd",
+        "bytes": 277594,
+        "sha256": "61FFE4E26BD20D4FC37E11180C07A61484DAEE911C9FB75A48D4BB76005E81DE",
+        "observed_at": "2026-09-26T08:30:32.0748144+08:00"
+      },
+      {
+        "path": "labs/standalone_qinghe/bamboo_district_candidate_tour.gd",
+        "bytes": 25984,
+        "sha256": "7B7987CF7394EE6A8A4C1CBA427C0F8054CAC3A946A0E56C7574DB0D87EBD001",
+        "observed_at": "2026-09-26T08:30:32.0751317+08:00"
+      },
+      {
+        "path": "labs/standalone_qinghe/bamboo_district_candidate_tour.tscn",
+        "bytes": 231,
+        "sha256": "9F74C7F9109A3BF58326DAA187AC1900D90A6AD2FB516C72B67080ECEA8F9EBD",
+        "observed_at": "2026-09-26T08:30:32.0754325+08:00"
+      },
+      {
+        "path": "labs/standalone_qinghe/bamboo_district_seam_tour.gd",
+        "bytes": 491,
+        "sha256": "5B4EDCAC7316A7092B7E738C108CCA688651D1DC4EC835322596FF7F9D584E70",
+        "observed_at": "2026-09-26T08:30:32.0757503+08:00"
+      },
+      {
+        "path": "labs/standalone_qinghe/bamboo_district_seam_tour.tscn",
+        "bytes": 221,
+        "sha256": "55D8B70998934758840F2FBB3EDF85E6D54CF2D3BF44908E0D86BB025D48E240",
+        "observed_at": "2026-09-26T08:30:32.0760560+08:00"
+      },
+      {
+        "path": "labs/standalone_qinghe/bamboo_district_native_join_tour.gd",
+        "bytes": 362,
+        "sha256": "C37B253A1767E10F002F3E5DD8B92AE362CCAEFFEE4F048C06468250C0EA7E2C",
+        "observed_at": "2026-09-26T08:30:32.0763485+08:00"
+      },
+      {
+        "path": "labs/standalone_qinghe/bamboo_district_native_join_tour.tscn",
+        "bytes": 234,
+        "sha256": "0D84DBFEE82539980757ECD62DE5E87D8A39F4F8784A34ED5EE25B89ABD628EC",
+        "observed_at": "2026-09-26T08:30:32.0766464+08:00"
+      }
+    ]
+  },
+  "revision": "bamboo_v37",
+  "decision": "LOCAL_VISUAL_GATE_ACCEPTED_FOR_NORMAL_INTEGRATION",
+  "normal_runtime_integration_verified": false,
+  "production_admitted_by_this_recording": false,
+  "source_jobs": [],
+  "new_pixellab_jobs": 0,
+  "pixel_verification": {
+    "reconstructed_from_v36_and_native_south_mask": true,
+    "owned_pixels": 64033,
+    "changed_extended_pixels": 57766,
+    "retired_old_road_pixels_from_64px_left": 123,
+    "south_finish_record": {
+      "source": "../bamboo_v35/runtime_shaded_context.png",
+      "input": "../bamboo_v36/extended_ground.png",
+      "source_sha256": "460727a281c2fafa638828dbab63687e58150508569a06ca4da060a3184fd0c9",
+      "input_sha256": "1b3369813e8599d50bdf277d2b8319c888fc154fb8ab4537d4b78ba09ee95b63",
+      "owned_pixels": 64033,
+      "changed_pixels": 57766,
+      "native_pixel_selection_only": true,
+      "outer_ring_unchanged": true,
+      "retired_old_road_pixels_replaced_from_native_cell_left": 123,
+      "road_pixels_unchanged": 44106,
+      "ground_sha256": "41fc21a69f7921b288b41636418533583bcbccecc2bd2706361b9318a2bca37f"
+    },
+    "outer_32px_ring_equal_v35": true,
+    "upper_v34_interior_equal_v35": true,
+    "road_pixels_equal_v35": 44106
+  },
+  "inherited_v35_snapshot": {
+    "manifest": {
+      "path": "docs/design/art_trials/bamboo_v35/SOURCE_ASSETS.json",
+      "bytes": 72195,
+      "sha256": "F4745F2235B9E43F517EDFE9D39C0C909144AB821362F34B138FBB48C89105B1"
+    },
+    "verified_sources_and_records": 87,
+    "mismatches": [],
+    "unchanged_source_snapshot": true
+  },
+  "runtime_setup": {
+    "main_scene": "res://labs/skeleton_lab/main.tscn",
+    "save_directory": "user://bamboo_district_candidate_tour_saves",
+    "path": "Main -> World entry -> Encounter",
+    "staging": [
+      "New game and Bamboo tile in separate evidence save",
+      "Initial transient player foot at world (480,668)"
+    ],
+    "inventory_or_resource_staging": false,
+    "ground_world_origin": [
+      358,
+      288
+    ],
+    "ground_native_dimensions": [
+      1042,
+      512
+    ],
+    "ownership_core_xywh": [
+      390,
+      320,
+      978,
+      448
+    ],
+    "camera": "Normal Encounter follow-camera; no fixed world root",
+    "layering": "Candidate after inherited Shade, world Y-sort proxies below action markers and UI",
+    "object_instances": 14,
+    "unique_object_images": 11,
+    "original_blockers": 25,
+    "retired_template_district_blockers": 5,
+    "hidden_core_legacy_props": 3,
+    "hidden_core_legacy_nature": 4,
+    "retained_visible_legacy_props": 16,
+    "rebuilt_retained_blockers": 17,
+    "candidate_base_blockers": 17,
+    "final_blockers": 34,
+    "retained_whole_halo_visual_proxies": 4,
+    "ownership_note": "Rebuild collision from known retained visible prop kinds before hiding their original render nodes; copy whole retained prop/nature visuals intersecting halo above new ground.",
+    "actor_authority": "Existing screen player/NPC motion and atlas animation; Sprite2D proxies only represent them in candidate Y-sort."
+  },
+  "validation": {
+    "godot_version": "4.6.2.stable.official.71f334935",
+    "movie_maker_exit_code": 0,
+    "exit_code_evidence_origin": "Root capture operator report",
+    "completion_markers_verified_in_log": true,
+    "mcp_compile": {
+      "separate_check_claimed": false
+    },
+    "new_full_gut": false,
+    "exported_build_verified": false
+  },
+  "observations": {
+    "accepted_distance_logical_pixels": 2336.39382624626,
+    "blocked_post_push_frames": 19,
+    "narrative_state_unchanged_valid_saved": true,
+    "forage_state_changed_valid_saved": true,
+    "final_foot": [
+      874.8223,
+      631.8019
+    ],
+    "rendered_camera": [
+      555,
+      408
+    ],
+    "log_observations": [
+      "BAMBOO DISTRICT TOUR before explore; valid true; unchanged true; save matches true",
+      "BAMBOO DISTRICT TOUR after explore; valid true; unchanged true; save matches true",
+      "BAMBOO DISTRICT TOUR action receipt explore; 亭柱留有新磨出的绳痕，石阶旁还有被靴底压断的嫩竹。; position preserved true; camera (826.0, 320.0)",
+      "BAMBOO DISTRICT TOUR before forage; valid true; unchanged true; save matches true",
+      "BAMBOO DISTRICT TOUR after forage; valid true; unchanged false; save matches true",
+      "BAMBOO DISTRICT TOUR action receipt forage; 搜得：轻竹甲, 轻竹甲, 货资 2 份; position preserved true; camera (555.0, 408.0)",
+      "BAMBOO DISTRICT TOUR final; valid true; unchanged false; save matches true",
+      "BAMBOO DISTRICT TOUR complete; accepted distance 2336.39382624626; probe blocked frames 19; explore verified true; forage verified true; final foot (874.8223, 631.8019); camera (555.0, 408.0); staged development candidate, not production admission or complete external-join acceptance"
+    ],
+    "forage_receipt": "搜得：轻竹甲, 轻竹甲, 货资 2 份",
+    "loot_note": "Separate fresh games can yield different receipts; no terrain-caused equality is asserted."
+  },
+  "capture": {
+    "movie": {
+      "path": "docs/design/art_trials/bamboo_v37/district_native_join_tour.mp4",
+      "bytes": 27897507,
+      "sha256": "7A91A7D8058B963D40648485579AAEAEF06BE2C041F8DF73F32BC3303F516251"
+    },
+    "ffprobe": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "h264",
+          "width": 1280,
+          "height": 720,
+          "r_frame_rate": "30/1",
+          "avg_frame_rate": "30/1",
+          "duration": "42.633333",
+          "nb_frames": "1279"
+        }
+      ],
+      "format": {
+        "duration": "42.633333"
+      }
+    },
+    "raw_avi": {
+      "path": "docs/design/art_trials/bamboo_v37/district_native_join_raw.avi",
+      "bytes": 187984686,
+      "sha256": "AA0ECE9CD78C4F6BEFF179C329C72A6B372C01E5AB1C78A3CABDEEAEDD4B3FBF"
+    },
+    "rendered_log": {
+      "path": "docs/design/art_trials/bamboo_v37/district_native_join_tour.log",
+      "bytes": 21971,
+      "sha256": "AC16BFDABB6647DC64109B1280D0F7DD6DEA92AFB3B069009A131351F7D4AC72"
+    },
+    "stills": [
+      {
+        "path": "docs/design/art_trials/bamboo_v37/runtime_connector.png",
+        "bytes": 966082,
+        "sha256": "BAD98E59EBCBB1CB8B6CFB8B89597F36987A3921A627A801267659A5816915B6",
+        "dimensions": [
+          1280,
+          720
+        ],
+        "mode": "RGB",
+        "time_seconds": 7.8,
+        "decoded_pixels_match_ffmpeg_extraction": true,
+        "independently_visually_inspected": true,
+        "root_visually_inspected": false
+      },
+      {
+        "path": "docs/design/art_trials/bamboo_v37/runtime_south_join.png",
+        "bytes": 759551,
+        "sha256": "779398AC3F3669C4FB3001E1C34BE849DA24E72FF5664BC494AFCBEA054307FD",
+        "dimensions": [
+          1280,
+          720
+        ],
+        "mode": "RGB",
+        "time_seconds": 12.5,
+        "decoded_pixels_match_ffmpeg_extraction": true,
+        "independently_visually_inspected": true,
+        "root_visually_inspected": true
+      },
+      {
+        "path": "docs/design/art_trials/bamboo_v37/runtime_pavilion_collision.png",
+        "bytes": 886714,
+        "sha256": "A4726EBBE3906F45CE7D0A00B66AEBAE694DA18DDB486259364C0985FC7BB7F5",
+        "dimensions": [
+          1280,
+          720
+        ],
+        "mode": "RGB",
+        "time_seconds": 18.5,
+        "decoded_pixels_match_ffmpeg_extraction": true,
+        "independently_visually_inspected": true,
+        "root_visually_inspected": false
+      },
+      {
+        "path": "docs/design/art_trials/bamboo_v37/runtime_pavilion_receipt.png",
+        "bytes": 948160,
+        "sha256": "1998C7E9FC7D5C42BE19128829CBCDAF47B7BB0F7BA2149F948B29B9F06D3B97",
+        "dimensions": [
+          1280,
+          720
+        ],
+        "mode": "RGB",
+        "time_seconds": 20.5,
+        "decoded_pixels_match_ffmpeg_extraction": true,
+        "independently_visually_inspected": true,
+        "root_visually_inspected": false
+      },
+      {
+        "path": "docs/design/art_trials/bamboo_v37/runtime_pavilion_gap.png",
+        "bytes": 1021548,
+        "sha256": "2C520B5CD7AAD214BD7BC9CA21AEDBD86325CBB6CF8594A90463E387E47288FC",
+        "dimensions": [
+          1280,
+          720
+        ],
+        "mode": "RGB",
+        "time_seconds": 22.9,
+        "decoded_pixels_match_ffmpeg_extraction": true,
+        "independently_visually_inspected": true,
+        "root_visually_inspected": true
+      },
+      {
+        "path": "docs/design/art_trials/bamboo_v37/runtime_north_join.png",
+        "bytes": 985895,
+        "sha256": "7DE03FF9047276FB3934EB588AD113B1E4C7E411FA2D4B442867E0307A9F21BD",
+        "dimensions": [
+          1280,
+          720
+        ],
+        "mode": "RGB",
+        "time_seconds": 30.4,
+        "decoded_pixels_match_ffmpeg_extraction": true,
+        "independently_visually_inspected": true,
+        "root_visually_inspected": false
+      },
+      {
+        "path": "docs/design/art_trials/bamboo_v37/runtime_forage.png",
+        "bytes": 984163,
+        "sha256": "B89F93FCBA5A0107EDFFE95E61384A4110FFC1D7C2A8CA17B2865E4450BE7026",
+        "dimensions": [
+          1280,
+          720
+        ],
+        "mode": "RGB",
+        "time_seconds": 41.1,
+        "decoded_pixels_match_ffmpeg_extraction": true,
+        "independently_visually_inspected": true,
+        "root_visually_inspected": false
+      }
+    ]
+  },
+  "art_and_recipe_snapshot": [
+    {
+      "path": "docs/design/art_trials/bamboo_v37/extended_ground.png",
+      "bytes": 175394,
+      "sha256": "A5FBE570645021ED3759E6C4D6BE10CAB46AE55DFA6901EA9F849213AE03C10E",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v37/finish_south.py",
+      "bytes": 2896,
+      "sha256": "09D65347CEC945C4F1CACEC9BFBE0816B3FDDC9169E406CF5B8E9F191D59BB4D"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v37/ground.png",
+      "bytes": 177682,
+      "sha256": "41FC21A69F7921B288B41636418533583BCBCCECC2BD2706361B9318A2BCA37F",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v37/south_finish.json",
+      "bytes": 602,
+      "sha256": "D807CB909C17CBABDB8F4B728D153C11B3E6BAA8CCABD20CF2C64D8E10BACCBC"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v37/south_native_ownership.png",
+      "bytes": 2795,
+      "sha256": "8F5DFCB6BC53EF23EEF554EB45420FA774E5FE689B450FF15326D6D77C5E2957",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "L"
+    }
+  ],
+  "reference_snapshot": [
+    {
+      "path": "docs/design/art_trials/bamboo_v29/bamboo_edge_culms_26.png",
+      "bytes": 30190,
+      "sha256": "5F9B3A34890E2EFD17DA663865D887EDDE0E69DCB21700F4B1D2E92AECB81C2B",
+      "dimensions": [
+        160,
+        192
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/bamboo_edge_mass_candidate.png",
+      "bytes": 23375,
+      "sha256": "B942B967B89AE26B0BED5FFB4C8B17FF5713FA86320A885DBB9FF88D4560F5BC",
+      "dimensions": [
+        128,
+        160
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/bamboo_lateral_candidate.png",
+      "bytes": 26310,
+      "sha256": "C7B3CBC83880FB12672E2CBC9C28ED7B0C15697D7D91B3F4D8AF4799F4F713E0",
+      "dimensions": [
+        160,
+        160
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/hero_canopy_candidate_14.png",
+      "bytes": 21473,
+      "sha256": "4FA65FD320D6805E0ACEFB179CF59F155DB52C0F16ADCA91B573AF718547F8D0",
+      "dimensions": [
+        160,
+        160
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/hero_tree_trunk_candidate.png",
+      "bytes": 15051,
+      "sha256": "AEA0F27765C219D8A8E9675C4A6D9B3F460DF3404C9FF798620A5F2075A48ABA",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v29/understory_low_19.png",
+      "bytes": 9397,
+      "sha256": "72AA1DC70E9E8FD1AC878B54BA7451B3416A10707DD9BFE1F8C8E37E3DD551D6",
+      "dimensions": [
+        96,
+        64
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/dense_bamboo.png",
+      "bytes": 67036,
+      "sha256": "FBDFB4C79C8B33B3F7B5B2C22D3380D13D3C6B7660A2FEDC48A55B0E62E63C40",
+      "dimensions": [
+        256,
+        192
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v34/low_forest_edge.png",
+      "bytes": 20190,
+      "sha256": "E6E5B14265542BF79DFDB98B11BB03C00FDF406BC53607E441A2AC19EF5BC46B",
+      "dimensions": [
+        192,
+        64
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/district_tree.png",
+      "bytes": 69452,
+      "sha256": "221CF8589138EE522E5C1ACFB05357F28EEFBDFF19C617A4B5CB53A0827F568A",
+      "dimensions": [
+        224,
+        256
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/EVIDENCE.json",
+      "bytes": 20469,
+      "sha256": "3B14FC1BE2672F12D3DB6D9C34F5183129C3826E5A61B2AD81A5D5F38BB84921"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/extended_ground.png",
+      "bytes": 213979,
+      "sha256": "70A31FE0DAE1C5EA239AAB8B48AD42CD1AD697126DEDE20D452556E72959DF3F",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/ground.png",
+      "bytes": 217134,
+      "sha256": "38C96F75C1EFFCB1E44D9E97114BD0140CF740A2AED9A5C2B94F0F871EDB30B6",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/objects.json",
+      "bytes": 5952,
+      "sha256": "18F071E87B89DBC2CE3626819437FB017263283FBC8405C752B20763CA5F4F20"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/road_ownership.png",
+      "bytes": 3714,
+      "sha256": "90DB8C113A00CF9497841EAB715BB88653D9BDB4173103E182BA9D514432205D",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "L"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/runtime_shaded_context.png",
+      "bytes": 38449,
+      "sha256": "460727A281C2FAFA638828DBAB63687E58150508569A06CA4DA060A3184FD0C9",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/SOURCE_ASSETS.json",
+      "bytes": 72195,
+      "sha256": "F4745F2235B9E43F517EDFE9D39C0C909144AB821362F34B138FBB48C89105B1"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/stone_cluster.png",
+      "bytes": 16576,
+      "sha256": "566CB972D43E5587C04923607CDF758EEE612775DAD190A008FCBD82F798EBF3",
+      "dimensions": [
+        128,
+        128
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v35/stone_pavilion_clean.png",
+      "bytes": 48867,
+      "sha256": "4D85E837477396CD285F192BE3AA61AB246A6FCAAE44DA3646B484B314B2DED2",
+      "dimensions": [
+        224,
+        160
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v36/EVIDENCE.json",
+      "bytes": 31033,
+      "sha256": "658183B8D2BBD857934A9309D61A6A05FC2774CE10C0A9A66D2986ECD14CA153"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v36/extended_ground.png",
+      "bytes": 212326,
+      "sha256": "1B3369813E8599D50BDF277D2B8319C888FC154FB8AB4537D4B78BA09EE95B63",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v36/GENERATION.md",
+      "bytes": 7473,
+      "sha256": "4422B83C90C000E1FC4748E09C857D854774B30D0CC90CF2B554883DE746BE63"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v36/ground.png",
+      "bytes": 213413,
+      "sha256": "E3475CA0647D0022652FD271B25736EEFC0B4BF9323054D7EB02441D452355C3",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v36/native_boundary_finish.json",
+      "bytes": 521,
+      "sha256": "470F673A0E6F7D1E47168B4BCA31B2C4480373B2990176AE61AFAF5CC6BCBA65"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v36/native_boundary_finish.py",
+      "bytes": 3161,
+      "sha256": "8F43830BE29F73742C7F9D94926B794B46F4FC87EC97933CCE3E21D9B2AA945F"
+    },
+    {
+      "path": "docs/design/art_trials/bamboo_v36/native_boundary_ownership.png",
+      "bytes": 3055,
+      "sha256": "E92064EFE861CC289B13E2A957687766D6947592A909D5AFC6693D42AC55A424",
+      "dimensions": [
+        1042,
+        512
+      ],
+      "mode": "L"
+    }
+  ],
+  "review": {
+    "path": "docs/design/art_trials/bamboo_v37/REVIEW.md",
+    "bytes": 6274,
+    "sha256": "241C3E71266CE5095C66E752F335D4A71FD6D8997BBA2F51BC5948942A2B9FC7"
+  },
+  "limits": [
+    "Development ground-only adapters inherit V35 private overlay and original Encounter renderer.",
+    "No evidence here validates the new normal layered helper or its different ownership/depth/shade behavior.",
+    "Initial Bamboo tile and transient player position are staged in an isolated save; no inventory or reward staging.",
+    "Local halo crossings are not both full regional loops, regional exits, or continuous Town travel.",
+    "No new full GUT, exported build, battle polish, five-biome completion or Human acceptance.",
+    "Old outer ground repetition and brighter district tree remain visible.",
+    "Pre-integration runtime hashes were snapshotted before concurrent normal source edits; current workspace source may now differ."
+  ]
+}

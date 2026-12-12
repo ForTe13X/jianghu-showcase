@@ -1,0 +1,26 @@
+Copyright (c) 2026 Yang Peng (ForTe13X)
+All rights reserved.
+
+This repository is published as a public showcase snapshot of Jianghu (行者江湖),
+which is actively developed in a separate private repository.
+
+Permission is granted to view, clone, and compile this repository locally for
+personal evaluation and study only. Without prior written permission from the
+copyright holder, you may not redistribute, sell, sublicense, publish modified
+versions of, or use any original source code, shaders, lore, documentation, or
+authored assets from this repository in commercial or public projects.
+
+Exceptions:
+- Third-party Rust crate dependencies referenced in rust/Cargo.toml and
+  rust/Cargo.lock are governed by their own respective open-source licenses.
+- Third-party fonts, audio, and open art assets (such as Fusion Pixel fonts and
+  credited upstream materials) remain subject to their original upstream license
+  terms and attribution records.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

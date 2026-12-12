@@ -1,0 +1,109 @@
+{
+  "task": "SF-01 LegacyEncounterView scene boundary",
+  "capture_date": "2026-09-27",
+  "standalone_project": "D:/Documents/Dev/jianghu-standalone-20260924",
+  "standalone_git_head": null,
+  "source_repo_commit": "ef2c45e088ecc0597d8e39e4e50079f9b44a16dd",
+  "source_worktree_clean": false,
+  "engine": "Godot 4.6.2 stable",
+  "renderer": "gl_compatibility",
+  "logical_viewport": [
+    640,
+    360
+  ],
+  "tests": [
+    {
+      "command": "godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gtest=res://tests/unit/test_encounter_tile_screen.gd -gexit",
+      "exit_code": 0,
+      "tests": "15/15",
+      "assertions": 474,
+      "log": "labs/standalone_qinghe/evidence/scene_migration_sf01/encounter_test.log"
+    },
+    {
+      "command": "godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gtest=res://tests/unit/test_encounter_layered_region.gd -gexit",
+      "exit_code": 0,
+      "tests": "4/4",
+      "assertions": 87,
+      "log": "labs/standalone_qinghe/evidence/scene_migration_sf01/layered_test.log"
+    },
+    {
+      "command": "godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gtest=res://tests/unit/test_skeleton_main.gd -gexit",
+      "exit_code": 0,
+      "tests": "191/191",
+      "assertions": 1760,
+      "log": "labs/standalone_qinghe/evidence/scene_migration_sf01/main_host_test.log"
+    }
+  ],
+  "test_totals": {
+    "tests": 210,
+    "assertions": 2321
+  },
+  "mcp_editor": {
+    "script_validation": "host, child, layered adapter and focused tests compiled successfully",
+    "scene_tree": "EncounterTileScreen -> LegacyEncounterView -> existing world/HUD hierarchy"
+  },
+  "normal_input_runtime": {
+    "tool": "Godot MCP Pro",
+    "save_dir": "user://scene_migration_sf01_capture_saves",
+    "route": "fresh journey -> Bamboo Road travel -> Journey continue -> enter location -> E herbalist narrative",
+    "claims": [
+      "isolated save path was set in-memory before creating the fresh run",
+      "user default save directory was not changed",
+      "screenshots are runtime captures, not user playtest"
+    ]
+  },
+  "movie_maker": {
+    "tool": "Godot Movie Maker",
+    "fps": 30,
+    "frames": 265,
+    "duration_seconds": 8.833333,
+    "resolution": [
+      1280,
+      720
+    ],
+    "encoding": "H.264 MP4; original Movie Maker AVI retained",
+    "route": "isolated test save stages Bamboo tile through Main; actual Encounter scene; ui_up, ui_down, ui_left, ui_right inputs; runner confirms valid unchanged canonical state and matching isolated save",
+    "log": "labs/standalone_qinghe/evidence/scene_migration_sf01/encounter_movie_maker.log",
+    "limitations": [
+      "automated movement capture",
+      "tile is staged in an isolated save",
+      "not a complete world travel route",
+      "not human playtest"
+    ]
+  },
+  "media": {
+    "encounter_host_live.png": {
+      "bytes": 222078,
+      "sha256": "4657c2ca555aa572c3829046eb5e4e5814fa9181cea91d17e7c3847516e7f652"
+    },
+    "encounter_narrative_receipt.png": {
+      "bytes": 224306,
+      "sha256": "1e65dfb8452562ceb133881ee3fc507b6ca04e3c63f5acd34fcb6db29d661d0e"
+    },
+    "encounter_view_transition.mp4": {
+      "bytes": 4230369,
+      "sha256": "8b5eafc02dbf409cf7598a1c99c3e3e56d1ce1178b40dde0fb538456916cd116"
+    },
+    "encounter_view_transition_raw.avi": {
+      "bytes": 37075064,
+      "sha256": "f8569ec9800eca3f9bd128684977f9fa22e307a432fa3467f4d5fab9df4bd7d3"
+    }
+  },
+  "source_file_sha256": {
+    "host_script": "7c34319d6a16c2a49c84ccb4ce95b3e0f13c74426988d190756b0c2f653d57ea",
+    "host_scene": "950f970599a15c95fd2e5ed28280ddc4ddfac48a905101775a637ad34df239a7",
+    "legacy_view_script": "a4f236850449fbe6e74b25efda0ee89e5f115d2af63164ead3bfc39a158fa020",
+    "legacy_view_scene": "1cd259a99e52dc0db0509377790c0e094276c22dee21d7353e2c138899275a5a",
+    "layered_region_adapter": "64c46d0ca759f7150e624de9ae0a3bafade6f02d08d40871419c472910007610",
+    "encounter_test": "df21fe702bd8dcc9d5f026208bbab8454118ce73e8dd036c1ce112a1685096ab",
+    "layered_region_test": "fd7d1f1de6819f717b1333db33c27088d9d84f981ec564a052c5d07021cc4219",
+    "main_lifecycle_test": "2c2545d57df5098c074ba68dd8f8506bcd647272cfc0fadfb82486bdd6e1ef88",
+    "movie_driver": "e30a97d0b649619dfb03f2acb8ba50d74ec2a475611a93181f2fcc89e558e8ed"
+  },
+  "proposal_zip_sha256": "1df4699c47b7bc5d77ecbf98b92707558c41f9c38e6294726eb54dcf270a1429",
+  "limits": [
+    "standalone copy is not a Git checkout; manifest does not assert it is clean",
+    "SF-01 moves the former renderer intact; SF-02 editor-visible static map and reusable prop scenes remain unimplemented",
+    "full project GUT, exported build and user playtest NOT_RUN"
+  ]
+}

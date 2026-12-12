@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/cliff_v1_macro/cliff_north_strip_v13.png" id="1_north"]
+
+[node name="CliffNorthPixelLabV13" type="Node2D"]
+
+[node name="NorthRockAndRearShrine" type="Sprite2D" parent="."]
+z_index = -9
+position = Vector2(680, 192)
+texture_filter = 1
+texture = ExtResource("1_north")
+centered = false

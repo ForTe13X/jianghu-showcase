@@ -1,0 +1,76 @@
+{
+	"schema_version": 1,
+	"capture_id": "c01_ac34_target_local_20261007",
+	"evidence_type": "godot_mcp_scripted_in_game_capture",
+	"engine_version": "4.6.2-stable (official)",
+	"scene": "res://labs/combat_rt_lab/demo/rt_c01_ac34_target_local.tscn",
+	"scenario_id": "rt.scenario.c01_ac34_target_local",
+	"ruleset_id": "rt.ruleset.c01_group_decisions",
+	"world_seed": 34,
+	"viewport_resolution": [
+		1280,
+		720
+	],
+	"input_class": "Godot MCP scripted selection signals and in-game battle-session command; not ordinary physical input",
+	"selected_periodic_draft_cards": [
+		"c01_ac34_hero_02",
+		"c01_ac34_hero_04",
+		"c01_ac34_hero_08"
+	],
+	"played_card": "c01_ac34_hero_02",
+	"target_id": "netter",
+	"runtime_readback": {
+		"combat_tick": 610,
+		"needle_hard_control_ticks": [
+			604,
+			605,
+			606,
+			607,
+			608,
+			609
+		],
+		"netter_action_phase": "hard_cc",
+		"netter_hard_cc_until_tick": 610,
+		"blade_action_phase": "active",
+		"blade_action_id": "act_blade_598_rt09_blade_598",
+		"projectile_count": 0,
+		"hero_hp": 88,
+		"companion_hp": 24
+	},
+	"captures": [
+		{
+			"file": "c01_ac34_opening_20261007.png",
+			"moment": "tick 600 periodic draft with the real fly-needle offer",
+			"sha256": "a871a4bb5ce66b6210e4eb2938f76dce8d2757c968b8932f50245d97497f7d56"
+		},
+		{
+			"file": "c01_ac34_needle_flight_20261007.png",
+			"moment": "tick 602 projectile flight",
+			"sha256": "c57fdfddae753f89d0c0222e59f6eebbd322f50dfbcee8dac7b89c2ab597fbea"
+		},
+		{
+			"file": "c01_ac34_needle_interrupt_20261007.png",
+			"moment": "tick 610 netter hard-control phase overlaps the blade's active action",
+			"sha256": "366fa3b838f6b7459f1c1f8efbc5c3a94cc15061a756d0536f05c966db7d99ca"
+		}
+	],
+	"focused_gut_report": {
+		"file": "c01_ac34_gut_20261007.json",
+		"tests": 7,
+		"assertions_passed": 101,
+		"assertions_failed": 0,
+		"pending": 0
+	},
+	"related_long_walkthrough": {
+		"file": "../../../../reports/next_stage/walkthrough_v3/c01_qinghe_group_decisions_walkthrough_v3.mp4",
+		"duration_seconds": 200.5,
+		"narration_seconds": 192.79,
+		"tts": "Edge TTS, zh-CN-YunxiNeural",
+		"subtitles": "../../../../reports/next_stage/walkthrough_v3/subtitles.srt",
+		"capture_type": "Godot in-game viewport with synthetic input; not human playtest"
+	},
+	"limits": [
+		"The runtime setup and card command used Godot MCP script calls; ordinary physical input and human usability are not established.",
+		"This is isolated C01 experiment evidence; it does not clear B01 world mapping, world entry, saves, settlement, rewards, or balance acceptance."
+	]
+}

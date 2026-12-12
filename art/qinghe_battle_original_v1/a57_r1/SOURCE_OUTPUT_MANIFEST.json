@@ -1,0 +1,1487 @@
+{
+  "frozen_at": "2026-09-06T19:52:06.710670+08:00",
+  "classification": "ORIGINAL_BASIC_ACTION_SOURCE_R1_READY_FOR_INDEPENDENT_REVIEW",
+  "members": [
+    {
+      "path": "AUTHOR_CHECKS.json",
+      "bytes": 25136,
+      "sha256": "d5458685f83e5322ff102decce34784b50881af496c4310db04e878cd5c63549"
+    },
+    {
+      "path": "BINDINGS.json",
+      "bytes": 70027,
+      "sha256": "1eaf25cf591edb001e6b676c17c9b48e5015c100e38b5b4ea14f4fe862a7a2b8"
+    },
+    {
+      "path": "build_actions.py",
+      "bytes": 21114,
+      "sha256": "158097e945034145c9a90c738f24daf874cc57302749ec2806692c673b75f35b"
+    },
+    {
+      "path": "check_r1_delta.py",
+      "bytes": 2634,
+      "sha256": "16882ec40aa1e90000370b69b3070ae31fb4615f9a1934be1aa689d1a3545fd3"
+    },
+    {
+      "path": "cycles/a_he_basic_attack_east.png",
+      "bytes": 1849,
+      "sha256": "b09bc3b035d50af65f63c1de425934351fd4393c6f22c73c4e287e1bca33a823"
+    },
+    {
+      "path": "cycles/a_he_basic_attack_north.png",
+      "bytes": 1940,
+      "sha256": "6b1bd4675375984de687defe1cfec9890376f6da3a3431ba906b5024cec66212"
+    },
+    {
+      "path": "cycles/a_he_basic_attack_south.png",
+      "bytes": 1972,
+      "sha256": "0154bd9e9db8110a512058608a69958bbdea40a9a11037d73edce550b4cd95d0"
+    },
+    {
+      "path": "cycles/a_he_basic_attack_west.png",
+      "bytes": 1871,
+      "sha256": "3b2673f2beaffb6ff244a90e0c054c7894c4c747ef49a085b0786c30cbef244e"
+    },
+    {
+      "path": "cycles/a_he_down_east.png",
+      "bytes": 1282,
+      "sha256": "2f64a15100982d5d1a1c4958942b6910ef2c121567b925e1f0a8c6d33bb65ea9"
+    },
+    {
+      "path": "cycles/a_he_down_north.png",
+      "bytes": 1287,
+      "sha256": "f8198b75faa2398fb70748ec08fae60f6c9ea8dc8fb3d287f83896e9d3ec1556"
+    },
+    {
+      "path": "cycles/a_he_down_south.png",
+      "bytes": 1357,
+      "sha256": "a5911b0a243083ef1c59fe3867a4a1b605347f530e9a7723446c88c9587a6c69"
+    },
+    {
+      "path": "cycles/a_he_down_west.png",
+      "bytes": 1332,
+      "sha256": "e93507a1a0f9020a4248bb92f78bcac74f2b58ae2a074b4daa078e923898df32"
+    },
+    {
+      "path": "cycles/a_he_hit_east.png",
+      "bytes": 1878,
+      "sha256": "e3f545d41cc032f449aea8e982655fef94b72ef0f164e5acd981ffd72f3225e2"
+    },
+    {
+      "path": "cycles/a_he_hit_north.png",
+      "bytes": 1761,
+      "sha256": "4c11f29ec805d5c456a165c0260df59fe438240ff5c708dbbc638c71c457c0de"
+    },
+    {
+      "path": "cycles/a_he_hit_south.png",
+      "bytes": 1829,
+      "sha256": "7c7369f392097485a98a824ee5ea2baf58f07c22f56f59b8f7e2be786730a8d9"
+    },
+    {
+      "path": "cycles/a_he_hit_west.png",
+      "bytes": 1862,
+      "sha256": "cb00fa645bb32887c9a329d70bd9c45cb223e7eae6180b37ad0eb91952477d48"
+    },
+    {
+      "path": "cycles/chen_yu_basic_attack_east.png",
+      "bytes": 1845,
+      "sha256": "0599f96aaf4fb63e5f98d6c6a41003a5687998c9ee959bb259213955315c1196"
+    },
+    {
+      "path": "cycles/chen_yu_basic_attack_north.png",
+      "bytes": 1843,
+      "sha256": "dca58dc11ce806d0689169ce419b3ded2b116d22c8ec856c99103cfe00e668ee"
+    },
+    {
+      "path": "cycles/chen_yu_basic_attack_south.png",
+      "bytes": 1975,
+      "sha256": "323692a898f0898f0a3eb295d3157286813b983061814c46d2dc05beb7d4db7c"
+    },
+    {
+      "path": "cycles/chen_yu_basic_attack_west.png",
+      "bytes": 1775,
+      "sha256": "5c34dbe3a8f6ff4315056bd9dd4991ac2d6d79852b62e731a3a9d1a68b217de7"
+    },
+    {
+      "path": "cycles/chen_yu_down_east.png",
+      "bytes": 1363,
+      "sha256": "cdc79b4e327f48331db7a44cabea801341196113e2f3b4c8bfe721388736b65a"
+    },
+    {
+      "path": "cycles/chen_yu_down_north.png",
+      "bytes": 1252,
+      "sha256": "dc2209087c417c6946f6300e5f1d5319d160f7a604269aabf8fd5f3c2342b6d2"
+    },
+    {
+      "path": "cycles/chen_yu_down_south.png",
+      "bytes": 1302,
+      "sha256": "8317dbe02df195f5c14175def6fd8b02c4c8d8d4c45449aa2084bcfebd5558e5"
+    },
+    {
+      "path": "cycles/chen_yu_down_west.png",
+      "bytes": 1392,
+      "sha256": "dad65b0ef3292aaea7e2ad8f220b98409f0f75c34132d22a4b4ea58878420fc4"
+    },
+    {
+      "path": "cycles/chen_yu_hit_east.png",
+      "bytes": 1889,
+      "sha256": "d49fbe594beca943dac713851a36ca77aaee5c0cefad251ff1137280bd9ed156"
+    },
+    {
+      "path": "cycles/chen_yu_hit_north.png",
+      "bytes": 1660,
+      "sha256": "8a88718258a299bde9947603455a5381d00373fd6591e6998a8d9f47d46bbff1"
+    },
+    {
+      "path": "cycles/chen_yu_hit_south.png",
+      "bytes": 1851,
+      "sha256": "d83e7bc5087983d09c595607e9d765a69ca061e1a592a5d27276dad3275d3662"
+    },
+    {
+      "path": "cycles/chen_yu_hit_west.png",
+      "bytes": 1799,
+      "sha256": "27ee7e1c09d414f18f6ca64e7da82e35f46bc189639d863255306143f1097227"
+    },
+    {
+      "path": "directional_base.py",
+      "bytes": 17077,
+      "sha256": "50f50624ceb3128d28686659fa630c67c6b759c49ea744201c023c5215f3cc06"
+    },
+    {
+      "path": "FONT_OFL.txt",
+      "bytes": 4514,
+      "sha256": "9291281eaa1275afe06285d010362c175efcf8766a37c9bac274a770550fe4fc"
+    },
+    {
+      "path": "frames/a_he/basic_attack_east_00.png",
+      "bytes": 744,
+      "sha256": "e9bf6b58902af8b9157e7f4eba0c79e3ca69039f2bf5739921722c3a0b17ff7d"
+    },
+    {
+      "path": "frames/a_he/basic_attack_east_01.png",
+      "bytes": 761,
+      "sha256": "3656323b96a5deda0c871c6de8e924337f0ea56893a6f83dc2f274d525a7c171"
+    },
+    {
+      "path": "frames/a_he/basic_attack_east_02.png",
+      "bytes": 774,
+      "sha256": "b4ea35530a765aecee582647b4cebb22af405584af2b673fbfe67d3212090c4c"
+    },
+    {
+      "path": "frames/a_he/basic_attack_east_03.png",
+      "bytes": 748,
+      "sha256": "1dba4871c9660b1a4133e994a5fc9e9310eb35c2e02cbcfe98d5a51bbaefcf65"
+    },
+    {
+      "path": "frames/a_he/basic_attack_north_00.png",
+      "bytes": 738,
+      "sha256": "5e9c75b5853ac727f19f9f3f5cf61f5ac066ffefd15478de1ad059ff6dee7cd7"
+    },
+    {
+      "path": "frames/a_he/basic_attack_north_01.png",
+      "bytes": 770,
+      "sha256": "d6043acfffcb5dc1eaeac012494ea6d63970ac27742b3cded35c3733b297414d"
+    },
+    {
+      "path": "frames/a_he/basic_attack_north_02.png",
+      "bytes": 794,
+      "sha256": "149bafd42a3b7866bb3b13ac744504d8a507bc05e74215944b376956dc520a25"
+    },
+    {
+      "path": "frames/a_he/basic_attack_north_03.png",
+      "bytes": 732,
+      "sha256": "0d5eaf58876e2a183790deb257ff7241b11489c3abebdc58f3392a88ba02285a"
+    },
+    {
+      "path": "frames/a_he/basic_attack_south_00.png",
+      "bytes": 757,
+      "sha256": "b4c9fbfa8239922260c7524d3e7661e2da1a718f1725243b7ab244459b969e9f"
+    },
+    {
+      "path": "frames/a_he/basic_attack_south_01.png",
+      "bytes": 762,
+      "sha256": "8debd575f8dba00f53e736c64c3d81680e7a16da340223073001a8c00eebac5b"
+    },
+    {
+      "path": "frames/a_he/basic_attack_south_02.png",
+      "bytes": 781,
+      "sha256": "0ca7167fb01341289b5346a3c99236aa4b00712f2e8713f74fd077db3bae2b7d"
+    },
+    {
+      "path": "frames/a_he/basic_attack_south_03.png",
+      "bytes": 748,
+      "sha256": "06488c9c38e2053aaf36032721c92888f0c0cca369cd24eaa74d9b02fb238db5"
+    },
+    {
+      "path": "frames/a_he/basic_attack_west_00.png",
+      "bytes": 730,
+      "sha256": "b193ac5cdfb4eb368f1ae025ab4fb2eb5ba00b0e15b729de4589cd202088237d"
+    },
+    {
+      "path": "frames/a_he/basic_attack_west_01.png",
+      "bytes": 738,
+      "sha256": "8dbe430e2fa022780a5d9162ee0eb7ab59cee9baa6583356ff94acf9aa216328"
+    },
+    {
+      "path": "frames/a_he/basic_attack_west_02.png",
+      "bytes": 759,
+      "sha256": "63e54869bc1ce1e4abc3968755e39aaeddeeb005d2347009086e092e57a5d9fe"
+    },
+    {
+      "path": "frames/a_he/basic_attack_west_03.png",
+      "bytes": 739,
+      "sha256": "bef26983417b6d80e04c4fe6fda206920d6e2c90be44053b5b092ec6ccafdecd"
+    },
+    {
+      "path": "frames/a_he/down_east_00.png",
+      "bytes": 503,
+      "sha256": "abd14d7c2fd55fd2556f7541cc1dda6363186d95ba9c6c98946f544b96555d63"
+    },
+    {
+      "path": "frames/a_he/down_east_01.png",
+      "bytes": 506,
+      "sha256": "b987d73e36044570f5f69e3e9902fb909ac7069a98bab3a25924770a05621e86"
+    },
+    {
+      "path": "frames/a_he/down_east_02.png",
+      "bytes": 522,
+      "sha256": "65f0997b629cf90ea67507ed5feefab8e09c30253dd47f0036ed54c112c99e89"
+    },
+    {
+      "path": "frames/a_he/down_east_03.png",
+      "bytes": 475,
+      "sha256": "b20ad4d3ab15b82d4fd99a8b849ea627fd75e208893bc0a952d5f2ccc3f12f30"
+    },
+    {
+      "path": "frames/a_he/down_north_00.png",
+      "bytes": 463,
+      "sha256": "3cdc652549679f4464ee2c7d04f582e6e91c612607470365d75e5cf3b1c53edc"
+    },
+    {
+      "path": "frames/a_he/down_north_01.png",
+      "bytes": 460,
+      "sha256": "f142b71571f913192593a25cb998acdc1810822d1d1b1ea017418d905a74c8f1"
+    },
+    {
+      "path": "frames/a_he/down_north_02.png",
+      "bytes": 459,
+      "sha256": "7c559826d8e6e8480647d1cc065bbe57582cb4c9e840b9542b3eaaece1aabaaf"
+    },
+    {
+      "path": "frames/a_he/down_north_03.png",
+      "bytes": 445,
+      "sha256": "6717af2a9d1c209a10a0d5c3e03cde392bbc27d929eaa430b06e070bcad7afab"
+    },
+    {
+      "path": "frames/a_he/down_south_00.png",
+      "bytes": 495,
+      "sha256": "35daf067dcba9292663df7bdf6ffae223feb7f80e16ca9f9fbe3b20bb2324622"
+    },
+    {
+      "path": "frames/a_he/down_south_01.png",
+      "bytes": 503,
+      "sha256": "7f920152304fed21bbce3adac45157c7be8b10f587ceb755d8f8c9bd589394f9"
+    },
+    {
+      "path": "frames/a_he/down_south_02.png",
+      "bytes": 512,
+      "sha256": "ea28458ef72b5a5f868d2234d5e0879d16eddacfa722606730f8a8c12e2c2f1c"
+    },
+    {
+      "path": "frames/a_he/down_south_03.png",
+      "bytes": 490,
+      "sha256": "d754437f62d68f0f7084997521551338b29549c8f64e91b999a767ebfe247c21"
+    },
+    {
+      "path": "frames/a_he/down_west_00.png",
+      "bytes": 513,
+      "sha256": "ca27c948b00f8b441e3fde9fee0458cd7619766c8d05f60cc564a2e3d93dc8c1"
+    },
+    {
+      "path": "frames/a_he/down_west_01.png",
+      "bytes": 477,
+      "sha256": "9e7c107800bde1042099fb10e0870e311ea2479de435e3cccefc68ef3ef60e48"
+    },
+    {
+      "path": "frames/a_he/down_west_02.png",
+      "bytes": 492,
+      "sha256": "ffc405cdec8ebbc7818dec11c8063390f99330463f235bd7d0f748a387a8a99c"
+    },
+    {
+      "path": "frames/a_he/down_west_03.png",
+      "bytes": 480,
+      "sha256": "dbab25e46e12baa36650178cfae66c052ea090adcefc6cf6108429ed2f67eea1"
+    },
+    {
+      "path": "frames/a_he/hit_east_00.png",
+      "bytes": 789,
+      "sha256": "e2337f397e2df8701152de53f03b9c5bc04e18408c86b7df7d2c29ede3b60c19"
+    },
+    {
+      "path": "frames/a_he/hit_east_01.png",
+      "bytes": 776,
+      "sha256": "d1d6e1cd506adc2b0d700109d861aa035b4f1df7e1d0c034441c51cf1c3ba2a3"
+    },
+    {
+      "path": "frames/a_he/hit_east_02.png",
+      "bytes": 789,
+      "sha256": "e2337f397e2df8701152de53f03b9c5bc04e18408c86b7df7d2c29ede3b60c19"
+    },
+    {
+      "path": "frames/a_he/hit_east_03.png",
+      "bytes": 765,
+      "sha256": "3927b9fc6bd2377e66186ef5b8b917f79a6c259e48d52215126188786a6f2435"
+    },
+    {
+      "path": "frames/a_he/hit_north_00.png",
+      "bytes": 696,
+      "sha256": "837836bf8dc432579af70b506948491db39093f849b354b13b3201334ad39f97"
+    },
+    {
+      "path": "frames/a_he/hit_north_01.png",
+      "bytes": 699,
+      "sha256": "3e0e865b156af3bf332afe51f9db2ad17f545e2c7db3a54ff067620848cd70b6"
+    },
+    {
+      "path": "frames/a_he/hit_north_02.png",
+      "bytes": 696,
+      "sha256": "837836bf8dc432579af70b506948491db39093f849b354b13b3201334ad39f97"
+    },
+    {
+      "path": "frames/a_he/hit_north_03.png",
+      "bytes": 708,
+      "sha256": "7127568ad7bcc86f7956a264db65cb13dd3aa0402492b4cfb187fa77e10a891d"
+    },
+    {
+      "path": "frames/a_he/hit_south_00.png",
+      "bytes": 703,
+      "sha256": "7654c51a56cffde7360b77c51330ae2e4b45bd5ab53d51fcba5ceea50dd854b7"
+    },
+    {
+      "path": "frames/a_he/hit_south_01.png",
+      "bytes": 706,
+      "sha256": "ee60e31661111394cf81327496a4c17a0c85254fc7d5056f0645a4de9297e8f3"
+    },
+    {
+      "path": "frames/a_he/hit_south_02.png",
+      "bytes": 703,
+      "sha256": "7654c51a56cffde7360b77c51330ae2e4b45bd5ab53d51fcba5ceea50dd854b7"
+    },
+    {
+      "path": "frames/a_he/hit_south_03.png",
+      "bytes": 721,
+      "sha256": "3acf78c8694a8da4353b8aa9f31f9bff9b2b4228e79a4b30087b7bbc80b44e1e"
+    },
+    {
+      "path": "frames/a_he/hit_west_00.png",
+      "bytes": 721,
+      "sha256": "700005acca1cf4460e9306c1bc78d084696e1e694be5e38b159d172ea77557fb"
+    },
+    {
+      "path": "frames/a_he/hit_west_01.png",
+      "bytes": 710,
+      "sha256": "4f574d65272e4a5662ddd771851e811c686268f66df1945b4adf8793918129ae"
+    },
+    {
+      "path": "frames/a_he/hit_west_02.png",
+      "bytes": 721,
+      "sha256": "700005acca1cf4460e9306c1bc78d084696e1e694be5e38b159d172ea77557fb"
+    },
+    {
+      "path": "frames/a_he/hit_west_03.png",
+      "bytes": 711,
+      "sha256": "e270dcc364917294d227eee34811cb116c4119e8467566370dc46a53036566c2"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_east_00.png",
+      "bytes": 757,
+      "sha256": "b59d53626b34f7d2f5e47135c39f02772012b0334812d90241b864f962922eba"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_east_01.png",
+      "bytes": 779,
+      "sha256": "24aa78ffa2d2bf90e6c3971c99eeba7882ed8525658478a15c0ec80f678df95c"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_east_02.png",
+      "bytes": 797,
+      "sha256": "da163557513760bf2b7b4eb61c6910624897ed13ecea8079a0d43fc0f09f0770"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_east_03.png",
+      "bytes": 760,
+      "sha256": "36ce8fd5c378fd60f02dc3dc1241f109ba8fc530c89f559e5bedc7c1b5e4fa5a"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_north_00.png",
+      "bytes": 689,
+      "sha256": "a11079dee4a5db66f98bfb912eb3e2dc8d88b81c80314bb30b4ef800bd9af8ed"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_north_01.png",
+      "bytes": 732,
+      "sha256": "f37fc8fdd0a692207f64a1fe9a145474bfc7ef256d238407e598d8626cf7dd43"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_north_02.png",
+      "bytes": 746,
+      "sha256": "2e995b54031a7953c241d124a3a7590e86a235973a13b93ad52120204e2c1c81"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_north_03.png",
+      "bytes": 705,
+      "sha256": "6459ab50a663e9cdc8e9d3c96cb3872358a0bbc69e1db2e39b1fbd9b176c84f7"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_south_00.png",
+      "bytes": 790,
+      "sha256": "63d51a99d7c439203489da4964e8334a300d82ebe3e22c0d32e3391708cef46b"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_south_01.png",
+      "bytes": 814,
+      "sha256": "2c64ad2829885707bcc82995b0b3baf216adc30f225754767021ab92eaea688a"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_south_02.png",
+      "bytes": 839,
+      "sha256": "c034715ac79a9a682c2d565b9e77a1dfb11f1f2ceea932078c607df3d6d2920a"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_south_03.png",
+      "bytes": 768,
+      "sha256": "a16a6d36f3f9e9fc96ca68be635f3ee5b001999208fbba1fa9a7af033391742e"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_west_00.png",
+      "bytes": 738,
+      "sha256": "ec132a53f1bf986faeac4c43d2df4cff1c63036125e85e41ff7c69956d15c87d"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_west_01.png",
+      "bytes": 741,
+      "sha256": "03f1aafa51967916533d2a0773119209911ed07fa32b014e0e8f5a84f819af6c"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_west_02.png",
+      "bytes": 761,
+      "sha256": "d64275d1a9229880ff1ce782040e82dc4697b573af4e76406b839785a7681b1d"
+    },
+    {
+      "path": "frames/chen_yu/basic_attack_west_03.png",
+      "bytes": 742,
+      "sha256": "2246ccf123ca15a2ebb2a05a89fba6703eb7df56f81be6d1ad8ec7ad91be5865"
+    },
+    {
+      "path": "frames/chen_yu/down_east_00.png",
+      "bytes": 552,
+      "sha256": "64c094068a0210982a69112d74920d33c73f41b9019c9042dda93119f5b2c3e5"
+    },
+    {
+      "path": "frames/chen_yu/down_east_01.png",
+      "bytes": 508,
+      "sha256": "d1065e5dfa0b5c8f5fe0c3163540ef306c99b43223bb03c73119ed3f45d878c1"
+    },
+    {
+      "path": "frames/chen_yu/down_east_02.png",
+      "bytes": 515,
+      "sha256": "46836d3776ea4933477cbb45778a32079431d6c147873bec1e9d7bb0dee5eaf6"
+    },
+    {
+      "path": "frames/chen_yu/down_east_03.png",
+      "bytes": 535,
+      "sha256": "4ce39f926ab2d6edacbdcc8fed432c7b145ea392ecff6da9cf728f35c289c30d"
+    },
+    {
+      "path": "frames/chen_yu/down_north_00.png",
+      "bytes": 507,
+      "sha256": "15cc4823fc39b8ff8c0b4e81e8a84308ba9223a4bed2972000ca90ffbc68d26a"
+    },
+    {
+      "path": "frames/chen_yu/down_north_01.png",
+      "bytes": 484,
+      "sha256": "5dbd47070460d9cbf6751386284e247e3c79ce4d63d4dea853fff257bcf7d4d4"
+    },
+    {
+      "path": "frames/chen_yu/down_north_02.png",
+      "bytes": 487,
+      "sha256": "f2488cb9dcc8d391118ca3f790dc6fe9f51423c7d784e194a1fad76cfb9c8301"
+    },
+    {
+      "path": "frames/chen_yu/down_north_03.png",
+      "bytes": 486,
+      "sha256": "12b3b295e677c6e3fc72e8313249768f3e436405558923d273e54ef2a02f78fb"
+    },
+    {
+      "path": "frames/chen_yu/down_south_00.png",
+      "bytes": 526,
+      "sha256": "e467c09cf490a9845f95a7dcd07da1f2882367dfba5748ce565cdfc6cb66d9cc"
+    },
+    {
+      "path": "frames/chen_yu/down_south_01.png",
+      "bytes": 523,
+      "sha256": "25e1fdb89ba31270d93684452ff15a10a5b28986ad69650d2c83ed42f9720b81"
+    },
+    {
+      "path": "frames/chen_yu/down_south_02.png",
+      "bytes": 521,
+      "sha256": "55ddd3db4d91c9ea332378089e3302c92673ac1c437f6afd01ccd9de526f0e8b"
+    },
+    {
+      "path": "frames/chen_yu/down_south_03.png",
+      "bytes": 506,
+      "sha256": "88128cbb998c9d355cad53d89a689fead962154db2edc478fb90eea0d7f41875"
+    },
+    {
+      "path": "frames/chen_yu/down_west_00.png",
+      "bytes": 579,
+      "sha256": "dc96de791d36caa065b6e65a5971a6da8c8f9f2f2a60e45cbb352be814f250b4"
+    },
+    {
+      "path": "frames/chen_yu/down_west_01.png",
+      "bytes": 521,
+      "sha256": "01003d2493ec4060149d3e658d44cefe911e2e1d636f529f5b7b35b61c186eb0"
+    },
+    {
+      "path": "frames/chen_yu/down_west_02.png",
+      "bytes": 537,
+      "sha256": "70e303684df28475d43dfa78132610af2a319971a875af9675d71197ea4a0e60"
+    },
+    {
+      "path": "frames/chen_yu/down_west_03.png",
+      "bytes": 540,
+      "sha256": "4be8c8689b07e16e690ef4dad977ca3d29887792b2da4e6ca78cfd5eb5eee09f"
+    },
+    {
+      "path": "frames/chen_yu/hit_east_00.png",
+      "bytes": 762,
+      "sha256": "bcfff7ed46831a9bbd847ef7476fa4b8badcaff5f2b52a2883a16f79de1812b9"
+    },
+    {
+      "path": "frames/chen_yu/hit_east_01.png",
+      "bytes": 760,
+      "sha256": "734fb390024cbbf38ecba76a599c1e062a66db52c6201d6e6459fa58a0b72899"
+    },
+    {
+      "path": "frames/chen_yu/hit_east_02.png",
+      "bytes": 762,
+      "sha256": "bcfff7ed46831a9bbd847ef7476fa4b8badcaff5f2b52a2883a16f79de1812b9"
+    },
+    {
+      "path": "frames/chen_yu/hit_east_03.png",
+      "bytes": 748,
+      "sha256": "976fb6f4eb6efc512cbb9543e6037edef389e0eb2c718ba26b34925dc63b35c6"
+    },
+    {
+      "path": "frames/chen_yu/hit_north_00.png",
+      "bytes": 680,
+      "sha256": "5cd606ec2f556c600c1686532d03c05415c0ee348fe8d782fe145ed381e3d092"
+    },
+    {
+      "path": "frames/chen_yu/hit_north_01.png",
+      "bytes": 677,
+      "sha256": "ba7b55a9e166d161711137c0372c49ac961405ccb797e1094a52b66c75e5820f"
+    },
+    {
+      "path": "frames/chen_yu/hit_north_02.png",
+      "bytes": 680,
+      "sha256": "5cd606ec2f556c600c1686532d03c05415c0ee348fe8d782fe145ed381e3d092"
+    },
+    {
+      "path": "frames/chen_yu/hit_north_03.png",
+      "bytes": 678,
+      "sha256": "98db49d036eee77bd68bfd1196a20d29cce32898d58990e02bacd4ba35bae3e1"
+    },
+    {
+      "path": "frames/chen_yu/hit_south_00.png",
+      "bytes": 783,
+      "sha256": "781e25142bfcccab2b5ed50fb9e7a2d82244883df31cebd50272216745814081"
+    },
+    {
+      "path": "frames/chen_yu/hit_south_01.png",
+      "bytes": 764,
+      "sha256": "8a64879a414c37d4da4882ce86aa6a9e7b75c2c7735614a391d58af7f0ceb495"
+    },
+    {
+      "path": "frames/chen_yu/hit_south_02.png",
+      "bytes": 783,
+      "sha256": "781e25142bfcccab2b5ed50fb9e7a2d82244883df31cebd50272216745814081"
+    },
+    {
+      "path": "frames/chen_yu/hit_south_03.png",
+      "bytes": 777,
+      "sha256": "89ec3e8eb2cfa76a130428f7b8d701a2ffdeff04c43d770e3bf0c498cfda9d41"
+    },
+    {
+      "path": "frames/chen_yu/hit_west_00.png",
+      "bytes": 741,
+      "sha256": "2f7e74a917a30ef81bb40b0912797d1615283702b3b8576769aa70e6a22bbc83"
+    },
+    {
+      "path": "frames/chen_yu/hit_west_01.png",
+      "bytes": 743,
+      "sha256": "072a9509c043ec3a65799b13f08808c72dd7597eee68b159f2832c9a2f0c30ed"
+    },
+    {
+      "path": "frames/chen_yu/hit_west_02.png",
+      "bytes": 741,
+      "sha256": "2f7e74a917a30ef81bb40b0912797d1615283702b3b8576769aa70e6a22bbc83"
+    },
+    {
+      "path": "frames/chen_yu/hit_west_03.png",
+      "bytes": 741,
+      "sha256": "3e6fb1276921fc155530223ef2c308ab54c3737f95ea9490ebb08cfca89bcc0f"
+    },
+    {
+      "path": "INPUT_PINS.json",
+      "bytes": 3688,
+      "sha256": "1459b9ee4efdc5dc26019c44d34cde6405cd0390dbcb63e1658a27593056c32b"
+    },
+    {
+      "path": "LANDMARKS.json",
+      "bytes": 32062,
+      "sha256": "d0dfd0e5a8290d8fecb5ab2bb7a73401d687db5a49d177de9c2b731572546317"
+    },
+    {
+      "path": "OUTPUT_INVENTORY.json",
+      "bytes": 44458,
+      "sha256": "d2b044bc9e8b0a95958ae338e1df5ff2e2601bbeb5792c2df646b2e9bd24a816"
+    },
+    {
+      "path": "PALETTE.json",
+      "bytes": 547,
+      "sha256": "9c9c28f108344df0aac1b95f1b45a6aaad1ab92f6a2db861a39536e0583de24e"
+    },
+    {
+      "path": "preview/BASIC_ACTION_SOURCE_NATIVE_1x.png",
+      "bytes": 100248,
+      "sha256": "43bb38e84a03e0a1ab8731fd7378ddcdc02a07437141c62566cf9a89a13d75dc"
+    },
+    {
+      "path": "preview/basic_attack_ALL_FRAMES_NATIVE_1x.png",
+      "bytes": 11157,
+      "sha256": "9467ea3bdc174f38e820ffcdae066491d6436108dfb9c4cbb705a9451f661154"
+    },
+    {
+      "path": "preview/down_ALL_FRAMES_NATIVE_1x.png",
+      "bytes": 7073,
+      "sha256": "8b6c47aca303658cda7a6f05df9e57c40d0c22b2bfa0e1c8c0139e43641382b3"
+    },
+    {
+      "path": "preview/hit_ALL_FRAMES_NATIVE_1x.png",
+      "bytes": 9860,
+      "sha256": "18e25358f7f4f9a90da27d3ce83aae2a7ef3530f5c7d0e051f7e5f5b98637536"
+    },
+    {
+      "path": "preview/IDENTITY_COMPARISON_NATIVE_1x.png",
+      "bytes": 9433,
+      "sha256": "8c3c809e14bb8cfd75e7ccb2319b272bbacbd24a1d03a9f0a5eb49e78ec32f1e"
+    },
+    {
+      "path": "preview/timeline_00_NATIVE_1x.png",
+      "bytes": 11700,
+      "sha256": "963db60a88eb86b99cd8078602f047fcaa6ff9ebb2494070e8443c5432e22c25"
+    },
+    {
+      "path": "preview/timeline_01_NATIVE_1x.png",
+      "bytes": 11893,
+      "sha256": "90e5d481c051a4bb92dc54dad735f2efc9fe8cdc78feecca9a85b34569889fc1"
+    },
+    {
+      "path": "preview/timeline_02_NATIVE_1x.png",
+      "bytes": 11914,
+      "sha256": "337ec56711fc473a829a92c38aa8347b11dd41414b1dd7169be21a26a56b9cf3"
+    },
+    {
+      "path": "preview/timeline_03_NATIVE_1x.png",
+      "bytes": 12081,
+      "sha256": "2af4e9db04b244305ce64ae3869a21c1092e9a5a5418ce7c26e1d7a74427b39b"
+    },
+    {
+      "path": "preview/timeline_04_NATIVE_1x.png",
+      "bytes": 12057,
+      "sha256": "6bd582a37c51d489e0b4cf10c13930d05e31d5a9c7e7822e43c9c919d519fe73"
+    },
+    {
+      "path": "preview/timeline_05_NATIVE_1x.png",
+      "bytes": 11695,
+      "sha256": "e0d378b689ba44099b60169485f12191deaadb1eafdefdc99f7dad4043039dd7"
+    },
+    {
+      "path": "preview/timeline_06_NATIVE_1x.png",
+      "bytes": 11690,
+      "sha256": "94d5a44e5e66bfcd5fc06ad7f03141685e9c4f26ee6b8ec374179fb0d4aa871b"
+    },
+    {
+      "path": "preview/timeline_07_NATIVE_1x.png",
+      "bytes": 11702,
+      "sha256": "e3081a449be1d9de9bb9e9bc298b7f839ead431e519a8883e40afe0c1104672a"
+    },
+    {
+      "path": "preview/timeline_08_NATIVE_1x.png",
+      "bytes": 11704,
+      "sha256": "91b740473dbe0a5d8fae16414b87f935c1f51127488b6f87711363e1dee24dca"
+    },
+    {
+      "path": "preview/timeline_09_NATIVE_1x.png",
+      "bytes": 11595,
+      "sha256": "630ee736c0c96161cc9c4cbd74a41129b4d0cf1f4be308d7ef1c8325b989af46"
+    },
+    {
+      "path": "preview/timeline_10_NATIVE_1x.png",
+      "bytes": 11630,
+      "sha256": "1c94b66895c2b075ac3b7f6ea1ca31fb29d68808eb9e345b7509d41730006bfe"
+    },
+    {
+      "path": "preview/timeline_11_NATIVE_1x.png",
+      "bytes": 11609,
+      "sha256": "8e3c72c7b6f072adb239657ce5e521b0f8231ab7827a3b5654ad64ee181fd4de"
+    },
+    {
+      "path": "PROVENANCE.json",
+      "bytes": 1090,
+      "sha256": "b82877216f713f9e4cb9bac79f7d932b2ea424a6496e3c12d6442363cf97c8ec"
+    },
+    {
+      "path": "R1_CORRECTION.json",
+      "bytes": 49749,
+      "sha256": "370a28234a8dc1123ba4dcd0e3fd97ea5ab522df44a890e8fcec0201f6782b5e"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3538,
+      "sha256": "9169a5940c242f05740da0e0105a329032da7b4ea72cff43a68dd9cc3fdfdefe"
+    },
+    {
+      "path": "sheets/a_he_basic_attack_east.png",
+      "bytes": 1376,
+      "sha256": "3f90c0a8e7580a450901e4c98eced02025ce226d07ea3bd716eebb4455dcea00"
+    },
+    {
+      "path": "sheets/a_he_basic_attack_east.svg",
+      "bytes": 46452,
+      "sha256": "ac0e6283d2e9e11153c98cc12a254ff54a2be6b9635c732890df70625ea8e06c"
+    },
+    {
+      "path": "sheets/a_he_basic_attack_north.png",
+      "bytes": 1289,
+      "sha256": "daf549c3a7aa80593aeabf91c4473749a85bfc21c90a026f4762126cea5de4dd"
+    },
+    {
+      "path": "sheets/a_he_basic_attack_north.svg",
+      "bytes": 58401,
+      "sha256": "680f1d1a7382beff7c96e54c0efd91de7c3e86ad2397620cbbae5c6a86a4f36f"
+    },
+    {
+      "path": "sheets/a_he_basic_attack_south.png",
+      "bytes": 1457,
+      "sha256": "3819ccef4c3b80ce4578bfb28470f0536f06d7b3de8d533811d3730f2be766a9"
+    },
+    {
+      "path": "sheets/a_he_basic_attack_south.svg",
+      "bytes": 53508,
+      "sha256": "9f31e7b5d785ff1f85491a5d179034d4bb5c4abe35604c1b95a57561e188be0a"
+    },
+    {
+      "path": "sheets/a_he_basic_attack_west.png",
+      "bytes": 1339,
+      "sha256": "a9246d058e307560ce0d1ba4989dc5135a21a38d95aed0fcaa6661c8807c6a4c"
+    },
+    {
+      "path": "sheets/a_he_basic_attack_west.svg",
+      "bytes": 46218,
+      "sha256": "fa362fa3da3f516ab91855cfa0912bc4812b66b3dd59dcbabe67bc657e02c8e3"
+    },
+    {
+      "path": "sheets/a_he_down_east.png",
+      "bytes": 866,
+      "sha256": "1936f493239a41b854582de5977c5dca08f79000572c717e0d302176fe9c3de4"
+    },
+    {
+      "path": "sheets/a_he_down_east.svg",
+      "bytes": 21716,
+      "sha256": "7a229be7f70a86126a7178d0903e906f39325b47723c0a4052ce38d27bdbe2e4"
+    },
+    {
+      "path": "sheets/a_he_down_north.png",
+      "bytes": 788,
+      "sha256": "f4d86fdbfd10367630c3d15744c7e0db94bee2c016e0f30d9e7919a980fe210c"
+    },
+    {
+      "path": "sheets/a_he_down_north.svg",
+      "bytes": 20014,
+      "sha256": "0ab5808374f3704b71335b8b1570750679a82a393ae002fe30865da6a78d0b4e"
+    },
+    {
+      "path": "sheets/a_he_down_south.png",
+      "bytes": 853,
+      "sha256": "12e895494d93a8b009b94d60a1c108b07ba556bfd3680672ce3d1105c990b502"
+    },
+    {
+      "path": "sheets/a_he_down_south.svg",
+      "bytes": 22637,
+      "sha256": "d72424da39585a4fe041cf828f2a10dca69072f20a43b8c7518c8fae16642350"
+    },
+    {
+      "path": "sheets/a_he_down_west.png",
+      "bytes": 819,
+      "sha256": "cfa9343c0439e31d5c5dd7138701b98f9c18cc487e9d919aee34f6a8cbae6916"
+    },
+    {
+      "path": "sheets/a_he_down_west.svg",
+      "bytes": 22521,
+      "sha256": "aa63824b1c7778b830b638a5441c2243aebca74881280e4c5aed811433ded620"
+    },
+    {
+      "path": "sheets/a_he_hit_east.png",
+      "bytes": 1317,
+      "sha256": "684efb93cec0d25015dbe3bee148cc0e1ed0c534998c603009756181277be766"
+    },
+    {
+      "path": "sheets/a_he_hit_east.svg",
+      "bytes": 45446,
+      "sha256": "3fc9cc5a92920224bd3b509d89eeb330a3fb876be43d1d30508c562f303cb2d1"
+    },
+    {
+      "path": "sheets/a_he_hit_north.png",
+      "bytes": 1171,
+      "sha256": "eaa20a143c9e3ae46a1c59cebc40a4794b7f02ccd0a81fef4dfd17450aae321c"
+    },
+    {
+      "path": "sheets/a_he_hit_north.svg",
+      "bytes": 52191,
+      "sha256": "e6b12d3b4a9fd728c0afaab3db67ea1aa646f8e4a1d84561dcd6389b5f8e053a"
+    },
+    {
+      "path": "sheets/a_he_hit_south.png",
+      "bytes": 1208,
+      "sha256": "40648065bc4ad75c731500883895c4e3a7faffca6bfd984534eb401822d4f835"
+    },
+    {
+      "path": "sheets/a_he_hit_south.svg",
+      "bytes": 46357,
+      "sha256": "fb12a2cd16aac8ef36ecbf08d9911a74c4ddcc48ec9b30490f385bf5d6f0d78c"
+    },
+    {
+      "path": "sheets/a_he_hit_west.png",
+      "bytes": 1219,
+      "sha256": "0eabea6715d6b320c2dbefaa5ac42d73ddc74d0925d08c051248105678220ce7"
+    },
+    {
+      "path": "sheets/a_he_hit_west.svg",
+      "bytes": 45212,
+      "sha256": "7092d800b179fe0af53af73406ff0265348270ab96ce17b7a5b5d4f959ea160c"
+    },
+    {
+      "path": "sheets/chen_yu_basic_attack_east.png",
+      "bytes": 1458,
+      "sha256": "f59767f09239ac28e64093fd9e54f0fdc8ce1bfb8b50493532bfdc5a6c5449cf"
+    },
+    {
+      "path": "sheets/chen_yu_basic_attack_east.svg",
+      "bytes": 48437,
+      "sha256": "3d5600aa764cc01f2d195c6945241f52f090d91fd4b63f0241d9972d5a8fbae5"
+    },
+    {
+      "path": "sheets/chen_yu_basic_attack_north.png",
+      "bytes": 1247,
+      "sha256": "05460ade9845a395c6e935930dc95feb8d68b9ca1c46efdc37730277d3bb9e4e"
+    },
+    {
+      "path": "sheets/chen_yu_basic_attack_north.svg",
+      "bytes": 57563,
+      "sha256": "02ee6bc0dc654ee1d092e2ccaee435c5ef3119cf63569bb119bcf3edfc4476ce"
+    },
+    {
+      "path": "sheets/chen_yu_basic_attack_south.png",
+      "bytes": 1506,
+      "sha256": "b7370e1fa290591c8be03bc18d685d4da2cfdbbc59310226afab8ffc6ae5294b"
+    },
+    {
+      "path": "sheets/chen_yu_basic_attack_south.svg",
+      "bytes": 55580,
+      "sha256": "0c62dd5a82ca7f138ba4b174380e53f20d31e6b3c05474aae8a257e661135c27"
+    },
+    {
+      "path": "sheets/chen_yu_basic_attack_west.png",
+      "bytes": 1403,
+      "sha256": "9319c60bcfe37e7b210688066b54a20f92bbabe108cd8cfcb98eddfd793c8906"
+    },
+    {
+      "path": "sheets/chen_yu_basic_attack_west.svg",
+      "bytes": 46381,
+      "sha256": "797669a7bc266a8373d4448f2eeb02f44fb30a4a9199bb352fd82f60995a3613"
+    },
+    {
+      "path": "sheets/chen_yu_down_east.png",
+      "bytes": 904,
+      "sha256": "a6ceeaa0ddb47ba32d296695e7082ac9968737e4d3fd9a93555fe4e298b69c98"
+    },
+    {
+      "path": "sheets/chen_yu_down_east.svg",
+      "bytes": 24686,
+      "sha256": "cbc4a86cccf290af03d14e642f63ec24b82a2a52985298828354079b230ff4a1"
+    },
+    {
+      "path": "sheets/chen_yu_down_north.png",
+      "bytes": 780,
+      "sha256": "20f08d07a98811848979d817c4c50a14dacb5252d9310c32747e66f719f1d864"
+    },
+    {
+      "path": "sheets/chen_yu_down_north.svg",
+      "bytes": 21350,
+      "sha256": "33127c3add1bb299bdb34edcf3e2114a0485412ab75f80c2debb7d66ceaf3f3d"
+    },
+    {
+      "path": "sheets/chen_yu_down_south.png",
+      "bytes": 852,
+      "sha256": "f7292dde42a7e6e9a006909c65cbf4912d3e5adb7b54685aa6116f6252421a6b"
+    },
+    {
+      "path": "sheets/chen_yu_down_south.svg",
+      "bytes": 23276,
+      "sha256": "5f1802eb156a2c62b5e1949792deadcfce1e033aeee7d54723c2fc421ac39549"
+    },
+    {
+      "path": "sheets/chen_yu_down_west.png",
+      "bytes": 884,
+      "sha256": "e6ce7ba04d9af80a23795bf327b1af8b0f351052d6ab378bfb3f46156f923e3b"
+    },
+    {
+      "path": "sheets/chen_yu_down_west.svg",
+      "bytes": 25502,
+      "sha256": "5e9d008b68286f9342a44c5a1b88349c5f1d9e685d61244fd4e21bbbdc7cb625"
+    },
+    {
+      "path": "sheets/chen_yu_hit_east.png",
+      "bytes": 1341,
+      "sha256": "dac2a308927bea0a3c49b1c2530fdc501bd69f8fbf99c6d2d5c86b568faac625"
+    },
+    {
+      "path": "sheets/chen_yu_hit_east.svg",
+      "bytes": 49427,
+      "sha256": "9d83a04127927236559c03d0a08e8b06b4296af530238b7787775015c6e1d23e"
+    },
+    {
+      "path": "sheets/chen_yu_hit_north.png",
+      "bytes": 1186,
+      "sha256": "5cf85d56c7138db45146d3d8cef0ac2a9f9e329d3a6e3c23f6b468285afa21a9"
+    },
+    {
+      "path": "sheets/chen_yu_hit_north.svg",
+      "bytes": 52412,
+      "sha256": "d7d3bbba1dd84ed636df4aada3af69c8058469be7d2cddcad0b916810a769fc4"
+    },
+    {
+      "path": "sheets/chen_yu_hit_south.png",
+      "bytes": 1300,
+      "sha256": "7b2ff4c964c6fa6cbebee8e4c1ebe2d6991bf7a2c8ac6042ccfb4be52d45f3de"
+    },
+    {
+      "path": "sheets/chen_yu_hit_south.svg",
+      "bytes": 51658,
+      "sha256": "9833edf8fce539cbb8eb77697370acc7fbc1962236b7bc4665ba490cdb3fbb0c"
+    },
+    {
+      "path": "sheets/chen_yu_hit_west.png",
+      "bytes": 1293,
+      "sha256": "0cf96ab992d5f51e8fbf44c8fe0d2834f3741f103ffa5642b084bf16e3b964a3"
+    },
+    {
+      "path": "sheets/chen_yu_hit_west.svg",
+      "bytes": 47319,
+      "sha256": "536699d60a2f1b0f7f1bc2b1c214dbc2d1bdc69bea0f7d154a32c6ac3febe201"
+    },
+    {
+      "path": "source/a_he/basic_attack_east_00.svg",
+      "bytes": 11517,
+      "sha256": "b6ffce9e7870ea46beeb302b44accb759cf66965cf130383eff97032852d9d90"
+    },
+    {
+      "path": "source/a_he/basic_attack_east_01.svg",
+      "bytes": 11576,
+      "sha256": "b3e1c0ac96762335cec0fbb78fa0d9876f79dde1973c7356fd19ad7ea5365628"
+    },
+    {
+      "path": "source/a_he/basic_attack_east_02.svg",
+      "bytes": 11869,
+      "sha256": "537f7d25bc0c98413c71bd54bb21d91870b1b025e7a5a5582dbe3eff0900abd6"
+    },
+    {
+      "path": "source/a_he/basic_attack_east_03.svg",
+      "bytes": 11575,
+      "sha256": "c856737b808f9f9bad8926167bdd1628ecc371d8e8b22752d02312e597f94f4b"
+    },
+    {
+      "path": "source/a_he/basic_attack_north_00.svg",
+      "bytes": 13903,
+      "sha256": "244f0ab98adb274aa269a9cd5c4109d808aa67bda5badb6b08326d5260989715"
+    },
+    {
+      "path": "source/a_he/basic_attack_north_01.svg",
+      "bytes": 14599,
+      "sha256": "41edad8ad69f3ee70638d578715b3906cafbd7c90625e2a6843d52dac620262b"
+    },
+    {
+      "path": "source/a_he/basic_attack_north_02.svg",
+      "bytes": 15915,
+      "sha256": "10ff95b970aa2f7c4c46145f35ae7e36fcc85311795a77d8c4056d3dec48fd1a"
+    },
+    {
+      "path": "source/a_he/basic_attack_north_03.svg",
+      "bytes": 13961,
+      "sha256": "656d2c91a8da7e0cd88308854a8ec14586d611e09095bf13850c03557aab3cf6"
+    },
+    {
+      "path": "source/a_he/basic_attack_south_00.svg",
+      "bytes": 12858,
+      "sha256": "544490b1a9e6572805da1a5a2175c595f41ddbd4b4097936f5b7232af60b356f"
+    },
+    {
+      "path": "source/a_he/basic_attack_south_01.svg",
+      "bytes": 13559,
+      "sha256": "691468dc9772dbad6fa92eec5d3482832a8f9d6e5b71bcc859011a8e59f75992"
+    },
+    {
+      "path": "source/a_he/basic_attack_south_02.svg",
+      "bytes": 14004,
+      "sha256": "8caf5f6dc0dab8d899816d63f5169cc0755ba272f3ac15bcc5ca9d97c485fae9"
+    },
+    {
+      "path": "source/a_he/basic_attack_south_03.svg",
+      "bytes": 13094,
+      "sha256": "953ce67e5aaed1da50f90ea138c5928dcd58093c2f69293beb7b98e81c33c24a"
+    },
+    {
+      "path": "source/a_he/basic_attack_west_00.svg",
+      "bytes": 11459,
+      "sha256": "a453b0bf48d37a3eeb08cffb3a4602a374027535f16860117303a78eb6756839"
+    },
+    {
+      "path": "source/a_he/basic_attack_west_01.svg",
+      "bytes": 11512,
+      "sha256": "b88d3fc7b02329aa3d776b222b21a838ba638b58aa56941c0b10cade499402e5"
+    },
+    {
+      "path": "source/a_he/basic_attack_west_02.svg",
+      "bytes": 11797,
+      "sha256": "42e73eb9fa084a7b28e072ee2a39ecf31d49d4702920f2b7e5f6e9d1380a416e"
+    },
+    {
+      "path": "source/a_he/basic_attack_west_03.svg",
+      "bytes": 11517,
+      "sha256": "b77e7f642c452e34c36b862bc517a93ef4647f5f464972f927884f406729a1a6"
+    },
+    {
+      "path": "source/a_he/down_east_00.svg",
+      "bytes": 6073,
+      "sha256": "5dfde440c8c94fb2c39ef43a536529dfe7def425526d28a1d15e04ff1e3fc0a2"
+    },
+    {
+      "path": "source/a_he/down_east_01.svg",
+      "bytes": 5319,
+      "sha256": "89f25e3784c048e5a6b2921ee3395c2041bb9fa01fb048d908f288916b99c47f"
+    },
+    {
+      "path": "source/a_he/down_east_02.svg",
+      "bytes": 5609,
+      "sha256": "b2ac1f149263740671073aa007a69cfc43a202ca39ed3d5d56f13ab17350d9d7"
+    },
+    {
+      "path": "source/a_he/down_east_03.svg",
+      "bytes": 4972,
+      "sha256": "87479e6f7d8c415d2ba687e3f1283f56d9bb0289196c77d1afe9325fc93adbf9"
+    },
+    {
+      "path": "source/a_he/down_north_00.svg",
+      "bytes": 5319,
+      "sha256": "cf85a361a2ba9663391c6485ce819484badab8811cf55f0f30a307735c742e7f"
+    },
+    {
+      "path": "source/a_he/down_north_01.svg",
+      "bytes": 5029,
+      "sha256": "f44532da9459262f577aba6cfe35ca9efc49a8fc556ef1665b08f474b75ab5a9"
+    },
+    {
+      "path": "source/a_he/down_north_02.svg",
+      "bytes": 5087,
+      "sha256": "8f1de965a9ef0ec49517ab45dfd0fb1176223fbc1cd81d79f9d7bd4f7c9d4c72"
+    },
+    {
+      "path": "source/a_he/down_north_03.svg",
+      "bytes": 4855,
+      "sha256": "4bf430f4ff9e9c0aa36d4a5754d7cc506fca06c3c850fb28c06d74897a640505"
+    },
+    {
+      "path": "source/a_he/down_south_00.svg",
+      "bytes": 6013,
+      "sha256": "7f790f125da9294c255cec1585fa892826373bc158053c3d1cc7f517d3582ac0"
+    },
+    {
+      "path": "source/a_he/down_south_01.svg",
+      "bytes": 5723,
+      "sha256": "351458501fd610cbaf332c9219868b513e4b1820d6cef312e7a54ea904b27549"
+    },
+    {
+      "path": "source/a_he/down_south_02.svg",
+      "bytes": 5665,
+      "sha256": "00fa64646974c32a9da0d7e15e08a17b31f6bbd4638771a384091f70b8045f74"
+    },
+    {
+      "path": "source/a_he/down_south_03.svg",
+      "bytes": 5491,
+      "sha256": "631e6229d52532fcb5922c4900e8c3453111065c6c0c8a8702cd1f43be4d5435"
+    },
+    {
+      "path": "source/a_he/down_west_00.svg",
+      "bytes": 6239,
+      "sha256": "d865450ce140b866eeb28ad10209032446296af636a6145adeb5dcb698d0274b"
+    },
+    {
+      "path": "source/a_he/down_west_01.svg",
+      "bytes": 5544,
+      "sha256": "b7508a53edbade05caa34df8010afffc3614cf1c54477f0ebc8838af6285725e"
+    },
+    {
+      "path": "source/a_he/down_west_02.svg",
+      "bytes": 5834,
+      "sha256": "c85be7e01387ca3d14ecd36400e24904ed02a72066ffbf0d7f6f9c98d20c7171"
+    },
+    {
+      "path": "source/a_he/down_west_03.svg",
+      "bytes": 5139,
+      "sha256": "5f3bbb3bcb6fdedab78d548338856579be66514959a511fa25b7ae46a117a2af"
+    },
+    {
+      "path": "source/a_he/hit_east_00.svg",
+      "bytes": 11451,
+      "sha256": "0f3ed4adf768dba00bbf43e3d48e421266c88636da68d3a9e9c382cb020370d3"
+    },
+    {
+      "path": "source/a_he/hit_east_01.svg",
+      "bytes": 11278,
+      "sha256": "ae370a94200dc675705d496a6e50bb501d0c4abf772a4035142d894267b5ff04"
+    },
+    {
+      "path": "source/a_he/hit_east_02.svg",
+      "bytes": 11451,
+      "sha256": "1f429fbc61750b9fe1d1f86d76b2d9bac6a8d677fdc9af6cb0e85e1bf4a4d6bf"
+    },
+    {
+      "path": "source/a_he/hit_east_03.svg",
+      "bytes": 11335,
+      "sha256": "670533431bb96320c95282d66bad516b5fcea3f2b43d3bbdd2edad85e4c0b574"
+    },
+    {
+      "path": "source/a_he/hit_north_00.svg",
+      "bytes": 13077,
+      "sha256": "43351a58008a25155d7e8db3d80cd9ad00b9f4e6b446660f4f78f4f39a6ef212"
+    },
+    {
+      "path": "source/a_he/hit_north_01.svg",
+      "bytes": 12966,
+      "sha256": "e7667ee22223f0e9f06b47241ea2a4b662dfbd7f1795627f5f53405f380cf356"
+    },
+    {
+      "path": "source/a_he/hit_north_02.svg",
+      "bytes": 13077,
+      "sha256": "022615a99728a13f38dc9eaaccdeb3a1b21d8877eb71e1d6c898a52b63b7ee3b"
+    },
+    {
+      "path": "source/a_he/hit_north_03.svg",
+      "bytes": 13081,
+      "sha256": "39aca6f7e31b9aed6264a6c04c382e34dba44c7863b3af933a462019b583d1d6"
+    },
+    {
+      "path": "source/a_he/hit_south_00.svg",
+      "bytes": 11631,
+      "sha256": "e58efe7ed4e134d674425ca3418519bd47c7886f689bf56651b20002e8c5804d"
+    },
+    {
+      "path": "source/a_he/hit_south_01.svg",
+      "bytes": 11520,
+      "sha256": "c3d6e371140d28c3212d4f15930c9abb167b3c5ac20fd4a01002cc5e63811633"
+    },
+    {
+      "path": "source/a_he/hit_south_02.svg",
+      "bytes": 11631,
+      "sha256": "b6a6d784369f0fdec003804cf9bd149e78ef393e259ce03307636385ed8d8052"
+    },
+    {
+      "path": "source/a_he/hit_south_03.svg",
+      "bytes": 11635,
+      "sha256": "14471a62719b2cdc39b25df616fa22fae9ca3fb8c2b951c4f19053a2ceb899ac"
+    },
+    {
+      "path": "source/a_he/hit_west_00.svg",
+      "bytes": 11393,
+      "sha256": "457dc60934b981c577fcb0a3e94c38d15d5abf9d8476e741a6dd91498b362f48"
+    },
+    {
+      "path": "source/a_he/hit_west_01.svg",
+      "bytes": 11220,
+      "sha256": "e0ed8f3be5668752927e8bb9a3de9d065252c3f4d9baaaffaca15efece7cddd4"
+    },
+    {
+      "path": "source/a_he/hit_west_02.svg",
+      "bytes": 11393,
+      "sha256": "fcbb3a60d104ad4ae117f98c177b1ecf0a056b5e0ac0d34a37b5d16474956c53"
+    },
+    {
+      "path": "source/a_he/hit_west_03.svg",
+      "bytes": 11277,
+      "sha256": "023dd2f3c279738f9ae17c3e5626d1f4d42b90f45a537723fcfaaa1359c152cb"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_east_00.svg",
+      "bytes": 11982,
+      "sha256": "18fb35b6fc5bbe5a3fdccf90fe6d25c43f9b1218da0c882e7ba8acc5ff177773"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_east_01.svg",
+      "bytes": 12159,
+      "sha256": "d559bb80003edc331e187164bd06b8dea6bed81f1bc67c71f11b2d7c872f530a"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_east_02.svg",
+      "bytes": 12334,
+      "sha256": "ed30c4d260aef059f4947c8e53f0012e3991bf45b9b4604fa2f718ed5c482f4e"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_east_03.svg",
+      "bytes": 12040,
+      "sha256": "25691010c8308742b1a81107a879f35498f17e7481c2768d8d49ec4135988701"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_north_00.svg",
+      "bytes": 13665,
+      "sha256": "370fd4a3dc8af6786698701fb3ca88cfb1c8858765dce39de5c327b6b4a67414"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_north_01.svg",
+      "bytes": 14423,
+      "sha256": "557bad4f7c0aa0c927be4be2c79fbb870870bc6a84f50d0029967426a78fe251"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_north_02.svg",
+      "bytes": 15745,
+      "sha256": "455edaaa2b2afd6fb75469e7cfbc622b9ffb660febf75b95069be050815778e7"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_north_03.svg",
+      "bytes": 13723,
+      "sha256": "b560e6bb85a31ad3ef86730146c83e0cb34e09f3891a3e8808b2dd59fbef34a7"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_south_00.svg",
+      "bytes": 13491,
+      "sha256": "53e79e95daf533151ddd01cbe657b29deebdb106c8912727f4b0268786562d7f"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_south_01.svg",
+      "bytes": 13843,
+      "sha256": "53f213c0b78681f8c5b11ad30b056652dbe8fa333af3d9866df3b37600a64321"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_south_02.svg",
+      "bytes": 14528,
+      "sha256": "5d658c88c08a7177c6cdbe7632556a7348748d9574f046e2764fea38638b26ca"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_south_03.svg",
+      "bytes": 13724,
+      "sha256": "595464f143c711ffd9dffd295cf85ced81e4e838a886ce8b60df1632bf6af84f"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_west_00.svg",
+      "bytes": 11573,
+      "sha256": "c1639eb42c59f7ee0ae02dbeb3fd11c021436eb5a0b551846e86ea1a38f24b68"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_west_01.svg",
+      "bytes": 11458,
+      "sha256": "55c11d65d5c08ab35e1c708a8fb9678eb96ed245b1a7bc4c20796e1f6128556d"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_west_02.svg",
+      "bytes": 11800,
+      "sha256": "af8fb693ca9f88dd380734a13647bcd175daadae349f1f9e207efe2fdb773678"
+    },
+    {
+      "path": "source/chen_yu/basic_attack_west_03.svg",
+      "bytes": 11631,
+      "sha256": "8cabf106febdd028188a212d04098de3f3c90975f3bfa98bc32439119ef79dfb"
+    },
+    {
+      "path": "source/chen_yu/down_east_00.svg",
+      "bytes": 6765,
+      "sha256": "a97d3633534db3042ba27cc0633610ca5ead61404b7655b4e578e0aad271d0cd"
+    },
+    {
+      "path": "source/chen_yu/down_east_01.svg",
+      "bytes": 5898,
+      "sha256": "57008a091825c3e4276c4e406e3f6dabd9b206185bf3c8b51a55db45d4a7f631"
+    },
+    {
+      "path": "source/chen_yu/down_east_02.svg",
+      "bytes": 6243,
+      "sha256": "6ddfafbbf00206cd1cf4b807a255ced6c3078602cc35f64d6cfd59d9d3c2a6e7"
+    },
+    {
+      "path": "source/chen_yu/down_east_03.svg",
+      "bytes": 6011,
+      "sha256": "06346dca1714119a0f6f398b78fe62eb5a684c1573305c0f99b8606fa41e2101"
+    },
+    {
+      "path": "source/chen_yu/down_north_00.svg",
+      "bytes": 5667,
+      "sha256": "5841192857306a6b9ad2a6c7673519acb71e0c3cacbd7e0912751f2902fa9abd"
+    },
+    {
+      "path": "source/chen_yu/down_north_01.svg",
+      "bytes": 5377,
+      "sha256": "603b0de2f6da8fc5d91f17bae62fe1c798ce357f169c2f7894eac332e89cb809"
+    },
+    {
+      "path": "source/chen_yu/down_north_02.svg",
+      "bytes": 5435,
+      "sha256": "7f38647c8d2a6aecfbea88dd38387a354a93b756280c338f783fbc1634e6a16c"
+    },
+    {
+      "path": "source/chen_yu/down_north_03.svg",
+      "bytes": 5145,
+      "sha256": "28d4fa56dcbcfe37a40ecdd3a753dd930cd6a307af5c5ab1b43f8d0d095277d4"
+    },
+    {
+      "path": "source/chen_yu/down_south_00.svg",
+      "bytes": 6130,
+      "sha256": "76abad95d25d02ec4efb4de62be1756b6a22bf1c6c930b3af90d127944f0d839"
+    },
+    {
+      "path": "source/chen_yu/down_south_01.svg",
+      "bytes": 5898,
+      "sha256": "c99930abaf3d67e59f73ad7f011701816e2c8fb9fba1f358a39b0b53e6690d8a"
+    },
+    {
+      "path": "source/chen_yu/down_south_02.svg",
+      "bytes": 5840,
+      "sha256": "d8b4ceb79967abd5c5365b45b8801946218711946f65682f68b85688cea6c269"
+    },
+    {
+      "path": "source/chen_yu/down_south_03.svg",
+      "bytes": 5666,
+      "sha256": "2f76f8ad8305763dd72925288f4b8ee59cc1d4c99ad3a305b1611a0f41c7d109"
+    },
+    {
+      "path": "source/chen_yu/down_west_00.svg",
+      "bytes": 6995,
+      "sha256": "16ed8d33c070502ff46dcab69d6890bf2eb79b92cc857f8af2a271e47dcc8fba"
+    },
+    {
+      "path": "source/chen_yu/down_west_01.svg",
+      "bytes": 6127,
+      "sha256": "34d8f41fe50e5eb8787e7d5f7ac92902efcc83b50b8fb569c33ee48c3dd89d06"
+    },
+    {
+      "path": "source/chen_yu/down_west_02.svg",
+      "bytes": 6472,
+      "sha256": "50cd8765a66152a6292247896489563b84d533630569f114869b9f7f62326cea"
+    },
+    {
+      "path": "source/chen_yu/down_west_03.svg",
+      "bytes": 6124,
+      "sha256": "d16a84a96423f696f7d223bfc6bb747310d034c19d2c76ed586059afe646013d"
+    },
+    {
+      "path": "source/chen_yu/hit_east_00.svg",
+      "bytes": 12438,
+      "sha256": "4c3f1a7467809efaf244484c90eb38c4b2b0368496d08da9812163f9d2fa5bcf"
+    },
+    {
+      "path": "source/chen_yu/hit_east_01.svg",
+      "bytes": 12263,
+      "sha256": "4ee815cc6db6740e720d32f957dba3a7028668a93a9cc9a5c3bdd064d07e285d"
+    },
+    {
+      "path": "source/chen_yu/hit_east_02.svg",
+      "bytes": 12438,
+      "sha256": "41dca18ac970b3860109452234a15062de28c6508f1239fb2b2fd00d564f514c"
+    },
+    {
+      "path": "source/chen_yu/hit_east_03.svg",
+      "bytes": 12324,
+      "sha256": "0a3c744ef3c010f3fbfd0ea264351aee95e8ff7905eb22b98df50cb82d4e0233"
+    },
+    {
+      "path": "source/chen_yu/hit_north_00.svg",
+      "bytes": 13132,
+      "sha256": "856d3ca459b2e376af77461b2cc7e7f7d624af4f6e4faa9121cf7f2d7d944037"
+    },
+    {
+      "path": "source/chen_yu/hit_north_01.svg",
+      "bytes": 13023,
+      "sha256": "11f2aa2ba7a3b4aa1172807b7636a09a9c737ae70f641a8fc3d9602b2b3aaeeb"
+    },
+    {
+      "path": "source/chen_yu/hit_north_02.svg",
+      "bytes": 13132,
+      "sha256": "aeaf5b1946d9b3a0c8fbb8d51f304905552e192305fb6f751d156a5b49304972"
+    },
+    {
+      "path": "source/chen_yu/hit_north_03.svg",
+      "bytes": 13136,
+      "sha256": "82383f6ead6d8060ad93383ddca59732435e8d23d863523532bf5a06c3cca159"
+    },
+    {
+      "path": "source/chen_yu/hit_south_00.svg",
+      "bytes": 12964,
+      "sha256": "d8d9a24336a59494e4d77b98ab5b9e388f44a65bb4d5fb52c4d514b2f8f7f8b2"
+    },
+    {
+      "path": "source/chen_yu/hit_south_01.svg",
+      "bytes": 12793,
+      "sha256": "8a1dae55eaa0a29513b185b74dfb344c0511873150fd0d53fa9e4dc1bbbbf5ca"
+    },
+    {
+      "path": "source/chen_yu/hit_south_02.svg",
+      "bytes": 12964,
+      "sha256": "5dc4b30a1e9ec089ebbda960ae01273de898aa4587b54826197a42efacfb28b0"
+    },
+    {
+      "path": "source/chen_yu/hit_south_03.svg",
+      "bytes": 12964,
+      "sha256": "150300d285df2f0c8456cf198136447e50639d04708ba79840fb13de7b987dab"
+    },
+    {
+      "path": "source/chen_yu/hit_west_00.svg",
+      "bytes": 11917,
+      "sha256": "3a05cc62d49e51c06df71c54dd6ebac3d2961c10ee9c76536e164d210866b76f"
+    },
+    {
+      "path": "source/chen_yu/hit_west_01.svg",
+      "bytes": 11746,
+      "sha256": "38686984a71ccbd773b204a238bfcaf9a5470c362bac5d11243a96618caacb8f"
+    },
+    {
+      "path": "source/chen_yu/hit_west_02.svg",
+      "bytes": 11917,
+      "sha256": "d0e059783360be82cec4c014f8f9d04463c41e4709297586457f5e05061c5a24"
+    },
+    {
+      "path": "source/chen_yu/hit_west_03.svg",
+      "bytes": 11801,
+      "sha256": "78c3dde6b3bbea5a3da0b3d201af957cbc2452e896c5c9ca9d528bb74dbad7ff"
+    },
+    {
+      "path": "validate_and_seal.py",
+      "bytes": 6684,
+      "sha256": "2e5d877404d88af5f0e2af39d6c2f9884e4bc024d4c7704bb36646191bff641e"
+    }
+  ],
+  "member_count": 295,
+  "total_bytes": 2664340,
+  "excluded": [
+    "LEASE.md",
+    "SOURCE_OUTPUT_MANIFEST.json"
+  ]
+}

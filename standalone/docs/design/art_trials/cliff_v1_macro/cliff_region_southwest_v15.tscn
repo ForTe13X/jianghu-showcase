@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_north_v14.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_southwest_pixellab_v15.tscn" id="2_southwest"]
+
+[node name="CliffRegionSouthwestV15" instance=ExtResource("1_base")]
+
+[node name="CliffSouthwestPixelLabV15" parent="." instance=ExtResource("2_southwest")]

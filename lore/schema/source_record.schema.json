@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lore source record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "record_class", "authority", "provenance"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+){2,3}$"},
+    "record_class": {
+      "type": "string",
+      "enum": ["authorial_declaration", "in_world_primary", "in_world_secondary", "runtime_data", "repo_anchor"]
+    },
+    "authority": {"type": "string", "enum": ["author", "proposal"]},
+    "human_validation": {"type": "string", "enum": ["not_run", "pending", "rejected"]},
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["locator", "license"],
+      "properties": {
+        "locator": {"type": "string", "minLength": 1},
+        "license": {"type": "string", "minLength": 1},
+        "accessed_at": {"type": "string", "minLength": 1},
+        "scope": {"type": "string", "minLength": 1}
+      }
+    },
+    "title": {"type": "string"},
+    "notes": {"type": "string"}
+  }
+}

@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/cliff_v1_macro/capture_cliff_upper_audit_v1.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_bridge_v8.tscn" id="2_map"]
+
+[node name="CaptureCliffUpperClueV8" type="Node"]
+script = ExtResource("1_script")
+candidate_scene = ExtResource("2_map")
+use_candidate = true
+corrected_ascent = true
+press_upper_action = "trail_clue"

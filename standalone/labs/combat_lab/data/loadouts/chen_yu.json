@@ -1,0 +1,13 @@
+{
+	"schema_version": 1,
+	"character_id": "npc.qinghe.chen_yu",
+	"stance": "kill",
+	"passive_id": "mindlaw.tiebushan",
+	"lightness_id": "",
+	"slots": [
+		{"skill_id": "skill.fist.hengsao_qianjun", "target_rule": "all_adjacent_enemies", "conditions": []},
+		{"skill_id": "skill.palm.hantan_zhang", "target_rule": "nearest_enemy", "conditions": []},
+		{"skill_id": "skill.hidden_weapon.liuye_feidao", "target_rule": "priority_controller", "conditions": []},
+		{"skill_id": "skill.blade.pofeng_dao", "target_rule": "nearest_enemy", "conditions": []}
+	]
+}

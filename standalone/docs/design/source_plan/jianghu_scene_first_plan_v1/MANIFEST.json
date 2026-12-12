@@ -1,0 +1,82 @@
+{
+  "bundle": "jianghu_scene_first_plan_v1",
+  "version": "1.0",
+  "date": "2026-09-27",
+  "type": "planning_documents_only",
+  "game_tests": "NOT_RUN",
+  "task_count": 10,
+  "required_tasks": 8,
+  "optional_tasks": 2,
+  "files": [
+    {
+      "path": "00_README.md",
+      "bytes": 3740,
+      "sha256": "5cf48a83e70c11ef41348cc9e752d1e2e3fd1c604cc412356d6174b114844e34"
+    },
+    {
+      "path": "01_IMPLEMENTATION_PLAN.md",
+      "bytes": 12885,
+      "sha256": "09b3570aa774dead2db444043a9ec6c884a3d685e877cd26623743bc4daa771a"
+    },
+    {
+      "path": "02_SCENE_CONTRACTS.md",
+      "bytes": 14005,
+      "sha256": "046ee8713b4ef6ad125f94f702cffcf225be0bcd8eec1783c63b37178052c34d"
+    },
+    {
+      "path": "03_ACCEPTANCE_AND_ROLLBACK.md",
+      "bytes": 9623,
+      "sha256": "86b90d3307e3ca49e891166064a53a0048c5fed1e35a9edd016b7dc5a8470431"
+    },
+    {
+      "path": "04_MULTI_AGENT_RUNBOOK.md",
+      "bytes": 4641,
+      "sha256": "cbaa1c325ffeb324886e0cc99493fdeb8c2b71c74ee97172cdd7a6db65e875a2"
+    },
+    {
+      "path": "05_TEMPLATE_REUSE.md",
+      "bytes": 4502,
+      "sha256": "e022f7b100bd992ed150a04cebc0e31adbc4dcfa7fcf3565835386d6949ec81f"
+    },
+    {
+      "path": "06_ASSET_PIPELINE.md",
+      "bytes": 3793,
+      "sha256": "650d00309aa715ad4405ad60adcd8397be4aa567bd75f25c32b76f1298e1e588"
+    },
+    {
+      "path": "07_TASK_CARDS.md",
+      "bytes": 13548,
+      "sha256": "44fc2e21ac53e866e8523901df2246adc34a781b655ee75a74778d89bc3e6e31"
+    },
+    {
+      "path": "08_SOURCES_AND_BASELINE.md",
+      "bytes": 5861,
+      "sha256": "5940982bb0fda392395abe9af8e11964b228a120661e492e4140c91c12181a2a"
+    },
+    {
+      "path": "CODEX_START.md",
+      "bytes": 2695,
+      "sha256": "1af3ff7b4199d9d09f88f1e11e0ed692ed7f0fe20fa9bb3aea3135a4496af670"
+    },
+    {
+      "path": "TASKS.json",
+      "bytes": 18400,
+      "sha256": "f92c6fa522d1333895b441529dd3232dd97e375a04c5c153148f159077b76510"
+    },
+    {
+      "path": "diagrams/action_flow.mmd",
+      "bytes": 792,
+      "sha256": "c6b984c47bdda87a2072533831bd9639dcaa767d10bcfef857e9ccbba3f1eeff"
+    },
+    {
+      "path": "diagrams/scene_tree.mmd",
+      "bytes": 683,
+      "sha256": "222e843deca26b08fa44b18838b125a3c0a56a3f71b9561769dba7096208d48f"
+    },
+    {
+      "path": "examples/evidence_manifest.example.json",
+      "bytes": 1911,
+      "sha256": "f37cbd839edd5d739a82c3b4e5decb04a7e82a65a65e295aa6d831119f98734a"
+    }
+  ]
+}

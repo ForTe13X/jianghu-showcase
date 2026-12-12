@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "author": "OpenAI Codex for Jianghu project owner",
+  "license": "CC0-1.0 for original authored Blender geometry/materials/renders",
+  "third_party_assets": [],
+  "source_blend": "E:\\Jianghu\\design_review\\compound_landscape_polish_20261014\\blender\\south_fields_compound_study_v7.blend",
+  "source_blend_sha256": "6578dc18a2c7fa239a7a116d83ff86f1c80a5b7c436fa58e2e96e749762b1985",
+  "manifest_sha256": "4fb1b26cd8c5866f078bb9b33e434a99a9c3f28a2e699814abd708c5243b4a93",
+  "files": [
+    {
+      "source_name": "floor_planks_native64_v7_rgba.png",
+      "runtime_name": "keeper_floor64.png",
+      "sha256": "d49e337c8e9518f0a48aa5c15fb435b0b93278eab773695dafe06b4417e272b0",
+      "native_size": [
+        64,
+        64
+      ],
+      "alpha_min_max": [
+        255,
+        255
+      ],
+      "no_raster_rescale": true
+    },
+    {
+      "source_name": "north_wall_native128_v4_rgba.png",
+      "runtime_name": "keeper_north_wall128.png",
+      "sha256": "848015c71fc42144a9ea39c7099b439dda047084b566784f705ca62956e81642",
+      "native_size": [
+        128,
+        64
+      ],
+      "alpha_min_max": [
+        0,
+        255
+      ],
+      "no_raster_rescale": true
+    },
+    {
+      "source_name": "keeper_bed_platform_native96_v6_rgba.png",
+      "runtime_name": "keeper_bed96.png",
+      "sha256": "b16ae04cbd72b096427df9571b7476435e04150cae75b3dc01f48d0eafaca7bb",
+      "native_size": [
+        96,
+        96
+      ],
+      "alpha_min_max": [
+        0,
+        255
+      ],
+      "no_raster_rescale": true
+    },
+    {
+      "source_name": "keeper_hearth_jars_native96_v6_rgba.png",
+      "runtime_name": "keeper_hearth96.png",
+      "sha256": "4ab4bf3a4495df84368e16baf5e01b6ffe627d3bc01d5f98e0d9bf00338e8973",
+      "native_size": [
+        96,
+        96
+      ],
+      "alpha_min_max": [
+        0,
+        255
+      ],
+      "no_raster_rescale": true
+    },
+    {
+      "source_name": "keeper_writing_desk_native80_v6_rgba.png",
+      "runtime_name": "keeper_desk80.png",
+      "sha256": "9d94b77459a55e1f76d78fe78d7216ea2fc46df7dc14425981bc9c0df2b24f6d",
+      "native_size": [
+        80,
+        64
+      ],
+      "alpha_min_max": [
+        0,
+        255
+      ],
+      "no_raster_rescale": true
+    }
+  ],
+  "cameras": "furniture and north wall orthographic59degree elevation/yaw0; floor90degree/yaw0",
+  "source_anchors": {
+    "bed": [
+      48,
+      57.5591
+    ],
+    "hearth": [
+      48,
+      57.8889
+    ],
+    "desk": [
+      40,
+      39.7463
+    ]
+  },
+  "runtime_anchors": "rounded to pixel feet anchors in the separately authored room template",
+  "concept_pixels_used": false,
+  "root_visual_review": [
+    "Viewed each selected native PNG and full keeper/panorama studies",
+    "Floor repetition and room scale remain pending actual Godot scene review; model is simplified editable study, not final concept fidelity"
+  ]
+}

@@ -1,0 +1,13 @@
+# Escort north seam: source-coordinate macro blueprint
+
+Date: 2026-10-03. Scope: standalone project design evidence only. [Editable SVG](ESCORT_NORTH_SEAM_MACRO_BLUEPRINT.svg) and [rendered PNG](ESCORT_NORTH_SEAM_MACRO_BLUEPRINT.png). The PNG was rendered from the SVG with CairoSVG and visually inspected. The SVG embeds the existing [V19 whole-map capture](escort_macro_candidate_v19_full.png) as a diagnostic underlay; it is not a runtime asset.
+
+## Coordinate contract
+
+The map rectangle is the 2048×1152 world frame at one diagram pixel per world pixel. The approved yard painting occupies `(680,384)` through `(1368,768)` in `escort_yard.tscn`. The red dashed line marks its current straight top edge at `y=384`; the magenta rectangle and architecture guide mark protected source pixels, not a new collider or image mask. The three dotted road centerlines reproduce the Bézier control points in `escort_terrain_v1.gd` and `escort_landscape_v4.gd`. The west forest polygon uses `escort_landscape_v4.gd` source vertices; its curve and the dotted V12 tree-belt envelope are schematic at this scale. The two amber crop outlines use `escort_crop_fields_v12.gd`; V19's Wang soil mask broadly owns `x≈1705..2094`, `y≈170..604` and `y≈736..1110`. The clue `(1530,258)`, west forage `(480,850)`, west engage `(580,850)`, spawn `(1006,654)`, and south gate are shown to preserve route spacing.
+
+## Proposed macro decision
+
+The turquoise dashed area is **one connected environmental background owner** from the west forest to the space behind the compound roof and walls. It varies in depth rather than forming a level canopy strip. Its bounds are a composition hypothesis, not a production mask. The first art pilot is world `x710..1360`, `y264..542`, where the top sheet edge, main roof and both side roofs can be judged in one native camera. A bounded ImageGen background extension may be tested there, with a separate matte protecting the approved architecture and every actor pixel. Keep the inherited blockers and action anchors in the existing scene instances.
+
+V20's grass feather left a straight sky contact; V21's repeated canopies made a detached band. The next design decision is the **exact pixel matte around the roof skyline and side buildings**, including where the newly authored background meets the unchanged painting. The diagram intentionally does not guess that contour. Test one masked north contact against V19 at the same 1280×720 north camera and the whole-map camera. Only a passing visual result should lead to a scene candidate and interaction/collision evidence. V19 remains opt-in; the normal Escort scene was not changed.

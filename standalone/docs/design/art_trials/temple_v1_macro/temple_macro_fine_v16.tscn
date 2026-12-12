@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/temple_v1_macro/temple_macro_candidate_v1.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_woodland_fine_256.png" id="2_ground"]
+
+[node name="TempleMacroFineV16" type="Node2D"]
+script = ExtResource("1_script")
+use_large_ground = true
+optional_ground_texture = ExtResource("2_ground")
+terrace_foundation_enabled = true

@@ -1,0 +1,39 @@
+1
+00:00:00,000 --> 00:00:20,818
+This fixed seed detached duel renders Chen Yu and Jin'gang with their
+current Qinghe sprite sets on an open three by three candidate board. Every
+frame is captured from the Godot game viewport. Source portal endpoints and
+inner walls remain unverified, so B zero one world entry stays closed.
+
+2
+00:00:21,118 --> 00:00:41,048
+The candidate deck maps Chen Yu's four source slots to two cards each:
+Hengsao, Hantan, Liuye, and Pofeng. Three cards are selected for the
+automatic-policy trace; Jin'gang remains the NPC. These card counts and
+action profiles are tuning choices.
+
+3
+00:00:41,348 --> 00:01:03,990
+The captured trace spans two thousand four hundred thirty seven realtime
+ticks, with one game-view frame per tick. It records one hundred fifteen
+actions, one hundred thirteen hits, twenty seven misses, and seventeen Qi
+regeneration events. The repeated reducer test produces the same final state
+hash.
+
+4
+00:01:04,290 --> 00:01:28,972
+This detached candidate uses thirty realtime ticks per source turn. Chen Yu
+regenerates six Qi and Jin'gang four at those boundaries. The source
+toughness meter candidate decays by fifteen at the same cadence. This
+four-skill baseline has no Leiyin control attempt, so it does not exercise
+toughness accumulation or resistance.
+
+5
+00:01:29,272 --> 00:02:02,738
+At tick two thousand four hundred thirty seven, Chen Yu is defeated at zero
+HP, while Jin'gang has one hundred ninety three of two hundred eighty HP.
+Chen Yu deals eighty seven damage and Jin'gang one hundred thirty three.
+This is one automatic-policy result, not a human playtest or balance
+verdict. No world battle, save, settlement, or reward path ran. B zero one
+and B zero two stay closed until source arena geometry is authored and
+reviewed.

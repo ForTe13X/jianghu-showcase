@@ -1,0 +1,71 @@
+{
+  "candidate": {
+    "macro": {
+      "changed_pixels": 2342,
+      "total_pixels": 921600,
+      "bbox": [
+        1014,
+        202,
+        1162,
+        565
+      ]
+    },
+    "east": {
+      "changed_pixels": 25177,
+      "total_pixels": 921600,
+      "bbox": [
+        598,
+        84,
+        869,
+        608
+      ],
+      "field_interior_changed_pixels": 0
+    },
+    "fork": {
+      "changed_pixels": 38792,
+      "total_pixels": 921600,
+      "bbox": [
+        533,
+        0,
+        885,
+        474
+      ]
+    },
+    "stderr_bytes": 0
+  },
+  "v2": {
+    "macro": {
+      "changed_pixels": 2817,
+      "total_pixels": 921600,
+      "bbox": [
+        709,
+        202,
+        1162,
+        386
+      ]
+    },
+    "east": {
+      "changed_pixels": 30592,
+      "total_pixels": 921600,
+      "bbox": [
+        598,
+        84,
+        869,
+        609
+      ],
+      "field_interior_changed_pixels": 0
+    },
+    "fork": {
+      "changed_pixels": 47191,
+      "total_pixels": 921600,
+      "bbox": [
+        533,
+        0,
+        886,
+        476
+      ]
+    },
+    "stderr_bytes": 0
+  },
+  "baseline_stderr_bytes": 0
+}

@@ -1,0 +1,8 @@
+{
+	"schema_version": 1,
+	"type": "condition_registry",
+	"doc": "出手规则系统的『出手条件库』(T2 gambit-lite 条件门, 闭集) 机器可读单一权威 (combat_lab C9a). 设计权威 COMBAT_DESIGN §2 『T2 gambit-lite』(每槽 1 可选条件, 白名单 12). 目标规则库 / 出手条件库 / combat tag 词库 / element 词库四者永久分离、禁止合并 (combat_lab CONTRACT 『词库分离』红线); 扩充红线: 不加万能条件 (任一单项若能替代 >=2 现有项的组合用途则不进白名单——如『综合威胁最高』, 宁可玩家用两个槽表达). 消费方: condition_rules.gd (CONDITION_KINDS 由 test_condition_rules.gd drift 门锁死) + content linter (tools/check_content.py R5 词库成员校验). condition kind 一律英文 snake_case (CLAUDE.md #4 / ids_and_tags §1.5). C9a 只落地首个 kind: target_has_status; 余 11 条 (self_hp_below/above · self_surrounded · self_has_status · target_hp_below · ally_hp_below · enemy_count_above · turn_above/below · qi_above/below · no_enemy_adjacent/enemy_in_range · momentum_at_least) 留后续 stride 逐个有界原语落地. param = 该 kind 的有界参数键 (无参 kind 省略), target_ref = 是否对已选目标集求值 (loader/文档提示, 非机器消费).",
+	"rules": [
+		{"id": "target_has_status", "param": "status", "target_ref": true, "doc": "目标带指定状态 (承接链入口/引爆门). 该槽目标规则选出的目标中至少一个带 status.* 时放行 (param='status', 非空 status.* ID). 对已选目标集的布尔门——不重选、不过滤目标 (选择/过滤归目标规则库, 三库分离). 单目标规则 = 该目标带; 多目标规则 = 选出的目标任一带即放行. AoE 溅射对本门不可见 (溅射集 decide 后才 sim 侧展开, 条件门只见目标规则选出的目标/锚点, 不见溅射). 与目标规则 enemy_with_status 的区别: 后者是 who (选带状态的敌, T3 承接端), 本条件是 whether (对已选目标是否放行)."}
+	]
+}

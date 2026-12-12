@@ -1,0 +1,39 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.skirmish_lifesteal_qisteal",
+	"display_name": "回流演示·吸魂掌+北冥心法",
+	"topology_id": "topology.arena.standoff",
+	"objective": "defeat",
+	"doctrine": "",
+	"sweep_allowed": true,
+	"intel_level": 2,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "player_line",
+			"cell": [1, 1],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 200, "inner": 60, "attack": 22, "defense": 12, "speed": 16, "evasion": 8}, "statuses": [{"status_id": "status.beiming", "duration": -1, "stacks": 1}]},
+			"loadout_id": "npc.qinghe.chen_yu.lifesteal",
+			"qi_regen": 6
+		},
+		{
+			"id": "thug_qi",
+			"side": "enemy",
+			"zone": "enemy_line",
+			"cell": [0, 1],
+			"character": {"id": "npc.qinghe.bailian_thug_qi", "display_name": "白莲教众·有内力", "stats": {"hp": 50, "inner": 20, "attack": 14, "defense": 6, "speed": 11, "evasion": 5}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 3
+		},
+		{
+			"id": "thug_noqi",
+			"side": "enemy",
+			"zone": "enemy_line",
+			"cell": [2, 1],
+			"character": {"id": "npc.qinghe.bailian_thug_noqi", "display_name": "白莲教众·无内力", "stats": {"hp": 50, "inner": 0, "attack": 14, "defense": 6, "speed": 11, "evasion": 5}},
+			"loadout_id": "npc.qinghe.bailian_thug",
+			"qi_regen": 3
+		}
+	]
+}

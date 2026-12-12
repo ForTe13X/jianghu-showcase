@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_runtime_candidate_v16.tscn" id="1_site"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_west_contact_v17.tscn" id="2_contact"]
+
+[node name="RuinedTempleCandidateV17" instance=ExtResource("1_site")]
+
+[node name="WestContact" parent="." instance=ExtResource("2_contact")]

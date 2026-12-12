@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 3,
+      "id": "rt.deck.rich_build_support_v1",
+      "ruleset_id": "rt.ruleset.rich_build_support_v1",
+      "cards": [
+        {
+          "instance_id": "guard_a",
+          "skill_id": "rt.skill.huqishi"
+        },
+        {
+          "instance_id": "guard_b",
+          "skill_id": "rt.skill.huqishi"
+        },
+        {
+          "instance_id": "blade_a",
+          "skill_id": "rt.skill.rich_blade"
+        }
+      ]
+    }
+  ]
+}

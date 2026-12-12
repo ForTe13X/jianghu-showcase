@@ -1,0 +1,270 @@
+{
+  "schema_version": 1,
+  "purpose": "current Bamboo road art, catalog actions, and V49 traversal composition review",
+  "source_files": {
+    "docs/design/QINGHE_BAMBOO_PASS_INTEGRATION_BLUEPRINT_V2.svg": "f5d2f0b8e88b960273916eab29fd02144d00297f0316b6316eb6b51b2ce582cd",
+    "labs/skeleton_lab/encounter_tile_catalog.gd": "36cf4be5c6c505a50af107f96f96dd3822a6470d453f1e7a7a245a0d01a151c3",
+    "labs/skeleton_lab/screens/encounter/maps/bamboo_road_detail.png": "e43b16b7175f3b59e38d905d547058e844eb8c36af2b4ed2a5c848063a7f3bb7",
+    "labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png": "6c3c822ff608228e06d7a0bc0aedddc9aee1d5f2bb16803b8e098d2c2268109d",
+    "labs/skeleton_lab/screens/encounter/maps/bamboo_pass.tscn": "a6aac964b8d0debbea4360337b82710c3a881e8a88951ac983500e385de2fb25",
+    "labs/standalone_qinghe/evidence/bamboo_v49_full_region_route/capture_bamboo_v49_full_region_route.gd": "79445062966919d5cac52e5a5ead054289feb1364b362a0fdc3b5a8f54235d7d",
+    "labs/standalone_qinghe/evidence/bamboo_v49_full_region_route/capture.log": "4c46e71219d5d4ab25e11c2c2a731b8d2b16c65eb01c354732acd009492a9af7"
+  },
+  "road_layer": {
+    "node": "CurvedRoadDetail",
+    "z_index": -9,
+    "district_node": "BambooDistrictLandmark",
+    "district_z_index": -2,
+    "dimensions": [
+      2048,
+      1152
+    ],
+    "alpha_pixel_count": 64940,
+    "alpha_bounds": [
+      472,
+      0,
+      1772,
+      1152
+    ],
+    "action_to_nearest_road_pixel_distance": {
+      "trail_clue": 22.02,
+      "wild_forage": 14.0,
+      "field_forage": 4.0,
+      "wild_engage": 37.11,
+      "hidden_cache": 26.68
+    }
+  },
+  "district_master": {
+    "asset": "labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png",
+    "scene_node": "BambooDistrictLandmark",
+    "position": [
+      680,
+      384
+    ],
+    "dimensions": [
+      688,
+      384
+    ],
+    "svg_dimensions_at_scale": [
+      344,
+      192
+    ],
+    "v49_start_return_approach": {
+      "world_position": [
+        978,
+        608
+      ],
+      "district_local_position": [
+        298,
+        224
+      ],
+      "source_pixel_rgba": [
+        74,
+        55,
+        47,
+        255
+      ],
+      "visual_read": "inside the existing brown earthen clearing in the district master",
+      "road_sprite_underlay_gap_px": 64.0,
+      "additional_connector_required": false,
+      "review_asset": "docs/design/art_trials/bamboo_central_approach_v1/REVIEW.md"
+    }
+  },
+  "actions": [
+    {
+      "id": "trail_clue",
+      "kind": "narrative",
+      "label": "辨认车辙",
+      "position": [
+        988,
+        182
+      ]
+    },
+    {
+      "id": "wild_forage",
+      "kind": "scavenge",
+      "label": "采湿地野笋",
+      "position": [
+        510,
+        944
+      ]
+    },
+    {
+      "id": "field_forage",
+      "kind": "scavenge",
+      "label": "查看田埂",
+      "position": [
+        1774,
+        518
+      ]
+    },
+    {
+      "id": "wild_engage",
+      "kind": "battle",
+      "label": "截住巡林劫匪",
+      "position": [
+        1620,
+        858
+      ]
+    },
+    {
+      "id": "hidden_cache",
+      "kind": "scavenge",
+      "label": "探隐蔽石隙",
+      "position": [
+        1790,
+        1000
+      ]
+    }
+  ],
+  "v49_input_driven_traversal": {
+    "evidence": "labs/standalone_qinghe/evidence/bamboo_v49_full_region_route/capture.log",
+    "waypoint_count": 22,
+    "reached_foot_positions": [
+      [
+        978.0,
+        612.333
+      ],
+      [
+        482.3979,
+        612.333
+      ],
+      [
+        482.3979,
+        795.2338
+      ],
+      [
+        604.3318,
+        797.2004
+      ],
+      [
+        604.3318,
+        987.9679
+      ],
+      [
+        1052.734,
+        987.9679
+      ],
+      [
+        1052.734,
+        1115.802
+      ],
+      [
+        1052.734,
+        995.8346
+      ],
+      [
+        1501.135,
+        995.8346
+      ],
+      [
+        1501.135,
+        805.0671
+      ],
+      [
+        1627.003,
+        803.1005
+      ],
+      [
+        1628.969,
+        356.6653
+      ],
+      [
+        1603.403,
+        356.6653
+      ],
+      [
+        1603.403,
+        163.9319
+      ],
+      [
+        1058.634,
+        163.9319
+      ],
+      [
+        1058.634,
+        36.09864
+      ],
+      [
+        1058.634,
+        156.0652
+      ],
+      [
+        547.2982,
+        156.0652
+      ],
+      [
+        547.2982,
+        348.7986
+      ],
+      [
+        484.3646,
+        348.7986
+      ],
+      [
+        484.3646,
+        604.4663
+      ],
+      [
+        974.0667,
+        604.4663
+      ]
+    ],
+    "role": "collision/reachability test path; not a road-design authority",
+    "nearest_painted_road_px_by_waypoint": [
+      64.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      10.3,
+      21.54,
+      0.0,
+      6.32,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      68.0
+    ],
+    "waypoints_within_16px_of_painted_road": 19,
+    "max_waypoint_distance_from_painted_road_px": 68.0,
+    "west_to_center_test_leg": {
+      "target_start": [
+        480,
+        608
+      ],
+      "target_end": [
+        978,
+        608
+      ],
+      "centerline_pixel_count": 499,
+      "pixels_overlapping_road_alpha": 6,
+      "painted_road_overlap_fraction": 0.012
+    },
+    "state_and_world_rng_unchanged": "recorded in V49 capture log"
+  },
+  "scene_action_anchors_match_catalog": true,
+  "world_size": [
+    2048,
+    1152
+  ],
+  "diagram_scale": "0.5 diagram pixels per world pixel",
+  "limits": [
+    "teal is a recolor of the current road texture alpha mask for map legibility",
+    "road alpha shows Sprite2D art pixels, not the collision shape",
+    "the district Sprite2D renders above and can hide road pixels within its span",
+    "anchor-to-road distance is geometric proximity, not reachability verification",
+    "V49's 22 reached waypoints prove only that its input-driven test sweep was traversable on that capture run",
+    "the V49 sweep is not a road-design authority or proof that every action can be activated from it",
+    "V2 lines are the planned route sketch; compare visibly with the current road layer"
+  ]
+}

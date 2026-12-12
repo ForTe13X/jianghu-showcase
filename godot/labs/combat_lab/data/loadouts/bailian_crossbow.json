@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"character_id": "npc.qinghe.bailian_crossbow",
+	"stance": "kill",
+	"passive_id": "",
+	"lightness_id": "",
+	"slots": [
+		{"skill_id": "skill.hidden_weapon.liuye_feidao", "target_rule": "nearest_enemy", "conditions": []}
+	]
+}

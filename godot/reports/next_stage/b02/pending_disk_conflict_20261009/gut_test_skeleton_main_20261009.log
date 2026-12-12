@@ -1,0 +1,1354 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[1m[INFO]:  [0musing [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+[4m
+
+res://tests/unit/test_skeleton_main.gd
+[0m* test_boots_to_menu_screen
+* test_future_save_is_visible_but_cannot_be_overwritten_or_loaded
+ERROR: SkeletonMain: 当前存档来自更新版本；拒绝新游戏覆盖
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_new_game_requested (res://labs/skeleton_lab/main.gd:2546)
+       [1] test_future_save_is_visible_but_cannot_be_overwritten_or_loaded (res://tests/unit/test_skeleton_main.gd:212)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing '拒绝新游戏覆盖'.
+* test_goto_switches_screen
+* test_goto_unknown_id_fails_loud_and_keeps_current_screen
+ERROR: SkeletonMain.goto: 未知屏幕 'nope'（允许：menu, battle, world, journey, qinghe_town, encounter_tile）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] goto (res://labs/skeleton_lab/main.gd:528)
+       [1] test_goto_unknown_id_fails_loud_and_keeps_current_screen (res://tests/unit/test_skeleton_main.gd:230)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '未知屏幕'.
+* test_new_game_button_routes_to_town
+* test_rebuilding_world_after_scavenge_never_resets_focus_to_back
+* test_back_button_returns_to_menu
+* test_menu_quit_button_emits_quit_requested
+* test_main_wires_all_screen_signals
+* test_old_screen_is_freed_on_switch
+* test_old_screen_signals_are_disconnected_before_drop
+* test_screens_map_covers_every_screen_id
+* test_every_screen_scene_roots_a_skeleton_screen
+* test_main_scene_is_the_project_main_scene
+* test_menu_fits_the_640x360_screen_with_the_honest_labels
+    R10-07 菜单内容最小尺寸 (608.0, 328.0)（可用 640×360，stable=%MenuLayout）
+* test_menu_hides_continue_when_no_save
+* test_new_game_starts_a_fresh_town_run_at_full_hp_without_fighting
+* test_back_to_menu_shows_continue_after_starting_a_new_game
+* test_continue_loads_save_and_resumes_town_with_saved_seed
+* test_town_scavenge_refresh_preserves_screen_position_and_cold_reload_resets_only_position
+* test_save_persists_across_main_instances
+* test_corrupt_save_means_no_continue
+ERROR: SaveManager.read_envelope: JSON 解析失败（第 0 行：Expected key）'user://test_skeleton_saves/save.json'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:307)
+       [1] load_latest (res://core/save_manager.gd:237)
+       [2] _peek_save (res://labs/skeleton_lab/main.gd:513)
+       [3] _open_menu (res://labs/skeleton_lab/main.gd:555)
+       [4] _ready (res://labs/skeleton_lab/main.gd:194)
+       [5] add_child_autofree (res://addons/gut/test.gd:2783)
+       [6] _boot_with_run_seed (res://tests/unit/test_skeleton_main.gd:101)
+       [7] _boot (res://tests/unit/test_skeleton_main.gd:37)
+       [8] test_corrupt_save_means_no_continue (res://tests/unit/test_skeleton_main.gd:573)
+       [9] _run_test (res://addons/gut/gut.gd:615)
+       [10] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SaveManager.load_latest: 'user://test_skeleton_saves' 无可用存档（缺失/损坏/不可迁移）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_latest (res://core/save_manager.gd:251)
+       [1] _peek_save (res://labs/skeleton_lab/main.gd:513)
+       [2] _open_menu (res://labs/skeleton_lab/main.gd:555)
+       [3] _ready (res://labs/skeleton_lab/main.gd:194)
+       [4] add_child_autofree (res://addons/gut/test.gd:2783)
+       [5] _boot_with_run_seed (res://tests/unit/test_skeleton_main.gd:101)
+       [6] _boot (res://tests/unit/test_skeleton_main.gd:37)
+       [7] test_corrupt_save_means_no_continue (res://tests/unit/test_skeleton_main.gd:573)
+       [8] _run_test (res://addons/gut/gut.gd:615)
+       [9] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'JSON 解析失败'.
+[34m[ExpectedError][0mExpected push_error error containing '无可用存档'.
+* test_wrong_shape_save_means_no_continue
+ERROR: SkeletonMain: 存档过了完整性校验但不是 GameState v0 形状，按无档处理
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _peek_save (res://labs/skeleton_lab/main.gd:517)
+       [1] _open_menu (res://labs/skeleton_lab/main.gd:555)
+       [2] _ready (res://labs/skeleton_lab/main.gd:194)
+       [3] add_child_autofree (res://addons/gut/test.gd:2783)
+       [4] _boot_with_run_seed (res://tests/unit/test_skeleton_main.gd:101)
+       [5] _boot (res://tests/unit/test_skeleton_main.gd:37)
+       [6] test_wrong_shape_save_means_no_continue (res://tests/unit/test_skeleton_main.gd:584)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [9] _run_test (res://addons/gut/gut.gd:643)
+       [10] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing '不是 GameState v0 形状'.
+* test_hash_valid_save_with_enemy_loadout_means_no_continue
+ERROR: SkeletonMain: 存档过了完整性校验但不是 GameState v0 形状，按无档处理
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _peek_save (res://labs/skeleton_lab/main.gd:517)
+       [1] _open_menu (res://labs/skeleton_lab/main.gd:555)
+       [2] _ready (res://labs/skeleton_lab/main.gd:194)
+       [3] add_child_autofree (res://addons/gut/test.gd:2783)
+       [4] _boot_with_run_seed (res://tests/unit/test_skeleton_main.gd:101)
+       [5] _boot (res://tests/unit/test_skeleton_main.gd:37)
+       [6] test_hash_valid_save_with_enemy_loadout_means_no_continue (res://tests/unit/test_skeleton_main.gd:597)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [9] _run_test (res://addons/gut/gut.gd:643)
+       [10] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing '不是 GameState v0 形状'.
+* test_world_button_routes_to_world_screen
+* test_world_button_creates_fresh_state_when_none
+* test_world_button_loads_existing_save_when_state_empty
+* test_world_screen_shows_start_tile_and_one_neighbor
+* test_qinghe_rival_is_a_real_world_battle_and_persists_consequence
+* test_qinghe_rival_rejects_wrong_screen_direct_forgery_and_bad_live_locality
+ERROR: SkeletonMain._on_rival_requested: 玩家不在清河镇对手的 live 互动范围，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3698)
+       [1] test_qinghe_rival_rejects_wrong_screen_direct_forgery_and_bad_live_locality (res://tests/unit/test_skeleton_main.gd:720)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_rival_requested: 玩家不在清河镇对手的 live 互动范围，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3698)
+       [1] test_qinghe_rival_rejects_wrong_screen_direct_forgery_and_bad_live_locality (res://tests/unit/test_skeleton_main.gd:728)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_rival_requested: 玩家不在清河镇对手的 live 互动范围，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3698)
+       [1] test_qinghe_rival_rejects_wrong_screen_direct_forgery_and_bad_live_locality (res://tests/unit/test_skeleton_main.gd:737)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_rival_requested: 当前不是清河镇 Town 屏，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3690)
+       [1] test_qinghe_rival_rejects_wrong_screen_direct_forgery_and_bad_live_locality (res://tests/unit/test_skeleton_main.gd:743)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '当前不是清河镇 Town 屏'.
+* test_qinghe_rival_rejects_malformed_away_spent_and_terminal_state_without_side_effects
+ERROR: SkeletonMain._on_rival_requested: live GameState 非法或玩家不在清河镇，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3694)
+       [1] test_qinghe_rival_rejects_malformed_away_spent_and_terminal_state_without_side_effects (res://tests/unit/test_skeleton_main.gd:776)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'GameState 非法或玩家不在清河镇'.
+ERROR: SkeletonMain._on_rival_requested: live GameState 非法或玩家不在清河镇，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3694)
+       [1] test_qinghe_rival_rejects_malformed_away_spent_and_terminal_state_without_side_effects (res://tests/unit/test_skeleton_main.gd:776)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'GameState 非法或玩家不在清河镇'.
+ERROR: SkeletonMain._on_rival_requested: 玩家力竭，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3701)
+       [1] test_qinghe_rival_rejects_malformed_away_spent_and_terminal_state_without_side_effects (res://tests/unit/test_skeleton_main.gd:776)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '力竭'.
+ERROR: SkeletonMain._on_rival_requested: 玩家力竭，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3701)
+       [1] test_qinghe_rival_rejects_malformed_away_spent_and_terminal_state_without_side_effects (res://tests/unit/test_skeleton_main.gd:776)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '力竭'.
+* test_qinghe_rival_reject_preserves_named_rng_cursors_and_duplicate_after_commit
+ERROR: SkeletonMain._on_rival_requested: 玩家不在清河镇对手的 live 互动范围，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3698)
+       [1] test_qinghe_rival_reject_preserves_named_rng_cursors_and_duplicate_after_commit (res://tests/unit/test_skeleton_main.gd:803)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_rival_requested: 当前不是清河镇 Town 屏，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3690)
+       [1] test_qinghe_rival_reject_preserves_named_rng_cursors_and_duplicate_after_commit (res://tests/unit/test_skeleton_main.gd:818)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '当前不是清河镇 Town 屏'.
+* test_qinghe_rival_assembly_failure_resolves_and_commits_nothing
+ERROR: LtBuildAssembler.augment: equipped 槽 'armor' 的 item 'item.armor.qingzhu_jia' 不在 items 目录（或非 LtItemDef）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] augment (res://labs/loot_lab/build_assembler.gd:91)
+       [1] _augment (res://labs/skeleton_lab/world_encounter.gd:297)
+       [2] assemble (res://labs/skeleton_lab/world_encounter.gd:272)
+       [3] menu_battle_setup (res://labs/skeleton_lab/main.gd:4891)
+       [4] _enter_world_battle (res://labs/skeleton_lab/main.gd:4780)
+       [5] _on_rival_requested (res://labs/skeleton_lab/main.gd:3703)
+       [6] test_qinghe_rival_assembly_failure_resolves_and_commits_nothing (res://tests/unit/test_skeleton_main.gd:843)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonWorldEncounter.assemble: 装备投影失败（LtBuildAssembler.augment 返 null，见上方 push_error）—— 放弃装配
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _augment (res://labs/skeleton_lab/world_encounter.gd:299)
+       [1] assemble (res://labs/skeleton_lab/world_encounter.gd:272)
+       [2] menu_battle_setup (res://labs/skeleton_lab/main.gd:4891)
+       [3] _enter_world_battle (res://labs/skeleton_lab/main.gd:4780)
+       [4] _on_rival_requested (res://labs/skeleton_lab/main.gd:3703)
+       [5] test_qinghe_rival_assembly_failure_resolves_and_commits_nothing (res://tests/unit/test_skeleton_main.gd:843)
+       [6] _run_test (res://addons/gut/gut.gd:615)
+       [7] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不在 items 目录'.
+[34m[ExpectedError][0mExpected push_error error containing '装备投影失败'.
+* test_move_to_ambush_routes_to_battle_then_back_to_world
+* test_pressing_a_product_map_node_uses_the_existing_move_persist_and_encounter_path
+* test_unwired_encounter_stays_on_world
+ERROR: SkeletonWorldEncounter.resolve_trigger: 在 res://labs/world_tile_lab/data/encounter_triggers/, res://labs/crime_law_lab/data/encounter_triggers/ 均无匹配触发器（enc 'enc.qinghe.no_such_trigger'，basename 'no_such_trigger.json'）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] resolve_trigger (res://labs/skeleton_lab/world_encounter.gd:74)
+       [1] build_setup (res://labs/skeleton_lab/world_encounter.gd:239)
+       [2] world_battle_setup (res://labs/skeleton_lab/main.gd:4870)
+       [3] _enter_world_battle (res://labs/skeleton_lab/main.gd:4780)
+       [4] test_unwired_encounter_stays_on_world (res://tests/unit/test_skeleton_main.gd:930)
+       [5] _run_test (res://addons/gut/gut.gd:615)
+       [6] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '均无匹配触发器'.
+* test_world_move_persists_across_instances
+* test_failed_first_move_persists_rollback_cursor_and_reload_retry_matches_fresh
+ERROR: ClLawSim.day_tick: last_crime_day(99999) > current_day(1) —— 未来锚点，拒（避免衰减被无限冻结）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] day_tick (res://labs/crime_law_lab/law_sim.gd:133)
+       [1] move_to (res://labs/skeleton_lab/game_state.gd:2314)
+       [2] _on_move_requested (res://labs/skeleton_lab/main.gd:2633)
+       [3] _on_caravan_activity_requested (res://labs/skeleton_lab/main.gd:2699)
+       [4] _on_continue_pressed (res://labs/skeleton_lab/screens/journey_screen.gd:160)
+       [5] _press_neighbor (res://tests/unit/test_skeleton_main.gd:189)
+       [6] test_failed_first_move_persists_rollback_cursor_and_reload_retry_matches_fresh (res://tests/unit/test_skeleton_main.gd:977)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonGameState.move_to: ClLawSim.day_tick 失败（见上方 push_error）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _move_bail (res://labs/skeleton_lab/game_state.gd:2361)
+       [1] move_to (res://labs/skeleton_lab/game_state.gd:2316)
+       [2] _on_move_requested (res://labs/skeleton_lab/main.gd:2633)
+       [3] _on_caravan_activity_requested (res://labs/skeleton_lab/main.gd:2699)
+       [4] _on_continue_pressed (res://labs/skeleton_lab/screens/journey_screen.gd:160)
+       [5] _press_neighbor (res://tests/unit/test_skeleton_main.gd:189)
+       [6] test_failed_first_move_persists_rollback_cursor_and_reload_retry_matches_fresh (res://tests/unit/test_skeleton_main.gd:977)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '未来锚点'.
+[34m[ExpectedError][0mExpected push_error error containing 'ClLawSim.day_tick 失败'.
+* test_no_battle_world_move_still_persists
+* test_qinghe_to_liuxi_town_template_is_a_complete_world_travel_loop
+* test_old_shape_save_without_player_is_treated_as_no_save
+ERROR: SkeletonMain: 存档过了完整性校验但不是 GameState v0 形状，按无档处理
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _peek_save (res://labs/skeleton_lab/main.gd:517)
+       [1] _open_menu (res://labs/skeleton_lab/main.gd:555)
+       [2] _ready (res://labs/skeleton_lab/main.gd:194)
+       [3] add_child_autofree (res://addons/gut/test.gd:2783)
+       [4] _boot_with_run_seed (res://tests/unit/test_skeleton_main.gd:101)
+       [5] _boot (res://tests/unit/test_skeleton_main.gd:37)
+       [6] test_old_shape_save_without_player_is_treated_as_no_save (res://tests/unit/test_skeleton_main.gd:1092)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不是 GameState v0 形状'.
+ERROR: SkeletonMain: 存档过了完整性校验但不是 GameState v0 形状，按无档处理
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _peek_save (res://labs/skeleton_lab/main.gd:517)
+       [1] _on_world_requested (res://labs/skeleton_lab/main.gd:2572)
+       [2] _on_world_pressed (res://labs/skeleton_lab/screens/menu_screen.gd:170)
+       [3] test_old_shape_save_without_player_is_treated_as_no_save (res://tests/unit/test_skeleton_main.gd:1097)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不是 GameState v0 形状'.
+* test_continue_falls_back_to_second_slot_when_primary_missing
+* test_world_rng_cursor_persists_and_continues_across_reload
+* test_pursuit_move_routes_to_battle_then_back_to_world
+* test_pursuit_battle_capture_writes_back_wanted_and_heat
+* test_pursuit_via_move_writes_back_wanted
+* test_pursuit_assembles_breakout_flee_loadout
+* test_next_crime_instance_id_uses_max_plus_one
+* test_non_pursuit_battle_does_not_write_back_wanted
+* test_world_screen_lists_crime_buttons
+* test_crime_raises_wanted_and_law_heat
+* test_two_crimes_accumulate_and_id_increments
+* test_crime_with_unknown_id_fails_loud_and_keeps_state
+ERROR: ClCrimeLedger.commit: event.crime_id 'crime.does_not_exist' 不在 crime_defs
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] commit (res://labs/crime_law_lab/crime_ledger.gd:85)
+       [1] _on_crime_requested (res://labs/skeleton_lab/main.gd:2772)
+       [2] test_crime_with_unknown_id_fails_loud_and_keeps_state (res://tests/unit/test_skeleton_main.gd:1388)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._on_crime_requested: ClCrimeLedger.commit 失败（见上方 push_error）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_crime_requested (res://labs/skeleton_lab/main.gd:2774)
+       [1] test_crime_with_unknown_id_fails_loud_and_keeps_state (res://tests/unit/test_skeleton_main.gd:1388)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不在 crime_defs'.
+[34m[ExpectedError][0mExpected push_error error containing 'commit 失败'.
+* test_main_wires_and_disconnects_crime_requested
+* test_world_screen_shows_scavenge_panel
+* test_scavenge_button_grants_loot_and_persists
+* test_second_scavenge_in_same_day_changes_nothing
+* test_scavenge_unlocks_again_after_travelling
+* test_main_wires_and_disconnects_scavenge_requested
+* test_scavenged_loot_persists_across_instances
+* test_v1_genesis_save_is_migrated_and_continuable
+* test_world_screen_shows_empty_equip_panel
+* test_equip_button_puts_item_into_slot_through_reducer
+* test_unequip_button_clears_slot_to_empty_string
+* test_equipped_item_persists_across_instances
+* test_equipped_weapon_reaches_the_setup_main_pushes_to_battle
+* test_main_wires_and_disconnects_equip_signals
+* test_equip_unknown_item_stays_put
+ERROR: SkeletonMain._on_equip_requested: item 'item.weapon.does_not_exist' 不在物品目录（内容缺失/加载失败）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_equip_requested (res://labs/skeleton_lab/main.gd:2937)
+       [1] test_equip_unknown_item_stays_put (res://tests/unit/test_skeleton_main.gd:1823)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing '不在物品目录'.
+* test_unequip_empty_slot_is_a_noop
+* test_equip_slot_text_covers_every_slot
+* test_world_screen_shows_build_panel
+* test_build_button_changes_loadout_through_reducer_and_persists
+* test_chosen_build_persists_across_instances
+* test_chosen_build_reaches_the_setup_main_pushes_to_battle
+* test_pursuit_still_forces_breakout_loadout_over_the_players_choice
+* test_build_requested_with_unknown_id_stays_put
+ERROR: SkeletonGameState.set_loadout: 'npc.qinghe.does_not_exist' 不在候选表 BUILD_CHOICES —— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] set_loadout (res://labs/skeleton_lab/game_state.gd:2928)
+       [1] _on_build_requested (res://labs/skeleton_lab/main.gd:3018)
+       [2] test_build_requested_with_unknown_id_stays_put (res://tests/unit/test_skeleton_main.gd:2066)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不在候选表'.
+* test_world_screen_boss_panel_points_at_the_boss_tile
+* test_boss_button_routes_to_a_real_boss_battle
+* test_boss_is_clearly_tougher_than_an_ordinary_travel_encounter
+* test_boss_request_off_tile_fails_loud_and_stays_put
+ERROR: SkeletonMain._on_boss_requested: 玩家不在 'tile.qinghe.ruined_temple'，无强敌可挑战 —— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_boss_requested (res://labs/skeleton_lab/main.gd:3677)
+       [1] test_boss_request_off_tile_fails_loud_and_stays_put (res://tests/unit/test_skeleton_main.gd:2149)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '无强敌可挑战'.
+* test_main_wires_and_disconnects_build_and_boss_signals
+* test_world_screen_shows_empty_learn_panel
+* test_learn_button_records_the_skill_through_reducer_and_persists
+* test_locked_build_button_names_its_manual_and_unlocks_after_learning
+* test_build_requested_for_a_locked_build_stays_put
+ERROR: SkeletonGameState.set_loadout: 'npc.qinghe.chen_yu.oneshot' 尚未解锁（需先参悟教授 'skill.fist.leiyin_quan' 的秘籍）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] set_loadout (res://labs/skeleton_lab/game_state.gd:2931)
+       [1] _on_build_requested (res://labs/skeleton_lab/main.gd:3018)
+       [2] test_build_requested_for_a_locked_build_stays_put (res://tests/unit/test_skeleton_main.gd:2267)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '尚未解锁'.
+* test_pursuit_override_ignores_the_unlock_gate
+* test_learning_the_same_manual_twice_changes_nothing
+* test_learn_unknown_item_stays_put
+ERROR: SkeletonMain._on_learn_requested: item 'item.manual.does_not_exist' 不在物品目录（内容缺失/加载失败）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_learn_requested (res://labs/skeleton_lab/main.gd:3039)
+       [1] test_learn_unknown_item_stays_put (res://tests/unit/test_skeleton_main.gd:2316)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不在物品目录'.
+* test_learn_a_non_manual_item_fails_loud
+ERROR: LtLootLedger.learn: item 'item.accessory.beiming_pei' 品类 'accessory' 非 manual（不可参悟）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] learn (res://labs/loot_lab/loot_ledger.gd:185)
+       [1] _on_learn_requested (res://labs/skeleton_lab/main.gd:3043)
+       [2] test_learn_a_non_manual_item_fails_loud (res://tests/unit/test_skeleton_main.gd:2332)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain: 参悟秘籍 'item.accessory.beiming_pei' 失败（见上方 push_error）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_inventory (res://labs/skeleton_lab/main.gd:2968)
+       [1] _on_learn_requested (res://labs/skeleton_lab/main.gd:3043)
+       [2] test_learn_a_non_manual_item_fails_loud (res://tests/unit/test_skeleton_main.gd:2332)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '非 manual'.
+[34m[ExpectedError][0mExpected push_error error containing '参悟秘籍'.
+* test_learn_a_manual_not_in_the_bag_fails_loud
+ERROR: LtLootLedger.learn: 秘籍 'item.manual.leiyin_quan_pu' 不在 owned（持有数 0 < 1，未持有不得参悟）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] learn (res://labs/loot_lab/loot_ledger.gd:197)
+       [1] _on_learn_requested (res://labs/skeleton_lab/main.gd:3043)
+       [2] test_learn_a_manual_not_in_the_bag_fails_loud (res://tests/unit/test_skeleton_main.gd:2349)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain: 参悟秘籍 'item.manual.leiyin_quan_pu' 失败（见上方 push_error）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_inventory (res://labs/skeleton_lab/main.gd:2968)
+       [1] _on_learn_requested (res://labs/skeleton_lab/main.gd:3043)
+       [2] test_learn_a_manual_not_in_the_bag_fails_loud (res://tests/unit/test_skeleton_main.gd:2349)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不在 owned'.
+[34m[ExpectedError][0mExpected push_error error containing '参悟秘籍'.
+* test_learned_skill_and_unlock_persist_across_instances
+* test_main_wires_and_disconnects_learn_requested
+* test_consume_button_heals_through_reducer_and_persists
+* test_town_recovery_consumes_in_place_and_cold_reload_preserves_consequence
+* test_town_no_medicine_route_preserves_state_then_world_rally_persists
+* test_town_no_medicine_route_cannot_enable_a_floored_rally
+* test_full_hp_can_consume_a_mixed_pill_for_satiety
+ERROR: SkeletonMain._on_consume_requested: 本局已终止，终局不可服用——停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_consume_requested (res://labs/skeleton_lab/main.gd:3071)
+       [1] _assert_satiety_terminal_is_dead_even_with_food_and_rejects_every_write_path (res://tests/unit/test_skeleton_main.gd:2691)
+       [2] test_full_hp_can_consume_a_mixed_pill_for_satiety (res://tests/unit/test_skeleton_main.gd:2664)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '本局已终止'.
+ERROR: SkeletonMain: 温饱已经触底，本局已终止，不能装备 —— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _reject_run_terminal (res://labs/skeleton_lab/main.gd:2918)
+       [1] _on_equip_requested (res://labs/skeleton_lab/main.gd:2934)
+       [2] _assert_satiety_terminal_is_dead_even_with_food_and_rejects_every_write_path (res://tests/unit/test_skeleton_main.gd:2695)
+       [3] test_full_hp_can_consume_a_mixed_pill_for_satiety (res://tests/unit/test_skeleton_main.gd:2664)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '本局已终止'.
+* test_a_spent_save_with_medicine_can_climb_back_out
+* test_spent_first_screen_medicine_uses_the_existing_main_consume_path
+* test_a_spent_bag_with_no_medicine_is_named_a_dead_end
+* test_consuming_at_one_hp_below_full_cannot_overheal
+* test_consume_and_heal_land_in_one_batch_so_a_rejected_heal_cannot_eat_the_pill
+ERROR: Reducer: target_path 中间段 'stats' 非对象（是 Array），无法继续导航（路径 'player.stats.hp'）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _apply_one (res://core/reducer.gd:94)
+       [1] apply (res://core/reducer.gd:33)
+       [2] _commit_consume_transaction (res://labs/skeleton_lab/main.gd:3256)
+       [3] _on_consume_requested (res://labs/skeleton_lab/main.gd:3084)
+       [4] test_consume_and_heal_land_in_one_batch_so_a_rejected_heal_cannot_eat_the_pill (res://tests/unit/test_skeleton_main.gd:2858)
+       [5] _run_test (res://addons/gut/gut.gd:615)
+       [6] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._on_consume_requested: Reducer 拒绝或服用后置条件失败——停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_consume_requested (res://labs/skeleton_lab/main.gd:3086)
+       [1] test_consume_and_heal_land_in_one_batch_so_a_rejected_heal_cannot_eat_the_pill (res://tests/unit/test_skeleton_main.gd:2858)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '非对象'.
+[34m[ExpectedError][0mExpected push_error error containing 'Reducer 拒绝'.
+* test_consuming_at_full_hp_is_refused_so_no_pill_is_wasted
+ERROR: SkeletonMain.consume_deltas: 气血已满且温饱已满，服用 'item.consumable.huipo_dan' 的全部效果都会浪费 —— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] consume_deltas (res://labs/skeleton_lab/main.gd:3640)
+       [1] _plan_consume_transaction (res://labs/skeleton_lab/main.gd:3175)
+       [2] _on_consume_requested (res://labs/skeleton_lab/main.gd:3079)
+       [3] test_consuming_at_full_hp_is_refused_so_no_pill_is_wasted (res://tests/unit/test_skeleton_main.gd:2879)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._on_consume_requested: 服用 'item.consumable.huipo_dan' 规划失败——停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_consume_requested (res://labs/skeleton_lab/main.gd:3081)
+       [1] test_consuming_at_full_hp_is_refused_so_no_pill_is_wasted (res://tests/unit/test_skeleton_main.gd:2879)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '气血已满'.
+[34m[ExpectedError][0mExpected push_error error containing '服用'.
+* test_consume_button_is_there_but_disabled_at_full_hp
+* test_the_waste_reading_equals_what_the_dose_actually_loses
+* test_the_pushed_stock_is_a_count_not_a_flag
+* test_tombstone_keys_are_never_offered_again
+* test_a_consumable_without_effects_is_not_offered_for_use
+* test_consume_unknown_item_stays_put
+ERROR: SkeletonMain._on_consume_requested: item 'item.consumable.does_not_exist' 不在物品目录（内容缺失/加载失败）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_consume_requested (res://labs/skeleton_lab/main.gd:3075)
+       [1] test_consume_unknown_item_stays_put (res://tests/unit/test_skeleton_main.gd:3048)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不在物品目录'.
+* test_consuming_a_non_consumable_fails_loud
+ERROR: SkeletonMain._valid_consume_item: item 'item.accessory.beiming_pei' 不可服用（type='accessory'）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _valid_consume_item (res://labs/skeleton_lab/main.gd:3117)
+       [1] _on_consume_requested (res://labs/skeleton_lab/main.gd:3067)
+       [2] test_consuming_a_non_consumable_fails_loud (res://tests/unit/test_skeleton_main.gd:3066)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不可服用'.
+* test_healed_hp_and_the_tombstone_persist_across_instances
+* test_main_wires_and_disconnects_consume_requested
+* test_market_projection_has_exact_real_buy_catalog_and_signal_carries_no_price
+* test_market_buy_then_sell_commits_two_atomic_legs_and_receipt_is_transient
+* test_market_rejected_second_leg_keeps_state_and_never_promotes_a_receipt
+ERROR: Reducer: target_path 段 'item.consumable.jinchuang_yao' 不存在（路径 'inventory.owned./item.consumable.jinchuang_yao/.invalid_child'）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _apply_one (res://core/reducer.gd:90)
+       [1] apply (res://core/reducer.gd:33)
+       [2] _commit_market_plan (res://labs/skeleton_lab/main.gd:3524)
+       [3] test_market_rejected_second_leg_keeps_state_and_never_promotes_a_receipt (res://tests/unit/test_skeleton_main.gd:3227)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._commit_market_plan: Reducer 拒绝整笔交易 —— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_market_plan (res://labs/skeleton_lab/main.gd:3526)
+       [1] test_market_rejected_second_leg_keeps_state_and_never_promotes_a_receipt (res://tests/unit/test_skeleton_main.gd:3227)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'Reducer: target_path'.
+[34m[ExpectedError][0mExpected push_error error containing 'Reducer 拒绝整笔交易'.
+* test_illicit_liquidation_projection_intent_commit_and_receipt_are_single_source
+* test_illicit_commit_gate_contains_exactly_one_reducer_apply
+* test_main_wires_and_disconnects_market_requested
+* test_charter_manual_route_unlocks_a_stronger_boss_option
+ERROR: SkeletonGameState.set_loadout: 'npc.qinghe.chen_yu.oneshot' 尚未解锁（需先参悟教授 'skill.fist.leiyin_quan' 的秘籍）—— 停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] set_loadout (res://labs/skeleton_lab/game_state.gd:2931)
+       [1] _on_build_requested (res://labs/skeleton_lab/main.gd:3018)
+       [2] test_charter_manual_route_unlocks_a_stronger_boss_option (res://tests/unit/test_skeleton_main.gd:3720)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [5] _run_test (res://addons/gut/gut.gd:643)
+       [6] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing '尚未解锁'.
+* test_counter_build_is_a_counter_not_a_strictly_better_build
+* test_world_context_is_callable_without_a_main_instance
+* test_enter_world_battle_pushes_exactly_the_shared_assembly
+* test_hp_persists_into_the_next_battle
+* test_world_screen_shows_hp_over_an_unratcheted_max
+* test_world_screen_warns_when_wounded_and_when_spent
+* test_beating_the_boss_is_recorded_in_state
+* test_the_world_screen_admits_it_after_you_beat_the_boss
+* test_consecutive_losses_accumulate_in_state
+* test_hp_and_record_survive_a_restart
+* test_pursuit_battle_writes_back_wanted_and_hp_from_one_resolve
+* test_legacy_menu_battle_helper_consumes_the_outcome_like_every_other_battle
+* test_legacy_menu_battle_helper_eats_the_players_equipment
+* test_battle_screen_cannot_conjure_a_battle_without_a_report
+* test_battle_screen_plays_exactly_the_report_main_resolved
+* test_the_report_on_screen_and_the_one_in_the_save_are_the_same_battle
+* test_no_screen_holds_a_battle_resolution_entry_point
+* test_battle_screen_does_not_depend_on_main
+* test_the_death_fixture_still_kills_a_fresh_player
+* test_a_spent_player_can_neither_travel_nor_scavenge
+ERROR: SkeletonMain._on_journey_requested: 玩家力竭，无法出行——停在原状态
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_journey_requested (res://labs/skeleton_lab/main.gd:2662)
+       [1] test_a_spent_player_can_neither_travel_nor_scavenge (res://tests/unit/test_skeleton_main.gd:4602)
+[34m[ExpectedError][0mExpected push_error error containing '无法出行'.
+ERROR: SkeletonGameState.scavenge: 玩家力竭（气血 0/120），搜刮不动（tile 'tile.qinghe.bamboo_road'）—— 停在原状态（先服药）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] scavenge (res://labs/skeleton_lab/game_state.gd:2727)
+       [1] _on_scavenge_requested (res://labs/skeleton_lab/main.gd:2826)
+       [2] test_a_spent_player_can_neither_travel_nor_scavenge (res://tests/unit/test_skeleton_main.gd:4607)
+[34m[ExpectedError][0mExpected push_error error containing '搜刮不动'.
+* test_a_spent_player_can_neither_commit_crimes_nor_pick_a_fight
+ERROR: SkeletonMain._on_crime_requested: 玩家力竭（气血 0/120），作恶不动 —— 停在原状态（先服药）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_crime_requested (res://labs/skeleton_lab/main.gd:2747)
+       [1] test_a_spent_player_can_neither_commit_crimes_nor_pick_a_fight (res://tests/unit/test_skeleton_main.gd:4637)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '作恶不动'.
+ERROR: SkeletonMain._enter_world_battle: 玩家力竭（气血 0/120），无法迎战 'enc.qinghe.bamboo_ambush' —— 停在原状态（先服药）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _enter_world_battle (res://labs/skeleton_lab/main.gd:4767)
+       [1] test_a_spent_player_can_neither_commit_crimes_nor_pick_a_fight (res://tests/unit/test_skeleton_main.gd:4642)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '无法迎战'.
+* test_spent_world_screen_disables_crime_and_boss_buttons
+* test_being_spent_never_blocks_the_way_out
+* test_two_new_games_with_different_run_seeds_are_two_different_runs
+* test_a_run_seed_reaches_the_world_stream_not_only_the_battle_line
+* test_a_v4_save_without_run_seed_still_plays_the_authored_run
+* test_restarting_carries_nothing_across_runs
+* test_run_seed_is_never_written_through_a_world_delta
+* test_only_one_place_in_main_reads_the_clock
+* test_the_first_world_screen_a_player_sees_already_discloses_the_only_road_out
+* test_the_first_world_screen_a_player_sees_says_where_the_other_builds_come_from
+* test_main_wires_and_disconnects_the_rally_signal
+* test_pressing_stand_up_costs_the_cap_persists_and_the_screen_changes_its_tune
+* test_after_a_real_fight_knocks_the_player_out_there_is_still_a_priced_way_forward
+* test_q1_a_won_world_battle_fills_the_bag_and_the_report_says_so
+* test_q1_a_lost_world_battle_pays_out_nothing_and_the_report_stays_quiet
+* test_q1_the_boss_button_never_fills_the_bag_no_matter_how_often_it_is_pressed
+* test_beating_the_boss_shows_completion_and_a_cold_world_reload_keeps_it
+* test_completed_cold_save_can_cancel_new_journey_and_resume_exact_state
+* test_confirming_new_journey_uses_the_existing_fresh_start_without_carryover
+* test_completed_dead_end_menu_does_not_loop_through_a_false_continue
+* test_town_location_projection_is_closed_read_only_and_resets_to_exterior
+* test_a_he_tea_commit_rejects_stale_tampered_and_replayed_plans
+ERROR: SkeletonMain._commit_a_he_tea_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_a_he_tea_plan (res://labs/skeleton_lab/main.gd:3317)
+       [1] test_a_he_tea_commit_rejects_stale_tampered_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:5496)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_a_he_tea_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_a_he_tea_plan (res://labs/skeleton_lab/main.gd:3317)
+       [1] test_a_he_tea_commit_rejects_stale_tampered_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:5503)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_a_he_tea_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_a_he_tea_plan (res://labs/skeleton_lab/main.gd:3317)
+       [1] test_a_he_tea_commit_rejects_stale_tampered_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:5509)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+* test_a_he_tea_saves_candidate_before_promoting_and_preserves_rng
+* test_a_he_tea_save_failure_keeps_live_state_hash_rng_and_receipt_unchanged
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_skeleton_saves/not_a_directory'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:496)
+       [1] _acquire_write_lock (res://core/save_manager.gd:115)
+       [2] save (res://core/save_manager.gd:82)
+       [3] _on_a_he_tea_requested (res://labs/skeleton_lab/main.gd:3298)
+       [4] test_a_he_tea_save_failure_keeps_live_state_hash_rng_and_receipt_unchanged (res://tests/unit/test_skeleton_main.gd:5554)
+       [5] _run_test (res://addons/gut/gut.gd:615)
+       [6] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [7] _run_test (res://addons/gut/gut.gd:643)
+       [8] after_each (res://tests/unit/test_skeleton_main.gd:115)
+ERROR: SkeletonMain._on_a_he_tea_requested: 存盘失败，原态与 RNG 不动
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_a_he_tea_requested (res://labs/skeleton_lab/main.gd:3299)
+       [1] test_a_he_tea_save_failure_keeps_live_state_hash_rng_and_receipt_unchanged (res://tests/unit/test_skeleton_main.gd:5554)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing '存档路径已是文件'.
+[34m[ExpectedError][0mExpected push_error error containing '存盘失败'.
+* test_a_he_tea_replay_and_save_failure_preserve_the_last_committed_receipt
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_skeleton_saves/receipt_failure_not_a_directory'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:496)
+       [1] _acquire_write_lock (res://core/save_manager.gd:115)
+       [2] save (res://core/save_manager.gd:82)
+       [3] _on_a_he_tea_requested (res://labs/skeleton_lab/main.gd:3298)
+       [4] test_a_he_tea_replay_and_save_failure_preserve_the_last_committed_receipt (res://tests/unit/test_skeleton_main.gd:5603)
+       [5] _run_test (res://addons/gut/gut.gd:615)
+       [6] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._on_a_he_tea_requested: 存盘失败，原态与 RNG 不动
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_a_he_tea_requested (res://labs/skeleton_lab/main.gd:3299)
+       [1] test_a_he_tea_replay_and_save_failure_preserve_the_last_committed_receipt (res://tests/unit/test_skeleton_main.gd:5603)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '存档路径已是文件'.
+[34m[ExpectedError][0mExpected push_error error containing '存盘失败'.
+* test_a_he_tea_terminal_rejection_preserves_ui_live_slots_and_rng
+* test_a_he_tea_nonterminal_spent_player_remains_eligible
+* test_a_he_tea_non_town_requests_preserve_route_and_all_transaction_state
+* test_a_he_tea_json_precision_rejects_before_any_save_write
+ERROR: SaveManager.save: JSON round-trip 无法保留版本或 StateHash，拒绝写盘
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:189)
+       [1] save (res://core/save_manager.gd:85)
+       [2] _on_a_he_tea_requested (res://labs/skeleton_lab/main.gd:3298)
+       [3] test_a_he_tea_json_precision_rejects_before_any_save_write (res://tests/unit/test_skeleton_main.gd:5711)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._on_a_he_tea_requested: 存盘失败，原态与 RNG 不动
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_a_he_tea_requested (res://labs/skeleton_lab/main.gd:3299)
+       [1] test_a_he_tea_json_precision_rejects_before_any_save_write (res://tests/unit/test_skeleton_main.gd:5711)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'JSON round-trip'.
+[34m[ExpectedError][0mExpected push_error error containing '存盘失败'.
+* test_a_he_tea_adjacent_exact_json_candidate_cold_loads
+* test_a_he_tea_late_rotation_failure_retains_latest_committed_state
+ERROR: SaveManager: 轮转 'save.json' → 'save.1.json' 失败
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _rotate (res://core/save_manager.gd:479)
+       [1] _save_unlocked (res://core/save_manager.gd:198)
+       [2] save (res://core/save_manager.gd:85)
+       [3] _on_a_he_tea_requested (res://labs/skeleton_lab/main.gd:3298)
+       [4] test_a_he_tea_late_rotation_failure_retains_latest_committed_state (res://tests/unit/test_skeleton_main.gd:5744)
+       [5] _run_test (res://addons/gut/gut.gd:615)
+       [6] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._on_a_he_tea_requested: 存盘失败，原态与 RNG 不动
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_a_he_tea_requested (res://labs/skeleton_lab/main.gd:3299)
+       [1] test_a_he_tea_late_rotation_failure_retains_latest_committed_state (res://tests/unit/test_skeleton_main.gd:5744)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '轮转'.
+[34m[ExpectedError][0mExpected push_error error containing '存盘失败'.
+* test_town_exit_caravan_encounter_return_and_cold_reload_preserve_living_state
+* test_town_exit_revalidates_exact_declaration_and_target_without_side_effects
+ERROR: SkeletonMain._on_town_exit_requested: exit/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_town_exit_requested (res://labs/skeleton_lab/main.gd:2721)
+       [1] test_town_exit_revalidates_exact_declaration_and_target_without_side_effects (res://tests/unit/test_skeleton_main.gd:5829)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'exit/target/offer 非法或已过期'.
+ERROR: SkeletonMain._on_town_exit_requested: exit/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_town_exit_requested (res://labs/skeleton_lab/main.gd:2721)
+       [1] test_town_exit_revalidates_exact_declaration_and_target_without_side_effects (res://tests/unit/test_skeleton_main.gd:5832)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'exit/target/offer 非法或已过期'.
+ERROR: SkeletonMain._on_town_exit_requested: exit/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_town_exit_requested (res://labs/skeleton_lab/main.gd:2721)
+       [1] test_town_exit_revalidates_exact_declaration_and_target_without_side_effects (res://tests/unit/test_skeleton_main.gd:5842)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'exit/target/offer 非法或已过期'.
+ERROR: SkeletonMain._on_town_exit_requested: exit/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_town_exit_requested (res://labs/skeleton_lab/main.gd:2721)
+       [1] test_town_exit_revalidates_exact_declaration_and_target_without_side_effects (res://tests/unit/test_skeleton_main.gd:5852)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'exit/target/offer 非法或已过期'.
+* test_caravan_ambush_activity_commits_the_existing_travel_world_deltas
+* test_caravan_ambush_activity_rejects_forged_and_stale_quotes_without_side_effects
+ERROR: SkeletonMain._on_caravan_activity_requested: activity/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_caravan_activity_requested (res://labs/skeleton_lab/main.gd:2697)
+       [1] test_caravan_ambush_activity_rejects_forged_and_stale_quotes_without_side_effects (res://tests/unit/test_skeleton_main.gd:5895)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'activity/target/offer 非法或已过期'.
+ERROR: SkeletonMain._on_caravan_activity_requested: activity/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_caravan_activity_requested (res://labs/skeleton_lab/main.gd:2697)
+       [1] test_caravan_ambush_activity_rejects_forged_and_stale_quotes_without_side_effects (res://tests/unit/test_skeleton_main.gd:5905)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'activity/target/offer 非法或已过期'.
+* test_caravan_reroute_commits_the_alternative_live_travel_offer
+* test_caravan_reroute_rejects_forged_destination_without_state_save_or_rng_changes
+ERROR: SkeletonMain._on_caravan_activity_requested: activity/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_caravan_activity_requested (res://labs/skeleton_lab/main.gd:2697)
+       [1] test_caravan_reroute_rejects_forged_destination_without_state_save_or_rng_changes (res://tests/unit/test_skeleton_main.gd:5953)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'activity/target/offer 非法或已过期'.
+ERROR: SkeletonMain._on_caravan_activity_requested: activity/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_caravan_activity_requested (res://labs/skeleton_lab/main.gd:2697)
+       [1] test_caravan_reroute_rejects_forged_destination_without_state_save_or_rng_changes (res://tests/unit/test_skeleton_main.gd:5965)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'activity/target/offer 非法或已过期'.
+* test_continue_while_away_routes_to_world_not_an_invalid_town_projection
+* test_a171_main_rejects_live_terminal_exit_without_state_rng_or_save_changes
+ERROR: SkeletonMain._on_town_exit_requested: exit/target/offer 非法或已过期
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_town_exit_requested (res://labs/skeleton_lab/main.gd:2721)
+       [1] test_a171_main_rejects_live_terminal_exit_without_state_rng_or_save_changes (res://tests/unit/test_skeleton_main.gd:6020)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'exit/target/offer 非法或已过期'.
+* test_a171_exit_intent_from_world_does_not_reroute_or_mutate
+ERROR: SkeletonMain._on_town_exit_requested: Town context 不成立
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_town_exit_requested (res://labs/skeleton_lab/main.gd:2714)
+       [1] test_a171_exit_intent_from_world_does_not_reroute_or_mutate (res://tests/unit/test_skeleton_main.gd:6036)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'Town context 不成立'.
+* test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6060)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6064)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6068)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6084)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6084)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6084)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6084)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6084)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6084)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6084)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_inn_rest_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_inn_rest_plan (res://labs/skeleton_lab/main.gd:3409)
+       [1] test_qinghe_inn_rest_rejects_stale_tampered_extra_missing_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6088)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+* test_qinghe_inn_rest_saves_before_promote_and_cold_reload_restores_coin_hp
+* test_qinghe_inn_rest_wrong_live_context_and_save_failure_preserve_everything
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_skeleton_saves/not_a_directory'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:496)
+       [1] _acquire_write_lock (res://core/save_manager.gd:115)
+       [2] save (res://core/save_manager.gd:82)
+       [3] _on_qinghe_inn_rest_requested (res://labs/skeleton_lab/main.gd:3388)
+       [4] test_qinghe_inn_rest_wrong_live_context_and_save_failure_preserve_everything (res://tests/unit/test_skeleton_main.gd:6174)
+       [5] _run_test (res://addons/gut/gut.gd:615)
+       [6] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._on_qinghe_inn_rest_requested: 存盘失败，原态与 RNG 不动
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_inn_rest_requested (res://labs/skeleton_lab/main.gd:3389)
+       [1] test_qinghe_inn_rest_wrong_live_context_and_save_failure_preserve_everything (res://tests/unit/test_skeleton_main.gd:6174)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '存档路径已是文件'.
+[34m[ExpectedError][0mExpected push_error error containing '存盘失败'.
+* test_rival_inactive_live_screen_rejects_without_state_or_save_changes
+ERROR: SkeletonMain._on_rival_requested: 玩家不在清河镇对手的 live 互动范围，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3698)
+       [1] test_rival_inactive_live_screen_rejects_without_state_or_save_changes (res://tests/unit/test_skeleton_main.gd:6205)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_rival_requested: 玩家不在清河镇对手的 live 互动范围，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3698)
+       [1] test_rival_inactive_live_screen_rejects_without_state_or_save_changes (res://tests/unit/test_skeleton_main.gd:6205)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_rival_requested: 玩家不在清河镇对手的 live 互动范围，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3698)
+       [1] test_rival_inactive_live_screen_rejects_without_state_or_save_changes (res://tests/unit/test_skeleton_main.gd:6205)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_rival_requested: 玩家不在清河镇对手的 live 互动范围，拒绝切磋
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_rival_requested (res://labs/skeleton_lab/main.gd:3698)
+       [1] test_rival_inactive_live_screen_rejects_without_state_or_save_changes (res://tests/unit/test_skeleton_main.gd:6205)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] _run_test (res://addons/gut/gut.gd:643)
+       [5] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+* test_rival_failed_save_preserves_live_report_rng_position_and_allows_retry
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_skeleton_saves/rival_blocker'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:496)
+       [1] _acquire_write_lock (res://core/save_manager.gd:115)
+       [2] save (res://core/save_manager.gd:82)
+       [3] _commit_rival_battle (res://labs/skeleton_lab/main.gd:4847)
+       [4] _enter_world_battle (res://labs/skeleton_lab/main.gd:4802)
+       [5] _on_rival_requested (res://labs/skeleton_lab/main.gd:3703)
+       [6] _on_rival (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:1926)
+       [7] _activate_context_action (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:522)
+       [8] _input (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:735)
+       [9] _dispatch_town_interact (res://tests/unit/test_skeleton_main.gd:45)
+       [10] test_rival_failed_save_preserves_live_report_rng_position_and_allows_retry (res://tests/unit/test_skeleton_main.gd:6230)
+       [11] _run_test (res://addons/gut/gut.gd:615)
+       [12] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain rival: 存盘失败，原态与 RNG 不动
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_rival_battle (res://labs/skeleton_lab/main.gd:4848)
+       [1] _enter_world_battle (res://labs/skeleton_lab/main.gd:4802)
+       [2] _on_rival_requested (res://labs/skeleton_lab/main.gd:3703)
+       [3] _on_rival (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:1926)
+       [4] _activate_context_action (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:522)
+       [5] _input (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:735)
+       [6] _dispatch_town_interact (res://tests/unit/test_skeleton_main.gd:45)
+       [7] test_rival_failed_save_preserves_live_report_rng_position_and_allows_retry (res://tests/unit/test_skeleton_main.gd:6230)
+       [8] _run_test (res://addons/gut/gut.gd:615)
+       [9] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '存档路径已是文件'.
+[34m[ExpectedError][0mExpected push_error error containing '存盘失败'.
+* test_world_rival_preflight_is_live_read_only_and_keeps_battle_entry_closed
+* test_world_rival_preflight_rejects_forged_screen_and_away_state
+ERROR: SkeletonMain._on_world_rival_preflight_requested: 当前不是 live 世界屏
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_world_rival_preflight_requested (res://labs/skeleton_lab/main.gd:3711)
+       [1] test_world_rival_preflight_rejects_forged_screen_and_away_state (res://tests/unit/test_skeleton_main.gd:6303)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '当前不是 live 世界屏'.
+ERROR: SkeletonMain._on_world_rival_preflight_requested: live GameState 不在清河镇或对手不可用
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_world_rival_preflight_requested (res://labs/skeleton_lab/main.gd:3716)
+       [1] test_world_rival_preflight_rejects_forged_screen_and_away_state (res://tests/unit/test_skeleton_main.gd:6312)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '不在清河镇或对手不可用'.
+* test_world_preflight_overlay_is_dropped_with_its_retired_screen
+* test_qinghe_disturb_plan_commits_one_battle_and_one_canonical_assault
+* test_voluntary_qinghe_spar_remains_crime_free
+* test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: report/context 绑定失配
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3942)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'report/context 绑定失配'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: report/context 绑定失配
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3942)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6448)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'report/context 绑定失配'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_consumer_rejects_stale_forged_and_replayed_plans (res://tests/unit/test_skeleton_main.gd:6453)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+* test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity
+ERROR: SkeletonMain._plan_qinghe_disturb: crime.assault 定义缺失或被篡改
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _plan_qinghe_disturb (res://labs/skeleton_lab/main.gd:3843)
+       [1] test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity (res://tests/unit/test_skeleton_main.gd:6467)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '定义缺失或被篡改'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: state/crime def 非法
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3900)
+       [1] test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity (res://tests/unit/test_skeleton_main.gd:6470)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'state/crime def 非法'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: report/context 绑定失配
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3942)
+       [1] test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity (res://tests/unit/test_skeleton_main.gd:6478)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'report/context 绑定失配'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: report/context 绑定失配
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3942)
+       [1] test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity (res://tests/unit/test_skeleton_main.gd:6485)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'report/context 绑定失配'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: report/context 绑定失配
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3942)
+       [1] test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity (res://tests/unit/test_skeleton_main.gd:6494)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'report/context 绑定失配'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: report/context 绑定失配
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3942)
+       [1] test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity (res://tests/unit/test_skeleton_main.gd:6508)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'report/context 绑定失配'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: report/context 绑定失配
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3942)
+       [1] test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity (res://tests/unit/test_skeleton_main.gd:6518)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'report/context 绑定失配'.
+ERROR: SkeletonMain._commit_qinghe_disturb_plan: stale/tampered plan
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _commit_qinghe_disturb_plan (res://labs/skeleton_lab/main.gd:3922)
+       [1] test_qinghe_disturb_rejects_tampered_catalog_report_and_duplicate_crime_identity (res://tests/unit/test_skeleton_main.gd:6526)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'stale/tampered plan'.
+* test_qinghe_disturb_live_town_path_is_one_witnessed_assault_and_truthful_replay
+ERROR: SkeletonMain._on_qinghe_disturb_requested: 当前不是 live 清河镇 Town 屏
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_disturb_requested (res://labs/skeleton_lab/main.gd:3751)
+       [1] test_qinghe_disturb_live_town_path_is_one_witnessed_assault_and_truthful_replay (res://tests/unit/test_skeleton_main.gd:6593)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '当前不是 live 清河镇 Town 屏'.
+* test_qinghe_disturb_save_failure_releases_identical_retry_without_side_effects
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_skeleton_saves/qinghe_disturb_not_a_directory'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:496)
+       [1] _acquire_write_lock (res://core/save_manager.gd:115)
+       [2] save (res://core/save_manager.gd:82)
+       [3] _on_qinghe_disturb_requested (res://labs/skeleton_lab/main.gd:3796)
+       [4] _on_disturb (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:1941)
+       [5] _activate_context_action (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:522)
+       [6] test_qinghe_disturb_save_failure_releases_identical_retry_without_side_effects (res://tests/unit/test_skeleton_main.gd:6654)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SkeletonMain._on_qinghe_disturb_requested: 存盘失败，整笔交易未提升
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_disturb_requested (res://labs/skeleton_lab/main.gd:3797)
+       [1] _on_disturb (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:1941)
+       [2] _activate_context_action (res://labs/skeleton_lab/screens/qinghe_town/qinghe_town.gd:522)
+       [3] test_qinghe_disturb_save_failure_releases_identical_retry_without_side_effects (res://tests/unit/test_skeleton_main.gd:6654)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '存档路径已是文件'.
+[34m[ExpectedError][0mExpected push_error error containing '存盘失败，整笔交易未提升'.
+* test_qinghe_disturb_live_handler_rejects_unknown_defeated_and_nonlocal_targets
+ERROR: SkeletonMain._on_qinghe_disturb_requested: 不在校场对手严格 <58 的 live 互动范围
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_disturb_requested (res://labs/skeleton_lab/main.gd:3761)
+       [1] test_qinghe_disturb_live_handler_rejects_unknown_defeated_and_nonlocal_targets (res://tests/unit/test_skeleton_main.gd:6685)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_qinghe_disturb_requested: 不在校场对手严格 <58 的 live 互动范围
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_disturb_requested (res://labs/skeleton_lab/main.gd:3761)
+       [1] test_qinghe_disturb_live_handler_rejects_unknown_defeated_and_nonlocal_targets (res://tests/unit/test_skeleton_main.gd:6692)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing 'live 互动范围'.
+ERROR: SkeletonMain._on_qinghe_disturb_requested: 对手已被击败
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _on_qinghe_disturb_requested (res://labs/skeleton_lab/main.gd:3769)
+       [1] test_qinghe_disturb_live_handler_rejects_unknown_defeated_and_nonlocal_targets (res://tests/unit/test_skeleton_main.gd:6708)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '对手已被击败'.
+* test_rt_sparring_start_planning_is_deterministic_and_consumes_no_live_rng
+* test_rt_sparring_pending_commit_saves_before_promotion_and_is_idempotent
+* test_rt_sparring_failed_pending_save_keeps_world_and_old_save_for_identical_retry
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_skeleton_saves/not_a_directory'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:496)
+       [1] _acquire_write_lock (res://core/save_manager.gd:115)
+       [2] save_if_latest_matches (res://core/save_manager.gd:99)
+       [3] _commit_rt_sparring_pending (res://labs/skeleton_lab/main.gd:359)
+       [4] test_rt_sparring_failed_pending_save_keeps_world_and_old_save_for_identical_retry (res://tests/unit/test_skeleton_main.gd:6846)
+       [5] _run_test (res://addons/gut/gut.gd:615)
+       [6] _test_the_scripts (res://addons/gut/gut.gd:818)
+[34m[ExpectedError][0mExpected push_error error containing '存档路径已是文件'.
+* test_rt_sparring_pending_commit_rejects_stale_disk_candidate_and_retries_after_reload
+ERROR: SaveManager.save_if_latest_matches: latest committed state changed; candidate rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] save_if_latest_matches (res://core/save_manager.gd:104)
+       [1] _commit_rt_sparring_pending (res://labs/skeleton_lab/main.gd:359)
+       [2] test_rt_sparring_pending_commit_rejects_stale_disk_candidate_and_retries_after_reload (res://tests/unit/test_skeleton_main.gd:6889)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [5] _run_test (res://addons/gut/gut.gd:643)
+       [6] after_each (res://tests/unit/test_skeleton_main.gd:115)
+[34m[ExpectedError][0mExpected push_error error containing 'latest committed state changed'.
+* test_rt_sparring_pending_commit_rejects_tampering_and_invalid_checkpoint_before_write
+[1m200/200 passed.
+[0m
+
+
+
+[33m==============================================
+[0m[33m= Run Summary
+[0m[33m==============================================
+[0m
+Totals
+------
+Scripts               1
+Tests               200
+Passing Tests       200
+Asserts            1858
+Time              50.142s
+
+
+[32m---- All tests passed! ----
+[0m

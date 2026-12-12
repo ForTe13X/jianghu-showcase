@@ -1,0 +1,15 @@
+# Civilian battle transaction
+
+`JianghuCivilianBattleTransaction` is a detached planner. Main is the sole CAS/save/adoption owner. Public `begin(world, geometry, binding, return_context)`, `checkpoint(world, geometry, payload, replay_segment)` and `settle(world, geometry, withdrawal=false)` return `{ok,pre_state_hash,candidate_state,diagnostic}` on success; checkpoint may also return `already_committed`. Failed results authorize no mutation.
+
+`prepare(world, geometry)` reconstructs source origin through GameState's public projection, independently materializes source content, restores the current checkpoint, replays the retained first-attack proof, derives the exact crime event, reproduces the law reducer result and compares the entire protected world revision. It returns isolated origin/content/state projections. `lookup_receipt(world,battle_id,attempt_seq,outcome_hash)` is the durable identity lookup before source loading or RNG on terminal retries.
+
+Opening allocates one existing `battle` stream seed on a detached RngService clone. No live cursor is consumed before save. New active5 contains source/setup/content pins, a fixed-point Town return bookmark, immutable origin revision/law baseline and current owned revision. Replay verification compares every accepted state/event/diagnostic/policy trace against the public kernel. The first verified offensive player-to-A-He start derives the only assault commit. Target alert is explicit ADR-0045 source policy, not inferred physical LOS.
+
+Checkpoint retry requires the same payload and segment hash as the saved last commit; Main additionally requires the latest disk revision. Settlement changes exact terminal player resources, existing collapse injury if downed, and battle count iff offense occurred. No loot, legacy win/loss record, legacy seed or world-time mutation is authorized. Receipt4 and active clearing are atomic. Pre-offense withdrawal is a separate result; after offense only an actual terminal permits settlement.
+
+Historical automatic violence adapters and save variants remain separate. Other residents, third-party witnessing, pursuit/arrest arrival, persistent NPC injuries, human/controller feel and balance are outside this source.
+
+Recovery compares checkpoint-sequence0 to the independently rebuilt source factory opening. Later checkpoint provenance is the host's committed CAS save, as in the public replay verifier contract. The retained first-assault segment independently verifies that transition and its law result; it is not a stored replay of every earlier neutral checkpoint. This protocol does not authenticate deliberately edited external save files.
+
+Withdrawal restores the exact initial Town bookmark. Other terminals return the player at the saved terminal cell; `escape` uses the admitted reciprocal door's actual exterior destination. The resulting fixed-point return bookmark is saved in receipt4 before Main applies local scene navigation. The NPC resumes its existing canonical routine; its battle displacement and injury are not persistent facts in this source.

@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "id": "build.qinghe.martial_v1",
+  "techniques": [
+    {
+      "id": "skill.fist.hengsao_qianjun",
+      "label": "横扫千军",
+      "baseline": true,
+      "action_kind": "attack",
+      "rarity": "standard",
+      "default_target_option_id": "",
+      "target_option_ids": [
+        "",
+        "nearest_enemy",
+        "lowest_hp_enemy",
+        "priority_controller"
+      ],
+      "condition_option_ids": [],
+      "visual_key": "technique.hengsao_qianjun"
+    },
+    {
+      "id": "skill.palm.hantan_zhang",
+      "label": "寒潭掌",
+      "baseline": true,
+      "action_kind": "attack",
+      "rarity": "standard",
+      "default_target_option_id": "nearest_enemy",
+      "target_option_ids": [
+        "",
+        "nearest_enemy",
+        "lowest_hp_enemy",
+        "priority_controller"
+      ],
+      "condition_option_ids": [],
+      "visual_key": "technique.hantan_zhang"
+    },
+    {
+      "id": "skill.hidden_weapon.liuye_feidao",
+      "label": "柳叶飞刀",
+      "baseline": true,
+      "action_kind": "attack",
+      "rarity": "standard",
+      "default_target_option_id": "priority_controller",
+      "target_option_ids": [
+        "",
+        "nearest_enemy",
+        "lowest_hp_enemy",
+        "priority_controller"
+      ],
+      "condition_option_ids": [],
+      "visual_key": "technique.liuye_feidao"
+    },
+    {
+      "id": "skill.blade.pofeng_dao",
+      "label": "破风刀",
+      "baseline": true,
+      "action_kind": "attack",
+      "rarity": "standard",
+      "default_target_option_id": "nearest_enemy",
+      "target_option_ids": [
+        "",
+        "nearest_enemy",
+        "lowest_hp_enemy",
+        "priority_controller"
+      ],
+      "condition_option_ids": [],
+      "visual_key": "technique.pofeng_dao"
+    },
+    {
+      "id": "skill.support.huqishi",
+      "label": "护气式",
+      "baseline": false,
+      "action_kind": "support",
+      "rarity": "standard",
+      "default_target_option_id": "",
+      "target_option_ids": [
+        ""
+      ],
+      "condition_option_ids": [],
+      "visual_key": "technique.huqishi"
+    }
+  ],
+  "mindlaws": [
+    {
+      "id": "mindlaw.tiebushan",
+      "label": "铁布衫",
+      "baseline": true,
+      "skill_mods": {},
+      "reactions_by_role": {
+        "main": [
+          {
+            "reaction_id": "mindlaw.tiebushan.primary_guard",
+            "source_kind": "mindlaw",
+            "source_id": "mindlaw.tiebushan",
+            "order": 0,
+            "trigger": "on_hit_taken",
+            "effect_kind": "shield",
+            "amount": 40,
+            "charges_per_battle": 3
+          }
+        ],
+        "sub": [
+          {
+            "reaction_id": "mindlaw.tiebushan.secondary_guard",
+            "source_kind": "mindlaw",
+            "source_id": "mindlaw.tiebushan",
+            "order": 0,
+            "trigger": "on_hit_taken",
+            "effect_kind": "shield",
+            "amount": 40,
+            "charges_per_battle": 1
+          }
+        ]
+      },
+      "visual_key": "mindlaw.tiebushan"
+    },
+    {
+      "id": "mindlaw.qinghe.shouxi",
+      "label": "守息诀",
+      "baseline": false,
+      "skill_mods": {
+        "skill.support.huqishi": {
+          "shield_amount": 2,
+          "startup_ticks": 2
+        }
+      },
+      "reactions_by_role": {
+        "main": [],
+        "sub": []
+      },
+      "visual_key": "mindlaw.shouxi"
+    },
+    {
+      "id": "mindlaw.qinghe.xingxi",
+      "label": "行息诀",
+      "baseline": false,
+      "skill_mods": {
+        "skill.support.huqishi": {
+          "shield_amount": -2,
+          "startup_ticks": -3
+        }
+      },
+      "reactions_by_role": {
+        "main": [],
+        "sub": []
+      },
+      "visual_key": "mindlaw.xingxi"
+    }
+  ],
+  "meridian_graph": {
+    "id": "meridian.qinghe.xingqi",
+    "label": "行气小图",
+    "root_id": "meridian.qinghe.rumen",
+    "nodes": [
+      {
+        "id": "meridian.qinghe.guizang",
+        "label": "归藏",
+        "position": [
+          1,
+          1
+        ],
+        "exclusive_group": "xingqi_branch",
+        "skill_mods": {
+          "skill.support.huqishi": {
+            "shield_amount": 2,
+            "recovery_ticks": 2
+          }
+        },
+        "visual_key": "meridian.guizang"
+      },
+      {
+        "id": "meridian.qinghe.tongxing",
+        "label": "通行",
+        "position": [
+          2,
+          1
+        ],
+        "exclusive_group": "xingqi_branch",
+        "skill_mods": {
+          "skill.support.huqishi": {
+            "shield_amount": -1,
+            "startup_ticks": -2
+          }
+        },
+        "visual_key": "meridian.tongxing"
+      }
+    ]
+  },
+  "support_profiles": {
+    "skill.support.huqishi": {
+      "rt_skill_id": "rt.skill.huqishi",
+      "qi_cost": 6,
+      "startup_ticks": 12,
+      "active_ticks": 1,
+      "recovery_ticks": 18,
+      "shield_amount": 8
+    }
+  }
+}

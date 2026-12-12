@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "evidence_type": "c01_registered_input_movement_review",
+  "review_date": "2026-10-07",
+  "git_head_at_capture": "a8da7ef",
+  "branch": "codex/jianghu-next-stage",
+  "worktree_note": "The viewport run and focused tests used the current dirty worktree at this Git head. C01 code edits were uncommitted during capture; source hashes below bind the run to those files. The project settings also contain the local Godot MCP setup and are recorded separately.",
+  "engine": "Godot 4.6.2.stable.official.71f334935",
+  "gut_version": "9.6.0",
+  "scene": "res://labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn",
+  "capture_method": "Godot MCP game screenshot service reading the running Godot in-game viewport at 1280x720. UI selection used MCP mouse events; movement used the registered rt08_right InputMap action through MCP simulate_action press and release. No direct state edits set the actor position.",
+  "runtime_input_review": {
+    "engine_time_scale": 1.0,
+    "draft": {
+      "selected_offer_indices": [
+        1,
+        2,
+        3
+      ],
+      "visible_skill_names": [
+        "石桥快斩",
+        "破阵飞梭",
+        "横桥扫刃"
+      ],
+      "confirmation": "draft confirm control through the scene UI"
+    },
+    "before_movement": {
+      "combat_tick": 6,
+      "hero_cell": [
+        1,
+        3
+      ],
+      "hero_hp": 120,
+      "hero_action_phase": "action",
+      "terminal_result": ""
+    },
+    "input": {
+      "action": "rt08_right",
+      "route": "Godot MCP simulate_action press followed by release",
+      "wait_after_release_ms": 240
+    },
+    "after_movement": {
+      "combat_tick": 37,
+      "hero_cell": [
+        2,
+        3
+      ],
+      "hero_hp": 120,
+      "hero_action_phase": "action",
+      "terminal_result": "",
+      "observed_change": "hero moved one cell right; HP was unchanged"
+    }
+  },
+  "captures": [
+    {
+      "path": "godot/reports/next_stage/c01_current_worktree_ordinary_input_opening_20261007.png",
+      "sha256": "5441c33f1163c1668339065c3b30d4f6830c63d41ac80649e8a47d8a546cd460",
+      "size_bytes": 19715,
+      "resolution": [
+        1280,
+        720
+      ]
+    },
+    {
+      "path": "godot/reports/next_stage/c01_current_worktree_ordinary_input_draft_selected_20261007.png",
+      "sha256": "88482ecdadee86567eed660e73980083a82bac93688ec85e53d9715c50c372b2",
+      "size_bytes": 21168,
+      "resolution": [
+        1280,
+        720
+      ]
+    },
+    {
+      "path": "godot/reports/next_stage/c01_current_worktree_ordinary_input_right_20261007.png",
+      "sha256": "37aedf46dab42a9df2f31f93708c1193876dccaa7cb005149337997c4c176b85",
+      "size_bytes": 42266,
+      "resolution": [
+        1280,
+        720
+      ]
+    }
+  ],
+  "focused_gut": {
+    "command": "Godot_v4.6.2-stable_win64_console.exe --headless --path godot -s res://addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gselect=rt_c01_ -gexit",
+    "scripts": 8,
+    "tests": 16,
+    "passed": 16,
+    "assertions": 700,
+    "expected_error": "The disabled-stun ruleset negative test emitted the expected push_error, which GUT caught with ExpectedError."
+  },
+  "checks": {
+    "direct_godot_check_only": {
+      "result": "PASS",
+      "scripts": 7
+    },
+    "check_rng": {
+      "result": "PASS",
+      "files": 7,
+      "violations": 0
+    },
+    "check_lab_boundary": {
+      "result": "PASS",
+      "production_files": 6,
+      "violations": 0
+    },
+    "check_docs": {
+      "result": "PASS",
+      "documents": 6,
+      "count_mismatches": 0,
+      "incomplete_gate_sets": 0
+    },
+    "check_status_freshness": {
+      "result": "PASS",
+      "labs": 6,
+      "over_threshold": 0
+    },
+    "git_diff_check": {
+      "result": "PASS",
+      "scope": "bounded C01 tracked and new text/report files"
+    }
+  },
+  "source_sha256": {
+    "godot/labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn": "cfedde62ed58e0d590ad31d6365d72c2149282d41251c3906c9056c7c555d131",
+    "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/decks.json": "32ee78392b79402e5e7b4f958f3655498f3d7edc1ea7f88592c8500cdbbe116c",
+    "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/rulesets.json": "cd59aaec67491037e673f9aff9c4db8ccb3d10f7626057d917dfece4b0734f87",
+    "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/scenarios.json": "6e38c36d6fce366bdfd10825e37de6e585420f8961cc922ae5f8fc96a4f88581",
+    "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/skills.json": "20d74e0e9987cc897695ca1468ee08ff572cd0632412e067dfca40e7ef84690c",
+    "godot/labs/combat_rt_lab/presentation/battle_session.gd": "231a365f9a8614bf10088285f1495e1f77b7bc73c7acd825429d6ea470ddd752",
+    "godot/labs/combat_rt_lab/presentation/board_canvas.gd": "9cf68f9beb710c3b9e13575ad0e4cb089cabd864896a43473d44edfdf1fdff49",
+    "godot/labs/combat_rt_lab/presentation/combatant_view.gd": "4cd5ccfde66aa44465a616448442ad06a2fe24a76ee52ba9e9122b7245cd77fe",
+    "godot/labs/combat_rt_lab/presentation/draft_panel.gd": "bfb6f73f28d828540f961444b9f7be07ee330d9ab0ab1193ab012fb3b1bd158f",
+    "godot/labs/combat_rt_lab/runtime/objective_rules.gd": "26cf5bef5612e583588419b60b907dc334e7e8b6bd82abf16b1b0e9bb2f06360",
+    "godot/labs/combat_rt_lab/runtime/policy_rules.gd": "5fe31d6e1b85cf750fdb7c5eef4df45c23761a09c27aea70c5b497322f0abb8c",
+    "godot/tests/unit/test_rt_c01_bow_projectile_interrupt.gd": "da5314d14b2a8a36433579f09a7c3785bc6ce06ab9af8c0713dff49ff1cee28b",
+    "godot/tests/unit/test_rt_c01_cell_reservations.gd": "815c4113d09f48e4499f8cf0dd25199a2853692d0d64051c8365f3641360b5d8",
+    "godot/tests/unit/test_rt_c01_control_pressure.gd": "8b41bee1fca59c5f9ef270809d24f4abf97833e2ee7eb351f30fb020b2ad2107",
+    "godot/tests/unit/test_rt_c01_net_effect.gd": "9b4b8e6abdeeb70c296a54115d281478aef64ea0a0dac7c5bf1c86e1788271a1",
+    "godot/tests/unit/test_rt_c01_party_order_pressure.gd": "6c4b293103239da802c88903f9af586b255cc690ba399b82cd8470248ad6e53d",
+    "godot/tests/unit/test_rt_c01_root_status_view.gd": "6477c16cf1749044878f8d0c8f963be828d454c66514ff97468715b99f3e526c",
+    "godot/tests/unit/test_rt_c01_scenario.gd": "1d4d88c21e23137c349fcd12e4e2acebb70e0763e30be5fdcf7cd45938cad358",
+    "godot/tests/unit/test_rt_c01_stun_effect.gd": "6657785643ff973bf5f04e1f44113eb67a5968f1f9bdf22876fb5610d7361463"
+  },
+  "runtime_environment_sha256": {
+    "godot/project.godot": "3be9af5ad0c3f7c6d36b73329cb16b3d289b731a96fabfb193d148bfb0478295"
+  },
+  "limits": [
+    "Input was automated through Godot MCP; it is not physical user input or an independent human playtest.",
+    "The review covers draft selection and one registered movement action only; it does not establish full encounter playability, balance, or human acceptance.",
+    "This is the isolated C01 lab scenario. It provides no B01 world build, world encounter, save, settlement, or reward evidence."
+  ]
+}

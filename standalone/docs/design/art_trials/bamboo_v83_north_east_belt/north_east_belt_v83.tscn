@@ -1,0 +1,66 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v83_north_east_belt/north_east_belt_v83.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://labs/standalone_qinghe/evidence/bamboo_bezier_layer_v1/source/bamboo_dense_understory_ground_32.png" id="2_ground"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/vegetation_mass_2d.tscn" id="3_mass"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v76_curved_grass/curved_grass_cover_v76.tscn" id="4_grass"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/bamboo_pass_v1/dense_bamboo.png" id="5_dense"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/bamboo_pass_v1/bamboo_edge_mass_candidate.png" id="6_edge"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/bamboo_pass_v1/bamboo_lateral_corridor_v47.png" id="7_lateral"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/nature/grass_clump_24.png" id="8_tuft"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/bamboo_pass_v1/low_forest_edge.png" id="9_low"]
+
+[node name="NorthEastBeltV83" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="NorthEastFloor" type="Polygon2D" parent="."]
+position = Vector2(1320, 220)
+polygon = PackedVector2Array(-165, -172, -110, -200, 0, -205, 110, -185, 190, -130, 205, -35, 155, 65, 75, 135, -40, 160, -145, 125, -180, 50, -180, -60)
+texture = ExtResource("2_ground")
+texture_filter = 1
+texture_repeat = 1
+z_index = -10
+
+[node name="RoadsideLateralBamboo" parent="." instance=ExtResource("3_mass")]
+position = Vector2(1210, 205)
+texture = ExtResource("7_lateral")
+patch_scale = Vector2(0.95, 0.95)
+trunk_footprint_size = Vector2(40, 24)
+
+[node name="UpperDenseBamboo" parent="." instance=ExtResource("3_mass")]
+position = Vector2(1360, 170)
+texture = ExtResource("5_dense")
+patch_scale = Vector2(0.98, 0.98)
+flip_h = true
+trunk_footprint_size = Vector2(62, 28)
+
+[node name="LowerEdgeBamboo" parent="." instance=ExtResource("3_mass")]
+position = Vector2(1260, 340)
+texture = ExtResource("6_edge")
+patch_scale = Vector2(0.95, 0.95)
+trunk_footprint_size = Vector2(40, 24)
+
+[node name="NorthEastGrass" parent="." instance=ExtResource("4_grass")]
+position = Vector2(1320, 220)
+tuft_texture = ExtResource("8_tuft")
+coverage_size = Vector2(400, 400)
+outline_anchors = PackedVector2Array(-165, -172, -110, -200, 0, -205, 110, -185, 190, -130, 205, -35, 155, 65, 75, 135, -40, 160, -145, 125, -180, 50, -180, -60)
+tuft_count = 780
+random_seed = 261083
+minimum_scale = 0.7
+maximum_scale = 1.2
+edge_fade_width = 34.0
+z_index = -9
+
+[node name="RoadsideLowForest" type="Sprite2D" parent="."]
+position = Vector2(1170, 365)
+texture = ExtResource("9_low")
+texture_filter = 1
+z_index = -5
+
+[node name="EastJoinLowForest" type="Sprite2D" parent="."]
+position = Vector2(1370, 370)
+texture = ExtResource("9_low")
+texture_filter = 1
+flip_h = true
+z_index = -5

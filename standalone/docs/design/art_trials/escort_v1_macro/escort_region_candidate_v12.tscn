@@ -1,0 +1,13 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v11.tscn" id="1_base"]
+[ext_resource type="Script" path="res://docs/design/art_trials/escort_v1_macro/escort_crop_fields_v12.gd" id="2_crops"]
+[ext_resource type="Script" path="res://docs/design/art_trials/escort_v1_macro/escort_shelterbelt_v12.gd" id="3_trees"]
+
+[node name="EscortRegionCandidateV12" instance=ExtResource("1_base")]
+
+[node name="CropFields" parent="."]
+script = ExtResource("2_crops")
+
+[node name="Shelterbelt" parent="Props"]
+script = ExtResource("3_trees")

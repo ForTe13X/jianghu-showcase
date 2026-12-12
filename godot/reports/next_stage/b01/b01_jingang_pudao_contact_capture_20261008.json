@@ -1,0 +1,92 @@
+{
+	"action": {
+		"actor_id": "world_boss_jingang",
+		"card_instance_id": "jingang_pudao_kan_01",
+		"contact_event": {
+			"attacker_id": "world_boss_jingang",
+			"counter_eligible": false,
+			"countered": false,
+			"damage": 19,
+			"guarded": false,
+			"hit_chance_bp": 7700,
+			"hit_key": "17|act_world_boss_jingang_0_jingang_pudao_viewport_contact|0|world_player",
+			"kind": "hit",
+			"ledger_key": "act_world_boss_jingang_0_jingang_pudao_viewport_contact|world_player",
+			"poise_damage": 3,
+			"precise_guard": false,
+			"roll": 4158,
+			"source": "melee",
+			"target_id": "world_player",
+			"tick": 17
+		},
+		"counter_window_ticks": [
+			12,
+			17
+		],
+		"profile_ticks": [
+			17,
+			2,
+			18
+		],
+		"skill_id": "rt.skill.world_candidate_pudao_kan",
+		"source_actor": "Jin'gang Venerable",
+		"source_speed": 10,
+		"start_tick": 0
+	},
+	"battle_id": "rt.battle.b01_jingang_source_statline_preview",
+	"board": [
+		"...",
+		"...",
+		"..."
+	],
+	"candidate_only": true,
+	"captured_date": "2026-10-08",
+	"content_hash": "ca9a28ff7fe6b3d14f8c5eec765016d434362d53741cc4bd1f37e400ce9b2675",
+	"execution_mode": "Godot 4.6.2 live game ViewportTexture",
+	"limits": [
+		"This is one scripted deterministic candidate card action on an open detached 3x3 board.",
+		"The NPC policy does not autonomously choose this source card; the capture sends a source command through the reducer.",
+		"It does not validate legacy contact timing, arena topology, balance, world entry, saves, settlement or rewards."
+	],
+	"scenario_id": "rt.scenario.b01_jingang_source_statline_detached",
+	"schema": "jianghu.b01.jingang_pudao_contact_capture.v1",
+	"screenshot": {
+		"path": "reports/next_stage/b01/b01_jingang_pudao_contact_20261008.png",
+		"resolution": [
+			1280,
+			720
+		],
+		"sha256": "e762061d4b15a2127958bef0bba9d88bc964e3867a5919776d252458f81c1a61"
+	},
+	"seed": 71902,
+	"source_sha256": {
+		"labs/combat_lab/data/encounters/pareto_boss_elemental.json": "7650c31c7eb7c8d992384d314a599b5a0109fa834fa047d93842982b4e3aa88d",
+		"labs/combat_lab/data/loadouts/boss_jingang.json": "15426ee35b67fd3f9bf3dd72ca7bff4cc81f9f1bf9a7d60953aee48689a9780c",
+		"labs/combat_lab/data/skills/pudao_kan.json": "e4934be8775e66395157c09c87096bcaa0e3a9250d6e2097ff0015f3101da7d1",
+		"labs/combat_lab/data/statuses/jingang_bufang.json": "8b1a308068c3b486dfc1f7251f429857ad88f83bd46ba2e0655552f180ea6e40",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/decks.json": "6345fb336c7a13c329ebda0094a073b3f0509d48fefd43aa2e621368fec5a5d6",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/rulesets.json": "c8e7988cb292e558d086f3358ef977092f59055e6e583bdf6703d284c405915e",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/scenarios.json": "adbe5746d7b67d89f2eb5d91100bc7d2e3c0946d398abf36b607850110541934",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/skills.json": "cef2b37eeb9b32f18216d3c8679d48d816b8187b3aee283824c0e64ea421f272",
+		"labs/combat_rt_lab/demo/rt_b01_jingang_source_statline.tscn": "56d3f9ec78e7b5f1e8a1df4fe01982236060055a23ca28ed85c38b848eb9fc8f",
+		"labs/combat_rt_lab/presentation/battle_session.gd": "3361a98062e53b9b84b2d516e02ea22b32b26e7604297bfd0050546a02f5e239",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+		"labs/combat_rt_lab/runtime/deck_rules.gd": "dc5274534b7f17b85b29e494c2f97b22190b6189c0a91786511bba564d4a2713",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+		"labs/combat_rt_lab/runtime/rt_battle_reducer.gd": "d59e962ad28b482f6753008bd6e7b105f4c04a9b0c304657c29621bccffc5656",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"reports/next_stage/b01/b01_jingang_pudao_contact_capture_probe_20261008.gd": "e6dca3d355dc92c6c18753fb6c95bc61d5fa3b37bcadfc282ea3431f5c371710",
+		"reports/next_stage/b01/b01_jingang_pudao_contact_capture_probe_20261008.tscn": "6192958bc0a58db463fef00f08f7744115118e78e8f92240dc0ee867211f689c",
+		"tests/unit/test_rt_b01_jingang_detached_duel.gd": "3c4e66c8967d6d546dfaf6c43d8df82c3d454a90a0d903050e8a954875d948d0"
+	},
+	"success": true,
+	"target": {
+		"actor_id": "world_player",
+		"hp_after": 101,
+		"hp_before": 120,
+		"poise_after": 37,
+		"poise_before": 40
+	},
+	"topology_gate": "blocked_pending_authoritative_portal_endpoints_and_inner_wall_geometry"
+}

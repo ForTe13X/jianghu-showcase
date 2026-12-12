@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"character_id": "npc.qinghe.rival",
+	"stance": "kill",
+	"passive_id": "mindlaw.tiebushan",
+	"slots": [
+		{"skill_id": "skill.blade.pofeng_dao", "target_rule": "nearest_enemy", "conditions": []},
+		{"skill_id": "skill.blade.pudao_kan", "target_rule": "nearest_enemy", "conditions": []}
+	]
+}

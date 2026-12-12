@@ -1,0 +1,6 @@
+{
+	"schema_version": 1,
+	"id": "enc.qinghe.temple_scavenger",
+	"display_name": "破庙拾荒客",
+	"encounter_id": "encounter.qinghe.duel_standoff"
+}

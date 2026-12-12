@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/journey_temple_blackwind_v1/capture_journey_preview_v1.gd" id="1_script"]
+
+[node name="TempleBlackwindJourneyPreview" type="Node"]
+script = ExtResource("1_script")
+reverse = false
+use_candidate = true
+redacted = false
+caravan_cell = Vector2i(4, 6)

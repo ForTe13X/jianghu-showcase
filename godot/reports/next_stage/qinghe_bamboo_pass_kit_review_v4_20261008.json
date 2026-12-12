@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "evidence_type": "qinghe_bamboo_pass_candidate_art_kit_review",
+  "status": "review_candidate_not_runtime",
+  "source_revision": "896b216ab69519f0f40dade945bf7b8d284e6833",
+  "working_tree_changes": [
+    "Four-marker PixelLab atlas, recipe, layer archive, editable Aseprite source, and import settings",
+    "Godot scene and script for the eleven-sheet review board",
+    "This in-game viewport capture and report"
+  ],
+  "engine": {
+    "version": "4.6.2-stable (official)",
+    "godot_mcp": "Pro 1.16.0",
+    "aseprite": "1.3.18.6",
+    "aseprite_mcp": "1.2.2",
+    "aseprite_server_port": 6517
+  },
+  "capture": {
+    "method": "Godot game viewport after play_scene; capture saved by the scene after an extra rendered frame",
+    "direct_desktop_capture": false,
+    "path": "godot/reports/next_stage/qinghe_bamboo_pass_kit_review_v4_20261008.png",
+    "resolution_px": [1280, 720],
+    "sha256": "C6EEFB6FE643A313F21E88FBBEE46B99A23273A87989DD049F34353C97538164",
+    "initial_capture_note": "The first-frame attempt was black; a process-frame wait was added before the scene-owned capture, and the final capture was visually checked."
+  },
+  "review_board": {
+    "scene": "res://labs/skeleton_lab/demo/qinghe_bamboo_pass_kit_review_v4.tscn",
+    "scene_script": "godot/labs/skeleton_lab/demo/qinghe_bamboo_pass_kit_review_v4.gd",
+    "scene_sha256": "4C412850392441C43E54CD0F26F0D00415718B667C487BBCEE167A05982FA56F",
+    "script_sha256": "D8E9F283797E14C0D526A433E3F7689927791C9C97B0745ED191900EDB5C0661",
+    "candidate_sheet_count": 11,
+    "all_sheets_visible": true,
+    "marker_atlas_visible": true,
+    "script_compile": "PASS",
+    "scene_run": "PASS",
+    "editor_errors_after_run": 0
+  },
+  "static_checks": [
+    {"name": "check_lab_boundary.py", "status": "PASS", "detail": "157 files scanned; 0 violations"},
+    {"name": "check_docs.py", "status": "PASS", "detail": "0 number mismatches; 0 incomplete gates"},
+    {"name": "check_status_freshness.py", "status": "PASS", "detail": "6 labs; 0 over threshold"},
+    {"name": "git diff --check godot/game/STATUS.md", "status": "PASS"},
+    {"name": "check_gd.py", "status": "NOT_RUN", "detail": "No configured Godot executable/shim on PATH; Godot MCP validate_script compiled the review script successfully."}
+  ],
+  "candidate_images": [
+    {"label": "16 px path masks", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/bamboo_path_kit_2026-10-08/bamboo_path_masks_16px.png", "resolution_px": [64, 64], "sha256": "D431CBDDF174EE71311D34CD90C0535C177B5F16637B357020B5B9DF7D8B776B"},
+    {"label": "64 px road connectors", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/bamboo_path_kit_64px_2026-10-08/bamboo_path_connectors_64px.png", "resolution_px": [256, 256], "sha256": "9B87D41479A60FCE9C09F5EE8B5B9E26EBBCEBA4A46E2F10A15A8560E873AD7C"},
+    {"label": "Bamboo boundary", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_bamboo_boundary_64px_2026-10-08/qinghe_bamboo_boundary_64px.png", "resolution_px": [256, 128], "sha256": "3A583E2419F3B0B0C829681803C4248C6C737038368D67CC5FA864D3AE5C2A2B"},
+    {"label": "East Field rows", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_east_field_rows_64px_2026-10-08/qinghe_east_field_rows_64px.png", "resolution_px": [256, 128], "sha256": "23C254CDAF888A21F2602B5B078319A69BD426F7047473AEF53D4A31E76BDC86"},
+    {"label": "Wetland props", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_wetland_props_64px_2026-10-08/qinghe_wetland_props_64px.png", "resolution_px": [256, 128], "sha256": "CCEBAA4B222193EF0C38AA38860AB858BB35D6677FC438EF789E97AEA3CCE61E"},
+    {"label": "Cliff stones", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_cliff_stone_props_64px_2026-10-08/qinghe_cliff_stone_props_64px.png", "resolution_px": [256, 128], "sha256": "8D77851331A95374E5229D367267FE749DDC9E850F7896161CAA4CF3AC149541"},
+    {"label": "Bridge approach", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_bridge_approach_props_64px_2026-10-08/qinghe_bridge_approach_props_64px.png", "resolution_px": [256, 128], "sha256": "0EC384896B5B7E9461D32D5B054287F74BB1B7A8B6C768DA242A9346AF608E37"},
+    {"label": "Cliff path accents", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_cliff_path_accents_64px_2026-10-08/qinghe_cliff_path_accents_64px.png", "resolution_px": [256, 128], "sha256": "FDD1BDC64D46DEF5C479FE7DFDC3EA659970168BBCF65A28FCC9108360FB3F83"},
+    {"label": "Cliff face fragments", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_cliff_face_fragments_64px_2026-10-08/qinghe_cliff_face_fragments_64px.png", "resolution_px": [256, 128], "sha256": "B8F6043ADDA21591CB6A663CBCFAE6215909A037C9705F917D045EDAB75E163D"},
+    {"label": "Roadside shrine", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_roadside_shrine_fragment_64px_2026-10-08/qinghe_roadside_shrine_fragment_64px.png", "resolution_px": [64, 64], "sha256": "859055C314BCB3BD0DB3F1ED9DBD419F538F9D804A81AD4648D05746294AA99B"},
+    {"label": "Clue, forage, cache, danger markers", "path": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_route_markers_24px_2026-10-08/qinghe_route_markers_32px.png", "resolution_px": [128, 32], "sha256": "34CF7D488E40C552889849D3B791F1E69715BC49057F0DC2B20499CB51271517"}
+  ],
+  "pixel_lab_review": {
+    "drawing_id": "e0ddca08-94d8-4fa5-9b52-bb68b60dd53e",
+    "score": 96,
+    "colors": 13,
+    "lint_errors": 0,
+    "lint_warnings": 0,
+    "lint_informational": 6,
+    "aseprite_roundtrip_pixel_differences": 0
+  },
+  "marker_candidate_files": {
+    "manifest": "godot/labs/skeleton_lab/assets/encounter_tiles/candidates/qinghe_route_markers_24px_2026-10-08/candidate_manifest.json",
+    "manifest_sha256": "FF4C985C4824A3027255D460A8C24FBD7738DB418812EC1B796C915CAEA6DCE7",
+    "editable_source_sha256": "922CE4C0ECE2785D3FC4E53AAFE34154C2008A8B439B6D7A1436D508DA1C0386",
+    "recipe_sha256": "9A169EEB2A6EBCB25C4B2B2657B66930A1C447F5F8C315D8A846941C2DB752D1",
+    "layer_archive_sha256": "28FD5815FFB732FCE0A782D2787E12DC9E047CD014E47C5C8B1E2C08B00C803C",
+    "import_settings_sha256": "1981756DF6425FFF28375513D459D7C9B16744C4DD7657864B00EE81CB52A825"
+  },
+  "not_run": [
+    "Owner approval of the marker sheet and full art kit",
+    "Runtime registration, encounter-map placement, collision, navigation, or walkability validation",
+    "B01 source portal endpoints and inner-wall geometry review"
+  ],
+  "limits": [
+    "This is a comparison board of separate candidate sheets, not an assembled encounter map.",
+    "The marker icons carry no canonical action IDs or game-state authority.",
+    "No portal endpoints, inner walls, collision, navigation, or B01 world-entry authority are inferred."
+  ]
+}

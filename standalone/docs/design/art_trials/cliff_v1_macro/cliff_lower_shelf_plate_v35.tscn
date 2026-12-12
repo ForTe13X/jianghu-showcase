@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/cliff_v1_macro/cliff_lower_shelf_cutout_v35.png" id="1_plate"]
+
+[node name="CliffLowerShelfPlateV35" type="Node2D"]
+
+[node name="LowerShelfGround" type="Sprite2D" parent="."]
+position = Vector2(812, 768)
+centered = false
+texture = ExtResource("1_plate")
+texture_filter = 1
+z_index = -11

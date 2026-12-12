@@ -1,0 +1,28 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/demo/rt_c02_initial_auto.tscn" id="1_battle"]
+
+[node name="GroupTrialC02" instance=ExtResource("1_battle")]
+content_directory = "res://labs/combat_rt_lab/data/rt_c02_group_training_v2"
+preview_seed = 1713
+gamepad_input_enabled = true
+group_draft_spatial_preview = true
+group_cards_spatial_preview = true
+group_orders_spatial_preview = true
+group_board_target_pick_preview = true
+group_decision_context_preview = true
+compact_paused_party_orders = true
+standalone_exit_scene_path = "res://game/launch/jianghu_start.tscn"
+
+[node name="BoardView" parent="Margin/Layout/MainRow" index="0"]
+qinghe_c01_environment_art = true
+group_enemy_windup_lanes = true
+group_tactical_readout = true
+compact_group_art = true
+
+[node name="HelpOverlay" parent="." index="2"]
+offset_top = -156.0
+offset_bottom = 156.0
+
+[node name="HelpText" parent="HelpOverlay/HelpMargin/HelpColumn" index="1"]
+text = "移动  WASD/方向键 · 十字键/左摇杆\n普攻  J/A    格挡  按住 K/LT\n出招  L/X    弃牌  U/Y\n目标  Q/E · LB/RB    爆发  B/RT\n模式  M/R3    暂停  Space/Start\n界面  Tab/Back 聚焦 · B/Esc 返回\n同行指令  暂停选择，继续后下达\n撤离  两人依次守住出口90刻；受伤或强控重置\n顶栏退出只返回菜单，不算撤离\n人物沿用训练外观；部分方向与动作静帧替代"

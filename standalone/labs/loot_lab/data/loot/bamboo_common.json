@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "loot.qinghe.bamboo_common",
+	"display_name": "竹林道拾遗",
+	"entries": [
+		{"item_id": "item.consumable.jinchuang_yao", "weight": 40},
+		{"item_id": "item.consumable.duyao_fen", "weight": 12},
+		{"item_id": "item.weapon.qingfeng_ruan_jian", "weight": 10},
+		{"item_id": "item.armor.qingzhu_jia", "weight": 8},
+		{"item_id": "item.curio.hupo_zhu", "weight": 6},
+		{"item_id": "item.accessory.pingan_yupei", "weight": 6}
+	],
+	"roll_count": 1,
+	"guaranteed": ["item.armor.qingzhu_jia"]
+}

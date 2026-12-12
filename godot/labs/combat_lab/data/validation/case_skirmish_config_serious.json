@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.skirmish_config_serious",
+	"base_scenario": "encounter.qinghe.skirmish_config_serious",
+	"build_id": "build.dp2.debuff_glass",
+	"power_tier": "normal",
+	"archetype": "glass_cannon",
+	"matrix_role": "off_matrix",
+	"variant_role": "candidate",
+	"pair_id": "pair.dp2.config_ab",
+	"metric": "objective_success_bp",
+	"threshold_bp": 2500,
+	"seed_start": 1,
+	"runs": 300
+}

@@ -1,0 +1,117 @@
+[
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\PROJECT_CHARTER.md",
+    "bytes": 6140,
+    "sha256": "56f11f866a98bbc7f49f597e961dfbb9d8966d1af04f31a3c73a9a5455fd6c5a"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\docs\\EXEC_PLAN.md",
+    "bytes": 219113,
+    "sha256": "398924ff2f263913f809dcb7af36a85063745cf09f4b054bef78075516c1fca9"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\labs\\skeleton_lab\\SPEC.md",
+    "bytes": 7835,
+    "sha256": "8cb798d0225b8e7149345cf93b6f064da65836a48662daa845b515f047110932"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\labs\\skeleton_lab\\CONTRACT.md",
+    "bytes": 447226,
+    "sha256": "3bd999a451b11261f598f586080ebb2a34c3f9e65deb547902ea1c34974951cf"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\labs\\skeleton_lab\\assets\\qinghe_battle_runtime_v1\\manifest.json",
+    "bytes": 48307,
+    "sha256": "f2975d3596565fac4d5f47b88818413d1885dcfd3c22a3157f953bc796c12cf5"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\labs\\skeleton_lab\\qinghe_battle_visual_consumer.gd",
+    "bytes": 18237,
+    "sha256": "07fb409cb09d4a1d216510ce9d940fca8c4f6a419021827e0e23106360629f65"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\labs\\skeleton_lab\\screens\\battle_screen.gd",
+    "bytes": 96723,
+    "sha256": "bc2957fca0960c4b95f7bb1ef17bb37d4c4cdabbf97d16eac5864ae4907b07c5"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\assets\\fonts\\fusion-pixel-12px-monospaced-zh_hans.ttf",
+    "bytes": 6997280,
+    "sha256": "ea0be25a1db3a1292263bd118a73dd2b103412197bbe81cb14d32235c3219dad"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-wt-qinghe-battle-fx-lifetime-a54\\godot\\assets\\fonts\\OFL.txt",
+    "bytes": 4514,
+    "sha256": "9291281eaa1275afe06285d010362c175efcf8766a37c9bac274a770550fe4fc"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-contract-review-20260906\\CONTRACT_FILE_MANIFEST.json",
+    "bytes": 12603,
+    "sha256": "06c35fe250e096a4d43c2d7763665f87c6ac66280a1b1bf8c4794168c9c4a0ba"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-contract-review-20260906\\CONTRACT.json",
+    "bytes": 253151,
+    "sha256": "a4f77329e388134567e80cb89f17821835467cace2160a26a3f1f3b8d40e1378"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-coordinator-20260906\\a59_contract_consumed.json",
+    "bytes": 22540,
+    "sha256": "7a19ffa3d97a91948a1f5c677784ea2cf15603fe64f30e95c766bdec3dbbd6e2"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-coordinator-20260906\\git-audit\\artifact-manifest.json",
+    "bytes": 5134,
+    "sha256": "fa6947b6c7c17cadb8a603e80b04c7f6dac3dbb95bb22e7e8742c99320f6f774"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a55-battle-native-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+    "bytes": 12995,
+    "sha256": "0c06eb52dfd596663225049048d33d25f04fb7fc628dbc35f72a8605385a1f26"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+    "bytes": 31387,
+    "sha256": "58d338d4a0a9a022bb3320d8b9bc86fd5a9bb0605ad09856e766d206b2e6a541"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a56-directional-art-20260906\\build_directional.py",
+    "bytes": 17077,
+    "sha256": "50f50624ceb3128d28686659fa630c67c6b759c49ea744201c023c5215f3cc06"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-art-r1-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+    "bytes": 50729,
+    "sha256": "570136297cdc8fbb2e98804ee65f191bd397b684f273357e1a38c6ae7b404a1f"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a57-basic-action-art-r1-20260906\\preview\\IDENTITY_COMPARISON_NATIVE_1x.png",
+    "bytes": 9433,
+    "sha256": "8c3c809e14bb8cfd75e7ccb2319b272bbacbd24a1d03a9f0a5eb49e78ec32f1e"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-shen-resident-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+    "bytes": 52393,
+    "sha256": "702d986bf559ff18bb3d6d59a9f640345d174da6e5e1e4d7cbbc24a4061acaf6"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a58-shen-resident-art-20260906\\apng_codec.py",
+    "bytes": 1158,
+    "sha256": "c857a62c235d9586027f2652921ba8681542986cdc375d07962cd84cdf4e6c91"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-chen-skill-art-20260906\\SOURCE_OUTPUT_MANIFEST.json",
+    "bytes": 80012,
+    "sha256": "8aa3e33422f8ecdcb5f3ac8c1eeac79608f9ab12f6f3115dd52961996ee7ff76"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-native-review-20260906\\REVIEW.json",
+    "bytes": 6470,
+    "sha256": "11dc35092f9862fd437a7e3875db952a5dc0d30b1f97f6f7f5f82d365fe149d9"
+  },
+  {
+    "path": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-native-review-20260906\\REVIEW_MANIFEST.json",
+    "bytes": 1696,
+    "sha256": "4005cc2470ce43044a3c157abd3ed2281cf0c5ba424cdc37149b9a9d3ebd99ef"
+  }
+]

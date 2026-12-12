@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_roof_mask_v3/escort_region_whole_candidate_v3_composite.tscn" id="1_base"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/escort_ground_contact_v4/escort_south_ground_contact_v4.png" id="2_ground"]
+
+[node name="EscortRegionWholeCandidateV4GroundContact" instance=ExtResource("1_base")]
+
+[node name="SourceGroundContactV4" type="Sprite2D" parent="."]
+z_index = -11
+texture_filter = 1
+position = Vector2(680, 768)
+texture = ExtResource("2_ground")
+centered = false

@@ -1,0 +1,56 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/launch/jianghu_start.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/common/entry_shell.tscn" id="2_shell"]
+
+[node name="JianghuStart" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="EntryShell" parent="." instance=ExtResource("2_shell")]
+layout_mode = 1
+
+[node name="StatusPage" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -264.0
+offset_top = -40.0
+offset_right = -24.0
+offset_bottom = 40.0
+theme_override_constants/separation = 12
+
+[node name="Status" type="Label" parent="StatusPage"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "返回江湖…"
+autowrap_mode = 2
+
+[node name="RetryButton" type="Button" parent="StatusPage"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"TownPrimaryButton"
+text = "重试进入"
+
+[node name="CopySource" type="Control" parent="."]
+visible = false
+layout_mode = 0
+
+[node name="LoadingCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "返回江湖…"
+
+[node name="FailureCopy" type="Label" parent="CopySource"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "入口暂不可用（%d）。\n可重试进入。"

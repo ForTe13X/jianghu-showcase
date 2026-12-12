@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://d2f4a8jxsqknk"]
+
+[ext_resource type="Script" uid="uid://cw7uod10rd7v6" path="res://labs/standalone_qinghe/qinghe_reimagined.gd" id="1_uqomj"]
+
+[node name="QingheReimagined" type="Node2D" unique_id=1492209122]
+script = ExtResource("1_uqomj")

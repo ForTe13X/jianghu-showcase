@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/journey_temple_blackwind_v1/capture_normal_roundtrip_v1.gd" id="1_script"]
+
+[node name="CaptureTempleBlackwindNormalRoundtripV1" type="Node"]
+script = ExtResource("1_script")
+evidence_save_dir = "user://journey_temple_blackwind_normal_v1_evidence"

@@ -1,0 +1,43 @@
+1
+00:00:00,000 --> 00:00:19,596
+This is the current detached B zero one Qinghe duel candidate, using Chen
+Yu and the authored rival with separate source loadouts. The open three by
+three board is a test fixture. The source portal cells and inner walls
+remain unspecified, so the world encounter stays closed.
+
+2
+00:00:20,096 --> 00:00:40,700
+The owner selected thirty realtime ticks for each source legacy turn. That
+is a half second interval at sixty ticks per second in this candidate, not
+universal timing equivalence. The detached ruleset pins this cadence,
+while each actor retains its own source Qi regeneration amount.
+
+3
+00:00:41,200 --> 00:00:58,468
+The real encounter supplies six Qi per turn for Chen Yu and five for the
+rival. This frame shows both actors at ten Qi just before the update.
+Reaching tick thirty does not apply it until the next reducer step, which
+makes the boundary visible.
+
+4
+00:00:58,968 --> 00:01:17,244
+At tick thirty, the reducer regenerates six Qi for Chen Yu, moving ten to
+sixteen, and five for the rival, moving ten to fifteen. Both events are
+recorded before action work. The deck, hit, and effect random cursors are
+unchanged.
+
+5
+00:01:17,744 --> 00:01:40,340
+The normal speed Godot capture runs for one hundred twenty seconds and
+records one thousand seven hundred ninety eight frames. Across separate
+source-build traces it includes drafts, movement, projectiles, attacks and
+seventy six Qi regeneration events. Commands are scripted; no world state
+or rewards are used.
+
+6
+00:01:40,840 --> 00:02:04,996
+This is mapping and gameplay evidence, not human timing acceptance or
+balance. The open board does not infer portal endpoints or alley walls. No
+production battle, save, settlement, or reward path ran. World entry stays
+closed until the authoritative source geometry is supplied, and B zero two
+remains closed.

@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "file": "chen_yu_run6.png",
+  "sha256": "46fc5a11a895d075b6423ba5d9682c587c47c03735c8f853cf29ec293750e307",
+  "source": "PixelLab generated original user asset",
+  "character_id": "ef4c0537-5f0f-423c-bc6d-24c59ea9378c",
+  "character_name": "Chen Yu v2 / Idle",
+  "animation_name": "organic_world_run6_native_probe_v1",
+  "animation_template": "running-6-frames",
+  "animation_group_id": "8b9e2e26-c598-4ff9-bac8-f0172295c6dc",
+  "atlas_size": [
+    288,
+    192
+  ],
+  "cell_size": [
+    48,
+    48
+  ],
+  "rows": [
+    "south",
+    "west",
+    "east",
+    "north"
+  ],
+  "columns": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "feet_pivot": [
+    24,
+    45
+  ],
+  "native_processing": "Pack24 original48x48 RGBA frames into6x4 cells; no crop, resize, mirror or per-frame alignment. Every packed crop matches original RGBA bytes.",
+  "runtime_timing": "Presentation-only accepted travel distance; not provider timing or gameplay rules.",
+  "terms_url": "https://pixellab.ai/termsofservice",
+  "usage_note": "User-directed generated game art. No new third-party source or external texture.",
+  "evidence_root": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1",
+  "request_sha256": "15a35e610e8375fe0622297aee408d191aa7deebbb43555be2be6af529112934",
+  "queue_result_sha256": "956258d35343e46533ca93f08bb4b91ddc390d813dead2b3faf253246a27b83e",
+  "source_export_manifest_sha256": "eeffc50f98a828ccc5dec5944023202bcbd4d7023f50b93392115598d4fb78b8",
+  "uniform_source_export_sha256": "86aa21ba9d5a09fd7177bb50dd5b11fd222f423418cb9c8cfbf4de3ff706137a",
+  "frames": [
+    {
+      "row": 0,
+      "column": 0,
+      "direction": "south",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\south\\0.png",
+      "source_sha256": "3efc096b5f6315051bd6f1de5a2b53b920be829b3f41f9cb429bc8d5f968c2b4",
+      "rgba_sha256": "3ae7f48a58208df2cb45dbce3adfb5e671169d8aac77852524a9f31ffac4e8f1"
+    },
+    {
+      "row": 0,
+      "column": 1,
+      "direction": "south",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\south\\1.png",
+      "source_sha256": "3195c2d1ce0edd18fa5ab5a5f57b1c0588efbacf85fc735d4b581d32a3952f2e",
+      "rgba_sha256": "90bac7b903ddd46f51e28618d6cac4ecd06b09673d238c3f7e8b7797839a5e81"
+    },
+    {
+      "row": 0,
+      "column": 2,
+      "direction": "south",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\south\\2.png",
+      "source_sha256": "34b68191be2417956732c3246b2a9090f9c7024c702c10e1e1fede6d5b89b117",
+      "rgba_sha256": "da6e0cca639072d24c02f7c65b98af2e9e23dd61a4d8241354f4dd7670feccd8"
+    },
+    {
+      "row": 0,
+      "column": 3,
+      "direction": "south",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\south\\3.png",
+      "source_sha256": "014aa18263910caf02514b8d821fac938a7b1e64df492938fda7f5474ea3d5ff",
+      "rgba_sha256": "69a40187bfeae61c02659f13a86171c917bd109c304a4eeb56115a8ce8a5fd52"
+    },
+    {
+      "row": 0,
+      "column": 4,
+      "direction": "south",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\south\\4.png",
+      "source_sha256": "9f4a7a906791dec5f03924abda0853a81bfce5856d5e4896dabddab054981435",
+      "rgba_sha256": "c69f6430d288663646ba2e20a9ff3e8ef8a12b03475fbcf09e46177c1e700d78"
+    },
+    {
+      "row": 0,
+      "column": 5,
+      "direction": "south",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\south\\5.png",
+      "source_sha256": "c8fa69c58588fe4e9c82791549bfc53e99408a8d2b55e9f8400493f44ff9b8e2",
+      "rgba_sha256": "79f412887b5abe89909a2d67b50c07d0b90b0a9992d299b8a10c6f49e01b97ea"
+    },
+    {
+      "row": 1,
+      "column": 0,
+      "direction": "west",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\west\\0.png",
+      "source_sha256": "bb8402365cf93f3464536a9b214152eafb24af6688903ec3cdb9de3d455ff1ce",
+      "rgba_sha256": "1c5c455006a7479f65e9301154e12585416bd56ed3e6b08775ab61609d9915bf"
+    },
+    {
+      "row": 1,
+      "column": 1,
+      "direction": "west",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\west\\1.png",
+      "source_sha256": "8ef23b38508bc846e166fd44e17d9aea56cb7ecae78ceb9dc5e724fb2dbdc165",
+      "rgba_sha256": "3e46c4213734fb3c78415642f2cfe48fd3f7400aa64356312e532a4d0b9701b8"
+    },
+    {
+      "row": 1,
+      "column": 2,
+      "direction": "west",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\west\\2.png",
+      "source_sha256": "5ea0e98c64d7647156bdc5c596b29d997ebe80e53c39d35afff6c0b2b44c067b",
+      "rgba_sha256": "76e552869562e4ce2308f2c210d896c51e80b49a1d2497f83dba0fe90b461444"
+    },
+    {
+      "row": 1,
+      "column": 3,
+      "direction": "west",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\west\\3.png",
+      "source_sha256": "ba1c26931444255d70fab90f799abcdf985b5ba2f7a80cf5a2281e4a293bff34",
+      "rgba_sha256": "923fe277675c56596b74ee0acd6843b0bdd7bc6109f3f4ff1496aff810132dd6"
+    },
+    {
+      "row": 1,
+      "column": 4,
+      "direction": "west",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\west\\4.png",
+      "source_sha256": "fc7ded659a49292043d6231e7a970574d4c019b3abcd493c3155402fdeac505b",
+      "rgba_sha256": "3f521ab44e58de983d42d55c69372230870e8c8a7a1534c36dd6b5fca772cef0"
+    },
+    {
+      "row": 1,
+      "column": 5,
+      "direction": "west",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\west\\5.png",
+      "source_sha256": "cd5d5a077cb44397f4d16af099cb3bd8f0f61fd69a193f1a93285e40cd8db55c",
+      "rgba_sha256": "df44547e7156f05f35c56e70b9c03ac078f8a535cbd5eb40a8970a6e849ae33f"
+    },
+    {
+      "row": 2,
+      "column": 0,
+      "direction": "east",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\east\\0.png",
+      "source_sha256": "0d39d76d93e7f4d65e2fad52779917ea0cfbce9e8a69bfcb73096cf4b15a46a1",
+      "rgba_sha256": "767ee4ede06a9db36978ef150845e0e8b0f747dd0cc43a5f8409997837874940"
+    },
+    {
+      "row": 2,
+      "column": 1,
+      "direction": "east",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\east\\1.png",
+      "source_sha256": "b5eb5405a9773bdac1d6778e38a028cae0d90fca929155b0ecaf7a2a69ec1ab8",
+      "rgba_sha256": "0d6e4ba326b86617490f6c2e6fdf493ec90bb376aef3ea70d9c4c0aa3a31f373"
+    },
+    {
+      "row": 2,
+      "column": 2,
+      "direction": "east",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\east\\2.png",
+      "source_sha256": "693a283cb40dc9544760524eff5cd263dbee5229080d69ea1d43d00e7c348687",
+      "rgba_sha256": "56861ef5aef54f6242e2808fa6006ac810517ba9f3e48be13df1f75a2f8bfbc8"
+    },
+    {
+      "row": 2,
+      "column": 3,
+      "direction": "east",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\east\\3.png",
+      "source_sha256": "a26584c5852fd2dc781dfcc9bc16509966d54f1f8d6165e6f9895746b1eba446",
+      "rgba_sha256": "80d5ec088b221ec6abb9396039e6f0601a6469e0b5c52ceb19649bc122de63a9"
+    },
+    {
+      "row": 2,
+      "column": 4,
+      "direction": "east",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\east\\4.png",
+      "source_sha256": "5175a202ee9940f3db388d0682ebd9016ebf35f115407b5880ebc5c8e547d1db",
+      "rgba_sha256": "f59d01a7c597a85fd5e102609528cfdeeff37ef4fef17daad15c52745a663ade"
+    },
+    {
+      "row": 2,
+      "column": 5,
+      "direction": "east",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\east\\5.png",
+      "source_sha256": "bde79c0be48c5e5315b62e23d7545c5079715ebc5d04f9071f1364018ba2f16e",
+      "rgba_sha256": "e828bc13314759f5a904d0af065caea4d640ed15496cdcec18662425568f3d7b"
+    },
+    {
+      "row": 3,
+      "column": 0,
+      "direction": "north",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\north\\0.png",
+      "source_sha256": "c39fde3c9a1c4bf7e38ac2a9d06d31d9bc691882d10e3aeab348256378b39906",
+      "rgba_sha256": "31b94340f63fff1a84b7ff790aa57049846e81d7d1bb150deb562f3f1c843fa3"
+    },
+    {
+      "row": 3,
+      "column": 1,
+      "direction": "north",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\north\\1.png",
+      "source_sha256": "c28686ebb398645d22ef7a5418c3131c9c590fd51d1d89da518b60ab2541cde9",
+      "rgba_sha256": "ac2cbe2ae349b84d9ad5269d87dde9e6ca56a2834c2ca0c85413fbce192f3f3f"
+    },
+    {
+      "row": 3,
+      "column": 2,
+      "direction": "north",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\north\\2.png",
+      "source_sha256": "2bf68d0cbfc9fb5daa34f8ed7eaf0a8b1669f4f38a6a4b2c2e93fc368c8be69f",
+      "rgba_sha256": "6658b5a49e32b82abc9192dc9bbef82fbc942db30f65d8a8c723b62cdcebc3f9"
+    },
+    {
+      "row": 3,
+      "column": 3,
+      "direction": "north",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\north\\3.png",
+      "source_sha256": "87697b91a74a69752832e31f9581c4bec034b19a0041a83a4e0d739f8d6a099b",
+      "rgba_sha256": "f8ddb9af8c084286eeb4c97ae45d5f865ab317041434b6ff319cb594a6d70ae7"
+    },
+    {
+      "row": 3,
+      "column": 4,
+      "direction": "north",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\north\\4.png",
+      "source_sha256": "f64a70eb72e722d9c1d7dada74b3738df80c81c7843595787ed6154d2d7a21f4",
+      "rgba_sha256": "9e4b4927a891e2e486932bfce320c5c90c4fc7a5a1bd9d249d5ea30b33ac3265"
+    },
+    {
+      "row": 3,
+      "column": 5,
+      "direction": "north",
+      "source_path": "E:\\Jianghu\\design_review\\organic_world_reconstruction_20261014\\actor_motion\\run_source_probe_v1\\originals\\run6\\north\\5.png",
+      "source_sha256": "4f8a1b0306987d58e7d72e2b10fae4018cdcbd07290846c59e0d20667884f2d8",
+      "rgba_sha256": "aeb4762e6ebbcdb64545ec3a0c42e146d597c6c46cd4d7b507ff0171c70bec23"
+    }
+  ],
+  "admission": "Root directly inspected original four-way comparison sheets and admits this original native packet as candidate2026-10-14. Native in-game playback and physical-controller feel remain unverified.",
+  "limits": [
+    "Source north idle already depicts diagonal sheathed jian; earlier new-invention HOLD was overstrong and is retained with a correction receipt.",
+    "Admitted idle/walk weapon portrayal differs. Existing south walk uses source forward frame1 and its mirror because original walk frames3-5 turn backward. This task preserves that admitted walk strategy.",
+    "Model repair64/68px canvases and any centered48-cell derivatives remain E-only and are not imported.",
+    "Complete costume/weapon continuity and in-game feet/loop feel require later actual review; art does not assert canonical equipment facts."
+  ]
+}

@@ -1,0 +1,20 @@
+{
+	"schema_version": 2,
+	"id": "skill.blade.benlei_dao",
+	"display_name": "奔雷刀",
+	"school": "external",
+	"tags": ["blade", "thunder"],
+	"action_type": "attack",
+	"cooldown": 1,
+	"qi_cost": 6,
+	"range": 1,
+	"power": 75,
+	"damage_type": "physical",
+	"element": "thunder",
+	"target_rules_allowed": ["nearest_enemy", "lowest_hp_enemy"],
+	"target_rule_default": "nearest_enemy",
+	"effects": [
+		{"type": "damage"}
+	],
+	"animation_cue": "blade_thunder_strike"
+}

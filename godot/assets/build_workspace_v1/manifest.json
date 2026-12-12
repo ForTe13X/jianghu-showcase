@@ -1,0 +1,1430 @@
+{
+  "schema_version": 1,
+  "pack_id": "build_workspace_v1",
+  "provider": "PixelLab pixel-tools workbench",
+  "source_method": "original authored pixel drawings on transparent canvas; no image input",
+  "drawing_id": "88c0d638-795e-41a9-8631-3ce6282916fd",
+  "representative_drawing_id": "975a4e41-836a-4115-a376-e1c2d3ac4cce",
+  "source_sheet_sha256": "15e012682ebb3b50e5048ba1b7842432889f274a3323252fcc83aec2babb8147",
+  "source_recipe_sha256": "e32e9ef69b715c5f3794566f9f65b25d04413073d53d419f8a3e33752636f318",
+  "source_root": "E:/Jianghu/art/build_workspace_20261015",
+  "terms_snapshot": {
+    "path": "E:/Jianghu/art/build_workspace_20261015/pixellab_terms_snapshot_checked_20261012.txt",
+    "sha256": "bcec1595440cce84b60a1a46186ea6d7bbc582a318c80da8ed893d1feaacb763",
+    "checked_date": "2026-10-12",
+    "last_updated_in_snapshot": "2025-11-23",
+    "fresh_terms_check": false
+  },
+  "pixel_policy": "32px native; nearest filtering; no resampling/cropping beyond regular source cells",
+  "identity_policy": "Shared motifs and palette variants are intentional. Labels, stable instance IDs and affix descriptions distinguish items; unique item art is not claimed.",
+  "icons": {
+    "slot.main_hand": {
+      "file": "icons/slot.main_hand.png",
+      "sha256": "ebbc19ea7d2d9f7957c99dd2c30f9c855232289fdb58ef0f15724d01b490381c",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        0,
+        0,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        6,
+        26,
+        30
+      ],
+      "source_motif": "sword",
+      "palette_variant": "base"
+    },
+    "slot.off_hand": {
+      "file": "icons/slot.off_hand.png",
+      "sha256": "381ba51b66a564d07a25878fd6db7051615023da7aa8adc151f139e992f19e85",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        32,
+        0,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        6,
+        25,
+        29
+      ],
+      "source_motif": "dagger",
+      "palette_variant": "base"
+    },
+    "slot.armor": {
+      "file": "icons/slot.armor.png",
+      "sha256": "a944a619e3f1828672f346e5b039e775414651ac2dbceb2d7f3df92ac0d71c3b",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        64,
+        0,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        5,
+        27,
+        27
+      ],
+      "source_motif": "coat",
+      "palette_variant": "base"
+    },
+    "slot.accessory": {
+      "file": "icons/slot.accessory.png",
+      "sha256": "a8156751bfa358f0a9811db3f4727e1ba4835aa1980bcdbeed099a65bd2ddecf",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        96,
+        0,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        6,
+        26,
+        28
+      ],
+      "source_motif": "neck",
+      "palette_variant": "base"
+    },
+    "slot.trinket": {
+      "file": "icons/slot.trinket.png",
+      "sha256": "022ce9299a4ea58cf9c3536eb073f9a63ac851e16c2da0852ec24b845ea168d0",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        128,
+        0,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        5,
+        26,
+        28
+      ],
+      "source_motif": "pouch",
+      "palette_variant": "base"
+    },
+    "slot.head": {
+      "file": "icons/slot.head.png",
+      "sha256": "83d4dde26d96d20cc172961c343fb02a4e34b793d53b6d7b3905d327a00474c2",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        160,
+        0,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        7,
+        29,
+        24
+      ],
+      "source_motif": "hat",
+      "palette_variant": "base"
+    },
+    "slot.wrist": {
+      "file": "icons/slot.wrist.png",
+      "sha256": "31a4c694f9d29ab69467a9c4286c95c07290f912b24de026b5c4612a76b068d3",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        192,
+        0,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        8,
+        5,
+        23,
+        27
+      ],
+      "source_motif": "bracer",
+      "palette_variant": "base"
+    },
+    "slot.gloves": {
+      "file": "icons/slot.gloves.png",
+      "sha256": "0e126588cd64ad77b1fab28bff40a9346a16752cdc8b9330bdc6b6a528cde802",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        224,
+        0,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        26,
+        27
+      ],
+      "source_motif": "glove",
+      "palette_variant": "base"
+    },
+    "slot.belt": {
+      "file": "icons/slot.belt.png",
+      "sha256": "a47f8b894a35f71596333aabe20df2f5ef0e9596f78741d7fb28edeca9a1b5e7",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        0,
+        32,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        11,
+        28,
+        24
+      ],
+      "source_motif": "belt",
+      "palette_variant": "base"
+    },
+    "slot.feet": {
+      "file": "icons/slot.feet.png",
+      "sha256": "d9aca8303cd1ad38b46a6c8bf8c06cb7cb6ed095ecd3db5e1d9715820a2dc25b",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        26,
+        28
+      ],
+      "source_motif": "boots",
+      "palette_variant": "base"
+    },
+    "slot.cloak": {
+      "file": "icons/slot.cloak.png",
+      "sha256": "f748b8c6698c82ab7dae2ddc6f70213f217df32ff66482f1562775407a25b971",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        64,
+        32,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        5,
+        28,
+        27
+      ],
+      "source_motif": "cloak",
+      "palette_variant": "base"
+    },
+    "slot.neck": {
+      "file": "icons/slot.neck.png",
+      "sha256": "a8156751bfa358f0a9811db3f4727e1ba4835aa1980bcdbeed099a65bd2ddecf",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        96,
+        32,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        6,
+        26,
+        28
+      ],
+      "source_motif": "neck",
+      "palette_variant": "base"
+    },
+    "slot.ring_left": {
+      "file": "icons/slot.ring_left.png",
+      "sha256": "0bcbc35fcedbc41f0cd095e7b565defdb12553dc14299d9e59e960788752e485",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        128,
+        32,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        6,
+        5,
+        27,
+        28
+      ],
+      "source_motif": "ring",
+      "palette_variant": "base"
+    },
+    "slot.ring_right": {
+      "file": "icons/slot.ring_right.png",
+      "sha256": "3035190d601a63d0faa56d85e568d96550af1a39076d00cb3583e8cf169b6b6f",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        160,
+        32,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        6,
+        5,
+        27,
+        28
+      ],
+      "source_motif": "ring",
+      "palette_variant": "red"
+    },
+    "slot.talisman_left": {
+      "file": "icons/slot.talisman_left.png",
+      "sha256": "1c2cb89483d89bded9017a6316240b13b0a728d2d6ef00399e64be81fd64aae2",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        192,
+        32,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        24,
+        29
+      ],
+      "source_motif": "charm",
+      "palette_variant": "base"
+    },
+    "slot.talisman_right": {
+      "file": "icons/slot.talisman_right.png",
+      "sha256": "a5c7fddb000d7265c07d5fc75b3a95d917f3cf0ee84537b6227c134227b9e93d",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        224,
+        32,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        24,
+        29
+      ],
+      "source_motif": "charm",
+      "palette_variant": "red"
+    },
+    "gear.basic.head": {
+      "file": "icons/gear.basic.head.png",
+      "sha256": "e494d48161941b3bd71eeb5433817ffe3cfc755daba11903abff9caf592f06e5",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        0,
+        64,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        7,
+        29,
+        24
+      ],
+      "source_motif": "hat",
+      "palette_variant": "wood"
+    },
+    "gear.basic.wrist": {
+      "file": "icons/gear.basic.wrist.png",
+      "sha256": "ec4e505b56f7e187d3478c51fbe493b545c5bbcaa0cc48d2569f750561f5938d",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        32,
+        64,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        8,
+        5,
+        23,
+        27
+      ],
+      "source_motif": "bracer",
+      "palette_variant": "wood"
+    },
+    "gear.basic.gloves": {
+      "file": "icons/gear.basic.gloves.png",
+      "sha256": "298038208b9b0b341761b224771987710dafbd3f7e11894599b8acc405b6af1e",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        64,
+        64,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        26,
+        27
+      ],
+      "source_motif": "glove",
+      "palette_variant": "wood"
+    },
+    "gear.basic.belt": {
+      "file": "icons/gear.basic.belt.png",
+      "sha256": "a47f8b894a35f71596333aabe20df2f5ef0e9596f78741d7fb28edeca9a1b5e7",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        96,
+        64,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        11,
+        28,
+        24
+      ],
+      "source_motif": "belt",
+      "palette_variant": "base"
+    },
+    "gear.basic.feet": {
+      "file": "icons/gear.basic.feet.png",
+      "sha256": "b645062767b0ae12762c66708362a59252721922140aad87e33ea146557685da",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        128,
+        64,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        26,
+        28
+      ],
+      "source_motif": "boots",
+      "palette_variant": "wood"
+    },
+    "gear.basic.cloak": {
+      "file": "icons/gear.basic.cloak.png",
+      "sha256": "f5fa42036b5af53bfe2dadbbc2b3ee02620bb0f56b9d67dcadcdc3d0653ea3d0",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        160,
+        64,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        5,
+        28,
+        27
+      ],
+      "source_motif": "cloak",
+      "palette_variant": "cloth"
+    },
+    "gear.basic.neck": {
+      "file": "icons/gear.basic.neck.png",
+      "sha256": "9ac7da9bead7821780130ceac27a9dcd8e5da7e364bc1e03dd6d668634106ca0",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        192,
+        64,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        6,
+        26,
+        28
+      ],
+      "source_motif": "neck",
+      "palette_variant": "wood"
+    },
+    "gear.basic.ring": {
+      "file": "icons/gear.basic.ring.png",
+      "sha256": "891a158da0a11876252a67033249a89d1b5b42f53045e9166e777c31d97e8c17",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        224,
+        64,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        6,
+        5,
+        27,
+        28
+      ],
+      "source_motif": "ring",
+      "palette_variant": "silver"
+    },
+    "gear.basic.talisman": {
+      "file": "icons/gear.basic.talisman.png",
+      "sha256": "4b011922e8251f40170252b30e4c64a163958cad4385bf29426394a242c5f344",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        0,
+        96,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        24,
+        29
+      ],
+      "source_motif": "charm",
+      "palette_variant": "brass"
+    },
+    "gear.tieyi.head": {
+      "file": "icons/gear.tieyi.head.png",
+      "sha256": "600e7724fbbe1c81ebf85324748004797c1e2cc8f25ca17cc6995809a219595d",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        32,
+        96,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        7,
+        29,
+        24
+      ],
+      "source_motif": "hat",
+      "palette_variant": "steel"
+    },
+    "gear.tieyi.wrist": {
+      "file": "icons/gear.tieyi.wrist.png",
+      "sha256": "f4ed662b6ce0341d79e7a9b6a1e50d50d7af283fdf23853743f7ef0c5d920e24",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        64,
+        96,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        8,
+        5,
+        23,
+        27
+      ],
+      "source_motif": "bracer",
+      "palette_variant": "steel"
+    },
+    "gear.tieyi.belt": {
+      "file": "icons/gear.tieyi.belt.png",
+      "sha256": "99083263b597e49ce7e94fdd1b8fb4417727cab6338fe041be2eae375eda40e8",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        96,
+        96,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        11,
+        28,
+        24
+      ],
+      "source_motif": "belt",
+      "palette_variant": "steel"
+    },
+    "gear.tieyi.feet": {
+      "file": "icons/gear.tieyi.feet.png",
+      "sha256": "290744f328f817c0525b8c2eabf425da2a6ef32c00626f911d5a8205b3da9fd7",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        128,
+        96,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        26,
+        28
+      ],
+      "source_motif": "boots",
+      "palette_variant": "steel"
+    },
+    "gear.qingzhu.head": {
+      "file": "icons/gear.qingzhu.head.png",
+      "sha256": "dd0381b46eed7010b68f093910e4fdf7ca23a7e60840ac88736accf18a5f1770",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        160,
+        96,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        7,
+        29,
+        24
+      ],
+      "source_motif": "hat",
+      "palette_variant": "jade_light"
+    },
+    "gear.qingzhu.gloves": {
+      "file": "icons/gear.qingzhu.gloves.png",
+      "sha256": "33012d22bead82b6d6864ba40d6979fa412a3cc848601a78c82e5454362ce44d",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        192,
+        96,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        26,
+        27
+      ],
+      "source_motif": "glove",
+      "palette_variant": "jade_light"
+    },
+    "gear.qingzhu.feet": {
+      "file": "icons/gear.qingzhu.feet.png",
+      "sha256": "7088968d8ddf88e030d7c2f7310596f502e4d90361ca7fffa50aa6ad16a57030",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        224,
+        96,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        26,
+        28
+      ],
+      "source_motif": "boots",
+      "palette_variant": "jade_light"
+    },
+    "gear.qingzhu.cloak": {
+      "file": "icons/gear.qingzhu.cloak.png",
+      "sha256": "66432e990f200c2968fc543ebcc9790125a5607d335d041d5e9d191a4b3c46fa",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        0,
+        128,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        5,
+        28,
+        27
+      ],
+      "source_motif": "cloak",
+      "palette_variant": "jade_light"
+    },
+    "mindlaw.tiebushan": {
+      "file": "icons/mindlaw.tiebushan.png",
+      "sha256": "420423120a31e46659c6ea5f2a12b61373232533c772b4c12430cc75807426b9",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        32,
+        128,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        24,
+        28
+      ],
+      "source_motif": "book",
+      "palette_variant": "steel"
+    },
+    "mindlaw.shouxi": {
+      "file": "icons/mindlaw.shouxi.png",
+      "sha256": "785fdb9f5498515a38fe9ef78f2247a36d794c68ee54c3535e008c0df69c2718",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        64,
+        128,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        24,
+        28
+      ],
+      "source_motif": "book",
+      "palette_variant": "wood"
+    },
+    "mindlaw.xingxi": {
+      "file": "icons/mindlaw.xingxi.png",
+      "sha256": "903b52888f3519faa92f92c6bd634172bbfe64f2e8b8c00d74d379a4a7a21816",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        96,
+        128,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        24,
+        28
+      ],
+      "source_motif": "book",
+      "palette_variant": "jade"
+    },
+    "meridian.xingqi": {
+      "file": "icons/meridian.xingqi.png",
+      "sha256": "3eaab230044c82edf2626e16fd8234ca5c222b722f9ad7df74e6c9f0b1746a2e",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        128,
+        128,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        3,
+        4,
+        30,
+        30
+      ],
+      "source_motif": "fork",
+      "palette_variant": "jade"
+    },
+    "meridian.guizang": {
+      "file": "icons/meridian.guizang.png",
+      "sha256": "2f911d433ed93b8e5fec9c775053b4e1254b419a94e69b10ded548fb3daca5a3",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        160,
+        128,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        3,
+        27,
+        29
+      ],
+      "source_motif": "shield",
+      "palette_variant": "wood"
+    },
+    "meridian.tongxing": {
+      "file": "icons/meridian.tongxing.png",
+      "sha256": "60178fad9988c8b09efa9a46eace278714890b80db9ce6f4ce1f1b4491f7dfa4",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        192,
+        128,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        10,
+        28,
+        24
+      ],
+      "source_motif": "arrow",
+      "palette_variant": "jade"
+    },
+    "technique.hengsao_qianjun": {
+      "file": "icons/technique.hengsao_qianjun.png",
+      "sha256": "8c202632e1201b94854e2db89cdc378dc831cd15175171c61c516aa3d0f93215",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        224,
+        128,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        5,
+        27,
+        27
+      ],
+      "source_motif": "fist",
+      "palette_variant": "base"
+    },
+    "technique.hantan_zhang": {
+      "file": "icons/technique.hantan_zhang.png",
+      "sha256": "4802b31ea62d0bc9fdb7c7f36439cba34de9938fe572de5cf5c72f34fac8b44f",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        0,
+        160,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        4,
+        28,
+        30
+      ],
+      "source_motif": "palm",
+      "palette_variant": "jade"
+    },
+    "technique.liuye_feidao": {
+      "file": "icons/technique.liuye_feidao.png",
+      "sha256": "603b3aadd68cc484419ec7458f9106a93debd6547acf3493c9ddef1fa99d42d5",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        32,
+        160,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        3,
+        5,
+        26,
+        28
+      ],
+      "source_motif": "throw",
+      "palette_variant": "base"
+    },
+    "technique.pofeng_dao": {
+      "file": "icons/technique.pofeng_dao.png",
+      "sha256": "31b6ec727a22d4e0371a6d2c2946f80c34995827e3f3ea229c2e7359ee9f2c0d",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        64,
+        160,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        6,
+        26,
+        30
+      ],
+      "source_motif": "sword",
+      "palette_variant": "base"
+    },
+    "technique.huqishi": {
+      "file": "icons/technique.huqishi.png",
+      "sha256": "eb22fb9c16e7648147745ed8f3b46aff89fdf9dd2890e2fbcfe26bfb2c6f54bc",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        96,
+        160,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        3,
+        27,
+        29
+      ],
+      "source_motif": "shield",
+      "palette_variant": "silver"
+    },
+    "ui.profile": {
+      "file": "icons/ui.profile.png",
+      "sha256": "903b52888f3519faa92f92c6bd634172bbfe64f2e8b8c00d74d379a4a7a21816",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        128,
+        160,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        24,
+        28
+      ],
+      "source_motif": "book",
+      "palette_variant": "jade"
+    },
+    "ui.save": {
+      "file": "icons/ui.save.png",
+      "sha256": "b6ff4fc167b821e4baeaa220318a92507c9ba43e164bd3aa5dd69da4af37b7bc",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        160,
+        160,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        6,
+        28,
+        28
+      ],
+      "source_motif": "scroll",
+      "palette_variant": "red"
+    },
+    "ui.lock": {
+      "file": "icons/ui.lock.png",
+      "sha256": "32b0d6814345f2a58a54cd6a2a9faa5d809984ce036bc4bb1a8678fd6323f5a7",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        192,
+        160,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        26,
+        28
+      ],
+      "source_motif": "lock",
+      "palette_variant": "base"
+    },
+    "ui.compare": {
+      "file": "icons/ui.compare.png",
+      "sha256": "16fccec3ee6b00f24c7ce4e53eacd976e071de78a0225b8a0fe44aeedbf1c0a1",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        224,
+        160,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        10,
+        28,
+        24
+      ],
+      "source_motif": "arrow",
+      "palette_variant": "brass"
+    },
+    "item.manual": {
+      "file": "icons/item.manual.png",
+      "sha256": "785fdb9f5498515a38fe9ef78f2247a36d794c68ee54c3535e008c0df69c2718",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        0,
+        192,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        4,
+        24,
+        28
+      ],
+      "source_motif": "book",
+      "palette_variant": "wood"
+    },
+    "item.food": {
+      "file": "icons/item.food.png",
+      "sha256": "b8758b24f24b130efbd9c96cb867a5fb2cadd5b1c56d46341e9584c021d2a081",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        32,
+        192,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        5,
+        26,
+        28
+      ],
+      "source_motif": "pouch",
+      "palette_variant": "wood"
+    },
+    "item.medicine": {
+      "file": "icons/item.medicine.png",
+      "sha256": "db1be5f6584a09b9018fce64d3f00e5b5134e5d2c96f8e28f69bfd7e389f42f9",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        64,
+        192,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        26,
+        28
+      ],
+      "source_motif": "bottle",
+      "palette_variant": "jade"
+    },
+    "item.material": {
+      "file": "icons/item.material.png",
+      "sha256": "419f7702e092011493b16f37234c193cfe3eff06df985ab3d28b26cc3fc2ca64",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        96,
+        192,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        24,
+        29
+      ],
+      "source_motif": "charm",
+      "palette_variant": "silver"
+    },
+    "gear.sword.iron": {
+      "file": "icons/gear.sword.iron.png",
+      "sha256": "31b6ec727a22d4e0371a6d2c2946f80c34995827e3f3ea229c2e7359ee9f2c0d",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        128,
+        192,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        6,
+        26,
+        30
+      ],
+      "source_motif": "sword",
+      "palette_variant": "base"
+    },
+    "gear.sword.jade": {
+      "file": "icons/gear.sword.jade.png",
+      "sha256": "31b6ec727a22d4e0371a6d2c2946f80c34995827e3f3ea229c2e7359ee9f2c0d",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        160,
+        192,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        6,
+        26,
+        30
+      ],
+      "source_motif": "sword",
+      "palette_variant": "base"
+    },
+    "gear.saber": {
+      "file": "icons/gear.saber.png",
+      "sha256": "92ede6719fd4ce5bba7c7cf54b1068ba392948d2f7fdb7a4589ba13acaff9ef8",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        192,
+        192,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        6,
+        25,
+        29
+      ],
+      "source_motif": "dagger",
+      "palette_variant": "base"
+    },
+    "gear.armor.steel": {
+      "file": "icons/gear.armor.steel.png",
+      "sha256": "c93ca3cdc5a1ae620afc624ec47a3259c9104634eefd243e3fdfad5ddfe984d7",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        224,
+        192,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        5,
+        27,
+        27
+      ],
+      "source_motif": "coat",
+      "palette_variant": "steel"
+    },
+    "gear.armor.cloth": {
+      "file": "icons/gear.armor.cloth.png",
+      "sha256": "3f42985798b43e2b8a110a32eb86bd82b53cc5809e3856723fff07f70071e93e",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        0,
+        224,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        5,
+        27,
+        27
+      ],
+      "source_motif": "coat",
+      "palette_variant": "cloth"
+    },
+    "gear.armor.jade": {
+      "file": "icons/gear.armor.jade.png",
+      "sha256": "a944a619e3f1828672f346e5b039e775414651ac2dbceb2d7f3df92ac0d71c3b",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        32,
+        224,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        4,
+        5,
+        27,
+        27
+      ],
+      "source_motif": "coat",
+      "palette_variant": "jade"
+    },
+    "gear.needle": {
+      "file": "icons/gear.needle.png",
+      "sha256": "603b3aadd68cc484419ec7458f9106a93debd6547acf3493c9ddef1fa99d42d5",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        64,
+        224,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        3,
+        5,
+        26,
+        28
+      ],
+      "source_motif": "throw",
+      "palette_variant": "base"
+    },
+    "gear.medallion": {
+      "file": "icons/gear.medallion.png",
+      "sha256": "c659e5735127b655069fc0f62740314f64eec6ba96032b7c49043d45b889f260",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        96,
+        224,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        6,
+        26,
+        28
+      ],
+      "source_motif": "neck",
+      "palette_variant": "brass"
+    },
+    "gear.jade": {
+      "file": "icons/gear.jade.png",
+      "sha256": "a59cc2602044954133f04848866c12a7300a3500886334893685676fba849301",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        128,
+        224,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        7,
+        6,
+        26,
+        28
+      ],
+      "source_motif": "neck",
+      "palette_variant": "jade_light"
+    },
+    "gear.token": {
+      "file": "icons/gear.token.png",
+      "sha256": "23ab547e001667cb77ee1eec0d20e64faee90128505ad80d58aa14d0db278d74",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        160,
+        224,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        4,
+        24,
+        29
+      ],
+      "source_motif": "charm",
+      "palette_variant": "steel"
+    },
+    "gear.bead": {
+      "file": "icons/gear.bead.png",
+      "sha256": "63b164f51b78196d5d3286950261f7c3b70d5d06d7bb1406f437b965fa07386f",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        192,
+        224,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        6,
+        5,
+        27,
+        28
+      ],
+      "source_motif": "ring",
+      "palette_variant": "wood"
+    },
+    "gear.plate": {
+      "file": "icons/gear.plate.png",
+      "sha256": "e6eb81759769e9c351c102609951d662b3a702fddcd7e4d56a15336870a49ee1",
+      "size": [
+        32,
+        32
+      ],
+      "source_cell": [
+        224,
+        224,
+        32,
+        32
+      ],
+      "alpha_bounds": [
+        5,
+        3,
+        27,
+        29
+      ],
+      "source_motif": "shield",
+      "palette_variant": "brass"
+    }
+  }
+}

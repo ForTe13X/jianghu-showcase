@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "schema_version": 9,
+      "id": "rt.scenario.b01_source_stage_baseline_v1",
+      "ruleset_id": "rt.ruleset.b01_source_stage_v1",
+      "width": 3,
+      "height": 3,
+      "objective": "defeat",
+      "terrain": [
+        "#..",
+        "E..",
+        "#.."
+      ],
+      "units": [
+        {
+          "unit_id": "world_player",
+          "side": "player",
+          "cell": [
+            0,
+            1
+          ],
+          "deck_id": "rt.deck.b01_source_stage_player_baseline_v1",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 60,
+            "qi_max": 60,
+            "poise": 40,
+            "poise_max": 40,
+            "attack": 4,
+            "defense": 2,
+            "evasion": 8,
+            "speed": 14
+          },
+          "passive_reaction": {
+            "source_id": "mindlaw.tiebushan",
+            "trigger": "on_hit_taken",
+            "effect_kind": "shield",
+            "amount": 40,
+            "charges_per_battle": 3
+          },
+          "qi_regen_per_legacy_turn": 6
+        },
+        {
+          "unit_id": "world_rival",
+          "side": "enemy",
+          "cell": [
+            2,
+            1
+          ],
+          "deck_id": "rt.deck.b01_source_stage_rival_v1",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 135,
+            "hp_max": 135,
+            "qi": 50,
+            "qi_max": 50,
+            "poise": 35,
+            "poise_max": 35,
+            "attack": 4,
+            "defense": 2,
+            "evasion": 7,
+            "speed": 13
+          },
+          "passive_reaction": {
+            "source_id": "mindlaw.tiebushan",
+            "trigger": "on_hit_taken",
+            "effect_kind": "shield",
+            "amount": 40,
+            "charges_per_battle": 3
+          },
+          "qi_regen_per_legacy_turn": 5
+        }
+      ],
+      "reinforcements": [],
+      "tile_metadata": {
+        "traversal_costs": [
+          {
+            "cell": [
+              1,
+              0
+            ],
+            "cost": 2
+          },
+          {
+            "cell": [
+              1,
+              2
+            ],
+            "cost": 2
+          }
+        ],
+        "cover_cells": []
+      }
+    },
+    {
+      "schema_version": 9,
+      "id": "rt.scenario.b01_source_stage_control_v1",
+      "ruleset_id": "rt.ruleset.b01_source_stage_v1",
+      "width": 3,
+      "height": 3,
+      "objective": "defeat",
+      "terrain": [
+        "#..",
+        "E..",
+        "#.."
+      ],
+      "units": [
+        {
+          "unit_id": "world_player",
+          "side": "player",
+          "cell": [
+            0,
+            1
+          ],
+          "deck_id": "rt.deck.b01_source_stage_player_control_v1",
+          "control_mode": "manual",
+          "stats": {
+            "hp": 120,
+            "hp_max": 120,
+            "qi": 60,
+            "qi_max": 60,
+            "poise": 40,
+            "poise_max": 40,
+            "attack": 4,
+            "defense": 2,
+            "evasion": 8,
+            "speed": 14
+          },
+          "passive_reaction": {
+            "source_id": "mindlaw.tiebushan",
+            "trigger": "on_hit_taken",
+            "effect_kind": "shield",
+            "amount": 40,
+            "charges_per_battle": 3
+          },
+          "qi_regen_per_legacy_turn": 6
+        },
+        {
+          "unit_id": "world_rival",
+          "side": "enemy",
+          "cell": [
+            2,
+            1
+          ],
+          "deck_id": "rt.deck.b01_source_stage_rival_v1",
+          "control_mode": "npc",
+          "stats": {
+            "hp": 135,
+            "hp_max": 135,
+            "qi": 50,
+            "qi_max": 50,
+            "poise": 35,
+            "poise_max": 35,
+            "attack": 4,
+            "defense": 2,
+            "evasion": 7,
+            "speed": 13
+          },
+          "passive_reaction": {
+            "source_id": "mindlaw.tiebushan",
+            "trigger": "on_hit_taken",
+            "effect_kind": "shield",
+            "amount": 40,
+            "charges_per_battle": 3
+          },
+          "qi_regen_per_legacy_turn": 5
+        }
+      ],
+      "reinforcements": [],
+      "tile_metadata": {
+        "traversal_costs": [
+          {
+            "cell": [
+              1,
+              0
+            ],
+            "cost": 2
+          },
+          {
+            "cell": [
+              1,
+              2
+            ],
+            "cost": 2
+          }
+        ],
+        "cover_cells": []
+      }
+    }
+  ]
+}

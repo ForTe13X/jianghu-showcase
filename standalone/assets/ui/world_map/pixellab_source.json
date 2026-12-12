@@ -1,0 +1,65 @@
+{
+  "provider": "PixelLab",
+  "assets": [
+    {
+      "file": "wuxia_panel_96.png",
+      "job_id": "048aec54-7812-4a5d-9e9b-52610d62d7cd",
+      "seed": 9217,
+      "size": [96, 96],
+      "sha256": "1bdbb5d4ece4505661ebcca7d977ab2540f45d11e80bb222abf27b47c33648b5",
+      "role": "reusable nine-slice jade and brass panel"
+    },
+    {
+      "file": "wuxia_tab_96x32.png",
+      "job_id": "affdef44-61d3-4cb3-9c77-44adf41257d3",
+      "seed": 9218,
+      "size": [96, 32],
+      "sha256": "768f6aa1b7af326d11d23262f780c7964680b9d6e8e62e9001d10f837b4f947d",
+      "role": "reusable stretchable tab and compact action plaque"
+    },
+    {
+      "file": "wuxia_bar_192x32.png",
+      "tool": "pixelart_workbench.draw",
+      "drawing_id": "d256147a-d5b5-440e-9b78-87eadbce385a",
+      "size": [192, 32],
+      "sha256": "ec2e8b769c5f85350528230df9b4a767e4e33f3d1760e5d726df7c9e3ad3731e",
+      "role": "exact reusable quiet HUD bar with a seamless jade center"
+    },
+    {
+      "files": ["wood_panel_96.png", "wood_tab_96x32.png", "wood_bar_192x32.png"],
+      "source_files": ["wuxia_panel_96.png", "wuxia_tab_96x32.png", "wuxia_bar_192x32.png"],
+      "tool": "build_dark_wood_variants.py",
+      "sha256": ["f263b4abfcf054b3c11015050aef0fa8f1d725aaeb6db43c7cd2d7187bbc5764", "66960640dc929b9935c638233739b4f0198d5f5df345c09b47f9d58d3af31032", "8cd77fed6c72d16accc2f5621f13afaa01c92c7a6030d51f5e9a078400ecf016"],
+      "role": "deterministic dark dynasty hardwood variants of reusable PixelLab chrome"
+    },
+    {
+      "files": ["icons/map.png", "icons/martial.png", "icons/inventory.png", "icons/affairs.png"],
+      "object_ids": ["85a12438-9fa1-4713-bd7a-275895fc96a7", "24c72c72-e710-4e61-9858-9da399e9f2a4", "71b7bad7-08fe-4724-a113-0c0b97e36cb9", "dfd98632-8fbd-4c49-90f9-040ac82b9bab"],
+      "job_ids": ["93066f51-73cb-49d4-8327-128f431a361f", "04380014-bbf9-498f-8745-d1bc68ac8ac3", "f56d5524-6188-4a6b-acbf-f51d6c39e36a", "fd2ee6ec-7be5-4145-8e7f-7abe87193a5e"],
+      "sha256": ["fed3c568e2583a46716e03d6b344f768fcd8f3faf2362db36af904c3c5ecab88", "7934fa0122c8e1e68e8dd923589b8675a865fe2f0263f4a3e851779d613d0200", "d80b2b32d229e8de5768438cedcb4a608566f3455d0dc8f4c9d67a923d37f62d", "45cc0e315921771508f5594470714f8c20b895765d41edb1eee5222d18df16a9"],
+      "role": "PixelLab icon-led world navigation tabs"
+    },
+    {
+      "files": ["icons/zoom_in.png", "icons/zoom_out.png", "icons/world.png", "icons/region.png", "icons/back.png"],
+      "object_ids": ["27af3a57-4daf-4749-ae76-156860726bc3", "114ccd48-9a6f-40ca-a36d-cb6a0c4a2c1d", "9830957c-def1-4b14-9a46-cb398c67fe95", "5c99ec98-296b-4d09-8498-1e1d0cf9397a", "fcbde6cd-7b9f-4d15-bec2-a8f67126d2ba"],
+      "job_ids": ["b6fc54ae-3d94-4182-9a99-35dccb840827", "c7061cd0-8ae2-4242-9e87-214db2c66c76", "90d83060-674c-4e6b-adf3-5595e6ed71dd", "62e8279f-9f4b-4b72-8b32-f9a5d9709073", "e737acb0-aef5-4808-b1fb-4cc2e2bead02"],
+      "sha256": ["42f2585bedffa0354e5d7305ccded185b6ce5d174d29aa10532b73bee776677d", "b19884faeb755a4c403d7394d34494d3d5605fad368ee795fd7268e4359a796b", "1e422a4483a625920d4b766ee82db924f816040b9144465d06d7718095fd7603", "cbcb719dad78c7159cf948d384604de63d081363c6d82b662872bee739df39fe", "da94605f9419d37f4977043b02442ec6bd2c66a992d3dee0397d2b70711bab37"],
+      "role": "PixelLab icon-only map camera and navigation controls"
+    },
+    {
+      "files": ["markers/metropolitan.png", "markers/important_site.png"],
+      "source_image_ids": ["24eaf5cf-d2ac-52e2-bbf7-64248e29ba2d", "ea4ee1d3-d108-54ab-ba6b-ec5ef5d32249"],
+      "job_ids": ["948ca5de-8edb-49c5-9cf3-421b4da1be0a", "afbe0d3f-a3b9-4716-b633-0c4c1fcaed90"],
+      "seeds": [61905, 61906],
+      "size": [24, 24],
+      "sha256": ["69e22d6a5663e1922a1c00dda33af298f5e4162c14305c6fc9935011aa9e52ba", "26228c9e56eb73147ee2fab7bf7cbb6fa49788d6e90e8bdcc994f84cdb24ed55"],
+      "role": "transparent metropolitan gate and important-site shrine markers"
+    }
+  ],
+  "palette": {
+    "dark_rosewood": "301912",
+    "aged_brass": "b58b43",
+    "warm_ivory": "ead7a2",
+    "cinnabar_selected": "873b2d"
+  }
+}

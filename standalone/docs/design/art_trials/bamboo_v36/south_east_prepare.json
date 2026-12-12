@@ -1,0 +1,13 @@
+{
+  "stage": "south_east",
+  "source_rect_halo_exclusive": [
+    480,
+    256,
+    992,
+    512
+  ],
+  "editable_pixels": 38191,
+  "input_sha256": "4bc1b6fb4119c69aba260368b3c80c7e49351b0ee91bed0e64db304c9a59fafc",
+  "mask_sha256": "d09a380bfe4f1a698768509b133b436f86f8adcd64585131b8f0f8995606d5c4",
+  "base_sha256": "ba290f63b41b377cf03de48148a381ea9a52cb315495c7b757fb5804ad1780fe"
+}

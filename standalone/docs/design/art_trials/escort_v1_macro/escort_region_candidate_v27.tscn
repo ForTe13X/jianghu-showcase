@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v26.tscn" id="1_base"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/escort_v1_macro/escort_imagegen_background_only_v27.png" id="2_background"]
+
+[node name="EscortRegionCandidateV27" instance=ExtResource("1_base")]
+
+[node name="NorthBackgroundPilotV25" parent="."]
+scale = Vector2(0.4100119, 0.4098186)
+texture = ExtResource("2_background")

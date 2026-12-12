@@ -1,0 +1,25 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://labs/combat_rt_lab/presentation/battle_lab.tscn" id="1_lab"]
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/escort_traversal_session.gd" id="2_session"]
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/escort_traversal_board.gd" id="3_board"]
+[ext_resource type="Script" path="res://labs/combat_rt_lab/presentation/escort_traversal_draft.gd" id="4_draft"]
+
+[node name="RTEscortTraversalDetached" instance=ExtResource("1_lab")]
+script = ExtResource("2_session")
+scenario_id = "rt.scenario.escort_traversal_trial_v1"
+content_directory = "res://labs/combat_rt_lab/data/experiments/escort_traversal_v1"
+preview_seed = 2813
+preview_battle_id = "rt.battle.escort_traversal_2814"
+player_actor_id = "player"
+actor_display_names = {"player": "陈羽", "looter": "盗宝贼", "gallery_archer": "回廊弩手"}
+gamepad_input_enabled = true
+
+[node name="BoardCanvas" parent="Margin/Layout/MainRow/BoardView/Padding/Layout" index="2"]
+script = ExtResource("3_board")
+
+[node name="DraftPanel" parent="Margin/Layout/MainRow/ActorScroll/ActorColumn" index="3"]
+script = ExtResource("4_draft")
+
+[editable path="Margin/Layout/MainRow/BoardView"]
+[editable path="Margin/Layout/MainRow/ActorScroll/ActorColumn/DraftPanel"]

@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "status.zhanyi",
+	"display_name": "战意",
+	"tags": [],
+	"stat_mods": {"attack": 12},
+	"max_stacks": 6,
+	"stack_rule": "add_stacks",
+	"stack_scaling": "linear"
+}

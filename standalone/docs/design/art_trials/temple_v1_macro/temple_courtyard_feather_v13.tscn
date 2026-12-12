@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/temple_v1_macro/temple_courtyard_feather_v13.gd" id="1_script"]
+
+[node name="TempleCourtyardFeatherV13" type="MeshInstance2D"]
+position = Vector2(680, 384)
+z_index = -9
+script = ExtResource("1_script")
+piece = 3

@@ -1,0 +1,14 @@
+{
+  "masked_pixels": 59640,
+  "unmasked_pixels": 124680,
+  "changed_inside_mask": 58759,
+  "changed_outside_mask": 0,
+  "transparent_result_pixels": 0,
+  "outside_mask_identical": true,
+  "result_opaque": true,
+  "overlay_world_top_left": [
+    960,
+    320
+  ],
+  "status": "candidate only; inspect at game scale and through ordinary movement"
+}

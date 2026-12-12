@@ -1,0 +1,66 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[INFO]:  using [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+
+
+res://tests/unit/test_world_sparring_mapper.gd
+* test_starting_world_build_has_a_stable_blocked_preview_and_never_uses_demo_decks
+* test_kill_stance_candidate_pins_both_supported_player_builds
+* test_stamina_is_pinned_as_provenance_without_inventing_a_combat_stat
+* test_unlocked_control_build_is_inspected_from_a_real_learned_manual
+* test_learned_manual_unlocks_a_build_without_composing_cards_into_the_selected_build
+* test_huti_shengong_maps_its_exact_hp_threshold_shield_without_opening_breakout
+* test_stun_mapping_rejects_expanded_status_and_duration_beyond_rt_budget
+* test_distinct_real_builds_pin_distinct_setups_and_preserve_current_hp_and_content
+* test_real_duel_previews_compare_both_builds_to_their_candidate_decks
+* test_detached_candidate_factory_maps_current_hp_and_equipment_with_separate_setup_hash
+ERROR: RtBattleFactory: dynamic scenario must replace an existing scenario id
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] begin_with_scenario (res://labs/combat_rt_lab/runtime/rt_battle_factory.gd:209)
+       [1] test_detached_candidate_factory_maps_current_hp_and_equipment_with_separate_setup_hash (res://tests/unit/test_world_sparring_mapper.gd:517)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'dynamic scenario must replace an existing scenario id'.
+* test_detached_duel_ruleset_rejects_schema_valid_policy_drift
+* test_detached_candidate_factory_rejects_skill_definition_drift
+* test_duel_preview_pins_player_and_authored_rival_as_distinct_participants
+* test_source_matched_skill_candidates_are_setup_pinned_and_remain_experiment_only
+* test_source_matched_deck_candidates_are_setup_pinned_and_remain_experiment_only
+* test_alternate_build_decks_pin_unique_skills_and_keep_world_entry_closed
+* test_exact_jingang_permanent_start_status_is_pinned_as_a_detached_candidate
+* test_jingang_start_status_candidate_fails_closed_on_instance_or_definition_drift
+* test_jingang_qi_regen_candidate_tracks_source_and_fails_closed_on_invalid_value
+* test_jingang_mapper_preview_matches_detached_source_statline_playtest
+* test_every_real_build_slot_pins_its_skill_definition_and_target_rule
+* test_single_opponent_target_mapping_does_not_cover_group_encounters
+* test_target_candidates_follow_consumed_selector_not_serialized_aoe
+* test_nearest_target_candidate_requires_single_target_attack_geometry
+* test_missing_passive_definition_stays_a_closed_mapping_blocker
+* test_missing_world_loadout_or_skill_definition_fails_closed
+* test_supported_equipment_is_projected_once_without_refilling_hp_or_mutating_world
+* test_real_equipped_beiming_status_maps_and_ledger_only_skill_grant_stays_dormant
+* test_beiming_source_speed_scales_control_build_leiyin_action_at_start
+* test_equipped_beiming_profile_transfers_qi_after_source_rival_shield_is_exhausted
+30/30 passed.
+
+
+
+
+==============================================
+= Run Summary
+==============================================
+
+Totals
+------
+Scripts               1
+Tests                30
+Passing Tests        30
+Asserts            1034
+Time              1.059s
+
+
+---- All tests passed! ----

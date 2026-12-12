@@ -1,0 +1,21 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v88_district_edge/capture_static_v88.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bamboo_v76_curved_grass/east_forest_patch_v76.tscn" id="2_forest"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/bamboo_v71_east_water_contact/water_repair_overlay_final_256.png" id="3_water"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/bamboo_v72_east_road_contact/road_join_overlay_final_256x128.png" id="4_road"]
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/bamboo_v75_pavilion_ground/pavilion_ground_overlay_256x160.png" id="5_ground"]
+
+[node name="CaptureMacroV88" type="Node2D"]
+script = ExtResource("1_script")
+camera_center = Vector2(1024, 576)
+camera_zoom = Vector2(0.3, 0.3)
+use_road_contacts = true
+east_forest_enabled = true
+optional_east_forest_scene = ExtResource("2_forest")
+batch_macro_grass_enabled = true
+optional_water_repair_texture = ExtResource("3_water")
+optional_east_road_repair_texture = ExtResource("4_road")
+optional_pavilion_ground_texture = ExtResource("5_ground")
+feathered_biome_floors_enabled = true
+output_path = "res://docs/design/art_trials/bamboo_v88_district_edge/macro_v88.png"

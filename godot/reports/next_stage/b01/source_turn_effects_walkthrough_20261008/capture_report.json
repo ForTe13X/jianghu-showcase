@@ -1,0 +1,187 @@
+{
+	"candidate_only": true,
+	"capture_method": "Godot game-side ViewportTexture",
+	"captures": [
+		{
+			"file": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/source_turn_opening.png",
+			"phase": "action",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "7fc4a84aa3e4875ac686976f519c21fe9b0dec7082003a7f975951c1ec1e2059",
+			"stage": "opening candidate state",
+			"tick": 0
+		},
+		{
+			"file": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/control_attempt_1.png",
+			"phase": "action",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "6f70a65bfcaf9ef558b5b7e37784f2033e14e5b4a87f635f18d00e6eb3a3a630",
+			"stage": "Leiyin effect attempt 1 / 3",
+			"tick": 0
+		},
+		{
+			"file": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/control_attempt_2.png",
+			"phase": "action",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "c450e170281a61944cee57ea02bb0bad9ab502ea237fa8203dc4d694c3bf83b4",
+			"stage": "Leiyin effect attempt 2 / 3",
+			"tick": 2
+		},
+		{
+			"file": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/control_attempt_3.png",
+			"phase": "action",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "968eb0b0494c735045d24cf1d68919eee319494288ad247584073688c049df94",
+			"stage": "Leiyin effect attempt 3 / 3",
+			"tick": 4
+		},
+		{
+			"file": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/source_turn_tick_30.png",
+			"phase": "action",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "22400e1aa806a9c51d93f14bd6810e49aabf71fe879badaa6185ad7f6d4d8e3d",
+			"stage": "tick 30 Qi regeneration and toughness decay",
+			"tick": 31
+		},
+		{
+			"file": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/source_turn_tick_60.png",
+			"phase": "action",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "5665fccecf605bf4a3ad038b431155c07b5d7e3589bec66d9df2245c206295cb",
+			"stage": "tick 60 repeats the selected cadence",
+			"tick": 61
+		},
+		{
+			"file": "reports/next_stage/b01/source_turn_effects_walkthrough_20261008/source_turn_before_draft.png",
+			"phase": "draft",
+			"resolution": [
+				1280,
+				720
+			],
+			"sha256": "f791bad2f7883480ffc675f654039053a25f660054087287a8918b131857d0b9",
+			"stage": "turn effects precede draft opening",
+			"tick": 30
+		}
+	],
+	"control_attempts": [
+		{
+			"accepted": false,
+			"attempt": 1,
+			"chance_bp": 9500,
+			"chance_passed": true,
+			"effect_applied": false,
+			"gain": 40,
+			"meter_after": 40,
+			"meter_before": 0,
+			"threshold": 100,
+			"tick": 1
+		},
+		{
+			"accepted": false,
+			"attempt": 2,
+			"chance_bp": 9500,
+			"chance_passed": true,
+			"effect_applied": false,
+			"gain": 40,
+			"meter_after": 80,
+			"meter_before": 40,
+			"threshold": 100,
+			"tick": 3
+		},
+		{
+			"accepted": true,
+			"attempt": 3,
+			"chance_bp": 9500,
+			"chance_passed": true,
+			"effect_applied": true,
+			"gain": 40,
+			"meter_after": 0,
+			"meter_before": 80,
+			"threshold": 100,
+			"tick": 5
+		}
+	],
+	"control_source_skill": {
+		"chance_bp": 9500,
+		"duration_ticks": 60,
+		"probe_note": "Effect-only probe uses 0 Qi cost, zero damage, and no cooldown; it demonstrates the mapped source chance and control-toughness gate, not the complete Leiyin card profile.",
+		"source_skill_id": "skill.fist.leiyin_quan"
+	},
+	"elapsed_seconds": 0.223,
+	"engine": {
+		"build": "official",
+		"hash": "71f334935c000924d403448e698df4441130df18",
+		"hex": 263682,
+		"major": 4,
+		"minor": 6,
+		"patch": 2,
+		"status": "stable",
+		"string": "4.6.2-stable (official)",
+		"timestamp": 0
+	},
+	"errors": [],
+	"legacy_turn_ticks": 30,
+	"limitations": [
+		"Scripted detached candidate trace; not human input, balance, or a full source build playtest.",
+		"The open 3x3 fixture is not source arena geometry. Portal endpoints and inner walls remain blocked.",
+		"No world battle entry, canonical save/resume, settlement, or reward path ran.",
+		"B01 world entry and B02 remain closed."
+	],
+	"scenario_id": "rt.scenario.b01_jingang_source_statline_detached",
+	"schema": "jianghu.b01.source_turn_effects_capture.v1",
+	"simulation": "RtBattleFactory.begin, ActionRules.start_skill_deltas, HitRules.resolve_tick, RtBattleStep.step",
+	"source_turns": [
+		{
+			"chen_yu_qi": 16,
+			"chen_yu_regen": 6,
+			"jingang_meter": 20,
+			"jingang_qi": 14,
+			"jingang_regen": 4,
+			"meter_decay": 15,
+			"phase": "action",
+			"tick": 30
+		},
+		{
+			"chen_yu_qi": 22,
+			"chen_yu_regen": 6,
+			"jingang_meter": 5,
+			"jingang_qi": 18,
+			"jingang_regen": 4,
+			"meter_decay": 15,
+			"phase": "action",
+			"tick": 60
+		},
+		{
+			"before_draft": {
+				"chen_yu_qi": 16,
+				"chen_yu_regen": 6,
+				"jingang_meter": 20,
+				"jingang_qi": 14,
+				"jingang_regen": 4,
+				"meter_decay": 15,
+				"phase": "draft",
+				"tick": 30
+			},
+			"phase_after_step": "draft",
+			"tick": 30
+		}
+	],
+	"world_seed": 71902
+}

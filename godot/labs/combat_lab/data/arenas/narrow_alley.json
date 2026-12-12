@@ -1,0 +1,17 @@
+{
+	"schema_version": 1,
+	"id": "topology.arena.narrow_alley",
+	"display_name": "窄巷单口",
+	"zones": [
+		{"id": "player_stand", "owner": "player", "width": 1, "height": 3, "tags": []},
+		{"id": "alley_entrance", "owner": "enemy", "width": 1, "height": 3, "tags": []},
+		{"id": "exit_far", "owner": "neutral", "width": 1, "height": 1, "tags": []}
+	],
+	"contact_edges": [
+		{"a": "player_stand", "b": "alley_entrance"},
+		{"a": "player_stand", "b": "exit_far"}
+	],
+	"exit_zone": "exit_far",
+	"enemy_max_onfield": 2,
+	"reinforce_zones": ["alley_entrance"]
+}

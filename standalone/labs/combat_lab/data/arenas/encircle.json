@@ -1,0 +1,21 @@
+{
+	"schema_version": 1,
+	"id": "topology.arena.encircle",
+	"display_name": "三面围捕",
+	"zones": [
+		{"id": "player_pocket", "owner": "player", "width": 3, "height": 3, "tags": []},
+		{"id": "enemy_left", "owner": "enemy", "width": 2, "height": 3, "tags": []},
+		{"id": "enemy_right", "owner": "enemy", "width": 2, "height": 3, "tags": []},
+		{"id": "enemy_rear", "owner": "enemy", "width": 3, "height": 2, "tags": []},
+		{"id": "exit_front", "owner": "neutral", "width": 1, "height": 1, "tags": []}
+	],
+	"contact_edges": [
+		{"a": "player_pocket", "b": "enemy_left"},
+		{"a": "player_pocket", "b": "enemy_right"},
+		{"a": "player_pocket", "b": "enemy_rear"},
+		{"a": "player_pocket", "b": "exit_front"}
+	],
+	"exit_zone": "exit_front",
+	"enemy_max_onfield": 6,
+	"reinforce_zones": ["enemy_rear"]
+}

@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.weapon.old_iron_sword",
+	"display_name": "老铁剑",
+	"item_type": "weapon",
+	"equip_slot": "main_hand",
+	"rarity": "common",
+	"stat_mods": {"attack": 8, "speed": -1},
+	"grant_status_ids": ["status.beishui"],
+	"base_value": 20,
+	"tags": ["weapon", "iron"]
+}

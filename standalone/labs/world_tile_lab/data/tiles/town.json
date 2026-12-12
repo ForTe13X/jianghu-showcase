@@ -1,0 +1,23 @@
+{
+	"schema_version": 2,
+	"id": "tile.qinghe.town",
+	"display_name": "清河镇",
+	"coords": [5, 5],
+	"terrain": "town",
+	"tags": ["town", "official"],
+	"owner_faction": null,
+	"nearby_factions": ["faction.six_doors"],
+	"danger_tier": 0,
+	"law_heat": 4000,
+	"bandit_activity": 200,
+	"market_access": 9000,
+	"resource_pools": {"cloth": 30, "grain": 50},
+	"resource_capacity": {"cloth": 30, "grain": 50},
+	"visibility": "known",
+	"known_pois": ["poi.qinghe.town.inn", "poi.qinghe.town.six_doors_office", "poi.qinghe.town.teahouse"],
+	"hidden_pois": [],
+	"encounter_tables": [],
+	"loot_tables": ["loot.qinghe.market_common"],
+	"travel_cost": 1,
+	"respawn_day": 30
+}

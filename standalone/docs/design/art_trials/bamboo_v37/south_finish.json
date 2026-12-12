@@ -1,0 +1,13 @@
+{
+  "source": "../bamboo_v35/runtime_shaded_context.png",
+  "input": "../bamboo_v36/extended_ground.png",
+  "source_sha256": "460727a281c2fafa638828dbab63687e58150508569a06ca4da060a3184fd0c9",
+  "input_sha256": "1b3369813e8599d50bdf277d2b8319c888fc154fb8ab4537d4b78ba09ee95b63",
+  "owned_pixels": 64033,
+  "changed_pixels": 57766,
+  "native_pixel_selection_only": true,
+  "outer_ring_unchanged": true,
+  "retired_old_road_pixels_replaced_from_native_cell_left": 123,
+  "road_pixels_unchanged": 44106,
+  "ground_sha256": "41fc21a69f7921b288b41636418533583bcbccecc2bd2706361b9318a2bca37f"
+}

@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://game/battle/b01_world_sparring_duel_control_hold_playtest.tscn" id="1_playtest"]
+[ext_resource type="Script" path="res://addons/godot_mcp/mcp_game_inspector_service.gd" id="2_inspector"]
+[ext_resource type="Script" path="res://addons/godot_mcp/mcp_input_service.gd" id="3_input"]
+[ext_resource type="Script" path="res://addons/godot_mcp/mcp_screenshot_service.gd" id="4_screenshot"]
+
+[node name="B01HantanCaptureProbe" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Playtest" parent="." instance=ExtResource("1_playtest")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MCPGameInspector" type="Node" parent="."]
+script = ExtResource("2_inspector")
+
+[node name="MCPInputService" type="Node" parent="."]
+script = ExtResource("3_input")
+
+[node name="MCPScreenshot" type="Node" parent="."]
+script = ExtResource("4_screenshot")

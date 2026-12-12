@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"id": "status.xuli",
+	"display_name": "蓄力",
+	"tags": [],
+	"action_gate": "none",
+	"stat_mods": {"attack": 280},
+	"max_stacks": 1,
+	"stack_rule": "refresh_duration",
+	"stack_scaling": "none"
+}

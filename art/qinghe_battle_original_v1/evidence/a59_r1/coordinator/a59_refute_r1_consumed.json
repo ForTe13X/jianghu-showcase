@@ -1,0 +1,370 @@
+{
+  "at": "2026-09-06T22:36:29.459749+08:00",
+  "manifest": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\REVIEW_MANIFEST.json",
+  "manifest_sha256": "1c52e2a12e45e49ba615039dd3a28baa76381a4787719fa579c5db341652ffee",
+  "member_count": 60,
+  "total_bytes": 3230168,
+  "root_adoption": "PASS_BOUNDED_CHEN_SKILL_R1_SOURCE_AND_EXPORTS",
+  "verified_members": [
+    {
+      "path": "CHECKS.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\CHECKS.json",
+      "bytes": 301124,
+      "sha256": "8d6459a6e89dd5d5eb92dca58386265454f354a25f55a4edfd53bd8db01dc6b2"
+    },
+    {
+      "path": "COLOR_ERRATUM.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\COLOR_ERRATUM.json",
+      "bytes": 2038,
+      "sha256": "65e9857a950a39f4a72992f087d10c6dfbf42f58f311f57e812c7808f6d04a96"
+    },
+    {
+      "path": "DELTA_CHECKS.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\DELTA_CHECKS.json",
+      "bytes": 63960,
+      "sha256": "ddbb7eb8dda541932cb683ab1554530cba75df5a94f7c5b459b9ee7f379bf61c"
+    },
+    {
+      "path": "DELTA_NEGATIVE_CASES.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\DELTA_NEGATIVE_CASES.json",
+      "bytes": 2238,
+      "sha256": "142c14d117ec95cf6241bd3859b706f7a40263e13c54f13dc0d32ec5d8f0e2d0"
+    },
+    {
+      "path": "DELTA_VERIFICATION.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\DELTA_VERIFICATION.json",
+      "bytes": 44021,
+      "sha256": "c48eee5f7c019a554e4126aa806d466946ef693a5b7bcec8a4f7d253e37d333c"
+    },
+    {
+      "path": "EXPORT_VERIFICATION.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\EXPORT_VERIFICATION.json",
+      "bytes": 164940,
+      "sha256": "2c8e88ed3f55e288186abe670960639302632db3f97351efd1f37d60959b1ab7"
+    },
+    {
+      "path": "independent_codec.py",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\independent_codec.py",
+      "bytes": 5277,
+      "sha256": "6ce42a69b808dc2bd67fcde4ad293bdc3b5ce6b21068b6f0da06029e6ab52026"
+    },
+    {
+      "path": "independent_delta.log",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\independent_delta.log",
+      "bytes": 133,
+      "sha256": "ff2b21a4cf9c555107bb40e31a6e290a45c295b7511880aa187377cc324e0745"
+    },
+    {
+      "path": "independent_delta.py",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\independent_delta.py",
+      "bytes": 14318,
+      "sha256": "c7a63eb67056915dd10e48844340f3bc5b8acf16eea34fbebf2134d19bc2d904"
+    },
+    {
+      "path": "independent_review.log",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\independent_review.log",
+      "bytes": 1947,
+      "sha256": "23111b50825068962999e647e5d12ade2e85d1ccb94a8735d208a8adfa9a0325"
+    },
+    {
+      "path": "independent_review.py",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\independent_review.py",
+      "bytes": 27586,
+      "sha256": "6de65d9dd56f685aa498b469a7ba7ec69e223683094f961f74c57119d91346ba"
+    },
+    {
+      "path": "LEASE.md",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\LEASE.md",
+      "bytes": 1775,
+      "sha256": "c4219ec1bc756bb129f7f353abbe99561b6b0af69b6ca351dd10312628a545df"
+    },
+    {
+      "path": "negative_cases/duplicate_apng.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\duplicate_apng.png",
+      "bytes": 3412,
+      "sha256": "e1020ce176e43e21a29786e02796c01d17dead9742b1f525b7c36e3e04ed75f0"
+    },
+    {
+      "path": "negative_cases/duplicate_binding.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\duplicate_binding.json",
+      "bytes": 130742,
+      "sha256": "bdacc43c2264259b0e679585ec6855aa70f3bb548229cdcfb3d8308304291c44"
+    },
+    {
+      "path": "negative_cases/encounter_layout_claim.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\encounter_layout_claim.json",
+      "bytes": 130742,
+      "sha256": "7cdb52de397cd0ec08ec18f8785b30d4cfe563966c699d75cc5c4f907bae8020"
+    },
+    {
+      "path": "negative_cases/export_alias.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\export_alias.json",
+      "bytes": 130716,
+      "sha256": "7ce8168d67012885705262728709d8a25e89e2e41043b18bfb3e44a739eae6da"
+    },
+    {
+      "path": "negative_cases/false_rights_inheritance.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\false_rights_inheritance.json",
+      "bytes": 1314,
+      "sha256": "f1b283c366f3e642cb9ba18be2ca2d2398944db4dce6e07ffebba8bcd6bf6978"
+    },
+    {
+      "path": "negative_cases/false_runtime_admission.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\false_runtime_admission.json",
+      "bytes": 1268,
+      "sha256": "566bab2c3d97689ec38a55a26980acfa022fae1974e23952d28e87b0753b0992"
+    },
+    {
+      "path": "negative_cases/flattened_apng.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\flattened_apng.png",
+      "bytes": 829,
+      "sha256": "6d25519c74398a597fab6b3c3a68ab7be8306e16bf93d9e97da2017d5c9140f1"
+    },
+    {
+      "path": "negative_cases/illegal_palette.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\illegal_palette.png",
+      "bytes": 842,
+      "sha256": "22033f8cb22cbd7349ff38b71a13c174fccdbe1231e33c00b6c283657195a8ae"
+    },
+    {
+      "path": "negative_cases/invented_fx_facing.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\invented_fx_facing.json",
+      "bytes": 130770,
+      "sha256": "5503ee8674606820f56767023b784eae22997def4ef0af7e9c781cc8d2fb7e83"
+    },
+    {
+      "path": "negative_cases/looping_apng.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\looping_apng.png",
+      "bytes": 3396,
+      "sha256": "070887db0a170fcbea2bb99d4da08d28a4e3e41afe59da730fc359454f615189"
+    },
+    {
+      "path": "negative_cases/missing_binding.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\missing_binding.json",
+      "bytes": 129901,
+      "sha256": "0526b11261f27ebc2321db15725fd7daa62cc24f582d6bcb1172051b06a4d24c"
+    },
+    {
+      "path": "negative_cases/missing_export.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\missing_export.json",
+      "bytes": 58,
+      "sha256": "3e4d1ecf0945d3c66b834289877c042863cfdfe04606484759dd563fe48c4236"
+    },
+    {
+      "path": "negative_cases/overview_wrong_clock.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\overview_wrong_clock.png",
+      "bytes": 70710,
+      "sha256": "3115601eea5699dfae37c7e150c2b85414a4165a8311a44a00b1e33e64d899c1"
+    },
+    {
+      "path": "negative_cases/overview_wrong_source_phase.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\overview_wrong_source_phase.png",
+      "bytes": 17004,
+      "sha256": "1a578311fe894e4840874d85e7f4c8d79d6cd36bd634d8dbd21d9ef374b3a26d"
+    },
+    {
+      "path": "negative_cases/partial_alpha.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\partial_alpha.png",
+      "bytes": 842,
+      "sha256": "ee13581c36859d7079afe4499c281f7dc75cd1986d5bff724d84d1ccb1627020"
+    },
+    {
+      "path": "negative_cases/reordered_apng.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\reordered_apng.png",
+      "bytes": 3396,
+      "sha256": "dc811a25c7c660b807adfb3412849ffef2ac070a64aacb17f2f129ded172dae9"
+    },
+    {
+      "path": "negative_cases/rounded83ms.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\rounded83ms.png",
+      "bytes": 3396,
+      "sha256": "dc07618ca49a3e6bbf3425fd49b00a2c4d113a25d8a2956d6d364cf328fb3297"
+    },
+    {
+      "path": "negative_cases/runtime_clock_claim.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\runtime_clock_claim.json",
+      "bytes": 130742,
+      "sha256": "1ee1d3a61d1b06184d8af405cce6b1b66e3ea3d89a5c4eaaf83902b40e82b079"
+    },
+    {
+      "path": "negative_cases/svg_overflow.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\svg_overflow.svg",
+      "bytes": 16518,
+      "sha256": "55f29a86eb102e1973e8517549900efc9db7740953c7713c9bb6a4590ce11df6"
+    },
+    {
+      "path": "negative_cases/svg_wrong_pixel.svg",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\svg_wrong_pixel.svg",
+      "bytes": 16517,
+      "sha256": "095f46ff6919cce2bcaae28e044f5357f654783cca623685e25a207d47393495"
+    },
+    {
+      "path": "negative_cases/swapped_strip.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\swapped_strip.png",
+      "bytes": 1870,
+      "sha256": "f0a3b5d28bddf8dc87b6056ddaf1120e97c02b8b3e8aa4d9f481d2ead13cfee6"
+    },
+    {
+      "path": "negative_cases/travelling_fx_claim.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\travelling_fx_claim.json",
+      "bytes": 130696,
+      "sha256": "251d06df30b593d848d3854290729e18ff3210c3c02f6de12f7d4a83cc75b513"
+    },
+    {
+      "path": "negative_cases/wrong_actor.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_actor.json",
+      "bytes": 130740,
+      "sha256": "bebee105d9cd6787b5987a7252fd26d6e2b88317909c32a51029fbd0dd316705"
+    },
+    {
+      "path": "negative_cases/wrong_clip.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_clip.json",
+      "bytes": 130732,
+      "sha256": "ceabd74aa2befd8f9e64eac0cb13733c311b387ad8635f2e29f47c2ccf4b6285"
+    },
+    {
+      "path": "negative_cases/wrong_cue.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_cue.json",
+      "bytes": 130740,
+      "sha256": "38ee31c39e2c3e96fbb91269dc75c272cd10759904895b0faecf58995251607b"
+    },
+    {
+      "path": "negative_cases/wrong_direction.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_direction.json",
+      "bytes": 130747,
+      "sha256": "05943093fec82437b7ec05a7aa0210ac55af3620cf1f0935fa57ae52133a52e6"
+    },
+    {
+      "path": "negative_cases/wrong_fps.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_fps.json",
+      "bytes": 130742,
+      "sha256": "bce3b53e38f401c224b75cd61f93aa66ba9194e0f4c867689be852d1bdcf7eb2"
+    },
+    {
+      "path": "negative_cases/wrong_frame.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_frame.json",
+      "bytes": 130743,
+      "sha256": "451fa962302b946a2055e382be5c71755b4943e86a32c8d9245dd25ab3f95a36"
+    },
+    {
+      "path": "negative_cases/wrong_fx_mapping.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_fx_mapping.json",
+      "bytes": 130740,
+      "sha256": "1e2889748d0236248188166d2f11220bfbcd68f4a8e884f64eba5289eccbe3d1"
+    },
+    {
+      "path": "negative_cases/wrong_loop.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_loop.json",
+      "bytes": 130742,
+      "sha256": "c7f356a61e50a89690d9d3bbeb5da5fdb2f466a4862104ac4748adb6fa815f98"
+    },
+    {
+      "path": "negative_cases/wrong_pivot.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_pivot.json",
+      "bytes": 130743,
+      "sha256": "6f29983bb9a86cd18973cb72fe5b347f74f5d7c5b14f09b58154fb850e760c05"
+    },
+    {
+      "path": "negative_cases/wrong_rect.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_rect.json",
+      "bytes": 130741,
+      "sha256": "13a70359eeca6c61e30fef834293c40b3e97032b1235d4d862737551fe94e830"
+    },
+    {
+      "path": "negative_cases/wrong_skill.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_cases\\wrong_skill.json",
+      "bytes": 130740,
+      "sha256": "d104c694412834b952a293bfdb0b903b119c7b38a56c3d6189aece022d7978e4"
+    },
+    {
+      "path": "NEGATIVE_CASES.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\NEGATIVE_CASES.json",
+      "bytes": 10080,
+      "sha256": "f8e3de540ba73476894144e1bd9bdc958fdfab186988784ad7388e00f4e4f1e7"
+    },
+    {
+      "path": "negative_delta/changed_preview_background.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_delta\\changed_preview_background.png",
+      "bytes": 21093,
+      "sha256": "0e5c8d3bc967d7c4a792aee8d739e5896ed0e1690b6d546e518a2da07a0b0bd3"
+    },
+    {
+      "path": "negative_delta/coincident_grips.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_delta\\coincident_grips.json",
+      "bytes": 544,
+      "sha256": "55c3549c16d3a5256d26bb5dae1570f0b0a1a0ceaa993247c790fd5f393433a6"
+    },
+    {
+      "path": "negative_delta/disconnected_shaft.py",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_delta\\disconnected_shaft.py",
+      "bytes": 15016,
+      "sha256": "4dfc73e08a45da88e64c90d883d150b572510eb1c465e3f54e27a5d69538a41d"
+    },
+    {
+      "path": "negative_delta/pudao_reverted.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_delta\\pudao_reverted.png",
+      "bytes": 916,
+      "sha256": "0c6ca3e239f5f7a9f0d452bab4eb5247590e7665171befdd6fd63f630f33b1f7"
+    },
+    {
+      "path": "negative_delta/unaffected_body.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_delta\\unaffected_body.png",
+      "bytes": 843,
+      "sha256": "5f629221a0ab9240403f2de4310a7580e3b4ee1e82dd33ed5aeb2955ded98b13"
+    },
+    {
+      "path": "negative_delta/unaffected_fx.png",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_delta\\unaffected_fx.png",
+      "bytes": 419,
+      "sha256": "58abc373560faea4214921731a2a3914bf2cc8b090354d56c629847809b7e850"
+    },
+    {
+      "path": "negative_delta/wrong_grip_interpolation.py",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\negative_delta\\wrong_grip_interpolation.py",
+      "bytes": 15011,
+      "sha256": "2cebaa06847a3b5c751b6e7bc5af0f26d40654f5b2e6ed1f41fe8d26829197ca"
+    },
+    {
+      "path": "PROVENANCE_STATIC_AUDIT.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\PROVENANCE_STATIC_AUDIT.json",
+      "bytes": 9881,
+      "sha256": "725d20530b23f292a7595fe9d6840cbadd158d9aa4daaa477751d611fa9471ed"
+    },
+    {
+      "path": "REVIEW.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\REVIEW.json",
+      "bytes": 2809,
+      "sha256": "f4f02257473e04d6017f6193d78db3f8f4047e26b13bc5a5ea9c35d690b7b1b0"
+    },
+    {
+      "path": "REVIEW.md",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\REVIEW.md",
+      "bytes": 7392,
+      "sha256": "af88ea42b0d6d432cefa2a11f2c7315886ddcd4d05b59c985832570350b63d40"
+    },
+    {
+      "path": "SEAL_REHASH.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\SEAL_REHASH.json",
+      "bytes": 2123,
+      "sha256": "1f722e73947ca93dd02c39d6d08e5d998fc262bb79a0bc777c2bd13e241f0da7"
+    },
+    {
+      "path": "seal_review.py",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\seal_review.py",
+      "bytes": 6302,
+      "sha256": "f066665498f7abaf3d12ad2d546705073948c09a9f17fd09f698f7ab9f2706d1"
+    },
+    {
+      "path": "SHAFT_GEOMETRY.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\SHAFT_GEOMETRY.json",
+      "bytes": 12716,
+      "sha256": "adfe8f8ea479e6af1be29177e122419e1f665eac9eb667d0d8229da439b509ef"
+    },
+    {
+      "path": "TOOLING_REUSE.json",
+      "resolved_payload": "D:\\Documents\\Dev\\Jianghu-outputs\\qinghe-a59-skill-source-refute-r1-20260906\\TOOLING_REUSE.json",
+      "bytes": 1835,
+      "sha256": "1137f397689cd9fc806f4cfef931f13b5cfbde68a4277354935582cefb57c75e"
+    }
+  ]
+}

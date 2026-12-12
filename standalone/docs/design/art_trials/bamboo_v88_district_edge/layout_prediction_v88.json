@@ -1,0 +1,31 @@
+{
+  "basis": "V87 live shoulder_audit_v87.json; static calculation only",
+  "candidate": "Revised V88 convex contours remain strictly inside the V87 Base_01 and Base_02 rectangles; Base_01 now follows the visible shrub patch",
+  "sampled_placements": 1386,
+  "v87_blocked_placements": 3,
+  "v88_predicted_blocked_placements": 0,
+  "former_contacts": [
+    {
+      "route": "district_hub",
+      "offset_px": 36,
+      "foot": [1125.09, 534.0],
+      "blocker": "Base_02",
+      "approx_separation_px": 5.7
+    },
+    {
+      "route": "district_to_south",
+      "offset_px": -36,
+      "foot": [869.57, 746.3],
+      "blocker": "Base_01",
+      "approx_separation_px": 50.3
+    },
+    {
+      "route": "district_to_south",
+      "offset_px": -36,
+      "foot": [868.82, 763.5],
+      "blocker": "Base_01",
+      "approx_separation_px": 67.5
+    }
+  ],
+  "limit": "Not a Godot physics query, swept movement test, or visual approval."
+}

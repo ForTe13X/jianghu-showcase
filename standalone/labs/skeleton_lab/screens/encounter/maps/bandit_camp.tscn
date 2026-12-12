@@ -1,0 +1,139 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/bandit_camp_wilderness_688x384.png" id="1_backdrop"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/patrol_actor.tscn" id="2_actor"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/sprites/bailian_crossbow.png" id="3_crossbow"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/sprites/bailian_thug.png" id="4_thug"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/interaction_anchor.tscn" id="5_anchor"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/world_prop.tscn" id="6_prop"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/rocky_cache_192x160.png" id="7_cache"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/woodland_canopy_192.png" id="8_canopy"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/nature/dry_thorn_scrub_96x64.png" id="9_scrub"]
+[ext_resource type="Texture2D" path="res://labs/skeleton_lab/assets/encounter_tiles/biome_props/bamboo_boundary_160.png" id="10_bamboo"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/components/player_actor.tscn" id="11_player"]
+[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/maps/components/bandit_camp_blockers.tscn" id="12_blockers"]
+
+[node name="BanditCamp" type="Node2D"]
+texture_filter = 1
+
+[node name="Ground" type="ColorRect" parent="."]
+z_index = -11
+offset_right = 2048.0
+offset_bottom = 1152.0
+mouse_filter = 2
+color = Color(0.12, 0.17, 0.16, 1)
+
+[node name="BanditCampBackdrop" type="Sprite2D" parent="."]
+z_index = -9
+position = Vector2(680, 384)
+texture = ExtResource("1_backdrop")
+centered = false
+
+[node name="Blockers" parent="." instance=ExtResource("12_blockers")]
+
+[node name="Props" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Actor_寨门哨探" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(946, 606)
+actor_name = "寨门哨探"
+role = "hostile"
+sprite_texture = ExtResource("3_crossbow")
+patrol_points = PackedVector2Array(946, 606, 984, 622, 934, 634)
+patrol_speed = 18.0
+awareness_radius = 88.0
+linked_action_id = "explore"
+
+[node name="Actor_巡寨教众" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(1110, 596)
+actor_name = "巡寨教众"
+role = "hostile"
+sprite_texture = ExtResource("4_thug")
+patrol_points = PackedVector2Array(1110, 596, 1156, 626, 1078, 636)
+patrol_speed = 24.0
+awareness_radius = 96.0
+linked_action_id = "engage"
+
+[node name="Actor_外围游哨" parent="Props" instance=ExtResource("2_actor")]
+position = Vector2(1290, 874)
+actor_name = "外围游哨"
+role = "hostile"
+sprite_texture = ExtResource("3_crossbow")
+patrol_points = PackedVector2Array(1290, 874, 1390, 912, 1320, 994)
+patrol_speed = 26.0
+awareness_radius = 112.0
+linked_action_id = "wild_engage"
+
+[node name="PlayerActor" parent="Props" instance=ExtResource("11_player")]
+position = Vector2(1006, 654)
+
+[node name="RockyCache" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1774, 1000)
+texture = ExtResource("7_cache")
+sprite_offset = Vector2(-96, -128)
+footprints = Array[Rect2]([Rect2(-34, -23, 68, 28)])
+
+[node name="WoodlandCanopy" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1650, 506)
+texture = ExtResource("8_canopy")
+sprite_offset = Vector2(-96, -150)
+
+[node name="DryScrub" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(420, 936)
+texture = ExtResource("9_scrub")
+sprite_offset = Vector2(-48, -54)
+
+[node name="BambooBoundary" parent="Props" instance=ExtResource("6_prop")]
+texture_filter = 1
+position = Vector2(1740, 860)
+texture = ExtResource("10_bamboo")
+sprite_offset = Vector2(-80, -128)
+
+[node name="Spawn" type="Marker2D" parent="."]
+position = Vector2(1006, 654)
+gizmo_extents = 18.0
+metadata/anchor_kind = "player_spawn"
+metadata/coordinate_system = "player_foot"
+
+[node name="ActionAnchors" type="Node2D" parent="."]
+
+[node name="explore" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(976, 660)
+action_id = "explore"
+action_label = "观察寨门"
+action_kind = "narrative"
+
+[node name="loot" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1038, 598)
+action_id = "loot"
+action_label = "翻检赃堆"
+action_kind = "scavenge"
+
+[node name="engage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1126, 610)
+action_id = "engage"
+action_label = "闯寨"
+action_kind = "battle"
+actor_name = "巡寨教众"
+
+[node name="trail_clue" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1540, 258)
+action_id = "trail_clue"
+action_label = "查运粮道"
+action_kind = "narrative"
+
+[node name="wild_forage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(370, 874)
+action_id = "wild_forage"
+action_label = "搜废哨棚"
+action_kind = "scavenge"
+
+[node name="wild_engage" parent="ActionAnchors" instance=ExtResource("5_anchor")]
+position = Vector2(1290, 874)
+action_id = "wild_engage"
+action_label = "伏击外围游哨"
+action_kind = "battle"
+actor_name = "外围游哨"

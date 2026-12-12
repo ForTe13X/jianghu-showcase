@@ -1,0 +1,131 @@
+{
+  "source_image_id": "f3ddf48d-e406-4fe9-895f-0c065a5d67b4",
+  "source_file": "labs/skeleton_lab/assets/encounter_tiles/bamboo_wilderness_688x384.png",
+  "source_sha256": "6C3C822FF608228E06D7A0BC0AEDDDC9AEE1D5F2BB16803B8E098D2C2268109D",
+  "mask_size": [
+    256,
+    256
+  ],
+  "mask_bbox": [
+    0,
+    112,
+    256,
+    147
+  ],
+  "mask_sha256": "3b2aa870c120b470931a610130806970b71a8d4f5dbdcd4d90871d65de3fd5a2",
+  "path_centerline_local_samples": [
+    [
+      0,
+      224
+    ],
+    [
+      32,
+      222
+    ],
+    [
+      64,
+      222
+    ],
+    [
+      96,
+      224
+    ],
+    [
+      128,
+      227
+    ],
+    [
+      160,
+      227
+    ],
+    [
+      192,
+      224
+    ],
+    [
+      224,
+      222
+    ],
+    [
+      256,
+      224
+    ]
+  ],
+  "path_width_px": {
+    "min": 25,
+    "max": 30
+  },
+  "disposition": "rejected: the candidate is a straight flat stripe and erases the landmark tree roots; lower straight route also crosses the source log bank. No runtime integration.",
+  "artifacts": {
+    "source_crop.png": {
+      "sha256": "fa82f2f68b92ae68cf5218936233e16a4684d0bb0e45a7944551b2500d754c8f",
+      "size_bytes": 48269
+    },
+    "mask.png": {
+      "sha256": "1f35d85d721609e5a1f8ced33487dfeb77b55f43500604c10b37a1408950499a",
+      "size_bytes": 446
+    },
+    "pixellab_output.png": {
+      "sha256": "76110342d2f2f33888ca3ae54b4f6f59fc2e83b6d237eba302880b0dba218291",
+      "size_bytes": 7903
+    },
+    "composite_preview.png": {
+      "sha256": "eb5a49d4f0e6c739fe094a094a8c6b6fa323be747ff32f9c14ada80ca0d3f41d",
+      "size_bytes": 49107
+    },
+    "route_clearance_review.png": {
+      "sha256": "64cd2887f9fdc1d533e0270068c514842910ce3b0e9be6d0c83000a32da15edf",
+      "size_bytes": 63900
+    }
+  },
+  "pixellab": {
+    "tool": "inpaint_image_pro_flash",
+    "job_id": "ddd49dd5-1001-49eb-9986-3eb24c8c546b",
+    "generated_image_id": "34fb6c93-de34-5cde-bcae-7098f6466426",
+    "estimated_generations": 9,
+    "output_method": "New layer with changes",
+    "status": "complete",
+    "source_payload": "256x256 source_crop.png"
+  },
+  "path_centerline_crop_local_samples": [
+    [
+      0,
+      128
+    ],
+    [
+      32,
+      126
+    ],
+    [
+      64,
+      126
+    ],
+    [
+      96,
+      128
+    ],
+    [
+      128,
+      131
+    ],
+    [
+      160,
+      131
+    ],
+    [
+      192,
+      128
+    ],
+    [
+      224,
+      126
+    ],
+    [
+      255,
+      128
+    ]
+  ],
+  "path_centerline_source_local_y_offset": 96,
+  "source_crop_sha256": "fa82f2f68b92ae68cf5218936233e16a4684d0bb0e45a7944551b2500d754c8f",
+  "source_method": "image_base64 cropped from project source; PixelLab lookup by historical source id failed"
+}

@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://docs/design/art_trials/cliff_v1_macro/cliff_south_outpaint_v7.png" id="1_outpaint"]
+
+[node name="CliffSouthLandingV7" type="Node2D"]
+
+[node name="NewSouthLandingPixels" type="Sprite2D" parent="."]
+z_index = -9
+position = Vector2(856, 768)
+texture_filter = 1
+texture = ExtResource("1_outpaint")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 192, 512, 192)

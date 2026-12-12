@@ -1,0 +1,155 @@
+1
+00:00:00,000 --> 00:00:13,746
+Qinghe route preview, followed by a detached B01 duel candidate.
+
+2
+00:00:15,800 --> 00:00:27,554
+Native sixteen-pixel terrain and a soft district edge.
+
+3
+00:00:29,633 --> 00:00:42,491
+The path stays continuous around turns and side branches.
+
+4
+00:00:44,567 --> 00:00:57,521
+At most two action markers remain in view along this route.
+
+5
+00:00:59,600 --> 00:01:11,858
+The south exit closes the reviewed loop.
+
+6
+00:01:13,933 --> 00:01:28,183
+The source records zone footprints and contacts, but no cell portal width.
+
+7
+00:01:30,233 --> 00:01:48,227
+Four player source skills become eight candidate cards and five offers.
+
+8
+00:01:50,300 --> 00:02:03,830
+This selection is a test trace; source loadouts do not define an opening core.
+
+9
+00:02:05,900 --> 00:02:17,630
+Hengsao starts with eighteen startup ticks at speed fourteen.
+
+10
+00:02:19,700 --> 00:02:40,430
+Fixed-median damage divided by five; shield absorbs eighteen; poise loses four.
+
+11
+00:02:42,500 --> 00:02:54,158
+The player retreats one cell to open a projectile lane.
+
+12
+00:02:56,233 --> 00:03:09,379
+The actors now stand two cells apart.
+
+13
+00:03:11,433 --> 00:03:23,403
+Range three lets Liuye begin across the two-cell opening.
+
+14
+00:03:25,467 --> 00:03:38,541
+The projectile contacts at tick sixty-one; the shield absorbs fourteen.
+
+15
+00:03:40,600 --> 00:03:54,682
+The projected EXIT label is decorative under this defeat objective.
+
+16
+00:03:56,733 --> 00:04:10,239
+At speed thirteen, rival Pofeng uses a thirteen, one, fourteen cycle.
+
+17
+00:04:12,300 --> 00:04:24,630
+Pudao's roll misses once; this is not a hit-rate sample.
+
+18
+00:04:26,700 --> 00:04:38,982
+The player Pofeng uses its speed-fourteen candidate timing.
+
+19
+00:04:41,033 --> 00:04:59,123
+A separate seeded Leiyin hit applies the sixty-tick stun candidate.
+
+20
+00:05:01,200 --> 00:05:16,578
+The tick-seventeen badge shows fifty-nine delayed ticks remaining.
+
+21
+00:05:18,633 --> 00:05:31,827
+The next draft opens at logical tick six hundred.
+
+22
+00:05:33,900 --> 00:05:46,278
+Committing the draft returns to action and sets the next deadline.
+
+23
+00:05:48,333 --> 00:06:01,215
+A preserves the projected footprints; B adds two walls for a center throat.
+
+24
+00:06:03,267 --> 00:06:19,797
+Detached candidate evidence only; world entry and settlement remain gated.
+
+25
+00:06:21,869 --> 00:06:40,817
+This is a continuous Godot viewport recording of the B zero one sparring
+candidate. The reducer owns the fight state. The two actors start on a compact
+three by three board; the old encounter records zone contacts, while its cell-
+level alley width remains open.
+
+26
+00:06:41,317 --> 00:06:58,345
+The opening deck carries two copies of each source skill. Chen Yu's control set
+and the rival's two-skill set produce their own offers. Poise begins at forty and
+thirty-five for this experiment; those values are not world-character stats.
+
+27
+00:06:58,845 --> 00:07:18,777
+The first trace uses Leiyin with Chen Yu's source-derived speed of eleven. The
+selected speed-ratio rule gives this card eighteen startup, three active, and
+twenty-one recovery ticks. That cycle is a starting tuning, shown here at the
+sixty tick per second simulation cadence.
+
+28
+00:07:19,277 --> 00:07:40,505
+A fixed seed drives the source skill hit chance through the existing actor-local
+random stream. On contact, the reducer applies fixed-median damage divided by
+five, then the defender's shield, poise loss, and the sixty-tick stun candidate.
+This is one success trace, not a hit-rate sample.
+
+29
+00:07:41,005 --> 00:08:03,649
+The viewport resets into the baseline setup. Chen Yu uses source speed fourteen
+and the rival uses thirteen. When a baseline attempt reaches its terminal result,
+this recording restarts it with a new explicit seed. Speed changes cycle length,
+not initiative; cooldowns count future actor windows.
+
+30
+00:08:04,149 --> 00:08:20,577
+The player retreats one board cell. Movement and attacks are reducer commands, and
+the presentation follows the committed cells. The two-cell opening keeps the
+selected real-time cell-range rule visible during the next exchange.
+
+31
+00:08:21,077 --> 00:08:37,937
+Liuye can start across this gap under the selected real-time range mapping. Its
+projectile resolves through the same deterministic contact and hit pipeline. The
+actors then reapproach so the melee cards can test adjacent contact.
+
+32
+00:08:38,437 --> 00:08:54,961
+Hantan maps chill to a delay on the target's next action window. Every six hundred
+logical ticks, the detached reducer opens another draft; the capture pauses
+briefly so the offers can be read before scripted selections are committed.
+
+33
+00:08:55,461 --> 00:09:21,081
+This is continuous in-game footage with Edge text-to-speech narration and burned-
+in English captions. Commands are scripted for repeatability. The take shows one
+speed-eleven control trace and three baseline attempts with separate explicit
+seeds. It does not claim human timing acceptance, balance, world battle entry,
+saving, settlement, or rewards.

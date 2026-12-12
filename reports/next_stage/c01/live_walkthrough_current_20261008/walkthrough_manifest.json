@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "evidence_type": "godot_in_game_continuous_c01_walkthrough_with_edge_tts_and_burned_subtitles",
+  "git_head": "d60a62a2416e53d2bce00d700d58b8deea11c39d",
+  "capture_report": {
+    "file": "godot/reports/next_stage/c01/live_walkthrough_current_20261008/capture_report.json",
+    "sha256": "e70128f20f6453a36e35aa605400cb83c9cd26343bfd20e56b963b9d7cb3f5ce"
+  },
+  "builder": {
+    "file": "build_walkthrough.py",
+    "sha256": "bc7220faa7fbd6d38a664a48864c05603b63effe15af430f5fec12c762a14905"
+  },
+  "video": {
+    "file": "c01_live_walkthrough_current_20261008.mp4",
+    "sha256": "f4a5f54e96979907b24a1df5bbd0fc9569cf62f589db24ef166314c42429ec07",
+    "duration_seconds": 133.872,
+    "codec": "h264",
+    "resolution": [
+      1280,
+      720
+    ],
+    "frame_rate": "30/1"
+  },
+  "audio": {
+    "file": "narration_en-US-AriaNeural.mp3",
+    "sha256": "25dda82d4408949e6317fe0039d48d985b9d22c25e7f479156d34c4be29029d6",
+    "voice": "en-US-AriaNeural"
+  },
+  "subtitles": {
+    "file": "subtitles_en.srt",
+    "sha256": "bd65a031aeb334595b15f1c0b36a3ff4f51c048c7772a845f3a45f0739c5d0be",
+    "burned_in": true
+  },
+  "godot_movie_input": {
+    "fixed_fps": 30,
+    "method": "Godot Movie Maker --write-movie",
+    "startup_frames_before_opening_draft": 21,
+    "temporary_output": "user://c01_live_walkthrough_current_20261008/c01_live_walkthrough_current_20261008_v2.avi",
+    "input_path_user_local": "user://c01_live_walkthrough_current_20261008/c01_live_walkthrough_current_20261008_v2.avi",
+    "input_sha256": "1105b7615bc5fdc965361a9fd1a26be9e68bb359164833d2177e241967be5b70",
+    "input_size_bytes": 328754614,
+    "retained_outside_repository": true
+  },
+  "source_sha256": {
+    "godot/project.godot": "72ddb9ffe95989a187bb7f0b08dd1b9a80023bf9d10b8f3273fc42927a96fc09",
+    "godot/labs/combat_rt_lab/demo/rt_c01_group_decisions.tscn": "cfedde62ed58e0d590ad31d6365d72c2149282d41251c3906c9056c7c555d131",
+    "godot/labs/combat_rt_lab/presentation/battle_session.gd": "3361a98062e53b9b84b2d516e02ea22b32b26e7604297bfd0050546a02f5e239",
+    "godot/labs/combat_rt_lab/presentation/draft_panel.gd": "bfb6f73f28d828540f961444b9f7be07ee330d9ab0ab1193ab012fb3b1bd158f",
+    "godot/labs/combat_rt_lab/presentation/party_orders.gd": "8d02bb13d01e067c16ed511518b12822ad31645dc5a76743bfe22b8df9382eee",
+    "godot/labs/combat_rt_lab/presentation/board_view.gd": "7ea1beed641793c9eb1368536091547ed47af1ae3180653ed392ec56b64ed2bb",
+    "godot/labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+    "godot/labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+    "godot/labs/combat_rt_lab/runtime/party_order_rules.gd": "2219780054b308db4c5b78c0e19969774e9c3e20d680fb52c888fa7da1f23d84",
+    "godot/labs/combat_rt_lab/runtime/policy_rules.gd": "33ada12a9f2b423b09f5189833a5791ecd74331f9ae7139ac200e14b295c8bd2",
+    "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/scenarios.json": "68579801d88ac0ae23db2e2efd22c4a1b8eea7a4795735020431b5b77ba4b5be",
+    "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/decks.json": "326aedc5e6c1728233f9a75631693bb188780b0c66a8016d98d4c272f5626024",
+    "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/skills.json": "6b025d35d3db1d6bfae677cb06b55757b995d4e7e6ea3a0f3d482edbc2e4b353",
+    "godot/labs/combat_rt_lab/data/rt_c01_group_decisions/rulesets.json": "cd59aaec67491037e673f9aff9c4db8ccb3d10f7626057d917dfece4b0734f87",
+    "godot/reports/next_stage/c01/live_walkthrough_current_20261008/c01_live_walkthrough_capture.gd": "ad483ed77abf0f76595dc08875242e902d6133f8784468b18353cafec2c1c4b1",
+    "godot/reports/next_stage/c01/live_walkthrough_current_20261008/c01_live_walkthrough_capture.tscn": "56cc2dcbee0227fb9afb55f8ffa66c965ecb54ff7b261f1ef8b6714197d88731"
+  }
+}

@@ -1,0 +1,9 @@
+# B02 pending content-path guard — 2026-10-09
+
+Main's pending planner and commit validator now reject `..` in a pinned RT content directory and reject `/fixtures/` or `/experiments/` without relying on letter case. These checks match `RtBattleSession.validate_pending_entry_context`, so Main does not publish a pending record that the RT session already knows it cannot mount. The data-root prefix remains explicit.
+
+**PASS:** Godot 4.6.2 / GUT 9.6.0 passed isolated `test_skeleton_main.gd`: **203/203 tests, 1,922 assertions**, exit 0. The new test checks three path forms against the RT session validator and both Main plan and commit, then confirms unchanged world state hash, live named RNG cursors and save bytes. The isolated Main and test overlays matched this worktree by SHA-256 (`main.gd`: `b0c270773495d314eb7271083734918ee0c745af89ab886ab15eaaa527962d3e`; `test_skeleton_main.gd`: `8c81e6ec0ac3aff490668f87862e018229375ecf33e6b23175957118c9c80042`). Both changed scripts passed isolated Godot `--check-only`; focused RNG and lab-boundary scans reported zero violations, and the scoped diff check passed. The [GUT log](gut.log) includes expected error output from refusal tests.
+
+The [import log](import.log) has initial missing-cache resource errors before asset reimport; the import process exited 0 and the focused GUT run passed. Checked-in log copies have ANSI color codes and trailing whitespace removed. This is not a clean-import-log claim.
+
+**NOT_RUN:** Full GUT suite, a factory-produced B01 checkpoint through Main's sink, content-backed cold RT restore, world mounting, settlement or rewards. The structural B02 test request still uses a placeholder production bundle identity, and authoritative B01 arena cells and production content remain unavailable. No lab actor is substituted for a Qinghe world character.

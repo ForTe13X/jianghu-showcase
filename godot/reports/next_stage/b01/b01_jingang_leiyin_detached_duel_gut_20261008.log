@@ -1,0 +1,31 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[1m[INFO]:  [0musing [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+[4m
+
+res://tests/unit/test_rt_b01_jingang_leiyin_detached_duel.gd
+[0m* test_two_copy_control_build_resolves_a_deterministic_detached_duel
+B01 Leiyin control duel seed 71904: defeat at tick 2787; Chen Yu HP 0, Jin'gang HP 120; 127 actions, 122 hits, 39 misses, 3 toughness attempts [{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":21},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":711},{"accepted":false,"gain":40,"meter_after":40,"meter_before":0,"threshold":100,"tick":2510}], 0 stun effects applied, 38 source-turn Qi events; damage by attacker {"world_boss_jingang":120,"world_player":160}; final hash d1c8d7f50fd90bc6c7e61337ad25438486adedc069e2fe9e3ed74a19433ed0a9
+[1m1/1 passed.
+[0m
+
+
+
+[33m==============================================
+[0m[33m= Run Summary
+[0m[33m==============================================
+[0m
+Totals
+------
+Scripts               1
+Tests                 1
+Passing Tests         1
+Asserts            5645
+Time              1.827s
+
+
+[32m---- All tests passed! ----
+[0m

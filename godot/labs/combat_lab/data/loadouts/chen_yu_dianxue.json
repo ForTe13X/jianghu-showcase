@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"character_id": "npc.qinghe.chen_yu.dianxue",
+	"stance": "kill",
+	"passive_id": "",
+	"lightness_id": "",
+	"slots": [
+		{"skill_id": "skill.fist.leishen_yin", "target_rule": "all_adjacent_enemies", "conditions": []},
+		{"skill_id": "skill.dianxue.ruodian", "target_rule": "nearest_enemy", "conditions": []}
+	]
+}

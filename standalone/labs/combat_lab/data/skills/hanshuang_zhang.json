@@ -1,0 +1,19 @@
+{
+	"schema_version": 1,
+	"id": "skill.palm.hanshuang_zhang",
+	"display_name": "寒霜掌",
+	"school": "internal",
+	"tags": ["palm", "cold", "control"],
+	"action_type": "attack",
+	"cooldown": 2,
+	"qi_cost": 8,
+	"range": 1,
+	"power": 50,
+	"damage_type": "internal",
+	"target_rules_allowed": ["nearest_enemy", "lowest_hp_enemy"],
+	"target_rule_default": "nearest_enemy",
+	"effects": [
+		{"type": "damage"},
+		{"type": "apply_status", "status": "status.frostbite", "stacks": 1, "duration": 3, "chance": 10000}
+	]
+}

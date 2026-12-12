@@ -1,0 +1,1 @@
+Those phases use the selected source speed ratio. They remain starting values for a detached playtest, and this capture does not validate how the timing feels.

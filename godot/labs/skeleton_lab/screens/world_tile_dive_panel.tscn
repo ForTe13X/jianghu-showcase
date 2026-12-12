@@ -1,0 +1,67 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://labs/skeleton_lab/screens/world_tile_dive_panel.gd" id="1_dive"]
+
+[node name="WorldTileDivePanel" type="Control"]
+layout_mode = 0
+offset_right = 620.0
+offset_bottom = 250.0
+mouse_filter = 0
+clip_contents = true
+script = ExtResource("1_dive")
+
+[node name="Header" type="ColorRect" parent="."]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 4.0
+offset_right = 614.0
+offset_bottom = 31.0
+mouse_filter = 2
+color = Color(0.025, 0.047, 0.05, 0.95)
+
+[node name="Title" type="Label" parent="Header"]
+layout_mode = 0
+offset_left = 7.0
+offset_top = 4.0
+offset_right = 92.0
+offset_bottom = 24.0
+theme_override_colors/font_color = Color(0.941176, 0.917647, 0.87451, 1)
+text = "地块详图"
+
+[node name="CoordLabel" type="Label" parent="Header"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 94.0
+offset_top = 4.0
+offset_right = 190.0
+offset_bottom = 24.0
+text = "0,0 Z8"
+
+[node name="MetaLabel" type="Label" parent="Header"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 192.0
+offset_top = 4.0
+offset_right = 358.0
+offset_bottom = 24.0
+theme_override_colors/font_color = Color(0.941176, 0.917647, 0.87451, 1)
+text = "plain · courtyard · B3 · NPC2"
+
+[node name="Hint" type="Label" parent="Header"]
+layout_mode = 0
+offset_left = 360.0
+offset_top = 4.0
+offset_right = 512.0
+offset_bottom = 24.0
+theme_override_colors/font_color = Color(0.941176, 0.917647, 0.87451, 1)
+text = "拖曳跨格 · 滚轮缩放"
+horizontal_alignment = 2
+
+[node name="LeaveTile" type="Button" parent="Header"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 516.0
+offset_top = 2.0
+offset_right = 602.0
+offset_bottom = 25.0
+text = "返回天下"

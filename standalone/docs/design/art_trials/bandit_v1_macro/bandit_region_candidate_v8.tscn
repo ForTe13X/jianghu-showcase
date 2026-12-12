@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bandit_v1_macro/bandit_region_candidate_v7.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/bandit_v1_macro/bandit_watch_shed_v8.tscn" id="2_shed"]
+
+[node name="BanditRegionCandidateV8" instance=ExtResource("1_base")]
+
+[node name="WestAbandonedWatchShed" parent="Props" instance=ExtResource("2_shed")]

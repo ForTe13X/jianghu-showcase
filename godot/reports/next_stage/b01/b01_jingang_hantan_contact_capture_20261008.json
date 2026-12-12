@@ -1,0 +1,130 @@
+{
+	"battle_id": "rt.battle.b01_hantan_jingang_matchup_71903",
+	"board": [
+		"...",
+		"...",
+		"..."
+	],
+	"candidate_effect": {
+		"chance_bp": 3500,
+		"delay_begin_tick": 43,
+		"delay_until_tick": 103,
+		"duration_ticks": 60,
+		"effect_applied": true,
+		"kind": "action_delay"
+	},
+	"candidate_only": true,
+	"captured_date": "2026-10-08",
+	"content_hash": "ca9a28ff7fe6b3d14f8c5eec765016d434362d53741cc4bd1f37e400ce9b2675",
+	"execution_mode": "Godot 4.6.2 live game ViewportTexture",
+	"limits": [
+		"This is one scripted deterministic candidate card action on an open detached 3x3 board.",
+		"The source card is invoked through the reducer; the NPC policy did not autonomously choose Hantan Zhang.",
+		"The delay applies after Jin'gang's already-running Pudaokan action; it does not cancel that action.",
+		"No legacy timing equivalence, balance, source arena topology, world entry, save, settlement or reward is established."
+	],
+	"scenario_id": "rt.scenario.b01_jingang_source_statline_detached",
+	"schema": "jianghu.b01.jingang_hantan_contact_capture.v1",
+	"screenshot": {
+		"path": "reports/next_stage/b01/b01_jingang_hantan_contact_20261008.png",
+		"resolution": [
+			1280,
+			720
+		],
+		"sha256": "b6fe19bbce6ad204135a80fe7a447aa477020f3d01e318c7b8a59204ae3f634a"
+	},
+	"seed": 71903,
+	"source_action": {
+		"actor_id": "world_player",
+		"card_instance_id": "world_hantan_zhang_01",
+		"effect_event": {
+			"applied": true,
+			"attacker_id": "world_player",
+			"chance_bp": 3500,
+			"effect_kind": "action_delay",
+			"kind": "skill_effect_resolved",
+			"source": "melee",
+			"target_id": "world_boss_jingang",
+			"tick": 16
+		},
+		"hit_event": {
+			"attacker_id": "world_player",
+			"counter_eligible": false,
+			"countered": false,
+			"critical": true,
+			"critical_multiplier_bp": 25000,
+			"critical_passive_id": "mindlaw.huiyan_jue",
+			"damage": 42,
+			"flat_damage_reduction": 10,
+			"guarded": false,
+			"hit_chance_bp": 8100,
+			"hit_key": "16|act_world_player_0_hantan_jingang_viewport_contact|0|world_boss_jingang",
+			"kind": "hit",
+			"ledger_key": "act_world_player_0_hantan_jingang_viewport_contact|world_boss_jingang",
+			"poise_damage": 5,
+			"precise_guard": false,
+			"roll": 2161,
+			"source": "melee",
+			"target_id": "world_boss_jingang",
+			"tick": 16
+		},
+		"profile_ticks": [
+			16,
+			1,
+			17
+		],
+		"skill_id": "rt.skill.world_candidate_hantan_zhang",
+		"source_speed": 14,
+		"start_tick": 0
+	},
+	"source_sha256": {
+		"labs/combat_lab/data/encounters/pareto_boss_elemental.json": "7650c31c7eb7c8d992384d314a599b5a0109fa834fa047d93842982b4e3aa88d",
+		"labs/combat_lab/data/loadouts/boss_jingang.json": "15426ee35b67fd3f9bf3dd72ca7bff4cc81f9f1bf9a7d60953aee48689a9780c",
+		"labs/combat_lab/data/loadouts/chen_yu.json": "a487b383a786b3afff9de207b3e771aad6cec382618ab663854d7e1a394a7c99",
+		"labs/combat_lab/data/mindlaws/huiyan_jue.json": "9dad3771181e33db57b14bf6b2077ec4545c5fb0754dd65bd88c9607399a1924",
+		"labs/combat_lab/data/skills/hantan_zhang.json": "672cf67ee69496b4fe42a347e9efcbb63260dff4bb58328564df50fc65314f97",
+		"labs/combat_lab/data/skills/pudao_kan.json": "e4934be8775e66395157c09c87096bcaa0e3a9250d6e2097ff0015f3101da7d1",
+		"labs/combat_lab/data/statuses/jingang_bufang.json": "8b1a308068c3b486dfc1f7251f429857ad88f83bd46ba2e0655552f180ea6e40",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/decks.json": "6345fb336c7a13c329ebda0094a073b3f0509d48fefd43aa2e621368fec5a5d6",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/rulesets.json": "c8e7988cb292e558d086f3358ef977092f59055e6e583bdf6703d284c405915e",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/scenarios.json": "adbe5746d7b67d89f2eb5d91100bc7d2e3c0946d398abf36b607850110541934",
+		"labs/combat_rt_lab/data/experiments/b01_world_sparring_oneshot_v1/skills.json": "cef2b37eeb9b32f18216d3c8679d48d816b8187b3aee283824c0e64ea421f272",
+		"labs/combat_rt_lab/demo/rt_b01_jingang_source_statline.tscn": "56d3f9ec78e7b5f1e8a1df4fe01982236060055a23ca28ed85c38b848eb9fc8f",
+		"labs/combat_rt_lab/presentation/battle_session.gd": "3361a98062e53b9b84b2d516e02ea22b32b26e7604297bfd0050546a02f5e239",
+		"labs/combat_rt_lab/runtime/action_rules.gd": "6dfe7fea42400169f510dc6f237655a38b57ddc7967fb82e26013f8333995767",
+		"labs/combat_rt_lab/runtime/deck_rules.gd": "dc5274534b7f17b85b29e494c2f97b22190b6189c0a91786511bba564d4a2713",
+		"labs/combat_rt_lab/runtime/hit_rules.gd": "ed19a799c06db77e4c5a41ef57dfea54db5e5d0eabcf05a0a8210a4f926adb5b",
+		"labs/combat_rt_lab/runtime/rt_battle_factory.gd": "10925e6119f9d3890401596dbec21cad8326997cc019d62c328ebde28696e0d1",
+		"labs/combat_rt_lab/runtime/rt_battle_reducer.gd": "d59e962ad28b482f6753008bd6e7b105f4c04a9b0c304657c29621bccffc5656",
+		"labs/combat_rt_lab/runtime/rt_battle_step.gd": "4a47755a9df08e973597c81c621cbe58fc6e6c9b08ee3a9321f15d4a7e533c24",
+		"reports/next_stage/b01/b01_jingang_hantan_contact_capture_probe_20261008.gd": "019ff2b7aa43ba2c155afbc07586f216fa8f1bb9e83139a82eb3fe6105443363",
+		"reports/next_stage/b01/b01_jingang_hantan_contact_capture_probe_20261008.tscn": "fb3ef569478e28b827845003f97a0f67c1c52d116eac11e8a3199d156bb9b9da",
+		"tests/unit/test_rt_b01_jingang_hantan_contact.gd": "eb69876734b937242253bb325d7568818b4dc63f6ba34f507527dd45d213b1ed"
+	},
+	"success": true,
+	"target": {
+		"action_delay_until_tick": 103,
+		"actor_id": "world_boss_jingang",
+		"control_toughness_meter": 0,
+		"current_action": {
+			"phase_at_contact": "windup",
+			"ready_tick": 43,
+			"skill_id": "rt.skill.world_candidate_pudao_kan",
+			"start_tick": 6
+		},
+		"future_action_delay": {
+			"actor_id": "world_boss_jingang",
+			"duration_ticks": 60,
+			"kind": "action_window_delayed",
+			"source": "melee",
+			"tick": 16,
+			"until_tick": 103
+		},
+		"hp_after": 238,
+		"hp_before": 280,
+		"poise_after": 30,
+		"poise_before": 35,
+		"source_actor": "Jin'gang Venerable"
+	},
+	"topology_gate": "blocked_pending_authoritative_portal_endpoints_and_inner_wall_geometry"
+}

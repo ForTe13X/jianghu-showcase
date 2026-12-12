@@ -1,0 +1,64 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[1m[INFO]:  [0musing [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+
+
+res://tests/unit/test_world_sparring_duel_playtest.gd
+* test_detached_baseline_and_control_duels_load_exact_source_decks_and_tuning
+* test_exact_duel_source_qi_regenerates_on_tick_30_without_rng_changes
+* test_projection_b_routes_through_one_center_contact_cell
+* test_sweep_contact_uses_the_projected_center_approach_in_both_alley_candidates
+* test_liuye_projectile_crosses_the_two_cell_opening_in_both_alley_candidates
+* test_control_hold_leiyin_lands_and_applies_the_selected_stun
+* test_real_beiming_speed_moves_leiyin_contact_without_changing_rng_result
+* test_control_hold_hantan_lands_and_delays_the_rivals_next_action_window
+* test_source_action_timing_profiles_run_in_the_detached_duel
+* test_source_blade_skills_resolve_contact_from_their_authored_decks
+* test_real_baseline_and_control_builds_compare_their_core_contact_action
+* test_source_opening_core_action_reaches_the_periodic_draft
+* test_detached_baseline_and_control_candidates_finish_full_policy_duels
+B01 detached full duel baseline seed 71000: defeat at tick 1935; player HP 0, rival HP 1; 100 actions, 93 hits, 28 misses
+B01 detached full duel control seed 71000: player_win at tick 1750; player HP 41, rival HP 0; 88 actions, 83 hits, 24 misses
+B01 detached full duel baseline seed 71001: defeat at tick 1369; player HP 0, rival HP 96; 73 actions, 70 hits, 21 misses
+B01 detached full duel control seed 71001: player_win at tick 1787; player HP 18, rival HP 0; 90 actions, 86 hits, 20 misses
+B01 detached full duel baseline seed 71002: defeat at tick 1591; player HP 0, rival HP 79; 85 actions, 81 hits, 28 misses
+B01 detached full duel control seed 71002: player_win at tick 1887; player HP 15, rival HP 0; 96 actions, 88 hits, 28 misses
+B01 detached full duel baseline seed 71003: defeat at tick 2081; player HP 0, rival HP 1; 108 actions, 99 hits, 29 misses
+B01 detached full duel control seed 71003: defeat at tick 1959; player HP 0, rival HP 7; 100 actions, 91 hits, 26 misses
+B01 detached full duel baseline seed 71004: defeat at tick 1895; player HP 0, rival HP 52; 101 actions, 93 hits, 28 misses
+B01 detached full duel control seed 71004: player_win at tick 1834; player HP 15, rival HP 0; 94 actions, 89 hits, 28 misses
+B01 detached full duel baseline seed 71005: defeat at tick 1429; player HP 0, rival HP 57; 75 actions, 71 hits, 28 misses
+B01 detached full duel control seed 71005: defeat at tick 1820; player HP 0, rival HP 5; 96 actions, 90 hits, 30 misses
+B01 detached full duel baseline seed 71006: defeat at tick 1466; player HP 0, rival HP 58; 76 actions, 72 hits, 28 misses
+B01 detached full duel control seed 71006: player_win at tick 1875; player HP 18, rival HP 0; 94 actions, 88 hits, 22 misses
+B01 detached full duel baseline seed 71007: defeat at tick 1844; player HP 0, rival HP 29; 97 actions, 90 hits, 28 misses
+B01 detached full duel control seed 71007: player_win at tick 1824; player HP 12, rival HP 0; 94 actions, 88 hits, 20 misses
+B01 detached full duel baseline seed 71008: defeat at tick 1332; player HP 0, rival HP 82; 71 actions, 69 hits, 24 misses
+B01 detached full duel control seed 71008: defeat at tick 1494; player HP 0, rival HP 85; 75 actions, 70 hits, 18 misses
+B01 detached full duel baseline seed 71009: defeat at tick 1628; player HP 0, rival HP 61; 87 actions, 82 hits, 28 misses
+B01 detached full duel control seed 71009: player_win at tick 1869; player HP 12, rival HP 0; 95 actions, 89 hits, 30 misses
+* test_scripted_manual_command_trial_uses_the_exact_world_rival_pair
+B01 scripted manual command trial seed 71000: player_win at tick 1603; player HP 30, rival HP 0; final state 9b218c5911a3408497ec641651498d432ad58c43ca94483b8e95ece29091410d; commands {"basic_attack":46,"draft_commit":3,"move":1,"play_prepared":9}; events {"action_started":96,"hit":87,"miss":37,"move_completed":3,"move_started":3,"qi_regenerated":21}
+14/14 passed.
+
+
+
+
+==============================================
+= Run Summary
+==============================================
+
+Totals
+------
+Scripts               1
+Tests                14
+Passing Tests        14
+Asserts            1502
+Time              11.444s
+
+
+Ran Scripts matching "test_world_sparring_duel_playtest"
+---- All tests passed! ----

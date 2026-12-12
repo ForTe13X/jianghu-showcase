@@ -1,0 +1,12 @@
+{
+	"schema_version": 1,
+	"id": "item.curio.bagua_pan",
+	"display_name": "八卦盘",
+	"item_type": "curio",
+	"equip_slot": "trinket",
+	"rarity": "rare",
+	"stat_mods": {"defense": 6, "evasion": 3, "speed": -2},
+	"grant_status_ids": ["status.qinghe.yidao_huanshi"],
+	"base_value": 140,
+	"tags": ["tool", "scarce"]
+}

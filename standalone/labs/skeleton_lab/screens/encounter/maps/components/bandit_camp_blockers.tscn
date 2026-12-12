@@ -1,0 +1,52 @@
+[gd_scene load_steps=7 format=3]
+
+[sub_resource type="RectangleShape2D" id="Block_WestStorehouse"]
+size = Vector2(240, 162)
+[sub_resource type="RectangleShape2D" id="Block_EastStorehouse"]
+size = Vector2(202, 170)
+[sub_resource type="RectangleShape2D" id="Block_WestPalisade"]
+size = Vector2(88, 384)
+[sub_resource type="RectangleShape2D" id="Block_EastPalisade"]
+size = Vector2(68, 384)
+[sub_resource type="RectangleShape2D" id="Block_SouthWestPalisade"]
+size = Vector2(250, 84)
+[sub_resource type="RectangleShape2D" id="Block_SouthEastPalisade"]
+size = Vector2(240, 92)
+
+[node name="Blockers" type="Node2D"]
+
+[node name="WestStorehouse" type="StaticBody2D" parent="."]
+position = Vector2(886, 531)
+collision_mask = 0
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WestStorehouse"]
+shape = SubResource("Block_WestStorehouse")
+
+[node name="EastStorehouse" type="StaticBody2D" parent="."]
+position = Vector2(1199, 539)
+collision_mask = 0
+[node name="CollisionShape2D" type="CollisionShape2D" parent="EastStorehouse"]
+shape = SubResource("Block_EastStorehouse")
+
+[node name="WestPalisade" type="StaticBody2D" parent="."]
+position = Vector2(724, 576)
+collision_mask = 0
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WestPalisade"]
+shape = SubResource("Block_WestPalisade")
+
+[node name="EastPalisade" type="StaticBody2D" parent="."]
+position = Vector2(1334, 576)
+collision_mask = 0
+[node name="CollisionShape2D" type="CollisionShape2D" parent="EastPalisade"]
+shape = SubResource("Block_EastPalisade")
+
+[node name="SouthWestPalisade" type="StaticBody2D" parent="."]
+position = Vector2(805, 726)
+collision_mask = 0
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SouthWestPalisade"]
+shape = SubResource("Block_SouthWestPalisade")
+
+[node name="SouthEastPalisade" type="StaticBody2D" parent="."]
+position = Vector2(1248, 722)
+collision_mask = 0
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SouthEastPalisade"]
+shape = SubResource("Block_SouthEastPalisade")

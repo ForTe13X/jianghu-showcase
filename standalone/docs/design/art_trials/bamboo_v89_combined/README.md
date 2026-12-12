@@ -1,0 +1,7 @@
+# Bamboo V89 combined S1 V4 + F1 V8: opt-in composition
+
+Date: 2026-10-04. The [combined inherited PackedScene](bamboo_pass_v89_combined_v1.tscn) instances the [S1 ImageGen material layer](../bamboo_v89_s1_habitat/README.md) over the [F1 union-road V8 scene](../bamboo_v89_farm_fork/README.md). The two opt-in macro passes are now inspectable together. Normal Bamboo and Main are unchanged.
+
+Godot MCP Pro compiled the [capture driver](capture_combined_v1.gd), opened the exact combined scene and reported zero current editor errors. Its native 1280×720 capture exited `0` with empty [stderr](capture_combined_v1.stderr.log). The driver found the S1 textured mesh, six-point F1 walking path, all nine action anchors and spawn `(978,691)`, then saved [whole map](combined_v1_macro.png), [S1 pond/boardwalk](combined_v1_s1.png) and [east farm fork](combined_v1_east.png). Reviewed frames show the V4 ground and V8 fork in their intended separate compartments; S1 still needs a stronger nonrepeating vegetation mass, and the house-court fence contact remains tight.
+
+The 863-frame [V8 Main-host houseward/field MP4](../bamboo_v89_farm_fork/farm_fork_houseward_v8.mp4) belongs to V8 alone. The 181-frame [S1 V4 moving-camera MP4](../bamboo_v89_s1_habitat/s1_v4_sweep.mp4) belongs to V4 alone. **No combined-scene Main-host gameplay, full collision sweep, nine actions, cold Continue, GUT or export has been run.** Once the macro S1 cover and F1 court art pass native review, repeat those gates against this exact combined scene before normal-map admission.

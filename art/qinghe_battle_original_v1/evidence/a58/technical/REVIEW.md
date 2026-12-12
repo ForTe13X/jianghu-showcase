@@ -1,0 +1,13 @@
+# A58 independent Shen source/export REFUTE
+
+**A58_SHEN_SOURCE_EXPORT_REFUTE_COMPLETE — PASS_BOUNDED_SHEN_SOURCE_BINDINGS_AND_EXPORTS.** Frozen source rehashed before and after review: 297 members / 3,373,837 bytes; manifest `702d986bf559ff18bb3d6d59a9f640345d174da6e5e1e4d7cbbc24a4061acaf6`. Prior independent contract packet also verified: `a8d3431358b53eafadd92b0b0b5af26749c810629c6f474086e02ae73629f7f8`.
+
+All 68 bindings / 20 groups match the contract exactly. All 195 PNG files decoded (319 full frames); all 88 SVGs independently rasterized from 27,018 integer rectangles and matched PNG RGBA bytes. Body PNG/strip/cycle colors match A56 palette plus exactly A53 red_lit/indigo_lit, with binary alpha. Every four-frame body group has four distinct RGBA frames; this does not judge pose readability.
+
+Four idle cycles remain one-frame static PNGs. Four walk APNGs have 4 frames, exact 1/8s and infinite play; twelve attack/hit/down APNGs have exact 1/12s, 1/10s and 1s, 4 frames, plays=1. Both 39-frame overviews match their static timelines at independently derived 1/120-based boundary fractions, total exactly 4 seconds and plays=1. The reviewer independently found all 20 body locations in each overview from source-pixel matches, then verified all 1,560 current-frame placements against the contract-derived clock. No author layout metadata served as the oracle.
+
+All 24 actual semantic mutants were rejected, covering bindings, palette/alpha, SVG overflow/pixels, strip order, flattened/reordered/duplicate APNG, valid-CRC 83ms rounding, wrong walk plays, fabricated idle animation, overview timing and wrong current-frame placement. See NEGATIVE_CASES.json, negative_cases/, EXPORT_VERIFICATION.json and CHECKS.json.
+
+Reviewer diagnostic retained: attempt 01 read the A53 palette envelope as a flat map and raised KeyError before export checks. The parser now reads its actual colors field, with the exact two-color delta gate unchanged; the complete current run passes. Historical script/error/log are preserved under diagnostics/ and RUN_FAILURE.json.
+
+The A56 helper has its exact required hash. Static AST inspection of drawing/export recipe modules found no bitmap-ingestion or dynamic-execution calls; reads are metadata, output-replay checks and font loading. No author code was imported/executed. This supports the frozen recipe provenance claim, not all past author history or legal originality. Posture and identity labels are not visual evidence; separate native QA owns silhouette assessment. Source-only identities remain NOT_ADMITTED; no runtime, aesthetic or Human approval. Normal runtime clock is distinct; Godot was not run. All inputs remain unchanged. Freeze and stop.

@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_candidate_v2.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_wang_contact_v3.tscn" id="2_contact"]
+
+[node name="CliffRegionContactV3" instance=ExtResource("1_base")]
+
+[node name="CliffWangContactV3" parent="." instance=ExtResource("2_contact")]

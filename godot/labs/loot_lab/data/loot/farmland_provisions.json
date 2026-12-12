@@ -1,0 +1,8 @@
+{
+	"schema_version": 1,
+	"id": "loot.qinghe.farmland_provisions",
+	"display_name": "田庄粮房干粮",
+	"entries": [],
+	"roll_count": 0,
+	"guaranteed": ["item.consumable.qinghe_shaobing", "item.consumable.qinghe_shaobing"]
+}

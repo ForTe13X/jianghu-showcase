@@ -1,0 +1,85 @@
+{
+  "capture_frame_count": 2697,
+  "capture_frame_directory": "C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu/b01_continuous_walkthrough_frames",
+  "capture_frame_size": [
+    640.0,
+    360.0
+  ],
+  "capture_method": "Godot in-game ViewportTexture sampled from the running detached B01 presentation scene",
+  "capture_sample_rate": "one Godot viewport frame every four physics frames (nominally 15 fps)",
+  "draft_actor_commit_count": 34,
+  "draft_round_count_in_current_trace": 4,
+  "errors": [],
+  "event_counts": {
+    "action_started": 149,
+    "action_window_delayed": 2,
+    "actor_downed": 2,
+    "battle_finished": 2,
+    "card_discarded": 2,
+    "draft_closed": 17,
+    "draft_committed": 34,
+    "draft_offered": 28,
+    "draft_opened": 14,
+    "hard_cc_ended": 1,
+    "hard_cc_started": 1,
+    "hit": 135,
+    "miss": 36,
+    "move_completed": 6,
+    "move_started": 6,
+    "passive_effect_resolved": 24,
+    "phase_changed": 442,
+    "projectile_contact": 9,
+    "projectile_spawned": 9,
+    "skill_effect_resolved": 4
+  },
+  "last_combat_tick": 2249,
+  "last_event_summary": [
+    "hit:"
+  ],
+  "limitations": [
+    "The playback script selects cards and commits commands; this is not a human-input playtest.",
+    "The speed-11 trace sets the already source-derived speed on the detached candidate actor; it does not mutate or save a world character.",
+    "One speed-11 control trace and repeated speed-14 baseline attempts are separate detached traces in one continuous recording.",
+    "Candidate timing, poise, damage and control values remain tuning evidence, not balance results."
+  ],
+  "ok": true,
+  "reason": "capture duration reached",
+  "scenario_records": [
+    {
+      "battle_id": "rt.battle.b01_core_compare_control",
+      "initial_combat_tick": 0,
+      "player_source_speed": 11,
+      "scenario_id": "rt.scenario.b01_world_duel_control_hold",
+      "seed": 71000,
+      "started_at_capture_seconds": 0.0
+    },
+    {
+      "battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+      "initial_combat_tick": 0,
+      "player_source_speed": 14,
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+      "seed": 71000,
+      "started_at_capture_seconds": 36.017
+    },
+    {
+      "battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+      "initial_combat_tick": 0,
+      "player_source_speed": 14,
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+      "seed": 71086,
+      "started_at_capture_seconds": 86.483
+    },
+    {
+      "battle_id": "rt.battle.b01_world_duel_baseline_hold_timing",
+      "initial_combat_tick": 0,
+      "player_source_speed": 14,
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_hold_timing",
+      "seed": 71136,
+      "started_at_capture_seconds": 136.317
+    }
+  ],
+  "simulation_method": "RtBattleStep stepped at the 60 Hz physics callback; the presentation refreshed only from reducer results",
+  "terminal_result": "",
+  "wall_capture_seconds": 180.0,
+  "scenario_summary": "The 180-second take contains one control trace and three baseline attempts; two baseline attempts reached terminal results and restarted with new explicit seeds."
+}

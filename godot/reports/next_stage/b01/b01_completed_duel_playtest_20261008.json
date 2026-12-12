@@ -1,0 +1,151 @@
+{
+  "schema": "jianghu.b01.detached_candidate_duel_playtest.v1",
+  "captured_date": "2026-10-08",
+  "base_commit": "aea7af9ec11c7303cde88c976244f0b588048bfa",
+  "test_source_sha256": "A43B85A540C580083C0E3F6A2CE44393AEA6D4AFF549208A2BAF4F3A9408F03E",
+  "project_root": "godot/",
+  "engine": "Godot 4.6.2.stable.official.71f334935",
+  "content_directory": "res://labs/combat_rt_lab/data/experiments/b01_world_sparring_duel_v1",
+  "content_hash": "3cd7de1fe7ac09ff20c8e6e264fd0c576412c17b69ab6e2d5db1114f267fed83",
+  "candidate_only": true,
+  "route": {
+    "test": "res://tests/unit/test_world_sparring_duel_playtest.gd::_run_candidate_policy_duel",
+    "simulation": "RtBattleFactory.begin + RtBattleStep.step",
+    "capture": "Godot MCP Pro running game; detached reducer result assigned to the scene state for viewport rendering",
+    "player_policy": "opening draft selected by test policy, then Auto mode",
+    "rival_policy": "authored NPC policy",
+    "draft_policy": "select one offered copy per unique source skill first, then fill to the authored selection count",
+    "seed": 71004
+  },
+  "battle_id_correction": {
+    "cause": "String.get_slice('.', -1) produced an empty scenario suffix in the helper, so the two full-duel tests shared IDs ending in __71004 and used different RNG streams from the intended scenario-specific live route.",
+    "fix": "Derive the suffix with scenario_id.trim_prefix('rt.scenario.') and assert the expected scenario-specific battle ID in each case.",
+    "superseded_pre_fix_results": {
+      "baseline": {
+        "battle_id": "rt.battle.b01_full_policy__71004",
+        "terminal_result": "defeat",
+        "combat_tick": 1332,
+        "player_hp": 0,
+        "rival_hp": 77,
+        "actions": 71,
+        "hits": 70,
+        "misses": 18
+      },
+      "control": {
+        "battle_id": "rt.battle.b01_full_policy__71004",
+        "terminal_result": "defeat",
+        "combat_tick": 1633,
+        "player_hp": 0,
+        "rival_hp": 46,
+        "actions": 86,
+        "hits": 83,
+        "misses": 19
+      }
+    }
+  },
+  "results": [
+    {
+      "label": "baseline",
+      "scenario_id": "rt.scenario.b01_world_duel_baseline_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71004",
+      "terminal_result": "defeat",
+      "combat_tick": 1852,
+      "player_hp": 0,
+      "rival_hp": 70,
+      "actions": 99,
+      "hits": 92,
+      "misses": 28
+    },
+    {
+      "label": "control",
+      "scenario_id": "rt.scenario.b01_world_duel_control_timing",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71004",
+      "terminal_result": "defeat",
+      "combat_tick": 1929,
+      "player_hp": 0,
+      "rival_hp": 31,
+      "actions": 102,
+      "hits": 96,
+      "misses": 34
+    }
+  ],
+  "owner_selected_candidate_policies": {
+    "legacy_damage_mapping": "fixed median divided by 5",
+    "hit_chance": "preserve per-skill legacy hit chance with deterministic rolls and explicit save/RNG compatibility",
+    "cooldown": "count the actor's future action windows",
+    "stun_starting_tuning": "30 realtime ticks per legacy turn; Chen Yu's two-turn Leiyin stun maps to 60 ticks",
+    "chill": "delay the target's future action windows by the mapped duration",
+    "deck_frequency": "two copies per source skill",
+    "speed": "scale action cycle by source speed ratio",
+    "range": "keep RT cell range",
+    "poise_tuning": "40/35 for this detached candidate only; not world character stats",
+    "timing": "try the current unvalidated timing profiles in the detached duel",
+    "topology": "blocked pending authoritative source cell portals and interior wall geometry"
+  },
+  "validation": {
+    "focused_gut": {
+      "command": "Godot_v4.6.2-stable_win64_console.exe --headless --path godot -s res://addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gselect=test_world_sparring_duel_playtest -gexit",
+      "result": "pass",
+      "scripts": 1,
+      "tests": 12,
+      "assertions": 1378,
+      "failures": 0,
+      "elapsed_seconds": 1.632
+    },
+    "changed_script_compile": {
+      "command": "Godot_v4.6.2-stable_win64_console.exe --headless --path godot --check-only -s res://tests/unit/test_world_sparring_duel_playtest.gd",
+      "result": "pass"
+    },
+    "rng_check": {
+      "command": "python tools/check_rng.py godot/tests/unit/test_world_sparring_duel_playtest.gd",
+      "result": "pass",
+      "files": 1,
+      "violations": 0
+    },
+    "diff_check": "pass for changed source"
+  },
+  "captures": [
+    {
+      "file": "reports/next_stage/b01/b01_full_duel_baseline_opening_20261008.png",
+      "stage": "baseline scene preview before detached reducer run",
+      "preview_seed": 71004,
+      "preview_battle_id": "rt.battle.b01_world_duel_baseline_timing",
+      "resolution": "1280x720",
+      "sha256": "36213CB8988DA47676F8AD94640A0CF1CA950775E512337C32273D8EBB9C686B"
+    },
+    {
+      "file": "reports/next_stage/b01/b01_full_duel_baseline_terminal_20261008.png",
+      "stage": "baseline detached terminal state rendered in game",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_baseline_timing_71004",
+      "resolution": "1280x720",
+      "sha256": "A8BBD66C3541B908A87D6F8F567E78B5117C5A95A7504465C14C0D13533409BE"
+    },
+    {
+      "file": "reports/next_stage/b01/b01_full_duel_control_opening_20261008.png",
+      "stage": "control scene preview before detached reducer run",
+      "preview_seed": 71005,
+      "preview_battle_id": "rt.battle.b01_world_duel_control_timing",
+      "resolution": "1280x720",
+      "sha256": "79499D6AAF625223FE9B1A531B5E96A97D0B76CAC1C4F3E6ED265D6BB1E33822"
+    },
+    {
+      "file": "reports/next_stage/b01/b01_full_duel_control_terminal_20261008.png",
+      "stage": "control detached terminal state rendered in game",
+      "battle_id": "rt.battle.b01_full_policy_b01_world_duel_control_timing_71004",
+      "resolution": "1280x720",
+      "sha256": "DD6BFEDBC98CCFCB70E512C51A80F9F0369817F86D4E3CE08DDF50439FD630DE"
+    }
+  ],
+  "related_narrated_walkthrough": {
+    "file": "../../../../reports/next_stage/b01/walkthrough_2026-10-07/jianghu_next_stage_walkthrough_2026-10-07_live_route_continuous_b01.mp4",
+    "format": "continuous Godot in-game B01 footage with English Edge-TTS narration and burned-in captions",
+    "updated_for_this_duel_run": false
+  },
+  "limits": [
+    "One fixed seed and automated player Auto policy; this is not ordinary human input or balance evidence.",
+    "Both trials ended in player defeat. The control's 31 remaining rival HP versus baseline's 70 is a single-seed observation, not a win-rate or balance conclusion.",
+    "No world save, settlement, rewards, or production battle entry were exercised.",
+    "The owner's source-geometry hold remains active; B01 world battle entry and B02 remain closed.",
+    "The existing narrated B01 walkthrough predates this corrected duel run and was not refreshed here."
+  ]
+}

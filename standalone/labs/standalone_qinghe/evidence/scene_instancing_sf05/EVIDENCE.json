@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "task": "TS-05 Qinghe Town enterable exterior building PackedScenes",
+  "capture_date": "2026-09-28",
+  "standalone_project": "D:\\Documents\\Dev\\jianghu-standalone-20260924",
+  "engine": "Godot 4.6.2 stable",
+  "result": "passed",
+  "building_scene": {
+    "packed_scene": "res://labs/skeleton_lab/screens/qinghe_town/qinghe_town_building.tscn",
+    "children": ["FootprintShadow", "Facade (Sprite2D)", "Porch (Sprite2D)"],
+    "instances": 6,
+    "data_contract": "Art texture resolves from the authored building ID; rect and sort Y resolve from QingheTownLayout's footprint; north-facing authored door selects the porch overlay.",
+    "shadow_raster": "Reuses the same draw_colored_polygon call and footprint points as the previous painter.",
+    "authority": "Town/layout retains geometry, collision, thresholds and locality; Main and SkeletonGameState retain canonical interaction/action/save/RNG ownership."
+  },
+  "art_provenance": {
+    "manifest": "labs/skeleton_lab/assets/qinghe_town_v3/ASSET_MANIFEST.md",
+    "factory": "PixelLab MCP",
+    "facades": ["building_yunshang_cloth.png", "building_huichun_clinic.png", "building_east_teahouse.png", "building_sihai_inn.png", "building_post_station.png", "building_six_doors.png"],
+    "porch": "porch_48.png",
+    "asset_note": "Existing authored PixelLab outputs were reused; no generated source art changed in TS-05."
+  },
+  "tests": {
+    "test_qinghe_town_screen": {"tests": 54, "passing": 54, "assertions": 1256, "exit_code": 0, "log": "town_screen_gut.log"},
+    "test_qinghe_town_density": {"tests": 15, "passing": 15, "assertions": 1055, "exit_code": 0, "log": "town_density_gut.log"},
+    "test_qinghe_town_living_actions": {"tests": 37, "passing": 37, "assertions": 1409, "exit_code": 0, "log": "town_living_actions_gut.log"},
+    "focused_total": {"tests": 106, "passing": 106, "assertions": 3720},
+    "full_project_unit_suite": {"scripts": 106, "tests": 3171, "passing": 3171, "assertions": 98351, "exit_code": 0, "log": "full_gut.log"},
+    "editor_import_scan": {"exit_code": 0, "script_parse_errors": 0, "mcp_pro_version": "1.16.0", "registered_commands": 177, "log": "editor_import_scan.log"}
+  },
+  "gameplay_capture": {
+    "driver": "labs/standalone_qinghe/canonical_post_station_tour.gd",
+    "mode": "Godot Movie Maker, normal Main/Town scene and input tour",
+    "file": "town_building_scene_tour.mp4",
+    "resolution": "1280x720",
+    "codec": "H.264 High, yuvj420p full range, AAC audio",
+    "frame_rate": 30,
+    "frames": 697,
+    "duration_seconds": 23.233333,
+    "route": "Input E enters the Post Station; move to the PixelLab ledger; blocked push verifies its authored solid cell; E opens Main-owned route detail; input returns and exits.",
+    "checks": {"valid_game_state": true, "state_hash_unchanged": true, "saved_state_matches": true, "live_world_rng_unchanged": true, "door_enter_and_exit": true, "ledger_prompt_and_route_detail": true},
+    "scope": "Automated evidence capture, not a human playtest."
+  },
+  "visual_review": {
+    "stills": ["town_exterior.png", "ledger_prompt.png", "ledger_route_detail.png"],
+    "comparison": "All three stills are pixel-identical to TS-04 counterparts.",
+    "finding": "The six facade Sprite2Ds, shadow child and selected porches retain the captured exterior pixels; ledger prompt and route detail are unchanged."
+  },
+  "sha256": {
+    "town_building_scene_tour.mp4": "15623CD9B752E6A091954DDEE0A1C4314B74DA07F3849FE0F674DC73BDEED190",
+    "town_exterior.png": "7DB8609C69DE1A0E94FBAC4D5D49999A045F7E4DAEACC957487C105FC9E90ABE",
+    "ledger_prompt.png": "0EE010E28C6BFCB054950A36B9811F4AB4C06525D919A93182146F7F7938394E",
+    "ledger_route_detail.png": "7B33ED66B60792917552F3EC100F1722D254DC59F4700E2B388A3AA2531106A2",
+    "capture.log": "5BF108D53133153154A4C6B8F657ABFE8AF12C7BBEEEF3CFE97D4D53A5A9924B",
+    "editor_import_scan.log": "0FBB7F0CAB6AE1C83E1E65ACAF2A27E47458485D4946E676C0A2A265BAB25AA4",
+    "full_gut.log": "D3BD29B534A64ED651E41C84E2DA3AC2B02D29AA507F7DCD2ABC4B3D7B0F5946",
+    "town_screen_gut.log": "C2CEABEF7C10DAA6F6001408906C127B301E0B71CF53A10C493FAC9BBB392766",
+    "town_density_gut.log": "7DDEF70F676F3D7161EBD8AD617E77FF1C83D5BDFFDDF3625B7DA4C82DB1683F",
+    "town_living_actions_gut.log": "D578640205530D3FEF5D1F9475A816579F82E41FD9875EE92897A168AEFAD6EA",
+    "qinghe_town.gd": "6EF6D90FC12F2FA8DFEBC6355CC558F0DC26D4E134A3E10FDA110532B832D57A",
+    "qinghe_town_art.gd": "11ECCBDE86EEA13B443C75C955DFD0FC58B29378BAD241A04FD9891303BBFC3B",
+    "qinghe_town_world.gd": "231F56FE1EC4E0B15F4CD30BCFB4B5368F37930F3B58010FDE739F6F5BB9F72C",
+    "qinghe_town_building.gd": "D343541253225FB715060A16B4845BB8949BD09DA573DC472FF1DE0604D0CD93",
+    "qinghe_town_building.tscn": "CD062C272DE36858E13658904CFD3061D80A77C5AD9435FD16BD704EF44BAF63",
+    "qinghe_town_building_shadow.gd": "EB538AE82675E7C5490DCCA222B830D641533FEFBAED74796AD7A85E13747DFF",
+    "test_qinghe_town_screen.gd": "A4D1EFAA03A6845A9131F37FC022C24014035C232CFC9EF3E4C60DD289D591AC",
+    "asset_manifest.md": "FF8F9FD394B8C6B6FC08931072509B5C523A7C448992E0193D141C7A32390BC4",
+    "building_yunshang_cloth.png": "935D8E6E922E35C8BD16025EDD6E9D5EEA1987CF6D7F5F05A1E62AF1CA054053",
+    "building_huichun_clinic.png": "3F2C56F2086E071D8EAB2E1A9D501C31C4E0B4FA9F35292772D2347AF91030C2",
+    "building_east_teahouse.png": "F77A4D036808798F1E6BB534E3155E3FC8A1EA36A52BFEF1973478F6B4816E13",
+    "building_sihai_inn.png": "4962330C6358B1B8DEB8300328E123F34B4345F1C85ADEC9DF384BA2FFE332FB",
+    "building_post_station.png": "144CDE6E4BFCB4B6DE17B617FBA8CE4EAB0A9A6954B8456529FCDB190F933D9A",
+    "building_six_doors.png": "7290061F6C0965C72EF26CC694F59B69EB9F548E55E33ED214DF597C8322AC6D",
+    "porch_48.png": "8F8AC9A39EFFF5E6DB2C60100B867F0F691F8BA6E050DE9FA78008E62F44A7E7"
+  },
+  "godot_mcp_pro": {
+    "project_plugin_enabled": true,
+    "project_mcp_json": ".mcp.json",
+    "verified_engine_start": "Godot 4.6.2 editor import starts project MCP Pro v1.16.0 and registers 177 commands.",
+    "editor_command_connection": "Global connector and MCP CLI resolve to D:/Documents/Dev/living-town/game/ and were not used for the standalone project."
+  }
+}

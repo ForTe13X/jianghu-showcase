@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/burial_v1_macro/burial_region_candidate_v7.tscn" id="1_base"]
+[ext_resource type="PackedScene" path="res://docs/design/art_trials/burial_v1_macro/burial_surface_v9.tscn" id="2_surface"]
+
+[node name="BurialRegionCandidateV9" instance=ExtResource("1_base")]
+
+[node name="Ground" parent="."]
+visible = false
+
+[node name="WangGroundV2" parent="."]
+visible = false
+
+[node name="BurialSurfaceV9" parent="." instance=ExtResource("2_surface")]

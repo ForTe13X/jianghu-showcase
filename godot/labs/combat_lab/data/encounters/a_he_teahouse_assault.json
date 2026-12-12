@@ -1,0 +1,30 @@
+{
+	"schema_version": 1,
+	"id": "encounter.qinghe.a_he_teahouse_assault",
+	"display_name": "东门茶棚·阿禾遇袭",
+	"topology_id": "topology.arena.qinghe_east_teahouse_floor_1",
+	"objective": "defeat",
+	"doctrine": "",
+	"sweep_allowed": false,
+	"intel_level": 3,
+	"units": [
+		{
+			"id": "player",
+			"side": "player",
+			"zone": "teahouse_west",
+			"cell": [0, 2],
+			"character": {"id": "npc.qinghe.chen_yu", "display_name": "陈羽", "stats": {"hp": 120, "inner": 60, "attack": 24, "defense": 12, "speed": 14, "evasion": 8}},
+			"loadout_id": "npc.qinghe.chen_yu",
+			"qi_regen": 6
+		},
+		{
+			"id": "a_he",
+			"side": "enemy",
+			"zone": "teahouse_east",
+			"cell": [4, 2],
+			"character": {"id": "npc.qinghe.a_he", "display_name": "阿禾", "stats": {"hp": 72, "inner": 0, "attack": 7, "defense": 4, "speed": 10, "evasion": 4}},
+			"loadout_id": "npc.qinghe.a_he",
+			"qi_regen": 0
+		}
+	]
+}

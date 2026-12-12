@@ -1,0 +1,41 @@
+{
+  "verdict": "PASS_BOUNDED_DIRECTIONAL_SOURCE_BINDINGS_AND_EXPORTS",
+  "role": "Independent REFUTE",
+  "source_root": "D:/Documents/Dev/Jianghu-outputs/qinghe-a56-directional-art-20260906",
+  "source_manifest_sha256": "58d338d4a0a9a022bb3320d8b9bc86fd5a9bb0605ad09856e766d206b2e6a541",
+  "source_member_count": 184,
+  "source_member_bytes": 1638045,
+  "independent_contract_path": "D:/Documents/Dev/Jianghu-outputs/qinghe-a56-directional-contract-review-20260906/CONTRACT.json",
+  "independent_contract_sha256": "8c0788f5b6d4d8e2946dc571aacb195abb7da365ef3a1df56cf441f5238d5919",
+  "binding_count": 52,
+  "directional_groups": 16,
+  "png_files_decoded": 104,
+  "decoded_frames": 154,
+  "svg_png_pairs": 68,
+  "svg_rectangles_independently_rasterized": 20584,
+  "cycle_apng_count": 12,
+  "static_a_he_idle_cycles": 4,
+  "preview_apng_count": 2,
+  "negative_count": 19,
+  "checks": 404,
+  "all_checks_pass": true,
+  "all_inputs_unchanged": true,
+  "tools": {
+    "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "pillow": "12.3.0",
+    "svg": "Independent strict integer opaque SVG rectangle rasterizer using stdlib ElementTree + bytearray; exactly the supported primitives observed in all 68 SVGs.",
+    "apng": "Pillow decoded/composited full RGBA frames plus independent PNG chunk CRC/sequence/bounds and exact rational fcTL timing parser."
+  },
+  "limits": [
+    "This verifies source bindings and lossless exports, not aesthetic direction, animation appeal, gameplay, Godot runtime behavior or Human acceptance.",
+    "A-He idle cycle files are intentionally static PNGs without encoded duration/loop. Their one-frame cardinality and 4 fps/loop true metadata match the contract; no fabricated APNG timing is claimed.",
+    "Author generator/checker files and AUTHOR_CHECKS.json were hashed as opaque packet members only, never imported, executed or used as validation evidence.",
+    "The classification and hashes are new source-only identities. Historical runtime manifest pins are lineage references and do not confer runtime admission.",
+    "Preview APNG sequences were verified against their supplied static timelines; the artistic content/layout of montage and background contact sheets was not judged.",
+    "No Godot or paid tools were run. No repository or frozen input writes occurred."
+  ],
+  "aesthetic_acceptance": "NOT_ASSESSED",
+  "runtime_acceptance": "NOT_RUN",
+  "gameplay_acceptance": "NOT_RUN",
+  "human_acceptance": "NOT_RUN"
+}

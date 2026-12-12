@@ -1,0 +1,21 @@
+{
+  "source": "D:\\Documents\\Dev\\jianghu-standalone-20260924\\labs\\skeleton_lab\\assets\\encounter_tiles\\escort_yard_wilderness_688x384.png",
+  "source_sha256": "FDAD80670254CC301A31C37805BCA741BEB08B69A6E6BE4044F6DCDD7F857782",
+  "output": "D:\\Documents\\Dev\\jianghu-standalone-20260924\\docs\\design\\art_trials\\escort_ground_contact_v4\\escort_south_ground_contact_v4.png",
+  "output_sha256": "1EEC23F72C360C0A575791C530951743E02D2F4A027C3BD6F653081728F2506E",
+  "size": [
+    688,
+    24
+  ],
+  "world_origin": [
+    680,
+    768
+  ],
+  "top_row_exact_source_match": true,
+  "sampled_source_rows": [
+    383,
+    383
+  ],
+  "source_file_modified": false,
+  "collision_added": false
+}

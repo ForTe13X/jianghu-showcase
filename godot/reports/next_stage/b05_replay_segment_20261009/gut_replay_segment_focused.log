@@ -1,0 +1,33 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[INFO]:  using [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+
+
+res://tests/unit/test_rt_replay_segment_verifier.gd
+* test_recomputes_each_step_and_returns_the_terminal_state
+* test_empty_segment_stays_at_its_committed_base_only
+* test_rejects_foreign_or_unbound_base_even_when_the_transcript_is_self_consistent
+* test_rejects_forged_commands_state_events_diagnostics_and_final_hash
+* test_recomputes_policy_instead_of_obeying_a_rewritten_policy_trace
+5/5 passed.
+
+
+
+
+==============================================
+= Run Summary
+==============================================
+
+Totals
+------
+Scripts               1
+Tests                 5
+Passing Tests         5
+Asserts             121
+Time              0.638s
+
+
+---- All tests passed! ----

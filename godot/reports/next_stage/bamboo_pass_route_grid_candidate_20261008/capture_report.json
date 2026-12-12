@@ -1,0 +1,31 @@
+{
+  "schema": "jianghu.qinghe.bamboo_pass_route_grid_capture.v1",
+  "candidate_only": true,
+  "runtime_registration": false,
+  "world_state_mutated": false,
+  "rng_service_used": false,
+  "godot": {
+    "version": "4.6.2.stable.official.71f334935",
+    "mcp_pro_version": "1.16.0",
+    "editor_errors": 0
+  },
+  "capture": {
+    "path": "route_grid_review.png",
+    "method": "in-game ViewportTexture via get_viewport().get_texture().get_image().save_png()",
+    "resolution_px": [1280, 720],
+    "bytes": 200871,
+    "sha256": "d941fe613c1ff155a8e939fae8eb82df7b33bcae4b6c8a71cf7142a5cacd5c21"
+  },
+  "inputs": {
+    "layout": "candidate_layout.json",
+    "layout_sha256": "459ccfc5ffcaa2cdd0374e8d8f3490c78692dca28a08d6916f6d79d65af48d90",
+    "audit_report": "audit_report.json",
+    "camera_capture_report": "camera_capture_report.json",
+    "source_asset_hashes_recorded_in": "audit_report.json"
+  },
+  "limits": [
+    "The capture is a static review composition, not a gameplay walkthrough or traversal result.",
+    "Visual route masks do not establish collision, navigation, walkability, portal endpoints, or authoritative arena geometry.",
+    "No candidate art or route data is registered in the runtime map."
+  ]
+}

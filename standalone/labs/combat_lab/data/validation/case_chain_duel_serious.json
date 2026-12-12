@@ -1,0 +1,15 @@
+{
+	"schema_version": 1,
+	"id": "case.dp2.chain_duel_serious",
+	"base_scenario": "encounter.qinghe.chain_duel_serious",
+	"build_id": "build.dp2.chen_yu_chain",
+	"power_tier": "master",
+	"archetype": "control_chain",
+	"matrix_role": "off_matrix",
+	"variant_role": "candidate",
+	"pair_id": "pair.dp2.chain_duel",
+	"metric": "objective_success_bp",
+	"threshold_bp": 5000,
+	"seed_start": 1,
+	"runs": 300
+}

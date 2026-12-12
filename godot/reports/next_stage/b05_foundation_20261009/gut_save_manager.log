@@ -1,0 +1,496 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+---  GUT  ---
+[INFO]:  using [C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/Jianghu] for temporary output.
+Godot version:  4.6.2
+GUT version:  9.6.0
+
+
+res://tests/unit/test_save_manager.gd
+* test_save_load_round_trip
+* test_latest_readable_version_tracks_first_valid_slot_without_mutating_saves
+ERROR: SaveManager.load_latest: 存档版本 11 高于当前 9（来自更新版本？）'user://test_savemanager/save.json'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_latest (res://core/save_manager.gd:244)
+       [1] test_latest_readable_version_tracks_first_valid_slot_without_mutating_saves (res://tests/unit/test_save_manager.gd:82)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] test_scripts (res://addons/gut/gut.gd:1030)
+       [5] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [6] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [7] main (res://addons/gut/cli/gut_cli.gd:284)
+       [8] _init (res://addons/gut/gut_cmdln.gd:38)
+ERROR: SaveManager.load_latest: 'user://test_savemanager' 无可用存档（缺失/损坏/不可迁移）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_latest (res://core/save_manager.gd:253)
+       [1] test_latest_readable_version_tracks_first_valid_slot_without_mutating_saves (res://tests/unit/test_save_manager.gd:82)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] test_scripts (res://addons/gut/gut.gd:1030)
+       [5] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [6] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [7] main (res://addons/gut/cli/gut_cli.gd:284)
+       [8] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '高于当前'.
+[ExpectedError]Expected push_error error containing '无可用存档'.
+* test_load_returns_int_typed
+* test_save_version_recorded
+* test_save_rejects_bad_version
+ERROR: SaveManager.save: save_version 须为正整数，得到 0
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:173)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_save_rejects_bad_version (res://tests/unit/test_save_manager.gd:105)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [5] test_scripts (res://addons/gut/gut.gd:1030)
+       [6] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [7] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [8] main (res://addons/gut/cli/gut_cli.gd:284)
+       [9] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '正整数'.
+* test_save_rejects_non_canonical_state
+ERROR: StateHash: 数值 1.5 非整数，无法 canonical 化（canonical state 须整数/定点，见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] canonical_string (res://core/state_hash.gd:49)
+       [1] _encode_dict (res://core/state_hash.gd:89)
+       [2] canonical_string (res://core/state_hash.gd:65)
+       [3] of (res://core/state_hash.gd:24)
+       [4] _save_unlocked (res://core/save_manager.gd:175)
+       [5] save (res://core/save_manager.gd:87)
+       [6] test_save_rejects_non_canonical_state (res://tests/unit/test_save_manager.gd:111)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [9] test_scripts (res://addons/gut/gut.gd:1030)
+       [10] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [11] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [12] main (res://addons/gut/cli/gut_cli.gd:284)
+       [13] _init (res://addons/gut/gut_cmdln.gd:38)
+ERROR: SaveManager.save: state 非 canonical（含小数 float/非串键），拒绝写盘（见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:177)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_save_rejects_non_canonical_state (res://tests/unit/test_save_manager.gd:111)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [5] test_scripts (res://addons/gut/gut.gd:1030)
+       [6] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [7] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [8] main (res://addons/gut/cli/gut_cli.gd:284)
+       [9] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '非整数'.
+[ExpectedError]Expected push_error error containing '非 canonical'.
+* test_save_rejects_a_file_in_place_of_the_slot_directory
+ERROR: SaveManager: 存档路径已是文件，不能作为目录 'user://test_savemanager/not_a_directory'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _ensure_dir (res://core/save_manager.gd:499)
+       [1] _acquire_write_lock (res://core/save_manager.gd:117)
+       [2] save (res://core/save_manager.gd:84)
+       [3] test_save_rejects_a_file_in_place_of_the_slot_directory (res://tests/unit/test_save_manager.gd:121)
+       [4] _run_test (res://addons/gut/gut.gd:615)
+       [5] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [6] test_scripts (res://addons/gut/gut.gd:1030)
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [9] main (res://addons/gut/cli/gut_cli.gd:284)
+       [10] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '存档路径已是文件'.
+* test_integrity_detects_tampered_state
+ERROR: SaveManager.read_envelope: 完整性校验失败（期望 879aafeaba7c2f7acafb48db8f66b5399b17d8162fea9775c067cfd3bf9cf56f，重算得 dbdfb239a1fd24c600cb695fb475ce16e1ab6297be9e2abaabb150e210b77932）'user://test_savemanager/save.json'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:341)
+       [1] test_integrity_detects_tampered_state (res://tests/unit/test_save_manager.gd:135)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] test_scripts (res://addons/gut/gut.gd:1030)
+       [5] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [6] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [7] main (res://addons/gut/cli/gut_cli.gd:284)
+       [8] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '完整性校验失败'.
+* test_integrity_detects_tampered_hash
+ERROR: SaveManager.read_envelope: 完整性校验失败（期望 0000000000000000000000000000000000000000000000000000000000000000，重算得 879aafeaba7c2f7acafb48db8f66b5399b17d8162fea9775c067cfd3bf9cf56f）'user://test_savemanager/save.json'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:341)
+       [1] test_integrity_detects_tampered_hash (res://tests/unit/test_save_manager.gd:144)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] test_scripts (res://addons/gut/gut.gd:1030)
+       [5] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [6] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [7] main (res://addons/gut/cli/gut_cli.gd:284)
+       [8] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '完整性校验失败'.
+* test_rotation_keeps_three_generations
+* test_load_latest_returns_newest
+* test_load_latest_rejects_future_v10_and_preserves_envelope_bytes
+ERROR: SaveManager.load_latest: 存档版本 10 高于当前 9（来自更新版本？）'user://test_savemanager/save.json'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_latest (res://core/save_manager.gd:244)
+       [1] test_load_latest_rejects_future_v10_and_preserves_envelope_bytes (res://tests/unit/test_save_manager.gd:180)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] test_scripts (res://addons/gut/gut.gd:1030)
+       [5] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [6] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [7] main (res://addons/gut/cli/gut_cli.gd:284)
+       [8] _init (res://addons/gut/gut_cmdln.gd:38)
+ERROR: SaveManager.load_latest: 'user://test_savemanager' 无可用存档（缺失/损坏/不可迁移）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_latest (res://core/save_manager.gd:253)
+       [1] test_load_latest_rejects_future_v10_and_preserves_envelope_bytes (res://tests/unit/test_save_manager.gd:180)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [4] test_scripts (res://addons/gut/gut.gd:1030)
+       [5] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [6] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [7] main (res://addons/gut/cli/gut_cli.gd:284)
+       [8] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '高于当前'.
+[ExpectedError]Expected push_error error containing '无可用存档'.
+* test_failed_save_preserves_old
+ERROR: StateHash: 数值 1.5 非整数，无法 canonical 化（canonical state 须整数/定点，见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] canonical_string (res://core/state_hash.gd:49)
+       [1] _encode_dict (res://core/state_hash.gd:89)
+       [2] canonical_string (res://core/state_hash.gd:65)
+       [3] of (res://core/state_hash.gd:24)
+       [4] _save_unlocked (res://core/save_manager.gd:175)
+       [5] save (res://core/save_manager.gd:87)
+       [6] test_failed_save_preserves_old (res://tests/unit/test_save_manager.gd:203)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [9] test_scripts (res://addons/gut/gut.gd:1030)
+       [10] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [11] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [12] main (res://addons/gut/cli/gut_cli.gd:284)
+       [13] _init (res://addons/gut/gut_cmdln.gd:38)
+ERROR: SaveManager.save: state 非 canonical（含小数 float/非串键），拒绝写盘（见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:177)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_failed_save_preserves_old (res://tests/unit/test_save_manager.gd:203)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [5] test_scripts (res://addons/gut/gut.gd:1030)
+       [6] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [7] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [8] main (res://addons/gut/cli/gut_cli.gd:284)
+       [9] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing '非整数'.
+[ExpectedError]Expected push_error error containing '非 canonical'.
+* test_writer_lock_rejects_a_second_process_without_rotating_the_committed_slot
+ERROR: SaveManager: save slot is held by process 19640
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _acquire_write_lock (res://core/save_manager.gd:137)
+       [1] save (res://core/save_manager.gd:84)
+       [2] test_writer_lock_rejects_a_second_process_without_rotating_the_committed_slot (res://tests/unit/test_save_manager.gd:226)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+       [5] test_scripts (res://addons/gut/gut.gd:1030)
+       [6] run_tests (res://addons/gut/gui/GutRunner.gd:198)
+       [7] _run_tests (res://addons/gut/cli/gut_cli.gd:238)
+       [8] main (res://addons/gut/cli/gut_cli.gd:284)
+       [9] _init (res://addons/gut/gut_cmdln.gd:38)
+[ExpectedError]Expected push_error error containing 'save slot is held'.
+* test_writer_lock_rejects_a_live_second_godot_process_and_releases_for_retry
+ERROR: SaveManager: save slot is held by process 9272
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _acquire_write_lock (res://core/save_manager.gd:137)
+       [1] save (res://core/save_manager.gd:84)
+       [2] test_writer_lock_rejects_a_live_second_godot_process_and_releases_for_retry (res://tests/unit/test_save_manager.gd:266)
+[ExpectedError]Expected push_error error containing 'save slot is held'.
+* test_writer_lock_reclaims_lock_left_by_a_terminated_godot_process
+* test_save_if_latest_matches_rejects_a_late_stale_candidate
+ERROR: SaveManager.save_if_latest_matches: latest committed state changed; candidate rejected
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] save_if_latest_matches (res://core/save_manager.gd:106)
+       [1] test_save_if_latest_matches_rejects_a_late_stale_candidate (res://tests/unit/test_save_manager.gd:352)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'latest committed state changed'.
+* test_save_if_latest_matches_publishes_a_matching_detached_candidate
+* test_repeated_failed_saves_never_rotate_the_good_save_off_the_end
+ERROR: StateHash: 数值 1.5 非整数，无法 canonical 化（canonical state 须整数/定点，见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] canonical_string (res://core/state_hash.gd:49)
+       [1] _encode_dict (res://core/state_hash.gd:89)
+       [2] canonical_string (res://core/state_hash.gd:65)
+       [3] of (res://core/state_hash.gd:24)
+       [4] _save_unlocked (res://core/save_manager.gd:175)
+       [5] save (res://core/save_manager.gd:87)
+       [6] test_repeated_failed_saves_never_rotate_the_good_save_off_the_end (res://tests/unit/test_save_manager.gd:378)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SaveManager.save: state 非 canonical（含小数 float/非串键），拒绝写盘（见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:177)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_repeated_failed_saves_never_rotate_the_good_save_off_the_end (res://tests/unit/test_save_manager.gd:378)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '非整数'.
+[ExpectedError]Expected push_error error containing '非 canonical'.
+ERROR: StateHash: 数值 1.5 非整数，无法 canonical 化（canonical state 须整数/定点，见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] canonical_string (res://core/state_hash.gd:49)
+       [1] _encode_dict (res://core/state_hash.gd:89)
+       [2] canonical_string (res://core/state_hash.gd:65)
+       [3] of (res://core/state_hash.gd:24)
+       [4] _save_unlocked (res://core/save_manager.gd:175)
+       [5] save (res://core/save_manager.gd:87)
+       [6] test_repeated_failed_saves_never_rotate_the_good_save_off_the_end (res://tests/unit/test_save_manager.gd:378)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SaveManager.save: state 非 canonical（含小数 float/非串键），拒绝写盘（见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:177)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_repeated_failed_saves_never_rotate_the_good_save_off_the_end (res://tests/unit/test_save_manager.gd:378)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '非整数'.
+[ExpectedError]Expected push_error error containing '非 canonical'.
+ERROR: StateHash: 数值 1.5 非整数，无法 canonical 化（canonical state 须整数/定点，见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] canonical_string (res://core/state_hash.gd:49)
+       [1] _encode_dict (res://core/state_hash.gd:89)
+       [2] canonical_string (res://core/state_hash.gd:65)
+       [3] of (res://core/state_hash.gd:24)
+       [4] _save_unlocked (res://core/save_manager.gd:175)
+       [5] save (res://core/save_manager.gd:87)
+       [6] test_repeated_failed_saves_never_rotate_the_good_save_off_the_end (res://tests/unit/test_save_manager.gd:378)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SaveManager.save: state 非 canonical（含小数 float/非串键），拒绝写盘（见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:177)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_repeated_failed_saves_never_rotate_the_good_save_off_the_end (res://tests/unit/test_save_manager.gd:378)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '非整数'.
+[ExpectedError]Expected push_error error containing '非 canonical'.
+ERROR: StateHash: 数值 1.5 非整数，无法 canonical 化（canonical state 须整数/定点，见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] canonical_string (res://core/state_hash.gd:49)
+       [1] _encode_dict (res://core/state_hash.gd:89)
+       [2] canonical_string (res://core/state_hash.gd:65)
+       [3] of (res://core/state_hash.gd:24)
+       [4] _save_unlocked (res://core/save_manager.gd:175)
+       [5] save (res://core/save_manager.gd:87)
+       [6] test_repeated_failed_saves_never_rotate_the_good_save_off_the_end (res://tests/unit/test_save_manager.gd:378)
+       [7] _run_test (res://addons/gut/gut.gd:615)
+       [8] _test_the_scripts (res://addons/gut/gut.gd:818)
+ERROR: SaveManager.save: state 非 canonical（含小数 float/非串键），拒绝写盘（见 ADR-0002 #4）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:177)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_repeated_failed_saves_never_rotate_the_good_save_off_the_end (res://tests/unit/test_save_manager.gd:378)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '非整数'.
+[ExpectedError]Expected push_error error containing '非 canonical'.
+* test_stray_tmp_ignored
+* test_fallback_when_primary_missing
+* test_fallback_when_primary_corrupt
+ERROR: SaveManager.read_envelope: JSON 解析失败（第 0 行：Expected 'true', 'false', or 'null', got 'not'）'user://test_savemanager/save.json'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:309)
+       [1] load_latest (res://core/save_manager.gd:239)
+       [2] test_fallback_when_primary_corrupt (res://tests/unit/test_save_manager.gd:412)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'JSON 解析失败'.
+* test_load_latest_empty_dir
+ERROR: SaveManager.load_latest: 'user://test_savemanager' 无可用存档（缺失/损坏/不可迁移）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_latest (res://core/save_manager.gd:253)
+       [1] test_load_latest_empty_dir (res://tests/unit/test_save_manager.gd:417)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '无可用存档'.
+* test_save_exists_false_on_empty_dir
+* test_save_exists_true_when_primary_present
+* test_save_exists_true_when_only_fallback_slot_present
+* test_migrate_identity_deep_copies
+* test_migrate_multi_step_ordered
+* test_migrate_missing_step_fails
+ERROR: SaveManager.migrate: 缺 v2→v3 的迁移器（迁移链断裂）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] migrate (res://core/save_manager.gd:362)
+       [1] test_migrate_missing_step_fails (res://tests/unit/test_save_manager.gd:465)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '缺 v2→v3'.
+* test_migrate_downgrade_rejected
+ERROR: SaveManager.migrate: 拒绝降级（from 3 > to 1）；本链只支持 v(n)→v(n+1) 升级
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] migrate (res://core/save_manager.gd:356)
+       [1] test_migrate_downgrade_rejected (res://tests/unit/test_save_manager.gd:470)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '拒绝降级'.
+* test_migrate_bad_migrator_return_fails
+ERROR: SaveManager.migrate: v1→v2 迁移器返回非对象（失败）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] migrate (res://core/save_manager.gd:370)
+       [1] test_migrate_bad_migrator_return_fails (res://tests/unit/test_save_manager.gd:476)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '返回非对象'.
+* test_migrate_non_callable_fails
+ERROR: SaveManager.migrate: v1 迁移器不是有效 Callable
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] migrate (res://core/save_manager.gd:366)
+       [1] test_migrate_non_callable_fails (res://tests/unit/test_save_manager.gd:481)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '不是有效 Callable'.
+* test_fixture_v1_read_envelope
+* test_fixture_v1_loads_via_real_path
+* test_fixture_v1_through_fake_chain
+* test_fixture_v1_w0c_read_envelope
+* test_v1_loads_unchanged_under_builtin_chain
+* test_v1_filled_by_injected_consumer_migrator
+* test_injected_migration_overrides_builtin_step
+* test_load_latest_rejects_non_int_migration_key
+ERROR: SaveManager.load_latest: state_migrations 的键须为 int 版本号，得到 1（String）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_latest (res://core/save_manager.gd:232)
+       [1] test_load_latest_rejects_non_int_migration_key (res://tests/unit/test_save_manager.gd:583)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'state_migrations 的键须为 int'.
+* test_builtin_migration_chain_covers_every_step
+* test_fill_missing_keys_migrator_does_not_overwrite
+* test_fill_missing_keys_migrator_is_idempotent
+* test_fill_missing_keys_migrator_deep_copies
+* test_fill_missing_keys_migrator_does_not_mutate_input_state
+* test_read_envelope_unknown_key
+ERROR: SaveManager.read_envelope: 未知信封键 'extra'（允许：save_version, state_hash, state）
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:318)
+       [1] test_read_envelope_unknown_key (res://tests/unit/test_save_manager.gd:637)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '未知信封键'.
+* test_read_envelope_missing_field
+ERROR: SaveManager.read_envelope: 缺信封字段 'state_hash'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:322)
+       [1] test_read_envelope_missing_field (res://tests/unit/test_save_manager.gd:643)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '缺信封字段'.
+* test_read_envelope_bad_version
+ERROR: SaveManager.read_envelope: save_version 须为正整数，得到 0.0
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:327)
+       [1] test_read_envelope_bad_version (res://tests/unit/test_save_manager.gd:651)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '正整数'.
+* test_read_envelope_bad_hash_type
+ERROR: SaveManager.read_envelope: state_hash 须为非空字符串，得到 123.0
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:330)
+       [1] test_read_envelope_bad_hash_type (res://tests/unit/test_save_manager.gd:659)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'state_hash 须为非空字符串'.
+* test_read_envelope_bad_state_type
+ERROR: SaveManager.read_envelope: state 须为对象，得到 Array
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:333)
+       [1] test_read_envelope_bad_state_type (res://tests/unit/test_save_manager.gd:667)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'state 须为对象'.
+* test_read_envelope_missing_file
+ERROR: SaveManager.read_envelope: 文件不存在 'user://test_savemanager/nope.json'
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] read_envelope (res://core/save_manager.gd:303)
+       [1] test_read_envelope_missing_file (res://tests/unit/test_save_manager.gd:672)
+       [2] _run_test (res://addons/gut/gut.gd:615)
+       [3] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing '文件不存在'.
+* test_save_writes_golden_hash
+* test_schema_matches_code
+* test_real_v6_qinghe_prestate_fixture_migrates_to_current_and_cold_resaves
+* test_contract_documents_current_save_version
+* test_is_refcounted_not_node
+* test_json_round_trip_precision_rejection_preserves_every_file
+ERROR: SaveManager.save: JSON round-trip 无法保留版本或 StateHash，拒绝写盘
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:191)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_json_round_trip_precision_rejection_preserves_every_file (res://tests/unit/test_save_manager.gd:788)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'JSON round-trip'.
+ERROR: SaveManager.save: JSON round-trip 无法保留版本或 StateHash，拒绝写盘
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _save_unlocked (res://core/save_manager.gd:191)
+       [1] save (res://core/save_manager.gd:87)
+       [2] test_json_round_trip_precision_rejection_preserves_every_file (res://tests/unit/test_save_manager.gd:792)
+       [3] _run_test (res://addons/gut/gut.gd:615)
+       [4] _test_the_scripts (res://addons/gut/gut.gd:818)
+[ExpectedError]Expected push_error error containing 'JSON round-trip'.
+57/57 passed.
+
+
+
+
+==============================================
+= Run Summary
+==============================================
+
+Totals
+------
+Scripts               1
+Tests                57
+Passing Tests        57
+Asserts             278
+Time              1.109s
+
+
+---- All tests passed! ----

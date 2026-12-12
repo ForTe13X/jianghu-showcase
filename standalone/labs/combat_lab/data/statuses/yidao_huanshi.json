@@ -1,0 +1,10 @@
+{
+	"schema_version": 1,
+	"id": "status.qinghe.yidao_huanshi",
+	"display_name": "以彼之道还施彼身",
+	"tags": ["counter"],
+	"reflect_bp": 5000,
+	"max_stacks": 1,
+	"stack_rule": "refresh_duration",
+	"stack_scaling": "none"
+}
