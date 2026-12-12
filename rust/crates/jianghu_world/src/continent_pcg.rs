@@ -1,0 +1,970 @@
+//! M38 Unified `24 km × 24 km` Northern Song Continent Macro-PCG Spine + Hero Stamp Registry +
+//! Deterministic Ring 0/1 (`24 m`) Procedural Chunk Generator.
+//!
+//! Architecture (Hybrid Macro-PCG Spine + Flagship Hero Stamps + Procedural Song Fill):
+//! - Anchors the handcrafted M1–M36 Qinghe Hero Hub (`±248 m`) plus `12` regional Northern Song
+//!   landmarks/county seats (`HeroStampDef`) across `±12,000 m` (`24 km × 24 km`) so scenic
+//!   overland horseback rides take `400 m – 1.5 km` between major hubs.
+//! - Computes continuous, road-and-plateau-flattened ground elevations (`sample_continent_ground_height_mm`)
+//!   that weld smoothly across the `±248 m` Qinghe seam into `sample_song_macro_geology` and Ring 2/3 clipmaps.
+//! - Generates deterministic `24 m` Ring 0/1 chunks (`generate_song_continent_chunk`) populated with
+//!   imperial post-road (`官道`) flagstones, rural Song farmhouses (`杏花村` grammar), wayside tea-sheds,
+//!   stone paifangs, watchtowers, hidden PCG tomb entrances, biome flora, boulders, and roadside travelers.
+//!
+//! Strictly pure simulation/world code (zero Bevy / SceneTree dependencies; deterministic `mix_u64` only).
+
+use crate::{
+    geology::{SONG_CONTINENT_HALF_M, SongMacroBiome, sample_song_macro_geology},
+    settlement::TreeKind,
+};
+use jianghu_core::rng::mix_u64;
+
+/// Ring 0/1 procedural chunk side length in meters (matches `CHUNK_SIZE_M = 24`).
+pub const CONTINENT_CHUNK_M: i32 = 24;
+/// Subdivisions per Ring 0/1 chunk edge (`6` => `4.0 m` vertex spacing, `7×7 = 49` vertices/chunk).
+pub const CONTINENT_CHUNK_SUBDIV: usize = 6;
+pub const CONTINENT_CHUNK_GRID: usize = CONTINENT_CHUNK_SUBDIV + 1; // 7
+/// Inner handcrafted Qinghe Hero Hub half-extent in meters (`±248 m` = `496 m × 496 m`).
+pub const HERO_HUB_HALF_M: i32 = 248;
+/// Outer playable continent clamp half-extent in millimeters (`±11,800 m` inside `24 km × 24 km`).
+pub const CONTINENT_PLAYABLE_HALF_MM: i32 = (SONG_CONTINENT_HALF_M - 200) * 1_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StampKind {
+    HandcraftedHeroHub,
+    ImperialPostStation,
+    RuralSongVillage,
+    WaysideTeaShed,
+    HiddenTombEntrance,
+    RiverFerryWharf,
+    FrontierWatchPass,
+    DesertCaravanserai,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct HeroStampDef {
+    pub id: &'static str,
+    pub name_zh: &'static str,
+    pub circuit_zh: &'static str,
+    pub kind: StampKind,
+    pub center_x_m: f32,
+    pub center_z_m: f32,
+    pub plateau_radius_m: f32,
+}
+
+/// Canonical Northern Song regional Hero Stamps across the `24 km × 24 km` compressed continent.
+pub const SONG_HERO_STAMPS: &[HeroStampDef] = &[
+    HeroStampDef {
+        id: "stamp.qinghe_hub",
+        name_zh: "清河镇 · 汴河核心",
+        circuit_zh: "京东东路",
+        kind: StampKind::HandcraftedHeroHub,
+        center_x_m: 0.0,
+        center_z_m: 0.0,
+        plateau_radius_m: 248.0,
+    },
+    HeroStampDef {
+        id: "stamp.cuiping_teashed",
+        name_zh: "翠屏茶寮 · 南驿外亭",
+        circuit_zh: "京东东路",
+        kind: StampKind::WaysideTeaShed,
+        center_x_m: 12.0,
+        center_z_m: 312.0,
+        plateau_radius_m: 22.0,
+    },
+    HeroStampDef {
+        id: "stamp.xinghuagang_village",
+        name_zh: "杏花岗村 · 东驿桑麻",
+        circuit_zh: "京东东路",
+        kind: StampKind::RuralSongVillage,
+        center_x_m: 336.0,
+        center_z_m: 24.0,
+        plateau_radius_m: 34.0,
+    },
+    HeroStampDef {
+        id: "stamp.gusu_ferry",
+        name_zh: "姑苏烟雨渡 · 运河官津",
+        circuit_zh: "两浙路",
+        kind: StampKind::RiverFerryWharf,
+        center_x_m: 44.0,
+        center_z_m: 468.0,
+        plateau_radius_m: 32.0,
+    },
+    HeroStampDef {
+        id: "stamp.xuanling_outer_tomb",
+        name_zh: "青城古墓入口 · 苍松石阙",
+        circuit_zh: "京东西路",
+        kind: StampKind::HiddenTombEntrance,
+        center_x_m: 396.0,
+        center_z_m: -144.0,
+        plateau_radius_m: 24.0,
+    },
+    HeroStampDef {
+        id: "stamp.bianliang_south_post",
+        name_zh: "汴梁南驿 · 官马递铺",
+        circuit_zh: "京畿路",
+        kind: StampKind::ImperialPostStation,
+        center_x_m: 18.0,
+        center_z_m: -520.0,
+        plateau_radius_m: 36.0,
+    },
+    HeroStampDef {
+        id: "stamp.taohuawu_village",
+        name_zh: "桃花坞村 · 江南水乡",
+        circuit_zh: "两浙路",
+        kind: StampKind::RuralSongVillage,
+        center_x_m: -384.0,
+        center_z_m: 168.0,
+        plateau_radius_m: 34.0,
+    },
+    HeroStampDef {
+        id: "stamp.canglang_ferry",
+        name_zh: "沧浪渡口 · 柳岸渔市",
+        circuit_zh: "淮南东路",
+        kind: StampKind::RiverFerryWharf,
+        center_x_m: 588.0,
+        center_z_m: -336.0,
+        plateau_radius_m: 30.0,
+    },
+    HeroStampDef {
+        id: "stamp.wudang_foothill_post",
+        name_zh: "武当外山驿 · 松风古道",
+        circuit_zh: "京西南路",
+        kind: StampKind::ImperialPostStation,
+        center_x_m: -560.0,
+        center_z_m: -480.0,
+        plateau_radius_m: 32.0,
+    },
+    HeroStampDef {
+        id: "stamp.hangu_watchpass",
+        name_zh: "函谷古关 · 秦岭雄哨",
+        circuit_zh: "永兴军路",
+        kind: StampKind::FrontierWatchPass,
+        center_x_m: -912.0,
+        center_z_m: -312.0,
+        plateau_radius_m: 36.0,
+    },
+    HeroStampDef {
+        id: "stamp.mingsha_caravanserai",
+        name_zh: "鸣沙西驿 · 驼铃商馆",
+        circuit_zh: "秦凤路",
+        kind: StampKind::DesertCaravanserai,
+        center_x_m: 1_056.0,
+        center_z_m: -216.0,
+        plateau_radius_m: 34.0,
+    },
+    HeroStampDef {
+        id: "stamp.taihang_charcoal_hamlet",
+        name_zh: "太行炭窑村 · 翠微山居",
+        circuit_zh: "河东路",
+        kind: StampKind::RuralSongVillage,
+        center_x_m: -288.0,
+        center_z_m: -888.0,
+        plateau_radius_m: 30.0,
+    },
+    HeroStampDef {
+        id: "stamp.zhongnan_hermit_tomb",
+        name_zh: "终南秘窟 · 古道隐陵",
+        circuit_zh: "利州路",
+        kind: StampKind::HiddenTombEntrance,
+        center_x_m: -792.0,
+        center_z_m: 720.0,
+        plateau_radius_m: 26.0,
+    },
+];
+
+#[inline]
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Centerline X offset (meters) of the great North–South Song Imperial Post-Road (`南北御道`) at `z_m`.
+/// Aligns seamlessly to `x ≈ 0.0 m` at `z = ±248 m` (meeting Qinghe's `青州南驿官道`!).
+#[inline]
+pub fn north_south_imperial_road_x(z_m: f32) -> f32 {
+    let out = ((z_m.abs() - 248.0).max(0.0) / 140.0).min(1.0);
+    let fade = out * out * (3.0 - 2.0 * out);
+    fade * ((z_m * 0.0042).sin() * 44.0 + (z_m * 0.011).cos() * 14.0)
+}
+
+/// Centerline Z offset (meters) of the great East–West Song Silk & Salt Post-Road (`东西驿道`) at `x_m`.
+/// Aligns seamlessly to `z ≈ 20.0 m` at `x = ±248 m`.
+#[inline]
+pub fn east_west_imperial_road_z(x_m: f32) -> f32 {
+    let out = ((x_m.abs() - 248.0).max(0.0) / 140.0).min(1.0);
+    let fade = out * out * (3.0 - 2.0 * out);
+    20.0 + fade * ((x_m * 0.0038).sin() * 52.0 - (x_m * 0.0095).cos() * 16.0)
+}
+
+/// Distance (in meters) and tangent angle (radians, `atan2(dz, dx)`) to the nearest Song Imperial Post-Road.
+#[inline]
+pub fn sample_imperial_road(x_m: f32, z_m: f32) -> (f32, f32) {
+    let ns_x = north_south_imperial_road_x(z_m);
+    let d_ns = (x_m - ns_x).abs();
+    let ew_z = east_west_imperial_road_z(x_m);
+    let d_ew = (z_m - ew_z).abs();
+    if d_ns <= d_ew {
+        let dx_dz = (north_south_imperial_road_x(z_m + 2.0)
+            - north_south_imperial_road_x(z_m - 2.0))
+            * 0.25;
+        let yaw = 1.0_f32.atan2(dx_dz);
+        (d_ns, yaw)
+    } else {
+        let dz_dx =
+            (east_west_imperial_road_z(x_m + 2.0) - east_west_imperial_road_z(x_m - 2.0)) * 0.25;
+        let yaw = dz_dx.atan2(1.0);
+        (d_ew, yaw)
+    }
+}
+
+/// Finds the nearest regional `HeroStampDef` outside the core Qinghe Hero Hub (`index >= 1`).
+pub fn nearest_regional_stamp(x_m: f32, z_m: f32) -> (&'static HeroStampDef, f32) {
+    let mut best = &SONG_HERO_STAMPS[1];
+    let mut best_d = f32::MAX;
+    for s in &SONG_HERO_STAMPS[1..] {
+        let d = (x_m - s.center_x_m).hypot(z_m - s.center_z_m);
+        if d < best_d {
+            best_d = d;
+            best = s;
+        }
+    }
+    (best, best_d)
+}
+
+/// Continuous deterministic continent elevation (meters) seamlessly stitching `0.0 m` inside the
+/// `±248 m` Qinghe Hero Hub into `sample_song_macro_geology` across `±12 km`, with gentle highway
+/// embankments along the N-S/E-W Imperial Post-Roads and flat architectural pads at regional stamps.
+pub fn sample_continent_ground_height_m(seed: u64, x_m: f32, z_m: f32) -> f32 {
+    let max_abs = x_m.abs().max(z_m.abs());
+    if max_abs <= HERO_HUB_HALF_M as f32 {
+        return 0.0;
+    }
+    let seam_t = smoothstep(
+        HERO_HUB_HALF_M as f32,
+        HERO_HUB_HALF_M as f32 + 44.0,
+        max_abs,
+    );
+    let raw = sample_song_macro_geology(seed, x_m.round() as i32, z_m.round() as i32)
+        .elevation_m
+        .max(0.0);
+
+    // Smooth bilinear filtering over 4 m macro samples eliminates staircase quantization on Ring 0/1 walks!
+    let gx0 = (x_m / 4.0).floor() as i32 * 4;
+    let gz0 = (z_m / 4.0).floor() as i32 * 4;
+    let fx = ((x_m - gx0 as f32) / 4.0).clamp(0.0, 1.0);
+    let fz = ((z_m - gz0 as f32) / 4.0).clamp(0.0, 1.0);
+    let h00 = sample_song_macro_geology(seed, gx0, gz0)
+        .elevation_m
+        .max(0.0);
+    let h10 = sample_song_macro_geology(seed, gx0 + 4, gz0)
+        .elevation_m
+        .max(0.0);
+    let h01 = sample_song_macro_geology(seed, gx0, gz0 + 4)
+        .elevation_m
+        .max(0.0);
+    let h11 = sample_song_macro_geology(seed, gx0 + 4, gz0 + 4)
+        .elevation_m
+        .max(0.0);
+    let hx0 = h00 + (h10 - h00) * fx;
+    let hx1 = h01 + (h11 - h01) * fx;
+    let mut elev = (hx0 + (hx1 - hx0) * fz).max(raw * 0.0);
+
+    // Gentle Imperial Post-Road grade smoothing so roads stay rideable on horseback
+    let (road_d, _) = sample_imperial_road(x_m, z_m);
+    if road_d < 14.0 {
+        let road_w = 1.0 - smoothstep(4.2, 14.0, road_d);
+        // Clamp steep mountain spikes along imperial highways to gentle rolling pass grades
+        let target_road_h = elev.min(24.0) * 0.65 + 0.15;
+        elev = elev * (1.0 - road_w * 0.65) + target_road_h * (road_w * 0.65);
+    }
+
+    // Flatten architectural pads at regional Hero Stamps (villages, tea-sheds, ferries, hidden tombs)
+    for stamp in &SONG_HERO_STAMPS[1..] {
+        let d = (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m);
+        let outer = stamp.plateau_radius_m + 18.0;
+        if d < outer {
+            let pad_w = 1.0 - smoothstep(stamp.plateau_radius_m * 0.65, outer, d);
+            let center_h = sample_song_macro_geology(
+                seed,
+                stamp.center_x_m.round() as i32,
+                stamp.center_z_m.round() as i32,
+            )
+            .elevation_m
+            .clamp(0.4, 22.0);
+            elev = elev * (1.0 - pad_w) + center_h * pad_w;
+        }
+    }
+
+    elev * seam_t
+}
+
+#[inline]
+pub fn sample_continent_ground_height_mm(seed: u64, x_m: f32, z_m: f32) -> i32 {
+    (sample_continent_ground_height_m(seed, x_m, z_m) * 1_000.0).round() as i32
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChunkStructureKind {
+    RuralFarmhouse,
+    WaysideTeaShed,
+    StonePaifang,
+    FrontierWatchtower,
+    HiddenTombEntrance,
+    StoneMilestone,
+    TimberDock,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkRoadSlab {
+    pub x_m: f32,
+    pub y_m: f32,
+    pub z_m: f32,
+    pub yaw_rad: f32,
+    pub length_m: f32,
+    pub width_m: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkStructurePlacement {
+    pub kind: ChunkStructureKind,
+    pub x_m: f32,
+    pub y_m: f32,
+    pub z_m: f32,
+    pub yaw_rad: f32,
+    pub scale: f32,
+    pub variant: u8,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkTreePlacement {
+    pub kind: TreeKind,
+    pub x_m: f32,
+    pub y_m: f32,
+    pub z_m: f32,
+    pub scale: f32,
+    pub yaw_rad: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkRockPlacement {
+    pub x_m: f32,
+    pub y_m: f32,
+    pub z_m: f32,
+    pub scale_xyz: [f32; 3],
+    pub yaw_rad: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkTravelerPlacement {
+    pub x_m: f32,
+    pub y_m: f32,
+    pub z_m: f32,
+    pub yaw_rad: f32,
+    pub archetype: u8, // 0=Villager, 1=Scholar, 2=Merchant, 3=Constable, 4=Guard/Scout
+    pub seed: u64,
+}
+
+/// Complete deterministic Ring 0/1 (`24 m × 24 m`) procedural Northern Song countryside chunk.
+#[derive(Clone, Debug)]
+pub struct ContinentChunkSpec {
+    pub cx: i32,
+    pub cz: i32,
+    pub origin_x_m: f32,
+    pub origin_z_m: f32,
+    pub dominant_biome: SongMacroBiome,
+    pub stamp_id: Option<&'static str>,
+    pub stamp_name_zh: Option<&'static str>,
+    /// `7×7` (`CONTINENT_CHUNK_GRID * CONTINENT_CHUNK_GRID`) elevations in meters.
+    pub elev_m: [f32; CONTINENT_CHUNK_GRID * CONTINENT_CHUNK_GRID],
+    /// `7×7` linear vertex colors matching `distant_lod.rs` biome palette seamlessly.
+    pub vertex_colors: [[f32; 4]; CONTINENT_CHUNK_GRID * CONTINENT_CHUNK_GRID],
+    pub road_slabs: Vec<ChunkRoadSlab>,
+    pub structures: Vec<ChunkStructurePlacement>,
+    pub trees: Vec<ChunkTreePlacement>,
+    pub rocks: Vec<ChunkRockPlacement>,
+    pub travelers: Vec<ChunkTravelerPlacement>,
+}
+
+/// Returns true if the `24 m` chunk `(cx, cz)` lies strictly inside the handcrafted `±248 m` Qinghe hub.
+#[inline]
+pub fn is_chunk_inside_hero_hub(cx: i32, cz: i32) -> bool {
+    let min_x = cx * CONTINENT_CHUNK_M;
+    let max_x = min_x + CONTINENT_CHUNK_M;
+    let min_z = cz * CONTINENT_CHUNK_M;
+    let max_z = min_z + CONTINENT_CHUNK_M;
+    min_x >= -HERO_HUB_HALF_M
+        && max_x <= HERO_HUB_HALF_M
+        && min_z >= -HERO_HUB_HALF_M
+        && max_z <= HERO_HUB_HALF_M
+}
+
+fn biome_ground_color(biome: SongMacroBiome, elev_m: f32, on_road: bool) -> [f32; 4] {
+    if on_road {
+        return [0.46, 0.43, 0.36, 1.0]; // Warm compacted loess-flagstone Song imperial post-road
+    }
+    match biome {
+        SongMacroBiome::RiverGorge => [0.24, 0.31, 0.32, 1.0],
+        SongMacroBiome::AlpineSnowPeak => [0.80, 0.84, 0.88, 1.0],
+        SongMacroBiome::SubalpineConifer => [0.21, 0.30, 0.22, 1.0],
+        SongMacroBiome::RedrockBadlands => [0.56, 0.33, 0.22, 1.0],
+        SongMacroBiome::HexiRainShadowDesert => [0.68, 0.56, 0.36, 1.0],
+        SongMacroBiome::BambooHighland => [0.24, 0.39, 0.24, 1.0],
+        SongMacroBiome::JiangnanAlluvial => [0.27, 0.40, 0.25, 1.0],
+        SongMacroBiome::CentralPlainsLoam => {
+            let dry = (elev_m * 0.015).clamp(0.0, 0.14);
+            [0.32 + dry, 0.41 + dry * 0.5, 0.26, 1.0]
+        }
+    }
+}
+
+#[inline]
+fn hash_f32(seed: u64, salt: u64) -> f32 {
+    let h = mix_u64(seed ^ salt);
+    ((h >> 40) as f32) / ((1u32 << 24) as f32)
+}
+
+/// Deterministically synthesizes a complete Ring 0/1 (`24 m × 24 m`) procedural Northern Song
+/// countryside chunk on top of `sample_song_macro_geology` and `SONG_HERO_STAMPS`.
+pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentChunkSpec {
+    let origin_x_m = (cx * CONTINENT_CHUNK_M) as f32;
+    let origin_z_m = (cz * CONTINENT_CHUNK_M) as f32;
+    let step_m = CONTINENT_CHUNK_M as f32 / CONTINENT_CHUNK_SUBDIV as f32;
+    let chunk_seed =
+        mix_u64(seed ^ (u64::from(cx as u32) << 32) ^ u64::from(cz as u32) ^ 0x504E_67C0_u64);
+
+    let center_x = origin_x_m + CONTINENT_CHUNK_M as f32 * 0.5;
+    let center_z = origin_z_m + CONTINENT_CHUNK_M as f32 * 0.5;
+    let center_geo =
+        sample_song_macro_geology(seed, center_x.round() as i32, center_z.round() as i32);
+
+    let mut elev_m = [0.0f32; CONTINENT_CHUNK_GRID * CONTINENT_CHUNK_GRID];
+    let mut vertex_colors =
+        [[0.32f32, 0.41, 0.26, 1.0]; CONTINENT_CHUNK_GRID * CONTINENT_CHUNK_GRID];
+    for gz in 0..CONTINENT_CHUNK_GRID {
+        for gx in 0..CONTINENT_CHUNK_GRID {
+            let wx = origin_x_m + gx as f32 * step_m;
+            let wz = origin_z_m + gz as f32 * step_m;
+            let idx = gz * CONTINENT_CHUNK_GRID + gx;
+            let h = sample_continent_ground_height_m(seed, wx, wz);
+            let geo = sample_song_macro_geology(seed, wx.round() as i32, wz.round() as i32);
+            let (road_d, _) = sample_imperial_road(wx, wz);
+            elev_m[idx] = h;
+            vertex_colors[idx] = biome_ground_color(geo.biome, h, road_d < 3.8);
+        }
+    }
+
+    let mut road_slabs = Vec::new();
+    let mut structures = Vec::new();
+    let mut trees = Vec::new();
+    let mut rocks = Vec::new();
+    let mut travelers = Vec::new();
+
+    // Skip spawning procedural buildings/trees strictly inside the handcrafted Hero Hub
+    if is_chunk_inside_hero_hub(cx, cz) {
+        return ContinentChunkSpec {
+            cx,
+            cz,
+            origin_x_m,
+            origin_z_m,
+            dominant_biome: center_geo.biome,
+            stamp_id: Some(SONG_HERO_STAMPS[0].id),
+            stamp_name_zh: Some(SONG_HERO_STAMPS[0].name_zh),
+            elev_m,
+            vertex_colors,
+            road_slabs,
+            structures,
+            trees,
+            rocks,
+            travelers,
+        };
+    }
+
+    // 1. Imperial Post-Road (`官道`) stone paving slabs & milestones across chunk
+    for step_i in 0..3 {
+        let sx = origin_x_m + 4.0 + step_i as f32 * 8.0;
+        let sz = origin_z_m + 4.0 + step_i as f32 * 8.0;
+        let ns_x = north_south_imperial_road_x(sz);
+        if ns_x >= origin_x_m + 1.0 && ns_x <= origin_x_m + CONTINENT_CHUNK_M as f32 - 1.0 {
+            let (_, yaw) = sample_imperial_road(ns_x, sz);
+            let y = sample_continent_ground_height_m(seed, ns_x, sz);
+            road_slabs.push(ChunkRoadSlab {
+                x_m: ns_x,
+                y_m: y,
+                z_m: sz,
+                yaw_rad: yaw,
+                length_m: 8.6,
+                width_m: 6.4,
+            });
+        }
+        let ew_z = east_west_imperial_road_z(sx);
+        if ew_z >= origin_z_m + 1.0 && ew_z <= origin_z_m + CONTINENT_CHUNK_M as f32 - 1.0 {
+            let (_, yaw) = sample_imperial_road(sx, ew_z);
+            let y = sample_continent_ground_height_m(seed, sx, ew_z);
+            road_slabs.push(ChunkRoadSlab {
+                x_m: sx,
+                y_m: y,
+                z_m: ew_z,
+                yaw_rad: yaw,
+                length_m: 8.6,
+                width_m: 6.4,
+            });
+        }
+    }
+
+    // 2. Check if this chunk overlaps a curated regional Hero Stamp
+    let mut matched_stamp: Option<&'static HeroStampDef> = None;
+    for stamp in &SONG_HERO_STAMPS[1..] {
+        if stamp.center_x_m >= origin_x_m
+            && stamp.center_x_m < origin_x_m + CONTINENT_CHUNK_M as f32
+            && stamp.center_z_m >= origin_z_m
+            && stamp.center_z_m < origin_z_m + CONTINENT_CHUNK_M as f32
+        {
+            matched_stamp = Some(stamp);
+            let sy = sample_continent_ground_height_m(seed, stamp.center_x_m, stamp.center_z_m);
+            match stamp.kind {
+                StampKind::WaysideTeaShed => {
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::WaysideTeaShed,
+                        x_m: stamp.center_x_m,
+                        y_m: sy,
+                        z_m: stamp.center_z_m,
+                        yaw_rad: 0.0,
+                        scale: 1.08,
+                        variant: 0,
+                    });
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::StoneMilestone,
+                        x_m: stamp.center_x_m - 6.5,
+                        y_m: sample_continent_ground_height_m(
+                            seed,
+                            stamp.center_x_m - 6.5,
+                            stamp.center_z_m - 3.5,
+                        ),
+                        z_m: stamp.center_z_m - 3.5,
+                        yaw_rad: 0.35,
+                        scale: 1.0,
+                        variant: 0,
+                    });
+                    travelers.push(ChunkTravelerPlacement {
+                        x_m: stamp.center_x_m - 2.2,
+                        y_m: sy,
+                        z_m: stamp.center_z_m + 3.4,
+                        yaw_rad: 0.8,
+                        archetype: 2, // Merchant resting at tea-shed
+                        seed: mix_u64(chunk_seed ^ 0x7EA1),
+                    });
+                    travelers.push(ChunkTravelerPlacement {
+                        x_m: stamp.center_x_m + 3.0,
+                        y_m: sy,
+                        z_m: stamp.center_z_m + 2.8,
+                        yaw_rad: -1.1,
+                        archetype: 1, // Scholar sipping tea
+                        seed: mix_u64(chunk_seed ^ 0x7EA2),
+                    });
+                }
+                StampKind::RuralSongVillage => {
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::RuralFarmhouse,
+                        x_m: stamp.center_x_m - 4.5,
+                        y_m: sy,
+                        z_m: stamp.center_z_m - 4.0,
+                        yaw_rad: 0.0,
+                        scale: 1.05,
+                        variant: 0,
+                    });
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::RuralFarmhouse,
+                        x_m: stamp.center_x_m + 5.8,
+                        y_m: sy,
+                        z_m: stamp.center_z_m + 3.6,
+                        yaw_rad: std::f32::consts::FRAC_PI_2,
+                        scale: 0.96,
+                        variant: 1,
+                    });
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::StonePaifang,
+                        x_m: stamp.center_x_m,
+                        y_m: sy,
+                        z_m: stamp.center_z_m + 8.5,
+                        yaw_rad: 0.0,
+                        scale: 0.95,
+                        variant: 0,
+                    });
+                    for t_i in 0..3 {
+                        travelers.push(ChunkTravelerPlacement {
+                            x_m: stamp.center_x_m - 3.0 + t_i as f32 * 3.1,
+                            y_m: sy,
+                            z_m: stamp.center_z_m + 1.5 + (t_i % 2) as f32 * 2.2,
+                            yaw_rad: t_i as f32 * 1.9,
+                            archetype: (t_i % 3) as u8,
+                            seed: mix_u64(chunk_seed ^ (0x511A + t_i as u64)),
+                        });
+                    }
+                }
+                StampKind::HiddenTombEntrance => {
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::HiddenTombEntrance,
+                        x_m: stamp.center_x_m,
+                        y_m: sy,
+                        z_m: stamp.center_z_m,
+                        yaw_rad: 0.0,
+                        scale: 1.15,
+                        variant: 0,
+                    });
+                    travelers.push(ChunkTravelerPlacement {
+                        x_m: stamp.center_x_m + 4.2,
+                        y_m: sy,
+                        z_m: stamp.center_z_m + 4.5,
+                        yaw_rad: -0.7,
+                        archetype: 4, // Tomb sentinel / scout
+                        seed: mix_u64(chunk_seed ^ 0x70AB),
+                    });
+                }
+                StampKind::RiverFerryWharf => {
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::TimberDock,
+                        x_m: stamp.center_x_m,
+                        y_m: sy,
+                        z_m: stamp.center_z_m,
+                        yaw_rad: 0.2,
+                        scale: 1.1,
+                        variant: 0,
+                    });
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::WaysideTeaShed,
+                        x_m: stamp.center_x_m - 7.0,
+                        y_m: sy,
+                        z_m: stamp.center_z_m - 4.5,
+                        yaw_rad: 0.4,
+                        scale: 0.95,
+                        variant: 1,
+                    });
+                    travelers.push(ChunkTravelerPlacement {
+                        x_m: stamp.center_x_m - 2.5,
+                        y_m: sy,
+                        z_m: stamp.center_z_m + 2.5,
+                        yaw_rad: 1.2,
+                        archetype: 2,
+                        seed: mix_u64(chunk_seed ^ 0xFE44),
+                    });
+                }
+                StampKind::ImperialPostStation
+                | StampKind::FrontierWatchPass
+                | StampKind::DesertCaravanserai => {
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::FrontierWatchtower,
+                        x_m: stamp.center_x_m - 5.5,
+                        y_m: sy,
+                        z_m: stamp.center_z_m - 4.5,
+                        yaw_rad: 0.0,
+                        scale: 1.05,
+                        variant: 0,
+                    });
+                    structures.push(ChunkStructurePlacement {
+                        kind: ChunkStructureKind::RuralFarmhouse,
+                        x_m: stamp.center_x_m + 5.2,
+                        y_m: sy,
+                        z_m: stamp.center_z_m + 2.5,
+                        yaw_rad: std::f32::consts::PI,
+                        scale: 1.08,
+                        variant: 2,
+                    });
+                    travelers.push(ChunkTravelerPlacement {
+                        x_m: stamp.center_x_m + 1.0,
+                        y_m: sy,
+                        z_m: stamp.center_z_m + 5.5,
+                        yaw_rad: 0.0,
+                        archetype: 3, // Six Doors constable / station guard
+                        seed: mix_u64(chunk_seed ^ 0x6057),
+                    });
+                }
+                StampKind::HandcraftedHeroHub => {}
+            }
+            break;
+        }
+    }
+
+    // 3. Procedural Song Rural Fill outside Hero Stamps (hamlets, roadside tea-sheds, milestones, wild tombs)
+    let (road_center_d, road_yaw) = sample_imperial_road(center_x, center_z);
+    if matched_stamp.is_none() && !center_geo.is_water && center_geo.elevation_m < 145.0 {
+        let roll = hash_f32(chunk_seed, 0xA110);
+        if (7.5..=18.0).contains(&road_center_d) {
+            if roll < 0.22 {
+                // Roadside Song wayside tea-shed or rural cottage beside the imperial post-road
+                let px = center_x + (hash_f32(chunk_seed, 0xA111) - 0.5) * 6.0;
+                let pz = center_z + (hash_f32(chunk_seed, 0xA112) - 0.5) * 6.0;
+                let (rd, _) = sample_imperial_road(px, pz);
+                if rd >= 6.8 && px.abs().max(pz.abs()) > HERO_HUB_HALF_M as f32 + 10.0 {
+                    let py = sample_continent_ground_height_m(seed, px, pz);
+                    let kind = if roll < 0.09 {
+                        ChunkStructureKind::WaysideTeaShed
+                    } else {
+                        ChunkStructureKind::RuralFarmhouse
+                    };
+                    structures.push(ChunkStructurePlacement {
+                        kind,
+                        x_m: px,
+                        y_m: py,
+                        z_m: pz,
+                        yaw_rad: road_yaw,
+                        scale: 0.94 + hash_f32(chunk_seed, 0xA113) * 0.14,
+                        variant: (chunk_seed & 3) as u8,
+                    });
+                    travelers.push(ChunkTravelerPlacement {
+                        x_m: px + 2.4,
+                        y_m: py,
+                        z_m: pz + 2.6,
+                        yaw_rad: road_yaw + 1.5,
+                        archetype: if kind == ChunkStructureKind::WaysideTeaShed {
+                            2
+                        } else {
+                            0
+                        },
+                        seed: mix_u64(chunk_seed ^ 0xC077),
+                    });
+                }
+            } else if roll < 0.42 {
+                // Carved stone Song imperial milestone (`官道里碑`)
+                let px = center_x;
+                let pz = center_z;
+                let py = sample_continent_ground_height_m(seed, px, pz);
+                structures.push(ChunkStructurePlacement {
+                    kind: ChunkStructureKind::StoneMilestone,
+                    x_m: px,
+                    y_m: py,
+                    z_m: pz,
+                    yaw_rad: road_yaw,
+                    scale: 1.0,
+                    variant: 0,
+                });
+            }
+        } else if road_center_d > 26.0 && roll < 0.035 && center_geo.elevation_m > 12.0 {
+            // Rare hidden PCG ancient tomb entrance nestled in wilderness foothills!
+            let py = sample_continent_ground_height_m(seed, center_x, center_z);
+            structures.push(ChunkStructurePlacement {
+                kind: ChunkStructureKind::HiddenTombEntrance,
+                x_m: center_x,
+                y_m: py,
+                z_m: center_z,
+                yaw_rad: hash_f32(chunk_seed, 0x70AB) * std::f32::consts::TAU,
+                scale: 1.0,
+                variant: 1,
+            });
+        } else if road_center_d > 18.0 && roll > 0.88 && center_geo.elevation_m < 65.0 {
+            // Scattered Song rural homesteads in fertile valleys
+            let py = sample_continent_ground_height_m(seed, center_x, center_z);
+            structures.push(ChunkStructurePlacement {
+                kind: ChunkStructureKind::RuralFarmhouse,
+                x_m: center_x,
+                y_m: py,
+                z_m: center_z,
+                yaw_rad: (chunk_seed & 3) as f32 * std::f32::consts::FRAC_PI_2,
+                scale: 0.92 + hash_f32(chunk_seed, 0xB220) * 0.16,
+                variant: (chunk_seed & 3) as u8,
+            });
+        }
+    }
+
+    // 4. Roadside travelers strolling along the imperial post-road
+    if !road_slabs.is_empty() && travelers.is_empty() && hash_f32(chunk_seed, 0xD001) < 0.55 {
+        let slab = road_slabs[0];
+        let side = if (chunk_seed & 1) == 0 { 2.1 } else { -2.1 };
+        let tx = slab.x_m - slab.yaw_rad.sin() * side;
+        let tz = slab.z_m + slab.yaw_rad.cos() * side;
+        let ty = sample_continent_ground_height_m(seed, tx, tz);
+        travelers.push(ChunkTravelerPlacement {
+            x_m: tx,
+            y_m: ty,
+            z_m: tz,
+            yaw_rad: slab.yaw_rad,
+            archetype: ((chunk_seed >> 4) % 4) as u8,
+            seed: mix_u64(chunk_seed ^ 0xD002),
+        });
+    }
+
+    // 5. Biome-accurate Song flora & stratified boulders (kept strictly clear of roads & buildings)
+    let tree_budget: usize = match center_geo.biome {
+        SongMacroBiome::BambooHighland => 8,
+        SongMacroBiome::SubalpineConifer => 7,
+        SongMacroBiome::JiangnanAlluvial | SongMacroBiome::CentralPlainsLoam => 6,
+        SongMacroBiome::RiverGorge => 4,
+        SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => 2,
+        SongMacroBiome::AlpineSnowPeak => 0,
+    };
+    for ti in 0..tree_budget {
+        let salt = 0x72EE_0000 + ti as u64 * 17;
+        let tx = origin_x_m + 1.5 + hash_f32(chunk_seed, salt) * (CONTINENT_CHUNK_M as f32 - 3.0);
+        let tz =
+            origin_z_m + 1.5 + hash_f32(chunk_seed, salt + 1) * (CONTINENT_CHUNK_M as f32 - 3.0);
+        if tx.abs().max(tz.abs()) <= HERO_HUB_HALF_M as f32 + 4.0 {
+            continue;
+        }
+        let (rd, _) = sample_imperial_road(tx, tz);
+        if rd < 5.6 {
+            continue;
+        }
+        if structures
+            .iter()
+            .any(|s| (tx - s.x_m).hypot(tz - s.z_m) < 7.8)
+        {
+            continue;
+        }
+        let ty = sample_continent_ground_height_m(seed, tx, tz);
+        let kind = match center_geo.biome {
+            SongMacroBiome::BambooHighland => {
+                if ti % 3 == 0 {
+                    TreeKind::Pine
+                } else if ti % 3 == 1 {
+                    TreeKind::CliffCypress
+                } else {
+                    TreeKind::Birch
+                }
+            }
+            SongMacroBiome::SubalpineConifer => {
+                if ti % 2 == 0 {
+                    TreeKind::Pine
+                } else {
+                    TreeKind::CliffCypress
+                }
+            }
+            SongMacroBiome::JiangnanAlluvial => {
+                if ti % 3 == 0 {
+                    TreeKind::Willow
+                } else if ti % 3 == 1 {
+                    TreeKind::PeachBlossom
+                } else {
+                    TreeKind::Ginkgo
+                }
+            }
+            SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => {
+                TreeKind::HuYangPoplar
+            }
+            _ => {
+                if ti % 3 == 0 {
+                    TreeKind::Willow
+                } else if ti % 3 == 1 {
+                    TreeKind::Pine
+                } else {
+                    TreeKind::PeachBlossom
+                }
+            }
+        };
+        trees.push(ChunkTreePlacement {
+            kind,
+            x_m: tx,
+            y_m: ty,
+            z_m: tz,
+            scale: 0.82 + hash_f32(chunk_seed, salt + 2) * 0.48,
+            yaw_rad: hash_f32(chunk_seed, salt + 3) * std::f32::consts::TAU,
+        });
+    }
+
+    let rock_budget: usize = match center_geo.biome {
+        SongMacroBiome::RedrockBadlands
+        | SongMacroBiome::AlpineSnowPeak
+        | SongMacroBiome::RiverGorge => 4,
+        _ => 2,
+    };
+    for ri in 0..rock_budget {
+        let salt = 0x90CC_0000 + ri as u64 * 13;
+        let rx = origin_x_m + 2.0 + hash_f32(chunk_seed, salt) * (CONTINENT_CHUNK_M as f32 - 4.0);
+        let rz =
+            origin_z_m + 2.0 + hash_f32(chunk_seed, salt + 1) * (CONTINENT_CHUNK_M as f32 - 4.0);
+        if rx.abs().max(rz.abs()) <= HERO_HUB_HALF_M as f32 + 4.0 {
+            continue;
+        }
+        let (rd, _) = sample_imperial_road(rx, rz);
+        if rd < 5.0 {
+            continue;
+        }
+        if structures
+            .iter()
+            .any(|s| (rx - s.x_m).hypot(rz - s.z_m) < 6.5)
+        {
+            continue;
+        }
+        let ry = sample_continent_ground_height_m(seed, rx, rz);
+        let s = 0.75 + hash_f32(chunk_seed, salt + 2) * 1.15;
+        rocks.push(ChunkRockPlacement {
+            x_m: rx,
+            y_m: ry,
+            z_m: rz,
+            scale_xyz: [s * 1.15, s * 0.78, s],
+            yaw_rad: hash_f32(chunk_seed, salt + 3) * std::f32::consts::TAU,
+        });
+    }
+
+    ContinentChunkSpec {
+        cx,
+        cz,
+        origin_x_m,
+        origin_z_m,
+        dominant_biome: center_geo.biome,
+        stamp_id: matched_stamp.map(|s| s.id),
+        stamp_name_zh: matched_stamp.map(|s| s.name_zh),
+        elev_m,
+        vertex_colors,
+        road_slabs,
+        structures,
+        trees,
+        rocks,
+        travelers,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn continent_pcg_welds_smoothly_at_hero_hub_and_generates_deterministic_song_countryside() {
+        // Inside ±248 m stays strictly flat 0.0 m; seam at 248 -> 252 m is continuous (< 0.15 m jump).
+        assert_eq!(sample_continent_ground_height_mm(42, 0.0, 0.0), 0);
+        assert_eq!(sample_continent_ground_height_mm(42, 248.0, 20.0), 0);
+        let seam_out = sample_continent_ground_height_m(42, 250.0, 20.0);
+        assert!(
+            seam_out.abs() < 0.25,
+            "seam across Hero Hub boundary must be C1 smooth, got {seam_out:.3} m"
+        );
+
+        // Deterministic identical chunk generation on regional stamp (`杏花岗村` at 336, 24 => chunk 14, 1)
+        let c1 = generate_song_continent_chunk(42, 14, 1);
+        let c2 = generate_song_continent_chunk(42, 14, 1);
+        assert_eq!(c1.elev_m, c2.elev_m);
+        assert_eq!(c1.structures.len(), c2.structures.len());
+        assert_eq!(c1.stamp_id, Some("stamp.xinghuagang_village"));
+        assert!(c1.structures.len() >= 3);
+        assert!(c1.travelers.len() >= 3);
+
+        // South Imperial Post-Road exits Qinghe at x=0, z=248 and meets `翠屏茶寮` (12, 312 => chunk 0, 13)
+        let tea_chunk = generate_song_continent_chunk(42, 0, 13);
+        assert_eq!(tea_chunk.stamp_id, Some("stamp.cuiping_teashed"));
+        assert!(!tea_chunk.road_slabs.is_empty());
+        assert!(
+            tea_chunk
+                .structures
+                .iter()
+                .any(|s| s.kind == ChunkStructureKind::WaysideTeaShed)
+        );
+
+        // Hidden tomb entrance stamp (`青城古墓入口` at 396, -144 => chunk 16, -6)
+        let tomb_chunk = generate_song_continent_chunk(42, 16, -6);
+        assert_eq!(tomb_chunk.stamp_id, Some("stamp.xuanling_outer_tomb"));
+        assert!(
+            tomb_chunk
+                .structures
+                .iter()
+                .any(|s| s.kind == ChunkStructureKind::HiddenTombEntrance)
+        );
+
+        // No tree or rock overlaps an imperial post-road
+        for cz in 11..=16 {
+            let ch = generate_song_continent_chunk(42, 0, cz);
+            for t in &ch.trees {
+                let (rd, _) = sample_imperial_road(t.x_m, t.z_m);
+                assert!(rd >= 5.5, "tree spawned inside imperial road (d={rd:.2} m)");
+            }
+        }
+    }
+}

@@ -44,6 +44,8 @@ pub enum Faction {
     WildlingWolf = 7,
     WildlingBoar = 8,
     Monk = 9,
+    WildlingTiger = 10,
+    WildlingCrane = 11,
 }
 
 impl Faction {
@@ -59,6 +61,8 @@ impl Faction {
             7 => Self::WildlingWolf,
             8 => Self::WildlingBoar,
             9 => Self::Monk,
+            10 => Self::WildlingTiger,
+            11 => Self::WildlingCrane,
             _ => Self::Civilian,
         }
     }
@@ -67,7 +71,11 @@ impl Faction {
     pub const fn is_wildling(self) -> bool {
         matches!(
             self,
-            Self::WildlingDeer | Self::WildlingWolf | Self::WildlingBoar
+            Self::WildlingDeer
+                | Self::WildlingWolf
+                | Self::WildlingBoar
+                | Self::WildlingTiger
+                | Self::WildlingCrane
         )
     }
 }

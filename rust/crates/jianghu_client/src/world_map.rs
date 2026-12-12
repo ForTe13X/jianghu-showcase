@@ -1,0 +1,1827 @@
+//! Artistic Northern Song Imperial Cartography Worldview Interface (`KeyM` — `舆图大观 · 宋境山河志`).
+//!
+//! Functionally models modern interactive mapping (continuous multi-scale zoom from the `2.82M km²`
+//! 23-circuit Northern Song Empire down to individual topographic contours, roads, buildings, and
+//! ecological biomes; drag/WASD panning; toggleable layers; category quick-filters; clickable
+//! landmark detail cards with live distance, dashed courier route navigation, and instant
+//! fast-travel), styled purely as a museum-grade *Qianli Jiangshan* (`青绿山水`) mineral-pigment
+//! silk scroll with vermilion wax seals and *Jili Huafang* (`计里画方`) cartographic gridlines.
+
+use crate::{
+    SimRes,
+    actors::m,
+    character_ui::{CharacterDrawerState, PendingUiIntent},
+};
+use bevy::{
+    asset::RenderAssetUsages,
+    input::mouse::MouseWheel,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    text::{FontSize, FontSource},
+    window::PrimaryWindow,
+};
+use jianghu_world::{
+    BiomeKind, GEO_MAX_X_M, GEO_MIN_X_M, GEO_OASIS_CX_M, GEO_OASIS_CZ_M, GEO_RIVER_WATER_Y_M,
+    GeoBiome, REGION_AREA_KM2, REGION_SPAN_KM, SONG_CIRCUITS, SettlementScene, WorldRegionId,
+    river_center_z, river_half_width,
+};
+
+const SCROLL_W: f32 = 968.0;
+const SCROLL_H: f32 = 584.0;
+const VIEWPORT_W: f32 = 928.0;
+const VIEWPORT_H: f32 = 472.0;
+const TEX_SZ: usize = 1024;
+const REGIONAL_HALF_M: f32 = 256.0;
+const ROUTE_DOTS: usize = 18;
+const EMPIRE_ZOOM_THRESHOLD: f32 = 0.72;
+
+fn font_px(font: &Handle<Font>, px: f32) -> TextFont {
+    TextFont {
+        font: FontSource::Handle(font.clone()),
+        font_size: FontSize::Px(px),
+        ..default()
+    }
+}
+
+fn soft_shadow() -> TextShadow {
+    TextShadow {
+        offset: Vec2::new(0.0, 1.0),
+        color: Color::srgba(0.05, 0.04, 0.03, 0.78),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum MapCategory {
+    All = 0,
+    Waypost = 1,
+    Stronghold = 2,
+    Wonder = 3,
+    Market = 4,
+}
+
+impl MapCategory {
+    const ALL: [Self; 5] = [
+        Self::All,
+        Self::Waypost,
+        Self::Stronghold,
+        Self::Wonder,
+        Self::Market,
+    ];
+
+    const fn label_zh(self) -> &'static str {
+        match self {
+            Self::All => "全部",
+            Self::Waypost => "驿站",
+            Self::Stronghold => "险关",
+            Self::Wonder => "奇观",
+            Self::Market => "坊市",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MapLandmark {
+    pub name_zh: &'static str,
+    pub subtitle_zh: &'static str,
+    pub desc_zh: &'static str,
+    pub category: MapCategory,
+    pub region: WorldRegionId,
+    pub x_m: f32,
+    pub z_m: f32,
+}
+
+pub const REGIONAL_LANDMARKS: [MapLandmark; 21] = [
+    MapLandmark {
+        name_zh: "清河虹桥",
+        subtitle_zh: "京东东路 · 漕运坊市",
+        desc_zh: "清河镇中枢，酒楼药坊铁铺环列，漕船往来不绝。",
+        category: MapCategory::Market,
+        region: WorldRegionId::QingheTown,
+        x_m: -4.4,
+        z_m: 15.7,
+    },
+    MapLandmark {
+        name_zh: "栖霞书院",
+        subtitle_zh: "清河东南 · 荷池三层院落",
+        desc_zh: "清雅园林与八角水亭，竹石荷影，车马禁行。",
+        category: MapCategory::Market,
+        region: WorldRegionId::QingheTown,
+        x_m: 19.5,
+        z_m: 34.0,
+    },
+    MapLandmark {
+        name_zh: "西山采药驿",
+        subtitle_zh: "西山药谷 · 翠篁灵草",
+        desc_zh: "山林密竹遍生金银花与山参，林间多鹿群出没。",
+        category: MapCategory::Waypost,
+        region: WorldRegionId::HerbValley,
+        x_m: -26.0,
+        z_m: -6.0,
+    },
+    MapLandmark {
+        name_zh: "碧波渔港渡",
+        subtitle_zh: "南岸渔港 · 鲜鱼莲藕",
+        desc_zh: "水网纵横，盛产漕河鲜鲤与白莲藕，商旅汇聚。",
+        category: MapCategory::Waypost,
+        region: WorldRegionId::SouthFishery,
+        x_m: 54.0,
+        z_m: 22.0,
+    },
+    MapLandmark {
+        name_zh: "黑风堡地宫",
+        subtitle_zh: "伏牛关隘 · 险寨秘境",
+        desc_zh: "五室迷宫堡垒与昭陵地宫，藏有高阶灵玉与传世秘匣。",
+        category: MapCategory::Stronghold,
+        region: WorldRegionId::NorthernFrontier,
+        x_m: -50.0,
+        z_m: -58.0,
+    },
+    MapLandmark {
+        name_zh: "武当紫霄宫",
+        subtitle_zh: "京西南路 · 仙山道脉",
+        desc_zh: "青石登仙台阶直抵10.8m太极绝顶，瀑声回荡。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::WudangPeak,
+        x_m: -116.0,
+        z_m: 66.0,
+    },
+    MapLandmark {
+        name_zh: "汴京樊楼",
+        subtitle_zh: "开封府 · 东京天街",
+        desc_zh: "大宋都城三层酒楼与凌空飞桥，百货盈溢、行市最优。",
+        category: MapCategory::Market,
+        region: WorldRegionId::BianjingMetro,
+        x_m: 112.0,
+        z_m: 82.0,
+    },
+    MapLandmark {
+        name_zh: "听风悬城关",
+        subtitle_zh: "河东路 · 绝壁瓮城",
+        desc_zh: "四重立体崖堡，绕西崖飞桥可启单向绞盘捷径。",
+        category: MapCategory::Stronghold,
+        region: WorldRegionId::WindcliffCitadel,
+        x_m: -124.0,
+        z_m: -90.0,
+    },
+    MapLandmark {
+        name_zh: "听风绝顶校场",
+        subtitle_zh: "河东路 · 8.4m 镇关铁帅",
+        desc_zh: "四隅石堡战旗猎猎，镇关铁帅独孤啸天镇守传世玉玺。",
+        category: MapCategory::Stronghold,
+        region: WorldRegionId::WindcliffCitadel,
+        x_m: -124.0,
+        z_m: -139.0,
+    },
+    MapLandmark {
+        name_zh: "凌霄镇岳天堡",
+        subtitle_zh: "河东路 · 22.4m 绝顶峰城",
+        desc_zh: "飞檐四角楼环峙，内设龙座大殿、秘宝铁闸、丹书阁与烽火狼烟台。",
+        category: MapCategory::Stronghold,
+        region: WorldRegionId::WindcliffCitadel,
+        x_m: -124.0,
+        z_m: -168.0,
+    },
+    MapLandmark {
+        name_zh: "月牙泉驼帮栈",
+        subtitle_zh: "祁连大漠 · 丝路胡杨客栈",
+        desc_zh: "胡杨环护的大漠客栈，备有塞外羊肉煲、胡枣、雪莲与丝路行商。",
+        category: MapCategory::Market,
+        region: WorldRegionId::QilianWilds,
+        x_m: 168.0,
+        z_m: -61.5,
+    },
+    MapLandmark {
+        name_zh: "月牙关驿",
+        subtitle_zh: "秦凤西域 · 丝路驼驿",
+        desc_zh: "通往祁连大漠与沧浪雪峰的西域边关商旅起点。",
+        category: MapCategory::Waypost,
+        region: WorldRegionId::QilianWilds,
+        x_m: 128.0,
+        z_m: -72.0,
+    },
+    MapLandmark {
+        name_zh: "赤岩雅丹崖",
+        subtitle_zh: "祁连大漠 · 风蚀红砂岩",
+        desc_zh: "亿年西北烈风蚀刻的层状红砂岩雅丹，夹生朱砂矿脉。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::QilianWilds,
+        x_m: 152.0,
+        z_m: -56.0,
+    },
+    MapLandmark {
+        name_zh: "瀚海月牙泉",
+        subtitle_zh: "祁连大漠 · 地下水绿洲",
+        desc_zh: "鸣沙怀抱碧泉，胡杨垂柳环绕，埋藏驼铃古道秘宝。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::QilianWilds,
+        x_m: GEO_OASIS_CX_M,
+        z_m: GEO_OASIS_CZ_M,
+    },
+    MapLandmark {
+        name_zh: "沧浪曲流峡",
+        subtitle_zh: "沧浪雪峰 · 水力下切峡谷",
+        desc_zh: "冰川融水沿曲流冲刷成崖岸与鹅卵石点坝，急湍清澈。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::QilianWilds,
+        x_m: 174.0,
+        z_m: -96.0,
+    },
+    MapLandmark {
+        name_zh: "高山针叶松林",
+        subtitle_zh: "沧浪雪峰 · 垂直生态带",
+        desc_zh: "由河谷阔叶林过渡至亚高山松林与矮曲林，生紫灵芝。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::QilianWilds,
+        x_m: 184.0,
+        z_m: -120.0,
+    },
+    MapLandmark {
+        name_zh: "祁连积雪东峰",
+        subtitle_zh: "沧浪雪峰 · 23m 绝顶冰岩",
+        desc_zh: "构造隆升与寒冻风化塑就的积雪峻峰，登顶可揽八方山河。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::QilianWilds,
+        x_m: 204.0,
+        z_m: -134.0,
+    },
+    MapLandmark {
+        name_zh: "北境巡关驿",
+        subtitle_zh: "伏牛关隘 · 边塞烽燧",
+        desc_zh: "寒铁矿脉密布，商旅在此整备赴黑风山剿匪。",
+        category: MapCategory::Waypost,
+        region: WorldRegionId::NorthernFrontier,
+        x_m: -10.0,
+        z_m: -44.0,
+    },
+    MapLandmark {
+        name_zh: "醉仙渡驿",
+        subtitle_zh: "姑苏桃花坞 · 江南水驿",
+        desc_zh: "粉桃丹枫映衬三层飞檐醉仙楼，镇宅石狮与彩灯长索夹道迎客。",
+        category: MapCategory::Waypost,
+        region: WorldRegionId::SuzhouPeachTerrace,
+        x_m: 0.0,
+        z_m: 177.0,
+    },
+    MapLandmark {
+        name_zh: "醉仙楼坊",
+        subtitle_zh: "两浙路 · 三层飞檐主阁",
+        desc_zh: "集市油纸华盖云集，楼内设雅宴、古琴、客房与破窗飞檐路径。",
+        category: MapCategory::Market,
+        region: WorldRegionId::SuzhouPeachTerrace,
+        x_m: 0.0,
+        z_m: 140.0,
+    },
+    MapLandmark {
+        name_zh: "百果桃林戏台",
+        subtitle_zh: "姑苏桃花坞 · 丰收果园与说书台",
+        desc_zh: "西园可采摘水蜜桃、洞庭蜜柑与雪花梨，东庭说书戏台抚琴赏戏。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::SuzhouPeachTerrace,
+        x_m: -24.0,
+        z_m: 171.0,
+    },
+];
+
+#[derive(Resource)]
+pub struct WorldMapState {
+    pub open: bool,
+    /// Continuous zoom factor: `0.42..0.72` = Macro `2.82M km²` Song Empire Atlas,
+    /// `0.72..3.60` = Regional Topographic & Tactical Shan-Shui Scroll.
+    pub zoom: f32,
+    pub target_zoom: f32,
+    /// Pan center in regional world meters `(-240..240)` or empire normalized offset.
+    pub pan_m: Vec2,
+    pub target_pan_m: Vec2,
+    pub show_topography: bool,
+    pub show_wayposts: bool,
+    pub show_ecology: bool,
+    pub show_strongholds: bool,
+    pub filter: MapCategory,
+    pub selected_landmark: Option<usize>,
+    pub pinned_landmark: Option<usize>,
+    pub selected_circuit: Option<usize>,
+    dragging: bool,
+    last_cursor: Option<Vec2>,
+    pub regional_relief_tex: Handle<Image>,
+    pub regional_ink_tex: Handle<Image>,
+    pub empire_tex: Handle<Image>,
+}
+
+#[derive(Component)]
+pub struct WorldMapRoot;
+#[derive(Component)]
+pub struct WorldMapCanvas;
+#[derive(Component)]
+pub struct WorldMapTileImage;
+#[derive(Component)]
+pub struct WorldMapScaleTitle;
+#[derive(Component)]
+pub struct WorldMapScaleBarText;
+#[derive(Component)]
+pub struct WorldMapHeroPin;
+#[derive(Component)]
+pub struct WorldMapLandmarkPin(pub usize);
+#[derive(Component)]
+pub struct WorldMapCircuitPin(pub usize);
+#[derive(Component)]
+pub struct WorldMapRouteDot(pub usize);
+#[derive(Component)]
+pub struct WorldMapCardRoot;
+#[derive(Component)]
+pub struct WorldMapCardTitle;
+#[derive(Component)]
+pub struct WorldMapCardSub;
+#[derive(Component)]
+pub struct WorldMapCardBody;
+#[derive(Component)]
+pub struct WorldMapCardNavBtn;
+#[derive(Component)]
+pub struct WorldMapCardNavLabel;
+#[derive(Component)]
+pub struct WorldMapCardTravelBtn;
+#[derive(Component)]
+pub struct WorldMapFilterBtn(pub MapCategory);
+#[derive(Component)]
+pub struct WorldMapLayerBtn(pub u8);
+#[derive(Component)]
+pub struct WorldMapZoomBtn(pub i8);
+#[derive(Component)]
+pub struct WorldMapPresetBtn(pub u8);
+#[derive(Component)]
+pub struct WorldMapRecenterBtn;
+#[derive(Component)]
+pub struct WorldMapCloseBtn;
+
+#[inline]
+fn hash2d(x: i32, y: i32, seed: u32) -> f32 {
+    let mut h = (x as u32)
+        .wrapping_mul(374_761_393)
+        .wrapping_add((y as u32).wrapping_mul(668_265_263))
+        .wrapping_add(seed.wrapping_mul(1_442_695_041));
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    h ^= h >> 16;
+    (h & 0x00FF_FFFF) as f32 / 16_777_215.0
+}
+
+#[inline]
+fn silk_grain(px: usize, py: usize) -> f32 {
+    let warp = ((px as f32) * 1.15).sin() * 0.012;
+    let weft = ((py as f32) * 1.15).cos() * 0.012;
+    let fiber = (hash2d(px as i32, py as i32, 0x511C) - 0.5) * 0.042;
+    let dx = (px as f32 / TEX_SZ as f32 - 0.5) * 2.0;
+    let dy = (py as f32 / TEX_SZ as f32 - 0.5) * 2.0;
+    let vignette = (1.0 - (dx * dx + dy * dy) * 0.14).clamp(0.82, 1.0);
+    (1.0 + warp + weft + fiber) * vignette
+}
+
+fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    let u = t.clamp(0.0, 1.0);
+    [
+        a[0] + (b[0] - a[0]) * u,
+        a[1] + (b[1] - a[1]) * u,
+        a[2] + (b[2] - a[2]) * u,
+    ]
+}
+
+fn to_rgba_image(w: usize, h: usize, data: Vec<u8>) -> Image {
+    Image::new(
+        Extent3d {
+            width: w as u32,
+            height: h as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
+/// Paints the `512 × 512` *Qianli Jiangshan* (`青绿山水`) regional topographic silk scroll directly
+/// from `SettlementScene` elevation, geomorphology, hydrology, and architectural footprints.
+fn paint_regional_scroll(scene: &SettlementScene, color_relief: bool) -> Image {
+    let mut rgba = vec![0u8; TEX_SZ * TEX_SZ * 4];
+    let silk = [0.87, 0.81, 0.69];
+    let ink = [0.16, 0.15, 0.13];
+
+    for py in 0..TEX_SZ {
+        let wz = ((py as f32 + 0.5) / TEX_SZ as f32 * 2.0 - 1.0) * REGIONAL_HALF_M;
+        let wz_mm = (wz * 1000.0) as i32;
+        for px in 0..TEX_SZ {
+            let wx = ((px as f32 + 0.5) / TEX_SZ as f32 * 2.0 - 1.0) * REGIONAL_HALF_M;
+            let wx_mm = (wx * 1000.0) as i32;
+
+            let y_mm = scene.terrain_height_at(wx_mm, wz_mm, 30_000).0;
+            let y_m = y_mm as f32 * 0.001;
+            let y_e = scene.terrain_height_at(wx_mm + 1_500, wz_mm, 30_000).0 as f32 * 0.001;
+            let y_s = scene.terrain_height_at(wx_mm, wz_mm + 1_500, 30_000).0 as f32 * 0.001;
+            let gx = (y_e - y_m) / 1.5;
+            let gz = (y_s - y_m) / 1.5;
+            let n = Vec3::new(-gx, 1.0, -gz).normalize();
+            // Classic northwest cartographic hillshading
+            let shade = n.dot(Vec3::new(-0.62, 0.62, -0.48)).clamp(0.25, 1.15);
+
+            let mut rgb = if color_relief {
+                let mut c = if let Some((_slp, bio)) = scene.geo_field.sample_ecology(wx_mm, wz_mm)
+                {
+                    let bio_col = match bio {
+                        GeoBiome::RiverChannel => [0.23, 0.50, 0.54],
+                        GeoBiome::RiparianBank => [0.56, 0.62, 0.48],
+                        GeoBiome::TemperateBroadleaf => [0.46, 0.61, 0.45],
+                        GeoBiome::MontaneConifer => [0.27, 0.46, 0.37],
+                        GeoBiome::AlpineScree => [0.50, 0.53, 0.52],
+                        GeoBiome::AlpineSnowPeak => [0.91, 0.92, 0.90],
+                        GeoBiome::DesertDune => [0.83, 0.71, 0.47],
+                        GeoBiome::SandstoneYardang => [0.71, 0.42, 0.28],
+                        GeoBiome::DesertOasis => [0.28, 0.58, 0.50],
+                    };
+                    mix3(silk, bio_col, 0.78)
+                } else {
+                    // Qinghe / Wudang / Bianjing / Citadel mineral-pigment relief
+                    let reg = scene.region_at(wx_mm, wz_mm);
+                    let base = match reg {
+                        WorldRegionId::HerbValley => [0.64, 0.73, 0.56],
+                        WorldRegionId::SouthFishery => [0.66, 0.74, 0.64],
+                        WorldRegionId::NorthernFrontier => [0.76, 0.71, 0.59],
+                        WorldRegionId::WudangPeak => [0.42, 0.58, 0.50],
+                        WorldRegionId::BianjingMetro => [0.83, 0.77, 0.64],
+                        WorldRegionId::WindcliffCitadel => [0.54, 0.56, 0.54],
+                        _ => [0.79, 0.76, 0.64],
+                    };
+                    let mut c0 = mix3(silk, base, 0.56);
+                    if y_m > 1.2 {
+                        let elev_t = ((y_m - 1.2) / 10.0).clamp(0.0, 1.0);
+                        c0 = mix3(c0, [0.30, 0.47, 0.44], elev_t * 0.58);
+                    }
+                    c0
+                };
+                // Apply crisp mineral hillshading
+                c = [
+                    (c[0] * (0.64 + 0.42 * shade)).clamp(0.0, 1.0),
+                    (c[1] * (0.64 + 0.42 * shade)).clamp(0.0, 1.0),
+                    (c[2] * (0.64 + 0.42 * shade)).clamp(0.0, 1.0),
+                ];
+                c
+            } else {
+                // Pure monochrome sumi-ink antique cartography wash
+                let ink_s = 0.76 + 0.24 * shade;
+                [silk[0] * ink_s, silk[1] * ink_s, silk[2] * ink_s]
+            };
+
+            // Topographic contour ink lines every 2.2 m elevation
+            if y_m > 0.75 {
+                let band = (y_m / 2.2).fract();
+                if !(0.095..=0.905).contains(&band) {
+                    rgb = mix3(rgb, ink, 0.34);
+                }
+            }
+
+            // Waterbodies: Qinghe Grand Canal, Qixia Lotus Pond, Meandering Canglang River, Crescent Oasis
+            let in_canal = (wx.abs() < 120.0) && (wz > 11.4 && wz < 20.0);
+            let in_pond = (wx > 11.5 && wx < 27.5) && (wz > 27.5 && wz < 40.5);
+            let in_geo_river = (GEO_MIN_X_M + 1.0..=GEO_MAX_X_M - 1.0).contains(&wx)
+                && (wz - river_center_z(wx)).abs() <= river_half_width(wx) * 0.92
+                && y_m <= GEO_RIVER_WATER_Y_M + 0.15;
+            let in_oasis = ((wx - GEO_OASIS_CX_M) / 9.2).hypot((wz - GEO_OASIS_CZ_M) / 7.2) < 1.0
+                && y_m <= 1.05;
+            if in_canal || in_pond || in_geo_river || in_oasis {
+                let water_col = if color_relief {
+                    [0.24, 0.53, 0.57]
+                } else {
+                    [0.54, 0.58, 0.56]
+                };
+                rgb = mix3(rgb, water_col, 0.84);
+            }
+
+            // Antique Song *Jili Huafang* (`计里画方`) subtle square grid every 64 m
+            let gx_line = ((wx + REGIONAL_HALF_M) % 64.0).abs();
+            let gz_line = ((wz + REGIONAL_HALF_M) % 64.0).abs();
+            if gx_line < 0.95 || gz_line < 0.95 {
+                rgb = mix3(rgb, [0.46, 0.38, 0.28], 0.20);
+            }
+
+            let g = silk_grain(px, py);
+            let i = (py * TEX_SZ + px) * 4;
+            rgba[i] = ((rgb[0] * g).clamp(0.0, 1.0) * 255.0) as u8;
+            rgba[i + 1] = ((rgb[1] * g).clamp(0.0, 1.0) * 255.0) as u8;
+            rgba[i + 2] = ((rgb[2] * g).clamp(0.0, 1.0) * 255.0) as u8;
+            rgba[i + 3] = 255;
+        }
+    }
+
+    // Stamp architectural footprints (`scene.buildings` & `scene.terrain_platforms`) in muted cinnabar-umber
+    let stamp_rect =
+        |rgba: &mut [u8], min_x: f32, max_x: f32, min_z: f32, max_z: f32, col: [u8; 3]| {
+            let px0 = (((min_x / REGIONAL_HALF_M) * 0.5 + 0.5) * TEX_SZ as f32)
+                .clamp(0.0, (TEX_SZ - 1) as f32) as usize;
+            let px1 = (((max_x / REGIONAL_HALF_M) * 0.5 + 0.5) * TEX_SZ as f32)
+                .clamp(0.0, (TEX_SZ - 1) as f32) as usize;
+            let py0 = (((min_z / REGIONAL_HALF_M) * 0.5 + 0.5) * TEX_SZ as f32)
+                .clamp(0.0, (TEX_SZ - 1) as f32) as usize;
+            let py1 = (((max_z / REGIONAL_HALF_M) * 0.5 + 0.5) * TEX_SZ as f32)
+                .clamp(0.0, (TEX_SZ - 1) as f32) as usize;
+            for py in py0..=py1 {
+                for px in px0..=px1 {
+                    let border = px == px0 || px == px1 || py == py0 || py == py1;
+                    let idx = (py * TEX_SZ + px) * 4;
+                    if border {
+                        rgba[idx] = 58;
+                        rgba[idx + 1] = 44;
+                        rgba[idx + 2] = 36;
+                    } else {
+                        rgba[idx] = ((u16::from(rgba[idx]) * 4 + u16::from(col[0]) * 6) / 10) as u8;
+                        rgba[idx + 1] =
+                            ((u16::from(rgba[idx + 1]) * 4 + u16::from(col[1]) * 6) / 10) as u8;
+                        rgba[idx + 2] =
+                            ((u16::from(rgba[idx + 2]) * 4 + u16::from(col[2]) * 6) / 10) as u8;
+                    }
+                }
+            }
+        };
+    for plat in &scene.terrain_platforms {
+        stamp_rect(
+            &mut rgba,
+            m(plat.min_x),
+            m(plat.max_x),
+            m(plat.min_z),
+            m(plat.max_z),
+            [128, 124, 114],
+        );
+    }
+    for b in &scene.buildings {
+        stamp_rect(
+            &mut rgba,
+            m(b.min_x),
+            m(b.max_x),
+            m(b.min_z),
+            m(b.max_z),
+            if color_relief {
+                [172, 86, 62]
+            } else {
+                [96, 84, 72]
+            },
+        );
+    }
+
+    to_rgba_image(TEX_SZ, TEX_SZ, rgba)
+}
+
+/// Paints the `512 × 512` Yuanfeng-era Northern Song Empire Cartography (`华夷图 / 大宋二十三路`,
+/// `1,680 km × 1,680 km = 2,822,400 km²`) complete with East/South Sea ink-wave coastline,
+/// Yellow River (`黄河`) & Yangtze River (`长江`), 23-circuit biome washes, and 100k census halos.
+fn paint_empire_scroll() -> Image {
+    let mut rgba = vec![0u8; TEX_SZ * TEX_SZ * 4];
+    let span = REGION_SPAN_KM as f32;
+    let silk = [0.87, 0.81, 0.69];
+
+    for py in 0..TEX_SZ {
+        let km_y = (py as f32 + 0.5) / TEX_SZ as f32 * span;
+        for px in 0..TEX_SZ {
+            let km_x = (px as f32 + 0.5) / TEX_SZ as f32 * span;
+
+            // Eastern & Southern Song Sea coastline contour (East China Sea / Yellow Sea / South China Sea)
+            let coast_x = 1280.0
+                + ((km_y - 620.0) * 0.0055).sin() * 140.0
+                + ((km_y - 300.0) * 0.011).cos() * 55.0
+                - (km_y - 1100.0).max(0.0) * 0.58;
+            let coast_y = 1475.0 + ((km_x - 700.0) * 0.006).sin() * 75.0;
+            let is_sea = km_x > coast_x || km_y > coast_y;
+
+            let mut rgb = if is_sea {
+                // Traditional Song ink-wash sea waves (`海水江崖纹`)
+                let shore_d = (km_x - coast_x).max(km_y - coast_y).max(0.0);
+                let wave = ((km_x * 0.09).sin() * (km_y * 0.14).cos() + 1.0) * 0.5;
+                let sea_base = mix3(
+                    [0.48, 0.64, 0.66],
+                    [0.27, 0.44, 0.50],
+                    (shore_d / 280.0).clamp(0.0, 1.0),
+                );
+                let ripple_t = if shore_d < 18.0 { 0.35 } else { 0.12 * wave };
+                mix3(sea_base, [0.76, 0.82, 0.78], ripple_t)
+            } else {
+                // Nearest Northern Song Circuit (`SONG_CIRCUITS`) determines antique mineral biome tint
+                let mut best_d2 = f32::MAX;
+                let mut second_d2 = f32::MAX;
+                let mut best_bio = BiomeKind::AlluvialPlain;
+                let mut census_glow = 0.0f32;
+                for c in &SONG_CIRCUITS {
+                    let dx = km_x - c.anchor_km[0] as f32;
+                    let dy = km_y - c.anchor_km[1] as f32;
+                    let d2 = dx * dx + dy * dy;
+                    if d2 < best_d2 {
+                        second_d2 = best_d2;
+                        best_d2 = d2;
+                        best_bio = c.biome;
+                    } else if d2 < second_d2 {
+                        second_d2 = d2;
+                    }
+                    // 100k agent census soft ochre-cinnabar population aura around each circuit hub
+                    let r = 85.0 + c.weight as f32 * 0.65;
+                    if d2 < r * r {
+                        census_glow =
+                            census_glow.max((1.0 - d2.sqrt() / r) * (c.weight as f32 / 100.0));
+                    }
+                }
+                let bio_col = match best_bio {
+                    BiomeKind::AlluvialPlain => [0.80, 0.73, 0.56],
+                    BiomeKind::BambooHighland => [0.52, 0.65, 0.50],
+                    BiomeKind::JiangnanCanal => [0.56, 0.69, 0.60],
+                    BiomeKind::LoessRidge => [0.77, 0.64, 0.46],
+                    BiomeKind::TeaFoothill => [0.48, 0.62, 0.48],
+                    BiomeKind::RiverDelta => [0.60, 0.70, 0.58],
+                    BiomeKind::FrontierSteppe => [0.76, 0.69, 0.52],
+                    BiomeKind::MountainPass => [0.48, 0.54, 0.50],
+                };
+                let mut col = mix3(silk, bio_col, 0.66);
+                // Delicate circuit border ink lines where Voronoi cells meet
+                let border_delta = (second_d2.sqrt() - best_d2.sqrt()).abs();
+                if border_delta < 7.5 {
+                    col = mix3(col, [0.34, 0.28, 0.22], 0.36);
+                }
+                // Warm population density halo (100,000 Northern Song citizens)
+                if census_glow > 0.01 {
+                    col = mix3(
+                        col,
+                        [0.84, 0.42, 0.24],
+                        (census_glow * 0.30).clamp(0.0, 0.32),
+                    );
+                }
+                // Calligraphic Yellow River (`黄河`) & Yangtze River (`长江`)
+                let yellow_y = 585.0 - ((km_x - 620.0) * 0.0052).sin() * 110.0
+                    + ((km_x - 320.0) * 0.012).cos() * 34.0;
+                let yangtze_y = 955.0 + ((km_x - 420.0) * 0.0048).sin() * 88.0
+                    - ((km_x - 860.0) * 0.009).cos() * 32.0;
+                if (km_y - yellow_y).abs() < 11.5 && km_x > 160.0 && km_x < coast_x + 12.0 {
+                    col = mix3(col, [0.46, 0.58, 0.56], 0.85);
+                }
+                if (km_y - yangtze_y).abs() < 13.0 && km_x > 190.0 && km_x < coast_x + 12.0 {
+                    col = mix3(col, [0.24, 0.52, 0.58], 0.88);
+                }
+                col
+            };
+
+            // Classical Song `计里画方` 200 km square cartographic grid
+            let gx = (km_x % 210.0).abs();
+            let gy = (km_y % 210.0).abs();
+            if gx < 3.0 || gy < 3.0 {
+                rgb = mix3(rgb, [0.38, 0.32, 0.24], 0.22);
+            }
+
+            let g = silk_grain(px, py);
+            let i = (py * TEX_SZ + px) * 4;
+            rgba[i] = ((rgb[0] * g).clamp(0.0, 1.0) * 255.0) as u8;
+            rgba[i + 1] = ((rgb[1] * g).clamp(0.0, 1.0) * 255.0) as u8;
+            rgba[i + 2] = ((rgb[2] * g).clamp(0.0, 1.0) * 255.0) as u8;
+            rgba[i + 3] = 255;
+        }
+    }
+
+    // Draw subtle imperial courier roads radiating from Kaifeng (`开封府界` [940, 650]) to major circuits
+    let kaifeng = [940.0f32, 650.0f32];
+    for c in &SONG_CIRCUITS {
+        let tx = c.anchor_km[0] as f32;
+        let ty = c.anchor_km[1] as f32;
+        for step in 0..48 {
+            let t = step as f32 / 48.0;
+            let x = kaifeng[0] + (tx - kaifeng[0]) * t;
+            let y = kaifeng[1] + (ty - kaifeng[1]) * t;
+            let px = ((x / span) * TEX_SZ as f32).clamp(0.0, (TEX_SZ - 1) as f32) as usize;
+            let py = ((y / span) * TEX_SZ as f32).clamp(0.0, (TEX_SZ - 1) as f32) as usize;
+            if step % 3 != 0 {
+                let idx = (py * TEX_SZ + px) * 4;
+                rgba[idx] = ((u16::from(rgba[idx]) * 5 + 152 * 5) / 10) as u8;
+                rgba[idx + 1] = ((u16::from(rgba[idx + 1]) * 5 + 58 * 5) / 10) as u8;
+                rgba[idx + 2] = ((u16::from(rgba[idx + 2]) * 5 + 42 * 5) / 10) as u8;
+            }
+        }
+    }
+
+    to_rgba_image(TEX_SZ, TEX_SZ, rgba)
+}
+
+#[allow(clippy::too_many_lines)]
+pub fn spawn_world_map_ui(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    images: &mut Assets<Image>,
+    scene: &SettlementScene,
+) {
+    let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
+    let regional_relief_tex = images.add(paint_regional_scroll(scene, true));
+    let regional_ink_tex = images.add(paint_regional_scroll(scene, false));
+    let empire_tex = images.add(paint_empire_scroll());
+
+    let state = WorldMapState {
+        open: false,
+        zoom: 1.0,
+        target_zoom: 1.0,
+        pan_m: Vec2::ZERO,
+        target_pan_m: Vec2::ZERO,
+        show_topography: true,
+        show_wayposts: true,
+        show_ecology: true,
+        show_strongholds: true,
+        filter: MapCategory::All,
+        selected_landmark: Some(11), // Default showcase focus: Desert Crescent Oasis (`瀚海月牙泉`)
+        pinned_landmark: Some(11),
+        selected_circuit: Some(0),
+        dragging: false,
+        last_cursor: None,
+        regional_relief_tex: regional_relief_tex.clone(),
+        regional_ink_tex,
+        empire_tex,
+    };
+    commands.insert_resource(state);
+
+    let bg_dim = Color::srgba(0.04, 0.04, 0.05, 0.62);
+    let scroll_frame_bg = Color::srgba(0.11, 0.095, 0.08, 0.96);
+    let gold_border = Color::srgba(0.76, 0.62, 0.36, 0.85);
+    let seal_red = Color::srgba(0.68, 0.19, 0.14, 0.95);
+    let silk_ink = Color::srgb(0.95, 0.90, 0.78);
+    let muted_gold = Color::srgb(0.84, 0.74, 0.52);
+
+    commands
+        .spawn((
+            WorldMapRoot,
+            Visibility::Hidden,
+            GlobalZIndex(180),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(bg_dim),
+        ))
+        .with_children(|overlay| {
+            // Outer Antique Silk Scroll Frame
+            overlay
+                .spawn((
+                    Node {
+                        width: Val::Px(SCROLL_W),
+                        height: Val::Px(SCROLL_H),
+                        flex_direction: FlexDirection::Column,
+                        padding: UiRect::all(Val::Px(14.0)),
+                        row_gap: Val::Px(8.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        ..default()
+                    },
+                    BackgroundColor(scroll_frame_bg),
+                    BorderColor::all(gold_border),
+                ))
+                .with_children(|frame| {
+                    // --- Top Cartographic Header Bar (Title + Category Filter Chips + Scale Presets) ---
+                    frame
+                        .spawn((Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Px(34.0),
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::SpaceBetween,
+                            ..default()
+                        },))
+                        .with_children(|hdr| {
+                            // Left: Vermilion Imperial Cartographic Seal + Title + Active Scale
+                            hdr.spawn((Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            },))
+                                .with_children(|left| {
+                                    left.spawn((
+                                        Node {
+                                            width: Val::Px(26.0),
+                                            height: Val::Px(26.0),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(seal_red),
+                                        BorderColor::all(Color::srgba(0.94, 0.80, 0.56, 0.85)),
+                                    ))
+                                    .with_children(|s| {
+                                        s.spawn((
+                                            Text::new("舆"),
+                                            font_px(&font, 15.0),
+                                            TextColor(silk_ink),
+                                        ));
+                                    });
+                                    left.spawn((
+                                        WorldMapScaleTitle,
+                                        Text::new("舆图大观 · 宋境山河志 · 八域实景"),
+                                        font_px(&font, 15.0),
+                                        TextColor(silk_ink),
+                                        soft_shadow(),
+                                    ));
+                                });
+
+                            // Center: Google-Maps-style Category Filter Pills (`寻幽访胜`)
+                            hdr.spawn((Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(5.0),
+                                ..default()
+                            },))
+                                .with_children(|mid| {
+                                    for cat in MapCategory::ALL {
+                                        mid.spawn((
+                                            WorldMapFilterBtn(cat),
+                                            Node {
+                                                padding: UiRect::axes(Val::Px(9.0), Val::Px(4.0)),
+                                                border: UiRect::all(Val::Px(1.0)),
+                                                border_radius: BorderRadius::all(Val::Px(12.0)),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.18, 0.16, 0.13, 0.90)),
+                                            BorderColor::all(Color::srgba(0.66, 0.54, 0.34, 0.55)),
+                                        ))
+                                        .with_children(|b| {
+                                            b.spawn((
+                                                Text::new(cat.label_zh()),
+                                                font_px(&font, 12.0),
+                                                TextColor(silk_ink),
+                                            ));
+                                        });
+                                    }
+                                });
+
+                            // Right: Scale Mode Presets (`宋境` / `八域` / `详图`) + Close
+                            hdr.spawn((Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(5.0),
+                                ..default()
+                            },))
+                                .with_children(|right| {
+                                    for (idx, lbl) in [(0u8, "宋境"), (1, "八域"), (2, "详图")] {
+                                        right
+                                            .spawn((
+                                                WorldMapPresetBtn(idx),
+                                                Node {
+                                                    padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                                                    border: UiRect::all(Val::Px(1.0)),
+                                                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                                                    ..default()
+                                                },
+                                                BackgroundColor(Color::srgba(0.20, 0.18, 0.14, 0.92)),
+                                                BorderColor::all(gold_border),
+                                            ))
+                                            .with_children(|b| {
+                                                b.spawn((
+                                                    Text::new(lbl),
+                                                    font_px(&font, 12.0),
+                                                    TextColor(muted_gold),
+                                                ));
+                                            });
+                                    }
+                                    right
+                                        .spawn((
+                                            WorldMapCloseBtn,
+                                            Node {
+                                                padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                                                border: UiRect::all(Val::Px(1.0)),
+                                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                                ..default()
+                                            },
+                                            BackgroundColor(seal_red),
+                                            BorderColor::all(gold_border),
+                                        ))
+                                        .with_children(|b| {
+                                            b.spawn((
+                                                Text::new("收卷 [M]"),
+                                                font_px(&font, 12.0),
+                                                TextColor(silk_ink),
+                                            ));
+                                        });
+                                });
+                        });
+
+                    // --- Main Clipped Interactive Silk Cartographic Viewport ---
+                    frame
+                        .spawn((
+                            WorldMapCanvas,
+                            Node {
+                                width: Val::Px(VIEWPORT_W),
+                                height: Val::Px(VIEWPORT_H),
+                                overflow: Overflow::clip(),
+                                border: UiRect::all(Val::Px(1.5)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(0.84, 0.78, 0.65)),
+                            BorderColor::all(Color::srgba(0.58, 0.44, 0.26, 0.92)),
+                        ))
+                        .with_children(|vp| {
+                            // Dynamic Pan/Zoom Painted Mineral-Pigment Silk Scroll Image
+                            vp.spawn((
+                                WorldMapTileImage,
+                                ImageNode::new(regional_relief_tex),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    top: Val::Px(0.0),
+                                    width: Val::Px(VIEWPORT_W),
+                                    height: Val::Px(VIEWPORT_W),
+                                    ..default()
+                                },
+                            ));
+
+                            // 18 Vermilion Dashed Courier Route Pips (`驿路导航虚线`)
+                            for d in 0..ROUTE_DOTS {
+                                vp.spawn((
+                                    WorldMapRouteDot(d),
+                                    Visibility::Hidden,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: Val::Px(6.0),
+                                        height: Val::Px(6.0),
+                                        border: UiRect::all(Val::Px(1.0)),
+                                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.86, 0.22, 0.16, 0.95)),
+                                    BorderColor::all(Color::srgba(0.98, 0.90, 0.72, 0.85)),
+                                ));
+                            }
+
+                            // 16 Clickable Regional Landmark Pins (Wax-Seal Marker + Ink-Halo Label)
+                            for (idx, lm) in REGIONAL_LANDMARKS.iter().enumerate() {
+                                let pin_col = match lm.category {
+                                    MapCategory::Waypost => Color::srgb(0.82, 0.62, 0.22),
+                                    MapCategory::Stronghold => Color::srgb(0.76, 0.22, 0.18),
+                                    MapCategory::Wonder => Color::srgb(0.18, 0.56, 0.48),
+                                    _ => Color::srgb(0.32, 0.42, 0.66),
+                                };
+                                vp.spawn((
+                                    WorldMapLandmarkPin(idx),
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        flex_direction: FlexDirection::Row,
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(4.0),
+                                        padding: UiRect::axes(Val::Px(5.0), Val::Px(2.0)),
+                                        border: UiRect::all(Val::Px(1.0)),
+                                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.12, 0.10, 0.08, 0.82)),
+                                    BorderColor::all(Color::srgba(0.84, 0.72, 0.46, 0.75)),
+                                ))
+                                .with_children(|pin| {
+                                    pin.spawn((
+                                        Node {
+                                            width: Val::Px(8.0),
+                                            height: Val::Px(8.0),
+                                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(pin_col),
+                                    ));
+                                    pin.spawn((
+                                        Text::new(lm.name_zh),
+                                        font_px(&font, 11.5),
+                                        TextColor(silk_ink),
+                                        soft_shadow(),
+                                    ));
+                                });
+                            }
+
+                            // 23 Northern Song Empire Circuit Seals (Visible at Zoom < 0.72!)
+                            for (idx, cir) in SONG_CIRCUITS.iter().enumerate() {
+                                vp.spawn((
+                                    WorldMapCircuitPin(idx),
+                                    Visibility::Hidden,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        flex_direction: FlexDirection::Row,
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(3.0),
+                                        padding: UiRect::axes(Val::Px(5.0), Val::Px(1.5)),
+                                        border: UiRect::all(Val::Px(1.0)),
+                                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.14, 0.11, 0.09, 0.78)),
+                                    BorderColor::all(Color::srgba(0.82, 0.64, 0.36, 0.72)),
+                                ))
+                                .with_children(|pin| {
+                                    pin.spawn((
+                                        Node {
+                                            width: Val::Px(6.0),
+                                            height: Val::Px(6.0),
+                                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(if idx == 1 {
+                                            Color::srgb(0.95, 0.32, 0.22)
+                                        } else {
+                                            Color::srgb(0.86, 0.68, 0.30)
+                                        }),
+                                    ));
+                                    pin.spawn((
+                                        Text::new(cir.name_zh),
+                                        font_px(&font, 10.5),
+                                        TextColor(silk_ink),
+                                        soft_shadow(),
+                                    ));
+                                });
+                            }
+
+                            // Live Hero Position Seal (`君`)
+                            vp.spawn((
+                                WorldMapHeroPin,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    width: Val::Px(20.0),
+                                    height: Val::Px(20.0),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    border: UiRect::all(Val::Px(1.5)),
+                                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgb(0.14, 0.62, 0.54)),
+                                BorderColor::all(Color::srgb(0.98, 0.92, 0.72)),
+                            ))
+                            .with_children(|h| {
+                                h.spawn((
+                                    Text::new("君"),
+                                    font_px(&font, 11.0),
+                                    TextColor(Color::WHITE),
+                                ));
+                            });
+
+                            // --- Right Floating Layer Toggles + Zoom/Recenter Controls ---
+                            vp.spawn((Node {
+                                position_type: PositionType::Absolute,
+                                right: Val::Px(12.0),
+                                top: Val::Px(12.0),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(5.0),
+                                ..default()
+                            },))
+                                .with_children(|ctrl| {
+                                    for (id, lbl) in [
+                                        (0u8, "山水"),
+                                        (1, "驿路"),
+                                        (2, "生态"),
+                                        (3, "险关"),
+                                    ] {
+                                        ctrl.spawn((
+                                            WorldMapLayerBtn(id),
+                                            Node {
+                                                width: Val::Px(48.0),
+                                                height: Val::Px(24.0),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                border: UiRect::all(Val::Px(1.0)),
+                                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.14, 0.13, 0.11, 0.90)),
+                                            BorderColor::all(gold_border),
+                                        ))
+                                        .with_children(|b| {
+                                            b.spawn((
+                                                Text::new(lbl),
+                                                font_px(&font, 11.5),
+                                                TextColor(silk_ink),
+                                            ));
+                                        });
+                                    }
+                                    // Zoom + / - / Recenter
+                                    for (delta, sym) in [(1i8, "+"), (-1i8, "-")] {
+                                        ctrl.spawn((
+                                            WorldMapZoomBtn(delta),
+                                            Node {
+                                                width: Val::Px(48.0),
+                                                height: Val::Px(26.0),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                border: UiRect::all(Val::Px(1.0)),
+                                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.12, 0.11, 0.10, 0.92)),
+                                            BorderColor::all(gold_border),
+                                        ))
+                                        .with_children(|b| {
+                                            b.spawn((
+                                                Text::new(sym),
+                                                font_px(&font, 16.0),
+                                                TextColor(muted_gold),
+                                            ));
+                                        });
+                                    }
+                                    ctrl.spawn((
+                                        WorldMapRecenterBtn,
+                                        Node {
+                                            width: Val::Px(48.0),
+                                            height: Val::Px(24.0),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgba(0.16, 0.34, 0.30, 0.92)),
+                                        BorderColor::all(gold_border),
+                                    ))
+                                    .with_children(|b| {
+                                        b.spawn((
+                                            Text::new("归位"),
+                                            font_px(&font, 11.5),
+                                            TextColor(silk_ink),
+                                        ));
+                                    });
+                                });
+
+                            // --- Bottom-Left Floating Place Detail Card (`舆图志略`) ---
+                            vp.spawn((
+                                WorldMapCardRoot,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(12.0),
+                                    bottom: Val::Px(12.0),
+                                    width: Val::Px(286.0),
+                                    flex_direction: FlexDirection::Column,
+                                    padding: UiRect::all(Val::Px(10.0)),
+                                    row_gap: Val::Px(4.0),
+                                    border: UiRect::all(Val::Px(1.2)),
+                                    border_radius: BorderRadius::all(Val::Px(5.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.10, 0.09, 0.08, 0.92)),
+                                BorderColor::all(gold_border),
+                            ))
+                            .with_children(|card| {
+                                card.spawn((
+                                    WorldMapCardTitle,
+                                    Text::new("瀚海月牙泉"),
+                                    font_px(&font, 15.0),
+                                    TextColor(silk_ink),
+                                ));
+                                card.spawn((
+                                    WorldMapCardSub,
+                                    Text::new("祁连大漠 · 地下水绿洲"),
+                                    font_px(&font, 11.5),
+                                    TextColor(muted_gold),
+                                ));
+                                card.spawn((
+                                    WorldMapCardBody,
+                                    Text::new("鸣沙怀抱碧泉，胡杨垂柳环绕。"),
+                                    font_px(&font, 11.5),
+                                    TextColor(Color::srgb(0.84, 0.82, 0.76)),
+                                ));
+                                card.spawn((Node {
+                                    flex_direction: FlexDirection::Row,
+                                    column_gap: Val::Px(8.0),
+                                    margin: UiRect::top(Val::Px(4.0)),
+                                    ..default()
+                                },))
+                                    .with_children(|acts| {
+                                        acts.spawn((
+                                            WorldMapCardNavBtn,
+                                            Node {
+                                                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                                border: UiRect::all(Val::Px(1.0)),
+                                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.16, 0.34, 0.30, 0.95)),
+                                            BorderColor::all(gold_border),
+                                        ))
+                                        .with_children(|b| {
+                                            b.spawn((
+                                                WorldMapCardNavLabel,
+                                                Text::new("驿路导航"),
+                                                font_px(&font, 12.0),
+                                                TextColor(silk_ink),
+                                            ));
+                                        });
+                                        acts.spawn((
+                                            WorldMapCardTravelBtn,
+                                            Node {
+                                                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                                border: UiRect::all(Val::Px(1.0)),
+                                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                                ..default()
+                                            },
+                                            BackgroundColor(seal_red),
+                                            BorderColor::all(gold_border),
+                                        ))
+                                        .with_children(|b| {
+                                            b.spawn((
+                                                Text::new("驿马速达"),
+                                                font_px(&font, 12.0),
+                                                TextColor(silk_ink),
+                                            ));
+                                        });
+                                    });
+                            });
+
+                            // --- Bottom-Right Antique Scale Bar & Compass Rose (`比例尺 · 司南`) ---
+                            vp.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    right: Val::Px(12.0),
+                                    bottom: Val::Px(12.0),
+                                    padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    border_radius: BorderRadius::all(Val::Px(4.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.10, 0.09, 0.08, 0.88)),
+                                BorderColor::all(gold_border),
+                            ))
+                            .with_children(|sb| {
+                                sb.spawn((
+                                    WorldMapScaleBarText,
+                                    Text::new("北 ↑  |  比例尺: 64丈  |  滚轮缩放 · 拖拽漫游"),
+                                    font_px(&font, 11.0),
+                                    TextColor(muted_gold),
+                                ));
+                            });
+                        });
+
+                    // --- Bottom Footer Hint Strip ---
+                    frame.spawn((
+                        Text::new("操作: [M] 开合舆图 · 滚轮 / ± 缩放 (大宋282万km² ↔ 八域实景) · 拖拽/WASD漫游 · 点击地标导航或驿马速达"),
+                        font_px(&font, 11.5),
+                        TextColor(Color::srgb(0.76, 0.70, 0.56)),
+                    ));
+                });
+        });
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn handle_world_map_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut wheel: MessageReader<MouseWheel>,
+    window_q: Query<&Window, With<PrimaryWindow>>,
+    sim_res: Res<SimRes>,
+    mut map: ResMut<WorldMapState>,
+    mut drawer: ResMut<CharacterDrawerState>,
+    mut pending: ResMut<PendingUiIntent>,
+    canvas_q: Query<(&ComputedNode, &UiGlobalTransform), With<WorldMapCanvas>>,
+    ctrl_q: Query<(
+        &ComputedNode,
+        &UiGlobalTransform,
+        Option<&WorldMapFilterBtn>,
+        Option<&WorldMapLayerBtn>,
+        Option<&WorldMapZoomBtn>,
+        Option<&WorldMapPresetBtn>,
+    )>,
+    landmark_q: Query<(
+        &ComputedNode,
+        &UiGlobalTransform,
+        &Visibility,
+        &WorldMapLandmarkPin,
+    )>,
+    circuit_q: Query<(
+        &ComputedNode,
+        &UiGlobalTransform,
+        &Visibility,
+        &WorldMapCircuitPin,
+    )>,
+    action_q: Query<(
+        &ComputedNode,
+        &UiGlobalTransform,
+        Option<&WorldMapRecenterBtn>,
+        Option<&WorldMapCloseBtn>,
+        Option<&WorldMapCardNavBtn>,
+        Option<&WorldMapCardTravelBtn>,
+    )>,
+) {
+    if keys.just_pressed(KeyCode::KeyM) {
+        map.open = !map.open;
+        if map.open {
+            drawer.open = false;
+            map.target_pan_m = Vec2::new(m(sim_res.0.player.x_mm), m(sim_res.0.player.z_mm));
+        }
+    }
+    if map.open && keys.just_pressed(KeyCode::Escape) {
+        map.open = false;
+    }
+    pending.map_open = map.open;
+    if !map.open {
+        map.dragging = false;
+        map.last_cursor = None;
+        wheel.clear();
+        return;
+    }
+
+    // Continuous smooth scroll-wheel zoom
+    for ev in wheel.read() {
+        let factor = if ev.y > 0.0 { 1.18 } else { 1.0 / 1.18 };
+        map.target_zoom = (map.target_zoom * factor).clamp(0.42, 3.40);
+    }
+
+    // WASD / Arrow smooth scroll panning
+    let pan_step = 4.6 / map.zoom.max(0.45);
+    if keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp) {
+        map.target_pan_m.y -= pan_step;
+    }
+    if keys.pressed(KeyCode::KeyS) || keys.pressed(KeyCode::ArrowDown) {
+        map.target_pan_m.y += pan_step;
+    }
+    if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
+        map.target_pan_m.x -= pan_step;
+    }
+    if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) {
+        map.target_pan_m.x += pan_step;
+    }
+
+    let win = window_q.single().ok();
+    let cursor = win.and_then(Window::cursor_position);
+    let phys_cursor = win.zip(cursor).map(|(w, c)| c * w.scale_factor());
+
+    let mut consumed_click = false;
+    if mouse.just_pressed(MouseButton::Left)
+        && let Some(pc) = phys_cursor
+    {
+        for (node, tf, fb, lb, zb, pb) in &ctrl_q {
+            if !node.contains_point(*tf, pc) {
+                continue;
+            }
+            if let Some(f) = fb {
+                map.filter = f.0;
+                consumed_click = true;
+            }
+            if let Some(l) = lb {
+                match l.0 {
+                    0 => map.show_topography = !map.show_topography,
+                    1 => map.show_wayposts = !map.show_wayposts,
+                    2 => map.show_ecology = !map.show_ecology,
+                    _ => map.show_strongholds = !map.show_strongholds,
+                }
+                consumed_click = true;
+            }
+            if let Some(z) = zb {
+                map.target_zoom = if z.0 > 0 {
+                    (map.target_zoom * 1.32).clamp(0.42, 3.40)
+                } else {
+                    (map.target_zoom / 1.32).clamp(0.42, 3.40)
+                };
+                consumed_click = true;
+            }
+            if let Some(p) = pb {
+                match p.0 {
+                    0 => {
+                        map.target_zoom = 0.54;
+                        map.target_pan_m = Vec2::ZERO;
+                    }
+                    1 => {
+                        map.target_zoom = 1.02;
+                        map.target_pan_m = Vec2::ZERO;
+                    }
+                    _ => {
+                        map.target_zoom = 2.05;
+                        map.target_pan_m =
+                            Vec2::new(m(sim_res.0.player.x_mm), m(sim_res.0.player.z_mm));
+                    }
+                }
+                consumed_click = true;
+            }
+        }
+        if !consumed_click {
+            for (node, tf, recenter, close, nav, travel) in &action_q {
+                if !node.contains_point(*tf, pc) {
+                    continue;
+                }
+                if recenter.is_some() {
+                    map.target_pan_m =
+                        Vec2::new(m(sim_res.0.player.x_mm), m(sim_res.0.player.z_mm));
+                    if map.target_zoom < EMPIRE_ZOOM_THRESHOLD {
+                        map.target_zoom = 1.15;
+                    }
+                    consumed_click = true;
+                }
+                if close.is_some() {
+                    map.open = false;
+                    consumed_click = true;
+                }
+                if nav.is_some()
+                    && let Some(sel) = map.selected_landmark
+                {
+                    map.pinned_landmark = if map.pinned_landmark == Some(sel) {
+                        None
+                    } else {
+                        Some(sel)
+                    };
+                    consumed_click = true;
+                }
+                if travel.is_some()
+                    && let Some(sel) = map.selected_landmark
+                {
+                    pending.travel_region = Some(REGIONAL_LANDMARKS[sel].region as u8);
+                    map.open = false;
+                    consumed_click = true;
+                }
+            }
+        }
+        if !consumed_click {
+            for (node, tf, vis, lp) in &landmark_q {
+                if *vis != Visibility::Hidden && node.contains_point(*tf, pc) {
+                    map.selected_landmark = Some(lp.0);
+                    map.pinned_landmark = Some(lp.0);
+                    let lm = REGIONAL_LANDMARKS[lp.0];
+                    map.target_pan_m = Vec2::new(lm.x_m, lm.z_m);
+                    consumed_click = true;
+                    break;
+                }
+            }
+        }
+        if !consumed_click {
+            for (node, tf, vis, cp) in &circuit_q {
+                if *vis != Visibility::Hidden && node.contains_point(*tf, pc) {
+                    map.selected_circuit = Some(cp.0);
+                    consumed_click = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // Left-button drag panning inside viewport (only if click wasn't on a button/pin!)
+    let over_canvas = phys_cursor.is_some_and(|pc| {
+        canvas_q
+            .single()
+            .is_ok_and(|(n, tf)| n.contains_point(*tf, pc))
+    });
+    if mouse.just_pressed(MouseButton::Left) && over_canvas && !consumed_click {
+        map.dragging = true;
+        map.last_cursor = cursor;
+    }
+    if !mouse.pressed(MouseButton::Left) {
+        map.dragging = false;
+        map.last_cursor = None;
+    }
+    if map.dragging
+        && let (Some(cur), Some(prev)) = (cursor, map.last_cursor)
+    {
+        let delta = cur - prev;
+        let m_per_px = (REGIONAL_HALF_M * 2.0) / (VIEWPORT_W * map.zoom.max(0.45));
+        map.target_pan_m -= delta * m_per_px;
+        map.last_cursor = Some(cur);
+    }
+
+    map.target_pan_m.x = map.target_pan_m.x.clamp(-235.0, 235.0);
+    map.target_pan_m.y = map.target_pan_m.y.clamp(-235.0, 235.0);
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_world_map_ui(
+    sim_res: Res<SimRes>,
+    mut map: ResMut<WorldMapState>,
+    mut root_q: Query<&mut Visibility, With<WorldMapRoot>>,
+    mut tile_q: Query<(&mut Node, &mut ImageNode), With<WorldMapTileImage>>,
+    mut hero_q: Query<
+        (&mut Node, &mut Visibility),
+        (
+            With<WorldMapHeroPin>,
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+        ),
+    >,
+    mut lm_q: Query<
+        (
+            &WorldMapLandmarkPin,
+            &mut Node,
+            &mut Visibility,
+            &mut BorderColor,
+        ),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapCircuitPin>,
+            Without<WorldMapRouteDot>,
+        ),
+    >,
+    mut cir_q: Query<
+        (
+            &WorldMapCircuitPin,
+            &mut Node,
+            &mut Visibility,
+            &mut BorderColor,
+        ),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapLandmarkPin>,
+            Without<WorldMapRouteDot>,
+        ),
+    >,
+    mut dot_q: Query<
+        (&WorldMapRouteDot, &mut Node, &mut Visibility),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapLandmarkPin>,
+            Without<WorldMapCircuitPin>,
+        ),
+    >,
+    mut texts_q: Query<(
+        &mut Text,
+        Option<&WorldMapScaleTitle>,
+        Option<&WorldMapScaleBarText>,
+        Option<&WorldMapCardTitle>,
+        Option<&WorldMapCardSub>,
+        Option<&WorldMapCardBody>,
+        Option<&WorldMapCardNavLabel>,
+    )>,
+    mut btn_style_q: Query<(
+        &mut BackgroundColor,
+        Option<&WorldMapFilterBtn>,
+        Option<&WorldMapLayerBtn>,
+    )>,
+) {
+    let Ok(mut root_vis) = root_q.single_mut() else {
+        return;
+    };
+    *root_vis = if map.open {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
+    if !map.open {
+        if let Ok((_, mut h_vis)) = hero_q.single_mut() {
+            *h_vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis, _) in &mut lm_q {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis, _) in &mut cir_q {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis) in &mut dot_q {
+            *vis = Visibility::Hidden;
+        }
+        return;
+    }
+
+    // Smoothly interpolate zoom and pan
+    map.zoom += (map.target_zoom - map.zoom) * 0.28;
+    map.pan_m = map.pan_m.lerp(map.target_pan_m, 0.28);
+
+    let empire_mode = map.zoom < EMPIRE_ZOOM_THRESHOLD;
+    let sim = &sim_res.0;
+    let hero_x = m(sim.player.x_mm);
+    let hero_z = m(sim.player.z_mm);
+
+    // Project regional world `(wx, wz)` -> viewport pixel `(vx, vy)`
+    let img_sz = if empire_mode {
+        VIEWPORT_W * (map.zoom / 0.54).clamp(0.75, 1.35)
+    } else {
+        VIEWPORT_W * map.zoom
+    };
+    let project_reg = |wx: f32, wz: f32| -> (f32, f32) {
+        let px_per_m = img_sz / (REGIONAL_HALF_M * 2.0);
+        let vx = VIEWPORT_W * 0.5 + (wx - map.pan_m.x) * px_per_m;
+        let vy = VIEWPORT_H * 0.5 + (wz - map.pan_m.y) * px_per_m;
+        (vx, vy)
+    };
+    let project_empire = |km_x: f32, km_y: f32| -> (f32, f32) {
+        let span = REGION_SPAN_KM as f32;
+        let cx = span * 0.5 + map.pan_m.x * 1.8;
+        let cy = span * 0.5 + map.pan_m.y * 1.8;
+        let px_per_km = img_sz / span;
+        let vx = VIEWPORT_W * 0.5 + (km_x - cx) * px_per_km;
+        let vy = VIEWPORT_H * 0.5 + (km_y - cy) * px_per_km;
+        (vx, vy)
+    };
+
+    if let Ok((mut tile_node, mut tile_img)) = tile_q.single_mut() {
+        tile_img.image = if empire_mode {
+            map.empire_tex.clone()
+        } else if map.show_topography {
+            map.regional_relief_tex.clone()
+        } else {
+            map.regional_ink_tex.clone()
+        };
+        let (left, top) = if empire_mode {
+            let (ox, oy) = project_empire(0.0, 0.0);
+            (ox, oy)
+        } else {
+            let (ox, oy) = project_reg(-REGIONAL_HALF_M, -REGIONAL_HALF_M);
+            (ox, oy)
+        };
+        tile_node.width = Val::Px(img_sz);
+        tile_node.height = Val::Px(img_sz);
+        tile_node.left = Val::Px(left);
+        tile_node.top = Val::Px(top);
+    }
+
+    // Update Hero Pin (`君`)
+    if let Ok((mut h_node, mut h_vis)) = hero_q.single_mut() {
+        let (hx, hy) = if empire_mode {
+            project_empire(1150.0, 610.0) // Jingdong East (`京东东路 · 清河镇`) anchor on Empire Atlas
+        } else {
+            project_reg(hero_x, hero_z)
+        };
+        let visible = hx > -16.0 && hx < VIEWPORT_W + 16.0 && hy > -16.0 && hy < VIEWPORT_H + 16.0;
+        *h_vis = if visible {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        h_node.left = Val::Px(hx - 10.0);
+        h_node.top = Val::Px(hy - 10.0);
+    }
+
+    // Update Regional Landmark Pins
+    for (lp, mut node, mut vis, mut border) in &mut lm_q {
+        if empire_mode {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let lm = REGIONAL_LANDMARKS[lp.0];
+        let layer_ok = match lm.category {
+            MapCategory::Waypost => map.show_wayposts,
+            MapCategory::Stronghold => map.show_strongholds,
+            MapCategory::Wonder => map.show_ecology,
+            _ => true,
+        };
+        let filter_ok = map.filter == MapCategory::All || map.filter == lm.category;
+        let (vx, vy) = project_reg(lm.x_m, lm.z_m);
+        let in_view = vx > 4.0 && vx < VIEWPORT_W - 80.0 && vy > 4.0 && vy < VIEWPORT_H - 24.0;
+        if layer_ok && filter_ok && in_view {
+            *vis = Visibility::Inherited;
+            node.left = Val::Px(vx - 8.0);
+            node.top = Val::Px(vy - 10.0);
+            *border = if map.selected_landmark == Some(lp.0) {
+                BorderColor::all(Color::srgb(0.98, 0.42, 0.24))
+            } else {
+                BorderColor::all(Color::srgba(0.84, 0.72, 0.46, 0.72))
+            };
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    // Update 23 Empire Circuit Pins (shown cleanly at macro Song Empire scale!)
+    for (cp, mut node, mut vis, mut border) in &mut cir_q {
+        if !empire_mode {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let c = SONG_CIRCUITS[cp.0];
+        let (vx, vy) = project_empire(c.anchor_km[0] as f32, c.anchor_km[1] as f32);
+        let in_view = vx > 8.0 && vx < VIEWPORT_W - 76.0 && vy > 8.0 && vy < VIEWPORT_H - 24.0;
+        if in_view {
+            *vis = Visibility::Inherited;
+            node.left = Val::Px(vx - 6.0);
+            node.top = Val::Px(vy - 8.0);
+            *border = if map.selected_circuit == Some(cp.0) {
+                BorderColor::all(Color::srgb(0.98, 0.42, 0.24))
+            } else {
+                BorderColor::all(Color::srgba(0.82, 0.64, 0.36, 0.68))
+            };
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    // Update Vermilion Dashed Courier Route Line (`驿路导航`)
+    let route_endpoints = if !empire_mode && let Some(pin_idx) = map.pinned_landmark {
+        let lm = REGIONAL_LANDMARKS[pin_idx];
+        Some((project_reg(hero_x, hero_z), project_reg(lm.x_m, lm.z_m)))
+    } else if empire_mode && let Some(c_idx) = map.selected_circuit {
+        let c = SONG_CIRCUITS[c_idx];
+        Some((
+            project_empire(1150.0, 610.0),
+            project_empire(c.anchor_km[0] as f32, c.anchor_km[1] as f32),
+        ))
+    } else {
+        None
+    };
+    for (rd, mut node, mut vis) in &mut dot_q {
+        let Some(((x0, y0), (x1, y1))) = route_endpoints else {
+            *vis = Visibility::Hidden;
+            continue;
+        };
+        let t = (rd.0 as f32 + 1.0) / (ROUTE_DOTS as f32 + 1.0);
+        // Gentle calligraphic arc bowing slightly northward for visual grace
+        let arc = (t * std::f32::consts::PI).sin() * 14.0;
+        let dx = x0 + (x1 - x0) * t;
+        let dy = y0 + (y1 - y0) * t - arc;
+        let in_view = dx > 4.0 && dx < VIEWPORT_W - 8.0 && dy > 4.0 && dy < VIEWPORT_H - 8.0;
+        if in_view && (x1 - x0).hypot(y1 - y0) > 18.0 {
+            *vis = Visibility::Inherited;
+            node.left = Val::Px(dx - 3.0);
+            node.top = Val::Px(dy - 3.0);
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    // Update Dynamic Header, Scale Bar & Place Card Copy
+    for (mut text, title, scale_bar, c_title, c_sub, c_body, c_nav) in &mut texts_q {
+        if title.is_some() {
+            text.0 = if empire_mode {
+                format!(
+                    "舆图大观 · 大宋二十三路总图 ({}万km² · 十万宋民)",
+                    REGION_AREA_KM2 / 10_000
+                )
+            } else {
+                format!(
+                    "舆图大观 · 八域山河实景 · 当前: {} ({:.0}m, {:.0}m)",
+                    sim.active_region.name_zh(),
+                    hero_x,
+                    hero_z
+                )
+            };
+        } else if scale_bar.is_some() {
+            text.0 = if empire_mode {
+                let li = (380.0 / (map.zoom / 0.54)).round() as i32;
+                format!("北 ↑  |  计里画方: 每格约 {li} 里  |  滚轮下潜至实景地形")
+            } else {
+                let zhang = (64.0 / map.zoom).round().max(6.0) as i32;
+                format!("北 ↑  |  比例尺: {zhang} 丈  |  滚轮缩至宋境总图 · 拖拽漫游")
+            };
+        } else if c_title.is_some() {
+            text.0 = if empire_mode {
+                let c = SONG_CIRCUITS[map.selected_circuit.unwrap_or(0).min(22)];
+                format!("{} ({})", c.name_zh, c.name_en)
+            } else {
+                let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
+                lm.name_zh.to_owned()
+            };
+        } else if c_sub.is_some() {
+            text.0 = if empire_mode {
+                let c = SONG_CIRCUITS[map.selected_circuit.unwrap_or(0).min(22)];
+                let est_pop = (100_000 * u64::from(c.weight)) / 1_150;
+                format!("{} · 在册宋民约 {} 户", c.biome.display_zh(), est_pop)
+            } else {
+                let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
+                let elev = sim
+                    .scene
+                    .terrain_height_at((lm.x_m * 1000.0) as i32, (lm.z_m * 1000.0) as i32, 30_000)
+                    .0 as f32
+                    * 0.001;
+                format!("{} · 海拔 {:.1}m", lm.subtitle_zh, elev)
+            };
+        } else if c_body.is_some() {
+            text.0 = if empire_mode {
+                let c = SONG_CIRCUITS[map.selected_circuit.unwrap_or(0).min(22)];
+                let dist_km = ((c.anchor_km[0] - 1150) as f32).hypot((c.anchor_km[1] - 610) as f32);
+                format!(
+                    "距清河镇驿道约 {:.0} 公里（{:.0} 里）。滚轮放大可无缝俯瞰八域实景地貌与街巷。",
+                    dist_km,
+                    dist_km * 2.0
+                )
+            } else {
+                let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
+                let dist_m = (lm.x_m - hero_x).hypot(lm.z_m - hero_z);
+                format!(
+                    "{}\n距君 {:.0}m（约 {:.0} 丈） · 所属: {}",
+                    lm.desc_zh,
+                    dist_m,
+                    dist_m / 3.1,
+                    lm.region.name_zh()
+                )
+            };
+        } else if c_nav.is_some() {
+            text.0 = if map.pinned_landmark == map.selected_landmark && !empire_mode {
+                "取消导航".to_owned()
+            } else {
+                "驿路导航".to_owned()
+            };
+        }
+    }
+
+    // Highlight active Filter & Layer pills
+    for (mut bg, fb, lb) in &mut btn_style_q {
+        if let Some(f) = fb {
+            bg.0 = if map.filter == f.0 {
+                Color::srgba(0.68, 0.22, 0.16, 0.96)
+            } else {
+                Color::srgba(0.18, 0.16, 0.13, 0.88)
+            };
+        } else if let Some(l) = lb {
+            let active = match l.0 {
+                0 => map.show_topography,
+                1 => map.show_wayposts,
+                2 => map.show_ecology,
+                _ => map.show_strongholds,
+            };
+            bg.0 = if active {
+                Color::srgba(0.16, 0.44, 0.38, 0.94)
+            } else {
+                Color::srgba(0.14, 0.13, 0.11, 0.64)
+            };
+        }
+    }
+}

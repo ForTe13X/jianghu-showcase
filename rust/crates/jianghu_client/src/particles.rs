@@ -16,7 +16,7 @@ use bevy::{light::NotShadowCaster, prelude::*};
 use jianghu_sim::{SimVfxKind, SkillFieldKind};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-pub const MAX_PARTICLES: usize = 640;
+pub const MAX_PARTICLES: usize = 1_440;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -33,10 +33,15 @@ pub enum ParticleKind {
     GoldFlare = 9,
     SwordRainStreak = 10,
     BlossomPetal = 11,
+    // M35 Mythological Radiance & Fine-Scale Physics Particles
+    WhiteHotCoreSpark = 12,
+    AzureDragonScale = 13,
+    CrimsonPhoenixPlume = 14,
+    StarlightRuneMote = 15,
 }
 
 impl ParticleKind {
-    pub const COUNT: usize = 12;
+    pub const COUNT: usize = 16;
 }
 
 #[derive(Clone, Copy)]
@@ -49,6 +54,8 @@ struct ParticleSlot {
     drag: f32,
     swirl_center: Vec2,
     swirl_omega: f32,
+    curl_amp: f32,
+    restitution: f32,
     age: f32,
     lifetime: f32,
     size_start: Vec2,
@@ -70,6 +77,8 @@ impl Default for ParticleSlot {
             drag: 0.96,
             swirl_center: Vec2::ZERO,
             swirl_omega: 0.0,
+            curl_amp: 0.0,
+            restitution: 0.25,
             age: 0.0,
             lifetime: 0.5,
             size_start: Vec2::splat(0.4),
@@ -118,9 +127,100 @@ impl ParticlePool {
         };
     }
 
-    /// Dispatches rich multi-layer particle bursts matched to each `SimVfxKind`.
+    /// Dispatches rich multi-layer particle bursts matched to each `SimVfxKind` + M35 hyperbolic
+    /// mythological fine-scale curl-noise & bouncing micro-spark radiance bursts!
     #[allow(clippy::too_many_lines)]
     pub fn burst_for_vfx(&mut self, kind: SimVfxKind, pos: Vec3, yaw_rad: f32, r: f32, stage: u8) {
+        if let Some(myth) = crate::wuxia_mythos::manifestation_for_vfx(kind) {
+            // 1. Dazzling pinpoint bouncing white-hot core micro-sparks (high restitution ricochet!)
+            for _ in 0..myth.fine_sparks {
+                let a = self.range(0.0, TAU);
+                let spd = self.range(4.2, 14.8) * (0.85 + f32::from(stage) * 0.16);
+                let elev = self.range(1.6, 8.8);
+                let p = pos
+                    + Vec3::new(
+                        a.cos() * self.range(0.05, r * 0.45),
+                        self.range(0.05, 0.85),
+                        -a.sin() * self.range(0.05, r * 0.45),
+                    );
+                let slot = ParticleSlot {
+                    kind: ParticleKind::WhiteHotCoreSpark,
+                    pos: p,
+                    vel: Vec3::new(a.cos() * spd, elev, -a.sin() * spd),
+                    gravity: -14.5,
+                    drag: 0.965,
+                    curl_amp: 1.4,
+                    restitution: 0.58,
+                    lifetime: self.range(0.42, 0.98),
+                    size_start: Vec2::new(self.range(0.24, 0.48), self.range(0.045, 0.085)),
+                    size_end: Vec2::new(0.05, 0.015),
+                    stretch_vel: true,
+                    ..Default::default()
+                };
+                self.emit(slot);
+            }
+            // 2. Buoyant curl-turbulence mythic dragon scales / phoenix plumes orbiting upward!
+            let mote_kind = match kind {
+                SimVfxKind::FireMeteorLotus
+                | SimVfxKind::MagmaCalderaUltimate
+                | SimVfxKind::MeltReactionBurst
+                | SimVfxKind::ZhongchongBazooka => ParticleKind::CrimsonPhoenixPlume,
+                SimVfxKind::ThunderSkyBolt
+                | SimVfxKind::StormJudgementUltimate
+                | SimVfxKind::StarChartMythicArray
+                | SimVfxKind::SubstanceReactionBurst => ParticleKind::StarlightRuneMote,
+                _ => ParticleKind::AzureDragonScale,
+            };
+            for _ in 0..myth.scale_or_plume_motes {
+                let a = self.range(0.0, TAU);
+                let rad = self.range(0.22, r * 0.92);
+                let sign = if self.rand01() > 0.5 { 1.0 } else { -1.0 };
+                let slot = ParticleSlot {
+                    kind: mote_kind,
+                    pos: pos + Vec3::new(a.cos() * rad, self.range(0.10, 1.35), -a.sin() * rad),
+                    vel: Vec3::new(
+                        a.cos() * self.range(0.6, 2.8),
+                        self.range(1.8, 5.4),
+                        -a.sin() * self.range(0.6, 2.8),
+                    ),
+                    gravity: 0.45, // Warm buoyant thermal lift!
+                    drag: 0.945,
+                    swirl_center: Vec2::new(pos.x, pos.z),
+                    swirl_omega: self.range(2.2, 5.2) * sign,
+                    curl_amp: 2.8,
+                    restitution: 0.30,
+                    lifetime: self.range(0.75, 1.55),
+                    size_start: Vec2::new(self.range(0.18, 0.34), self.range(0.10, 0.20)),
+                    size_end: Vec2::new(0.03, 0.02),
+                    spin: self.range(-7.5, 7.5),
+                    roll: self.range(0.0, TAU),
+                    ..Default::default()
+                };
+                self.emit(slot);
+            }
+            // 3. Celestial radiant starburst rune glimmers anchoring dramatic silhouette contrast
+            for _ in 0..myth.rune_flares {
+                let a = self.range(0.0, TAU);
+                let rad = self.range(0.35, r * 0.85);
+                let slot = ParticleSlot {
+                    kind: ParticleKind::GoldFlare,
+                    pos: pos + Vec3::new(a.cos() * rad, self.range(0.25, 2.4), -a.sin() * rad),
+                    vel: Vec3::new(0.0, self.range(0.8, 2.2), 0.0),
+                    gravity: 0.0,
+                    drag: 0.97,
+                    swirl_center: Vec2::new(pos.x, pos.z),
+                    swirl_omega: 1.8,
+                    curl_amp: 1.1,
+                    lifetime: self.range(0.45, 0.92),
+                    size_start: Vec2::splat(self.range(0.32, 0.62)),
+                    size_end: Vec2::splat(0.04),
+                    spin: self.range(-4.0, 4.0),
+                    roll: self.range(0.0, TAU),
+                    ..Default::default()
+                };
+                self.emit(slot);
+            }
+        }
         let mult = 1.0 + f32::from(stage) * 0.25;
         let fwd = Vec3::new(yaw_rad.cos(), 0.0, -yaw_rad.sin());
         let right = Vec3::new(-fwd.z, 0.0, fwd.x);
@@ -965,6 +1065,133 @@ impl ParticlePool {
                     self.emit(slot);
                 }
             }
+            SimVfxKind::LingboMirageRing
+            | SimVfxKind::GoldenPalmBellDome
+            | SimVfxKind::FrostLotusEruption
+            | SimVfxKind::PeachBlossomDance => {
+                let pkind = match kind {
+                    SimVfxKind::GoldenPalmBellDome => ParticleKind::GoldFlare,
+                    SimVfxKind::FrostLotusEruption => ParticleKind::FrostCrystal,
+                    SimVfxKind::PeachBlossomDance => ParticleKind::BlossomPetal,
+                    _ => ParticleKind::JadePetal,
+                };
+                for i in 0..44 {
+                    let a = (i as f32 / 44.0) * TAU + self.range(-0.12, 0.12);
+                    let rad = r * self.range(0.12, 0.95);
+                    let slot = ParticleSlot {
+                        kind: pkind,
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.25, 3.6), a.sin() * rad),
+                        vel: Vec3::new(-a.sin() * 4.4, self.range(1.6, 5.2), a.cos() * 4.4),
+                        drag: 0.95,
+                        lifetime: self.range(0.45, 0.95),
+                        size_start: Vec2::splat(self.range(0.28, 0.56)),
+                        size_end: Vec2::splat(0.05),
+                        spin: self.range(-6.0, 6.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SimVfxKind::ActivityEmoteBurst => {
+                let pkind = match stage {
+                    1 | 2 => ParticleKind::DustSmoke,
+                    3 => ParticleKind::FrostMist,
+                    4 | 8 => ParticleKind::GoldFlare,
+                    9 => ParticleKind::VioletSpark,
+                    7 | 11 => ParticleKind::EmberSpark,
+                    10 | 12 => ParticleKind::BlossomPetal,
+                    _ => ParticleKind::JadePetal,
+                };
+                for i in 0..20 {
+                    let a = (i as f32 / 20.0) * TAU;
+                    let slot = ParticleSlot {
+                        kind: pkind,
+                        pos: pos
+                            + Vec3::new(a.cos() * 0.55, self.range(-0.15, 0.65), a.sin() * 0.55),
+                        vel: Vec3::new(a.cos() * 1.2, self.range(1.2, 2.8), a.sin() * 1.2),
+                        drag: 0.94,
+                        lifetime: self.range(0.55, 1.05),
+                        size_start: Vec2::splat(self.range(0.22, 0.42)),
+                        size_end: Vec2::splat(0.04),
+                        spin: self.range(-4.0, 4.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SimVfxKind::AzureDragonTornado => {
+                // High-density swirling azure-gold storm dragon tempest + electric streaks
+                for i in 0..72 {
+                    let a = (i as f32 / 72.0) * TAU + self.range(-0.1, 0.1);
+                    let rad = r * self.range(0.10, 0.95);
+                    let pkind = match i % 3 {
+                        0 => ParticleKind::JadeSlashSpark,
+                        1 => ParticleKind::GoldFlare,
+                        _ => ParticleKind::VioletSpark,
+                    };
+                    let slot = ParticleSlot {
+                        kind: pkind,
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.2, 5.4), a.sin() * rad),
+                        vel: Vec3::new(-a.sin() * 6.2, self.range(2.2, 7.0), a.cos() * 6.2),
+                        drag: 0.94,
+                        swirl_center: Vec2::new(pos.x, pos.z),
+                        swirl_omega: 4.8,
+                        lifetime: self.range(0.45, 1.05),
+                        size_start: Vec2::splat(self.range(0.32, 0.68)),
+                        size_end: Vec2::splat(0.06),
+                        spin: self.range(-6.0, 6.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SimVfxKind::SubstanceReactionBurst => {
+                let pkind = if stage == 1 {
+                    ParticleKind::FrostCrystal
+                } else if r > 3.7 {
+                    ParticleKind::FlameTongue
+                } else {
+                    ParticleKind::JadePetal
+                };
+                for i in 0..42 {
+                    let a = (i as f32 / 42.0) * TAU + self.range(-0.12, 0.12);
+                    let rad = r * self.range(0.08, 0.88);
+                    let slot = ParticleSlot {
+                        kind: if i % 4 == 0 && pkind == ParticleKind::FlameTongue {
+                            ParticleKind::EmberSpark
+                        } else {
+                            pkind
+                        },
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.15, 2.2), a.sin() * rad),
+                        vel: Vec3::new(a.cos() * 2.8, self.range(1.8, 5.4), a.sin() * 2.8),
+                        drag: 0.93,
+                        lifetime: self.range(0.42, 0.95),
+                        size_start: Vec2::splat(self.range(0.30, 0.62)),
+                        size_end: Vec2::splat(0.06),
+                        spin: self.range(-5.0, 5.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SimVfxKind::HoofDustPuff => {
+                for _ in 0..10 {
+                    let a = self.range(0.0, TAU);
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::DustSmoke,
+                        pos: pos
+                            + Vec3::new(a.cos() * 0.45, self.range(0.04, 0.25), a.sin() * 0.45),
+                        vel: Vec3::new(a.cos() * 1.4, self.range(0.5, 1.4), a.sin() * 1.4),
+                        drag: 0.92,
+                        lifetime: self.range(0.38, 0.72),
+                        size_start: Vec2::splat(self.range(0.24, 0.42)),
+                        size_end: Vec2::splat(0.55),
+                        spin: self.range(-2.0, 2.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
         }
     }
 
@@ -1184,6 +1411,144 @@ impl ParticlePool {
                         self.emit(slot);
                     }
                 }
+                SkillFieldKind::FrostLotusField
+                | SkillFieldKind::PeachBlossomCyclone
+                | SkillFieldKind::AzureDragonVortex => {
+                    let fy = m(sim
+                        .scene
+                        .terrain_height_at(f.x_mm, f.z_mm, sim.player.elevation_mm + 1_500)
+                        .0);
+                    let pkind = match f.kind {
+                        SkillFieldKind::FrostLotusField => ParticleKind::FrostCrystal,
+                        SkillFieldKind::AzureDragonVortex => ParticleKind::JadeSlashSpark,
+                        _ => ParticleKind::BlossomPetal,
+                    };
+                    for _ in 0..6 {
+                        let a = self.range(0.0, TAU);
+                        let rad = r * self.range(0.15, 0.95);
+                        let slot = ParticleSlot {
+                            kind: pkind,
+                            pos: Vec3::new(
+                                cx + a.cos() * rad,
+                                fy + self.range(0.3, 4.2),
+                                cz + a.sin() * rad,
+                            ),
+                            vel: Vec3::new(-a.sin() * 4.2, self.range(0.8, 3.2), a.cos() * 4.2),
+                            drag: 0.95,
+                            swirl_center: Vec2::new(cx, cz),
+                            swirl_omega: 3.8,
+                            lifetime: self.range(0.38, 0.78),
+                            size_start: Vec2::splat(self.range(0.24, 0.46)),
+                            size_end: Vec2::splat(0.04),
+                            spin: self.range(-5.0, 5.0),
+                            ..Default::default()
+                        };
+                        self.emit(slot);
+                    }
+                }
+            }
+        }
+
+        // 1b. M33 Continuous particles rising from active `SubstancePool`s & intact IncenseCensers / TeaKettleStoves
+        for pool in &sim.substance_pools {
+            let cx = m(pool.x_mm);
+            let cy = m(pool.y_mm.max(20));
+            let cz = m(pool.z_mm);
+            let pr = m(pool.radius_mm).max(1.2);
+            let (count, pkind, vy_lo, vy_hi) = match pool.kind {
+                jianghu_sim::SubstancePoolKind::FireSea => (4, ParticleKind::FlameTongue, 1.8, 4.4),
+                jianghu_sim::SubstancePoolKind::ElectrifiedWater => {
+                    (3, ParticleKind::VioletSpark, 0.8, 2.8)
+                }
+                jianghu_sim::SubstancePoolKind::IceSheet => (2, ParticleKind::FrostMist, 0.3, 1.1),
+                jianghu_sim::SubstancePoolKind::HerbalMist => {
+                    (3, ParticleKind::JadePetal, 0.6, 1.9)
+                }
+                jianghu_sim::SubstancePoolKind::CharcoalEmbers => {
+                    (2, ParticleKind::EmberSpark, 0.8, 2.4)
+                }
+                jianghu_sim::SubstancePoolKind::SteamCloud => {
+                    (4, ParticleKind::DustSmoke, 1.2, 2.8)
+                }
+                _ => (0, ParticleKind::DustSmoke, 0.0, 0.0),
+            };
+            for k in 0..count {
+                let a = self.range(0.0, TAU);
+                let rad = pr * self.range(0.05, 0.86);
+                let pk = if pkind == ParticleKind::FlameTongue && k == 0 {
+                    ParticleKind::EmberSpark
+                } else {
+                    pkind
+                };
+                let slot = ParticleSlot {
+                    kind: pk,
+                    pos: Vec3::new(cx + a.cos() * rad, cy + 0.16, cz + a.sin() * rad),
+                    vel: Vec3::new(
+                        self.range(-0.6, 0.6),
+                        self.range(vy_lo, vy_hi),
+                        self.range(-0.6, 0.6),
+                    ),
+                    drag: 0.95,
+                    lifetime: self.range(0.45, 1.05),
+                    size_start: Vec2::splat(if pk == ParticleKind::DustSmoke {
+                        0.44
+                    } else {
+                        0.30
+                    }),
+                    size_end: Vec2::splat(if pk == ParticleKind::DustSmoke {
+                        0.92
+                    } else {
+                        0.06
+                    }),
+                    spin: self.range(-3.0, 3.0),
+                    ..Default::default()
+                };
+                self.emit(slot);
+            }
+        }
+        // Subtle rising temple incense curls & boiling tea-kettle steam wisps near player
+        if sim.tick.is_multiple_of(3) {
+            let ppx = m(sim.player.x_mm);
+            let ppz = m(sim.player.z_mm);
+            for prop in &sim.scene.props {
+                if prop.is_destroyed {
+                    continue;
+                }
+                let is_incense = prop.kind == jianghu_world::PropKind::IncenseCenser;
+                let is_kettle = prop.kind == jianghu_world::PropKind::TeaKettleStove;
+                if !is_incense && !is_kettle {
+                    continue;
+                }
+                let ox = m(prop.x_mm);
+                let oz = m(prop.z_mm);
+                if (ox - ppx).powi(2) + (oz - ppz).powi(2) > 42.0 * 42.0 {
+                    continue;
+                }
+                let oy = m(prop.y_mm) + if is_incense { 1.72 } else { 1.38 };
+                let slot = ParticleSlot {
+                    kind: if is_incense {
+                        ParticleKind::DustSmoke
+                    } else {
+                        ParticleKind::FrostMist
+                    },
+                    pos: Vec3::new(
+                        ox + self.range(-0.08, 0.08),
+                        oy,
+                        oz + self.range(-0.08, 0.08),
+                    ),
+                    vel: Vec3::new(
+                        self.range(-0.14, 0.18),
+                        self.range(0.65, 1.15),
+                        self.range(-0.14, 0.14),
+                    ),
+                    drag: 0.98,
+                    lifetime: self.range(1.1, 1.9),
+                    size_start: Vec2::splat(0.14),
+                    size_end: Vec2::splat(0.56),
+                    spin: self.range(-1.0, 1.0),
+                    ..Default::default()
+                };
+                self.emit(slot);
             }
         }
 
@@ -1395,6 +1760,34 @@ pub fn init_particle_pool(
             [0.98, 0.82, 0.54, 0.88],
             false,
         ),
+        // 12: WhiteHotCoreSpark — dazzling pinpoint bouncing incandescent micro-sparks
+        mk(
+            materials,
+            tex.vfx_spark_streak.clone(),
+            [9.8, 8.2, 4.4, 1.0],
+            true,
+        ),
+        // 13: AzureDragonScale — radiant celestial jade-gold iridescent scale motes
+        mk(
+            materials,
+            tex.vfx_aura_flare.clone(),
+            [0.65, 6.8, 5.4, 0.98],
+            true,
+        ),
+        // 14: CrimsonPhoenixPlume — vibrant vermilion-gold swirling fire embers
+        mk(
+            materials,
+            tex.vfx_flame_plume.clone(),
+            [8.4, 2.5, 0.42, 0.98],
+            true,
+        ),
+        // 15: StarlightRuneMote — crystalline celestial violet-gold astral dust
+        mk(
+            materials,
+            tex.vfx_aura_flare.clone(),
+            [5.6, 4.4, 8.6, 0.96],
+            true,
+        ),
     ];
 
     for idx in 0..MAX_PARTICLES {
@@ -1419,7 +1812,7 @@ pub fn tick_particle_pool(
     sim_res: Res<SimRes>,
     dt_step: Res<FrameSimDelta>,
     mut pool: ResMut<ParticlePool>,
-    cam_q: Query<&GlobalTransform, With<Camera3d>>,
+    cam_q: Query<&GlobalTransform, (With<Camera3d>, With<IsDefaultUiCamera>)>,
     mut ent_q: Query<(
         &ParticleEntity,
         &mut Transform,
@@ -1441,6 +1834,14 @@ pub fn tick_particle_pool(
                 continue;
             }
             s.vel.y += s.gravity * dt;
+            if s.curl_amp > 0.01 {
+                // 3D divergence-free-inspired trigonometric air turbulence for fluid ember/scale drift
+                let phase = s.age * 4.6 + s.roll;
+                let cx = (s.pos.z * 1.15 + phase).sin() * s.curl_amp;
+                let cy = (s.pos.x * 0.95 - phase * 0.8).cos() * (s.curl_amp * 0.45);
+                let cz = (s.pos.x * 1.15 + phase * 1.1).cos() * s.curl_amp;
+                s.vel += Vec3::new(cx, cy, cz) * dt;
+            }
             let damping = s.drag.powf(step_scale);
             s.vel *= damping;
             if s.swirl_omega.abs() > 0.01 {
@@ -1452,9 +1853,13 @@ pub fn tick_particle_pool(
                 s.pos.z = s.swirl_center.y + rx * sn + rz * c;
             }
             s.pos += s.vel * dt;
-            if s.pos.y < 0.08 {
-                s.pos.y = 0.08;
-                s.vel.y = s.vel.y.abs() * 0.25;
+            // Respect both overworld (`y = 0.08`) and subterranean PCG Tomb-City (`y = -17.92`) floors!
+            let floor_y = if s.pos.y < -5.0 { -17.92 } else { 0.08 };
+            if s.pos.y < floor_y {
+                s.pos.y = floor_y;
+                s.vel.y = s.vel.y.abs() * s.restitution;
+                s.vel.x *= 0.78;
+                s.vel.z *= 0.78;
             }
             s.roll += s.spin * dt;
         }

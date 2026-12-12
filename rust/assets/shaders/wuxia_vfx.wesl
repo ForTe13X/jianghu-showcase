@@ -63,6 +63,61 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         return vec4(rgb, alpha);
     }
 
+    // Mode 5: Physically Grounded Translucent Substance Surface Pool (keeps stone/terrain visible underneath!)
+    if (mode >= 4.5 && mode < 5.5) {
+        let p = (uv - vec2(0.5)) * 2.0;
+        let r = length(p);
+        let wobble = fbm(p * 3.4 + vec2(t * 0.35, -t * 0.28)) * 0.22;
+        let edge = 1.0 - smoothstep(0.60, 0.94, r + wobble - 0.06);
+        if (edge < 0.025) {
+            discard;
+        }
+        // Dual-frequency organic ripples + fine specular caustic filaments (never an opaque cream blob!)
+        let q = vec2(
+            fbm(p * fx.scroll_params.z + vec2(t * fx.scroll_params.x, t * fx.scroll_params.y)),
+            fbm(p * fx.scroll_params.z * 1.55 + vec2(-t * fx.scroll_params.y * 0.75, t * fx.scroll_params.x * 1.05) + vec2(4.2, 1.7)),
+        );
+        let detail = fbm(p * fx.scroll_params.z * 1.9 + q * 2.1 - vec2(t * 0.75, -t * 0.55));
+        let ridge = 1.0 - abs(detail * 2.0 - 1.0);
+        let caustic = pow(clamp(sin((r * 13.0 - t * 3.8) + detail * 5.6) * 0.5 + 0.5, 0.0, 1.0), 4.2) * ridge;
+        let rim_film = smoothstep(0.54, 0.86, r + wobble * 0.55) * edge;
+        let fade_out = clamp(1.0 - fx.shape_params.x, 0.0, 1.0);
+        // Subtle semi-transparent film preserving cobblestones beneath while catching sharp edge/caustic glints
+        let alpha = clamp((0.26 + 0.34 * detail + 0.38 * caustic + 0.16 * rim_film) * edge * fade_out * fx.core_hdr.a, 0.0, 0.72);
+        if (alpha < 0.025) {
+            discard;
+        }
+        let body = mix(fx.rim_color.rgb, fx.core_hdr.rgb, clamp(0.24 + 0.56 * detail, 0.0, 1.0));
+        let glint = mix(fx.core_hdr.rgb, vec3(1.15, 1.12, 1.08), 0.28) * (0.62 * caustic + 0.16 * rim_film);
+        let final_rgb = body + glint;
+        return vec4(final_rgb, alpha);
+    }
+
+    // Mode 6: Volumetric Domain-Warped Swirling Vortex / Flame Plume / Storm Tornado / Incense Smoke
+    if (mode >= 5.5) {
+        let h = clamp(uv.y, 0.0, 1.0);
+        let base_in = smoothstep(0.0, 0.12, h);
+        let top_out = pow(clamp(1.0 - h, 0.0, 1.0), 1.45);
+        let swirl_u = uv.x * fx.scroll_params.z + h * 2.8 - t * fx.scroll_params.x;
+        let swirl_v = h * fx.scroll_params.z * 0.72 - t * fx.scroll_params.y;
+        let warp = fbm(vec2(swirl_u * 0.65, swirl_v * 0.85));
+        let tendril = fbm(vec2(swirl_u + warp * 1.85, swirl_v - warp * 1.2));
+        let erode = clamp(fx.shape_params.x, 0.0, 0.92);
+        let soft = max(fx.shape_params.z, 0.08);
+        let mask = smoothstep(erode, erode + soft, tendril) * base_in * top_out;
+        let nrm_xz = normalize(vec2(in.world_normal.x, in.world_normal.z) + vec2(0.0001, 0.0));
+        let cam_xz = normalize(vec2(36.0, 40.0));
+        let facing = pow(clamp(abs(dot(nrm_xz, cam_xz)), 0.0, 1.0), 0.58);
+        let alpha = mask * facing * fx.core_hdr.a;
+        if (alpha < 0.02) {
+            discard;
+        }
+        let core_hot = pow(clamp(tendril, 0.0, 1.0), 2.1) * (1.25 - 0.55 * h);
+        let rgb = mix(fx.rim_color.rgb, fx.core_hdr.rgb, clamp(0.35 + 0.65 * core_hot, 0.0, 1.0))
+            * (0.78 + 1.15 * core_hot);
+        return vec4(rgb, alpha);
+    }
+
     // Mode 3 (Circle) & Mode 4 (Cone sector): Deterministic filling raid boss danger telegraph
     if (mode >= 2.5) {
         let p = (uv - vec2(0.5)) * 2.0; // +X matches actor forward under sim_yaw_quat

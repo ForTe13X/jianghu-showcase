@@ -169,7 +169,7 @@ pub struct TreasureRelic {
     pub value_wen: u32,
 }
 
-/// Six canonical Northern Song raidable dungeon/stronghold tiers driving the zero-P2W loot loop.
+/// Eight canonical Northern Song raidable stronghold & frontier provenance tiers driving the zero-P2W loot loop.
 pub const STRONGHOLD_PROVENANCE: &[(&str, &str)] = &[
     ("黑风外哨", "哨所"),
     ("伏牛山寨", "山寨"),
@@ -177,6 +177,8 @@ pub const STRONGHOLD_PROVENANCE: &[(&str, &str)] = &[
     ("青州废堡", "孤堡"),
     ("汴渠暗城", "地牢"),
     ("昭陵地宫", "地宫"),
+    ("听风凌霄堡", "峰城"),
+    ("祁连月牙泉", "秘泉"),
 ];
 
 /// Bounded zero-P2W `奇珍阁` curio museum collection set bonus earned by hoarding antiquities
@@ -212,6 +214,8 @@ pub struct SavedItem {
     pub stars: u8,
     pub affixes: ItemAffixes,
     pub sockets: [JadeGem; MAX_JADE_SOCKETS],
+    #[serde(default)]
+    pub set_id: EquipSetId,
 }
 
 /// Owned serde representation of a hoarded `奇珍阁` antiquity relic.
@@ -223,10 +227,10 @@ pub struct SavedTreasure {
     pub value_wen: u32,
 }
 
-/// Number of distinct gatherable Northern Song botanical, culinary & mineral materials.
-pub const MATERIAL_COUNT: usize = 8;
+/// Number of distinct gatherable Northern Song botanical, culinary, orchard & mineral materials.
+pub const MATERIAL_COUNT: usize = 17;
 
-/// Gatherable herbs, culinary ingredients & forge ores driving foraging, cooking & regional economy.
+/// Gatherable herbs, culinary ingredients, fresh orchard fruits & forge ores.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum MaterialKind {
@@ -238,6 +242,15 @@ pub enum MaterialKind {
     LotusRoot = 5,
     ColdIronOre = 6,
     CinnabarOre = 7,
+    SnowLotus = 8,
+    CamelDate = 9,
+    MuttonCut = 10,
+    LongjingTea = 11,
+    StarIronShard = 12,
+    AmberResin = 13,
+    HoneyPeach = 14,
+    MandarinOrange = 15,
+    SnowPear = 16,
 }
 
 impl MaterialKind {
@@ -250,6 +263,15 @@ impl MaterialKind {
         Self::LotusRoot,
         Self::ColdIronOre,
         Self::CinnabarOre,
+        Self::SnowLotus,
+        Self::CamelDate,
+        Self::MuttonCut,
+        Self::LongjingTea,
+        Self::StarIronShard,
+        Self::AmberResin,
+        Self::HoneyPeach,
+        Self::MandarinOrange,
+        Self::SnowPear,
     ];
 
     #[inline]
@@ -262,6 +284,15 @@ impl MaterialKind {
             5 => Self::LotusRoot,
             6 => Self::ColdIronOre,
             7 => Self::CinnabarOre,
+            8 => Self::SnowLotus,
+            9 => Self::CamelDate,
+            10 => Self::MuttonCut,
+            11 => Self::LongjingTea,
+            12 => Self::StarIronShard,
+            13 => Self::AmberResin,
+            14 => Self::HoneyPeach,
+            15 => Self::MandarinOrange,
+            16 => Self::SnowPear,
             _ => Self::Honeysuckle,
         }
     }
@@ -277,15 +308,32 @@ impl MaterialKind {
             Self::LotusRoot => "白莲藕节",
             Self::ColdIronOre => "寒铁矿石",
             Self::CinnabarOre => "赤铜精砂",
+            Self::SnowLotus => "天山雪莲",
+            Self::CamelDate => "西域胡枣",
+            Self::MuttonCut => "塞外羊腿",
+            Self::LongjingTea => "明前龙井",
+            Self::StarIronShard => "天外陨铁",
+            Self::AmberResin => "松烟琥珀",
+            Self::HoneyPeach => "姑苏水蜜桃",
+            Self::MandarinOrange => "洞庭蜜柑",
+            Self::SnowPear => "雪花冰梨",
         }
     }
 
     #[inline]
     pub const fn category_zh(self) -> &'static str {
         match self {
-            Self::Honeysuckle | Self::WildGinseng | Self::PurpleReishi => "草药",
-            Self::BambooShoot | Self::CanalCarp | Self::LotusRoot => "食材",
-            Self::ColdIronOre | Self::CinnabarOre => "矿材",
+            Self::Honeysuckle | Self::WildGinseng | Self::PurpleReishi | Self::SnowLotus => "草药",
+            Self::BambooShoot
+            | Self::CanalCarp
+            | Self::LotusRoot
+            | Self::CamelDate
+            | Self::MuttonCut
+            | Self::LongjingTea => "食材",
+            Self::HoneyPeach | Self::MandarinOrange | Self::SnowPear => "鲜果",
+            Self::ColdIronOre | Self::CinnabarOre | Self::StarIronShard | Self::AmberResin => {
+                "矿材"
+            }
         }
     }
 
@@ -300,6 +348,15 @@ impl MaterialKind {
             Self::LotusRoot => 85,
             Self::ColdIronOre => 165,
             Self::CinnabarOre => 185,
+            Self::SnowLotus => 340,
+            Self::CamelDate => 110,
+            Self::MuttonCut => 145,
+            Self::LongjingTea => 220,
+            Self::StarIronShard => 380,
+            Self::AmberResin => 175,
+            Self::HoneyPeach => 75,
+            Self::MandarinOrange => 82,
+            Self::SnowPear => 72,
         }
     }
 
@@ -314,11 +371,19 @@ impl MaterialKind {
             Self::LotusRoot => [0.96, 0.68, 0.78],
             Self::ColdIronOre => [0.56, 0.72, 0.88],
             Self::CinnabarOre => [0.94, 0.40, 0.24],
+            Self::SnowLotus => [0.84, 0.95, 1.0],
+            Self::CamelDate => [0.82, 0.34, 0.18],
+            Self::MuttonCut => [0.86, 0.44, 0.34],
+            Self::LongjingTea => [0.42, 0.76, 0.38],
+            Self::StarIronShard => [0.64, 0.74, 0.96],
+            Self::AmberResin => [0.92, 0.66, 0.22],
+            Self::HoneyPeach => [0.96, 0.54, 0.62],
+            Self::MandarinOrange => [0.98, 0.62, 0.16],
+            Self::SnowPear => [0.92, 0.88, 0.56],
         }
     }
 
     /// Regional arbitrage price in Northern Song copper (`文`), driven by origin scarcity & daily flux.
-    /// `region_u8`: `0 = QingheTown`, `1 = HerbValley`, `2 = SouthFishery`, `3 = NorthernFrontier`.
     pub fn regional_price_wen(self, region_u8: u8, daily_flux_bps: u16) -> u32 {
         let mult_bps: u32 = match (self, region_u8) {
             (Self::Honeysuckle | Self::WildGinseng | Self::PurpleReishi, 0) => 15_500,
@@ -329,23 +394,55 @@ impl MaterialKind {
             (Self::CanalCarp | Self::LotusRoot, 3) => 15_000,
             (Self::BambooShoot, 0 | 2) => 13_500,
             (Self::BambooShoot, 1) => 8_500,
-            (Self::ColdIronOre | Self::CinnabarOre, 0) => 15_000,
-            (Self::ColdIronOre | Self::CinnabarOre, 3) => 9_000,
-            // Region 4: Wudang Peak (`武当山 · 紫霄仙观`) — Taoist alchemy pays top price for cinnabar & herbs
-            (Self::CinnabarOre | Self::PurpleReishi | Self::WildGinseng, 4) => 16_000,
-            (Self::CanalCarp | Self::LotusRoot, 4) => 14_200,
-            // Region 5: Bianjing Metropolis (`汴京御街 · 樊楼坊市`) — Imperial Capital luxury premium!
-            (Self::WildGinseng | Self::PurpleReishi | Self::CanalCarp | Self::ColdIronOre, 5) => {
-                17_200
+            (Self::ColdIronOre | Self::CinnabarOre | Self::StarIronShard, 0) => 15_000,
+            (Self::ColdIronOre | Self::CinnabarOre | Self::StarIronShard, 3) => 9_000,
+            (Self::CinnabarOre | Self::PurpleReishi | Self::WildGinseng | Self::AmberResin, 4) => {
+                16_000
             }
-            (Self::Honeysuckle | Self::BambooShoot | Self::LotusRoot | Self::CinnabarOre, 5) => {
-                15_200
-            }
-            // Region 6: Windcliff Citadel (`听风悬城 · 绝壁雄关`) — besieged cliff citadel pays top silver for rations & healing herbs
-            (Self::WildGinseng | Self::PurpleReishi | Self::CanalCarp | Self::Honeysuckle, 6) => {
-                16_800
-            }
-            (Self::ColdIronOre | Self::CinnabarOre, 6) => 8_800,
+            (Self::CanalCarp | Self::LotusRoot | Self::LongjingTea, 4) => 14_200,
+            (
+                Self::WildGinseng
+                | Self::PurpleReishi
+                | Self::CanalCarp
+                | Self::ColdIronOre
+                | Self::SnowLotus
+                | Self::LongjingTea
+                | Self::StarIronShard,
+                5,
+            ) => 17_600,
+            (
+                Self::Honeysuckle
+                | Self::BambooShoot
+                | Self::LotusRoot
+                | Self::CinnabarOre
+                | Self::CamelDate
+                | Self::MuttonCut
+                | Self::AmberResin,
+                5,
+            ) => 15_400,
+            (
+                Self::WildGinseng
+                | Self::PurpleReishi
+                | Self::CanalCarp
+                | Self::Honeysuckle
+                | Self::MuttonCut
+                | Self::LongjingTea,
+                6,
+            ) => 16_800,
+            (Self::ColdIronOre | Self::CinnabarOre | Self::StarIronShard, 6) => 8_800,
+            (
+                Self::CanalCarp
+                | Self::LotusRoot
+                | Self::BambooShoot
+                | Self::Honeysuckle
+                | Self::LongjingTea,
+                7,
+            ) => 17_800,
+            (Self::SnowLotus | Self::CamelDate | Self::MuttonCut | Self::AmberResin, 7) => 8_400,
+            (Self::ColdIronOre | Self::CinnabarOre, 7) => 8_200,
+            (Self::HoneyPeach | Self::MandarinOrange | Self::SnowPear, 8) => 8_200,
+            (Self::HoneyPeach | Self::MandarinOrange | Self::SnowPear, 5..=7) => 16_800,
+            (Self::SnowLotus | Self::StarIronShard | Self::MuttonCut, 8) => 17_400,
             _ => 11_000,
         };
         let swing = 9_200 + ((daily_flux_bps as u32 + (self as u32) * 379) % 1_600);
@@ -354,7 +451,7 @@ impl MaterialKind {
     }
 }
 
-/// Four authentic Northern Song culinary & herbal alchemy recipes.
+/// Ten authentic Northern Song culinary dishes & herbal alchemy recipes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum RecipeId {
@@ -362,14 +459,26 @@ pub enum RecipeId {
     LotusBambooSoup = 1,
     ReishiElixir = 2,
     GinsengHotpot = 3,
+    DongpoPork = 4,
+    MuttonStew = 5,
+    SnowLotusDew = 6,
+    CrabStuffedOrange = 7,
+    LongjingTeaPot = 8,
+    NineTurnPill = 9,
 }
 
 impl RecipeId {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 10] = [
         Self::SteamedCarp,
         Self::LotusBambooSoup,
         Self::ReishiElixir,
         Self::GinsengHotpot,
+        Self::DongpoPork,
+        Self::MuttonStew,
+        Self::SnowLotusDew,
+        Self::CrabStuffedOrange,
+        Self::LongjingTeaPot,
+        Self::NineTurnPill,
     ];
 
     #[inline]
@@ -378,6 +487,12 @@ impl RecipeId {
             1 => Self::LotusBambooSoup,
             2 => Self::ReishiElixir,
             3 => Self::GinsengHotpot,
+            4 => Self::DongpoPork,
+            5 => Self::MuttonStew,
+            6 => Self::SnowLotusDew,
+            7 => Self::CrabStuffedOrange,
+            8 => Self::LongjingTeaPot,
+            9 => Self::NineTurnPill,
             _ => Self::SteamedCarp,
         }
     }
@@ -389,6 +504,12 @@ impl RecipeId {
             Self::LotusBambooSoup => "竹笋莲藕羹",
             Self::ReishiElixir => "灵芝回春散",
             Self::GinsengHotpot => "山参滋补煲",
+            Self::DongpoPork => "东坡焖肉",
+            Self::MuttonStew => "胡椒羊肉汤",
+            Self::SnowLotusDew => "雪莲玉露饮",
+            Self::CrabStuffedOrange => "蟹酿橙",
+            Self::LongjingTeaPot => "龙井点茶",
+            Self::NineTurnPill => "九转还魂丹",
         }
     }
 
@@ -399,6 +520,12 @@ impl RecipeId {
             Self::LotusBambooSoup => (MaterialKind::LotusRoot, MaterialKind::BambooShoot),
             Self::ReishiElixir => (MaterialKind::PurpleReishi, MaterialKind::Honeysuckle),
             Self::GinsengHotpot => (MaterialKind::WildGinseng, MaterialKind::CanalCarp),
+            Self::DongpoPork => (MaterialKind::MuttonCut, MaterialKind::BambooShoot),
+            Self::MuttonStew => (MaterialKind::MuttonCut, MaterialKind::CamelDate),
+            Self::SnowLotusDew => (MaterialKind::SnowLotus, MaterialKind::Honeysuckle),
+            Self::CrabStuffedOrange => (MaterialKind::CanalCarp, MaterialKind::CamelDate),
+            Self::LongjingTeaPot => (MaterialKind::LongjingTea, MaterialKind::LotusRoot),
+            Self::NineTurnPill => (MaterialKind::SnowLotus, MaterialKind::PurpleReishi),
         }
     }
 
@@ -409,6 +536,12 @@ impl RecipeId {
             Self::LotusBambooSoup => "清韵 · 内力充沛",
             Self::ReishiElixir => "丹元 · 四象+3%",
             Self::GinsengHotpot => "龙马 · 全能增幅",
+            Self::DongpoPork => "豪气 · 气血+85",
+            Self::MuttonStew => "御寒 · 抗性+5%",
+            Self::SnowLotusDew => "冰心 · 调息+4%",
+            Self::CrabStuffedOrange => "雅宴 · 会心+5%",
+            Self::LongjingTeaPot => "澄明 · 轻功减耗",
+            Self::NineTurnPill => "仙丹 · 气血内力全满",
         }
     }
 }
@@ -431,7 +564,7 @@ pub struct HeroPantry {
 impl HeroPantry {
     pub const fn starter() -> Self {
         Self {
-            counts: [2, 1, 1, 2, 1, 1, 2, 1],
+            counts: [2, 1, 1, 2, 1, 1, 2, 1, 1, 2, 2, 1, 1, 1, 2, 2, 1],
             dishes_cooked: 0,
             lodging_nights: 0,
             trade_profit_wen: 0,
@@ -488,6 +621,8 @@ pub struct SavedHeroBuild {
     pub pantry: HeroPantry,
     #[serde(default)]
     pub menpai: MenpaiId,
+    #[serde(default)]
+    pub weapon_class: WeaponClass,
 }
 
 /// Deterministic JSON snapshot of player cultivation, raid progression, and looted chests.
@@ -565,6 +700,14 @@ fn intern_treasure_name_zh(raw: &str) -> &'static str {
         "雁门玄铁残令" => "雁门玄铁残令",
         "黑风寨密账" => "黑风寨密账",
         "西夏鎏金残印" => "西夏鎏金残印",
+        "凌霄镇关虎符" => "凌霄镇关虎符",
+        "定窑白釉刻花瓶" => "定窑白釉刻花瓶",
+        "楼兰织锦残幅" => "楼兰织锦残幅",
+        "武当七星古剑匣" => "武当七星古剑匣",
+        "焦尾断纹古琴" => "焦尾断纹古琴",
+        "汴京清明长卷摹本" => "汴京清明长卷摹本",
+        "天山寒玉如意" => "天山寒玉如意",
+        "赤铜八卦炼丹鼎" => "赤铜八卦炼丹鼎",
         _ => "前朝古器",
     }
 }
@@ -805,7 +948,359 @@ pub struct ItemAffixes {
     pub shred_bps: i32,
 }
 
-/// Player-forged or dungeon-raided `1★–6★` tiered rarity equipment with maker/raid provenance.
+/// Six distinct Northern Song martial weapon archetypes (`KeyB` cycle) with bespoke 3D GLBs & feel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum WeaponClass {
+    #[default]
+    Jian = 0,
+    Dadao = 1,
+    Qiang = 2,
+    Tiegon = 3,
+    Tieshan = 4,
+    Shuangbi = 5,
+}
+
+impl WeaponClass {
+    pub const ALL: [Self; 6] = [
+        Self::Jian,
+        Self::Dadao,
+        Self::Qiang,
+        Self::Tiegon,
+        Self::Tieshan,
+        Self::Shuangbi,
+    ];
+
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v % 6 {
+            1 => Self::Dadao,
+            2 => Self::Qiang,
+            3 => Self::Tiegon,
+            4 => Self::Tieshan,
+            5 => Self::Shuangbi,
+            _ => Self::Jian,
+        }
+    }
+
+    #[inline]
+    pub const fn next(self) -> Self {
+        Self::from_u8((self as u8) + 1)
+    }
+
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::Jian => "青霜长剑",
+            Self::Dadao => "斩马大刀",
+            Self::Qiang => "银龙长枪",
+            Self::Tiegon => "打狗盘龙棍",
+            Self::Tieshan => "逍遥铁扇",
+            Self::Shuangbi => "幽影双匕",
+        }
+    }
+
+    #[inline]
+    pub const fn short_zh(self) -> &'static str {
+        match self {
+            Self::Jian => "长剑",
+            Self::Dadao => "大刀",
+            Self::Qiang => "长枪",
+            Self::Tiegon => "盘龙棍",
+            Self::Tieshan => "铁扇",
+            Self::Shuangbi => "双匕",
+        }
+    }
+
+    #[inline]
+    pub const fn style_tag_zh(self) -> &'static str {
+        match self {
+            Self::Jian => "剑走轻灵 · 会心+2.2%",
+            Self::Dadao => "力劈华山 · 斩击+15%",
+            Self::Qiang => "一点寒芒 · 射程+22%",
+            Self::Tiegon => "横扫千军 · 破防+25%",
+            Self::Tieshan => "折扇生风 · 调息+3.8%",
+            Self::Shuangbi => "双刃诡影 · 暴击+5.2% · 妙手+18%",
+        }
+    }
+
+    #[inline]
+    pub const fn reach_bps(self) -> i32 {
+        match self {
+            Self::Qiang => 12_200,
+            Self::Tiegon => 11_400,
+            Self::Dadao => 10_800,
+            Self::Jian => 10_200,
+            Self::Tieshan => 9_800,
+            Self::Shuangbi => 9_200,
+        }
+    }
+
+    #[inline]
+    pub const fn damage_bps(self) -> i32 {
+        match self {
+            Self::Dadao => 11_500,
+            Self::Qiang => 10_900,
+            Self::Tiegon => 10_600,
+            Self::Shuangbi => 10_800,
+            Self::Jian => 10_400,
+            Self::Tieshan => 10_200,
+        }
+    }
+
+    #[inline]
+    pub const fn steal_bonus_bps(self) -> i32 {
+        match self {
+            Self::Shuangbi => 1_800,
+            Self::Tieshan => 900,
+            _ => 0,
+        }
+    }
+
+    #[inline]
+    pub const fn dual_wield(self) -> bool {
+        matches!(self, Self::Shuangbi)
+    }
+}
+
+/// Six authentic Northern Song equipment suit families unlocking `2pc / 4pc / 6pc` `套装共鸣` synergies.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum EquipSetId {
+    #[default]
+    None = 0,
+    ZhenyueIron = 1,
+    XiaoyaoWave = 2,
+    TaijiXuanzhen = 3,
+    DagouRanger = 4,
+    TianlongBrocade = 5,
+    JiangnanDrunken = 6,
+}
+
+impl EquipSetId {
+    pub const SETS: [Self; 6] = [
+        Self::ZhenyueIron,
+        Self::XiaoyaoWave,
+        Self::TaijiXuanzhen,
+        Self::DagouRanger,
+        Self::TianlongBrocade,
+        Self::JiangnanDrunken,
+    ];
+
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::ZhenyueIron,
+            2 => Self::XiaoyaoWave,
+            3 => Self::TaijiXuanzhen,
+            4 => Self::DagouRanger,
+            5 => Self::TianlongBrocade,
+            6 => Self::JiangnanDrunken,
+            _ => Self::None,
+        }
+    }
+
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::None => "散件",
+            Self::ZhenyueIron => "镇岳铁甲套",
+            Self::XiaoyaoWave => "凌波逍遥套",
+            Self::TaijiXuanzhen => "太极玄真套",
+            Self::DagouRanger => "打狗游侠套",
+            Self::TianlongBrocade => "天龙锦绣套",
+            Self::JiangnanDrunken => "醉仙桃花套",
+        }
+    }
+
+    #[inline]
+    pub const fn tier_effect_zh(self, tier: u8) -> &'static str {
+        match (self, tier) {
+            (Self::ZhenyueIron, 2) => "气血+85 · 全抗+4.5%",
+            (Self::ZhenyueIron, 4) => "火玄+5.5% · 减抗+3%",
+            (Self::ZhenyueIron, _) => "气血+150 · 镇岳霸体 · 减抗+6.5%",
+            (Self::XiaoyaoWave, 2) => "调息+4.5% · 会心+2.5%",
+            (Self::XiaoyaoWave, 4) => "冰毒+5.5% · 轻功+1段踏空",
+            (Self::XiaoyaoWave, _) => "会心+6.8% · 调息+5.5% · 凌波微步",
+            (Self::TaijiXuanzhen, 2) => "内力+120 · 玄攻+4.8%",
+            (Self::TaijiXuanzhen, 4) => "全抗+5.2% · 调息+4.2%",
+            (Self::TaijiXuanzhen, _) => "玄攻+7.2% · 减抗+6% · 阴阳两仪",
+            (Self::DagouRanger, 2) => "会心+4.2% · 气血+65",
+            (Self::DagouRanger, 4) => "火毒+6.2% · 减抗+3.6%",
+            (Self::DagouRanger, _) => "会心+7.5% · 火攻+7.2% · 降龙伏虎",
+            (Self::TianlongBrocade, 2) => "冰玄+5.2%",
+            (Self::TianlongBrocade, 4) => "会心+5.6% · 调息+3.6%",
+            (Self::TianlongBrocade, _) => "减抗+7.2% · 冰玄+6.8% · 六脉归元",
+            (Self::JiangnanDrunken, 2) => "会心+4.2% · 全属性+2%",
+            (Self::JiangnanDrunken, 4) => "全属性+4.8% · 气血+60",
+            (Self::JiangnanDrunken, _) => "全属性+6.8% · 会心+6.2% · 醉卧花间",
+            _ => "",
+        }
+    }
+
+    #[inline]
+    pub const fn accent_rgb(self) -> [f32; 3] {
+        match self {
+            Self::None => [0.74, 0.72, 0.68],
+            Self::ZhenyueIron => [0.92, 0.68, 0.34],
+            Self::XiaoyaoWave => [0.34, 0.90, 0.84],
+            Self::TaijiXuanzhen => [0.64, 0.80, 1.0],
+            Self::DagouRanger => [0.36, 0.92, 0.56],
+            Self::TianlongBrocade => [0.96, 0.78, 0.32],
+            Self::JiangnanDrunken => [0.98, 0.56, 0.68],
+        }
+    }
+}
+
+/// Active `2pc / 4pc / 6pc` equipment suite resonance computed from equipped gear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ActiveSetSynergy {
+    pub set: EquipSetId,
+    pub pieces: u8,
+    pub tier: u8,
+    pub effect_zh: &'static str,
+}
+
+/// Thirteen expressive Song Dynasty living-world hero & NPC activities with bespoke 15-bone animation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ActivityKind {
+    #[default]
+    None = 0,
+    Eat = 1,
+    Drink = 2,
+    Sleep = 3,
+    Purchased = 4,
+    Greeting = 5,
+    Chatting = 6,
+    Hostile = 7,
+    Humor = 8,
+    Steal = 9,
+    PickFruit = 10,
+    Robbery = 11,
+    Relax = 12,
+    Entertainment = 13,
+}
+
+impl ActivityKind {
+    pub const ALL_ACTIVE: [Self; 13] = [
+        Self::Eat,
+        Self::Drink,
+        Self::Sleep,
+        Self::Purchased,
+        Self::Greeting,
+        Self::Chatting,
+        Self::Hostile,
+        Self::Humor,
+        Self::Steal,
+        Self::PickFruit,
+        Self::Robbery,
+        Self::Relax,
+        Self::Entertainment,
+    ];
+
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Eat,
+            2 => Self::Drink,
+            3 => Self::Sleep,
+            4 => Self::Purchased,
+            5 => Self::Greeting,
+            6 => Self::Chatting,
+            7 => Self::Hostile,
+            8 => Self::Humor,
+            9 => Self::Steal,
+            10 => Self::PickFruit,
+            11 => Self::Robbery,
+            12 => Self::Relax,
+            13 => Self::Entertainment,
+            _ => Self::None,
+        }
+    }
+
+    #[inline]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Eat => "进食 · 品尝佳肴",
+            Self::Drink => "饮酒 · 举杯品茗",
+            Self::Sleep => "安枕 · 酣然入梦",
+            Self::Purchased => "市集 · 银货两讫",
+            Self::Greeting => "作揖 · 抱拳见礼",
+            Self::Chatting => "寒暄 · 畅谈江湖",
+            Self::Hostile => "挑衅 · 怒目相向",
+            Self::Humor => "谐谑 · 开怀大笑",
+            Self::Steal => "妙手 · 暗窃探囊",
+            Self::PickFruit => "采果 · 摘取鲜果",
+            Self::Robbery => "劫掠 · 拔刃拦路",
+            Self::Relax => "闲憩 · 赏花听风",
+            Self::Entertainment => "雅趣 · 抚琴观戏",
+        }
+    }
+
+    #[inline]
+    pub const fn bubble_zh(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Eat => "「热腾腾的宋味佳肴，真香！」",
+            Self::Drink => "「好酒清茗，痛快！」",
+            Self::Sleep => "「枕风入梦…… Zzz」",
+            Self::Purchased => "「掌柜的，这一份我买下了！」",
+            Self::Greeting => "「在下行者，有礼了！」",
+            Self::Chatting => "「听闻姑苏醉仙楼近日名士云集？」",
+            Self::Hostile => "「阁下好大的架子，可敢一战！」",
+            Self::Humor => "「哈哈哈！这江湖趣事真叫人捧腹！」",
+            Self::Steal => "「嘘……神不知鬼不觉，妙手空空！」",
+            Self::PickFruit => "「枝头熟透的鲜果，正合采摘！」",
+            Self::Robbery => "「此路是我开，留下买路财！」",
+            Self::Relax => "「春风拂桃李，偷得浮生半日闲。」",
+            Self::Entertainment => "「高山流水遇知音，妙哉！」",
+        }
+    }
+
+    #[inline]
+    pub const fn duration_ticks(self) -> u16 {
+        match self {
+            Self::None => 0,
+            Self::Eat => 135,
+            Self::Drink => 120,
+            Self::Sleep => 180,
+            Self::Purchased => 105,
+            Self::Greeting => 95,
+            Self::Chatting => 150,
+            Self::Hostile => 110,
+            Self::Humor => 125,
+            Self::Steal => 105,
+            Self::PickFruit => 120,
+            Self::Robbery => 115,
+            Self::Relax => 170,
+            Self::Entertainment => 165,
+        }
+    }
+
+    #[inline]
+    pub const fn accent_rgb(self) -> [f32; 3] {
+        match self {
+            Self::None => [0.85, 0.85, 0.85],
+            Self::Eat => [0.98, 0.72, 0.34],
+            Self::Drink => [0.96, 0.82, 0.42],
+            Self::Sleep => [0.58, 0.76, 0.98],
+            Self::Purchased => [0.98, 0.84, 0.32],
+            Self::Greeting => [0.54, 0.90, 0.78],
+            Self::Chatting => [0.76, 0.92, 0.72],
+            Self::Hostile => [0.98, 0.32, 0.24],
+            Self::Humor => [1.0, 0.86, 0.38],
+            Self::Steal => [0.68, 0.54, 0.96],
+            Self::PickFruit => [0.98, 0.56, 0.64],
+            Self::Robbery => [0.96, 0.24, 0.18],
+            Self::Relax => [0.66, 0.92, 0.74],
+            Self::Entertainment => [0.46, 0.88, 0.98],
+        }
+    }
+}
+
+/// Player-forged or dungeon-raided `1★–6★` tiered rarity equipment with maker/raid provenance & suit set.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CraftedItem {
     pub slot: EquipSlot,
@@ -815,6 +1310,7 @@ pub struct CraftedItem {
     pub stars: u8,
     pub affixes: ItemAffixes,
     pub sockets: [JadeGem; MAX_JADE_SOCKETS],
+    pub set_id: EquipSetId,
 }
 
 impl CraftedItem {
@@ -930,6 +1426,11 @@ impl CraftedItem {
                 JadeGem::default()
             },
         ];
+        let set_id = if stars >= 4 {
+            EquipSetId::SETS[(rng.next_u32() as usize) % EquipSetId::SETS.len()]
+        } else {
+            EquipSetId::None
+        };
         Self {
             slot,
             rarity,
@@ -938,6 +1439,7 @@ impl CraftedItem {
             stars,
             affixes,
             sockets,
+            set_id,
         }
     }
 
@@ -1009,6 +1511,9 @@ pub enum HeroUniformId {
     MingFlameRobe = 1,
     SixDoorsFeiyu = 2,
     QixiaJade = 3,
+    WindcliffIronGuard = 4,
+    SilkRoadNomad = 5,
+    JiangnanBlossom = 6,
 }
 
 impl HeroUniformId {
@@ -1018,7 +1523,10 @@ impl HeroUniformId {
             Self::XingzheCloth => Self::MingFlameRobe,
             Self::MingFlameRobe => Self::SixDoorsFeiyu,
             Self::SixDoorsFeiyu => Self::QixiaJade,
-            Self::QixiaJade => Self::XingzheCloth,
+            Self::QixiaJade => Self::WindcliffIronGuard,
+            Self::WindcliffIronGuard => Self::SilkRoadNomad,
+            Self::SilkRoadNomad => Self::JiangnanBlossom,
+            Self::JiangnanBlossom => Self::XingzheCloth,
         }
     }
 
@@ -1029,6 +1537,9 @@ impl HeroUniformId {
             Self::MingFlameRobe => "明火法袍",
             Self::SixDoorsFeiyu => "飞鱼官服",
             Self::QixiaJade => "栖霞青衫",
+            Self::WindcliffIronGuard => "镇关玄甲",
+            Self::SilkRoadNomad => "大漠胡服",
+            Self::JiangnanBlossom => "姑苏醉仙袍",
         }
     }
 
@@ -1039,6 +1550,9 @@ impl HeroUniformId {
             Self::MingFlameRobe => "光明圣火使",
             Self::SixDoorsFeiyu => "六扇门客卿",
             Self::QixiaJade => "栖霞剑客",
+            Self::WindcliffIronGuard => "听风镇关将",
+            Self::SilkRoadNomad => "西域驼铃客",
+            Self::JiangnanBlossom => "桃花醉仙客",
         }
     }
 
@@ -1070,19 +1584,46 @@ impl HeroUniformId {
                 [0.88, 0.85, 0.76],
                 [0.64, 0.84, 0.74],
             ),
+            Self::WindcliffIronGuard => (
+                [0.22, 0.24, 0.27],
+                [0.42, 0.12, 0.10],
+                [0.68, 0.54, 0.24],
+                [0.78, 0.68, 0.38],
+            ),
+            Self::SilkRoadNomad => (
+                [0.66, 0.56, 0.42],
+                [0.24, 0.36, 0.44],
+                [0.72, 0.26, 0.14],
+                [0.84, 0.72, 0.42],
+            ),
+            Self::JiangnanBlossom => (
+                [0.86, 0.78, 0.74],
+                [0.58, 0.16, 0.20],
+                [0.22, 0.54, 0.46],
+                [0.88, 0.72, 0.36],
+            ),
         }
     }
 
     /// Subtle horizontal shoulder/mantle flair factor differentiating uniform silhouette width.
     #[inline]
     pub const fn shows_pauldrons(self) -> bool {
-        matches!(self, Self::MingFlameRobe | Self::SixDoorsFeiyu)
+        matches!(
+            self,
+            Self::MingFlameRobe | Self::SixDoorsFeiyu | Self::WindcliffIronGuard
+        )
     }
 
     /// Whether the crisp curved bamboo `douli` hat swaps to a high scholar/sect dark crest crown.
     #[inline]
     pub const fn uses_crest_crown(self) -> bool {
-        matches!(self, Self::SixDoorsFeiyu | Self::QixiaJade)
+        matches!(
+            self,
+            Self::SixDoorsFeiyu
+                | Self::QixiaJade
+                | Self::WindcliffIronGuard
+                | Self::JiangnanBlossom
+        )
     }
 }
 
@@ -1223,7 +1764,7 @@ impl MenpaiId {
     }
 }
 
-/// Six signature retro wuxia MMORPG + action-shooter Menpai martial skills (`Key4`–`Key9`).
+/// Ten signature retro wuxia MMORPG + action-shooter Menpai martial skills (`Key4`–`Key9` + `F1`–`F4`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum MenpaiSkillId {
@@ -1239,6 +1780,16 @@ pub enum MenpaiSkillId {
     ShaoshangPulse = 4,
     /// `Key9` — `武当星宿 · 北斗神兽天象阵`: rotating astrology constellation chart + 3D mythic creature illusion + falling sky swords.
     StarChartMythic = 5,
+    /// `F1` — `逍遥派 · 凌波洛神阵`: 5 jade-ink mirage clones + sweeping lotus wave & high-speed Qinggong surge.
+    LingboMirage = 6,
+    /// `F2` — `少林寺 · 达摩金钟掌`: colossal descending golden Buddha palm + resonant temple bell shockwave dome.
+    GoldenPalmBell = 7,
+    /// `F3` — `峨眉派 · 冰魄广寒莲`: sculpted translucent 3D frost-crystal lotus eruption & freezing domain.
+    FrostLotusBloom = 8,
+    /// `F4` — `姑苏醉仙 · 落英醉仙舞`: swirling peach-blossom petal tempest & dual ribbon sword dance cyclone.
+    PeachBlossomTempest = 9,
+    /// `F5` — `武当神兽 · 苍龙破九霄`: sculpted Mythic Azure-Gold Winged Dragon (`盘云应龙`) + volumetric storm vortex.
+    AzureDragonDescent = 10,
 }
 
 impl MenpaiSkillId {
@@ -1250,6 +1801,11 @@ impl MenpaiSkillId {
             3 => Self::ZhongchongCannon,
             4 => Self::ShaoshangPulse,
             5 => Self::StarChartMythic,
+            6 => Self::LingboMirage,
+            7 => Self::GoldenPalmBell,
+            8 => Self::FrostLotusBloom,
+            9 => Self::PeachBlossomTempest,
+            10 => Self::AzureDragonDescent,
             _ => Self::TianxiaWugou,
         }
     }
@@ -1263,6 +1819,11 @@ impl MenpaiSkillId {
             Self::ZhongchongCannon => "中冲重炮",
             Self::ShaoshangPulse => "少商断脉",
             Self::StarChartMythic => "北斗神兽阵",
+            Self::LingboMirage => "凌波洛神阵",
+            Self::GoldenPalmBell => "达摩金钟掌",
+            Self::FrostLotusBloom => "冰魄广寒莲",
+            Self::PeachBlossomTempest => "落英醉仙舞",
+            Self::AzureDragonDescent => "苍龙破九霄",
         }
     }
 
@@ -1271,7 +1832,11 @@ impl MenpaiSkillId {
         match self {
             Self::TianxiaWugou | Self::FeilongZaitian => "丐帮绝学",
             Self::LiumaiWaveStream | Self::ZhongchongCannon | Self::ShaoshangPulse => "大理天龙",
-            Self::StarChartMythic => "武当星象",
+            Self::StarChartMythic | Self::AzureDragonDescent => "武当星象",
+            Self::LingboMirage => "逍遥奇门",
+            Self::GoldenPalmBell => "少林禅武",
+            Self::FrostLotusBloom => "峨眉剑宗",
+            Self::PeachBlossomTempest => "姑苏醉仙",
         }
     }
 
@@ -1284,16 +1849,22 @@ impl MenpaiSkillId {
             Self::ZhongchongCannon => "7",
             Self::ShaoshangPulse => "8",
             Self::StarChartMythic => "9",
+            Self::LingboMirage => "F1",
+            Self::GoldenPalmBell => "F2",
+            Self::FrostLotusBloom => "F3",
+            Self::PeachBlossomTempest => "F4",
+            Self::AzureDragonDescent => "0",
         }
     }
 }
 
-/// Complete player cultivation, equipment, tiered gem hoard, and curio stash (`SimWorld`-only).
+/// Complete player cultivation, equipment, suit synergies, weapons, gem hoard & curio stash (`SimWorld`-only).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct HeroBuild {
     pub uniform: HeroUniformId,
     pub stance: MeridianStance,
     pub menpai: MenpaiId,
+    pub weapon_class: WeaponClass,
     pub manuals: [XinfaManual; 4],
     pub gear: [CraftedItem; EQUIP_SLOT_COUNT],
     pub spare_jades: Vec<JadeGem>,
@@ -1343,7 +1914,7 @@ impl HeroBuild {
         ];
 
         let g = JadeGem::new;
-        let item = |slot, name: &str, maker, stars, affixes, sockets| CraftedItem {
+        let item = |slot, name: &str, maker, stars, set_id, affixes, sockets| CraftedItem {
             slot,
             rarity: ItemRarity::from_stars(stars),
             name_zh: name.to_owned(),
@@ -1351,6 +1922,7 @@ impl HeroBuild {
             stars,
             affixes,
             sockets,
+            set_id,
         };
 
         let gear = [
@@ -1359,6 +1931,7 @@ impl HeroBuild {
                 "绝品·青篁破风刀",
                 "欧冶诚",
                 5,
+                EquipSetId::DagouRanger,
                 ItemAffixes {
                     hp_flat: 30,
                     qi_flat: 12,
@@ -1379,6 +1952,7 @@ impl HeroBuild {
                 "百炼·素锦行者袍",
                 "宋文德",
                 4,
+                EquipSetId::JiangnanDrunken,
                 ItemAffixes {
                     hp_flat: 52,
                     qi_flat: 10,
@@ -1399,6 +1973,7 @@ impl HeroBuild {
                 "传世·细编青竹笠",
                 "昭陵地宫",
                 6,
+                EquipSetId::DagouRanger,
                 ItemAffixes {
                     hp_flat: 68,
                     qi_flat: 15,
@@ -1419,6 +1994,7 @@ impl HeroBuild {
                 "百炼·熟铁鎏金腕",
                 "青州废堡",
                 4,
+                EquipSetId::ZhenyueIron,
                 ItemAffixes {
                     hp_flat: 26,
                     qi_flat: 8,
@@ -1439,6 +2015,7 @@ impl HeroBuild {
                 "精工·玄革犀角带",
                 "黑风外哨",
                 3,
+                EquipSetId::ZhenyueIron,
                 ItemAffixes {
                     hp_flat: 38,
                     qi_flat: 8,
@@ -1459,6 +2036,7 @@ impl HeroBuild {
                 "绝品·踏雪云头靴",
                 "伏牛山寨",
                 5,
+                EquipSetId::XiaoyaoWave,
                 ItemAffixes {
                     hp_flat: 48,
                     qi_flat: 12,
@@ -1479,6 +2057,7 @@ impl HeroBuild {
                 "绝品·古岫蟠螭佩",
                 "断碑古刹",
                 5,
+                EquipSetId::JiangnanDrunken,
                 ItemAffixes {
                     hp_flat: 28,
                     qi_flat: 16,
@@ -1499,6 +2078,7 @@ impl HeroBuild {
                 "百炼·清河剑意录",
                 "汴渠暗城",
                 4,
+                EquipSetId::XiaoyaoWave,
                 ItemAffixes {
                     hp_flat: 22,
                     qi_flat: 14,
@@ -1520,6 +2100,7 @@ impl HeroBuild {
             uniform: HeroUniformId::XingzheCloth,
             stance: MeridianStance::Balanced,
             menpai: MenpaiId::Gaibang,
+            weapon_class: WeaponClass::Jian,
             manuals,
             gear,
             spare_jades: vec![
@@ -1535,6 +2116,7 @@ impl HeroBuild {
                 "绝品·赤焰环首刀",
                 "伏牛山寨",
                 5,
+                EquipSetId::DagouRanger,
                 ItemAffixes {
                     hp_flat: 26,
                     qi_flat: 10,
@@ -1615,6 +2197,155 @@ impl HeroBuild {
             HeroUniformId::MingFlameRobe => s.elem[ElemAxis::Fire as usize].atk_bps += 180,
             HeroUniformId::SixDoorsFeiyu => s.elem[ElemAxis::Xuan as usize].shred_bps += 180,
             HeroUniformId::QixiaJade => s.elem[ElemAxis::Ice as usize].atk_bps += 180,
+            HeroUniformId::WindcliffIronGuard => {
+                s.max_hp += 90;
+                for ch in &mut s.elem {
+                    ch.res_bps += 220;
+                }
+            }
+            HeroUniformId::SilkRoadNomad => {
+                s.crit_bps += 240;
+                s.elem[ElemAxis::Poison as usize].atk_bps += 180;
+            }
+            HeroUniformId::JiangnanBlossom => {
+                s.crit_bps += 220;
+                s.cdr_bps += 180;
+                s.elem[ElemAxis::Ice as usize].atk_bps += 160;
+            }
+        }
+        // Weapon archetype passive martial resonance
+        match self.weapon_class {
+            WeaponClass::Jian => {
+                s.crit_bps += 220;
+                s.elem[ElemAxis::Xuan as usize].atk_bps += 150;
+            }
+            WeaponClass::Dadao => {
+                s.max_hp += 35;
+                s.elem[ElemAxis::Fire as usize].atk_bps += 320;
+                s.elem[ElemAxis::Fire as usize].shred_bps += 280;
+            }
+            WeaponClass::Qiang => {
+                s.elem[ElemAxis::Xuan as usize].atk_bps += 260;
+                for ch in &mut s.elem {
+                    ch.shred_bps += 180;
+                }
+            }
+            WeaponClass::Tiegon => {
+                s.max_hp += 45;
+                s.cdr_bps += 240;
+                s.elem[ElemAxis::Poison as usize].atk_bps += 280;
+            }
+            WeaponClass::Tieshan => {
+                s.cdr_bps += 380;
+                s.elem[ElemAxis::Ice as usize].atk_bps += 260;
+            }
+            WeaponClass::Shuangbi => {
+                s.crit_bps += 520;
+                s.elem[ElemAxis::Poison as usize].atk_bps += 300;
+            }
+        }
+        // Equipment Suite Synergy (`套装共鸣`: 2pc / 4pc / 6pc) — bounded strictly under zero-P2W caps
+        let mut suit_extra_air_jump: u8 = 0;
+        for syn in self.active_set_bonuses() {
+            match (syn.set, syn.tier) {
+                (EquipSetId::ZhenyueIron, 2) => {
+                    s.max_hp += 85;
+                    for ch in &mut s.elem {
+                        ch.res_bps += 450;
+                    }
+                }
+                (EquipSetId::ZhenyueIron, 4) => {
+                    s.elem[ElemAxis::Fire as usize].atk_bps += 550;
+                    s.elem[ElemAxis::Xuan as usize].atk_bps += 550;
+                    for ch in &mut s.elem {
+                        ch.shred_bps += 300;
+                    }
+                }
+                (EquipSetId::ZhenyueIron, 6) => {
+                    s.max_hp += 150;
+                    for ch in &mut s.elem {
+                        ch.shred_bps += 650;
+                    }
+                }
+                (EquipSetId::XiaoyaoWave, 2) => {
+                    s.cdr_bps += 450;
+                    s.crit_bps += 250;
+                }
+                (EquipSetId::XiaoyaoWave, 4) => {
+                    s.elem[ElemAxis::Ice as usize].atk_bps += 550;
+                    s.elem[ElemAxis::Poison as usize].atk_bps += 550;
+                    suit_extra_air_jump = 1;
+                }
+                (EquipSetId::XiaoyaoWave, 6) => {
+                    s.crit_bps += 680;
+                    s.cdr_bps += 550;
+                }
+                (EquipSetId::TaijiXuanzhen, 2) => {
+                    s.max_qi_x10 += 1_200;
+                    s.elem[ElemAxis::Xuan as usize].atk_bps += 480;
+                }
+                (EquipSetId::TaijiXuanzhen, 4) => {
+                    s.cdr_bps += 420;
+                    for ch in &mut s.elem {
+                        ch.res_bps += 520;
+                    }
+                }
+                (EquipSetId::TaijiXuanzhen, 6) => {
+                    s.elem[ElemAxis::Xuan as usize].atk_bps += 720;
+                    for ch in &mut s.elem {
+                        ch.shred_bps += 600;
+                    }
+                }
+                (EquipSetId::DagouRanger, 2) => {
+                    s.crit_bps += 420;
+                    s.max_hp += 65;
+                }
+                (EquipSetId::DagouRanger, 4) => {
+                    s.elem[ElemAxis::Fire as usize].atk_bps += 620;
+                    s.elem[ElemAxis::Poison as usize].atk_bps += 620;
+                    for ch in &mut s.elem {
+                        ch.shred_bps += 360;
+                    }
+                }
+                (EquipSetId::DagouRanger, 6) => {
+                    s.crit_bps += 750;
+                    s.elem[ElemAxis::Fire as usize].atk_bps += 720;
+                }
+                (EquipSetId::TianlongBrocade, 2) => {
+                    s.elem[ElemAxis::Ice as usize].atk_bps += 520;
+                    s.elem[ElemAxis::Xuan as usize].atk_bps += 520;
+                }
+                (EquipSetId::TianlongBrocade, 4) => {
+                    s.crit_bps += 560;
+                    s.cdr_bps += 360;
+                }
+                (EquipSetId::TianlongBrocade, 6) => {
+                    s.elem[ElemAxis::Ice as usize].atk_bps += 680;
+                    s.elem[ElemAxis::Xuan as usize].atk_bps += 680;
+                    for ch in &mut s.elem {
+                        ch.shred_bps += 720;
+                    }
+                }
+                (EquipSetId::JiangnanDrunken, 2) => {
+                    s.crit_bps += 420;
+                    for ch in &mut s.elem {
+                        ch.atk_bps += 200;
+                    }
+                }
+                (EquipSetId::JiangnanDrunken, 4) => {
+                    s.max_hp += 60;
+                    for ch in &mut s.elem {
+                        ch.atk_bps += 480;
+                    }
+                }
+                (EquipSetId::JiangnanDrunken, 6) => {
+                    s.crit_bps += 620;
+                    for ch in &mut s.elem {
+                        ch.atk_bps += 680;
+                    }
+                }
+                _ => {}
+            }
         }
         if self.pantry.meal_buff_ticks > 0 {
             s.max_hp += 60;
@@ -1716,19 +2447,112 @@ impl HeroBuild {
                     2u8,
                     50,
                 ),
+                HeroUniformId::WindcliffIronGuard => (
+                    QinggongTrait::FlameVault,
+                    10_800,
+                    9_600,
+                    11_600,
+                    20_600,
+                    13_600,
+                    3u8,
+                    52,
+                ),
+                HeroUniformId::SilkRoadNomad => (
+                    QinggongTrait::SnowStride,
+                    10_400,
+                    9_400,
+                    12_200,
+                    20_400,
+                    14_200,
+                    3u8,
+                    44,
+                ),
+                HeroUniformId::JiangnanBlossom => (
+                    QinggongTrait::CloudLadder,
+                    11_000,
+                    10_000,
+                    11_800,
+                    19_200,
+                    14_000,
+                    3u8,
+                    42,
+                ),
             };
+        let fan_jump_bonus = if matches!(self.weapon_class, WeaponClass::Tieshan) {
+            550
+        } else {
+            0
+        };
         s.qinggong = QinggongStats {
             trait_kind,
-            jump_impulse_mm_s: base_jump + boots_stars * 240 + gale_rank * 120 + stance_jump_bonus,
+            jump_impulse_mm_s: base_jump
+                + boots_stars * 240
+                + gale_rank * 120
+                + stance_jump_bonus
+                + fan_jump_bonus,
             air_jump_impulse_mm_s: base_air_jump + boots_stars * 200 + gale_rank * 100,
             air_surge_mm_s: base_surge + boots_stars * 260,
             gravity_mm_s2: grav,
             rooftop_speed_bps: roof_bps + boots_stars * 180,
-            max_air_jumps: (base_air_cnt + stance_air_bonus).min(4),
+            max_air_jumps: (base_air_cnt + stance_air_bonus + suit_extra_air_jump).min(4),
             qi_cost_x10: (qi_c - boots_stars * 3).max(25),
             can_breach_window: true,
         };
         s
+    }
+
+    /// Computes all active `2pc / 4pc / 6pc` equipment suite synergies (`套装共鸣`) across equipped gear.
+    pub fn active_set_bonuses(&self) -> Vec<ActiveSetSynergy> {
+        let mut counts = [0u8; 7];
+        for item in &self.gear {
+            let idx = (item.set_id as usize).min(6);
+            if idx > 0 {
+                counts[idx] = counts[idx].saturating_add(1);
+            }
+        }
+        let mut out = Vec::new();
+        for set in EquipSetId::SETS {
+            let c = counts[set as usize];
+            for tier in [2u8, 4, 6] {
+                if c >= tier {
+                    out.push(ActiveSetSynergy {
+                        set,
+                        pieces: c,
+                        tier,
+                        effect_zh: set.tier_effect_zh(tier),
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Compact HUD badge string summarizing active equipment suit resonance (e.g. `醉仙桃花套 6/6`).
+    pub fn suit_summary_zh(&self) -> String {
+        let mut best_set = EquipSetId::None;
+        let mut best_cnt = 0u8;
+        for set in EquipSetId::SETS {
+            let c = self.gear.iter().filter(|g| g.set_id == set).count() as u8;
+            if c > best_cnt {
+                best_cnt = c;
+                best_set = set;
+            }
+        }
+        if best_cnt >= 2 {
+            format!("{} {best_cnt}件共鸣", best_set.name_zh())
+        } else {
+            "散件混搭".to_owned()
+        }
+    }
+
+    /// Retunes 6 equipped slots into a cohesive martial suit family (respec-free zero-P2W showcase/preset).
+    pub fn attune_suit_set(&mut self, set: EquipSetId) {
+        if set == EquipSetId::None {
+            return;
+        }
+        for slot_i in 0..6 {
+            self.gear[slot_i].set_id = set;
+        }
     }
 
     /// Bitmask over `STRONGHOLD_PROVENANCE` (`0..6`) marking collected stronghold curio origins.
@@ -1748,7 +2572,16 @@ impl HeroBuild {
     /// Computes active `奇珍阁` museum collection set bonus from unique stronghold provenances.
     pub fn curio_set_bonus(&self) -> CurioSetBonus {
         let unique = self.curio_provenance_mask().count_ones() as u8;
-        if unique >= 6 {
+        if unique >= 8 {
+            CurioSetBonus {
+                unique_provenances: unique,
+                tier_name_zh: "四海博物圣手",
+                hp_flat: 165,
+                elem_atk_bps: 950,
+                crit_bps: 580,
+                cdr_bps: 380,
+            }
+        } else if unique >= 6 {
             CurioSetBonus {
                 unique_provenances: unique,
                 tier_name_zh: "博物大宗师",
@@ -1797,6 +2630,7 @@ impl HeroBuild {
             stars: it.stars,
             affixes: it.affixes,
             sockets: it.sockets,
+            set_id: it.set_id,
         };
         SavedHeroBuild {
             uniform: self.uniform,
@@ -1828,6 +2662,7 @@ impl HeroBuild {
             fuse_count: self.fuse_count,
             pantry: self.pantry,
             menpai: self.menpai,
+            weapon_class: self.weapon_class,
         }
     }
 
@@ -1837,6 +2672,7 @@ impl HeroBuild {
         build.uniform = saved.uniform;
         build.stance = saved.stance;
         build.menpai = saved.menpai;
+        build.weapon_class = saved.weapon_class;
         for sm in &saved.manuals {
             if let Some(target) = build.manuals.iter_mut().find(|m| m.id == sm.id) {
                 target.rank = sm.rank.clamp(1, XinfaManual::MAX_RANK);
@@ -1862,6 +2698,7 @@ impl HeroBuild {
                 stars,
                 affixes: si.affixes,
                 sockets,
+                set_id: si.set_id,
             }
         };
         for si in &saved.gear {
@@ -2025,7 +2862,9 @@ impl HeroBuild {
         if slot_idx >= EQUIP_SLOT_COUNT || self.copper_wen < 260 {
             return None;
         }
-        let ore = if self.pantry.counts[MaterialKind::ColdIronOre as usize] > 0 {
+        let ore = if self.pantry.counts[MaterialKind::StarIronShard as usize] > 0 {
+            MaterialKind::StarIronShard
+        } else if self.pantry.counts[MaterialKind::ColdIronOre as usize] > 0 {
             MaterialKind::ColdIronOre
         } else if self.pantry.counts[MaterialKind::CinnabarOre as usize] > 0 {
             MaterialKind::CinnabarOre
@@ -2035,7 +2874,9 @@ impl HeroBuild {
         self.pantry.counts[ore as usize] -= 1;
         self.copper_wen -= 260;
         let roll = rng.range_i32(0, 99);
-        let stars = if roll < 18 {
+        let stars = if matches!(ore, MaterialKind::StarIronShard) {
+            if roll < 42 { 6 } else { 5 }
+        } else if roll < 18 {
             6
         } else if roll < 58 {
             5
@@ -2106,13 +2947,17 @@ impl HeroBuild {
             out.push(LootDrop::Gem(gem));
         }
 
-        const RELICS: [(&str, u32); 6] = [
+        const RELICS: [(&str, u32); 10] = [
             ("昭陵蟠龙玉圭", 5_600),
             ("秘色青瓷莲盏", 2_400),
             ("前朝海兽铜镜", 1_950),
             ("西夏鎏金兵符", 3_800),
             ("敦煌飞天残卷", 2_900),
             ("南海夜明鲛珠", 6_200),
+            ("凌霄镇关虎符", 5_900),
+            ("定窑白釉刻花瓶", 3_400),
+            ("焦尾断纹古琴", 4_800),
+            ("天山寒玉如意", 6_800),
         ];
         let (name_zh, base_val) = RELICS[(rng.next_u32() as usize) % RELICS.len()];
         let relic = TreasureRelic {
@@ -2160,13 +3005,17 @@ impl HeroBuild {
             }
             Some(LootDrop::Gem(gem))
         } else {
-            const CURIOS: [(&str, ItemRarity, u32); 6] = [
+            const CURIOS: [(&str, ItemRarity, u32); 10] = [
                 ("前朝海兽铜镜", ItemRarity::Rare, 820),
                 ("秘色青瓷莲盏", ItemRarity::Epic, 1_850),
                 ("敦煌飞天残卷", ItemRarity::Epic, 2_100),
                 ("黑风寨密账", ItemRarity::Fine, 420),
                 ("南海夜明鲛珠", ItemRarity::Mythic, 4_800),
                 ("西夏鎏金残印", ItemRarity::Rare, 1_120),
+                ("楼兰织锦残幅", ItemRarity::Epic, 2_350),
+                ("武当七星古剑匣", ItemRarity::Mythic, 5_100),
+                ("汴京清明长卷摹本", ItemRarity::Epic, 2_950),
+                ("赤铜八卦炼丹鼎", ItemRarity::Rare, 1_680),
             ];
             let (name_zh, rarity, value_wen) = CURIOS[(rng.next_u32() as usize) % CURIOS.len()];
             let relic = TreasureRelic {
@@ -2205,6 +3054,7 @@ impl HeroBuild {
         h.u8(self.uniform as u8)
             .u8(self.stance as u8)
             .u8(self.menpai as u8)
+            .u8(self.weapon_class as u8)
             .u32(self.copper_wen)
             .u32(self.reforge_count)
             .u32(self.fuse_count)
@@ -2227,6 +3077,7 @@ impl HeroBuild {
         for g in &self.gear {
             h.u8(g.stars)
                 .u8(g.rarity as u8)
+                .u8(g.set_id as u8)
                 .i32(g.affixes.elem_atk_bps)
                 .i32(g.affixes.shred_bps);
             for j in g.sockets {

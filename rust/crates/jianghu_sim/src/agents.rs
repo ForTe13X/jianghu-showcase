@@ -1,13 +1,15 @@
 //! Cache-friendly Structure-of-Arrays (SoA) storage for 100,000+ Song Dynasty inhabitants
 //! partitioned into 3 coupled simulation LOD tiers with a min-heap regional event ledger.
 
-use crate::kernels::{DT_60HZ_Q16, integrate_positions_q16};
+use crate::{
+    kernels::{DT_60HZ_Q16, integrate_positions_q16},
+    timing_wheel::HashedTimingWheel,
+};
 use jianghu_core::{
     ChunkCoord, Faction, RngService, RngStreamId, atan2_u16, cos_bps, rng::mix_u64, sin_bps,
 };
 use jianghu_world::{QINGHE_COUNTY_ID, QINGHE_ORIGIN_CHUNK, SettlementScene, SongRegionAtlas};
 use rustc_hash::FxHashMap;
-use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub const DEFAULT_POPULATION: usize = 100_000;
 
@@ -181,7 +183,9 @@ pub struct AgentStore {
     pub tier1_end: usize,
     pub county_ranges: Vec<(usize, usize)>,
     pub county_last_tick: Vec<u64>,
-    pub macro_queue: BinaryHeap<Reverse<MacroEvent>>,
+    /// M38 O(1) 4,096-slot Hashed Timing Wheel replacing `BinaryHeap<Reverse<MacroEvent>>`.
+    pub macro_wheel: HashedTimingWheel<MacroEvent>,
+    macro_drain_scratch: Vec<MacroEvent>,
     pub macro_events_processed: u64,
     pub cold: FxHashMap<u32, ColdAgentDetail>,
     pub spatial: SpatialHash,
@@ -235,7 +239,8 @@ impl AgentStore {
             tier1_end: 0,
             county_ranges: vec![(0, 0); atlas.counties.len()],
             county_last_tick: vec![0; atlas.counties.len()],
-            macro_queue: BinaryHeap::new(),
+            macro_wheel: HashedTimingWheel::default(),
+            macro_drain_scratch: Vec::with_capacity(64),
             macro_events_processed: 0,
             cold: FxHashMap::default(),
             spatial: SpatialHash::new(2048),
@@ -307,6 +312,10 @@ impl AgentStore {
             (-124_000, -113_000, false), // Inner Keep `听风主堡` 1F guard (`4.65 m`)
             (-132_000, -138_000, false), // Summit Arena vanguard (`8.4 m`)
             (-124_000, -139_000, true), // Citadel Lord Boss: 镇关铁帅·独孤啸天 (`8.4 m`)
+            // M32 Region 9 (`姑苏桃花坞`) southern Paifang apron ruffians (clear of peaceful plaza center!)
+            (7_400, 181_600, false),
+            (-7_200, 181_800, false),
+            (2_600, 184_000, false),
         ];
         for (idx, &(bx, bz, is_boss)) in outdoor_bandits.iter().enumerate() {
             let is_citadel_lord = is_boss && bx < -100_000 && bz < -125_000;
@@ -453,6 +462,19 @@ impl AgentStore {
             (108_500, 86_000, Faction::Civilian),  // Fanlou avenue patron
             (114_500, 84_000, Faction::Scholar),   // Jinming pavilion poet
             (111_000, 76_000, Faction::Civilian),  // Grand avenue stroller
+            // M32 Region 9 (`姑苏桃花坞 · 醉仙楼坊`) lively market merchants, scholars, storytellers & patrons
+            (-14_000, 163_800, Faction::Merchant), // Fruit & peach stall vendor (`姑苏蜜果摊`)
+            (-15_200, 170_800, Faction::Merchant), // Peach-blossom wine merchant (`桃花醉酒肆`)
+            (14_000, 163_200, Faction::Merchant),  // Suzhou silk-fan artisan (`吴门锦扇铺`)
+            (2_200, 164_800, Faction::Scholar),    // Plaza greeting scholar (`姑苏雅士`)
+            (-4_200, 160_800, Faction::Civilian),  // Jovial winehouse patron (`游侠酒客`)
+            (4_200, 158_400, Faction::Scholar),    // Pavilion poet admiring blossoms
+            (22_400, 166_500, Faction::Scholar),   // Storyteller on/beside `说书戏台`
+            (19_400, 170_400, Faction::Civilian),  // Tea-house & stage audience patron
+            (17_200, 168_200, Faction::Civilian),  // Guqin listener
+            (-9_400, 168_000, Faction::Civilian),  // Market browser beside barrels
+            (-24_400, 168_800, Faction::Civilian), // Orchard fruit-picker villager
+            (0, 156_200, Faction::Merchant),       // Drunken-Immortal Pavilion host
         ];
         for (idx, &(px, pz, fac)) in named_civs.iter().enumerate() {
             let pal = match fac {
@@ -532,16 +554,31 @@ impl AgentStore {
             (-21_800, -27_400, Faction::WildlingBoar, 130),
             (-46_200, 2_800, Faction::WildlingBoar, 130),
             (52_400, 38_600, Faction::WildlingBoar, 130),
+            // M33 Apex Mountain Tigers (`吊睛白额猛虎`) prowling Suzhou orchard wood, Wudang & Qilian woods
+            (-29_800, 177_600, Faction::WildlingTiger, 240),
+            (-54_600, 44_200, Faction::WildlingTiger, 240),
+            (164_500, -104_000, Faction::WildlingTiger, 260),
+            (-89_500, 22_000, Faction::WildlingTiger, 240),
+            // M33 Auspicious Red-Crowned Cranes (`丹顶仙鹤`) by Suzhou courtyard, Qinghe lotus pond & Crescent Oasis
+            (24_800, 174_200, Faction::WildlingCrane, 55),
+            (27_200, 171_800, Faction::WildlingCrane, 55),
+            (17_200, 32_600, Faction::WildlingCrane, 55),
+            (21_400, 35_200, Faction::WildlingCrane, 55),
+            (172_200, -68_200, Faction::WildlingCrane, 55),
         ];
         for (idx, &(wx, wz, fac, hp)) in wildlings.iter().enumerate() {
             let pal = match fac {
                 Faction::WildlingDeer => 15,
                 Faction::WildlingWolf => 16,
+                Faction::WildlingTiger => 18,
+                Faction::WildlingCrane => 19,
                 _ => 17,
             };
             let title = match fac {
                 Faction::WildlingDeer => "林间梅花鹿",
                 Faction::WildlingWolf => "苍林野狼",
+                Faction::WildlingTiger => "吊睛白额猛虎",
+                Faction::WildlingCrane => "丹顶仙鹤",
                 _ => "山林野猪",
             };
             let id = store.push_agent(
@@ -716,19 +753,29 @@ impl AgentStore {
             );
         }
 
-        // Seed initial min-heap macro simulation events across all 320 counties.
+        // Seed initial O(1) Hashed Timing Wheel macro simulation events across all 320 counties.
         for county in &atlas.counties {
             let stagger = u64::from(county.id) * 3;
-            store.macro_queue.push(Reverse(MacroEvent {
-                tick: 60 + stagger,
-                county_id: county.id,
-                kind: MacroEventKind::MarketOpen,
-            }));
-            store.macro_queue.push(Reverse(MacroEvent {
-                tick: 240 + stagger * 2,
-                county_id: county.id,
-                kind: MacroEventKind::GrainConvoyArrival,
-            }));
+            let t_open = 60 + stagger;
+            store.macro_wheel.push(
+                0,
+                t_open,
+                MacroEvent {
+                    tick: t_open,
+                    county_id: county.id,
+                    kind: MacroEventKind::MarketOpen,
+                },
+            );
+            let t_convoy = 240 + stagger * 2;
+            store.macro_wheel.push(
+                0,
+                t_convoy,
+                MacroEvent {
+                    tick: t_convoy,
+                    county_id: county.id,
+                    kind: MacroEventKind::GrainConvoyArrival,
+                },
+            );
         }
 
         store.rebuild_tier0_spatial();
@@ -846,17 +893,14 @@ impl AgentStore {
         }
     }
 
-    /// Pops and processes due Tier 2 macro regional events in O(k log C) — 0 idle work per character.
+    /// Drains and re-schedules due Tier 2 macro regional events in O(1) amortized time via the
+    /// 4,096-slot Hashed Timing Wheel (zero idle work per character, zero heap sift overhead).
     pub fn step_tier2_events(&mut self, tick: u64) {
-        let mut budget = 16usize;
-        while budget > 0 {
-            let Some(&Reverse(ev)) = self.macro_queue.peek() else {
-                break;
-            };
-            if ev.tick > tick {
-                break;
-            }
-            self.macro_queue.pop();
+        self.macro_wheel
+            .drain_due(tick, &mut self.macro_drain_scratch);
+        let count = self.macro_drain_scratch.len();
+        for i in 0..count {
+            let ev = self.macro_drain_scratch[i];
             self.macro_events_processed += 1;
             let next_tick = tick
                 + match ev.kind {
@@ -865,12 +909,15 @@ impl AgentStore {
                     MacroEventKind::SixDoorsWarrantDispatch => 3_600,
                     MacroEventKind::DuskCurfewBell => 3_600,
                 };
-            self.macro_queue.push(Reverse(MacroEvent {
-                tick: next_tick,
-                county_id: ev.county_id,
-                kind: ev.kind,
-            }));
-            budget -= 1;
+            self.macro_wheel.push(
+                tick,
+                next_tick,
+                MacroEvent {
+                    tick: next_tick,
+                    county_id: ev.county_id,
+                    kind: ev.kind,
+                },
+            );
         }
     }
 

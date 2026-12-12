@@ -1,0 +1,118 @@
+[
+  {
+    "stem": "song_hero_xingzhe_27j",
+    "name": "Xingzhe (行者)",
+    "height_cm": 179.0,
+    "somatotype": "athletic_vtaper",
+    "song_cut": "hero_jiaoling",
+    "textile_kind": "song_jin_indigo",
+    "glb_kb": 3905.1,
+    "joints": 27,
+    "facs_targets": 10,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Swagger_Strut",
+      "Martial_TaiChi_Flow",
+      "Warm_Bow_Greeting",
+      "Joyful_Celebrate"
+    ],
+    "vat_stats": {
+      "file": "song_citizen_hm08_vat.bin",
+      "kb": 695.5,
+      "verts": 1267,
+      "tris": 2332,
+      "frames": 64
+    }
+  },
+  {
+    "stem": "song_heroine_linwan_27j",
+    "name": "Lin Wan (林婉)",
+    "height_cm": 162.5,
+    "somatotype": "petite_compact",
+    "song_cut": "heroine_beizi",
+    "textile_kind": "ling_celadon_floral",
+    "glb_kb": 3766.3,
+    "joints": 27,
+    "facs_targets": 10,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Warm_Bow_Greeting",
+      "Talk_And_Wave"
+    ],
+    "vat_stats": {}
+  },
+  {
+    "stem": "song_scholar_su_27j",
+    "name": "Su Dongpo-style Scholar (苏文士)",
+    "height_cm": 176.0,
+    "somatotype": "balanced_mesomorph",
+    "song_cut": "scholar_banshan",
+    "textile_kind": "ling_moonwhite_scholar",
+    "glb_kb": 3677.0,
+    "joints": 27,
+    "facs_targets": 10,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Thoughtful_Inspect",
+      "Warm_Bow_Greeting"
+    ],
+    "vat_stats": {}
+  },
+  {
+    "stem": "song_merchant_zhang_27j",
+    "name": "Merchant Zhang (张掌柜)",
+    "height_cm": 171.5,
+    "somatotype": "curvy_hourglass",
+    "song_cut": "merchant_duanhe",
+    "textile_kind": "ma_ochre_hemp",
+    "glb_kb": 3915.3,
+    "joints": 27,
+    "facs_targets": 10,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Talk_And_Wave",
+      "Joyful_Celebrate"
+    ],
+    "vat_stats": {}
+  },
+  {
+    "stem": "song_constable_zhan_27j",
+    "name": "Six Doors Constable Zhan (展捕头)",
+    "height_cm": 183.0,
+    "somatotype": "lean_ectomorph",
+    "song_cut": "constable_gongren",
+    "textile_kind": "guan_twill_navy",
+    "glb_kb": 3894.7,
+    "joints": 27,
+    "facs_targets": 10,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Swagger_Strut",
+      "Martial_TaiChi_Flow"
+    ],
+    "vat_stats": {}
+  },
+  {
+    "stem": "song_warlord_hu_27j",
+    "name": "Heifeng Warlord Hu (镇山虎)",
+    "height_cm": 191.0,
+    "somatotype": "stocky_endomorph",
+    "song_cut": "warlord_shanwenjia",
+    "textile_kind": "ma_ochre_hemp",
+    "glb_kb": 4448.2,
+    "joints": 27,
+    "facs_targets": 10,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Swagger_Strut",
+      "Martial_TaiChi_Flow",
+      "ArmsCrossed_Skeptical"
+    ],
+    "vat_stats": {}
+  }
+]

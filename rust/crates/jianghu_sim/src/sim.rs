@@ -14,14 +14,15 @@ use crate::{
     },
 };
 use jianghu_core::{
-    ComputedStats, ContentRegistry, ElemAxis, ElemTriple, Faction, HeroBuild, ItemRarity, LootDrop,
-    MaterialKind, MenpaiSkillId, RecipeId, RngService, RngStreamId, SAVE_FORMAT_VERSION,
-    SaveSnapshot, StateHash, TreasureRelic, atan2_u16, cos_bps, fixed::angle_diff_u16, isqrt_u64,
-    sin_bps,
+    ActivityKind, ComputedStats, ContentRegistry, CraftedItem, ElemAxis, ElemTriple, EquipSetId,
+    Faction, HeroBuild, ItemRarity, JadeGem, JadeInlay, LootDrop, MaterialKind, MenpaiSkillId,
+    RecipeId, RngService, RngStreamId, SAVE_FORMAT_VERSION, SaveSnapshot, StateHash, TreasureRelic,
+    atan2_u16, cos_bps, fixed::angle_diff_u16, isqrt_u64, sin_bps,
 };
 use jianghu_world::{
-    ActiveChunkWindow, BuildingId, PropKind, PropMaterial, SettlementScene, SongRegionAtlas,
-    WorldRegionId,
+    ActiveChunkWindow, BOSS_DROP_TIERS, BuildingId, PropKind, PropMaterial, SettlementScene,
+    SongRegionAtlas, SubstanceKind, TOMB_FLOOR_Y_MM, TombBossKind, TombDungeonLayout,
+    TombPuzzleKind, TombSiteId, WorldRegionId,
 };
 use std::{collections::VecDeque, time::Instant};
 
@@ -33,6 +34,140 @@ const AGENT_RADIUS_MM: i32 = 360;
 const MAX_DEBRIS: usize = 560;
 const MAX_DECALS: usize = 220;
 const MAX_LOG: usize = 7;
+
+/// Sentinel `SimBossTelegraph::caster_idx` identifying the active subterranean PCG Tomb Boss.
+pub const TOMB_BOSS_CASTER_ID: u32 = u32::MAX - 1;
+
+/// M34 — Live Tomb Guard enemy patrolling inside the subterranean PCG Tomb-City (zero extra SoA bytes!).
+#[derive(Clone, Debug)]
+pub struct TombGuardLive {
+    pub id: u8,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub is_elite: bool,
+    pub alive: bool,
+    pub hit_flash: u8,
+    pub attack_cd: u16,
+    pub anim_phase: u16,
+}
+
+/// M34 — Unique Multi-Phase Subterranean Tomb Boss with posture/stagger, elemental/weapon weaknesses,
+/// and Phase 2 enrage mechanics (`镇陵玄甲将军` / `玄冥冰魄圣女` / `赤焰地龙妖王`).
+#[derive(Clone, Debug)]
+pub struct TombBossLiveState {
+    pub kind: TombBossKind,
+    pub alive: bool,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub poise: i32,
+    pub max_poise: i32,
+    pub phase: u8,
+    pub stagger_ticks: u16,
+    pub attack_cd: u16,
+    pub hit_flash: u8,
+    pub frost_shield_hp: i32,
+    pub weakness_hits: u32,
+    pub defeated_this_run: bool,
+    pub anim_phase: u16,
+}
+
+/// M34 — Physical glowing loot drop pillar spawned in the Boss Vault with transparent basis-point tier.
+#[derive(Clone, Debug)]
+pub struct SimTombLootDrop {
+    pub id: u32,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub tier: u8,
+    pub rarity_code: u8,
+    pub drop_rate_bps: u16,
+    pub label_zh: String,
+    pub collected: bool,
+}
+
+/// M34 — Complete deterministic subterranean PCG Underground Tomb-City runtime state.
+#[derive(Clone, Debug)]
+pub struct ActiveTombState {
+    pub world_seed: u64,
+    pub layout: TombDungeonLayout,
+    pub active_inside: bool,
+    pub layout_revision: u32,
+    pub return_x_mm: i32,
+    pub return_z_mm: i32,
+    pub run_counts: [u32; 5],
+    pub total_clears: u32,
+    pub secret_luck_bps: u16,
+    pub prop_broken: Vec<bool>,
+    pub guards: Vec<TombGuardLive>,
+    pub boss: TombBossLiveState,
+    pub loot_drops: Vec<SimTombLootDrop>,
+}
+
+impl ActiveTombState {
+    pub fn new(world_seed: u64, site: TombSiteId, run_index: u32, revision: u32) -> Self {
+        let layout = TombDungeonLayout::generate(world_seed, site, run_index);
+        let prof = layout.boss_kind.profile();
+        let meta = site.meta();
+        let prop_broken = vec![false; layout.props.len()];
+        let guards = layout
+            .mob_spawns
+            .iter()
+            .enumerate()
+            .map(|(i, m)| TombGuardLive {
+                id: i as u8,
+                x_mm: m.x_mm,
+                z_mm: m.z_mm,
+                yaw_u16: 16_384,
+                hp: if m.is_elite { 260 } else { 155 },
+                max_hp: if m.is_elite { 260 } else { 155 },
+                is_elite: m.is_elite,
+                alive: true,
+                hit_flash: 0,
+                attack_cd: 45 + (i as u16) * 18,
+                anim_phase: (i as u16) * 11_000,
+            })
+            .collect();
+        let boss = TombBossLiveState {
+            kind: layout.boss_kind,
+            alive: true,
+            x_mm: layout.boss_x_mm,
+            z_mm: layout.boss_z_mm,
+            yaw_u16: 16_384,
+            hp: prof.max_hp,
+            max_hp: prof.max_hp,
+            poise: prof.max_poise,
+            max_poise: prof.max_poise,
+            phase: 1,
+            stagger_ticks: 0,
+            attack_cd: 65,
+            hit_flash: 0,
+            frost_shield_hp: 0,
+            weakness_hits: 0,
+            defeated_this_run: false,
+            anim_phase: 0,
+        };
+        Self {
+            world_seed,
+            layout,
+            active_inside: false,
+            layout_revision: revision,
+            return_x_mm: meta.entrance_x_mm,
+            return_z_mm: meta.entrance_z_mm + 2_200,
+            run_counts: [0; 5],
+            total_clears: 0,
+            secret_luck_bps: 0,
+            prop_broken,
+            guards,
+            boss,
+            loot_drops: Vec::new(),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PlayerIntent {
@@ -92,6 +227,19 @@ pub struct PlayerIntent {
     pub cast_menpai_skill: Option<u8>,
     /// M23: Cycle active Menpai sect identity (`KeyP` -> 丐帮 / 大理天龙 / 武当派 / 逍遥派).
     pub cycle_menpai: bool,
+    /// M32: Cycle equipped martial weapon archetype (`KeyB` -> 长剑/大刀/长枪/盘龙棍/铁扇/双匕).
+    pub cycle_weapon: bool,
+    /// M32: Attune equipped gear into a 6-piece martial suit preset (`1..=6` -> `EquipSetId`).
+    pub attune_suit: Option<u8>,
+    /// M32: Trigger one of the 13 detailed living-world activities (`1..=13` -> `ActivityKind`).
+    pub trigger_activity: Option<u8>,
+    /// M33: Mount / dismount nearest Northern Song Warhorse (`KeyR`) or whistle-summon outdoors.
+    pub toggle_mount: bool,
+    /// M34: Deterministically reset & regenerate the current PCG Underground Tomb-City (`run_index += 1`)
+    /// for repeatable Boss & tiered-loot farming!
+    pub reset_tomb_dungeon: bool,
+    /// M36: Stoneshard-inspired Tracker Sense (`望气寻踪`, `F8`) revealing hidden tracks, herbs & sites.
+    pub scout_pressed: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -142,6 +290,12 @@ pub struct PlayerState {
     pub action_total: u8,
     /// M18 contextual gather / clue-inspect / lever-pull / craft crouch gesture countdown.
     pub interact_anim_ticks: u8,
+    /// M32 active living-world activity & animation clock (all 13 user-requested interactions!).
+    pub active_activity: ActivityKind,
+    pub activity_ticks: u16,
+    pub activity_total: u16,
+    pub activity_target_npc: Option<u32>,
+    pub activity_bubble_zh: &'static str,
     pub dash_ticks: u8,
     pub dash_cd: u8,
     pub dash_yaw_u16: u16,
@@ -154,6 +308,9 @@ pub struct PlayerState {
     pub active_building: Option<BuildingId>,
     pub room_name_zh: &'static str,
     pub is_indoors: bool,
+    /// M33: Index into `SimWorld::horse_mounts` when riding horseback (`KeyR`).
+    pub mounted_horse_idx: Option<u8>,
+    pub gallop_step_cd: u8,
 }
 
 impl PlayerState {
@@ -178,6 +335,67 @@ pub enum SkillFieldKind {
     DragonGroundRoar,
     /// M21 `武当星宿 · 北斗神兽天象阵` Big Dipper astrology chart + falling starlight swords.
     StarChartDomain,
+    /// M32 `峨眉派 · 冰魄广寒莲` translucent 3D frost-crystal lotus freezing domain.
+    FrostLotusField,
+    /// M32 `姑苏醉仙 · 落英醉仙舞` swirling peach-blossom petal sword-dance cyclone.
+    PeachBlossomCyclone,
+    /// M33 `武当神兽 · 苍龙破九霄` volumetric swirling storm-vortex beneath sculpted Azure Dragon.
+    AzureDragonVortex,
+}
+
+/// M33 physical substance surface pool & elemental reaction state (`9` interactive world states).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SubstancePoolKind {
+    Water = 0,
+    Alcohol = 1,
+    LampOil = 2,
+    IceSheet = 3,
+    FireSea = 4,
+    ElectrifiedWater = 5,
+    HerbalMist = 6,
+    CharcoalEmbers = 7,
+    SteamCloud = 8,
+}
+
+impl SubstancePoolKind {
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::Water => "清泉水洼",
+            Self::Alcohol => "陈酒漫地",
+            Self::LampOil => "猛火油池",
+            Self::IceSheet => "玄冰冻面",
+            Self::FireSea => "烈焰火海",
+            Self::ElectrifiedWater => "雷水传导",
+            Self::HerbalMist => "百草药雾",
+            Self::CharcoalEmbers => "灼炭余烬",
+            Self::SteamCloud => "水火蒸腾",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct SimSubstancePool {
+    pub id: u32,
+    pub kind: SubstancePoolKind,
+    pub x_mm: i32,
+    pub y_mm: i32,
+    pub z_mm: i32,
+    pub radius_mm: i32,
+    pub age_ticks: u16,
+    pub duration_ticks: u16,
+}
+
+#[derive(Clone, Debug)]
+pub struct SimHorseMount {
+    pub id: u8,
+    pub name_zh: &'static str,
+    pub coat_style: u8,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
+    pub speed_mm_s: i32,
+    pub gallop_phase_u16: u16,
 }
 
 /// Independent lingering world-space martial formation spawned by Offerings and `绝学` ultimates.
@@ -360,6 +578,22 @@ pub enum SimVfxKind {
     ShaoshangControlPulse,
     /// M21 `武当星宿 · 北斗神兽天象阵` — Big Dipper astrology chart + 3D mythic guardian + sky swords.
     StarChartMythicArray,
+    /// M32 `逍遥派 · 凌波洛神阵` — 5 jade-ink mirage clones & lotus step wave.
+    LingboMirageRing,
+    /// M32 `少林寺 · 达摩金钟掌` — descending golden Buddha palm & resonant bell dome.
+    GoldenPalmBellDome,
+    /// M32 `峨眉派 · 冰魄广寒莲` — 3D sculpted ice-crystal lotus eruption.
+    FrostLotusEruption,
+    /// M32 `姑苏醉仙 · 落英醉仙舞` — swirling peach-blossom petal tempest & dual sword ribbons.
+    PeachBlossomDance,
+    /// M32 tactile particle/emote burst accompanying living-world activities (`eat/drink/sleep/...`).
+    ActivityEmoteBurst,
+    /// M33 `武当 · 苍龙破九霄`: sculpted Mythic Azure-Gold Winged Dragon ascending inside volumetric vortex!
+    AzureDragonTornado,
+    /// M33 physical substance elemental chain reaction burst (`FireSea`/`IceSheet`/`ElectrifiedWater`/`QiJade`).
+    SubstanceReactionBurst,
+    /// M33 mounted warhorse rhythmic hoofbeat dust puff.
+    HoofDustPuff,
 }
 
 #[derive(Clone, Debug)]
@@ -415,6 +649,20 @@ pub enum SimAudioKind {
     BazookaBeam,
     ShaoshangPulse,
     StarChartChime,
+    GoldenBellChime,
+    FrostLotusChime,
+    BlossomSwirl,
+    SocialChime,
+    CoinSteal,
+    GuqinChord,
+    SubstanceSplash,
+    OilIgnite,
+    IceFreeze,
+    WaterShock,
+    JadeShatter,
+    HorseGallop,
+    HorseNeigh,
+    TigerRoar,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -586,9 +834,25 @@ pub struct SimWorld {
     pub daily_market_flux_bps: u16,
     /// M16 interactive maze lever bitmask (`0b11` unlocks Heifeng Labyrinth iron portcullis gates).
     pub maze_levers_pulled: u8,
+    /// M29/M30 active counterweight floor pressure-plate bitmask (`bit 0` = Keep shortcut, `bit 1` = Peak Vault).
+    pub pressure_plates_active: u8,
+    /// M29/M30 activated fortress signal beacons & resonant bells bitmask (`bit 0` = Belfry Bell, `bit 1` = Wolf-Smoke Beacon).
+    pub signal_beacons_lit: u8,
     /// M20 total high-rise upper-storey windows shattered via mid-air `轻功破窗`.
     pub windows_breached_total: u32,
     pub menpai_cd_ticks: u16,
+    /// M32 deterministic 13-bit bitmask tracking all living-world activities performed.
+    pub activities_performed_mask: u16,
+    /// M33 live ridable Northern Song Warhorses & physical substance chemistry pools.
+    pub horse_mounts: Vec<SimHorseMount>,
+    pub substance_pools: Vec<SimSubstancePool>,
+    pub substance_reactions_total: u32,
+    /// M34 deterministic PCG Underground Tomb-City dungeon crawl, unique bosses & tiered loot farming.
+    pub active_tomb: ActiveTombState,
+    /// M35 Northern Song living society, aging, 5 closed-loop supply chains & social interactions.
+    pub society: crate::society::SongSocietyState,
+    /// M36 Stoneshard open-road travel survival, site discovery, moving trade coaches & roadside travelers.
+    pub open_road: crate::open_road::OpenRoadWorldState,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
     prev_charge_stage: u8,
@@ -673,6 +937,20 @@ impl SimWorld {
         let computed_stats = hero_build.compute_stats();
         let chest_count = scene.chests.len();
         let node_count = scene.resource_nodes.len();
+        let horse_mounts: Vec<SimHorseMount> = scene
+            .horse_mounts
+            .iter()
+            .map(|h| SimHorseMount {
+                id: h.id,
+                name_zh: h.name_zh,
+                coat_style: h.coat_style,
+                x_mm: h.x_mm,
+                z_mm: h.z_mm,
+                yaw_u16: h.yaw_u16,
+                speed_mm_s: 0,
+                gallop_phase_u16: 0,
+            })
+            .collect();
         let mut world = Self {
             tick: 0,
             rng,
@@ -718,6 +996,11 @@ impl SimWorld {
                 action_ticks: 0,
                 action_total: 0,
                 interact_anim_ticks: 0,
+                active_activity: ActivityKind::None,
+                activity_ticks: 0,
+                activity_total: 0,
+                activity_target_npc: None,
+                activity_bubble_zh: "",
                 dash_ticks: 0,
                 dash_cd: 0,
                 dash_yaw_u16: 0,
@@ -730,6 +1013,8 @@ impl SimWorld {
                 active_building,
                 room_name_zh,
                 is_indoors,
+                mounted_horse_idx: None,
+                gallop_step_cd: 0,
             },
             skill_fields: Vec::with_capacity(MAX_SKILL_FIELDS),
             boss_telegraphs: Vec::with_capacity(MAX_BOSS_TELEGRAPHS),
@@ -766,8 +1051,17 @@ impl SimWorld {
             node_harvested: vec![false; node_count],
             daily_market_flux_bps: 420,
             maze_levers_pulled: 0,
+            pressure_plates_active: 0,
+            signal_beacons_lit: 0,
             windows_breached_total: 0,
             menpai_cd_ticks: 0,
+            activities_performed_mask: 0,
+            horse_mounts,
+            substance_pools: Vec::with_capacity(24),
+            substance_reactions_total: 0,
+            active_tomb: ActiveTombState::new(seed, TombSiteId::QingheCrypt, 0, 1),
+            society: crate::society::SongSocietyState::new(),
+            open_road: crate::open_road::OpenRoadWorldState::new(),
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
@@ -784,9 +1078,112 @@ impl SimWorld {
         self.supply_porters.iter().any(|&(idx, _)| idx == agent_idx)
     }
 
+    /// M35 Controller Target Lock-On (`R3`): returns nearest living hostile Boss, Tomb Guard,
+    /// or overworld Bandit/Tiger within `max_range_mm` so dual-stick combat tracks cleanly without
+    /// ever spinning the camera!
+    pub fn nearest_combat_target_mm(&self, max_range_mm: i32) -> Option<(i32, i32, &'static str)> {
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        let max_d2 = i64::from(max_range_mm) * i64::from(max_range_mm);
+        if self.active_tomb.active_inside {
+            if self.active_tomb.boss.alive {
+                let b = &self.active_tomb.boss;
+                let dx = i64::from(b.x_mm - px);
+                let dz = i64::from(b.z_mm - pz);
+                if dx * dx + dz * dz <= max_d2 {
+                    return Some((b.x_mm, b.z_mm, b.kind.profile().name_zh));
+                }
+            }
+            let mut best: Option<(i64, i32, i32)> = None;
+            for g in &self.active_tomb.guards {
+                if !g.alive {
+                    continue;
+                }
+                let dx = i64::from(g.x_mm - px);
+                let dz = i64::from(g.z_mm - pz);
+                let d2 = dx * dx + dz * dz;
+                if d2 <= max_d2 && best.is_none_or(|(bd, _, _)| d2 < bd) {
+                    best = Some((d2, g.x_mm, g.z_mm));
+                }
+            }
+            return best.map(|(_, x, z)| (x, z, "古墓重甲兵俑"));
+        }
+        if let Some(hw) = self
+            .open_road
+            .nearest_hostile_highwayman(px, pz, max_range_mm)
+        {
+            return Some(hw);
+        }
+        let mut best: Option<(i64, i32, i32, &'static str)> = None;
+        for i in 0..self.agents.tier0_count {
+            if self.agents.hp[i] <= 0 || self.agents.ai_state[i] == AI_DEAD {
+                continue;
+            }
+            let fac = Faction::from_u8(self.agents.faction[i]);
+            if !matches!(
+                fac,
+                Faction::BlackwindBandit
+                    | Faction::WildlingWolf
+                    | Faction::WildlingBoar
+                    | Faction::WildlingTiger
+            ) {
+                continue;
+            }
+            let ax = self.agents.rel_x_mm[i];
+            let az = self.agents.rel_z_mm[i];
+            let dx = i64::from(ax - px);
+            let dz = i64::from(az - pz);
+            let d2 = dx * dx + dz * dz;
+            if d2 <= max_d2 && best.is_none_or(|(bd, _, _, _)| d2 < bd) {
+                let lbl = if fac == Faction::WildlingTiger {
+                    "华南猛虎"
+                } else {
+                    "黑风寨匪徒"
+                };
+                best = Some((d2, ax, az, lbl));
+            }
+        }
+        best.map(|(_, x, z, l)| (x, z, l))
+    }
+
     /// Returns the nearest living named boss within `max_dist_mm` of the player (matching indoor
     /// parity) for the minimalist top-center raid boss bar.
     pub fn nearest_awake_boss(&self, max_dist_mm: i32) -> Option<ActiveBossInfo> {
+        // M34: When fighting inside an Underground Tomb-City, surface the unique Tomb Boss with its
+        // live poise gauge, phase status, and explicit elemental/weapon weakness callout!
+        if self.active_tomb.active_inside && self.active_tomb.boss.alive {
+            let b = &self.active_tomb.boss;
+            let dx = i64::from(b.x_mm - self.player.x_mm);
+            let dz = i64::from(b.z_mm - self.player.z_mm);
+            let max_d2 = i64::from(max_dist_mm.max(24_000)) * i64::from(max_dist_mm.max(24_000));
+            if dx * dx + dz * dz <= max_d2 {
+                let prof = b.kind.profile();
+                let tg = self
+                    .boss_telegraphs
+                    .iter()
+                    .find(|t| t.caster_idx == TOMB_BOSS_CASTER_ID);
+                let (casting_zh, cast_progress_bps) = match tg {
+                    Some(t) => {
+                        let pct = ((u32::from(t.age_ticks) * 10_000)
+                            / u32::from(t.windup_ticks.max(1)))
+                        .min(10_000) as u16;
+                        (Some(t.title_zh), pct)
+                    }
+                    None => (None, 0),
+                };
+                return Some(ActiveBossInfo {
+                    idx: TOMB_BOSS_CASTER_ID,
+                    title_zh: prof.name_zh,
+                    role_zh: prof.weakness_zh,
+                    hp: b.hp.max(0),
+                    max_hp: b.max_hp.max(1),
+                    posture: ((b.poise.max(0) * 100) / b.max_poise.max(1)).clamp(0, 100),
+                    enraged: b.phase >= 2,
+                    casting_zh,
+                    cast_progress_bps,
+                });
+            }
+        }
         let px = self.player.x_mm;
         let pz = self.player.z_mm;
         let max_d2 = i64::from(max_dist_mm) * i64::from(max_dist_mm);
@@ -1132,15 +1529,59 @@ impl SimWorld {
                 );
             }
         }
-        if intent.interact_pressed
-            && !self.try_open_nearby_chest(self.player.x_mm, self.player.z_mm, 3_600)
-            && !self.try_pull_nearby_maze_lever(self.player.x_mm, self.player.z_mm, 3_200)
-            && !self.try_inspect_nearby_clue(self.player.x_mm, self.player.z_mm, 3_400)
-            && !self.try_gather_nearby_node(self.player.x_mm, self.player.z_mm, 3_400)
-            && !self.try_rest_at_nearby_inn_bed()
-        {
-            self.try_travel_nearby_waypost();
+        if intent.reset_tomb_dungeon {
+            self.reset_active_tomb_dungeon();
         }
+        if intent.scout_pressed {
+            let (msg, _) = self
+                .open_road
+                .trigger_scout_pulse(self.player.x_mm, self.player.z_mm);
+            self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.72);
+            self.emit_vfx(
+                SimVfxKind::QiEmpowerDome,
+                self.player.x_mm,
+                0,
+                self.player.z_mm,
+                self.player.yaw_u16,
+                5_200,
+                1,
+                true,
+                [0.32, 0.92, 0.76],
+                [1.4, 4.6, 3.8],
+            );
+            self.push_log(msg, [0.44, 0.96, 0.80]);
+        }
+        if intent.interact_pressed {
+            let mut handled = self.try_interact_tomb_dungeon()
+                || self.try_open_nearby_chest(self.player.x_mm, self.player.z_mm, 3_600)
+                || self.try_pull_nearby_maze_lever(self.player.x_mm, self.player.z_mm, 3_200)
+                || self.try_trigger_nearby_beacon(self.player.x_mm, self.player.z_mm, 3_600)
+                || self.try_inspect_nearby_clue(self.player.x_mm, self.player.z_mm, 3_400)
+                || self.try_gather_nearby_node(self.player.x_mm, self.player.z_mm, 3_400)
+                || self.try_rest_at_nearby_inn_bed();
+            if !handled
+                && let Some((msg, col, coin_delta)) = self
+                    .open_road
+                    .try_road_interact(self.player.x_mm, self.player.z_mm)
+            {
+                if coin_delta < 0 {
+                    self.hero_build.copper_wen = self
+                        .hero_build
+                        .copper_wen
+                        .saturating_sub(coin_delta.unsigned_abs());
+                } else if coin_delta > 0 {
+                    self.hero_build.copper_wen =
+                        self.hero_build.copper_wen.saturating_add(coin_delta as u32);
+                }
+                self.emit_audio(SimAudioKind::InnRestChime, 0.0, 0.78);
+                self.push_log(msg, col);
+                handled = true;
+            }
+            if !handled {
+                self.try_travel_nearby_waypost();
+            }
+        }
+        self.step_fortress_mechanisms();
         if let Some(rec_u8) = intent.cook_recipe {
             self.cook_recipe(RecipeId::from_u8(rec_u8));
         }
@@ -1185,6 +1626,77 @@ impl SimWorld {
                 mp.accent_rgb(),
             );
         }
+        if intent.cycle_weapon {
+            self.hero_build.weapon_class = self.hero_build.weapon_class.next();
+            self.recompute_hero_stats();
+            self.emit_audio(SimAudioKind::ForgeChime, 0.0, 0.58);
+            let wc = self.hero_build.weapon_class;
+            self.push_log(
+                format!("易兵 → 【{}】· {}", wc.name_zh(), wc.style_tag_zh()),
+                [0.94, 0.84, 0.52],
+            );
+        }
+        if let Some(set_u8) = intent.attune_suit {
+            let set = EquipSetId::from_u8(set_u8);
+            if set != EquipSetId::None {
+                self.hero_build.attune_suit_set(set);
+                self.recompute_hero_stats();
+                self.emit_audio(SimAudioKind::ForgeChime, 0.0, 0.68);
+                self.push_log(
+                    format!(
+                        "套装共鸣 → 【{}】({})",
+                        set.name_zh(),
+                        set.tier_effect_zh(6)
+                    ),
+                    set.accent_rgb(),
+                );
+            }
+        }
+        if let Some(act_u8) = intent.trigger_activity {
+            let kind = ActivityKind::from_u8(act_u8);
+            if kind != ActivityKind::None {
+                self.player.mounted_horse_idx = None;
+                self.trigger_activity(kind);
+            }
+        }
+        if intent.toggle_mount {
+            self.toggle_warhorse_mount();
+        }
+        if self.player.is_indoors && self.player.mounted_horse_idx.is_some() {
+            self.player.mounted_horse_idx = None;
+        }
+        self.tick_substance_pools();
+        // Tick active living-world activity (cancel cleanly on strong movement or combat release)
+        if self.player.activity_ticks > 0 {
+            let cancel_move = intent.move_x.abs() > 260
+                || intent.move_z.abs() > 260
+                || intent.dash_pressed
+                || intent.jump_pressed
+                || intent.trigger_held
+                || intent.cast_menpai_skill.is_some();
+            if cancel_move {
+                self.player.activity_ticks = 0;
+                self.player.active_activity = ActivityKind::None;
+                self.player.activity_target_npc = None;
+                self.player.activity_bubble_zh = "";
+            } else {
+                self.player.activity_ticks -= 1;
+                // Gentle passive regen during Relax / Sleep / Entertainment
+                if matches!(
+                    self.player.active_activity,
+                    ActivityKind::Relax | ActivityKind::Sleep | ActivityKind::Entertainment
+                ) && self.tick.is_multiple_of(12)
+                {
+                    self.player.hp = (self.player.hp + 4).min(self.player.max_hp);
+                    self.player.qi_x10 = (self.player.qi_x10 + 18).min(self.player.max_qi_x10);
+                }
+                if self.player.activity_ticks == 0 {
+                    self.player.active_activity = ActivityKind::None;
+                    self.player.activity_target_npc = None;
+                    self.player.activity_bubble_zh = "";
+                }
+            }
+        }
         if let Some(mp_idx) = intent.cast_menpai_skill {
             self.try_cast_menpai_skill(mp_idx);
         }
@@ -1227,6 +1739,28 @@ impl SimWorld {
                 self.solar_hour_bps = 0;
                 self.day_count = self.day_count.saturating_add(1);
             }
+        }
+        // M35 Step Northern Song living society, supply chains & social life whenever shichen advances
+        let cur_shichen =
+            crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
+        if cur_shichen != self.society.last_shichen_idx
+            && let Some(headline) =
+                self.society
+                    .step_shichen(self.day_count, cur_shichen, &mut self.rng)
+        {
+            self.push_log(headline, [0.84, 0.90, 0.72]);
+        }
+        let moving_now = (i32::from(intent.move_x).abs() + i32::from(intent.move_z).abs()) > 250;
+        if let Some(disc_msg) = self.open_road.step(
+            self.tick,
+            self.player.x_mm,
+            self.player.z_mm,
+            moving_now,
+            self.player.mounted_horse_idx.is_some(),
+            self.active_tomb.active_inside,
+        ) {
+            self.emit_audio(SimAudioKind::ClueInspect, 0.0, 0.76);
+            self.push_log(disc_msg, [0.96, 0.86, 0.46]);
         }
 
         // --- Soul Sacrifice Offering Deck switching (always responsive, even mid-walk or tail recovery) ---
@@ -1366,7 +1900,9 @@ impl SimWorld {
             .rooftop_surface_at(self.player.x_mm, self.player.z_mm, self.player.elevation_mm)
             .map(|(_, y, _)| y)
             .unwrap_or(0);
-        let cur_floor_y = if !self.player.on_rooftop
+        let cur_floor_y = if self.active_tomb.active_inside {
+            TOMB_FLOOR_Y_MM
+        } else if !self.player.on_rooftop
             && let Some(bid) = self.player.active_building
         {
             let (_, st_y, on_st) = self.scene.sample_stair_and_elevation(
@@ -1485,6 +2021,8 @@ impl SimWorld {
                 (6_800 * qg.rooftop_speed_bps) / 10_000
             } else if airborne_now {
                 (7_400 * qg.rooftop_speed_bps) / 11_000
+            } else if self.player.mounted_horse_idx.is_some() {
+                11_700
             } else {
                 6_800
             };
@@ -1526,6 +2064,8 @@ impl SimWorld {
             self.player.anim_state = ANIM_GUARD;
         }
 
+        let prev_x_mm = self.player.x_mm;
+        let prev_z_mm = self.player.z_mm;
         self.player.x_mm += (self.player.vel_x_mm * DT_60HZ_Q16) >> 16;
         self.player.z_mm += (self.player.vel_z_mm * DT_60HZ_Q16) >> 16;
         let prev_elev_mm = self.player.elevation_mm;
@@ -1546,7 +2086,46 @@ impl SimWorld {
 
         let prev_b = self.player.active_building;
         let prev_floor = self.player.floor_level;
-        if !breached_window {
+        if self.active_tomb.active_inside {
+            // M34 Seamless Subterranean PCG Tomb-City walkability, puzzles, traps, guards, boss & loot!
+            if !self
+                .active_tomb
+                .layout
+                .is_walkable(self.player.x_mm, self.player.z_mm)
+            {
+                // Slide cleanly along X or Z axis against subterranean stone walls & closed seals
+                let x_ok = self
+                    .active_tomb
+                    .layout
+                    .is_walkable(self.player.x_mm, prev_z_mm);
+                let z_ok = self
+                    .active_tomb
+                    .layout
+                    .is_walkable(prev_x_mm, self.player.z_mm);
+                if x_ok && !z_ok {
+                    self.player.z_mm = prev_z_mm;
+                } else if z_ok && !x_ok {
+                    self.player.x_mm = prev_x_mm;
+                } else {
+                    self.player.x_mm = prev_x_mm;
+                    self.player.z_mm = prev_z_mm;
+                }
+            }
+            if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= TOMB_FLOOR_Y_MM + 160 {
+                self.player.elevation_mm = TOMB_FLOOR_Y_MM;
+                self.player.vel_y_mm = 0;
+                self.player.air_jumps_used = 0;
+            }
+            self.player.on_rooftop = false;
+            self.player.active_building = None;
+            self.player.floor_level = 0;
+            self.player.is_indoors = true;
+            self.player.room_name_zh = self
+                .active_tomb
+                .layout
+                .room_name_at(self.player.x_mm, self.player.z_mm);
+            self.step_tomb_dungeon();
+        } else if !breached_window {
             let crashing_door = self.player.dash_ticks > 0 || self.player.action_ticks > 0;
             let is_elevated_flight = self.player.on_rooftop
                 || self.player.vel_y_mm != 0
@@ -1705,6 +2284,50 @@ impl SimWorld {
             self.player.room_name_zh = room_zh;
             self.player.is_indoors = indoors;
 
+            // M33: Live warhorse mount sync, 4-beat gallop phase, hoof-dust VFX & rhythmic hoof SFX
+            if let Some(hi) = self.player.mounted_horse_idx {
+                if indoors || self.player.on_rooftop {
+                    self.player.mounted_horse_idx = None;
+                } else if let Some(horse) = self.horse_mounts.get_mut(hi as usize) {
+                    let spd = isqrt_u64(
+                        (i64::from(self.player.vel_x_mm).pow(2)
+                            + i64::from(self.player.vel_z_mm).pow(2))
+                            as u64,
+                    ) as i32;
+                    horse.x_mm = self.player.x_mm;
+                    horse.z_mm = self.player.z_mm;
+                    horse.yaw_u16 = self.player.yaw_u16;
+                    horse.speed_mm_s = spd;
+                    if spd > 400 {
+                        horse.gallop_phase_u16 = horse
+                            .gallop_phase_u16
+                            .wrapping_add(((spd / 4) as u16).clamp(900, 3_200));
+                        if self.player.gallop_step_cd == 0 {
+                            self.player.gallop_step_cd = if spd > 8_000 { 13 } else { 19 };
+                            let px = self.player.x_mm;
+                            let py = self.player.elevation_mm;
+                            let pz = self.player.z_mm;
+                            let yaw = self.player.yaw_u16;
+                            self.emit_audio(SimAudioKind::HorseGallop, 0.0, 0.52);
+                            self.emit_vfx(
+                                SimVfxKind::HoofDustPuff,
+                                px,
+                                py + 90,
+                                pz,
+                                yaw,
+                                920,
+                                0,
+                                false,
+                                [0.76, 0.68, 0.56],
+                                [1.1, 1.0, 0.85],
+                            );
+                        } else {
+                            self.player.gallop_step_cd -= 1;
+                        }
+                    }
+                }
+            }
+
             if prev_b == self.player.active_building && self.player.floor_level != prev_floor {
                 self.emit_audio(SimAudioKind::StairStep, 0.0, 0.72);
                 let dir_zh = if self.player.floor_level > prev_floor {
@@ -1856,10 +2479,16 @@ impl SimWorld {
         (self.maze_levers_pulled & 0b11) == 0b11
     }
 
-    /// True once Windcliff Citadel's one-way gatehouse winch (`瓮城绞盘掣`) has been pulled.
+    /// True once Windcliff Citadel's one-way gatehouse winch (`瓮城绞盘掣`) or 1F Keep plate is triggered.
     #[inline]
     pub const fn citadel_gate_unlocked(&self) -> bool {
-        (self.maze_levers_pulled & 0b100) != 0
+        (self.maze_levers_pulled & 0b100) != 0 || (self.pressure_plates_active & 0b01) != 0
+    }
+
+    /// True once Peak Castle West Vault (`凌霄宝殿西库`) portcullis is unsealed via East Lever or Throne Plate.
+    #[inline]
+    pub const fn peak_vault_unlocked(&self) -> bool {
+        (self.maze_levers_pulled & 0b1000) != 0 || (self.pressure_plates_active & 0b10) != 0
     }
 
     /// Per-gate bitmask (`bit i == 1` means `MazeGateDef id=i` is unlocked/raised).
@@ -1867,10 +2496,13 @@ impl SimWorld {
     pub const fn unlocked_gate_mask(&self) -> u8 {
         let mut mask = 0u8;
         if self.maze_gates_unlocked() {
-            mask |= 0b011;
+            mask |= 0b0011;
         }
         if self.citadel_gate_unlocked() {
-            mask |= 0b100;
+            mask |= 0b0100;
+        }
+        if self.peak_vault_unlocked() {
+            mask |= 0b1000;
         }
         mask
     }
@@ -1897,6 +2529,9 @@ impl SimWorld {
 
     /// Unified M15/M16 contextual interaction prompt `(is_warning, caption)` for HUD `HudInteractWrap`.
     pub fn nearby_interact_prompt(&self) -> Option<(bool, String)> {
+        if let Some(p) = self.nearby_tomb_prompt() {
+            return Some(p);
+        }
         if let Some((sealed, label)) = self.nearby_chest_prompt() {
             let txt = if sealed {
                 format!("封印未破 · 须斩首领方可启【{label}】")
@@ -1950,11 +2585,41 @@ impl SimWorld {
                     if g.id == 2 {
                         return Some((
                             true,
-                            "玄铁城门紧锁 · 绕西崖登城扳动「瓮城绞盘掣」开启捷径".to_owned(),
+                            "玄铁城门紧锁 · 绕西崖登城扳动「瓮城绞盘掣」或踩「镇关踏石掣」开启捷径"
+                                .to_owned(),
+                        ));
+                    }
+                    if g.id == 3 {
+                        return Some((
+                            true,
+                            "天堡秘库紧锁 · 踏「玉阶龙纹踏板」或扳「东崖机括掣」开启铁闸"
+                                .to_owned(),
                         ));
                     }
                     let n = (self.maze_levers_pulled & 0b11).count_ones();
                     return Some((true, format!("玄铁闸门紧锁 · 须扳动南北双掣（{n}/2）")));
+                }
+            }
+        }
+        // Interactive fortress warning bells & frontier wolf-smoke signal beacons
+        {
+            let br2 = 3_600i64 * 3_600i64;
+            for b in &self.scene.signal_beacons {
+                if (self.signal_beacons_lit & (1u8 << (b.id & 7))) != 0 {
+                    continue;
+                }
+                if (self.player.elevation_mm - b.y_mm).abs() > 2_600 {
+                    continue;
+                }
+                let dx = i64::from(b.x_mm - px);
+                let dz = i64::from(b.z_mm - pz);
+                if dx * dx + dz * dz <= br2 {
+                    let verb = if b.is_bell {
+                        "敲响古钟"
+                    } else {
+                        "点燃狼烟"
+                    };
+                    return Some((false, format!("［V］{verb} · {}", b.label_zh)));
                 }
             }
         }
@@ -2073,10 +2738,22 @@ impl SimWorld {
             self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.92);
             self.push_log(
                 format!(
-                    "【雄关捷径已启】拉动「{}」· 听风悬城玄铁正门轰然升起，直通听风关驿！",
+                    "【雄关捷径已启】拉动「{}」· 听风玄铁正门升起，西城连弩机同步停转！",
                     lv.label_zh
                 ),
                 [0.98, 0.84, 0.36],
+            );
+            return true;
+        }
+        if lv.id == 3 {
+            self.screen_shake_bps = self.screen_shake_bps.max(5_600);
+            self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.94);
+            self.push_log(
+                format!(
+                    "【东崖破机】扳动「{}」· 东崖烈焰机息火，凌霄秘宝库玄铁闸门升起！",
+                    lv.label_zh
+                ),
+                [0.34, 0.96, 0.78],
             );
             return true;
         }
@@ -2103,6 +2780,160 @@ impl SimWorld {
             );
         }
         true
+    }
+
+    /// M29/M30 Interactive fortress warning bells (`镇关古钟`) & frontier signal beacons (`烽火狼烟台`).
+    pub fn try_trigger_nearby_beacon(&mut self, ox: i32, oz: i32, radius_mm: i32) -> bool {
+        let r2 = i64::from(radius_mm) * i64::from(radius_mm);
+        let picked = self.scene.signal_beacons.iter().copied().find(|b| {
+            (self.signal_beacons_lit & (1u8 << (b.id & 7))) == 0
+                && (self.player.elevation_mm - b.y_mm).abs() <= 2_600
+                && {
+                    let dx = i64::from(b.x_mm - ox);
+                    let dz = i64::from(b.z_mm - oz);
+                    dx * dx + dz * dz <= r2
+                }
+        });
+        let Some(b) = picked else {
+            return false;
+        };
+        self.signal_beacons_lit |= 1u8 << (b.id & 7);
+        self.player.interact_anim_ticks = 26;
+        self.screen_shake_bps = self.screen_shake_bps.max(5_200);
+        self.emit_audio(SimAudioKind::RitualBell, 0.0, 1.0);
+        if b.is_bell {
+            self.emit_vfx(
+                SimVfxKind::QiEmpowerDome,
+                b.x_mm,
+                b.y_mm + 1_300,
+                b.z_mm,
+                self.player.yaw_u16,
+                6_200,
+                3,
+                true,
+                [1.0, 0.84, 0.34],
+                [5.5, 4.2, 1.2],
+            );
+            let _ = self.apply_arc_damage(
+                b.x_mm,
+                b.z_mm,
+                self.player.yaw_u16,
+                7_500,
+                32_767,
+                42,
+                3_600,
+                90,
+                0,
+                0,
+                false,
+                ElemAxis::Xuan,
+            );
+            self.push_log(
+                format!(
+                    "【洪钟震关】敲响「{}」· 音波滚荡山谷，近敌尽皆震慑失衡！",
+                    b.label_zh
+                ),
+                [1.0, 0.86, 0.38],
+            );
+        } else {
+            self.emit_vfx(
+                SimVfxKind::ChestLootBurst,
+                b.x_mm,
+                b.y_mm + 1_800,
+                b.z_mm,
+                0,
+                4_200,
+                3,
+                true,
+                [1.0, 0.48, 0.14],
+                [6.2, 2.4, 0.6],
+            );
+            self.push_log(
+                format!(
+                    "【烽火狼烟】点燃「{}」· 赤烟冲霄百里，河东雄关群寨尽望！",
+                    b.label_zh
+                ),
+                [1.0, 0.56, 0.20],
+            );
+        }
+        true
+    }
+
+    /// M29/M30 Deterministic per-tick fortress mechanisms: counterweight pressure plates & cyclical wall turrets.
+    fn step_fortress_mechanisms(&mut self) {
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        let pr2 = 1_450i64 * 1_450i64;
+        let plates = self.scene.pressure_plates.clone();
+        for pl in plates {
+            let bit = 1u8 << (pl.id & 7);
+            if (self.pressure_plates_active & bit) != 0 {
+                continue;
+            }
+            if pl.floor_level != self.player.floor_level
+                || (self.player.elevation_mm - pl.y_mm).abs() > 1_200
+            {
+                continue;
+            }
+            let dx = i64::from(pl.x_mm - px);
+            let dz = i64::from(pl.z_mm - pz);
+            if dx * dx + dz * dz <= pr2 {
+                self.pressure_plates_active |= bit;
+                self.screen_shake_bps = self.screen_shake_bps.max(4_400);
+                self.emit_audio(SimAudioKind::GateSwitch, 0.0, 0.92);
+                self.emit_vfx(
+                    SimVfxKind::CancelFlash,
+                    pl.x_mm,
+                    pl.y_mm + 350,
+                    pl.z_mm,
+                    0,
+                    1_900,
+                    2,
+                    false,
+                    [0.32, 0.94, 0.72],
+                    [1.6, 4.8, 3.4],
+                );
+                self.push_log(
+                    format!(
+                        "【踏石机关】触发「{}」· 远处玄铁重闸轰然开启！",
+                        pl.label_zh
+                    ),
+                    [0.36, 0.94, 0.74],
+                );
+            }
+        }
+        if self.active_region == WorldRegionId::WindcliffCitadel {
+            let turrets = self.scene.wall_turrets.clone();
+            for tur in turrets {
+                if (self.maze_levers_pulled & (1u8 << (tur.disable_lever_id & 7))) != 0 {
+                    continue;
+                }
+                let period = u64::from(tur.period_ticks.max(30));
+                if self.tick > 0 && self.tick.is_multiple_of(period) {
+                    let yaw = if tur.dir_x > 0 {
+                        0u16
+                    } else if tur.dir_x < 0 {
+                        32_768
+                    } else if tur.dir_z > 0 {
+                        16_384
+                    } else {
+                        49_152
+                    };
+                    self.emit_vfx(
+                        SimVfxKind::MeridianPierceCone,
+                        tur.x_mm + i32::from(tur.dir_x) * 1_600,
+                        tur.y_mm,
+                        tur.z_mm + i32::from(tur.dir_z) * 1_600,
+                        yaw,
+                        tur.range_mm / 2,
+                        2,
+                        false,
+                        [1.0, 0.44, 0.14],
+                        [5.6, 2.0, 0.4],
+                    );
+                }
+            }
+        }
     }
 
     fn try_inspect_nearby_clue(&mut self, ox: i32, oz: i32, radius_mm: i32) -> bool {
@@ -2410,7 +3241,7 @@ impl SimWorld {
         self.player.x_mm = tx;
         self.player.z_mm = tz;
         self.player.floor_level = 0;
-        self.player.elevation_mm = self.scene.terrain_height_at(tx, tz, 20_000).0;
+        self.player.elevation_mm = self.scene.terrain_height_at(tx, tz, 30_000).0;
         self.player.vel_x_mm = 0;
         self.player.vel_y_mm = 0;
         self.player.vel_z_mm = 0;
@@ -2447,6 +3278,8 @@ impl SimWorld {
         self.pending_keg_blasts.clear();
         self.tomb_braziers_lit = 0;
         self.maze_levers_pulled = 0;
+        self.pressure_plates_active = 0;
+        self.signal_beacons_lit = 0;
         for p in &mut self.scene.props {
             if p.kind == PropKind::PowderKeg && (p.x_mm > 46_000 || p.x_mm < -44_000) {
                 p.is_destroyed = false;
@@ -2895,7 +3728,10 @@ impl SimWorld {
                 if self.agents.ai_state[a] == AI_DEAD
                     || !matches!(
                         Faction::from_u8(self.agents.faction[a]),
-                        Faction::BlackwindBandit | Faction::WildlingWolf | Faction::WildlingBoar
+                        Faction::BlackwindBandit
+                            | Faction::WildlingWolf
+                            | Faction::WildlingBoar
+                            | Faction::WildlingTiger
                     )
                 {
                     continue;
@@ -2972,6 +3808,9 @@ impl SimWorld {
                     SkillFieldKind::StormJudgementUlt => (ElemAxis::Xuan, 0, 0, 40, true),
                     SkillFieldKind::DragonGroundRoar => (ElemAxis::Poison, 0, 90, 26, false),
                     SkillFieldKind::StarChartDomain => (ElemAxis::Xuan, 90, 0, 32, false),
+                    SkillFieldKind::FrostLotusField => (ElemAxis::Ice, 220, 0, 22, false),
+                    SkillFieldKind::PeachBlossomCyclone => (ElemAxis::Poison, 0, 75, 20, false),
+                    SkillFieldKind::AzureDragonVortex => (ElemAxis::Xuan, 0, 60, 28, false),
                 };
                 self.apply_arc_damage(
                     f.x_mm,
@@ -3206,7 +4045,10 @@ impl SimWorld {
                     let fac = Faction::from_u8(self.agents.faction[a]);
                     let hostile = matches!(
                         fac,
-                        Faction::BlackwindBandit | Faction::WildlingWolf | Faction::WildlingBoar
+                        Faction::BlackwindBandit
+                            | Faction::WildlingWolf
+                            | Faction::WildlingBoar
+                            | Faction::WildlingTiger
                     ) || (fac == Faction::SixDoorsConstable
                         && self.wanted_stars() >= 1);
                     if !hostile {
@@ -3291,7 +4133,10 @@ impl SimWorld {
                     let fac = Faction::from_u8(self.agents.faction[a]);
                     let hostile = matches!(
                         fac,
-                        Faction::BlackwindBandit | Faction::WildlingWolf | Faction::WildlingBoar
+                        Faction::BlackwindBandit
+                            | Faction::WildlingWolf
+                            | Faction::WildlingBoar
+                            | Faction::WildlingTiger
                     ) || (fac == Faction::SixDoorsConstable
                         && self.wanted_stars() >= 1);
                     if !hostile {
@@ -3375,6 +4220,1952 @@ impl SimWorld {
                     format!("【武当星宿 · 北斗神兽天象阵】星图现世天兽降临！落剑震伤 {hits} 敌 · 毁 {smashed} 物"),
                     [0.74, 0.86, 1.0],
                 );
+            }
+            MenpaiSkillId::LingboMirage => {
+                self.menpai_cd_ticks = 92;
+                self.player.action_ticks = 18;
+                self.player.action_total = 18;
+                self.player.dash_ticks = 14;
+                self.player.dash_yaw_u16 = yaw;
+                self.player.super_armor_ticks = 36;
+                let burst_dmg = (106 * fury_mult) / 100;
+                self.emit_audio(SimAudioKind::BlossomSwirl, 0.0, 0.94);
+                self.screen_shake_bps = self.screen_shake_bps.max(4_800);
+                self.emit_vfx(
+                    SimVfxKind::LingboMirageRing,
+                    px,
+                    py + 140,
+                    pz,
+                    yaw,
+                    6_200,
+                    2,
+                    true,
+                    [0.24, 0.92, 0.84],
+                    [1.2, 5.4, 4.8],
+                );
+                self.add_decal(DecalKind::InkSlash, px, pz, 4_600, yaw);
+                let (hits, smashed) = self.apply_arc_damage(
+                    px,
+                    pz,
+                    yaw,
+                    6_200,
+                    32_767,
+                    burst_dmg,
+                    5_400,
+                    28,
+                    120,
+                    0,
+                    false,
+                    ElemAxis::Ice,
+                );
+                self.grant_rage_bps(820);
+                self.push_log(
+                    format!("【逍遥派 · 凌波洛神阵】五影踏波切掠！伤敌 {hits} · 毁 {smashed} 物"),
+                    [0.34, 0.96, 0.88],
+                );
+            }
+            MenpaiSkillId::GoldenPalmBell => {
+                self.menpai_cd_ticks = 132;
+                self.player.action_ticks = 26;
+                self.player.action_total = 26;
+                self.player.super_armor_ticks = 78; // 金钟罩 long super-armor!
+                let burst_dmg = (164 * fury_mult) / 100;
+                self.emit_audio(SimAudioKind::GoldenBellChime, 0.0, 1.0);
+                self.hitstop_ticks = 5;
+                self.screen_shake_bps = self.screen_shake_bps.max(9_000);
+                self.emit_vfx(
+                    SimVfxKind::GoldenPalmBellDome,
+                    px,
+                    py + 160,
+                    pz,
+                    yaw,
+                    7_200,
+                    2,
+                    true,
+                    [1.0, 0.82, 0.28],
+                    [7.2, 5.2, 1.2],
+                );
+                self.add_decal(DecalKind::ThunderSeal, px, pz, 5_800, yaw);
+                self.spawn_debris(px, py + 500, pz, PropMaterial::IronBrazier, 12, yaw, false);
+                let (hits, smashed) = self.apply_arc_damage(
+                    px,
+                    pz,
+                    yaw,
+                    7_200,
+                    32_767,
+                    burst_dmg,
+                    9_200,
+                    48,
+                    0,
+                    90,
+                    true,
+                    ElemAxis::Xuan,
+                );
+                self.grant_rage_bps(980);
+                self.push_log(
+                    format!(
+                        "【少林寺 · 达摩金钟掌】佛掌镇地金钟护体！震敌 {hits} · 撼 {smashed} 物"
+                    ),
+                    [1.0, 0.84, 0.34],
+                );
+            }
+            MenpaiSkillId::FrostLotusBloom => {
+                self.menpai_cd_ticks = 118;
+                self.player.action_ticks = 22;
+                self.player.action_total = 22;
+                self.player.super_armor_ticks = 36;
+                let burst_dmg = (118 * fury_mult) / 100;
+                self.emit_audio(SimAudioKind::FrostLotusChime, 0.0, 0.96);
+                self.hitstop_ticks = 3;
+                self.screen_shake_bps = self.screen_shake_bps.max(6_200);
+                self.emit_vfx(
+                    SimVfxKind::FrostLotusEruption,
+                    px,
+                    py + 120,
+                    pz,
+                    yaw,
+                    6_600,
+                    2,
+                    true,
+                    [0.54, 0.90, 1.0],
+                    [2.4, 5.4, 7.6],
+                );
+                self.add_decal(DecalKind::FrostCrust, px, pz, 5_400, yaw);
+                self.spawn_skill_field(
+                    SkillFieldKind::FrostLotusField,
+                    px,
+                    pz,
+                    6_400,
+                    36,
+                    18,
+                    165,
+                    yaw,
+                    [0.58, 0.92, 1.0],
+                );
+                let (hits, smashed) = self.apply_arc_damage(
+                    px,
+                    pz,
+                    yaw,
+                    6_600,
+                    32_767,
+                    burst_dmg,
+                    4_400,
+                    40,
+                    260,
+                    0,
+                    false,
+                    ElemAxis::Ice,
+                );
+                self.grant_rage_bps(880);
+                self.push_log(
+                    format!(
+                        "【峨眉派 · 冰魄广寒莲】晶莲怒放冰封六丈！冻伤 {hits} 敌 · 破 {smashed} 物"
+                    ),
+                    [0.62, 0.94, 1.0],
+                );
+            }
+            MenpaiSkillId::PeachBlossomTempest => {
+                self.menpai_cd_ticks = 112;
+                self.player.action_ticks = 24;
+                self.player.action_total = 24;
+                self.player.super_armor_ticks = 42;
+                let burst_dmg = (128 * fury_mult) / 100;
+                self.emit_audio(SimAudioKind::BlossomSwirl, 0.0, 1.0);
+                self.hitstop_ticks = 3;
+                self.screen_shake_bps = self.screen_shake_bps.max(5_800);
+                self.emit_vfx(
+                    SimVfxKind::PeachBlossomDance,
+                    px,
+                    py + 220,
+                    pz,
+                    yaw,
+                    6_800,
+                    2,
+                    true,
+                    [1.0, 0.56, 0.72],
+                    [6.8, 2.6, 4.2],
+                );
+                self.add_decal(DecalKind::InkSlash, px, pz, 5_200, yaw);
+                self.spawn_skill_field(
+                    SkillFieldKind::PeachBlossomCyclone,
+                    px,
+                    pz,
+                    6_600,
+                    34,
+                    16,
+                    160,
+                    yaw,
+                    [0.98, 0.54, 0.70],
+                );
+                let (hits, smashed) = self.apply_arc_damage(
+                    px,
+                    pz,
+                    yaw,
+                    6_800,
+                    32_767,
+                    burst_dmg,
+                    5_600,
+                    30,
+                    0,
+                    90,
+                    false,
+                    ElemAxis::Poison,
+                );
+                self.grant_rage_bps(900);
+                self.push_log(
+                    format!("【姑苏醉仙 · 落英醉仙舞】漫天绯桃剑舞回旋！斩伤 {hits} 敌 · 毁 {smashed} 物"),
+                    [1.0, 0.62, 0.76],
+                );
+            }
+            MenpaiSkillId::AzureDragonDescent => {
+                self.menpai_cd_ticks = 135;
+                self.player.action_ticks = 28;
+                self.player.action_total = 28;
+                self.player.super_armor_ticks = 60;
+                let burst_dmg = (168 * fury_mult) / 100;
+                self.emit_audio(SimAudioKind::DragonRoar, 0.0, 1.0);
+                self.emit_audio(SimAudioKind::ThunderStrike, 0.0, 0.92);
+                self.hitstop_ticks = 4;
+                self.screen_shake_bps = self.screen_shake_bps.max(8_200);
+                self.emit_vfx(
+                    SimVfxKind::AzureDragonTornado,
+                    px,
+                    py + 160,
+                    pz,
+                    yaw,
+                    7_800,
+                    2,
+                    true,
+                    [0.24, 0.86, 0.96],
+                    [2.2, 6.2, 7.6],
+                );
+                self.add_decal(DecalKind::ScorchMark, px, pz, 5_600, yaw);
+                self.spawn_skill_field(
+                    SkillFieldKind::AzureDragonVortex,
+                    px,
+                    pz,
+                    7_400,
+                    42,
+                    18,
+                    180,
+                    yaw,
+                    [0.24, 0.88, 0.98],
+                );
+                let (hits, smashed) = self.apply_arc_damage(
+                    px,
+                    pz,
+                    yaw,
+                    7_800,
+                    32_767,
+                    burst_dmg,
+                    7_600,
+                    48,
+                    0,
+                    110,
+                    false,
+                    ElemAxis::Xuan,
+                );
+                self.grant_rage_bps(1_150);
+                self.push_log(
+                    format!(
+                        "【武当神兽 · 苍龙破九霄】应龙携雷卷破天！斩伤 {hits} 敌 · 毁 {smashed} 物"
+                    ),
+                    [0.36, 0.92, 1.0],
+                );
+            }
+        }
+        true
+    }
+
+    /// M33 — Mount/dismount nearest Northern Song Warhorse (`KeyR`) or whistle-summon personal steed outdoors.
+    pub fn toggle_warhorse_mount(&mut self) -> bool {
+        if let Some(hi) = self.player.mounted_horse_idx.take() {
+            let hname = self
+                .horse_mounts
+                .get(hi as usize)
+                .map_or("战马", |h| h.name_zh);
+            self.emit_audio(SimAudioKind::HorseNeigh, 0.0, 0.62);
+            self.push_log(format!("【翻身下马】牵停 {hname}"), [0.88, 0.80, 0.62]);
+            return true;
+        }
+        if self.player.is_indoors || self.player.on_rooftop {
+            self.push_log("室内或屋脊无法纵马！", [0.90, 0.62, 0.44]);
+            return false;
+        }
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        let mut best: Option<(i64, usize)> = None;
+        for (i, h) in self.horse_mounts.iter().enumerate() {
+            let d2 = i64::from(h.x_mm - px).pow(2) + i64::from(h.z_mm - pz).pow(2);
+            if d2 <= 8_500i64 * 8_500i64 && best.is_none_or(|(bd, _)| d2 < bd) {
+                best = Some((d2, i));
+            }
+        }
+        let idx = if let Some((_, i)) = best {
+            i
+        } else {
+            // Whistle-summon `照夜玉狮子` (horse 0) right alongside hero outdoors
+            if let Some(h0) = self.horse_mounts.first_mut() {
+                h0.x_mm = px;
+                h0.z_mm = pz;
+                h0.yaw_u16 = self.player.yaw_u16;
+                0
+            } else {
+                return false;
+            }
+        };
+        let hname = self.horse_mounts[idx].name_zh;
+        self.horse_mounts[idx].x_mm = px;
+        self.horse_mounts[idx].z_mm = pz;
+        self.horse_mounts[idx].yaw_u16 = self.player.yaw_u16;
+        self.player.mounted_horse_idx = Some(idx as u8);
+        self.player.active_activity = ActivityKind::None;
+        self.player.activity_ticks = 0;
+        self.emit_audio(SimAudioKind::HorseNeigh, 0.0, 0.85);
+        self.emit_vfx(
+            SimVfxKind::HoofDustPuff,
+            px,
+            self.player.elevation_mm + 120,
+            pz,
+            self.player.yaw_u16,
+            1_400,
+            1,
+            false,
+            [0.86, 0.78, 0.62],
+            [1.6, 1.4, 1.1],
+        );
+        self.push_log(
+            format!("【纵身上马 · {hname}】疾驰如风（速度 +72% · 按 R 下马）"),
+            [0.96, 0.84, 0.48],
+        );
+        true
+    }
+
+    // =========================================================================
+    // M34 — Seamless World-Wide PCG Underground Tomb-Cities, Interactive Puzzles,
+    //       Unique Multi-Phase Weak-Point Bosses & Repeatable Tiered Farm Loot
+    // =========================================================================
+
+    /// Contextual prompt for Overworld Secret Tomb Entrances OR Subterranean Puzzles/Chests/Loot/Reset.
+    pub fn nearby_tomb_prompt(&self) -> Option<(bool, String)> {
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        if !self.active_tomb.active_inside {
+            for site in TombSiteId::ALL {
+                let meta = site.meta();
+                let dx = i64::from(meta.entrance_x_mm - px);
+                let dz = i64::from(meta.entrance_z_mm - pz);
+                if dx * dx + dz * dz <= 3_800i64 * 3_800i64 {
+                    return Some((
+                        false,
+                        format!(
+                            "［V］潜入隐秘古墓 · {}（{}）",
+                            meta.name_zh, meta.subtitle_zh
+                        ),
+                    ));
+                }
+            }
+            return None;
+        }
+        // Inside subterranean Tomb-City: check loot pillars, chests, puzzles, reset shrine, exit stair
+        for drop in &self.active_tomb.loot_drops {
+            if !drop.collected {
+                let dx = i64::from(drop.x_mm - px);
+                let dz = i64::from(drop.z_mm - pz);
+                if dx * dx + dz * dz <= 2_800i64 * 2_800i64 {
+                    return Some((
+                        false,
+                        format!(
+                            "［V］拾取 T{} 秘宝 · {}（爆率 {:.1}%）",
+                            drop.tier,
+                            drop.label_zh,
+                            f32::from(drop.drop_rate_bps) * 0.01
+                        ),
+                    ));
+                }
+            }
+        }
+        for ch in &self.active_tomb.layout.chests {
+            if !ch.opened {
+                let dx = i64::from(ch.x_mm - px);
+                let dz = i64::from(ch.z_mm - pz);
+                if dx * dx + dz * dz <= 2_800i64 * 2_800i64 {
+                    return Some((false, format!("［V］开启古墓宝箱 · {}", ch.label_zh)));
+                }
+            }
+        }
+        for pz_node in &self.active_tomb.layout.puzzles {
+            if !pz_node.solved {
+                let dx = i64::from(pz_node.x_mm - px);
+                let dz = i64::from(pz_node.z_mm - pz);
+                if dx * dx + dz * dz <= 3_200i64 * 3_200i64 {
+                    let hint = match pz_node.kind {
+                        TombPuzzleKind::CrackedSecretWall => {
+                            format!("挥刃击碎 · {}", pz_node.label_zh)
+                        }
+                        TombPuzzleKind::OilBrazier => {
+                            format!("［V / 火雷］点燃 · {}", pz_node.label_zh)
+                        }
+                        _ => format!("［V］触发机关 · {}", pz_node.label_zh),
+                    };
+                    return Some((false, hint));
+                }
+            }
+        }
+        let rdx = i64::from(self.active_tomb.layout.reset_shrine_x_mm - px);
+        let rdz = i64::from(self.active_tomb.layout.reset_shrine_z_mm - pz);
+        if rdx * rdx + rdz * rdz <= 2_600i64 * 2_600i64 {
+            return Some((
+                false,
+                format!(
+                    "［V / G］归墟石龛重置地宫（第 {} 轮随机迷宫 · 重复刷宝）",
+                    self.active_tomb.layout.run_index + 2
+                ),
+            ));
+        }
+        let edx = i64::from(self.active_tomb.layout.entry_spawn_x_mm - px);
+        let edz = i64::from((self.active_tomb.layout.origin_z_mm - 1_800) - pz);
+        if edx * edx + edz * edz <= 2_600i64 * 2_600i64 {
+            return Some((false, "［V］沿石阶返回地面大世界".to_owned()));
+        }
+        None
+    }
+
+    /// Seamlessly enters one of the 5 world-wide PCG Underground Tomb-Cities (zero loading screen!).
+    pub fn enter_tomb_site(&mut self, site: TombSiteId) -> bool {
+        let meta = site.meta();
+        let site_i = site as usize;
+        let run_idx = self.active_tomb.run_counts[site_i];
+        let next_rev = self.active_tomb.layout_revision.wrapping_add(1);
+        let prev_counts = self.active_tomb.run_counts;
+        let prev_clears = self.active_tomb.total_clears;
+        let mut next = ActiveTombState::new(self.active_tomb.world_seed, site, run_idx, next_rev);
+        next.run_counts = prev_counts;
+        next.total_clears = prev_clears;
+        next.active_inside = true;
+        next.return_x_mm = meta.entrance_x_mm;
+        next.return_z_mm = meta.entrance_z_mm + 2_400;
+
+        self.player.mounted_horse_idx = None;
+        self.player.x_mm = next.layout.entry_spawn_x_mm;
+        self.player.z_mm = next.layout.entry_spawn_z_mm;
+        self.player.elevation_mm = TOMB_FLOOR_Y_MM;
+        self.player.vel_x_mm = 0;
+        self.player.vel_y_mm = 0;
+        self.player.vel_z_mm = 0;
+        self.player.yaw_u16 = 49_152; // Facing North (-Z) straight into the subterranean tomb hall
+        self.player.is_indoors = true;
+        self.player.active_building = None;
+        self.player.floor_level = 0;
+        self.player.room_name_zh = "地宫玄关 · 归墟石龛";
+        self.boss_telegraphs.clear();
+        self.substance_pools.clear();
+        self.active_tomb = next;
+
+        self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.78);
+        self.push_log(
+            format!(
+                "【无缝潜入地宫】{} · 第 {} 轮随机墓葬（头目：{}）",
+                meta.name_zh,
+                run_idx + 1,
+                meta.boss_kind.profile().name_zh
+            ),
+            [0.32, 0.92, 0.78],
+        );
+        true
+    }
+
+    /// Seamlessly emerges from the Underground Tomb-City right outside its overworld secret archway.
+    pub fn exit_tomb_dungeon(&mut self) -> bool {
+        if !self.active_tomb.active_inside {
+            return false;
+        }
+        let rx = self.active_tomb.return_x_mm;
+        let rz = self.active_tomb.return_z_mm;
+        self.active_tomb.active_inside = false;
+        self.boss_telegraphs.clear();
+        self.substance_pools.clear();
+        let gy = self.scene.terrain_height_at(rx, rz, 0).0;
+        self.player.x_mm = rx;
+        self.player.z_mm = rz;
+        self.player.elevation_mm = gy;
+        self.player.vel_x_mm = 0;
+        self.player.vel_y_mm = 0;
+        self.player.vel_z_mm = 0;
+        self.player.is_indoors = false;
+        self.player.room_name_zh = self.scene.room_label_at(rx, rz).0;
+        self.active_region = self.scene.region_at(rx, rz);
+        self.emit_audio(SimAudioKind::StairStep, 0.0, 0.74);
+        self.push_log("【重返地面】沿古墓密阶无缝回到大世界！", [0.74, 0.92, 0.84]);
+        true
+    }
+
+    /// Deterministically increments `run_index` & regenerates a fresh PCG Tomb-City for repeatable farming!
+    pub fn reset_active_tomb_dungeon(&mut self) -> bool {
+        let site = self.active_tomb.layout.site;
+        let site_i = site as usize;
+        self.active_tomb.run_counts[site_i] = self.active_tomb.run_counts[site_i].saturating_add(1);
+        let new_run = self.active_tomb.run_counts[site_i];
+        let ok = self.enter_tomb_site(site);
+        if ok {
+            self.push_log(
+                format!(
+                    "【归墟重铸】{} 刷新为第 {} 轮 PCG 迷宫（左右暗道重排 · 首领与珍宝再生 · 累计通关 {}）",
+                    site.meta().name_zh,
+                    new_run + 1,
+                    self.active_tomb.total_clears
+                ),
+                [0.98, 0.82, 0.36],
+            );
+        }
+        ok
+    }
+
+    /// Unified `KeyV` interaction handler for Secret Entrances, Tomb Puzzles, Chests, Loot Pillars & Reset Shrine.
+    pub fn try_interact_tomb_dungeon(&mut self) -> bool {
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        if !self.active_tomb.active_inside {
+            for site in TombSiteId::ALL {
+                let meta = site.meta();
+                let dx = i64::from(meta.entrance_x_mm - px);
+                let dz = i64::from(meta.entrance_z_mm - pz);
+                if dx * dx + dz * dz <= 3_800i64 * 3_800i64 {
+                    return self.enter_tomb_site(site);
+                }
+            }
+            return false;
+        }
+        // 1. Collect physical boss loot drop pillars
+        let mut picked_idx: Option<usize> = None;
+        for (i, d) in self.active_tomb.loot_drops.iter().enumerate() {
+            if !d.collected {
+                let dx = i64::from(d.x_mm - px);
+                let dz = i64::from(d.z_mm - pz);
+                if dx * dx + dz * dz <= 3_200i64 * 3_200i64 {
+                    picked_idx = Some(i);
+                    break;
+                }
+            }
+        }
+        if let Some(di) = picked_idx {
+            self.collect_tomb_loot_drop(di);
+            return true;
+        }
+        // 2. Open Tomb Chests (including Secret Epic Reliquary granting +2.5% Mythic boss drop rate!)
+        let mut chest_idx: Option<usize> = None;
+        for (i, ch) in self.active_tomb.layout.chests.iter().enumerate() {
+            if !ch.opened {
+                let dx = i64::from(ch.x_mm - px);
+                let dz = i64::from(ch.z_mm - pz);
+                if dx * dx + dz * dz <= 3_000i64 * 3_000i64 {
+                    chest_idx = Some(i);
+                    break;
+                }
+            }
+        }
+        if let Some(ci) = chest_idx {
+            self.active_tomb.layout.chests[ci].opened = true;
+            let is_epic = self.active_tomb.layout.chests[ci].is_secret_epic;
+            let lbl = self.active_tomb.layout.chests[ci].label_zh;
+            let (cx, cz) = (
+                self.active_tomb.layout.chests[ci].x_mm,
+                self.active_tomb.layout.chests[ci].z_mm,
+            );
+            let rng_stream = self.rng.stream(RngStreamId::Loot);
+            let item = CraftedItem::drop_with_rng(is_epic, rng_stream, "地宫秘藏");
+            let iname = item.name_zh.clone();
+            if self.hero_build.stash_gear.len() >= 18 {
+                self.hero_build.stash_gear.remove(0);
+            }
+            self.hero_build.stash_gear.push(item);
+            self.hero_build.copper_wen =
+                self.hero_build
+                    .copper_wen
+                    .saturating_add(if is_epic { 880 } else { 360 });
+            if is_epic {
+                self.active_tomb.secret_luck_bps =
+                    self.active_tomb.secret_luck_bps.saturating_add(250);
+            }
+            self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.88);
+            self.emit_vfx(
+                SimVfxKind::SubstanceReactionBurst,
+                cx,
+                TOMB_FLOOR_Y_MM + 420,
+                cz,
+                0,
+                1_600,
+                2,
+                true,
+                [0.98, 0.82, 0.30],
+                [4.6, 3.4, 0.85],
+            );
+            self.push_log(
+                format!("【启封地宫秘匣 · {lbl}】获【{iname}】！"),
+                [0.98, 0.84, 0.38],
+            );
+            return true;
+        }
+        // 3. Interact with OilBrazier / ShortcutWinch / BaguaPlate puzzles
+        let mut solved_pid: Option<(usize, TombPuzzleKind, &'static str, i32, i32)> = None;
+        for (i, pz_node) in self.active_tomb.layout.puzzles.iter().enumerate() {
+            if pz_node.solved || pz_node.kind == TombPuzzleKind::CrackedSecretWall {
+                continue;
+            }
+            let dx = i64::from(pz_node.x_mm - px);
+            let dz = i64::from(pz_node.z_mm - pz);
+            if dx * dx + dz * dz <= 3_200i64 * 3_200i64 {
+                solved_pid = Some((
+                    i,
+                    pz_node.kind,
+                    pz_node.label_zh,
+                    pz_node.x_mm,
+                    pz_node.z_mm,
+                ));
+                break;
+            }
+        }
+        if let Some((pi, pkind, plbl, pnx, pnz)) = solved_pid {
+            self.solve_tomb_puzzle(pi, pkind, plbl, pnx, pnz);
+            return true;
+        }
+        // 4. Reset Shrine (`归墟石龛`) for repeatable farming
+        let rdx = i64::from(self.active_tomb.layout.reset_shrine_x_mm - px);
+        let rdz = i64::from(self.active_tomb.layout.reset_shrine_z_mm - pz);
+        if rdx * rdx + rdz * rdz <= 2_800i64 * 2_800i64 {
+            return self.reset_active_tomb_dungeon();
+        }
+        // 5. Return stair to overworld
+        let edx = i64::from(self.active_tomb.layout.entry_spawn_x_mm - px);
+        let edz = i64::from((self.active_tomb.layout.origin_z_mm - 1_800) - pz);
+        if edx * edx + edz * edz <= 2_800i64 * 2_800i64 {
+            return self.exit_tomb_dungeon();
+        }
+        false
+    }
+
+    fn solve_tomb_puzzle(
+        &mut self,
+        idx: usize,
+        kind: TombPuzzleKind,
+        label_zh: &'static str,
+        x_mm: i32,
+        z_mm: i32,
+    ) {
+        if self.active_tomb.layout.puzzles[idx].solved {
+            return;
+        }
+        self.active_tomb.layout.puzzles[idx].solved = true;
+        match kind {
+            TombPuzzleKind::BaguaPlate => {
+                self.emit_audio(SimAudioKind::JadeShatter, 0.0, 0.78);
+                self.emit_vfx(
+                    SimVfxKind::SubstanceReactionBurst,
+                    x_mm,
+                    TOMB_FLOOR_Y_MM + 160,
+                    z_mm,
+                    0,
+                    1_900,
+                    1,
+                    true,
+                    [0.26, 0.94, 0.78],
+                    [0.8, 3.8, 3.2],
+                );
+                self.push_log(format!("【机关触发】踏亮 {label_zh}！"), [0.34, 0.94, 0.80]);
+            }
+            TombPuzzleKind::OilBrazier => {
+                self.emit_audio(SimAudioKind::OilIgnite, 0.0, 0.86);
+                self.spawn_substance_pool(
+                    SubstancePoolKind::FireSea,
+                    x_mm,
+                    TOMB_FLOOR_Y_MM + 40,
+                    z_mm,
+                    1_750,
+                    240,
+                );
+                self.push_log(format!("【烈焰解印】点燃 {label_zh}！"), [1.0, 0.62, 0.24]);
+            }
+            TombPuzzleKind::CrackedSecretWall => {
+                if let Some(g) = self.active_tomb.layout.gates.get_mut(2) {
+                    g.opened = true;
+                }
+                self.emit_audio(SimAudioKind::DoorSmash, 0.0, 0.92);
+                self.screen_shake_bps = self.screen_shake_bps.max(4_400);
+                self.spawn_debris(
+                    x_mm,
+                    TOMB_FLOOR_Y_MM + 1_200,
+                    z_mm,
+                    PropMaterial::Ceramic,
+                    12,
+                    0,
+                    false,
+                );
+                self.push_log(
+                    "【暗壁崩塌】击碎裂纹幻墙，发现隐藏秘藏宝窟（+2.5% 传说爆率）！",
+                    [0.98, 0.86, 0.36],
+                );
+            }
+            TombPuzzleKind::ShortcutWinch => {
+                if let Some(g) = self.active_tomb.layout.gates.get_mut(1) {
+                    g.opened = true;
+                }
+                self.emit_audio(SimAudioKind::DoorSmash, 0.0, 0.84);
+                self.push_log(
+                    "【捷径贯通】玄关回廊铁闸升起，直通地宫入口！",
+                    [0.64, 0.92, 0.76],
+                );
+            }
+        }
+        // If both BaguaPlate and OilBrazier are solved, automatically raise Boss Seal Gate 0!
+        if self.active_tomb.layout.boss_seal_unlocked()
+            && self
+                .active_tomb
+                .layout
+                .gates
+                .first()
+                .is_some_and(|g| !g.opened)
+        {
+            self.active_tomb.layout.gates[0].opened = true;
+            self.screen_shake_bps = self.screen_shake_bps.max(5_200);
+            self.emit_audio(SimAudioKind::TigerRoar, 0.0, 0.82);
+            self.push_log(
+                format!(
+                    "【主陵封印解除】玄铁陵门轰然洞开 · {} 现身主陵殿！",
+                    self.active_tomb.boss.kind.profile().name_zh
+                ),
+                [1.0, 0.78, 0.32],
+            );
+        }
+    }
+
+    fn collect_tomb_loot_drop(&mut self, drop_idx: usize) {
+        let Some(drop) = self.active_tomb.loot_drops.get_mut(drop_idx) else {
+            return;
+        };
+        if drop.collected {
+            return;
+        }
+        drop.collected = true;
+        let tier = drop.tier;
+        let label = drop.label_zh.clone();
+        let rate_bps = drop.drop_rate_bps;
+        let (dx, dz) = (drop.x_mm, drop.z_mm);
+
+        let rng_stream = self.rng.stream(RngStreamId::Loot);
+        match tier {
+            1 => {
+                self.hero_build.pantry.counts[MaterialKind::ColdIronOre as usize] =
+                    self.hero_build.pantry.counts[MaterialKind::ColdIronOre as usize]
+                        .saturating_add(3);
+                self.hero_build.pantry.counts[MaterialKind::CinnabarOre as usize] =
+                    self.hero_build.pantry.counts[MaterialKind::CinnabarOre as usize]
+                        .saturating_add(2);
+                self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(520);
+            }
+            2 => {
+                let gem = JadeGem::new(JadeInlay::random_kind(rng_stream.next_u32()), 3);
+                if self.hero_build.spare_jades.len() < 48 {
+                    self.hero_build.spare_jades.push(gem);
+                }
+            }
+            3 | 4 => {
+                let item = CraftedItem::drop_with_rng(tier >= 4, rng_stream, "地宫主陵");
+                if self.hero_build.stash_gear.len() >= 18 {
+                    self.hero_build.stash_gear.remove(0);
+                }
+                self.hero_build.stash_gear.push(item);
+            }
+            _ => {
+                let prof = self.active_tomb.boss.kind.profile();
+                let mut relic_item = CraftedItem::drop_with_rng(true, rng_stream, "传世地宫遗珍");
+                relic_item.rarity = ItemRarity::Mythic;
+                relic_item.name_zh = format!("★ {}", prof.unique_relic_zh);
+                relic_item.set_id = EquipSetId::ZhenyueIron;
+                if self.hero_build.stash_gear.len() >= 18 {
+                    self.hero_build.stash_gear.remove(0);
+                }
+                self.hero_build.stash_gear.push(relic_item);
+                self.hero_build.treasures.push(TreasureRelic {
+                    name_zh: prof.unique_relic_zh,
+                    provenance_zh: "地宫主陵遗珍",
+                    rarity: ItemRarity::Mythic,
+                    value_wen: 6_800,
+                });
+            }
+        }
+        self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.85);
+        self.emit_vfx(
+            SimVfxKind::SubstanceReactionBurst,
+            dx,
+            TOMB_FLOOR_Y_MM + 480,
+            dz,
+            0,
+            1_400,
+            tier.min(2),
+            tier >= 4,
+            [0.98, 0.84, 0.36],
+            [4.8, 3.6, 1.0],
+        );
+        self.push_log(
+            format!(
+                "【拾取 T{tier} 战利品】{label}（爆率 {:.1}%）",
+                f32::from(rate_bps) * 0.01
+            ),
+            if tier >= 5 {
+                [1.0, 0.72, 0.22]
+            } else if tier == 4 {
+                [0.86, 0.56, 1.0]
+            } else {
+                [0.42, 0.92, 0.86]
+            },
+        );
+    }
+
+    fn step_tomb_dungeon(&mut self) {
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+
+        // 1. Auto-trigger Bagua pressure plates on footstep + FireSea ignition on OilBrazier!
+        let mut auto_solve: Option<(usize, TombPuzzleKind, &'static str, i32, i32)> = None;
+        for (i, pz_node) in self.active_tomb.layout.puzzles.iter().enumerate() {
+            if pz_node.solved {
+                continue;
+            }
+            if pz_node.kind == TombPuzzleKind::BaguaPlate {
+                let dx = i64::from(pz_node.x_mm - px);
+                let dz = i64::from(pz_node.z_mm - pz);
+                if dx * dx + dz * dz <= i64::from(pz_node.radius_mm).pow(2) {
+                    auto_solve = Some((
+                        i,
+                        pz_node.kind,
+                        pz_node.label_zh,
+                        pz_node.x_mm,
+                        pz_node.z_mm,
+                    ));
+                    break;
+                }
+            } else if pz_node.kind == TombPuzzleKind::OilBrazier {
+                let fiery_near = self.substance_pools.iter().any(|sp| {
+                    matches!(
+                        sp.kind,
+                        SubstancePoolKind::FireSea | SubstancePoolKind::CharcoalEmbers
+                    ) && i64::from(sp.x_mm - pz_node.x_mm).pow(2)
+                        + i64::from(sp.z_mm - pz_node.z_mm).pow(2)
+                        <= 3_600i64 * 3_600i64
+                });
+                if fiery_near {
+                    auto_solve = Some((
+                        i,
+                        pz_node.kind,
+                        pz_node.label_zh,
+                        pz_node.x_mm,
+                        pz_node.z_mm,
+                    ));
+                    break;
+                }
+            }
+        }
+        if let Some((pi, pk, pl, x, z)) = auto_solve {
+            self.solve_tomb_puzzle(pi, pk, pl, x, z);
+        }
+
+        // 2. Auto-pickup nearby boss loot drops when walking right over a glowing loot pillar
+        let mut auto_pick: Option<usize> = None;
+        for (i, d) in self.active_tomb.loot_drops.iter().enumerate() {
+            if !d.collected {
+                let dx = i64::from(d.x_mm - px);
+                let dz = i64::from(d.z_mm - pz);
+                if dx * dx + dz * dz <= 1_050i64 * 1_050i64 {
+                    auto_pick = Some(i);
+                    break;
+                }
+            }
+        }
+        if let Some(di) = auto_pick {
+            self.collect_tomb_loot_drop(di);
+        }
+
+        // 3. Timed floor flame traps in Shortcut Gallery
+        let trap_n = self.active_tomb.layout.traps.len();
+        for ti in 0..trap_n {
+            let (tx, tz, trad, tper, tph) = {
+                let tr = &self.active_tomb.layout.traps[ti];
+                (
+                    tr.x_mm,
+                    tr.z_mm,
+                    tr.radius_mm,
+                    tr.period_ticks,
+                    tr.phase_ticks,
+                )
+            };
+            let phase = ((self.tick as u16).wrapping_add(tph)) % tper.max(30);
+            if phase == 0 {
+                self.emit_vfx(
+                    SimVfxKind::FireMeteorLotus,
+                    tx,
+                    TOMB_FLOOR_Y_MM + 120,
+                    tz,
+                    0,
+                    trad,
+                    1,
+                    false,
+                    [1.0, 0.44, 0.14],
+                    [4.2, 1.5, 0.25],
+                );
+                let dx = i64::from(tx - px);
+                let dz = i64::from(tz - pz);
+                if dx * dx + dz * dz <= i64::from(trad).pow(2)
+                    && self.player.dash_ticks == 0
+                    && self.player.elevation_mm <= TOMB_FLOOR_Y_MM + 450
+                {
+                    self.player.hp = (self.player.hp - 22).max(1);
+                }
+            }
+        }
+
+        // 4. Tomb Guard patrol & melee engagement
+        let mut guard_hits_player = 0i32;
+        for g in &mut self.active_tomb.guards {
+            if !g.alive {
+                continue;
+            }
+            if g.hit_flash > 0 {
+                g.hit_flash -= 1;
+            }
+            let dx = px - g.x_mm;
+            let dz = pz - g.z_mm;
+            let dist = isqrt_u64((i64::from(dx).pow(2) + i64::from(dz).pow(2)) as u64) as i32;
+            if dist < 9_500 && dist > 1_350 {
+                g.yaw_u16 = atan2_u16(dz, dx);
+                let step_mm = if g.is_elite { 66 } else { 52 };
+                let nx = g.x_mm + (dx * step_mm) / dist.max(1);
+                let nz = g.z_mm + (dz * step_mm) / dist.max(1);
+                if self.active_tomb.layout.is_walkable(nx, nz) {
+                    g.x_mm = nx;
+                    g.z_mm = nz;
+                }
+                g.anim_phase = g.anim_phase.wrapping_add(1_300);
+            }
+            if g.attack_cd > 0 {
+                g.attack_cd -= 1;
+            } else if dist <= 1_850 {
+                g.attack_cd = 62;
+                if self.player.dash_ticks == 0 && self.player.guard_ticks == 0 {
+                    guard_hits_player += if g.is_elite { 24 } else { 15 };
+                }
+            }
+        }
+        if guard_hits_player > 0 {
+            self.player.hp = (self.player.hp - guard_hits_player).max(1);
+        }
+
+        // 5. Unique Multi-Phase Tomb Boss AI + Substance Weakness Reactions!
+        if self.active_tomb.boss.alive {
+            if self.active_tomb.boss.hit_flash > 0 {
+                self.active_tomb.boss.hit_flash -= 1;
+            }
+            // Check active environmental substance pools standing right under the Boss!
+            if self.tick.is_multiple_of(30) {
+                let (bx, bz) = (self.active_tomb.boss.x_mm, self.active_tomb.boss.z_mm);
+                let mut pool_hit: Option<(ElemAxis, bool)> = None;
+                for sp in &self.substance_pools {
+                    let d2 = i64::from(sp.x_mm - bx).pow(2) + i64::from(sp.z_mm - bz).pow(2);
+                    if d2 <= i64::from(sp.radius_mm + 900).pow(2) {
+                        match sp.kind {
+                            SubstancePoolKind::ElectrifiedWater => {
+                                pool_hit = Some((ElemAxis::Xuan, false));
+                            }
+                            SubstancePoolKind::FireSea | SubstancePoolKind::CharcoalEmbers => {
+                                pool_hit = Some((ElemAxis::Fire, true));
+                            }
+                            SubstancePoolKind::SteamCloud | SubstancePoolKind::IceSheet => {
+                                pool_hit = Some((ElemAxis::Ice, false));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                if let Some((axis, fiery)) = pool_hit {
+                    self.damage_tomb_boss(58, fiery, axis, true);
+                }
+            }
+
+            if self.active_tomb.boss.alive {
+                let b = &mut self.active_tomb.boss;
+                let dx = px - b.x_mm;
+                let dz = pz - b.z_mm;
+                let dist = isqrt_u64((i64::from(dx).pow(2) + i64::from(dz).pow(2)) as u64) as i32;
+                let vault_open = self
+                    .active_tomb
+                    .layout
+                    .gates
+                    .first()
+                    .is_some_and(|g| g.opened);
+                if b.stagger_ticks > 0 {
+                    b.stagger_ticks -= 1;
+                    if b.stagger_ticks == 0 {
+                        b.poise = b.max_poise;
+                    }
+                } else if vault_open && dist < 16_500 {
+                    b.yaw_u16 = atan2_u16(dz, dx);
+                    if dist > 2_800 {
+                        let spd = if b.phase >= 2 { 68 } else { 52 };
+                        let nx = b.x_mm + (dx * spd) / dist.max(1);
+                        let nz = b.z_mm + (dz * spd) / dist.max(1);
+                        if self.active_tomb.layout.is_walkable(nx, nz) {
+                            b.x_mm = nx;
+                            b.z_mm = nz;
+                        }
+                        b.anim_phase = b.anim_phase.wrapping_add(1_150);
+                    }
+                    if b.attack_cd > 0 {
+                        b.attack_cd -= 1;
+                    } else if !self
+                        .boss_telegraphs
+                        .iter()
+                        .any(|t| t.caster_idx == TOMB_BOSS_CASTER_ID)
+                    {
+                        let prof = b.kind.profile();
+                        let enraged = b.phase >= 2;
+                        let (title, shape, rad, windup, is_fort, is_pal) = match b.kind {
+                            TombBossKind::XuanjiaGeneral => (
+                                if enraged {
+                                    "震岳裂地双震"
+                                } else {
+                                    "玄甲崩山锤"
+                                },
+                                BossTelegraphShape::Circle,
+                                if enraged { 4_600 } else { 3_800 },
+                                if enraged { 48 } else { 60 },
+                                true,
+                                false,
+                            ),
+                            TombBossKind::FrostWraithMatriarch => (
+                                if enraged {
+                                    "玄冥极冰域"
+                                } else {
+                                    "寒泉碎玉扇"
+                                },
+                                BossTelegraphShape::Cone {
+                                    half_arc_u16: 12_000,
+                                },
+                                5_200,
+                                50,
+                                false,
+                                true,
+                            ),
+                            TombBossKind::CinderWyrmSovereign => (
+                                if enraged {
+                                    "九渊赤焰龙息"
+                                } else {
+                                    "地龙扫尾焰"
+                                },
+                                BossTelegraphShape::Cone {
+                                    half_arc_u16: 14_500,
+                                },
+                                5_800,
+                                52,
+                                true,
+                                false,
+                            ),
+                        };
+                        let (bx, bz, byaw) = (b.x_mm, b.z_mm, b.yaw_u16);
+                        b.attack_cd = if enraged { 95 } else { 125 };
+                        self.boss_telegraphs_fired = self.boss_telegraphs_fired.wrapping_add(1);
+                        let tg_id = self.alloc_id();
+                        self.boss_telegraphs.push(SimBossTelegraph {
+                            id: tg_id,
+                            caster_idx: TOMB_BOSS_CASTER_ID,
+                            title_zh: title,
+                            shape,
+                            x_mm: bx,
+                            z_mm: bz,
+                            yaw_u16: byaw,
+                            radius_mm: rad,
+                            age_ticks: 0,
+                            windup_ticks: windup,
+                            damage: if enraged {
+                                prof.atk_dmg * 125 / 100
+                            } else {
+                                prof.atk_dmg
+                            },
+                            enraged,
+                            is_fortress: is_fort,
+                            is_palace: is_pal,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_tomb_combat_hit(
+        &mut self,
+        ox: i32,
+        oz: i32,
+        _aim_yaw: u16,
+        radius_mm: i32,
+        damage: i32,
+        fiery: bool,
+        axis: ElemAxis,
+    ) -> (usize, usize) {
+        let mut hits = 0usize;
+        let mut smashed = 0usize;
+        let reach = radius_mm + 950;
+        let r2 = i64::from(reach) * i64::from(reach);
+
+        // 1. Check Cracked Secret Wall & Oil Brazier puzzles!
+        let mut to_solve = Vec::new();
+        for (i, pz_node) in self.active_tomb.layout.puzzles.iter().enumerate() {
+            if pz_node.solved {
+                continue;
+            }
+            let d2 = i64::from(pz_node.x_mm - ox).pow(2) + i64::from(pz_node.z_mm - oz).pow(2);
+            if d2 <= i64::from(radius_mm + pz_node.radius_mm).pow(2) {
+                match pz_node.kind {
+                    TombPuzzleKind::CrackedSecretWall => {
+                        to_solve.push((
+                            i,
+                            pz_node.kind,
+                            pz_node.label_zh,
+                            pz_node.x_mm,
+                            pz_node.z_mm,
+                        ));
+                        smashed += 1;
+                    }
+                    TombPuzzleKind::OilBrazier
+                        if fiery || matches!(axis, ElemAxis::Fire | ElemAxis::Xuan) =>
+                    {
+                        to_solve.push((
+                            i,
+                            pz_node.kind,
+                            pz_node.label_zh,
+                            pz_node.x_mm,
+                            pz_node.z_mm,
+                        ));
+                    }
+                    TombPuzzleKind::ShortcutWinch => {
+                        to_solve.push((
+                            i,
+                            pz_node.kind,
+                            pz_node.label_zh,
+                            pz_node.x_mm,
+                            pz_node.z_mm,
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for (i, k, l, x, z) in to_solve {
+            self.solve_tomb_puzzle(i, k, l, x, z);
+        }
+
+        // 2. Break subterranean tactical substance props (OilPressVat / WaterCistern in Boss Vault!)
+        let mut spill_list = Vec::new();
+        for (pi, prop) in self.active_tomb.layout.props.iter().enumerate() {
+            if self
+                .active_tomb
+                .prop_broken
+                .get(pi)
+                .copied()
+                .unwrap_or(true)
+            {
+                continue;
+            }
+            let d2 = i64::from(prop.x_mm - ox).pow(2) + i64::from(prop.z_mm - oz).pow(2);
+            if d2 <= r2 {
+                self.active_tomb.prop_broken[pi] = true;
+                smashed += 1;
+                spill_list.push((prop.kind, prop.x_mm, prop.z_mm));
+            }
+        }
+        for (pk, px, pz) in spill_list {
+            match pk {
+                PropKind::WaterCistern => {
+                    self.spawn_substance_pool(
+                        SubstancePoolKind::Water,
+                        px,
+                        TOMB_FLOOR_Y_MM + 40,
+                        pz,
+                        3_800,
+                        480,
+                    );
+                    self.emit_audio(SimAudioKind::SubstanceSplash, 0.0, 0.80);
+                }
+                PropKind::OilPressVat => {
+                    self.spawn_substance_pool(
+                        SubstancePoolKind::LampOil,
+                        px,
+                        TOMB_FLOOR_Y_MM + 40,
+                        pz,
+                        3_800,
+                        480,
+                    );
+                    self.emit_audio(SimAudioKind::SubstanceSplash, 0.0, 0.80);
+                }
+                _ => {
+                    self.emit_audio(SimAudioKind::PropBreak(pk.material()), 0.0, 0.72);
+                }
+            }
+        }
+
+        // 3. Damage Tomb Guards
+        let mut defeated_guards = Vec::new();
+        for g in &mut self.active_tomb.guards {
+            if !g.alive {
+                continue;
+            }
+            let d2 = i64::from(g.x_mm - ox).pow(2) + i64::from(g.z_mm - oz).pow(2);
+            if d2 <= r2 {
+                g.hp -= damage;
+                g.hit_flash = 8;
+                hits += 1;
+                if g.hp <= 0 {
+                    g.alive = false;
+                    defeated_guards.push((g.x_mm, g.z_mm, g.is_elite));
+                }
+            }
+        }
+        for (gx, gz, elite) in defeated_guards {
+            self.hero_build.copper_wen =
+                self.hero_build
+                    .copper_wen
+                    .saturating_add(if elite { 180 } else { 85 });
+            self.emit_damage_popup(
+                gx,
+                TOMB_FLOOR_Y_MM + 1_800,
+                gz,
+                damage,
+                DamagePopupKind::Crit,
+            );
+        }
+
+        // 4. Damage Unique Subterranean Tomb Boss (with WeaponClass + Element/Substance weakness multipliers!)
+        if self.active_tomb.boss.alive {
+            let d2 = i64::from(self.active_tomb.boss.x_mm - ox).pow(2)
+                + i64::from(self.active_tomb.boss.z_mm - oz).pow(2);
+            if d2 <= i64::from(radius_mm + 1_350).pow(2) {
+                self.damage_tomb_boss(damage, fiery, axis, false);
+                hits += 1;
+            }
+        }
+        (hits, smashed)
+    }
+
+    fn damage_tomb_boss(
+        &mut self,
+        base_damage: i32,
+        fiery: bool,
+        axis: ElemAxis,
+        from_substance: bool,
+    ) {
+        if !self.active_tomb.boss.alive {
+            return;
+        }
+        let prof = self.active_tomb.boss.kind.profile();
+        let wc = self.hero_build.weapon_class;
+        let weapon_weak = prof.preferred_weapons.contains(&wc);
+        let elem_weak = match prof.weak_element_code {
+            0 => axis == ElemAxis::Xuan,          // Lightning / ElectrifiedWater
+            1 => fiery || axis == ElemAxis::Fire, // Fire / FireSea
+            _ => axis == ElemAxis::Ice,           // Water / Frost / SteamCloud
+        };
+        let mut mul_bps = 10_000i32;
+        let mut poise_dmg = (base_damage * 55) / 100;
+        if weapon_weak && !from_substance {
+            mul_bps += 3_500;
+            poise_dmg = (poise_dmg * 140) / 100;
+        }
+        if elem_weak {
+            mul_bps += match prof.weak_element_code {
+                1 => 10_000, // 2.0x Fire/Oil Melt Burst vs Frost Wraith!
+                2 => 8_500,  // 1.85x Steam/Frost blind crit vs Cinder-Wyrm!
+                _ => 5_500,  // 1.55x Lightning conductivity shred vs Xuanjia General!
+            };
+            poise_dmg = (poise_dmg * 165) / 100;
+        }
+        if self.active_tomb.boss.stagger_ticks > 0 {
+            mul_bps = (mul_bps * 165) / 100;
+        }
+        let mut final_dmg = ((i64::from(base_damage) * i64::from(mul_bps)) / 10_000).max(12) as i32;
+
+        // Frost Wraith Phase-2 Ice Shield absorbs non-fire strikes until melted by Fire!
+        if self.active_tomb.boss.frost_shield_hp > 0 {
+            let shield_hit = if fiery || axis == ElemAxis::Fire {
+                final_dmg * 2
+            } else {
+                final_dmg / 2
+            };
+            self.active_tomb.boss.frost_shield_hp =
+                (self.active_tomb.boss.frost_shield_hp - shield_hit).max(0);
+            final_dmg = (final_dmg * 55) / 100;
+        }
+
+        self.active_tomb.boss.hp = (self.active_tomb.boss.hp - final_dmg).max(0);
+        self.active_tomb.boss.poise = (self.active_tomb.boss.poise - poise_dmg).max(0);
+        self.active_tomb.boss.hit_flash = 8;
+        let (bx, bz) = (self.active_tomb.boss.x_mm, self.active_tomb.boss.z_mm);
+
+        if weapon_weak || elem_weak {
+            self.active_tomb.boss.weakness_hits += 1;
+            self.emit_damage_popup(
+                bx,
+                TOMB_FLOOR_Y_MM + 2_400,
+                bz,
+                final_dmg,
+                DamagePopupKind::Melt,
+            );
+            if self.active_tomb.boss.weakness_hits == 1
+                || self.active_tomb.boss.weakness_hits.is_multiple_of(3)
+            {
+                self.push_log(
+                    format!(
+                        "【弱点击破】{} 承受 {} 点克制重创！",
+                        prof.name_zh, final_dmg
+                    ),
+                    [1.0, 0.84, 0.30],
+                );
+            }
+        } else {
+            self.emit_damage_popup(
+                bx,
+                TOMB_FLOOR_Y_MM + 2_200,
+                bz,
+                final_dmg,
+                DamagePopupKind::Normal,
+            );
+        }
+
+        // Poise break stagger!
+        if self.active_tomb.boss.poise == 0
+            && self.active_tomb.boss.stagger_ticks == 0
+            && self.active_tomb.boss.hp > 0
+        {
+            self.active_tomb.boss.stagger_ticks = 110;
+            self.emit_audio(SimAudioKind::JadeShatter, 0.0, 0.90);
+            self.push_log(
+                format!("【架势崩解】{} 陷入破防硬直（受创 1.65×）！", prof.name_zh),
+                [0.42, 0.94, 1.0],
+            );
+        }
+
+        // Phase 2 Enrage Transition at <= 50% HP!
+        if self.active_tomb.boss.phase == 1
+            && self.active_tomb.boss.hp > 0
+            && self.active_tomb.boss.hp * 2 <= self.active_tomb.boss.max_hp
+        {
+            self.active_tomb.boss.phase = 2;
+            if self.active_tomb.boss.kind == TombBossKind::FrostWraithMatriarch {
+                self.active_tomb.boss.frost_shield_hp = 240;
+            }
+            self.screen_shake_bps = self.screen_shake_bps.max(5_400);
+            self.emit_audio(SimAudioKind::TigerRoar, 0.0, 0.92);
+            self.emit_vfx(
+                SimVfxKind::SubstanceReactionBurst,
+                bx,
+                TOMB_FLOOR_Y_MM + 800,
+                bz,
+                0,
+                3_600,
+                2,
+                true,
+                [1.0, 0.36, 0.16],
+                [5.4, 1.8, 0.36],
+            );
+            self.push_log(
+                format!(
+                    "【二阶段狂暴】{} 气势暴涨！善用克制流派与环境物质！",
+                    prof.name_zh
+                ),
+                [1.0, 0.44, 0.22],
+            );
+        }
+
+        // Boss Defeated -> Erupt Transparent Tiered Farmable Loot Drop Pillars!
+        if self.active_tomb.boss.hp == 0 && self.active_tomb.boss.alive {
+            self.active_tomb.boss.alive = false;
+            self.active_tomb.boss.defeated_this_run = true;
+            self.active_tomb.total_clears = self.active_tomb.total_clears.saturating_add(1);
+            self.boss_telegraphs
+                .retain(|t| t.caster_idx != TOMB_BOSS_CASTER_ID);
+            self.roll_tomb_boss_drops(bx, bz);
+        }
+    }
+
+    fn roll_tomb_boss_drops(&mut self, bx: i32, bz: i32) {
+        let prof = self.active_tomb.boss.kind.profile();
+        let luck_bonus = self
+            .active_tomb
+            .secret_luck_bps
+            .saturating_add((self.active_tomb.total_clears.min(12) as u16) * 180);
+        let mut spawned = Vec::new();
+        let offsets: [(i32, i32); 5] = [
+            (-2_800, -1_100),
+            (-1_400, -1_800),
+            (0, -2_000),
+            (1_400, -1_800),
+            (2_800, -1_100),
+        ];
+        for (idx, spec) in BOSS_DROP_TIERS.iter().enumerate() {
+            let eff_rate = spec.base_rate_bps.saturating_add(luck_bonus).min(10_000);
+            // Tier 1 & Tier 2 guaranteed on boss kill; Tier 3-5 rolled deterministically via RngStreamId::Loot!
+            let hit = spec.tier <= 2
+                || self
+                    .rng
+                    .stream(RngStreamId::Loot)
+                    .chance_bps(i32::from(eff_rate))
+                // Solving the hidden Cracked Secret Wall Epic Chest also guarantees a T3 Rare drop!
+                || (spec.tier == 3 && self.active_tomb.secret_luck_bps >= 250);
+            if hit {
+                let id = self.alloc_id();
+                let (ox, oz) = offsets[idx % offsets.len()];
+                let label = if spec.tier == 5 {
+                    format!("★ {}（传世遗珍）", prof.unique_relic_zh)
+                } else {
+                    spec.label_zh.to_owned()
+                };
+                spawned.push(SimTombLootDrop {
+                    id,
+                    x_mm: bx + ox,
+                    z_mm: bz + oz,
+                    tier: spec.tier,
+                    rarity_code: spec.rarity_code,
+                    drop_rate_bps: eff_rate,
+                    label_zh: label,
+                    collected: false,
+                });
+            }
+        }
+        let count = spawned.len();
+        self.active_tomb.loot_drops = spawned;
+        self.emit_audio(SimAudioKind::UltimateRelease, 0.0, 0.94);
+        self.screen_shake_bps = self.screen_shake_bps.max(6_200);
+        self.push_log(
+            format!(
+                "【斩落主陵首领 · {}】爆出 {count} 道分级光柱（可在玄关归墟石龛无限重置刷宝）！",
+                prof.name_zh
+            ),
+            [1.0, 0.86, 0.32],
+        );
+    }
+
+    /// M33 — Spawns or refreshes a physical substance surface pool (capped cleanly at 20 active pools).
+    pub fn spawn_substance_pool(
+        &mut self,
+        kind: SubstancePoolKind,
+        x_mm: i32,
+        y_mm: i32,
+        z_mm: i32,
+        radius_mm: i32,
+        duration_ticks: u16,
+    ) {
+        // Merge with an overlapping identical pool to avoid clutter
+        for pool in &mut self.substance_pools {
+            let d2 = i64::from(pool.x_mm - x_mm).pow(2) + i64::from(pool.z_mm - z_mm).pow(2);
+            if pool.kind == kind && d2 <= 2_400i64 * 2_400i64 {
+                pool.radius_mm = pool.radius_mm.max(radius_mm);
+                pool.duration_ticks = pool.duration_ticks.max(duration_ticks);
+                pool.age_ticks = 0;
+                return;
+            }
+        }
+        if self.substance_pools.len() >= 20 {
+            self.substance_pools.remove(0);
+        }
+        let id = self.next_id;
+        self.next_id = self.next_id.wrapping_add(1);
+        self.substance_pools.push(SimSubstancePool {
+            id,
+            kind,
+            x_mm,
+            y_mm,
+            z_mm,
+            radius_mm,
+            age_ticks: 0,
+            duration_ticks,
+        });
+    }
+
+    /// M33 — Deterministic elemental chemistry reactions on active substance pools (`Fire`/`Ice`/`Xuan`).
+    pub fn react_substance_pools(
+        &mut self,
+        ox: i32,
+        oz: i32,
+        radius_mm: i32,
+        axis: ElemAxis,
+        fiery: bool,
+    ) {
+        let mut chain_fires: Vec<(i32, i32, i32)> = Vec::new();
+        let mut shock_centers: Vec<(i32, i32, i32)> = Vec::new();
+        let mut freeze_centers: Vec<(i32, i32, i32)> = Vec::new();
+        for pool in &mut self.substance_pools {
+            let lim = i64::from(radius_mm + pool.radius_mm);
+            let d2 = i64::from(pool.x_mm - ox).pow(2) + i64::from(pool.z_mm - oz).pow(2);
+            if d2 > lim * lim {
+                continue;
+            }
+            match pool.kind {
+                SubstancePoolKind::Alcohol | SubstancePoolKind::LampOil
+                    if fiery || axis == ElemAxis::Fire =>
+                {
+                    pool.kind = SubstancePoolKind::FireSea;
+                    pool.radius_mm = (pool.radius_mm + 850).min(4_800);
+                    pool.age_ticks = 0;
+                    pool.duration_ticks = 360;
+                    chain_fires.push((pool.x_mm, pool.y_mm, pool.z_mm));
+                }
+                SubstancePoolKind::HerbalMist if fiery || axis == ElemAxis::Fire => {
+                    pool.kind = SubstancePoolKind::FireSea;
+                    pool.radius_mm = (pool.radius_mm + 950).min(5_000);
+                    pool.age_ticks = 0;
+                    pool.duration_ticks = 260;
+                    chain_fires.push((pool.x_mm, pool.y_mm, pool.z_mm));
+                }
+                SubstancePoolKind::Water if axis == ElemAxis::Ice => {
+                    pool.kind = SubstancePoolKind::IceSheet;
+                    pool.age_ticks = 0;
+                    pool.duration_ticks = 420;
+                    freeze_centers.push((pool.x_mm, pool.y_mm, pool.z_mm));
+                }
+                SubstancePoolKind::Water if axis == ElemAxis::Xuan => {
+                    pool.kind = SubstancePoolKind::ElectrifiedWater;
+                    pool.age_ticks = 0;
+                    pool.duration_ticks = 300;
+                    shock_centers.push((pool.x_mm, pool.y_mm, pool.z_mm));
+                }
+                SubstancePoolKind::FireSea if axis == ElemAxis::Ice => {
+                    pool.kind = SubstancePoolKind::SteamCloud;
+                    pool.age_ticks = 0;
+                    pool.duration_ticks = 220;
+                }
+                _ => {}
+            }
+        }
+        for (cx, cy, cz) in chain_fires {
+            self.substance_reactions_total = self.substance_reactions_total.saturating_add(1);
+            self.emit_audio(SimAudioKind::OilIgnite, 0.0, 0.96);
+            self.emit_vfx(
+                SimVfxKind::SubstanceReactionBurst,
+                cx,
+                cy + 220,
+                cz,
+                0,
+                4_200,
+                2,
+                true,
+                [1.0, 0.44, 0.12],
+                [7.4, 2.8, 0.55],
+            );
+            self.add_decal(DecalKind::ScorchMark, cx, cz, 3_600, 0);
+            self.push_log(
+                "【物质反应 · 烈焰火海】引燃油酒，烈火连片蔓延！",
+                [1.0, 0.52, 0.18],
+            );
+        }
+        for (cx, cy, cz) in freeze_centers {
+            self.substance_reactions_total = self.substance_reactions_total.saturating_add(1);
+            self.emit_audio(SimAudioKind::IceFreeze, 0.0, 0.92);
+            self.emit_vfx(
+                SimVfxKind::SubstanceReactionBurst,
+                cx,
+                cy + 180,
+                cz,
+                0,
+                3_600,
+                1,
+                false,
+                [0.48, 0.88, 1.0],
+                [2.4, 5.2, 7.0],
+            );
+            self.push_log(
+                "【物质反应 · 玄冰冻面】寒气凝水成冰，滞缓敌阵！",
+                [0.56, 0.92, 1.0],
+            );
+        }
+        for (cx, cy, cz) in shock_centers {
+            self.substance_reactions_total = self.substance_reactions_total.saturating_add(1);
+            self.emit_audio(SimAudioKind::WaterShock, 0.0, 0.94);
+            self.emit_vfx(
+                SimVfxKind::SubstanceReactionBurst,
+                cx,
+                cy + 200,
+                cz,
+                0,
+                3_900,
+                2,
+                true,
+                [0.58, 0.72, 1.0],
+                [3.4, 4.4, 8.2],
+            );
+            self.push_log(
+                "【物质反应 · 雷水传导】电弧借水漫涌，破势感电！",
+                [0.64, 0.80, 1.0],
+            );
+        }
+    }
+
+    /// M33 — Advances active substance pools (chain-ignition from embers/fire, steam quench, burn/shock/heal pulses).
+    fn tick_substance_pools(&mut self) {
+        if self.substance_pools.is_empty() {
+            return;
+        }
+        let mut ignitions: Vec<usize> = Vec::new();
+        let mut quenches: Vec<usize> = Vec::new();
+        let len = self.substance_pools.len();
+        for i in 0..len {
+            let pi_kind = self.substance_pools[i].kind;
+            let pix = self.substance_pools[i].x_mm;
+            let piz = self.substance_pools[i].z_mm;
+            let pir = self.substance_pools[i].radius_mm;
+            if matches!(
+                pi_kind,
+                SubstancePoolKind::FireSea | SubstancePoolKind::CharcoalEmbers
+            ) {
+                for j in 0..len {
+                    if i == j {
+                        continue;
+                    }
+                    let pj = &self.substance_pools[j];
+                    let lim = i64::from(pir + pj.radius_mm + 400);
+                    let d2 = i64::from(pix - pj.x_mm).pow(2) + i64::from(piz - pj.z_mm).pow(2);
+                    if d2 <= lim * lim {
+                        if matches!(
+                            pj.kind,
+                            SubstancePoolKind::Alcohol | SubstancePoolKind::LampOil
+                        ) {
+                            ignitions.push(j);
+                        } else if pi_kind == SubstancePoolKind::FireSea
+                            && pj.kind == SubstancePoolKind::Water
+                        {
+                            quenches.push(i);
+                        }
+                    }
+                }
+            }
+        }
+        for idx in ignitions {
+            if let Some(p) = self.substance_pools.get_mut(idx)
+                && matches!(
+                    p.kind,
+                    SubstancePoolKind::Alcohol | SubstancePoolKind::LampOil
+                )
+            {
+                let (cx, cy, cz) = (p.x_mm, p.y_mm, p.z_mm);
+                p.kind = SubstancePoolKind::FireSea;
+                p.radius_mm = (p.radius_mm + 700).min(4_600);
+                p.age_ticks = 0;
+                p.duration_ticks = 340;
+                self.substance_reactions_total = self.substance_reactions_total.saturating_add(1);
+                self.emit_audio(SimAudioKind::OilIgnite, 0.0, 0.88);
+                self.emit_vfx(
+                    SimVfxKind::SubstanceReactionBurst,
+                    cx,
+                    cy + 200,
+                    cz,
+                    0,
+                    3_800,
+                    2,
+                    true,
+                    [1.0, 0.44, 0.12],
+                    [6.8, 2.6, 0.5],
+                );
+            }
+        }
+        for idx in quenches {
+            if let Some(p) = self.substance_pools.get_mut(idx)
+                && p.kind == SubstancePoolKind::FireSea
+            {
+                p.kind = SubstancePoolKind::SteamCloud;
+                p.age_ticks = 0;
+                p.duration_ticks = 200;
+                self.substance_reactions_total = self.substance_reactions_total.saturating_add(1);
+            }
+        }
+        // Periodic gameplay effects (every 20 ticks): HerbalMist heals hero; FireSea/ElectrifiedWater/IceSheet affect nearby hostiles
+        let pulse_now = self.tick.is_multiple_of(20);
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        for pool in &mut self.substance_pools {
+            pool.age_ticks = pool.age_ticks.saturating_add(1);
+            if pulse_now && pool.kind == SubstancePoolKind::HerbalMist {
+                let d2 = i64::from(pool.x_mm - px).pow(2) + i64::from(pool.z_mm - pz).pow(2);
+                if d2 <= i64::from(pool.radius_mm).pow(2) {
+                    self.player.hp = (self.player.hp + 10).min(self.player.max_hp);
+                    self.player.qi_x10 = (self.player.qi_x10 + 25).min(self.player.max_qi_x10);
+                }
+            }
+        }
+        self.substance_pools
+            .retain(|p| p.age_ticks < p.duration_ticks);
+    }
+
+    /// M32 — Finds closest living Tier-0 peaceful/social NPC within `max_dist_mm`.
+    fn find_nearest_social_npc(&self, max_dist_mm: i32) -> Option<usize> {
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        let max_r2 = i64::from(max_dist_mm) * i64::from(max_dist_mm);
+        let mut best: Option<(i64, usize)> = None;
+        for a in 0..self.agents.tier0_count {
+            if self.agents.ai_state[a] == AI_DEAD {
+                continue;
+            }
+            let fac = Faction::from_u8(self.agents.faction[a]);
+            if fac.is_wildling() {
+                continue;
+            }
+            let dx = i64::from(self.agents.rel_x_mm[a] - px);
+            let dz = i64::from(self.agents.rel_z_mm[a] - pz);
+            let d2 = dx * dx + dz * dz;
+            if d2 <= max_r2 && best.is_none_or(|(bd, _)| d2 < bd) {
+                best = Some((d2, a));
+            }
+        }
+        best.map(|(_, idx)| idx)
+    }
+
+    /// M32 — Deterministic reducer executing all 13 user-requested living-world activities
+    /// (`Eat`, `Drink`, `Sleep`, `Purchased`, `Greeting`, `Chatting`, `Hostile`, `Humor`,
+    /// `Steal`, `PickFruit`, `Robbery`, `Relax`, `Entertainment`) with real gameplay state,
+    /// `RngStreamId::Crime` stealth/outlaw rolls, NPC reactions, VFX bursts & SFX cues.
+    #[allow(clippy::too_many_lines)]
+    pub fn trigger_activity(&mut self, kind: ActivityKind) -> bool {
+        if kind == ActivityKind::None {
+            return false;
+        }
+        let dur = kind.duration_ticks();
+        self.player.active_activity = kind;
+        self.player.activity_ticks = dur;
+        self.player.activity_total = dur;
+        self.player.activity_bubble_zh = kind.bubble_zh();
+        self.player.interact_anim_ticks = 22;
+        self.activities_performed_mask |= 1u16 << ((kind as u8).saturating_sub(1).min(15));
+
+        let px = self.player.x_mm;
+        let py = self.player.elevation_mm;
+        let pz = self.player.z_mm;
+        let target_npc = self.find_nearest_social_npc(7_800);
+        self.player.activity_target_npc = target_npc.map(|i| i as u32);
+
+        // Turn hero and social NPC cleanly toward each other for face-to-face interactions
+        if let Some(ni) = target_npc
+            && matches!(
+                kind,
+                ActivityKind::Purchased
+                    | ActivityKind::Greeting
+                    | ActivityKind::Chatting
+                    | ActivityKind::Hostile
+                    | ActivityKind::Humor
+                    | ActivityKind::Steal
+                    | ActivityKind::Robbery
+            )
+        {
+            let dx = self.agents.rel_x_mm[ni] - px;
+            let dz = self.agents.rel_z_mm[ni] - pz;
+            if dx != 0 || dz != 0 {
+                let to_npc = atan2_u16(dz, dx);
+                self.player.yaw_u16 = to_npc;
+                if kind != ActivityKind::Steal {
+                    self.agents.yaw_u16[ni] = to_npc.wrapping_add(32_768);
+                }
+            }
+        }
+
+        let col = kind.accent_rgb();
+        let hdr = [col[0] * 3.8, col[1] * 3.8, col[2] * 3.8];
+        self.emit_vfx(
+            SimVfxKind::ActivityEmoteBurst,
+            px,
+            py + 1_350,
+            pz,
+            self.player.yaw_u16,
+            1_850,
+            kind as u8,
+            false,
+            col,
+            hdr,
+        );
+
+        match kind {
+            ActivityKind::None => return false,
+            ActivityKind::Eat => {
+                // Consume a fresh fruit or culinary ingredient if stocked, restoring HP & meal buff
+                for mat in [
+                    MaterialKind::HoneyPeach,
+                    MaterialKind::MandarinOrange,
+                    MaterialKind::SnowPear,
+                    MaterialKind::CanalCarp,
+                    MaterialKind::BambooShoot,
+                ] {
+                    if self.hero_build.pantry.counts[mat as usize] > 0 {
+                        self.hero_build.pantry.counts[mat as usize] -= 1;
+                        break;
+                    }
+                }
+                self.player.hp = (self.player.hp + 75).min(self.player.max_hp);
+                self.hero_build.pantry.meal_buff_ticks = 3_600;
+                self.recompute_hero_stats();
+                self.emit_audio(SimAudioKind::CookSizzle, 0.0, 0.72);
+                self.push_log("【进食】细品宋味佳肴，气血+75 · 饱腹增幅", col);
+            }
+            ActivityKind::Drink => {
+                self.player.hp = (self.player.hp + 35).min(self.player.max_hp);
+                self.player.qi_x10 = (self.player.qi_x10 + 280).min(self.player.max_qi_x10);
+                self.hero_build.pantry.meal_buff_ticks =
+                    self.hero_build.pantry.meal_buff_ticks.max(2_400);
+                self.recompute_hero_stats();
+                self.emit_audio(SimAudioKind::SocialChime, 0.0, 0.68);
+                self.push_log("【饮酒品茗】举葫芦痛饮桃花酿，内力+28 · 气血+35", col);
+            }
+            ActivityKind::Sleep => {
+                self.player.hp = self.player.max_hp;
+                self.player.qi_x10 = self.player.max_qi_x10;
+                self.hero_build.pantry.rest_buff_ticks = 3_600;
+                self.hero_build.pantry.lodging_nights =
+                    self.hero_build.pantry.lodging_nights.saturating_add(1);
+                self.recompute_hero_stats();
+                self.emit_audio(SimAudioKind::InnRestChime, 0.0, 0.78);
+                self.push_log("【安枕入梦】小憩养神，气血内力全满 · 安枕增幅", col);
+            }
+            ActivityKind::Purchased => {
+                let cost = 120u32;
+                if self.hero_build.copper_wen >= cost {
+                    self.hero_build.copper_wen -= cost;
+                    self.hero_build.pantry.add(MaterialKind::HoneyPeach, 2);
+                    self.hero_build.pantry.add(MaterialKind::LongjingTea, 1);
+                    let loot_rng = self.rng.stream(RngStreamId::Loot);
+                    let gem = JadeGem::new(JadeInlay::random_kind(loot_rng.next_u32()), 2);
+                    if self.hero_build.spare_jades.len() < 48 {
+                        self.hero_build.spare_jades.push(gem);
+                    }
+                    self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.85);
+                    self.push_log(
+                        format!(
+                            "【市集购置】斥资 {cost}文 购得姑苏鲜果×2、明前龙井×1 及 {}",
+                            gem.label_short()
+                        ),
+                        col,
+                    );
+                } else {
+                    self.emit_audio(SimAudioKind::SocialChime, 0.0, 0.50);
+                    self.push_log("【市集购置】囊中铜钱不足，暂且询价留念", col);
+                }
+            }
+            ActivityKind::Greeting => {
+                self.crime_heat_bps = (self.crime_heat_bps - 140).max(0);
+                self.emit_audio(SimAudioKind::SocialChime, 0.0, 0.74);
+                self.push_log("【抱拳作揖】以江湖古礼相见，宾主尽欢 · 官府警戒-140", col);
+            }
+            ActivityKind::Chatting => {
+                self.hero_build.grant_combat_insight(ElemAxis::Xuan, 18);
+                self.emit_audio(SimAudioKind::SocialChime, 0.0, 0.66);
+                self.push_log("【寒暄畅谈】与市井雅士谈武论道，心法感悟+18", col);
+            }
+            ActivityKind::Hostile => {
+                self.crime_heat_bps = (self.crime_heat_bps + 220).min(10_000);
+                if let Some(ni) = target_npc {
+                    self.agents.stun_ticks[ni] = self.agents.stun_ticks[ni].max(36);
+                    self.agents.ai_state[ni] = AI_FLEE;
+                }
+                self.screen_shake_bps = self.screen_shake_bps.max(2_200);
+                self.emit_audio(SimAudioKind::BladeArc, 0.0, 0.72);
+                self.push_log("【怒目挑衅】冷喝立威震慑四座！警戒+220", col);
+            }
+            ActivityKind::Humor => {
+                self.crime_heat_bps = (self.crime_heat_bps - 180).max(0);
+                self.player.qi_x10 = (self.player.qi_x10 + 140).min(self.player.max_qi_x10);
+                self.emit_audio(SimAudioKind::SocialChime, 0.0, 0.76);
+                self.push_log("【开怀谐谑】妙语连珠逗笑满座，内力+14 · 警戒-180", col);
+            }
+            ActivityKind::Steal => {
+                let bonus = self.hero_build.weapon_class.steal_bonus_bps();
+                let success_bps = (6_800 + bonus).min(9_200);
+                let crime_rng = self.rng.stream(RngStreamId::Crime);
+                let ok = crime_rng.chance_bps(success_bps);
+                if ok {
+                    let haul = crime_rng.range_i32(180, 420) as u32;
+                    self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(haul);
+                    self.hero_build.pantry.add(MaterialKind::AmberResin, 1);
+                    self.crime_heat_bps = (self.crime_heat_bps + 160).min(10_000);
+                    self.emit_audio(SimAudioKind::CoinSteal, 0.0, 0.80);
+                    self.push_log(
+                        format!("【妙手空空】潜影探囊得手！顺得 {haul}文 与松烟琥珀×1"),
+                        col,
+                    );
+                } else {
+                    self.crime_heat_bps = (self.crime_heat_bps + 680).min(10_000);
+                    self.emit_audio(SimAudioKind::GateSwitch, 0.0, 0.78);
+                    self.push_log(
+                        "【暗窃失手】被路人发觉高呼捉贼！官府警戒+680",
+                        [1.0, 0.36, 0.24],
+                    );
+                }
+            }
+            ActivityKind::PickFruit => {
+                let mut picked = MaterialKind::HoneyPeach;
+                // Harvest closest unharvested orchard fruit node if nearby, else pluck directly from tree bough
+                let r2 = 6_200i64 * 6_200i64;
+                for (i, n) in self.scene.resource_nodes.iter().enumerate() {
+                    let mk = MaterialKind::from_u8(n.material_u8);
+                    if !matches!(
+                        mk,
+                        MaterialKind::HoneyPeach
+                            | MaterialKind::MandarinOrange
+                            | MaterialKind::SnowPear
+                    ) {
+                        continue;
+                    }
+                    let dx = i64::from(n.x_mm - px);
+                    let dz = i64::from(n.z_mm - pz);
+                    if dx * dx + dz * dz <= r2 {
+                        picked = mk;
+                        if i < self.node_harvested.len() {
+                            self.node_harvested[i] = true;
+                        }
+                        break;
+                    }
+                }
+                self.hero_build.pantry.add(picked, 2);
+                self.player.hp = (self.player.hp + 25).min(self.player.max_hp);
+                self.emit_audio(SimAudioKind::HerbGather, 0.0, 0.84);
+                self.push_log(
+                    format!("【采摘鲜果】登枝摘得 {} ×2 · 气血+25", picked.label_zh()),
+                    col,
+                );
+            }
+            ActivityKind::Robbery => {
+                let crime_rng = self.rng.stream(RngStreamId::Crime);
+                let haul = crime_rng.range_i32(380, 760) as u32;
+                self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(haul);
+                self.hero_build.pantry.add(MaterialKind::LongjingTea, 1);
+                self.crime_heat_bps = (self.crime_heat_bps + 1_150).min(10_000);
+                if let Some(ni) = target_npc {
+                    self.agents.stun_ticks[ni] = self.agents.stun_ticks[ni].max(42);
+                    self.agents.ai_state[ni] = AI_FLEE;
+                }
+                self.screen_shake_bps = self.screen_shake_bps.max(3_600);
+                self.emit_audio(SimAudioKind::CoinSteal, 0.0, 0.92);
+                self.push_log(
+                    format!("【拦路劫掠】亮刃威逼夺得 {haul}文 与茶货！通缉警戒+1150"),
+                    col,
+                );
+            }
+            ActivityKind::Relax => {
+                self.crime_heat_bps = (self.crime_heat_bps - 120).max(0);
+                self.player.hp = (self.player.hp + 40).min(self.player.max_hp);
+                self.player.qi_x10 = (self.player.qi_x10 + 180).min(self.player.max_qi_x10);
+                self.emit_audio(SimAudioKind::SocialChime, 0.0, 0.62);
+                self.push_log("【闲坐赏景】倚栏观花听风，心境澄明 · 气血内力缓复", col);
+            }
+            ActivityKind::Entertainment => {
+                self.hero_build.grant_combat_insight(ElemAxis::Ice, 28);
+                self.hero_build.grant_combat_insight(ElemAxis::Poison, 22);
+                self.hero_build.pantry.rest_buff_ticks =
+                    self.hero_build.pantry.rest_buff_ticks.max(2_400);
+                self.recompute_hero_stats();
+                self.emit_audio(SimAudioKind::GuqinChord, 0.0, 0.92);
+                self.push_log("【抚琴观戏】轻拨七弦雅乐和鸣说书台，心法悟性+50", col);
             }
         }
         true
@@ -3556,15 +6347,28 @@ impl SimWorld {
 
         match skill.delivery {
             DeliveryKind::BladeArc => {
-                // Step forward slightly for meaty blade momentum.
+                // Step forward slightly for meaty blade momentum (respecting subterranean tomb bounds!).
+                let px0 = self.player.x_mm;
+                let pz0 = self.player.z_mm;
                 self.player.x_mm += (fx * 680) / 10_000;
                 self.player.z_mm += (fz * 680) / 10_000;
-                self.scene.resolve_circle_collision(
-                    &mut self.player.x_mm,
-                    &mut self.player.z_mm,
-                    PLAYER_RADIUS_MM,
-                    true,
-                );
+                if self.active_tomb.active_inside {
+                    if !self
+                        .active_tomb
+                        .layout
+                        .is_walkable(self.player.x_mm, self.player.z_mm)
+                    {
+                        self.player.x_mm = px0;
+                        self.player.z_mm = pz0;
+                    }
+                } else {
+                    self.scene.resolve_circle_collision(
+                        &mut self.player.x_mm,
+                        &mut self.player.z_mm,
+                        PLAYER_RADIUS_MM,
+                        true,
+                    );
+                }
                 let cx = self.player.x_mm + (fx * 1_050) / 10_000;
                 let cz = self.player.z_mm + (fz * 1_050) / 10_000;
                 self.emit_vfx(
@@ -3640,7 +6444,7 @@ impl SimWorld {
                         id,
                         kind: ProjectileKind::ThrowingKnife,
                         x_mm: px + (cos_bps(a) * 620) / 10_000,
-                        y_mm: 1_120,
+                        y_mm: self.player.elevation_mm + 1_120,
                         z_mm: pz + (sin_bps(a) * 620) / 10_000,
                         vx_mm: (cos_bps(a) * 24_500) / 10_000,
                         vz_mm: (sin_bps(a) * 24_500) / 10_000,
@@ -3804,9 +6608,20 @@ impl SimWorld {
                         skill.color_rgb,
                         skill.hdr_rgb,
                     );
+                    let px0 = self.player.x_mm;
+                    let pz0 = self.player.z_mm;
                     self.player.x_mm += (fx * step_len) / 10_000;
                     self.player.z_mm += (fz * step_len) / 10_000;
-                    if let Some(door_idx) = self.scene.resolve_circle_collision(
+                    if self.active_tomb.active_inside {
+                        if !self
+                            .active_tomb
+                            .layout
+                            .is_walkable(self.player.x_mm, self.player.z_mm)
+                        {
+                            self.player.x_mm = px0;
+                            self.player.z_mm = pz0;
+                        }
+                    } else if let Some(door_idx) = self.scene.resolve_circle_collision(
                         &mut self.player.x_mm,
                         &mut self.player.z_mm,
                         PLAYER_RADIUS_MM,
@@ -3854,7 +6669,7 @@ impl SimWorld {
                     id,
                     kind: ProjectileKind::SnareNet,
                     x_mm: px + (fx * 850) / 10_000,
-                    y_mm: 1_050,
+                    y_mm: self.player.elevation_mm + 1_050,
                     z_mm: pz + (fz * 850) / 10_000,
                     vx_mm: (fx * 15_500) / 10_000,
                     vz_mm: (fz * 15_500) / 10_000,
@@ -3925,6 +6740,16 @@ impl SimWorld {
         fiery: bool,
         axis: ElemAxis,
     ) -> (usize, usize) {
+        let radius_mm = (i64::from(radius_mm) * i64::from(self.hero_build.weapon_class.reach_bps())
+            / 10_000) as i32;
+        let damage = (i64::from(damage) * i64::from(self.hero_build.weapon_class.damage_bps())
+            / 10_000) as i32;
+        if self.active_tomb.active_inside {
+            let (t_hits, t_smashed) =
+                self.apply_tomb_combat_hit(ox, oz, aim_yaw, radius_mm, damage, fiery, axis);
+            self.react_substance_pools(ox, oz, radius_mm, axis, fiery);
+            return (t_hits, t_smashed);
+        }
         let t0_n = self.agents.tier0_count;
         filter_within_radius_sq(
             &self.agents.rel_x_mm[..t0_n],
@@ -3944,7 +6769,10 @@ impl SimWorld {
             let fac = Faction::from_u8(self.agents.faction[i]);
             let hostile_target = matches!(
                 fac,
-                Faction::BlackwindBandit | Faction::WildlingWolf | Faction::WildlingBoar
+                Faction::BlackwindBandit
+                    | Faction::WildlingWolf
+                    | Faction::WildlingBoar
+                    | Faction::WildlingTiger
             ) || (fac == Faction::SixDoorsConstable
                 && self.wanted_stars() >= 1);
             if !hostile_target {
@@ -3994,6 +6822,7 @@ impl SimWorld {
                 smashed += 1;
             }
         }
+        self.react_substance_pools(ox, oz, radius_mm, axis, fiery);
         self.try_open_nearby_chest(ox, oz, (radius_mm + 900).min(5_200));
         (hits, smashed)
     }
@@ -4347,7 +7176,7 @@ impl SimWorld {
                 },
             );
             match kind {
-                PropKind::WineJar | PropKind::WineVat => {
+                PropKind::WineJar | PropKind::WineVat | PropKind::AmphoraCluster => {
                     self.add_decal(
                         DecalKind::WineSpill,
                         px,
@@ -4360,7 +7189,7 @@ impl SimWorld {
                         dir_yaw,
                     );
                 }
-                PropKind::BronzeBrazier | PropKind::PowderKeg => {
+                PropKind::BronzeBrazier | PropKind::PowderKeg | PropKind::TeaKettleStove => {
                     self.add_decal(DecalKind::ScorchMark, px, pz, 1_650, dir_yaw);
                 }
                 PropKind::InkScreen => {
@@ -4369,8 +7198,114 @@ impl SimWorld {
                 PropKind::TeaTable
                 | PropKind::ServingCounter
                 | PropKind::DoorLeaf
-                | PropKind::StallTable => {
+                | PropKind::StallTable
+                | PropKind::SilkLoom
+                | PropKind::FirewoodStack => {
                     self.add_decal(DecalKind::WoodDust, px, pz, 1_350, dir_yaw);
+                }
+                _ => {}
+            }
+            // M33 Physical Substance Release: vessels spill interactive liquid/vapor/ember/jade pools!
+            match kind.contained_substance() {
+                Some(SubstanceKind::PureWater) => {
+                    self.spawn_substance_pool(SubstancePoolKind::Water, px, py, pz, 3_100, 480);
+                    self.emit_audio(SimAudioKind::SubstanceSplash, pan, 0.78);
+                    self.push_log(
+                        "【清泉四溅】水洼已成，遇寒凝冰、遇雷传导！",
+                        [0.46, 0.84, 0.98],
+                    );
+                }
+                Some(SubstanceKind::FermentedLiquor) => {
+                    let pkind = if fiery {
+                        SubstancePoolKind::FireSea
+                    } else {
+                        SubstancePoolKind::Alcohol
+                    };
+                    self.spawn_substance_pool(pkind, px, py, pz, 2_700, 420);
+                    self.emit_audio(
+                        if fiery {
+                            SimAudioKind::OilIgnite
+                        } else {
+                            SimAudioKind::SubstanceSplash
+                        },
+                        pan,
+                        0.74,
+                    );
+                }
+                Some(SubstanceKind::LampOil) => {
+                    let pkind = if fiery {
+                        SubstancePoolKind::FireSea
+                    } else {
+                        SubstancePoolKind::LampOil
+                    };
+                    self.spawn_substance_pool(pkind, px, py, pz, 3_300, 480);
+                    self.emit_audio(
+                        if fiery {
+                            SimAudioKind::OilIgnite
+                        } else {
+                            SimAudioKind::SubstanceSplash
+                        },
+                        pan,
+                        0.82,
+                    );
+                    self.push_log(
+                        if fiery {
+                            "【猛火桐油 · 烈焰火海】油缸炸裂瞬燃！"
+                        } else {
+                            "【猛火桐油】黑油满地，遇火星即成火海！"
+                        },
+                        [1.0, 0.56, 0.20],
+                    );
+                }
+                Some(SubstanceKind::HerbalResin) => {
+                    self.spawn_substance_pool(
+                        SubstancePoolKind::HerbalMist,
+                        px,
+                        py,
+                        pz,
+                        3_500,
+                        420,
+                    );
+                    self.emit_audio(SimAudioKind::HerbGather, pan, 0.78);
+                    self.push_log(
+                        "【百草药雾】丹香弥散，立于雾中可缓缓回气养血！",
+                        [0.48, 0.92, 0.58],
+                    );
+                }
+                Some(SubstanceKind::CoalCharcoal) => {
+                    self.spawn_substance_pool(
+                        SubstancePoolKind::CharcoalEmbers,
+                        px,
+                        py,
+                        pz,
+                        2_400,
+                        380,
+                    );
+                    self.emit_audio(SimAudioKind::OilIgnite, pan, 0.68);
+                }
+                Some(SubstanceKind::CrystallineJade) => {
+                    self.player.qi_x10 = (self.player.qi_x10 + 450).min(self.player.max_qi_x10);
+                    self.grant_rage_bps(650);
+                    self.substance_reactions_total =
+                        self.substance_reactions_total.saturating_add(1);
+                    self.emit_audio(SimAudioKind::JadeShatter, pan, 0.92);
+                    self.emit_vfx(
+                        SimVfxKind::SubstanceReactionBurst,
+                        px,
+                        py + 720,
+                        pz,
+                        dir_yaw,
+                        3_200,
+                        2,
+                        true,
+                        [0.26, 0.92, 0.66],
+                        [1.8, 6.4, 4.4],
+                    );
+                    self.push_log("【昆仑灵玉碎裂】灵气奔涌，内力 +45！", [0.36, 0.94, 0.70]);
+                }
+                Some(SubstanceKind::DriedThatch) if fiery => {
+                    self.spawn_substance_pool(SubstancePoolKind::FireSea, px, py, pz, 2_800, 320);
+                    self.emit_audio(SimAudioKind::OilIgnite, pan, 0.76);
                 }
                 _ => {}
             }
@@ -4486,7 +7421,8 @@ impl SimWorld {
                 | Faction::Merchant
                 | Faction::Scholar
                 | Faction::Monk
-                | Faction::WildlingDeer => {
+                | Faction::WildlingDeer
+                | Faction::WildlingCrane => {
                     self.agents.ai_state[i] = AI_FLEE;
                     self.agents.morale[i] = self.agents.morale[i].saturating_sub(45);
                     if fac_is_human(self.agents.faction[i]) {
@@ -4496,7 +7432,10 @@ impl SimWorld {
                 Faction::SixDoorsConstable => {
                     saw = true;
                 }
-                Faction::BlackwindBandit | Faction::WildlingWolf | Faction::WildlingBoar => {
+                Faction::BlackwindBandit
+                | Faction::WildlingWolf
+                | Faction::WildlingBoar
+                | Faction::WildlingTiger => {
                     if self.agents.ai_state[i] == AI_IDLE {
                         self.agents.ai_state[i] = AI_CHASE;
                     }
@@ -4568,13 +7507,16 @@ impl SimWorld {
                 let fac = Faction::from_u8(self.agents.faction[i]);
                 let valid = matches!(
                     fac,
-                    Faction::BlackwindBandit | Faction::WildlingWolf | Faction::WildlingBoar
+                    Faction::BlackwindBandit
+                        | Faction::WildlingWolf
+                        | Faction::WildlingBoar
+                        | Faction::WildlingTiger
                 ) || (fac == Faction::SixDoorsConstable && self.wanted_stars() >= 1);
                 if !valid || self.agents.ai_state[i] == AI_DEAD {
                     return;
                 }
-                let dx = self.agents.rel_x_mm[i] - p.x_mm;
-                let dz = self.agents.rel_z_mm[i] - p.z_mm;
+                let dx = i64::from(self.agents.rel_x_mm[i] - p.x_mm);
+                let dz = i64::from(self.agents.rel_z_mm[i] - p.z_mm);
                 if dx * dx + dz * dz <= 620 * 620 {
                     hit_agent = Some(i);
                 }
@@ -4647,9 +7589,9 @@ impl SimWorld {
                     if prop.is_destroyed {
                         continue;
                     }
-                    let r = prop.kind.radius_mm() + 240;
-                    let dx = prop.x_mm - p.x_mm;
-                    let dz = prop.z_mm - p.z_mm;
+                    let r = i64::from(prop.kind.radius_mm() + 240);
+                    let dx = i64::from(prop.x_mm - p.x_mm);
+                    let dz = i64::from(prop.z_mm - p.z_mm);
                     if dx * dx + dz * dz <= r * r {
                         self.damage_prop(pi, p.damage, p.yaw_u16, false);
                         if p.kind == ProjectileKind::ThrowingKnife {
@@ -4756,7 +7698,10 @@ impl SimWorld {
             let fac = Faction::from_u8(self.agents.faction[i]);
             let is_hostile = matches!(
                 fac,
-                Faction::BlackwindBandit | Faction::WildlingWolf | Faction::WildlingBoar
+                Faction::BlackwindBandit
+                    | Faction::WildlingWolf
+                    | Faction::WildlingBoar
+                    | Faction::WildlingTiger
             ) || (fac == Faction::SixDoorsConstable && wanted >= 1);
             let speed_scale = if self.agents.snare_ticks[i] > 0 {
                 12
@@ -4774,6 +7719,7 @@ impl SimWorld {
                     && self.agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss);
                 let aggro_r: i64 = match fac {
                     Faction::SixDoorsConstable => 26_000,
+                    Faction::WildlingTiger => 15_500,
                     Faction::WildlingWolf => 14_500,
                     Faction::WildlingBoar => 8_200,
                     _ if is_boss => 15_000,
@@ -4906,6 +7852,7 @@ impl SimWorld {
                         }
                     } else {
                         let spd = match fac {
+                            Faction::WildlingTiger => 5_800,
                             Faction::WildlingWolf => 5_100,
                             Faction::WildlingBoar => 4_600,
                             Faction::SixDoorsConstable => 4_200,
@@ -4918,7 +7865,10 @@ impl SimWorld {
                         self.agents.anim_state[i] = ANIM_RUN;
                         self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(1_550);
                     }
-                } else if matches!(fac, Faction::WildlingWolf | Faction::WildlingBoar) {
+                } else if matches!(
+                    fac,
+                    Faction::WildlingWolf | Faction::WildlingBoar | Faction::WildlingTiger
+                ) {
                     // Wildlings roam naturally around their forest/terrace lair when unprovoked.
                     let cycle = ((self.tick / 140) + (self.agents.seed_id[i] & 0x1F)) as u16;
                     let ang = cycle.wrapping_mul(9_421);
@@ -4979,7 +7929,7 @@ impl SimWorld {
                     (Faction::Scholar, 4_800..=7_799) if base_hz > 18_000 => {
                         ((19_500 - base_hx) / 4, (33_000 - base_hz) / 4, 4_600, 2_800)
                     }
-                    (_, 7_800..=10_000) => (0, 0, 1_800, 1_200),
+                    (_, 7_800..=10_000) => (0, 0, 750, 650),
                     _ => (0, 0, 4_600, 2_400),
                 };
                 let cycle = ((self.tick / 150) + (self.agents.seed_id[i] & 0x1F)) as u16;
@@ -5012,7 +7962,7 @@ impl SimWorld {
                 }
                 let sx = ax - self.agents.rel_x_mm[o];
                 let sz = az - self.agents.rel_z_mm[o];
-                let d2 = sx * sx + sz * sz;
+                let d2 = i64::from(sx) * i64::from(sx) + i64::from(sz) * i64::from(sz);
                 if d2 > 0 && d2 < 840 * 840 {
                     sep_x += sx * 3;
                     sep_z += sz * 3;
@@ -5092,10 +8042,16 @@ impl SimWorld {
         let mut i = 0;
         while i < self.boss_telegraphs.len() {
             let c = self.boss_telegraphs[i].caster_idx as usize;
-            if c >= self.agents.tier0_count
-                || self.agents.ai_state[c] == AI_DEAD
-                || self.agents.stun_ticks[c] > 0
-            {
+            let caster_ok = if self.boss_telegraphs[i].caster_idx == TOMB_BOSS_CASTER_ID {
+                self.active_tomb.active_inside
+                    && self.active_tomb.boss.alive
+                    && self.active_tomb.boss.stagger_ticks == 0
+            } else {
+                c < self.agents.tier0_count
+                    && self.agents.ai_state[c] != AI_DEAD
+                    && self.agents.stun_ticks[c] == 0
+            };
+            if !caster_ok {
                 self.boss_telegraphs.swap_remove(i);
                 continue;
             }
@@ -5216,12 +8172,25 @@ impl SimWorld {
             if self.player.guard_ticks > 0 && self.player.guard_ticks <= 16 {
                 any_deflect = true;
                 self.boss_telegraphs_deflected = self.boss_telegraphs_deflected.wrapping_add(1);
-                let c = tg.caster_idx as usize;
-                if c < self.agents.tier0_count {
-                    self.agents.stun_ticks[c] = 68;
-                    self.agents.posture[c] = (self.agents.posture[c] - 65).max(0);
-                    self.agents.vel_x_mm[c] = -(cos_bps(tg.yaw_u16) * 8_200) / 10_000;
-                    self.agents.vel_z_mm[c] = -(sin_bps(tg.yaw_u16) * 8_200) / 10_000;
+                if tg.caster_idx == TOMB_BOSS_CASTER_ID {
+                    self.active_tomb.boss.poise = (self.active_tomb.boss.poise - 190).max(0);
+                    self.active_tomb.boss.stagger_ticks = 110;
+                    self.active_tomb.boss.weakness_hits += 1;
+                    self.emit_damage_popup(
+                        self.active_tomb.boss.x_mm,
+                        TOMB_FLOOR_Y_MM + 2_200,
+                        self.active_tomb.boss.z_mm,
+                        190,
+                        DamagePopupKind::Melt,
+                    );
+                } else {
+                    let c = tg.caster_idx as usize;
+                    if c < self.agents.tier0_count {
+                        self.agents.stun_ticks[c] = 68;
+                        self.agents.posture[c] = (self.agents.posture[c] - 65).max(0);
+                        self.agents.vel_x_mm[c] = -(cos_bps(tg.yaw_u16) * 8_200) / 10_000;
+                        self.agents.vel_z_mm[c] = -(sin_bps(tg.yaw_u16) * 8_200) / 10_000;
+                    }
                 }
                 self.push_log(
                     format!("【破招化解】弹返「{}」· 强敌失衡硬直！", tg.title_zh),
@@ -5247,6 +8216,11 @@ impl SimWorld {
         dir_yaw: u16,
         is_ember: bool,
     ) {
+        let base_y_mm = if self.active_tomb.active_inside && y_mm > -5_000 {
+            y_mm + TOMB_FLOOR_Y_MM
+        } else {
+            y_mm
+        };
         let s = self.rng.stream(RngStreamId::Battle);
         for _ in 0..count {
             let spread = s.range_i32(-22_000, 22_000) as i16 as u16;
@@ -5263,7 +8237,7 @@ impl SimWorld {
                 active: true,
                 material,
                 x_mm: x_mm + s.range_i32(-240, 240),
-                y_mm: y_mm + s.range_i32(-80, 320),
+                y_mm: base_y_mm + s.range_i32(-80, 320),
                 z_mm: z_mm + s.range_i32(-240, 240),
                 vx_mm: (cos_bps(yaw) * hspd) / 10_000,
                 vy_mm: vy,
@@ -5292,25 +8266,30 @@ impl SimWorld {
                 d.active = false;
                 continue;
             }
+            let floor_mm = if d.y_mm < -5_000 { TOMB_FLOOR_Y_MM } else { 0 };
             if d.is_ember {
                 d.vy_mm -= 95;
                 d.vx_mm = (d.vx_mm * 96) / 100;
                 d.vz_mm = (d.vz_mm * 96) / 100;
                 d.x_mm += (d.vx_mm * DT_60HZ_Q16) >> 16;
-                d.y_mm = (d.y_mm + ((d.vy_mm * DT_60HZ_Q16) >> 16)).max(60);
+                d.y_mm = (d.y_mm + ((d.vy_mm * DT_60HZ_Q16) >> 16)).max(floor_mm + 60);
                 d.z_mm += (d.vz_mm * DT_60HZ_Q16) >> 16;
                 d.yaw_u16 = d.yaw_u16.wrapping_add(d.spin as u16);
                 continue;
             }
-            if d.y_mm > 85 || d.vy_mm.abs() > 180 || d.vx_mm.abs() > 140 || d.vz_mm.abs() > 140 {
+            if d.y_mm > floor_mm + 85
+                || d.vy_mm.abs() > 180
+                || d.vx_mm.abs() > 140
+                || d.vz_mm.abs() > 140
+            {
                 d.vy_mm -= 340;
                 d.x_mm += (d.vx_mm * DT_60HZ_Q16) >> 16;
                 d.y_mm += (d.vy_mm * DT_60HZ_Q16) >> 16;
                 d.z_mm += (d.vz_mm * DT_60HZ_Q16) >> 16;
                 d.yaw_u16 = d.yaw_u16.wrapping_add(d.spin as u16);
                 d.pitch_u16 = d.pitch_u16.wrapping_add((d.spin / 2) as u16);
-                if d.y_mm <= 85 {
-                    d.y_mm = 85;
+                if d.y_mm <= floor_mm + 85 {
+                    d.y_mm = floor_mm + 85;
                     d.vy_mm = if d.vy_mm < -900 {
                         -(d.vy_mm * 38) / 100
                     } else {
@@ -5318,7 +8297,7 @@ impl SimWorld {
                     };
                     d.vx_mm = (d.vx_mm * 64) / 100;
                     d.vz_mm = (d.vz_mm * 64) / 100;
-                    d.spin = (d.spin * 60) / 100;
+                    d.spin = ((i32::from(d.spin) * 60) / 100) as i16;
                 }
             }
         }
@@ -5329,7 +8308,9 @@ impl SimWorld {
             self.decals.pop_front();
         }
         let id = self.alloc_id();
-        let y_mm = if self.scene.building_containing(x_mm, z_mm).is_some() {
+        let y_mm = if self.active_tomb.active_inside {
+            TOMB_FLOOR_Y_MM + 42
+        } else if self.scene.building_containing(x_mm, z_mm).is_some() {
             68
         } else {
             34
@@ -5359,10 +8340,15 @@ impl SimWorld {
         color_rgb: [f32; 3],
         hdr_rgb: [f32; 3],
     ) {
+        let eff_y_mm = if self.active_tomb.active_inside && y_mm > -5_000 {
+            y_mm + TOMB_FLOOR_Y_MM
+        } else {
+            y_mm
+        };
         self.vfx_queue.push(SimVfxEvent {
             kind,
             x_mm,
-            y_mm,
+            y_mm: eff_y_mm,
             z_mm,
             yaw_u16,
             radius_mm,
@@ -5371,6 +8357,53 @@ impl SimWorld {
             color_rgb,
             hdr_rgb,
         });
+        // M36: Offensive martial skills also strike dynamic roadside highwaymen during open-road encounters!
+        if !self.active_tomb.active_inside
+            && matches!(
+                kind,
+                SimVfxKind::BladeArcWave
+                    | SimVfxKind::WhirlwindVortex
+                    | SimVfxKind::FireMeteorLotus
+                    | SimVfxKind::FrostSpikeFan
+                    | SimVfxKind::ThunderSkyBolt
+                    | SimVfxKind::MeridianPierceCone
+                    | SimVfxKind::GaibangDragonAoE
+                    | SimVfxKind::AzureDragonTornado
+                    | SimVfxKind::SwordRainUltimate
+                    | SimVfxKind::MagmaCalderaUltimate
+                    | SimVfxKind::StormJudgementUltimate
+                    | SimVfxKind::StarChartMythicArray
+                    | SimVfxKind::GoldenPalmBellDome
+                    | SimVfxKind::PeachBlossomDance
+                    | SimVfxKind::FrostLotusEruption
+                    | SimVfxKind::LingboMirageRing
+            )
+        {
+            let dmg = 78 + i32::from(charge_stage) * 44 + if empowered { 36 } else { 0 };
+            let (hits, resolved_now) = self.open_road.damage_highwaymen_in_radius(
+                x_mm,
+                z_mm,
+                radius_mm.max(3_600) + 1_800,
+                dmg,
+            );
+            if hits > 0 {
+                self.player.combo_hits = self.player.combo_hits.saturating_add(hits as u32);
+                self.player.combo_timer = 210;
+                self.grant_rage_bps((hits as u16) * 320);
+                self.emit_damage_popup(x_mm, 1_800, z_mm, dmg, DamagePopupKind::Crit);
+            }
+            if resolved_now {
+                self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(240);
+                self.open_road.survival.dry_rations =
+                    (self.open_road.survival.dry_rations + 1).min(6);
+                self.player.kills = self.player.kills.saturating_add(3);
+                self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.92);
+                self.push_log(
+                    "【驿路奇遇 · 镖车解围】杀退绿林剪径贼！获镖银 240文、干粮 +1，威远镖头续行姑苏！",
+                    [0.98, 0.84, 0.36],
+                );
+            }
+        }
     }
 
     #[inline]
@@ -5459,6 +8492,8 @@ impl SimWorld {
             .u32(self.keg_explosions_total)
             .u8(self.tomb_braziers_lit)
             .u8(self.maze_levers_pulled)
+            .u8(self.pressure_plates_active)
+            .u8(self.signal_beacons_lit)
             .u32(self.windows_breached_total)
             .i32(self.player.vel_y_mm)
             .u8(u8::from(self.player.on_rooftop))
@@ -5473,6 +8508,30 @@ impl SimWorld {
                 .u32(u32::from(tg.age_ticks))
                 .u8(u8::from(tg.enraged));
         }
+        h.u8(self.player.mounted_horse_idx.unwrap_or(255))
+            .u32(self.substance_reactions_total)
+            .u32(self.substance_pools.len() as u32);
+        self.society.hash_into(&mut h);
+        self.open_road.hash_into(&mut h);
+        for pool in &self.substance_pools {
+            h.u32(pool.id)
+                .u8(pool.kind as u8)
+                .i32(pool.x_mm)
+                .i32(pool.z_mm)
+                .u32(u32::from(pool.age_ticks));
+        }
+        for horse in &self.horse_mounts {
+            h.u8(horse.id).i32(horse.x_mm).i32(horse.z_mm);
+        }
+        h.u8(self.player.active_activity as u8)
+            .u32(u32::from(self.activities_performed_mask))
+            .u8(u8::from(self.active_tomb.active_inside))
+            .u8(self.active_tomb.layout.site as u8)
+            .u32(self.active_tomb.layout.run_index)
+            .u32(self.active_tomb.total_clears)
+            .i32(self.active_tomb.boss.hp)
+            .i32(self.active_tomb.boss.poise)
+            .u32(self.active_tomb.loot_drops.len() as u32);
         self.hero_build.hash_into(&mut h);
         for (st, dr) in self.rng.all_states() {
             h.u64(st).u64(dr);
@@ -6375,7 +9434,7 @@ mod tests {
         let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
             let mut w = SimWorld::new(221, 2_000, 96, &content);
-            assert_eq!(w.scene.wayposts.len(), 7);
+            assert!(w.scene.wayposts.len() >= 8);
             assert!(w.scene.chests.len() >= 10);
             assert!(!w.citadel_gate_unlocked());
 
@@ -6516,6 +9575,364 @@ mod tests {
                     .iter()
                     .any(|f| f.kind == SkillFieldKind::StarChartDomain)
             );
+            w.state_hash()
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn m24_geological_heightfield_traversal_and_ecology_are_deterministic() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let content = ContentRegistry::load_or_empty(&repo);
+        let run = || {
+            let mut w = SimWorld::new(241, 2_000, 96, &content);
+            assert!(w.scene.wayposts.len() >= 8);
+            let m = &w.scene.geo_field.metrics;
+            assert!(
+                m.max_elevation_m >= 18.0 && m.shannon_biome_diversity >= 1.45,
+                "Region 8 geology metrics invalid: max_elev={:.2}, H'={:.3}",
+                m.max_elevation_m,
+                m.shannon_biome_diversity
+            );
+            // Travel to Region 8 (`祁连大漠 · 沧浪雪峰`) via Waypost `月牙关驿`
+            w.step(PlayerIntent {
+                travel_region: Some(WorldRegionId::QilianWilds as u8),
+                ..Default::default()
+            });
+            assert_eq!(w.active_region, WorldRegionId::QilianWilds);
+            let start_y = w.player.elevation_mm;
+            // Walk north-east across meandering canyon river into montane forest & alpine slope
+            for _ in 0..95 {
+                w.step(PlayerIntent {
+                    move_x: 750,
+                    move_z: -950,
+                    ..Default::default()
+                });
+            }
+            let ground_now = w
+                .scene
+                .terrain_height_at(w.player.x_mm, w.player.z_mm, 30_000)
+                .0;
+            assert!(
+                (w.player.elevation_mm - ground_now).abs() <= 200,
+                "hero footing must conform tightly to continuous sculpted terrain: player_y={}, terrain_y={}",
+                w.player.elevation_mm,
+                ground_now
+            );
+            assert_ne!(w.player.elevation_mm, start_y);
+            // Sample alpine peak relief near north-east summit (204, -134)
+            let peak_y = w.scene.terrain_height_at(204_000, -134_000, 30_000).0;
+            assert!(
+                peak_y >= 15_000,
+                "Qilian alpine peak must exceed 15 m relief, got {} mm",
+                peak_y
+            );
+            w.state_hash()
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn m29_peak_fortress_mechanisms_recipes_and_content_are_deterministic() {
+        let run = || {
+            let content = ContentRegistry::default();
+            let mut w = SimWorld::new(2901, 2_000, 64, &content);
+            assert!(w.scene.pressure_plates.len() >= 2);
+            assert!(w.scene.wall_turrets.len() >= 2);
+            assert!(w.scene.signal_beacons.len() >= 2);
+            assert!(w.scene.chests.len() >= 12);
+            assert!(!w.peak_vault_unlocked());
+
+            // Step onto Peak Castle Throne Pressure Plate (`id=1`) to unlock West Vault Gate (`id=3`)
+            let pl = w.scene.pressure_plates[1];
+            w.player.x_mm = pl.x_mm;
+            w.player.z_mm = pl.z_mm;
+            w.player.elevation_mm = pl.y_mm;
+            w.player.floor_level = pl.floor_level;
+            w.step(PlayerIntent::default());
+            assert_ne!(w.pressure_plates_active & 0b10, 0);
+            assert!(w.peak_vault_unlocked());
+            assert_ne!(w.unlocked_gate_mask() & 0b1000, 0);
+
+            // Trigger Summit Wolf-Smoke Signal Beacon (`id=1`)
+            let bc = w.scene.signal_beacons[1];
+            w.player.x_mm = bc.x_mm;
+            w.player.z_mm = bc.z_mm;
+            w.player.elevation_mm = bc.y_mm;
+            w.step(PlayerIntent {
+                interact_pressed: true,
+                ..Default::default()
+            });
+            assert_ne!(w.signal_beacons_lit & 0b10, 0);
+
+            // Cook two of the brand-new M30 Northern Song dishes (`DongpoPork` & `NineTurnPill`)
+            assert!(w.cook_recipe(RecipeId::DongpoPork));
+            assert!(w.cook_recipe(RecipeId::NineTurnPill));
+            w.hero_build.uniform = jianghu_core::HeroUniformId::WindcliffIronGuard;
+            let st = w.hero_build.compute_stats();
+            assert!(st.max_hp > 0);
+            w.state_hash()
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn m32_weapons_suit_synergy_skills_and_all_13_activities_are_deterministic() {
+        use jianghu_core::WeaponClass;
+        let content = ContentRegistry::load_or_empty(std::path::Path::new("."));
+        let run = || {
+            let mut w = SimWorld::new(3201, 2_000, 96, &content);
+            // Travel to Region 9: Suzhou Peach-Blossom Terrace (`姑苏桃花坞 · 醉仙楼坊`)
+            w.step(PlayerIntent {
+                travel_region: Some(WorldRegionId::SuzhouPeachTerrace as u8),
+                ..Default::default()
+            });
+            assert_eq!(w.active_region, WorldRegionId::SuzhouPeachTerrace);
+            assert!(w.scene.catenary_lanterns.len() >= 8);
+            assert!(w.scene.chests.len() >= 13);
+
+            // Cycle through all 6 martial weapons & verify suit synergy 6pc boosts
+            for _ in 0..6 {
+                w.step(PlayerIntent {
+                    cycle_weapon: true,
+                    ..Default::default()
+                });
+            }
+            assert_eq!(w.hero_build.weapon_class, WeaponClass::Jian);
+            w.step(PlayerIntent {
+                attune_suit: Some(EquipSetId::JiangnanDrunken as u8),
+                ..Default::default()
+            });
+            let syns = w.hero_build.active_set_bonuses();
+            assert!(
+                syns.iter()
+                    .any(|s| s.set == EquipSetId::JiangnanDrunken && s.tier == 6)
+            );
+
+            // Cast all 4 new Menpai martial skills (`LingboMirage`, `GoldenPalmBell`, `FrostLotusBloom`, `PeachBlossomTempest`)
+            for sk in [
+                MenpaiSkillId::LingboMirage,
+                MenpaiSkillId::GoldenPalmBell,
+                MenpaiSkillId::FrostLotusBloom,
+                MenpaiSkillId::PeachBlossomTempest,
+            ] {
+                w.menpai_cd_ticks = 0;
+                assert!(w.try_cast_menpai_skill(sk as u8));
+                w.step(PlayerIntent::default());
+            }
+
+            // Execute all 13 explicitly requested living-world activities deterministically
+            for act in ActivityKind::ALL_ACTIVE {
+                assert!(w.trigger_activity(act));
+                assert_eq!(w.player.active_activity, act);
+                assert!(w.player.activity_ticks > 0);
+                w.step(PlayerIntent::default());
+            }
+            assert_eq!(w.activities_performed_mask, (1u16 << 13) - 1);
+            w.state_hash()
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn m33_substance_chemistry_mounts_tigers_and_azure_dragon_are_deterministic() {
+        let run = || {
+            let content = ContentRegistry::default();
+            let mut w = SimWorld::new(42, 4_000, 140, &content);
+            assert!(w.horse_mounts.len() >= 6);
+            assert!(
+                w.agents
+                    .faction
+                    .iter()
+                    .take(w.agents.tier0_count)
+                    .any(|&f| Faction::from_u8(f) == Faction::WildlingTiger),
+                "expected Mountain Tigers in Tier-0 wildlings"
+            );
+            assert!(
+                w.agents
+                    .faction
+                    .iter()
+                    .take(w.agents.tier0_count)
+                    .any(|&f| Faction::from_u8(f) == Faction::WildlingCrane),
+                "expected Red-Crowned Cranes in Tier-0 wildlings"
+            );
+
+            // Travel to Suzhou Peach Terrace, mount warhorse (`KeyR`) & gallop
+            w.step(PlayerIntent {
+                travel_region: Some(WorldRegionId::SuzhouPeachTerrace as u8),
+                ..Default::default()
+            });
+            w.player.x_mm = -10_200;
+            w.player.z_mm = 174_600;
+            w.player.floor_level = 0;
+            w.step(PlayerIntent {
+                toggle_mount: true,
+                ..Default::default()
+            });
+            assert!(w.player.mounted_horse_idx.is_some());
+            for _ in 0..20 {
+                w.step(PlayerIntent {
+                    move_x: 1_000,
+                    ..Default::default()
+                });
+            }
+            assert!(
+                w.player.x_mm > -8_500,
+                "mounted gallop should cover >1.7m in 20 ticks"
+            );
+            w.step(PlayerIntent {
+                toggle_mount: true,
+                ..Default::default()
+            });
+            assert!(w.player.mounted_horse_idx.is_none());
+
+            // Substance chemistry: OilPressVat -> LampOil -> FireSea; WaterCistern -> Water -> IceSheet & ElectrifiedWater
+            let oil_idx = w
+                .scene
+                .props
+                .iter()
+                .position(|p| p.kind == PropKind::OilPressVat && !p.is_destroyed)
+                .expect("OilPressVat must exist");
+            let (ox, oz) = (w.scene.props[oil_idx].x_mm, w.scene.props[oil_idx].z_mm);
+            assert!(w.damage_prop(oil_idx, 120, 0, false));
+            assert!(
+                w.substance_pools
+                    .iter()
+                    .any(|p| p.kind == SubstancePoolKind::LampOil)
+            );
+            w.react_substance_pools(ox, oz, 2_000, ElemAxis::Fire, true);
+            assert!(
+                w.substance_pools
+                    .iter()
+                    .any(|p| p.kind == SubstancePoolKind::FireSea)
+            );
+
+            let cis_idx = w
+                .scene
+                .props
+                .iter()
+                .position(|p| p.kind == PropKind::WaterCistern && !p.is_destroyed)
+                .expect("WaterCistern must exist");
+            let (wx, wz) = (w.scene.props[cis_idx].x_mm, w.scene.props[cis_idx].z_mm);
+            assert!(w.damage_prop(cis_idx, 120, 0, false));
+            assert!(
+                w.substance_pools
+                    .iter()
+                    .any(|p| p.kind == SubstancePoolKind::Water)
+            );
+            w.react_substance_pools(wx, wz, 2_000, ElemAxis::Ice, false);
+            assert!(
+                w.substance_pools
+                    .iter()
+                    .any(|p| p.kind == SubstancePoolKind::IceSheet)
+            );
+
+            // 11th Menpai skill (`F5` AzureDragonDescent)
+            w.menpai_cd_ticks = 0;
+            assert!(w.try_cast_menpai_skill(MenpaiSkillId::AzureDragonDescent as u8));
+            w.step(PlayerIntent::default());
+            assert!(w.substance_reactions_total >= 2);
+            w.state_hash()
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn m34_pcg_tomb_crawl_puzzles_boss_weakness_and_repeatable_farm_are_deterministic() {
+        use jianghu_core::WeaponClass;
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let content = ContentRegistry::load_or_empty(&repo);
+        let run = || {
+            let mut w = SimWorld::new(340, 2_000, 96, &content);
+            // 1. Walk seamlessly up to the Qinghe Secret Tomb Entrance & enter via KeyV interact
+            let meta = TombSiteId::QingheCrypt.meta();
+            w.player.x_mm = meta.entrance_x_mm;
+            w.player.z_mm = meta.entrance_z_mm;
+            w.step(PlayerIntent {
+                interact_pressed: true,
+                ..Default::default()
+            });
+            assert!(w.active_tomb.active_inside);
+            assert_eq!(w.player.elevation_mm, TOMB_FLOOR_Y_MM);
+            let run0_seed = w.active_tomb.layout.pcg_seed;
+
+            // 2. Solve Bagua Plate (footstep) + Oil Brazier (interact) -> unlocks Boss Vault Gate 0!
+            let p0 = (
+                w.active_tomb.layout.puzzles[0].x_mm,
+                w.active_tomb.layout.puzzles[0].z_mm,
+            );
+            w.player.x_mm = p0.0;
+            w.player.z_mm = p0.1;
+            w.step(PlayerIntent::default());
+            assert!(w.active_tomb.layout.puzzles[0].solved);
+
+            let p1 = (
+                w.active_tomb.layout.puzzles[1].x_mm,
+                w.active_tomb.layout.puzzles[1].z_mm,
+            );
+            w.player.x_mm = p1.0;
+            w.player.z_mm = p1.1;
+            w.step(PlayerIntent {
+                interact_pressed: true,
+                ..Default::default()
+            });
+            assert!(w.active_tomb.layout.puzzles[1].solved);
+            assert!(w.active_tomb.layout.gates[0].opened);
+
+            // 3. Smash Cracked Secret Wall & loot Secret Epic Chest (+250 bps Mythic drop luck!)
+            let sw = (
+                w.active_tomb.layout.puzzles[2].x_mm,
+                w.active_tomb.layout.puzzles[2].z_mm,
+            );
+            w.apply_tomb_combat_hit(sw.0, sw.1, 0, 2_600, 95, false, ElemAxis::Fire);
+            assert!(w.active_tomb.layout.gates[2].opened);
+            let ch0 = (
+                w.active_tomb.layout.chests[0].x_mm,
+                w.active_tomb.layout.chests[0].z_mm,
+            );
+            w.player.x_mm = ch0.0;
+            w.player.z_mm = ch0.1;
+            w.step(PlayerIntent {
+                interact_pressed: true,
+                ..Default::default()
+            });
+            assert!(w.active_tomb.layout.chests[0].opened);
+            assert!(w.active_tomb.secret_luck_bps >= 250);
+
+            // 4. Exploit Xuanjia General's weakness (`WeaponClass::Qiang` + `ElemAxis::Xuan` lightning)
+            w.hero_build.weapon_class = WeaponClass::Qiang;
+            let (bx, bz) = (w.active_tomb.boss.x_mm, w.active_tomb.boss.z_mm);
+            w.player.x_mm = bx;
+            w.player.z_mm = bz + 1_600;
+            for _ in 0..8 {
+                if w.active_tomb.boss.alive {
+                    w.apply_tomb_combat_hit(bx, bz, 0, 3_000, 140, false, ElemAxis::Xuan);
+                }
+            }
+            assert!(w.active_tomb.boss.weakness_hits >= 1);
+            assert!(!w.active_tomb.boss.alive);
+            assert!(!w.active_tomb.loot_drops.is_empty());
+
+            // 5. Collect a loot pillar & trigger repeatable PCG farm reset (`run_index 0 -> 1`)!
+            let d0 = (
+                w.active_tomb.loot_drops[0].x_mm,
+                w.active_tomb.loot_drops[0].z_mm,
+            );
+            w.player.x_mm = d0.0;
+            w.player.z_mm = d0.1;
+            w.step(PlayerIntent {
+                interact_pressed: true,
+                ..Default::default()
+            });
+            assert!(w.active_tomb.loot_drops[0].collected);
+
+            w.step(PlayerIntent {
+                reset_tomb_dungeon: true,
+                ..Default::default()
+            });
+            assert_eq!(w.active_tomb.layout.run_index, 1);
+            assert_ne!(w.active_tomb.layout.pcg_seed, run0_seed);
+            assert!(w.active_tomb.boss.alive);
             w.state_hash()
         };
         assert_eq!(run(), run());

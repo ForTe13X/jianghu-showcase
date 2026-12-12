@@ -98,6 +98,20 @@ fn audio_kind_key(kind: SimAudioKind) -> u8 {
         SimAudioKind::BazookaBeam => 37,
         SimAudioKind::ShaoshangPulse => 38,
         SimAudioKind::StarChartChime => 39,
+        SimAudioKind::GoldenBellChime => 40,
+        SimAudioKind::FrostLotusChime => 41,
+        SimAudioKind::BlossomSwirl => 42,
+        SimAudioKind::SocialChime => 43,
+        SimAudioKind::CoinSteal => 44,
+        SimAudioKind::GuqinChord => 45,
+        SimAudioKind::SubstanceSplash => 46,
+        SimAudioKind::OilIgnite => 47,
+        SimAudioKind::IceFreeze => 48,
+        SimAudioKind::WaterShock => 49,
+        SimAudioKind::JadeShatter => 50,
+        SimAudioKind::HorseGallop => 51,
+        SimAudioKind::HorseNeigh => 52,
+        SimAudioKind::TigerRoar => 53,
     }
 }
 
@@ -170,6 +184,20 @@ impl LiveAudioBank {
             (SimAudioKind::BazookaBeam, 1.32),
             (SimAudioKind::ShaoshangPulse, 0.64),
             (SimAudioKind::StarChartChime, 1.42),
+            (SimAudioKind::GoldenBellChime, 1.48),
+            (SimAudioKind::FrostLotusChime, 1.12),
+            (SimAudioKind::BlossomSwirl, 0.86),
+            (SimAudioKind::SocialChime, 0.42),
+            (SimAudioKind::CoinSteal, 0.36),
+            (SimAudioKind::GuqinChord, 1.24),
+            (SimAudioKind::SubstanceSplash, 0.44),
+            (SimAudioKind::OilIgnite, 0.78),
+            (SimAudioKind::IceFreeze, 0.72),
+            (SimAudioKind::WaterShock, 0.68),
+            (SimAudioKind::JadeShatter, 0.62),
+            (SimAudioKind::HorseGallop, 0.24),
+            (SimAudioKind::HorseNeigh, 0.84),
+            (SimAudioKind::TigerRoar, 0.96),
         ];
         let mut clips = HashMap::with_capacity(variants.len());
         let mut seed = 0x517c_c1b7_2722_0a95u64;
@@ -819,6 +847,103 @@ fn mix_sfx_event(
                 gl,
                 gr,
             );
+        }
+        SimAudioKind::GoldenBellChime => {
+            // Monumental Shaolin cast-bronze temple bell toll + golden shockwave palm thud
+            mix_bell(buf_l, buf_r, start, 146.83, 1.38, 0.56, gl, gr);
+            mix_bell(buf_l, buf_r, start, 293.66, 1.15, 0.38, gl, gr);
+            mix_bell(buf_l, buf_r, start + 600, 440.0, 0.92, 0.24, gl, gr);
+            mix_sweep(buf_l, buf_r, start, 180.0, 52.0, 0.42, 0.46, gl, gr);
+        }
+        SimAudioKind::FrostLotusChime => {
+            // Crystalline Emei ice-lotus arpeggio + frosty shimmer
+            for (k, &hz) in [880.0f32, 1_174.66, 1_318.5, 1_760.0].iter().enumerate() {
+                mix_bell(buf_l, buf_r, start + k * 1_800, hz, 0.85, 0.22, gl, gr);
+            }
+            mix_noise_burst(
+                buf_l,
+                buf_r,
+                start + 1_200,
+                0.64,
+                0.16,
+                0.16,
+                gl,
+                gr,
+                sfx_seed,
+            );
+        }
+        SimAudioKind::BlossomSwirl => {
+            // Silken wind-whirl + pentatonic flute/petal flutter
+            mix_noise_burst(buf_l, buf_r, start, 0.72, 0.24, 0.22, gl, gr, sfx_seed);
+            mix_sweep(buf_l, buf_r, start, 620.0, 980.0, 0.34, 0.20, gl, gr);
+            mix_bell(buf_l, buf_r, start + 3_200, 783.99, 0.55, 0.18, gl, gr);
+        }
+        SimAudioKind::SocialChime => {
+            // Warm Northern Song jade-bell social greeting / humor / tea chime
+            mix_bell(buf_l, buf_r, start, 587.33, 0.32, 0.20, gl, gr);
+            mix_bell(buf_l, buf_r, start + 2_200, 783.99, 0.34, 0.20, gl, gr);
+        }
+        SimAudioKind::CoinSteal => {
+            // Crisp metallic copper-coin clink & pouch rustle
+            mix_bell(buf_l, buf_r, start, 2_240.0, 0.14, 0.26, gl, gr);
+            mix_bell(buf_l, buf_r, start + 1_800, 2_680.0, 0.16, 0.24, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.14, 0.12, 0.18, gl, gr, sfx_seed);
+        }
+        SimAudioKind::GuqinChord => {
+            // Plucked 7-string Northern Song *Guqin* pentatonic chord (`宫商角徵羽`)
+            for (k, &hz) in [261.63f32, 329.63, 392.0, 523.25, 659.25]
+                .iter()
+                .enumerate()
+            {
+                mix_bell(buf_l, buf_r, start + k * 2_400, hz, 0.96, 0.24, gl, gr);
+            }
+        }
+        SimAudioKind::SubstanceSplash => {
+            mix_noise_burst(buf_l, buf_r, start, 0.36, 0.34, 0.32, gl, gr, sfx_seed);
+            mix_sweep(buf_l, buf_r, start, 520.0, 180.0, 0.28, 0.16, gl, gr);
+        }
+        SimAudioKind::OilIgnite => {
+            mix_sweep(buf_l, buf_r, start, 160.0, 54.0, 0.62, 0.48, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.68, 0.42, 0.46, gl, gr, sfx_seed);
+        }
+        SimAudioKind::IceFreeze => {
+            mix_bell(buf_l, buf_r, start, 1_560.0, 0.56, 0.28, gl, gr);
+            mix_bell(buf_l, buf_r, start + 1_600, 2_340.0, 0.48, 0.22, gl, gr);
+            mix_sweep(buf_l, buf_r, start, 2_800.0, 920.0, 0.42, 0.18, gl, gr);
+        }
+        SimAudioKind::WaterShock => {
+            mix_noise_burst(buf_l, buf_r, start, 0.44, 0.38, 0.82, gl, gr, sfx_seed);
+            mix_sweep(buf_l, buf_r, start, 980.0, 180.0, 0.52, 0.34, gl, gr);
+            mix_bell(buf_l, buf_r, start + 900, 1_920.0, 0.34, 0.22, gl, gr);
+        }
+        SimAudioKind::JadeShatter => {
+            for (k, &hz) in [1_320.0f32, 1_760.0, 2_640.0, 3_520.0].iter().enumerate() {
+                mix_bell(buf_l, buf_r, start + k * 700, hz, 0.48, 0.24, gl, gr);
+            }
+        }
+        SimAudioKind::HorseGallop => {
+            // Crisp double hoof-clip cadence on stone/earth
+            mix_sweep(buf_l, buf_r, start, 210.0, 68.0, 0.08, 0.30, gl, gr);
+            mix_sweep(buf_l, buf_r, start + 3_200, 240.0, 74.0, 0.08, 0.26, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.09, 0.12, 0.25, gl, gr, sfx_seed);
+        }
+        SimAudioKind::HorseNeigh => {
+            mix_sweep(buf_l, buf_r, start, 460.0, 980.0, 0.28, 0.26, gl, gr);
+            mix_sweep(
+                buf_l,
+                buf_r,
+                start + 10_500,
+                920.0,
+                340.0,
+                0.48,
+                0.28,
+                gl,
+                gr,
+            );
+        }
+        SimAudioKind::TigerRoar => {
+            mix_sweep(buf_l, buf_r, start, 220.0, 62.0, 0.86, 0.52, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.76, 0.36, 0.22, gl, gr, sfx_seed);
         }
     }
 }

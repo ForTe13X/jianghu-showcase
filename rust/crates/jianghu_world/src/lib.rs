@@ -2,6 +2,11 @@
 //! *Yingzao Fashi* multi-district settlement, garden, farmland, terrain, and biome compiler.
 
 pub mod atlas;
+pub mod audit;
+pub mod citadel_graph;
+pub mod continent_pcg;
+pub mod dungeon;
+pub mod geology;
 pub mod settlement;
 pub mod streaming;
 
@@ -9,14 +14,44 @@ pub use atlas::{
     BiomeKind, CircuitInfo, CountyInfo, QINGHE_COUNTY_ID, QINGHE_ORIGIN_CHUNK, REGION_AREA_KM2,
     REGION_CHUNKS_PER_AXIS, REGION_SPAN_KM, SONG_CIRCUITS, SongRegionAtlas,
 };
+pub use audit::{
+    ArchvizDefect, ArchvizReport, ArchvizRoomInspection, OpenWorldSongAuditReport, UrbanCs2Report,
+    UrbanMetric, audit_interior_archviz, audit_open_world_songshard, audit_urban_planning_cs2,
+};
+pub use citadel_graph::{
+    SpatialEdge, SpatialEdgeKind, SpatialGraph, SpatialGraphAudit, SpatialZone,
+    tomb_dungeon_spatial_graph, windcliff_peak_castle_graph,
+};
+pub use continent_pcg::{
+    CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, CONTINENT_PLAYABLE_HALF_MM,
+    ChunkRoadSlab, ChunkRockPlacement, ChunkStructureKind, ChunkStructurePlacement,
+    ChunkTravelerPlacement, ChunkTreePlacement, ContinentChunkSpec, HERO_HUB_HALF_M, HeroStampDef,
+    SONG_HERO_STAMPS, StampKind, east_west_imperial_road_z, generate_song_continent_chunk,
+    is_chunk_inside_hero_hub, nearest_regional_stamp, north_south_imperial_road_x,
+    sample_continent_ground_height_m, sample_continent_ground_height_mm, sample_imperial_road,
+};
+pub use dungeon::{
+    BOSS_DROP_TIERS, BossDropTierSpec, TOMB_FLOOR_Y_MM, TOMB_WALL_H_MM, TombBossKind,
+    TombBossProfile, TombChestDef, TombDungeonLayout, TombGateDef, TombMobSpawn, TombPillarDef,
+    TombPropPlacement, TombPuzzleKind, TombPuzzleNode, TombRoomDef, TombRoomRole, TombSiteId,
+    TombSiteMeta, TombTrapGrate,
+};
+pub use geology::{
+    GEO_CELL_M, GEO_GRID_N, GEO_MAX_X_M, GEO_MAX_Z_M, GEO_MIN_X_M, GEO_MIN_Z_M, GEO_OASIS_CX_M,
+    GEO_OASIS_CZ_M, GEO_OASIS_WATER_Y_M, GEO_RIVER_WATER_Y_M, GeoBiome, GeoEcologyMetrics,
+    GeoTerrainField, HERO_HUB_STAMP_RADIUS_M, SONG_CONTINENT_HALF_M, SongLithology, SongMacroBiome,
+    SongMacroGeologySample, river_center_z, river_half_width, sample_song_macro_geology,
+};
 pub use settlement::{
-    BoatDef, BreakableWindowDef, BridgeDef, BuildingDef, BuildingId, ChestDef, ClueNodeDef,
-    ColumnDef, CoveBankDef, CropPatchDef, CropStyle, CurbStripDef, DistrictDef, DistrictPolicy,
-    FenceDef, FloorStyle, FloorZone, GazeboDef, GroundCoverDef, GroundCoverKind, LandmarkGateDef,
-    LanternLightDef, MazeGateDef, MazeLeverDef, PathSegmentDef, PierDef, PondDef, PromenadeLampDef,
-    PropDef, PropKind, PropMaterial, RaidSiteDef, RaidSiteKind, ResourceNodeDef, RockDef, RoomDef,
-    SettlementScene, StairDef, StallDef, TerrainMoundDef, TerrainMoundStyle, TerrainPlatformDef,
-    TerrainRampDef, TreeDef, TreeKind, UpperRoomDef, WallDef, WatchtowerDef, WaterfallDef,
-    WaypostDef, WorldRegionId,
+    BoatDef, BreakableWindowDef, BridgeDef, BuildingDef, BuildingId, CatenaryLanternDef, ChestDef,
+    ClueNodeDef, ColumnDef, CoveBankDef, CropPatchDef, CropStyle, CurbStripDef, DistrictDef,
+    DistrictPolicy, FenceDef, FloorStyle, FloorZone, GazeboDef, GroundCoverDef, GroundCoverKind,
+    HorseMountDef, LandmarkGateDef, LanternLightDef, MazeGateDef, MazeLeverDef, MilestoneSteleDef,
+    PathSegmentDef, PierDef, PondDef, PressurePlateDef, PromenadeLampDef, PropDef, PropKind,
+    PropMaterial, RaidSiteDef, RaidSiteKind, ResourceNodeDef, RockDef, RoomDef, RuralFarmhouseDef,
+    SettlementScene, SignalBeaconDef, StairDef, StallDef, SubstanceKind, SubstanceProps,
+    TeaShedDef, TerrainMoundDef, TerrainMoundStyle, TerrainPlatformDef, TerrainRampDef, TreeDef,
+    TreeKind, UpperRoomDef, WallDef, WallTurretDef, WatchtowerDef, WaterfallDef, WaypostDef,
+    WoodlandCreekDef, WorldRegionId,
 };
 pub use streaming::{ActiveChunkWindow, STREAM_RADIUS_CHUNKS, StreamedChunkSummary};

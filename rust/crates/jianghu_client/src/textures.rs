@@ -38,6 +38,67 @@ impl MaterialExtension for SongWaterExt {
 
 pub type SongWaterMaterial = ExtendedMaterial<StandardMaterial, SongWaterExt>;
 
+#[derive(ShaderType, Clone, Debug)]
+pub struct GeoTerrainParams {
+    /// `x = river_water_y, y = oasis_water_y, z = macro_scale, w = strata_strength`
+    pub hydrology: Vec4,
+    /// `xy = prevailing desert wind dir, z = ripple_strength, w = snow_sparkle`
+    pub aeolian: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct GeoTerrainExt {
+    #[uniform(100)]
+    pub geo: GeoTerrainParams,
+    #[texture(101)]
+    #[sampler(102)]
+    pub rock_diff: Handle<Image>,
+    #[texture(103)]
+    pub rock_norm: Handle<Image>,
+    #[texture(104)]
+    pub sand_diff: Handle<Image>,
+    #[texture(105)]
+    pub sand_norm: Handle<Image>,
+    #[texture(106)]
+    pub forest_diff: Handle<Image>,
+    #[texture(107)]
+    pub forest_norm: Handle<Image>,
+    #[texture(108)]
+    pub grass_diff: Handle<Image>,
+    #[texture(109)]
+    pub grass_norm: Handle<Image>,
+}
+
+impl MaterialExtension for GeoTerrainExt {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/terrain_geo.wesl".into()
+    }
+}
+
+pub type GeoTerrainMaterial = ExtendedMaterial<StandardMaterial, GeoTerrainExt>;
+
+#[derive(ShaderType, Clone, Debug)]
+pub struct SongWindowParams {
+    /// `x = room_depth, y = night_glow, z = lit_share, w = lattice_opacity`
+    pub interior_params: Vec4,
+    /// `xyz = sky reflection tint (linear), w = fresnel_strength`
+    pub reflection_params: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct SongLatticeWindowExt {
+    #[uniform(100)]
+    pub win_cfg: SongWindowParams,
+}
+
+impl MaterialExtension for SongLatticeWindowExt {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/song_lattice_window.wesl".into()
+    }
+}
+
+pub type SongLatticeWindowMaterial = ExtendedMaterial<StandardMaterial, SongLatticeWindowExt>;
+
 #[derive(Clone)]
 pub struct PbrTriple {
     pub diffuse: Handle<Image>,
@@ -146,7 +207,7 @@ fn load_ktx2(
             s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
                 address_mode_u: mode,
                 address_mode_v: mode,
-                anisotropy_clamp: 8,
+                anisotropy_clamp: 16,
                 ..ImageSamplerDescriptor::linear()
             });
         })
@@ -156,15 +217,25 @@ fn load_ktx2(
 #[derive(Resource)]
 #[allow(dead_code)]
 pub struct ProceduralTextures {
-    // Scanned 1024×1024 Zstd KTX2 full PBR triples (Diffuse + normal + AO/roughness/metal)
+    // Scanned 1024×1024..2048×2048 Zstd KTX2 full PBR triples (Diffuse + normal + AO/roughness/metal)
     pub grass: PbrTriple,
     pub pasture: PbrTriple,
     pub lawn: PbrTriple,
     pub woodland: PbrTriple,
+    pub forest_floor: PbrTriple,
     pub forest_litter: PbrTriple,
     pub dry_loam: PbrTriple,
+    pub alluvial_silt: PbrTriple,
+    pub field_loam: PbrTriple,
+    pub garden_mulch: PbrTriple,
     pub dirt: PbrTriple,
     pub gravel: PbrTriple,
+    pub cliff_strata: PbrTriple,
+    pub fortress_ashlar: PbrTriple,
+    pub running_bond_stone: PbrTriple,
+    pub quarry_tile: PbrTriple,
+    pub terrazzo_marble: PbrTriple,
+    pub celadon_glaze: PbrTriple,
     pub flagstone: PbrTriple,
     pub park_setts: PbrTriple,
     pub yard_drain_stone: PbrTriple,
@@ -172,20 +243,35 @@ pub struct ProceduralTextures {
     pub slate_yard: PbrTriple,
     pub limestone: PbrTriple,
     pub wood_floor: PbrTriple,
+    pub weathered_plank: PbrTriple,
     pub oak_plank: PbrTriple,
     pub reading_oak: PbrTriple,
+    pub grand_parquet: PbrTriple,
+    pub inlaid_parquet: PbrTriple,
     pub plaster_wall: PbrTriple,
     pub limewash: PbrTriple,
     pub roof_tile: PbrTriple,
     pub roof_slate: PbrTriple,
     pub red_brick: PbrTriple,
     pub aged_wood: PbrTriple,
+    pub deep_bark: PbrTriple,
     pub oak_timber: PbrTriple,
     pub door_timber: PbrTriple,
     pub linen_fabric: PbrTriple,
+    pub woven_twill: PbrTriple,
     pub leather: PbrTriple,
     pub bare_steel: PbrTriple,
     pub brass: PbrTriple,
+    // M32 Fab-inspired 1024px weathered architectural PBR triples
+    pub weathered_plaster: PbrTriple,
+    pub mossy_flagstone: PbrTriple,
+    pub kawara_tile: PbrTriple,
+    pub brocade_parasol: PbrTriple,
+    // M33 Fab-inspired 1024px character & creature PBR triples
+    pub char_song_brocade: PbrTriple,
+    pub char_shanwen_armor: PbrTriple,
+    pub char_worn_leather: PbrTriple,
+    pub creature_fur_scales: PbrTriple,
     // Botanical bark + clamped alpha-cutout foliage leaf-spray & understory triples
     pub oak_bark_pbr: PbrTriple,
     pub birch_bark_pbr: PbrTriple,
@@ -249,6 +335,65 @@ pub struct ProceduralTextures {
     pub glb_sika_deer: Handle<WorldAsset>,
     pub glb_mountain_wolf: Handle<WorldAsset>,
     pub glb_wild_boar: Handle<WorldAsset>,
+    // M28/M30 Blender 5.3 sculpted Song Dynasty fortress & interior PBR GLBs (8 new models)
+    pub glb_imperial_throne: Handle<WorldAsset>,
+    pub glb_scroll_bookshelf: Handle<WorldAsset>,
+    pub glb_stone_stupa_brazier: Handle<WorldAsset>,
+    pub glb_siege_ballista: Handle<WorldAsset>,
+    pub glb_alchemy_furnace: Handle<WorldAsset>,
+    pub glb_banquet_table: Handle<WorldAsset>,
+    pub glb_guqin_stand: Handle<WorldAsset>,
+    pub glb_hanging_bell: Handle<WorldAsset>,
+    // M32 Fab-grade Suzhou plaza props & 6 martial weapon archetypes (12 new Blender 5.3 GLBs)
+    pub glb_stone_guardian_lion: Handle<WorldAsset>,
+    pub glb_market_parasol: Handle<WorldAsset>,
+    pub glb_storyteller_stage: Handle<WorldAsset>,
+    pub glb_fruit_orchard_tree: Handle<WorldAsset>,
+    pub glb_amphora_cluster: Handle<WorldAsset>,
+    pub glb_catenary_lantern: Handle<WorldAsset>,
+    pub glb_weapon_jian: Handle<WorldAsset>,
+    pub glb_weapon_dadao: Handle<WorldAsset>,
+    pub glb_weapon_qiang: Handle<WorldAsset>,
+    pub glb_weapon_tiegon: Handle<WorldAsset>,
+    pub glb_weapon_tieshan: Handle<WorldAsset>,
+    pub glb_weapon_shuangbi: Handle<WorldAsset>,
+    // M33 Fab-grade layered hero armor modules, sculpted creatures & 10 interactive substance objects
+    pub glb_hero_cuirass: Handle<WorldAsset>,
+    pub glb_hero_pauldron_l: Handle<WorldAsset>,
+    pub glb_hero_pauldron_r: Handle<WorldAsset>,
+    pub glb_hero_tassets: Handle<WorldAsset>,
+    pub glb_hero_jade_crown: Handle<WorldAsset>,
+    pub glb_song_warhorse: Handle<WorldAsset>,
+    pub glb_mountain_tiger: Handle<WorldAsset>,
+    pub glb_red_crowned_crane: Handle<WorldAsset>,
+    pub glb_spirit_dragon: Handle<WorldAsset>,
+    pub glb_stone_well: Handle<WorldAsset>,
+    pub glb_water_cistern: Handle<WorldAsset>,
+    pub glb_oil_press_vat: Handle<WorldAsset>,
+    pub glb_incense_censer: Handle<WorldAsset>,
+    pub glb_herb_drying_rack: Handle<WorldAsset>,
+    pub glb_silk_loom: Handle<WorldAsset>,
+    pub glb_tea_kettle_stove: Handle<WorldAsset>,
+    pub glb_horse_hitching_post: Handle<WorldAsset>,
+    pub glb_jade_display_pedestal: Handle<WorldAsset>,
+    pub glb_firewood_stack: Handle<WorldAsset>,
+    // M34 Subterranean PCG Tomb-City & Unique Boss GLBs
+    pub glb_tomb_portal_arch: Handle<WorldAsset>,
+    pub glb_tomb_sarcophagus: Handle<WorldAsset>,
+    pub glb_tomb_boss_crest: Handle<WorldAsset>,
+    // M38 CC0 MakeHuman HM08 27-Joint + 10-FACS Northern Song Dynasty Character Suite (6 Somatotypes)
+    pub glb_m38_hero_xingzhe: Handle<WorldAsset>,
+    pub m38_hero_anims: [Handle<AnimationClip>; 6],
+    pub glb_m38_heroine_linwan: Handle<WorldAsset>,
+    pub m38_heroine_anims: [Handle<AnimationClip>; 4],
+    pub glb_m38_scholar_su: Handle<WorldAsset>,
+    pub m38_scholar_anims: [Handle<AnimationClip>; 4],
+    pub glb_m38_merchant_zhang: Handle<WorldAsset>,
+    pub m38_merchant_anims: [Handle<AnimationClip>; 4],
+    pub glb_m38_constable_zhan: Handle<WorldAsset>,
+    pub m38_constable_anims: [Handle<AnimationClip>; 4],
+    pub glb_m38_warlord_hu: Handle<WorldAsset>,
+    pub m38_warlord_anims: [Handle<AnimationClip>; 4],
     // Single-primitive meshes for GPU-instanced 1,600+ crowd citizens
     pub mesh_song_robe: Handle<Mesh>,
     pub mesh_song_head: Handle<Mesh>,
@@ -272,10 +417,20 @@ impl ProceduralTextures {
             pasture: PbrTriple::load(asset_server, "regional-pasture", "Diffuse"),
             lawn: PbrTriple::load(asset_server, "regional-cut-turf", "Diffuse"),
             woodland: PbrTriple::load(asset_server, "woodland211-floor", "Diffuse"),
+            forest_floor: PbrTriple::load(asset_server, "forest_floor", "Diffuse"),
             forest_litter: PbrTriple::load(asset_server, "natural-forest-litter", "Diffuse"),
             dry_loam: PbrTriple::load(asset_server, "natural-dry-loam", "Diffuse"),
+            alluvial_silt: PbrTriple::load(asset_server, "natural-alluvial-silt", "Diffuse"),
+            field_loam: PbrTriple::load(asset_server, "field-loam", "Diffuse"),
+            garden_mulch: PbrTriple::load(asset_server, "garden-mulch", "Diffuse"),
             dirt: PbrTriple::load(asset_server, "brown_mud_dry", "Diffuse"),
             gravel: PbrTriple::load(asset_server, "sandy_gravel", "Diffuse"),
+            cliff_strata: PbrTriple::load(asset_server, "song_cliff_strata", "Diffuse"),
+            fortress_ashlar: PbrTriple::load(asset_server, "exterior_wall_cladding_02", "Diffuse"),
+            running_bond_stone: PbrTriple::load(asset_server, "mill-running-bond", "Diffuse"),
+            quarry_tile: PbrTriple::load(asset_server, "kitchen129-quarry", "Diffuse"),
+            terrazzo_marble: PbrTriple::load(asset_server, "terrazzo_tiles", "Diffuse"),
+            celadon_glaze: PbrTriple::load(asset_server, "song_celadon_glaze", "Diffuse"),
             flagstone: PbrTriple::load(asset_server, "tower-dressed-stone", "Diffuse"),
             park_setts: PbrTriple::load(asset_server, "park-setts", "Diffuse"),
             yard_drain_stone: PbrTriple::load(asset_server, "yard-drain-stone", "Diffuse"),
@@ -283,20 +438,33 @@ impl ProceduralTextures {
             slate_yard: PbrTriple::load(asset_server, "yard-graded-stone", "Diffuse"),
             limestone: PbrTriple::load(asset_server, "residential-limestone", "Diffuse"),
             wood_floor: PbrTriple::load(asset_server, "wood_floor", "Diffuse"),
+            weathered_plank: PbrTriple::load(asset_server, "weathered_plank_siding", "Diffuse"),
             oak_plank: PbrTriple::load(asset_server, "upper-strip-oak", "Diffuse"),
             reading_oak: PbrTriple::load(asset_server, "library138-reading-oak", "Diffuse"),
+            grand_parquet: PbrTriple::load(asset_server, "cinema150-block-parquet", "Diffuse"),
+            inlaid_parquet: PbrTriple::load(asset_server, "living128-parquet", "Diffuse"),
             plaster_wall: PbrTriple::load(asset_server, "auditorium-plaster", "Diffuse"),
             limewash: PbrTriple::load(asset_server, "upper-limewash", "Diffuse"),
             roof_tile: PbrTriple::load(asset_server, "roof_tiles", "Diffuse"),
             roof_slate: PbrTriple::load(asset_server, "roof_slates_02", "Diffuse"),
             red_brick: PbrTriple::load(asset_server, "red_brick_03", "Diffuse"),
-            aged_wood: PbrTriple::load(asset_server, "aged-wood", "Diffuse"),
-            oak_timber: PbrTriple::load(asset_server, "oak-timber", "Diffuse"),
+            aged_wood: PbrTriple::load(asset_server, "song_lacquer_timber", "Diffuse"),
+            deep_bark: PbrTriple::load(asset_server, "grounded-bark", "Diffuse"),
+            oak_timber: PbrTriple::load(asset_server, "door-timber", "Diffuse"),
             door_timber: PbrTriple::load(asset_server, "door-timber", "Diffuse"),
-            linen_fabric: PbrTriple::load(asset_server, "linen-fabric", "Diffuse"),
-            leather: PbrTriple::load(asset_server, "leather", "Diffuse"),
-            bare_steel: PbrTriple::load(asset_server, "bare-steel", "Diffuse"),
-            brass: PbrTriple::load(asset_server, "brass", "Diffuse"),
+            linen_fabric: PbrTriple::load(asset_server, "person-everyday-knit", "Diffuse"),
+            woven_twill: PbrTriple::load(asset_server, "bank-tobacco-twill", "Diffuse"),
+            leather: PbrTriple::load(asset_server, "person-boot-leather", "Diffuse"),
+            bare_steel: PbrTriple::load(asset_server, "song_forged_steel", "Diffuse"),
+            brass: PbrTriple::load(asset_server, "song_verdigris_bronze", "Diffuse"),
+            weathered_plaster: PbrTriple::load(asset_server, "song_weathered_plaster", "Diffuse"),
+            mossy_flagstone: PbrTriple::load(asset_server, "song_mossy_flagstone", "Diffuse"),
+            kawara_tile: PbrTriple::load(asset_server, "song_kawara_tile", "Diffuse"),
+            brocade_parasol: PbrTriple::load(asset_server, "song_brocade_parasol", "Diffuse"),
+            char_song_brocade: PbrTriple::load(asset_server, "char_song_brocade", "Diffuse"),
+            char_shanwen_armor: PbrTriple::load(asset_server, "char_shanwen_armor", "Diffuse"),
+            char_worn_leather: PbrTriple::load(asset_server, "char_worn_leather", "Diffuse"),
+            creature_fur_scales: PbrTriple::load(asset_server, "creature_fur_scales", "Diffuse"),
             oak_bark_pbr: PbrTriple::load_custom(
                 asset_server,
                 "oak-bark",
@@ -333,25 +501,25 @@ impl ProceduralTextures {
                 false,
                 ImageAddressMode::Repeat,
             ),
-            celadon_tile: images.add(make_tiled(256, celadon_tile_px)),
-            lattice_window: images.add(make_clamped(256, lattice_px)),
-            ink_screen: images.add(make_clamped(256, ink_screen_px)),
-            foliage_leaf: images.add(make_tiled(256, foliage_px)),
-            decal_wine: images.add(make_clamped(192, decal_wine_px)),
-            decal_scorch: images.add(make_clamped(192, decal_scorch_px)),
-            decal_frost: images.add(make_clamped(192, decal_frost_px)),
-            decal_ink: images.add(make_clamped(192, decal_ink_px)),
-            decal_thunder: images.add(make_clamped(192, decal_thunder_px)),
-            decal_snare: images.add(make_clamped(192, decal_snare_px)),
-            decal_dust: images.add(make_clamped(192, decal_dust_px)),
-            decal_molten_crack: images.add(make_clamped(256, decal_molten_crack_px)),
-            plaza_medallion: images.add(make_clamped(384, plaza_medallion_px)),
-            vfx_bagua_array: images.add(make_clamped(512, vfx_bagua_array_px)),
-            vfx_flame_plume: images.add(make_clamped(256, vfx_flame_plume_px)),
-            vfx_smoke_wisp: images.add(make_clamped(192, vfx_smoke_wisp_px)),
-            vfx_spark_streak: images.add(make_clamped(128, vfx_spark_streak_px)),
-            vfx_frost_shard: images.add(make_clamped(256, vfx_frost_shard_px)),
-            vfx_aura_flare: images.add(make_clamped(192, vfx_aura_flare_px)),
+            celadon_tile: images.add(make_tiled(512, celadon_tile_px)),
+            lattice_window: images.add(make_clamped(512, lattice_px)),
+            ink_screen: images.add(make_clamped(512, ink_screen_px)),
+            foliage_leaf: images.add(make_tiled(512, foliage_px)),
+            decal_wine: images.add(make_clamped(384, decal_wine_px)),
+            decal_scorch: images.add(make_clamped(384, decal_scorch_px)),
+            decal_frost: images.add(make_clamped(384, decal_frost_px)),
+            decal_ink: images.add(make_clamped(384, decal_ink_px)),
+            decal_thunder: images.add(make_clamped(384, decal_thunder_px)),
+            decal_snare: images.add(make_clamped(384, decal_snare_px)),
+            decal_dust: images.add(make_clamped(384, decal_dust_px)),
+            decal_molten_crack: images.add(make_clamped(512, decal_molten_crack_px)),
+            plaza_medallion: images.add(make_clamped(768, plaza_medallion_px)),
+            vfx_bagua_array: images.add(make_clamped(1024, vfx_bagua_array_px)),
+            vfx_flame_plume: images.add(make_clamped(512, vfx_flame_plume_px)),
+            vfx_smoke_wisp: images.add(make_clamped(384, vfx_smoke_wisp_px)),
+            vfx_spark_streak: images.add(make_clamped(256, vfx_spark_streak_px)),
+            vfx_frost_shard: images.add(make_clamped(512, vfx_frost_shard_px)),
+            vfx_aura_flare: images.add(make_clamped(384, vfx_aura_flare_px)),
             glb_wine_jar: glb("wine_jar"),
             glb_wine_vat: glb("wine_vat"),
             glb_tea_table: glb("tea_table"),
@@ -377,6 +545,90 @@ impl ProceduralTextures {
             glb_sika_deer: glb("sika_deer"),
             glb_mountain_wolf: glb("mountain_wolf"),
             glb_wild_boar: glb("wild_boar"),
+            glb_imperial_throne: glb("imperial_throne"),
+            glb_scroll_bookshelf: glb("scroll_bookshelf"),
+            glb_stone_stupa_brazier: glb("stone_stupa_brazier"),
+            glb_siege_ballista: glb("siege_ballista"),
+            glb_alchemy_furnace: glb("alchemy_furnace"),
+            glb_banquet_table: glb("carved_banquet_table"),
+            glb_guqin_stand: glb("guqin_stand"),
+            glb_hanging_bell: glb("hanging_bell_stand"),
+            glb_stone_guardian_lion: glb("stone_guardian_lion"),
+            glb_market_parasol: glb("market_parasol"),
+            glb_storyteller_stage: glb("storyteller_stage"),
+            glb_fruit_orchard_tree: glb("fruit_orchard_tree"),
+            glb_amphora_cluster: glb("amphora_barrel_cluster"),
+            glb_catenary_lantern: glb("catenary_lantern_cluster"),
+            glb_weapon_jian: glb("weapon_jian"),
+            glb_weapon_dadao: glb("weapon_dadao"),
+            glb_weapon_qiang: glb("weapon_qiang"),
+            glb_weapon_tiegon: glb("weapon_tiegon"),
+            glb_weapon_tieshan: glb("weapon_tieshan"),
+            glb_weapon_shuangbi: glb("weapon_shuangbi"),
+            glb_hero_cuirass: glb("hero_shanwen_cuirass"),
+            glb_hero_pauldron_l: glb("hero_pauldron_l"),
+            glb_hero_pauldron_r: glb("hero_pauldron_r"),
+            glb_hero_tassets: glb("hero_waist_tassets"),
+            glb_hero_jade_crown: glb("hero_jade_crown_coiffure"),
+            glb_song_warhorse: glb("song_warhorse"),
+            glb_mountain_tiger: glb("mountain_tiger"),
+            glb_red_crowned_crane: glb("red_crowned_crane"),
+            glb_spirit_dragon: glb("spirit_dragon_boss"),
+            glb_stone_well: glb("stone_well"),
+            glb_water_cistern: glb("water_cistern"),
+            glb_oil_press_vat: glb("oil_press_vat"),
+            glb_incense_censer: glb("incense_censer"),
+            glb_herb_drying_rack: glb("herb_drying_rack"),
+            glb_silk_loom: glb("silk_loom"),
+            glb_tea_kettle_stove: glb("tea_kettle_stove"),
+            glb_horse_hitching_post: glb("horse_hitching_post"),
+            glb_jade_display_pedestal: glb("jade_display_pedestal"),
+            glb_firewood_stack: glb("firewood_stack"),
+            glb_tomb_portal_arch: glb("tomb_portal_arch"),
+            glb_tomb_sarcophagus: glb("tomb_sarcophagus"),
+            glb_tomb_boss_crest: glb("tomb_boss_crest"),
+            glb_m38_hero_xingzhe: glb("m38_chars/song_hero_xingzhe_27j"),
+            m38_hero_anims: std::array::from_fn(|i| {
+                asset_server.load(
+                    GltfAssetLabel::Animation(i)
+                        .from_asset("models/m38_chars/song_hero_xingzhe_27j.glb"),
+                )
+            }),
+            glb_m38_heroine_linwan: glb("m38_chars/song_heroine_linwan_27j"),
+            m38_heroine_anims: std::array::from_fn(|i| {
+                asset_server.load(
+                    GltfAssetLabel::Animation(i)
+                        .from_asset("models/m38_chars/song_heroine_linwan_27j.glb"),
+                )
+            }),
+            glb_m38_scholar_su: glb("m38_chars/song_scholar_su_27j"),
+            m38_scholar_anims: std::array::from_fn(|i| {
+                asset_server.load(
+                    GltfAssetLabel::Animation(i)
+                        .from_asset("models/m38_chars/song_scholar_su_27j.glb"),
+                )
+            }),
+            glb_m38_merchant_zhang: glb("m38_chars/song_merchant_zhang_27j"),
+            m38_merchant_anims: std::array::from_fn(|i| {
+                asset_server.load(
+                    GltfAssetLabel::Animation(i)
+                        .from_asset("models/m38_chars/song_merchant_zhang_27j.glb"),
+                )
+            }),
+            glb_m38_constable_zhan: glb("m38_chars/song_constable_zhan_27j"),
+            m38_constable_anims: std::array::from_fn(|i| {
+                asset_server.load(
+                    GltfAssetLabel::Animation(i)
+                        .from_asset("models/m38_chars/song_constable_zhan_27j.glb"),
+                )
+            }),
+            glb_m38_warlord_hu: glb("m38_chars/song_warlord_hu_27j"),
+            m38_warlord_anims: std::array::from_fn(|i| {
+                asset_server.load(
+                    GltfAssetLabel::Animation(i)
+                        .from_asset("models/m38_chars/song_warlord_hu_27j.glb"),
+                )
+            }),
             mesh_song_robe: asset_server.load(
                 GltfAssetLabel::Primitive {
                     mesh: 0,
@@ -409,6 +661,14 @@ impl ProceduralTextures {
             &self.reading_oak.diffuse,
             &self.roof_tile.diffuse,
             &self.roof_slate.diffuse,
+            &self.weathered_plaster.diffuse,
+            &self.mossy_flagstone.diffuse,
+            &self.kawara_tile.diffuse,
+            &self.brocade_parasol.diffuse,
+            &self.char_song_brocade.diffuse,
+            &self.char_shanwen_armor.diffuse,
+            &self.char_worn_leather.diffuse,
+            &self.creature_fur_scales.diffuse,
             &self.limewash.diffuse,
             &self.linen_fabric.diffuse,
             &self.oak_bark_pbr.diffuse,
@@ -420,6 +680,18 @@ impl ProceduralTextures {
             &self.curb_dirt_a.diffuse,
             &self.leaf_scatter_a.diffuse,
             &self.puddle_a.diffuse,
+            &self.alluvial_silt.diffuse,
+            &self.cliff_strata.diffuse,
+            &self.fortress_ashlar.diffuse,
+            &self.running_bond_stone.diffuse,
+            &self.quarry_tile.diffuse,
+            &self.terrazzo_marble.diffuse,
+            &self.celadon_glaze.diffuse,
+            &self.grand_parquet.diffuse,
+            &self.deep_bark.diffuse,
+            &self.bare_steel.diffuse,
+            &self.brass.diffuse,
+            &self.aged_wood.diffuse,
             &self.water_normal,
         ];
         if imgs
@@ -454,6 +726,32 @@ impl ProceduralTextures {
             &self.glb_sika_deer,
             &self.glb_mountain_wolf,
             &self.glb_wild_boar,
+            &self.glb_imperial_throne,
+            &self.glb_scroll_bookshelf,
+            &self.glb_stone_stupa_brazier,
+            &self.glb_siege_ballista,
+            &self.glb_alchemy_furnace,
+            &self.glb_banquet_table,
+            &self.glb_guqin_stand,
+            &self.glb_hanging_bell,
+            &self.glb_hero_cuirass,
+            &self.glb_song_warhorse,
+            &self.glb_mountain_tiger,
+            &self.glb_red_crowned_crane,
+            &self.glb_spirit_dragon,
+            &self.glb_stone_well,
+            &self.glb_water_cistern,
+            &self.glb_oil_press_vat,
+            &self.glb_incense_censer,
+            &self.glb_herb_drying_rack,
+            &self.glb_silk_loom,
+            &self.glb_tea_kettle_stove,
+            &self.glb_horse_hitching_post,
+            &self.glb_jade_display_pedestal,
+            &self.glb_firewood_stack,
+            &self.glb_tomb_portal_arch,
+            &self.glb_tomb_sarcophagus,
+            &self.glb_tomb_boss_crest,
             &self.prop_market_crates,
             &self.prop_stoneware,
             &self.prop_marsh_rug,

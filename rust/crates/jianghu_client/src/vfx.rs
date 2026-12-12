@@ -13,7 +13,9 @@ use bevy::{
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
-use jianghu_sim::{BossTelegraphShape, DecalKind, SimVfxEvent, SimVfxKind, SkillFieldKind};
+use jianghu_sim::{
+    BossTelegraphShape, DecalKind, SimVfxEvent, SimVfxKind, SkillFieldKind, SubstancePoolKind,
+};
 use jianghu_world::PropMaterial;
 use rustc_hash::FxHashMap;
 
@@ -145,6 +147,13 @@ pub struct SkillFieldVisual {
     pub base_y: f32,
 }
 
+pub type SpawnedPoolEntry = (
+    Entity,
+    SubstancePoolKind,
+    Handle<WuxiaVfxMaterial>,
+    Option<Handle<WuxiaVfxMaterial>>,
+);
+
 #[derive(Resource)]
 pub struct VfxAssets {
     pub crescent_ink: Handle<Mesh>,
@@ -177,6 +186,9 @@ pub struct VfxAssets {
     pub decal_mats: FxHashMap<u8, Handle<StandardMaterial>>,
     pub spawned_decals: FxHashMap<u32, Entity>,
     pub spawned_fields: FxHashMap<u32, Entity>,
+    /// M33 sculpted Blender 5.3 Mythic Azure Spirit Dragon (`盘云应龙`) + live volumetric substance pools.
+    pub glb_spirit_dragon: Handle<WorldAsset>,
+    pub spawned_pools: FxHashMap<u32, SpawnedPoolEntry>,
 }
 
 /// Custom smoothly tapered double-sided crescent blade ribbon with arc UVs centered facing `+X`.
@@ -815,6 +827,8 @@ pub fn init_vfx(
         decal_mats,
         spawned_decals: FxHashMap::default(),
         spawned_fields: FxHashMap::default(),
+        glb_spirit_dragon: tex.glb_spirit_dragon.clone(),
+        spawned_pools: FxHashMap::default(),
     });
 }
 
@@ -883,8 +897,35 @@ pub fn drain_and_spawn_vfx(
         let yaw_rad = -(f32::from(ev.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
         let r = m(ev.radius_mm).max(0.6);
         particles.burst_for_vfx(ev.kind, pos, yaw_rad, r, ev.charge_stage);
+        // M35 Hyperbolic Mythological Radiance Flash: illuminate nearby carved stone, armor & water!
+        if let Some(myth) = crate::wuxia_mythos::manifestation_for_vfx(ev.kind) {
+            let max_c = myth.core_hdr[0]
+                .max(myth.core_hdr[1])
+                .max(myth.core_hdr[2])
+                .max(1.0);
+            let light_rgb = Color::srgb(
+                (myth.core_hdr[0] / max_c).clamp(0.15, 1.0),
+                (myth.core_hdr[1] / max_c).clamp(0.15, 1.0),
+                (myth.core_hdr[2] / max_c).clamp(0.15, 1.0),
+            );
+            commands.spawn((
+                PointLight {
+                    color: light_rgb,
+                    intensity: myth.flash_lumens,
+                    range: myth.flash_range_m,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_translation(pos + Vec3::Y * 1.45),
+                FlashPointLight {
+                    age: 0.0,
+                    lifetime: 0.42,
+                    peak_intensity: myth.flash_lumens,
+                },
+            ));
+        }
         let stage_boost =
-            1.0 + f32::from(ev.charge_stage) * 0.28 + if ev.empowered { 0.42 } else { 0.0 };
+            1.15 + f32::from(ev.charge_stage) * 0.34 + if ev.empowered { 0.48 } else { 0.0 };
         let h = [
             ev.hdr_rgb[0] * stage_boost,
             ev.hdr_rgb[1] * stage_boost,
@@ -3165,6 +3206,593 @@ pub fn drain_and_spawn_vfx(
                     1.65,
                 );
             }
+            SimVfxKind::LingboMirageRing => {
+                // `逍遥派 · 凌波洛神阵`: 5 luminous jade-ink mirage clones + twin sweeping lotus waves
+                let jade_core = hdr_mat(
+                    &mut materials,
+                    [0.28, 0.94, 0.86],
+                    [1.4, 5.2, 4.6],
+                    0.84,
+                    true,
+                );
+                let jade_rim = hdr_mat(
+                    &mut materials,
+                    [0.68, 1.0, 0.94],
+                    [2.2, 5.8, 5.4],
+                    0.92,
+                    true,
+                );
+                let ground = Vec3::new(
+                    pos.x,
+                    if sim.active_tomb.active_inside {
+                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    } else {
+                        pos.y.max(0.08)
+                    },
+                    pos.z,
+                );
+                commands.spawn((
+                    Mesh3d(assets.ring_thick.clone()),
+                    MeshMaterial3d(jade_rim.clone()),
+                    NotShadowCaster,
+                    Transform::from_translation(ground + Vec3::Y * 0.08)
+                        .with_scale(Vec3::splat(1.0)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.85,
+                        motion: VfxMotion::BurstExpand {
+                            start_s: 1.0,
+                            end_s: r * 1.12,
+                            rise_speed: 0.2,
+                        },
+                    },
+                ));
+                for k in 0..5 {
+                    let ang = k as f32 * (std::f32::consts::TAU / 5.0);
+                    let mp =
+                        ground + Vec3::new(ang.cos() * (r * 0.62), 0.95, ang.sin() * (r * 0.62));
+                    commands.spawn((
+                        Mesh3d(assets.cyl.clone()),
+                        MeshMaterial3d(jade_core.clone()),
+                        NotShadowCaster,
+                        Transform::from_translation(mp)
+                            .with_rotation(Quat::from_rotation_y(-ang))
+                            .with_scale(Vec3::new(0.42, 1.85, 0.28)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 1.15,
+                            motion: VfxMotion::FadeGhost,
+                        },
+                    ));
+                    commands.spawn((
+                        Mesh3d(assets.sphere.clone()),
+                        MeshMaterial3d(jade_rim.clone()),
+                        NotShadowCaster,
+                        Transform::from_translation(mp + Vec3::Y * 1.05)
+                            .with_scale(Vec3::splat(0.24)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 1.15,
+                            motion: VfxMotion::FadeGhost,
+                        },
+                    ));
+                }
+                spawn_flash(
+                    &mut commands,
+                    ground + Vec3::Y * 2.2,
+                    [0.24, 0.94, 0.86],
+                    520_000.0,
+                    20.0,
+                    0.85,
+                );
+            }
+            SimVfxKind::GoldenPalmBellDome => {
+                // `少林寺 · 达摩金钟掌`: intricate hollow golden cast-bell rib lattice + rising shock rings + 5 Buddha palm pillars
+                let bell_bronze = hdr_mat(
+                    &mut materials,
+                    [0.98, 0.74, 0.18],
+                    [4.2, 2.8, 0.45],
+                    0.88,
+                    false,
+                );
+                let bell_rim = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.90, 0.44],
+                    [6.8, 4.8, 1.15],
+                    0.94,
+                    true,
+                );
+                let ground = Vec3::new(
+                    pos.x,
+                    if sim.active_tomb.active_inside {
+                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    } else {
+                        pos.y.max(0.08)
+                    },
+                    pos.z,
+                );
+                // Engraved golden lotus-seal floor ring + crown halo ring (hollow — never washes out terrain!)
+                commands.spawn((
+                    Mesh3d(assets.ring_thick.clone()),
+                    MeshMaterial3d(bell_bronze.clone()),
+                    NotShadowCaster,
+                    Transform::from_translation(ground + Vec3::Y * 0.12)
+                        .with_scale(Vec3::splat(r * 0.88)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 1.35,
+                        motion: VfxMotion::WhirlSpin {
+                            spin_speed: 1.4,
+                            start_s: r * 0.72,
+                            end_s: r * 0.98,
+                        },
+                    },
+                ));
+                commands.spawn((
+                    Mesh3d(assets.ring_thick.clone()),
+                    MeshMaterial3d(bell_rim.clone()),
+                    NotShadowCaster,
+                    Transform::from_translation(ground + Vec3::Y * 4.45)
+                        .with_scale(Vec3::splat(r * 0.36)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 1.30,
+                        motion: VfxMotion::WhirlSpin {
+                            spin_speed: -2.6,
+                            start_s: r * 0.28,
+                            end_s: r * 0.44,
+                        },
+                    },
+                ));
+                // 8 arched bronze-gold temple-bell ribs forming a filigree hollow pagoda-bell cage
+                for rib_i in 0..8 {
+                    let ang = rib_i as f32 * (std::f32::consts::TAU / 8.0);
+                    let rp =
+                        ground + Vec3::new(ang.cos() * (r * 0.62), 2.25, ang.sin() * (r * 0.62));
+                    let tilt = Quat::from_rotation_y(-ang + std::f32::consts::FRAC_PI_2)
+                        * Quat::from_rotation_x(-0.26);
+                    commands.spawn((
+                        Mesh3d(assets.cyl.clone()),
+                        MeshMaterial3d(bell_bronze.clone()),
+                        NotShadowCaster,
+                        Transform::from_translation(rp)
+                            .with_rotation(tilt)
+                            .with_scale(Vec3::new(0.16, 4.65, 0.16)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 1.25,
+                            motion: VfxMotion::ThunderColumn { base_r: 0.18 },
+                        },
+                    ));
+                }
+                // 4 concentric resonant temple-bell shock rings rising skyward
+                for ring_i in 0..4 {
+                    commands.spawn((
+                        Mesh3d(assets.ring_thick.clone()),
+                        MeshMaterial3d(bell_rim.clone()),
+                        NotShadowCaster,
+                        Transform::from_translation(
+                            ground + Vec3::Y * (0.14 + ring_i as f32 * 0.85),
+                        )
+                        .with_scale(Vec3::splat(1.4)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 0.95 + ring_i as f32 * 0.16,
+                            motion: VfxMotion::BurstExpand {
+                                start_s: 1.2 + ring_i as f32 * 0.35,
+                                end_s: r * (1.06 + ring_i as f32 * 0.10),
+                                rise_speed: 1.35,
+                            },
+                        },
+                    ));
+                }
+                // 5 descending golden Buddha palm-finger light pillars
+                for f_i in 0..5 {
+                    let ang = f_i as f32 * (std::f32::consts::TAU / 5.0);
+                    let fp =
+                        ground + Vec3::new(ang.cos() * (r * 0.44), 3.4, ang.sin() * (r * 0.44));
+                    commands.spawn((
+                        Mesh3d(assets.cyl.clone()),
+                        MeshMaterial3d(bell_rim.clone()),
+                        NotShadowCaster,
+                        Transform::from_translation(fp).with_scale(Vec3::new(0.32, 6.8, 0.32)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 0.90,
+                            motion: VfxMotion::ThunderColumn { base_r: 0.34 },
+                        },
+                    ));
+                }
+                spawn_flash(
+                    &mut commands,
+                    ground + Vec3::Y * 3.8,
+                    [1.0, 0.84, 0.30],
+                    780_000.0,
+                    26.0,
+                    1.25,
+                );
+            }
+            SimVfxKind::FrostLotusEruption => {
+                // `峨眉派 · 冰魄广寒莲`: sculpted 2-tier 12-petal crystalline frost lotus blooming upward
+                let ice_petal = hdr_mat(
+                    &mut materials,
+                    [0.52, 0.90, 1.0],
+                    [1.8, 4.6, 6.8],
+                    0.84,
+                    false,
+                );
+                let ice_core = hdr_mat(
+                    &mut materials,
+                    [0.88, 0.98, 1.0],
+                    [3.6, 6.2, 8.2],
+                    0.95,
+                    true,
+                );
+                let ground = Vec3::new(
+                    pos.x,
+                    if sim.active_tomb.active_inside {
+                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    } else {
+                        pos.y.max(0.08)
+                    },
+                    pos.z,
+                );
+                commands.spawn((
+                    Mesh3d(assets.ring_thick.clone()),
+                    MeshMaterial3d(ice_core.clone()),
+                    NotShadowCaster,
+                    Transform::from_translation(ground + Vec3::Y * 0.08)
+                        .with_scale(Vec3::splat(1.0)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 1.05,
+                        motion: VfxMotion::BurstExpand {
+                            start_s: 1.0,
+                            end_s: r * 1.10,
+                            rise_speed: 0.35,
+                        },
+                    },
+                ));
+                for k in 0..12 {
+                    let ang = k as f32 * (std::f32::consts::TAU / 12.0);
+                    let outer = k % 2 == 0;
+                    let dist = if outer { r * 0.56 } else { r * 0.30 };
+                    let tilt = if outer { 0.68 } else { 0.36 };
+                    let p_pos = ground + Vec3::new(ang.cos() * dist, 1.35, ang.sin() * dist);
+                    commands.spawn((
+                        Mesh3d(assets.cone.clone()),
+                        MeshMaterial3d(if outer {
+                            ice_petal.clone()
+                        } else {
+                            ice_core.clone()
+                        }),
+                        NotShadowCaster,
+                        Transform::from_translation(p_pos)
+                            .with_rotation(
+                                Quat::from_rotation_y(-ang + std::f32::consts::FRAC_PI_2)
+                                    * Quat::from_rotation_x(tilt),
+                            )
+                            .with_scale(Vec3::new(0.58, if outer { 3.2 } else { 2.5 }, 0.24)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 1.45,
+                            motion: VfxMotion::FrostErupt { final_scale: 1.0 },
+                        },
+                    ));
+                }
+                spawn_flash(
+                    &mut commands,
+                    ground + Vec3::Y * 2.8,
+                    [0.56, 0.92, 1.0],
+                    780_000.0,
+                    24.0,
+                    1.25,
+                );
+            }
+            SimVfxKind::PeachBlossomDance => {
+                // `姑苏醉仙 · 落英醉仙舞`: swirling crimson-pink peach blossom tempest + dual sword ribbons
+                let petal_pink = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.54, 0.72],
+                    [5.8, 2.2, 3.8],
+                    0.90,
+                    true,
+                );
+                let blossom_gold = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.84, 0.52],
+                    [6.2, 4.4, 1.8],
+                    0.92,
+                    true,
+                );
+                let ground = Vec3::new(pos.x, pos.y.max(0.10), pos.z);
+                for tier in 0..3 {
+                    commands.spawn((
+                        Mesh3d(assets.ring_razor.clone()),
+                        MeshMaterial3d(if tier == 1 {
+                            blossom_gold.clone()
+                        } else {
+                            petal_pink.clone()
+                        }),
+                        NotShadowCaster,
+                        Transform::from_translation(ground + Vec3::Y * (0.45 + tier as f32 * 1.15))
+                            .with_rotation(Quat::from_euler(
+                                EulerRot::XYZ,
+                                0.14 * (tier as f32 - 1.0),
+                                0.0,
+                                0.10,
+                            ))
+                            .with_scale(Vec3::splat(r * (0.62 + tier as f32 * 0.20))),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 1.25,
+                            motion: VfxMotion::WhirlSpin {
+                                spin_speed: 6.2 - tier as f32 * 1.1,
+                                start_s: r * 0.42,
+                                end_s: r * (0.95 + tier as f32 * 0.14),
+                            },
+                        },
+                    ));
+                }
+                for k in 0..16 {
+                    let ang = k as f32 * (std::f32::consts::TAU / 16.0);
+                    let pr = r * (0.28 + (k % 4) as f32 * 0.20);
+                    let py = 0.75 + (k % 5) as f32 * 0.65;
+                    commands.spawn((
+                        Mesh3d(assets.crescent_ink.clone()),
+                        MeshMaterial3d(petal_pink.clone()),
+                        NotShadowCaster,
+                        Transform::from_translation(
+                            ground + Vec3::new(ang.cos() * pr, py, ang.sin() * pr),
+                        )
+                        .with_rotation(Quat::from_euler(EulerRot::YXZ, -ang, 0.45, 0.35))
+                        .with_scale(Vec3::splat(0.95)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 1.10,
+                            motion: VfxMotion::BladeSweep {
+                                spin_speed: 4.8,
+                                forward_speed: 1.2,
+                                yaw_rad: ang,
+                            },
+                        },
+                    ));
+                }
+                spawn_flash(
+                    &mut commands,
+                    ground + Vec3::Y * 2.4,
+                    [1.0, 0.56, 0.74],
+                    760_000.0,
+                    24.0,
+                    1.15,
+                );
+            }
+            SimVfxKind::ActivityEmoteBurst => {
+                // Crisp lightweight luminous ring / aroma halo marking all 13 living-world activities
+                let act_mat = hdr_mat(&mut materials, ev.color_rgb, ev.hdr_rgb, 0.86, true);
+                commands.spawn((
+                    Mesh3d(assets.ring_razor.clone()),
+                    MeshMaterial3d(act_mat),
+                    NotShadowCaster,
+                    Transform::from_translation(pos).with_scale(Vec3::splat(0.45)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.78,
+                        motion: VfxMotion::BurstExpand {
+                            start_s: 0.45,
+                            end_s: r.min(2.1),
+                            rise_speed: 1.15,
+                        },
+                    },
+                ));
+            }
+            SimVfxKind::AzureDragonTornado => {
+                // M33 `武当神兽 · 苍龙破九霄`: sculpted Blender 5.3 Mythic Azure-Gold Winged Dragon (`盘云应龙`)
+                // ascending inside a custom WESL Mode-6 domain-warped volumetric swirling storm tornado!
+                let ground = Vec3::new(
+                    pos.x,
+                    if sim.active_tomb.active_inside {
+                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    } else {
+                        pos.y.max(0.08)
+                    },
+                    pos.z,
+                );
+                commands.spawn((
+                    WorldAssetRoot(assets.glb_spirit_dragon.clone()),
+                    Transform::from_translation(ground + Vec3::Y * 0.35)
+                        .with_rotation(Quat::from_rotation_y(yaw_rad - 0.65))
+                        .with_scale(Vec3::splat(1.38)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 2.35,
+                        motion: VfxMotion::MythicAscend {
+                            base_pos: ground + Vec3::Y * 0.25,
+                            yaw_rad: yaw_rad - 0.65,
+                        },
+                    },
+                ));
+                // Inner & outer Mode-6 volumetric swirling cyan-gold tornado sheaths
+                for (rad_m, h_m, core, rim, scroll_x) in [
+                    (
+                        r * 0.44,
+                        7.4,
+                        Vec4::new(0.42, 2.85, 3.65, 0.78),
+                        Vec4::new(0.06, 0.26, 0.42, 0.20),
+                        4.2,
+                    ),
+                    (
+                        r * 0.74,
+                        5.8,
+                        Vec4::new(2.85, 2.25, 0.52, 0.56),
+                        Vec4::new(0.14, 0.52, 0.64, 0.24),
+                        -3.4,
+                    ),
+                ] {
+                    let vmat = wuxia_mats.add(WuxiaVfxMaterial {
+                        fx: WuxiaVfxParams {
+                            core_hdr: core,
+                            rim_color: rim,
+                            scroll_params: Vec4::new(scroll_x, 2.8, 4.6, 0.0),
+                            shape_params: Vec4::new(0.28, 6.0, 0.22, 0.0),
+                        },
+                    });
+                    commands.spawn((
+                        Mesh3d(assets.open_beam_tube.clone()),
+                        MeshMaterial3d(vmat.clone()),
+                        NotShadowCaster,
+                        Transform::from_translation(ground + Vec3::Y * 0.10)
+                            .with_scale(Vec3::new(rad_m, h_m, rad_m)),
+                        AnimatedWuxiaMat {
+                            handle: vmat,
+                            age: 0.0,
+                            lifetime: 2.10,
+                            base_cut: 0.24,
+                        },
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 2.10,
+                            motion: VfxMotion::WhirlSpin {
+                                spin_speed: scroll_x * 0.45,
+                                start_s: 0.85,
+                                end_s: 1.12,
+                            },
+                        },
+                    ));
+                }
+                let az_ring = hdr_mat(
+                    &mut materials,
+                    [0.34, 0.92, 1.0],
+                    [2.4, 5.8, 7.4],
+                    0.94,
+                    true,
+                );
+                for ri in 0..3 {
+                    commands.spawn((
+                        Mesh3d(assets.ring_razor.clone()),
+                        MeshMaterial3d(az_ring.clone()),
+                        NotShadowCaster,
+                        Transform::from_translation(ground + Vec3::Y * (0.14 + ri as f32 * 0.95))
+                            .with_scale(Vec3::splat(1.2)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 1.25 + ri as f32 * 0.22,
+                            motion: VfxMotion::BurstExpand {
+                                start_s: 1.4,
+                                end_s: r * (1.05 + ri as f32 * 0.14),
+                                rise_speed: 1.85,
+                            },
+                        },
+                    ));
+                }
+                spawn_flash(
+                    &mut commands,
+                    ground + Vec3::Y * 4.4,
+                    [0.36, 0.92, 1.0],
+                    1_050_000.0,
+                    32.0,
+                    1.65,
+                );
+            }
+            SimVfxKind::SubstanceReactionBurst => {
+                // Mode-6 volumetric fire/frost/lightning/jade plume + shockwave ring
+                let ground = Vec3::new(
+                    pos.x,
+                    if sim.active_tomb.active_inside {
+                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    } else {
+                        pos.y.max(0.08)
+                    },
+                    pos.z,
+                );
+                let vmat = wuxia_mats.add(WuxiaVfxMaterial {
+                    fx: WuxiaVfxParams {
+                        core_hdr: Vec4::new(h[0] * 0.58, h[1] * 0.58, h[2] * 0.58, 0.86),
+                        rim_color: Vec4::new(
+                            ev.color_rgb[0] * 0.24,
+                            ev.color_rgb[1] * 0.24,
+                            ev.color_rgb[2] * 0.24,
+                            0.22,
+                        ),
+                        scroll_params: Vec4::new(3.2, 3.6, 5.2, 0.0),
+                        shape_params: Vec4::new(0.24, 6.0, 0.22, 0.0),
+                    },
+                });
+                commands.spawn((
+                    Mesh3d(assets.open_beam_tube.clone()),
+                    MeshMaterial3d(vmat.clone()),
+                    NotShadowCaster,
+                    Transform::from_translation(ground + Vec3::Y * 0.08).with_scale(Vec3::new(
+                        r * 0.42,
+                        3.8,
+                        r * 0.42,
+                    )),
+                    AnimatedWuxiaMat {
+                        handle: vmat,
+                        age: 0.0,
+                        lifetime: 1.15,
+                        base_cut: 0.22,
+                    },
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 1.15,
+                        motion: VfxMotion::WhirlSpin {
+                            spin_speed: 2.2,
+                            start_s: 0.65,
+                            end_s: 1.18,
+                        },
+                    },
+                ));
+                let rmat = hdr_mat(&mut materials, ev.color_rgb, h, 0.92, true);
+                commands.spawn((
+                    Mesh3d(assets.ring_razor.clone()),
+                    MeshMaterial3d(rmat),
+                    NotShadowCaster,
+                    Transform::from_translation(ground + Vec3::Y * 0.14)
+                        .with_scale(Vec3::splat(0.7)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.92,
+                        motion: VfxMotion::BurstExpand {
+                            start_s: 0.8,
+                            end_s: r * 1.12,
+                            rise_speed: 0.95,
+                        },
+                    },
+                ));
+                spawn_flash(
+                    &mut commands,
+                    ground + Vec3::Y * 1.8,
+                    ev.color_rgb,
+                    680_000.0,
+                    22.0,
+                    0.95,
+                );
+            }
+            SimVfxKind::HoofDustPuff => {
+                let dmat = hdr_mat(
+                    &mut materials,
+                    [0.72, 0.64, 0.52],
+                    [0.52, 0.46, 0.36],
+                    0.42,
+                    false,
+                );
+                commands.spawn((
+                    Mesh3d(assets.ring_thin.clone()),
+                    MeshMaterial3d(dmat),
+                    NotShadowCaster,
+                    Transform::from_translation(pos).with_scale(Vec3::splat(0.32)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.45,
+                        motion: VfxMotion::BurstExpand {
+                            start_s: 0.32,
+                            end_s: 1.05,
+                            rise_speed: 0.35,
+                        },
+                    },
+                ));
+            }
         }
     }
 }
@@ -3500,6 +4128,9 @@ pub fn tick_vfx_and_pools(
                     SkillFieldKind::ThunderArray => 1.90,
                     SkillFieldKind::DragonGroundRoar => 1.45,
                     SkillFieldKind::StarChartDomain => 0.42,
+                    SkillFieldKind::FrostLotusField => 0.85,
+                    SkillFieldKind::PeachBlossomCyclone => 2.65,
+                    SkillFieldKind::AzureDragonVortex => 3.10,
                 };
                 let bob = match vis.kind {
                     SkillFieldKind::SwordRainUlt | SkillFieldKind::StarChartDomain => {
@@ -3516,11 +4147,15 @@ pub fn tick_vfx_and_pools(
             continue;
         }
         let r = m(f.radius_mm).max(1.2);
-        let field_base_y = m(sim
-            .scene
-            .terrain_height_at(f.x_mm, f.z_mm, sim.player.elevation_mm + 1_500)
-            .0)
-            + 0.09;
+        let field_base_y = if sim.active_tomb.active_inside {
+            m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.09
+        } else {
+            m(sim
+                .scene
+                .terrain_height_at(f.x_mm, f.z_mm, sim.player.elevation_mm + 1_500)
+                .0)
+                + 0.09
+        };
         let root_ent = commands
             .spawn((
                 SkillFieldVisual {
@@ -4021,6 +4656,123 @@ pub fn tick_vfx_and_pools(
                         });
                     }
                 }
+                SkillFieldKind::FrostLotusField => {
+                    let ice_rim = hdr_mat(
+                        &mut materials,
+                        [0.56, 0.92, 1.0],
+                        [2.2, 4.8, 7.2],
+                        0.88,
+                        true,
+                    );
+                    let ice_petal = hdr_mat(
+                        &mut materials,
+                        [0.64, 0.94, 1.0],
+                        [1.6, 3.8, 6.0],
+                        0.78,
+                        false,
+                    );
+                    p.spawn((
+                        Mesh3d(assets.ring_razor.clone()),
+                        MeshMaterial3d(ice_rim.clone()),
+                        NotShadowCaster,
+                        Transform::from_scale(Vec3::new(r, 1.0, r)),
+                    ));
+                    for k in 0..8 {
+                        let a = k as f32 * (std::f32::consts::TAU / 8.0);
+                        p.spawn((
+                            Mesh3d(assets.cone.clone()),
+                            MeshMaterial3d(ice_petal.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(a.cos() * (r * 0.64), 0.72, a.sin() * (r * 0.64))
+                                .with_rotation(
+                                    Quat::from_rotation_y(-a + std::f32::consts::FRAC_PI_2)
+                                        * Quat::from_rotation_x(0.55),
+                                )
+                                .with_scale(Vec3::new(0.42, 1.85, 0.22)),
+                        ));
+                    }
+                }
+                SkillFieldKind::PeachBlossomCyclone => {
+                    let pink_rim = hdr_mat(
+                        &mut materials,
+                        [1.0, 0.56, 0.72],
+                        [5.4, 2.2, 3.8],
+                        0.88,
+                        true,
+                    );
+                    let gold_rim = hdr_mat(
+                        &mut materials,
+                        [1.0, 0.86, 0.48],
+                        [5.2, 3.8, 1.6],
+                        0.86,
+                        true,
+                    );
+                    p.spawn((
+                        Mesh3d(assets.ring_razor.clone()),
+                        MeshMaterial3d(pink_rim.clone()),
+                        NotShadowCaster,
+                        Transform::from_scale(Vec3::new(r, 1.0, r)),
+                    ));
+                    p.spawn((
+                        Mesh3d(assets.ring_razor.clone()),
+                        MeshMaterial3d(gold_rim),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.45, 0.0).with_scale(Vec3::new(
+                            r * 0.68,
+                            1.0,
+                            r * 0.68,
+                        )),
+                    ));
+                }
+                SkillFieldKind::AzureDragonVortex => {
+                    // M34 root-cause fix: replace flat arcade horizontal rings with a grounded Bagua
+                    // sigil + translucent helical ascending qi vortex funnel + subtle rim aura!
+                    let az_rim = hdr_mat(
+                        &mut materials,
+                        [0.24, 0.82, 0.90],
+                        [0.95, 2.45, 2.85],
+                        0.62,
+                        true,
+                    );
+                    let swirl_mat = wuxia_mats.add(WuxiaVfxMaterial {
+                        fx: WuxiaVfxParams {
+                            core_hdr: Vec4::new(0.28, 1.65, 2.15, 0.54),
+                            rim_color: Vec4::new(0.06, 0.22, 0.28, 0.22),
+                            scroll_params: Vec4::new(3.8, 2.6, 4.8, t_sec),
+                            shape_params: Vec4::new(0.30, 6.0, 0.24, 0.0),
+                        },
+                    });
+                    p.spawn((
+                        Mesh3d(assets.decal_quad.clone()),
+                        MeshMaterial3d(assets.bagua_jade_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(
+                            r * 0.96,
+                            1.0,
+                            r * 0.96,
+                        )),
+                    ));
+                    p.spawn((
+                        Mesh3d(assets.ring_razor.clone()),
+                        MeshMaterial3d(az_rim),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.05, 0.0).with_scale(Vec3::new(
+                            r * 0.92,
+                            1.0,
+                            r * 0.92,
+                        )),
+                    ));
+                    p.spawn((
+                        Mesh3d(assets.open_beam_tube.clone()),
+                        MeshMaterial3d(swirl_mat),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.12, 0.0).with_scale(Vec3::new(
+                            r * 0.42,
+                            4.6,
+                            r * 0.42,
+                        )),
+                    ));
+                }
             })
             .id();
         assets.spawned_fields.insert(f.id, root_ent);
@@ -4042,7 +4794,11 @@ pub fn sync_boss_telegraphs(
         };
         let r = m(tg.radius_mm).max(0.8);
         let prog = (f32::from(tg.age_ticks) / f32::from(tg.windup_ticks.max(1))).clamp(0.0, 1.0);
-        let ground_y = m(sim.scene.terrain_height_at(tg.x_mm, tg.z_mm, 20_000).0);
+        let ground_y = if sim.active_tomb.active_inside {
+            m(jianghu_world::TOMB_FLOOR_Y_MM)
+        } else {
+            m(sim.scene.terrain_height_at(tg.x_mm, tg.z_mm, 20_000).0)
+        };
         *vis = Visibility::Visible;
         tf.translation = Vec3::new(m(tg.x_mm), ground_y + 0.11, m(tg.z_mm));
         tf.rotation = sim_yaw_quat(tg.yaw_u16);
@@ -4216,5 +4972,182 @@ pub fn sync_feilong_orbit_sentries(
             tf.look_at(p_next, Vec3::Y);
         }
         tf.scale = Vec3::splat(seg.base_scale * fade);
+    }
+}
+
+/// M33 — Synchronizes interactive physical `SubstancePool`s with custom WESL Mode-5 volumetric
+/// liquid/oil/ice/fire/lightning surfaces and Mode-6 rising flame/mist/steam plumes.
+pub fn sync_substance_pools(
+    mut commands: Commands,
+    sim_res: Res<crate::SimRes>,
+    mut assets: ResMut<VfxAssets>,
+    mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
+) {
+    let sim = &sim_res.0;
+    let t = sim.tick as f32 / 60.0;
+    let active_ids: Vec<(u32, SubstancePoolKind)> =
+        sim.substance_pools.iter().map(|p| (p.id, p.kind)).collect();
+    // Despawn expired or state-transformed pools (e.g. LampOil -> FireSea, Water -> IceSheet)
+    assets.spawned_pools.retain(|&id, (ent, kind, _, _)| {
+        let keep = active_ids.iter().any(|&(aid, ak)| aid == id && ak == *kind);
+        if !keep {
+            commands.entity(*ent).despawn();
+        }
+        keep
+    });
+
+    for pool in &sim.substance_pools {
+        let life =
+            (f32::from(pool.age_ticks) / f32::from(pool.duration_ticks.max(1))).clamp(0.0, 1.0);
+        let fade_cut = if life > 0.80 {
+            ((life - 0.80) / 0.20).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if let Some((_, _, surf_h, plume_h)) = assets.spawned_pools.get(&pool.id) {
+            if let Some(mut mat) = wuxia_mats.get_mut(surf_h) {
+                mat.fx.scroll_params.w = t;
+                mat.fx.shape_params.x = fade_cut;
+            }
+            if let Some(ph) = plume_h
+                && let Some(mut mat) = wuxia_mats.get_mut(ph)
+            {
+                mat.fx.scroll_params.w = t;
+                mat.fx.shape_params.x = (0.28 + fade_cut * 0.60).clamp(0.0, 0.94);
+            }
+            continue;
+        }
+        let (core, rim, scroll, plume_opt) = match pool.kind {
+            SubstancePoolKind::Water => (
+                Vec4::new(0.18, 0.56, 0.72, 0.58),
+                Vec4::new(0.04, 0.14, 0.24, 0.14),
+                Vec4::new(0.55, 0.48, 5.4, t),
+                None,
+            ),
+            SubstancePoolKind::Alcohol => (
+                Vec4::new(0.46, 0.28, 0.10, 0.54),
+                Vec4::new(0.16, 0.08, 0.03, 0.14),
+                Vec4::new(0.40, 0.35, 4.6, t),
+                None,
+            ),
+            SubstancePoolKind::LampOil => (
+                // Physically dark viscous tung-oil sheen with subtle bronze iridescence (zero opaque white!)
+                Vec4::new(0.12, 0.08, 0.04, 0.74),
+                Vec4::new(0.03, 0.02, 0.015, 0.18),
+                Vec4::new(0.22, 0.18, 4.2, t),
+                None,
+            ),
+            SubstancePoolKind::IceSheet => (
+                // Translucent frosted ice glaze revealing paved stone beneath + icy crystalline rim
+                Vec4::new(0.52, 1.12, 1.55, 0.62),
+                Vec4::new(0.16, 0.36, 0.54, 0.16),
+                Vec4::new(0.14, 0.12, 7.2, t),
+                Some((
+                    Vec4::new(0.42, 0.95, 1.42, 0.32),
+                    Vec4::new(0.12, 0.32, 0.50, 0.20),
+                    1.35,
+                )),
+            ),
+            SubstancePoolKind::FireSea => (
+                // Dark charred scorch bed with glowing ember veins + lively curling flame tongues
+                Vec4::new(2.15, 0.62, 0.10, 0.72),
+                Vec4::new(0.12, 0.04, 0.02, 0.20),
+                Vec4::new(1.65, 1.30, 5.8, t),
+                Some((
+                    Vec4::new(2.65, 0.88, 0.12, 0.72),
+                    Vec4::new(0.42, 0.08, 0.02, 0.24),
+                    2.65,
+                )),
+            ),
+            SubstancePoolKind::ElectrifiedWater => (
+                Vec4::new(0.52, 0.98, 2.35, 0.68),
+                Vec4::new(0.08, 0.16, 0.42, 0.18),
+                Vec4::new(2.6, -2.1, 6.8, t),
+                Some((
+                    Vec4::new(0.75, 1.25, 2.85, 0.52),
+                    Vec4::new(0.16, 0.26, 0.68, 0.22),
+                    2.25,
+                )),
+            ),
+            SubstancePoolKind::HerbalMist => (
+                Vec4::new(0.22, 0.86, 0.44, 0.50),
+                Vec4::new(0.06, 0.26, 0.14, 0.16),
+                Vec4::new(0.52, 0.42, 4.2, t),
+                Some((
+                    Vec4::new(0.26, 0.96, 0.50, 0.42),
+                    Vec4::new(0.08, 0.28, 0.16, 0.20),
+                    2.10,
+                )),
+            ),
+            SubstancePoolKind::CharcoalEmbers => (
+                Vec4::new(1.65, 0.44, 0.08, 0.68),
+                Vec4::new(0.09, 0.04, 0.03, 0.18),
+                Vec4::new(0.75, 0.62, 6.2, t),
+                None,
+            ),
+            SubstancePoolKind::SteamCloud => (
+                Vec4::new(0.74, 0.80, 0.86, 0.42),
+                Vec4::new(0.32, 0.38, 0.44, 0.18),
+                Vec4::new(0.85, 1.05, 3.8, t),
+                Some((
+                    Vec4::new(0.72, 0.78, 0.86, 0.38),
+                    Vec4::new(0.34, 0.40, 0.48, 0.22),
+                    2.60,
+                )),
+            ),
+        };
+        let surf_mat = wuxia_mats.add(WuxiaVfxMaterial {
+            fx: WuxiaVfxParams {
+                core_hdr: core,
+                rim_color: rim,
+                scroll_params: scroll,
+                shape_params: Vec4::new(0.0, 5.0, 0.12, 0.0),
+            },
+        });
+        let plume_mat_h = plume_opt.map(|(pc, pr, _)| {
+            wuxia_mats.add(WuxiaVfxMaterial {
+                fx: WuxiaVfxParams {
+                    core_hdr: pc,
+                    rim_color: pr,
+                    scroll_params: Vec4::new(2.2, 2.4, 4.4, t),
+                    shape_params: Vec4::new(0.28, 6.0, 0.22, 0.0),
+                },
+            })
+        });
+        let r = m(pool.radius_mm).max(1.2);
+        let py = if pool.y_mm < -2_000 {
+            m(pool.y_mm) + 0.08
+        } else {
+            m(pool.y_mm.max(24)) + 0.06
+        };
+        let root_ent = commands
+            .spawn((
+                Transform::from_xyz(m(pool.x_mm), py, m(pool.z_mm)),
+                Visibility::Visible,
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Mesh3d(assets.decal_quad.clone()),
+                    MeshMaterial3d(surf_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_scale(Vec3::new(r * 2.1, 1.0, r * 2.1)),
+                ));
+                if let (Some((_, _, ph)), Some(pm)) = (plume_opt, plume_mat_h.clone()) {
+                    p.spawn((
+                        Mesh3d(assets.open_beam_tube.clone()),
+                        MeshMaterial3d(pm),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.05, 0.0).with_scale(Vec3::new(
+                            r * 0.72,
+                            ph,
+                            r * 0.72,
+                        )),
+                    ));
+                }
+            })
+            .id();
+        assets
+            .spawned_pools
+            .insert(pool.id, (root_ent, pool.kind, surf_mat, plume_mat_h));
     }
 }

@@ -19,8 +19,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const CAPTURE_WIDTH: u32 = 1280;
-pub const CAPTURE_HEIGHT: u32 = 720;
+pub const CAPTURE_WIDTH: u32 = 1920;
+pub const CAPTURE_HEIGHT: u32 = 1080;
 
 #[derive(Resource)]
 pub struct OffscreenCapture {
@@ -50,21 +50,20 @@ impl OffscreenCapture {
         images: &mut Assets<Image>,
         output_mp4: PathBuf,
         frames_dir: PathBuf,
+        width: u32,
+        height: u32,
         fps: u32,
         total_frames: u32,
     ) -> Result<Self, String> {
+        let width = (width.clamp(640, 3840) / 2) * 2;
+        let height = (height.clamp(360, 2160) / 2) * 2;
         if let Some(parent) = output_mp4.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
         fs::create_dir_all(&frames_dir).map_err(|e| format!("{}: {e}", frames_dir.display()))?;
         let video_only_mp4 = frames_dir.join("video_only.mp4");
 
-        let mut img = Image::new_target_texture(
-            CAPTURE_WIDTH,
-            CAPTURE_HEIGHT,
-            TextureFormat::Rgba8UnormSrgb,
-            None,
-        );
+        let mut img = Image::new_target_texture(width, height, TextureFormat::Rgba8UnormSrgb, None);
         img.texture_descriptor.usage |= TextureUsages::COPY_SRC;
         let target = images.add(img);
 
@@ -80,7 +79,7 @@ impl OffscreenCapture {
                 "rgba",
                 "-video_size",
             ])
-            .arg(format!("{CAPTURE_WIDTH}x{CAPTURE_HEIGHT}"))
+            .arg(format!("{width}x{height}"))
             .args(["-framerate", &fps.to_string(), "-i", "pipe:0", "-an"])
             .args([
                 "-c:v",
@@ -88,7 +87,7 @@ impl OffscreenCapture {
                 "-preset",
                 "medium",
                 "-crf",
-                "19",
+                "18",
                 "-pix_fmt",
                 "yuv420p",
                 "-movflags",
@@ -108,12 +107,12 @@ impl OffscreenCapture {
 
         Ok(Self {
             target,
-            width: CAPTURE_WIDTH,
-            height: CAPTURE_HEIGHT,
+            width,
+            height,
             fps,
             total_frames,
             captured_frames: 0,
-            warmup_frames: 12,
+            warmup_frames: 32,
             scene_ready: false,
             in_flight: false,
             finished: false,

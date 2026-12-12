@@ -4,8 +4,13 @@
 
 pub mod agents;
 pub mod deck;
+pub mod hyper_scale;
 pub mod kernels;
+pub mod lisp_rules;
+pub mod open_road;
 pub mod sim;
+pub mod society;
+pub mod timing_wheel;
 
 pub use agents::{
     AI_ATTACK, AI_CHASE, AI_DEAD, AI_FLEE, AI_GUARD, AI_IDLE, AI_PATROL, AI_STUNNED, ANIM_ATTACK,
@@ -15,13 +20,33 @@ pub use agents::{
 pub use deck::{
     DECK_SIZE, OFFERINGS_PER_PAGE, OfferingDeck, OfferingSkill, PAGE_COUNT, PAGE_TITLES,
 };
+pub use hyper_scale::{BYTES_PER_EMPIRE_RESIDENT, CompactSongEmpireSoa, HyperTickSummary};
 pub use kernels::{
     DT_60HZ_Q16, KernelBackend, active_backend, apply_damping_q14, filter_within_radius_sq,
-    integrate_positions_q16, sum_kinetic_energy,
+    integrate_positions_q16, lut64_remap_u8, lut64_remap_u8_scalar, mlp64_int8_score,
+    mlp64_int8_score_scalar, sum_kinetic_energy,
+};
+pub use lisp_rules::{
+    CompiledMaskRule, SONG_HARD_AXIOMS, SONG_SOFT_BYTECODE, SONG_SOFT_CLAUSES, SongRuleContext,
+    eval_song_hard_axioms_aot, eval_song_soft_batch_aot, eval_song_soft_batch_vm,
+    eval_song_soft_score_aot,
+};
+pub use open_road::{
+    CoachState, OpenRoadWorldState, OpenWorldPoi, RoadRole, SimRoadTraveler, SimTradeCoach,
+    TravelSurvivalState,
 };
 pub use sim::{
-    ActiveBossInfo, BossTelegraphShape, CombatLogEntry, DamagePopupKind, DebrisChunk, DecalKind,
-    FloorDecal, PlayerIntent, PlayerState, Projectile, ProjectileKind, RAGE_MAX_BPS, SimAudioEvent,
-    SimAudioKind, SimBoat, SimBossTelegraph, SimDamagePopup, SimMetrics, SimSkillField,
-    SimVfxEvent, SimVfxKind, SimWorld, SkillFieldKind,
+    ActiveBossInfo, ActiveTombState, BossTelegraphShape, CombatLogEntry, DamagePopupKind,
+    DebrisChunk, DecalKind, FloorDecal, PlayerIntent, PlayerState, Projectile, ProjectileKind,
+    RAGE_MAX_BPS, SimAudioEvent, SimAudioKind, SimBoat, SimBossTelegraph, SimDamagePopup,
+    SimHorseMount, SimMetrics, SimSkillField, SimSubstancePool, SimTombLootDrop, SimVfxEvent,
+    SimVfxKind, SimWorld, SkillFieldKind, SubstancePoolKind, TOMB_BOSS_CASTER_ID,
+    TombBossLiveState, TombGuardLive,
 };
+pub use society::{
+    CohortAnomalyEvent, CohortAnomalyKind, CohortResidentSummary, CommonsenseAuditReport,
+    LifeStage, MultiCohortTrackReport, RoutinePhase, SocialInteractionRecord, SongCitizen,
+    SongOccupation, SongSocietyState, SupplyChainLedger, audit_lifetime_commonsense,
+    audit_multi_cohort_lifetime_tracks,
+};
+pub use timing_wheel::{DEFAULT_WHEEL_SLOTS, HashedTimingWheel};

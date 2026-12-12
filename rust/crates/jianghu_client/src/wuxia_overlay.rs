@@ -8,7 +8,9 @@
 //! - Borderless rising floating combat damage callouts including `融爆` (Melt) and `感电`
 //!   (Superconduct) elemental reaction labels.
 
-use crate::{FrameSimDelta, SimRes, actors::m, character_ui::CharacterDrawerState};
+use crate::{
+    FrameSimDelta, SimRes, actors::m, character_ui::CharacterDrawerState, world_map::WorldMapState,
+};
 use bevy::{
     prelude::*,
     text::{FontSize, FontSource},
@@ -130,7 +132,7 @@ pub fn spawn_wuxia_overlay(
     scene: &SettlementScene,
 ) {
     commands.insert_resource(PopupPool::default());
-    let font: Handle<Font> = asset_server.load("fonts/fusion-pixel-12px-monospaced-zh_hans.ttf");
+    let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
     let gold_rim = Color::srgba(0.86, 0.75, 0.52, 0.56);
     let shadow = ink_shadow();
     let scale = (MAP_PX * 0.5) / MAP_HALF_SPAN_M;
@@ -529,6 +531,7 @@ pub fn spawn_wuxia_overlay(
 pub fn update_minimap_overlay(
     sim_res: Res<SimRes>,
     drawer: Res<CharacterDrawerState>,
+    world_map: Res<WorldMapState>,
     mut root_q: Query<
         &mut Visibility,
         (
@@ -590,13 +593,13 @@ pub fn update_minimap_overlay(
     >,
 ) {
     if let Ok(mut rv) = root_q.single_mut() {
-        *rv = if drawer.open {
+        *rv = if drawer.open || world_map.open {
             Visibility::Hidden
         } else {
             Visibility::Inherited
         };
     }
-    if drawer.open {
+    if drawer.open || world_map.open {
         return;
     }
     let sim = &sim_res.0;
@@ -732,8 +735,10 @@ pub fn update_world_nameplates_and_popups(
     mut sim_res: ResMut<SimRes>,
     dt_step: Res<FrameSimDelta>,
     drawer: Res<CharacterDrawerState>,
+    world_map: Res<WorldMapState>,
+    ui_scale: Res<UiScale>,
     mut pool: ResMut<PopupPool>,
-    cam_q: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    cam_q: Query<(&Camera, &GlobalTransform), (With<Camera3d>, With<IsDefaultUiCamera>)>,
     mut hero_root_q: Query<
         (&mut Node, &mut Visibility),
         (
@@ -821,23 +826,31 @@ pub fn update_world_nameplates_and_popups(
     let Ok((cam, cam_tf)) = cam_q.single() else {
         return;
     };
-    let suppress_plates = drawer.open || sim.agents.tier0_count > 300 || sim.tick == 0;
+    let inv_ui = 1.0 / ui_scale.0.max(0.5);
+    let vp_size = cam
+        .logical_viewport_size()
+        .unwrap_or(Vec2::new(1920.0, 1080.0))
+        * inv_ui;
+    let ui_w = vp_size.x;
+    let ui_h = vp_size.y;
+    let suppress_plates =
+        drawer.open || world_map.open || sim.agents.tier0_count > 300 || sim.tick == 0;
     let in_safe_frame = |vp: Vec2| {
-        if !(54.0..=1216.0).contains(&vp.x) || !(58.0..=596.0).contains(&vp.y) {
+        if !(54.0..=(ui_w - 64.0)).contains(&vp.x) || !(58.0..=(ui_h - 124.0)).contains(&vp.y) {
             return false;
         }
         // Keep clear of minimalist top-left chop header & top-right circular bronze mirror
         if vp.x < 290.0 && vp.y < 92.0 {
             return false;
         }
-        if vp.x > 1104.0 && vp.y < 156.0 {
+        if vp.x > ui_w - 176.0 && vp.y < 156.0 {
             return false;
         }
         // Keep clear of bottom-left vital ribbon & bottom-right Offering deck
-        if vp.x < 310.0 && vp.y > 570.0 {
+        if vp.x < 310.0 && vp.y > ui_h - 150.0 {
             return false;
         }
-        if vp.x > 840.0 && vp.y > 570.0 {
+        if vp.x > ui_w - 440.0 && vp.y > ui_h - 150.0 {
             return false;
         }
         true
@@ -853,7 +866,8 @@ pub fn update_world_nameplates_and_popups(
             + 2.38;
         if !suppress_plates
             && sim.player.ultimate_iframe_ticks == 0
-            && let Ok(vp) = cam.world_to_viewport(cam_tf, Vec3::new(px, py, pz))
+            && let Ok(vp_raw) = cam.world_to_viewport(cam_tf, Vec3::new(px, py, pz))
+            && let vp = vp_raw * inv_ui
             && in_safe_frame(vp)
         {
             node.left = Val::Px(vp.x - PLATE_HALF_W);
@@ -883,7 +897,10 @@ pub fn update_world_nameplates_and_popups(
         let mut cands: Vec<(i32, usize, Vec2, &'static str, &'static str)> = Vec::new();
         let px = m(sim.player.x_mm);
         let pz = m(sim.player.z_mm);
-        let hero_vp = cam.world_to_viewport(cam_tf, Vec3::new(px, 2.38, pz)).ok();
+        let hero_vp = cam
+            .world_to_viewport(cam_tf, Vec3::new(px, 2.38, pz))
+            .ok()
+            .map(|v| v * inv_ui);
         for i in 0..sim.agents.tier0_count {
             if sim.agents.ai_state[i] == AI_DEAD {
                 continue;
@@ -908,14 +925,15 @@ pub fn update_world_nameplates_and_popups(
                 .terrain_height_at(sim.agents.rel_x_mm[i], sim.agents.rel_z_mm[i], 20_000)
                 .0)
                 + 2.26;
-            let Ok(vp) = cam.world_to_viewport(cam_tf, Vec3::new(nx, ny, nz)) else {
+            let Ok(vp_raw) = cam.world_to_viewport(cam_tf, Vec3::new(nx, ny, nz)) else {
                 continue;
             };
+            let vp = vp_raw * inv_ui;
             if !in_safe_frame(vp) {
                 continue;
             }
             if sim.nearest_awake_boss(15_500).is_some()
-                && (416.0..=864.0).contains(&vp.x)
+                && ((ui_w * 0.32)..=(ui_w * 0.68)).contains(&vp.x)
                 && vp.y < 108.0
             {
                 continue;
@@ -989,16 +1007,17 @@ pub fn update_world_nameplates_and_popups(
 
     for (tag, mut node, mut txt, mut col, mut vis) in &mut popup_q {
         let s = pool.slots[tag.0];
-        if !s.active || drawer.open {
+        if !s.active || drawer.open || world_map.open {
             *vis = Visibility::Hidden;
             continue;
         }
         let u = (s.age / s.lifetime).clamp(0.0, 1.0);
         let rise = 1.0 - (1.0 - u).powi(2);
         let wp = s.world_pos + Vec3::new(s.drift_x * rise, rise * 1.55, 0.0);
-        if let Ok(vp) = cam.world_to_viewport(cam_tf, wp)
-            && (44.0..=1210.0).contains(&vp.x)
-            && (54.0..=590.0).contains(&vp.y)
+        if let Ok(vp_raw) = cam.world_to_viewport(cam_tf, wp)
+            && let vp = vp_raw * inv_ui
+            && (44.0..=(ui_w - 70.0)).contains(&vp.x)
+            && (54.0..=(ui_h - 130.0)).contains(&vp.y)
         {
             node.left = Val::Px(vp.x - 28.0);
             node.top = Val::Px(vp.y);

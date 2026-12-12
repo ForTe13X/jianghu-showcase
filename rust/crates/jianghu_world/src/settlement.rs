@@ -12,6 +12,7 @@
 //! bamboo forest & ruined `paifang` shrine, golden wheat & terraced tea fields, raised terrain
 //! mounds, 5-species mixed forest, and 360+ groundcover reed/fern/wildflower/grass clusters.
 
+use crate::geology::{GEO_OASIS_CX_M, GEO_OASIS_CZ_M, GeoTerrainField};
 use jianghu_core::{RngService, RngStreamId};
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +36,11 @@ pub enum FloorStyle {
     WoodlandFloor,
     DirtTrail,
     FarmlandSoil,
+    FortressAshlar,
+    QuarryHallStone,
+    ImperialParquet,
+    JadeMarbleDais,
+    MossyPlazaFlagstone,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +54,165 @@ pub enum PropMaterial {
     TimberCrate,
     WeaponRack,
     TimberDoor,
+}
+
+/// M33 physical substance chemistry classification (`15` authentic Song Dynasty materials & payloads).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum SubstanceKind {
+    SeasonedTimber = 0,
+    GlazedCeramic = 1,
+    FermentedLiquor = 2,
+    LampOil = 3,
+    BlackPowder = 4,
+    PureWater = 5,
+    WroughtIron = 6,
+    CastBronze = 7,
+    CarvedStone = 8,
+    WovenSilk = 9,
+    DriedThatch = 10,
+    HerbalResin = 11,
+    RipeOrchardFruit = 12,
+    CrystallineJade = 13,
+    CoalCharcoal = 14,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SubstanceProps {
+    pub name_zh: &'static str,
+    /// `0..=10_000` flammability in basis points (`>= 6_000` readily ignites into FireSea).
+    pub flammability_bps: u16,
+    /// `0..=10_000` electrical/lightning conductivity (`>= 6_000` chains thunder arcs).
+    pub conductivity_bps: u16,
+    /// `0..=10_000` shatter brittleness.
+    pub brittleness_bps: u16,
+    /// True if shattering releases a fluid/vapor surface pool onto the ground.
+    pub is_fluid_or_vapor: bool,
+}
+
+impl SubstanceKind {
+    pub const fn props(self) -> SubstanceProps {
+        match self {
+            Self::SeasonedTimber => SubstanceProps {
+                name_zh: "油松硬木",
+                flammability_bps: 5_200,
+                conductivity_bps: 800,
+                brittleness_bps: 4_500,
+                is_fluid_or_vapor: false,
+            },
+            Self::GlazedCeramic => SubstanceProps {
+                name_zh: "青花釉陶",
+                flammability_bps: 0,
+                conductivity_bps: 400,
+                brittleness_bps: 9_200,
+                is_fluid_or_vapor: false,
+            },
+            Self::FermentedLiquor => SubstanceProps {
+                name_zh: "陈年花雕",
+                flammability_bps: 8_800,
+                conductivity_bps: 3_200,
+                brittleness_bps: 0,
+                is_fluid_or_vapor: true,
+            },
+            Self::LampOil => SubstanceProps {
+                name_zh: "猛火桐油",
+                flammability_bps: 9_800,
+                conductivity_bps: 600,
+                brittleness_bps: 0,
+                is_fluid_or_vapor: true,
+            },
+            Self::BlackPowder => SubstanceProps {
+                name_zh: "黑火药粉",
+                flammability_bps: 10_000,
+                conductivity_bps: 1_200,
+                brittleness_bps: 9_800,
+                is_fluid_or_vapor: false,
+            },
+            Self::PureWater => SubstanceProps {
+                name_zh: "清泉井水",
+                flammability_bps: 0,
+                conductivity_bps: 9_500,
+                brittleness_bps: 0,
+                is_fluid_or_vapor: true,
+            },
+            Self::WroughtIron => SubstanceProps {
+                name_zh: "百炼精铁",
+                flammability_bps: 0,
+                conductivity_bps: 9_000,
+                brittleness_bps: 1_400,
+                is_fluid_or_vapor: false,
+            },
+            Self::CastBronze => SubstanceProps {
+                name_zh: "青铜礼器",
+                flammability_bps: 0,
+                conductivity_bps: 8_600,
+                brittleness_bps: 2_200,
+                is_fluid_or_vapor: false,
+            },
+            Self::CarvedStone => SubstanceProps {
+                name_zh: "青石花岗",
+                flammability_bps: 0,
+                conductivity_bps: 500,
+                brittleness_bps: 2_600,
+                is_fluid_or_vapor: false,
+            },
+            Self::WovenSilk => SubstanceProps {
+                name_zh: "苏绣锦缎",
+                flammability_bps: 7_400,
+                conductivity_bps: 400,
+                brittleness_bps: 3_000,
+                is_fluid_or_vapor: false,
+            },
+            Self::DriedThatch => SubstanceProps {
+                name_zh: "干草薪柴",
+                flammability_bps: 8_600,
+                conductivity_bps: 300,
+                brittleness_bps: 6_000,
+                is_fluid_or_vapor: false,
+            },
+            Self::HerbalResin => SubstanceProps {
+                name_zh: "百草丹膏",
+                flammability_bps: 6_400,
+                conductivity_bps: 1_800,
+                brittleness_bps: 4_000,
+                is_fluid_or_vapor: true,
+            },
+            Self::RipeOrchardFruit => SubstanceProps {
+                name_zh: "鲜果琼浆",
+                flammability_bps: 800,
+                conductivity_bps: 4_500,
+                brittleness_bps: 7_800,
+                is_fluid_or_vapor: true,
+            },
+            Self::CrystallineJade => SubstanceProps {
+                name_zh: "昆仑灵玉",
+                flammability_bps: 0,
+                conductivity_bps: 7_800,
+                brittleness_bps: 8_400,
+                is_fluid_or_vapor: false,
+            },
+            Self::CoalCharcoal => SubstanceProps {
+                name_zh: "银丝灼炭",
+                flammability_bps: 9_200,
+                conductivity_bps: 3_800,
+                brittleness_bps: 7_000,
+                is_fluid_or_vapor: true,
+            },
+        }
+    }
+}
+
+/// Curated livery/post-station ridable Northern Song Warhorse placement (`KeyR` to mount/dismount).
+#[derive(Clone, Copy, Debug)]
+pub struct HorseMountDef {
+    pub id: u8,
+    pub name_zh: &'static str,
+    /// `0 = Bay 枣红`, `1 = Dapple White 照夜玉狮子`, `2 = Jet Black 乌骓`, `3 = Golden Dun 汗血宝马`.
+    pub coat_style: u8,
+    pub region: WorldRegionId,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,12 +242,85 @@ pub enum PropKind {
     CargoBale,
     PowderKeg,
     InnBed,
+    ImperialThrone,
+    ScrollBookshelf,
+    StoneStupaBrazier,
+    SiegeBallista,
+    AlchemyFurnace,
+    BanquetTable,
+    GuqinStand,
+    BronzeBellStand,
+    StoneGuardianLion,
+    MarketParasol,
+    StorytellerStage,
+    FruitOrchardTree,
+    AmphoraCluster,
+    // M33: 10 brand-new sculpted interactive substance-bearing objects (`PropKind 38..48`)
+    StoneWell,
+    WaterCistern,
+    OilPressVat,
+    IncenseCenser,
+    HerbDryingRack,
+    SilkLoom,
+    TeaKettleStove,
+    HorseHitchingPost,
+    JadeDisplayPedestal,
+    FirewoodStack,
 }
 
 impl PropKind {
+    pub const fn primary_substance(self) -> SubstanceKind {
+        match self {
+            Self::WineJar | Self::WineVat | Self::AmphoraCluster | Self::TeaKettleStove => {
+                SubstanceKind::GlazedCeramic
+            }
+            Self::StoneLantern
+            | Self::StoneStupaBrazier
+            | Self::StoneGuardianLion
+            | Self::StoneWell
+            | Self::HorseHitchingPost
+            | Self::JadeDisplayPedestal => SubstanceKind::CarvedStone,
+            Self::BronzeBrazier
+            | Self::AlchemyFurnace
+            | Self::BronzeBellStand
+            | Self::WaterCistern
+            | Self::IncenseCenser => SubstanceKind::CastBronze,
+            Self::ForgeAnvil | Self::WeaponRack => SubstanceKind::WroughtIron,
+            Self::PowderKeg => SubstanceKind::BlackPowder,
+            Self::Haystack | Self::FirewoodStack => SubstanceKind::DriedThatch,
+            Self::HangingLantern | Self::StreetLantern | Self::MarketParasol | Self::InkScreen => {
+                SubstanceKind::WovenSilk
+            }
+            Self::FruitOrchardTree => SubstanceKind::RipeOrchardFruit,
+            _ => SubstanceKind::SeasonedTimber,
+        }
+    }
+
+    pub const fn contained_substance(self) -> Option<SubstanceKind> {
+        match self {
+            Self::WineJar | Self::WineVat | Self::AmphoraCluster => {
+                Some(SubstanceKind::FermentedLiquor)
+            }
+            Self::OilPressVat => Some(SubstanceKind::LampOil),
+            Self::WaterCistern | Self::StoneWell => Some(SubstanceKind::PureWater),
+            Self::PowderKeg => Some(SubstanceKind::BlackPowder),
+            Self::IncenseCenser | Self::HerbDryingRack | Self::ApothecaryCabinet => {
+                Some(SubstanceKind::HerbalResin)
+            }
+            Self::TeaKettleStove | Self::BronzeBrazier | Self::AlchemyFurnace => {
+                Some(SubstanceKind::CoalCharcoal)
+            }
+            Self::JadeDisplayPedestal => Some(SubstanceKind::CrystallineJade),
+            Self::SilkLoom | Self::CargoBale => Some(SubstanceKind::WovenSilk),
+            Self::FirewoodStack | Self::Haystack => Some(SubstanceKind::DriedThatch),
+            Self::FruitOrchardTree => Some(SubstanceKind::RipeOrchardFruit),
+            _ => None,
+        }
+    }
+
     pub const fn material(self) -> PropMaterial {
         match self {
-            Self::WineJar | Self::WineVat => PropMaterial::Ceramic,
+            Self::WineJar | Self::WineVat | Self::TeaKettleStove => PropMaterial::Ceramic,
             Self::TeaTable
             | Self::WoodBench
             | Self::ServingCounter
@@ -90,18 +328,40 @@ impl PropKind {
             | Self::WarDrum
             | Self::ApothecaryCabinet
             | Self::MerchantCart
-            | Self::InnBed => PropMaterial::LacquerWood,
-            Self::InkScreen => PropMaterial::PaperScreen,
-            Self::BambooClump | Self::TrainingDummy => PropMaterial::Bamboo,
-            Self::BronzeBrazier | Self::StoneLantern | Self::ForgeAnvil => {
-                PropMaterial::IronBrazier
+            | Self::InnBed
+            | Self::ImperialThrone
+            | Self::ScrollBookshelf
+            | Self::BanquetTable
+            | Self::GuqinStand
+            | Self::StorytellerStage
+            | Self::SilkLoom
+            | Self::HerbDryingRack => PropMaterial::LacquerWood,
+            Self::InkScreen | Self::MarketParasol => PropMaterial::PaperScreen,
+            Self::BambooClump | Self::TrainingDummy | Self::FruitOrchardTree => {
+                PropMaterial::Bamboo
             }
+            Self::BronzeBrazier
+            | Self::StoneLantern
+            | Self::ForgeAnvil
+            | Self::StoneStupaBrazier
+            | Self::AlchemyFurnace
+            | Self::BronzeBellStand
+            | Self::StoneGuardianLion
+            | Self::StoneWell
+            | Self::WaterCistern
+            | Self::IncenseCenser
+            | Self::HorseHitchingPost
+            | Self::JadeDisplayPedestal => PropMaterial::IronBrazier,
             Self::HangingLantern | Self::StreetLantern => PropMaterial::SilkLantern,
             Self::TimberCrate
             | Self::ArcheryTarget
             | Self::Haystack
             | Self::CargoBale
-            | Self::PowderKeg => PropMaterial::TimberCrate,
+            | Self::PowderKeg
+            | Self::SiegeBallista
+            | Self::AmphoraCluster
+            | Self::OilPressVat
+            | Self::FirewoodStack => PropMaterial::TimberCrate,
             Self::WeaponRack => PropMaterial::WeaponRack,
             Self::DoorLeaf => PropMaterial::TimberDoor,
         }
@@ -115,11 +375,29 @@ impl PropKind {
             Self::DoorLeaf | Self::Haystack | Self::CargoBale => 40,
             Self::TeaTable | Self::TimberCrate | Self::StallTable | Self::StreetLantern => 48,
             Self::TrainingDummy => 58,
-            Self::WineVat | Self::WeaponRack | Self::BronzeBrazier | Self::MerchantCart => 64,
+            Self::WineVat
+            | Self::WeaponRack
+            | Self::BronzeBrazier
+            | Self::MerchantCart
+            | Self::GuqinStand => 64,
             Self::WarDrum => 78,
+            Self::ScrollBookshelf | Self::BanquetTable => 88,
             Self::ApothecaryCabinet | Self::StoneLantern | Self::InnBed => 95,
             Self::ServingCounter => 110,
-            Self::ForgeAnvil => 160,
+            Self::StoneStupaBrazier => 124,
+            Self::SiegeBallista => 140,
+            Self::AlchemyFurnace => 150,
+            Self::ForgeAnvil | Self::BronzeBellStand | Self::StorytellerStage => 165,
+            Self::ImperialThrone | Self::StoneGuardianLion => 190,
+            Self::MarketParasol => 48,
+            Self::FruitOrchardTree => 140,
+            Self::AmphoraCluster => 62,
+            Self::OilPressVat | Self::FirewoodStack => 38,
+            Self::HerbDryingRack | Self::TeaKettleStove => 42,
+            Self::WaterCistern | Self::JadeDisplayPedestal => 48,
+            Self::SilkLoom | Self::IncenseCenser => 66,
+            Self::HorseHitchingPost => 120,
+            Self::StoneWell => 185,
         }
     }
 
@@ -148,6 +426,29 @@ impl PropKind {
             Self::Haystack => 880,
             Self::MerchantCart => 920,
             Self::InnBed => 840,
+            Self::ImperialThrone => 1_100,
+            Self::ScrollBookshelf => 760,
+            Self::StoneStupaBrazier => 560,
+            Self::SiegeBallista => 1_020,
+            Self::AlchemyFurnace => 640,
+            Self::BanquetTable => 900,
+            Self::GuqinStand => 680,
+            Self::BronzeBellStand => 860,
+            Self::StoneGuardianLion => 780,
+            Self::MarketParasol => 340,
+            Self::StorytellerStage => 1_750,
+            Self::FruitOrchardTree => 520,
+            Self::AmphoraCluster => 660,
+            Self::StoneWell => 980,
+            Self::WaterCistern => 680,
+            Self::OilPressVat => 680,
+            Self::IncenseCenser => 520,
+            Self::HerbDryingRack => 740,
+            Self::SilkLoom => 840,
+            Self::TeaKettleStove => 540,
+            Self::HorseHitchingPost => 580,
+            Self::JadeDisplayPedestal => 560,
+            Self::FirewoodStack => 680,
         }
     }
 
@@ -160,16 +461,35 @@ impl PropKind {
             | Self::InkScreen
             | Self::StallTable
             | Self::WineVat
-            | Self::MerchantCart => 460,
-            Self::DoorLeaf | Self::ApothecaryCabinet | Self::InnBed => 600,
-            Self::BronzeBrazier | Self::ServingCounter | Self::ForgeAnvil => 560,
-            Self::WeaponRack | Self::WarDrum => 1_050,
-            Self::StoneLantern => 400,
+            | Self::MerchantCart
+            | Self::BanquetTable => 460,
+            Self::DoorLeaf
+            | Self::ApothecaryCabinet
+            | Self::InnBed
+            | Self::ScrollBookshelf
+            | Self::GuqinStand => 600,
+            Self::BronzeBrazier
+            | Self::ServingCounter
+            | Self::ForgeAnvil
+            | Self::StoneStupaBrazier
+            | Self::AlchemyFurnace => 560,
+            Self::WeaponRack
+            | Self::WarDrum
+            | Self::SiegeBallista
+            | Self::BronzeBellStand
+            | Self::ImperialThrone => 1_050,
+            Self::StoneLantern | Self::MarketParasol | Self::AmphoraCluster => 400,
+            Self::StoneGuardianLion | Self::StorytellerStage => 880,
+            Self::FruitOrchardTree => 240,
+            Self::OilPressVat | Self::FirewoodStack | Self::WaterCistern => 220,
+            Self::HerbDryingRack | Self::TeaKettleStove | Self::SilkLoom => 380,
+            Self::IncenseCenser | Self::HorseHitchingPost | Self::StoneWell => 460,
+            Self::JadeDisplayPedestal => 760,
         }
     }
 
     pub const fn is_solid(self) -> bool {
-        !matches!(self, Self::HangingLantern)
+        !matches!(self, Self::HangingLantern | Self::DoorLeaf)
     }
 }
 
@@ -291,6 +611,9 @@ pub enum TreeKind {
     Maple,
     Ginkgo,
     Birch,
+    HuYangPoplar,
+    CliffCypress,
+    PeachBlossom,
 }
 
 #[derive(Clone, Debug)]
@@ -590,10 +913,16 @@ pub enum WorldRegionId {
     BianjingMetro = 5,
     /// Region 7: `听风悬城 · 绝壁雄关` — Stormveil-inspired 4-tier vertically interconnected cliffside Song citadel.
     WindcliffCitadel = 6,
+    /// Region 8: `祁连大漠 · 沧浪雪峰` — real-geomorphology hydraulic-eroded alpine peak, meandering canyon river,
+    /// red-sandstone yardangs, asymmetric Aeolian dunes, and groundwater crescent desert oasis (`月牙泉`).
+    QilianWilds = 7,
+    /// Region 9: `姑苏桃花坞 · 醉仙楼坊` — Epic Fab-inspired 3-tiered Jiangnan grand pavilion plaza,
+    /// stone guardian lions, catenary paper-lantern strings, fruit orchard, storyteller stage & busy canal market.
+    SuzhouPeachTerrace = 8,
 }
 
 impl WorldRegionId {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::QingheTown,
         Self::HerbValley,
         Self::SouthFishery,
@@ -601,6 +930,8 @@ impl WorldRegionId {
         Self::WudangPeak,
         Self::BianjingMetro,
         Self::WindcliffCitadel,
+        Self::QilianWilds,
+        Self::SuzhouPeachTerrace,
     ];
 
     #[inline]
@@ -612,13 +943,15 @@ impl WorldRegionId {
             4 => Self::WudangPeak,
             5 => Self::BianjingMetro,
             6 => Self::WindcliffCitadel,
+            7 => Self::QilianWilds,
+            8 => Self::SuzhouPeachTerrace,
             _ => Self::QingheTown,
         }
     }
 
     #[inline]
     pub const fn next(self) -> Self {
-        Self::from_u8(((self as u8) + 1) % 7)
+        Self::from_u8(((self as u8) + 1) % 9)
     }
 
     #[inline]
@@ -631,6 +964,8 @@ impl WorldRegionId {
             Self::WudangPeak => "武当山",
             Self::BianjingMetro => "汴京御街",
             Self::WindcliffCitadel => "听风悬城",
+            Self::QilianWilds => "祁连大漠",
+            Self::SuzhouPeachTerrace => "姑苏桃花坞",
         }
     }
 
@@ -644,6 +979,8 @@ impl WorldRegionId {
             Self::WudangPeak => "京西南路 · 紫霄仙观",
             Self::BianjingMetro => "开封府 · 樊楼天街",
             Self::WindcliffCitadel => "河东路 · 绝壁雄关",
+            Self::QilianWilds => "秦凤西域 · 沧浪雪峰",
+            Self::SuzhouPeachTerrace => "两浙路 · 醉仙楼坊",
         }
     }
 
@@ -657,6 +994,8 @@ impl WorldRegionId {
             Self::WudangPeak => [0.93, 0.99, 1.06],
             Self::BianjingMetro => [1.05, 0.99, 0.92],
             Self::WindcliffCitadel => [0.92, 0.96, 1.05],
+            Self::QilianWilds => [1.04, 0.99, 0.93],
+            Self::SuzhouPeachTerrace => [1.03, 0.99, 0.96],
         }
     }
 }
@@ -702,6 +1041,45 @@ pub struct MazeGateDef {
     pub min_z: i32,
     pub max_z: i32,
     pub height_mm: i32,
+}
+
+/// M30 Counterweight stone floor pressure plate (`踏石机关`) unlocking linked fortress shortcuts.
+#[derive(Clone, Copy, Debug)]
+pub struct PressurePlateDef {
+    pub id: u8,
+    pub building_id: Option<BuildingId>,
+    pub floor_level: u8,
+    pub label_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub y_mm: i32,
+    pub target_gate_id: u8,
+}
+
+/// M30 Cyclical Song fortress defense wall turret (`连弩火机`) firing telegraphed bolts until disabled by a winch lever.
+#[derive(Clone, Copy, Debug)]
+pub struct WallTurretDef {
+    pub id: u8,
+    pub label_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub y_mm: i32,
+    pub dir_x: i8,
+    pub dir_z: i8,
+    pub range_mm: i32,
+    pub period_ticks: u16,
+    pub disable_lever_id: u8,
+}
+
+/// M30 Interactive frontier signal beacon (`烽火狼烟台`) or resonant warning bell (`镇关古钟`).
+#[derive(Clone, Copy, Debug)]
+pub struct SignalBeaconDef {
+    pub id: u8,
+    pub label_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub y_mm: i32,
+    pub is_bell: bool,
 }
 
 /// Interactive historical Song-dynasty clue plinth (`勘察证物`) belonging to a multi-clue case chain.
@@ -776,6 +1154,64 @@ pub struct WaterfallDef {
     pub width_mm: i32,
 }
 
+/// Overhead catenary rope strung with warm glowing Song paper lanterns (`彩灯长索`).
+#[derive(Clone, Copy, Debug)]
+pub struct CatenaryLanternDef {
+    pub x0_mm: i32,
+    pub y0_mm: i32,
+    pub z0_mm: i32,
+    pub x1_mm: i32,
+    pub y1_mm: i32,
+    pub z1_mm: i32,
+    pub sag_mm: i32,
+    pub lantern_count: u8,
+}
+
+/// M36: Rustic Northern Song rural farmhouse & sericulture cottage (`杏花村农舍`).
+#[derive(Clone, Copy, Debug)]
+pub struct RuralFarmhouseDef {
+    pub name_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub width_mm: i32,
+    pub depth_mm: i32,
+    pub yaw_u16: u16,
+    pub has_millstone: bool,
+    pub has_mulberry_rack: bool,
+}
+
+/// M36: Open-air Northern Song wayside post-road tea-shed & traveler pavilion (`十里长亭 · 官道茶棚`).
+#[derive(Clone, Copy, Debug)]
+pub struct TeaShedDef {
+    pub name_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub width_mm: i32,
+    pub depth_mm: i32,
+    pub banner_zh: &'static str,
+}
+
+/// M36: Carved Song Dynasty imperial post-road milestone stele & wooden fork signpost (`官道里碑`).
+#[derive(Clone, Copy, Debug)]
+pub struct MilestoneSteleDef {
+    pub label_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
+}
+
+/// M36: Scenic natural woodland creek spanned by a carved Song stone arch highway bridge (`翠溪石桥`).
+#[derive(Clone, Copy, Debug)]
+pub struct WoodlandCreekDef {
+    pub name_zh: &'static str,
+    pub min_x: i32,
+    pub max_x: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+    pub bridge_min_x: i32,
+    pub bridge_max_x: i32,
+}
+
 #[derive(Clone, Debug)]
 pub struct SettlementScene {
     pub buildings: Vec<BuildingDef>,
@@ -786,6 +1222,9 @@ pub struct SettlementScene {
     pub resource_nodes: Vec<ResourceNodeDef>,
     pub maze_levers: Vec<MazeLeverDef>,
     pub maze_gates: Vec<MazeGateDef>,
+    pub pressure_plates: Vec<PressurePlateDef>,
+    pub wall_turrets: Vec<WallTurretDef>,
+    pub signal_beacons: Vec<SignalBeaconDef>,
     pub clue_nodes: Vec<ClueNodeDef>,
     pub terrain_platforms: Vec<TerrainPlatformDef>,
     pub terrain_ramps: Vec<TerrainRampDef>,
@@ -817,9 +1256,22 @@ pub struct SettlementScene {
     pub fences: Vec<FenceDef>,
     pub props: Vec<PropDef>,
     pub lights: Vec<LanternLightDef>,
+    /// M32: Overhead catenary rope spans hung with warm glowing paper lanterns (Fab Megapack inspired).
+    pub catenary_lanterns: Vec<CatenaryLanternDef>,
+    /// M33: Curated livery & post-station Northern Song Warhorses (`KeyR` to mount/dismount).
+    pub horse_mounts: Vec<HorseMountDef>,
+    /// M36: Open-world rural Song village cottages, wayside tea-sheds, milestone steles & woodland creeks.
+    pub rural_farmhouses: Vec<RuralFarmhouseDef>,
+    pub tea_sheds: Vec<TeaShedDef>,
+    pub milestone_steles: Vec<MilestoneSteleDef>,
+    pub woodland_creeks: Vec<WoodlandCreekDef>,
     pub canal_min_z: i32,
     pub canal_max_z: i32,
     pub arena_half_extent_mm: i32,
+    /// M38: Outer playable `24 km × 24 km` Song continent half-extent (`±11,800 m`) beyond the Hero Hub.
+    pub continent_half_extent_mm: i32,
+    /// M24: Real-geomorphology continuous sculpted heightfield & biome ecology for Region 8 (`祁连大漠 · 沧浪雪峰`).
+    pub geo_field: GeoTerrainField,
 }
 
 impl SettlementScene {
@@ -833,6 +1285,9 @@ impl SettlementScene {
             resource_nodes: Vec::new(),
             maze_levers: Vec::new(),
             maze_gates: Vec::new(),
+            pressure_plates: Vec::new(),
+            wall_turrets: Vec::new(),
+            signal_beacons: Vec::new(),
             clue_nodes: Vec::new(),
             terrain_platforms: Vec::new(),
             terrain_ramps: Vec::new(),
@@ -970,11 +1425,19 @@ impl SettlementScene {
             fences: Vec::new(),
             props: Vec::new(),
             lights: Vec::new(),
+            catenary_lanterns: Vec::new(),
+            horse_mounts: Vec::new(),
+            rural_farmhouses: Vec::new(),
+            tea_sheds: Vec::new(),
+            milestone_steles: Vec::new(),
+            woodland_creeks: Vec::new(),
             raid_sites: Vec::new(),
             chests: Vec::new(),
             canal_min_z: 11_800,
             canal_max_z: 19_600,
             arena_half_extent_mm: 168_000,
+            continent_half_extent_mm: crate::continent_pcg::CONTINENT_PLAYABLE_HALF_MM,
+            geo_field: GeoTerrainField::empty(),
         };
 
         // =====================================================================
@@ -1447,21 +1910,21 @@ impl SettlementScene {
         s.prop_sized(
             Some(inn),
             PropKind::ServingCounter,
-            -9_200,
+            -9_600,
             -10_400,
             50,
             0,
-            3_400,
-            920,
+            2_800,
+            880,
         );
         for &(jx, jz, vat) in &[
             (-10_900, -11_400, true),
             (-9_800, -11_450, true),
             (-8_600, -11_450, true),
-            (-7_450, -11_400, false),
-            (-11_150, -9_200, false),
-            (-11_150, -8_400, false),
-            (-7_100, -9_900, false),
+            (-10_900, -9_800, false),
+            (-11_150, -9_000, false),
+            (-11_150, -8_200, false),
+            (-11_150, -7_400, false),
             (-1_100, -11_300, true),
             (-200, -11_200, false),
         ] {
@@ -1478,12 +1941,13 @@ impl SettlementScene {
                 0,
             );
         }
+        // Symmetric west/east dining columns leaving a wide 3.6 m unobstructed grand aisle
+        // from the front doorway (-4.4, 0.5) directly to the 1F->2F staircase landing (-6.6, -11.15)!
         for &(tx, tz) in &[
             (-8_800, -6_400),
             (-8_800, -2_800),
             (-2_200, -8_600),
             (-2_200, -4_800),
-            (-5_400, -6_600),
         ] {
             s.prop(Some(inn), PropKind::TeaTable, tx, tz, 50, 0);
             s.prop(Some(inn), PropKind::WoodBench, tx - 1_120, tz, 50, 16_384);
@@ -1515,7 +1979,7 @@ impl SettlementScene {
         s.prop_sized(
             Some(inn),
             PropKind::InkScreen,
-            -6_900,
+            -9_400,
             -8_500,
             50,
             0,
@@ -1535,7 +1999,7 @@ impl SettlementScene {
         s.prop_sized(
             Some(inn),
             PropKind::InkScreen,
-            4_600,
+            5_150,
             -5_600,
             50,
             16_384,
@@ -3158,12 +3622,24 @@ impl SettlementScene {
         s.apply_m14_regions_and_post_stations();
         s.apply_m20_wudang_and_bianjing();
         s.apply_m22_windcliff_citadel();
+        s.apply_m24_qilian_wilds(rng);
+        s.apply_m29_peak_fortress_and_content();
+        s.apply_m32_suzhou_peach_terrace();
+        s.apply_m33_substances_and_livery();
+        s.apply_m34_seamless_roads_and_deoverlap();
+        s.apply_m36_song_open_road_world();
         s
     }
 
-    /// Resolves which of the 7 playable Northern Song biome regions covers `(x_mm, z_mm)`.
+    /// Resolves which of the 9 playable Northern Song biome regions covers `(x_mm, z_mm)`.
     pub fn region_at(&self, x_mm: i32, z_mm: i32) -> WorldRegionId {
-        if x_mm <= -86_000 && z_mm <= -70_000 {
+        if self.geo_field.contains_mm(x_mm, z_mm) {
+            return WorldRegionId::QilianWilds;
+        }
+        if (-60_000..=60_000).contains(&x_mm) && z_mm >= 108_000 {
+            return WorldRegionId::SuzhouPeachTerrace;
+        }
+        if x_mm <= -82_000 && z_mm <= -68_000 {
             return WorldRegionId::WindcliffCitadel;
         }
         if x_mm <= -78_000 && z_mm >= 46_000 {
@@ -3324,7 +3800,7 @@ impl SettlementScene {
         radius_mm: i32,
         cur_elev_mm: i32,
     ) {
-        let limit = self.arena_half_extent_mm - radius_mm;
+        let limit = self.continent_half_extent_mm - radius_mm;
         *x_mm = (*x_mm).clamp(-limit, limit);
         *z_mm = (*z_mm).clamp(-limit, limit);
         for w in &self.walls {
@@ -3441,6 +3917,25 @@ impl SettlementScene {
                 return (r.name_zh, true);
             }
         }
+        if let Some((_, bio)) = self.geo_field.sample_ecology(x_mm, z_mm) {
+            return (bio.name_zh(), false);
+        }
+        if (-60_000..=60_000).contains(&x_mm) && z_mm >= 108_000 {
+            return (
+                if x_mm < -20_000 && z_mm > 158_000 {
+                    "百果桃林 · 丰收果园"
+                } else if x_mm > 16_000 && z_mm > 156_000 {
+                    "雅集戏台 · 临水茶院"
+                } else if x_mm < -14_000 {
+                    "锦绣百货坊 · 市集"
+                } else if z_mm > 170_000 {
+                    "醉仙渡驿 · 石狮广场"
+                } else {
+                    "姑苏桃花坞 · 醉仙楼坊"
+                },
+                false,
+            );
+        }
         if x_mm <= -78_000 && z_mm >= 46_000 {
             return ("武当山门 · 遇真坊", false);
         }
@@ -3466,12 +3961,16 @@ impl SettlementScene {
                 false,
             );
         }
-        if x_mm <= -86_000 && z_mm <= -70_000 {
+        if x_mm <= -82_000 && z_mm <= -68_000 {
             return (
-                if z_mm > -86_000 {
+                if z_mm < -152_000 {
+                    "凌霄绝顶 · 镇岳天堡"
+                } else if z_mm > -86_000 {
                     "听风关驿 · 城门坪"
                 } else if z_mm > -102_000 && (-140_000..=-108_000).contains(&x_mm) {
                     "瓮城杀阵"
+                } else if x_mm > -96_000 {
+                    "东崖潜道 · 暗门机括"
                 } else {
                     "听风悬城 · 绝壁关道"
                 },
@@ -3490,6 +3989,18 @@ impl SettlementScene {
                 },
                 false,
             );
+        }
+        if (5_000..=21_000).contains(&x_mm) && (72_000..=85_000).contains(&z_mm) {
+            return ("十里长亭 · 官道茶棚", false);
+        }
+        if (-34_000..=-6_500).contains(&x_mm) && (49_000..=76_000).contains(&z_mm) {
+            return ("杏花桑麻村", false);
+        }
+        if (-32_000..=32_000).contains(&x_mm) && (87_000..=104_000).contains(&z_mm) {
+            return ("翠溪石桥 · 生态官道", false);
+        }
+        if (-5_500..=5_500).contains(&x_mm) && (44_000..=120_000).contains(&z_mm) {
+            return ("青州南驿官道", false);
         }
         if (-36_000..=-9_000).contains(&x_mm) && (46_000..=72_000).contains(&z_mm) {
             return ("南郊麦茶田", false);
@@ -3551,7 +4062,7 @@ impl SettlementScene {
         floor_level: u8,
         active_building: Option<BuildingId>,
     ) -> Option<usize> {
-        let limit = self.arena_half_extent_mm - radius_mm;
+        let limit = self.continent_half_extent_mm - radius_mm;
         *x_mm = (*x_mm).clamp(-limit, limit);
         *z_mm = (*z_mm).clamp(-limit, limit);
 
@@ -3566,7 +4077,7 @@ impl SettlementScene {
                     && *z_mm >= p.min_z - radius_mm
                     && *z_mm <= p.max_z - radius_mm
             });
-            if !on_bridge && !on_pier {
+            if !on_bridge && !on_pier && (*x_mm).abs() <= 248_000 {
                 let water_top = self.canal_min_z - radius_mm;
                 let water_bot = self.canal_max_z + radius_mm;
                 if *z_mm > water_top && *z_mm < water_bot {
@@ -3606,6 +4117,30 @@ impl SettlementScene {
                     wt.z_mm - wt.half_span_mm,
                     wt.z_mm + wt.half_span_mm,
                 );
+            }
+            // M36 Rural Song village farmhouse exterior footprint collision
+            for fh in &self.rural_farmhouses {
+                let hw = fh.width_mm / 2;
+                let hd = fh.depth_mm / 2;
+                push_circle_out_of_aabb(
+                    x_mm,
+                    z_mm,
+                    radius_mm,
+                    fh.x_mm - hw,
+                    fh.x_mm + hw,
+                    fh.z_mm - hd,
+                    fh.z_mm + hd,
+                );
+            }
+            // M36 Woodland creek banks (crossing smoothly over `翠溪石桥`)
+            for ck in &self.woodland_creeks {
+                let on_creek_bridge =
+                    *x_mm >= ck.bridge_min_x + radius_mm && *x_mm <= ck.bridge_max_x - radius_mm;
+                if !on_creek_bridge && *x_mm >= ck.min_x && *x_mm <= ck.max_x {
+                    push_circle_out_of_aabb(
+                        x_mm, z_mm, radius_mm, ck.min_x, ck.max_x, ck.min_z, ck.max_z,
+                    );
+                }
             }
         } else if let Some(bid) = active_building
             && let Some(b) = self.buildings.iter().find(|b| b.id == bid)
@@ -4229,14 +4764,27 @@ impl SettlementScene {
             .unwrap_or(&self.districts[self.districts.len() - 1])
     }
 
-    /// Deterministic ground elevation matching the central arched *Hongqiao* rainbow bridge camber.
+    /// Deterministic ground elevation matching the central arched *Hongqiao* rainbow bridge camber
+    /// and the continuous Region 8 (`祁连大漠 · 沧浪雪峰`) geomorphological heightfield.
     #[inline]
     pub fn ground_height_mm(&self, x_mm: i32, z_mm: i32) -> i32 {
+        if let Some(gy) = self.geo_field.sample_height_mm(x_mm, z_mm) {
+            return gy;
+        }
         if (-7_000..=-1_800).contains(&x_mm) && (11_250..=20_150).contains(&z_mm) {
             let dy = i64::from(z_mm - 15_700).abs().min(4_450);
             let span = 4_450i64;
             let num = (span * span - dy * dy) * 1_560;
             return 115 + (num / (span * span)) as i32;
+        }
+        if x_mm.abs() > crate::continent_pcg::HERO_HUB_HALF_M * 1_000
+            || z_mm.abs() > crate::continent_pcg::HERO_HUB_HALF_M * 1_000
+        {
+            return crate::continent_pcg::sample_continent_ground_height_mm(
+                42,
+                x_mm as f32 * 0.001,
+                z_mm as f32 * 0.001,
+            );
         }
         0
     }
@@ -5666,7 +6214,10 @@ impl SettlementScene {
             18,
             FloorStyle::DirtTrail,
         );
-        self.push_raid_wall(-42_800, -25_200, -37_000, -36_100, 1_850);
+        // Split north stockade wall cleanly around the 4.8 m North Breach Gate (`x: -36.4..-31.6 m`)
+        // leading seamlessly onto the hidden path to `清河古墓 · 玄甲地宫` (`-34.0, -40.8 m`)!
+        self.push_raid_wall(-42_800, -36_400, -37_000, -36_100, 1_850);
+        self.push_raid_wall(-31_600, -25_200, -37_000, -36_100, 1_850);
         // West palisade splits around the 4.6 m labyrinth threshold (`z: -33.3..-28.7 m`)
         self.push_raid_wall(-42_800, -41_900, -37_000, -33_300, 1_850);
         self.wall(
@@ -8726,7 +9277,7 @@ impl SettlementScene {
             min_z: -124_000,
             max_z: -90_000,
             top_y_mm: 4_600,
-            style: FloorStyle::FlagstoneStreet,
+            style: FloorStyle::FortressAshlar,
             is_mountain_cliff: true,
         });
         // South Gatehouse Overhead Sky-Rampart Bridge (`4.6 m`, `瓮城飞桥箭道` spanning directly over the sealed gate & barbican!)
@@ -8761,7 +9312,7 @@ impl SettlementScene {
             min_z: -126_000,
             max_z: -86_000,
             top_y_mm: 4_600,
-            style: FloorStyle::FlagstoneStreet,
+            style: FloorStyle::FortressAshlar,
             is_mountain_cliff: true,
         });
         self.prop(None, PropKind::BronzeBrazier, -146_000, -104_000, 4_600, 0);
@@ -9009,11 +9560,27 @@ impl SettlementScene {
             ky1 + 50,
             FloorStyle::OakParlorPlank,
         );
+        // 2F North Wall split with a 4 m sky-bridge portal (`x: -126..-122 m`) leading onto `凌霄飞虹桥`!
         self.wall_on(
             Some(keep_id),
             1,
             ky1,
             -136_000,
+            -126_000,
+            -124_000,
+            -124_000 + t,
+            fh,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(keep_id),
+            1,
+            ky1,
+            -122_000,
             -112_000,
             -124_000,
             -124_000 + t,
@@ -9091,8 +9658,8 @@ impl SettlementScene {
             keep_id,
             1,
             PropKind::BronzeBrazier,
-            -130_500,
-            -109_500,
+            -128_200,
+            -109_200,
             ky1 + 50,
             0,
         );
@@ -9303,7 +9870,7 @@ impl SettlementScene {
             min_z: -152_000,
             max_z: -128_000,
             top_y_mm: 8_400,
-            style: FloorStyle::CeladonParlorTile,
+            style: FloorStyle::JadeMarbleDais,
             is_mountain_cliff: true,
         });
         // Grand stone rampart stair rising from West Battlement (`4.6 m`) up to Summit Arena (`8.4 m`)!
@@ -9365,6 +9932,3179 @@ impl SettlementScene {
             z_mm: -84_000,
             y_mm: 2_400,
         });
+    }
+
+    /// M24: Region 8 (`祁连大漠 · 沧浪雪峰`) — real-geomorphology continuous terrain, ecology,
+    /// Silk Road oasis caravan waypost, and exposed canyon mineral strata.
+    fn apply_m24_qilian_wilds(&mut self, rng: &mut RngService) {
+        self.arena_half_extent_mm = 246_000;
+        let (field, geo_trees, geo_cover, geo_rocks) =
+            GeoTerrainField::generate(2401, rng.stream(RngStreamId::World));
+        self.geo_field = field;
+        self.trees.extend(geo_trees);
+        self.ground_cover.extend(geo_cover);
+        self.rocks.extend(geo_rocks);
+
+        // Region 8 Waypost: `月牙关驿` — Western Silk Road caravan entry looking toward dunes, river gorge & snowpeak
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::QilianWilds,
+            name_zh: "月牙关驿",
+            x_mm: 128_000,
+            z_mm: -72_000,
+        });
+
+        // Oasis & Waypost caravan props strictly grounded to the continuous geological surface
+        let oasis_x = (GEO_OASIS_CX_M * 1000.0) as i32;
+        let oasis_z = (GEO_OASIS_CZ_M * 1000.0) as i32;
+        for &(kind, px, pz, yaw) in &[
+            (PropKind::BronzeBrazier, 125_400, -70_600, 0u16),
+            (PropKind::StoneLantern, 130_600, -70_600, 0),
+            (PropKind::TimberCrate, 125_800, -74_200, 4_200),
+            (PropKind::CargoBale, 127_200, -74_600, 12_000),
+            (
+                PropKind::BronzeBrazier,
+                oasis_x - 10_500,
+                oasis_z + 3_200,
+                0,
+            ),
+            (PropKind::TeaTable, oasis_x - 12_200, oasis_z + 1_600, 2_100),
+            (
+                PropKind::TimberCrate,
+                oasis_x - 13_400,
+                oasis_z + 4_100,
+                9_000,
+            ),
+            (PropKind::StoneLantern, oasis_x - 9_600, oasis_z - 5_400, 0),
+        ] {
+            let py = self.geo_field.sample_height_mm(px, pz).unwrap_or(0);
+            self.prop(None, kind, px, pz, py, yaw);
+        }
+        // Warm beacon lights at Silk Road waypost & Desert Crescent Oasis camp
+        let base_prop = self.props.len().saturating_sub(4) as u16;
+        for (i, &(lx, lz)) in [(128_000, -71_000), (oasis_x - 10_500, oasis_z + 3_200)]
+            .iter()
+            .enumerate()
+        {
+            let ly = self.geo_field.sample_height_mm(lx, lz).unwrap_or(0) + 1_850;
+            self.lights.push(LanternLightDef {
+                prop_id: base_prop.saturating_add(i as u16),
+                x_mm: lx,
+                z_mm: lz,
+                y_mm: ly,
+                rgb: [1.0, 0.72, 0.36],
+                intensity: 34_000.0,
+                range_m: 14.0,
+            });
+        }
+
+        // Exposed geological ore seams along the incised river cut-bank & sandstone yardang foot
+        for &(mat_u8, ox, oz) in &[
+            (6u8, 154_000, -98_000),  // ColdIronOre on canyon scree slope
+            (7u8, 140_000, -56_000),  // CinnabarOre at red-sandstone Yardang base
+            (2u8, 174_000, -124_000), // PurpleReishi in montane conifer forest
+        ] {
+            let id = self.resource_nodes.len() as u8;
+            let oy = self.geo_field.sample_height_mm(ox, oz).unwrap_or(0);
+            self.resource_nodes.push(ResourceNodeDef {
+                id,
+                material_u8: mat_u8,
+                region: WorldRegionId::QilianWilds,
+                x_mm: ox,
+                z_mm: oz,
+                y_mm: oy,
+            });
+        }
+
+        // 11th Treasure Chest (`6★ 传世` Silk Road Desert Oasis Reliquary)
+        let chest_id = self.chests.len() as u8;
+        self.chests.push(ChestDef {
+            id: chest_id,
+            provenance_zh: "祁连月牙泉",
+            label_zh: "驼铃古道秘宝匣",
+            x_mm: oasis_x - 11_200,
+            z_mm: oasis_z - 1_200,
+            yaw_u16: 0,
+            min_stars: 6,
+            is_imperial: true,
+        });
+    }
+
+    /// M29/M30: Stormveil-grade multi-room interior partitioning across Windcliff Inner Keep,
+    /// monumental tiered Peak Castle Acropolis (`凌霄绝顶 · 镇岳天堡`, rising `8.4 → 12.2 → 15.65 → 22.4 m`),
+    /// interactive fortress mechanisms (pressure plates, wall turrets, signal beacons/bells),
+    /// Region 8 Silk Road Caravanserai, sculpted Blender GLB furnishings, and expanded flora/materials.
+    #[allow(clippy::too_many_lines)]
+    fn apply_m29_peak_fortress_and_content(&mut self) {
+        let t = 340;
+        let pt = 220;
+        let fh = 3_450;
+
+        // =========================================================================
+        // A. STORMVEIL MULTI-ROOM INTERIOR PARTITIONING INSIDE `听风主堡` (1F / 2F / 3F)
+        // =========================================================================
+        if let Some(keep_id) = self
+            .buildings
+            .iter()
+            .find(|b| b.name_zh == "听风主堡 · 镇关大殿")
+            .map(|b| b.id)
+        {
+            let ky0 = 4_600;
+            let ky1 = ky0 + fh;
+            let ky2 = ky0 + fh * 2;
+
+            // --- 1F Rooms (4 distinct chambers: West Armory, Central Vestibule, East Kitchen, North Stair Corridor) ---
+            self.rooms.push(RoomDef {
+                building_id: keep_id,
+                name_zh: "一层西 · 铁甲军械库",
+                min_x: -136_000,
+                max_x: -127_200,
+                min_z: -119_000,
+                max_z: -106_000,
+            });
+            self.rooms.push(RoomDef {
+                building_id: keep_id,
+                name_zh: "一层东 · 偏殿膳房",
+                min_x: -120_800,
+                max_x: -112_000,
+                min_z: -119_000,
+                max_z: -106_000,
+            });
+            self.rooms.push(RoomDef {
+                building_id: keep_id,
+                name_zh: "一层北 · 北廊暗梯间",
+                min_x: -136_000,
+                max_x: -112_000,
+                min_z: -124_000,
+                max_z: -119_000,
+            });
+            // Quarry-stone flooring inlays inside Armory & Kitchen
+            self.floor_on(
+                keep_id,
+                0,
+                -135_600,
+                -127_400,
+                -118_800,
+                -106_400,
+                ky0 + 58,
+                FloorStyle::QuarryHallStone,
+            );
+            self.floor_on(
+                keep_id,
+                0,
+                -120_600,
+                -112_400,
+                -118_800,
+                -106_400,
+                ky0 + 58,
+                FloorStyle::QuarryHallStone,
+            );
+            // 1F interior partition walls with generous 2.8 m connecting archways
+            for &px in &[-127_200, -120_800] {
+                self.wall_on(
+                    Some(keep_id),
+                    0,
+                    ky0,
+                    px,
+                    px + pt,
+                    -119_000,
+                    -114_200,
+                    fh,
+                    false,
+                    true,
+                    false,
+                    false,
+                    false,
+                );
+                self.wall_on(
+                    Some(keep_id),
+                    0,
+                    ky0,
+                    px,
+                    px + pt,
+                    -111_200,
+                    -106_300,
+                    fh,
+                    false,
+                    true,
+                    false,
+                    false,
+                    false,
+                );
+            }
+            // North corridor screen partition leaving central 4 m entry into North Stair Hall
+            self.wall_on(
+                Some(keep_id),
+                0,
+                ky0,
+                -135_600,
+                -126_200,
+                -119_000,
+                -119_000 + pt,
+                fh,
+                false,
+                true,
+                false,
+                false,
+                false,
+            );
+            self.wall_on(
+                Some(keep_id),
+                0,
+                ky0,
+                -121_800,
+                -112_400,
+                -119_000,
+                -119_000 + pt,
+                fh,
+                false,
+                true,
+                false,
+                false,
+                false,
+            );
+            // Rich 1F furnishings: Garrison Kitchen Banquet Table & Hearth, Armory Props, Stupa Braziers
+            self.prop_on(
+                keep_id,
+                0,
+                PropKind::BanquetTable,
+                -116_400,
+                -113_800,
+                ky0 + 58,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                0,
+                PropKind::AlchemyFurnace,
+                -114_200,
+                -117_200,
+                ky0 + 58,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                0,
+                PropKind::WineVat,
+                -118_600,
+                -108_400,
+                ky0 + 58,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                0,
+                PropKind::StoneStupaBrazier,
+                -124_000,
+                -110_200,
+                ky0 + 55,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                0,
+                PropKind::ScrollBookshelf,
+                -131_600,
+                -108_200,
+                ky0 + 58,
+                0,
+            );
+            // 1F Counterweight Pressure Plate (`id=0`) in North Corridor unlocking Main Barbican Shortcut!
+            self.pressure_plates.push(PressurePlateDef {
+                id: 0,
+                building_id: Some(keep_id),
+                floor_level: 0,
+                label_zh: "镇关踏石掣",
+                x_mm: -124_000,
+                z_mm: -121_400,
+                y_mm: ky0 + 58,
+                target_gate_id: 2,
+            });
+
+            // --- 2F Rooms (West Scroll Library, Central War Council Parquet, East Captain Quarters) ---
+            self.upper_rooms.push(UpperRoomDef {
+                building_id: keep_id,
+                floor_level: 1,
+                name_zh: "二层西 · 藏经密阁",
+                min_x: -136_000,
+                max_x: -127_200,
+                min_z: -119_000,
+                max_z: -106_000,
+            });
+            self.upper_rooms.push(UpperRoomDef {
+                building_id: keep_id,
+                floor_level: 1,
+                name_zh: "二层东 · 偏将卧房",
+                min_x: -120_800,
+                max_x: -112_000,
+                min_z: -119_000,
+                max_z: -106_000,
+            });
+            self.floor_on(
+                keep_id,
+                1,
+                -127_200,
+                -120_800,
+                -119_000,
+                -106_400,
+                ky1 + 58,
+                FloorStyle::ImperialParquet,
+            );
+            for &px in &[-127_200, -120_800] {
+                self.wall_on(
+                    Some(keep_id),
+                    1,
+                    ky1,
+                    px,
+                    px + pt,
+                    -118_800,
+                    -114_400,
+                    fh,
+                    false,
+                    true,
+                    false,
+                    false,
+                    false,
+                );
+                self.wall_on(
+                    Some(keep_id),
+                    1,
+                    ky1,
+                    px,
+                    px + pt,
+                    -111_400,
+                    -106_300,
+                    fh,
+                    false,
+                    true,
+                    false,
+                    false,
+                    false,
+                );
+            }
+            // 2F Library bookshelves, Guqin table, Captain's bed & War Council banquet map table
+            self.prop_on(
+                keep_id,
+                1,
+                PropKind::ScrollBookshelf,
+                -134_200,
+                -116_600,
+                ky1 + 58,
+                16_384,
+            );
+            self.prop_on(
+                keep_id,
+                1,
+                PropKind::ScrollBookshelf,
+                -134_200,
+                -113_400,
+                ky1 + 58,
+                16_384,
+            );
+            self.prop_on(
+                keep_id,
+                1,
+                PropKind::GuqinStand,
+                -130_400,
+                -109_200,
+                ky1 + 58,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                1,
+                PropKind::BanquetTable,
+                -124_000,
+                -112_200,
+                ky1 + 58,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                1,
+                PropKind::InnBed,
+                -115_200,
+                -109_200,
+                ky1 + 58,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                1,
+                PropKind::ApothecaryCabinet,
+                -114_800,
+                -117_200,
+                ky1 + 58,
+                32_768,
+            );
+
+            // --- 3F Rooms (Alchemical Observatory + Belfry Crown) ---
+            self.upper_rooms.push(UpperRoomDef {
+                building_id: keep_id,
+                floor_level: 2,
+                name_zh: "三层西 · 星象丹室",
+                min_x: -134_600,
+                max_x: -124_000,
+                min_z: -122_800,
+                max_z: -107_400,
+            });
+            self.upper_rooms.push(UpperRoomDef {
+                building_id: keep_id,
+                floor_level: 2,
+                name_zh: "三层东 · 观澜钟楼台",
+                min_x: -124_000,
+                max_x: -113_400,
+                min_z: -122_800,
+                max_z: -107_400,
+            });
+            self.prop_on(
+                keep_id,
+                2,
+                PropKind::AlchemyFurnace,
+                -130_600,
+                -115_200,
+                ky2 + 55,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                2,
+                PropKind::ScrollBookshelf,
+                -133_000,
+                -119_800,
+                ky2 + 55,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                2,
+                PropKind::BronzeBellStand,
+                -117_200,
+                -115_000,
+                ky2 + 55,
+                0,
+            );
+            self.signal_beacons.push(SignalBeaconDef {
+                id: 0,
+                label_zh: "摘云镇关古钟",
+                x_mm: -117_200,
+                z_mm: -115_000,
+                y_mm: ky2 + 55,
+                is_bell: true,
+            });
+        }
+
+        // =========================================================================
+        // B. STORMVEIL ROUTE D: FLYING SKY-BRIDGE (`凌霄飞虹桥`) + EAST CLIFF POSTERN (`东崖潜道`)
+        // =========================================================================
+        // Elevated timber sky-bridge connecting 2F Keep North Portal (`y=8.1 m`) straight onto `8.4 m` Summit Arena!
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: 10,
+            name_zh: "凌霄飞虹桥",
+            region: WorldRegionId::WindcliffCitadel,
+            min_x: -127_000,
+            max_x: -121_000,
+            min_z: -128_200,
+            max_z: -123_800,
+            top_y_mm: 8_300,
+            style: FloorStyle::BridgeTimber,
+            is_mountain_cliff: false,
+        });
+        // Hidden East Cliff Postern Ledge (`y = 4.6 m`) wrapping outside East Battlement toward Peak Flank
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: 11,
+            name_zh: "听风 · 东崖潜道",
+            region: WorldRegionId::WindcliffCitadel,
+            min_x: -96_000,
+            max_x: -86_500,
+            min_z: -146_000,
+            max_z: -108_000,
+            top_y_mm: 4_600,
+            style: FloorStyle::FortressAshlar,
+            is_mountain_cliff: true,
+        });
+        // East Flank Steep Stone Stair rising from `东崖潜道` (`4.6 m`) onto `听风绝顶` (`8.4 m`)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: 7,
+            min_x: -97_500,
+            max_x: -91_500,
+            min_z: -148_500,
+            max_z: -142_000,
+            base_y_mm: 4_600,
+            top_y_mm: 8_400,
+            ascend_axis: 1, // Climb -X onto east side of Summit Arena
+            step_count: 14,
+        });
+        // Disabling Winch Lever (`id=3`, `东崖机括掣`) atop East Cliff Postern: disarms turrets + unseals Peak Vault!
+        self.maze_levers.push(MazeLeverDef {
+            id: 3,
+            building_id: 250,
+            label_zh: "东崖机括掣",
+            x_mm: -91_200,
+            z_mm: -122_000,
+            y_mm: 4_600,
+        });
+        // Cyclical Wall Crossbow/Flame Defense Turrets guarding the West Cliff & East Postern flanks
+        self.wall_turrets.push(WallTurretDef {
+            id: 0,
+            label_zh: "西城连弩机",
+            x_mm: -141_200,
+            z_mm: -108_000,
+            y_mm: 5_400,
+            dir_x: -1,
+            dir_z: 0,
+            range_mm: 10_500,
+            period_ticks: 150,
+            disable_lever_id: 2,
+        });
+        self.wall_turrets.push(WallTurretDef {
+            id: 1,
+            label_zh: "东崖烈焰机",
+            x_mm: -95_200,
+            z_mm: -130_000,
+            y_mm: 5_400,
+            dir_x: 1,
+            dir_z: 0,
+            range_mm: 9_200,
+            period_ticks: 135,
+            disable_lever_id: 3,
+        });
+
+        // =========================================================================
+        // C. MONUMENTAL PEAK CASTLE ACROPOLIS (`凌霄绝顶 · 镇岳天堡`, `12.2 → 15.65 → 22.4 m`!)
+        // =========================================================================
+        let py0 = 12_200;
+        let py1 = py0 + fh; // 15_650 mm (2F Sky Observatory!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: 12,
+            name_zh: "凌霄绝顶 · 镇岳天堡台",
+            region: WorldRegionId::WindcliffCitadel,
+            min_x: -152_000,
+            max_x: -96_000,
+            min_z: -184_000,
+            max_z: -152_000,
+            top_y_mm: py0,
+            style: FloorStyle::JadeMarbleDais,
+            is_mountain_cliff: true,
+        });
+        // Twin Grand Ceremonial Peak Stairs ascending from `8.4 m` Summit Arena up to `12.2 m` Peak Acropolis!
+        self.terrain_ramps.push(TerrainRampDef {
+            id: 8,
+            min_x: -143_000,
+            max_x: -136_000,
+            min_z: -154_000,
+            max_z: -148_000,
+            base_y_mm: 8_400,
+            top_y_mm: py0,
+            ascend_axis: 3, // Climb -Z up West Imperial Stair
+            step_count: 14,
+        });
+        self.terrain_ramps.push(TerrainRampDef {
+            id: 9,
+            min_x: -112_000,
+            max_x: -105_000,
+            min_z: -154_000,
+            max_z: -148_000,
+            base_y_mm: 8_400,
+            top_y_mm: py0,
+            ascend_axis: 3, // Climb -Z up East Imperial Stair
+            step_count: 14,
+        });
+
+        // Flagship 2-Storey Cutaway Peak Castle Throne Keep: `凌霄宝殿 · 镇岳王庭`
+        let peak_id = self
+            .buildings
+            .iter()
+            .map(|b| b.id)
+            .max()
+            .map_or(0, |m| m.saturating_add(1));
+        self.buildings.push(BuildingDef {
+            id: peak_id,
+            name_zh: "凌霄宝殿 · 镇岳王庭",
+            district_zh: "听风悬城",
+            banner_text: "凌霄铁关",
+            min_x: -140_000,
+            max_x: -108_000,
+            min_z: -178_000,
+            max_z: -158_000,
+            wall_height_mm: fh,
+            ridge_height_mm: 10_400,
+            has_upper_gallery: true,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.18, 0.22, 0.28], // Deep dark-jade iron imperial tiles
+            plaster_tint: [0.80, 0.77, 0.72],
+            trim_tint: [0.68, 0.16, 0.12],
+        });
+        // 1F Peak Throne Keep Rooms (4 Stormveil-partitioned regal rooms)
+        self.rooms.push(RoomDef {
+            building_id: peak_id,
+            name_zh: "凌霄王座大殿",
+            min_x: -131_000,
+            max_x: -117_000,
+            min_z: -178_000,
+            max_z: -158_000,
+        });
+        self.rooms.push(RoomDef {
+            building_id: peak_id,
+            name_zh: "西偏 · 镇关秘宝库",
+            min_x: -140_000,
+            max_x: -131_000,
+            min_z: -178_000,
+            max_z: -158_000,
+        });
+        self.rooms.push(RoomDef {
+            building_id: peak_id,
+            name_zh: "东偏 · 紫微丹书阁",
+            min_x: -117_000,
+            max_x: -108_000,
+            min_z: -178_000,
+            max_z: -158_000,
+        });
+        // Floors: Imperial Parquet throne carpet + Quarry Vault + Jade Dais
+        self.floor_on(
+            peak_id,
+            0,
+            -139_800,
+            -108_200,
+            -177_800,
+            -158_200,
+            py0 + 50,
+            FloorStyle::JadeMarbleDais,
+        );
+        self.floor_on(
+            peak_id,
+            0,
+            -130_600,
+            -117_400,
+            -176_800,
+            -159_200,
+            py0 + 58,
+            FloorStyle::ImperialParquet,
+        );
+        self.floor_on(
+            peak_id,
+            0,
+            -139_600,
+            -131_200,
+            -177_400,
+            -158_600,
+            py0 + 58,
+            FloorStyle::QuarryHallStone,
+        );
+        // Outer walls of 1F Peak Keep (wide 4.8 m ceremonial south gate `x: -126.4..-121.6 m`)
+        self.wall_on(
+            Some(peak_id),
+            0,
+            py0,
+            -140_000,
+            -108_000,
+            -178_000,
+            -178_000 + t,
+            fh,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(peak_id),
+            0,
+            py0,
+            -140_000,
+            -140_000 + t,
+            -178_000,
+            -158_000,
+            fh,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(peak_id),
+            0,
+            py0,
+            -108_000 - t,
+            -108_000,
+            -178_000,
+            -158_000,
+            fh,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(peak_id),
+            0,
+            py0,
+            -140_000,
+            -126_400,
+            -158_000 - t,
+            -158_000,
+            fh,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(peak_id),
+            0,
+            py0,
+            -121_600,
+            -108_000,
+            -158_000 - t,
+            -158_000,
+            fh,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        // Interior partitions separating West Treasure Vault & East Alchemy Study from Central Throne Hall
+        for &px in &[-131_000, -117_000] {
+            self.wall_on(
+                Some(peak_id),
+                0,
+                py0,
+                px,
+                px + pt,
+                -177_600,
+                -169_500,
+                fh,
+                false,
+                true,
+                false,
+                false,
+                false,
+            );
+            self.wall_on(
+                Some(peak_id),
+                0,
+                py0,
+                px,
+                px + pt,
+                -166_200,
+                -158_400,
+                fh,
+                false,
+                true,
+                false,
+                false,
+                false,
+            );
+        }
+        // Monumental colonnade pillars inside `凌霄宝殿`
+        for &cx in &[-139_400, -130_600, -124_000, -117_400, -108_600] {
+            self.column_on(peak_id, 0, py0, cx, -177_400, fh + 90, 210, false);
+            self.column_on(peak_id, 0, py0, cx, -158_600, fh + 90, 210, true);
+        }
+        // Sealed Iron Portcullis Gate (`id=3`) guarding West Treasure Vault (`x: -131_000, z: -169_500..-166_200`)
+        self.maze_gates.push(MazeGateDef {
+            id: 3,
+            building_id: peak_id,
+            min_x: -131_200,
+            max_x: -130_600,
+            min_z: -169_500,
+            max_z: -166_200,
+            height_mm: 3_000,
+        });
+        // Pressure Plate (`id=1`) in front of Throne Dais unlocking West Treasure Vault!
+        self.pressure_plates.push(PressurePlateDef {
+            id: 1,
+            building_id: Some(peak_id),
+            floor_level: 0,
+            label_zh: "玉阶龙纹踏板",
+            x_mm: -124_000,
+            z_mm: -166_500,
+            y_mm: py0 + 60,
+            target_gate_id: 3,
+        });
+        // 1F Peak Throne Hall Centerpiece Furnishings (ALL 8 sculpted Blender GLB types featured!)
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::ImperialThrone,
+            -124_000,
+            -174_600,
+            py0 + 60,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::StoneStupaBrazier,
+            -128_200,
+            -171_400,
+            py0 + 60,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::StoneStupaBrazier,
+            -119_800,
+            -171_400,
+            py0 + 60,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::BanquetTable,
+            -124_000,
+            -162_800,
+            py0 + 60,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::AlchemyFurnace,
+            -112_600,
+            -172_500,
+            py0 + 55,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::ScrollBookshelf,
+            -110_000,
+            -168_000,
+            py0 + 55,
+            49_152,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::GuqinStand,
+            -113_400,
+            -162_400,
+            py0 + 55,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::WeaponRack,
+            -136_800,
+            -162_600,
+            py0 + 55,
+            16_384,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::BronzeBellStand,
+            -135_600,
+            -174_000,
+            py0 + 55,
+            0,
+        );
+        // 12th Imperial Treasure Chest inside Peak West Vault (`凌霄天堡龙玺匣`)!
+        let peak_chest_id = self.chests.len() as u8;
+        self.chests.push(ChestDef {
+            id: peak_chest_id,
+            provenance_zh: "听风凌霄堡",
+            label_zh: "凌霄天堡龙玺匣",
+            x_mm: -136_200,
+            z_mm: -168_000,
+            yaw_u16: 0,
+            min_stars: 6,
+            is_imperial: true,
+        });
+        // Interior stair from 1F Peak Throne Hall up to 2F Sky Observatory (`摘星望岳楼`)
+        self.stairs.push(StairDef {
+            building_id: peak_id,
+            min_x: -115_200,
+            max_x: -110_600,
+            min_z: -176_200,
+            max_z: -174_200,
+            from_floor: 0,
+            to_floor: 1,
+            base_y_mm: py0 + 55,
+            top_y_mm: py1 + 55,
+            ascend_axis: 1, // Climb -X onto 2F gallery
+        });
+        // 2F Peak Castle Sky Observatory (`二层 · 摘星望岳楼`, `y = 15.70 m`!)
+        self.upper_rooms.push(UpperRoomDef {
+            building_id: peak_id,
+            floor_level: 1,
+            name_zh: "二层 · 摘星望岳楼",
+            min_x: -138_400,
+            max_x: -109_600,
+            min_z: -176_400,
+            max_z: -159_600,
+        });
+        self.floor_on(
+            peak_id,
+            1,
+            -138_400,
+            -109_600,
+            -173_800,
+            -159_600,
+            py1 + 50,
+            FloorStyle::ImperialParquet,
+        );
+        self.floor_on(
+            peak_id,
+            1,
+            -138_400,
+            -115_400,
+            -176_400,
+            -173_800,
+            py1 + 50,
+            FloorStyle::ImperialParquet,
+        );
+        let h_peak2 = 3_150;
+        self.wall_on(
+            Some(peak_id),
+            1,
+            py1,
+            -138_400,
+            -109_600,
+            -176_400,
+            -176_400 + t,
+            h_peak2,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(peak_id),
+            1,
+            py1,
+            -138_400,
+            -138_400 + t,
+            -176_400,
+            -159_600,
+            h_peak2,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(peak_id),
+            1,
+            py1,
+            -138_400,
+            -109_600,
+            -159_600 - t,
+            -159_600,
+            h_peak2,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(peak_id),
+            1,
+            py1,
+            -109_600 - t,
+            -109_600,
+            -176_400,
+            -159_600,
+            h_peak2,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.prop_on(
+            peak_id,
+            1,
+            PropKind::BronzeBellStand,
+            -124_000,
+            -166_000,
+            py1 + 55,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            1,
+            PropKind::ScrollBookshelf,
+            -134_000,
+            -171_000,
+            py1 + 55,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            1,
+            PropKind::GuqinStand,
+            -115_000,
+            -164_000,
+            py1 + 55,
+            0,
+        );
+        // Outdoor Peak Acropolis Rampart Siege Ballistas (clear of corner pavilions!), Stupa Beacons, Signal Fire & Cliff Cypresses!
+        for &(bx, bz, yaw) in &[
+            (-130_500, -153_800, 32_768u16), // West of Peak Center looking over Summit Stairs
+            (-117_500, -153_800, 32_768u16), // East of Peak Center looking over Summit Stairs
+            (-137_000, -130_500, 32_768u16), // Summit Arena NW flank ballista
+            (-111_000, -130_500, 32_768u16), // Summit Arena NE flank ballista
+        ] {
+            let y_b = if bz < -152_000 { py0 } else { 8_400 };
+            self.prop(None, PropKind::SiegeBallista, bx, bz, y_b, yaw);
+        }
+        // Rich Stormveil interior accents inside `凌霄宝殿` 1F & 2F (throne ink screens, extra scroll cases, tea tables, jars)
+        self.prop_sized_on(
+            Some(peak_id),
+            0,
+            PropKind::InkScreen,
+            -124_000,
+            -176_800,
+            py0 + 60,
+            0,
+            3_600,
+            180,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::ScrollBookshelf,
+            -110_000,
+            -163_200,
+            py0 + 55,
+            49_152,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::TeaTable,
+            -113_600,
+            -167_500,
+            py0 + 55,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::WineJar,
+            -120_800,
+            -162_200,
+            py0 + 60,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::WineJar,
+            -127_200,
+            -162_200,
+            py0 + 60,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::TimberCrate,
+            -138_200,
+            -172_800,
+            py0 + 55,
+            8_000,
+        );
+        self.prop_on(
+            peak_id,
+            0,
+            PropKind::CargoBale,
+            -138_000,
+            -165_200,
+            py0 + 55,
+            4_000,
+        );
+        self.prop_on(
+            peak_id,
+            1,
+            PropKind::BanquetTable,
+            -124_000,
+            -171_500,
+            py1 + 55,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            1,
+            PropKind::AlchemyFurnace,
+            -133_500,
+            -163_200,
+            py1 + 55,
+            0,
+        );
+        self.prop_on(
+            peak_id,
+            1,
+            PropKind::StoneStupaBrazier,
+            -115_200,
+            -171_200,
+            py1 + 55,
+            0,
+        );
+        self.prop_sized_on(
+            Some(peak_id),
+            1,
+            PropKind::InkScreen,
+            -124_000,
+            -174_600,
+            py1 + 55,
+            0,
+            2_800,
+            160,
+        );
+        // Stormveil garrison staging clutter across Outer Gatehouse Courtyard (`ultra_00`), Ramparts & Summit Forecourt!
+        for &(kind, px, pz, py, yaw) in &[
+            (PropKind::MerchantCart, -133_500, -78_200, 34, 4_096u16),
+            (PropKind::TimberCrate, -130_200, -81_500, 34, 1_500),
+            (PropKind::CargoBale, -128_800, -82_200, 34, 12_000),
+            (PropKind::WeaponRack, -116_800, -80_600, 34, 16_384),
+            (PropKind::WarDrum, -118_500, -76_800, 34, 0),
+            (PropKind::StoneStupaBrazier, -131_000, -73_500, 34, 0),
+            (PropKind::StoneStupaBrazier, -117_000, -73_500, 34, 0),
+            (PropKind::TimberCrate, -114_500, -78_800, 34, 9_500),
+            (PropKind::PowderKeg, -129_200, -76_400, 34, 0),
+            (PropKind::WeaponRack, -147_500, -138_000, 8_400, 16_384),
+            (PropKind::TimberCrate, -148_500, -143_000, 8_400, 6_000),
+            (PropKind::CargoBale, -100_500, -142_000, 8_400, 14_000),
+            (PropKind::StoneStupaBrazier, -133_500, -138_500, 8_400, 0),
+            (PropKind::StoneStupaBrazier, -114_500, -138_500, 8_400, 0),
+        ] {
+            self.prop(None, kind, px, pz, py, yaw);
+        }
+        // Rugged cliff-face granite boulders grounding Windcliff & Peak Fortress walls into the mountain crags!
+        for &(rx, rz, rsc, ryaw) in &[
+            (-154_500, -79_000, 14_500, 3_200u16),
+            (-155_800, -102_000, 16_800, 18_400),
+            (-156_200, -130_000, 18_200, 29_100),
+            (-155_400, -162_000, 19_500, 41_200),
+            (-92_400, -79_500, 14_800, 8_900),
+            (-91_200, -106_000, 16_200, 22_000),
+            (-90_400, -156_000, 18_800, 51_400),
+            (-136_000, -71_500, 11_800, 11_000),
+            (-112_000, -71_500, 12_200, 34_000),
+        ] {
+            self.rocks.push(RockDef {
+                x_mm: rx,
+                z_mm: rz,
+                scale_bps: rsc,
+                yaw_u16: ryaw,
+                is_taihu: false,
+            });
+        }
+        for &(bx, bz) in &[
+            (-145_500, -166_000),
+            (-102_500, -166_000),
+            (-132_000, -154_500),
+            (-116_000, -154_500),
+        ] {
+            self.prop(None, PropKind::StoneStupaBrazier, bx, bz, py0, 0);
+        }
+        // Summit Frontier Wolf-Smoke Signal Beacon (`凌霄烽火狼烟台`) on NE Peak Bastion
+        self.signal_beacons.push(SignalBeaconDef {
+            id: 1,
+            label_zh: "凌霄烽火狼烟台",
+            x_mm: -102_500,
+            z_mm: -166_000,
+            y_mm: py0,
+            is_bell: false,
+        });
+        // Warm imperial torchlight washing across Peak Castle facade & throne room
+        let base_lp = self.props.len().saturating_sub(4) as u16;
+        for (i, &(lx, ly, lz, inten)) in [
+            (-124_000, py0 + 2_600, -168_000, 95_000.0f32),
+            (-145_500, py0 + 2_400, -166_000, 62_000.0),
+            (-102_500, py0 + 2_400, -166_000, 62_000.0),
+            (-124_000, py1 + 2_400, -166_000, 72_000.0),
+        ]
+        .iter()
+        .enumerate()
+        {
+            self.lights.push(LanternLightDef {
+                prop_id: base_lp.saturating_add(i as u16),
+                x_mm: lx,
+                y_mm: ly,
+                z_mm: lz,
+                rgb: [1.0, 0.72, 0.36],
+                intensity: inten,
+                range_m: 18.0,
+            });
+        }
+        // Gnarled Cliff Cypresses gripping Windcliff & Peak Fortress mountain crags
+        for &(tx, tz) in &[
+            (-156_000, -158_000),
+            (-157_500, -176_000),
+            (-91_500, -158_000),
+            (-90_500, -175_000),
+            (-146_000, -187_000),
+            (-104_000, -187_000),
+            (-124_000, -189_000),
+            (-84_000, -124_000),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                scale_bps: 12_800,
+                kind: TreeKind::CliffCypress,
+            });
+        }
+
+        // =========================================================================
+        // D. REGION 8 SILK ROAD CARAVANSERAI (`月牙泉 · 驼帮客栈`) + NEW BOTANY & MATERIALS
+        // =========================================================================
+        let inn_id = self
+            .buildings
+            .iter()
+            .map(|b| b.id)
+            .max()
+            .map_or(0, |m| m.saturating_add(1));
+        let inn_y = self
+            .geo_field
+            .sample_height_mm(168_000, -61_500)
+            .unwrap_or(2_050);
+        self.buildings.push(BuildingDef {
+            id: inn_id,
+            name_zh: "月牙泉 · 驼帮客栈",
+            district_zh: "祁连大漠",
+            banner_text: "大漠驼帮栈",
+            min_x: 162_000,
+            max_x: 174_000,
+            min_z: -66_000,
+            max_z: -57_000,
+            wall_height_mm: 3_250,
+            ridge_height_mm: 5_400,
+            has_upper_gallery: false,
+            is_background_shell: false,
+            use_slate_roof: false,
+            has_forge_hearth: false,
+            roof_tint: [0.58, 0.44, 0.30], // Sun-baked Silk Road ochre clay roof tiles
+            plaster_tint: [0.78, 0.68, 0.54], // Rammed-earth desert adobe walls
+            trim_tint: [0.52, 0.24, 0.14],
+        });
+        self.rooms.push(RoomDef {
+            building_id: inn_id,
+            name_zh: "驼帮茶饭堂",
+            min_x: 162_000,
+            max_x: 168_800,
+            min_z: -66_000,
+            max_z: -57_000,
+        });
+        self.rooms.push(RoomDef {
+            building_id: inn_id,
+            name_zh: "西域商旅舍",
+            min_x: 168_800,
+            max_x: 174_000,
+            min_z: -66_000,
+            max_z: -57_000,
+        });
+        self.floor_on(
+            inn_id,
+            0,
+            162_200,
+            173_800,
+            -65_800,
+            -57_200,
+            inn_y + 50,
+            FloorStyle::QuarryHallStone,
+        );
+        self.wall_on(
+            Some(inn_id),
+            0,
+            inn_y,
+            162_000,
+            174_000,
+            -66_000,
+            -66_000 + t,
+            3_250,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(inn_id),
+            0,
+            inn_y,
+            162_000,
+            162_000 + t,
+            -66_000,
+            -57_000,
+            3_250,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(inn_id),
+            0,
+            inn_y,
+            174_000 - t,
+            174_000,
+            -66_000,
+            -57_000,
+            3_250,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(inn_id),
+            0,
+            inn_y,
+            162_000,
+            166_400,
+            -57_000 - t,
+            -57_000,
+            3_250,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(inn_id),
+            0,
+            inn_y,
+            169_400,
+            174_000,
+            -57_000 - t,
+            -57_000,
+            3_250,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        // Interior partition separating tavern hall from desert guest bedroom
+        self.wall_on(
+            Some(inn_id),
+            0,
+            inn_y,
+            168_800,
+            168_800 + pt,
+            -65_600,
+            -62_200,
+            3_250,
+            false,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.prop_on(
+            inn_id,
+            0,
+            PropKind::BanquetTable,
+            165_200,
+            -61_400,
+            inn_y + 55,
+            0,
+        );
+        self.prop_on(
+            inn_id,
+            0,
+            PropKind::AlchemyFurnace,
+            163_600,
+            -64_400,
+            inn_y + 55,
+            0,
+        );
+        self.prop_on(inn_id, 0, PropKind::InnBed, 171_600, -63_000, inn_y + 55, 0);
+        self.prop_on(
+            inn_id,
+            0,
+            PropKind::ScrollBookshelf,
+            171_800,
+            -59_200,
+            inn_y + 55,
+            49_152,
+        );
+        self.prop(
+            None,
+            PropKind::StoneStupaBrazier,
+            167_800,
+            -55_400,
+            self.geo_field
+                .sample_height_mm(167_800, -55_400)
+                .unwrap_or(inn_y),
+            0,
+        );
+        self.prop(
+            None,
+            PropKind::MerchantCart,
+            164_200,
+            -54_800,
+            self.geo_field
+                .sample_height_mm(164_200, -54_800)
+                .unwrap_or(inn_y),
+            6_000,
+        );
+        for &(tx, tz) in &[(176_800, -64_500), (177_200, -56_200), (160_200, -65_000)] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                scale_bps: 11_400,
+                kind: TreeKind::HuYangPoplar,
+            });
+        }
+
+        // =========================================================================
+        // E. MODULAR CONTENT ENRICHMENT ACROSS QINGHE, QIXIA, WUDANG & BIANJING
+        // =========================================================================
+        // Qinghe Winehouse 1F feast table + Qixia Academy Guqin & Bookshelf + Peach Blossoms
+        self.prop(Some(0), PropKind::BanquetTable, -2_800, -2_000, 50, 0);
+        self.prop(None, PropKind::GuqinStand, 18_500, 44_200, 40, 0);
+        self.prop(None, PropKind::ScrollBookshelf, 24_200, 50_600, 40, 0);
+        self.prop(None, PropKind::StoneStupaBrazier, -124_000, -79_000, 34, 0);
+        self.prop(None, PropKind::BronzeBellStand, -110_000, 88_000, 10_850, 0);
+        for &(tx, tz) in &[
+            (13_400, 34_800),
+            (28_600, 38_200),
+            (-18_500, 21_500),
+            (103_000, 82_000),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                scale_bps: 10_600,
+                kind: TreeKind::PeachBlossom,
+            });
+        }
+        // New harvestable regional specialty resource nodes (`material_u8`: 8..13)
+        for &(mat_u8, reg, nx, nz, ny_override) in &[
+            (8u8, WorldRegionId::QilianWilds, 186_000, -142_000, -1), // SnowLotus on alpine ridge
+            (9u8, WorldRegionId::QilianWilds, 146_000, -68_000, -1),  // CamelDate at Desert Oasis
+            (10u8, WorldRegionId::QilianWilds, 134_000, -75_000, -1), // MuttonCut near Silk Road Camp
+            (11u8, WorldRegionId::WudangPeak, -102_000, 66_000, 4_200), // LongjingTea on Wudang terraces
+            (
+                12u8,
+                WorldRegionId::WindcliffCitadel,
+                -148_000,
+                -168_000,
+                py0,
+            ), // StarIronShard atop Peak Castle
+            (
+                13u8,
+                WorldRegionId::WindcliffCitadel,
+                -91_000,
+                -114_000,
+                4_600,
+            ), // AmberResin along East Cliff Postern
+        ] {
+            let id = self.resource_nodes.len() as u8;
+            let oy = if ny_override >= 0 {
+                ny_override
+            } else {
+                self.geo_field.sample_height_mm(nx, nz).unwrap_or(0)
+            };
+            self.resource_nodes.push(ResourceNodeDef {
+                id,
+                material_u8: mat_u8,
+                region: reg,
+                x_mm: nx,
+                z_mm: nz,
+                y_mm: oy,
+            });
+        }
+    }
+
+    /// M32 — Region 9: `姑苏桃花坞 · 醉仙楼坊` (Epic Fab-Inspired Jiangnan 3-Tiered Grand Pavilion Plaza).
+    #[allow(clippy::too_many_lines)]
+    fn apply_m32_suzhou_peach_terrace(&mut self) {
+        self.districts.push(DistrictDef {
+            id: "district.suzhou.peach_terrace",
+            name_zh: "姑苏桃花坞 · 醉仙楼坊",
+            min_x: -60_000,
+            max_x: 60_000,
+            min_z: 108_000,
+            max_z: 206_000,
+            policy: DistrictPolicy {
+                allow_heavy_carts: true,
+                pedestrian_priority: true,
+                curfew_night_watch: false,
+                artisan_smoke_tier: 1,
+                six_doors_response_bps: 7_800,
+                market_density_bps: 9_600,
+            },
+        });
+
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::SuzhouPeachTerrace,
+            name_zh: "醉仙渡驿",
+            x_mm: 0,
+            z_mm: 177_000,
+        });
+
+        self.floors.push(FloorZone {
+            building_id: None,
+            floor_level: 0,
+            min_x: -36_000,
+            max_x: 36_000,
+            min_z: 122_000,
+            max_z: 186_000,
+            y_mm: 24,
+            style: FloorStyle::MossyPlazaFlagstone,
+        });
+        self.floors.push(FloorZone {
+            building_id: None,
+            floor_level: 0,
+            min_x: -14_500,
+            max_x: 14_500,
+            min_z: 129_000,
+            max_z: 152_000,
+            y_mm: 48,
+            style: FloorStyle::CourtyardStone,
+        });
+        self.floors.push(FloorZone {
+            building_id: None,
+            floor_level: 0,
+            min_x: -54_000,
+            max_x: -36_000,
+            min_z: 152_000,
+            max_z: 194_000,
+            y_mm: 14,
+            style: FloorStyle::ManicuredLawn,
+        });
+        self.floors.push(FloorZone {
+            building_id: None,
+            floor_level: 0,
+            min_x: -14_000,
+            max_x: 14_000,
+            min_z: 186_000,
+            max_z: 196_000,
+            y_mm: 20,
+            style: FloorStyle::ClaySettsLane,
+        });
+
+        // 1. Flagship 3-tiered walkable cutaway grand pavilion: `醉仙楼 · 三层飞檐主阁`
+        let main_bid = self.buildings.len() as BuildingId;
+        self.buildings.push(BuildingDef {
+            id: main_bid,
+            name_zh: "醉仙楼 · 三层飞檐主阁",
+            district_zh: "姑苏桃花坞",
+            banner_text: "醉仙楼 · 姑苏名阁",
+            min_x: -11_500,
+            max_x: 11_500,
+            min_z: 132_000,
+            max_z: 148_000,
+            wall_height_mm: 3_680,
+            ridge_height_mm: 12_800,
+            has_upper_gallery: true,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.22, 0.24, 0.28],
+            plaster_tint: [0.90, 0.87, 0.81],
+            trim_tint: [0.54, 0.16, 0.12],
+        });
+        for (fl, fy, style) in [
+            (0u8, 60i32, FloorStyle::ImperialParquet),
+            (1u8, 3_500i32, FloorStyle::ImperialParquet),
+            (2u8, 6_950i32, FloorStyle::OakParlorPlank),
+        ] {
+            self.floors.push(FloorZone {
+                building_id: Some(main_bid),
+                floor_level: fl,
+                min_x: -11_500,
+                max_x: 11_500,
+                min_z: 132_000,
+                max_z: 148_000,
+                y_mm: fy,
+                style,
+            });
+        }
+        self.wall(
+            Some(main_bid),
+            -11_500,
+            11_500,
+            132_000,
+            132_450,
+            3_480,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(main_bid),
+            -11_500,
+            -11_050,
+            132_000,
+            148_000,
+            3_480,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(main_bid),
+            11_050,
+            11_500,
+            132_000,
+            148_000,
+            3_480,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(main_bid),
+            -11_500,
+            -2_800,
+            147_550,
+            148_000,
+            3_480,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(main_bid),
+            2_800,
+            11_500,
+            147_550,
+            148_000,
+            3_480,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        for (fl, base_y, inset_x, inset_z) in
+            [(1u8, 3_500i32, 0i32, 0i32), (2u8, 6_950i32, 1_200, 900)]
+        {
+            let lx = -11_500 + inset_x;
+            let rx = 11_500 - inset_x;
+            let nz = 132_000 + inset_z;
+            let sz = 148_000 - inset_z;
+            for &(x0, x1, z0, z1, front) in &[
+                (lx, rx, nz, nz + 420, false),
+                (lx, lx + 420, nz, sz, false),
+                (rx - 420, rx, nz, sz, false),
+                (lx, rx, sz - 420, sz, true),
+            ] {
+                let wid = self.walls.len() as u16;
+                self.walls.push(WallDef {
+                    id: wid,
+                    building_id: Some(main_bid),
+                    floor_level: fl,
+                    base_y_mm: base_y,
+                    min_x: x0,
+                    max_x: x1,
+                    min_z: z0,
+                    max_z: z1,
+                    height_mm: 3_420,
+                    cutaway_front: front,
+                    is_partition: false,
+                    has_lattice_window: true,
+                    is_stone_parapet: false,
+                    is_garden_wall: false,
+                });
+            }
+        }
+        for &cx in &[-10_800, -6_400, -2_800, 2_800, 6_400, 10_800] {
+            self.columns.push(ColumnDef {
+                building_id: Some(main_bid),
+                floor_level: 0,
+                base_y_mm: 50,
+                x_mm: cx,
+                z_mm: 148_800,
+                height_mm: 10_400,
+                radius_mm: 220,
+                cutaway_front: true,
+            });
+        }
+        self.rooms.push(RoomDef {
+            building_id: main_bid,
+            name_zh: "醉仙楼 · 一层酒肆大堂",
+            min_x: -11_200,
+            max_x: 11_200,
+            min_z: 132_300,
+            max_z: 147_600,
+        });
+        self.upper_rooms.push(UpperRoomDef {
+            building_id: main_bid,
+            floor_level: 1,
+            name_zh: "醉仙楼 · 二层赏花雅阁",
+            min_x: -11_200,
+            max_x: 11_200,
+            min_z: 132_300,
+            max_z: 147_600,
+        });
+        self.upper_rooms.push(UpperRoomDef {
+            building_id: main_bid,
+            floor_level: 2,
+            name_zh: "醉仙楼 · 三层凌波揽月台",
+            min_x: -11_200,
+            max_x: 11_200,
+            min_z: 132_300,
+            max_z: 147_600,
+        });
+        self.stairs.push(StairDef {
+            building_id: main_bid,
+            min_x: 6_600,
+            max_x: 10_200,
+            min_z: 133_800,
+            max_z: 138_200,
+            from_floor: 0,
+            to_floor: 1,
+            base_y_mm: 60,
+            top_y_mm: 3_500,
+            ascend_axis: 3,
+        });
+        self.stairs.push(StairDef {
+            building_id: main_bid,
+            min_x: -10_200,
+            max_x: -6_600,
+            min_z: 133_800,
+            max_z: 138_200,
+            from_floor: 1,
+            to_floor: 2,
+            base_y_mm: 3_500,
+            top_y_mm: 6_950,
+            ascend_axis: 3,
+        });
+        let win_id0 = self.breakable_windows.len() as u8;
+        self.breakable_windows.push(BreakableWindowDef {
+            id: win_id0,
+            building_id: main_bid,
+            floor_level: 1,
+            x_mm: 0,
+            z_mm: 147_800,
+            base_y_mm: 4_350,
+            width_mm: 2_800,
+            height_mm: 1_900,
+            along_x: true,
+            inward_x: 0,
+            inward_z: -1,
+            is_broken: false,
+        });
+        self.breakable_windows.push(BreakableWindowDef {
+            id: win_id0 + 1,
+            building_id: main_bid,
+            floor_level: 2,
+            x_mm: 0,
+            z_mm: 146_950,
+            base_y_mm: 7_800,
+            width_mm: 2_800,
+            height_mm: 1_900,
+            along_x: true,
+            inward_x: 0,
+            inward_z: -1,
+            is_broken: false,
+        });
+
+        self.prop(Some(main_bid), PropKind::ServingCounter, 0, 134_600, 60, 0);
+        self.prop(
+            Some(main_bid),
+            PropKind::BanquetTable,
+            -5_600,
+            141_200,
+            60,
+            0,
+        );
+        self.prop(
+            Some(main_bid),
+            PropKind::BanquetTable,
+            5_600,
+            141_200,
+            60,
+            0,
+        );
+        self.prop(Some(main_bid), PropKind::WineVat, -8_800, 135_200, 60, 0);
+        self.prop(Some(main_bid), PropKind::WineJar, -7_400, 135_400, 60, 0);
+        self.prop(Some(main_bid), PropKind::InkScreen, 0, 139_400, 60, 0);
+        self.prop_on(main_bid, 1, PropKind::GuqinStand, 0, 142_600, 3_520, 0);
+        self.prop_on(
+            main_bid,
+            1,
+            PropKind::InnBed,
+            -6_400,
+            141_600,
+            3_520,
+            16_384,
+        );
+        self.prop_on(
+            main_bid,
+            1,
+            PropKind::ScrollBookshelf,
+            7_600,
+            143_200,
+            3_520,
+            49_152,
+        );
+        self.prop_on(main_bid, 1, PropKind::TeaTable, 3_200, 141_400, 3_520, 0);
+        self.prop_on(
+            main_bid,
+            1,
+            PropKind::BanquetTable,
+            -2_800,
+            139_400,
+            3_520,
+            0,
+        );
+        self.prop_on(main_bid, 1, PropKind::InkScreen, -3_200, 136_400, 3_520, 0);
+        self.prop_on(
+            main_bid,
+            1,
+            PropKind::BronzeBrazier,
+            -5_600,
+            145_200,
+            3_520,
+            0,
+        );
+        self.prop_on(
+            main_bid,
+            1,
+            PropKind::BronzeBrazier,
+            2_400,
+            145_200,
+            3_520,
+            0,
+        );
+        self.prop_on(
+            main_bid,
+            1,
+            PropKind::AmphoraCluster,
+            -8_600,
+            145_000,
+            3_520,
+            8_000,
+        );
+        self.prop_on(
+            main_bid,
+            1,
+            PropKind::ScrollBookshelf,
+            -10_400,
+            141_600,
+            3_520,
+            16_384,
+        );
+        self.prop_on(main_bid, 1, PropKind::TeaTable, 2_200, 137_400, 3_520, 0);
+        self.prop_on(main_bid, 2, PropKind::BanquetTable, 0, 140_600, 6_970, 0);
+        self.prop_on(
+            main_bid,
+            2,
+            PropKind::BronzeBrazier,
+            -4_800,
+            143_400,
+            6_970,
+            0,
+        );
+        self.prop_on(
+            main_bid,
+            2,
+            PropKind::GuqinStand,
+            5_200,
+            143_400,
+            6_970,
+            32_768,
+        );
+        let ch_id = self.chests.len() as u8;
+        self.chests.push(ChestDef {
+            id: ch_id,
+            provenance_zh: "姑苏桃花坞",
+            label_zh: "醉仙桃花秘匣",
+            x_mm: 9_000,
+            z_mm: 144_200,
+            yaw_u16: 32_768,
+            min_stars: 5,
+            is_imperial: false,
+        });
+
+        // 2. Flanking 2-storey West Market Wing & East Tea-Opera Wing
+        let west_bid = self.buildings.len() as BuildingId;
+        self.buildings.push(BuildingDef {
+            id: west_bid,
+            name_zh: "锦绣百货坊",
+            district_zh: "姑苏桃花坞",
+            banner_text: "苏绣百货 · 丝茶玉器",
+            min_x: -31_000,
+            max_x: -18_500,
+            min_z: 141_000,
+            max_z: 158_000,
+            wall_height_mm: 6_800,
+            ridge_height_mm: 9_600,
+            has_upper_gallery: true,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.24, 0.25, 0.29],
+            plaster_tint: [0.89, 0.86, 0.80],
+            trim_tint: [0.38, 0.22, 0.14],
+        });
+        self.floors.push(FloorZone {
+            building_id: Some(west_bid),
+            floor_level: 0,
+            min_x: -31_000,
+            max_x: -18_500,
+            min_z: 141_000,
+            max_z: 158_000,
+            y_mm: 55,
+            style: FloorStyle::WarmPinePlank,
+        });
+        self.wall(
+            Some(west_bid),
+            -31_000,
+            -18_500,
+            141_000,
+            141_420,
+            6_800,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(west_bid),
+            -31_000,
+            -30_580,
+            141_000,
+            158_000,
+            6_800,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(west_bid),
+            -31_000,
+            -18_500,
+            157_580,
+            158_000,
+            6_800,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(west_bid),
+            -18_920,
+            -18_500,
+            141_000,
+            146_600,
+            6_800,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(west_bid),
+            -18_920,
+            -18_500,
+            152_400,
+            158_000,
+            6_800,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.rooms.push(RoomDef {
+            building_id: west_bid,
+            name_zh: "锦绣百货坊 · 货栈",
+            min_x: -30_600,
+            max_x: -18_900,
+            min_z: 141_400,
+            max_z: 157_500,
+        });
+        self.prop(
+            Some(west_bid),
+            PropKind::ApothecaryCabinet,
+            -29_200,
+            146_000,
+            55,
+            16_384,
+        );
+        self.prop(
+            Some(west_bid),
+            PropKind::ScrollBookshelf,
+            -29_200,
+            153_000,
+            55,
+            16_384,
+        );
+        self.prop(
+            Some(west_bid),
+            PropKind::ServingCounter,
+            -23_400,
+            149_500,
+            55,
+            16_384,
+        );
+        self.prop(
+            Some(west_bid),
+            PropKind::AmphoraCluster,
+            -24_800,
+            155_200,
+            55,
+            0,
+        );
+
+        let east_bid = self.buildings.len() as BuildingId;
+        self.buildings.push(BuildingDef {
+            id: east_bid,
+            name_zh: "临水听戏茶院",
+            district_zh: "姑苏桃花坞",
+            banner_text: "清音茶肆 · 说书雅集",
+            min_x: 18_500,
+            max_x: 31_000,
+            min_z: 141_000,
+            max_z: 158_000,
+            wall_height_mm: 6_800,
+            ridge_height_mm: 9_600,
+            has_upper_gallery: true,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.24, 0.25, 0.29],
+            plaster_tint: [0.89, 0.86, 0.80],
+            trim_tint: [0.46, 0.16, 0.12],
+        });
+        self.floors.push(FloorZone {
+            building_id: Some(east_bid),
+            floor_level: 0,
+            min_x: 18_500,
+            max_x: 31_000,
+            min_z: 141_000,
+            max_z: 158_000,
+            y_mm: 55,
+            style: FloorStyle::CeladonParlorTile,
+        });
+        self.wall(
+            Some(east_bid),
+            18_500,
+            31_000,
+            141_000,
+            141_420,
+            6_800,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(east_bid),
+            30_580,
+            31_000,
+            141_000,
+            158_000,
+            6_800,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(east_bid),
+            18_500,
+            31_000,
+            157_580,
+            158_000,
+            6_800,
+            true,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(east_bid),
+            18_500,
+            18_920,
+            141_000,
+            146_600,
+            6_800,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.wall(
+            Some(east_bid),
+            18_500,
+            18_920,
+            152_400,
+            158_000,
+            6_800,
+            false,
+            false,
+            true,
+            false,
+            false,
+        );
+        self.rooms.push(RoomDef {
+            building_id: east_bid,
+            name_zh: "临水听戏茶院 · 茶堂",
+            min_x: 18_900,
+            max_x: 30_600,
+            min_z: 141_400,
+            max_z: 157_500,
+        });
+        self.prop(
+            Some(east_bid),
+            PropKind::GuqinStand,
+            26_600,
+            145_500,
+            55,
+            49_152,
+        );
+        self.prop(Some(east_bid), PropKind::TeaTable, 23_200, 149_500, 55, 0);
+        self.prop(Some(east_bid), PropKind::TeaTable, 23_200, 154_200, 55, 0);
+        self.prop(
+            Some(east_bid),
+            PropKind::InnBed,
+            28_000,
+            153_200,
+            55,
+            49_152,
+        );
+
+        // 3. Stone Guardian Lions, Market Parasols, Amphora Clusters, Stalls & Storyteller Stage
+        self.prop(None, PropKind::StoneGuardianLion, -6_400, 153_200, 30, 0);
+        self.prop(None, PropKind::StoneGuardianLion, 6_400, 153_200, 30, 0);
+        self.prop(
+            None,
+            PropKind::StoneGuardianLion,
+            -9_800,
+            171_200,
+            26,
+            5_600,
+        );
+        self.prop(
+            None,
+            PropKind::StoneGuardianLion,
+            9_800,
+            171_200,
+            26,
+            59_900,
+        );
+
+        // M34 root-cause fix: position all 7 vermilion market parasols cleanly clear of wooden stall awnings!
+        for &(px, pz, yaw) in &[
+            (-10_400, 158_600, 0u16),
+            (-10_600, 165_200, 12_000),
+            (-11_400, 171_800, 28_000),
+            (10_400, 158_600, 44_000),
+            (15_800, 167_800, 8_000),
+            (-5_800, 164_000, 20_000),
+            (6_200, 164_200, 50_000),
+        ] {
+            self.prop(None, PropKind::MarketParasol, px, pz, 24, yaw);
+        }
+        for &(ax, az, yaw) in &[
+            (-13_200, 159_400, 0u16),
+            (-12_400, 166_200, 16_384),
+            (-6_800, 166_000, 4_200),
+            (7_400, 166_200, 28_000),
+            (13_800, 160_200, 49_152),
+            (-16_400, 154_200, 8_400),
+            (16_400, 154_200, 54_000),
+        ] {
+            self.prop(None, PropKind::AmphoraCluster, ax, az, 24, yaw);
+        }
+        self.stalls.push(StallDef {
+            x_mm: -14_200,
+            z_mm: 162_200,
+            half_w_mm: 1_900,
+            half_d_mm: 1_150,
+            canopy_rgb: [0.74, 0.19, 0.14],
+            stripe_rgb: [0.92, 0.78, 0.42],
+            label: "姑苏蜜果摊",
+        });
+        self.stalls.push(StallDef {
+            x_mm: -15_400,
+            z_mm: 169_200,
+            half_w_mm: 1_900,
+            half_d_mm: 1_150,
+            canopy_rgb: [0.78, 0.56, 0.16],
+            stripe_rgb: [0.94, 0.88, 0.74],
+            label: "桃花醉酒肆",
+        });
+        self.stalls.push(StallDef {
+            x_mm: 14_200,
+            z_mm: 161_600,
+            half_w_mm: 1_900,
+            half_d_mm: 1_150,
+            canopy_rgb: [0.16, 0.34, 0.52],
+            stripe_rgb: [0.88, 0.76, 0.46],
+            label: "吴门锦扇铺",
+        });
+        self.prop(None, PropKind::MerchantCart, -17_800, 174_400, 24, 4_000);
+        self.prop(None, PropKind::MerchantCart, 16_800, 175_200, 24, 58_000);
+
+        self.prop(
+            None,
+            PropKind::StorytellerStage,
+            24_800,
+            166_500,
+            24,
+            49_152,
+        );
+        self.prop(None, PropKind::GuqinStand, 19_200, 168_200, 24, 16_384);
+        self.prop(None, PropKind::BanquetTable, 19_800, 164_200, 24, 0);
+        self.prop(None, PropKind::WoodBench, 20_600, 171_400, 24, 0);
+        self.prop(None, PropKind::TeaTable, 16_800, 171_200, 24, 0);
+
+        self.gates.push(LandmarkGateDef {
+            x_mm: 0,
+            z_mm: 184_500,
+            yaw_u16: 0,
+        });
+        for &(lx, lz) in &[
+            (-8_600, 158_500),
+            (8_600, 158_500),
+            (-11_200, 177_500),
+            (11_200, 177_500),
+            (-24_000, 166_000),
+            (22_000, 175_500),
+        ] {
+            self.prop(None, PropKind::StoneLantern, lx, lz, 24, 0);
+            self.lights.push(LanternLightDef {
+                prop_id: 0,
+                x_mm: lx,
+                y_mm: 2_250,
+                z_mm: lz,
+                rgb: [1.0, 0.72, 0.34],
+                intensity: 3_600.0,
+                range_m: 12.5,
+            });
+        }
+
+        // 8 Overhead Catenary Paper-Lantern Ropes across Suzhou plaza & Qinghe winehouse alley
+        self.catenary_lanterns = vec![
+            CatenaryLanternDef {
+                x0_mm: -10_800,
+                y0_mm: 7_200,
+                z0_mm: 148_400,
+                x1_mm: -18_600,
+                y1_mm: 6_500,
+                z1_mm: 156_500,
+                sag_mm: 1_150,
+                lantern_count: 6,
+            },
+            CatenaryLanternDef {
+                x0_mm: 10_800,
+                y0_mm: 7_200,
+                z0_mm: 148_400,
+                x1_mm: 18_600,
+                y1_mm: 6_500,
+                z1_mm: 156_500,
+                sag_mm: 1_150,
+                lantern_count: 6,
+            },
+            CatenaryLanternDef {
+                x0_mm: -18_600,
+                y0_mm: 6_200,
+                z0_mm: 157_800,
+                x1_mm: 18_600,
+                y1_mm: 6_200,
+                z1_mm: 157_800,
+                sag_mm: 1_650,
+                lantern_count: 9,
+            },
+            CatenaryLanternDef {
+                x0_mm: -10_800,
+                y0_mm: 5_400,
+                z0_mm: 148_800,
+                x1_mm: 10_800,
+                y1_mm: 5_400,
+                z1_mm: 148_800,
+                sag_mm: 950,
+                lantern_count: 7,
+            },
+            CatenaryLanternDef {
+                x0_mm: 18_800,
+                y0_mm: 5_800,
+                z0_mm: 158_000,
+                x1_mm: 24_800,
+                y1_mm: 4_800,
+                z1_mm: 165_800,
+                sag_mm: 820,
+                lantern_count: 5,
+            },
+            CatenaryLanternDef {
+                x0_mm: -18_800,
+                y0_mm: 5_600,
+                z0_mm: 158_000,
+                x1_mm: -14_500,
+                y1_mm: 4_800,
+                z1_mm: 169_000,
+                sag_mm: 860,
+                lantern_count: 5,
+            },
+            CatenaryLanternDef {
+                x0_mm: -11_200,
+                y0_mm: 5_800,
+                z0_mm: 6_400,
+                x1_mm: 4_800,
+                y1_mm: 5_400,
+                z1_mm: 6_400,
+                sag_mm: 950,
+                lantern_count: 6,
+            },
+            CatenaryLanternDef {
+                x0_mm: -11_200,
+                y0_mm: 5_400,
+                z0_mm: 10_800,
+                x1_mm: 6_200,
+                y1_mm: 5_200,
+                z1_mm: 10_800,
+                sag_mm: 1_050,
+                lantern_count: 6,
+            },
+        ];
+
+        // 4. West Riverside Fruit Orchard + Peach Blossom & Maple Framing + Garden Walls
+        for &(fx, fz, fyaw) in &[
+            (-26_800, 166_200, 0u16),
+            (-32_500, 169_000, 11_000),
+            (-28_400, 174_500, 24_000),
+            (-35_200, 176_800, 38_000),
+            (-41_400, 170_500, 52_000),
+            (-42_600, 179_400, 18_000),
+            (-33_800, 184_200, 46_000),
+            (-24_600, 180_400, 6_000),
+        ] {
+            self.prop(None, PropKind::FruitOrchardTree, fx, fz, 20, fyaw);
+        }
+        for &(mat_u8, nx, nz) in &[
+            (14u8, -26_800, 167_600),
+            (14u8, -28_400, 175_800),
+            (15u8, -32_500, 170_400),
+            (15u8, -35_200, 178_200),
+            (16u8, -41_400, 171_800),
+            (16u8, -24_600, 181_800),
+        ] {
+            let id = self.resource_nodes.len() as u8;
+            self.resource_nodes.push(ResourceNodeDef {
+                id,
+                material_u8: mat_u8,
+                region: WorldRegionId::SuzhouPeachTerrace,
+                x_mm: nx,
+                z_mm: nz,
+                y_mm: 24,
+            });
+        }
+        for &(tx, tz, kind, scale) in &[
+            (-16_200, 146_000, TreeKind::PeachBlossom, 12_200),
+            (16_200, 146_000, TreeKind::PeachBlossom, 12_400),
+            (-13_600, 173_800, TreeKind::PeachBlossom, 13_000),
+            (13_800, 174_200, TreeKind::Maple, 12_800),
+            (-21_000, 160_000, TreeKind::Maple, 11_800),
+            (28_600, 162_200, TreeKind::PeachBlossom, 12_400),
+            (32_400, 171_400, TreeKind::Maple, 12_600),
+            (-16_400, 131_200, TreeKind::PeachBlossom, 13_200),
+            (16_400, 131_200, TreeKind::Maple, 13_000),
+            (0, 125_200, TreeKind::Pine, 13_600),
+            (-26_500, 132_500, TreeKind::Pine, 12_800),
+            (26_500, 132_500, TreeKind::Pine, 12_800),
+            (-36_000, 146_500, TreeKind::PeachBlossom, 12_000),
+            (36_000, 146_500, TreeKind::PeachBlossom, 12_200),
+            (-18_400, 186_200, TreeKind::Willow, 12_400),
+            (18_400, 186_200, TreeKind::Willow, 12_400),
+            (-45_000, 162_000, TreeKind::Maple, 11_800),
+            (38_500, 178_500, TreeKind::PeachBlossom, 11_800),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                scale_bps: scale,
+                kind,
+            });
+        }
+        for &(rx, rz, sc) in &[
+            (-15_000, 151_200, 11_200),
+            (15_000, 151_200, 11_200),
+            (-12_200, 176_400, 9_800),
+            (12_200, 176_400, 9_800),
+            (-22_800, 170_200, 10_400),
+            (28_200, 174_000, 10_800),
+        ] {
+            self.rocks.push(RockDef {
+                x_mm: rx,
+                z_mm: rz,
+                scale_bps: sc,
+                yaw_u16: ((rx.unsigned_abs() * 13) & 0xFFFF) as u16,
+                is_taihu: true,
+            });
+        }
+        for &(x0, x1, z0, z1) in &[
+            (-36_000, -14_000, 122_000, 122_450),
+            (14_000, 36_000, 122_000, 122_450),
+            (-36_000, -35_550, 122_000, 154_000),
+            (35_550, 36_000, 122_000, 180_000),
+        ] {
+            let wid = self.walls.len() as u16;
+            self.walls.push(WallDef {
+                id: wid,
+                building_id: None,
+                floor_level: 0,
+                base_y_mm: 0,
+                min_x: x0,
+                max_x: x1,
+                min_z: z0,
+                max_z: z1,
+                height_mm: 2_350,
+                cutaway_front: false,
+                is_partition: false,
+                has_lattice_window: false,
+                is_stone_parapet: false,
+                is_garden_wall: true,
+            });
+        }
+    }
+
+    /// M33 — Interactive Substance-Bearing Objects (`PropKind 38..48`) & Northern Song Warhorse Livery.
+    fn apply_m33_substances_and_livery(&mut self) {
+        // 1. Curated ridable Northern Song Warhorses (`照夜玉狮子`, `乌骓`, `枣红`, `汗血`) + hitching posts
+        self.horse_mounts = vec![
+            HorseMountDef {
+                id: 0,
+                name_zh: "照夜玉狮子",
+                coat_style: 1,
+                region: WorldRegionId::SuzhouPeachTerrace,
+                x_mm: -10_200,
+                z_mm: 174_600,
+                yaw_u16: 0,
+            },
+            HorseMountDef {
+                id: 1,
+                name_zh: "乌骓战马",
+                coat_style: 2,
+                region: WorldRegionId::QingheTown,
+                x_mm: -10_400,
+                z_mm: 24_200,
+                yaw_u16: 8_192,
+            },
+            HorseMountDef {
+                id: 2,
+                name_zh: "枣红宝马",
+                coat_style: 0,
+                region: WorldRegionId::SuzhouPeachTerrace,
+                x_mm: 19_800,
+                z_mm: 176_800,
+                yaw_u16: 49_152,
+            },
+            HorseMountDef {
+                id: 3,
+                name_zh: "汗血宝马",
+                coat_style: 3,
+                region: WorldRegionId::BianjingMetro,
+                x_mm: 102_800,
+                z_mm: 108_400,
+                yaw_u16: 16_384,
+            },
+            HorseMountDef {
+                id: 4,
+                name_zh: "玄甲战驹",
+                coat_style: 2,
+                region: WorldRegionId::WindcliffCitadel,
+                x_mm: -120_600,
+                z_mm: -77_800,
+                yaw_u16: 32_768,
+            },
+            HorseMountDef {
+                id: 5,
+                name_zh: "西域天马",
+                coat_style: 3,
+                region: WorldRegionId::QilianWilds,
+                x_mm: 161_800,
+                z_mm: -61_200,
+                yaw_u16: 4_096,
+            },
+        ];
+
+        // 2. Suzhou Peach Terrace (`姑苏桃花坞`) curated substance-chemistry & artisan objects
+        //    Hitching posts beside livery mounts
+        self.prop(None, PropKind::HorseHitchingPost, -12_000, 174_600, 24, 0);
+        self.prop(
+            None,
+            PropKind::HorseHitchingPost,
+            21_800,
+            176_800,
+            24,
+            32_768,
+        );
+        self.prop(None, PropKind::HorseHitchingPost, -12_200, 24_200, 20, 0);
+
+        //    West Suzhou Oil-Press & Firewood Artisan Cluster (triggers dramatic FireSea chain!)
+        self.prop(None, PropKind::OilPressVat, -8_600, 178_400, 24, 0);
+        self.prop(None, PropKind::OilPressVat, -6_400, 179_600, 24, 16_384);
+        self.prop(None, PropKind::FirewoodStack, -9_800, 180_200, 24, 8_192);
+        self.prop(None, PropKind::TeaKettleStove, -5_600, 177_800, 24, 0);
+
+        //    East Suzhou Courtyard Well, Bronze Fire-Cisterns & Jade Pedestal (triggers IceSheet / ElectrifiedWater / Qi burst!)
+        self.prop(None, PropKind::StoneWell, 8_800, 176_800, 24, 0);
+        self.prop(None, PropKind::WaterCistern, 5_600, 177_800, 24, 0);
+        self.prop(None, PropKind::WaterCistern, 7_800, 179_800, 24, 16_384);
+        self.prop(None, PropKind::JadeDisplayPedestal, 0, 155_400, 30, 0);
+        self.prop(
+            None,
+            PropKind::JadeDisplayPedestal,
+            9_800,
+            166_800,
+            24,
+            49_152,
+        );
+
+        //    Incense Censers, Herb Drying Racks & Suzhou Silk Looms (volumetric curling incense smoke + HerbalMist!)
+        self.prop(None, PropKind::IncenseCenser, -4_000, 153_200, 30, 0);
+        self.prop(None, PropKind::IncenseCenser, 4_000, 153_200, 30, 0);
+        self.prop(None, PropKind::HerbDryingRack, -17_800, 164_600, 24, 16_384);
+        self.prop(None, PropKind::HerbDryingRack, -18_600, 168_200, 24, 16_384);
+        self.prop(None, PropKind::SilkLoom, -21_600, 159_800, 24, 0);
+        self.prop(None, PropKind::SilkLoom, 16_600, 163_400, 24, 49_152);
+        self.prop(None, PropKind::TeaKettleStove, 18_400, 167_800, 24, 32_768);
+
+        // 3. Qinghe Town, Wudang & Qilian substance-object enrichment
+        self.prop(None, PropKind::StoneWell, 8_200, 4_800, 20, 0);
+        self.prop(None, PropKind::WaterCistern, -2_800, 7_200, 20, 0);
+        self.prop(None, PropKind::OilPressVat, 28_600, -1_600, 20, 0);
+        self.prop(None, PropKind::FirewoodStack, 30_400, -1_400, 20, 16_384);
+        self.prop(None, PropKind::IncenseCenser, -112_000, 16_000, 7_420, 0);
+        self.prop(
+            None,
+            PropKind::JadeDisplayPedestal,
+            -112_000,
+            11_800,
+            7_420,
+            0,
+        );
+        self.prop(None, PropKind::HerbDryingRack, -22_400, 6_400, 20, 0);
+        self.prop(None, PropKind::TeaKettleStove, -8_600, 22_800, 20, 0);
+        self.prop(None, PropKind::WaterCistern, 165_200, -59_600, 20, 0);
+    }
+
+    /// M34 — Stitches seamless scenic overworld post-roads linking Cities -> Wilderness -> Outposts
+    /// -> Secret Underground Tomb-City Entrances, and runs a generic prop-vs-stall de-overlap guard!
+    fn apply_m34_seamless_roads_and_deoverlap(&mut self) {
+        // 1. Scenic Northwest Mountain Post-Road: Qinghe Town North Gate (0, -20m) -> Bamboo Pass
+        //    -> Blackwind Outpost (-34m, -31m) -> Hidden Qinghe Tomb Entrance (-34m, -40.8m)
+        let nw_road: &[(i32, i32, i32, i32)] = &[
+            (-16_000, -2_000, -22_800, -18_600),
+            (-36_200, -15_500, -25_600, -21_400),
+            (-36_400, -31_600, -42_200, -24_800),
+        ];
+        for &(x0, x1, z0, z1) in nw_road {
+            self.floors.push(FloorZone {
+                building_id: None,
+                floor_level: 0,
+                min_x: x0,
+                max_x: x1,
+                min_z: z0,
+                max_z: z1,
+                y_mm: 18,
+                style: FloorStyle::DirtTrail,
+            });
+        }
+        // Weathered lanterns, roadside pines/bamboo & tactical Oil/Water props guiding to the Secret Crypt
+        for &(lx, lz) in &[
+            (-12_000, -23_200),
+            (-22_400, -26_200),
+            (-30_600, -35_200),
+            (-37_200, -39_200),
+            (-30_800, -39_200),
+        ] {
+            self.prop(None, PropKind::StoneLantern, lx, lz, 20, 0);
+        }
+        self.prop(None, PropKind::OilPressVat, -28_200, -27_800, 20, 0);
+        self.prop(None, PropKind::WaterCistern, -31_600, -28_400, 20, 0);
+        for &(tx, tz, kind) in &[
+            (-19_200, -17_400, TreeKind::Pine),
+            (-26_400, -18_200, TreeKind::Maple),
+            (-45_200, -34_200, TreeKind::Pine),
+            (-38_800, -42_600, TreeKind::CliffCypress),
+            (-29_200, -42_400, TreeKind::CliffCypress),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                scale_bps: 10_400,
+                kind,
+            });
+        }
+
+        // 2. Seamless South Willow Causeway (`官道柳堤`) linking Qinghe South (z=46m) <-> Suzhou (z=108m)
+        //    Eliminates barren empty grass stretch so players ride horseback seamlessly city-to-city!
+        self.floors.push(FloorZone {
+            building_id: None,
+            floor_level: 0,
+            min_x: -3_400,
+            max_x: 3_400,
+            min_z: 45_000,
+            max_z: 112_000,
+            y_mm: 20,
+            style: FloorStyle::ClaySettsLane,
+        });
+        for step in 0..6 {
+            let rz = 52_000 + step * 10_200;
+            self.prop(None, PropKind::StoneLantern, -4_400, rz, 20, 0);
+            self.prop(None, PropKind::StoneLantern, 4_400, rz + 4_800, 20, 32_768);
+            self.trees.push(TreeDef {
+                x_mm: -7_600 - (step % 2) * 1_600,
+                z_mm: rz + 1_400,
+                scale_bps: 10_200 + (step % 3) * 450,
+                kind: if step % 2 == 0 {
+                    TreeKind::Willow
+                } else {
+                    TreeKind::PeachBlossom
+                },
+            });
+            self.trees.push(TreeDef {
+                x_mm: 7_600 + ((step + 1) % 2) * 1_600,
+                z_mm: rz + 6_200,
+                scale_bps: 10_400 + (step % 2) * 500,
+                kind: if step % 2 == 0 {
+                    TreeKind::Maple
+                } else {
+                    TreeKind::Willow
+                },
+            });
+            self.rocks.push(RockDef {
+                x_mm: if step % 2 == 0 { -6_200 } else { 6_200 },
+                z_mm: rz + 3_200,
+                scale_bps: 8_200,
+                yaw_u16: (step as u16) * 9_123,
+                is_taihu: false,
+            });
+        }
+        // Wayside post-station tea kettle & horse hitching rest halfway along the Willow Causeway
+        self.prop(None, PropKind::TeaKettleStove, -5_600, 78_000, 20, 0);
+        self.prop(None, PropKind::HorseHitchingPost, 5_800, 78_600, 20, 0);
+
+        // 3. Generic spatial de-overlap guard: nudge any outdoor prop that overlaps a StallDef awning!
+        let stalls = self.stalls.clone();
+        for p in &mut self.props {
+            if p.building_id.is_some()
+                || matches!(
+                    p.kind,
+                    PropKind::StallTable | PropKind::HangingLantern | PropKind::DoorLeaf
+                )
+            {
+                continue;
+            }
+            for st in &stalls {
+                let pad_x = st.half_w_mm + (p.width_mm / 2).max(550) + 250;
+                let pad_z = st.half_d_mm + (p.depth_mm / 2).max(550) + 250;
+                let dx = p.x_mm - st.x_mm;
+                let dz = p.z_mm - st.z_mm;
+                if dx.abs() < pad_x && dz.abs() < pad_z {
+                    // Push cleanly out along whichever axis has smaller penetration
+                    if (pad_x - dx.abs()) <= (pad_z - dz.abs()) {
+                        p.x_mm = st.x_mm + if dx >= 0 { pad_x } else { -pad_x };
+                    } else {
+                        p.z_mm = st.z_mm + if dz >= 0 { pad_z } else { -pad_z };
+                    }
+                }
+            }
+        }
+
+        // 4. M35 Archviz Staging & CS2 Arterial Carriageway Hygiene:
+        //    - Furnish `回春堂 · 煎药静室`, light `黑风暗窟 · 北廊箭道`, stage `听风主堡 · 北廊暗梯间`
+        //    - Enforce a 100% unobstructed 3.2 m equestrian/oxcart arterial lane (`z: 6.5..9.9 m`) on Qinghe Long Street!
+        if let Some(apoth_id) = self
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("回春堂"))
+            .map(|b| b.id)
+        {
+            self.prop(
+                Some(apoth_id),
+                PropKind::HerbDryingRack,
+                31_400,
+                -5_100,
+                56,
+                16_384,
+            );
+        }
+        if let Some(maze_id) = self
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("黑风暗窟"))
+            .map(|b| b.id)
+        {
+            self.prop_with_light(
+                Some(maze_id),
+                PropKind::BronzeBrazier,
+                -58_800,
+                -35_600,
+                55,
+                0,
+                [1.0, 0.56, 0.22],
+                85_000.0,
+                10.5,
+            );
+            self.prop_with_light(
+                Some(maze_id),
+                PropKind::BronzeBrazier,
+                -45_200,
+                -35_600,
+                55,
+                0,
+                [1.0, 0.56, 0.22],
+                85_000.0,
+                10.5,
+            );
+        }
+        if let Some(keep_id) = self
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("听风主堡"))
+            .map(|b| b.id)
+        {
+            let ky0 = self.building_base_y_mm(keep_id);
+            self.prop_on(
+                keep_id,
+                0,
+                PropKind::WeaponRack,
+                -126_400,
+                -122_400,
+                ky0 + 50,
+                0,
+            );
+            self.prop_on(
+                keep_id,
+                0,
+                PropKind::StoneLantern,
+                -121_600,
+                -122_400,
+                ky0 + 50,
+                0,
+            );
+        }
+        for p in &mut self.props {
+            if p.building_id.is_none()
+                && p.kind.is_solid()
+                && !matches!(p.kind, PropKind::MerchantCart)
+                && p.x_mm >= -34_000
+                && p.x_mm <= 34_000
+                && p.z_mm >= 6_450
+                && p.z_mm <= 9_950
+            {
+                // Pull arcade-side street props cleanly north behind the 6.2 m stall setback line
+                p.z_mm = 5_800;
+            }
+        }
+    }
+
+    /// M36 — Living Northern Song Open-Road World: City -> Suburb -> Rural Farming & Sericulture
+    /// Village (`杏花桑麻村`) -> Wayside Tea-Shed (`十里长亭 · 官道茶棚`) -> Woodland Creek Stone Arch
+    /// Bridge (`翠溪石桥`) & Ecological Gallery -> Dynamic Ambush Pass -> Seamless Arrival at
+    /// `姑苏桃花坞` & Hidden Subterranean Crypt Trail (`姑苏水下古墓`).
+    fn apply_m36_song_open_road_world(&mut self) {
+        // 1. Complete South Imperial Post-Road (`青州南驿官道`, 6.8 m wide) seamlessly from Qinghe
+        //    South Boulevard (z = 44 m) all the way into Suzhou North Plaza (z = 124 m) + West
+        //    Suzhou Lantern Avenue (x = -15.0 m) + Hidden Suzhou Water Crypt Forest Trail (-34.5, 184.5)!
+        let road_segments: &[(i32, i32, i32, i32, FloorStyle)] = &[
+            (-3_400, 3_400, 44_000, 124_000, FloorStyle::ClaySettsLane),
+            (
+                -17_400,
+                -12_600,
+                122_000,
+                166_000,
+                FloorStyle::ClaySettsLane,
+            ),
+            (-36_200, -12_000, 174_000, 178_400, FloorStyle::DirtTrail),
+            (-36_600, -32_200, 175_000, 187_000, FloorStyle::DirtTrail),
+            // Village feeder lane branching west from the Imperial Post-Road straight into 杏花桑麻村
+            (-24_000, -3_200, 61_000, 65_200, FloorStyle::DirtTrail),
+            // Village threshing courtyard (`杏花村晒谷场`)
+            (-23_500, -10_500, 56_000, 68_500, FloorStyle::CourtyardStone),
+            // Wayside Ten-Li Tea-Shed rest apron branching east off the Imperial Post-Road
+            (3_200, 19_200, 74_200, 83_600, FloorStyle::CourtyardStone),
+        ];
+        for &(x0, x1, z0, z1, style) in road_segments {
+            self.floors.push(FloorZone {
+                building_id: None,
+                floor_level: 0,
+                min_x: x0,
+                max_x: x1,
+                min_z: z0,
+                max_z: z1,
+                y_mm: 22,
+                style,
+            });
+        }
+
+        // 2. Rural Northern Song Farming & Sericulture Village: `杏花桑麻村` (x: -29..-8 m, z: 50..74 m)
+        //    Demonstrates authentic Song rural-urban demography & food/silk supply chain feeding Qinghe!
+        self.rural_farmhouses.push(RuralFarmhouseDef {
+            name_zh: "杏花村 · 老农瓦舍",
+            x_mm: -26_200,
+            z_mm: 57_500,
+            width_mm: 6_200,
+            depth_mm: 4_800,
+            yaw_u16: 0,
+            has_millstone: true,
+            has_mulberry_rack: false,
+        });
+        self.rural_farmhouses.push(RuralFarmhouseDef {
+            name_zh: "杏花村 · 桑蚕织坊",
+            x_mm: -25_600,
+            z_mm: 68_200,
+            width_mm: 6_400,
+            depth_mm: 4_600,
+            yaw_u16: 0,
+            has_millstone: false,
+            has_mulberry_rack: true,
+        });
+        self.rural_farmhouses.push(RuralFarmhouseDef {
+            name_zh: "杏花村 · 粮仓谷棚",
+            x_mm: -14_200,
+            z_mm: 52_600,
+            width_mm: 5_800,
+            depth_mm: 4_400,
+            yaw_u16: 0,
+            has_millstone: false,
+            has_mulberry_rack: false,
+        });
+        // Village communal water well, silk loom under courtyard eaves, grain haystacks, cargo bales & produce cart
+        self.prop(None, PropKind::StoneWell, -15_800, 62_400, 22, 0);
+        self.prop(None, PropKind::SilkLoom, -20_800, 66_800, 22, 0);
+        self.prop(None, PropKind::HerbDryingRack, -20_600, 57_400, 22, 0);
+        self.prop(None, PropKind::Haystack, -11_800, 58_400, 22, 0);
+        self.prop(None, PropKind::Haystack, -12_200, 67_400, 22, 16_384);
+        self.prop(None, PropKind::CargoBale, -13_800, 59_200, 22, 0);
+        self.prop(None, PropKind::CargoBale, -13_800, 65_800, 22, 8_192);
+        self.prop(None, PropKind::FirewoodStack, -22_400, 59_800, 22, 0);
+        self.prop(None, PropKind::StoneLantern, -8_600, 60_200, 22, 0);
+        self.prop(None, PropKind::StoneLantern, -8_600, 66_000, 22, 0);
+        // Mulberry & vegetable terrace crop rows flanking the village
+        self.crops.push(CropPatchDef {
+            min_x: -29_500,
+            max_x: -18_500,
+            min_z: 71_800,
+            max_z: 78_200,
+            style: CropStyle::TeaHedge,
+            rows: 5,
+        });
+        self.crops.push(CropPatchDef {
+            min_x: -16_500,
+            max_x: -7_500,
+            min_z: 71_800,
+            max_z: 78_200,
+            style: CropStyle::GoldenWheat,
+            rows: 6,
+        });
+
+        // 3. Wayside Song Imperial Post-Road Tea-Shed: `十里长亭 · 官道茶棚` (x: +7..+19 m, z: 74..83 m)
+        self.tea_sheds.push(TeaShedDef {
+            name_zh: "十里长亭 · 官道茶棚",
+            x_mm: 12_400,
+            z_mm: 78_600,
+            width_mm: 8_200,
+            depth_mm: 5_800,
+            banner_zh: "十里茶棚",
+        });
+        self.prop(None, PropKind::TeaKettleStove, 14_800, 76_800, 22, 0);
+        self.prop(None, PropKind::TeaTable, 10_600, 77_200, 22, 0);
+        self.prop(None, PropKind::WoodBench, 9_400, 77_200, 22, 16_384);
+        self.prop(None, PropKind::WoodBench, 11_800, 77_200, 22, 16_384);
+        self.prop(None, PropKind::TeaTable, 10_800, 80_800, 22, 0);
+        self.prop(None, PropKind::WoodBench, 9_600, 80_800, 22, 16_384);
+        self.prop(None, PropKind::WoodBench, 12_000, 80_800, 22, 16_384);
+        self.prop(None, PropKind::HorseHitchingPost, 6_600, 82_200, 22, 0);
+        self.prop(None, PropKind::WaterCistern, 15_400, 81_200, 22, 0);
+        self.prop_with_light(
+            None,
+            PropKind::StoneLantern,
+            6_400,
+            75_200,
+            22,
+            0,
+            [1.0, 0.72, 0.36],
+            115_000.0,
+            13.0,
+        );
+
+        // 4. Imperial Post-Road Milestone Steles & Crossroad Signposts (`青州官道里碑`)
+        self.milestone_steles.extend([
+            MilestoneSteleDef {
+                label_zh: "清河关厢 · 南驿官道",
+                x_mm: -4_600,
+                z_mm: 47_600,
+                yaw_u16: 0,
+            },
+            MilestoneSteleDef {
+                label_zh: "西入杏花桑麻村",
+                x_mm: -4_600,
+                z_mm: 60_200,
+                yaw_u16: 16_384,
+            },
+            MilestoneSteleDef {
+                label_zh: "青州官道 · 十里亭",
+                x_mm: 4_800,
+                z_mm: 74_800,
+                yaw_u16: 0,
+            },
+            MilestoneSteleDef {
+                label_zh: "姑苏界碑 · 桃花坞",
+                x_mm: -4_600,
+                z_mm: 114_800,
+                yaw_u16: 0,
+            },
+        ]);
+
+        // 5. Scenic Woodland Creek & Carved Stone Arch Post-Road Bridge (`翠溪石桥`, z = 93.4..96.8 m)
+        self.woodland_creeks.push(WoodlandCreekDef {
+            name_zh: "翠溪生态河谷",
+            min_x: -36_000,
+            max_x: 36_000,
+            min_z: 93_400,
+            max_z: 96_800,
+            bridge_min_x: -3_800,
+            bridge_max_x: 3_800,
+        });
+        // Lush natural ecological gallery flanking the creek & forest pass (varied Song flora + creek rocks)
+        for &(tx, tz, kind, sc) in &[
+            (-11_400, 88_200, TreeKind::PeachBlossom, 11_200),
+            (-16_800, 91_200, TreeKind::Willow, 11_800),
+            (-9_600, 99_400, TreeKind::Maple, 11_400),
+            (-18_400, 102_200, TreeKind::Ginkgo, 11_600),
+            (10_800, 89_000, TreeKind::Ginkgo, 11_500),
+            (15_600, 91_800, TreeKind::Willow, 11_800),
+            (10_200, 99_600, TreeKind::PeachBlossom, 11_400),
+            (17_200, 103_400, TreeKind::Maple, 11_600),
+            (-12_200, 108_600, TreeKind::Pine, 11_000),
+            (12_400, 109_200, TreeKind::Pine, 11_200),
+            // Village apricot & peach trees framing 杏花桑麻村
+            (-18_800, 53_200, TreeKind::PeachBlossom, 11_400),
+            (-9_400, 54_800, TreeKind::PeachBlossom, 10_800),
+            (-28_600, 63_000, TreeKind::Willow, 11_200),
+            // Hidden wilderness pines/cypresses concealing Suzhou Water Crypt (-34.5, 184.5)
+            (-39_200, 182_000, TreeKind::CliffCypress, 11_800),
+            (-29_800, 186_200, TreeKind::Pine, 11_400),
+            (-35_400, 189_200, TreeKind::CliffCypress, 12_000),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                scale_bps: sc,
+                kind,
+            });
+        }
+        for &(rx, rz, sc) in &[
+            (-8_200, 92_400, 9_600),
+            (8_400, 92_200, 9_200),
+            (-12_600, 97_600, 10_400),
+            (12_200, 97_800, 10_200),
+            (-38_400, 184_800, 12_200),
+            (-30_600, 181_600, 11_000),
+        ] {
+            self.rocks.push(RockDef {
+                x_mm: rx,
+                z_mm: rz,
+                scale_bps: sc,
+                yaw_u16: ((rx.unsigned_abs() ^ rz.unsigned_abs()) % 65_535) as u16,
+                is_taihu: false,
+            });
+        }
+
+        // 5b. High-detail textured WoodlandFloor countryside carpets, Jiangnan tea/herb terraces &
+        //     160 botanical ground-cover clusters (ferns, wildflowers, river reeds, lotus blooms)
+        //     flanking the South Post-Road (`z=70..124 m`) & Hidden Suzhou Crypt glade (`-34.5, 184.5`)!
+        for &(x0, x1, z0, z1, style) in &[
+            (-36_000, -3_400, 72_000, 123_000, FloorStyle::WoodlandFloor),
+            (3_400, 36_000, 72_000, 123_000, FloorStyle::WoodlandFloor),
+            (
+                -42_000,
+                -24_000,
+                172_000,
+                192_000,
+                FloorStyle::WoodlandFloor,
+            ),
+        ] {
+            self.floors.push(FloorZone {
+                building_id: None,
+                floor_level: 0,
+                min_x: x0,
+                max_x: x1,
+                min_z: z0,
+                max_z: z1,
+                y_mm: 8,
+                style,
+            });
+        }
+        self.crops.push(CropPatchDef {
+            min_x: -24_000,
+            max_x: -7_000,
+            min_z: 111_000,
+            max_z: 120_500,
+            style: CropStyle::TeaHedge,
+            rows: 5,
+        });
+        self.crops.push(CropPatchDef {
+            min_x: 7_000,
+            max_x: 24_000,
+            min_z: 111_000,
+            max_z: 120_500,
+            style: CropStyle::MedicinalHerb,
+            rows: 5,
+        });
+        // Deterministic lush roadside flora, ferns, wildflowers & creek lotus blooms (`160` clusters)
+        let mut h_seed: u64 = 0x5096_3601;
+        let kinds = [
+            GroundCoverKind::WoodlandFern,
+            GroundCoverKind::LawnTuft,
+            GroundCoverKind::WildflowerGold,
+            GroundCoverKind::WildflowerWhite,
+            GroundCoverKind::WildflowerIndigo,
+            GroundCoverKind::WoodlandFern,
+        ];
+        for idx in 0..144usize {
+            h_seed = h_seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let side = if idx % 2 == 0 { -1 } else { 1 };
+            let rx_off = 4_800 + ((h_seed >> 16) % 21_000) as i32;
+            h_seed = h_seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let rz = 72_500 + ((h_seed >> 16) % 50_000) as i32;
+            let rx = side * rx_off;
+            // Skip inside tea-shed pavilion pad & creek water strip
+            if (7_000..=18_500).contains(&rx) && (74_500..=83_000).contains(&rz) {
+                continue;
+            }
+            if (93_200..=97_000).contains(&rz) {
+                self.ground_cover.push(GroundCoverDef {
+                    x_mm: rx,
+                    z_mm: rz,
+                    y_mm: 10,
+                    scale_bps: 10_200,
+                    yaw_u16: ((h_seed >> 32) & 0xFFFF) as u16,
+                    kind: if idx % 3 == 0 {
+                        GroundCoverKind::LotusBloom
+                    } else {
+                        GroundCoverKind::LotusPad
+                    },
+                });
+                continue;
+            }
+            self.ground_cover.push(GroundCoverDef {
+                x_mm: rx,
+                z_mm: rz,
+                y_mm: 14,
+                scale_bps: 9_600 + ((h_seed >> 24) % 3_600) as i32,
+                yaw_u16: ((h_seed >> 32) & 0xFFFF) as u16,
+                kind: kinds[idx % kinds.len()],
+            });
+        }
+        // Extra mossy woodland ferns & wildflowers around the hidden Suzhou Water Crypt cypress glade
+        for idx in 0..24usize {
+            h_seed = h_seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let gx = -42_000 + ((h_seed >> 16) % 16_000) as i32;
+            h_seed = h_seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let gz = 175_000 + ((h_seed >> 16) % 15_000) as i32;
+            self.ground_cover.push(GroundCoverDef {
+                x_mm: gx,
+                z_mm: gz,
+                y_mm: 16,
+                scale_bps: 10_400 + ((h_seed >> 24) % 2_800) as i32,
+                yaw_u16: ((h_seed >> 32) & 0xFFFF) as u16,
+                kind: kinds[idx % kinds.len()],
+            });
+        }
+
+        // 6. Stoneshard Roadside Wild Foraging Nodes (herbs, lotus & orchard fruit along the open road!)
+        let base_rn = self.resource_nodes.len() as u8;
+        let road_nodes: &[(u8, WorldRegionId, i32, i32)] = &[
+            (0, WorldRegionId::QingheTown, -8_400, 74_200), // 野山参 outside 杏花村
+            (1, WorldRegionId::QingheTown, -8_600, 90_600), // 紫云灵芝 by 翠溪北岸
+            (3, WorldRegionId::QingheTown, 8_200, 91_200),  // 翠竹笋 by 翠溪东岸
+            (4, WorldRegionId::QingheTown, -7_800, 98_200), // 白玉莲藕 by 翠溪南岸
+            (0, WorldRegionId::SuzhouPeachTerrace, -24_200, 174_600), // 姑苏林间灵草
+            (1, WorldRegionId::SuzhouPeachTerrace, -30_800, 179_800), // 古墓岩畔灵芝
+        ];
+        for (i, &(mat, reg, rx, rz)) in road_nodes.iter().enumerate() {
+            self.resource_nodes.push(ResourceNodeDef {
+                id: base_rn + i as u8,
+                material_u8: mat,
+                region: reg,
+                x_mm: rx,
+                z_mm: rz,
+                y_mm: 22,
+            });
+        }
+
+        // 7. Strict Open-Road Carriageway Clearance Pass: guarantee moving Trade Coaches & mounted riders
+        //    have a 100% unobstructed 6.4 m lane on South Post-Road (`z=44..124 m`), Village Lane,
+        //    Suzhou West Boulevard (`x=-17.2..-12.8 m, z=122..166 m`) & Crypt Forest Trail!
+        self.trees.retain(|t| {
+            let on_south_hwy =
+                (-4_800..=4_800).contains(&t.x_mm) && (44_000..=124_000).contains(&t.z_mm);
+            let on_village_lane =
+                (-24_000..=-3_000).contains(&t.x_mm) && (59_500..=66_500).contains(&t.z_mm);
+            let on_teashed =
+                (3_500..=19_000).contains(&t.x_mm) && (74_000..=83_500).contains(&t.z_mm);
+            let on_suzhou_ave =
+                (-17_800..=-12_200).contains(&t.x_mm) && (122_000..=168_000).contains(&t.z_mm);
+            let on_crypt_trail =
+                (-36_500..=-14_000).contains(&t.x_mm) && (173_000..=186_000).contains(&t.z_mm);
+            !(on_south_hwy || on_village_lane || on_teashed || on_suzhou_ave || on_crypt_trail)
+        });
+        self.rocks.retain(|r| {
+            let on_south_hwy =
+                (-4_500..=4_500).contains(&r.x_mm) && (44_000..=124_000).contains(&r.z_mm);
+            let on_suzhou_ave =
+                (-17_500..=-12_500).contains(&r.x_mm) && (122_000..=168_000).contains(&r.z_mm);
+            let on_crypt_trail =
+                (-36_000..=-15_000).contains(&r.x_mm) && (173_500..=185_500).contains(&r.z_mm);
+            !(on_south_hwy || on_suzhou_ave || on_crypt_trail)
+        });
+        for p in &mut self.props {
+            if p.building_id.is_none()
+                && p.kind.is_solid()
+                && (-3_500..=3_500).contains(&p.x_mm)
+                && (45_000..=123_000).contains(&p.z_mm)
+            {
+                p.x_mm = if p.x_mm < 0 { -5_200 } else { 5_200 };
+            }
+        }
     }
 }
 

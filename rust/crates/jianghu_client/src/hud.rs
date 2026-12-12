@@ -49,6 +49,40 @@ pub struct HudDebugState {
     pub visible: bool,
 }
 
+/// Live state for the **Elden Ring 4-Slot Cross-HUD (`十字御器槽`)** + **Soul Sacrifice Delta**
+/// shoulder-hold modifier indicator (`LB`/`RB`).
+#[derive(Resource, Default, Clone, Copy)]
+pub struct EldenCrossState {
+    /// Active cycled Menpai Ultimate (`0..6`: 天下无狗 / 飞龙在天 / 六脉神剑 / 中冲剑 / 少商剑 / 北斗天象).
+    pub active_menpai_slot: u8,
+    /// Active cycled Quick Elixir/Dish (`0..4`: 清蒸河鲤 / 灵芝回春丹 / 参茸暖身锅 / 清水囊).
+    pub active_elixir_slot: u8,
+    /// `true` while holding `Y` (Elden Ring Pouch modifier) or `LT` (quick-art cast).
+    pub pouch_held: bool,
+    /// `0` = none, `1` = LB held (Page III quick-cast), `2` = RB held (Page II quick-cast).
+    pub shoulder_mod: u8,
+}
+
+pub const CROSS_MENPAI_NAMES: [&str; 6] = [
+    "天下无狗",
+    "飞龙在天",
+    "六脉神剑",
+    "中冲剑",
+    "少商剑",
+    "北斗天象",
+];
+
+pub const CROSS_MENPAI_RGB: [[f32; 3]; 6] = [
+    [0.98, 0.78, 0.28],
+    [0.96, 0.50, 0.22],
+    [0.36, 0.84, 0.98],
+    [0.44, 0.66, 0.98],
+    [0.40, 0.92, 0.70],
+    [0.78, 0.66, 0.98],
+];
+
+pub const CROSS_ELIXIR_NAMES: [&str; 4] = ["清蒸河鲤", "灵芝回春", "参茸暖锅", "行旅水囊"];
+
 #[derive(Component)]
 pub struct HudMainLayer;
 #[derive(Component)]
@@ -139,11 +173,20 @@ pub struct HudRageSigil;
 pub struct HudRageCaption;
 #[derive(Component)]
 pub struct HudLifePillsText;
+#[derive(Component)]
+pub struct HudCrossCard(pub u8); // 0=Up(Menpai), 1=Left(Stance), 2=Right(Weapon), 3=Down(Elixir)
+#[derive(Component)]
+pub struct HudCrossTitle(pub u8);
+#[derive(Component)]
+pub struct HudCrossStripe(pub u8);
+#[derive(Component)]
+pub struct HudShoulderBadge(pub u8); // 0=LB, 1=RB
 
 #[allow(clippy::too_many_lines)]
 pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_caption: bool) {
     commands.insert_resource(HudDebugState::default());
-    let font: Handle<Font> = asset_server.load("fonts/fusion-pixel-12px-monospaced-zh_hans.ttf");
+    commands.insert_resource(EldenCrossState::default());
+    let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
     let ivory = Color::srgb(0.96, 0.94, 0.89);
     let parchment = Color::srgba(0.89, 0.85, 0.76, 0.86);
     let gold_soft = Color::srgba(0.88, 0.77, 0.54, 0.62);
@@ -511,16 +554,151 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                 ));
             });
 
-            // --- 4. Bottom-left: Poetic borderless whispers + ultra-slim HP / Qi hairlines ---
+            // --- 4. Bottom-left: Elden Ring 4-Slot Cross-HUD (`十字御器槽`) + Poetic Whispers & Vital Hairlines ---
             root.spawn(Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(24.0),
-                left: Val::Px(26.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
+                bottom: Val::Px(22.0),
+                left: Val::Px(24.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::FlexEnd,
+                column_gap: Val::Px(14.0),
                 ..default()
             })
-            .with_children(|bl| {
+            .with_children(|bl_row| {
+                // 4a. Elden Ring 4-Slot Diamond Cross-HUD (`十字御器槽`) in Tale of Wuxia ink-lacquer style
+                let spawn_cross_tile = |parent: &mut ChildSpawnerCommands,
+                                        slot: u8,
+                                        arrow: &str,
+                                        init_txt: &str,
+                                        accent: Color| {
+                    parent
+                        .spawn((
+                            HudCrossCard(slot),
+                            Node {
+                                width: Val::Px(74.0),
+                                height: Val::Px(32.0),
+                                border: UiRect::all(Val::Px(1.0)),
+                                border_radius: BorderRadius::all(Val::Px(2.5)),
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Stretch,
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.062, 0.052, 0.044, 0.78)),
+                            BorderColor::all(Color::srgba(0.86, 0.72, 0.44, 0.44)),
+                        ))
+                        .with_children(|c| {
+                            c.spawn((
+                                HudCrossStripe(slot),
+                                Node {
+                                    width: Val::Px(2.5),
+                                    height: Val::Percent(100.0),
+                                    ..default()
+                                },
+                                BackgroundColor(accent),
+                            ));
+                            c.spawn(Node {
+                                flex_grow: 1.0,
+                                padding: UiRect::axes(Val::Px(5.0), Val::Px(2.5)),
+                                flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::SpaceBetween,
+                                ..default()
+                            })
+                            .with_children(|inn| {
+                                inn.spawn((
+                                    Text::new(arrow),
+                                    font_px(&font, 7.6),
+                                    TextColor(Color::srgba(0.90, 0.78, 0.48, 0.90)),
+                                ));
+                                inn.spawn((
+                                    HudCrossTitle(slot),
+                                    Text::new(init_txt),
+                                    font_px(&font, 9.6),
+                                    TextColor(ivory),
+                                    shadow,
+                                ));
+                            });
+                        });
+                };
+
+                bl_row
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(3.5),
+                        ..default()
+                    })
+                    .with_children(|cross| {
+                        // Top (`↑`): Menpai Ultimate / Heart-Method Art
+                        spawn_cross_tile(
+                            cross,
+                            0,
+                            "↑ 绝学",
+                            "天下无狗",
+                            Color::srgb(0.98, 0.78, 0.28),
+                        );
+                        // Middle row (`←` Stance + Center D-Pad Compass + `→` Weapon)
+                        cross
+                            .spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(4.0),
+                                ..default()
+                            })
+                            .with_children(|mid| {
+                                spawn_cross_tile(
+                                    mid,
+                                    1,
+                                    "← 经脉",
+                                    "衡脉",
+                                    Color::srgb(0.32, 0.84, 0.78),
+                                );
+                                mid.spawn((
+                                    Node {
+                                        width: Val::Px(16.0),
+                                        height: Val::Px(16.0),
+                                        border: UiRect::all(Val::Px(1.0)),
+                                        border_radius: BorderRadius::all(Val::Px(8.0)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.08, 0.068, 0.056, 0.84)),
+                                    BorderColor::all(Color::srgba(0.86, 0.72, 0.44, 0.56)),
+                                ))
+                                .with_children(|hub| {
+                                    hub.spawn((
+                                        Text::new("十"),
+                                        font_px(&font, 8.2),
+                                        TextColor(Color::srgb(0.92, 0.80, 0.50)),
+                                    ));
+                                });
+                                spawn_cross_tile(
+                                    mid,
+                                    2,
+                                    "→ 兵刃",
+                                    "长剑",
+                                    Color::srgb(0.86, 0.34, 0.24),
+                                );
+                            });
+                        // Bottom (`↓`): Quick Elixir / Dish
+                        spawn_cross_tile(
+                            cross,
+                            3,
+                            "↓ 丹食",
+                            "行旅水囊",
+                            Color::srgb(0.42, 0.86, 0.54),
+                        );
+                    });
+
+                // 4b. Whispers, uniform/stance & HP/Qi vital ribbons
+                bl_row
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(5.5),
+                        ..default()
+                    })
+                    .with_children(|bl| {
                 // Two quiet floating whispers resting on a soft smoke veil for crisp daylight readability
                 bl.spawn((
                     Node {
@@ -688,6 +866,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     TextColor(Color::srgba(0.95, 0.85, 0.56, 0.92)),
                     shadow,
                 ));
+                    });
             });
 
             // --- 5. Bottom-right: Minimalist Offering Deck Trio + Sculptural Circular `绝学` Seal ---
@@ -733,20 +912,41 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         ));
                     });
 
-                    // Page strip (`一 锋刃` · `二 五行` · `三 擒拿`) on whisper ink backing
+                    // Soul Sacrifice Delta Page strip (`[LB] 一 锋刃 · 二 五行 · 三 擒拿 [RB]`) on warm ink backing
                     deck.spawn((
                         Node {
                             flex_direction: FlexDirection::Row,
                             justify_content: JustifyContent::FlexEnd,
+                            align_items: AlignItems::Center,
                             align_self: AlignSelf::FlexEnd,
-                            column_gap: Val::Px(14.0),
-                            padding: UiRect::axes(Val::Px(9.0), Val::Px(3.0)),
-                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                            column_gap: Val::Px(10.0),
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            border_radius: BorderRadius::all(Val::Px(2.5)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.025, 0.030, 0.038, 0.44)),
+                        BackgroundColor(Color::srgba(0.062, 0.052, 0.044, 0.68)),
+                        BorderColor::all(Color::srgba(0.86, 0.72, 0.44, 0.32)),
                     ))
                     .with_children(|tabs| {
+                        tabs.spawn((
+                            HudShoulderBadge(0),
+                            Node {
+                                padding: UiRect::axes(Val::Px(5.0), Val::Px(1.5)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                border_radius: BorderRadius::all(Val::Px(2.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.14, 0.11, 0.09, 0.88)),
+                            BorderColor::all(Color::srgba(0.88, 0.74, 0.46, 0.56)),
+                        ))
+                        .with_children(|b| {
+                            b.spawn((
+                                Text::new("LB"),
+                                font_px(&font, 8.2),
+                                TextColor(Color::srgb(0.92, 0.80, 0.50)),
+                            ));
+                        });
                         for (page, label) in PAGE_LABELS_MIN.iter().enumerate() {
                             tabs.spawn(Node {
                                 flex_direction: FlexDirection::Column,
@@ -773,6 +973,24 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                                 ));
                             });
                         }
+                        tabs.spawn((
+                            HudShoulderBadge(1),
+                            Node {
+                                padding: UiRect::axes(Val::Px(5.0), Val::Px(1.5)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                border_radius: BorderRadius::all(Val::Px(2.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.14, 0.11, 0.09, 0.88)),
+                            BorderColor::all(Color::srgba(0.88, 0.74, 0.46, 0.56)),
+                        ))
+                        .with_children(|b| {
+                            b.spawn((
+                                Text::new("RB"),
+                                font_px(&font, 8.2),
+                                TextColor(Color::srgb(0.92, 0.80, 0.50)),
+                            ));
+                        });
                     });
 
                     // Three sleek translucent obsidian Offering tiles
@@ -856,12 +1074,12 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         ));
                     });
 
-                    // Ultra-quiet single-line keybind breath
+                    // Controller-first Soul Sacrifice Delta × Elden Ring × Tianlong Babu footer whisper
                     deck.spawn((
                         HudChargeHint,
-                        Text::new("Q E 切页 · 1-3 择诀 · 4-9 门派绝学 · P 门派 · Space 轻功 · V 交互 · C 行囊"),
-                        font_px(&font, 8.2),
-                        TextColor(Color::srgba(0.95, 0.92, 0.86, 0.78)),
+                        Text::new("LB/RB 魂献翻页 · X/Y/B 择诀 · RT 蓄力释放 · 十字键 法环御器 · Start/C 侠客行卷"),
+                        font_px(&font, 8.3),
+                        TextColor(Color::srgba(0.95, 0.92, 0.86, 0.82)),
                         TextLayout::new(Justify::Right, LineBreak::NoWrap),
                         shadow,
                     ));
@@ -1264,6 +1482,13 @@ pub fn update_hud_vitals_and_context(
     });
     let chip_data: Option<(String, Color)> = if suppress_chip {
         None
+    } else if sim.player.active_activity != jianghu_core::ActivityKind::None {
+        let act = sim.player.active_activity;
+        let c = act.accent_rgb();
+        Some((
+            format!("{}  ·  {}", act.label_zh(), act.bubble_zh()),
+            Color::srgba(c[0], c[1], c[2], 0.94),
+        ))
     } else if sim.player.window_breach_flash > 0 {
         Some((
             format!(
@@ -1297,6 +1522,36 @@ pub fn update_hud_vitals_and_context(
                 elev_m.max(0.0)
             ),
             Color::srgba(c[0], c[1], c[2], 0.92),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::SuzhouPeachTerrace {
+        let floor_tag = if sim.player.floor_level > 0 {
+            format!("第{}层 · ", sim.player.floor_level + 1)
+        } else {
+            String::new()
+        };
+        Some((
+            format!(
+                "姑苏桃花坞 · {floor_tag}{} · {}",
+                sim.player.room_name_zh,
+                sim.hero_build.suit_summary_zh()
+            ),
+            Color::srgba(0.98, 0.62, 0.72, 0.92),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::QilianWilds {
+        let elev_m = sim.player.elevation_mm as f32 * 0.001;
+        let slope_deg = sim
+            .scene
+            .geo_field
+            .sample_ecology(sim.player.x_mm, sim.player.z_mm)
+            .map_or(0.0, |(s, _)| s);
+        Some((
+            format!(
+                "祁连大漠 · {} · 海拔 {:.1}m · 坡度 {:.0}°",
+                sim.player.room_name_zh,
+                elev_m.max(0.0),
+                slope_deg
+            ),
+            Color::srgba(0.95, 0.78, 0.44, 0.92),
         ))
     } else if sim.active_region == jianghu_world::WorldRegionId::WindcliffCitadel {
         let elev_m = sim.player.elevation_mm as f32 * 0.001;
@@ -1610,11 +1865,18 @@ pub fn update_hud_deck(
         node.width = Val::Percent(pct);
     }
     if let Ok(mut txt) = build_q.single_mut() {
+        let mount_tag = sim
+            .player
+            .mounted_horse_idx
+            .and_then(|hi| sim.horse_mounts.get(hi as usize))
+            .map(|h| format!(" · 策马【{}】", h.name_zh))
+            .unwrap_or_default();
         txt.0 = format!(
-            "{} · {} · {}",
+            "{} · {} · {} · {}{mount_tag}",
             sim.hero_build.menpai.name_zh(),
+            sim.hero_build.weapon_class.short_zh(),
             sim.hero_build.uniform.name_zh(),
-            sim.hero_build.stance.short_zh()
+            sim.hero_build.suit_summary_zh()
         );
     }
     if let Ok((mut txt, mut vis)) = fury_q.single_mut() {
@@ -1716,7 +1978,7 @@ pub fn update_hud_deck(
             (true, 1) => "蓄势待发".to_owned(),
             (true, 0) => "凝气蓄锋".to_owned(),
             _ if sim.player.dc_flash_ticks > 0 => "断招衔诀 · 怒气激增".to_owned(),
-            _ => "Q E 切页 · 1-3 择诀 · 4-9 门派绝学 · P 门派 · Space 轻功 · V 交互 · C 行囊"
+            _ => "LB/RB 魂献翻页 · X/Y/B 择诀 · RT 蓄力释放 · 十字键 法环御器 · Start/C 侠客行卷"
                 .to_owned(),
         };
     }
@@ -1881,5 +2143,79 @@ pub fn update_boss_bar_hud(
     }
     if let Ok(mut pn) = posture_q.single_mut() {
         pn.width = Val::Percent(b.posture.clamp(0, 100) as f32);
+    }
+}
+
+/// Updates the **Elden Ring 4-Slot Cross-HUD (`十字御器槽`)** & **Soul Sacrifice Delta** `[LB]/[RB]`
+/// shoulder modifier highlights every frame.
+#[allow(clippy::type_complexity)]
+pub fn update_elden_cross_hud(
+    sim_res: Res<SimRes>,
+    drawer: Res<CharacterDrawerState>,
+    cross: Res<EldenCrossState>,
+    mut title_q: Query<(&HudCrossTitle, &mut Text)>,
+    mut stripe_q: Query<
+        (&HudCrossStripe, &mut BackgroundColor),
+        (Without<HudCrossCard>, Without<HudShoulderBadge>),
+    >,
+    mut card_q: Query<
+        (&HudCrossCard, &mut BorderColor),
+        (Without<HudCrossStripe>, Without<HudShoulderBadge>),
+    >,
+    mut sh_q: Query<
+        (&HudShoulderBadge, &mut BackgroundColor, &mut BorderColor),
+        (Without<HudCrossCard>, Without<HudCrossStripe>),
+    >,
+) {
+    if drawer.open {
+        return;
+    }
+    let sim = &sim_res.0;
+    let build = &sim.hero_build;
+    let m_idx = (cross.active_menpai_slot as usize) % CROSS_MENPAI_NAMES.len();
+    let e_idx = (cross.active_elixir_slot as usize) % CROSS_ELIXIR_NAMES.len();
+
+    for (t, mut txt) in &mut title_q {
+        txt.0 = match t.0 {
+            0 => CROSS_MENPAI_NAMES[m_idx].to_owned(),
+            1 => build
+                .stance
+                .name_zh()
+                .split('·')
+                .next()
+                .unwrap_or("衡脉")
+                .trim()
+                .to_owned(),
+            2 => build.weapon_class.name_zh().to_owned(),
+            _ => CROSS_ELIXIR_NAMES[e_idx].to_owned(),
+        };
+    }
+    for (st, mut bg) in &mut stripe_q {
+        if st.0 == 0 {
+            let c = CROSS_MENPAI_RGB[m_idx];
+            bg.0 = Color::srgb(c[0], c[1], c[2]);
+        }
+    }
+    for (card, mut border) in &mut card_q {
+        let lit = cross.pouch_held && (card.0 == 0 || card.0 == 3);
+        *border = if lit {
+            BorderColor::all(Color::srgba(0.99, 0.85, 0.38, 0.96))
+        } else {
+            BorderColor::all(Color::srgba(0.86, 0.72, 0.44, 0.44))
+        };
+    }
+    for (sh, mut bg, mut border) in &mut sh_q {
+        let active =
+            (sh.0 == 0 && cross.shoulder_mod == 1) || (sh.0 == 1 && cross.shoulder_mod == 2);
+        bg.0 = if active {
+            Color::srgba(0.68, 0.24, 0.14, 0.94)
+        } else {
+            Color::srgba(0.14, 0.11, 0.09, 0.88)
+        };
+        *border = if active {
+            BorderColor::all(Color::srgba(0.99, 0.86, 0.42, 0.98))
+        } else {
+            BorderColor::all(Color::srgba(0.88, 0.74, 0.46, 0.56))
+        };
     }
 }

@@ -694,6 +694,9 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
         TreeKind::Ginkgo => 0x303,
         TreeKind::Birch => 0x404,
         TreeKind::Pine => 0x505,
+        TreeKind::HuYangPoplar => 0x606,
+        TreeKind::CliffCypress => 0x707,
+        TreeKind::PeachBlossom => 0x808,
     };
     let mut tp = Vec::new();
     let mut tn = Vec::new();
@@ -801,7 +804,7 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                 );
             }
         }
-        TreeKind::Pine => {
+        TreeKind::Pine | TreeKind::CliffCypress => {
             append_tapered_limb(
                 &mut tp,
                 &mut tn,
@@ -945,7 +948,17 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                 );
             }
         }
-        TreeKind::Maple | TreeKind::Ginkgo => {
+        TreeKind::Maple | TreeKind::Ginkgo | TreeKind::HuYangPoplar | TreeKind::PeachBlossom => {
+            // HuYang desert poplars twist dramatically; Peach blossoms arch gracefully
+            let is_huyang = kind == TreeKind::HuYangPoplar;
+            let is_peach = kind == TreeKind::PeachBlossom;
+            let lean = if is_huyang {
+                0.34
+            } else if is_peach {
+                0.22
+            } else {
+                0.06
+            };
             append_tapered_limb(
                 &mut tp,
                 &mut tn,
@@ -953,11 +966,17 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                 &mut tc,
                 &mut ti,
                 &[
-                    (Vec3::new(0.0, -0.08, 0.0), 0.35),
-                    (Vec3::new(-0.04, 0.72, 0.03), 0.24),
-                    (Vec3::new(0.06, 1.75, -0.04), 0.19),
-                    (Vec3::new(0.02, 2.85, 0.02), 0.13),
-                    (Vec3::new(0.0, 3.85, 0.0), 0.06),
+                    (
+                        Vec3::new(0.0, -0.08, 0.0),
+                        if is_huyang { 0.42 } else { 0.34 },
+                    ),
+                    (Vec3::new(-lean, 0.72, 0.06), 0.24),
+                    (Vec3::new(lean * 1.15, 1.75, -0.08), 0.19),
+                    (Vec3::new(lean * 0.4, 2.85, 0.06), 0.13),
+                    (
+                        Vec3::new(0.0, if is_peach { 3.35 } else { 3.85 }, 0.0),
+                        0.06,
+                    ),
                 ],
                 8,
             );
@@ -971,14 +990,14 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                     &mut tc,
                     &mut ti,
                     &[
-                        (Vec3::new(0.0, 2.10 + (b % 2) as f32 * 0.25, 0.0), 0.11),
-                        (dir * 0.78 + Vec3::Y * 3.02, 0.068),
-                        (dir * 1.38 + Vec3::Y * 3.55, 0.032),
+                        (Vec3::new(0.0, 2.05 + (b % 2) as f32 * 0.25, 0.0), 0.11),
+                        (dir * 0.84 + Vec3::Y * 2.95, 0.068),
+                        (dir * 1.48 + Vec3::Y * 3.45, 0.032),
                     ],
                     6,
                 );
             }
-            let cc_pt = Vec3::new(0.0, 3.68, 0.0);
+            let cc_pt = Vec3::new(0.0, if is_peach { 3.25 } else { 3.68 }, 0.0);
             let cc_rad = Vec3::new(2.05, 1.48, 2.05);
             let is_maple = kind == TreeKind::Maple;
             for i in 0..56 {
@@ -1005,6 +1024,18 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                         hash_range(&mut seed, 0.94, 1.12),
                         0.76 + top_t * 0.44 + hash_range(&mut seed, -0.10, 0.10),
                         0.72 + hash_range(&mut seed, -0.08, 0.08),
+                    ]
+                } else if is_huyang {
+                    [
+                        hash_range(&mut seed, 0.96, 1.14),
+                        0.84 + top_t * 0.24 + hash_range(&mut seed, -0.08, 0.08),
+                        0.52 + hash_range(&mut seed, -0.08, 0.08),
+                    ]
+                } else if is_peach {
+                    [
+                        hash_range(&mut seed, 0.98, 1.12),
+                        0.82 + top_t * 0.18 + hash_range(&mut seed, -0.06, 0.06),
+                        0.86 + hash_range(&mut seed, -0.06, 0.06),
                     ]
                 } else {
                     [
@@ -1234,6 +1265,7 @@ pub fn spawn_outer_canal_splines(
 
 /// 24 fluted Northern Song ink-wash (*shan-shui*) karst mountain silhouettes ringing the horizon
 /// (`r = 165..265 m`) with elevation vertex tinting receding smoothly into `DistanceFog`.
+#[allow(dead_code)]
 pub fn spawn_distant_karst_mountains(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -1290,15 +1322,16 @@ pub fn spawn_distant_karst_mountains(
     let peak_mesh = meshes.add(with_tangents(mesh));
     let peak_mat = tex
         .limestone
-        .to_material(materials, Color::srgb(0.68, 0.75, 0.76), 0.96, 0.0);
+        .to_material(materials, Color::srgb(0.60, 0.66, 0.68), 0.96, 0.0);
 
     for i in 0..24 {
         let a = (i as f32 / 24.0) * TAU + hash_range(&mut seed, -0.08, 0.08);
-        let dist = hash_range(&mut seed, 268.0, 348.0);
+        let dist = hash_range(&mut seed, 336.0, 418.0);
         let rx = hash_range(&mut seed, 24.0, 48.0);
         let rz = hash_range(&mut seed, 18.0, 38.0);
-        let h = hash_range(&mut seed, 26.0, 62.0);
+        let h = hash_range(&mut seed, 28.0, 68.0);
         commands.spawn((
+            crate::world_render::OverworldGroundSlab,
             Mesh3d(peak_mesh.clone()),
             MeshMaterial3d(peak_mat.clone()),
             NotShadowCaster,
@@ -1308,17 +1341,18 @@ pub fn spawn_distant_karst_mountains(
         ));
     }
     // 8 misty nearer *shan-shui* karst foothills framing the north/northwest horizon
-    // (kept >= 256 m out so wide flanks stay strictly outside all 7 playable regions including Windcliff Citadel, Wudang & Bianjing)
+    // (kept >= 324 m out so wide flanks stay strictly outside all 8 playable regions including Region 8 Qilian Wilds)
     let foothill_mat =
         tex.limestone
-            .to_material(materials, Color::srgb(0.56, 0.66, 0.68), 0.96, 0.0);
+            .to_material(materials, Color::srgb(0.50, 0.59, 0.62), 0.96, 0.0);
     for i in 0..8 {
         let a = 3.45 + (i as f32 / 7.0) * 2.25;
-        let dist = hash_range(&mut seed, 256.0, 298.0);
+        let dist = hash_range(&mut seed, 324.0, 372.0);
         let rx = hash_range(&mut seed, 18.0, 32.0);
         let rz = hash_range(&mut seed, 14.0, 24.0);
         let h = hash_range(&mut seed, 18.0, 36.0);
         commands.spawn((
+            crate::world_render::OverworldGroundSlab,
             Mesh3d(peak_mesh.clone()),
             MeshMaterial3d(foothill_mat.clone()),
             NotShadowCaster,
@@ -1516,10 +1550,10 @@ pub fn spawn_weathering_decals(
             continue;
         }
         let mat = match tree.kind {
-            TreeKind::Maple => leaf_maple.clone(),
-            TreeKind::Ginkgo => leaf_ginkgo.clone(),
+            TreeKind::Maple | TreeKind::PeachBlossom => leaf_maple.clone(),
+            TreeKind::Ginkgo | TreeKind::HuYangPoplar => leaf_ginkgo.clone(),
             TreeKind::Willow | TreeKind::Birch => leaf_willow.clone(),
-            TreeKind::Pine => continue,
+            TreeKind::Pine | TreeKind::CliffCypress => continue,
         };
         let ox = (hash_pair(tree.x_mm, tree.z_mm, 21) - 0.5) * 1.8;
         let oz = (hash_pair(tree.x_mm, tree.z_mm, 22) - 0.5) * 1.8;

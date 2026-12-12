@@ -1,9 +1,11 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
     [int]$RecordFps = 30,
+    [int]$Width = 1920,
+    [int]$Height = 1080,
     [string]$RecordVideo = '',
     [string]$FramesDir = '',
     [string]$ContactSheet = '',
@@ -116,6 +118,8 @@ if (-not $cargoCmd) {
 $cargoExe = $cargoCmd.Source
 $ffmpegCmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
 $ffmpegExe = if ($ffmpegCmd) { $ffmpegCmd.Source } else { '' }
+$pythonCmd = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$pythonExe = if ($pythonCmd) { $pythonCmd.Source } else { '' }
 
 if ($Adapter) { $env:WGPU_ADAPTER_NAME = $Adapter }
 
@@ -126,6 +130,49 @@ function Invoke-Cargo([string[]]$CargoArgs) {
     }
     & $cargoExe $all
     if ($LASTEXITCODE -ne 0) { throw "cargo $($all[0]) failed with exit code $LASTEXITCODE" }
+}
+
+function Invoke-QaShowcase {
+    param(
+        [string]$DefaultMp4,
+        [string]$DefaultFrames,
+        [string]$DefaultSheet,
+        [string]$AnnSheet,
+        [string]$QaMd,
+        [string]$BaseFrames,
+        [string]$Flag,
+        [string]$FramePrefix,
+        [string]$Label,
+        [switch]$PassResolution
+    )
+    $mp4 = if ($RecordVideo) { $RecordVideo } else { Join-Path $repoRoot $DefaultMp4 }
+    $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot $DefaultFrames }
+    $sheet = if ($ContactSheet) { $ContactSheet } else { Join-Path $repoRoot $DefaultSheet }
+    $annPath = Join-Path $repoRoot $AnnSheet
+    $qaPath = Join-Path $repoRoot $QaMd
+    $trackLog = Join-Path $fdir 'track_log.jsonl'
+    $baseDir = Join-Path $repoRoot $BaseFrames
+    foreach ($d in @((Split-Path -Parent $mp4), $fdir, (Split-Path -Parent $sheet))) {
+        if ($d -and -not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    }
+    $args = @('run', '--release', $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population", $Flag)
+    if ($PassResolution) { $args += @('--width', "$Width", '--height', "$Height") }
+    $args += @('--record', $mp4, '--record-fps', "$RecordFps", '--frames-dir', $fdir, '--track-log', $trackLog)
+    Invoke-Cargo $args
+    if ($ffmpegExe -and (Test-Path -LiteralPath (Join-Path $fdir "${FramePrefix}_00.png"))) {
+        $pattern = Join-Path $fdir "${FramePrefix}_%02d.png"
+        & $ffmpegExe -hide_banner -loglevel error -y -i $pattern -vf "scale=480:270,tile=4x4:padding=4:margin=4:color=0x101418" -q:v 2 $sheet
+        if ($LASTEXITCODE -ne 0) { throw "ffmpeg contact sheet failed with exit code $LASTEXITCODE" }
+        Write-Host "[bevy_dev] $Label contact sheet written: $sheet"
+    }
+    $qaScript = Join-Path $repoRoot 'tools\frame_review_qa.py'
+    if ($pythonExe -and (Test-Path -LiteralPath $qaScript)) {
+        $qaArgs = @($qaScript, '--frames-dir', $fdir, '--pattern', "${FramePrefix}_*.png", '--track-log', $trackLog, '--out-md', $qaPath, '--out-sheet', $annPath)
+        if ($BaseFrames -and (Test-Path -LiteralPath $baseDir)) { $qaArgs += @('--baseline-dir', $baseDir) }
+        & $pythonExe @qaArgs
+        if ($LASTEXITCODE -ne 0) { throw "frame_review_qa.py failed with exit code $LASTEXITCODE" }
+        Write-Host "[bevy_dev] $Label QA report written: $qaPath"
+    }
 }
 
 $optRel = if ($Release) { '--release' } else { '' }
@@ -148,6 +195,9 @@ try {
         }
         'Bench' {
             Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180')
+        }
+        'BenchM38' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m38-frontier')
         }
         'Play' {
             Invoke-Cargo @('run', $optRel, $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population")
@@ -226,6 +276,33 @@ try {
                 if ($LASTEXITCODE -ne 0) { throw "ffmpeg citadel contact sheet failed with exit code $LASTEXITCODE" }
                 Write-Host "[bevy_dev] Menpai & Citadel contact sheet written: $sheet"
             }
+        }
+        'ShowcaseRealism' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_realism_geology.mp4' -DefaultFrames 'reports\raw\bevy_showcase\realism_frames' -DefaultSheet 'reports\bevy_showcase\realism_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\realism_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\LIFETIME_REVIEW_QA.md' -BaseFrames 'reports\raw\bevy_showcase\citadel_frames' -Flag '--realism-showcase' -FramePrefix 'geo' -Label 'Realism & Geology'
+        }
+        'ShowcaseUltra' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_peak_fortress_ultra.mp4' -DefaultFrames 'reports\raw\bevy_showcase\ultra_frames' -DefaultSheet 'reports\bevy_showcase\peak_fortress_ultra_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\peak_fortress_ultra_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\PEAK_FORTRESS_ULTRA_QA.md' -BaseFrames 'reports\raw\bevy_showcase\realism_frames' -Flag '--peak-fortress-showcase' -FramePrefix 'ultra' -Label 'Peak Fortress Ultra 1080p' -PassResolution
+        }
+        'ShowcaseLiving' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_suzhou_living_world.mp4' -DefaultFrames 'reports\raw\bevy_showcase\living_frames' -DefaultSheet 'reports\bevy_showcase\suzhou_living_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\suzhou_living_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\SUZHOU_LIVING_QA.md' -BaseFrames 'reports\raw\bevy_showcase\ultra_frames' -Flag '--suzhou-living-showcase' -FramePrefix 'living' -Label 'Suzhou Living World 1080p' -PassResolution
+        }
+        'ShowcaseFidelity' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m33_high_fidelity.mp4' -DefaultFrames 'reports\raw\bevy_showcase\fidelity_frames' -DefaultSheet 'reports\bevy_showcase\fidelity_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\fidelity_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\HIGH_FIDELITY_QA.md' -BaseFrames 'reports\raw\bevy_showcase\living_frames' -Flag '--fidelity-showcase' -FramePrefix 'fid' -Label 'M33 High Fidelity 1080p' -PassResolution
+        }
+        'ShowcaseDungeon' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m34_dungeon_crawl.mp4' -DefaultFrames 'reports\raw\bevy_showcase\dungeon_frames' -DefaultSheet 'reports\bevy_showcase\dungeon_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\dungeon_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\DUNGEON_CRAWL_QA.md' -BaseFrames 'reports\raw\bevy_showcase\fidelity_frames' -Flag '--dungeon-showcase' -FramePrefix 'dung' -Label 'M34 Dungeon Crawl 1080p' -PassResolution
+        }
+        'ShowcaseM35' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m35_continuous_odyssey.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m35_frames' -DefaultSheet 'reports\bevy_showcase\m35_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m35_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M35_CONTINUOUS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\dungeon_frames' -Flag '--continuous-showcase' -FramePrefix 'm35' -Label 'M35 Continuous Odyssey 1080p' -PassResolution
+        }
+        'ShowcaseM36' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m36_open_road_odyssey.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m36_frames' -DefaultSheet 'reports\bevy_showcase\m36_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m36_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M36_OPEN_ROAD_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m35_frames' -Flag '--openroad-showcase' -FramePrefix 'road' -Label 'M36 Open-Road Odyssey 1080p' -PassResolution
+        }
+        'ShowcaseM37' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m37_world_engine.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m37_frames' -DefaultSheet 'reports\bevy_showcase\m37_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m37_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M37_WORLD_ENGINE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m36_frames' -Flag '--world-engine-showcase' -FramePrefix 'eng' -Label 'M37 World Engine 1080p' -PassResolution
+        }
+        'ShowcaseM38' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m38_continent_characters.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m38_frames' -DefaultSheet 'reports\bevy_showcase\m38_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m38_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M38_CONTINENT_CHARACTERS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m37_frames' -Flag '--m38-showcase' -FramePrefix 'm38' -Label 'M38 Continent & Characters 1080p' -PassResolution
         }
     }
 } finally {

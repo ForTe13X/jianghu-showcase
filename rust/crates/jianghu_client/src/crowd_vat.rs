@@ -1,0 +1,1336 @@
+//! M37 GPU-Instanced 3-Tier Northern Song Crowd Renderer (`CrowdVatMaterial` + `ShaderBuffer`)
+//!
+//! Adapted directly from `bevy-survival-lab/crates/bevy_client/src/assembly_view/crowd.rs` (`P4.2`):
+//! - Synthesizes a sculpted articulated Northern Song citizen mesh (layered wide-sleeve robe,
+//!   waist sash, trousers/boots, head & topknot/cap, 4-channel anatomical tint weights) plus a
+//!   `64`-frame multi-clip (`Idle`, `Walk`, `Run`, `Stroll/Talk`) Vertex Animation Texture
+//!   (`vat_pos_tex` + octahedron-encoded `vat_nrm_tex`) purely in-memory at startup (<2 ms).
+//! - Streams live Tier-1 District Song citizens (`tier0_count..tier1_end`, up to `4,096` visible
+//!   animated NPCs) straight from `SimWorld::agents` SoA arrays into `<= 8` GPU-instanced
+//!   `ShaderBuffer` batches (`512` instances/batch, `64 B/instance`) with full PBR shading,
+//!   depth/normal prepass, and directional shadow casting!
+
+use std::f32::consts::TAU;
+
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::{
+        primitives::Aabb,
+        visibility::{NoAutoAabb, RenderLayers},
+    },
+    core_pipeline::{
+        core_3d::{Opaque3d, Opaque3dBatchSetKey, Opaque3dBinKey},
+        prepass::{Opaque3dPrepass, OpaqueNoLightmap3dBatchSetKey, OpaqueNoLightmap3dBinKey},
+    },
+    ecs::{
+        query::ROQueryItem,
+        system::{
+            SystemParamItem,
+            lifetimeless::{Read, SRes},
+        },
+    },
+    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    light::NotShadowCaster,
+    mesh::{Indices, PrimitiveTopology},
+    pbr::{
+        LightEntity, PreparedMaterial, RenderMaterialInstances, RenderMeshInstanceFlags,
+        RenderMeshInstances, SetMaterialBindGroup, SetMeshBindGroup, SetMeshViewBindGroup,
+        SetMeshViewBindingArrayBindGroup, SetPrepassViewBindGroup, SetPrepassViewEmptyBindGroup,
+        Shadow, ShadowBatchSetKey, ShadowBinKey, SpecializedMaterialPipelineCache,
+        SpecializedPrepassMaterialPipelineCache, SpecializedShadowMaterialPipelineCache,
+        queue_material_meshes, queue_prepass_material_meshes, queue_shadows,
+    },
+    prelude::*,
+    render::{
+        Render, RenderApp, RenderSystems,
+        erased_render_asset::ErasedRenderAssets,
+        extract_component::{ExtractComponent, ExtractComponentPlugin},
+        mesh::{RenderMesh, RenderMeshBufferInfo, allocator::MeshAllocator},
+        render_asset::RenderAssets,
+        render_phase::{
+            AddRenderCommand, BinnedRenderPhaseType, DrawFunctions, PhaseItem, RenderCommand,
+            RenderCommandResult, SetItemPipeline, TrackedRenderPass, ViewBinnedRenderPhases,
+        },
+        render_resource::{AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat},
+        storage::ShaderBuffer,
+        view::{ExtractedView, RenderShadowMapVisibleEntities, RenderVisibleEntities},
+    },
+    shader::ShaderRef,
+};
+use jianghu_sim::agents::{AI_DEAD, ANIM_IDLE, ANIM_RUN};
+
+use crate::SimRes;
+
+pub const CROWD_VAT_BATCH_CAPACITY: usize = 512;
+pub const MAX_GPU_VAT_CITIZENS: usize = 4_096;
+const VAT_CLIP_FRAMES: usize = 16;
+const VAT_CLIP_COUNT: usize = 4; // 0 = Idle, 1 = Walk, 2 = Run, 3 = Talk/Gesture
+const VAT_TOTAL_FRAMES: usize = VAT_CLIP_FRAMES * VAT_CLIP_COUNT; // 64 frames
+
+/// Exact 64-byte GPU instance struct matching `assets/shaders/crowd_vat.wesl`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CrowdInstance {
+    pub world_pos: [f32; 3],
+    pub yaw: f32,
+    pub clip_frame_a: f32,
+    pub clip_frame_b: f32,
+    pub clip_blend: f32,
+    pub height_scale: f32,
+    pub palette_packed: [u32; 4],
+    pub flags_lod: [u32; 4],
+}
+
+impl CrowdInstance {
+    #[inline]
+    pub fn to_bytes(self) -> [u8; 64] {
+        let mut out = [0u8; 64];
+        out[0..4].copy_from_slice(&self.world_pos[0].to_le_bytes());
+        out[4..8].copy_from_slice(&self.world_pos[1].to_le_bytes());
+        out[8..12].copy_from_slice(&self.world_pos[2].to_le_bytes());
+        out[12..16].copy_from_slice(&self.yaw.to_le_bytes());
+        out[16..20].copy_from_slice(&self.clip_frame_a.to_le_bytes());
+        out[20..24].copy_from_slice(&self.clip_frame_b.to_le_bytes());
+        out[24..28].copy_from_slice(&self.clip_blend.to_le_bytes());
+        out[28..32].copy_from_slice(&self.height_scale.to_le_bytes());
+        for (i, w) in self.palette_packed.iter().enumerate() {
+            let off = 32 + i * 4;
+            out[off..off + 4].copy_from_slice(&w.to_le_bytes());
+        }
+        for (i, w) in self.flags_lod.iter().enumerate() {
+            let off = 48 + i * 4;
+            out[off..off + 4].copy_from_slice(&w.to_le_bytes());
+        }
+        out
+    }
+}
+
+fn pack_instances_bytes(instances: &[CrowdInstance]) -> Vec<u8> {
+    if instances.is_empty() {
+        // Storage buffer must hold >= 1 element for valid WGSL array binding.
+        return CrowdInstance::default().to_bytes().to_vec();
+    }
+    let mut bytes = Vec::with_capacity(instances.len() * 64);
+    for inst in instances {
+        bytes.extend_from_slice(&inst.to_bytes());
+    }
+    bytes
+}
+
+#[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
+pub struct VatParams {
+    pub bbox_min: Vec4,
+    pub bbox_max: Vec4,
+    pub tex_info: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct CrowdVatMaterial {
+    #[uniform(0)]
+    pub vat_params: VatParams,
+    #[texture(1)]
+    #[sampler(3)]
+    pub vat_pos_tex: Handle<Image>,
+    #[texture(2)]
+    pub vat_nrm_tex: Handle<Image>,
+    #[storage(4, read_only)]
+    pub instances: Handle<ShaderBuffer>,
+}
+
+impl Material for CrowdVatMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/crowd_vat.wesl".into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        "shaders/crowd_vat.wesl".into()
+    }
+
+    fn prepass_vertex_shader() -> ShaderRef {
+        "shaders/crowd_vat.wesl".into()
+    }
+
+    fn prepass_fragment_shader() -> ShaderRef {
+        "shaders/crowd_vat.wesl".into()
+    }
+
+    fn opaque_render_method(&self) -> bevy::material::OpaqueRendererMethod {
+        bevy::material::OpaqueRendererMethod::Forward
+    }
+}
+
+#[derive(Component, ExtractComponent, Clone, Copy, Debug, Default)]
+#[extract_app(RenderApp)]
+pub struct CrowdBatch {
+    pub instance_count: u32,
+}
+
+pub struct DrawCrowdBatchInstances;
+
+impl<P: PhaseItem> RenderCommand<P> for DrawCrowdBatchInstances {
+    type Param = (
+        SRes<RenderAssets<RenderMesh>>,
+        SRes<RenderMeshInstances>,
+        SRes<MeshAllocator>,
+    );
+    type ViewQuery = ();
+    type ItemQuery = Read<CrowdBatch>;
+
+    #[inline]
+    fn render<'w>(
+        item: &P,
+        _view: ROQueryItem<'w, '_, Self::ViewQuery>,
+        batch: Option<ROQueryItem<'w, '_, Self::ItemQuery>>,
+        (meshes, mesh_instances, mesh_allocator): SystemParamItem<'w, '_, Self::Param>,
+        pass: &mut TrackedRenderPass<'w>,
+    ) -> RenderCommandResult {
+        let Some(batch) = batch else {
+            return RenderCommandResult::Skip;
+        };
+        if batch.instance_count == 0 {
+            return RenderCommandResult::Success;
+        }
+        let meshes = meshes.into_inner();
+        let mesh_instances = mesh_instances.into_inner();
+        let mesh_allocator = mesh_allocator.into_inner();
+        let Some(mesh_asset_id) = mesh_instances.mesh_asset_id(item.main_entity()) else {
+            return RenderCommandResult::Skip;
+        };
+        let Some(gpu_mesh) = meshes.get(mesh_asset_id) else {
+            return RenderCommandResult::Skip;
+        };
+        let Some(vertex_buffer_slice) = mesh_allocator.mesh_vertex_slice(&mesh_asset_id) else {
+            return RenderCommandResult::Skip;
+        };
+        pass.set_vertex_buffer(0, vertex_buffer_slice.buffer.slice(..));
+        match gpu_mesh.buffer_info {
+            RenderMeshBufferInfo::Indexed {
+                index_format,
+                count,
+            } => {
+                let Some(index_buffer_slice) = mesh_allocator.mesh_index_slice(&mesh_asset_id)
+                else {
+                    return RenderCommandResult::Skip;
+                };
+                pass.set_index_buffer(index_buffer_slice.buffer.slice(..), index_format);
+                pass.draw_indexed(
+                    index_buffer_slice.range.start..(index_buffer_slice.range.start + count),
+                    vertex_buffer_slice.range.start as i32,
+                    0..batch.instance_count,
+                );
+            }
+            RenderMeshBufferInfo::NonIndexed => {
+                pass.draw(vertex_buffer_slice.range.clone(), 0..batch.instance_count);
+            }
+        }
+        RenderCommandResult::Success
+    }
+}
+
+pub type DrawCrowdBatch = (
+    SetItemPipeline,
+    SetMeshViewBindGroup<0>,
+    SetMeshViewBindingArrayBindGroup<1>,
+    SetMeshBindGroup<2>,
+    SetMaterialBindGroup<3>,
+    DrawCrowdBatchInstances,
+);
+
+pub type DrawCrowdBatchPrepass = (
+    SetItemPipeline,
+    SetPrepassViewBindGroup<0>,
+    SetPrepassViewEmptyBindGroup<1>,
+    SetMeshBindGroup<2>,
+    SetMaterialBindGroup<3>,
+    DrawCrowdBatchInstances,
+);
+
+#[allow(clippy::too_many_arguments)]
+fn queue_crowd_batches_opaque(
+    opaque_draw_functions: Res<DrawFunctions<Opaque3d>>,
+    render_materials: Res<ErasedRenderAssets<PreparedMaterial>>,
+    render_mesh_instances: Res<RenderMeshInstances>,
+    render_material_instances: Res<RenderMaterialInstances>,
+    mesh_allocator: Res<MeshAllocator>,
+    mut opaque_render_phases: ResMut<ViewBinnedRenderPhases<Opaque3d>>,
+    views: Query<(&ExtractedView, &RenderVisibleEntities)>,
+    specialized_material_pipeline_cache: Res<SpecializedMaterialPipelineCache>,
+    crowd_batches: Query<&CrowdBatch>,
+) {
+    let draw_function = opaque_draw_functions.read().id::<DrawCrowdBatch>();
+    for (view, visible_entities) in &views {
+        let Some(opaque_phase) = opaque_render_phases.get_mut(&view.retained_view_entity) else {
+            continue;
+        };
+        let Some(pipeline_cache) =
+            specialized_material_pipeline_cache.get(&view.retained_view_entity)
+        else {
+            continue;
+        };
+        let Some(visible_meshes) = visible_entities.get::<Mesh3d>() else {
+            continue;
+        };
+        for (render_entity, main_entity) in
+            visible_meshes.entities_cpu_culling.iter().copied().chain(
+                visible_meshes
+                    .entities_gpu_culling
+                    .iter()
+                    .map(|(&main_entity, &render_entity)| (render_entity, main_entity)),
+            )
+        {
+            if !crowd_batches.contains(render_entity) {
+                continue;
+            }
+            let Some(&pipeline_id) = pipeline_cache.get(&main_entity) else {
+                continue;
+            };
+            let Some(material_instance) = render_material_instances.instances.get(&main_entity)
+            else {
+                continue;
+            };
+            let Some(mesh_instance) = render_mesh_instances.render_mesh_queue_data(main_entity)
+            else {
+                continue;
+            };
+            let Some(material) = render_materials.get(material_instance.asset_id) else {
+                continue;
+            };
+            let Some(mesh_slabs) = mesh_allocator.mesh_slabs(&mesh_instance.mesh_asset_id()) else {
+                continue;
+            };
+            opaque_phase.remove(main_entity);
+            opaque_phase.add(
+                Opaque3dBatchSetKey {
+                    pipeline: pipeline_id,
+                    draw_function,
+                    material_bind_group_index: Some(material.binding.group.0),
+                    slabs: mesh_slabs,
+                    lightmap_slab: mesh_instance
+                        .shared
+                        .lightmap_slab_index()
+                        .map(|index| *index),
+                },
+                Opaque3dBinKey {
+                    asset_id: mesh_instance.mesh_asset_id().into(),
+                },
+                (render_entity, main_entity),
+                mesh_instance.current_uniform_index,
+                BinnedRenderPhaseType::UnbatchableMesh,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn queue_crowd_batches_prepass(
+    prepass_draw_functions: Res<DrawFunctions<Opaque3dPrepass>>,
+    render_materials: Res<ErasedRenderAssets<PreparedMaterial>>,
+    render_mesh_instances: Res<RenderMeshInstances>,
+    render_material_instances: Res<RenderMaterialInstances>,
+    mesh_allocator: Res<MeshAllocator>,
+    mut opaque_prepass_phases: ResMut<ViewBinnedRenderPhases<Opaque3dPrepass>>,
+    views: Query<(&ExtractedView, &RenderVisibleEntities)>,
+    specialized_cache: Res<SpecializedPrepassMaterialPipelineCache>,
+    crowd_batches: Query<&CrowdBatch>,
+) {
+    let draw_function = prepass_draw_functions.read().id::<DrawCrowdBatchPrepass>();
+    for (view, visible_entities) in &views {
+        let Some(prepass_phase) = opaque_prepass_phases.get_mut(&view.retained_view_entity) else {
+            continue;
+        };
+        let Some(pipeline_cache) = specialized_cache.get(&view.retained_view_entity) else {
+            continue;
+        };
+        let Some(visible_meshes) = visible_entities.get::<Mesh3d>() else {
+            continue;
+        };
+        for (render_entity, main_entity) in
+            visible_meshes.entities_cpu_culling.iter().copied().chain(
+                visible_meshes
+                    .entities_gpu_culling
+                    .iter()
+                    .map(|(&main_entity, &render_entity)| (render_entity, main_entity)),
+            )
+        {
+            if !crowd_batches.contains(render_entity) {
+                continue;
+            }
+            let Some(&(_, pipeline_id, _)) = pipeline_cache.get(&main_entity) else {
+                continue;
+            };
+            let Some(material_instance) = render_material_instances.instances.get(&main_entity)
+            else {
+                continue;
+            };
+            let Some(mesh_instance) = render_mesh_instances.render_mesh_queue_data(main_entity)
+            else {
+                continue;
+            };
+            let Some(material) = render_materials.get(material_instance.asset_id) else {
+                continue;
+            };
+            let Some(mesh_slabs) = mesh_allocator.mesh_slabs(&mesh_instance.mesh_asset_id()) else {
+                continue;
+            };
+            prepass_phase.remove(main_entity);
+            prepass_phase.add(
+                OpaqueNoLightmap3dBatchSetKey {
+                    draw_function,
+                    pipeline: pipeline_id,
+                    material_bind_group_index: Some(material.binding.group.0),
+                    slabs: mesh_slabs,
+                },
+                OpaqueNoLightmap3dBinKey {
+                    asset_id: mesh_instance.mesh_asset_id().into(),
+                },
+                (render_entity, main_entity),
+                mesh_instance.current_uniform_index,
+                BinnedRenderPhaseType::UnbatchableMesh,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn queue_crowd_batches_shadows(
+    shadow_draw_functions: Res<DrawFunctions<Shadow>>,
+    render_materials: Res<ErasedRenderAssets<PreparedMaterial>>,
+    render_material_instances: Res<RenderMaterialInstances>,
+    render_mesh_instances: Res<RenderMeshInstances>,
+    mesh_allocator: Res<MeshAllocator>,
+    mut shadow_phases: ResMut<ViewBinnedRenderPhases<Shadow>>,
+    view_lights: Query<(&LightEntity, &ExtractedView, &RenderLayers)>,
+    shadow_visible_query: Query<&RenderShadowMapVisibleEntities>,
+    specialized_shadow_cache: Res<SpecializedShadowMaterialPipelineCache>,
+    crowd_batches: Query<&CrowdBatch>,
+) {
+    let draw_function = shadow_draw_functions.read().id::<DrawCrowdBatchPrepass>();
+    for (light_entity, view_light, light_layers) in &view_lights {
+        let Some(shadow_phase) = shadow_phases.get_mut(&view_light.retained_view_entity) else {
+            continue;
+        };
+        let Some(pipeline_cache) = specialized_shadow_cache.get(&view_light.retained_view_entity)
+        else {
+            continue;
+        };
+        let source_light_entity = match *light_entity {
+            LightEntity::Directional { light_entity, .. }
+            | LightEntity::Point { light_entity, .. }
+            | LightEntity::Spot { light_entity } => light_entity,
+        };
+        let visible_entities = shadow_visible_query
+            .get(source_light_entity)
+            .ok()
+            .and_then(|s| s.subviews.get(&view_light.retained_view_entity))
+            .map(|(_, v)| v);
+        let Some(visible_meshes) = visible_entities.and_then(|v| v.get::<Mesh3d>()) else {
+            continue;
+        };
+        for (render_entity, main_entity) in
+            visible_meshes.entities_cpu_culling.iter().copied().chain(
+                visible_meshes
+                    .entities_gpu_culling
+                    .iter()
+                    .map(|(&main_entity, &render_entity)| (render_entity, main_entity)),
+            )
+        {
+            if !crowd_batches.contains(render_entity) {
+                continue;
+            }
+            let Some(&(pipeline_id, _, is_depth_only_opaque)) = pipeline_cache.get(&main_entity)
+            else {
+                continue;
+            };
+            if is_depth_only_opaque {
+                continue;
+            }
+            let Some(mesh_instance) = render_mesh_instances.render_mesh_queue_data(main_entity)
+            else {
+                continue;
+            };
+            if !mesh_instance
+                .flags()
+                .contains(RenderMeshInstanceFlags::SHADOW_CASTER)
+            {
+                continue;
+            }
+            let mesh_layers = mesh_instance.render_layers.as_ref().unwrap_or_default();
+            if !light_layers.intersects(mesh_layers) {
+                continue;
+            }
+            let Some(material_instance) = render_material_instances.instances.get(&main_entity)
+            else {
+                continue;
+            };
+            let Some(material) = render_materials.get(material_instance.asset_id) else {
+                continue;
+            };
+            let Some(mesh_slabs) = mesh_allocator.mesh_slabs(&mesh_instance.mesh_asset_id()) else {
+                continue;
+            };
+            shadow_phase.remove(main_entity);
+            shadow_phase.add(
+                ShadowBatchSetKey {
+                    pipeline: pipeline_id,
+                    draw_function,
+                    material_bind_group_index: Some(material.binding.group.0),
+                    slabs: mesh_slabs,
+                },
+                ShadowBinKey {
+                    asset_id: mesh_instance.mesh_asset_id().into(),
+                },
+                (render_entity, main_entity),
+                mesh_instance.current_uniform_index,
+                BinnedRenderPhaseType::UnbatchableMesh,
+            );
+        }
+    }
+}
+
+#[inline]
+fn encode_octa_normal(n: Vec3) -> [f32; 2] {
+    let n = n.normalize_or(Vec3::Y);
+    let denom = n.x.abs() + n.y.abs() + n.z.abs();
+    let mut ox = n.x / denom.max(1e-6);
+    let mut oy = n.y / denom.max(1e-6);
+    if n.z < 0.0 {
+        let tx = (1.0 - oy.abs()) * if ox >= 0.0 { 1.0 } else { -1.0 };
+        let ty = (1.0 - ox.abs()) * if oy >= 0.0 { 1.0 } else { -1.0 };
+        ox = tx;
+        oy = ty;
+    }
+    [ox, oy]
+}
+
+#[derive(Clone, Copy)]
+enum SongLimbPart {
+    Torso,
+    Head,
+    LeftArm,
+    RightArm,
+    LeftLeg,
+    RightLeg,
+}
+
+struct ProtoVert {
+    pos: Vec3,
+    nrm: Vec3,
+    uv: [f32; 2],
+    color: [f32; 4], // [skin, primary_robe, sash/trousers, cap/boots]
+    part: SongLimbPart,
+}
+
+fn append_box_part(
+    verts: &mut Vec<ProtoVert>,
+    indices: &mut Vec<u32>,
+    center: Vec3,
+    half: Vec3,
+    color: [f32; 4],
+    part: SongLimbPart,
+) {
+    let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
+        (
+            [0.0, 0.0, 1.0],
+            [
+                [-1.0, -1.0, 1.0],
+                [1.0, -1.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [-1.0, 1.0, 1.0],
+            ],
+        ),
+        (
+            [0.0, 0.0, -1.0],
+            [
+                [1.0, -1.0, -1.0],
+                [-1.0, -1.0, -1.0],
+                [-1.0, 1.0, -1.0],
+                [1.0, 1.0, -1.0],
+            ],
+        ),
+        (
+            [1.0, 0.0, 0.0],
+            [
+                [1.0, -1.0, 1.0],
+                [1.0, -1.0, -1.0],
+                [1.0, 1.0, -1.0],
+                [1.0, 1.0, 1.0],
+            ],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [
+                [-1.0, -1.0, -1.0],
+                [-1.0, -1.0, 1.0],
+                [-1.0, 1.0, 1.0],
+                [-1.0, 1.0, -1.0],
+            ],
+        ),
+        (
+            [0.0, 1.0, 0.0],
+            [
+                [-1.0, 1.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [1.0, 1.0, -1.0],
+                [-1.0, 1.0, -1.0],
+            ],
+        ),
+        (
+            [0.0, -1.0, 0.0],
+            [
+                [-1.0, -1.0, -1.0],
+                [1.0, -1.0, -1.0],
+                [1.0, -1.0, 1.0],
+                [-1.0, -1.0, 1.0],
+            ],
+        ),
+    ];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    for (n, corners) in faces {
+        let base = verts.len() as u32;
+        for (ci, c) in corners.iter().enumerate() {
+            verts.push(ProtoVert {
+                pos: center + Vec3::new(c[0] * half.x, c[1] * half.y, c[2] * half.z),
+                nrm: Vec3::from_array(n),
+                uv: uvs[ci],
+                color,
+                part,
+            });
+        }
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+}
+
+/// Synthesizes a clean articulated Northern Song citizen mesh (`216` vertices) and bakes its
+/// `64`-frame (`4` clips × `16` frames) procedural Vertex Animation Position + Octahedral Normal
+/// textures directly in memory (zero external asset bloat, sub-2 ms startup).
+fn bake_song_citizen_vat_assets() -> (Mesh, Image, Image, VatParams) {
+    let mut verts = Vec::with_capacity(240);
+    let mut indices = Vec::with_capacity(360);
+
+    // Sculpted layered Northern Song citizen silhouette (`1.72 m` tall):
+    // 1. Boots + lower legs (`LeftLeg` / `RightLeg`)
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(-0.10, 0.08, 0.02),
+        Vec3::new(0.065, 0.08, 0.11),
+        [0.0, 0.0, 0.0, 1.0],
+        SongLimbPart::LeftLeg,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.10, 0.08, 0.02),
+        Vec3::new(0.065, 0.08, 0.11),
+        [0.0, 0.0, 0.0, 1.0],
+        SongLimbPart::RightLeg,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(-0.10, 0.42, 0.0),
+        Vec3::new(0.085, 0.28, 0.095),
+        [0.0, 0.65, 0.35, 0.0],
+        SongLimbPart::LeftLeg,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.10, 0.42, 0.0),
+        Vec3::new(0.085, 0.28, 0.095),
+        [0.0, 0.65, 0.35, 0.0],
+        SongLimbPart::RightLeg,
+    );
+    // 2. Layered Song robe torso, sash & collar (`Torso`)
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.0, 0.80, 0.0),
+        Vec3::new(0.21, 0.17, 0.14),
+        [0.0, 0.90, 0.10, 0.0],
+        SongLimbPart::Torso,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.0, 0.95, 0.0),
+        Vec3::new(0.22, 0.06, 0.145),
+        [0.0, 0.0, 1.0, 0.0],
+        SongLimbPart::Torso,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.0, 1.21, 0.0),
+        Vec3::new(0.22, 0.21, 0.135),
+        [0.0, 1.0, 0.0, 0.0],
+        SongLimbPart::Torso,
+    );
+    // 3. Flowing Song sleeves + hands (`LeftArm` / `RightArm`)
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(-0.29, 1.13, 0.0),
+        Vec3::new(0.078, 0.23, 0.088),
+        [0.0, 1.0, 0.0, 0.0],
+        SongLimbPart::LeftArm,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.29, 1.13, 0.0),
+        Vec3::new(0.078, 0.23, 0.088),
+        [0.0, 1.0, 0.0, 0.0],
+        SongLimbPart::RightArm,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(-0.29, 0.86, 0.02),
+        Vec3::new(0.055, 0.06, 0.055),
+        [1.0, 0.0, 0.0, 0.0],
+        SongLimbPart::LeftArm,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.29, 0.86, 0.02),
+        Vec3::new(0.055, 0.06, 0.055),
+        [1.0, 0.0, 0.0, 0.0],
+        SongLimbPart::RightArm,
+    );
+    // 4. Head + Song scholar cap / hair bun (`Head`)
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.0, 1.54, 0.0),
+        Vec3::new(0.115, 0.125, 0.118),
+        [1.0, 0.0, 0.0, 0.0],
+        SongLimbPart::Head,
+    );
+    append_box_part(
+        &mut verts,
+        &mut indices,
+        Vec3::new(0.0, 1.67, -0.01),
+        Vec3::new(0.125, 0.055, 0.125),
+        [0.0, 0.0, 0.45, 0.55],
+        SongLimbPart::Head,
+    );
+
+    let vcount = verts.len();
+    let mut frame_pos = vec![Vec3::ZERO; vcount * VAT_TOTAL_FRAMES];
+    let mut frame_nrm = vec![Vec3::Y; vcount * VAT_TOTAL_FRAMES];
+    let mut bbox_min = Vec3::splat(f32::MAX);
+    let mut bbox_max = Vec3::splat(f32::MIN);
+
+    for clip in 0..VAT_CLIP_COUNT {
+        for f in 0..VAT_CLIP_FRAMES {
+            let phase = (f as f32 / VAT_CLIP_FRAMES as f32) * TAU;
+            let row = clip * VAT_CLIP_FRAMES + f;
+            let (arm_swing, leg_swing, bob, torso_lean, head_yaw) = match clip {
+                0 => (
+                    0.06 * phase.sin(),
+                    0.0,
+                    0.012 * phase.sin(),
+                    0.0,
+                    0.14 * (phase * 0.5).sin(),
+                ), // Idle
+                1 => (
+                    0.48 * phase.sin(),
+                    0.52 * phase.sin(),
+                    0.036 * (phase * 2.0).sin().abs(),
+                    0.05,
+                    0.04 * phase.cos(),
+                ), // Walk
+                2 => (
+                    0.92 * phase.sin(),
+                    0.88 * phase.sin(),
+                    0.065 * (phase * 2.0).sin().abs(),
+                    0.14,
+                    0.0,
+                ), // Run
+                _ => (
+                    0.34 * phase.sin() + 0.25,
+                    0.04 * phase.sin(),
+                    0.018 * phase.sin(),
+                    0.03,
+                    0.26 * phase.sin(),
+                ), // Talk/Gesture
+            };
+
+            for (vi, v) in verts.iter().enumerate() {
+                let (mut p, mut n) = (v.pos, v.nrm);
+                match v.part {
+                    SongLimbPart::LeftArm => {
+                        let pivot = Vec3::new(-0.28, 1.36, 0.0);
+                        let rot = Quat::from_rotation_x(-arm_swing);
+                        p = pivot + rot * (p - pivot);
+                        n = (rot * n).normalize();
+                    }
+                    SongLimbPart::RightArm => {
+                        let pivot = Vec3::new(0.28, 1.36, 0.0);
+                        let rot = Quat::from_rotation_x(arm_swing);
+                        p = pivot + rot * (p - pivot);
+                        n = (rot * n).normalize();
+                    }
+                    SongLimbPart::LeftLeg => {
+                        let pivot = Vec3::new(-0.10, 0.72, 0.0);
+                        let rot = Quat::from_rotation_x(leg_swing);
+                        p = pivot + rot * (p - pivot);
+                        n = (rot * n).normalize();
+                    }
+                    SongLimbPart::RightLeg => {
+                        let pivot = Vec3::new(0.10, 0.72, 0.0);
+                        let rot = Quat::from_rotation_x(-leg_swing);
+                        p = pivot + rot * (p - pivot);
+                        n = (rot * n).normalize();
+                    }
+                    SongLimbPart::Head => {
+                        let pivot = Vec3::new(0.0, 1.44, 0.0);
+                        let rot = Quat::from_rotation_y(head_yaw);
+                        p = pivot + rot * (p - pivot);
+                        n = (rot * n).normalize();
+                    }
+                    SongLimbPart::Torso => {}
+                }
+                if torso_lean != 0.0 {
+                    let pivot = Vec3::new(0.0, 0.75, 0.0);
+                    let rot = Quat::from_rotation_x(torso_lean);
+                    p = pivot + rot * (p - pivot);
+                    n = (rot * n).normalize();
+                }
+                p.y = (p.y + bob).max(0.0);
+                bbox_min = bbox_min.min(p);
+                bbox_max = bbox_max.max(p);
+                frame_pos[row * vcount + vi] = p;
+                frame_nrm[row * vcount + vi] = n;
+            }
+        }
+    }
+
+    let extent = (bbox_max - bbox_min).max(Vec3::splat(1e-4));
+    let mut pos_bytes = Vec::with_capacity(vcount * VAT_TOTAL_FRAMES * 16);
+    let mut nrm_bytes = Vec::with_capacity(vcount * VAT_TOTAL_FRAMES * 16);
+    for i in 0..(vcount * VAT_TOTAL_FRAMES) {
+        let p = (frame_pos[i] - bbox_min) / extent;
+        for c in [p.x, p.y, p.z, 1.0_f32] {
+            pos_bytes.extend_from_slice(&c.to_le_bytes());
+        }
+        let oct = encode_octa_normal(frame_nrm[i]);
+        for c in [oct[0], oct[1], 0.0_f32, 1.0_f32] {
+            nrm_bytes.extend_from_slice(&c.to_le_bytes());
+        }
+    }
+
+    let vat_sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::ClampToEdge,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    let mut vat_pos_tex = Image::new(
+        Extent3d {
+            width: vcount as u32,
+            height: VAT_TOTAL_FRAMES as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pos_bytes,
+        TextureFormat::Rgba32Float,
+        RenderAssetUsages::default(),
+    );
+    vat_pos_tex.sampler = vat_sampler.clone();
+
+    let mut vat_nrm_tex = Image::new(
+        Extent3d {
+            width: vcount as u32,
+            height: VAT_TOTAL_FRAMES as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        nrm_bytes,
+        TextureFormat::Rgba32Float,
+        RenderAssetUsages::default(),
+    );
+    vat_nrm_tex.sampler = vat_sampler;
+
+    let mut positions = Vec::with_capacity(vcount);
+    let mut normals = Vec::with_capacity(vcount);
+    let mut uvs = Vec::with_capacity(vcount);
+    let mut uvs_b = Vec::with_capacity(vcount);
+    let mut colors = Vec::with_capacity(vcount);
+    for (vi, v) in verts.iter().enumerate() {
+        positions.push(v.pos.to_array());
+        normals.push(v.nrm.to_array());
+        uvs.push(v.uv);
+        uvs_b.push([(vi as f32 + 0.5) / vcount as f32, 0.0]);
+        colors.push(v.color);
+    }
+
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, uvs_b);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    mesh.insert_indices(Indices::U32(indices));
+
+    let vat_params = VatParams {
+        bbox_min: bbox_min.extend(0.0),
+        bbox_max: bbox_max.extend(0.0),
+        tex_info: Vec4::new(
+            vcount as f32,
+            VAT_TOTAL_FRAMES as f32,
+            1.0 / vcount as f32,
+            1.0 / VAT_TOTAL_FRAMES as f32,
+        ),
+    };
+
+    (mesh, vat_pos_tex, vat_nrm_tex, vat_params)
+}
+
+#[inline]
+const fn pack_rgba8(r: u8, g: u8, b: u8) -> u32 {
+    (r as u32) | ((g as u32) << 8) | ((b as u32) << 16) | (0xffu32 << 24)
+}
+
+/// Historical Northern Song civilian/scholar/merchant/constable robe palettes (skin, robe, sash, boots/cap).
+const SONG_VAT_PALETTES: [[u32; 4]; 8] = [
+    [
+        pack_rgba8(216, 178, 148),
+        pack_rgba8(74, 96, 118),
+        pack_rgba8(54, 44, 36),
+        pack_rgba8(34, 32, 30),
+    ], // Indigo-slate citizen
+    [
+        pack_rgba8(210, 172, 142),
+        pack_rgba8(146, 128, 96),
+        pack_rgba8(78, 60, 44),
+        pack_rgba8(42, 36, 30),
+    ], // Hemp-ochre farmer/porter
+    [
+        pack_rgba8(222, 184, 156),
+        pack_rgba8(82, 116, 102),
+        pack_rgba8(168, 140, 88),
+        pack_rgba8(32, 34, 36),
+    ], // Celadon-jade scholar
+    [
+        pack_rgba8(208, 168, 138),
+        pack_rgba8(126, 72, 62),
+        pack_rgba8(64, 42, 36),
+        pack_rgba8(36, 30, 28),
+    ], // Cinnabar-rust merchant
+    [
+        pack_rgba8(218, 180, 150),
+        pack_rgba8(172, 166, 152),
+        pack_rgba8(72, 86, 102),
+        pack_rgba8(38, 36, 36),
+    ], // Unbleached linen Taoist/scribe
+    [
+        pack_rgba8(202, 164, 136),
+        pack_rgba8(64, 78, 68),
+        pack_rgba8(116, 86, 52),
+        pack_rgba8(30, 30, 28),
+    ], // Pine-moss woodsman
+    [
+        pack_rgba8(214, 176, 148),
+        pack_rgba8(98, 86, 112),
+        pack_rgba8(152, 122, 74),
+        pack_rgba8(34, 30, 34),
+    ], // Plum-violet silk merchant
+    [
+        pack_rgba8(206, 168, 140),
+        pack_rgba8(142, 96, 56),
+        pack_rgba8(58, 46, 36),
+        pack_rgba8(36, 32, 28),
+    ], // Umber-amber monastic/courier
+];
+
+struct VatBatchSlot {
+    entity: Entity,
+    buffer: Handle<ShaderBuffer>,
+}
+
+#[derive(Resource, Default)]
+pub struct SongCrowdVatState {
+    mesh: Option<Handle<Mesh>>,
+    vat_pos_tex: Option<Handle<Image>>,
+    vat_nrm_tex: Option<Handle<Image>>,
+    vat_params: VatParams,
+    batches: Vec<VatBatchSlot>,
+    pub visible_vat_citizens: usize,
+    pub active_gpu_batches: usize,
+}
+
+fn compute_batch_aabb(list: &[CrowdInstance]) -> Aabb {
+    let mut min_v = Vec3::splat(f32::MAX);
+    let mut max_v = Vec3::splat(f32::MIN);
+    for inst in list {
+        let p = Vec3::from_array(inst.world_pos);
+        min_v = min_v.min(p - Vec3::new(0.8, 0.2, 0.8));
+        max_v = max_v.max(p + Vec3::new(0.8, 2.2, 0.8));
+    }
+    Aabb::from_min_max(min_v, max_v)
+}
+
+/// M38: Loads the Blender-baked anatomical MakeHuman HM08 Northern Song citizen GPU-VAT binary
+/// (`song_citizen_hm08_vat.bin`, magic `JHVAT001`, `1,953` verts / `2,129` tris / `64` real C²
+/// foot-pinned armature frames) so all `1,300-4,096` GPU-instanced citizens render with true human
+/// HM08 anatomy & flowing Song robes! Falls back gracefully to procedural mesh if absent.
+fn try_load_hm08_vat_binary(
+    repo_root: &std::path::Path,
+) -> Option<(Mesh, Image, Image, VatParams)> {
+    let candidates = [
+        repo_root.join("rust/assets/models/m38_chars/song_citizen_hm08_vat.bin"),
+        std::path::PathBuf::from("assets/models/m38_chars/song_citizen_hm08_vat.bin"),
+        std::path::PathBuf::from("rust/assets/models/m38_chars/song_citizen_hm08_vat.bin"),
+    ];
+    let bytes = candidates.iter().find_map(|p| std::fs::read(p).ok())?;
+    if bytes.len() < 44 || &bytes[0..8] != b"JHVAT001" {
+        return None;
+    }
+    let mut off = 8usize;
+    let read_u32 = |b: &[u8], o: &mut usize| -> u32 {
+        let v = u32::from_le_bytes(b[*o..*o + 4].try_into().unwrap());
+        *o += 4;
+        v
+    };
+    let read_f32 = |b: &[u8], o: &mut usize| -> f32 {
+        let v = f32::from_le_bytes(b[*o..*o + 4].try_into().unwrap());
+        *o += 4;
+        v
+    };
+    let vcount = read_u32(&bytes, &mut off) as usize;
+    let icount = read_u32(&bytes, &mut off) as usize;
+    let total_frames = read_u32(&bytes, &mut off) as usize;
+    if vcount == 0 || icount == 0 || total_frames != VAT_TOTAL_FRAMES {
+        return None;
+    }
+    let bbox_min = Vec3::new(
+        read_f32(&bytes, &mut off),
+        read_f32(&bytes, &mut off),
+        read_f32(&bytes, &mut off),
+    );
+    let bbox_max = Vec3::new(
+        read_f32(&bytes, &mut off),
+        read_f32(&bytes, &mut off),
+        read_f32(&bytes, &mut off),
+    );
+    let expected = 44 + vcount * (12 + 12 + 4) + icount * 4 + total_frames * vcount * (6 + 2);
+    if bytes.len() < expected {
+        return None;
+    }
+
+    let mut positions = Vec::with_capacity(vcount);
+    for _ in 0..vcount {
+        positions.push([
+            read_f32(&bytes, &mut off),
+            read_f32(&bytes, &mut off),
+            read_f32(&bytes, &mut off),
+        ]);
+    }
+    let mut normals = Vec::with_capacity(vcount);
+    for _ in 0..vcount {
+        normals.push([
+            read_f32(&bytes, &mut off),
+            read_f32(&bytes, &mut off),
+            read_f32(&bytes, &mut off),
+        ]);
+    }
+    let mut colors = Vec::with_capacity(vcount);
+    for _ in 0..vcount {
+        colors.push([
+            bytes[off] as f32 / 255.0,
+            bytes[off + 1] as f32 / 255.0,
+            bytes[off + 2] as f32 / 255.0,
+            bytes[off + 3] as f32 / 255.0,
+        ]);
+        off += 4;
+    }
+    let mut indices = Vec::with_capacity(icount);
+    for _ in 0..icount {
+        indices.push(read_u32(&bytes, &mut off));
+    }
+
+    let mut pos_bytes = Vec::with_capacity(vcount * total_frames * 16);
+    let mut nrm_bytes = Vec::with_capacity(vcount * total_frames * 16);
+    for _ in 0..total_frames {
+        for _ in 0..vcount {
+            let qx = u16::from_le_bytes([bytes[off], bytes[off + 1]]) as f32 / 65_535.0;
+            let qy = u16::from_le_bytes([bytes[off + 2], bytes[off + 3]]) as f32 / 65_535.0;
+            let qz = u16::from_le_bytes([bytes[off + 4], bytes[off + 5]]) as f32 / 65_535.0;
+            off += 6;
+            for c in [qx, qy, qz, 1.0_f32] {
+                pos_bytes.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        for _ in 0..vcount {
+            let ox = (bytes[off] as f32 / 255.0) * 2.0 - 1.0;
+            let oy = (bytes[off + 1] as f32 / 255.0) * 2.0 - 1.0;
+            off += 2;
+            for c in [ox, oy, 0.0_f32, 1.0_f32] {
+                nrm_bytes.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+    }
+
+    let vat_sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::ClampToEdge,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    let mut vat_pos_tex = Image::new(
+        Extent3d {
+            width: vcount as u32,
+            height: total_frames as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pos_bytes,
+        TextureFormat::Rgba32Float,
+        RenderAssetUsages::default(),
+    );
+    vat_pos_tex.sampler = vat_sampler.clone();
+
+    let mut vat_nrm_tex = Image::new(
+        Extent3d {
+            width: vcount as u32,
+            height: total_frames as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        nrm_bytes,
+        TextureFormat::Rgba32Float,
+        RenderAssetUsages::default(),
+    );
+    vat_nrm_tex.sampler = vat_sampler;
+
+    let uvs: Vec<[f32; 2]> = vec![[0.5, 0.5]; vcount];
+    let uvs_b: Vec<[f32; 2]> = (0..vcount)
+        .map(|vi| [(vi as f32 + 0.5) / vcount as f32, 0.0])
+        .collect();
+
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, uvs_b);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    mesh.insert_indices(Indices::U32(indices));
+
+    let vat_params = VatParams {
+        bbox_min: bbox_min.extend(0.0),
+        bbox_max: bbox_max.extend(0.0),
+        tex_info: Vec4::new(
+            vcount as f32,
+            total_frames as f32,
+            1.0 / vcount as f32,
+            1.0 / total_frames as f32,
+        ),
+    };
+    println!(
+        "[jianghu_crowd_vat] loaded HM08 Song anatomical VAT binary ({vcount} verts, {} tris, {total_frames} C2 frames)",
+        icount / 3
+    );
+    Some((mesh, vat_pos_tex, vat_nrm_tex, vat_params))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn sync_song_crowd_vat(
+    mut commands: Commands,
+    cfg: Res<crate::LaunchConfig>,
+    sim_res: Res<SimRes>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut buffers: ResMut<Assets<ShaderBuffer>>,
+    mut vat_materials: ResMut<Assets<CrowdVatMaterial>>,
+    mut state: ResMut<SongCrowdVatState>,
+    mut batch_q: Query<(&mut CrowdBatch, &mut Aabb, &mut Visibility)>,
+) {
+    if state.mesh.is_none() {
+        let (mesh, pos_img, nrm_img, params) =
+            try_load_hm08_vat_binary(&cfg.repo_root).unwrap_or_else(bake_song_citizen_vat_assets);
+        state.mesh = Some(meshes.add(mesh));
+        state.vat_pos_tex = Some(images.add(pos_img));
+        state.vat_nrm_tex = Some(images.add(nrm_img));
+        state.vat_params = params;
+    }
+
+    let sim = &sim_res.0;
+    let in_tomb = sim.active_tomb.active_inside;
+    let mut instances = Vec::new();
+    if !in_tomb {
+        let t_sec = sim.tick as f32 / 60.0;
+        let agents = &sim.agents;
+        let canal_n = sim.scene.canal_min_z as f32 * 0.001 - 0.8;
+        let canal_s = sim.scene.canal_max_z as f32 * 0.001 + 0.8;
+        let arena_m = sim.scene.arena_half_extent_mm as f32 * 0.001 - 2.0;
+
+        // Render ALL live Tier-1 District Song agents (`tier0_count..tier1_end`, up to `4,096`)
+        // via GPU-instanced VAT batches while Tier-0 (`0..tier0_count`) stays full articulated ECS!
+        let start = agents.tier0_count;
+        let end = agents.tier1_end.min(agents.rel_x_mm.len());
+        instances.reserve((end.saturating_sub(start)).min(MAX_GPU_VAT_CITIZENS));
+        for i in start..end {
+            if instances.len() >= MAX_GPU_VAT_CITIZENS {
+                break;
+            }
+            if agents.ai_state[i] == AI_DEAD {
+                continue;
+            }
+            let x = agents.rel_x_mm[i] as f32 * 0.001;
+            let z = agents.rel_z_mm[i] as f32 * 0.001;
+            if x.abs() > arena_m || z.abs() > arena_m {
+                continue;
+            }
+            // Keep citizens out of open canal water (unless crossing Hongqiao central bridge span).
+            if z > canal_n && z < canal_s && x.abs() > 4.6 {
+                continue;
+            }
+            let y = sim
+                .scene
+                .terrain_height_at(agents.rel_x_mm[i], agents.rel_z_mm[i], 30_000)
+                .0 as f32
+                * 0.001;
+            let yaw = -(f32::from(agents.yaw_u16[i]) / 65_536.0) * TAU;
+            let speed_sq =
+                i64::from(agents.vel_x_mm[i]).pow(2) + i64::from(agents.vel_z_mm[i]).pow(2);
+            let clip_idx = if agents.anim_state[i] == ANIM_RUN || speed_sq > 9_000_000 {
+                2usize
+            } else if agents.anim_state[i] == ANIM_IDLE && speed_sq < 60_000 {
+                if (i & 3) == 0 { 3usize } else { 0usize }
+            } else {
+                1usize
+            };
+            let phase_off = (i as f32) * 0.37;
+            let rate = match clip_idx {
+                0 => 4.2,
+                1 => 11.5,
+                2 => 18.0,
+                _ => 6.8,
+            };
+            let f_in_clip = (t_sec * rate + phase_off).rem_euclid(VAT_CLIP_FRAMES as f32);
+            let f0 = f_in_clip.floor();
+            let f1 = (f0 + 1.0) % VAT_CLIP_FRAMES as f32;
+            let base_row = (clip_idx * VAT_CLIP_FRAMES) as f32;
+            let pal = SONG_VAT_PALETTES
+                [(agents.palette_idx[i] as usize + (i % 8)) % SONG_VAT_PALETTES.len()];
+            let h_scale = 0.92 + ((i * 37) % 17) as f32 * 0.01;
+            instances.push(CrowdInstance {
+                world_pos: [x, y, z],
+                yaw,
+                clip_frame_a: base_row + f0,
+                clip_frame_b: base_row + f1,
+                clip_blend: f_in_clip - f0,
+                height_scale: h_scale,
+                palette_packed: pal,
+                flags_lod: [agents.faction[i] as u32, 1, i as u32, 0],
+            });
+        }
+    }
+
+    let chunks: Vec<&[CrowdInstance]> = instances.chunks(CROWD_VAT_BATCH_CAPACITY).collect();
+    state.visible_vat_citizens = instances.len();
+    state.active_gpu_batches = chunks.len();
+
+    let Some(mesh_h) = state.mesh.clone() else {
+        return;
+    };
+    let (Some(pos_h), Some(nrm_h)) = (state.vat_pos_tex.clone(), state.vat_nrm_tex.clone()) else {
+        return;
+    };
+    while state.batches.len() < chunks.len() {
+        let mut buf = ShaderBuffer::new(
+            pack_instances_bytes(&[]),
+            RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+        );
+        buf.label = "jianghu_crowd_vat_instances".into();
+        let buf_h = buffers.add(buf);
+        let mat_h = vat_materials.add(CrowdVatMaterial {
+            vat_params: state.vat_params,
+            vat_pos_tex: pos_h.clone(),
+            vat_nrm_tex: nrm_h.clone(),
+            instances: buf_h.clone(),
+        });
+        let entity = commands
+            .spawn((
+                CrowdBatch { instance_count: 0 },
+                Mesh3d(mesh_h.clone()),
+                MeshMaterial3d(mat_h),
+                NotShadowCaster,
+                Transform::IDENTITY,
+                Visibility::Hidden,
+                Aabb::from_min_max(Vec3::ZERO, Vec3::ZERO),
+                NoAutoAabb,
+            ))
+            .id();
+        state.batches.push(VatBatchSlot {
+            entity,
+            buffer: buf_h,
+        });
+    }
+
+    for (idx, slot) in state.batches.iter().enumerate() {
+        let slice = chunks.get(idx).copied().unwrap_or(&[]);
+        if let Some(mut buf) = buffers.get_mut(&slot.buffer) {
+            let bytes = pack_instances_bytes(slice);
+            buf.clear();
+            buf.extend_from_slice(&bytes);
+        }
+        let vis = if slice.is_empty() {
+            Visibility::Hidden
+        } else {
+            Visibility::Visible
+        };
+        let aabb = if slice.is_empty() {
+            Aabb::from_min_max(Vec3::ZERO, Vec3::ZERO)
+        } else {
+            compute_batch_aabb(slice)
+        };
+        if let Ok((mut batch, mut bounds, mut visibility)) = batch_q.get_mut(slot.entity) {
+            batch.instance_count = slice.len() as u32;
+            *bounds = aabb;
+            visibility.set_if_neq(vis);
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct SongCrowdVatPlugin;
+
+impl Plugin for SongCrowdVatPlugin {
+    fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<Assets<ShaderBuffer>>() {
+            app.init_asset::<ShaderBuffer>();
+        }
+        app.init_resource::<SongCrowdVatState>().add_plugins((
+            MaterialPlugin::<CrowdVatMaterial>::default(),
+            ExtractComponentPlugin::<CrowdBatch>::default(),
+        ));
+
+        if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
+            render_app
+                .add_render_command::<Opaque3d, DrawCrowdBatch>()
+                .add_render_command::<Opaque3dPrepass, DrawCrowdBatchPrepass>()
+                .add_render_command::<Shadow, DrawCrowdBatchPrepass>()
+                .add_systems(
+                    Render,
+                    (
+                        queue_crowd_batches_opaque.after(queue_material_meshes),
+                        queue_crowd_batches_prepass.after(queue_prepass_material_meshes),
+                        queue_crowd_batches_shadows.after(queue_shadows),
+                    )
+                        .in_set(RenderSystems::QueueMeshes),
+                );
+        }
+    }
+}

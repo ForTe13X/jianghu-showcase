@@ -1,0 +1,584 @@
+//! M37 Async Ring 2 (`96 m`) & Ring 3 (`384 m`) Distant Terrain Clipmap Streaming
+//!
+//! Adapted directly from `bevy-survival-lab/crates/bevy_client/src/assembly_view/distant_lod.rs` (`P3.7`/`v20`):
+//! - **Ring 2:** `96 m` macro-cells (`12 m` terrain step, `>= 576 m` radius) with `-14 m` outer cliff skirts
+//!   and watertight Ring 2 ↔ Ring 3 T-junction border snapping.
+//! - **Ring 3:** `384 m` macro-cells (`48 m` terrain step, `>= 1,920 m` radius = `3.84 km` across)
+//!   sampling Jianghu's deterministic `24 km × 24 km` Northern Song Macro-PCG Continent Spine
+//!   (`sample_song_macro_geology`) asynchronously on `AsyncComputeTaskPool` within strict frame commit budgets.
+//! - Replaces the old static `spawn_distant_karst_mountains` cones with continuous real-geology mountain
+//!   chains, rain-shadow Hexi desert dunes, Jiangnan karst ridges, and snow-capped alpine horizons.
+
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+use bevy::{
+    asset::RenderAssetUsages,
+    light::NotShadowCaster,
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+    tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future},
+};
+use jianghu_world::{SongMacroBiome, sample_continent_ground_height_m, sample_song_macro_geology};
+use rustc_hash::FxHashMap;
+
+use crate::{
+    SimRes,
+    textures::ProceduralTextures,
+    world_render::{CameraMode, OverworldGroundSlab},
+};
+
+pub const RING2_CELL_M: i32 = 96;
+pub const RING3_CELL_M: i32 = RING2_CELL_M * 4; // 384 m
+pub const MAX_INFLIGHT_LOD_TASKS: usize = 8;
+pub const MAX_LOD_COMMITS_PER_FRAME: usize = 6;
+pub const LOD_COMMIT_BUDGET: Duration = Duration::from_micros(600);
+
+const RING2_SUBDIV: usize = 8; // 12 m step
+const RING3_SUBDIV: usize = 8; // 48 m step
+const TERRAIN_Y_BIAS: f32 = -0.18;
+const RING2_SKIRT_DROP_M: f32 = 14.0;
+/// Hero hub inner exclusion box: skip Ring 2 cells strictly inside the `±248 m` handcrafted hub.
+const HUB_EXCLUDE_HALF_M: i32 = 248;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum LodRing {
+    Ring2,
+    Ring3,
+}
+
+impl LodRing {
+    pub const fn cell_size_m(self) -> i32 {
+        match self {
+            Self::Ring2 => RING2_CELL_M,
+            Self::Ring3 => RING3_CELL_M,
+        }
+    }
+
+    pub const fn step_m(self) -> i32 {
+        match self {
+            Self::Ring2 => RING2_CELL_M / RING2_SUBDIV as i32,
+            Self::Ring3 => RING3_CELL_M / RING3_SUBDIV as i32,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DistantCellKey {
+    pub ring: LodRing,
+    pub cell: IVec2,
+    /// Bitmask of Ring 2 outer edges touching Ring 3 (`N=1, E=2, S=4, W=8`).
+    pub border_mask: u8,
+}
+
+impl DistantCellKey {
+    pub const fn world_origin(self) -> IVec2 {
+        let size = self.ring.cell_size_m();
+        IVec2::new(
+            self.cell.x.saturating_mul(size),
+            self.cell.y.saturating_mul(size),
+        )
+    }
+}
+
+pub struct BuiltDistantCell {
+    pub key: DistantCellKey,
+    pub world_origin: IVec2,
+    pub mesh: Mesh,
+    pub triangle_count: usize,
+}
+
+#[derive(Component)]
+pub struct DistantLodCellEntity;
+
+#[derive(Resource, Default)]
+pub struct DistantLodState {
+    seed: u64,
+    last_player_cell: Option<IVec2>,
+    desired: FxHashMap<(LodRing, IVec2), u8>,
+    spawned: FxHashMap<(LodRing, IVec2), (DistantCellKey, Entity)>,
+    inflight: FxHashMap<DistantCellKey, Task<BuiltDistantCell>>,
+    ready: VecDeque<BuiltDistantCell>,
+    material: Option<Handle<StandardMaterial>>,
+    pub total_committed_cells: u64,
+    pub total_triangles: usize,
+}
+
+impl DistantLodState {
+    pub fn ring_counts(&self) -> (usize, usize) {
+        let mut r2 = 0;
+        let mut r3 = 0;
+        for &(ring, _) in self.spawned.keys() {
+            match ring {
+                LodRing::Ring2 => r2 += 1,
+                LodRing::Ring3 => r3 += 1,
+            }
+        }
+        (r2, r3)
+    }
+}
+
+/// Computes the deterministic Ring 2 (`96 m`, `>= 576 m` radius) + Ring 3 (`384 m`, `>= 1.92 km`
+/// radius) macro-cell grid aligned to `RING3_CELL_M` boundaries so Ring 2 ↔ Ring 3 edges snap cleanly.
+pub fn desired_ring_cells(player_m: IVec2) -> Vec<(LodRing, IVec2, u8)> {
+    let half3 = RING3_CELL_M / 2;
+    let c3x = (player_m.x + half3).div_euclid(RING3_CELL_M);
+    let c3z = (player_m.y + half3).div_euclid(RING3_CELL_M);
+
+    let r2_min_x3 = c3x - 2;
+    let r2_max_x3 = c3x + 2;
+    let r2_min_z3 = c3z - 2;
+    let r2_max_z3 = c3z + 2;
+
+    let r3_min_x3 = c3x - 5;
+    let r3_max_x3 = c3x + 5;
+    let r3_min_z3 = c3z - 5;
+    let r3_max_z3 = c3z + 5;
+
+    let r2_min_x = r2_min_x3 * 4;
+    let r2_max_x = r2_max_x3 * 4;
+    let r2_min_z = r2_min_z3 * 4;
+    let r2_max_z = r2_max_z3 * 4;
+
+    let mut out = Vec::with_capacity(256 + 84);
+    for mz in r2_min_z..r2_max_z {
+        for mx in r2_min_x..r2_max_x {
+            let min_x = mx * RING2_CELL_M;
+            let max_x = min_x + RING2_CELL_M;
+            let min_z = mz * RING2_CELL_M;
+            let max_z = min_z + RING2_CELL_M;
+            // Skip Ring 2 cells strictly inside the handcrafted M1–M36 Hero Hub (`±248 m`).
+            if min_x >= -HUB_EXCLUDE_HALF_M
+                && max_x <= HUB_EXCLUDE_HALF_M
+                && min_z >= -HUB_EXCLUDE_HALF_M
+                && max_z <= HUB_EXCLUDE_HALF_M
+            {
+                continue;
+            }
+            let mut border_mask = 0u8;
+            if mz == r2_min_z {
+                border_mask |= 1 << 0; // North
+            }
+            if mx == r2_max_x - 1 {
+                border_mask |= 1 << 1; // East
+            }
+            if mz == r2_max_z - 1 {
+                border_mask |= 1 << 2; // South
+            }
+            if mx == r2_min_x {
+                border_mask |= 1 << 3; // West
+            }
+            out.push((LodRing::Ring2, IVec2::new(mx, mz), border_mask));
+        }
+    }
+
+    for nz in r3_min_z3..r3_max_z3 {
+        for nx in r3_min_x3..r3_max_x3 {
+            if (r2_min_x3..r2_max_x3).contains(&nx) && (r2_min_z3..r2_max_z3).contains(&nz) {
+                continue;
+            }
+            out.push((LodRing::Ring3, IVec2::new(nx, nz), 0));
+        }
+    }
+    out
+}
+
+fn biome_vertex_color(biome: SongMacroBiome, elev_m: f32, slope: f32, snow_01: f32) -> [f32; 4] {
+    let base = match biome {
+        SongMacroBiome::AlpineSnowPeak => [0.76, 0.81, 0.88],
+        SongMacroBiome::SubalpineConifer => [0.22, 0.34, 0.28],
+        SongMacroBiome::BambooHighland => [0.24, 0.40, 0.27],
+        SongMacroBiome::JiangnanAlluvial => [0.30, 0.44, 0.28],
+        SongMacroBiome::CentralPlainsLoam => [0.40, 0.45, 0.30],
+        SongMacroBiome::HexiRainShadowDesert => [0.74, 0.60, 0.40],
+        SongMacroBiome::RedrockBadlands => [0.64, 0.36, 0.24],
+        SongMacroBiome::RiverGorge => [0.16, 0.36, 0.38],
+    };
+    // Expose weathered Song mountain cliff rock on steep faces (>26°) & blend glacial snowline cleanly.
+    let rock = [0.42, 0.43, 0.44];
+    let rock_t = ((slope - 0.16) / 0.34).clamp(0.0, 0.82);
+    let mut r = base[0] * (1.0 - rock_t) + rock[0] * rock_t;
+    let mut g = base[1] * (1.0 - rock_t) + rock[1] * rock_t;
+    let mut b = base[2] * (1.0 - rock_t) + rock[2] * rock_t;
+
+    let snow_t = (snow_01 * (1.0 - slope * 0.85)).clamp(0.0, 0.92);
+    r = r * (1.0 - snow_t) + 0.86 * snow_t;
+    g = g * (1.0 - snow_t) + 0.89 * snow_t;
+    b = b * (1.0 - snow_t) + 0.94 * snow_t;
+
+    // Subtle *青绿山水* atmospheric mineral-blue elevation stratification
+    let haze = (elev_m / 680.0).clamp(0.0, 0.25);
+    [
+        (r * (1.0 - haze) + 0.36 * haze).clamp(0.04, 0.96),
+        (g * (1.0 - haze) + 0.46 * haze).clamp(0.04, 0.96),
+        (b * (1.0 - haze) + 0.54 * haze).clamp(0.04, 0.96),
+        1.0,
+    ]
+}
+
+/// Pure CPU builder for one Ring 2 or Ring 3 macro-cell (`AsyncComputeTaskPool`-safe).
+pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCell {
+    let origin = key.world_origin();
+    let size = key.ring.cell_size_m();
+    let step = key.ring.step_m();
+    let n = (size / step) as usize; // 8
+    let stride = n + 1; // 9
+
+    let mut heights = vec![0.0_f32; stride * stride];
+    let mut biomes = vec![SongMacroBiome::CentralPlainsLoam; stride * stride];
+    let mut snows = vec![0.0_f32; stride * stride];
+
+    for gz in 0..stride {
+        let wz = origin.y + gz as i32 * step;
+        for gx in 0..stride {
+            let wx = origin.x + gx as i32 * step;
+            let s = sample_song_macro_geology(seed, wx, wz);
+            let idx = gz * stride + gx;
+            let elev = if key.ring == LodRing::Ring2 {
+                sample_continent_ground_height_m(seed, wx as f32, wz as f32)
+            } else {
+                s.elevation_m
+            };
+            heights[idx] = elev + TERRAIN_Y_BIAS;
+            biomes[idx] = s.biome;
+            snows[idx] = s.snow_01;
+        }
+    }
+
+    // Watertight Ring 2 <-> Ring 3 border snapping: snap intermediate 12 m vertices to 48 m endpoints.
+    if key.ring == LodRing::Ring2 && key.border_mask != 0 {
+        let snap_line = |h: &mut [f32], indices: &[usize]| {
+            for seg_start in [0usize, 4usize] {
+                let h0 = h[indices[seg_start]];
+                let h1 = h[indices[seg_start + 4]];
+                for k in 1..4 {
+                    let t = k as f32 * 0.25;
+                    h[indices[seg_start + k]] = h0 + (h1 - h0) * t;
+                }
+            }
+        };
+        if key.border_mask & (1 << 0) != 0 {
+            let row: Vec<usize> = (0..stride).collect();
+            snap_line(&mut heights, &row);
+        }
+        if key.border_mask & (1 << 1) != 0 {
+            let col: Vec<usize> = (0..stride).map(|gz| gz * stride + (stride - 1)).collect();
+            snap_line(&mut heights, &col);
+        }
+        if key.border_mask & (1 << 2) != 0 {
+            let row: Vec<usize> = (0..stride).map(|gx| (stride - 1) * stride + gx).collect();
+            snap_line(&mut heights, &row);
+        }
+        if key.border_mask & (1 << 3) != 0 {
+            let col: Vec<usize> = (0..stride).map(|gz| gz * stride).collect();
+            snap_line(&mut heights, &col);
+        }
+    }
+
+    let step_f = step as f32;
+    let uv_scale = if key.ring == LodRing::Ring2 {
+        0.045
+    } else {
+        0.018
+    };
+    let mut positions = Vec::with_capacity(stride * stride + stride * 4);
+    let mut normals = Vec::with_capacity(stride * stride + stride * 4);
+    let mut uvs = Vec::with_capacity(stride * stride + stride * 4);
+    let mut colors = Vec::with_capacity(stride * stride + stride * 4);
+    let mut indices = Vec::with_capacity(n * n * 6 + n * 4 * 6);
+
+    for gz in 0..stride {
+        for gx in 0..stride {
+            let idx = gz * stride + gx;
+            let lx = gx as f32 * step_f;
+            let lz = gz as f32 * step_f;
+            let h = heights[idx];
+            let hl = heights[gz * stride + gx.saturating_sub(1)];
+            let hr = heights[gz * stride + (gx + 1).min(stride - 1)];
+            let hd = heights[gz.saturating_sub(1) * stride + gx];
+            let hu = heights[(gz + 1).min(stride - 1) * stride + gx];
+            let dx = if gx == 0 || gx == stride - 1 {
+                step_f
+            } else {
+                step_f * 2.0
+            };
+            let dz = if gz == 0 || gz == stride - 1 {
+                step_f
+            } else {
+                step_f * 2.0
+            };
+            let normal = Vec3::new((hl - hr) / dx, 1.0, (hd - hu) / dz).normalize();
+            let slope = (1.0 - normal.y).clamp(0.0, 1.0);
+            positions.push([lx, h, lz]);
+            normals.push(normal.to_array());
+            uvs.push([
+                (origin.x as f32 + lx) * uv_scale,
+                (origin.y as f32 + lz) * uv_scale,
+            ]);
+            colors.push(biome_vertex_color(biomes[idx], h, slope, snows[idx]));
+        }
+    }
+
+    for gz in 0..n {
+        for gx in 0..n {
+            let a = (gz * stride + gx) as u32;
+            let b = a + 1;
+            let c = ((gz + 1) * stride + gx) as u32;
+            let d = c + 1;
+            indices.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+    }
+
+    // Ring 2 `-14 m` outer vertical cliff skirts preventing any sky sliver cracks on steep ridges.
+    if key.ring == LodRing::Ring2 && key.border_mask != 0 {
+        let mut add_skirt = |edge_indices: &[usize]| {
+            let skirt_base = positions.len() as u32;
+            for &vi in edge_indices {
+                let p = positions[vi];
+                positions.push([p[0], p[1] - RING2_SKIRT_DROP_M, p[2]]);
+                normals.push(normals[vi]);
+                uvs.push(uvs[vi]);
+                colors.push(colors[vi]);
+            }
+            for i in 0..(edge_indices.len() - 1) {
+                let t0 = edge_indices[i] as u32;
+                let t1 = edge_indices[i + 1] as u32;
+                let b0 = skirt_base + i as u32;
+                let b1 = skirt_base + (i + 1) as u32;
+                indices.extend_from_slice(&[t0, b0, t1, t1, b0, b1]);
+            }
+        };
+        if key.border_mask & (1 << 0) != 0 {
+            let row: Vec<usize> = (0..stride).collect();
+            add_skirt(&row);
+        }
+        if key.border_mask & (1 << 1) != 0 {
+            let col: Vec<usize> = (0..stride).map(|gz| gz * stride + (stride - 1)).collect();
+            add_skirt(&col);
+        }
+        if key.border_mask & (1 << 2) != 0 {
+            let row: Vec<usize> = (0..stride)
+                .rev()
+                .map(|gx| (stride - 1) * stride + gx)
+                .collect();
+            add_skirt(&row);
+        }
+        if key.border_mask & (1 << 3) != 0 {
+            let col: Vec<usize> = (0..stride).rev().map(|gz| gz * stride).collect();
+            add_skirt(&col);
+        }
+    }
+
+    let triangle_count = indices.len() / 3;
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    mesh.insert_indices(Indices::U32(indices));
+
+    BuiltDistantCell {
+        key,
+        world_origin: origin,
+        mesh,
+        triangle_count,
+    }
+}
+
+/// Initializes the shared KTX2 PBR distant clipmap material and synchronously primes the initial
+/// Ring 2 (`96 m`) & Ring 3 (`384 m`) horizon around `(0, 0)` so frame 0 has zero horizon pop-in.
+pub fn init_distant_lod(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    tex: &ProceduralTextures,
+    seed: u64,
+    player_m: IVec2,
+) {
+    let mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(tex.cliff_strata.diffuse.clone()),
+        normal_map_texture: Some(tex.cliff_strata.normal.clone()),
+        occlusion_texture: Some(tex.cliff_strata.arm.clone()),
+        metallic_roughness_texture: Some(tex.cliff_strata.arm.clone()),
+        perceptual_roughness: 0.90,
+        metallic: 0.0,
+        reflectance: 0.24,
+        ..default()
+    });
+    let mut state = DistantLodState {
+        seed,
+        last_player_cell: Some(IVec2::new(
+            player_m.x.div_euclid(RING2_CELL_M),
+            player_m.y.div_euclid(RING2_CELL_M),
+        )),
+        material: Some(mat.clone()),
+        ..default()
+    };
+    for (ring, cell, border_mask) in desired_ring_cells(player_m) {
+        state.desired.insert((ring, cell), border_mask);
+        let key = DistantCellKey {
+            ring,
+            cell,
+            border_mask,
+        };
+        let built = build_distant_cell_cpu(seed, key);
+        let tri = built.triangle_count;
+        let ent = commands
+            .spawn((
+                DistantLodCellEntity,
+                OverworldGroundSlab,
+                Mesh3d(meshes.add(built.mesh)),
+                MeshMaterial3d(mat.clone()),
+                Transform::from_xyz(
+                    built.world_origin.x as f32,
+                    0.0,
+                    built.world_origin.y as f32,
+                ),
+                NotShadowCaster,
+            ))
+            .id();
+        state.spawned.insert((ring, cell), (key, ent));
+        state.total_committed_cells += 1;
+        state.total_triangles += tri;
+    }
+    let (r2, r3) = state.ring_counts();
+    println!(
+        "[jianghu_distant_lod] primed Ring2={r2} (96m) + Ring3={r3} (384m) clipmap cells ({} tris, watertight borders)",
+        state.total_triangles
+    );
+    commands.insert_resource(state);
+}
+
+/// Streams Ring 2 & Ring 3 distant terrain cells asynchronously on `AsyncComputeTaskPool`
+/// within strict in-flight (`<= 8`) and per-frame commit (`600 µs`) budgets as the hero explores.
+pub fn sync_distant_lod(
+    mut commands: Commands,
+    sim_res: Res<SimRes>,
+    _cam_mode: Res<CameraMode>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut state: ResMut<DistantLodState>,
+) {
+    let sim = &sim_res.0;
+    if sim.active_tomb.active_inside {
+        return;
+    }
+    let Some(mat) = state.material.clone() else {
+        return;
+    };
+
+    let px_m = sim.player.x_mm / 1000;
+    let pz_m = sim.player.z_mm / 1000;
+    let p_cell = IVec2::new(px_m.div_euclid(RING2_CELL_M), pz_m.div_euclid(RING2_CELL_M));
+    if state.last_player_cell != Some(p_cell) {
+        state.last_player_cell = Some(p_cell);
+        state.desired.clear();
+        for (ring, cell, mask) in desired_ring_cells(IVec2::new(px_m, pz_m)) {
+            state.desired.insert((ring, cell), mask);
+        }
+        // Evict cells no longer desired or whose border mask changed.
+        let evict_keys: Vec<(LodRing, IVec2)> = state
+            .spawned
+            .iter()
+            .filter_map(|(&k, &(sk, _))| {
+                let keep = state.desired.get(&k).is_some_and(|&m| m == sk.border_mask);
+                (!keep).then_some(k)
+            })
+            .collect();
+        for k in evict_keys {
+            if let Some((_, ent)) = state.spawned.remove(&k) {
+                commands.entity(ent).despawn();
+            }
+        }
+    }
+
+    // Spawn bounded async tasks for missing Ring 2/3 cells.
+    let pool = AsyncComputeTaskPool::get();
+    if state.inflight.len() < MAX_INFLIGHT_LOD_TASKS {
+        let mut to_launch = Vec::new();
+        for (&(ring, cell), &border_mask) in &state.desired {
+            if state.spawned.contains_key(&(ring, cell)) {
+                continue;
+            }
+            let key = DistantCellKey {
+                ring,
+                cell,
+                border_mask,
+            };
+            if state.inflight.contains_key(&key) {
+                continue;
+            }
+            to_launch.push(key);
+            if state.inflight.len() + to_launch.len() >= MAX_INFLIGHT_LOD_TASKS {
+                break;
+            }
+        }
+        let seed = state.seed;
+        for key in to_launch {
+            let task = pool.spawn(async move { build_distant_cell_cpu(seed, key) });
+            state.inflight.insert(key, task);
+        }
+    }
+
+    // Poll finished async tasks & commit within `LOD_COMMIT_BUDGET` (600 µs/frame).
+    let started = Instant::now();
+    let mut done_keys = Vec::new();
+    for (&key, task) in &mut state.inflight {
+        if let Some(built) = block_on(future::poll_once(task)) {
+            done_keys.push((key, built));
+        }
+    }
+    for (key, built) in done_keys {
+        state.inflight.remove(&key);
+        if state
+            .desired
+            .get(&(key.ring, key.cell))
+            .is_some_and(|&m| m == key.border_mask)
+        {
+            state.ready.push_back(built);
+        }
+    }
+
+    let mut committed = 0usize;
+    while committed < MAX_LOD_COMMITS_PER_FRAME {
+        if committed > 0 && started.elapsed() >= LOD_COMMIT_BUDGET {
+            break;
+        }
+        let Some(built) = state.ready.pop_front() else {
+            break;
+        };
+        let k = (built.key.ring, built.key.cell);
+        if !state
+            .desired
+            .get(&k)
+            .is_some_and(|&m| m == built.key.border_mask)
+        {
+            continue;
+        }
+        if let Some((_, old)) = state.spawned.remove(&k) {
+            commands.entity(old).despawn();
+        }
+        let tri = built.triangle_count;
+        let ent = commands
+            .spawn((
+                DistantLodCellEntity,
+                OverworldGroundSlab,
+                Mesh3d(meshes.add(built.mesh)),
+                MeshMaterial3d(mat.clone()),
+                Transform::from_xyz(
+                    built.world_origin.x as f32,
+                    0.0,
+                    built.world_origin.y as f32,
+                ),
+                NotShadowCaster,
+            ))
+            .id();
+        state.spawned.insert(k, (built.key, ent));
+        state.total_committed_cells += 1;
+        state.total_triangles += tri;
+        committed += 1;
+    }
+}

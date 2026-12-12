@@ -73,6 +73,29 @@ pub struct MazeGateVis {
     pub base_y: f32,
 }
 
+/// M29/M30 Counterweight carved stone floor pressure plate (`踏石机关`).
+#[derive(Component)]
+pub struct PressurePlateVis {
+    pub id: u8,
+    pub building_id: Option<BuildingId>,
+    pub base_y: f32,
+}
+
+/// M29/M30 Glowing muzzle core of cyclical fortress wall crossbow/flame turret (`连弩火机`).
+#[derive(Component)]
+pub struct WallTurretMuzzleVis {
+    pub disable_lever_id: u8,
+    pub period_ticks: u16,
+}
+
+/// M29/M30 Soaring crimson frontier wolf-smoke (`狼烟`) & flame plume atop Peak Castle beacon.
+#[derive(Component)]
+pub struct SignalBeaconPlumeVis {
+    pub id: u8,
+    pub is_bell: bool,
+    pub base_y: f32,
+}
+
 #[allow(clippy::too_many_lines)]
 pub fn spawn_raid_zones_and_chests(
     commands: &mut Commands,
@@ -597,13 +620,74 @@ pub fn spawn_raid_zones_and_chests(
                 }
             }
             RaidSiteKind::Outpost => {
-                // Timber lookout corner scaffold (placed on NE stockade corner, clear of labyrinth archway) + pennant
-                commands.spawn((
-                    Mesh3d(cube.clone()),
-                    MeshMaterial3d(timber_dark.clone()),
-                    Transform::from_xyz(max_x - 2.4, 1.8, min_z + 2.2)
-                        .with_scale(Vec3::new(2.8, 3.6, 2.8)),
-                ));
+                // M35 Architectural Open-Frame Song Timber Watchtower Scaffold (replacing solid brown placeholder cube!)
+                let tx = max_x - 2.4;
+                let tz = min_z + 2.2;
+                commands
+                    .spawn((Transform::from_xyz(tx, 0.0, tz), Visibility::Visible))
+                    .with_children(|tw| {
+                        // Stone plinth footings & 4 corner structural timber posts
+                        for &(px, pz) in &[(-1.2f32, -1.2f32), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)]
+                        {
+                            tw.spawn((
+                                Mesh3d(cube.clone()),
+                                MeshMaterial3d(stone_dark.clone()),
+                                Transform::from_xyz(px, 0.20, pz)
+                                    .with_scale(Vec3::new(0.46, 0.40, 0.46)),
+                            ));
+                            tw.spawn((
+                                Mesh3d(cyl.clone()),
+                                MeshMaterial3d(timber_dark.clone()),
+                                Transform::from_xyz(px, 2.35, pz)
+                                    .with_scale(Vec3::new(0.14, 4.70, 0.14)),
+                            ));
+                        }
+                        // Elevated wooden lookout deck + perimeter timber railings
+                        tw.spawn((
+                            Mesh3d(cube.clone()),
+                            MeshMaterial3d(timber_dark.clone()),
+                            Transform::from_xyz(0.0, 2.65, 0.0)
+                                .with_scale(Vec3::new(2.95, 0.22, 2.95)),
+                        ));
+                        for &(rx, rz, sx, sz) in &[
+                            (0.0f32, -1.35f32, 2.75f32, 0.10f32),
+                            (0.0, 1.35, 2.75, 0.10),
+                            (-1.35, 0.0, 0.10, 2.75),
+                            (1.35, 0.0, 0.10, 2.75),
+                        ] {
+                            tw.spawn((
+                                Mesh3d(cube.clone()),
+                                MeshMaterial3d(timber_dark.clone()),
+                                Transform::from_xyz(rx, 3.45, rz)
+                                    .with_scale(Vec3::new(sx, 0.14, sz)),
+                            ));
+                            tw.spawn((
+                                Mesh3d(cube.clone()),
+                                MeshMaterial3d(lacquer_red.clone()),
+                                Transform::from_xyz(rx, 3.08, rz).with_scale(Vec3::new(
+                                    sx * 0.94,
+                                    0.56,
+                                    sz * 0.94,
+                                )),
+                            ));
+                        }
+                        // Curved Northern Song dark-slate watchtower roof
+                        spawn_curved_song_roof(
+                            tw,
+                            meshes,
+                            &cube,
+                            roof_mat.clone(),
+                            timber_dark.clone(),
+                            timber_dark.clone(),
+                            stone_dark.clone(),
+                            gold_trim.clone(),
+                            3.6,
+                            3.6,
+                            4.65,
+                            1.18,
+                            false,
+                        );
+                    });
                 commands.spawn((
                     Mesh3d(cyl.clone()),
                     MeshMaterial3d(timber_dark.clone()),
@@ -953,6 +1037,11 @@ pub fn spawn_raid_zones_and_chests(
             Quat::IDENTITY
         };
         let gh = m(g.height_mm);
+        let base_y = if g.building_id == 250 {
+            0.05
+        } else {
+            m(scene.building_base_y_mm(g.building_id)) + 0.05
+        };
         let init_vis = if g.building_id == 250 {
             Visibility::Visible
         } else {
@@ -963,9 +1052,9 @@ pub fn spawn_raid_zones_and_chests(
                 MazeGateVis {
                     id: g.id,
                     building_id: g.building_id,
-                    base_y: 0.05,
+                    base_y,
                 },
-                Transform::from_xyz(gx, 0.05, gz).with_rotation(rot),
+                Transform::from_xyz(gx, base_y, gz).with_rotation(rot),
                 init_vis,
             ))
             .with_children(|gt| {
@@ -999,6 +1088,142 @@ pub fn spawn_raid_zones_and_chests(
                         MeshMaterial3d(iron_dark.clone()),
                         Transform::from_xyz(0.0, gh * 0.5, u * (span - 0.22))
                             .with_scale(Vec3::new(0.055, gh, 0.055)),
+                    ));
+                }
+            });
+    }
+
+    // --- M29/M30 Counterweight Stone Pressure Plates (`踏石机关`), Wall Turrets (`连弩火机`), & Signal Beacons (`狼烟`) ---
+    let plate_stone_mat =
+        tex.terrazzo_marble
+            .to_material(materials, Color::srgb(0.46, 0.54, 0.50), 0.55, 0.08);
+    let wolf_smoke_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.24, 0.21, 0.19, 0.44),
+        emissive: LinearRgba::new(0.42, 0.14, 0.05, 1.0),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        ..default()
+    });
+    for pl in &scene.pressure_plates {
+        let px = m(pl.x_mm);
+        let pz = m(pl.z_mm);
+        let py = m(pl.y_mm) + 0.06;
+        commands
+            .spawn((
+                PressurePlateVis {
+                    id: pl.id,
+                    building_id: pl.building_id,
+                    base_y: py,
+                },
+                Transform::from_xyz(px, py, pz),
+                Visibility::Visible,
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(plate_stone_mat.clone()),
+                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::new(1.55, 0.11, 1.55)),
+                ));
+                p.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(orb_open_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.065, 0.0).with_scale(Vec3::new(0.92, 0.03, 0.92)),
+                ));
+            });
+    }
+    for tur in &scene.wall_turrets {
+        let tx = m(tur.x_mm);
+        let ty = m(tur.y_mm);
+        let tz = m(tur.z_mm);
+        let yaw = if tur.dir_x > 0 {
+            0.0f32
+        } else if tur.dir_x < 0 {
+            std::f32::consts::PI
+        } else if tur.dir_z > 0 {
+            -std::f32::consts::FRAC_PI_2
+        } else {
+            std::f32::consts::FRAC_PI_2
+        };
+        commands
+            .spawn((
+                Transform::from_xyz(tx, ty, tz).with_rotation(Quat::from_rotation_y(yaw)),
+                Visibility::Visible,
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(iron_dark.clone()),
+                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::new(0.75, 0.68, 0.72)),
+                ));
+                p.spawn((
+                    Mesh3d(cyl.clone()),
+                    MeshMaterial3d(gold_trim.clone()),
+                    Transform::from_xyz(0.42, 0.04, 0.0)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::new(0.14, 0.42, 0.14)),
+                ));
+                p.spawn((
+                    WallTurretMuzzleVis {
+                        disable_lever_id: tur.disable_lever_id,
+                        period_ticks: tur.period_ticks,
+                    },
+                    Mesh3d(sphere.clone()),
+                    MeshMaterial3d(orb_locked_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.62, 0.04, 0.0).with_scale(Vec3::splat(0.16)),
+                ));
+            });
+    }
+    for bc in &scene.signal_beacons {
+        let bx = m(bc.x_mm);
+        let by = m(bc.y_mm);
+        let bz = m(bc.z_mm);
+        commands
+            .spawn((
+                SignalBeaconPlumeVis {
+                    id: bc.id,
+                    is_bell: bc.is_bell,
+                    base_y: by + 1.65,
+                },
+                Transform::from_xyz(bx, by + 1.65, bz),
+                Visibility::Hidden,
+            ))
+            .with_children(|p| {
+                if bc.is_bell {
+                    p.spawn((
+                        Mesh3d(sphere.clone()),
+                        MeshMaterial3d(orb_open_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.2, 0.0).with_scale(Vec3::new(2.2, 0.25, 2.2)),
+                    ));
+                } else {
+                    // Organic billowing Song frontier wolf-smoke (`狼烟`) — 7 staggered wind-drifting puffs + glowing hearth core
+                    for (pi, &(ox, oy, oz, rx, ry, rz)) in [
+                        (0.0f32, 0.7f32, 0.0f32, 0.55f32, 0.75f32, 0.55f32),
+                        (0.28, 2.2, -0.18, 0.82, 1.05, 0.78),
+                        (0.68, 4.1, -0.44, 1.15, 1.25, 1.05),
+                        (1.18, 6.2, -0.78, 1.48, 1.42, 1.32),
+                        (1.82, 8.6, -1.16, 1.82, 1.55, 1.62),
+                        (2.58, 11.2, -1.62, 2.15, 1.65, 1.88),
+                        (3.45, 14.0, -2.14, 2.48, 1.75, 2.15),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        let _ = pi;
+                        p.spawn((
+                            Mesh3d(sphere.clone()),
+                            MeshMaterial3d(wolf_smoke_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(ox, oy, oz).with_scale(Vec3::new(rx, ry, rz)),
+                        ));
+                    }
+                    p.spawn((
+                        Mesh3d(sphere.clone()),
+                        MeshMaterial3d(orb_locked_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.45, 0.0).with_scale(Vec3::new(0.62, 0.95, 0.62)),
                     ));
                 }
             });
@@ -1126,15 +1351,63 @@ pub fn sync_maze_mechanisms(
     sim_res: Res<SimRes>,
     mut arm_q: Query<
         (&MazeLeverArm, &mut Transform, &mut Visibility),
-        (Without<MazeLeverOrb>, Without<MazeGateVis>),
+        (
+            Without<MazeLeverOrb>,
+            Without<MazeGateVis>,
+            Without<PressurePlateVis>,
+            Without<WallTurretMuzzleVis>,
+            Without<SignalBeaconPlumeVis>,
+        ),
     >,
     mut orb_q: Query<
         (&MazeLeverOrb, &mut Transform, &mut Visibility),
-        (Without<MazeLeverArm>, Without<MazeGateVis>),
+        (
+            Without<MazeLeverArm>,
+            Without<MazeGateVis>,
+            Without<PressurePlateVis>,
+            Without<WallTurretMuzzleVis>,
+            Without<SignalBeaconPlumeVis>,
+        ),
     >,
     mut gate_q: Query<
         (&MazeGateVis, &mut Transform, &mut Visibility),
-        (Without<MazeLeverArm>, Without<MazeLeverOrb>),
+        (
+            Without<MazeLeverArm>,
+            Without<MazeLeverOrb>,
+            Without<PressurePlateVis>,
+            Without<WallTurretMuzzleVis>,
+            Without<SignalBeaconPlumeVis>,
+        ),
+    >,
+    mut plate_q: Query<
+        (&PressurePlateVis, &mut Transform, &mut Visibility),
+        (
+            Without<MazeLeverArm>,
+            Without<MazeLeverOrb>,
+            Without<MazeGateVis>,
+            Without<WallTurretMuzzleVis>,
+            Without<SignalBeaconPlumeVis>,
+        ),
+    >,
+    mut turret_q: Query<
+        (&WallTurretMuzzleVis, &mut Transform, &mut Visibility),
+        (
+            Without<MazeLeverArm>,
+            Without<MazeLeverOrb>,
+            Without<MazeGateVis>,
+            Without<PressurePlateVis>,
+            Without<SignalBeaconPlumeVis>,
+        ),
+    >,
+    mut beacon_q: Query<
+        (&SignalBeaconPlumeVis, &mut Transform, &mut Visibility),
+        (
+            Without<MazeLeverArm>,
+            Without<MazeLeverOrb>,
+            Without<MazeGateVis>,
+            Without<PressurePlateVis>,
+            Without<WallTurretMuzzleVis>,
+        ),
     >,
 ) {
     let sim = &sim_res.0;
@@ -1177,5 +1450,49 @@ pub fn sync_maze_mechanisms(
         } else {
             Visibility::Hidden
         };
+    }
+    for (pl, mut tf, mut vis) in &mut plate_q {
+        let visible_here = pl.building_id.is_none() || sim.player.active_building == pl.building_id;
+        *vis = if visible_here {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        let pressed = (sim.pressure_plates_active & (1u8 << (pl.id & 7))) != 0;
+        let target_y = if pressed {
+            pl.base_y - 0.055
+        } else {
+            pl.base_y
+        };
+        tf.translation.y += (target_y - tf.translation.y) * 0.25;
+    }
+    for (tur, mut tf, mut vis) in &mut turret_q {
+        let disabled = (sim.maze_levers_pulled & (1u8 << (tur.disable_lever_id & 7))) != 0;
+        if disabled {
+            *vis = Visibility::Hidden;
+        } else {
+            *vis = Visibility::Visible;
+            let phase = (sim.tick % u64::from(tur.period_ticks.max(30))) as f32
+                / f32::from(tur.period_ticks.max(30));
+            let sc = 0.12 + 0.14 * (phase * std::f32::consts::TAU * 2.0).sin().abs();
+            tf.scale = Vec3::splat(sc);
+        }
+    }
+    for (bc, mut tf, mut vis) in &mut beacon_q {
+        let lit = (sim.signal_beacons_lit & (1u8 << (bc.id & 7))) != 0;
+        if lit {
+            *vis = Visibility::Visible;
+            if bc.is_bell {
+                let ring = 1.0 + (t * 6.0).sin() * 0.18;
+                tf.scale = Vec3::new(ring, 1.0, ring);
+            } else {
+                let sway = (t * 2.4 + f32::from(bc.id)).sin() * 0.08;
+                tf.translation.y = bc.base_y + (t * 3.0).sin() * 0.12;
+                tf.rotation = Quat::from_rotation_z(sway);
+                tf.scale = Vec3::new(1.0 + sway.abs(), 1.0 + (t * 4.5).sin() * 0.05, 1.0);
+            }
+        } else {
+            *vis = Visibility::Hidden;
+        }
     }
 }

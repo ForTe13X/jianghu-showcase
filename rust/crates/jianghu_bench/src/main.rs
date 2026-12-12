@@ -1,21 +1,26 @@
 //! Standalone performance & determinism verifier for the 100,000+ Song Dynasty simulation.
 
-use jianghu_core::{ContentRegistry, RngService, RngStreamId};
+use jianghu_core::{ContentRegistry, RngService, RngStreamId, rng::mix_u64};
 use jianghu_sim::{
-    DEFAULT_POPULATION, DT_60HZ_Q16, PlayerIntent, SimWorld, active_backend,
+    CompactSongEmpireSoa, DEFAULT_POPULATION, DT_60HZ_Q16, HashedTimingWheel, PlayerIntent,
+    SimWorld, active_backend, eval_song_soft_batch_aot, eval_song_soft_batch_vm,
     filter_within_radius_sq, integrate_positions_q16,
     kernels::{
-        filter_within_radius_sq_scalar, integrate_positions_q16_scalar, sum_kinetic_energy,
+        filter_within_radius_sq_scalar, integrate_positions_q16_scalar, lut64_remap_u8,
+        lut64_remap_u8_scalar, mlp64_int8_score, mlp64_int8_score_scalar, sum_kinetic_energy,
         sum_kinetic_energy_scalar,
     },
 };
 use jianghu_world::{REGION_AREA_KM2, REGION_SPAN_KM, SongRegionAtlas};
-use std::{env, path::PathBuf, time::Instant};
+use std::{
+    cmp::Reverse, collections::BinaryHeap, env, hint::black_box, path::PathBuf, time::Instant,
+};
 
 fn main() {
     let mut repo_root = PathBuf::from("..");
     let mut population = DEFAULT_POPULATION;
     let mut ticks = 180u32;
+    let mut run_m38_frontier = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -33,6 +38,9 @@ fn main() {
                 if let Some(v) = args.next().and_then(|s| s.parse().ok()) {
                     ticks = v;
                 }
+            }
+            "--m38-frontier" => {
+                run_m38_frontier = true;
             }
             _ => {}
         }
@@ -162,4 +170,208 @@ fn main() {
         out_simd.len()
     );
     println!("Kinetic energy asm    : 0x{e_asm:016x} [bit-exact OK]");
+
+    if run_m38_frontier {
+        run_m38_frontier_suite();
+    }
+}
+
+fn median_ms(rounds: usize, mut f: impl FnMut()) -> f64 {
+    for _ in 0..2 {
+        f();
+    }
+    let mut t = Vec::with_capacity(rounds);
+    for _ in 0..rounds {
+        let t0 = Instant::now();
+        f();
+        t.push(t0.elapsed().as_secs_f64() * 1_000.0);
+    }
+    t.sort_by(f64::total_cmp);
+    t[rounds / 2]
+}
+
+fn run_m38_frontier_suite() {
+    println!("\n=== M38 Ancient High-Perf Languages, Exotic ISA & 20M Song Empire Frontier ===");
+
+    // 1. AVX-512 VBMI `vpermb` (64-byte Song trait/biome LUT x 102,400 agents)
+    let n_lut = 102_400usize;
+    let mut lut = [0u8; 64];
+    for (i, v) in lut.iter_mut().enumerate() {
+        *v = (mix_u64(0x5B17_0000 ^ i as u64) & 0xFF) as u8;
+    }
+    let ids: Vec<u8> = (0..n_lut)
+        .map(|i| (mix_u64(0x5B17_1111 ^ i as u64) & 63) as u8)
+        .collect();
+    let mut o_fast = vec![0u8; n_lut];
+    let mut o_sc = vec![0u8; n_lut];
+    lut64_remap_u8(&ids, &lut, &mut o_fast);
+    lut64_remap_u8_scalar(&ids, &lut, &mut o_sc);
+    assert_eq!(o_fast, o_sc);
+    let us_lut_sc = median_ms(41, || {
+        lut64_remap_u8_scalar(black_box(&ids), black_box(&lut), &mut o_sc)
+    }) * 1_000.0;
+    let us_lut_vbmi = median_ms(41, || {
+        lut64_remap_u8(black_box(&ids), black_box(&lut), &mut o_fast)
+    }) * 1_000.0;
+    println!(
+        "LUT64_VPERMB (102,400 B)  : scalar={us_lut_sc:.2} us | avx512_vbmi={us_lut_vbmi:.2} us | speedup={:.2}x [bit-exact OK]",
+        us_lut_sc / us_lut_vbmi.max(1e-6)
+    );
+
+    // 2. AVX-512 VNNI `vpdpbusd` (64->64->32->8 INT8 micro-MLP x 4,096 NPCs)
+    let n_mlp = 4_096usize;
+    let mut xs = vec![[0u8; 64]; n_mlp];
+    for (i, row) in xs.iter_mut().enumerate() {
+        for (c, v) in row.iter_mut().enumerate() {
+            *v = (mix_u64((i as u64) * 131 + c as u64) & 127) as u8;
+        }
+    }
+    let mut w1 = [[0i8; 64]; 64];
+    let mut w2 = [[0i8; 64]; 32];
+    let mut w3 = [[0i8; 32]; 8];
+    for (r, row) in w1.iter_mut().enumerate() {
+        for (c, val) in row.iter_mut().enumerate() {
+            *val = ((mix_u64((r * 97 + c) as u64) % 21) as i8) - 10;
+        }
+    }
+    for (r, row) in w2.iter_mut().enumerate() {
+        for (c, val) in row.iter_mut().enumerate() {
+            *val = ((mix_u64((r * 113 + c + 9000) as u64) % 21) as i8) - 10;
+        }
+    }
+    for (r, row) in w3.iter_mut().enumerate() {
+        for (c, val) in row.iter_mut().enumerate() {
+            *val = ((mix_u64((r * 127 + c + 19000) as u64) % 21) as i8) - 10;
+        }
+    }
+    let mut m_fast = vec![[0i32; 8]; n_mlp];
+    let mut m_sc = vec![[0i32; 8]; n_mlp];
+    mlp64_int8_score(&xs, &w1, &w2, &w3, &mut m_fast);
+    mlp64_int8_score_scalar(&xs, &w1, &w2, &w3, &mut m_sc);
+    assert_eq!(m_fast, m_sc);
+    let ns_mlp_sc = median_ms(21, || {
+        mlp64_int8_score_scalar(
+            black_box(&xs),
+            black_box(&w1),
+            black_box(&w2),
+            black_box(&w3),
+            &mut m_sc,
+        )
+    }) * 1_000_000.0
+        / n_mlp as f64;
+    let ns_mlp_vnni = median_ms(21, || {
+        mlp64_int8_score(
+            black_box(&xs),
+            black_box(&w1),
+            black_box(&w2),
+            black_box(&w3),
+            &mut m_fast,
+        )
+    }) * 1_000_000.0
+        / n_mlp as f64;
+    println!(
+        "MLP64_VNNI (6,400 params) : scalar={ns_mlp_sc:.1} ns/eval | avx512_vnni={ns_mlp_vnni:.1} ns/eval | speedup={:.2}x [bit-exact OK]",
+        ns_mlp_sc / ns_mlp_vnni.max(1e-6)
+    );
+
+    // 3. Homoiconic Lisp S-Expr AOT `const` Rust vs Forth-style Stack Bytecode VM (100,000 tuples x 14 clauses)
+    let n_rules = 100_000usize;
+    let mut sp = vec![0u64; n_rules];
+    let mut gm = vec![0u64; n_rules];
+    let mut act = vec![0u64; n_rules];
+    let mut env = vec![0u64; n_rules];
+    for i in 0..n_rules {
+        let h = mix_u64(0x1159_0000 ^ i as u64);
+        sp[i] = h & 0x7FF;
+        gm[i] = (h >> 12) & 0x3F;
+        act[i] = (h >> 20) & 0xFFF;
+        env[i] = (h >> 36) & 0xFF;
+    }
+    let mut r_aot = vec![0i32; n_rules];
+    let mut r_vm = vec![0i32; n_rules];
+    eval_song_soft_batch_aot(&sp, &gm, &act, &env, &mut r_aot);
+    eval_song_soft_batch_vm(&sp, &gm, &act, &env, &mut r_vm);
+    assert_eq!(r_aot, r_vm);
+    let ns_vm = median_ms(19, || {
+        eval_song_soft_batch_vm(
+            black_box(&sp),
+            black_box(&gm),
+            black_box(&act),
+            black_box(&env),
+            &mut r_vm,
+        )
+    }) * 1_000_000.0
+        / n_rules as f64;
+    let ns_aot = median_ms(31, || {
+        eval_song_soft_batch_aot(
+            black_box(&sp),
+            black_box(&gm),
+            black_box(&act),
+            black_box(&env),
+            &mut r_aot,
+        )
+    }) * 1_000_000.0
+        / n_rules as f64;
+    println!(
+        "LISP_AOT vs FORTH_VM (14c): forth_vm={ns_vm:.2} ns/tuple | lisp_aot={ns_aot:.2} ns/tuple | speedup={:.2}x [bit-exact OK]",
+        ns_vm / ns_aot.max(1e-6)
+    );
+
+    // 4. BinaryHeap vs O(1) Hashed Timing Wheel (1,000,000 pending events, 25,000 pop+push/step)
+    let mut heap = BinaryHeap::with_capacity(1_050_000);
+    for i in 0..1_000_000u64 {
+        heap.push(Reverse((1 + (i % 4096), i, (i as u32) % 20_000_000)));
+    }
+    let mut seq = 1_000_000u64;
+    let ms_heap = median_ms(7, || {
+        let mut s = 0u64;
+        for _ in 0..25_000 {
+            if let Some(Reverse((t, _, aid))) = heap.pop() {
+                s = s.wrapping_add(u64::from(aid));
+                seq += 1;
+                heap.push(Reverse((t + 2048, seq, aid)));
+            }
+        }
+        black_box(s);
+    });
+    let mut wheel = HashedTimingWheel::new(4096);
+    for i in 0..1_000_000u64 {
+        wheel.push(0, i & 4095, (i as u32) % 20_000_000);
+    }
+    let mut wt = 0u64;
+    let mut buf = Vec::with_capacity(32_768);
+    let ms_wheel = median_ms(11, || {
+        let mut s = 0u64;
+        let mut done = 0usize;
+        while done < 25_000 {
+            wheel.drain_due(wt, &mut buf);
+            let nt = wt + 2048;
+            for &aid in &buf {
+                s = s.wrapping_add(u64::from(aid));
+                wheel.push(wt, nt, aid);
+                done += 1;
+            }
+            wt += 1;
+        }
+        black_box(s);
+    });
+    println!(
+        "EVENT_Q (1M pending, 25K) : binary_heap={ms_heap:.3} ms | timing_wheel={ms_wheel:.3} ms | speedup={:.2}x",
+        ms_heap / ms_wheel.max(1e-6)
+    );
+
+    // 5. Hyper-Scale Persistent Northern Song Empire (`1M` & `20M` residents @ 32 B/resident + CSR + Timing Wheel)
+    for &(pop, ev_per_tick) in &[(1_000_000usize, 2_500usize), (20_000_000usize, 10_000usize)] {
+        let t0 = Instant::now();
+        let mut emp = CompactSongEmpireSoa::generate(pop, ev_per_tick);
+        let init_ms = t0.elapsed().as_secs_f64() * 1_000.0;
+        let ram_mb = emp.dense_soa_bytes() as f64 / (1024.0 * 1024.0);
+        let tick_ms = median_ms(21, || {
+            black_box(emp.step_hyper_tick(0, 0));
+        });
+        let headroom = (1.0 - tick_ms / 16.667) * 100.0;
+        println!(
+            "SONG_EMPIRE ({pop:>10}) : ram={ram_mb:>5.1} MiB (32 B/res) | init={init_ms:>6.1} ms | 1T_tick={tick_ms:.3} ms | 60Hz_headroom={headroom:.1}%"
+        );
+    }
 }
