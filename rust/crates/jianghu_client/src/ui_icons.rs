@@ -23,6 +23,8 @@ pub struct WuxiaIconAtlas {
     pub skills: [Handle<Image>; 8],
     /// 4 Bag / Curio / Life Icons (`CurioSeal`, `ElixirGourd`, `CoinSycee`, `ForgeAnvil`).
     pub misc: [Handle<Image>; 4],
+    /// M39 6 Painted Song Gastronomy Category Icons (`蟹酿橙/名菜`, `羊肉汤饼/面食`, `武大炊饼/小食`, `荷花酥/细点`, `眉寿黄酒/美酒`, `建盏点茶/香饮`).
+    pub gastro: [Handle<Image>; 6],
 }
 
 impl WuxiaIconAtlas {
@@ -68,11 +70,20 @@ impl WuxiaIconAtlas {
             bake_icon(images, paint_coin_sycee),
             bake_icon(images, paint_forge_anvil),
         ];
+        let gastro = [
+            bake_icon(images, paint_gastro_crab_orange),
+            bake_icon(images, paint_gastro_noodle_bowl),
+            bake_icon(images, paint_gastro_steamer_bun),
+            bake_icon(images, paint_gastro_lotus_pastry),
+            bake_icon(images, paint_gastro_wine_ewer),
+            bake_icon(images, paint_gastro_diancha_jian),
+        ];
         Self {
             equip,
             gems,
             skills,
             misc,
+            gastro,
         }
     }
 }
@@ -566,5 +577,122 @@ fn paint_forge_anvil(x: f32, y: f32) -> [f32; 4] {
     );
     let ember = x.hypot(y - 0.36) - 0.14;
     c = blend(c, [1.0, 0.64, 0.18], 1.0 - sstep(-0.02, 0.06, ember));
+    c
+}
+
+// --- M39 Northern Song Gastronomy Artistic Icons (`庖厨 · 珍馐`) ---
+
+fn paint_gastro_crab_orange(x: f32, y: f32) -> [f32; 4] {
+    // `蟹酿橙`: Ru Ware celadon plate + hollowed golden Dongting mandarin + coral crab roe + leaf!
+    let mut c = ink_canvas(x, y, [0.96, 0.56, 0.16]);
+    let plate = ((x / 0.72).hypot((y + 0.30) / 0.24)) - 1.0;
+    c = blend(c, [0.46, 0.72, 0.68], 1.0 - sstep(-0.03, 0.04, plate));
+    let orange = x.hypot(y + 0.04) - 0.42;
+    c = blend(c, [0.94, 0.46, 0.08], 1.0 - sstep(-0.025, 0.025, orange));
+    let roe = ((x / 0.30).hypot((y - 0.22) / 0.15)) - 1.0;
+    c = blend(c, [1.0, 0.74, 0.20], 1.0 - sstep(-0.03, 0.04, roe));
+    let leaf = sd_seg(x, y, 0.10, 0.36, 0.44, 0.52) - 0.06;
+    c = blend(c, [0.28, 0.74, 0.34], 1.0 - sstep(-0.02, 0.025, leaf));
+    c
+}
+
+fn paint_gastro_noodle_bowl(x: f32, y: f32) -> [f32; 4] {
+    // `羊肉汤饼`: Ding white porcelain bowl + steaming golden broth + ivory chopsticks!
+    let mut c = ink_canvas(x, y, [0.92, 0.76, 0.36]);
+    let bowl = x.hypot(y + 0.12) - 0.54;
+    if y < -0.02 {
+        c = blend(c, [0.90, 0.86, 0.78], 1.0 - sstep(-0.025, 0.025, bowl));
+    }
+    let broth = ((x / 0.52).hypot((y + 0.02) / 0.18)) - 1.0;
+    c = blend(c, [0.90, 0.68, 0.24], 1.0 - sstep(-0.03, 0.03, broth));
+    // Rising steam wisps
+    for sx in [-0.22f32, 0.0, 0.22] {
+        let w = (x - sx - (y * 7.0).sin() * 0.05).abs();
+        if y > 0.12 && y < 0.68 {
+            c = blend(c, [0.96, 0.94, 0.88], (1.0 - sstep(0.02, 0.05, w)) * 0.62);
+        }
+    }
+    let ch1 = sd_seg(x, y, -0.06, 0.02, 0.62, 0.56) - 0.022;
+    let ch2 = sd_seg(x, y, -0.04, -0.06, 0.64, 0.40) - 0.022;
+    c = blend(
+        c,
+        [0.84, 0.64, 0.24],
+        1.0 - sstep(-0.015, 0.02, ch1.min(ch2)),
+    );
+    c
+}
+
+fn paint_gastro_steamer_bun(x: f32, y: f32) -> [f32; 4] {
+    // `武大炊饼 / 灌浆馒头`: Woven bamboo steamer + plump warm steamed buns!
+    let mut c = ink_canvas(x, y, [0.92, 0.72, 0.34]);
+    let basket = sd_box(x, y + 0.28, 0.56, 0.26);
+    let weave = 0.88 + 0.12 * (x * 22.0).sin();
+    c = blend(
+        c,
+        [0.74 * weave, 0.54 * weave, 0.26 * weave],
+        1.0 - sstep(-0.02, 0.025, basket),
+    );
+    for (bx, by) in [(-0.24f32, 0.08f32), (0.24, 0.08), (0.0, 0.22)] {
+        let b = (x - bx).hypot((y - by) * 1.18) - 0.24;
+        c = blend(c, [0.96, 0.92, 0.82], 1.0 - sstep(-0.02, 0.025, b));
+    }
+    c
+}
+
+fn paint_gastro_lotus_pastry(x: f32, y: f32) -> [f32; 4] {
+    // `荷花酥`: Multi-petal blooming Song pink-and-cream lotus pastry on celadon!
+    let mut c = ink_canvas(x, y, [0.96, 0.54, 0.68]);
+    let r = x.hypot(y);
+    let ang = y.atan2(x);
+    let pet = 0.40 + 0.24 * (ang * 3.0).cos().abs();
+    c = blend(
+        c,
+        [0.96, 0.66, 0.74],
+        1.0 - sstep(pet - 0.03, pet + 0.03, r),
+    );
+    let inner = 0.24 + 0.12 * (ang * 3.0 + 0.52).cos().abs();
+    c = blend(
+        c,
+        [0.98, 0.88, 0.84],
+        1.0 - sstep(inner - 0.02, inner + 0.03, r),
+    );
+    c = blend(c, [0.98, 0.80, 0.24], 1.0 - sstep(0.11, 0.15, r));
+    c
+}
+
+fn paint_gastro_wine_ewer(x: f32, y: f32) -> [f32; 4] {
+    // `眉寿黄酒 / 樊楼流霞`: Qingbai porcelain Song wine ewer + amber wine cup!
+    let mut c = ink_canvas(x, y, [0.94, 0.62, 0.22]);
+    let body = ((x + 0.10) / 0.34).hypot((y + 0.14) / 0.42) - 1.0;
+    let neck = sd_box(x + 0.10, y - 0.38, 0.11, 0.22);
+    let spout = sd_seg(x, y, 0.12, 0.04, 0.44, 0.36) - 0.042;
+    c = blend(
+        c,
+        [0.64, 0.84, 0.86],
+        1.0 - sstep(-0.02, 0.025, body.min(neck).min(spout)),
+    );
+    let cup = sd_box(x - 0.44, y + 0.38, 0.16, 0.14);
+    c = blend(c, [0.94, 0.68, 0.22], 1.0 - sstep(-0.02, 0.025, cup));
+    c
+}
+
+fn paint_gastro_diancha_jian(x: f32, y: f32) -> [f32; 4] {
+    // `建盏七汤点茶`: Hare's-Fur dark Jian bowl + snowy micro-foam + emerald `茶百戏` motif!
+    let mut c = ink_canvas(x, y, [0.34, 0.84, 0.62]);
+    let r = x.hypot(y);
+    let bowl = 1.0 - sstep(0.56, 0.62, r);
+    let ang = y.atan2(x);
+    let fur = 0.5 + 0.5 * (ang * 24.0).sin();
+    c = blend(c, [0.14 + fur * 0.14, 0.10 + fur * 0.08, 0.09], bowl);
+    let foam = 1.0 - sstep(0.42, 0.47, r);
+    c = blend(c, [0.94, 0.96, 0.90], foam);
+    // Emerald `茶百戏` bamboo-leaf calligraphy inside snowy tea foam
+    let leaf1 = sd_seg(x, y, -0.22, -0.14, 0.20, 0.22) - 0.055;
+    let leaf2 = sd_seg(x, y, 0.02, -0.02, 0.26, -0.16) - 0.042;
+    c = blend(
+        c,
+        [0.22, 0.66, 0.36],
+        1.0 - sstep(-0.015, 0.02, leaf1.min(leaf2)),
+    );
     c
 }

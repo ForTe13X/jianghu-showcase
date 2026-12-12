@@ -188,6 +188,8 @@ impl LaunchConfig {
                 "--openroad-showcase" => cfg.showcase = Some(ShowcaseKind::SongOpenRoadOdyssey),
                 "--world-engine-showcase" => cfg.showcase = Some(ShowcaseKind::WorldEngineM37),
                 "--m38-showcase" => cfg.showcase = Some(ShowcaseKind::ContinentCharactersM38),
+                "--m39-showcase" => cfg.showcase = Some(ShowcaseKind::LivingGastronomyM39),
+                "--m40-showcase" => cfg.showcase = Some(ShowcaseKind::UnifiedSurveysM40),
                 "--track-log" => {
                     if let Some(v) = args.next() {
                         cfg.track_log = Some(PathBuf::from(v));
@@ -935,14 +937,52 @@ fn step_showcase_offscreen(
             3 => DrawerTab::Curios,
             4 => DrawerTab::Life,
             5 => DrawerTab::Skills,
+            6 => DrawerTab::Gastronomy,
+            7 => DrawerTab::Surveys,
             _ => DrawerTab::Equipped,
         };
         if tab_idx == 5 {
             drawer.focused_row = 4; // Focus `丐帮 · 天下无狗` roaring dragon emblem in showcase!
+        } else if tab_idx == 6 {
+            drawer.focused_row = 0; // Focus `蟹酿橙` flagship dish in Gastronomy workbench!
+        } else if tab_idx == 7 {
+            drawer.focused_row = 0; // Focus Pillar 1 Yuanfeng Jiuyu Zhi in Unified Survey dashboard!
         }
     }
     if step.ensure_full_rage {
         sim.grant_rage_bps(RAGE_MAX_BPS);
+    }
+    // In M39 Living Gastronomy showcase, keep peaceful Acts 1–7 (frames 0..960) free of stray bandit
+    // skirmish VFX inside the winehouse/bakery/tea pavilion, then stage the bandit squad right onto
+    // Qinghe Street at frame 960 for the roaring `天下无狗` climax!
+    if matches!(
+        cfg.showcase,
+        Some(ShowcaseKind::LivingGastronomyM39 | ShowcaseKind::UnifiedSurveysM40)
+    ) {
+        if frame < 960 {
+            sim.boss_telegraphs.clear();
+            for i in 0..sim.agents.tier0_count {
+                if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8 {
+                    sim.agents.rel_x_mm[i] = -52_000 - ((i as i32 % 5) * 1_800);
+                    sim.agents.rel_z_mm[i] = -36_000 - ((i as i32 % 4) * 1_800);
+                    sim.agents.vel_x_mm[i] = 0;
+                    sim.agents.vel_z_mm[i] = 0;
+                    sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
+                }
+            }
+        } else if frame == 960 {
+            let mut staged = 0i32;
+            for i in 0..sim.agents.tier0_count {
+                if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
+                    && staged < 7
+                {
+                    sim.agents.rel_x_mm[i] = -1_200 + (staged % 4) * 2_200;
+                    sim.agents.rel_z_mm[i] = 7_600 + (staged / 4) * 2_200;
+                    sim.agents.ai_state[i] = jianghu_sim::AI_CHASE;
+                    staged += 1;
+                }
+            }
+        }
     }
     if let Some((tx, tz)) = step.teleport_mm {
         sim.player.x_mm = tx;
@@ -1026,6 +1066,7 @@ fn step_showcase_offscreen(
             sub_intent.rest_at_inn = false;
             sub_intent.sell_material = None;
             sub_intent.ore_forge_slot = None;
+            sub_intent.cook_song_dish = None;
         }
         sim.step(sub_intent);
         let tick = sim.tick;
@@ -1550,6 +1591,7 @@ fn step_interactive_live(
         rest_at_inn: false,
         sell_material: ui_act.sell_material,
         ore_forge_slot,
+        cook_song_dish: ui_act.cook_song_dish,
     };
 
     rig.accum_sec += dt;
@@ -1583,6 +1625,7 @@ fn step_interactive_live(
             step_intent.rest_at_inn = false;
             step_intent.sell_material = None;
             step_intent.ore_forge_slot = None;
+            step_intent.cook_song_dish = None;
         }
         sim.step(step_intent);
         rig.accum_sec -= fixed;

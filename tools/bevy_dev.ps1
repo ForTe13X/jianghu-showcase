@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','BenchM38','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -303,6 +303,12 @@ try {
         }
         'ShowcaseM38' {
             Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m38_continent_characters.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m38_frames' -DefaultSheet 'reports\bevy_showcase\m38_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m38_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M38_CONTINENT_CHARACTERS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m37_frames' -Flag '--m38-showcase' -FramePrefix 'm38' -Label 'M38 Continent & Characters 1080p' -PassResolution
+        }
+        'ShowcaseM39' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m39_living_gastronomy.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m39_frames' -DefaultSheet 'reports\bevy_showcase\m39_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m39_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M39_LIVING_GASTRONOMY_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m38_frames' -Flag '--m39-showcase' -FramePrefix 'm39' -Label 'M39 Living Gastronomy 1080p' -PassResolution
+        }
+        'ShowcaseM40' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m40_unified_surveys.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m40_frames' -DefaultSheet 'reports\bevy_showcase\m40_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m40_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M40_UNIFIED_SURVEYS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m39_frames' -Flag '--m40-showcase' -FramePrefix 'm40' -Label 'M40 Unified Surveys 1080p' -PassResolution
         }
     }
 } finally {

@@ -1210,12 +1210,12 @@ SONG_CHARACTER_SPECS: list[dict[str, Any]] = [
         "headgear": "hero_topknot",
         "beard": "none",
         "clips": [
-            ("Idle_Breathing_LookAround", 32),
-            ("Walk_Personality", 24),
-            ("Swagger_Strut", 24),
-            ("Martial_TaiChi_Flow", 32),
-            ("Warm_Bow_Greeting", 28),
-            ("Joyful_Celebrate", 32),
+            ("Idle_Breathing_LookAround", 48),
+            ("Walk_Personality", 40),
+            ("Swagger_Strut", 40),
+            ("Martial_TaiChi_Flow", 48),
+            ("Warm_Bow_Greeting", 40),
+            ("Joyful_Celebrate", 48),
         ],
     },
     {
@@ -1244,10 +1244,10 @@ SONG_CHARACTER_SPECS: list[dict[str, Any]] = [
         "headgear": "maiden_bun",
         "beard": "none",
         "clips": [
-            ("Idle_Breathing_LookAround", 28),
-            ("Walk_Personality", 24),
-            ("Warm_Bow_Greeting", 24),
-            ("Talk_And_Wave", 28),
+            ("Idle_Breathing_LookAround", 44),
+            ("Walk_Personality", 40),
+            ("Warm_Bow_Greeting", 40),
+            ("Talk_And_Wave", 44),
         ],
     },
     {
@@ -1275,10 +1275,10 @@ SONG_CHARACTER_SPECS: list[dict[str, Any]] = [
         "headgear": "scholar_dongpojin",
         "beard": "scholar_beard",
         "clips": [
-            ("Idle_Breathing_LookAround", 28),
-            ("Walk_Personality", 24),
-            ("Thoughtful_Inspect", 28),
-            ("Warm_Bow_Greeting", 24),
+            ("Idle_Breathing_LookAround", 44),
+            ("Walk_Personality", 40),
+            ("Thoughtful_Inspect", 44),
+            ("Warm_Bow_Greeting", 40),
         ],
     },
     {
@@ -1308,10 +1308,10 @@ SONG_CHARACTER_SPECS: list[dict[str, Any]] = [
         "headgear": "merchant_cap",
         "beard": "merchant_mustache",
         "clips": [
-            ("Idle_Breathing_LookAround", 28),
-            ("Walk_Personality", 24),
-            ("Talk_And_Wave", 28),
-            ("Joyful_Celebrate", 28),
+            ("Idle_Breathing_LookAround", 44),
+            ("Walk_Personality", 40),
+            ("Talk_And_Wave", 44),
+            ("Joyful_Celebrate", 44),
         ],
     },
     {
@@ -1339,10 +1339,10 @@ SONG_CHARACTER_SPECS: list[dict[str, Any]] = [
         "headgear": "constable_futou",
         "beard": "none",
         "clips": [
-            ("Idle_Breathing_LookAround", 28),
-            ("Walk_Personality", 24),
-            ("Swagger_Strut", 24),
-            ("Martial_TaiChi_Flow", 28),
+            ("Idle_Breathing_LookAround", 44),
+            ("Walk_Personality", 40),
+            ("Swagger_Strut", 40),
+            ("Martial_TaiChi_Flow", 44),
         ],
     },
     {
@@ -1373,10 +1373,10 @@ SONG_CHARACTER_SPECS: list[dict[str, Any]] = [
         "headgear": "warlord_helm",
         "beard": "warlord_beard",
         "clips": [
-            ("Idle_Breathing_LookAround", 28),
-            ("Swagger_Strut", 24),
-            ("Martial_TaiChi_Flow", 32),
-            ("ArmsCrossed_Skeptical", 24),
+            ("Idle_Breathing_LookAround", 44),
+            ("Swagger_Strut", 40),
+            ("Martial_TaiChi_Flow", 48),
+            ("ArmsCrossed_Skeptical", 40),
         ],
     },
 ]
@@ -1543,8 +1543,8 @@ def _build_and_export_character(spec: dict[str, Any], also_bake_vat: bool = Fals
         export_animation_mode="NLA_TRACKS",
         export_nla_strips=True,
         export_bake_animation=True,
-        export_frame_step=2,
-        export_optimize_animation_size=True,
+        export_frame_step=1,
+        export_optimize_animation_size=False,
         export_materials="EXPORT",
         export_image_format="JPEG",
         export_jpeg_quality=88,
@@ -1685,12 +1685,12 @@ def _bake_hm08_crowd_vat_binary(
         if len(poly.vertices) == 3:
             indices.extend([poly.vertices[0], poly.vertices[1], poly.vertices[2]])
 
-    # Evaluate 4 biomechanical clips x 16 frames = 64 real skeletal VAT frames!
+    # Evaluate 4 biomechanical clips x 32 frames = 128 silky-smooth real skeletal VAT frames!
     clip_defs = [
-        ("Idle_Breathing_LookAround", 16),
-        ("Walk_Personality", 16),
-        ("Swagger_Strut", 16),
-        ("Talk_And_Wave", 16),
+        ("Idle_Breathing_LookAround", 32),
+        ("Walk_Personality", 32),
+        ("Swagger_Strut", 32),
+        ("Talk_And_Wave", 32),
     ]
     all_frame_pos: list[np.ndarray] = []
     all_frame_nrm: list[np.ndarray] = []

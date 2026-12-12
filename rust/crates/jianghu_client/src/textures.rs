@@ -394,6 +394,13 @@ pub struct ProceduralTextures {
     pub m38_constable_anims: [Handle<AnimationClip>; 4],
     pub glb_m38_warlord_hu: Handle<WorldAsset>,
     pub m38_warlord_anims: [Handle<AnimationClip>; 4],
+    // M39 Northern Song Photorealistic Culinary & Gastronomy 3D Hero Assets (Blender 5.3)
+    pub glb_m39_banquet_feast: Handle<WorldAsset>,
+    pub glb_m39_diancha_tea: Handle<WorldAsset>,
+    pub glb_m39_night_market_stall: Handle<WorldAsset>,
+    pub glb_m39_lacquer_foodbox: Handle<WorldAsset>,
+    // M39 Northern Song Indoor & Outdoor Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂立轴`)
+    pub m39_signage: [Handle<Image>; 14],
     // Single-primitive meshes for GPU-instanced 1,600+ crowd citizens
     pub mesh_song_robe: Handle<Mesh>,
     pub mesh_song_head: Handle<Mesh>,
@@ -629,6 +636,26 @@ impl ProceduralTextures {
                         .from_asset("models/m38_chars/song_warlord_hu_27j.glb"),
                 )
             }),
+            glb_m39_banquet_feast: glb("m39_gastronomy/song_banquet_feast_set"),
+            glb_m39_diancha_tea: glb("m39_gastronomy/song_diancha_tea_set"),
+            glb_m39_night_market_stall: glb("m39_gastronomy/song_night_market_stall"),
+            glb_m39_lacquer_foodbox: glb("m39_gastronomy/song_lacquer_foodbox"),
+            m39_signage: [
+                asset_server.load("textures/m39_signage/plaque_qinghe_winehouse.png"),
+                asset_server.load("textures/m39_signage/plaque_jianzhan_teahouse.png"),
+                asset_server.load("textures/m39_signage/plaque_huichuntang.png"),
+                asset_server.load("textures/m39_signage/plaque_smithy.png"),
+                asset_server.load("textures/m39_signage/plaque_qixia_academy.png"),
+                asset_server.load("textures/m39_signage/plaque_night_market.png"),
+                asset_server.load("textures/m39_signage/banner_chuibing.png"),
+                asset_server.load("textures/m39_signage/banner_wine_flag.png"),
+                asset_server.load("textures/m39_signage/banner_diancha.png"),
+                asset_server.load("textures/m39_signage/banner_ice_drinks.png"),
+                asset_server.load("textures/m39_signage/couplet_winehouse_l.png"),
+                asset_server.load("textures/m39_signage/couplet_winehouse_r.png"),
+                asset_server.load("textures/m39_signage/indoor_tavern_menu_board.png"),
+                asset_server.load("textures/m39_signage/indoor_scholar_scroll.png"),
+            ],
             mesh_song_robe: asset_server.load(
                 GltfAssetLabel::Primitive {
                     mesh: 0,
@@ -697,6 +724,10 @@ impl ProceduralTextures {
         if imgs
             .iter()
             .any(|h| !asset_server.is_loaded_with_dependencies(h.id()))
+            || self
+                .m39_signage
+                .iter()
+                .any(|h| !asset_server.is_loaded_with_dependencies(h.id()))
         {
             return false;
         }
@@ -752,6 +783,10 @@ impl ProceduralTextures {
             &self.glb_tomb_portal_arch,
             &self.glb_tomb_sarcophagus,
             &self.glb_tomb_boss_crest,
+            &self.glb_m39_banquet_feast,
+            &self.glb_m39_diancha_tea,
+            &self.glb_m39_night_market_stall,
+            &self.glb_m39_lacquer_foodbox,
             &self.prop_market_crates,
             &self.prop_stoneware,
             &self.prop_marsh_rug,

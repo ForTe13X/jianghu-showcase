@@ -1,0 +1,1190 @@
+{
+  "schema_version": 1,
+  "epoch_zh": "北宋神宗元丰五年 (1082 CE)",
+  "provenance_sources": [
+    {
+      "pillar": 1,
+      "id": "yuanfeng_jiuyu_zhi_1080",
+      "citation": "王存等《元丰九域志》(1080 CE) + 《宋会要辑稿·食货》熙宁十年商税 (1077 CE) + Harvard-Fudan CHGIS v6"
+    },
+    {
+      "pillar": 2,
+      "id": "srtm_terrarium_d8",
+      "citation": "AWS Mapzen Terrarium SRTM/ETOPO z=6 (98°E–123°E, 21.5°N–41.5°N) + Pit-Filled D8 Hydrology"
+    },
+    {
+      "pillar": 3,
+      "id": "worldclim_hwsd_mwp",
+      "citation": "WorldClim v2.1 China Climate Normals + FAO HWSD v2 Soil Survey + Song Medieval Warm Period (+0.4°C)"
+    },
+    {
+      "pillar": 4,
+      "id": "song_demographics_peng_wu",
+      "citation": "《宋史·食货志》+ 彭信威《中国货币史》+ 吴松弟《中国人口史·宋辽金夏卷》+ Coale-Demeny Model East L6"
+    },
+    {
+      "pillar": 5,
+      "id": "pingjiang_yingzao_fashi",
+      "citation": "南宋《平江图》石刻实测 (1229 CE, 359桥/61坊/264巷) + 李诫《营造法式》八等材分制 (1103 CE)"
+    },
+    {
+      "pillar": 6,
+      "id": "usgs_spectral_foc_flora",
+      "citation": "USGS Spectral Library v7 / ECOSTRESS PBR Albedo Bounds + Flora of China Elevational Vegetation Bands"
+    }
+  ],
+  "dem_raster": {
+    "binary_path": "surveys/song_china_dem_256.bin",
+    "relief_map_path": "textures/m40_surveys/song_real_dem_relief.png",
+    "sha256": "1c05a94e94b708ae8e0a290a657cb53f652ccd85e6cb19b5d2ae2b0048cc98fa",
+    "width": 256,
+    "height": 256,
+    "lon_min": 98.0,
+    "lon_max": 123.0,
+    "lat_min": 21.5,
+    "lat_max": 41.5,
+    "land_cells": 57403,
+    "major_river_cells": 2223,
+    "alpine_snow_cells": 6311,
+    "max_elev_m": 5530,
+    "mean_land_elev_m": 1201
+  },
+  "empire_totals_1080": {
+    "circuits": 23,
+    "zhuhu_1080": 10406580,
+    "kehu_1080": 5482309,
+    "total_households_1080": 15888889,
+    "est_population_1080": 76266667,
+    "shangshui_guan_1077": 8850520,
+    "yuanfeng_annual_mint_guan": 5060000
+  },
+  "circuits": [
+    {
+      "id": 0,
+      "name_zh": "京东东路",
+      "name_en": "Jingdong East",
+      "capital_zh": "青州",
+      "lat_deg": 36.68,
+      "lon_deg": 118.48,
+      "anchor_km": [
+        1376,
+        405
+      ],
+      "biome_id": 0,
+      "srtm_elev_m": 83,
+      "srtm_slope_deg": 1,
+      "srtm_flow_rank": 33,
+      "zhuhu_1080": 412850,
+      "kehu_1080": 224180,
+      "total_households_1080": 637030,
+      "est_population_1080": 3057744,
+      "shangshui_guan_1077": 462400,
+      "prefectures": 8,
+      "counties": 38,
+      "post_li_from_kaifeng": 1080,
+      "mean_temp_c10": 132,
+      "jan_temp_c10": -18,
+      "jul_temp_c10": 268,
+      "annual_precip_mm": 680,
+      "soil_class": "AlluvialFluvisol",
+      "monopoly_goods_zh": "海盐·铁冶·丝绢",
+      "primary_crops_zh": "冬小麦·大豆·海盐",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 1,
+      "name_zh": "开封府界",
+      "name_en": "Kaifeng Capital",
+      "capital_zh": "开封",
+      "lat_deg": 34.79,
+      "lon_deg": 114.31,
+      "anchor_km": [
+        1096,
+        564
+      ],
+      "biome_id": 0,
+      "srtm_elev_m": 74,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 183770,
+      "kehu_1080": 51829,
+      "total_households_1080": 235599,
+      "est_population_1080": 1130875,
+      "shangshui_guan_1077": 584920,
+      "prefectures": 1,
+      "counties": 17,
+      "post_li_from_kaifeng": 0,
+      "mean_temp_c10": 145,
+      "jan_temp_c10": -4,
+      "jul_temp_c10": 274,
+      "annual_precip_mm": 640,
+      "soil_class": "AlluvialFluvisol",
+      "monopoly_goods_zh": "官酒·榷货·市舶转运",
+      "primary_crops_zh": "冬小麦·粟·蔬果",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 2,
+      "name_zh": "京东西路",
+      "name_en": "Jingdong West",
+      "capital_zh": "郓州",
+      "lat_deg": 35.85,
+      "lon_deg": 116.43,
+      "anchor_km": [
+        1238,
+        475
+      ],
+      "biome_id": 0,
+      "srtm_elev_m": 46,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 388420,
+      "kehu_1080": 206540,
+      "total_households_1080": 594960,
+      "est_population_1080": 2855808,
+      "shangshui_guan_1077": 378600,
+      "prefectures": 9,
+      "counties": 43,
+      "post_li_from_kaifeng": 420,
+      "mean_temp_c10": 141,
+      "jan_temp_c10": -12,
+      "jul_temp_c10": 272,
+      "annual_precip_mm": 650,
+      "soil_class": "AlluvialFluvisol",
+      "monopoly_goods_zh": "漕粮·铁器·鲁锦",
+      "primary_crops_zh": "冬小麦·高粱·桑蚕",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 3,
+      "name_zh": "京西北路",
+      "name_en": "Jingxi North",
+      "capital_zh": "洛阳",
+      "lat_deg": 34.62,
+      "lon_deg": 112.45,
+      "anchor_km": [
+        971,
+        578
+      ],
+      "biome_id": 3,
+      "srtm_elev_m": 182,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 296140,
+      "kehu_1080": 168920,
+      "total_households_1080": 465060,
+      "est_population_1080": 2232288,
+      "shangshui_guan_1077": 312800,
+      "prefectures": 9,
+      "counties": 62,
+      "post_li_from_kaifeng": 360,
+      "mean_temp_c10": 142,
+      "jan_temp_c10": -5,
+      "jul_temp_c10": 271,
+      "annual_precip_mm": 610,
+      "soil_class": "LoessCalcisol",
+      "monopoly_goods_zh": "汝瓷·铜铁·药材",
+      "primary_crops_zh": "冬小麦·粟·牡丹药材",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 4,
+      "name_zh": "京西南路",
+      "name_en": "Jingxi South",
+      "capital_zh": "襄州",
+      "lat_deg": 32.01,
+      "lon_deg": 112.14,
+      "anchor_km": [
+        950,
+        797
+      ],
+      "biome_id": 1,
+      "srtm_elev_m": 120,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 184320,
+      "kehu_1080": 176850,
+      "total_households_1080": 361170,
+      "est_population_1080": 1733616,
+      "shangshui_guan_1077": 198400,
+      "prefectures": 8,
+      "counties": 31,
+      "post_li_from_kaifeng": 920,
+      "mean_temp_c10": 158,
+      "jan_temp_c10": 24,
+      "jul_temp_c10": 278,
+      "annual_precip_mm": 910,
+      "soil_class": "RedUltisol",
+      "monopoly_goods_zh": "汉水竹木·茶漆·铁矿",
+      "primary_crops_zh": "水稻·小麦·桐油",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 5,
+      "name_zh": "河北东路",
+      "name_en": "Hebei East",
+      "capital_zh": "大名",
+      "lat_deg": 36.28,
+      "lon_deg": 115.15,
+      "anchor_km": [
+        1152,
+        438
+      ],
+      "biome_id": 6,
+      "srtm_elev_m": 45,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 176,
+      "zhuhu_1080": 465210,
+      "kehu_1080": 158430,
+      "total_households_1080": 623640,
+      "est_population_1080": 2993472,
+      "shangshui_guan_1077": 364200,
+      "prefectures": 14,
+      "counties": 57,
+      "post_li_from_kaifeng": 460,
+      "mean_temp_c10": 134,
+      "jan_temp_c10": -28,
+      "jul_temp_c10": 269,
+      "annual_precip_mm": 560,
+      "soil_class": "AlluvialFluvisol",
+      "monopoly_goods_zh": "沧州海盐·边贸丝绢",
+      "primary_crops_zh": "冬小麦·粟·桑麻",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 6,
+      "name_zh": "河北西路",
+      "name_en": "Hebei West",
+      "capital_zh": "真定",
+      "lat_deg": 38.14,
+      "lon_deg": 114.57,
+      "anchor_km": [
+        1114,
+        282
+      ],
+      "biome_id": 6,
+      "srtm_elev_m": 69,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 155,
+      "zhuhu_1080": 374680,
+      "kehu_1080": 132910,
+      "total_households_1080": 507590,
+      "est_population_1080": 2436432,
+      "shangshui_guan_1077": 289500,
+      "prefectures": 14,
+      "counties": 65,
+      "post_li_from_kaifeng": 890,
+      "mean_temp_c10": 126,
+      "jan_temp_c10": -34,
+      "jul_temp_c10": 265,
+      "annual_precip_mm": 510,
+      "soil_class": "LoessCalcisol",
+      "monopoly_goods_zh": "定窑白瓷·邢窑·磁州铁",
+      "primary_crops_zh": "冬小麦·谷子·棉麻",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 7,
+      "name_zh": "河东路",
+      "name_en": "Hedong",
+      "capital_zh": "太原",
+      "lat_deg": 37.87,
+      "lon_deg": 112.55,
+      "anchor_km": [
+        978,
+        305
+      ],
+      "biome_id": 3,
+      "srtm_elev_m": 792,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 104,
+      "zhuhu_1080": 368450,
+      "kehu_1080": 96720,
+      "total_households_1080": 465170,
+      "est_population_1080": 2232816,
+      "shangshui_guan_1077": 268300,
+      "prefectures": 22,
+      "counties": 81,
+      "post_li_from_kaifeng": 1180,
+      "mean_temp_c10": 98,
+      "jan_temp_c10": -62,
+      "jul_temp_c10": 236,
+      "annual_precip_mm": 460,
+      "soil_class": "LoessCalcisol",
+      "monopoly_goods_zh": "泽潞生铁·解池青盐·煤炭",
+      "primary_crops_zh": "粟·高粱·莜麦",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 8,
+      "name_zh": "永兴军路",
+      "name_en": "Yongxingjun",
+      "capital_zh": "京兆",
+      "lat_deg": 34.26,
+      "lon_deg": 108.94,
+      "anchor_km": [
+        735,
+        608
+      ],
+      "biome_id": 3,
+      "srtm_elev_m": 417,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 582340,
+      "kehu_1080": 214680,
+      "total_households_1080": 797020,
+      "est_population_1080": 3825696,
+      "shangshui_guan_1077": 418700,
+      "prefectures": 18,
+      "counties": 86,
+      "post_li_from_kaifeng": 940,
+      "mean_temp_c10": 136,
+      "jan_temp_c10": -8,
+      "jul_temp_c10": 266,
+      "annual_precip_mm": 580,
+      "soil_class": "LoessCalcisol",
+      "monopoly_goods_zh": "耀州青瓷·解盐·关中麦",
+      "primary_crops_zh": "冬小麦·粟·柿椒",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 9,
+      "name_zh": "秦凤路",
+      "name_en": "Qinfeng",
+      "capital_zh": "凤翔",
+      "lat_deg": 34.52,
+      "lon_deg": 107.4,
+      "anchor_km": [
+        632,
+        586
+      ],
+      "biome_id": 7,
+      "srtm_elev_m": 771,
+      "srtm_slope_deg": 1,
+      "srtm_flow_rank": 42,
+      "zhuhu_1080": 264890,
+      "kehu_1080": 118540,
+      "total_households_1080": 383430,
+      "est_population_1080": 1840464,
+      "shangshui_guan_1077": 224600,
+      "prefectures": 13,
+      "counties": 38,
+      "post_li_from_kaifeng": 1320,
+      "mean_temp_c10": 112,
+      "jan_temp_c10": -24,
+      "jul_temp_c10": 232,
+      "annual_precip_mm": 540,
+      "soil_class": "DesertArenosol",
+      "monopoly_goods_zh": "茶马互市·西域寒铁·甘草",
+      "primary_crops_zh": "春小麦·青稞·牧羊",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 10,
+      "name_zh": "淮南东路",
+      "name_en": "Huainan East",
+      "capital_zh": "扬州",
+      "lat_deg": 32.39,
+      "lon_deg": 119.42,
+      "anchor_km": [
+        1439,
+        765
+      ],
+      "biome_id": 5,
+      "srtm_elev_m": 10,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 468920,
+      "kehu_1080": 274160,
+      "total_households_1080": 743080,
+      "est_population_1080": 3566784,
+      "shangshui_guan_1077": 512300,
+      "prefectures": 12,
+      "counties": 38,
+      "post_li_from_kaifeng": 1150,
+      "mean_temp_c10": 152,
+      "jan_temp_c10": 16,
+      "jul_temp_c10": 279,
+      "annual_precip_mm": 1040,
+      "soil_class": "PaddyAnthrosol",
+      "monopoly_goods_zh": "两淮海盐·大运河漕粮",
+      "primary_crops_zh": "粳稻·冬麦·河蟹",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 11,
+      "name_zh": "淮南西路",
+      "name_en": "Huainan West",
+      "capital_zh": "寿州",
+      "lat_deg": 32.57,
+      "lon_deg": 116.78,
+      "anchor_km": [
+        1262,
+        750
+      ],
+      "biome_id": 5,
+      "srtm_elev_m": 17,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 115,
+      "zhuhu_1080": 394280,
+      "kehu_1080": 212640,
+      "total_households_1080": 606920,
+      "est_population_1080": 2913216,
+      "shangshui_guan_1077": 318400,
+      "prefectures": 9,
+      "counties": 34,
+      "post_li_from_kaifeng": 760,
+      "mean_temp_c10": 154,
+      "jan_temp_c10": 18,
+      "jul_temp_c10": 281,
+      "annual_precip_mm": 980,
+      "soil_class": "AlluvialFluvisol",
+      "monopoly_goods_zh": "寿州茶·淮铁·稻米",
+      "primary_crops_zh": "水稻·小麦·茶油",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 12,
+      "name_zh": "两浙路",
+      "name_en": "Liangzhe",
+      "capital_zh": "杭州",
+      "lat_deg": 30.27,
+      "lon_deg": 120.15,
+      "anchor_km": [
+        1488,
+        943
+      ],
+      "biome_id": 2,
+      "srtm_elev_m": 16,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 1246800,
+      "kehu_1080": 583290,
+      "total_households_1080": 1830090,
+      "est_population_1080": 8784432,
+      "shangshui_guan_1077": 1046800,
+      "prefectures": 14,
+      "counties": 79,
+      "post_li_from_kaifeng": 2050,
+      "mean_temp_c10": 168,
+      "jan_temp_c10": 42,
+      "jul_temp_c10": 286,
+      "annual_precip_mm": 1440,
+      "soil_class": "PaddyAnthrosol",
+      "monopoly_goods_zh": "龙泉青瓷·宋锦·明州市舶·越酒",
+      "primary_crops_zh": "双季粳稻·湖丝·春茶·阳澄蟹",
+      "mwp_yield_bps": 10250
+    },
+    {
+      "id": 13,
+      "name_zh": "江南东路",
+      "name_en": "Jiangnan East",
+      "capital_zh": "江宁",
+      "lat_deg": 32.06,
+      "lon_deg": 118.79,
+      "anchor_km": [
+        1397,
+        793
+      ],
+      "biome_id": 2,
+      "srtm_elev_m": 12,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 33,
+      "zhuhu_1080": 718460,
+      "kehu_1080": 356240,
+      "total_households_1080": 1074700,
+      "est_population_1080": 5158560,
+      "shangshui_guan_1077": 496200,
+      "prefectures": 9,
+      "counties": 48,
+      "post_li_from_kaifeng": 1460,
+      "mean_temp_c10": 160,
+      "jan_temp_c10": 26,
+      "jul_temp_c10": 283,
+      "annual_precip_mm": 1180,
+      "soil_class": "PaddyAnthrosol",
+      "monopoly_goods_zh": "景德镇影青瓷·徽墨宣纸·铜冶",
+      "primary_crops_zh": "双季稻·桑茶·竹笋",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 14,
+      "name_zh": "江南西路",
+      "name_en": "Jiangnan West",
+      "capital_zh": "洪州",
+      "lat_deg": 28.68,
+      "lon_deg": 115.86,
+      "anchor_km": [
+        1200,
+        1077
+      ],
+      "biome_id": 4,
+      "srtm_elev_m": 21,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 42,
+      "zhuhu_1080": 912350,
+      "kehu_1080": 482190,
+      "total_households_1080": 1394540,
+      "est_population_1080": 6693792,
+      "shangshui_guan_1077": 438900,
+      "prefectures": 11,
+      "counties": 49,
+      "post_li_from_kaifeng": 2140,
+      "mean_temp_c10": 176,
+      "jan_temp_c10": 52,
+      "jul_temp_c10": 293,
+      "annual_precip_mm": 1620,
+      "soil_class": "RedUltisol",
+      "monopoly_goods_zh": "洪州茶·吉州窑·银铜铅锡",
+      "primary_crops_zh": "双季稻·茶油·苎麻",
+      "mwp_yield_bps": 10250
+    },
+    {
+      "id": 15,
+      "name_zh": "荆湖北路",
+      "name_en": "Jinghu North",
+      "capital_zh": "江陵",
+      "lat_deg": 30.35,
+      "lon_deg": 112.19,
+      "anchor_km": [
+        954,
+        937
+      ],
+      "biome_id": 5,
+      "srtm_elev_m": 32,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 148,
+      "zhuhu_1080": 334620,
+      "kehu_1080": 268450,
+      "total_households_1080": 603070,
+      "est_population_1080": 2894736,
+      "shangshui_guan_1077": 286400,
+      "prefectures": 12,
+      "counties": 54,
+      "post_li_from_kaifeng": 1420,
+      "mean_temp_c10": 166,
+      "jan_temp_c10": 38,
+      "jul_temp_c10": 284,
+      "annual_precip_mm": 1160,
+      "soil_class": "PaddyAnthrosol",
+      "monopoly_goods_zh": "云梦湖鲜·荆茶·楚材",
+      "primary_crops_zh": "水稻·莲藕·鲜鱼",
+      "mwp_yield_bps": 10250
+    },
+    {
+      "id": 16,
+      "name_zh": "荆湖南路",
+      "name_en": "Jinghu South",
+      "capital_zh": "潭州",
+      "lat_deg": 28.23,
+      "lon_deg": 112.94,
+      "anchor_km": [
+        1004,
+        1115
+      ],
+      "biome_id": 1,
+      "srtm_elev_m": 81,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 492180,
+      "kehu_1080": 348920,
+      "total_households_1080": 841100,
+      "est_population_1080": 4037280,
+      "shangshui_guan_1077": 294600,
+      "prefectures": 9,
+      "counties": 39,
+      "post_li_from_kaifeng": 2180,
+      "mean_temp_c10": 174,
+      "jan_temp_c10": 48,
+      "jul_temp_c10": 292,
+      "annual_precip_mm": 1420,
+      "soil_class": "RedUltisol",
+      "monopoly_goods_zh": "长沙铜官窑·湘茶·湘绣",
+      "primary_crops_zh": "双季稻·湘莲·橘柚",
+      "mwp_yield_bps": 10250
+    },
+    {
+      "id": 17,
+      "name_zh": "福建路",
+      "name_en": "Fujian",
+      "capital_zh": "福州",
+      "lat_deg": 26.07,
+      "lon_deg": 119.3,
+      "anchor_km": [
+        1431,
+        1296
+      ],
+      "biome_id": 4,
+      "srtm_elev_m": 16,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 122,
+      "zhuhu_1080": 642740,
+      "kehu_1080": 349860,
+      "total_households_1080": 992600,
+      "est_population_1080": 4764480,
+      "shangshui_guan_1077": 428500,
+      "prefectures": 8,
+      "counties": 45,
+      "post_li_from_kaifeng": 3120,
+      "mean_temp_c10": 196,
+      "jan_temp_c10": 108,
+      "jul_temp_c10": 290,
+      "annual_precip_mm": 1520,
+      "soil_class": "RedUltisol",
+      "monopoly_goods_zh": "建溪龙团茶·建窑兔毫盏·泉州市舶",
+      "primary_crops_zh": "双季稻·龙团茶·荔枝甘蔗",
+      "mwp_yield_bps": 10250
+    },
+    {
+      "id": 18,
+      "name_zh": "成都府路",
+      "name_en": "Chengdu",
+      "capital_zh": "成都",
+      "lat_deg": 30.66,
+      "lon_deg": 104.07,
+      "anchor_km": [
+        408,
+        911
+      ],
+      "biome_id": 1,
+      "srtm_elev_m": 498,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 33,
+      "zhuhu_1080": 618940,
+      "kehu_1080": 294380,
+      "total_households_1080": 913320,
+      "est_population_1080": 4383936,
+      "shangshui_guan_1077": 592800,
+      "prefectures": 14,
+      "counties": 58,
+      "post_li_from_kaifeng": 2580,
+      "mean_temp_c10": 162,
+      "jan_temp_c10": 56,
+      "jul_temp_c10": 258,
+      "annual_precip_mm": 980,
+      "soil_class": "PaddyAnthrosol",
+      "monopoly_goods_zh": "蜀锦·交子官务·井盐·川茶",
+      "primary_crops_zh": "水稻·桑蚕·竹笋·花椒",
+      "mwp_yield_bps": 10250
+    },
+    {
+      "id": 19,
+      "name_zh": "梓州路",
+      "name_en": "Zizhou",
+      "capital_zh": "梓州",
+      "lat_deg": 31.1,
+      "lon_deg": 105.09,
+      "anchor_km": [
+        476,
+        874
+      ],
+      "biome_id": 4,
+      "srtm_elev_m": 419,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 346280,
+      "kehu_1080": 218760,
+      "total_households_1080": 565040,
+      "est_population_1080": 2712192,
+      "shangshui_guan_1077": 264100,
+      "prefectures": 14,
+      "counties": 49,
+      "post_li_from_kaifeng": 2410,
+      "mean_temp_c10": 168,
+      "jan_temp_c10": 62,
+      "jul_temp_c10": 268,
+      "annual_precip_mm": 960,
+      "soil_class": "RedUltisol",
+      "monopoly_goods_zh": "川东井盐·蜀布·药材",
+      "primary_crops_zh": "水稻·柑橘·中药材",
+      "mwp_yield_bps": 10250
+    },
+    {
+      "id": 20,
+      "name_zh": "利州路",
+      "name_en": "Lizhou",
+      "capital_zh": "兴元",
+      "lat_deg": 33.07,
+      "lon_deg": 107.03,
+      "anchor_km": [
+        607,
+        708
+      ],
+      "biome_id": 7,
+      "srtm_elev_m": 525,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 123,
+      "zhuhu_1080": 218640,
+      "kehu_1080": 142890,
+      "total_households_1080": 361530,
+      "est_population_1080": 1735344,
+      "shangshui_guan_1077": 156200,
+      "prefectures": 10,
+      "counties": 39,
+      "post_li_from_kaifeng": 1790,
+      "mean_temp_c10": 144,
+      "jan_temp_c10": 22,
+      "jul_temp_c10": 254,
+      "annual_precip_mm": 880,
+      "soil_class": "AlpineLithosol",
+      "monopoly_goods_zh": "秦巴铁矿·川陕茶马·漆木",
+      "primary_crops_zh": "水稻·麦·山珍菌菇",
+      "mwp_yield_bps": 10400
+    },
+    {
+      "id": 21,
+      "name_zh": "夔州路",
+      "name_en": "Kuizhou",
+      "capital_zh": "夔州",
+      "lat_deg": 31.02,
+      "lon_deg": 109.52,
+      "anchor_km": [
+        774,
+        880
+      ],
+      "biome_id": 7,
+      "srtm_elev_m": 535,
+      "srtm_slope_deg": 2,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 142380,
+      "kehu_1080": 164520,
+      "total_households_1080": 306900,
+      "est_population_1080": 1473120,
+      "shangshui_guan_1077": 118400,
+      "prefectures": 11,
+      "counties": 31,
+      "post_li_from_kaifeng": 2060,
+      "mean_temp_c10": 172,
+      "jan_temp_c10": 66,
+      "jul_temp_c10": 280,
+      "annual_precip_mm": 1140,
+      "soil_class": "AlpineLithosol",
+      "monopoly_goods_zh": "大宁井盐·峡江竹木·丹砂",
+      "primary_crops_zh": "稻·柑橘·桐油药材",
+      "mwp_yield_bps": 10250
+    },
+    {
+      "id": 22,
+      "name_zh": "广南东路",
+      "name_en": "Guangnan East",
+      "capital_zh": "广州",
+      "lat_deg": 23.13,
+      "lon_deg": 113.26,
+      "anchor_km": [
+        1025,
+        1543
+      ],
+      "biome_id": 4,
+      "srtm_elev_m": 15,
+      "srtm_slope_deg": 0,
+      "srtm_flow_rank": 21,
+      "zhuhu_1080": 348920,
+      "kehu_1080": 236410,
+      "total_households_1080": 585330,
+      "est_population_1080": 2809584,
+      "shangshui_guan_1077": 394500,
+      "prefectures": 14,
+      "counties": 43,
+      "post_li_from_kaifeng": 3580,
+      "mean_temp_c10": 222,
+      "jan_temp_c10": 138,
+      "jul_temp_c10": 288,
+      "annual_precip_mm": 1760,
+      "soil_class": "RedUltisol",
+      "monopoly_goods_zh": "广州市舶司·番舶香料·广瓷·沉香",
+      "primary_crops_zh": "双季稻·荔枝·蔗糖海产",
+      "mwp_yield_bps": 10250
+    }
+  ],
+  "demographics_and_economy": {
+    "household_size_x100": 480,
+    "household_size_band_x100": [
+      440,
+      530
+    ],
+    "day_labor_wage_wen": [
+      100,
+      200
+    ],
+    "rice_dou_price_wen": [
+      60,
+      110
+    ],
+    "rice_dou_normal_wen": 80,
+    "adult_daily_kcal": [
+      2250,
+      2850
+    ],
+    "urban_gini_bps": [
+      3800,
+      4600
+    ],
+    "annual_clinic_morbidity_bps": 1450,
+    "life_table_5band_annual_mort_bps": [
+      {
+        "stage": "Child(0-13)",
+        "mort_bps": 240,
+        "fertility_bps": 0
+      },
+      {
+        "stage": "Apprentice(14-24)",
+        "mort_bps": 85,
+        "fertility_bps": 1150
+      },
+      {
+        "stage": "PrimeAdult(25-49)",
+        "mort_bps": 145,
+        "fertility_bps": 1620
+      },
+      {
+        "stage": "SeniorGuild(50-64)",
+        "mort_bps": 390,
+        "fertility_bps": 0
+      },
+      {
+        "stage": "Elder(65+)",
+        "mort_bps": 980,
+        "fertility_bps": 0
+      }
+    ]
+  },
+  "urban_and_architecture": {
+    "song_chi_mm": 312,
+    "pingjiang_tu_1229": {
+      "bridges": 359,
+      "wards_fang": 61,
+      "lanes_xiang": 264,
+      "alleys_nong": 24,
+      "water_land_gates": 5,
+      "bridge_spacing_target_m": [
+        38,
+        125
+      ],
+      "main_street_width_m": [
+        4.8,
+        16.0
+      ],
+      "canal_street_parallel_ratio_bps": 8200
+    },
+    "yingzao_fashi_8_grades": [
+      {
+        "grade": 1,
+        "height_cun_x100": 900,
+        "width_cun_x100": 600,
+        "fen_mm_x10": 187,
+        "span_bays": "9-11间大殿"
+      },
+      {
+        "grade": 2,
+        "height_cun_x100": 825,
+        "width_cun_x100": 550,
+        "fen_mm_x10": 172,
+        "span_bays": "5-7间殿堂"
+      },
+      {
+        "grade": 3,
+        "height_cun_x100": 750,
+        "width_cun_x100": 500,
+        "fen_mm_x10": 156,
+        "span_bays": "3-5间殿/7间堂"
+      },
+      {
+        "grade": 4,
+        "height_cun_x100": 720,
+        "width_cun_x100": 480,
+        "fen_mm_x10": 150,
+        "span_bays": "3间殿/5间厅堂"
+      },
+      {
+        "grade": 5,
+        "height_cun_x100": 660,
+        "width_cun_x100": 440,
+        "fen_mm_x10": 137,
+        "span_bays": "小3间殿/大3间厅"
+      },
+      {
+        "grade": 6,
+        "height_cun_x100": 600,
+        "width_cun_x100": 400,
+        "fen_mm_x10": 125,
+        "span_bays": "亭榭/小厅堂"
+      },
+      {
+        "grade": 7,
+        "height_cun_x100": 525,
+        "width_cun_x100": 350,
+        "fen_mm_x10": 109,
+        "span_bays": "小殿/水榭"
+      },
+      {
+        "grade": 8,
+        "height_cun_x100": 450,
+        "width_cun_x100": 300,
+        "fen_mm_x10": 94,
+        "span_bays": "藻井/小亭"
+      }
+    ]
+  },
+  "spectral_materials_usgs": [
+    {
+      "id": "song_grey_roof_tile",
+      "name_zh": "宋代筒板青瓦",
+      "albedo_srgb": [
+        0.24,
+        0.27,
+        0.31
+      ],
+      "albedo_luma_band": [
+        0.16,
+        0.38
+      ],
+      "roughness_band": [
+        0.58,
+        0.86
+      ]
+    },
+    {
+      "id": "loess_rammed_earth",
+      "name_zh": "关中黄土夯墙",
+      "albedo_srgb": [
+        0.58,
+        0.49,
+        0.36
+      ],
+      "albedo_luma_band": [
+        0.38,
+        0.68
+      ],
+      "roughness_band": [
+        0.78,
+        0.96
+      ]
+    },
+    {
+      "id": "lime_plaster_wall",
+      "name_zh": "白灰粉墙",
+      "albedo_srgb": [
+        0.82,
+        0.79,
+        0.72
+      ],
+      "albedo_luma_band": [
+        0.68,
+        0.88
+      ],
+      "roughness_band": [
+        0.72,
+        0.92
+      ]
+    },
+    {
+      "id": "taihu_limestone",
+      "name_zh": "太湖青灰石",
+      "albedo_srgb": [
+        0.46,
+        0.47,
+        0.45
+      ],
+      "albedo_luma_band": [
+        0.34,
+        0.62
+      ],
+      "roughness_band": [
+        0.62,
+        0.88
+      ]
+    },
+    {
+      "id": "aged_cedar_timber",
+      "name_zh": "风化杉松梁木",
+      "albedo_srgb": [
+        0.34,
+        0.24,
+        0.16
+      ],
+      "albedo_luma_band": [
+        0.18,
+        0.44
+      ],
+      "roughness_band": [
+        0.64,
+        0.88
+      ]
+    },
+    {
+      "id": "cinnabar_lacquer",
+      "name_zh": "朱漆髹饰",
+      "albedo_srgb": [
+        0.56,
+        0.15,
+        0.12
+      ],
+      "albedo_luma_band": [
+        0.18,
+        0.42
+      ],
+      "roughness_band": [
+        0.24,
+        0.48
+      ]
+    },
+    {
+      "id": "ru_celadon_glaze",
+      "name_zh": "汝窑天青釉",
+      "albedo_srgb": [
+        0.58,
+        0.72,
+        0.7
+      ],
+      "albedo_luma_band": [
+        0.52,
+        0.78
+      ],
+      "roughness_band": [
+        0.14,
+        0.32
+      ]
+    },
+    {
+      "id": "jianzhan_tenmoku",
+      "name_zh": "建窑兔毫黑釉",
+      "albedo_srgb": [
+        0.11,
+        0.1,
+        0.09
+      ],
+      "albedo_luma_band": [
+        0.05,
+        0.22
+      ],
+      "roughness_band": [
+        0.16,
+        0.34
+      ]
+    },
+    {
+      "id": "song_indigo_brocade",
+      "name_zh": "靛蓝宋锦",
+      "albedo_srgb": [
+        0.18,
+        0.28,
+        0.42
+      ],
+      "albedo_luma_band": [
+        0.16,
+        0.4
+      ],
+      "roughness_band": [
+        0.68,
+        0.9
+      ]
+    },
+    {
+      "id": "river_granite_cobble",
+      "name_zh": "青石板路",
+      "albedo_srgb": [
+        0.42,
+        0.43,
+        0.41
+      ],
+      "albedo_luma_band": [
+        0.28,
+        0.56
+      ],
+      "roughness_band": [
+        0.55,
+        0.85
+      ]
+    },
+    {
+      "id": "aeolian_desert_sand",
+      "name_zh": "鸣沙石英风沙",
+      "albedo_srgb": [
+        0.74,
+        0.62,
+        0.44
+      ],
+      "albedo_luma_band": [
+        0.52,
+        0.78
+      ],
+      "roughness_band": [
+        0.78,
+        0.96
+      ]
+    },
+    {
+      "id": "alpine_basalt_scree",
+      "name_zh": "祁连寒岩玄武",
+      "albedo_srgb": [
+        0.28,
+        0.29,
+        0.31
+      ],
+      "albedo_luma_band": [
+        0.18,
+        0.4
+      ],
+      "roughness_band": [
+        0.7,
+        0.94
+      ]
+    }
+  ],
+  "botanical_elevation_bands_foc": [
+    {
+      "band_id": 0,
+      "name_zh": "河岸水乡林带",
+      "elev_m": [
+        0,
+        450
+      ],
+      "species_zh": "垂柳·毛竹·香樟·荷莲"
+    },
+    {
+      "band_id": 1,
+      "name_zh": "华东常绿阔叶带",
+      "elev_m": [
+        450,
+        1100
+      ],
+      "species_zh": "青冈栎·茶树·桂花·银杏"
+    },
+    {
+      "band_id": 2,
+      "name_zh": "秦巴落叶阔叶带",
+      "elev_m": [
+        1100,
+        1850
+      ],
+      "species_zh": "红枫·桦木·辽东栎·野山参"
+    },
+    {
+      "band_id": 3,
+      "name_zh": "山地针阔混交带",
+      "elev_m": [
+        1850,
+        2600
+      ],
+      "species_zh": "油松·华山松·白桦·冷杉"
+    },
+    {
+      "band_id": 4,
+      "name_zh": "亚高山暗针叶带",
+      "elev_m": [
+        2600,
+        3400
+      ],
+      "species_zh": "云杉·悬崖古柏·杜鹃灌丛"
+    },
+    {
+      "band_id": 5,
+      "name_zh": "高山流石积雪带",
+      "elev_m": [
+        3400,
+        6500
+      ],
+      "species_zh": "雪莲·寒岩苔藓·永久积雪"
+    }
+  ]
+}

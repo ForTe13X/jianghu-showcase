@@ -1007,7 +1007,11 @@ fn try_load_hm08_vat_binary(
     let vcount = read_u32(&bytes, &mut off) as usize;
     let icount = read_u32(&bytes, &mut off) as usize;
     let total_frames = read_u32(&bytes, &mut off) as usize;
-    if vcount == 0 || icount == 0 || total_frames != VAT_TOTAL_FRAMES {
+    if vcount == 0
+        || icount == 0
+        || total_frames == 0
+        || !total_frames.is_multiple_of(VAT_CLIP_COUNT)
+    {
         return None;
     }
     let bbox_min = Vec3::new(
@@ -1204,24 +1208,28 @@ pub fn sync_song_crowd_vat(
             let yaw = -(f32::from(agents.yaw_u16[i]) / 65_536.0) * TAU;
             let speed_sq =
                 i64::from(agents.vel_x_mm[i]).pow(2) + i64::from(agents.vel_z_mm[i]).pow(2);
-            let clip_idx = if agents.anim_state[i] == ANIM_RUN || speed_sq > 9_000_000 {
+            let frames_per_clip = (state.vat_params.tex_info.y as usize / VAT_CLIP_COUNT).max(1);
+            let fpc_f = frames_per_clip as f32;
+            let speed_mps = (speed_sq as f32).sqrt() * 0.001;
+            let clip_idx = if agents.anim_state[i] == ANIM_RUN || speed_mps > 2.85 {
                 2usize
-            } else if agents.anim_state[i] == ANIM_IDLE && speed_sq < 60_000 {
+            } else if agents.anim_state[i] == ANIM_IDLE && speed_mps < 0.25 {
                 if (i & 3) == 0 { 3usize } else { 0usize }
             } else {
                 1usize
             };
-            let phase_off = (i as f32) * 0.37;
-            let rate = match clip_idx {
-                0 => 4.2,
-                1 => 11.5,
-                2 => 18.0,
-                _ => 6.8,
+            let phase_off = (i as f32) * 0.73;
+            // M39 Velocity-locked silky VAT playback scaled dynamically to frames_per_clip (32f/clip)!
+            let cycles_per_sec = match clip_idx {
+                0 => 0.26,
+                1 => (speed_mps / 1.38).clamp(0.45, 1.55),
+                2 => (speed_mps / 2.60).clamp(0.75, 1.85),
+                _ => 0.36,
             };
-            let f_in_clip = (t_sec * rate + phase_off).rem_euclid(VAT_CLIP_FRAMES as f32);
+            let f_in_clip = (t_sec * cycles_per_sec * fpc_f + phase_off).rem_euclid(fpc_f);
             let f0 = f_in_clip.floor();
-            let f1 = (f0 + 1.0) % VAT_CLIP_FRAMES as f32;
-            let base_row = (clip_idx * VAT_CLIP_FRAMES) as f32;
+            let f1 = (f0 + 1.0) % fpc_f;
+            let base_row = (clip_idx * frames_per_clip) as f32;
             let pal = SONG_VAT_PALETTES
                 [(agents.palette_idx[i] as usize + (i % 8)) % SONG_VAT_PALETTES.len()];
             let h_scale = 0.92 + ((i * 37) % 17) as f32 * 0.01;

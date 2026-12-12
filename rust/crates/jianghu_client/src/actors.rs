@@ -23,8 +23,54 @@ pub fn m(mm: i32) -> f32 {
 }
 
 #[inline]
+pub fn sim_yaw_rad(yaw_u16: u16) -> f32 {
+    -(f32::from(yaw_u16) / 65_536.0) * std::f32::consts::TAU
+}
+
+#[inline]
 pub fn sim_yaw_quat(yaw_u16: u16) -> Quat {
-    Quat::from_rotation_y(-(f32::from(yaw_u16) / 65_536.0) * std::f32::consts::TAU)
+    Quat::from_rotation_y(sim_yaw_rad(yaw_u16))
+}
+
+#[inline]
+fn wrap_angle_diff(target: f32, current: f32) -> f32 {
+    let mut d = (target - current) % std::f32::consts::TAU;
+    if d > std::f32::consts::PI {
+        d -= std::f32::consts::TAU;
+    } else if d < -std::f32::consts::PI {
+        d += std::f32::consts::TAU;
+    }
+    d
+}
+
+/// M39 Critically-damped visual motion & posture smoother for the Hero (`PlayerRoot` + `PlayerSkinnedRig`):
+/// eliminates 1-frame yaw snapping, rigid pogo-stick bobbing, clip chatter, and foot-sliding!
+#[derive(Resource, Default)]
+pub struct HeroMotionSmoother {
+    pub initialized: bool,
+    pub smoothed_yaw: f32,
+    pub yaw_rate: f32,
+    pub smoothed_speed_mps: f32,
+    pub smoothed_pitch: f32,
+    pub smoothed_bank: f32,
+    /// Hysteresis locomotion state (`0=Idle, 1=Walk, 2=Run`) preventing start/stop animation flicker.
+    pub loco_tier: u8,
+}
+
+/// M39 Per-NPC smooth visual kinematics + HM08 foot-pinning flag (strips all legacy rigid puppet
+/// bobbing/sway/foot-twisting on 27-joint skeletal HM08 Song townsfolk!).
+#[derive(Component)]
+pub struct NpcMotionSmoother {
+    pub initialized: bool,
+    pub smoothed_yaw: f32,
+    pub smoothed_speed_mps: f32,
+    pub has_hm08_rig: bool,
+}
+
+/// M39 Live carried 3D Northern Song `朱漆食盒` lacquer food-box swinging gently in a takeout runner's hand.
+#[derive(Component)]
+pub struct NpcCarriedFoodBox {
+    pub idx: usize,
 }
 
 #[derive(Component)]
@@ -353,6 +399,7 @@ pub fn spawn_actors(
         active_clip: RIG_CLIP_IDLE,
         clip_time: 0.0,
     });
+    commands.insert_resource(HeroMotionSmoother::default());
     let npc_clip_sets: [&[Handle<AnimationClip>; 4]; 5] = [
         &tex.m38_heroine_anims,
         &tex.m38_scholar_anims,
@@ -816,6 +863,13 @@ pub fn spawn_actors(
             0.94 + ((sim.agents.seed_id[i] & 0xF) as f32 * 0.008)
         };
         let has_hat = sim.agents.has_hat[i] != 0;
+        let bound_resident = sim.life_sim.resident_for_agent(i);
+        let use_hm08_boss = is_boss && !dense_crowd;
+        let use_hm08_citizen = !is_boss
+            && !dense_crowd
+            && (i < 64 || bound_resident.is_some())
+            && fac != Faction::Monk;
+        let has_hm08_rig = !is_wildling && (use_hm08_boss || use_hm08_citizen);
 
         commands
             .spawn((
@@ -824,7 +878,13 @@ pub fn spawn_actors(
                     is_wildling,
                     base_scale: scale,
                 },
-                Transform::from_xyz(m(sim.agents.rel_x_mm[i]), 0.04, m(sim.agents.rel_z_mm[i]))
+                NpcMotionSmoother {
+                    initialized: false,
+                    smoothed_yaw: sim_yaw_rad(sim.agents.yaw_u16[i]),
+                    smoothed_speed_mps: 0.0,
+                    has_hm08_rig,
+                },
+                Transform::from_xyz(m(sim.agents.rel_x_mm[i]), 0.0, m(sim.agents.rel_z_mm[i]))
                     .with_rotation(sim_yaw_quat(sim.agents.yaw_u16[i]))
                     .with_scale(Vec3::splat(scale)),
                 Visibility::Visible,
@@ -892,8 +952,6 @@ pub fn spawn_actors(
                 //   authentic Song coiffures, *dongpojin*, *zhanjiao futou*, live C2 animations + 10-FACS)!
                 let is_combatant =
                     matches!(fac, Faction::BlackwindBandit | Faction::SixDoorsConstable);
-                let use_hm08_boss = is_boss && !dense_crowd;
-                let use_hm08_citizen = !is_boss && !dense_crowd && i < 64 && fac != Faction::Monk;
                 if use_hm08_boss {
                     let hx = sim.agents.home_x_mm[i];
                     let hz = sim.agents.home_z_mm[i];
@@ -964,6 +1022,16 @@ pub fn spawn_actors(
                             .with_scale(Vec3::splat(scale_adj)),
                         Visibility::Visible,
                     ));
+                    // M39: If bound to a live Northern Song Takeout Runner (`食盒外卖跑堂`), attach
+                    // the 3-tier cinnabar-and-gold `朱漆食盒` lacquer food-box swinging in hand!
+                    if bound_resident.is_some_and(|r| r.is_takeout_runner) {
+                        p.spawn((
+                            NpcCarriedFoodBox { idx: i },
+                            WorldAssetRoot(tex.glb_m39_lacquer_foodbox.clone()),
+                            Transform::from_xyz(0.18, 0.54, 0.34).with_scale(Vec3::splat(1.12)),
+                            Visibility::Visible,
+                        ));
+                    }
                 } else {
                     p.spawn((
                         NpcVisualBody {
@@ -1397,6 +1465,9 @@ pub fn spawn_actors(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_player_and_telegraph(
     sim: Res<crate::SimRes>,
+    dt_step: Res<crate::FrameSimDelta>,
+    rig_ctrl: Res<HeroRigController>,
+    mut smoother: ResMut<HeroMotionSmoother>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     actor_res: Res<ActorMaterials>,
     mut player_q: Query<&mut Transform, With<PlayerRoot>>,
@@ -1512,6 +1583,27 @@ pub fn sync_player_and_telegraph(
     }
 
     if let Ok(mut ptf) = player_q.single_mut() {
+        let dt = dt_step.seconds.clamp(0.004, 0.05);
+        let raw_yaw = sim_yaw_rad(p.yaw_u16);
+        let speed_mps =
+            ((f32::from(p.vel_x_mm as i16)).hypot(f32::from(p.vel_z_mm as i16)) * 0.001).max(
+                ((i64::from(p.vel_x_mm).pow(2) + i64::from(p.vel_z_mm).pow(2)) as f32).sqrt()
+                    * 0.001,
+            );
+        if !smoother.initialized {
+            smoother.initialized = true;
+            smoother.smoothed_yaw = raw_yaw;
+            smoother.smoothed_speed_mps = speed_mps;
+        }
+        // Critically-damped shortest-arc angular smoothing (eliminates 1-frame puppet yaw snaps!)
+        let yaw_alpha = 1.0 - (-13.5 * dt).exp();
+        let yaw_err = wrap_angle_diff(raw_yaw, smoother.smoothed_yaw);
+        let yaw_delta = yaw_err * yaw_alpha;
+        smoother.smoothed_yaw += yaw_delta;
+        smoother.yaw_rate = (yaw_delta / dt).clamp(-8.0, 8.0);
+        let spd_alpha = 1.0 - (-11.0 * dt).exp();
+        smoother.smoothed_speed_mps += (speed_mps - smoother.smoothed_speed_mps) * spd_alpha;
+
         let interact_u = if p.interact_anim_ticks > 0 {
             let u = 1.0 - (f32::from(p.interact_anim_ticks) / 22.0).clamp(0.0, 1.0);
             (u * std::f32::consts::PI).sin()
@@ -1521,15 +1613,22 @@ pub fn sync_player_and_telegraph(
         let on_stair_slope = p.elevation_mm > 150
             && (p.elevation_mm % 3_450) > 220
             && (p.elevation_mm % 3_450) < 3_250;
-        let bob = match p.anim_state {
-            ANIM_RUN => phase.sin().abs() * if on_stair_slope { 0.16 } else { 0.12 },
-            ANIM_WALK => phase.sin().abs() * if on_stair_slope { 0.09 } else { 0.06 },
-            _ => (t * 2.6).sin() * 0.025,
-        };
-        let crouch = if sim.deck.charging {
-            -0.10 * charge
+        // M39 ROOT-CAUSE FIX: When the 27-joint foot-pinned HM08 skeleton is linked, ZERO rigid
+        // pogo-stick vertical `bob` or `crouch` offset on `PlayerRoot`! Feet stay glued to the ground.
+        let (bob, crouch, ground_pad) = if rig_ctrl.linked {
+            (0.0, 0.0, 0.0)
         } else {
-            -0.16 * interact_u
+            let b = match p.anim_state {
+                ANIM_RUN => phase.sin().abs() * if on_stair_slope { 0.16 } else { 0.12 },
+                ANIM_WALK => phase.sin().abs() * if on_stair_slope { 0.09 } else { 0.06 },
+                _ => (t * 2.6).sin() * 0.025,
+            };
+            let c = if sim.deck.charging {
+                -0.10 * charge
+            } else {
+                -0.16 * interact_u
+            };
+            (b, c, if p.is_indoors { 0.06 } else { 0.03 })
         };
         let ult_lift = if p.ultimate_iframe_ticks > 0 {
             let u = 1.0 - (f32::from(p.ultimate_iframe_ticks) / 42.0).clamp(0.0, 1.0);
@@ -1543,12 +1642,8 @@ pub fn sync_player_and_telegraph(
             m(p.elevation_mm
                 .max(sim.scene.ground_height_mm(p.x_mm, p.z_mm)))
         };
-        ptf.translation = Vec3::new(
-            px,
-            base_y + if p.is_indoors { 0.06 } else { 0.03 } + bob + crouch + ult_lift,
-            pz,
-        );
-        ptf.rotation = sim_yaw_quat(p.yaw_u16);
+        ptf.translation = Vec3::new(px, base_y + ground_pad + bob + crouch + ult_lift, pz);
+        ptf.rotation = Quat::from_rotation_y(smoother.smoothed_yaw);
     }
     if let Ok(mut ttf) = torso_q.single_mut() {
         let pitch_lean = if p.anim_state == ANIM_DASH {
@@ -1829,6 +1924,7 @@ pub fn sync_hero_skinned_animation(
     dt_step: Res<crate::FrameSimDelta>,
     actor_res: Res<ActorMaterials>,
     mut rig_ctrl: ResMut<HeroRigController>,
+    mut smoother: ResMut<HeroMotionSmoother>,
     mats: Res<Assets<StandardMaterial>>,
     children_q: Query<&Children>,
     name_q: Query<&Name>,
@@ -1882,29 +1978,33 @@ pub fn sync_hero_skinned_animation(
         } else {
             0.0
         };
-    let forward_pitch = interact_bow
-        + if p.guard_ticks > 0 {
-            -0.14
-        } else if airborne {
-            if p.vel_y_mm > 0 { -0.22 } else { 0.28 }
-        } else if p.liumai_stream_ticks > 0 {
-            0.16
-        } else if p.on_rooftop {
-            0.20
-        } else if on_stair_slope {
-            0.14
-        } else {
-            0.0
-        };
-    let bank_roll = if airborne {
-        (t * 7.5).sin() * 0.12
-    } else if p.guard_ticks > 0 {
-        -0.12
-    } else if p.feilong_sentry_ticks > 0 {
-        (t * 4.2).sin() * 0.06
+    let target_pitch = if p.guard_ticks > 0 {
+        -0.06
+    } else if airborne {
+        if p.vel_y_mm > 0 { -0.16 } else { 0.18 }
+    } else if p.on_rooftop {
+        0.09
+    } else if on_stair_slope {
+        0.07
+    } else if smoother.smoothed_speed_mps > 2.6 {
+        0.055
     } else {
-        0.0
+        interact_bow * 0.35
     };
+    // Subtle natural inertial turn banking (body leans gently into curved turns, never rigid-rocking!)
+    let target_bank = if airborne {
+        (t * 6.5).sin() * 0.08
+    } else if p.guard_ticks > 0 {
+        -0.06
+    } else {
+        (-smoother.yaw_rate * 0.032 * (smoother.smoothed_speed_mps / 2.2).clamp(0.0, 1.0))
+            .clamp(-0.11, 0.11)
+    };
+    let lean_alpha = 1.0 - (-9.5 * dt_step.seconds.clamp(0.004, 0.05)).exp();
+    smoother.smoothed_pitch += (target_pitch - smoother.smoothed_pitch) * lean_alpha;
+    smoother.smoothed_bank += (target_bank - smoother.smoothed_bank) * lean_alpha;
+    let forward_pitch = smoother.smoothed_pitch;
+    let bank_roll = smoother.smoothed_bank;
     let activity = p.active_activity;
     let sleeping = activity == ActivityKind::Sleep;
     let relaxing = activity == ActivityKind::Relax;
@@ -1915,9 +2015,9 @@ pub fn sync_hero_skinned_animation(
         .map(|h| {
             let gp = (f32::from(h.gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
             if h.speed_mm_s > 400 {
-                gp.sin().abs() * 0.11
+                gp.sin().abs() * 0.075
             } else {
-                (t * 2.0).sin() * 0.015
+                (t * 2.0).sin() * 0.010
             }
         })
         .unwrap_or(0.0);
@@ -1944,34 +2044,65 @@ pub fn sync_hero_skinned_animation(
             bank_roll,
         )
     };
-    let breathe =
-        1.0 + (t * if sleeping { 1.4 } else { 2.4 }).sin() * if sleeping { 0.026 } else { 0.016 };
-    let crouch = if p.guard_ticks > 0 { 0.94 } else { 1.0 };
-    rig_tf.scale = Vec3::new(1.0, breathe * crouch, 1.0);
+    // M39 ROOT-CAUSE FIX: Keep uniform `1.0` scale on HM08 skeleton (no rubber vertical squash-stretch;
+    // chest/ribcage breathing comes organically from the 27-joint skeletal animation!).
+    rig_tf.scale = Vec3::ONE;
 
-    let speed_sq = i64::from(p.vel_x_mm).pow(2) + i64::from(p.vel_z_mm).pow(2);
+    // Velocity-hysteresis locomotion tier (eliminates Walk/Idle/Run chatter around start/stop!)
+    let v_mps = smoother.smoothed_speed_mps;
+    smoother.loco_tier = match smoother.loco_tier {
+        0 => {
+            if v_mps > 2.95 {
+                2
+            } else if v_mps > 0.34 {
+                1
+            } else {
+                0
+            }
+        }
+        1 => {
+            if v_mps > 2.95 {
+                2
+            } else if v_mps < 0.16 {
+                0
+            } else {
+                1
+            }
+        }
+        _ => {
+            if v_mps < 0.16 {
+                0
+            } else if v_mps < 2.35 {
+                1
+            } else {
+                2
+            }
+        }
+    };
+    // Exact stride-speed locking (`v_mps / stride_m`) + silky `0.22–0.32 s` cross-fade blends!
     let (target_clip, speed, blend_s, looping) = if p.ultimate_iframe_ticks > 0 {
-        (RIG_CLIP_ULT, 1.05f32, 0.08f32, false)
+        (RIG_CLIP_ULT, 1.05f32, 0.14f32, false)
     } else if p.interact_anim_ticks > 0
         || matches!(
             activity,
             ActivityKind::Greeting | ActivityKind::Chatting | ActivityKind::Purchased
         )
     {
-        (RIG_CLIP_BOW, 1.0, 0.10, true)
+        (RIG_CLIP_BOW, 0.96, 0.24, true)
     } else if p.action_ticks > 0 {
-        (RIG_CLIP_SLASH, 1.55, 0.06, true)
-    } else if p.dash_ticks > 0 || airborne || speed_sq > 2_800 * 2_800 {
-        (
-            RIG_CLIP_RUN,
-            if p.on_rooftop { 1.48 } else { 1.24 },
-            0.09,
-            true,
-        )
-    } else if speed_sq > 260 * 260 {
-        (RIG_CLIP_WALK, 1.15, 0.12, true)
+        (RIG_CLIP_SLASH, 1.42, 0.12, true)
+    } else if p.dash_ticks > 0 || airborne || smoother.loco_tier == 2 {
+        let run_spd = if p.on_rooftop {
+            (v_mps / 2.65).clamp(1.05, 1.75)
+        } else {
+            (v_mps / 2.75).clamp(0.88, 1.70)
+        };
+        (RIG_CLIP_RUN, run_spd, 0.22, true)
+    } else if smoother.loco_tier == 1 {
+        let walk_spd = (v_mps / 1.40).clamp(0.55, 1.65);
+        (RIG_CLIP_WALK, walk_spd, 0.26, true)
     } else {
-        (RIG_CLIP_IDLE, 0.95, 0.16, true)
+        (RIG_CLIP_IDLE, 0.92, 0.32, true)
     };
     let clip_changed = rig_ctrl.active_clip != target_clip;
     if clip_changed {
@@ -3107,8 +3238,11 @@ pub fn sync_hm08_facs_and_npc_clips(
             let anim = sim.agents.anim_state[i];
             let spd_sq =
                 i64::from(sim.agents.vel_x_mm[i]).pow(2) + i64::from(sim.agents.vel_z_mm[i]).pow(2);
+            let spd_mps = (spd_sq as f32).sqrt() * 0.001;
             let attacking = anim == ANIM_ATTACK;
-            let moving = anim == ANIM_RUN || anim == ANIM_WALK || spd_sq > 120 * 120;
+            let moving =
+                anim == ANIM_RUN || (anim == ANIM_WALK && spd_mps > 0.22) || spd_mps > 0.34;
+            let live_res = sim.life_sim.resident_for_agent(i);
             let clip = if !alive {
                 0usize
             } else if attacking {
@@ -3118,23 +3252,37 @@ pub fn sync_hm08_facs_and_npc_clips(
                     _ => 2,
                 }
             } else if moving {
-                1usize // Walk_Personality or Warlord Swagger_Strut
-            } else {
-                // Idle / lively conversing / bow greeting varied deterministically by NPC!
-                if ((sim.tick / 240) as usize + i).is_multiple_of(5) {
-                    3usize // Talk_And_Wave / Bow / Celebrate / ArmsCrossed
-                } else {
-                    0usize // Idle_Breathing_LookAround
+                1usize // Walk_Personality or Warlord Swagger_Strut (velocity-locked!)
+            } else if let Some(res) = live_res {
+                // M39 Drive expressive HM08 life-routine animations directly from `LivingResident::goal`!
+                use jianghu_sim::LiveActivityGoal as G;
+                match res.goal {
+                    G::CookingWok | G::WhiskingTea | G::WorkingCraft => {
+                        if arch == 1 { 2 } else { 3 } // Inspect / Talk & Craft gesture
+                    }
+                    G::DawnBreakfast
+                    | G::MiddayDining
+                    | G::NightMarketDining
+                    | G::TeaContestSocial
+                    | G::GreetingNeighbor => {
+                        if arch == 0 || arch == 1 { 2 } else { 3 } // Polite Song greeting / warm conversation
+                    }
+                    _ => 0usize,
                 }
+            } else if ((sim.tick / 360) as usize + i).is_multiple_of(5) {
+                3usize
+            } else {
+                0usize
             };
+            // Exact stride-speed locking for moving HM08 NPCs -> zero foot-sliding!
             let spd = if !alive {
                 0.0
             } else if attacking {
-                1.35
-            } else if anim == ANIM_RUN {
-                1.25
+                1.28
+            } else if moving {
+                (spd_mps / 1.38).clamp(0.48, 1.75)
             } else {
-                0.95
+                0.88
             };
             (clip.min(3), spd, alive, attacking, moving)
         } else {
@@ -3222,7 +3370,7 @@ pub fn sync_hm08_facs_and_npc_clips(
                             let active = tr.play(
                                 &mut player,
                                 node,
-                                std::time::Duration::from_secs_f32(0.14),
+                                std::time::Duration::from_secs_f32(0.28),
                             );
                             if alive {
                                 active.repeat();
@@ -3245,20 +3393,38 @@ pub fn sync_hm08_facs_and_npc_clips(
 pub fn sync_npcs_and_projectiles(
     mut commands: Commands,
     sim_res: Res<crate::SimRes>,
+    dt_step: Res<crate::FrameSimDelta>,
     mut actor_res: ResMut<ActorMaterials>,
     cam_q: Query<(&GlobalTransform, &Projection), (With<Camera3d>, With<IsDefaultUiCamera>)>,
     mut npc_q: Query<
-        (&NpcRoot, &mut Transform),
+        (&NpcRoot, &mut NpcMotionSmoother, &mut Transform),
         (
             Without<NpcArmSwing>,
             Without<WildlingNeck>,
             Without<ProjectileVisual>,
+            Without<NpcCarriedFoodBox>,
+        ),
+    >,
+    mut foodbox_q: Query<
+        (&NpcCarriedFoodBox, &mut Transform, &mut Visibility),
+        (
+            Without<NpcRoot>,
+            Without<NpcArmSwing>,
+            Without<WildlingNeck>,
+            Without<ProjectileVisual>,
+            Without<NpcLodDetail>,
+            Without<NpcWindupRing>,
+            Without<NpcStunHalo>,
         ),
     >,
     mut npc_body_q: Query<(&NpcVisualBody, &mut MeshMaterial3d<StandardMaterial>)>,
     mut npc_lod_q: Query<
         (&NpcLodDetail, &mut Visibility),
-        (Without<NpcWindupRing>, Without<NpcStunHalo>),
+        (
+            Without<NpcWindupRing>,
+            Without<NpcStunHalo>,
+            Without<NpcCarriedFoodBox>,
+        ),
     >,
     mut npc_arm_q: Query<
         (&NpcArmSwing, &mut Transform),
@@ -3266,6 +3432,7 @@ pub fn sync_npcs_and_projectiles(
             Without<NpcRoot>,
             Without<WildlingNeck>,
             Without<ProjectileVisual>,
+            Without<NpcCarriedFoodBox>,
         ),
     >,
     mut npc_neck_q: Query<
@@ -3274,15 +3441,24 @@ pub fn sync_npcs_and_projectiles(
             Without<NpcRoot>,
             Without<NpcArmSwing>,
             Without<ProjectileVisual>,
+            Without<NpcCarriedFoodBox>,
         ),
     >,
     mut npc_wind_q: Query<
         (&NpcWindupRing, &mut Visibility),
-        (Without<NpcLodDetail>, Without<NpcStunHalo>),
+        (
+            Without<NpcLodDetail>,
+            Without<NpcStunHalo>,
+            Without<NpcCarriedFoodBox>,
+        ),
     >,
     mut npc_stun_q: Query<
         (&NpcStunHalo, &mut Visibility),
-        (Without<NpcLodDetail>, Without<NpcWindupRing>),
+        (
+            Without<NpcLodDetail>,
+            Without<NpcWindupRing>,
+            Without<NpcCarriedFoodBox>,
+        ),
     >,
     mut proj_q: Query<
         &mut Transform,
@@ -3291,6 +3467,7 @@ pub fn sync_npcs_and_projectiles(
             Without<NpcRoot>,
             Without<NpcArmSwing>,
             Without<WildlingNeck>,
+            Without<NpcCarriedFoodBox>,
         ),
     >,
 ) {
@@ -3306,8 +3483,10 @@ pub fn sync_npcs_and_projectiles(
         })
         .unwrap_or(1.0);
 
+    let dt = dt_step.seconds.clamp(0.004, 0.05);
+    let yaw_alpha = 1.0 - (-10.5 * dt).exp();
     let mut lod_counts = [0usize; 3];
-    for (tag, mut tf) in &mut npc_q {
+    for (tag, mut sm, mut tf) in &mut npc_q {
         let i = tag.idx;
         let (nx, nz) = (m(sim.agents.rel_x_mm[i]), m(sim.agents.rel_z_mm[i]));
         let eff_dist = ((nx - px).powi(2) + (nz - pz).powi(2)).sqrt() * zoom.max(0.9);
@@ -3320,6 +3499,19 @@ pub fn sync_npcs_and_projectiles(
         };
         lod_counts[lod] += 1;
 
+        let raw_yaw = sim_yaw_rad(sim.agents.yaw_u16[i]);
+        let raw_spd = ((i64::from(sim.agents.vel_x_mm[i]).pow(2)
+            + i64::from(sim.agents.vel_z_mm[i]).pow(2)) as f32)
+            .sqrt()
+            * 0.001;
+        if !sm.initialized {
+            sm.initialized = true;
+            sm.smoothed_yaw = raw_yaw;
+            sm.smoothed_speed_mps = raw_spd;
+        }
+        sm.smoothed_yaw += wrap_angle_diff(raw_yaw, sm.smoothed_yaw) * yaw_alpha;
+        sm.smoothed_speed_mps += (raw_spd - sm.smoothed_speed_mps) * yaw_alpha;
+
         let phase_n = (f32::from(sim.agents.anim_phase[i]) / 65_536.0) * std::f32::consts::TAU;
         let ground_y = m(sim
             .scene
@@ -3327,60 +3519,65 @@ pub fn sync_npcs_and_projectiles(
             .0);
         if sim.agents.ai_state[i] == AI_DEAD || sim.agents.anim_state[i] == ANIM_DEAD {
             tf.translation = Vec3::new(nx, ground_y + 0.24, nz);
-            tf.rotation = sim_yaw_quat(sim.agents.yaw_u16[i]) * Quat::from_rotation_x(1.48);
+            tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw) * Quat::from_rotation_x(1.48);
+        } else if sm.has_hm08_rig {
+            // M39 ROOT-CAUSE FIX: Foot-pinned 27-joint HM08 Song NPCs NEVER receive artificial
+            // rigid-body `bob`, `sway`, or `stride_twist`! All natural hip/chest motion comes strictly
+            // from the C² skeletal armature while feet stay smoothly planted at `ground_y`.
+            tf.translation = Vec3::new(nx, ground_y, nz);
+            tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw);
         } else {
             let bob = match sim.agents.anim_state[i] {
                 ANIM_RUN if lod < 2 => {
-                    phase_n.sin().abs() * if tag.is_wildling { 0.16 } else { 0.11 }
+                    phase_n.sin().abs() * if tag.is_wildling { 0.14 } else { 0.08 }
                 }
-                ANIM_WALK if lod == 0 => phase_n.sin().abs() * 0.055,
+                ANIM_WALK if lod == 0 => phase_n.sin().abs() * 0.04,
                 _ => 0.0,
             };
             let sway = if !tag.is_wildling && lod < 2 && sim.agents.anim_state[i] == ANIM_WALK {
-                phase_n.cos() * 0.045
+                phase_n.cos() * 0.032
             } else {
                 0.0
             };
-            tf.translation = Vec3::new(nx, ground_y + 0.04 + bob, nz);
+            tf.translation = Vec3::new(nx, ground_y + 0.02 + bob, nz);
             if tag.is_wildling {
                 let graze_pitch = if sim.agents.anim_state[i] == ANIM_RUN {
-                    phase_n.sin() * 0.09
+                    phase_n.sin() * 0.08
                 } else {
-                    ((t * 1.15 + i as f32 * 0.93).sin().max(0.0)) * -0.18
+                    ((t * 1.15 + i as f32 * 0.93).sin().max(0.0)) * -0.16
                 };
                 tf.rotation =
-                    sim_yaw_quat(sim.agents.yaw_u16[i]) * Quat::from_rotation_z(graze_pitch);
+                    Quat::from_rotation_y(sm.smoothed_yaw) * Quat::from_rotation_z(graze_pitch);
             } else {
                 let stride_twist =
                     if matches!(sim.agents.anim_state[i], ANIM_WALK | ANIM_RUN) && lod == 0 {
-                        phase_n.sin() * 0.085
+                        phase_n.sin() * 0.06
                     } else {
                         0.0
                     };
-                // M32: Live social NPC reaction pose when hero greets/chats/jokes/buys/intimidates/robs them!
                 let (react_pitch, react_roll, react_bob) = if sim.player.activity_target_npc
                     == Some(i as u32)
                     && sim.player.active_activity != ActivityKind::None
                 {
                     match sim.player.active_activity {
                         ActivityKind::Greeting | ActivityKind::Purchased => {
-                            (0.28 * (t * 2.8).sin().abs(), 0.0, 0.0)
+                            (0.24 * (t * 2.8).sin().abs(), 0.0, 0.0)
                         }
                         ActivityKind::Chatting => {
-                            ((t * 3.8).sin() * 0.08, (t * 2.4).cos() * 0.06, 0.0)
+                            ((t * 3.8).sin() * 0.07, (t * 2.4).cos() * 0.05, 0.0)
                         }
                         ActivityKind::Humor => (
-                            -0.14 + (t * 9.0).sin() * 0.07,
-                            (t * 4.5).sin() * 0.06,
-                            (t * 9.0).sin().abs() * 0.06,
+                            -0.12 + (t * 8.0).sin() * 0.06,
+                            (t * 4.5).sin() * 0.05,
+                            (t * 8.0).sin().abs() * 0.04,
                         ),
                         ActivityKind::Hostile | ActivityKind::Robbery => {
-                            (-0.22, (t * 14.0).sin() * 0.08, 0.0)
+                            (-0.18, (t * 12.0).sin() * 0.06, 0.0)
                         }
                         ActivityKind::Entertainment => (
-                            (t * 4.2).sin() * 0.07,
-                            (t * 2.1).cos() * 0.08,
-                            (t * 4.2).sin().abs() * 0.04,
+                            (t * 4.2).sin() * 0.06,
+                            (t * 2.1).cos() * 0.06,
+                            (t * 4.2).sin().abs() * 0.03,
                         ),
                         _ => (0.0, 0.0, 0.0),
                     }
@@ -3388,13 +3585,35 @@ pub fn sync_npcs_and_projectiles(
                     (0.0, 0.0, 0.0)
                 };
                 tf.translation.y += react_bob;
-                tf.rotation = sim_yaw_quat(sim.agents.yaw_u16[i])
+                tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw)
                     * Quat::from_euler(EulerRot::YXZ, stride_twist, react_pitch, sway + react_roll);
             }
         }
         tf.scale = Vec3::splat(tag.base_scale);
     }
     actor_res.lod_counts = lod_counts;
+
+    // M39 Animate carried `朱漆食盒` takeout lacquer food-boxes gently with runner stride!
+    for (fb, mut ftf, mut fvis) in &mut foodbox_q {
+        let i = fb.idx;
+        let show = sim.agents.ai_state[i] != AI_DEAD
+            && sim
+                .life_sim
+                .resident_for_agent(i)
+                .is_some_and(|r| r.carried_prop == jianghu_sim::CarriedPropKind::LacquerFoodBox);
+        *fvis = if show {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if show {
+            let phase_n = (f32::from(sim.agents.anim_phase[i]) / 65_536.0) * std::f32::consts::TAU;
+            let moving = sim.agents.anim_state[i] == ANIM_WALK;
+            let swing = if moving { phase_n.sin() * 0.14 } else { 0.0 };
+            ftf.translation = Vec3::new(0.20 + swing * 0.22, 0.56 + swing.abs() * 0.05, 0.34);
+            ftf.rotation = Quat::from_rotation_z(-swing * 0.65);
+        }
+    }
 
     for (neck, mut tf) in &mut npc_neck_q {
         let i = neck.idx;

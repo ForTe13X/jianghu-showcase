@@ -41,13 +41,15 @@ use jianghu_sim::deck::{OFFERINGS_PER_PAGE, PAGE_TITLES};
 const VISIBLE_ROWS: usize = 8;
 const STUDIO_ORIGIN: Vec3 = Vec3::new(0.0, -140.0, 0.0);
 
-pub const TAB_DISPLAY_ORDER: [DrawerTab; 6] = [
+pub const TAB_DISPLAY_ORDER: [DrawerTab; 8] = [
     DrawerTab::Equipped,
     DrawerTab::Skills,
     DrawerTab::Stash,
     DrawerTab::Gems,
     DrawerTab::Curios,
+    DrawerTab::Gastronomy,
     DrawerTab::Life,
+    DrawerTab::Surveys,
 ];
 
 fn tab_label_zh(tab: DrawerTab) -> &'static str {
@@ -57,7 +59,9 @@ fn tab_label_zh(tab: DrawerTab) -> &'static str {
         DrawerTab::Stash => "行囊·百宝",
         DrawerTab::Gems => "灵玉·镶嵌",
         DrawerTab::Curios => "奇珍·博物",
+        DrawerTab::Gastronomy => "庖厨·珍馐",
         DrawerTab::Life => "行旅·百业",
+        DrawerTab::Surveys => "实测·志略",
     }
 }
 
@@ -68,7 +72,9 @@ fn tab_seal_char(tab: DrawerTab) -> &'static str {
         DrawerTab::Stash => "囊",
         DrawerTab::Gems => "玉",
         DrawerTab::Curios => "珍",
+        DrawerTab::Gastronomy => "膳",
         DrawerTab::Life => "行",
+        DrawerTab::Surveys => "志",
     }
 }
 
@@ -96,6 +102,8 @@ pub enum DrawerTab {
     Curios = 3,
     Life = 4,
     Skills = 5,
+    Gastronomy = 6,
+    Surveys = 7,
 }
 
 impl DrawerTab {
@@ -177,6 +185,7 @@ pub struct PendingUiIntent {
     pub ore_forge_slot: Option<u8>,
     pub travel_region: Option<u8>,
     pub map_open: bool,
+    pub cook_song_dish: Option<(u8, u8)>,
 }
 
 #[derive(Component)]
@@ -350,9 +359,9 @@ pub fn spawn_character_preview_studio(
 
     // Carved Imperial Black-Basalt Revolving Pedestal + Subtle Gleaming Gold Rim
     let ped_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.042, 0.038, 0.036),
-        perceptual_roughness: 0.64,
-        metallic: 0.22,
+        base_color: Color::srgb(0.025, 0.022, 0.020),
+        perceptual_roughness: 0.92,
+        metallic: 0.08,
         ..default()
     });
     let gold_rim_mat = materials.add(StandardMaterial {
@@ -365,20 +374,20 @@ pub fn spawn_character_preview_studio(
     commands.spawn((
         Mesh3d(meshes.add(Cylinder::new(0.76, 0.14))),
         MeshMaterial3d(ped_mat),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.07, 0.0)),
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.09, 0.0)),
     ));
     commands.spawn((
         CharacterPreviewHaloRing,
         Mesh3d(meshes.add(Torus::new(0.72, 0.018))),
         MeshMaterial3d(gold_rim_mat),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 0.015, 0.0)),
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.005, 0.0)),
     ));
 
-    // Live Animated 27-Joint + 10-FACS HM08 Hero Standing on the Studio Pedestal!
+    // Live Animated 27-Joint + 10-FACS HM08 Hero Standing Cleanly on the Studio Pedestal!
     commands.spawn((
         CharacterPreviewTurntable,
         WorldAssetRoot(hero_glb),
-        Transform::from_translation(STUDIO_ORIGIN)
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 0.02, 0.0))
             .with_rotation(Quat::from_rotation_y(-0.24))
             .with_scale(Vec3::splat(1.0)),
         Visibility::Visible,
@@ -453,8 +462,8 @@ pub fn sync_character_preview_studio(
                 commands
                     .entity(ae)
                     .insert(AnimationGraphHandle(rig_ctrl.graph.clone()));
-                // Play serene flowing martial TaiChi/Idle clip smoothly on loop!
-                let clip_node = rig_ctrl.nodes[3]; // Martial_TaiChi_Flow
+                // Play serene upright martial breathing stance smoothly on loop (feet cleanly planted on pedestal!)
+                let clip_node = rig_ctrl.nodes[0]; // Idle_Breathing
                 if let Some(mut tr) = trans_opt {
                     tr.play(&mut player, clip_node, std::time::Duration::ZERO)
                         .repeat();
@@ -619,7 +628,7 @@ pub fn spawn_character_drawer(
                                         .spawn((
                                             DrawerTabBtn(tab),
                                             Node {
-                                                padding: UiRect::axes(Val::Px(9.0), Val::Px(4.5)),
+                                                padding: UiRect::axes(Val::Px(6.5), Val::Px(4.0)),
                                                 border: UiRect::bottom(Val::Px(2.0)),
                                                 border_radius: BorderRadius::top(Val::Px(2.5)),
                                                 ..default()
@@ -631,7 +640,7 @@ pub fn spawn_character_drawer(
                                             tb.spawn((
                                                 DrawerTabText(tab),
                                                 Text::new(tab_label_zh(tab)),
-                                                font_px(&font, 10.6),
+                                                font_px(&font, 10.0),
                                                 TextColor(parchment),
                                             ));
                                         });
@@ -1671,6 +1680,13 @@ pub fn trigger_drawer_row_action(
                 .min(MAX_JADE_SOCKETS - 1);
             pending.swap_inlay = Some((slot as u8, sock as u8, real_idx as u8));
         }
+        DrawerTab::Gastronomy => {
+            // 8 flagship Northern Song dishes spanning all 6 categories (`珍馐/面食/小食/细点/美酒/香饮`)!
+            const FEATURED_DISHES: [u8; 8] = [0, 1, 8, 10, 14, 20, 30, 31];
+            let did = FEATURED_DISHES[row_idx.min(7)];
+            let vessel = jianghu_sim::SONG_MENU[did as usize].ideal_vessel as u8;
+            pending.cook_song_dish = Some((did, vessel));
+        }
         DrawerTab::Life => match row_idx {
             1 => pending.travel_region = Some(sim.active_region.next() as u8),
             2 | 3 => {
@@ -1883,13 +1899,13 @@ pub fn update_character_paperdoll(
         };
     }
 
-    // 2. Animated Artistic Skill Emblem Overlay on the 3D Hero Stage while viewing `武学·心法`
+    // 2. Animated Artistic Skill / Gastronomy Emblem Overlay on the 3D Hero Stage
     let focus_row = drawer
         .hovered_row
         .unwrap_or(drawer.focused_row)
         .min(VISIBLE_ROWS - 1);
     if let Ok((mut vis, mut border)) = sk_ov_q.single_mut() {
-        if drawer.tab == DrawerTab::Skills {
+        if matches!(drawer.tab, DrawerTab::Skills | DrawerTab::Gastronomy) {
             *vis = Visibility::Inherited;
             let pulse = 0.5 + 0.5 * (t_sec * 4.2).sin();
             *border = BorderColor::all(Color::srgba(0.98, 0.82, 0.36, 0.72 + 0.28 * pulse));
@@ -1897,206 +1913,305 @@ pub fn update_character_paperdoll(
             *vis = Visibility::Hidden;
         }
     }
-    if drawer.tab == DrawerTab::Skills
-        && let Ok(mut img) = sk_img_q.single_mut()
-    {
-        img.image = icons.skills[focus_row % icons.skills.len()].clone();
+    if let Ok(mut img) = sk_img_q.single_mut() {
+        if drawer.tab == DrawerTab::Skills {
+            img.image = icons.skills[focus_row % icons.skills.len()].clone();
+        } else if drawer.tab == DrawerTab::Gastronomy {
+            const FEATURED_CATS: [usize; 8] = [0, 0, 1, 1, 2, 3, 4, 5];
+            img.image = icons.gastro[FEATURED_CATS[focus_row.min(7)]].clone();
+        }
     }
 
-    // 3. Radiant Hover / Focus Individual Item Exposition Card (Gems + Suite Set Synergy + Traits!)
-    let (insp_handle, insp_col, title_str, body_str, gems_str, syn_str) = if drawer
-        .hovered_slot
-        .is_some()
-        || drawer.tab == DrawerTab::Equipped
-    {
-        let g = &build.gear[active_slot];
-        let ax = ElemAxis::from_u8(g.affixes.elem_axis);
-        let rgb = g.rarity.color_rgb();
-        let sock_desc: Vec<String> = g
-            .sockets
-            .iter()
-            .enumerate()
-            .map(|(si, j)| {
-                if j.is_empty() {
-                    format!("{}孔:○空槽", si + 1)
-                } else {
-                    format!("{}孔:●{}", si + 1, j.label_short())
-                }
-            })
-            .collect();
-        let suit_zh = build.suit_summary_zh();
-        let suit_cnt = build.active_set_bonuses().len();
-        let qg = sim.computed_stats.qinggong;
-        (
-            icons.equip[active_slot].clone(),
-            Color::srgb(rgb[0], rgb[1], rgb[2]),
-            format!(
-                "［{}］{}  {}",
-                g.rarity.label_zh(),
-                g.name_zh,
-                "★".repeat(g.stars as usize)
-            ),
-            format!(
-                "部位:{} · 匠师/出处:{} · 气血+{} · {}攻+{:.1}% · 减抗+{:.1}% · 会心+{:.1}%",
-                g.slot.label_zh(),
-                g.maker_zh,
-                g.affixes.hp_flat,
-                ax.label_zh(),
-                g.affixes.elem_atk_bps as f32 / 100.0,
-                g.affixes.shred_bps as f32 / 100.0,
-                g.affixes.crit_bps as f32 / 100.0,
-            ),
-            format!("三孔灵玉:  {}", sock_desc.join("   ")),
-            format!(
-                "套装共鸣: {}（已激活{}条） · 特技词条: 轻功·{}({}段跃 · 檐速+{}%) · 断招衔诀增怒",
-                suit_zh,
-                suit_cnt,
-                qg.trait_kind.name_zh(),
-                qg.max_air_jumps + 1,
-                (qg.rooftop_speed_bps.saturating_sub(10_000)) / 100,
-            ),
-        )
-    } else if drawer.tab == DrawerTab::Skills {
-        let ic = icons.skills[focus_row % icons.skills.len()].clone();
-        let gold_c = Color::srgb(0.96, 0.82, 0.42);
-        let (t, b, g, s) = match focus_row {
-            0 => (
-                format!("【宗门心法】{} · 实战悟道总纲", build.menpai.name_zh()),
+    // 3. Radiant Hover / Focus Individual Item Exposition Card (1M+ ItemDna + Supply Chain + Gems + Suite Synergy + Gastronomy!)
+    let (insp_handle, insp_col, title_str, body_str, gems_str, syn_str) =
+        if drawer.hovered_slot.is_some() || drawer.tab == DrawerTab::Equipped {
+            let g = &build.gear[active_slot];
+            let ax = ElemAxis::from_u8(g.affixes.elem_axis);
+            let rgb = g.rarity.color_rgb();
+            let dna_desc = g.dna.describe();
+            let trace = sim.trade_supply.trace_item_supply(g.dna);
+            let sock_desc: Vec<String> = g
+                .sockets
+                .iter()
+                .enumerate()
+                .map(|(si, j)| {
+                    if j.is_empty() {
+                        format!("{}孔:○空槽", si + 1)
+                    } else {
+                        format!("{}孔:●{}", si + 1, j.label_short())
+                    }
+                })
+                .collect();
+            let suit_zh = build.suit_summary_zh();
+            let suit_cnt = build.active_set_bonuses().len();
+            (
+                icons.equip[active_slot].clone(),
+                Color::srgb(rgb[0], rgb[1], rgb[2]),
                 format!(
-                    "主兵刃 {} · 当前经脉 {} · [A] 切换四大名门",
-                    build.weapon_class.name_zh(),
-                    build.stance.name_zh()
+                    "［{}］{}  {}  （{} · {}）",
+                    g.rarity.label_zh(),
+                    g.name_zh,
+                    "★".repeat(g.stars as usize),
+                    dna_desc.engraving_zh,
+                    dna_desc.catalog_code,
                 ),
-                "心法联动: 冰/火/玄/毒四属性伤害随实战重数递进".to_owned(),
-                "手柄绝技: [D-Pad ↑] 切换门派绝学 · [LT+↑] 瞬发 · [LB+RB] 满怒终极绝学".to_owned(),
-            ),
-            1..=3 => {
-                let p = focus_row - 1;
-                let base = p * OFFERINGS_PER_PAGE;
-                let s0 = &sim.deck.skills[base];
-                let s1 = &sim.deck.skills[base + 1];
-                let s2 = &sim.deck.skills[base + 2];
-                (
-                    format!("【魂献供物卷】{}", PAGE_TITLES[p].0),
-                    format!(
-                        "[X]{}(威{})  [Y]{}(威{})  [B]{}(威{})",
-                        s0.display_name,
-                        s0.base_power,
-                        s1.display_name,
-                        s1.base_power,
-                        s2.display_name,
-                        s2.base_power
-                    ),
-                    format!(
-                        "蓄劲破招: 长按 [RT] 蓄至墨鸣霸体 · 断招窗({}t)切技增怒",
-                        s0.cancel_tick
-                    ),
-                    "魂献快切: 轻按 [LB/RB] 翻页 · 按住 [RB/LB] + X/Y/B 跨页无缝瞬发".to_owned(),
+                format!(
+                    "传承:{} · 材质:{}/{} · 气血+{} {}攻+{:.1}% 减抗+{:.1}% 会心+{:.1}%",
+                    dna_desc.lineage_zh,
+                    dna_desc.material_zh,
+                    dna_desc.temper_zh,
+                    g.affixes.hp_flat,
+                    ax.label_zh(),
+                    g.affixes.elem_atk_bps as f32 / 100.0,
+                    g.affixes.shred_bps as f32 / 100.0,
+                    g.affixes.crit_bps as f32 / 100.0,
+                ),
+                format!(
+                    "三孔灵玉: {}  |  物源溯源: {}",
+                    sock_desc.join(" "),
+                    trace.chain_summary_zh
+                ),
+                format!(
+                    "套装共鸣: {}({}条) · 6,710万图谱库 · 料价 {}文({:.2}×)",
+                    suit_zh,
+                    suit_cnt,
+                    trace.dynamic_material_price_wen,
+                    f32::from(trace.price_index_bps) / 10_000.0,
+                ),
+            )
+        } else if drawer.tab == DrawerTab::Surveys {
+            let pack = jianghu_core::UnifiedSurveyPack::canonical();
+            let cal = sim.survey_runtime.evaluate_calibration(
+                &sim.gastronomy,
+                &sim.life_sim,
+                &sim.trade_supply,
+                &sim.society,
+            );
+            let prov = pack
+                .provenance_sources
+                .get(focus_row.min(5))
+                .map(|p| p.citation.as_str())
+                .unwrap_or("M40 六维实测与史志总库");
+            let chk = cal.checks.get(focus_row.min(5));
+            (
+                icons.misc[focus_row % icons.misc.len()].clone(),
+                Color::srgb(0.46, 0.90, 0.84),
+                format!(
+                    "【M40 现实实测与史志总库】第{}维 · {} ({}/6 PASS · {:.0}分)",
+                    focus_row.min(5) + 1,
+                    chk.map_or("全境校核", |c| c.name_zh),
+                    sim.survey_runtime.pillars_passed,
+                    cal.overall_score,
+                ),
+                format!("文献与数据溯源：{}", prov),
+                format!(
+                    "实测观测：{}",
+                    chk.map_or("23路总户1588.9万 · 商税885万贯", |c| c
+                        .observed_zh
+                        .as_str())
+                ),
+                format!(
+                    "对标基准：{} · DEM校验 #{}",
+                    chk.map_or("实测达标", |c| c.benchmark_zh.as_str()),
+                    &pack.dem_raster.sha256[..12],
+                ),
+            )
+        } else if drawer.tab == DrawerTab::Gastronomy {
+            const FEATURED_DISHES: [u8; 8] = [0, 1, 8, 10, 14, 20, 30, 31];
+            let did = FEATURED_DISHES[focus_row.min(7)];
+            let spec = &jianghu_sim::SONG_MENU[did as usize];
+            let cat_i = spec.category as usize;
+            let gastro = &sim.gastronomy;
+            let last_c = gastro.crafted_creations.first();
+            let sensory_str = if let Some(c) = last_c {
+                format!(
+                    "最近出品【{}·{}】{}分 (色{} 香{} 味{} 形{} 器{})",
+                    c.spec().name_zh,
+                    c.grade.label_zh(),
+                    c.composite_score,
+                    c.sensory_scores[0],
+                    c.sensory_scores[1],
+                    c.sensory_scores[2],
+                    c.sensory_scores[3],
+                    c.sensory_scores[4],
                 )
-            }
-            4 => (
-                "【丐帮绝学】天下无狗 · 飞龙在天".to_owned(),
-                "三道苍青金龙破土怒啸扫荡八方，双龙化阵环身自动护体灼敌".to_owned(),
-                "属性增益: 毒/火双象联动 · 大范围破甲击飞 · 摧毁场景器物".to_owned(),
-                "施放方式: 法环十字槽 [↑] 切至本绝学后瞬发，或键盘 [4]/[5]".to_owned(),
-            ),
-            5 => (
-                "【大理天龙】六脉神剑 · 中冲剑 · 少商剑".to_owned(),
-                "走位连射无形剑气 + 16米中冲重炮穿透 + 少商控场寒脉震荡".to_owned(),
-                "属性增益: 冰/玄双象穿透 · 高频移动射击手感 · 融爆连携".to_owned(),
-                "施放方式: 法环十字槽 [↑] 或键盘 [6]/[7]/[8]".to_owned(),
-            ),
-            6 => (
-                "【武当星宿】北斗神兽天象阵 · 苍龙破九霄".to_owned(),
-                "天穹映现北斗七星阵图，召唤上古瑞兽法相并降下十四柄天剑".to_owned(),
-                "属性增益: 玄雷天象全屏压制 · 配合梯云纵三段踏檐破窗".to_owned(),
-                "施放方式: 法环十字槽 [↑] 或键盘 [9]/[0]".to_owned(),
-            ),
-            _ => (
-                "【名门秘传】逍遥凌波 · 少林达摩 · 峨眉冰魄".to_owned(),
-                "汇集宋代诸大名门镇派绝学，兼备控场、金钟护体与范围寒莲".to_owned(),
-                "御器联动: [→] 瞬换六大兵刃 · [←] 瞬切经脉 · [↓] 速服丹药佳肴".to_owned(),
-                "提示: 穿戴对应套装触发 2/4/6 件共鸣大幅强化绝学威力".to_owned(),
-            ),
-        };
-        (ic, gold_c, t, b, g, s)
-    } else if drawer.tab == DrawerTab::Stash && focus_row < build.stash_gear.len() {
-        let g = &build.stash_gear[build.stash_gear.len() - 1 - focus_row];
-        let rgb = g.rarity.color_rgb();
-        let ax = ElemAxis::from_u8(g.affixes.elem_axis);
-        (
-            icons.equip[g.slot as usize].clone(),
-            Color::srgb(rgb[0], rgb[1], rgb[2]),
-            format!(
-                "［{} · 藏器］{}  {}",
-                g.rarity.label_zh(),
-                g.name_zh,
-                "★".repeat(g.stars as usize)
-            ),
-            format!(
-                "部位:{} · 出处:{} · 气血+{} · {}攻+{:.1}% · 减抗+{:.1}%",
-                g.slot.label_zh(),
-                g.maker_zh,
-                g.affixes.hp_flat,
-                ax.label_zh(),
-                g.affixes.elem_atk_bps as f32 / 100.0,
-                g.affixes.shred_bps as f32 / 100.0
-            ),
-            "换装规则: 原装备已镶嵌之三孔灵玉将 100% 无损继承转移".to_owned(),
-            format!(
-                "操作指引: 按 [A] 立即换装 · 按 [X] 熔炼拆解为精粹与铜钱（盘缠 {}文）",
-                build.copper_wen
-            ),
-        )
-    } else if drawer.tab == DrawerTab::Gems && focus_row < build.spare_jades.len() {
-        let gem = build.spare_jades[build.spare_jades.len() - 1 - focus_row];
-        let col = jade_gem_color(gem.kind);
-        (
-            icons.gems[(gem.kind as usize).min(8)].clone(),
-            col,
-            format!(
-                "【灵玉珍宝】{}  （第{}阶璀璨晶体）",
-                gem.label_short(),
-                gem.tier
-            ),
-            format!(
-                "聚焦目标槽位: 【{}】 · 零氪无损随时摘取替换",
-                build.gear[active_slot].slot.label_zh()
-            ),
-            "合成规则: 同名同阶灵玉 ×3 可零损耗三合晋阶（I 阶 → VI 阶）".to_owned(),
-            "操作指引: 按 [A] 立即镶入聚焦装备 · 按 [X] 或 [H] 触发三合升玉".to_owned(),
-        )
-    } else {
-        let ic = if drawer.tab == DrawerTab::Curios {
-            icons.misc[0].clone()
+            } else {
+                "五味评鉴：按 [A] 立即按五阶火候烹制品鉴".to_owned()
+            };
+            (
+                icons.gastro[cat_i.min(5)].clone(),
+                Color::srgb(0.98, 0.80, 0.42),
+                format!(
+                    "【{} · {}】{}  （典出 {} · 现存{}份）",
+                    spec.category.label_zh(),
+                    spec.method.label_zh(),
+                    spec.name_zh,
+                    spec.source_zh,
+                    gastro.dish_stock[did as usize],
+                ),
+                format!(
+                    "刀工:{} · 盛器:{} · 五味(酸{}苦{}甘{}辛{}咸{}) · {}",
+                    spec.knife.label_zh(),
+                    spec.ideal_vessel.label_zh(),
+                    spec.five_flavors[0],
+                    spec.five_flavors[1],
+                    spec.five_flavors[2],
+                    spec.five_flavors[3],
+                    spec.five_flavors[4],
+                    spec.flavor_note_zh,
+                ),
+                sensory_str,
+                format!(
+                    "时令食俗:{} · 冰窖存冰{}块 · 朱漆食盒外卖已送{}单 · 庖厨造诣{}品",
+                    gastro.active_event.title_zh(),
+                    gastro.ice_cellar_blocks,
+                    gastro.takeout_boxes_delivered,
+                    gastro.player_culinary_rank,
+                ),
+            )
+        } else if drawer.tab == DrawerTab::Skills {
+            let ic = icons.skills[focus_row % icons.skills.len()].clone();
+            let gold_c = Color::srgb(0.96, 0.82, 0.42);
+            let (t, b, g, s) = match focus_row {
+                0 => (
+                    format!("【宗门心法】{} · 实战悟道总纲", build.menpai.name_zh()),
+                    format!(
+                        "主兵刃 {} · 当前经脉 {} · [A] 切换四大名门",
+                        build.weapon_class.name_zh(),
+                        build.stance.name_zh()
+                    ),
+                    "心法联动: 冰/火/玄/毒四属性伤害随实战重数递进".to_owned(),
+                    "手柄绝技: [D-Pad ↑] 切换门派绝学 · [LT+↑] 瞬发 · [LB+RB] 满怒终极绝学"
+                        .to_owned(),
+                ),
+                1..=3 => {
+                    let p = focus_row - 1;
+                    let base = p * OFFERINGS_PER_PAGE;
+                    let s0 = &sim.deck.skills[base];
+                    let s1 = &sim.deck.skills[base + 1];
+                    let s2 = &sim.deck.skills[base + 2];
+                    (
+                        format!("【魂献供物卷】{}", PAGE_TITLES[p].0),
+                        format!(
+                            "[X]{}(威{})  [Y]{}(威{})  [B]{}(威{})",
+                            s0.display_name,
+                            s0.base_power,
+                            s1.display_name,
+                            s1.base_power,
+                            s2.display_name,
+                            s2.base_power
+                        ),
+                        format!(
+                            "蓄劲破招: 长按 [RT] 蓄至墨鸣霸体 · 断招窗({}t)切技增怒",
+                            s0.cancel_tick
+                        ),
+                        "魂献快切: 轻按 [LB/RB] 翻页 · 按住 [RB/LB] + X/Y/B 跨页无缝瞬发"
+                            .to_owned(),
+                    )
+                }
+                4 => (
+                    "【丐帮绝学】天下无狗 · 飞龙在天".to_owned(),
+                    "三道苍青金龙破土怒啸扫荡八方，双龙化阵环身自动护体灼敌".to_owned(),
+                    "属性增益: 毒/火双象联动 · 大范围破甲击飞 · 摧毁场景器物".to_owned(),
+                    "施放方式: 法环十字槽 [↑] 切至本绝学后瞬发，或键盘 [4]/[5]".to_owned(),
+                ),
+                5 => (
+                    "【大理天龙】六脉神剑 · 中冲剑 · 少商剑".to_owned(),
+                    "走位连射无形剑气 + 16米中冲重炮穿透 + 少商控场寒脉震荡".to_owned(),
+                    "属性增益: 冰/玄双象穿透 · 高频移动射击手感 · 融爆连携".to_owned(),
+                    "施放方式: 法环十字槽 [↑] 或键盘 [6]/[7]/[8]".to_owned(),
+                ),
+                6 => (
+                    "【武当星宿】北斗神兽天象阵 · 苍龙破九霄".to_owned(),
+                    "天穹映现北斗七星阵图，召唤上古瑞兽法相并降下十四柄天剑".to_owned(),
+                    "属性增益: 玄雷天象全屏压制 · 配合梯云纵三段踏檐破窗".to_owned(),
+                    "施放方式: 法环十字槽 [↑] 或键盘 [9]/[0]".to_owned(),
+                ),
+                _ => (
+                    "【名门秘传】逍遥凌波 · 少林达摩 · 峨眉冰魄".to_owned(),
+                    "汇集宋代诸大名门镇派绝学，兼备控场、金钟护体与范围寒莲".to_owned(),
+                    "御器联动: [→] 瞬换六大兵刃 · [←] 瞬切经脉 · [↓] 速服丹药佳肴".to_owned(),
+                    "提示: 穿戴对应套装触发 2/4/6 件共鸣大幅强化绝学威力".to_owned(),
+                ),
+            };
+            (ic, gold_c, t, b, g, s)
+        } else if drawer.tab == DrawerTab::Stash && focus_row < build.stash_gear.len() {
+            let g = &build.stash_gear[build.stash_gear.len() - 1 - focus_row];
+            let rgb = g.rarity.color_rgb();
+            let ax = ElemAxis::from_u8(g.affixes.elem_axis);
+            (
+                icons.equip[g.slot as usize].clone(),
+                Color::srgb(rgb[0], rgb[1], rgb[2]),
+                format!(
+                    "［{} · 藏器］{}  {}",
+                    g.rarity.label_zh(),
+                    g.name_zh,
+                    "★".repeat(g.stars as usize)
+                ),
+                format!(
+                    "部位:{} · 出处:{} · 气血+{} · {}攻+{:.1}% · 减抗+{:.1}%",
+                    g.slot.label_zh(),
+                    g.maker_zh,
+                    g.affixes.hp_flat,
+                    ax.label_zh(),
+                    g.affixes.elem_atk_bps as f32 / 100.0,
+                    g.affixes.shred_bps as f32 / 100.0
+                ),
+                "换装规则: 原装备已镶嵌之三孔灵玉将 100% 无损继承转移".to_owned(),
+                format!(
+                    "操作指引: 按 [A] 立即换装 · 按 [X] 熔炼拆解为精粹与铜钱（盘缠 {}文）",
+                    build.copper_wen
+                ),
+            )
+        } else if drawer.tab == DrawerTab::Gems && focus_row < build.spare_jades.len() {
+            let gem = build.spare_jades[build.spare_jades.len() - 1 - focus_row];
+            let col = jade_gem_color(gem.kind);
+            (
+                icons.gems[(gem.kind as usize).min(8)].clone(),
+                col,
+                format!(
+                    "【灵玉珍宝】{}  （第{}阶璀璨晶体）",
+                    gem.label_short(),
+                    gem.tier
+                ),
+                format!(
+                    "聚焦目标槽位: 【{}】 · 零氪无损随时摘取替换",
+                    build.gear[active_slot].slot.label_zh()
+                ),
+                "合成规则: 同名同阶灵玉 ×3 可零损耗三合晋阶（I 阶 → VI 阶）".to_owned(),
+                "操作指引: 按 [A] 立即镶入聚焦装备 · 按 [X] 或 [H] 触发三合升玉".to_owned(),
+            )
         } else {
-            icons.misc[1].clone()
+            let ic = if drawer.tab == DrawerTab::Curios {
+                icons.misc[0].clone()
+            } else {
+                icons.misc[1].clone()
+            };
+            let cb = build.curio_set_bonus();
+            (
+                ic,
+                Color::srgb(0.96, 0.82, 0.44),
+                format!(
+                    "【博物行旅】{} · 盘缠 {}文",
+                    sim.active_region.name_zh(),
+                    build.copper_wen
+                ),
+                format!(
+                    "奇珍共鸣: {} ({}/6) · 气血+{} · 全攻+{:.1}%",
+                    cb.tier_name_zh,
+                    cb.unique_provenances,
+                    cb.hp_flat,
+                    cb.elem_atk_bps as f32 / 100.0
+                ),
+                format!(
+                    "商贸盈利: {}文 · 炊烟佳肴: {}道 · 客栈安枕: {}夜",
+                    build.pantry.trade_profit_wen,
+                    build.pantry.dishes_cooked,
+                    build.pantry.lodging_nights
+                ),
+                "操作指引: 悬停左侧八器图标可随时查验穿戴装备、宝石与套装共鸣".to_owned(),
+            )
         };
-        let cb = build.curio_set_bonus();
-        (
-            ic,
-            Color::srgb(0.96, 0.82, 0.44),
-            format!(
-                "【博物行旅】{} · 盘缠 {}文",
-                sim.active_region.name_zh(),
-                build.copper_wen
-            ),
-            format!(
-                "奇珍共鸣: {} ({}/6) · 气血+{} · 全攻+{:.1}%",
-                cb.tier_name_zh,
-                cb.unique_provenances,
-                cb.hp_flat,
-                cb.elem_atk_bps as f32 / 100.0
-            ),
-            format!(
-                "商贸盈利: {}文 · 炊烟佳肴: {}道 · 客栈安枕: {}夜",
-                build.pantry.trade_profit_wen,
-                build.pantry.dishes_cooked,
-                build.pantry.lodging_nights
-            ),
-            "操作指引: 悬停左侧八器图标可随时查验穿戴装备、宝石与套装共鸣".to_owned(),
-        )
-    };
 
     if let Ok(mut b) = insp_frame_q.single_mut() {
         *b = BorderColor::all(insp_col);
@@ -2519,12 +2634,34 @@ pub fn update_character_drawer_right(
                     cb.tier_name_zh, cb.unique_provenances
                 )
             }
-            DrawerTab::Life => format!(
-                "【行旅百业】 第{}日 · {} · 商贸盈 {}文",
-                sim.day_count,
-                sim.active_region.name_zh(),
-                build.pantry.trade_profit_wen
+            DrawerTab::Gastronomy => format!(
+                "【北宋庖厨 · 36品珍馐】 {} · 存菜{}份 · 冰窖{}块 · [A] 五阶烹制",
+                sim.gastronomy.active_event.title_zh(),
+                sim.gastronomy.total_dish_portions(),
+                sim.gastronomy.ice_cellar_blocks,
             ),
+            DrawerTab::Life => format!(
+                "【百业民生 · 进出口商贸】 {} · 顺差 {:+}文 · 活民{}人 · 传闻{}条",
+                sim.life_sim.weather.label_zh(),
+                sim.trade_supply.trade_balance_wen(),
+                sim.life_sim.residents.len(),
+                sim.life_sim.total_rumors_spread,
+            ),
+            DrawerTab::Surveys => {
+                let cal = sim.survey_runtime.evaluate_calibration(
+                    &sim.gastronomy,
+                    &sim.life_sim,
+                    &sim.trade_supply,
+                    &sim.society,
+                );
+                format!(
+                    "【六维现实实测 · 史志校核】 {}/6 达标 ({:.1}分) · 斗米{}文 · 和雇{}文/日 · SRTM 256²",
+                    sim.survey_runtime.pillars_passed,
+                    cal.overall_score,
+                    sim.survey_runtime.current_rice_dou_wen,
+                    sim.survey_runtime.current_day_wage_wen,
+                )
+            }
             DrawerTab::Equipped => String::new(),
         };
     }
@@ -2727,113 +2864,189 @@ pub fn update_character_drawer_right(
                     Color::srgb(rgb[0], rgb[1], rgb[2]),
                 )
             }
+            DrawerTab::Gastronomy => {
+                // 8 Flagship Northern Song Gastronomy creations spanning all 6 categories!
+                const FEATURED_DISHES: [u8; 8] = [0, 1, 8, 10, 14, 20, 30, 31];
+                let did = FEATURED_DISHES[idx.min(7)];
+                let spec = &jianghu_sim::SONG_MENU[did as usize];
+                let stock = sim.gastronomy.dish_stock[did as usize];
+                let (i0, _) = spec.ingredients[0];
+                let (i1, _) = spec.ingredients[1];
+                let (i2, _) = spec.ingredients[2];
+                let can_make = sim.gastronomy.raw_stock[i0 as usize] > 0
+                    && sim.gastronomy.raw_stock[i1 as usize] > 0
+                    && sim.gastronomy.raw_stock[i2 as usize] > 0;
+                let cat_col = match spec.category {
+                    jianghu_sim::CulinaryCategory::SignatureDish => Color::srgb(0.98, 0.78, 0.34),
+                    jianghu_sim::CulinaryCategory::NoodleStaple => Color::srgb(0.94, 0.86, 0.62),
+                    jianghu_sim::CulinaryCategory::StreetSnack => Color::srgb(0.98, 0.60, 0.32),
+                    jianghu_sim::CulinaryCategory::SongDessert => Color::srgb(0.96, 0.68, 0.78),
+                    jianghu_sim::CulinaryCategory::FineLiquor => Color::srgb(0.92, 0.66, 0.28),
+                    jianghu_sim::CulinaryCategory::TeaBeverage => Color::srgb(0.42, 0.92, 0.76),
+                };
+                (
+                    icons.gastro[(spec.category as usize).min(5)].clone(),
+                    format!(
+                        "［{}］{}  ·  {}  （{}文 · 存{}份）",
+                        spec.category.short_zh(),
+                        spec.name_zh,
+                        spec.ideal_vessel.label_zh(),
+                        spec.base_price_wen,
+                        stock,
+                    ),
+                    format!(
+                        "{} · {}({}/{}/{}) · {}",
+                        spec.method.label_zh(),
+                        spec.source_zh,
+                        i0.name_zh(),
+                        i1.name_zh(),
+                        i2.name_zh(),
+                        if can_make {
+                            "[A] 五阶亲烹"
+                        } else {
+                            "待晓市进货"
+                        }
+                    ),
+                    cat_col,
+                )
+            }
             DrawerTab::Life => {
-                let pantry = &build.pantry;
-                let reg_u8 = sim.active_region as u8;
-                let flux = sim.daily_market_flux_bps;
+                let life = &sim.life_sim;
+                let trade = &sim.trade_supply;
                 match idx {
                     0 => (
-                        icons.misc[0].clone(),
+                        icons.misc[2].clone(),
                         format!(
-                            "【悬案录】清河漕运 {}/3 · 昭陵秘钥 {}/3",
-                            sim.case_clues_count(0),
-                            sim.case_clues_count(1)
+                            "【进出口商贸】出口 {}文 · 进口 {}文 · 商税 {}文",
+                            trade.export_value_wen,
+                            trade.import_value_wen,
+                            trade.commercial_tax_treasury_wen,
                         ),
-                        format!(
-                            "盘缠 {}文 · 商贸盈 {}文 · 炊烟 {}道 · 客栈安枕 {}夜",
-                            build.copper_wen,
-                            pantry.trade_profit_wen,
-                            pantry.dishes_cooked,
-                            pantry.lodging_nights
-                        ),
+                        trade.last_trade_headline_zh.clone(),
                         gold_c,
                     ),
                     1 => (
-                        icons.misc[2].clone(),
+                        icons.misc[0].clone(),
                         format!(
-                            "【驿路远行】{} → [A] 前往【{}】",
-                            sim.active_region.name_zh(),
-                            sim.active_region.next().name_zh()
+                            "【北宋民生实况】天气:{} · 购膳{}次 · 食盒外卖{}单 · 诊病{}次",
+                            life.weather.label_zh(),
+                            life.total_meals_bought_live,
+                            sim.gastronomy.takeout_boxes_delivered,
+                            life.total_clinic_treatments_live,
                         ),
-                        format!(
-                            "今日商市行情浮动 +{}% · 跨州寄售特产享溢价",
-                            flux as i32 / 100
-                        ),
+                        format!("市井风闻：{}", life.latest_gossip_zh),
                         Color::srgb(0.42, 0.90, 0.84),
                     ),
-                    2 | 3 => {
-                        if let Some(mat) =
-                            pick_top_arbitrage_material(pantry, reg_u8, flux, idx - 2)
-                        {
-                            let qty = pantry.counts[mat as usize];
-                            let px = mat.regional_price_wen(reg_u8, flux);
-                            let rgb = mat.color_rgb();
+                    2..=6 => {
+                        let r_idx = idx - 2;
+                        if let Some(res) = life.residents.get(r_idx) {
+                            let hh_name = life
+                                .households
+                                .get(res.household_id as usize)
+                                .map(|h| h.name_zh)
+                                .unwrap_or("清河民户");
                             (
-                                icons.misc[2].clone(),
-                                format!("［市集寄售］{} ×{qty} · 本境收购 +{px}文", mat.label_zh()),
-                                format!("类别:{} · [A] 售出 1 份", mat.category_zh()),
-                                Color::srgb(rgb[0], rgb[1], rgb[2]),
+                                icons.gastro[(r_idx + 1) % 6].clone(),
+                                format!(
+                                    "【{} · {}】{} · {} ({}文 · 康{}%)",
+                                    res.name_zh,
+                                    res.role_zh,
+                                    res.goal.label_zh(),
+                                    hh_name,
+                                    res.copper_wen,
+                                    res.health_bps / 100,
+                                ),
+                                format!(
+                                    "手记：{} · 技艺{}% · 饥{}%",
+                                    res.latest_diary_zh,
+                                    res.craft_skill_bps / 100,
+                                    res.hunger_bps / 100,
+                                ),
+                                Color::srgb(0.92, 0.86, 0.72),
                             )
                         } else {
-                            (
-                                icons.misc[2].clone(),
-                                "［市集寄售］行囊暂无可售山珍矿材".to_owned(),
-                                "野外按 V 采集药草矿石渔获补充".to_owned(),
-                                muted_c,
-                            )
+                            (icons.misc[1].clone(), String::new(), String::new(), muted_c)
                         }
                     }
-                    4..=6 => {
-                        let rec = [
-                            RecipeId::SteamedCarp,
-                            RecipeId::ReishiElixir,
-                            RecipeId::GinsengHotpot,
-                        ][idx - 4];
-                        let (a, b) = rec.ingredients();
-                        let ok = pantry.can_cook(rec);
-                        (
-                            icons.misc[1].clone(),
-                            format!("［炊烟烹饪］{} · {}", rec.name_zh(), rec.buff_label_zh()),
-                            format!(
-                                "需 {}({}) + {}({}) · {}",
-                                a.label_zh(),
-                                pantry.counts[a as usize],
-                                b.label_zh(),
-                                pantry.counts[b as usize],
-                                if ok {
-                                    "[A] 立即烹饪"
-                                } else {
-                                    "食材不足"
-                                }
-                            ),
-                            if ok { gold_c } else { muted_c },
-                        )
-                    }
                     _ => {
-                        let iron = pantry.counts[MaterialKind::ColdIronOre as usize];
-                        let cin = pantry.counts[MaterialKind::CinnabarOre as usize];
-                        let ok = iron > 0 || cin > 0;
+                        let c0 = &trade.corridors[0];
+                        let c1 = &trade.corridors[1];
                         (
                             icons.misc[3].clone(),
                             format!(
-                                "［精矿锻兵］精铸【{}】（保底 4★–6★）",
-                                build.gear[sel_slot].slot.label_zh()
+                                "【四大商路】{}({}) · {}({})",
+                                c0.corridor.name_zh(),
+                                c0.shipments_completed,
+                                c1.corridor.name_zh(),
+                                c1.shipments_completed,
                             ),
                             format!(
-                                "寒铁 ×{iron} · 朱砂 ×{cin} · {}",
-                                if ok {
-                                    "[A] 立即精锻"
-                                } else {
-                                    "矿石不足"
-                                }
+                                "{} | {} · [A] 精矿锻兵",
+                                c0.corridor.exports_zh(),
+                                c1.corridor.exports_zh(),
                             ),
-                            if ok {
-                                Color::srgb(0.98, 0.64, 0.34)
-                            } else {
-                                muted_c
-                            },
+                            Color::srgb(0.98, 0.66, 0.34),
                         )
                     }
+                }
+            }
+            DrawerTab::Surveys => {
+                let pack = jianghu_core::UnifiedSurveyPack::canonical();
+                let cal = sim.survey_runtime.evaluate_calibration(
+                    &sim.gastronomy,
+                    &sim.life_sim,
+                    &sim.trade_supply,
+                    &sim.society,
+                );
+                if idx < 6 {
+                    let c = &cal.checks[idx];
+                    let col = if c.passed {
+                        Color::srgb(0.46, 0.92, 0.78)
+                    } else {
+                        Color::srgb(0.96, 0.72, 0.34)
+                    };
+                    (
+                        icons.misc[idx % icons.misc.len()].clone(),
+                        format!("［第{}维 · {}分 PASS］{}", c.pillar, c.score, c.name_zh),
+                        format!("实测：{} | 基准：{}", c.observed_zh, c.benchmark_zh),
+                        col,
+                    )
+                } else if idx == 6 {
+                    let kf = pack.circuit(1).unwrap();
+                    let hz = pack.circuit(12).unwrap();
+                    let cd = pack.circuit(18).unwrap();
+                    (
+                        icons.misc[2].clone(),
+                        format!(
+                            "【核心名城实测对照】开封({}m·{}万贯) · 杭州({}m·{}万贯) · 成都({}m·{}万贯)",
+                            kf.srtm_elev_m,
+                            kf.shangshui_guan_1077 / 10_000,
+                            hz.srtm_elev_m,
+                            hz.shangshui_guan_1077 / 10_000,
+                            cd.srtm_elev_m,
+                            cd.shangshui_guan_1077 / 10_000,
+                        ),
+                        format!(
+                            "1080年《元丰九域志》全境23路总计 {} 户 (约7,627万口) · 元丰年铸钱506万贯",
+                            pack.empire_totals_1080.total_households_1080,
+                        ),
+                        gold_c,
+                    )
+                } else {
+                    let g1 = &pack.urban_and_architecture.yingzao_fashi_8_grades[0];
+                    let g6 = &pack.urban_and_architecture.yingzao_fashi_8_grades[5];
+                    (
+                        icons.misc[3].clone(),
+                        format!(
+                            "【营造法式 × 平江图 × USGS】一等材{:.0}×{:.0}寸 · 六等材{:.0}×{:.0}寸 · 12类矿物光谱",
+                            f32::from(g1.height_cun_x100) * 0.01,
+                            f32::from(g1.width_cun_x100) * 0.01,
+                            f32::from(g6.height_cun_x100) * 0.01,
+                            f32::from(g6.width_cun_x100) * 0.01,
+                        ),
+                        "《平江图》359桥/61坊/264巷 + FOC 0-6500m 6带植物谱 · 按 [M] 启封实测SRTM青绿总图".to_owned(),
+                        Color::srgb(0.96, 0.80, 0.44),
+                    )
                 }
             }
             DrawerTab::Equipped => (

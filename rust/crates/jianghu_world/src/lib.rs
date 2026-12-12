@@ -9,14 +9,16 @@ pub mod dungeon;
 pub mod geology;
 pub mod settlement;
 pub mod streaming;
+pub mod survey_dem;
 
 pub use atlas::{
     BiomeKind, CircuitInfo, CountyInfo, QINGHE_COUNTY_ID, QINGHE_ORIGIN_CHUNK, REGION_AREA_KM2,
     REGION_CHUNKS_PER_AXIS, REGION_SPAN_KM, SONG_CIRCUITS, SongRegionAtlas,
 };
 pub use audit::{
-    ArchvizDefect, ArchvizReport, ArchvizRoomInspection, OpenWorldSongAuditReport, UrbanCs2Report,
-    UrbanMetric, audit_interior_archviz, audit_open_world_songshard, audit_urban_planning_cs2,
+    ArchvizDefect, ArchvizReport, ArchvizRoomInspection, OpenWorldSongAuditReport,
+    SongSurveyComplianceReport, UrbanCs2Report, UrbanMetric, audit_interior_archviz,
+    audit_open_world_songshard, audit_song_survey_compliance, audit_urban_planning_cs2,
 };
 pub use citadel_graph::{
     SpatialEdge, SpatialEdgeKind, SpatialGraph, SpatialGraphAudit, SpatialZone,
@@ -55,3 +57,4 @@ pub use settlement::{
     WoodlandCreekDef, WorldRegionId,
 };
 pub use streaming::{ActiveChunkWindow, STREAM_RADIUS_CHUNKS, StreamedChunkSummary};
+pub use survey_dem::{DemSample, SongChinaDem};

@@ -10,7 +10,7 @@
 //! - `经脉` stances switch freely with zero cooldown fee.
 //! - Zero bytes are added to the 100,000-agent dense SoA store.
 
-use crate::{Element, RngStream, hash::StateHasher};
+use crate::{Element, ItemDna, RngStream, hash::StateHasher};
 use serde::{Deserialize, Serialize};
 
 /// PvE raid hard cap (`65.0%`) on every elemental Attack, Resist, and Shred channel; normalized
@@ -216,6 +216,8 @@ pub struct SavedItem {
     pub sockets: [JadeGem; MAX_JADE_SOCKETS],
     #[serde(default)]
     pub set_id: EquipSetId,
+    #[serde(default)]
+    pub dna: ItemDna,
 }
 
 /// Owned serde representation of a hoarded `奇珍阁` antiquity relic.
@@ -1311,6 +1313,7 @@ pub struct CraftedItem {
     pub affixes: ItemAffixes,
     pub sockets: [JadeGem; MAX_JADE_SOCKETS],
     pub set_id: EquipSetId,
+    pub dna: ItemDna,
 }
 
 impl CraftedItem {
@@ -1431,15 +1434,21 @@ impl CraftedItem {
         } else {
             EquipSetId::None
         };
+        let dna = ItemDna::roll_for_slot(slot, stars, set_id, rng);
+        let desc = dna.describe();
+        let mut affixes = affixes;
+        dna.apply_engraving_bonus(&mut affixes);
+        let _ = (prefix, base_name);
         Self {
             slot,
             rarity,
-            name_zh: format!("{prefix}{base_name}"),
+            name_zh: desc.full_name_zh,
             maker_zh,
             stars,
             affixes,
             sockets,
             set_id,
+            dna,
         }
     }
 
@@ -1914,15 +1923,22 @@ impl HeroBuild {
         ];
 
         let g = JadeGem::new;
-        let item = |slot, name: &str, maker, stars, set_id, affixes, sockets| CraftedItem {
-            slot,
-            rarity: ItemRarity::from_stars(stars),
-            name_zh: name.to_owned(),
-            maker_zh: maker,
-            stars,
-            affixes,
-            sockets,
-            set_id,
+        let item = |slot: EquipSlot, name: &str, maker, stars, set_id, affixes, sockets| {
+            let mut h = 0x9E37_79B9u64 ^ (slot as u64).wrapping_mul(0x517C_C1B7);
+            for b in name.as_bytes() {
+                h = h.wrapping_mul(131).wrapping_add(u64::from(*b));
+            }
+            CraftedItem {
+                slot,
+                rarity: ItemRarity::from_stars(stars),
+                name_zh: name.to_owned(),
+                maker_zh: maker,
+                stars,
+                affixes,
+                sockets,
+                set_id,
+                dna: ItemDna::synthesize_legacy(slot, stars, set_id, h),
+            }
         };
 
         let gear = [
@@ -2631,6 +2647,7 @@ impl HeroBuild {
             affixes: it.affixes,
             sockets: it.sockets,
             set_id: it.set_id,
+            dna: it.dna,
         };
         SavedHeroBuild {
             uniform: self.uniform,
@@ -2690,6 +2707,15 @@ impl HeroBuild {
                 JadeGem::new(si.sockets[1].kind, si.sockets[1].tier),
                 JadeGem::new(si.sockets[2].kind, si.sockets[2].tier),
             ];
+            let dna = if si.dna.is_valid() {
+                si.dna
+            } else {
+                let mut h = 0x9E37_79B9u64 ^ (si.slot as u64);
+                for b in si.name_zh.as_bytes() {
+                    h = h.wrapping_mul(131).wrapping_add(u64::from(*b));
+                }
+                ItemDna::synthesize_legacy(si.slot, stars, si.set_id, h)
+            };
             CraftedItem {
                 slot: si.slot,
                 rarity: ItemRarity::from_stars(stars),
@@ -2699,6 +2725,7 @@ impl HeroBuild {
                 affixes: si.affixes,
                 sockets,
                 set_id: si.set_id,
+                dna,
             }
         };
         for si in &saved.gear {

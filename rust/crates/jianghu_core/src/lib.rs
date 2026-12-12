@@ -8,9 +8,11 @@
 
 pub mod cultivation;
 pub mod data;
+pub mod equipment_catalog;
 pub mod fixed;
 pub mod hash;
 pub mod rng;
+pub mod survey_data;
 pub mod types;
 
 pub use cultivation::{
@@ -22,6 +24,9 @@ pub use cultivation::{
     SAVE_FORMAT_VERSION, STRONGHOLD_PROVENANCE, SaveSnapshot, SavedHeroBuild, SavedItem,
     SavedManual, SavedTreasure, TreasureRelic, WeaponClass, XinfaManual,
 };
+pub use equipment_catalog::{
+    ItemDna, ItemDnaDescriptor, MaterialDomain, SEMANTIC_UNIQUE_TYPES, TOTAL_ENGRAVED_UNIQUE_TYPES,
+};
 
 pub use data::{ContentRegistry, ItemDef, SkillDef, TileDef};
 pub use fixed::{
@@ -30,4 +35,9 @@ pub use fixed::{
 };
 pub use hash::StateHash;
 pub use rng::{RngService, RngStream, RngStreamId};
+pub use survey_data::{
+    BotanicalElevationBand, CircuitSurvey1080, DemRasterMeta, DemographicsEconomySurvey,
+    EmpireTotals1080, LifeTableBand, PingjiangTuMetrics, ProvenanceSource, SpectralMaterialSurvey,
+    UnifiedSurveyPack, UrbanArchSurvey, YingzaoFashiGrade,
+};
 pub use types::{Element, EntityId, Faction};

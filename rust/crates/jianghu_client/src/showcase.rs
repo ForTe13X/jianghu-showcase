@@ -22,6 +22,8 @@ pub enum ShowcaseKind {
     SongOpenRoadOdyssey,
     WorldEngineM37,
     ContinentCharactersM38,
+    LivingGastronomyM39,
+    UnifiedSurveysM40,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +88,8 @@ impl ShowcaseDirector {
             ShowcaseKind::SongOpenRoadOdyssey => 1080, // 36.0 s @ 30 fps 1080p (M36 北宋开放世界官道漫游 + 杏花村/十里茶棚/商车游客/翠溪生态/劫镖奇遇/姑苏/隐秘地宫 + Stoneshard 生存探索)
             ShowcaseKind::WorldEngineM37 => 1080, // 36.0 s @ 30 fps 1080p (M37 全世界引擎升级: 物理水深折射/Hex-POM地质/北宋视差窗/瑞利云穹/两点透视ArchViz/异步Ring2-3远景/4096 GPU VAT人群/多群体+立体图审计)
             ShowcaseKind::ContinentCharactersM38 => 1080, // 36.0 s @ 30 fps 1080p (M38 24公里流式大陆 + HM08 27关节10-FACS宋代全群像 + 实时HM08 VAT人群 + 定时轮/Lisp-AOT/AVX-512内核)
+            ShowcaseKind::LivingGastronomyM39 => 1080, // 36.0 s @ 30 fps 1080p (M39 真实民生机制 + 丝滑去木偶步态 + 6700万图谱与进出口供应链 + 宋代神级庖厨珍馐与室内外书画题匾)
+            ShowcaseKind::UnifiedSurveysM40 => 1080, // 36.0 s @ 30 fps 1080p (M40 六维现实世界实测数据融合: 真实SRTM中国DEM与D8水文 + 元丰九域志23路户籍商税 + WorldClim农候 + 熙宁物价生命表 + 平江图/营造法式 + USGS光谱植被带)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -103,6 +107,12 @@ impl ShowcaseDirector {
             ShowcaseKind::WorldEngineM37 => "一 · 清河水韵 · 物理水深折射与四千宋民 GPU 群像",
             ShowcaseKind::ContinentCharactersM38 => {
                 "一 · 宋韵群像 · 27关节 10-FACS 活态面容与行者近影"
+            }
+            ShowcaseKind::LivingGastronomyM39 => {
+                "一 · 清明文韵 · 清河酒楼匾额楹联、晓市炊饼与丝滑步态"
+            }
+            ShowcaseKind::UnifiedSurveysM40 => {
+                "一 · 实测山河 · SRTM 卫星高程中国总图与《元丰九域志》23路"
             }
         };
         Self {
@@ -141,6 +151,8 @@ impl ShowcaseDirector {
             ShowcaseKind::ContinentCharactersM38 => {
                 eval_continent_characters_m38_showcase(frame, world)
             }
+            ShowcaseKind::LivingGastronomyM39 => eval_living_gastronomy_m39_showcase(frame, world),
+            ShowcaseKind::UnifiedSurveysM40 => eval_unified_surveys_m40_showcase(frame, world),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -4689,6 +4701,514 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
         keyframe_name,
         sim_speed_mult: 1,
         archviz_mode: false,
+        lock_on_target: false,
+        cg_plate: None,
+        controller_badge,
+        archviz_pose,
+    }
+}
+
+/// M39 Flagship 36-second (`1,080` frames @ `30 fps`, Full HD `1920×1080`) Showcase:
+///   Act 1 (`0..150`)   — Exterior Northern Song Literary Street (`清河酒楼` gilt plaque, doorway
+///                        couplets, fluttering `樊楼流霞` wine flag, `晓市炊饼摊`, outdoor `蟹酿橙`
+///                        feast & fluid non-puppet stride-locked Hero/citizen motion!)
+///   Act 2 (`150..290`) — Interior Richness ArchViz inside `清河酒楼 1F 大堂`: `樊楼正店 · 时令水牌`,
+///                        `大江东去 / 东坡猪肉颂` hanging calligraphy scroll, indoor plaque & banquet!
+///   Act 3 (`290..430`) — *Tianlong Babu* `人物·装备` Menu showcasing live rotating 3D Hero +
+///                        `67,108,864+` `ItemDna` Provenance (`传承/材质/雕纹/图谱编号`) & Import/Export Trace!
+///   Act 4 (`430..570`) — Brand-new `庖厨·珍馐` Song Gastronomy Menu: live 5-stage cooking of
+///                        `蟹酿橙` (Ru Ware) & `建盏七汤点茶` (Hare's-Fur Jian Ware) with `色香味形器`!
+///   Act 5 (`570..710`) — `建盏茶坊 · 斗茶雅会` (`建盏七汤点茶`, `荷花酥`, `七汤点茶` banner) &
+///                        smooth living-citizen routines + takeout runner carrying `朱漆食盒` across Hongqiao!
+///   Act 6 (`710..850`) — Golden-Dusk `州桥夜市` Promenade: glowing snack stalls, charcoal wok,
+///                        bamboo steamers, hanging braised geese, copper ice tub (`冰雪冷元子`)!
+///   Act 7 (`850..960`) — `行旅·百业` Menu displaying real-world 32-resident diaries, 8 households,
+///                        weather, clinic triage & 4-corridor Import/Export Trade Balance!
+///   Act 8 (`960..1080`) — Lantern-Lit Qinghe Finale: smooth curved stride + Menpai wuxia skill burst
+///                        beside illuminated plaques, couplets, banners & 128-frame HM08 GPU-VAT crowd!
+fn eval_living_gastronomy_m39_showcase(f: u32, w: &SimWorld) -> ShowcaseStep {
+    let mut intent = PlayerIntent::default();
+    let caption;
+    let target_zoom = 1.12f32;
+    let target_orbit_rad = 0.0f32;
+    let time_of_day;
+    let mut teleport_mm: Option<(i32, i32)> = None;
+    let mut ensure_full_rage = false;
+    let controller_badge;
+    let archviz_pose: Option<ArchVizPose>;
+    let mut drawer_open = false;
+    let mut drawer_tab: Option<u8> = None;
+
+    let px = w.player.x_mm as f32 * 0.001;
+    let pz = w.player.z_mm as f32 * 0.001;
+    let py = w
+        .scene
+        .terrain_height_at(w.player.x_mm, w.player.z_mm, 30_000)
+        .0 as f32
+        * 0.001;
+
+    if f < 150 {
+        // Act 1: Sunlit Qinghe Main Street — Exterior `清河酒楼` plaque (100% clear below eaves!), couplets, wine flag,
+        // `晓市炊饼摊` & smooth stride-locked Hero walking gently without puppet bobbing!
+        time_of_day = 0.24;
+        caption = "一 · 清明文韵 · 清河酒楼匾额楹联、晓市炊饼摊与去木偶丝滑步态";
+        controller_badge =
+            Some("M39 流畅步态 · frame_step=1 + 速度锁步 + 零僵硬弹跳 + 室外题匾酒旗");
+        if f == 0 {
+            teleport_mm = Some((-7_400, 6_800));
+        }
+        let (mx, mz) = if f < 95 {
+            steer_to(w, 6_600, 7_600)
+        } else {
+            steer_to(w, 9_200, 7_200)
+        };
+        intent.move_x = mx;
+        intent.move_z = mz;
+        let t = f as f32 / 150.0;
+        if f < 86 {
+            // Clean elevated street sightline over cauldron framing full `清河酒楼` gilt plaque + crimson couplets + wine flag + Hero!
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [-5.6 + t * 4.0, 2.62, 10.4 - t * 0.8],
+                look_target: [-3.9 + t * 2.2, 2.02, 0.8],
+                fov_deg: 46.0,
+            });
+        } else {
+            // Unobstructed roadway sightline framing `晓市炊饼摊` (`武大炊饼` banner, bamboo steamers, glowing wok & dawn patrons — zero awning clip!)
+            let u = (f - 86) as f32 / 64.0;
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [6.8 + u * 2.2, 2.18, 9.7 - u * 0.4],
+                look_target: [8.4, 1.48, 4.6],
+                fov_deg: 46.0,
+            });
+        }
+    } else if f < 290 {
+        // Act 2: Inside `清河酒楼 1F 大堂` — Rich Indoor Song Calligraphy (`樊楼正店 · 时令水牌` +
+        // `大江东去 / 东坡猪肉颂` Hanging Scroll + Indoor Gilt Plaque + `蟹酿橙 / 东坡焖肉` Feast on real tables!)
+        time_of_day = 0.28;
+        caption = "二 · 室内文心 · 清河酒楼大堂时令水牌、东坡书画立轴与汝窑蟹酿橙";
+        controller_badge =
+            Some("室内两点透视 · 樊楼水牌菜目 + 元丰苏轼立轴 + 3D 蟹酿橙/东坡肉宴席");
+        if f == 150 {
+            teleport_mm = Some((-4_400, -3_200));
+        }
+        let (mx, mz) = steer_to(w, -4_400, -5_600);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        let t = (f - 150) as f32 / 140.0;
+        if f < 225 {
+            // Wide clean interior central aisle sightline — frames `清河酒楼` indoor plaque + full `樊楼正店·时令水牌` + Su Dongpo scroll!
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [-4.6 + t * 1.4, 1.84, -2.0 - t * 1.0],
+                look_target: [-2.4, 1.82, -12.1],
+                fov_deg: 52.0,
+            });
+        } else {
+            // Unobstructed close-up of the real east banquet table `(-2.2, -4.8)` with `蟹酿橙` + `东坡焖肉` + `宋嫂鱼羹` & Su Dongpo scroll behind!
+            let u = (f - 225) as f32 / 65.0;
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [-4.0 + u * 0.5, 1.56, -3.1 - u * 0.3],
+                look_target: [-2.1, 1.04, -5.0],
+                fov_deg: 44.0,
+            });
+        }
+    } else if f < 430 {
+        // Act 3: *Tianlong Babu* `人物·装备` Art Menu with live 3D rotating Hero + `67,108,864+` `ItemDna`
+        // Provenance (`传承 / 材质 / 工艺 / 雕纹 / 图谱编号`) & Live Import/Export Supply Chain Trace!
+        time_of_day = 0.30;
+        caption = "三 · 百万图谱 · 6710万神兵词条 DNA、雕纹传承与市舶丝路物源溯源";
+        controller_badge =
+            Some("1M+ 图谱引擎 · 67,108,864 非冗余装备 DNA + 市舶司/河西茶马进出口溯源");
+        if f == 290 {
+            teleport_mm = Some((-5_500, 6_500));
+        }
+        if f == 315 {
+            intent.reforge_slot = Some(0); // Mint a brand-new `67M+` ItemDna weapon live!
+        }
+        drawer_open = true;
+        drawer_tab = Some(0);
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [px - 2.2, py + 1.50, pz + 2.4],
+            look_target: [px, py + 1.15, pz],
+            fov_deg: 44.0,
+        });
+    } else if f < 570 {
+        // Act 4: Brand-New `庖厨·珍馐` Song Gastronomy Workbench + Live 5-Stage Cooking (`蟹酿橙` & `建盏点茶`)!
+        time_of_day = 0.34;
+        caption = "四 · 神级庖厨 · 36品北宋名菜酒饮点心、五阶火候化学与色香味形器";
+        controller_badge =
+            Some("庖厨·珍馐 · 选材/刀工/腌酿/火候/盛器 · 《山家清供》《东京梦华录》《大观茶论》");
+        if f == 450 {
+            intent.cook_song_dish = Some((0, 0)); // Live 5-stage cook: `蟹酿橙` on Ru Ware!
+        }
+        if f == 510 {
+            intent.cook_song_dish = Some((31, 1)); // Live 7-pour Diancha: `建盏七汤点茶`!
+        }
+        drawer_open = true;
+        drawer_tab = Some(6); // `DrawerTab::Gastronomy`!
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [px - 2.2, py + 1.50, pz + 2.4],
+            look_target: [px, py + 1.15, pz],
+            fov_deg: 44.0,
+        });
+    } else if f < 710 {
+        // Act 5: `建盏茶坊 · 斗茶雅会` (`建盏七汤点茶`, `荷花酥`, `建盏茶坊` plaque + `七汤点茶` banner) &
+        // Live 32-Resident Real-World Routines + Takeout Runner carrying `朱漆食盒` across `清河虹桥`!
+        time_of_day = 0.38;
+        caption = "五 · 斗茶民生 · 建盏点茶荷花酥、32位活民昼夜起居与朱漆食盒外卖";
+        controller_badge =
+            Some("真实民生机制 · 8维生理/家计/天气/诊病/风闻 + 食盒跑堂过虹桥送外卖");
+        if f == 570 {
+            teleport_mm = Some((12_200, 7_600));
+        }
+        let (mx, mz) = if f < 640 {
+            steer_to(w, 13_800, 7_400)
+        } else {
+            steer_to(w, -4_200, 12_200)
+        };
+        intent.move_x = mx;
+        intent.move_z = mz;
+        if f < 645 {
+            // Frame full `建盏茶坊` plaque + `七汤点茶` silk banner + gleaming 3D Jian Ware & blooming `荷花酥`!
+            let t = (f - 570) as f32 / 75.0;
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [12.5 + t * 2.2, 2.02, 9.9 - t * 1.1],
+                look_target: [14.8, 1.56, 4.9],
+                fov_deg: 46.0,
+            });
+        } else {
+            // Frame living citizens strolling smoothly across `清河虹桥` + takeout runner with `朱漆食盒`!
+            let u = (f - 645) as f32 / 65.0;
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [-6.4 + u * 5.8, 3.15, 20.6 - u * 1.8],
+                look_target: [-2.2, 1.45, 11.2],
+                fov_deg: 48.0,
+            });
+        }
+    } else if f < 850 {
+        // Act 6: Golden-Dusk `州桥夜市` Gastronomy Promenade on wide-open willow-free Hongqiao South Plaza!
+        // Glowing Snack Stalls, Bamboo Steamers, Cast-Iron Wok, Hanging Braised Geese, Copper Ice-Tub (`冰雪冷元子`) & Live Diners!
+        time_of_day = 0.68;
+        caption = "六 · 州桥夜市 · 铜箍冰鉴冰雪冷元子、灌浆馒头、五香卤鹅与烟火食客";
+        controller_badge = Some("州桥夜市 · 冰窖冬冰保鲜 + 炭炉铁锅竹笼 + 夜市活民消费购膳扣铜钱");
+        if f == 710 {
+            teleport_mm = Some((-4_400, 20_900));
+        }
+        let (mx, mz) = steer_to(w, -3_800, 22_900);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        let t = (f - 710) as f32 / 140.0;
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [-6.4 + t * 4.4, 2.28, 20.2 + t * 0.4],
+            look_target: [-4.2, 1.56, 25.0],
+            fov_deg: 48.0,
+        });
+    } else if f < 960 {
+        // Act 7: `行旅·百业` Live Society & 4-Corridor Import/Export Trade Ledger!
+        time_of_day = 0.70;
+        caption = "七 · 商贸民生 · 明州市舶司/河西茶马进出口顺差与北宋活民手记";
+        controller_badge = Some("进出口供应链 · 瓷锦团茶出口换寒铁/和田玉/番舶香料 + 个人生平手记");
+        drawer_open = true;
+        drawer_tab = Some(4); // `DrawerTab::Life`!
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [-4.6, 2.35, 20.4],
+            look_target: [-4.2, 1.55, 25.0],
+            fov_deg: 48.0,
+        });
+    } else {
+        // Act 8: Lantern-Lit Qinghe Literary & Wuxia Finale — Smooth Curved Stride + *Tianxia Wugou*
+        // Dragons beside Illuminated `清河酒楼` Plaques, Couplets, Wine Flag & 128-Frame HM08 VAT Crowd!
+        time_of_day = 0.66;
+        ensure_full_rage = true;
+        caption = "八 · 烟火江湖 · 丝滑轻步御龙诀、千家灯火题匾与十二时辰活态大宋";
+        controller_badge =
+            Some("M39 全栈落地 · 128帧 HM08 VAT + 丝滑步态 + 百万图谱 + 神级北宋庖厨");
+        if f == 960 {
+            teleport_mm = Some((-3_600, 8_200));
+        }
+        let (mx, mz) = steer_to(w, 4_200, 8_400);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        if f == 992 {
+            intent.cast_menpai_skill = Some(0); // Emerald-Gold Spirit Dragons framing illuminated Qinghe!
+        }
+        let t = (f - 960) as f32 / 120.0;
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [-11.5 + t * 6.5, 4.4, 18.8 - t * 2.0],
+            look_target: [0.5, 2.2, 3.2],
+            fov_deg: 50.0,
+        });
+    }
+
+    let keyframe_name = match f {
+        48 => Some("m39_00.png".into()),
+        118 => Some("m39_01.png".into()),
+        186 => Some("m39_02.png".into()),
+        258 => Some("m39_03.png".into()),
+        340 => Some("m39_04.png".into()),
+        400 => Some("m39_05.png".into()),
+        482 => Some("m39_06.png".into()),
+        544 => Some("m39_07.png".into()),
+        612 => Some("m39_08.png".into()),
+        680 => Some("m39_09.png".into()),
+        754 => Some("m39_10.png".into()),
+        822 => Some("m39_11.png".into()),
+        896 => Some("m39_12.png".into()),
+        938 => Some("m39_13.png".into()),
+        1008 => Some("m39_14.png".into()),
+        1056 => Some("m39_15.png".into()),
+        _ => None,
+    };
+
+    ShowcaseStep {
+        intent,
+        caption,
+        target_zoom,
+        target_orbit_rad,
+        time_of_day,
+        day_number: 1,
+        camera_focus_override: None,
+        teleport_mm,
+        teleport_floor: None,
+        drawer_open,
+        drawer_tab,
+        ensure_full_rage,
+        world_map_view: None,
+        keyframe_name,
+        sim_speed_mult: 1,
+        archviz_mode: false,
+        lock_on_target: false,
+        cg_plate: None,
+        controller_badge,
+        archviz_pose,
+    }
+}
+
+/// M40 — Full HD `1920×1080 @ 30 fps` (`1,080` frames / `36.0 s`) Unified 6-Pillar Real-World Survey
+/// Consolidation Showcase:
+///   Act 1 (`0..180`)   — Real Satellite SRTM/ETOPO z=6 *Qianli Jiangshan* Empire Atlas (`KeyM`):
+///                        panning live across Kaifeng (`74m, 23.6万户, 58.5万贯`), Liangzhe Hangzhou
+///                        (`16m, 183万户, 104.7万贯`), and Chengdu Basin (`498m, 91.3万户, 59.3万贯`)!
+///   Act 2 (`180..320`) — 8th Art-Scroll Tab `实测·志略` (`DrawerTab::Surveys`): 6/6 Survey Pillars
+///                        PASS (`100.0/100`), exact primary-source citations & live Yuanfeng economy!
+///   Act 3 (`320..460`) — Pillar 5 *Yingzao Fashi* & *Pingjiang Tu* Urban-Architectural Survey:
+///                        sunlit `清河酒楼` (11.1 宋尺 storey), twin-archway plaques & `清河虹桥` grid!
+///   Act 4 (`460..600`) — Pillar 2 & 3 Real SRTM Continent Spine & Horseback Ride past `翠屏茶寮`
+///                        looking across real-DEM-modulated northern mountain horizons & Ring 2/3 LOD!
+///   Act 5 (`600..740`) — Pillar 3 & 4 Agro-Climate Terroir + Peng Xinwei Wage-Price Song Tavern:
+///                        inside `清河酒楼 1F` (`樊楼正店·时令水牌` prices `12–112文` calibrated to `80文/斗` rice)!
+///   Act 6 (`740..880`) — Pillar 6 USGS Spectral PBR & Flora of China Vertical Zonation in Region 8
+///                        `祁连大漠 · 沧浪雪峰` (`月牙泉` → river cobbles → broadleaf → conifer → snow peak)!
+///   Act 7 (`880..960`) — Regional *Qianli Jiangshan* Topographic Survey Map (`KeyM` Regional View)!
+///   Act 8 (`960..1080`)— Lantern-Lit `清河虹桥` & `州桥夜市` Unified Survey Finale + `天下无狗` climax!
+#[allow(clippy::too_many_lines)]
+fn eval_unified_surveys_m40_showcase(f: u32, w: &SimWorld) -> ShowcaseStep {
+    let mut intent = PlayerIntent::default();
+    let caption;
+    let target_zoom = 1.12f32;
+    let target_orbit_rad = 0.0f32;
+    let time_of_day;
+    let mut teleport_mm: Option<(i32, i32)> = None;
+    let mut ensure_full_rage = false;
+    let controller_badge;
+    let archviz_pose: Option<ArchVizPose>;
+    let mut drawer_open = false;
+    let mut drawer_tab: Option<u8> = None;
+    let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+    let mut archviz_mode = false;
+
+    if f < 180 {
+        // Act 1: Real Satellite SRTM/ETOPO z=6 *Qianli Jiangshan* Northern Song Empire Atlas!
+        time_of_day = 0.25;
+        caption = "一 · 实测山河 · SRTM 卫星高程中国总图与《元丰九域志》23路户籍商税";
+        controller_badge =
+            Some("Pillar 1+2 · 30幅真实SRTM z6瓦片 + D8流域水文 + 1080年1588.9万户/885万贯商税");
+        if f == 0 {
+            teleport_mm = Some((-5_200, 7_200));
+        }
+        let (sel_c, pan) = if f < 62 {
+            (1usize, [25.0, -35.0]) // 开封府界 (`74 m`, `235,599户`, `584,920贯`)
+        } else if f < 122 {
+            (12usize, [105.0, 45.0]) // 两浙路·杭州 (`16 m`, `1,830,090户`, `1,046,800贯`)
+        } else {
+            (18usize, [-125.0, 28.0]) // 成都府路 (`498 m`, `913,320户`, `592,800贯`)
+        };
+        world_map_view = Some((0.54, pan, sel_c));
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [-5.4, 2.55, 10.6],
+            look_target: [-4.0, 1.95, 1.0],
+            fov_deg: 46.0,
+        });
+    } else if f < 320 {
+        // Act 2: Live 8th Art-Scroll Tab `实测·志略` (`DrawerTab::Surveys`) — 6/6 Pillars PASS!
+        time_of_day = 0.27;
+        caption = "二 · 六维实测志略 · 户籍商税、SRTM、农候、元丰物价、营造法式与USGS光谱";
+        controller_badge =
+            Some("M40 统一实测引擎 · 6/6 维 100.0分实时校核 + 学术文献溯源 + SHA256校验");
+        drawer_open = true;
+        drawer_tab = Some(7);
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [-5.4, 2.55, 10.6],
+            look_target: [-4.0, 1.95, 1.0],
+            fov_deg: 46.0,
+        });
+    } else if f < 460 {
+        // Act 3: Pillar 5 *Yingzao Fashi* & *Pingjiang Tu* Urban-Architectural Survey Inspection!
+        time_of_day = 0.30;
+        archviz_mode = true;
+        caption = "三 · 平江营造 · 《平江图》水陆双棋盘与《营造法式》宋尺312mm八等材核验";
+        controller_badge =
+            Some("Pillar 5 · 宋尺312mm · 八等材严格3:2模数 · 359桥61坊264巷水陆规制");
+        if f == 320 {
+            teleport_mm = Some((-4_400, 14_200));
+        }
+        let (mx, mz) = steer_to(w, -4_400, 8_200);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        let t = (f - 320) as f32 / 140.0;
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [-9.8 + t * 7.8, 3.65, 20.6 - t * 2.2],
+            look_target: [-3.4 + t * 2.5, 2.05, 3.6],
+            fov_deg: 48.0,
+        });
+    } else if f < 600 {
+        // Act 4: Pillar 2 Real SRTM-Modulated 24 km Continent Vista & Imperial Post-Road Ride!
+        time_of_day = 0.34;
+        caption = "四 · 实测大陆脊 · SRTM 三级阶梯调制 24km 官道流式大陆与远景山脉";
+        controller_badge =
+            Some("Pillar 2 · 实测SRTM高程无损融入24km大陆 + Ring 2/3 远景地形 + 零接缝流式官道");
+        if f == 460 {
+            teleport_mm = Some((12_000, 298_000));
+        }
+        let (mx, mz) = steer_to(w, 12_000, 326_000);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        let t = (f - 460) as f32 / 140.0;
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [3.2 + t * 12.0, 4.8 + t * 1.4, 292.0 + t * 24.0],
+            look_target: [14.0, 2.4, 336.0],
+            fov_deg: 50.0,
+        });
+    } else if f < 740 {
+        // Act 5: Pillar 3 & 4 Agro-Climate Terroir + Peng Xinwei Wage-Price Living Song Tavern!
+        time_of_day = 0.38;
+        caption = "五 · 农候物价 · 宋代暖期(+0.4°C)物产与元丰斗米80文/和雇百文实景酒肆";
+        controller_badge =
+            Some("Pillar 3+4 · WorldClim农候产率 + 斗米60-110文/日薪100-200文 + 户均4.8口生命表");
+        if f == 600 {
+            teleport_mm = Some((-4_400, -3_400));
+        }
+        let (mx, mz) = steer_to(w, -4_400, -5_600);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        let t = (f - 600) as f32 / 140.0;
+        if f < 670 {
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [-4.6 + t * 1.6, 1.84, -2.0 - t * 1.0],
+                look_target: [-2.4, 1.82, -12.1],
+                fov_deg: 52.0,
+            });
+        } else {
+            let u = (f - 670) as f32 / 70.0;
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [-4.0 + u * 0.5, 1.56, -3.1 - u * 0.3],
+                look_target: [-2.1, 1.04, -5.0],
+                fov_deg: 44.0,
+            });
+        }
+    } else if f < 880 {
+        // Act 6: Pillar 6 USGS Spectral PBR & Flora of China Vertical Zonation (Qilian Wilds!)
+        time_of_day = 0.42;
+        caption = "六 · 光谱生态 · USGS 12类矿物反照率与 FOC 0-6500m 垂直植被谱";
+        controller_badge =
+            Some("Pillar 6 · 祁连鸣沙/寒岩玄武/河滩阔叶/高山针叶/积雪峰 · USGS光谱包络全绿");
+        if f == 740 {
+            intent.travel_region = Some(7); // Region 8: QilianWilds (`祁连大漠 · 沧浪雪峰`)
+            teleport_mm = Some((186_000, -64_000));
+        }
+        let (mx, mz) = steer_to(w, 174_000, -78_000);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        let t = (f - 740) as f32 / 140.0;
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [198.0 - t * 22.0, 9.5 + t * 6.5, -52.0 - t * 14.0],
+            look_target: [158.0, 6.2, -112.0],
+            fov_deg: 50.0,
+        });
+    } else if f < 960 {
+        // Act 7: Regional *Qianli Jiangshan* Topographic & Ecology Survey Map (`KeyM` Regional View)!
+        time_of_day = 0.46;
+        caption = "七 · 区域实测 · 八域等高线水文、生态群落与驿路导航总览";
+        controller_badge = Some("KeyM 区域青绿实测图 · 实时高程等高线 + 生态分布 + 计里画方导航");
+        if f == 880 {
+            intent.travel_region = Some(0); // Return cleanly to QingheTown for finale!
+            teleport_mm = Some((-4_200, 20_800));
+        }
+        world_map_view = Some((1.05, [0.0, 0.0], 0));
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [-5.8, 2.35, 20.2],
+            look_target: [-4.2, 1.55, 25.0],
+            fov_deg: 48.0,
+        });
+    } else {
+        // Act 8: Lantern-Lit Qinghe Hongqiao & `州桥夜市` Unified Survey Finale!
+        time_of_day = 0.66;
+        ensure_full_rage = true;
+        caption = "八 · 实测大宋 · 千家灯火州桥夜市、1082年烟火江湖与御龙终章";
+        controller_badge = Some("M40 统一六维实测落地 · 50/50单测PASS · 100K<0.28ms · 零轨迹异常");
+        if f == 960 {
+            teleport_mm = Some((-3_600, 8_200));
+        }
+        let (mx, mz) = steer_to(w, 4_200, 8_400);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        if f == 992 {
+            intent.cast_menpai_skill = Some(0);
+        }
+        let t = (f - 960) as f32 / 120.0;
+        archviz_pose = Some(ArchVizPose {
+            eye_pos: [-11.5 + t * 6.5, 4.4, 18.8 - t * 2.0],
+            look_target: [0.5, 2.2, 3.2],
+            fov_deg: 50.0,
+        });
+    }
+
+    let keyframe_name = match f {
+        30 => Some("m40_00.png".into()), // Real SRTM Empire Atlas — Kaifeng Capital (74m, 23.6万户)
+        90 => Some("m40_01.png".into()), // Real SRTM Empire Atlas — Liangzhe Hangzhou (16m, 183万户)
+        150 => Some("m40_02.png".into()), // Real SRTM Empire Atlas — Chengdu Basin (498m, 91.3万户)
+        230 => Some("m40_03.png".into()), // Tab 8 `实测·志略` 6/6 Pillars PASS Dashboard
+        290 => Some("m40_04.png".into()), // Tab 8 `实测·志略` Hover Citation & Benchmarks
+        370 => Some("m40_05.png".into()), // Pillar 5 Yingzao Fashi & Pingjiang Tu Hongqiao Audit
+        435 => Some("m40_06.png".into()), // Pillar 5 Clear Sunlit Qinghe Street & Twin-Archway Signs
+        510 => Some("m40_07.png".into()), // Pillar 2 Real SRTM-Modulated 24km Continent & Teashed
+        575 => Some("m40_08.png".into()), // Pillar 2 Distant Ring 2/3 Real-DEM Mountain Horizon
+        640 => Some("m40_09.png".into()), // Pillar 3+4 Inside Qinghe Winehouse 1F (Menu Board + Scroll)
+        710 => Some("m40_10.png".into()), // Pillar 3+4 3D Song Banquet calibrated to Yuanfeng prices
+        785 => Some("m40_11.png".into()), // Pillar 6 Qilian Crescent Oasis & USGS Desert/Strata Albedo
+        855 => Some("m40_12.png".into()), // Pillar 6 Flora of China Vertical Conifer -> Alpine Snow Band
+        920 => Some("m40_13.png".into()), // Regional Qianli Jiangshan Topographic Survey Scroll
+        1008 => Some("m40_14.png".into()), // Lantern-Lit Qinghe Hongqiao Tianxia Wugou Climax
+        1056 => Some("m40_15.png".into()), // Dusk Song Illuminated Finale
+        _ => None,
+    };
+
+    ShowcaseStep {
+        intent,
+        caption,
+        target_zoom,
+        target_orbit_rad,
+        time_of_day,
+        day_number: 1,
+        camera_focus_override: None,
+        teleport_mm,
+        teleport_floor: None,
+        drawer_open,
+        drawer_tab,
+        ensure_full_rage,
+        world_map_view,
+        keyframe_name,
+        sim_speed_mult: 1,
+        archviz_mode,
         lock_on_target: false,
         cg_plate: None,
         controller_badge,

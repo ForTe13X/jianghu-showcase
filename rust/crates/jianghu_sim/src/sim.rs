@@ -240,6 +240,8 @@ pub struct PlayerIntent {
     pub reset_tomb_dungeon: bool,
     /// M36: Stoneshard-inspired Tracker Sense (`望气寻踪`, `F8`) revealing hidden tracks, herbs & sites.
     pub scout_pressed: bool,
+    /// M39: Execute 5-stage Northern Song culinary pipeline `(dish_id 0..36, vessel_u8 0..8)`.
+    pub cook_song_dish: Option<(u8, u8)>,
 }
 
 #[derive(Clone, Debug)]
@@ -853,6 +855,15 @@ pub struct SimWorld {
     pub society: crate::society::SongSocietyState,
     /// M36 Stoneshard open-road travel survival, site discovery, moving trade coaches & roadside travelers.
     pub open_road: crate::open_road::OpenRoadWorldState,
+    /// M39 God-tier Northern Song culinary & gastronomy engine (36 creations, 24 ingredients, supply chain).
+    pub gastronomy: crate::gastronomy::GastronomyState,
+    /// M39 Real-world living-character life routine engine coupled 1-to-1 onto 32 live Tier-0 citizens.
+    pub life_sim: crate::life_sim::LivingWorldRoutineState,
+    /// M39 Realistic 4-corridor Northern Song Import/Export & `67M+` Item Supply Chain Dynamics.
+    pub trade_supply: crate::trade_supply::EmpireTradeSupplyState,
+    /// M40 Unified 6-Pillar Real-World Survey Runtime Calibration (1080 CE census/tax, SRTM DEM,
+    /// WorldClim agro-terroir, Yuanfeng wages/rice prices, Pingjiang/Yingzao Fashi & USGS spectral).
+    pub survey_runtime: crate::survey_calibration::SurveyRuntimeState,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
     prev_charge_stage: u8,
@@ -871,8 +882,10 @@ impl SimWorld {
         let mut rng = RngService::new(seed);
         let atlas = SongRegionAtlas::generate(seed, population as u32, content);
         let scene = SettlementScene::build_qinghe(&mut rng);
-        let agents =
+        let mut agents =
             AgentStore::generate(population, visible_crowd_target, &atlas, &scene, &mut rng);
+        let gastronomy = crate::gastronomy::GastronomyState::new();
+        let life_sim = crate::life_sim::LivingWorldRoutineState::bind_to_tier0_agents(&mut agents);
         let deck = OfferingDeck::from_content(content);
 
         let start_x = -4_300;
@@ -1062,6 +1075,10 @@ impl SimWorld {
             active_tomb: ActiveTombState::new(seed, TombSiteId::QingheCrypt, 0, 1),
             society: crate::society::SongSocietyState::new(),
             open_road: crate::open_road::OpenRoadWorldState::new(),
+            gastronomy,
+            life_sim,
+            trade_supply: crate::trade_supply::EmpireTradeSupplyState::new(),
+            survey_runtime: crate::survey_calibration::SurveyRuntimeState::default(),
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
@@ -1484,9 +1501,12 @@ impl SimWorld {
         if let Some(slot_idx) = intent.reforge_slot {
             let loot = self.rng.stream(RngStreamId::Loot);
             let forged = self.hero_build.reforge_slot(slot_idx as usize, loot);
+            let dna = forged.dna;
+            let desc = dna.describe();
+            let mat_cost = self.trade_supply.consume_for_item_craft(dna);
             let msg = format!(
-                "锻造 → {} ({}★ · {}制)",
-                forged.name_zh, forged.stars, forged.maker_zh
+                "锻造 → {} ({}★ · {} · {} · 料值{}文)",
+                forged.name_zh, forged.stars, desc.lineage_zh, desc.material_zh, mat_cost
             );
             self.recompute_hero_stats();
             self.emit_audio(SimAudioKind::ForgeChime, 0.0, 0.72);
@@ -1585,6 +1605,49 @@ impl SimWorld {
         if let Some(rec_u8) = intent.cook_recipe {
             self.cook_recipe(RecipeId::from_u8(rec_u8));
         }
+        if let Some((dish_id, vessel_u8)) = intent.cook_song_dish {
+            let vessel = match vessel_u8 {
+                0 => crate::gastronomy::SongVessel::RuCeladonPlate,
+                1 => crate::gastronomy::SongVessel::JianHaresFurBowl,
+                2 => crate::gastronomy::SongVessel::DingWhitePorcelain,
+                3 => crate::gastronomy::SongVessel::LongquanCeladon,
+                4 => crate::gastronomy::SongVessel::CopperHotpot,
+                5 => crate::gastronomy::SongVessel::RedLacquerBox,
+                6 => crate::gastronomy::SongVessel::QingbaiWineEwer,
+                _ => crate::gastronomy::SongVessel::BronzeIceTub,
+            };
+            self.gastronomy.selected_dish_id =
+                dish_id.min((crate::gastronomy::SONG_DISH_COUNT - 1) as u8);
+            self.gastronomy.selected_vessel = vessel;
+            if let Some(created) = self.gastronomy.cook_dish_pipeline(
+                dish_id,
+                vessel,
+                "行者亲烹",
+                self.gastronomy.player_culinary_rank,
+                self.day_count,
+                &mut self.rng,
+            ) {
+                let spec = created.spec();
+                self.player.interact_anim_ticks = 24;
+                self.player.qi_x10 = (self.player.qi_x10 + i32::from(spec.qi_buff_bps) / 6)
+                    .min(self.player.max_qi_x10);
+                self.player.hp =
+                    (self.player.hp + i32::from(spec.satiety_bps) / 140).min(self.player.max_hp);
+                self.open_road.survival.hunger_bps = self
+                    .open_road
+                    .survival
+                    .hunger_bps
+                    .saturating_sub(spec.satiety_bps);
+                self.open_road.survival.thirst_bps = self
+                    .open_road
+                    .survival
+                    .thirst_bps
+                    .saturating_sub(spec.hydration_bps);
+                self.emit_audio(SimAudioKind::CookSizzle, 0.0, 0.84);
+                self.push_log(self.gastronomy.last_cook_log_zh.clone(), [0.98, 0.80, 0.42]);
+            }
+        }
+        self.gastronomy.tick_buffs();
         if intent.rest_at_inn {
             self.rest_at_inn();
         }
@@ -1743,12 +1806,31 @@ impl SimWorld {
         // M35 Step Northern Song living society, supply chains & social life whenever shichen advances
         let cur_shichen =
             crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
-        if cur_shichen != self.society.last_shichen_idx
-            && let Some(headline) =
+        if cur_shichen != self.society.last_shichen_idx {
+            if let Some(headline) =
                 self.society
                     .step_shichen(self.day_count, cur_shichen, &mut self.rng)
-        {
-            self.push_log(headline, [0.84, 0.90, 0.72]);
+            {
+                self.push_log(headline, [0.84, 0.90, 0.72]);
+            }
+            self.gastronomy
+                .step_shichen_supply_chain(cur_shichen, self.day_count, &mut self.rng);
+            self.trade_supply.step_shichen_trade(cur_shichen);
+            let active_circuit = match self.scene.region_at(self.player.x_mm, self.player.z_mm) {
+                WorldRegionId::BianjingMetro => 1,       // 开封府界
+                WorldRegionId::SuzhouPeachTerrace => 12, // 两浙路
+                WorldRegionId::WudangPeak => 4,          // 京西南路
+                WorldRegionId::WindcliffCitadel => 7,    // 河东路
+                WorldRegionId::QilianWilds => 9,         // 秦凤路
+                _ => 0,                                  // 京东东路 (清河镇)
+            };
+            self.survey_runtime.sync_circuit_and_economy(
+                active_circuit,
+                &self.gastronomy,
+                &self.life_sim,
+                &self.trade_supply,
+                &self.society,
+            );
         }
         let moving_now = (i32::from(intent.move_x).abs() + i32::from(intent.move_z).abs()) > 250;
         if let Some(disc_msg) = self.open_road.step(
@@ -7914,10 +7996,14 @@ impl SimWorld {
                     self.agents.anim_state[i] = ANIM_WALK;
                     self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(980);
                 }
+            } else if self.life_sim.resident_for_agent(i).is_some() {
+                // M39: Driven cleanly by `LivingWorldRoutineState::step_tick` (road-graph pathing,
+                // smooth arrival braking, dawn/noon/night culinary dining, takeout delivery & chats)!
+                continue;
             } else {
-                // M14 24-hour deterministic Song citizen daily routine schedules (0 extra SoA bytes!):
-                // Shift peaceful wander anchor smoothly across morning stalls, noon tavern plaza,
-                // sunset canal/garden promenade, and night constable patrol vs home-eaves rest.
+                // M39 Smooth circadian strolling for remaining unbound peaceful citizens:
+                // longer calm dwell windows (`420` ticks = 7s), smooth capped turning (`turn_towards_u16`),
+                // and graceful arrival deceleration so ZERO townspeople twitch or snap!
                 let base_hx = self.agents.home_x_mm[i];
                 let base_hz = self.agents.home_z_mm[i];
                 let (shift_x, shift_z, span_x, span_z) = match (fac, self.solar_hour_bps) {
@@ -7932,26 +8018,31 @@ impl SimWorld {
                     (_, 7_800..=10_000) => (0, 0, 750, 650),
                     _ => (0, 0, 4_600, 2_400),
                 };
-                let cycle = ((self.tick / 150) + (self.agents.seed_id[i] & 0x1F)) as u16;
+                let cycle = ((self.tick / 420) + (self.agents.seed_id[i] & 0x1F)) as u16;
                 let ang = cycle.wrapping_mul(11_213);
                 let tx = base_hx + shift_x + (cos_bps(ang) * span_x) / 10_000;
                 let tz = base_hz + shift_z + (sin_bps(ang) * span_z) / 10_000;
                 let gx = tx - ax;
                 let gz = tz - az;
-                if gx.abs() + gz.abs() > 500 {
-                    let yaw = atan2_u16(gz, gx);
-                    self.agents.yaw_u16[i] = yaw;
-                    desire_vx = (cos_bps(yaw) * 1_450) / 10_000;
-                    desire_vz = (sin_bps(yaw) * 1_450) / 10_000;
+                let dist_manh = gx.abs() + gz.abs();
+                if dist_manh > 750 {
+                    let target_yaw = atan2_u16(gz, gx);
+                    let smooth_yaw =
+                        crate::life_sim::turn_towards_u16(self.agents.yaw_u16[i], target_yaw, 640);
+                    self.agents.yaw_u16[i] = smooth_yaw;
+                    let spd = (1_350 * dist_manh.clamp(800, 2_200)) / 2_200;
+                    desire_vx = (cos_bps(smooth_yaw) * spd) / 10_000;
+                    desire_vz = (sin_bps(smooth_yaw) * spd) / 10_000;
                     self.agents.anim_state[i] = ANIM_WALK;
-                    self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(740);
+                    self.agents.anim_phase[i] =
+                        self.agents.anim_phase[i].wrapping_add(((spd * 50) / 100) as u16);
                 } else {
                     self.agents.anim_state[i] = ANIM_IDLE;
-                    self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(340);
+                    self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(280);
                 }
             }
 
-            // O(1) local crowd separation using generation-stamped spatial hash (zero O(N²) scan!).
+            // O(1) soft capped local crowd separation (eliminates harsh spring-bounce twitching!).
             let mut sep_x = 0i32;
             let mut sep_z = 0i32;
             let mut neighbors = 0u8;
@@ -7964,17 +8055,31 @@ impl SimWorld {
                 let sz = az - self.agents.rel_z_mm[o];
                 let d2 = i64::from(sx) * i64::from(sx) + i64::from(sz) * i64::from(sz);
                 if d2 > 0 && d2 < 840 * 840 {
-                    sep_x += sx * 3;
-                    sep_z += sz * 3;
+                    sep_x += (sx * 3) / 2;
+                    sep_z += (sz * 3) / 2;
                     neighbors += 1;
                 }
             });
+            sep_x = sep_x.clamp(-650, 650);
+            sep_z = sep_z.clamp(-650, 650);
 
             self.agents.vel_x_mm[i] =
-                (self.agents.vel_x_mm[i] * 72 + (desire_vx + sep_x) * 28) / 100;
+                (self.agents.vel_x_mm[i] * 82 + (desire_vx + sep_x) * 18) / 100;
             self.agents.vel_z_mm[i] =
-                (self.agents.vel_z_mm[i] * 72 + (desire_vz + sep_z) * 28) / 100;
+                (self.agents.vel_z_mm[i] * 82 + (desire_vz + sep_z) * 18) / 100;
         }
+
+        // M39 Step all 32 live real-world Northern Song living residents right before batch integration!
+        let cur_shichen =
+            crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
+        self.life_sim.step_tick(
+            self.tick,
+            self.day_count,
+            cur_shichen,
+            &mut self.agents,
+            &mut self.gastronomy,
+            &mut self.rng,
+        );
 
         // Batch AVX2 + inline-asm velocity integration across all active Tier 0 agents.
         integrate_positions_q16(
@@ -8513,6 +8618,10 @@ impl SimWorld {
             .u32(self.substance_pools.len() as u32);
         self.society.hash_into(&mut h);
         self.open_road.hash_into(&mut h);
+        self.gastronomy.write_hash(&mut h);
+        self.life_sim.write_hash(&mut h);
+        self.trade_supply.write_hash(&mut h);
+        self.survey_runtime.write_hash(&mut h);
         for pool in &self.substance_pools {
             h.u32(pool.id)
                 .u8(pool.kind as u8)

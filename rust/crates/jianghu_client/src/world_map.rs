@@ -710,7 +710,11 @@ pub fn spawn_world_map_ui(
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
     let regional_relief_tex = images.add(paint_regional_scroll(scene, true));
     let regional_ink_tex = images.add(paint_regional_scroll(scene, false));
-    let empire_tex = images.add(paint_empire_scroll());
+    // M40: Load the real satellite SRTM/ETOPO z=6 *Qianli Jiangshan* China relief map (30 stitched
+    // Terrarium tiles + pit-filled D8 hydrology + 1080 CE Yuanfeng Jiuyu Zhi household aura)!
+    let _legacy_fallback_unused = paint_empire_scroll;
+    let empire_tex: Handle<Image> =
+        asset_server.load("textures/m40_surveys/song_real_dem_relief.png");
 
     let state = WorldMapState {
         open: false,
@@ -1625,9 +1629,13 @@ pub fn update_world_map_ui(
     }
 
     // Update Hero Pin (`君`)
+    let survey_pack = jianghu_core::UnifiedSurveyPack::canonical();
+    let qinghe_anchor_km = survey_pack
+        .circuit(0)
+        .map_or([1150, 610], |sc| sc.anchor_km);
     if let Ok((mut h_node, mut h_vis)) = hero_q.single_mut() {
         let (hx, hy) = if empire_mode {
-            project_empire(1150.0, 610.0) // Jingdong East (`京东东路 · 清河镇`) anchor on Empire Atlas
+            project_empire(qinghe_anchor_km[0] as f32, qinghe_anchor_km[1] as f32)
         } else {
             project_reg(hero_x, hero_z)
         };
@@ -1671,14 +1679,17 @@ pub fn update_world_map_ui(
         }
     }
 
-    // Update 23 Empire Circuit Pins (shown cleanly at macro Song Empire scale!)
+    // Update 23 Empire Circuit Pins using real CHGIS WGS-84 projections aligned with SRTM DEM!
     for (cp, mut node, mut vis, mut border) in &mut cir_q {
         if !empire_mode {
             *vis = Visibility::Hidden;
             continue;
         }
         let c = SONG_CIRCUITS[cp.0];
-        let (vx, vy) = project_empire(c.anchor_km[0] as f32, c.anchor_km[1] as f32);
+        let anchor = survey_pack
+            .circuit(cp.0 as u8)
+            .map_or(c.anchor_km, |sc| sc.anchor_km);
+        let (vx, vy) = project_empire(anchor[0] as f32, anchor[1] as f32);
         let in_view = vx > 8.0 && vx < VIEWPORT_W - 76.0 && vy > 8.0 && vy < VIEWPORT_H - 24.0;
         if in_view {
             *vis = Visibility::Inherited;
@@ -1700,9 +1711,12 @@ pub fn update_world_map_ui(
         Some((project_reg(hero_x, hero_z), project_reg(lm.x_m, lm.z_m)))
     } else if empire_mode && let Some(c_idx) = map.selected_circuit {
         let c = SONG_CIRCUITS[c_idx];
+        let anchor = survey_pack
+            .circuit(c_idx as u8)
+            .map_or(c.anchor_km, |sc| sc.anchor_km);
         Some((
-            project_empire(1150.0, 610.0),
-            project_empire(c.anchor_km[0] as f32, c.anchor_km[1] as f32),
+            project_empire(qinghe_anchor_km[0] as f32, qinghe_anchor_km[1] as f32),
+            project_empire(anchor[0] as f32, anchor[1] as f32),
         ))
     } else {
         None
@@ -1732,7 +1746,7 @@ pub fn update_world_map_ui(
         if title.is_some() {
             text.0 = if empire_mode {
                 format!(
-                    "舆图大观 · 大宋二十三路总图 ({}万km² · 十万宋民)",
+                    "舆图大观 · 实测SRTM中国高程 × 元丰九域志23路总图 ({}万km² · 1588.9万户)",
                     REGION_AREA_KM2 / 10_000
                 )
             } else {
@@ -1746,24 +1760,42 @@ pub fn update_world_map_ui(
         } else if scale_bar.is_some() {
             text.0 = if empire_mode {
                 let li = (380.0 / (map.zoom / 0.54)).round() as i32;
-                format!("北 ↑  |  计里画方: 每格约 {li} 里  |  滚轮下潜至实景地形")
+                format!("北 ↑  |  SRTM z6 实测高程 · 计里画方约 {li} 里/格  |  滚轮下潜至八域实景")
             } else {
                 let zhang = (64.0 / map.zoom).round().max(6.0) as i32;
                 format!("北 ↑  |  比例尺: {zhang} 丈  |  滚轮缩至宋境总图 · 拖拽漫游")
             };
         } else if c_title.is_some() {
             text.0 = if empire_mode {
-                let c = SONG_CIRCUITS[map.selected_circuit.unwrap_or(0).min(22)];
-                format!("{} ({})", c.name_zh, c.name_en)
+                let c_idx = map.selected_circuit.unwrap_or(0).min(22);
+                if let Some(sc) = survey_pack.circuit(c_idx as u8) {
+                    format!(
+                        "{} · {} ({:.2}°N, {:.2}°E)",
+                        sc.name_zh, sc.capital_zh, sc.lat_deg, sc.lon_deg
+                    )
+                } else {
+                    let c = SONG_CIRCUITS[c_idx];
+                    format!("{} ({})", c.name_zh, c.name_en)
+                }
             } else {
                 let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
                 lm.name_zh.to_owned()
             };
         } else if c_sub.is_some() {
             text.0 = if empire_mode {
-                let c = SONG_CIRCUITS[map.selected_circuit.unwrap_or(0).min(22)];
-                let est_pop = (100_000 * u64::from(c.weight)) / 1_150;
-                format!("{} · 在册宋民约 {} 户", c.biome.display_zh(), est_pop)
+                let c_idx = map.selected_circuit.unwrap_or(0).min(22);
+                if let Some(sc) = survey_pack.circuit(c_idx as u8) {
+                    format!(
+                        "SRTM海拔 {}m · 1080年主{}万/客{}万户 · 商税{:.1}万贯",
+                        sc.srtm_elev_m,
+                        sc.zhuhu_1080 / 10_000,
+                        sc.kehu_1080 / 10_000,
+                        sc.shangshui_guan_1077 as f32 / 10_000.0,
+                    )
+                } else {
+                    let c = SONG_CIRCUITS[c_idx];
+                    format!("{} · 在册宋民", c.biome.display_zh())
+                }
             } else {
                 let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
                 let elev = sim
@@ -1775,13 +1807,22 @@ pub fn update_world_map_ui(
             };
         } else if c_body.is_some() {
             text.0 = if empire_mode {
-                let c = SONG_CIRCUITS[map.selected_circuit.unwrap_or(0).min(22)];
-                let dist_km = ((c.anchor_km[0] - 1150) as f32).hypot((c.anchor_km[1] - 610) as f32);
-                format!(
-                    "距清河镇驿道约 {:.0} 公里（{:.0} 里）。滚轮放大可无缝俯瞰八域实景地貌与街巷。",
-                    dist_km,
-                    dist_km * 2.0
-                )
+                let c_idx = map.selected_circuit.unwrap_or(0).min(22);
+                if let Some(sc) = survey_pack.circuit(c_idx as u8) {
+                    format!(
+                        "《元丰九域志》辖{}州{}县，距汴京{}里；年均{:.1}°C / 降水{}mm({})；土贡：{}；农产：{}。",
+                        sc.prefectures,
+                        sc.counties,
+                        sc.post_li_from_kaifeng,
+                        f32::from(sc.mean_temp_c10) * 0.1,
+                        sc.annual_precip_mm,
+                        sc.soil_class,
+                        sc.monopoly_goods_zh,
+                        sc.primary_crops_zh,
+                    )
+                } else {
+                    "点击宋境二十三路印信查览实测高程、户籍商税与农候物产。".to_owned()
+                }
             } else {
                 let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
                 let dist_m = (lm.x_m - hero_x).hypot(lm.z_m - hero_z);

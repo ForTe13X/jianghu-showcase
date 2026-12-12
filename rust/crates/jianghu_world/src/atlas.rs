@@ -1,6 +1,6 @@
 //! Deterministic Northern Song Dynasty regional atlas (`1,680 km × 1,680 km = 2,822,400 km²`).
 
-use jianghu_core::{CHUNK_SIZE_M, ChunkCoord, ContentRegistry, rng::mix_u64};
+use jianghu_core::{CHUNK_SIZE_M, ChunkCoord, ContentRegistry, UnifiedSurveyPack, rng::mix_u64};
 use serde::{Deserialize, Serialize};
 
 /// 70,000 × 70,000 chunks of 24 m = 1,680 km × 1,680 km (~Yuanfeng-era Northern Song territory).
@@ -297,13 +297,16 @@ impl SongRegionAtlas {
         // Reserve stronger share (~2.6%) for Qinghe anchor county so Tier 0 + Tier 1 feel alive.
         weights.push(900u64);
 
+        let survey_pack = UnifiedSurveyPack::canonical();
         for i in 1..Self::COUNTY_COUNT {
             let h = mix_u64(seed ^ (i as u64).wrapping_mul(0x517c_c1b7_2722_0a95));
             let circuit = &SONG_CIRCUITS[i % SONG_CIRCUITS.len()];
+            let survey_c = survey_pack.circuit(circuit.id);
             let jitter_x_km = ((h & 0xFF) as i32) - 128;
             let jitter_z_km = (((h >> 8) & 0xFF) as i32) - 128;
-            let km_x = (circuit.anchor_km[0] + jitter_x_km).clamp(24, REGION_SPAN_KM as i32 - 24);
-            let km_z = (circuit.anchor_km[1] + jitter_z_km).clamp(24, REGION_SPAN_KM as i32 - 24);
+            let base_anchor = survey_c.map_or(circuit.anchor_km, |sc| sc.anchor_km);
+            let km_x = (base_anchor[0] + jitter_x_km).clamp(24, REGION_SPAN_KM as i32 - 24);
+            let km_z = (base_anchor[1] + jitter_z_km).clamp(24, REGION_SPAN_KM as i32 - 24);
             let chunk = ChunkCoord {
                 x: (km_x * 1_000) / CHUNK_SIZE_M,
                 z: (km_z * 1_000) / CHUNK_SIZE_M,
@@ -311,7 +314,11 @@ impl SongRegionAtlas {
             let p = PREFIX_CHARS[((h >> 16) as usize) % PREFIX_CHARS.len()];
             let s = SUFFIX_CHARS[((h >> 24) as usize) % SUFFIX_CHARS.len()];
             let kind_suffix = if i < 64 { "府" } else { "县" };
-            let prosperity = 2_500 + (((h >> 32) % 7_000) as i32);
+            // M40: Ground county market access & population weight in 1077 CE Shangshui tax &
+            // 1080 CE Yuanfeng Jiuyu Zhi household census rather than pure synthetic hashes!
+            let commerce_idx = i32::from(survey_pack.circuit_commerce_index_bps(circuit.id));
+            let prosperity =
+                ((commerce_idx * 55) / 100 + (((h >> 32) % 3_200) as i32)).clamp(2_200, 9_600);
             let law = (1_500 + (prosperity * 3) / 4).min(9_500);
             let bandit = (6_000 - law / 2).clamp(150, 5_500);
             counties.push(CountyInfo {
@@ -325,7 +332,10 @@ impl SongRegionAtlas {
                 bandit_activity_bps: bandit,
                 target_population: 0,
             });
-            weights.push(u64::from(circuit.weight) + ((h >> 40) % 45));
+            let hh_weight = survey_c.map_or(u64::from(circuit.weight), |sc| {
+                (u64::from(sc.total_households_1080) / 10_000).max(20)
+            });
+            weights.push(hh_weight + ((h >> 40) % 28));
         }
 
         // Exact largest-remainder apportionment so sum(target_population) == total_population.

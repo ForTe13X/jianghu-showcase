@@ -1028,8 +1028,13 @@ pub fn sample_song_macro_geology(seed: u64, x_m: i32, z_m: i32) -> SongMacroGeol
     let canyon_cut_m =
         (canyon_channel * 0.68 + canyon_wall * 0.32) * (18.0 + mountain_envelope * 68.0);
 
-    // 5. Rolling Song basin relief + 3D tilted sedimentary rock strata benches
-    let rolling_m = macro_smooth_noise(seed, SALT_STRATA ^ 0x33, fx, fz, 840.0) * 26.0;
+    // 5. Rolling Song basin relief + M40 real satellite SRTM China DEM macro-staircase envelope
+    //    (multiplied by `hub_blend` so inner ±248 m Qinghe Hero Hub stays strictly flat 0.0 m!)
+    //    + 3D tilted sedimentary rock strata benches
+    let (srtm_macro_m, _srtm_cell) =
+        crate::survey_dem::SongChinaDem::canonical().sample_compressed_continent_relief_m(fx, fz);
+    let rolling_m =
+        macro_smooth_noise(seed, SALT_STRATA ^ 0x33, fx, fz, 840.0) * 26.0 + srtm_macro_m * 0.24;
     let raw_elev = (rolling_m + orogeny_m + badlands_m + dune_m + karst_m - canyon_cut_m).max(-3.0);
     let strata_coord = raw_elev * 0.045 + fx * 0.0012 - fz * 0.0006;
     let strata_wave = (strata_coord * std::f64::consts::TAU).sin() * 0.5 + 0.5;

@@ -4,13 +4,17 @@
 
 pub mod agents;
 pub mod deck;
+pub mod gastronomy;
 pub mod hyper_scale;
 pub mod kernels;
+pub mod life_sim;
 pub mod lisp_rules;
 pub mod open_road;
 pub mod sim;
 pub mod society;
+pub mod survey_calibration;
 pub mod timing_wheel;
+pub mod trade_supply;
 
 pub use agents::{
     AI_ATTACK, AI_CHASE, AI_DEAD, AI_FLEE, AI_GUARD, AI_IDLE, AI_PATROL, AI_STUNNED, ANIM_ATTACK,
@@ -20,11 +24,21 @@ pub use agents::{
 pub use deck::{
     DECK_SIZE, OFFERINGS_PER_PAGE, OfferingDeck, OfferingSkill, PAGE_COUNT, PAGE_TITLES,
 };
+pub use gastronomy::{
+    CULINARY_VENUE_COUNT, CULINARY_VENUE_NAMES, CookedCreation, CulinaryCategory, CulinaryGrade,
+    CulinaryMethod, CulinarySocialEvent, GastronomyState, INGREDIENT_SPECS, IngredientSpec,
+    KnifeTechnique, PreservationKind, SONG_DISH_COUNT, SONG_INGREDIENT_COUNT, SONG_MENU,
+    SongDishSpec, SongIngredientId, SongVessel,
+};
 pub use hyper_scale::{BYTES_PER_EMPIRE_RESIDENT, CompactSongEmpireSoa, HyperTickSummary};
 pub use kernels::{
     DT_60HZ_Q16, KernelBackend, active_backend, apply_damping_q14, filter_within_radius_sq,
     integrate_positions_q16, lut64_remap_u8, lut64_remap_u8_scalar, mlp64_int8_score,
     mlp64_int8_score_scalar, sum_kinetic_energy,
+};
+pub use life_sim::{
+    AmbientWeather, CarriedPropKind, HOUSEHOLD_NAMES, LIVING_RESIDENT_COUNT, LiveActivityGoal,
+    LivingResident, LivingWorldRoutineState, SongHousehold, TownVenue, turn_towards_u16,
 };
 pub use lisp_rules::{
     CompiledMaskRule, SONG_HARD_AXIOMS, SONG_SOFT_BYTECODE, SONG_SOFT_CLAUSES, SongRuleContext,
@@ -49,4 +63,9 @@ pub use society::{
     SongOccupation, SongSocietyState, SupplyChainLedger, audit_lifetime_commonsense,
     audit_multi_cohort_lifetime_tracks,
 };
+pub use survey_calibration::{SurveyCalibrationReport, SurveyPillarCheck, SurveyRuntimeState};
 pub use timing_wheel::{DEFAULT_WHEEL_SLOTS, HashedTimingWheel};
+pub use trade_supply::{
+    COMMODITY_COUNT, CorridorShipmentState, EmpireTradeSupplyState, ItemSupplyChainTrace,
+    MacroCommodity, TRADE_CORRIDOR_COUNT, TradeCorridor,
+};

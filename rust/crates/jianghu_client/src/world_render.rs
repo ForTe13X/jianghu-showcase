@@ -1599,6 +1599,387 @@ pub fn spawn_settlement(
             }
         }
     }
+
+    // --- 10c. M39 Photorealistic Northern Song Culinary & Gastronomy Venues (`晓市炊饼摊`, `州桥夜市`, `建盏茶坊`, `樊楼珍馐`) ---
+    // Placed strictly at our live `TownVenue` anchors where the 32 living residents dine, cook, whisk tea & pick up takeout!
+    // 1. Dawn Biscuit & Soup-Noodle Stall (`晓市炊饼摊` on Qinghe Main Street north curb)
+    commands.spawn((
+        OverworldGroundSlab,
+        WorldAssetRoot(tex.glb_m39_night_market_stall.clone()),
+        Transform::from_xyz(8.2, 0.0, 4.6)
+            .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+    ));
+    // 2. Zhouqiao Night Market Twin Gastronomy Stalls (`州桥夜市小食摊` on unobstructed Hongqiao South Plaza — wok, steamers, braised geese, ice tub!)
+    commands.spawn((
+        OverworldGroundSlab,
+        WorldAssetRoot(tex.glb_m39_night_market_stall.clone()),
+        Transform::from_xyz(-1.7, 0.0, 25.0).with_rotation(Quat::from_rotation_y(-0.16)),
+    ));
+    commands.spawn((
+        OverworldGroundSlab,
+        WorldAssetRoot(tex.glb_m39_night_market_stall.clone()),
+        Transform::from_xyz(-6.7, 0.0, 25.0).with_rotation(Quat::from_rotation_y(0.18)),
+    ));
+    // Warm hearth lantern glow illuminating the Zhouqiao Night Market stalls
+    commands.spawn((
+        OverworldGroundSlab,
+        PointLight {
+            color: Color::srgb(1.0, 0.62, 0.24),
+            intensity: 48_000.0,
+            range: 16.0,
+            ..default()
+        },
+        Transform::from_xyz(-4.2, 2.55, 24.0),
+        DuskLampLight {
+            base_intensity: 125_000.0,
+            phase: 2.3,
+        },
+    ));
+    // 3. `清河酒楼` Outdoor & Takeout Tasting Banquet Table (`蟹酿橙`, `东坡焖肉`, `宋嫂鱼羹`, wine ewer + stacked `朱漆食盒`!)
+    let feast_table_positions = [(-7.2f32, 5.2f32, 0.0f32), (-4.2, 24.4, 0.06)];
+    for (fx, fz, fyaw) in feast_table_positions {
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                Transform::from_xyz(fx, 0.0, fz).with_rotation(Quat::from_rotation_y(fyaw)),
+                Visibility::Visible,
+            ))
+            .with_children(|t| {
+                t.spawn((
+                    WorldAssetRoot(tex.glb_tea_table.clone()),
+                    Transform::from_scale(Vec3::new(1.32, 1.0, 1.18)),
+                ));
+                t.spawn((
+                    WorldAssetRoot(tex.glb_m39_banquet_feast.clone()),
+                    Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::splat(1.25)),
+                ));
+                t.spawn((
+                    WorldAssetRoot(tex.glb_m39_lacquer_foodbox.clone()),
+                    Transform::from_xyz(0.76, 0.0, 0.14).with_scale(Vec3::splat(1.18)),
+                ));
+            });
+    }
+    // 4. `建盏茶坊 · 点茶亭` & `糖酪茶果铺` Tables (`建盏七汤点茶`, bamboo `茶筅`, silver `汤瓶`, blooming `荷花酥`, `桂花酥酪`!)
+    let tea_table_positions = [(14.6f32, 5.4f32, -0.15f32), (18.6, 5.4, 0.12)];
+    for (tx, tz, tyaw) in tea_table_positions {
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                Transform::from_xyz(tx, 0.0, tz).with_rotation(Quat::from_rotation_y(tyaw)),
+                Visibility::Visible,
+            ))
+            .with_children(|t| {
+                t.spawn((
+                    WorldAssetRoot(tex.glb_tea_table.clone()),
+                    Transform::from_scale(Vec3::new(1.24, 1.0, 1.12)),
+                ));
+                t.spawn((
+                    WorldAssetRoot(tex.glb_m39_diancha_tea.clone()),
+                    Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::splat(1.28)),
+                ));
+            });
+    }
+
+    // --- 10d. M39 Rich Northern Song Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂画轴`) BOTH Outdoors & Indoors! ---
+    let sign_quad = meshes.add(Rectangle::new(1.0, 1.0));
+    let sign_pole_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.26, 0.16, 0.09),
+        perceptual_roughness: 0.74,
+        ..default()
+    });
+    let sign_mats: [Handle<StandardMaterial>; 14] = std::array::from_fn(|idx| {
+        let is_cloth = (6..=9).contains(&idx);
+        materials.add(StandardMaterial {
+            base_color_texture: Some(tex.m39_signage[idx].clone()),
+            perceptual_roughness: if is_cloth { 0.84 } else { 0.42 },
+            cull_mode: None,
+            // Subtle warm museum readability under indoor/dusk lanterns without neon washout
+            emissive: LinearRgba::new(0.045, 0.038, 0.026, 1.0),
+            ..default()
+        })
+    });
+    let spawn_sign = |commands: &mut Commands,
+                      mat_idx: usize,
+                      pos: Vec3,
+                      yaw: f32,
+                      w: f32,
+                      h: f32,
+                      with_pole: bool| {
+        commands.spawn((
+            OverworldGroundSlab,
+            Mesh3d(sign_quad.clone()),
+            MeshMaterial3d(sign_mats[mat_idx].clone()),
+            Transform::from_translation(pos)
+                .with_rotation(Quat::from_rotation_y(yaw))
+                .with_scale(Vec3::new(w, h, 1.0)),
+        ));
+        if with_pole {
+            let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+            let back = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+            if w > 1.5 {
+                // Wide Song street plaque (`州桥夜市` / `建盏茶坊`): authentic twin side archway posts so
+                // ZERO vertical pole ever crosses in front of the golden calligraphy characters!
+                for side in [-1.0f32, 1.0f32] {
+                    let p_xz = pos + right * (side * w * 0.51);
+                    commands.spawn((
+                        OverworldGroundSlab,
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(sign_pole_mat.clone()),
+                        Transform::from_xyz(p_xz.x, (pos.y + h * 0.56) * 0.5, p_xz.z)
+                            .with_scale(Vec3::new(0.055, pos.y + h * 0.56, 0.055)),
+                    ));
+                }
+            } else {
+                // Vertical shop flag / wine banner (`酒旗`): timber mast set cleanly 0.08 m behind cloth!
+                let p_xz = pos + back * 0.08;
+                commands.spawn((
+                    OverworldGroundSlab,
+                    Mesh3d(cyl_m.clone()),
+                    MeshMaterial3d(sign_pole_mat.clone()),
+                    Transform::from_xyz(p_xz.x, (pos.y + h * 0.56) * 0.5, p_xz.z)
+                        .with_scale(Vec3::new(0.042, pos.y + h * 0.56, 0.042)),
+                ));
+            }
+            commands.spawn((
+                OverworldGroundSlab,
+                Mesh3d(cyl_m.clone()),
+                MeshMaterial3d(sign_pole_mat.clone()),
+                Transform::from_xyz(pos.x, pos.y + h * 0.52, pos.z)
+                    .with_rotation(
+                        Quat::from_rotation_y(yaw)
+                            * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                    )
+                    .with_scale(Vec3::new(0.036, w * 1.16, 0.036)),
+            ));
+        }
+    };
+
+    // EXTERIOR GRAND PLAQUES (`匾额`), DOORWAY COUPLETS (`楹联`) & STREET BANNERS (`酒旗 / 招幌`):
+    // 1. `清河酒楼` Main Street South Facade (`z = 0.5 m`): grand plaque cleanly framed below eave beam + twin crimson doorway couplets + tall wine flag!
+    spawn_sign(
+        commands,
+        0,
+        Vec3::new(-4.40, 2.74, 0.78),
+        0.0,
+        2.50,
+        0.78,
+        false,
+    );
+    spawn_sign(
+        commands,
+        10,
+        Vec3::new(-6.05, 1.56, 0.72),
+        0.0,
+        0.40,
+        1.44,
+        false,
+    );
+    spawn_sign(
+        commands,
+        11,
+        Vec3::new(-2.75, 1.56, 0.72),
+        0.0,
+        0.40,
+        1.44,
+        false,
+    );
+    spawn_sign(
+        commands,
+        7,
+        Vec3::new(-0.95, 2.35, 3.20),
+        0.16,
+        0.72,
+        1.72,
+        true,
+    ); // `樊楼流霞` wine flag!
+    // 2. `晓市炊饼摊` Banner (`武大炊饼 · 羊肉汤饼`) beside Dawn Stall
+    spawn_sign(
+        commands,
+        6,
+        Vec3::new(10.05, 2.05, 4.95),
+        -0.14,
+        0.68,
+        1.64,
+        true,
+    );
+    // 3. `建盏茶坊` Plaque (clear below tea shed eaves!) + Silk Tea Banner (`七汤点茶 · 荷花酥`)
+    spawn_sign(
+        commands,
+        1,
+        Vec3::new(14.6, 2.52, 4.82),
+        0.0,
+        2.15,
+        0.74,
+        true,
+    );
+    spawn_sign(
+        commands,
+        8,
+        Vec3::new(16.65, 2.05, 5.20),
+        -0.18,
+        0.68,
+        1.64,
+        true,
+    );
+    // 4. `州桥夜市` Hongqiao South Plaza Overhead Plaque + Ice-Drink & Snack Banners (100% willow-free plaza!)
+    spawn_sign(
+        commands,
+        5,
+        Vec3::new(-4.20, 3.05, 24.30),
+        std::f32::consts::PI,
+        2.65,
+        0.92,
+        true,
+    );
+    spawn_sign(
+        commands,
+        9,
+        Vec3::new(-0.15, 2.05, 24.50),
+        std::f32::consts::PI + 0.18,
+        0.68,
+        1.64,
+        true,
+    );
+    spawn_sign(
+        commands,
+        6,
+        Vec3::new(-8.25, 2.05, 24.50),
+        std::f32::consts::PI - 0.16,
+        0.68,
+        1.64,
+        true,
+    );
+    // 5. `回春堂药坊`, `玄铁打铁铺` & `栖霞书院` Exterior Plaques
+    spawn_sign(
+        commands,
+        2,
+        Vec3::new(28.5, 2.94, -2.16),
+        0.0,
+        2.35,
+        0.82,
+        false,
+    );
+    spawn_sign(
+        commands,
+        3,
+        Vec3::new(38.1, 2.90, -2.16),
+        0.0,
+        2.35,
+        0.82,
+        false,
+    );
+    spawn_sign(
+        commands,
+        4,
+        Vec3::new(21.0, 3.12, 31.10),
+        std::f32::consts::PI,
+        2.45,
+        0.86,
+        false,
+    );
+
+    // INTERIOR CALLIGRAPHY SCROLLS (`中堂立轴`), TAVERN MENU BOARDS (`樊楼时令水牌`) & INDOOR FEASTS:
+    // 6. Inside `清河酒楼 1F 大堂` (solid north plaster walls `x in [-12..-6]` and `[-3..0.3]` + east partition wall `x = 0.28` — 100% clear of stairs & folding screens!)
+    spawn_sign(
+        commands,
+        12,
+        Vec3::new(-1.35, 1.82, -12.16),
+        0.0,
+        1.42,
+        1.90,
+        false,
+    ); // `樊楼正店 · 时令水牌` squarely on solid north-east plaster wall!
+    spawn_sign(
+        commands,
+        13,
+        Vec3::new(-7.60, 1.84, -12.16),
+        0.0,
+        1.28,
+        1.92,
+        false,
+    ); // `大江东去 / 东坡猪肉颂` silk scroll on solid north-west plaster wall!
+    spawn_sign(
+        commands,
+        0,
+        Vec3::new(-4.50, 2.96, -12.14),
+        0.0,
+        2.20,
+        0.72,
+        false,
+    ); // Indoor gilt plaque cleanly framed above north doorway lintel
+    spawn_sign(
+        commands,
+        13,
+        Vec3::new(0.28, 1.84, -7.20),
+        -std::f32::consts::FRAC_PI_2,
+        1.28,
+        1.92,
+        false,
+    ); // Side partition Su Dongpo scroll right beside the east flagship banquet table!
+    // Indoor 1F Flagship Banquet Tables (mounted squarely on the REAL `settlement.rs` TeaTables at `(-2.2, -4.8)` and `(-8.8, -6.4)`!)
+    for &(bx, bz) in &[(-2.2f32, -4.8f32), (-8.8, -6.4)] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m39_banquet_feast.clone()),
+            Transform::from_xyz(bx, 0.80, bz).with_scale(Vec3::splat(1.30)),
+        ));
+    }
+    // 7. Inside `清河酒楼 2F 临江雅阁` (`y = 3.45 m` floor)
+    spawn_sign(
+        commands,
+        13,
+        Vec3::new(-4.40, 5.18, -12.12),
+        0.0,
+        1.28,
+        1.92,
+        false,
+    );
+    spawn_sign(
+        commands,
+        1,
+        Vec3::new(-7.40, 5.45, -12.12),
+        0.0,
+        1.95,
+        0.68,
+        false,
+    );
+    // 8. Inside `回春堂药坊` & `玄铁打铁铺` & `栖霞书院` interior walls
+    spawn_sign(
+        commands,
+        2,
+        Vec3::new(28.5, 2.35, -10.86),
+        0.0,
+        2.10,
+        0.74,
+        false,
+    );
+    spawn_sign(
+        commands,
+        13,
+        Vec3::new(26.2, 1.75, -10.86),
+        0.0,
+        1.15,
+        1.72,
+        false,
+    );
+    spawn_sign(
+        commands,
+        3,
+        Vec3::new(38.1, 2.35, -10.46),
+        0.0,
+        2.10,
+        0.74,
+        false,
+    );
+    spawn_sign(
+        commands,
+        13,
+        Vec3::new(21.0, 1.90, 36.80),
+        std::f32::consts::PI,
+        1.26,
+        1.88,
+        false,
+    );
     let curb_mat = coping_mat.clone();
     let bollard_mat = plinth_mat.clone();
     for curb in &scene.curbs {
