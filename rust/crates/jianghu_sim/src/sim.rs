@@ -2061,6 +2061,14 @@ impl SimWorld {
                 WorldRegionId::EmeiCloudSummit => 18,    // 成都府路 (峨眉金顶)
                 WorldRegionId::QuanzhouPort => 16,       // 福建路 (泉州刺桐港 · 市舶司)
                 WorldRegionId::SongshanShaolin => 2,     // 京西北路 (嵩山少林 · 达摩石窟)
+                WorldRegionId::LinanWestLake => 12,      // 两浙路 (临安西湖 · 苏堤烟柳)
+                WorldRegionId::ChengduBrocade => 18,     // 成都府路 (益州交子务 · 蜀锦坊)
+                WorldRegionId::DunhuangMogao => 9,       // 秦凤路 / 河西走廊 (莫高石窟 · 丝路驿馆)
+                WorldRegionId::LuoyangLongmen => 3,      // 京西北路 (西京洛阳 · 龙门伊水)
+                WorldRegionId::YangzhouCanal => 10,      // 淮南东路 (扬州二十四桥 · 漕运盐坊)
+                WorldRegionId::YanyunPass => 6,          // 河北北境 (燕云雄关 · 居庸烽燧)
+                WorldRegionId::GuangzhouFanfang => 22,   // 广南东路 (广州蕃坊 · 南海波斯市)
+                WorldRegionId::TaishanAscent => 0,       // 京东东路 (东岳泰山 · 十八盘南天门)
                 _ => 0,                                  // 京东东路 (清河镇)
             };
             self.survey_runtime.sync_circuit_and_economy(

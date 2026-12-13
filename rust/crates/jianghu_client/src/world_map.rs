@@ -108,7 +108,7 @@ pub struct MapLandmark {
     pub z_m: f32,
 }
 
-pub const REGIONAL_LANDMARKS: [MapLandmark; 25] = [
+pub const REGIONAL_LANDMARKS: [MapLandmark; 33] = [
     MapLandmark {
         name_zh: "清河虹桥",
         subtitle_zh: "京东东路 · 漕运坊市",
@@ -334,6 +334,78 @@ pub const REGIONAL_LANDMARKS: [MapLandmark; 25] = [
         x_m: -208.0,
         z_m: -196.0,
     },
+    MapLandmark {
+        name_zh: "临安西湖 · 苏堤烟柳",
+        subtitle_zh: "两浙路 · 雷峰夕照、三潭印月与西湖画舫",
+        desc_zh: "南屏雷峰五层砖木宝塔倒映碧波，苏堤间株杨柳间株桃，三潭石塔与画舫随波摇曳。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::LinanWestLake,
+        x_m: 1_850.0,
+        z_m: 2_200.0,
+    },
+    MapLandmark {
+        name_zh: "成都锦官 · 益州交子务",
+        subtitle_zh: "成都府路 · 世界首创纸币官署、蜀锦坊与望江竹市",
+        desc_zh: "天圣元年官办益州交子务巍然坐镇锦官石坪，西接濯锦江蜀锦染坊，东连望江翠竹茶市。",
+        category: MapCategory::Market,
+        region: WorldRegionId::ChengduBrocade,
+        x_m: -3_200.0,
+        z_m: 1_650.0,
+    },
+    MapLandmark {
+        name_zh: "河西敦煌 · 鸣沙莫高窟",
+        subtitle_zh: "秦凤路 / 河西走廊 · 九层楼石窟、月牙泉与丝路驼队",
+        desc_zh: "丹霞砂岩绝壁嵌莫高九层禅窟，东畔鸣沙月牙清泉胡杨环绕，西庭粟特驼队云集丝路驿馆。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::DunhuangMogao,
+        x_m: -4_800.0,
+        z_m: -2_100.0,
+    },
+    MapLandmark {
+        name_zh: "洛阳龙门 · 伊水石窟",
+        subtitle_zh: "京西北路 · 奉先寺卢舍那大佛龛与洛阳牡丹国色园",
+        desc_zh: "伊水两岸灰岩崖壁雕凿奉先寺卢舍那巨佛，南岸皇家牡丹园姚黄魏紫盛放，八角飞檐亭畔诗酒唱和。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::LuoyangLongmen,
+        x_m: -1_450.0,
+        z_m: -1_600.0,
+    },
+    MapLandmark {
+        name_zh: "扬州二十四桥 · 漕运盐坊",
+        subtitle_zh: "淮南东路 · 汉白玉二十四桥、真州复闸与两淮盐运司",
+        desc_zh: "大运河碧波贯城而过，白玉月拱二十四桥连贯垂柳茶岸与两淮盐运司，北侧真州复闸绞车启闭通航万石漕船。",
+        category: MapCategory::Market,
+        region: WorldRegionId::YangzhouCanal,
+        x_m: 2_100.0,
+        z_m: 650.0,
+    },
+    MapLandmark {
+        name_zh: "燕云雄关 · 居庸烽燧",
+        subtitle_zh: "河北北境 · 居庸雄关箭楼、狼烟烽燧台与北境茶马互市",
+        desc_zh: "燕山苍岩扼守居庸铁甲雄关，东岭狼烟烽燧常燃不息，关南茶马互市骏马嘶风、商旅不绝。",
+        category: MapCategory::Stronghold,
+        region: WorldRegionId::YanyunPass,
+        x_m: -650.0,
+        z_m: -3_900.0,
+    },
+    MapLandmark {
+        name_zh: "广州番坊 · 南海波斯市",
+        subtitle_zh: "广南东路 · 怀圣光塔、蕃坊香料廊与珠江大食蕃舶",
+        desc_zh: "珠江深水港怀圣光塔直指苍穹，南海波斯乳香龙涎云集广州蕃坊，三角帆大食蕃舶与福船并泊。",
+        category: MapCategory::Market,
+        region: WorldRegionId::GuangzhouFanfang,
+        x_m: 1_600.0,
+        z_m: 4_600.0,
+    },
+    MapLandmark {
+        name_zh: "东岳泰山 · 十八盘南天门",
+        subtitle_zh: "京东东路 · 十八盘登天阶、南天门摩空阁与玉皇顶封禅坛",
+        desc_zh: "泰山苍松绝壁夹道十八盘，登临黄琉璃南天门入天街，东望大宋封禅御碑与沧海云涛。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::TaishanAscent,
+        x_m: 3_400.0,
+        z_m: -1_500.0,
+    },
 ];
 
 #[derive(Resource)]
@@ -504,6 +576,14 @@ fn paint_regional_scroll(scene: &SettlementScene, color_relief: bool) -> Image {
                         WorldRegionId::WudangPeak => [0.42, 0.58, 0.50],
                         WorldRegionId::BianjingMetro => [0.83, 0.77, 0.64],
                         WorldRegionId::WindcliffCitadel => [0.54, 0.56, 0.54],
+                        WorldRegionId::LinanWestLake => [0.46, 0.72, 0.66],
+                        WorldRegionId::ChengduBrocade => [0.56, 0.72, 0.52],
+                        WorldRegionId::DunhuangMogao => [0.85, 0.68, 0.44],
+                        WorldRegionId::LuoyangLongmen => [0.78, 0.60, 0.58],
+                        WorldRegionId::YangzhouCanal => [0.48, 0.74, 0.70],
+                        WorldRegionId::YanyunPass => [0.56, 0.58, 0.60],
+                        WorldRegionId::GuangzhouFanfang => [0.42, 0.72, 0.70],
+                        WorldRegionId::TaishanAscent => [0.58, 0.66, 0.48],
                         _ => [0.79, 0.76, 0.64],
                     };
                     let mut c0 = mix3(silk, base, 0.56);
@@ -1773,9 +1853,10 @@ pub fn update_world_map_ui(
 
     // Update Vermilion Dashed Courier Route Line (`驿路导航`)
     let route_endpoints = if !empire_mode && let Some(pin_idx) = map.pinned_landmark {
-        let lm = REGIONAL_LANDMARKS[pin_idx];
+        let lm = REGIONAL_LANDMARKS[pin_idx.min(REGIONAL_LANDMARKS.len() - 1)];
         Some((project_reg(hero_x, hero_z), project_reg(lm.x_m, lm.z_m)))
     } else if empire_mode && let Some(c_idx) = map.selected_circuit {
+        let c_idx = c_idx.min(SONG_CIRCUITS.len() - 1);
         let c = SONG_CIRCUITS[c_idx];
         let anchor = survey_pack
             .circuit(c_idx as u8)

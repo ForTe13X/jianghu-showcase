@@ -931,10 +931,36 @@ pub enum WorldRegionId {
     /// Region 13: `嵩山少林 · 达摩石窟` — Northern Song Chan Buddhist martial mountain (`京西北路`),
     /// UNESCO Pagoda Forest (`少林塔林`), *Meihuazhuang* balance stakes, double-eave `大雄宝殿`, & `34 m` `达摩面壁石窟`.
     SongshanShaolin = 12,
+    /// Region 14 (M69 Wave 1): `临安西湖 · 苏堤烟柳` (`两浙路`, `+1,850 m, +2,200 m`) — Su Causeway stone dike,
+    /// Leifeng Pagoda (`雷峰夕照`), `三潭印月`, painted `西湖画舫` pleasure barges & Longjing tea hills.
+    LinanWestLake = 13,
+    /// Region 15 (M69 Wave 1): `成都锦官 · 望江竹市` (`成都府路`, `-3,200 m, +1,650 m`) — Northern Song `益州交子务`
+    /// paper-money exchange, Jinjiang Shu-brocade drying piers & Wangjiang bamboo grove teahouses.
+    ChengduBrocade = 14,
+    /// Region 16 (M69 Wave 1): `河西敦煌 · 鸣沙石窟` (`秦凤路`, `-4,800 m, -2,100 m`) — Mogao `莫高窟` red-sandstone
+    /// tiered cliff sanctuary, Silk Road *caravanserai* oasis well & Bactrian camel caravans.
+    DunhuangMogao = 15,
+    /// Region 17 (M70 Wave 2): `洛阳龙门 · 伊水石窟` (`京西北路`, `-1,450 m, -1,600 m`) — Longmen Vairocana
+    /// limestone cliff grottoes along Yi River & Northern Song Royal Peony Garden pavilion (`国色天香`).
+    LuoyangLongmen = 16,
+    /// Region 18 (M70 Wave 2): `扬州二十四桥 · 漕运盐坊` (`淮南东路`, `+2,100 m, +650 m`) — White-marble
+    /// Twenty-Four Moon Bridge, Northern Song Grand Canal pound-lock sluice (`真州复闸`) & Lianghuai Salt Guild.
+    YangzhouCanal = 17,
+    /// Region 19 (M70 Wave 2): `燕云雄关 · 居庸烽燧` (`河北路`, `-650 m, -3,900 m`) — Monumental granite
+    /// mountain-pass fortress arch (`居庸雄关`), frontier smoke beacon tower (`烽燧台`) & border horse bazaar.
+    YanyunPass = 18,
+    /// Region 20 (M71 Wave 3 Capstone): `广州番坊 · 南海波斯市` (`广南东路`, `+1,600 m, +4,600 m`) —
+    /// Huaisheng Guangta cylindrical lighthouse minaret (`怀圣光塔`), Fanfang colonnaded spice bazaar,
+    /// Pearl River deepwater harbor & buoyant Indian Ocean lateen-sail Arab *dhow* ships.
+    GuangzhouFanfang = 19,
+    /// Region 21 (M71 Wave 3 Capstone): `东岳泰山 · 十八盘南天门` (`京东东路`, `+3,400 m, -1,500 m`) —
+    /// Eighteen Bends ascending granite steps, monumental Southern Gate of Heaven (`南天门`),
+    /// Imperial Song Emperor Zhenzong *Fengshan* Altar (`玉皇顶封禅石碑`) & ancient Taishan cliff pines.
+    TaishanAscent = 20,
 }
 
 impl WorldRegionId {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 21] = [
         Self::QingheTown,
         Self::HerbValley,
         Self::SouthFishery,
@@ -948,6 +974,14 @@ impl WorldRegionId {
         Self::EmeiCloudSummit,
         Self::QuanzhouPort,
         Self::SongshanShaolin,
+        Self::LinanWestLake,
+        Self::ChengduBrocade,
+        Self::DunhuangMogao,
+        Self::LuoyangLongmen,
+        Self::YangzhouCanal,
+        Self::YanyunPass,
+        Self::GuangzhouFanfang,
+        Self::TaishanAscent,
     ];
 
     #[inline]
@@ -965,13 +999,38 @@ impl WorldRegionId {
             10 => Self::EmeiCloudSummit,
             11 => Self::QuanzhouPort,
             12 => Self::SongshanShaolin,
+            13 => Self::LinanWestLake,
+            14 => Self::ChengduBrocade,
+            15 => Self::DunhuangMogao,
+            16 => Self::LuoyangLongmen,
+            17 => Self::YangzhouCanal,
+            18 => Self::YanyunPass,
+            19 => Self::GuangzhouFanfang,
+            20 => Self::TaishanAscent,
             _ => Self::QingheTown,
         }
     }
 
     #[inline]
     pub const fn next(self) -> Self {
-        Self::from_u8(((self as u8) + 1) % 13)
+        Self::from_u8(((self as u8) + 1) % 21)
+    }
+
+    /// Returns `true` for the 8 outer `24 km × 24 km` continent expansion macro-regions (`R14–R21`)
+    /// managed by M71's dynamic GPU residency streamer (`<= 3` active macro-regions in VRAM).
+    #[inline]
+    pub const fn is_continent_macro(self) -> bool {
+        matches!(
+            self,
+            Self::LinanWestLake
+                | Self::ChengduBrocade
+                | Self::DunhuangMogao
+                | Self::LuoyangLongmen
+                | Self::YangzhouCanal
+                | Self::YanyunPass
+                | Self::GuangzhouFanfang
+                | Self::TaishanAscent
+        )
     }
 
     #[inline]
@@ -990,6 +1049,14 @@ impl WorldRegionId {
             Self::EmeiCloudSummit => "峨眉金顶",
             Self::QuanzhouPort => "泉州刺桐港",
             Self::SongshanShaolin => "嵩山少林",
+            Self::LinanWestLake => "临安西湖",
+            Self::ChengduBrocade => "成都锦官",
+            Self::DunhuangMogao => "河西敦煌",
+            Self::LuoyangLongmen => "洛阳龙门",
+            Self::YangzhouCanal => "扬州运河",
+            Self::YanyunPass => "燕云雄关",
+            Self::GuangzhouFanfang => "广州番坊",
+            Self::TaishanAscent => "东岳泰山",
         }
     }
 
@@ -1009,6 +1076,14 @@ impl WorldRegionId {
             Self::EmeiCloudSummit => "成都府路 · 华藏云海",
             Self::QuanzhouPort => "福建路 · 市舶海丝",
             Self::SongshanShaolin => "京西北路 · 塔林禅武",
+            Self::LinanWestLake => "两浙路 · 苏堤烟柳",
+            Self::ChengduBrocade => "成都府路 · 交子蜀锦",
+            Self::DunhuangMogao => "秦凤河西 · 鸣沙石窟",
+            Self::LuoyangLongmen => "京西北路 · 伊水牡丹",
+            Self::YangzhouCanal => "淮南东路 · 漕运盐坊",
+            Self::YanyunPass => "河北北境 · 居庸烽燧",
+            Self::GuangzhouFanfang => "广南东路 · 南海波斯市",
+            Self::TaishanAscent => "京东东路 · 十八盘南天门",
         }
     }
 
@@ -1028,6 +1103,14 @@ impl WorldRegionId {
             Self::EmeiCloudSummit => [1.07, 1.01, 0.93],
             Self::QuanzhouPort => [1.04, 1.01, 0.96],
             Self::SongshanShaolin => [1.06, 1.00, 0.91],
+            Self::LinanWestLake => [0.97, 1.03, 1.01],
+            Self::ChengduBrocade => [1.01, 1.02, 0.96],
+            Self::DunhuangMogao => [1.08, 0.98, 0.88],
+            Self::LuoyangLongmen => [1.04, 1.00, 0.94],
+            Self::YangzhouCanal => [0.97, 1.02, 1.02],
+            Self::YanyunPass => [0.94, 0.98, 1.06],
+            Self::GuangzhouFanfang => [1.04, 1.01, 0.95],
+            Self::TaishanAscent => [1.03, 0.99, 0.94],
         }
     }
 }
@@ -3665,8 +3748,34 @@ impl SettlementScene {
         s
     }
 
-    /// Resolves which of the 13 playable Northern Song biome regions covers `(x_mm, z_mm)`.
+    /// Resolves which of the 19 playable Northern Song biome regions covers `(x_mm, z_mm)`.
     pub fn region_at(&self, x_mm: i32, z_mm: i32) -> WorldRegionId {
+        // M69 Wave 1 + M70 Wave 2 continent macro-regions (spaced >= 1,570 m apart — zero horizon bleed!)
+        if (x_mm - 1_850_000).abs() <= 140_000 && (z_mm - 2_200_000).abs() <= 140_000 {
+            return WorldRegionId::LinanWestLake;
+        }
+        if (x_mm - (-3_200_000)).abs() <= 140_000 && (z_mm - 1_650_000).abs() <= 140_000 {
+            return WorldRegionId::ChengduBrocade;
+        }
+        if (x_mm - (-4_800_000)).abs() <= 145_000 && (z_mm - (-2_100_000)).abs() <= 145_000 {
+            return WorldRegionId::DunhuangMogao;
+        }
+        if (x_mm - (-1_450_000)).abs() <= 140_000 && (z_mm - (-1_600_000)).abs() <= 140_000 {
+            return WorldRegionId::LuoyangLongmen;
+        }
+        if (x_mm - 2_100_000).abs() <= 140_000 && (z_mm - 650_000).abs() <= 140_000 {
+            return WorldRegionId::YangzhouCanal;
+        }
+        if (x_mm - (-650_000)).abs() <= 145_000 && (z_mm - (-3_900_000)).abs() <= 145_000 {
+            return WorldRegionId::YanyunPass;
+        }
+        // M71 Wave 3 Capstone continent macro-regions (completing all 21/21 Song Empire regions!)
+        if (x_mm - 1_600_000).abs() <= 145_000 && (z_mm - 4_600_000).abs() <= 145_000 {
+            return WorldRegionId::GuangzhouFanfang;
+        }
+        if (x_mm - 3_400_000).abs() <= 145_000 && (z_mm - (-1_500_000)).abs() <= 145_000 {
+            return WorldRegionId::TaishanAscent;
+        }
         if (-242_000..=-174_000).contains(&x_mm) && (-224_000..=-136_000).contains(&z_mm) {
             return WorldRegionId::SongshanShaolin;
         }
@@ -3992,6 +4101,105 @@ impl SettlementScene {
                     "少林禅武坪 · 梅花桩阵"
                 } else {
                     "少林山门 · 千年砖石塔林"
+                },
+                false,
+            );
+        }
+        // M69 Wave 1 Continent Macro-Regions (`临安西湖`, `成都锦官`, `河西敦煌`)
+        if (1_750_000..=1_950_000).contains(&x_mm) && (2_100_000..=2_300_000).contains(&z_mm) {
+            return (
+                if z_mm < 2_190_000 {
+                    "南屏雷峰台 · 雷峰夕照"
+                } else if x_mm > 1_858_000 {
+                    "苏堤烟柳 · 龙井品茗阁"
+                } else {
+                    "临安西湖 · 苏堤画舫渡"
+                },
+                false,
+            );
+        }
+        if (-3_300_000..=-3_100_000).contains(&x_mm) && (1_550_000..=1_750_000).contains(&z_mm) {
+            return (
+                if z_mm < 1_652_000 {
+                    "成都锦官 · 益州交子务"
+                } else if x_mm < -3_208_000 {
+                    "濯锦江畔 · 蜀锦织染坊"
+                } else {
+                    "望江竹市 · 锦官茶肆"
+                },
+                false,
+            );
+        }
+        if (-4_900_000..=-4_700_000).contains(&x_mm) && (-2_200_000..=-2_000_000).contains(&z_mm) {
+            return (
+                if z_mm < -2_108_000 {
+                    "莫高禅窟 · 九层崖阁"
+                } else if x_mm > -4_792_000 {
+                    "鸣沙月牙泉 · 绿洲义井"
+                } else {
+                    "河西敦煌 · 丝路胡商驼市"
+                },
+                false,
+            );
+        }
+        // M70 Wave 2 Continent Macro-Regions (`洛阳龙门`, `扬州运河`, `燕云雄关`)
+        if (-1_550_000..=-1_350_000).contains(&x_mm) && (-1_700_000..=-1_500_000).contains(&z_mm) {
+            return (
+                if z_mm < -1_606_000 {
+                    "龙门奉先寺 · 卢舍那大佛龛"
+                } else if x_mm > -1_444_000 {
+                    "洛阳皇家牡丹园 · 国色天香亭"
+                } else {
+                    "伊水石窟渡 · 龙门古桥"
+                },
+                false,
+            );
+        }
+        if (2_000_000..=2_200_000).contains(&x_mm) && (550_000..=750_000).contains(&z_mm) {
+            return (
+                if z_mm < 642_000 {
+                    "真州复闸 · 大运河漕运船闸"
+                } else if x_mm > 2_108_000 {
+                    "两淮盐运司 · 漕盐商埠"
+                } else {
+                    "扬州二十四桥 · 碧水玉栏"
+                },
+                false,
+            );
+        }
+        if (-750_000..=-550_000).contains(&x_mm) && (-4_000_000..=-3_800_000).contains(&z_mm) {
+            return (
+                if z_mm < -3_906_000 {
+                    "燕云居庸雄关 · 铁甲关城"
+                } else if x_mm > -640_000 {
+                    "燕云边塞 · 狼烟烽燧台"
+                } else {
+                    "北境茶马互市 · 战马驿坪"
+                },
+                false,
+            );
+        }
+        // M71 Wave 3 Capstone Continent Macro-Regions (`广州番坊`, `东岳泰山`)
+        if (1_500_000..=1_700_000).contains(&x_mm) && (4_500_000..=4_700_000).contains(&z_mm) {
+            return (
+                if x_mm < 1_592_000 {
+                    "广州怀圣光塔 · 南海航标"
+                } else if z_mm > 4_606_000 {
+                    "珠江大食蕃舶港 · 乳香码头"
+                } else {
+                    "广州蕃坊 · 南海波斯香料市"
+                },
+                false,
+            );
+        }
+        if (3_300_000..=3_500_000).contains(&x_mm) && (-1_600_000..=-1_400_000).contains(&z_mm) {
+            return (
+                if z_mm < -1_508_000 {
+                    "东岳泰山玉皇顶 · 大宋封禅坛"
+                } else if z_mm < -1_492_000 {
+                    "泰山南天门 · 摩空天街"
+                } else {
+                    "泰山十八盘 · 登天石阶"
                 },
                 false,
             );
@@ -13853,6 +14061,57 @@ impl SettlementScene {
             name_zh: "少林山门驿",
             x_mm: -208_000,
             z_mm: -142_500,
+        });
+        // M69 Wave 1 Continent Macro-Region Imperial Post-Stations (`2.87–5.24 km` from Qinghe Hub!)
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::LinanWestLake,
+            name_zh: "临安苏堤驿",
+            x_mm: 1_850_000,
+            z_mm: 2_212_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::ChengduBrocade,
+            name_zh: "成都锦官驿",
+            x_mm: -3_200_000,
+            z_mm: 1_664_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::DunhuangMogao,
+            name_zh: "敦煌鸣沙驿",
+            x_mm: -4_800_000,
+            z_mm: -2_086_000,
+        });
+        // M70 Wave 2 Continent Macro-Region Imperial Post-Stations (`2.16–3.95 km` from Qinghe Hub!)
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::LuoyangLongmen,
+            name_zh: "洛阳龙门驿",
+            x_mm: -1_450_000,
+            z_mm: -1_586_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::YangzhouCanal,
+            name_zh: "扬州运河驿",
+            x_mm: 2_100_000,
+            z_mm: 666_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::YanyunPass,
+            name_zh: "燕云居庸驿",
+            x_mm: -650_000,
+            z_mm: -3_884_000,
+        });
+        // M71 Wave 3 Capstone Imperial Post-Stations (`3.72–4.87 km` from Qinghe Hub — 21/21 Complete!)
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::GuangzhouFanfang,
+            name_zh: "广州蕃坊驿",
+            x_mm: 1_600_000,
+            z_mm: 4_598_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::TaishanAscent,
+            name_zh: "东岳泰山驿",
+            x_mm: 3_400_000,
+            z_mm: -1_484_000,
         });
         self.gates.push(LandmarkGateDef {
             x_mm: -208_000,

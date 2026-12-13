@@ -318,7 +318,7 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
 pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
     RegionPackDescriptor {
         id_code: 13,
-        world_region: None,
+        world_region: Some(WorldRegionId::LinanWestLake),
         code: "region.liangzhe.linan_westlake",
         name_zh: "临安西湖 · 苏堤烟柳",
         name_en: "Lin'an West Lake · Su Causeway",
@@ -329,12 +329,12 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         climate: RegionalClimate::JiangnanHumid,
         cultural_archetype: CulturalArchetype::ScholarGarden,
         is_continent_macro: true,
-        is_playable_now: false,
+        is_playable_now: true,
         wave: 1,
     },
     RegionPackDescriptor {
         id_code: 14,
-        world_region: None,
+        world_region: Some(WorldRegionId::ChengduBrocade),
         code: "region.chengdu.jinjiang_brocade",
         name_zh: "成都锦官 · 望江竹市",
         name_en: "Chengdu Brocade Market & Jiaozi Bureau",
@@ -345,12 +345,12 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         climate: RegionalClimate::ShuBasinMist,
         cultural_archetype: CulturalArchetype::UrbanMercantile,
         is_continent_macro: true,
-        is_playable_now: false,
+        is_playable_now: true,
         wave: 1,
     },
     RegionPackDescriptor {
         id_code: 15,
-        world_region: None,
+        world_region: Some(WorldRegionId::DunhuangMogao),
         code: "region.qinfeng.dunhuang_mogao",
         name_zh: "河西敦煌 · 鸣沙石窟",
         name_en: "Dunhuang Mogao Grottoes & Caravanserai",
@@ -361,12 +361,12 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         climate: RegionalClimate::HexiArid,
         cultural_archetype: CulturalArchetype::SilkRoadOasis,
         is_continent_macro: true,
-        is_playable_now: false,
+        is_playable_now: true,
         wave: 1,
     },
     RegionPackDescriptor {
         id_code: 16,
-        world_region: None,
+        world_region: Some(WorldRegionId::LuoyangLongmen),
         code: "region.jingxibei.luoyang_longmen",
         name_zh: "洛阳龙门 · 伊水石窟",
         name_en: "Luoyang Longmen & Peony Gardens",
@@ -377,12 +377,12 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         climate: RegionalClimate::CentralPlainsMild,
         cultural_archetype: CulturalArchetype::ScholarGarden,
         is_continent_macro: true,
-        is_playable_now: false,
+        is_playable_now: true,
         wave: 2,
     },
     RegionPackDescriptor {
         id_code: 17,
-        world_region: None,
+        world_region: Some(WorldRegionId::YangzhouCanal),
         code: "region.huainan.yangzhou_canal",
         name_zh: "扬州二十四桥 · 漕运盐坊",
         name_en: "Yangzhou 24-Bridge Grand Canal Locks",
@@ -393,12 +393,12 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         climate: RegionalClimate::JiangnanHumid,
         cultural_archetype: CulturalArchetype::UrbanMercantile,
         is_continent_macro: true,
-        is_playable_now: false,
+        is_playable_now: true,
         wave: 2,
     },
     RegionPackDescriptor {
         id_code: 18,
-        world_region: None,
+        world_region: Some(WorldRegionId::YanyunPass),
         code: "region.hebei.yanyun_pass",
         name_zh: "燕云雄关 · 居庸烽燧",
         name_en: "Yanyun Frontier Pass & Horse Market",
@@ -409,12 +409,12 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         climate: RegionalClimate::SteppeFrontier,
         cultural_archetype: CulturalArchetype::FrontierGarrison,
         is_continent_macro: true,
-        is_playable_now: false,
+        is_playable_now: true,
         wave: 2,
     },
     RegionPackDescriptor {
         id_code: 19,
-        world_region: None,
+        world_region: Some(WorldRegionId::GuangzhouFanfang),
         code: "region.guangnan.guangzhou_fanfang",
         name_zh: "广州番坊 · 南海波斯市",
         name_en: "Guangzhou Fanfang Maritime Quarter",
@@ -425,12 +425,12 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         climate: RegionalClimate::MaritimeSubtropical,
         cultural_archetype: CulturalArchetype::MaritimeCosmopolis,
         is_continent_macro: true,
-        is_playable_now: false,
+        is_playable_now: true,
         wave: 3,
     },
     RegionPackDescriptor {
         id_code: 20,
-        world_region: None,
+        world_region: Some(WorldRegionId::TaishanAscent),
         code: "region.jingdong.taishan_ascent",
         name_zh: "东岳泰山 · 十八盘南天门",
         name_en: "Mount Tai · Southern Gate of Heaven",
@@ -441,7 +441,7 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         climate: RegionalClimate::AlpineHighland,
         cultural_archetype: CulturalArchetype::DaoistMountain,
         is_continent_macro: true,
-        is_playable_now: false,
+        is_playable_now: true,
         wave: 3,
     },
 ];
@@ -592,7 +592,262 @@ pub const SHAOLIN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
     },
 ];
 
-/// Unified catalog of all 21 Song Empire regions (`13` active core + `8` continent macro-regions).
+/// M69 Wave 1 Continent Macro-Region Venue Anchors (`Lin'an`, `Chengdu`, `Dunhuang`).
+pub const LINAN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "苏堤跨虹桥",
+        x_mm: 1_850_000,
+        z_mm: 2_206_000,
+        y_mm: 1_500,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MonasticHall,
+        name_zh: "南屏雷峰塔",
+        x_mm: 1_850_000,
+        z_mm: 2_176_000,
+        y_mm: 1_500,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "龙井品茗阁",
+        x_mm: 1_866_000,
+        z_mm: 2_214_000,
+        y_mm: 1_500,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "西湖画舫渡",
+        x_mm: 1_836_000,
+        z_mm: 2_208_000,
+        y_mm: 1_500,
+    },
+];
+
+pub const CHENGDU_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::ExchangeBank,
+        name_zh: "益州交子务",
+        x_mm: -3_200_000,
+        z_mm: 1_642_000,
+        y_mm: 3_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::CraftWorkshop,
+        name_zh: "濯锦江蜀锦坊",
+        x_mm: -3_216_000,
+        z_mm: 1_658_000,
+        y_mm: 3_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "望江竹林茶馆",
+        x_mm: -3_184_000,
+        z_mm: 1_658_000,
+        y_mm: 3_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "锦官川椒海椒市",
+        x_mm: -3_200_000,
+        z_mm: 1_664_000,
+        y_mm: 3_200,
+    },
+];
+
+pub const DUNHUANG_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MonasticHall,
+        name_zh: "莫高窟九层楼",
+        x_mm: -4_800_000,
+        z_mm: -2_106_000,
+        y_mm: 6_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Caravanserai,
+        name_zh: "敦煌胡商驿馆",
+        x_mm: -4_811_000,
+        z_mm: -2_095_000,
+        y_mm: 6_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::WaterWell,
+        name_zh: "鸣沙月牙义井",
+        x_mm: -4_792_000,
+        z_mm: -2_097_000,
+        y_mm: 6_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "河西丝绸驼市",
+        x_mm: -4_800_000,
+        z_mm: -2_084_000,
+        y_mm: 6_400,
+    },
+];
+
+/// M70 Wave 2 Continent Macro-Region Venue Anchors (`Luoyang`, `Yangzhou`, `Yanyun`).
+/// All anchors sit strictly on solid stone embankments/plazas (zero citizens standing on water!).
+pub const LUOYANG_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    // Venues 0 & 3: South Royal Peony Garden & Poetry Society bank (strictly South of Yi River z > -1594m)
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "洛阳国色牡丹亭",
+        x_mm: -1_436_000,
+        z_mm: -1_588_000,
+        y_mm: 2_800,
+    },
+    // Venues 1 & 2: North Longmen Grotto Terrace (strictly North of Yi River z < -1607m)
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MonasticHall,
+        name_zh: "龙门奉先寺西坪",
+        x_mm: -1_456_000,
+        z_mm: -1_609_500,
+        y_mm: 2_800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "龙门奉先寺东坪",
+        x_mm: -1_444_000,
+        z_mm: -1_609_500,
+        y_mm: 2_800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Academy,
+        name_zh: "西京洛阳诗社",
+        x_mm: -1_461_000,
+        z_mm: -1_586_500,
+        y_mm: 2_800,
+    },
+];
+
+pub const YANGZHOU_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "二十四桥西岸柳堤",
+        x_mm: 2_086_000,
+        z_mm: 655_000,
+        y_mm: 1_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "真州复闸东岸漕埠",
+        x_mm: 2_114_500,
+        z_mm: 642_000,
+        y_mm: 1_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::ExchangeBank,
+        name_zh: "两淮盐运司盐坊",
+        x_mm: 2_115_500,
+        z_mm: 659_000,
+        y_mm: 1_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "瘦西湖柳岸茶楼",
+        x_mm: 2_085_000,
+        z_mm: 662_000,
+        y_mm: 1_200,
+    },
+];
+
+pub const YANYUN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::GuardPost,
+        name_zh: "居庸雄关箭楼",
+        x_mm: -650_000,
+        z_mm: -3_908_000,
+        y_mm: 9_800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "燕云狼烟烽燧台",
+        x_mm: -632_000,
+        z_mm: -3_896_000,
+        y_mm: 9_800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "北境茶马互市",
+        x_mm: -662_000,
+        z_mm: -3_890_000,
+        y_mm: 9_800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Caravanserai,
+        name_zh: "居庸边防军驿",
+        x_mm: -650_000,
+        z_mm: -3_884_000,
+        y_mm: 9_800,
+    },
+];
+
+/// M71 Wave 3 Capstone Macro-Region Venue Anchors (`Guangzhou Fanfang`, `Mount Tai`).
+/// All Guangzhou anchors sit strictly on the solid stone Fanfang quay North of Pearl River water (`z <= 4_602_000`).
+pub const GUANGZHOU_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::ExchangeBank,
+        name_zh: "广州蕃坊香料市",
+        x_mm: 1_604_000,
+        z_mm: 4_594_000,
+        y_mm: 800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MonasticHall,
+        name_zh: "怀圣光塔广场",
+        x_mm: 1_585_000,
+        z_mm: 4_596_000,
+        y_mm: 800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "珠江市舶司石埠",
+        x_mm: 1_614_000,
+        z_mm: 4_601_000,
+        y_mm: 800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Caravanserai,
+        name_zh: "大食波斯蕃客驿",
+        x_mm: 1_595_000,
+        z_mm: 4_601_000,
+        y_mm: 800,
+    },
+];
+
+pub const TAISHAN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "东岳泰山南天门",
+        x_mm: 3_400_000,
+        z_mm: -1_492_000,
+        y_mm: 18_500,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MonasticHall,
+        name_zh: "玉皇顶封禅石碑坛",
+        x_mm: 3_414_000,
+        z_mm: -1_506_000,
+        y_mm: 18_500,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "天街望云道观茶亭",
+        x_mm: 3_386_000,
+        z_mm: -1_490_000,
+        y_mm: 18_500,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Academy,
+        name_zh: "十八盘登峰石坪",
+        x_mm: 3_400_000,
+        z_mm: -1_484_000,
+        y_mm: 18_500,
+    },
+];
+
+/// Unified catalog of all 21 Song Empire regions (`21/21` playable: `13` core + `8` Waves 1–3 continent macros!).
 #[derive(Clone, Debug)]
 pub struct RegionRegistry {
     pub descriptors: Vec<RegionPackDescriptor>,
@@ -624,6 +879,14 @@ impl RegionRegistry {
             WorldRegionId::SuzhouPeachTerrace => &SUZHOU_VENUE_ANCHORS,
             WorldRegionId::QuanzhouPort => &QUANZHOU_VENUE_ANCHORS,
             WorldRegionId::SongshanShaolin => &SHAOLIN_VENUE_ANCHORS,
+            WorldRegionId::LinanWestLake => &LINAN_VENUE_ANCHORS,
+            WorldRegionId::ChengduBrocade => &CHENGDU_VENUE_ANCHORS,
+            WorldRegionId::DunhuangMogao => &DUNHUANG_VENUE_ANCHORS,
+            WorldRegionId::LuoyangLongmen => &LUOYANG_VENUE_ANCHORS,
+            WorldRegionId::YangzhouCanal => &YANGZHOU_VENUE_ANCHORS,
+            WorldRegionId::YanyunPass => &YANYUN_VENUE_ANCHORS,
+            WorldRegionId::GuangzhouFanfang => &GUANGZHOU_VENUE_ANCHORS,
+            WorldRegionId::TaishanAscent => &TAISHAN_VENUE_ANCHORS,
             _ => &[],
         }
     }
@@ -637,7 +900,7 @@ mod tests {
     fn m68_region_registry_enforces_zero_horizon_bleed_for_all_continent_expansions() {
         let reg = RegionRegistry::canonical();
         assert_eq!(reg.descriptors.len(), 21);
-        assert_eq!(reg.playable_count(), 13);
+        assert_eq!(reg.playable_count(), 21);
 
         let macros: Vec<&RegionPackDescriptor> = reg.continent_macro_regions().collect();
         assert_eq!(macros.len(), 8);

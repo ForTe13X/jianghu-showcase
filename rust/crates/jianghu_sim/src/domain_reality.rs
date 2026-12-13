@@ -105,6 +105,78 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
     let shaolin_ok = world.scene.region_at(-208_000, -198_000)
         == jianghu_world::WorldRegionId::SongshanShaolin
         && shaolin_top_mm >= 33_000;
+    // M69 Wave 1 Continent Macro-Region weld verification (`Lin'an`, `Chengdu`, `Dunhuang`)
+    let linan_ok = world.scene.region_at(1_850_000, 2_200_000)
+        == jianghu_world::WorldRegionId::LinanWestLake
+        && (world
+            .scene
+            .terrain_height_at(1_850_000, 2_200_000, 45_000)
+            .0
+            - 1_500)
+            .abs()
+            <= 20;
+    let chengdu_ok = world.scene.region_at(-3_200_000, 1_650_000)
+        == jianghu_world::WorldRegionId::ChengduBrocade
+        && (world
+            .scene
+            .terrain_height_at(-3_200_000, 1_650_000, 45_000)
+            .0
+            - 3_200)
+            .abs()
+            <= 20;
+    let dunhuang_ok = world.scene.region_at(-4_800_000, -2_100_000)
+        == jianghu_world::WorldRegionId::DunhuangMogao
+        && (world
+            .scene
+            .terrain_height_at(-4_800_000, -2_100_000, 45_000)
+            .0
+            - 6_400)
+            .abs()
+            <= 20;
+    let wave1_ok = linan_ok && chengdu_ok && dunhuang_ok;
+    // M70 Wave 2 Continent Macro-Region weld verification (`Luoyang`, `Yangzhou`, `Yanyun`)
+    let luoyang_ok = world.scene.region_at(-1_450_000, -1_600_000)
+        == jianghu_world::WorldRegionId::LuoyangLongmen
+        && (world
+            .scene
+            .terrain_height_at(-1_450_000, -1_600_000, 45_000)
+            .0
+            - 2_800)
+            .abs()
+            <= 20;
+    let yangzhou_ok = world.scene.region_at(2_100_000, 650_000)
+        == jianghu_world::WorldRegionId::YangzhouCanal
+        && (world.scene.terrain_height_at(2_100_000, 650_000, 45_000).0 - 1_200).abs() <= 20;
+    let yanyun_ok = world.scene.region_at(-650_000, -3_900_000)
+        == jianghu_world::WorldRegionId::YanyunPass
+        && (world
+            .scene
+            .terrain_height_at(-650_000, -3_900_000, 45_000)
+            .0
+            - 9_800)
+            .abs()
+            <= 20;
+    let wave2_ok = luoyang_ok && yangzhou_ok && yanyun_ok;
+    // M71 Wave 3 Capstone Macro-Region weld verification (`Guangzhou Fanfang`, `Mount Tai` — 21/21 Complete!)
+    let guangzhou_ok = world.scene.region_at(1_600_000, 4_600_000)
+        == jianghu_world::WorldRegionId::GuangzhouFanfang
+        && (world
+            .scene
+            .terrain_height_at(1_600_000, 4_600_000, 45_000)
+            .0
+            - 800)
+            .abs()
+            <= 20;
+    let taishan_ok = world.scene.region_at(3_400_000, -1_500_000)
+        == jianghu_world::WorldRegionId::TaishanAscent
+        && (world
+            .scene
+            .terrain_height_at(3_400_000, -1_500_000, 45_000)
+            .0
+            - 18_500)
+            .abs()
+            <= 20;
+    let wave3_ok = guangzhou_ok && taishan_ok;
     let geo_ok = dem_max_m >= 5_000
         && dem_rivers >= 2_000
         && qilian_m.shannon_biome_diversity >= 1.50
@@ -113,7 +185,10 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         && huashan_top_mm >= 30_000
         && emei_top_mm >= 34_000
         && quanzhou_port_ok
-        && shaolin_ok;
+        && shaolin_ok
+        && wave1_ok
+        && wave2_ok
+        && wave3_ok;
     let geo_score = if geo_ok {
         (9_200 + (((huashan_top_mm + emei_top_mm).clamp(0, 80_000) as u32) / 110).min(720)) as u16
     } else {
@@ -124,7 +199,7 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         passed: geo_ok,
         score_bps: geo_score,
         observation: format!(
-            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m Shaolin={:.1}m | QuanzhouPort={}",
+            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m Shaolin={:.1}m | QuanzhouPort={} | Waves(1={} 2={} 3={})",
             dem_max_m,
             dem_rivers,
             qilian_m.shannon_biome_diversity,
@@ -132,7 +207,10 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
             huashan_top_mm as f32 * 0.001,
             emei_top_mm as f32 * 0.001,
             shaolin_top_mm as f32 * 0.001,
-            quanzhou_port_ok
+            quanzhou_port_ok,
+            wave1_ok,
+            wave2_ok,
+            wave3_ok
         ),
         trade_off_note: "Compressed vertical exaggeration preserves panoramic mountain majesty within playable 30-60s climbs".to_owned(),
     });
@@ -431,18 +509,20 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         .iter()
         .map(|s| s.min_fos)
         .fold(f64::INFINITY, f64::min);
+    let reg_playable = jianghu_world::RegionRegistry::canonical().playable_count();
     checks.push(DomainCheckResult {
         discipline: DomainDiscipline::CityPlannerAndArchCritic,
-        passed: city_arch_ok,
+        passed: city_arch_ok && reg_playable == 21,
         score_bps: city_arch.overall_score_bps,
         observation: format!(
-            "axes={}/{} | DSM_min_FoS={:.2} neg_ctrl={} | BVH={}parts({:.2}ms) | registry=21(13core+8macro)",
+            "axes={}/{} | DSM_min_FoS={:.2} neg_ctrl={} | BVH={}parts({:.2}ms) | registry=21({}playable)",
             city_arch.passed_count,
             city_arch.total_count,
             min_fos,
             city_arch.negative_control_rejected,
             city_arch.bvh_part_count,
             city_arch.bvh_build_ms + city_arch.bvh_overlap_ms,
+            reg_playable,
         ),
         trade_off_note: "Microsecond DSM truss FEM & post-assembly BVH certify real Song urbanism & load paths at 0.000ms live frame cost".to_owned(),
     });

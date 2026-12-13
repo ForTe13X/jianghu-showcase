@@ -253,16 +253,34 @@ impl AutonomousPlayerBot {
             ];
             let (mut hx, mut hz) = dirs[((r >> 8) as usize) & 7];
             // Soft tether so wandering explorer keeps revisiting dense town/region centers
-            // while permitting free roaming across Mt. Huashan (-202 m) and Mt. Emei (+201 m)
-            if world.player.x_mm > 228_000 {
-                hx = -850;
-            } else if world.player.x_mm < -228_000 {
-                hx = 850;
-            }
-            if world.player.z_mm > 220_000 {
-                hz = -850;
-            } else if world.player.z_mm < -140_000 {
-                hz = 850;
+            // while permitting free roaming across Core Hub (-248..+248 m) AND M69 Wave-1 continent regions!
+            if world.player.x_mm.abs() <= 260_000 && world.player.z_mm.abs() <= 260_000 {
+                if world.player.x_mm > 228_000 {
+                    hx = -850;
+                } else if world.player.x_mm < -228_000 {
+                    hx = 850;
+                }
+                if world.player.z_mm > 220_000 {
+                    hz = -850;
+                } else if world.player.z_mm < -140_000 {
+                    hz = 850;
+                }
+            } else if let Some(wp) = world
+                .scene
+                .wayposts
+                .iter()
+                .find(|w| w.region == world.active_region)
+            {
+                if world.player.x_mm > wp.x_mm + 52_000 {
+                    hx = -850;
+                } else if world.player.x_mm < wp.x_mm - 52_000 {
+                    hx = 850;
+                }
+                if world.player.z_mm > wp.z_mm + 52_000 {
+                    hz = -850;
+                } else if world.player.z_mm < wp.z_mm - 52_000 {
+                    hz = 850;
+                }
             }
             self.heading_x = hx;
             self.heading_z = hz;
@@ -313,9 +331,9 @@ impl AutonomousPlayerBot {
 
         match self.persona {
             PlaytestPersona::ExplorerParkourist => {
-                // Visit all 13 Song regions (including Huashan, Emei, Quanzhou Port & Songshan Shaolin!)
-                if t > 0 && t.is_multiple_of(950) {
-                    self.target_region_cursor = (self.target_region_cursor + 1) % 13;
+                // Visit all 21 Song regions (13 Core Hub + all 8 Waves 1–3 continent macro-regions!)
+                if t > 0 && t.is_multiple_of(580) {
+                    self.target_region_cursor = (self.target_region_cursor + 1) % 21;
                     intent.travel_region = Some(self.target_region_cursor);
                 }
                 if t.is_multiple_of(110) {
@@ -1122,7 +1140,7 @@ pub fn run_persona_playtest(
     let mut defects: Vec<DefectReproCapsule> = Vec::new();
     let mut seen_oracle_mask = 0u32;
 
-    let mut regions_mask = 1u16 << (world.active_region as u8);
+    let mut regions_mask = 1u32 << (world.active_region as u8);
     let mut skills_fired = 0u32;
     let mut activities_triggered = 0u32;
     let mut save_roundtrips_checked = 0u32;
@@ -1192,7 +1210,7 @@ pub fn run_persona_playtest(
         world.damage_popups.clear();
 
         world.step(intent);
-        regions_mask |= 1u16 << (world.active_region as u8);
+        regions_mask |= 1u32 << (world.active_region as u8);
         festivals_mask |= 1u8 << (world.festivals.active as u8);
         if world.active_tomb.active_inside && !was_in_tomb {
             tomb_entries_total = tomb_entries_total.saturating_add(1);
@@ -1206,11 +1224,11 @@ pub fn run_persona_playtest(
         peak_log = peak_log.max(world.log.len());
         peak_transit = peak_transit.max(world.ontology_supply.in_transit.len());
 
-        // --- Oracle 1: Spatial Bounds & Elevation Sanity ---
-        if world.player.x_mm.abs() > 260_000
-            || world.player.z_mm.abs() > 420_000
+        // --- Oracle 1: Spatial Bounds & Elevation Sanity (24 km × 24 km Song Continent) ---
+        if world.player.x_mm.abs() > 12_000_000
+            || world.player.z_mm.abs() > 12_000_000
             || world.player.elevation_mm < -24_000
-            || world.player.elevation_mm > 65_000
+            || world.player.elevation_mm > 260_000
         {
             record_defect(
                 &mut defects,

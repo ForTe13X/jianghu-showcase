@@ -12,6 +12,7 @@ mod crowd_vat;
 mod distant_lod;
 mod foliage_arch;
 mod hud;
+mod macro_streaming;
 mod open_road_render;
 mod particles;
 mod raid_render;
@@ -23,6 +24,9 @@ mod tomb_render;
 mod track_qa;
 mod ui_icons;
 mod vfx;
+mod wave1_render;
+mod wave2_render;
+mod wave3_render;
 mod world_map;
 mod world_render;
 mod wuxia_mythos;
@@ -83,6 +87,7 @@ use hud::{
 };
 use jianghu_core::{ContentRegistry, SaveSnapshot};
 use jianghu_sim::{DEFAULT_POPULATION, PlayerIntent, RAGE_MAX_BPS, SimWorld};
+use macro_streaming::{MacroRegionStreamer, sync_dynamic_macro_region_streaming};
 use open_road_render::{spawn_open_road_world, sync_open_road_world_and_hud};
 use particles::{init_particle_pool, tick_particle_pool};
 use raid_render::{spawn_raid_zones_and_chests, sync_maze_mechanisms, sync_raid_zones_and_chests};
@@ -104,6 +109,7 @@ use vfx::{
     WuxiaVfxMaterial, drain_and_spawn_vfx, init_vfx, sync_boss_telegraphs,
     sync_feilong_orbit_sentries, sync_hero_sword_trail, sync_substance_pools, tick_vfx_and_pools,
 };
+use wave1_render::sync_wave1_regional_citizens;
 use world_map::{WorldMapState, handle_world_map_input, spawn_world_map_ui, update_world_map_ui};
 use world_render::{
     ActiveRegionResidency, ArchVizPose, CameraMode, CinemaScopeState, SunLight, TimeOfDay,
@@ -225,6 +231,13 @@ impl LaunchConfig {
                     cfg.showcase = Some(ShowcaseKind::PropsFurnishingOverhaulM66)
                 }
                 "--m68-expansion-prep" => cfg.showcase = Some(ShowcaseKind::CityArchExpansionM68),
+                "--m69-wave1-regions" => {
+                    cfg.showcase = Some(ShowcaseKind::Wave1ContinentExpansionM69)
+                }
+                "--m70-wave2-regions" => {
+                    cfg.showcase = Some(ShowcaseKind::Wave2ContinentExpansionM70)
+                }
+                "--m71-wave3-capstone" => cfg.showcase = Some(ShowcaseKind::Wave3CapstoneM71),
                 "--cinematic" => {
                     cfg.cinematic_start = true;
                 }
@@ -442,6 +455,7 @@ fn main() {
         }
     }
     app.insert_resource(cfg);
+    app.init_resource::<MacroRegionStreamer>();
 
     app.add_systems(Startup, setup_scene);
     if offscreen {
@@ -454,7 +468,9 @@ fn main() {
                     sync_settlement_state,
                     sync_raid_zones_and_chests,
                     sync_m3_atmosphere_and_traffic,
+                    sync_dynamic_macro_region_streaming,
                     sync_active_region_residency,
+                    sync_wave1_regional_citizens,
                     sync_festival_sky_lanterns,
                     sync_player_and_telegraph,
                     sync_mountain_trial_bosses_and_rim_light,
@@ -536,7 +552,9 @@ fn main() {
                     sync_m20_world_dynamics,
                     sync_raid_zones_and_chests,
                     sync_m3_atmosphere_and_traffic,
+                    sync_dynamic_macro_region_streaming,
                     sync_active_region_residency,
+                    sync_wave1_regional_citizens,
                     sync_festival_sky_lanterns,
                 )
                     .chain(),
@@ -656,6 +674,9 @@ fn setup_scene(
         &tex,
         &sim.scene,
     );
+    // M71 True Dynamic GPU Macro-Region Residency Streaming:
+    // Continent macro-regions (`R14–R21`) are NO LONGER statically spawned at startup;
+    // `sync_dynamic_macro_region_streaming` spawns on demand & evicts LRU strictly at `<= 3` macros!
     init_distant_lod(
         &mut commands,
         &mut meshes,
@@ -735,19 +756,21 @@ fn setup_scene(
     } else {
         1.24
     };
-    // M62/M64 Filmic AgX Chiaroscuro Color Grading (golden-mean contrast & highlight roll-off:
-    // rich shadowed eaves p05~14..28 with zero pitch-black crush, luminous highlights p95~185..215, <0.3% neon!)
+    // M62/M64/M69 Filmic AgX — Song *Qinglü* Mineral-Pigment Color Grading:
+    // Net ~1.06x vibrance lifts AgX's subtle shoulder desaturation cleanly for rich Song foliage,
+    // emerald water & warm lacquer without ever pushing desert terracotta into neon (<0.6% sat!).
     let mut grading = ColorGrading::default();
-    grading.global.post_saturation = 0.95;
-    grading.global.temperature = 0.012;
-    grading.shadows.contrast = 1.01;
-    grading.shadows.gain = 1.025;
-    grading.shadows.saturation = 0.98;
-    grading.midtones.contrast = 1.06;
-    grading.midtones.gamma = 0.975;
-    grading.midtones.saturation = 0.99;
-    grading.highlights.gain = 1.08;
-    grading.highlights.saturation = 0.88;
+    grading.global.post_saturation = 1.03;
+    grading.global.temperature = 0.010;
+    grading.global.tint = -0.005;
+    grading.shadows.contrast = 1.02;
+    grading.shadows.gain = 1.045;
+    grading.shadows.saturation = 1.04;
+    grading.midtones.contrast = 1.08;
+    grading.midtones.gamma = 0.970;
+    grading.midtones.saturation = 1.03;
+    grading.highlights.gain = 1.09;
+    grading.highlights.saturation = 0.93;
     let medium = scattering_mediums.add(ScatteringMedium::default());
 
     let cam_ent = commands

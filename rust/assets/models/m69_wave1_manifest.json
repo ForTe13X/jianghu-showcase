@@ -1,0 +1,82 @@
+{
+  "milestone": "M69",
+  "pipeline": "Parallel Blender 5.3.0 Wave-1 Continent Region Signature GLB Bakery (R14 Lin'an, R15 Chengdu, R16 Dunhuang)",
+  "asset_count": 6,
+  "wall_seconds": 1.71,
+  "cumulative_worker_seconds": 6.35,
+  "parallel_speedup": 3.71,
+  "assets": [
+    {
+      "file": "rust/assets/models/m69_wave1/m69_leifeng_pagoda.glb",
+      "size_kib": 958.7,
+      "triangles": 1842,
+      "packed_images": 11,
+      "bounds_y": [
+        0,
+        20.6
+      ],
+      "key": "m69_leifeng_pagoda",
+      "bake_s": 1.06
+    },
+    {
+      "file": "rust/assets/models/m69_wave1/m69_westlake_huafang.glb",
+      "size_kib": 698.3,
+      "triangles": 1280,
+      "packed_images": 8,
+      "bounds_y": [
+        0,
+        4.44
+      ],
+      "key": "m69_westlake_huafang",
+      "bake_s": 1.06
+    },
+    {
+      "file": "rust/assets/models/m69_wave1/m69_santan_lantern.glb",
+      "size_kib": 258.4,
+      "triangles": 1356,
+      "packed_images": 2,
+      "bounds_y": [
+        0,
+        4.415
+      ],
+      "key": "m69_santan_lantern",
+      "bake_s": 1.07
+    },
+    {
+      "file": "rust/assets/models/m69_wave1/m69_jiaozi_bureau_hall.glb",
+      "size_kib": 921.9,
+      "triangles": 1498,
+      "packed_images": 11,
+      "bounds_y": [
+        0,
+        10.235
+      ],
+      "key": "m69_jiaozi_bureau_hall",
+      "bake_s": 1.06
+    },
+    {
+      "file": "rust/assets/models/m69_wave1/m69_mogao_cliff_grotto.glb",
+      "size_kib": 741.5,
+      "triangles": 1898,
+      "packed_images": 9,
+      "bounds_y": [
+        0,
+        16.5
+      ],
+      "key": "m69_mogao_cliff_grotto",
+      "bake_s": 1.04
+    },
+    {
+      "file": "rust/assets/models/m69_wave1/m69_silkroad_camel.glb",
+      "size_kib": 601.5,
+      "triangles": 1416,
+      "packed_images": 6,
+      "bounds_y": [
+        0,
+        2.178
+      ],
+      "key": "m69_silkroad_camel",
+      "bake_s": 1.06
+    }
+  ]
+}

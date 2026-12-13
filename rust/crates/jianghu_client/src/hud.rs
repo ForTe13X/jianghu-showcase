@@ -2082,6 +2082,72 @@ pub fn update_hud_vitals_and_context(
             ),
             Color::srgba(0.36, 0.88, 0.94, 0.90),
         ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::LinanWestLake {
+        Some((
+            format!(
+                "临安西湖 · 苏堤烟柳 · {} · 雷峰夕照 / 三潭印月",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.46, 0.90, 0.78, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::ChengduBrocade {
+        Some((
+            format!(
+                "成都锦官 · 益州交子务 · {} · 濯锦蜀锦 / 望江竹市",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.68, 0.92, 0.56, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::DunhuangMogao {
+        Some((
+            format!(
+                "河西敦煌 · 鸣沙莫高窟 · {} · 月牙绿洲 / 丝路驼队",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.98, 0.78, 0.42, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::LuoyangLongmen {
+        Some((
+            format!(
+                "洛阳龙门 · 伊水石窟 · {} · 卢舍那大佛 / 国色牡丹园",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.94, 0.64, 0.72, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::YangzhouCanal {
+        Some((
+            format!(
+                "扬州二十四桥 · 漕运盐坊 · {} · 真州复闸 / 两淮盐运司",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.46, 0.88, 0.88, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::YanyunPass {
+        Some((
+            format!(
+                "燕云雄关 · 居庸烽燧 · {} · 铁甲关城 / 茶马互市",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.94, 0.76, 0.52, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::GuangzhouFanfang {
+        Some((
+            format!(
+                "广州番坊 · 南海波斯市 · {} · 怀圣光塔 / 大食蕃舶",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.42, 0.92, 0.86, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::TaishanAscent {
+        let elev_m = sim.player.elevation_mm as f32 * 0.001;
+        Some((
+            format!(
+                "东岳泰山 · 十八盘南天门 · {} · 玉皇顶封禅坛 · 海拔 {:.0}m",
+                sim.weather.regime.name_zh(),
+                elev_m.max(0.0)
+            ),
+            Color::srgba(0.98, 0.84, 0.44, 0.94),
+        ))
     } else if sim.active_region == jianghu_world::WorldRegionId::BianjingMetro {
         let tag = if active_bldg_name == Some("汴京 · 樊楼") {
             format!("三层樊楼 · 第{}层", sim.player.floor_level + 1)

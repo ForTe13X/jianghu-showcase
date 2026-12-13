@@ -349,6 +349,33 @@ fn spawn_song_banners_and_pennants(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    // M71 True Dynamic Residency Streaming: spawn ONLY Core Hub cloth assemblies at startup (`8` banners).
+    // The `16` continent macro-region banners (`R14–R21`) stream dynamically on-demand & evict cleanly (`<= 3` macros)!
+    spawn_cloth_specs_filtered(
+        |r| !r.is_continent_macro(),
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+    );
+}
+
+/// M71 Dynamic Macro-Region Cloth Spawner: spawns ONLY the XPBD Song banners belonging to `target_region`.
+/// Despawning `RegionEntityScope(evicted)` automatically removes every child mast, finial & cloth mesh!
+pub fn spawn_macro_region_cloth_banners(
+    target_region: WorldRegionId,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    spawn_cloth_specs_filtered(|r| r == target_region, commands, meshes, materials);
+}
+
+fn spawn_cloth_specs_filtered(
+    filter: impl Fn(WorldRegionId) -> bool,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
     let pole_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.28, 0.17, 0.10),
         perceptual_roughness: 0.78,
@@ -362,7 +389,8 @@ fn spawn_song_banners_and_pennants(
         ..default()
     });
 
-    // 8 landmark Northern Song cloth assemblies tagged with `RegionEntityScope(WorldRegionId)`
+    // 24 landmark Northern Song cloth assemblies (8 Core Hub + 16 Waves 1–3 Continent Macro-Regions)
+    // tagged with `RegionEntityScope(WorldRegionId)`:
     // (region, pos_xyz, yaw_rad, width_m, height_m, pin_mode, wind_dir, wind_strength, color_srgb, phase)
     #[allow(clippy::type_complexity)]
     let specs: [(
@@ -376,7 +404,7 @@ fn spawn_song_banners_and_pennants(
         f32,
         Color,
         f32,
-    ); 8] = [
+    ); 24] = [
         // 1-2. Qinghe Winehouse (`清河酒楼`) flanking crimson `酒旗` wine flags cleanly beside entrance lions!
         (
             WorldRegionId::QingheTown,
@@ -478,6 +506,206 @@ fn spawn_song_banners_and_pennants(
             Color::srgb(0.18, 0.34, 0.48),
             1.9,
         ),
+        // 9-10. M69 Wave 1 — R14 Lin'an West Lake (`临安西湖 · 苏堤龙井`) emerald & warm-gold tea banners!
+        (
+            WorldRegionId::LinanWestLake,
+            [1_860.8, 6.32, 2_212.2],
+            0.12,
+            0.80,
+            1.68,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.76, 0.0, -0.65),
+            6.6,
+            Color::srgb(0.18, 0.48, 0.40),
+            0.4,
+        ),
+        (
+            WorldRegionId::LinanWestLake,
+            [1_839.2, 6.32, 2_212.2],
+            -0.12,
+            0.80,
+            1.68,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.76, 0.0, -0.65),
+            6.6,
+            Color::srgb(0.78, 0.58, 0.20),
+            1.8,
+        ),
+        // 11-12. M69 Wave 1 — R15 Chengdu Brocade (`成都锦官 · 益州交子务`) flanking crimson & saffron Shu-brocade banners!
+        (
+            WorldRegionId::ChengduBrocade,
+            [-3_207.2, 8.05, 1_650.2],
+            0.0,
+            0.84,
+            1.82,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.72, 0.0, 0.68),
+            7.2,
+            Color::srgb(0.68, 0.14, 0.12),
+            1.1,
+        ),
+        (
+            WorldRegionId::ChengduBrocade,
+            [-3_192.8, 8.05, 1_650.2],
+            0.0,
+            0.84,
+            1.82,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.72, 0.0, 0.68),
+            7.2,
+            Color::srgb(0.78, 0.54, 0.16),
+            2.5,
+        ),
+        // 13-14. M69 Wave 1 — R16 Dunhuang Mogao (`河西敦煌 · 丝路胡商驿馆`) lapis-blue & desert-ochre caravan pennants!
+        (
+            WorldRegionId::DunhuangMogao,
+            [-4_811.2, 11.25, -2_096.2],
+            0.22,
+            1.60,
+            0.76,
+            ClothPinMode::LeftEdge,
+            Vec3::new(0.92, 0.06, 0.38),
+            11.4,
+            Color::srgb(0.18, 0.36, 0.62),
+            0.7,
+        ),
+        (
+            WorldRegionId::DunhuangMogao,
+            [-4_788.8, 11.25, -2_096.2],
+            0.22,
+            1.60,
+            0.76,
+            ClothPinMode::LeftEdge,
+            Vec3::new(0.92, 0.06, 0.38),
+            11.4,
+            Color::srgb(0.80, 0.50, 0.16),
+            2.2,
+        ),
+        // 15-16. M70 Wave 2 — R17 Luoyang Longmen (`洛阳龙门 · 牡丹园`) imperial peony-crimson & gold festival banners!
+        (
+            WorldRegionId::LuoyangLongmen,
+            [-1_441.5, 7.62, -1_592.0],
+            0.08,
+            0.84,
+            1.74,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.74, 0.0, -0.66),
+            6.8,
+            Color::srgb(0.72, 0.16, 0.24),
+            0.5,
+        ),
+        (
+            WorldRegionId::LuoyangLongmen,
+            [-1_458.5, 7.62, -1_592.0],
+            -0.08,
+            0.84,
+            1.74,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.74, 0.0, -0.66),
+            6.8,
+            Color::srgb(0.82, 0.62, 0.22),
+            1.9,
+        ),
+        // 17-18. M70 Wave 2 — R18 Yangzhou 24-Bridge (`扬州运河 · 盐运司`) Jiangnan cyan-jade & gilt salt-guild banners!
+        (
+            WorldRegionId::YangzhouCanal,
+            [2_111.5, 6.02, 656.0],
+            -0.15,
+            0.82,
+            1.72,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.68, 0.0, 0.72),
+            7.4,
+            Color::srgb(0.16, 0.48, 0.52),
+            1.0,
+        ),
+        (
+            WorldRegionId::YangzhouCanal,
+            [2_088.5, 6.02, 656.0],
+            0.15,
+            0.82,
+            1.72,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.68, 0.0, 0.72),
+            7.4,
+            Color::srgb(0.80, 0.60, 0.20),
+            2.4,
+        ),
+        // 19-20. M70 Wave 2 — R19 Yanyun Frontier Pass (`燕云雄关 · 居庸关`) scarlet & indigo Song military war-pennants!
+        (
+            WorldRegionId::YanyunPass,
+            [-656.5, 14.65, -3_906.8],
+            0.26,
+            1.72,
+            0.78,
+            ClothPinMode::LeftEdge,
+            Vec3::new(0.94, 0.08, 0.34),
+            12.8,
+            Color::srgb(0.68, 0.14, 0.14),
+            0.6,
+        ),
+        (
+            WorldRegionId::YanyunPass,
+            [-643.5, 14.65, -3_906.8],
+            0.26,
+            1.72,
+            0.78,
+            ClothPinMode::LeftEdge,
+            Vec3::new(0.94, 0.08, 0.34),
+            12.8,
+            Color::srgb(0.18, 0.26, 0.46),
+            2.1,
+        ),
+        // 21-22. M71 Wave 3 — R20 Guangzhou Fanfang (`广州蕃坊 · 南海波斯市`) Lingnan turquoise & Persian crimson trade flags!
+        (
+            WorldRegionId::GuangzhouFanfang,
+            [1_594.5, 5.65, 4_598.0],
+            0.18,
+            0.86,
+            1.76,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.84, 0.04, -0.54),
+            8.8,
+            Color::srgb(0.12, 0.50, 0.52),
+            0.7,
+        ),
+        (
+            WorldRegionId::GuangzhouFanfang,
+            [1_613.5, 5.65, 4_598.0],
+            -0.18,
+            0.86,
+            1.76,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.84, 0.04, -0.54),
+            8.8,
+            Color::srgb(0.72, 0.18, 0.22),
+            2.0,
+        ),
+        // 23-24. M71 Wave 3 — R21 Mount Tai (`东岳泰山 · 南天门封禅坛`) imperial yellow-gold & Daoist azure summit pennants!
+        (
+            WorldRegionId::TaishanAscent,
+            [3_393.5, 23.35, -1_492.5],
+            0.24,
+            1.68,
+            0.78,
+            ClothPinMode::LeftEdge,
+            Vec3::new(0.92, 0.10, -0.36),
+            13.2,
+            Color::srgb(0.82, 0.62, 0.18),
+            0.5,
+        ),
+        (
+            WorldRegionId::TaishanAscent,
+            [3_406.5, 23.35, -1_492.5],
+            0.24,
+            1.68,
+            0.78,
+            ClothPinMode::LeftEdge,
+            Vec3::new(0.92, 0.10, -0.36),
+            13.2,
+            Color::srgb(0.18, 0.36, 0.64),
+            1.9,
+        ),
     ];
 
     let pole_mesh = meshes.add(Cylinder::new(0.055, 5.1));
@@ -485,6 +713,9 @@ fn spawn_song_banners_and_pennants(
     let finial_mesh = meshes.add(Sphere::new(0.095));
 
     for (region, pos, yaw, w, h, pin_mode, wind_dir, wind_strength, color, phase) in specs {
+        if !filter(region) {
+            continue;
+        }
         let pole_col = Some(ClothCapsuleCollider {
             p0: Vec3::new(
                 if pin_mode == ClothPinMode::LeftEdge {

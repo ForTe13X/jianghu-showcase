@@ -1853,7 +1853,7 @@ impl LivingWorldRoutineState {
 }
 
 fn build_initial_regional_citizens() -> Vec<RegionalCitizenLive> {
-    let roster: [(WorldRegionId, &str, &str); 24] = [
+    let roster: [(WorldRegionId, &str, &str); 72] = [
         // Bianjing Imperial Avenue (`汴京御街`)
         (WorldRegionId::BianjingMetro, "蔡太学", "国子监博士"),
         (WorldRegionId::BianjingMetro, "白樊堂", "樊楼迎宾掌柜"),
@@ -1882,11 +1882,144 @@ fn build_initial_regional_citizens() -> Vec<RegionalCitizenLive> {
         (WorldRegionId::SongshanShaolin, "慧清火工", "斋堂素膳行者"),
         (WorldRegionId::SongshanShaolin, "法远药僧", "少林药局采药僧"),
         (WorldRegionId::SongshanShaolin, "悟真钟头", "晨钟暮鼓司钟僧"),
+        // M69 Wave 1 — R14 Lin'an West Lake (`临安西湖 · 苏堤烟柳`)
+        (WorldRegionId::LinanWestLake, "苏东坡门生", "西湖诗社词客"),
+        (WorldRegionId::LinanWestLake, "宋五嫂", "西湖醋鱼名厨"),
+        (WorldRegionId::LinanWestLake, "钱茶姑", "狮峰龙井炒茶娘"),
+        (WorldRegionId::LinanWestLake, "顾画舫", "三潭月夜画舫师"),
+        (WorldRegionId::LinanWestLake, "净慈慧僧", "南屏晚钟司钟僧"),
+        (WorldRegionId::LinanWestLake, "林丝绸", "临安湖丝织造商"),
+        // M69 Wave 1 — R15 Chengdu Brocade (`成都锦官 · 益州交子务`)
+        (WorldRegionId::ChengduBrocade, "薛交子判", "益州交子务监官"),
+        (WorldRegionId::ChengduBrocade, "薛涛女史", "望江竹笺制纸师"),
+        (WorldRegionId::ChengduBrocade, "陈锦匠", "濯锦江蜀锦织师"),
+        (WorldRegionId::ChengduBrocade, "张茶博士", "长嘴铜壶盖碗师"),
+        (WorldRegionId::ChengduBrocade, "李椒商", "川西花椒茶马客"),
+        (WorldRegionId::ChengduBrocade, "王竹编", "望江翠竹器匠"),
+        // M69 Wave 1 — R16 Dunhuang Mogao (`河西敦煌 · 鸣沙石窟`)
+        (WorldRegionId::DunhuangMogao, "康粟特", "河西粟特驼队首领"),
+        (WorldRegionId::DunhuangMogao, "释画僧", "莫高壁画青金画师"),
+        (WorldRegionId::DunhuangMogao, "安胡姬", "鸣沙驿馆胡乐舞姬"),
+        (WorldRegionId::DunhuangMogao, "曹归义", "沙州归义军斥候"),
+        (WorldRegionId::DunhuangMogao, "马驼户", "月牙泉养驼马夫"),
+        (WorldRegionId::DunhuangMogao, "石玉商", "于阗和田玉行商"),
+        // M70 Wave 2 — R17 Luoyang Longmen (`洛阳龙门 · 伊水石窟`)
+        (
+            WorldRegionId::LuoyangLongmen,
+            "欧阳花谱",
+            "洛阳牡丹品鉴名士",
+        ),
+        (
+            WorldRegionId::LuoyangLongmen,
+            "姚黄园丁",
+            "御苑姚黄魏紫花匠",
+        ),
+        (
+            WorldRegionId::LuoyangLongmen,
+            "智严石匠",
+            "奉先寺石窟修缮师",
+        ),
+        (
+            WorldRegionId::LuoyangLongmen,
+            "妙音礼僧",
+            "龙门卢舍那司香僧",
+        ),
+        (
+            WorldRegionId::LuoyangLongmen,
+            "邵康节徒",
+            "洛阳安乐窝讲学士",
+        ),
+        (WorldRegionId::LuoyangLongmen, "周鲤厨", "伊水黄河鲤鱼掌勺"),
+        // M70 Wave 2 — R18 Yangzhou 24-Bridge (`扬州二十四桥 · 漕运盐坊`)
+        (WorldRegionId::YangzhouCanal, "乔闸官", "真州复闸漕运监官"),
+        (WorldRegionId::YangzhouCanal, "汪盐总", "两淮盐运司大盐商"),
+        (WorldRegionId::YangzhouCanal, "杜箫客", "二十四桥吹箫词人"),
+        (WorldRegionId::YangzhouCanal, "李漕头", "大运河万石粮船老大"),
+        (WorldRegionId::YangzhouCanal, "谢玉匠", "扬州琢玉雕漆大师"),
+        (WorldRegionId::YangzhouCanal, "何早茶", "淮扬烫干丝早茶掌柜"),
+        // M70 Wave 2 — R19 Yanyun Frontier Pass (`燕云雄关 · 居庸烽燧`)
+        (WorldRegionId::YanyunPass, "杨镇关", "居庸雄关禁军都头"),
+        (WorldRegionId::YanyunPass, "张烽候", "燕云狼烟烽燧哨长"),
+        (WorldRegionId::YanyunPass, "呼延马商", "北境茶马互市相马师"),
+        (WorldRegionId::YanyunPass, "铁甲匠", "燕云步人甲锻造师"),
+        (WorldRegionId::YanyunPass, "韩斥候", "古北口轻骑夜不收"),
+        (WorldRegionId::YanyunPass, "赵驿卒", "河北边防急递铺驿卒"),
+        // M71 Wave 3 Capstone — R20 Guangzhou Fanfang (`广州番坊 · 南海波斯市`)
+        (
+            WorldRegionId::GuangzhouFanfang,
+            "蒲蕃长",
+            "广州蕃坊蕃长判司",
+        ),
+        (
+            WorldRegionId::GuangzhouFanfang,
+            "萨曼香料商",
+            "大食波斯乳香龙涎商",
+        ),
+        (
+            WorldRegionId::GuangzhouFanfang,
+            "陈市舶官",
+            "广南市舶司抽解监官",
+        ),
+        (
+            WorldRegionId::GuangzhouFanfang,
+            "阿卜舵师",
+            "南海三角帆蕃舶舵师",
+        ),
+        (
+            WorldRegionId::GuangzhouFanfang,
+            "梁荔枝娘",
+            "岭南冰盏鲜荔茶娘",
+        ),
+        (
+            WorldRegionId::GuangzhouFanfang,
+            "黄珠商",
+            "合浦南珠玳瑁行商",
+        ),
+        // M71 Wave 3 Capstone — R21 Mount Tai (`东岳泰山 · 十八盘南天门`)
+        (
+            WorldRegionId::TaishanAscent,
+            "张碧霞道",
+            "泰山碧霞元君祠道长",
+        ),
+        (
+            WorldRegionId::TaishanAscent,
+            "李封禅史",
+            "大宋封禅御碑拓墨师",
+        ),
+        (
+            WorldRegionId::TaishanAscent,
+            "王挑山工",
+            "十八盘铁肩担山行者",
+        ),
+        (
+            WorldRegionId::TaishanAscent,
+            "周朝山客",
+            "齐鲁登岳祈福进香客",
+        ),
+        (
+            WorldRegionId::TaishanAscent,
+            "孙松茶翁",
+            "南天门云海烹茶老翁",
+        ),
+        (WorldRegionId::TaishanAscent, "刘石刻匠", "东岳摩崖题刻石匠"),
     ];
     let mut out = Vec::with_capacity(roster.len());
     for (idx, &(region, name_zh, role_zh)) in roster.iter().enumerate() {
         let venues = RegionRegistry::venues_for_region(region);
-        let vi = idx % venues.len().max(1);
+        let vi = match region {
+            // Keep Luoyang & Yangzhou citizens strictly on their respective stone river/canal bank
+            // (even IDs = West/South bank, odd IDs = East/North bank) so nobody ever wades through water!
+            WorldRegionId::LuoyangLongmen | WorldRegionId::YangzhouCanal => {
+                if idx.is_multiple_of(2) {
+                    if (idx / 2).is_multiple_of(2) { 0 } else { 3 }
+                } else if (idx / 2).is_multiple_of(2) {
+                    1
+                } else {
+                    2
+                }
+            }
+            _ => idx % venues.len().max(1),
+        };
         let (x_mm, z_mm, y_mm) = venues
             .get(vi)
             .map(|v| {
@@ -1903,7 +2036,52 @@ fn build_initial_regional_citizens() -> Vec<RegionalCitizenLive> {
                     LiveActivityGoal::ForeignMerchantTrade
                 }
             }
-            WorldRegionId::SuzhouPeachTerrace => LiveActivityGoal::TeaContestSocial,
+            WorldRegionId::SuzhouPeachTerrace | WorldRegionId::LinanWestLake => {
+                LiveActivityGoal::TeaContestSocial
+            }
+            WorldRegionId::ChengduBrocade => LiveActivityGoal::WorkingCraft,
+            WorldRegionId::DunhuangMogao => {
+                if idx.is_multiple_of(3) {
+                    LiveActivityGoal::MonasticSutra
+                } else {
+                    LiveActivityGoal::ForeignMerchantTrade
+                }
+            }
+            WorldRegionId::LuoyangLongmen => {
+                if idx.is_multiple_of(2) {
+                    LiveActivityGoal::MonasticSutra
+                } else {
+                    LiveActivityGoal::TeaContestSocial
+                }
+            }
+            WorldRegionId::YangzhouCanal => {
+                if idx.is_multiple_of(2) {
+                    LiveActivityGoal::DocksideStevedore
+                } else {
+                    LiveActivityGoal::WorkingCraft
+                }
+            }
+            WorldRegionId::YanyunPass => {
+                if idx.is_multiple_of(2) {
+                    LiveActivityGoal::StreetPatrol
+                } else {
+                    LiveActivityGoal::ForeignMerchantTrade
+                }
+            }
+            WorldRegionId::GuangzhouFanfang => {
+                if idx.is_multiple_of(2) {
+                    LiveActivityGoal::ForeignMerchantTrade
+                } else {
+                    LiveActivityGoal::DocksideStevedore
+                }
+            }
+            WorldRegionId::TaishanAscent => {
+                if idx.is_multiple_of(2) {
+                    LiveActivityGoal::MonasticSutra
+                } else {
+                    LiveActivityGoal::TeaContestSocial
+                }
+            }
             _ => LiveActivityGoal::WorkingCraft,
         };
         out.push(RegionalCitizenLive {
@@ -1943,7 +2121,19 @@ fn step_regional_citizens(citizens: &mut [RegionalCitizenLive], shichen: u8) {
             c.dwell_ticks -= 1;
         } else {
             // Culturally authentic regional routine transitions (obeying M67 monastic/maritime precepts!)
-            c.venue_idx = ((c.venue_idx as usize + 1) % venues.len()) as u8;
+            // Keep Luoyang & Yangzhou cohorts on their own stone bank so no citizen crosses open river/canal water.
+            c.venue_idx = match c.region {
+                WorldRegionId::LuoyangLongmen | WorldRegionId::YangzhouCanal => {
+                    if c.id.is_multiple_of(2) {
+                        if c.venue_idx == 0 { 3 } else { 0 }
+                    } else if c.venue_idx == 1 {
+                        2
+                    } else {
+                        1
+                    }
+                }
+                _ => ((c.venue_idx as usize + 1) % venues.len()) as u8,
+            };
             c.dwell_ticks = 320 + (u16::from(c.id) * 43) % 240;
             c.goal = match c.region {
                 WorldRegionId::SongshanShaolin => match shichen {
@@ -1959,10 +2149,60 @@ fn step_regional_citizens(citizens: &mut [RegionalCitizenLive], shichen: u8) {
                     3 => LiveActivityGoal::MiddayDining,
                     _ => LiveActivityGoal::TeaContestSocial,
                 },
-                WorldRegionId::SuzhouPeachTerrace => match shichen {
+                WorldRegionId::SuzhouPeachTerrace | WorldRegionId::LinanWestLake => match shichen {
                     9..=11 => LiveActivityGoal::SleepingIndoors,
-                    2 | 6 => LiveActivityGoal::TeaContestSocial,
+                    1 | 2 | 5 | 6 => LiveActivityGoal::TeaContestSocial,
                     7 | 8 => LiveActivityGoal::NightMarketDining,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+                WorldRegionId::ChengduBrocade => match shichen {
+                    9..=11 => LiveActivityGoal::SleepingIndoors,
+                    1 | 2 | 4 => LiveActivityGoal::WorkingCraft,
+                    3 | 5 => LiveActivityGoal::TeaContestSocial,
+                    6 | 7 => LiveActivityGoal::HouseholdSupper,
+                    _ => LiveActivityGoal::MiddayDining,
+                },
+                WorldRegionId::DunhuangMogao => match shichen {
+                    9..=10 => LiveActivityGoal::SleepingIndoors,
+                    11 | 0 => LiveActivityGoal::MonasticSutra,
+                    1 | 2 | 4 | 5 => LiveActivityGoal::ForeignMerchantTrade,
+                    6 | 7 => LiveActivityGoal::NightMarketDining,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+                WorldRegionId::LuoyangLongmen => match shichen {
+                    9..=11 => LiveActivityGoal::SleepingIndoors,
+                    0 | 1 => LiveActivityGoal::MonasticSutra,
+                    2 | 4 | 5 => LiveActivityGoal::TeaContestSocial,
+                    3 => LiveActivityGoal::MiddayDining,
+                    6 | 7 => LiveActivityGoal::HouseholdSupper,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+                WorldRegionId::YangzhouCanal => match shichen {
+                    9..=11 => LiveActivityGoal::SleepingIndoors,
+                    0 => LiveActivityGoal::DawnBreakfast,
+                    1 | 2 | 4 | 5 => LiveActivityGoal::DocksideStevedore,
+                    7 | 8 => LiveActivityGoal::NightMarketDining,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+                WorldRegionId::YanyunPass => match shichen {
+                    10 => LiveActivityGoal::SleepingIndoors,
+                    11 | 0 | 4 | 5 | 8 | 9 => LiveActivityGoal::StreetPatrol,
+                    1 | 2 => LiveActivityGoal::ForeignMerchantTrade,
+                    3 => LiveActivityGoal::MiddayDining,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+                WorldRegionId::GuangzhouFanfang => match shichen {
+                    9..=10 => LiveActivityGoal::SleepingIndoors,
+                    11 | 0 => LiveActivityGoal::DocksideStevedore,
+                    1 | 2 | 4 | 5 => LiveActivityGoal::ForeignMerchantTrade,
+                    6 | 7 => LiveActivityGoal::NightMarketDining,
+                    _ => LiveActivityGoal::TeaContestSocial,
+                },
+                WorldRegionId::TaishanAscent => match shichen {
+                    8..=10 => LiveActivityGoal::SleepingIndoors,
+                    11 | 0 | 1 => LiveActivityGoal::MonasticSutra,
+                    2 | 4 | 5 => LiveActivityGoal::TeaContestSocial,
+                    3 => LiveActivityGoal::VegetarianRefectory,
                     _ => LiveActivityGoal::WorkingCraft,
                 },
                 _ => match shichen {

@@ -1,0 +1,82 @@
+{
+  "milestone": "M70",
+  "pipeline": "Parallel Blender 5.3.0 Wave-2 Continent Region Signature GLB Bakery (R17 Luoyang, R18 Yangzhou, R19 Yanyun)",
+  "asset_count": 6,
+  "wall_seconds": 2.58,
+  "cumulative_worker_seconds": 8.69,
+  "parallel_speedup": 3.37,
+  "assets": [
+    {
+      "file": "rust/assets/models/m70_wave2/m70_longmen_buddha_niche.glb",
+      "size_kib": 943.2,
+      "triangles": 3078,
+      "packed_images": 11,
+      "bounds_y": [
+        0,
+        16.1
+      ],
+      "key": "m70_longmen_buddha_niche",
+      "bake_s": 1.47
+    },
+    {
+      "file": "rust/assets/models/m70_wave2/m70_peony_garden_pavilion.glb",
+      "size_kib": 721.8,
+      "triangles": 1134,
+      "packed_images": 9,
+      "bounds_y": [
+        0,
+        8.355
+      ],
+      "key": "m70_peony_garden_pavilion",
+      "bake_s": 1.44
+    },
+    {
+      "file": "rust/assets/models/m70_wave2/m70_yangzhou_24bridge.glb",
+      "size_kib": 702.8,
+      "triangles": 3082,
+      "packed_images": 7,
+      "bounds_y": [
+        0,
+        5.762
+      ],
+      "key": "m70_yangzhou_24bridge",
+      "bake_s": 1.46
+    },
+    {
+      "file": "rust/assets/models/m70_wave2/m70_canal_lock_gate.glb",
+      "size_kib": 856.3,
+      "triangles": 1082,
+      "packed_images": 11,
+      "bounds_y": [
+        0,
+        8.7
+      ],
+      "key": "m70_canal_lock_gate",
+      "bake_s": 1.44
+    },
+    {
+      "file": "rust/assets/models/m70_wave2/m70_yanyun_fortress_gate.glb",
+      "size_kib": 882.6,
+      "triangles": 1470,
+      "packed_images": 11,
+      "bounds_y": [
+        0,
+        14.512
+      ],
+      "key": "m70_yanyun_fortress_gate",
+      "bake_s": 1.44
+    },
+    {
+      "file": "rust/assets/models/m70_wave2/m70_frontier_beacon_tower.glb",
+      "size_kib": 798.5,
+      "triangles": 664,
+      "packed_images": 10,
+      "bounds_y": [
+        0,
+        11.23
+      ],
+      "key": "m70_frontier_beacon_tower",
+      "bake_s": 1.44
+    }
+  ]
+}

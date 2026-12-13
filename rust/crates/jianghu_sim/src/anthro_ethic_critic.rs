@@ -265,14 +265,16 @@ pub fn audit_monastic_precepts(samples: &[MonasticPreceptSample]) -> (u32, f64) 
     (violations, dawn_ratio)
 }
 
-/// Simulates a 7-day cultural archetype trace (`6` time-use buckets + `10` fine activity signature bins)
+/// Simulates a 7-day cultural archetype trace (`6` time-use buckets + `15` fine activity signature bins)
 /// representing authentic Northern Song regional lifestyles so Pillar 6 verifies non-clone diversity.
-fn simulate_regional_cultural_signature(archetype: u8, seed: u64) -> [f64; 10] {
-    // 10 activity signature dimensions:
+fn simulate_regional_cultural_signature(archetype: u8, seed: u64) -> [f64; 15] {
+    // 15 activity signature dimensions:
     // [0:Sleep, 1:UrbanCraft/Market, 2:Agri/Fish, 3:Culinary/Dining, 4:Tea/Scholar,
     //  5:NightMarket/Leisure, 6:HouseholdKin, 7:MonasticSutra/Veg, 8:MaritimePort/Stevedore,
-    //  9:ForeignCaravan/ImperialDiplomacy]
-    let mut counts = [0.0f64; 10];
+    //  9:ForeignCaravan/ImperialDiplomacy, 10:GrottoPilgrimage/PeonyCulture,
+    //  11:GrandCanalLock/SaltGuild, 12:FrontierGarrison/HorseTrade,
+    //  13:LingnanSpiceBazaar/Guangta, 14:TaishanFengshanPilgrimage]
+    let mut counts = [0.0f64; 15];
     let mut rng = RngService::new(seed ^ (u64::from(archetype) * 0x9E37_79B9));
     let rs = rng.stream(jianghu_core::RngStreamId::AgentVariation);
     for resident in 0..24u8 {
@@ -377,7 +379,7 @@ fn simulate_regional_cultural_signature(archetype: u8, seed: u64) -> [f64; 10] {
                             _ => 8,
                         }
                     }
-                    _ => {
+                    3 => {
                         // Bianjing Imperial Capital (御街瓦子勾栏, 樊楼雅集, 太学士子, 昼夜不绝夜市)
                         match shichen {
                             10..=11 => 0,
@@ -412,6 +414,141 @@ fn simulate_regional_cultural_signature(archetype: u8, seed: u64) -> [f64; 10] {
                             }
                             7..=9 => 5, // 瓦子勾栏/州桥不夜城
                             _ => 1,
+                        }
+                    }
+                    4 => {
+                        // M69 Lin'an West Lake (苏堤品茗画舫, 龙井茶艺, 湖山诗社, 宋嫂鱼羹雅宴)
+                        match shichen {
+                            9..=11 => 0,
+                            0 | 1 | 2 | 5 => 4, // 龙井点茶 / 诗社画舫雅集
+                            3 => 3,             // 西湖醋鱼雅膳
+                            4 => {
+                                if resident % 2 == 0 {
+                                    4
+                                } else {
+                                    2
+                                }
+                            } // 湖渔采莲 / 品茗
+                            6 => 6,
+                            7 | 8 => {
+                                if jitter < 60 {
+                                    4
+                                } else {
+                                    5
+                                }
+                            } // 三潭赏月画舫夜游
+                            _ => 4,
+                        }
+                    }
+                    5 => {
+                        // M69 Chengdu Brocade & Jiaozi Bureau (益州交子务, 濯锦织机, 望江竹茶, 川味市井)
+                        match shichen {
+                            9..=11 => 0,
+                            0 => 2, // 川西桑麻茶农早市
+                            1 | 2 | 4 | 5 => {
+                                if resident % 3 == 0 {
+                                    1
+                                } else {
+                                    2
+                                }
+                            } // 蜀锦坊 / 交子务 / 桑竹农工
+                            3 => 3, // 锦官川味午宴
+                            6 => 6, // 巴蜀阖家围炉
+                            7 | 8 => {
+                                if resident % 2 == 0 {
+                                    6
+                                } else {
+                                    3
+                                }
+                            }
+                            _ => 1,
+                        }
+                    }
+                    6 => {
+                        // M69 Dunhuang Mogao Oasis & Silk Road Caravanserai (莫高壁画诵经, 粟特胡商驼队, 月牙绿洲夜肆)
+                        match shichen {
+                            9..=10 => 0,
+                            11 | 0 => 7,        // 莫高早课绘经
+                            1 | 2 | 4 | 5 => 9, // 河西粟特丝路胡商互市
+                            3 => {
+                                if jitter < 50 {
+                                    9
+                                } else {
+                                    3
+                                }
+                            }
+                            6 => 9, // 驼队驿馆交割
+                            7 | 8 if resident % 3 == 0 => 7,
+                            _ => 9,
+                        }
+                    }
+                    7 => {
+                        // M70 Luoyang Longmen Grottoes & Royal Peony Gardens (奉先寺大佛礼佛, 国色牡丹园雅集, 西京文士诗社)
+                        match shichen {
+                            9..=11 => 0,
+                            0 | 1 => 10, // 龙门伊水礼佛/牡丹朝露品鉴
+                            2 | 4 | 5 => {
+                                if resident % 3 == 0 {
+                                    4
+                                } else {
+                                    10
+                                }
+                            }
+                            3 => 3,
+                            6 => 6,
+                            7 | 8 => 10, // 洛阳赏花游园夜宴
+                            _ => 10,
+                        }
+                    }
+                    8 => {
+                        // M70 Yangzhou 24-Bridge & Grand Canal Pound-Lock Salt Guild (真州复闸漕运, 两淮盐运司, 淮扬早茶与月夜箫声)
+                        match shichen {
+                            9..=11 => 0,
+                            0 => 3,              // 扬州淮扬早茶干丝
+                            1 | 2 | 4 | 5 => 11, // 真州复闸启闭与两淮盐运交割
+                            3 => 11,
+                            6 => 11,
+                            7 | 8 if jitter < 55 => 5, // 二十四桥月夜吹箫漕市
+                            _ => 11,
+                        }
+                    }
+                    9 => {
+                        // M70 Yanyun Frontier Pass & Horse Bazaar (居庸雄关戌边, 狼烟烽燧值哨, 北境茶马互市)
+                        match shichen {
+                            10 => 0,
+                            11 | 0 | 4 | 5 | 8 | 9 => 12, // 边关巡城、烽燧值守与铁甲操练
+                            1 | 2 => {
+                                if resident % 3 == 0 {
+                                    9
+                                } else {
+                                    12
+                                }
+                            } // 茶马互市相马验骏
+                            3 => 3,
+                            6 | 7 => 12,
+                            _ => 12,
+                        }
+                    }
+                    10 => {
+                        // M71 Guangzhou Fanfang Maritime Cosmopolis (怀圣光塔礼拜, 广州蕃坊乳香市, 珠江蕃舶夜墟)
+                        match shichen {
+                            9..=10 => 0,
+                            11 | 0 => 13,        // 怀圣光塔晨钟/蕃舶早潮验货
+                            1 | 2 | 4 | 5 => 13, // 广州蕃坊波斯乳香香料互市
+                            3 => 3,
+                            6..=8 if jitter < 45 => 5, // 珠江岭南夜茶蕃市
+                            _ => 13,
+                        }
+                    }
+                    _ => {
+                        // M71 Mount Tai Imperial Fengshan & Daoist Summit (十八盘挑山朝圣, 玉皇顶观日, 封禅礼敬)
+                        match shichen {
+                            8..=10 => 0,
+                            11 | 0 | 1 => 14, // 玉皇顶观东海日出与封禅早醮
+                            2 | 4 | 5 => 14,  // 十八盘挑山朝圣与摩崖拓碑
+                            3 => 7,           // 山顶清斋
+                            6 | 7 => 14,      // 南天门云海烹茶论道
+                            _ => 14,
                         }
                     }
                 };
@@ -1062,13 +1199,21 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     };
 
     // -------------------------------------------------------------------------
-    // Pillar 6: Cross-Region Cultural Differentiation (`min pairwise JSD >= 0.12`)
+    // Pillar 6: Cross-Region Cultural Differentiation (`min pairwise JSD >= 0.12`, 12 archetypes = 66 pairs)
     // -------------------------------------------------------------------------
     let sigs = [
         ("Qinghe", simulate_regional_cultural_signature(0, seed)),
         ("Shaolin", simulate_regional_cultural_signature(1, seed)),
         ("Quanzhou", simulate_regional_cultural_signature(2, seed)),
         ("Bianjing", simulate_regional_cultural_signature(3, seed)),
+        ("Linan", simulate_regional_cultural_signature(4, seed)),
+        ("Chengdu", simulate_regional_cultural_signature(5, seed)),
+        ("Dunhuang", simulate_regional_cultural_signature(6, seed)),
+        ("Luoyang", simulate_regional_cultural_signature(7, seed)),
+        ("Yangzhou", simulate_regional_cultural_signature(8, seed)),
+        ("Yanyun", simulate_regional_cultural_signature(9, seed)),
+        ("Guangzhou", simulate_regional_cultural_signature(10, seed)),
+        ("Taishan", simulate_regional_cultural_signature(11, seed)),
     ];
     let mut min_regional_jsd = 1.0f64;
     let mut sum_regional_jsd = 0.0f64;
@@ -1161,8 +1306,11 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
             passed: p6_ok,
             score_bps: p6_score,
             observation: format!(
-                "4_archetypes(6_pairs) min_JSD={min_regional_jsd:.3}({}-{}) >= 0.12 · mean_JSD={mean_regional_jsd:.3}",
-                min_pair_names.0, min_pair_names.1,
+                "{}_archetypes({}_pairs) min_JSD={min_regional_jsd:.3}({}-{}) >= 0.12 · mean_JSD={mean_regional_jsd:.3}",
+                sigs.len(),
+                pair_cnt,
+                min_pair_names.0,
+                min_pair_names.1,
             ),
             failure_reasons: p6_fail,
         },

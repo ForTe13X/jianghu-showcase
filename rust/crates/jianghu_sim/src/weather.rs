@@ -298,12 +298,77 @@ impl WeatherSeasonState {
                         WeatherRegime::ClearSunlit
                     }
                 }
-                WorldRegionId::SuzhouPeachTerrace | WorldRegionId::SouthFishery => {
+                WorldRegionId::SuzhouPeachTerrace
+                | WorldRegionId::SouthFishery
+                | WorldRegionId::LinanWestLake
+                | WorldRegionId::YangzhouCanal => {
                     if roll < 34 {
                         WeatherRegime::JiangnanRain
                     } else if roll < 55 {
                         WeatherRegime::MountainMist
                     } else if roll < 72 {
+                        WeatherRegime::GoldenAfterglow
+                    } else {
+                        WeatherRegime::ClearSunlit
+                    }
+                }
+                WorldRegionId::ChengduBrocade => {
+                    if roll < 42 {
+                        WeatherRegime::MountainMist
+                    } else if roll < 64 {
+                        WeatherRegime::JiangnanRain
+                    } else if roll < 80 {
+                        WeatherRegime::GoldenAfterglow
+                    } else {
+                        WeatherRegime::ClearSunlit
+                    }
+                }
+                WorldRegionId::DunhuangMogao => {
+                    if roll < 64 {
+                        WeatherRegime::ClearSunlit
+                    } else if roll < 92 {
+                        WeatherRegime::GoldenAfterglow
+                    } else {
+                        WeatherRegime::MountainMist
+                    }
+                }
+                WorldRegionId::YanyunPass => {
+                    if self.season == SongSeason::Winter || roll < 32 {
+                        WeatherRegime::AlpineSnow
+                    } else if roll < 54 {
+                        WeatherRegime::MountainMist
+                    } else if roll < 74 {
+                        WeatherRegime::GoldenAfterglow
+                    } else {
+                        WeatherRegime::ClearSunlit
+                    }
+                }
+                WorldRegionId::LuoyangLongmen => {
+                    if roll < 22 {
+                        WeatherRegime::JiangnanRain
+                    } else if roll < 48 {
+                        WeatherRegime::GoldenAfterglow
+                    } else {
+                        WeatherRegime::ClearSunlit
+                    }
+                }
+                WorldRegionId::GuangzhouFanfang => {
+                    if roll < 24 {
+                        WeatherRegime::MonsoonSquall
+                    } else if roll < 44 {
+                        WeatherRegime::JiangnanRain
+                    } else if roll < 68 {
+                        WeatherRegime::GoldenAfterglow
+                    } else {
+                        WeatherRegime::ClearSunlit
+                    }
+                }
+                WorldRegionId::TaishanAscent => {
+                    if self.season == SongSeason::Winter || roll < 24 {
+                        WeatherRegime::AlpineSnow
+                    } else if roll < 54 {
+                        WeatherRegime::MountainMist
+                    } else if roll < 76 {
                         WeatherRegime::GoldenAfterglow
                     } else {
                         WeatherRegime::ClearSunlit
@@ -390,7 +455,16 @@ impl WeatherSeasonState {
         // Compute realistic ambient temperature (season base + region climate + altitude lapse + weather delta)
         let reg_offset: i16 = match region {
             WorldRegionId::QuanzhouPort => 55, // Subtropical Fujian maritime warmth (+5.5°C)
-            WorldRegionId::SuzhouPeachTerrace | WorldRegionId::SouthFishery => 15,
+            WorldRegionId::GuangzhouFanfang => 65, // Subtropical Lingnan Pearl River warmth (+6.5°C)
+            WorldRegionId::SuzhouPeachTerrace
+            | WorldRegionId::SouthFishery
+            | WorldRegionId::LinanWestLake => 20, // Humid Jiangnan West Lake warmth (+2.0°C)
+            WorldRegionId::YangzhouCanal => 15,    // Humid Grand Canal Huainan breeze (+1.5°C)
+            WorldRegionId::ChengduBrocade => 15,   // Sheltered misty Sichuan Basin (+1.5°C)
+            WorldRegionId::DunhuangMogao => 25,    // Arid Hexi Oasis sunlit desert (+2.5°C)
+            WorldRegionId::LuoyangLongmen => 5,    // Mild Central Plains Yi River valley (+0.5°C)
+            WorldRegionId::YanyunPass => -55,      // Crisp Northern Song steppe frontier (-5.5°C)
+            WorldRegionId::TaishanAscent => -45,   // Sacred Mount Tai alpine summit (-4.5°C)
             WorldRegionId::QilianWilds => -45,
             WorldRegionId::HuashanPrecipice
             | WorldRegionId::EmeiCloudSummit

@@ -43,6 +43,9 @@ pub enum ShowcaseKind {
     CinematicUpgradeV2M64,
     PropsFurnishingOverhaulM66,
     CityArchExpansionM68,
+    Wave1ContinentExpansionM69,
+    Wave2ContinentExpansionM70,
+    Wave3CapstoneM71,
 }
 
 #[derive(Clone, Debug)]
@@ -132,6 +135,9 @@ impl ShowcaseDirector {
             ShowcaseKind::CinematicUpgradeV2M64 => 900, // 30.0 s @ 30 fps 1080p (M64 2.39:1 CinemaScope 电影版终验: 双态积水雨纹/体积雾/1K Scharr PBR/景深散景/三山海丝)
             ShowcaseKind::PropsFurnishingOverhaulM66 => 900, // 30.0 s @ 30 fps 1080p (M66 雕塑石狮/福船吊机/十六骨油纸伞/彩楼石牌坊/御街陈设/室内陈设/[F9] HUD 安全框终验)
             ShowcaseKind::CityArchExpansionM68 => 900, // 30.0 s @ 30 fps 1080p (M68 城规建筑双评审 + XPBD 随风酒旗茶幌帆旗 + 福船四浮筒浮力 + 跨州府民生扩容终验)
+            ShowcaseKind::Wave1ContinentExpansionM69 => 900, // 30.0 s @ 30 fps 1080p (M69 大宋九州扩容第一波: 临安西湖/成都锦官/河西敦煌 16可游地域全景终验)
+            ShowcaseKind::Wave2ContinentExpansionM70 => 900, // 30.0 s @ 30 fps 1080p (M70 大宋九州扩容第二波: 洛阳龙门/扬州二十四桥/燕云雄关 19可游地域全景终验)
+            ShowcaseKind::Wave3CapstoneM71 => 900, // 30.0 s @ 30 fps 1080p (M71 终章: 广州番坊/东岳泰山 21/21全境贯通 + 动态<=3宏区GPU流式驻留终验)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -203,6 +209,15 @@ impl ShowcaseDirector {
             }
             ShowcaseKind::CityArchExpansionM68 => {
                 "M68 城规建筑双评审 · XPBD 宋韵酒旗帆旗、福船浮力与九州扩容底座"
+            }
+            ShowcaseKind::Wave1ContinentExpansionM69 => {
+                "M69 大宋九州扩容第一波 · 临安西湖、成都锦官与河西敦煌万里山河"
+            }
+            ShowcaseKind::Wave2ContinentExpansionM70 => {
+                "M70 大宋九州扩容第二波 · 洛阳龙门石窟、扬州二十四桥与燕云居庸雄关"
+            }
+            ShowcaseKind::Wave3CapstoneM71 => {
+                "M71 万里山河全境贯通 · 广州番坊、东岳泰山与动态 GPU 宏区流式驻留（<=3）"
             }
         };
         Self {
@@ -293,6 +308,13 @@ impl ShowcaseDirector {
             ShowcaseKind::CityArchExpansionM68 => {
                 self.eval_city_arch_expansion_m68_showcase(frame, world)
             }
+            ShowcaseKind::Wave1ContinentExpansionM69 => {
+                self.eval_wave1_continent_expansion_m69_showcase(frame, world)
+            }
+            ShowcaseKind::Wave2ContinentExpansionM70 => {
+                self.eval_wave2_continent_expansion_m70_showcase(frame, world)
+            }
+            ShowcaseKind::Wave3CapstoneM71 => self.eval_wave3_capstone_m71_showcase(frame, world),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -9408,5 +9430,879 @@ impl ShowcaseDirector {
             step.keyframe_name = Some(name.replacen("m66_", "m68_", 1));
         }
         step
+    }
+
+    /// M69 Big Regional Expansion Wave 1 Showcase (`900` frames @ 30 fps, 16 beats @ 1080p):
+    /// Tours all 3 newly playable Song Continent Macro-Regions (`13 -> 16` Playable Regions) with
+    /// zero horizon bleed (`>= 1,570 m` apart):
+    ///   - **R14 `临安西湖 · 苏堤烟柳`** (`+1,850, 1.5, +2,200`)
+    ///   - **R15 `成都锦官 · 望江竹市`** (`-3,200, 3.2, +1,650`)
+    ///   - **R16 `河西敦煌 · 鸣沙石窟`** (`-4,800, 6.4, -2,100`)
+    ///
+    /// Plus Song Empire World Map (`M`) and `[F9]` Safe-Frame HUD verification.
+    fn eval_wave1_continent_expansion_m69_showcase(
+        &mut self,
+        f: u32,
+        w: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let beat = match f {
+            0..36 => 0usize,
+            36..94 => 1,
+            94..152 => 2,
+            152..210 => 3,
+            210..268 => 4,
+            268..326 => 5,
+            326..384 => 6,
+            384..442 => 7,
+            442..500 => 8,
+            500..558 => 9,
+            558..616 => 10,
+            616..674 => 11,
+            674..732 => 12,
+            732..790 => 13,
+            790..856 => 14,
+            _ => 15,
+        };
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 36),
+            (36, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 856),
+            (856, 900),
+        ];
+        let (b0, b1) = beat_bounds[beat];
+        let u = ((f.saturating_sub(b0)) as f32 / (b1 - b0).saturating_sub(1).max(1) as f32)
+            .clamp(0.0, 1.0);
+        let s = u * u * (3.0 - 2.0 * u);
+
+        // CinemaScope Director Mode across Beats 0..12 & 15; Beat 13 shows World Map; Beat 14 shows [F9] Safe-Frame HUD!
+        let mut cinema = CinemaScopeState {
+            active: !matches!(beat, 13 | 14),
+            hud_clean: !matches!(beat, 13 | 14),
+            dof_focal_override: None,
+            title_card: None,
+        };
+        if beat == 0 {
+            cinema.title_card = Some((
+                "万 里 江 山 · 九 州 启 幕",
+                "M69 BIG REGIONAL EXPANSION WAVE 1 · LIN'AN WEST LAKE · CHENGDU BROCADE · DUNHUANG MOGAO",
+            ));
+        } else if beat == 15 {
+            cinema.title_card = Some((
+                "行 者 江 湖 · 十 六 州 府",
+                "16/21 PLAYABLE REGIONS · 9/9 DOMAIN · 6/6 ANTHRO · 12/12 CITY-ARCH · 14 XPBD CLOTHS",
+            ));
+        }
+        self.cinema_override = Some(cinema);
+
+        let caption;
+        let time_of_day;
+        let mut day_number = 12u16;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut archviz_pose: Option<ArchVizPose> = None;
+        let mut controller_badge: Option<&'static str> = None;
+
+        // Deterministic waypost travel on region transitions (keeps player grounded at exact pad elevation!)
+        if f == 0 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+            intent.set_weather = Some(5); // GoldenAfterglow (`雷峰夕照`)
+        } else if f == 268 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::ChengduBrocade as u8);
+            intent.set_weather = Some(0); // ClearSunlit (`锦官晴昼`)
+        } else if f == 500 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::DunhuangMogao as u8);
+            intent.set_weather = Some(5); // GoldenAfterglow (`大漠孤烟`)
+        } else if f == 790 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+            intent.set_weather = Some(0); // ClearSunlit for crisp [F9] HUD inspection
+        }
+
+        // Gentle scenic walk when not on title card or map
+        let _ = w;
+        match beat {
+            // === R14: 临安西湖 · 苏堤烟柳 (`+1,850, 1.50, +2,200`) ===
+            0 => {
+                caption = "M69 序幕 · 临安西湖苏堤烟柳 · 雷峰夕照与三潭印月碧波";
+                time_of_day = 0.56;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_844.0 + 12.0 * s, 9.5 - 1.2 * s, 2_219.0 - 2.0 * s],
+                    look_target: [1_850.0, 7.2, 2_176.0],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                caption = "M69 一 · 临安西湖 · 苏堤远眺五层砖木雷峰塔（雷峰夕照匾额）与三潭石塔";
+                time_of_day = 0.50;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_839.0 + 6.0 * s, 14.8 - 0.8 * s, 2_221.0 - 3.0 * s],
+                    look_target: [1_850.0, 7.6, 2_180.0],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                caption = "M69 二 · 西湖碧波画舫 · 四浮筒阿基米德浮力摇曳与三潭印月灯影";
+                time_of_day = 0.50;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_832.5 + 3.5 * s, 5.4 - 0.2 * s, 2_206.5 - 2.0 * s],
+                    look_target: [1_830.0, 2.8, 2_191.5],
+                    fov_deg: 44.0,
+                });
+            }
+            3 => {
+                caption = "M69 三 · 苏堤龙井品茗阁 · XPBD 翡翠锦幡随风与临安活态市民雅集";
+                time_of_day = 0.44;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_846.5 + 4.5 * s, 6.2 - 0.2 * s, 2_225.0 - 1.5 * s],
+                    look_target: [1_863.5, 3.2, 2_214.0],
+                    fov_deg: 44.0,
+                });
+            }
+            4 => {
+                caption = "M69 四 · 临安西湖全景晚霞 · 苏堤杨柳桃花、双画舫与零地平线渗透山脉";
+                time_of_day = 0.54;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_884.0 - 8.0 * s, 19.5 - 1.5 * s, 2_234.0 - 4.0 * s],
+                    look_target: [1_848.0, 4.6, 2_190.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === R15: 成都锦官 · 望江竹市 (`-3,200, 3.20, +1,650`) ===
+            5 => {
+                caption = "M69 五 · 成都锦官 · 天圣元年益州交子务正殿、石狮与 XPBD 蜀锦双幡";
+                time_of_day = 0.43;
+                day_number = 13;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_202.5 + 5.0 * s, 7.6 - 0.2 * s, 1_668.5 - 2.5 * s],
+                    look_target: [-3_200.0, 6.8, 1_642.0],
+                    fov_deg: 46.0,
+                });
+            }
+            6 => {
+                caption = "M69 六 · 濯锦江蜀锦坊 · 提花蜀锦织机、青靛染缸与浣锦临江木栈";
+                time_of_day = 0.44;
+                day_number = 13;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_205.5 - 3.0 * s, 7.2, 1_672.0 - 2.0 * s],
+                    look_target: [-3_217.5, 4.6, 1_659.5],
+                    fov_deg: 44.0,
+                });
+            }
+            7 => {
+                caption = "M69 七 · 望江翠竹茶馆 · 建盏长嘴壶茶席、蜀味花椒早市与竹林清风";
+                time_of_day = 0.45;
+                day_number = 13;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_196.0 + 3.0 * s, 7.0, 1_672.5 - 1.5 * s],
+                    look_target: [-3_181.0, 4.8, 1_660.5],
+                    fov_deg: 44.0,
+                });
+            }
+            8 => {
+                caption = "M69 八 · 成都锦官城全景 · 益州交子务、濯锦碧江、翠竹坊与蜀中远山";
+                time_of_day = 0.48;
+                day_number = 13;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_168.0 - 7.0 * s, 21.5 - 1.5 * s, 1_686.0 - 4.0 * s],
+                    look_target: [-3_200.0, 5.2, 1_652.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === R16: 河西敦煌 · 鸣沙石窟 (`-4,800, 6.40, -2,100`) ===
+            9 => {
+                caption = "M69 九 · 河西敦煌 · 丹霞绝壁莫高禅窟九层楼与鎏金题匾";
+                time_of_day = 0.43;
+                day_number = 14;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4_803.0 + 6.0 * s, 12.6 - 0.3 * s, -2_085.0 - 2.5 * s],
+                    look_target: [-4_800.0, 14.8, -2_118.0],
+                    fov_deg: 50.0,
+                });
+            }
+            10 => {
+                caption = "M69 十 · 敦煌丝路驼队 · 三峰双峰骆驼商队、胡商驿馆与 XPBD 青金商旗";
+                time_of_day = 0.48;
+                day_number = 14;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4_790.0 - 3.5 * s, 9.8, -2_079.5 - 2.0 * s],
+                    look_target: [-4_805.0, 8.0, -2_092.0],
+                    fov_deg: 45.0,
+                });
+            }
+            11 => {
+                caption = "M69 十一 · 鸣沙月牙绿洲 · 碧玉月牙清泉、古井与金叶大漠胡杨林";
+                time_of_day = 0.46;
+                day_number = 14;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4_792.0 + 3.0 * s, 10.6, -2_081.0 - 2.0 * s],
+                    look_target: [-4_777.0, 7.2, -2_096.0],
+                    fov_deg: 46.0,
+                });
+            }
+            12 => {
+                caption = "M69 十二 · 河西敦煌金暮全景 · 莫高绝壁、月牙碧泉、驼队与万里丝路";
+                time_of_day = 0.52;
+                day_number = 14;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4_764.0 - 8.0 * s, 24.5 - 1.5 * s, -2_068.0 - 4.0 * s],
+                    look_target: [-4_800.0, 9.5, -2_104.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === Song Empire World Map (`M`) + [F9] Safe-Frame HUD + Grand Closing ===
+            13 => {
+                caption = "M69 十三 · 《千里江山》大宋九州总图 · 24km大陆十六可游州府坐标全览";
+                time_of_day = 0.45;
+                day_number = 14;
+                world_map_view = Some((0.54, [0.0, 0.0], 12));
+            }
+            14 => {
+                caption = "M69 十四 · [F9] 临安西湖宽银幕 HUD 安全框 · 九学科评审与 16 州府零裁切";
+                time_of_day = 0.46;
+                day_number = 15;
+                controller_badge =
+                    Some("[F9] Safe-Frame HUD · 16/21 Regions · 9/9 Domain · 14 XPBD Cloths · M69");
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_840.0 + 5.0 * s, 10.4, 2_217.5 - 2.0 * s],
+                    look_target: [1_850.0, 6.4, 2_180.0],
+                    fov_deg: 46.0,
+                });
+            }
+            _ => {
+                caption = "M69 终章 · 万里山河十六州府 · 临安西湖雷峰夕照与三潭碧波";
+                time_of_day = 0.68;
+                day_number = 15;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_832.0 + 16.0 * s, 14.5, 2_224.0],
+                    look_target: [1_850.0, 6.8, 2_182.0],
+                    fov_deg: 46.0,
+                });
+            }
+        }
+
+        // Emit exactly 16 keyframe PNGs (`m69_00.png`..`m69_15.png`) at clean mid-beat settle frames!
+        let mid_frame = b0 + ((b1 - b0) * 6) / 10;
+        let keyframe_name = if f == mid_frame && !self.m35_key_emitted[beat] {
+            self.m35_key_emitted[beat] = true;
+            Some(format!("m69_{beat:02}.png"))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M70 Big Regional Expansion Wave 2 (`16 -> 19` Playable Regions) 1080p Showcase:
+    ///   - **R17 `洛阳龙门 · 伊水石窟`** (`-1,450, 2.80, -1,600`)
+    ///   - **R18 `扬州二十四桥 · 漕运盐坊`** (`+2,100, 1.20, +650`)
+    ///   - **R19 `燕云雄关 · 居庸烽燧`** (`-650, 9.80, -3,900`)
+    ///
+    /// Plus Song Empire World Map (`M`) and `[F9]` Safe-Frame HUD verification.
+    fn eval_wave2_continent_expansion_m70_showcase(
+        &mut self,
+        f: u32,
+        w: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let beat = match f {
+            0..36 => 0usize,
+            36..94 => 1,
+            94..152 => 2,
+            152..210 => 3,
+            210..268 => 4,
+            268..326 => 5,
+            326..384 => 6,
+            384..442 => 7,
+            442..500 => 8,
+            500..558 => 9,
+            558..616 => 10,
+            616..674 => 11,
+            674..732 => 12,
+            732..790 => 13,
+            790..856 => 14,
+            _ => 15,
+        };
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 36),
+            (36, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 856),
+            (856, 900),
+        ];
+        let (b0, b1) = beat_bounds[beat];
+        let u = ((f.saturating_sub(b0)) as f32 / (b1 - b0).saturating_sub(1).max(1) as f32)
+            .clamp(0.0, 1.0);
+        let s = u * u * (3.0 - 2.0 * u);
+
+        let mut cinema = CinemaScopeState {
+            active: !matches!(beat, 13 | 14),
+            hud_clean: !matches!(beat, 13 | 14),
+            dof_focal_override: None,
+            title_card: None,
+        };
+        if beat == 0 {
+            cinema.title_card = Some((
+                "万 里 江 山 · 龙 门 漕 关",
+                "M70 BIG REGIONAL EXPANSION WAVE 2 · LUOYANG LONGMEN · YANGZHOU 24-BRIDGE · YANYUN PASS",
+            ));
+        } else if beat == 15 {
+            cinema.title_card = Some((
+                "行 者 江 湖 · 十 九 州 府",
+                "19/21 PLAYABLE REGIONS · 18 AR7 SCALE SPECS · 20 XPBD CLOTHS · 92 LIVE CITIZENS",
+            ));
+        }
+        self.cinema_override = Some(cinema);
+
+        let caption;
+        let time_of_day;
+        let mut day_number = 16u16;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut archviz_pose: Option<ArchVizPose> = None;
+        let mut controller_badge: Option<&'static str> = None;
+
+        if f == 0 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LuoyangLongmen as u8);
+            intent.set_weather = Some(0); // ClearSunlit (`龙门晴光`)
+        } else if f == 268 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+            intent.set_weather = Some(0); // ClearSunlit (`运河碧波`)
+        } else if f == 500 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+            intent.set_weather = Some(0); // ClearSunlit (`居庸晴雄`) — crisp sunlit mountain pass!
+        } else if f == 790 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+            intent.set_weather = Some(0); // ClearSunlit for crisp [F9] HUD inspection
+        }
+
+        let _ = w;
+        match beat {
+            // === R17: 洛阳龙门 · 伊水石窟 (`-1,450, 2.80, -1,600`) ===
+            0 => {
+                caption = "M70 序幕 · 洛阳龙门伊水石窟 · 卢舍那大佛龛与皇家牡丹园";
+                time_of_day = 0.36;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_454.0 + 8.0 * s, 14.2 - 1.0 * s, -1_578.0 - 2.0 * s],
+                    look_target: [-1_450.0, 9.2, -1_614.0],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                caption = "M70 一 · 洛阳龙门奉先寺 · 灰岩崖壁卢舍那大佛龛与龙门伊阙题匾";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_453.5 + 7.0 * s, 14.2 - 0.5 * s, -1_585.5 - 2.5 * s],
+                    look_target: [-1_450.0, 10.6, -1_617.0],
+                    fov_deg: 48.0,
+                });
+            }
+            2 => {
+                caption = "M70 二 · 洛阳皇家牡丹园 · 重檐八角国色天香亭、姚黄魏紫花圃与游园文士";
+                time_of_day = 0.28;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_445.5 + 3.5 * s, 9.6 - 0.2 * s, -1_572.5 - 2.0 * s],
+                    look_target: [-1_436.0, 5.2, -1_587.5],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                caption = "M70 三 · 伊水石桥与西京诗社 · XPBD 牡丹锦幡随风与活态洛阳市民";
+                time_of_day = 0.36;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_441.0 - 4.0 * s, 8.6, -1_577.0 - 2.0 * s],
+                    look_target: [-1_458.0, 5.2, -1_590.0],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                caption = "M70 四 · 洛阳龙门晴昼全景 · 伊水贯峡、奉先寺石窟、牡丹园与零串景远山";
+                time_of_day = 0.40;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_416.0 - 7.0 * s, 21.8 - 1.4 * s, -1_566.0 - 4.0 * s],
+                    look_target: [-1_450.0, 7.2, -1_604.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === R18: 扬州二十四桥 · 漕运盐坊 (`+2,100, 1.20, +650`) ===
+            5 => {
+                caption = "M70 五 · 扬州二十四桥 · 汉白玉单孔月拱桥、大运河碧波与四浮筒画舫";
+                time_of_day = 0.38;
+                day_number = 17;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_090.5 + 4.0 * s, 8.6 - 0.3 * s, 673.5 - 2.5 * s],
+                    look_target: [2_100.0, 3.6, 654.0],
+                    fov_deg: 46.0,
+                });
+            }
+            6 => {
+                caption = "M70 六 · 大运河真州复闸 · 北宋乔维岳木石船闸绞车、漕船与盐坊吊机";
+                time_of_day = 0.30;
+                day_number = 17;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_094.0 + 4.5 * s, 9.2 - 0.3 * s, 651.5 - 2.5 * s],
+                    look_target: [2_100.5, 4.8, 635.5],
+                    fov_deg: 46.0,
+                });
+            }
+            7 => {
+                caption = "M70 七 · 瘦西湖柳岸茶坊与两淮盐运司 · XPBD 靛金商旗与淮扬市民早茶";
+                time_of_day = 0.38;
+                day_number = 17;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_098.0 + 3.0 * s, 8.4, 674.0 - 2.0 * s],
+                    look_target: [2_115.0, 4.2, 658.0],
+                    fov_deg: 45.0,
+                });
+            }
+            8 => {
+                caption = "M70 八 · 扬州大运河全景 · 二十四桥、真州复闸、双漕船、盐运司与垂柳两岸";
+                time_of_day = 0.42;
+                day_number = 17;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_068.0 + 6.0 * s, 21.5 - 1.5 * s, 686.0 - 4.0 * s],
+                    look_target: [2_100.0, 4.2, 648.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === R19: 燕云雄关 · 居庸烽燧 (`-650, 9.80, -3,900`) ===
+            9 => {
+                caption = "M70 九 · 燕云居庸雄关 · 灰岩条石拱门箭楼、长城翼墙与 XPBD 猩靛军旗";
+                time_of_day = 0.36;
+                day_number = 18;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-653.5 + 7.0 * s, 18.2 - 0.5 * s, -3_884.0 - 2.5 * s],
+                    look_target: [-650.0, 15.8, -3_913.5],
+                    fov_deg: 48.0,
+                });
+            }
+            10 => {
+                caption = "M70 十 · 燕云边塞狼烟烽燧台 · 夯土青砖瞭望台与炽燃烽火鼎";
+                time_of_day = 0.28;
+                day_number = 18;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-645.5 + 3.0 * s, 17.6 - 0.3 * s, -3_880.5 - 2.0 * s],
+                    look_target: [-632.0, 14.8, -3_901.5],
+                    fov_deg: 46.0,
+                });
+            }
+            11 => {
+                caption = "M70 十一 · 北境茶马互市 · 三匹大宋战马、拴马桩、军鼓兵器架与戌边将士";
+                time_of_day = 0.38;
+                day_number = 18;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-654.0 - 3.0 * s, 14.2, -3_881.5 - 2.0 * s],
+                    look_target: [-665.0, 11.4, -3_895.0],
+                    fov_deg: 45.0,
+                });
+            }
+            12 => {
+                caption = "M70 十二 · 燕云雄关晴昼全景 · 居庸铁关、狼烟烽燧、燕山苍岩与万里北疆";
+                time_of_day = 0.32;
+                day_number = 18;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-622.0 - 6.0 * s, 26.5 - 1.2 * s, -3_870.0 - 4.0 * s],
+                    look_target: [-650.0, 14.2, -3_906.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === Song Empire World Map (`M`) + [F9] Safe-Frame HUD + Grand Closing ===
+            13 => {
+                caption = "M70 十三 · 《千里江山》大宋九州总图 · 24km大陆十九可游州府坐标全览";
+                time_of_day = 0.40;
+                day_number = 18;
+                world_map_view = Some((0.54, [0.0, 0.0], 3));
+            }
+            14 => {
+                caption = "M70 十四 · [F9] 扬州运河宽银幕 HUD 安全框 · 19 州府九学科零裁切";
+                time_of_day = 0.38;
+                day_number = 19;
+                controller_badge = Some(
+                    "[F9] Safe-Frame HUD · 19/21 Regions · 18 AR7 Specs · 20 XPBD Cloths · M70",
+                );
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_089.0 + 5.0 * s, 9.6, 672.5 - 2.0 * s],
+                    look_target: [2_100.0, 4.0, 651.0],
+                    fov_deg: 46.0,
+                });
+            }
+            _ => {
+                caption = "M70 终章 · 万里山河十九州府 · 扬州二十四桥与大运河碧波";
+                time_of_day = 0.42;
+                day_number = 19;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_082.0 + 16.0 * s, 14.8, 678.0],
+                    look_target: [2_100.0, 4.4, 650.0],
+                    fov_deg: 46.0,
+                });
+            }
+        }
+
+        // Emit exactly 16 keyframe PNGs (`m70_00.png`..`m70_15.png`) at clean mid-beat settle frames!
+        let mid_frame = b0 + ((b1 - b0) * 6) / 10;
+        let keyframe_name = if f == mid_frame && !self.m35_key_emitted[beat] {
+            self.m35_key_emitted[beat] = true;
+            Some(format!("m70_{beat:02}.png"))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M71 Big Regional Expansion Wave 3 Capstone (`19 -> 21` Playable Regions — 100% Complete!)
+    /// + Live Dynamic GPU Macro-Region Residency Streaming Stress Proof (`<= 3` active macros!):
+    ///   - **R20 `广州番坊 · 南海波斯市`** (`+1,600, 0.80, +4,600`)
+    ///   - **R21 `东岳泰山 · 十八盘南天门`** (`+3,400, 18.50, -1,500`)
+    ///   - Live LRU Streaming & Eviction Tour across `R20 -> R21 -> R14 -> R17 -> R18 -> R20 -> R21`
+    ///     (`5` distinct continent macro-regions visited, `4` live GPU evictions, `resident <= 3` always!)
+    fn eval_wave3_capstone_m71_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let beat = match f {
+            0..36 => 0usize,
+            36..94 => 1,
+            94..152 => 2,
+            152..210 => 3,
+            210..268 => 4,
+            268..326 => 5,
+            326..384 => 6,
+            384..442 => 7,
+            442..500 => 8,
+            500..558 => 9,
+            558..616 => 10,
+            616..674 => 11,
+            674..732 => 12,
+            732..790 => 13,
+            790..856 => 14,
+            _ => 15,
+        };
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 36),
+            (36, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 856),
+            (856, 900),
+        ];
+        let (b0, b1) = beat_bounds[beat];
+        let u = ((f.saturating_sub(b0)) as f32 / (b1 - b0).saturating_sub(1).max(1) as f32)
+            .clamp(0.0, 1.0);
+        let s = u * u * (3.0 - 2.0 * u);
+
+        let mut cinema = CinemaScopeState {
+            active: !matches!(beat, 13 | 14),
+            hud_clean: !matches!(beat, 13 | 14),
+            dof_focal_override: None,
+            title_card: None,
+        };
+        if beat == 0 {
+            cinema.title_card = Some((
+                "万 里 江 山 · 廿 一 州 府",
+                "M71 WAVE 3 CAPSTONE · GUANGZHOU FANFANG · MOUNT TAI · DYNAMIC <=3 GPU STREAMING",
+            ));
+        } else if beat == 15 {
+            cinema.title_card = Some((
+                "大 宋 山 河 · 全 境 贯 通",
+                "21/21 PLAYABLE REGIONS · <=3 DYNAMIC GPU MACROS · 23 AR7 SPECS · 104 LIVE CITIZENS",
+            ));
+        }
+        self.cinema_override = Some(cinema);
+
+        let caption;
+        let time_of_day;
+        let mut day_number = 20u16;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut archviz_pose: Option<ArchVizPose> = None;
+        let mut controller_badge: Option<&'static str> = None;
+
+        // Live 5-Macro-Region Dynamic LRU Streaming Transitions (`resident <= 3` at every frame, 4 evictions!):
+        if f == 0 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8); // resident=1/3
+            intent.set_weather = Some(0);
+        } else if f == 268 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::TaishanAscent as u8); // resident=2/3
+            intent.set_weather = Some(0);
+        } else if f == 500 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8); // resident=3/3
+            intent.set_weather = Some(0);
+        } else if f == 558 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LuoyangLongmen as u8); // EVICT R20, resident=3/3
+            intent.set_weather = Some(0);
+        } else if f == 616 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8); // EVICT R21, resident=3/3
+            intent.set_weather = Some(0);
+        } else if f == 674 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8); // EVICT R14, RE-SPAWN R20!
+            intent.set_weather = Some(0);
+        } else if f == 790 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::TaishanAscent as u8); // EVICT R17, RE-SPAWN R21!
+            intent.set_weather = Some(0);
+        }
+
+        let _ = w;
+        match beat {
+            // === R20: 广州番坊 · 南海波斯市 (`+1,600, 0.80, +4,600`) ===
+            0 => {
+                caption = "M71 序幕 · 广州番坊南海波斯市 · 怀圣光塔、翠瓦香料廊与大食蕃舶";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_595.0 + 8.0 * s, 14.5 - 0.8 * s, 4_624.0 - 2.0 * s],
+                    look_target: [1_600.0, 6.2, 4_590.0],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                caption = "M71 一 · 广州蕃坊香料廊 · 岭南翠琉璃重檐回廊、波斯商贾与 XPBD 海丝锦旗";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_598.5 + 7.0 * s, 11.2 - 0.4 * s, 4_611.0 - 2.0 * s],
+                    look_target: [1_603.5, 5.2, 4_587.5],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                caption = "M71 二 · 广州怀圣光塔 · 二十二米南海航标圆柱古塔与热带榕荫坊市";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_586.0 - 4.0 * s, 14.8 - 0.4 * s, 4_616.5 - 2.5 * s],
+                    look_target: [1_582.5, 10.6, 4_589.0],
+                    fov_deg: 48.0,
+                });
+            }
+            3 => {
+                caption = "M71 三 · 珠江深水海埠 · 四浮筒大食三角帆蕃舶、大宋福船与市舶司吊机";
+                time_of_day = 0.35;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_584.0 + 6.0 * s, 10.5 - 0.3 * s, 4_632.0 - 2.0 * s],
+                    look_target: [1_601.0, 3.6, 4_614.0],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                caption = "M71 四 · 广州番坊全景 · 怀圣光塔、蕃坊香料市、双海舶与碧波珠江";
+                time_of_day = 0.38;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_634.0 - 7.0 * s, 22.8 - 1.2 * s, 4_638.0 - 4.0 * s],
+                    look_target: [1_598.0, 5.8, 4_598.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === R21: 东岳泰山 · 十八盘南天门 (`+3,400, 18.50, -1,500`) ===
+            5 => {
+                caption = "M71 五 · 东岳泰山南天门 · 十八盘青石登天阶、黄琉璃摩空阁与迎客苍松";
+                time_of_day = 0.32;
+                day_number = 21;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_396.5 + 7.0 * s, 27.6 - 0.5 * s, -1_476.0 - 2.5 * s],
+                    look_target: [3_400.0, 24.8, -1_505.5],
+                    fov_deg: 48.0,
+                });
+            }
+            6 => {
+                caption = "M71 六 · 泰山玉皇顶封禅坛 · 大宋真宗封禅石碑（东岳泰山）与双铜礼鼎";
+                time_of_day = 0.30;
+                day_number = 21;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_406.0 + 4.0 * s, 25.4 - 0.3 * s, -1_504.5 - 2.0 * s],
+                    look_target: [3_413.5, 22.8, -1_521.5],
+                    fov_deg: 46.0,
+                });
+            }
+            7 => {
+                caption = "M71 七 · 泰山天街望云亭 · 道观烹茶席、剑碑苍松与登岳朝圣香客";
+                time_of_day = 0.28;
+                day_number = 21;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_400.5 - 2.5 * s, 23.6 - 0.3 * s, -1_510.5 - 1.2 * s],
+                    look_target: [3_390.5, 20.9, -1_520.5],
+                    fov_deg: 46.0,
+                });
+            }
+            8 => {
+                caption = "M71 八 · 东岳泰山全景 · 十八盘、南天门、玉皇顶封禅坛与巍峨苍岩";
+                time_of_day = 0.36;
+                day_number = 21;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_432.0 - 6.0 * s, 38.5 - 1.4 * s, -1_468.0 - 4.0 * s],
+                    look_target: [3_400.0, 22.8, -1_508.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === Dynamic GPU Residency Streaming Stress Proof (`resident <= 3`, 4 live evictions & reloads!) ===
+            9 => {
+                caption = "M71 九 · 动态流式实证 (3/3 驻留) · 无缝跨州入临安西湖雷峰塔与苏堤画舫";
+                time_of_day = 0.38;
+                day_number = 22;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_839.0 + 6.0 * s, 14.4 - 0.6 * s, 2_221.0 - 2.5 * s],
+                    look_target: [1_850.0, 7.6, 2_180.0],
+                    fov_deg: 46.0,
+                });
+            }
+            10 => {
+                caption = "M71 十 · 动态流式逐出 #1 (逐出广州 · 3/3 驻留) · 洛阳龙门卢舍那大佛龛";
+                time_of_day = 0.34;
+                day_number = 22;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_453.5 + 7.0 * s, 14.2 - 0.5 * s, -1_585.5 - 2.5 * s],
+                    look_target: [-1_450.0, 10.6, -1_617.0],
+                    fov_deg: 48.0,
+                });
+            }
+            11 => {
+                caption = "M71 十一 · 动态流式逐出 #2 (逐出泰山 · 3/3 驻留) · 扬州二十四桥与大运河";
+                time_of_day = 0.36;
+                day_number = 22;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_090.5 + 4.0 * s, 8.6 - 0.3 * s, 673.5 - 2.5 * s],
+                    look_target: [2_100.0, 3.6, 654.0],
+                    fov_deg: 46.0,
+                });
+            }
+            12 => {
+                caption = "M71 十二 · 动态流式重返广州 (逐出临安 · 零pop-in 重载) · 珠江蕃舶香料港";
+                time_of_day = 0.36;
+                day_number = 23;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_589.0 + 6.0 * s, 12.6 - 0.4 * s, 4_626.0 - 2.0 * s],
+                    look_target: [1_602.0, 5.4, 4_595.0],
+                    fov_deg: 46.0,
+                });
+            }
+            // === Song Empire World Map (`M`) + [F9] Safe-Frame HUD (Mount Tai Reload!) + Grand Closing ===
+            13 => {
+                caption = "M71 十三 · 《千里江山》大宋廿一州府总图 · 21/21 全境贯通与 33 地标全览";
+                time_of_day = 0.38;
+                day_number = 23;
+                world_map_view = Some((0.54, [0.0, 0.0], 22));
+            }
+            14 => {
+                caption = "M71 十四 · [F9] 东岳泰山重载安全框 · 21/21 州府 · 动态 <=3 GPU 宏区流式";
+                time_of_day = 0.34;
+                day_number = 24;
+                controller_badge = Some(
+                    "[F9] Safe-Frame HUD · 21/21 Regions · Dynamic GPU <=3 Macros · 24 XPBD Cloths · M71",
+                );
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_395.0 + 6.0 * s, 27.6, -1_477.5 - 2.0 * s],
+                    look_target: [3_400.0, 24.4, -1_505.5],
+                    fov_deg: 46.0,
+                });
+            }
+            _ => {
+                caption = "M71 终章 · 万里江山廿一州府全境贯通 · 东岳泰山南天门与封禅御坛";
+                time_of_day = 0.38;
+                day_number = 24;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_386.0 + 18.0 * s, 31.8, -1_472.0],
+                    look_target: [3_400.0, 24.2, -1_508.0],
+                    fov_deg: 46.0,
+                });
+            }
+        }
+
+        // Emit exactly 16 keyframe PNGs (`m71_00.png`..`m71_15.png`) at clean mid-beat settle frames!
+        let mid_frame = b0 + ((b1 - b0) * 6) / 10;
+        let keyframe_name = if f == mid_frame && !self.m35_key_emitted[beat] {
+            self.m35_key_emitted[beat] = true;
+            Some(format!("m71_{beat:02}.png"))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
     }
 }

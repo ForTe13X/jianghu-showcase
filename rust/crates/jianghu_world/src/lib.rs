@@ -27,16 +27,18 @@ pub use citadel_graph::{
     tomb_dungeon_spatial_graph, windcliff_peak_castle_graph,
 };
 pub use city_arch_critic::{
-    BvhBox, CityArchAxis, CityArchAxisResult, CityArchCriticReport, SceneBvh, StructuralFemResult,
-    TrussMember, TrussNode, evaluate_song_structural_fem, run_city_arch_critic, solve_dsm_truss,
+    BvhBox, CityArchAxis, CityArchAxisResult, CityArchCriticReport, MetricScaleSpec, SceneBvh,
+    StructuralFemResult, TrussMember, TrussNode, WAVE1_METRIC_SCALE_SPECS,
+    audit_metric_scale_specs, evaluate_song_structural_fem, run_city_arch_critic, solve_dsm_truss,
 };
 pub use continent_pcg::{
     CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, CONTINENT_PLAYABLE_HALF_MM,
     ChunkRoadSlab, ChunkRockPlacement, ChunkStructureKind, ChunkStructurePlacement,
     ChunkTravelerPlacement, ChunkTreePlacement, ContinentChunkSpec, HERO_HUB_HALF_M, HeroStampDef,
     SONG_HERO_STAMPS, StampKind, east_west_imperial_road_z, generate_song_continent_chunk,
-    is_chunk_inside_hero_hub, nearest_regional_stamp, north_south_imperial_road_x,
-    sample_continent_ground_height_m, sample_continent_ground_height_mm, sample_imperial_road,
+    is_chunk_inside_hero_hub, macro_expansion_pad_elev, nearest_regional_stamp,
+    north_south_imperial_road_x, sample_continent_ground_height_m,
+    sample_continent_ground_height_mm, sample_imperial_road,
 };
 pub use dungeon::{
     BOSS_DROP_TIERS, BossDropTierSpec, TOMB_FLOOR_Y_MM, TOMB_WALL_H_MM, TombBossKind,
@@ -51,9 +53,12 @@ pub use geology::{
     SongMacroGeologySample, river_center_z, river_half_width, sample_song_macro_geology,
 };
 pub use regions::{
-    BIANJING_VENUE_ANCHORS, CORE_HUB_DESCRIPTORS, CulturalArchetype, EXPANSION_MACRO_DESCRIPTORS,
-    QUANZHOU_VENUE_ANCHORS, RegionPackDescriptor, RegionRegistry, RegionVenueAnchor,
-    RegionalClimate, SHAOLIN_VENUE_ANCHORS, SUZHOU_VENUE_ANCHORS, VenueArchetype,
+    BIANJING_VENUE_ANCHORS, CHENGDU_VENUE_ANCHORS, CORE_HUB_DESCRIPTORS, CulturalArchetype,
+    DUNHUANG_VENUE_ANCHORS, EXPANSION_MACRO_DESCRIPTORS, GUANGZHOU_VENUE_ANCHORS,
+    LINAN_VENUE_ANCHORS, LUOYANG_VENUE_ANCHORS, QUANZHOU_VENUE_ANCHORS, RegionPackDescriptor,
+    RegionRegistry, RegionVenueAnchor, RegionalClimate, SHAOLIN_VENUE_ANCHORS,
+    SUZHOU_VENUE_ANCHORS, TAISHAN_VENUE_ANCHORS, VenueArchetype, YANGZHOU_VENUE_ANCHORS,
+    YANYUN_VENUE_ANCHORS,
 };
 pub use settlement::{
     BoatDef, BreakableWindowDef, BridgeDef, BuildingDef, BuildingId, CatenaryLanternDef, ChestDef,

@@ -117,11 +117,15 @@ pub struct BannerFlutter {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RegionEntityScope(pub WorldRegionId);
 
-/// M68 Active Region Streaming Residency Tracker (`<= 3` macro-regions loaded concurrently).
+/// M68/M71 Active Region Streaming Residency Tracker (`<= 3` continent macro-regions loaded concurrently).
 #[derive(Resource, Clone, Debug)]
 pub struct ActiveRegionResidency {
     pub active_region: WorldRegionId,
     pub max_resident_macros: usize,
+    pub resident_macros_count: usize,
+    pub peak_resident_macros: usize,
+    pub spawns_total: u32,
+    pub evictions_total: u32,
     pub tracked_scoped_entities: usize,
 }
 
@@ -130,12 +134,16 @@ impl Default for ActiveRegionResidency {
         Self {
             active_region: WorldRegionId::QingheTown,
             max_resident_macros: 3,
+            resident_macros_count: 0,
+            peak_resident_macros: 0,
+            spawns_total: 0,
+            evictions_total: 0,
             tracked_scoped_entities: 0,
         }
     }
 }
 
-/// M68 Keeps `ActiveRegionResidency` synced with player region & scoped GPU entities (Wave 1 streaming hook).
+/// M68/M71 Keeps `ActiveRegionResidency` synced with player region & scoped GPU entities.
 pub fn sync_active_region_residency(
     sim: Res<crate::SimRes>,
     mut residency: ResMut<ActiveRegionResidency>,
@@ -143,7 +151,6 @@ pub fn sync_active_region_residency(
 ) {
     residency.active_region = sim.0.scene.region_at(sim.0.player.x_mm, sim.0.player.z_mm);
     let active = residency.active_region;
-    let _cap = residency.max_resident_macros;
     residency.tracked_scoped_entities = scoped_q.iter().filter(|s| s.0 == active).count();
 }
 
@@ -6456,7 +6463,7 @@ pub fn sync_m3_atmosphere_and_traffic(
             (0.95 - sunset * 0.14 - dusk_sq * 0.18).clamp(0.28, 1.0),
             (0.86 - sunset * 0.24 + dusk_sq * 0.12 - ag_warm).clamp(0.46, 1.0),
         );
-        sun.illuminance = (48_000.0 * (1.0 - p).powf(1.26) + 3_600.0 * p) * w_sun_mul;
+        sun.illuminance = (52_000.0 * (1.0 - p).powf(1.24) + 3_800.0 * p) * w_sun_mul;
         let elev = 36.0 - p * 15.0;
         let yaw = p * 0.65;
         let pos = Quat::from_rotation_y(yaw) * Vec3::new(42.0, elev, 26.0);
@@ -6473,7 +6480,7 @@ pub fn sync_m3_atmosphere_and_traffic(
             _ => 0.0,
         };
         exposure.ev100 =
-            11.74 - p * 2.25 - weather_ev_comp - if indoor_archviz { 1.35 } else { 0.0 };
+            11.68 - p * 2.25 - weather_ev_comp - if indoor_archviz { 1.35 } else { 0.0 };
         env_ibl.intensity = (2.10 * (1.0 - p * 0.72) + 0.42 * p) * (0.92 + w_sun_mul * 0.12);
         // M62 Report-48 Optical Halation (`FOG_GLOW` equivalent via `Bloom::NATURAL`)
         let cinema_bloom = if cinema.active { 0.032 } else { 0.0 };

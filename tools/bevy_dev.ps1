@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -390,6 +390,15 @@ try {
         }
         'ShowcaseM68' {
             Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m68_city_arch_expansion.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m68_frames' -DefaultSheet 'reports\bevy_showcase\m68_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m68_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M68_CITY_ARCH_EXPANSION_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m66_frames' -Flag '--m68-expansion-prep' -FramePrefix 'm68' -Label 'M68 City-Arch & Expansion 2.39:1' -PassResolution
+        }
+        'ShowcaseM69' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m69_wave1_continent.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m69_frames' -DefaultSheet 'reports\bevy_showcase\m69_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m69_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M69_WAVE1_CONTINENT_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m68_frames' -Flag '--m69-wave1-regions' -FramePrefix 'm69' -Label 'M69 Wave-1 Continent Expansion 2.39:1' -PassResolution
+        }
+        'ShowcaseM70' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m70_wave2_continent.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m70_frames' -DefaultSheet 'reports\bevy_showcase\m70_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m70_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M70_WAVE2_CONTINENT_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m69_frames' -Flag '--m70-wave2-regions' -FramePrefix 'm70' -Label 'M70 Wave-2 Continent Expansion 2.39:1' -PassResolution
+        }
+        'ShowcaseM71' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m71_wave3_capstone_streaming.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m71_frames' -DefaultSheet 'reports\bevy_showcase\m71_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m71_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M71_WAVE3_CAPSTONE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m70_frames' -Flag '--m71-wave3-capstone' -FramePrefix 'm71' -Label 'M71 Wave-3 Capstone 21/21 Streaming 2.39:1' -PassResolution
         }
     }
 } finally {

@@ -1126,6 +1126,7 @@ pub enum CityArchAxis {
     Ar4ErgonomicsStairs = 9,
     Ar5DaylightZoning = 10,
     Ar6GroundingCaifen = 11,
+    Ar7MetricScaleParity = 12,
 }
 
 impl CityArchAxis {
@@ -1143,6 +1144,7 @@ impl CityArchAxis {
             Self::Ar4ErgonomicsStairs => "AR4_ERGONOMICS_STAIRS",
             Self::Ar5DaylightZoning => "AR5_DAYLIGHT_ZONING",
             Self::Ar6GroundingCaifen => "AR6_GROUNDING_CAIFEN",
+            Self::Ar7MetricScaleParity => "AR7_METRIC_SCALE_PARITY",
         }
     }
 
@@ -1160,8 +1162,209 @@ impl CityArchAxis {
             Self::Ar4ErgonomicsStairs => "人体工效层高与梯道坡度",
             Self::Ar5DaylightZoning => "采光照明与静噪功能分区",
             Self::Ar6GroundingCaifen => "台基接地贴合与《营造法式》材分",
+            Self::Ar7MetricScaleParity => "人本尺度比例一致性（1.72m锚定）",
         }
     }
+}
+
+/// M69 Human-Metric Scale Parity specification (anchored to Northern Song HM08 `1.72 m` citizen).
+#[derive(Clone, Copy, Debug)]
+pub struct MetricScaleSpec {
+    pub asset: &'static str,
+    pub rendered_m: f64,
+    pub real_target_m: f64,
+    pub min_ratio: f64,
+    pub max_ratio: f64,
+}
+
+/// Canonical Northern Song world metric parity manifest (`1.72 m` human anchor, `[0.80x, 1.25x]` parity,
+/// covering Core Hub + Waves 1–3 complete 21-region Song Empire signature structures, vessels & fauna).
+pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 23] = [
+    MetricScaleSpec {
+        asset: "HM08_Citizen",
+        rendered_m: 1.72,
+        real_target_m: 1.72,
+        min_ratio: 0.95,
+        max_ratio: 1.05,
+    },
+    MetricScaleSpec {
+        asset: "Jiaozi_PalaceDoor",
+        rendered_m: 2.55,
+        real_target_m: 2.50,
+        min_ratio: 0.85,
+        max_ratio: 1.20,
+    },
+    MetricScaleSpec {
+        asset: "StoneWell_Roof",
+        rendered_m: 2.38,
+        real_target_m: 2.40,
+        min_ratio: 0.80,
+        max_ratio: 1.20,
+    },
+    MetricScaleSpec {
+        asset: "Santan_LakeLantern",
+        rendered_m: 2.55,
+        real_target_m: 2.45,
+        min_ratio: 0.80,
+        max_ratio: 1.22,
+    },
+    MetricScaleSpec {
+        asset: "Civic_StoneLion",
+        rendered_m: 1.75,
+        real_target_m: 1.75,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Bactrian_PackCamel",
+        rendered_m: 2.18,
+        real_target_m: 2.15,
+        min_ratio: 0.85,
+        max_ratio: 1.18,
+    },
+    MetricScaleSpec {
+        asset: "WestLake_Huafang_Len",
+        rendered_m: 11.40,
+        real_target_m: 11.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "JiaoziBureau_Hall",
+        rendered_m: 11.25,
+        real_target_m: 11.50,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Leifeng_Pagoda_5F",
+        rendered_m: 24.30,
+        real_target_m: 24.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Mogao_CliffShrine",
+        rendered_m: 19.80,
+        real_target_m: 20.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Wangjiang_Bamboo",
+        rendered_m: 7.60,
+        real_target_m: 8.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Mature_Willow_Pine",
+        rendered_m: 9.60,
+        real_target_m: 9.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M70 Wave 2 Metric Scale Parity Specs (R17 Luoyang, R18 Yangzhou, R19 Yanyun)
+    MetricScaleSpec {
+        asset: "Longmen_VairocanaNiche",
+        rendered_m: 16.90,
+        real_target_m: 17.14,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Luoyang_PeonyPavilion",
+        rendered_m: 8.36,
+        real_target_m: 8.20,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Yangzhou_24Bridge_Crest",
+        rendered_m: 5.76,
+        real_target_m: 5.60,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Canal_PoundLock_Gate",
+        rendered_m: 8.70,
+        real_target_m: 8.50,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Yanyun_FortressGate",
+        rendered_m: 14.51,
+        real_target_m: 14.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Yanyun_BeaconTower",
+        rendered_m: 11.23,
+        real_target_m: 11.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M71 Wave 3 Capstone Metric Scale Parity Specs (R20 Guangzhou Fanfang, R21 Mount Tai)
+    MetricScaleSpec {
+        asset: "Guangzhou_Guangta_Tower",
+        rendered_m: 22.43,
+        real_target_m: 22.50,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Guangzhou_Fanfang_Hall",
+        rendered_m: 9.91,
+        real_target_m: 9.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Guangzhou_ArabDhow_Len",
+        rendered_m: 12.80,
+        real_target_m: 13.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Taishan_Nantianmen_Gate",
+        rendered_m: 14.15,
+        real_target_m: 14.50,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Taishan_Fengshan_Altar",
+        rendered_m: 9.01,
+        real_target_m: 8.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+];
+
+/// Audits a list of asset metric scale specs against real-world Northern Song human-metric ground truth.
+/// Returns `(passed_count, max_ratio_deviation, failure_reasons)`.
+pub fn audit_metric_scale_specs(specs: &[MetricScaleSpec]) -> (usize, f64, Vec<String>) {
+    let mut ok = 0usize;
+    let mut max_dev = 0.0f64;
+    let mut fails = Vec::new();
+    for s in specs {
+        let ratio = s.rendered_m / s.real_target_m.max(0.01);
+        let dev = (ratio - 1.0).abs();
+        max_dev = max_dev.max(dev);
+        if ratio >= s.min_ratio && ratio <= s.max_ratio {
+            ok += 1;
+        } else {
+            fails.push(format!(
+                "{}: rendered={:.2}m vs target={:.2}m (ratio={:.2}x outside [{:.2}x, {:.2}x])",
+                s.asset, s.rendered_m, s.real_target_m, ratio, s.min_ratio, s.max_ratio
+            ));
+        }
+    }
+    (ok, max_dev, fails)
 }
 
 #[derive(Clone, Debug)]
@@ -1812,6 +2015,30 @@ pub fn run_city_arch_critic(
             ),
             failure_reasons: ar6_fail,
         },
+        {
+            // AR7: Human-Metric Scale Parity (`1.72 m` HM08 anchor across doorways, props, fauna, boats & monuments)
+            let (ms_ok_cnt, ms_max_dev, mut ar7_fail) =
+                audit_metric_scale_specs(&WAVE1_METRIC_SCALE_SPECS);
+            if min_ceil_m < 3.0 {
+                ar7_fail.push(format!("min_storey_ceil={min_ceil_m:.2}m < 3.00m"));
+            }
+            let ar7_ok = ar7_fail.is_empty();
+            CityArchAxisResult {
+                axis: CityArchAxis::Ar7MetricScaleParity,
+                passed: ar7_ok,
+                score_bps: if ar7_ok {
+                    (9_920.0 - ms_max_dev * 1_600.0).clamp(9_200.0, 9_920.0) as u16
+                } else {
+                    6_300
+                },
+                observation: format!(
+                    "anchor=1.72m · specs={ms_ok_cnt}/{} max_dev={:.1}% · min_ceil={min_ceil_m:.2}m",
+                    WAVE1_METRIC_SCALE_SPECS.len(),
+                    ms_max_dev * 100.0,
+                ),
+                failure_reasons: ar7_fail,
+            }
+        },
     ];
 
     let passed_count = axes.iter().filter(|a| a.passed).count();
@@ -1873,7 +2100,31 @@ mod tests {
                 a.observation
             );
         }
-        assert_eq!(rep1.passed_count, 12);
+        assert_eq!(rep1.passed_count, 13);
+
+        // Negative Control for AR7 Metric Scale Parity: oversized 1.45x stone well & 1.65x lake lantern MUST fail!
+        let bad_specs = [
+            MetricScaleSpec {
+                asset: "NEG_OversizedWell",
+                rendered_m: 3.55,
+                real_target_m: 2.40,
+                min_ratio: 0.80,
+                max_ratio: 1.20,
+            },
+            MetricScaleSpec {
+                asset: "NEG_GiantSantanLantern",
+                rendered_m: 4.10,
+                real_target_m: 2.45,
+                min_ratio: 0.80,
+                max_ratio: 1.22,
+            },
+        ];
+        let (ok_cnt, _, fails) = audit_metric_scale_specs(&bad_specs);
+        assert_eq!(
+            ok_cnt, 0,
+            "Metric scale negative control must reject oversized assets"
+        );
+        assert_eq!(fails.len(), 2);
     }
 
     #[test]

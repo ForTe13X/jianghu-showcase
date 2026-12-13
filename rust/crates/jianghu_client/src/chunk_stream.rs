@@ -287,13 +287,34 @@ pub fn init_continent_chunk_streamer(
     commands.insert_resource(streamer);
 }
 
+fn is_chunk_inside_macro_region(cx: i32, cz: i32) -> bool {
+    let wx = cx * CONTINENT_CHUNK_M + CONTINENT_CHUNK_M / 2;
+    let wz = cz * CONTINENT_CHUNK_M + CONTINENT_CHUNK_M / 2;
+    const MACRO_CENTERS: [(i32, i32); 8] = [
+        // Wave 1 (M69)
+        (1_850, 2_200),
+        (-3_200, 1_650),
+        (-4_800, -2_100),
+        // Wave 2 (M70)
+        (-1_450, -1_600),
+        (2_100, 650),
+        (-650, -3_900),
+        // Wave 3 Capstone (M71)
+        (1_600, 4_600),
+        (3_400, -1_500),
+    ];
+    MACRO_CENTERS
+        .iter()
+        .any(|&(mx, mz)| (wx - mx).abs() <= 78 && (wz - mz).abs() <= 78)
+}
+
 fn refresh_pending_ring01(st: &mut ContinentChunkStreamer, center: IVec2, commands: &mut Commands) {
     st.last_center = Some(center);
     let mut desired = FxHashSet::default();
     for dz in -RING01_STREAM_RADIUS..=RING01_STREAM_RADIUS {
         for dx in -RING01_STREAM_RADIUS..=RING01_STREAM_RADIUS {
             let c = IVec2::new(center.x + dx, center.y + dz);
-            if !is_chunk_inside_hero_hub(c.x, c.y) {
+            if !is_chunk_inside_hero_hub(c.x, c.y) && !is_chunk_inside_macro_region(c.x, c.y) {
                 desired.insert(c);
             }
         }

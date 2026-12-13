@@ -39,6 +39,8 @@ pub enum StampKind {
     RiverFerryWharf,
     FrontierWatchPass,
     DesertCaravanserai,
+    /// M69 Big Regional Expansion continent macro-region plateau (handcrafted landmarks + live cohort).
+    MacroExpansionRegion,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -171,7 +173,105 @@ pub const SONG_HERO_STAMPS: &[HeroStampDef] = &[
         center_z_m: 720.0,
         plateau_radius_m: 26.0,
     },
+    // M69 Big Regional Expansion Wave 1 (`13 -> 16` Playable Regions on the 24 km Continent — zero horizon bleed!)
+    HeroStampDef {
+        id: "stamp.wave1_linan_westlake",
+        name_zh: "临安西湖 · 苏堤烟柳",
+        circuit_zh: "两浙路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 1_850.0,
+        center_z_m: 2_200.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave1_chengdu_brocade",
+        name_zh: "成都锦官 · 望江竹市",
+        circuit_zh: "成都府路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -3_200.0,
+        center_z_m: 1_650.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave1_dunhuang_mogao",
+        name_zh: "河西敦煌 · 鸣沙石窟",
+        circuit_zh: "秦凤路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -4_800.0,
+        center_z_m: -2_100.0,
+        plateau_radius_m: 100.0,
+    },
+    // M70 Big Regional Expansion Wave 2 (`16 -> 19` Playable Regions on the 24 km Continent — zero horizon bleed!)
+    HeroStampDef {
+        id: "stamp.wave2_luoyang_longmen",
+        name_zh: "洛阳龙门 · 伊水石窟",
+        circuit_zh: "京西北路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -1_450.0,
+        center_z_m: -1_600.0,
+        plateau_radius_m: 94.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave2_yangzhou_canal",
+        name_zh: "扬州二十四桥 · 漕运盐坊",
+        circuit_zh: "淮南东路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 2_100.0,
+        center_z_m: 650.0,
+        plateau_radius_m: 94.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave2_yanyun_pass",
+        name_zh: "燕云雄关 · 居庸烽燧",
+        circuit_zh: "河北路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -650.0,
+        center_z_m: -3_900.0,
+        plateau_radius_m: 96.0,
+    },
+    // M71 Big Regional Expansion Wave 3 Capstone (`19 -> 21` Playable Regions — 100% of Song Empire!)
+    HeroStampDef {
+        id: "stamp.wave3_guangzhou_fanfang",
+        name_zh: "广州番坊 · 南海波斯市",
+        circuit_zh: "广南东路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 1_600.0,
+        center_z_m: 4_600.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave3_taishan_ascent",
+        name_zh: "东岳泰山 · 十八盘南天门",
+        circuit_zh: "京东东路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 3_400.0,
+        center_z_m: -1_500.0,
+        plateau_radius_m: 100.0,
+    },
 ];
+
+/// Returns `Some(target_elev_m)` when `(x_m, z_m)` lies inside a Wave 1–3 handcrafted macro-region pad.
+#[inline]
+pub fn macro_expansion_pad_elev(x_m: f32, z_m: f32) -> Option<f32> {
+    for stamp in SONG_HERO_STAMPS {
+        if stamp.kind == StampKind::MacroExpansionRegion
+            && (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m) <= stamp.plateau_radius_m
+        {
+            return Some(match stamp.id {
+                "stamp.wave1_linan_westlake" => 1.5,
+                "stamp.wave1_chengdu_brocade" => 3.2,
+                "stamp.wave1_dunhuang_mogao" => 6.4,
+                "stamp.wave2_luoyang_longmen" => 2.8,
+                "stamp.wave2_yangzhou_canal" => 1.2,
+                "stamp.wave2_yanyun_pass" => 9.8,
+                "stamp.wave3_guangzhou_fanfang" => 0.8,
+                "stamp.wave3_taishan_ascent" => 18.5,
+                _ => 2.0,
+            });
+        }
+    }
+    None
+}
 
 #[inline]
 fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
@@ -279,20 +379,42 @@ pub fn sample_continent_ground_height_m(seed: u64, x_m: f32, z_m: f32) -> f32 {
         elev = elev * (1.0 - road_w * 0.65) + target_road_h * (road_w * 0.65);
     }
 
-    // Flatten architectural pads at regional Hero Stamps (villages, tea-sheds, ferries, hidden tombs)
+    // Flatten architectural pads at regional Hero Stamps (villages, tea-sheds, ferries, hidden tombs, Wave-1 macro-regions)
     for stamp in &SONG_HERO_STAMPS[1..] {
         let d = (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m);
-        let outer = stamp.plateau_radius_m + 18.0;
-        if d < outer {
-            let pad_w = 1.0 - smoothstep(stamp.plateau_radius_m * 0.65, outer, d);
-            let center_h = sample_song_macro_geology(
-                seed,
-                stamp.center_x_m.round() as i32,
-                stamp.center_z_m.round() as i32,
-            )
-            .elevation_m
-            .clamp(0.4, 22.0);
-            elev = elev * (1.0 - pad_w) + center_h * pad_w;
+        if stamp.kind == StampKind::MacroExpansionRegion {
+            let outer = stamp.plateau_radius_m + 280.0;
+            if d < outer {
+                let target_h = match stamp.id {
+                    "stamp.wave1_linan_westlake" => 1.5,
+                    "stamp.wave1_chengdu_brocade" => 3.2,
+                    "stamp.wave1_dunhuang_mogao" => 6.4,
+                    "stamp.wave2_luoyang_longmen" => 2.8,
+                    "stamp.wave2_yangzhou_canal" => 1.2,
+                    "stamp.wave2_yanyun_pass" => 9.8,
+                    "stamp.wave3_guangzhou_fanfang" => 0.8,
+                    "stamp.wave3_taishan_ascent" => 18.5,
+                    _ => 2.0,
+                };
+                if d <= stamp.plateau_radius_m {
+                    return target_h;
+                }
+                let pad_w = 1.0 - smoothstep(stamp.plateau_radius_m, outer, d);
+                elev = elev * (1.0 - pad_w) + target_h * pad_w;
+            }
+        } else {
+            let outer = stamp.plateau_radius_m + 18.0;
+            if d < outer {
+                let pad_w = 1.0 - smoothstep(stamp.plateau_radius_m * 0.65, outer, d);
+                let center_h = sample_song_macro_geology(
+                    seed,
+                    stamp.center_x_m.round() as i32,
+                    stamp.center_z_m.round() as i32,
+                )
+                .elevation_m
+                .clamp(0.4, 22.0);
+                elev = elev * (1.0 - pad_w) + center_h * pad_w;
+            }
         }
     }
 
@@ -679,7 +801,7 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
                         seed: mix_u64(chunk_seed ^ 0x6057),
                     });
                 }
-                StampKind::HandcraftedHeroHub => {}
+                StampKind::HandcraftedHeroHub | StampKind::MacroExpansionRegion => {}
             }
             break;
         }
@@ -783,14 +905,22 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
         });
     }
 
-    // 5. Biome-accurate Song flora & stratified boulders (kept strictly clear of roads & buildings)
-    let tree_budget: usize = match center_geo.biome {
-        SongMacroBiome::BambooHighland => 8,
-        SongMacroBiome::SubalpineConifer => 7,
-        SongMacroBiome::JiangnanAlluvial | SongMacroBiome::CentralPlainsLoam => 6,
-        SongMacroBiome::RiverGorge => 4,
-        SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => 2,
-        SongMacroBiome::AlpineSnowPeak => 0,
+    // 5. Biome-accurate Song flora & stratified boulders (kept strictly clear of roads, buildings & Wave-1 macro pads)
+    let in_macro_pad = macro_expansion_pad_elev(center_x, center_z).is_some();
+    if in_macro_pad {
+        structures.clear();
+    }
+    let tree_budget: usize = if in_macro_pad {
+        0
+    } else {
+        match center_geo.biome {
+            SongMacroBiome::BambooHighland => 8,
+            SongMacroBiome::SubalpineConifer => 7,
+            SongMacroBiome::JiangnanAlluvial | SongMacroBiome::CentralPlainsLoam => 6,
+            SongMacroBiome::RiverGorge => 4,
+            SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => 2,
+            SongMacroBiome::AlpineSnowPeak => 0,
+        }
     };
     for ti in 0..tree_budget {
         let salt = 0x72EE_0000 + ti as u64 * 17;
