@@ -10,10 +10,12 @@ use jianghu_sim::{
         lut64_remap_u8_scalar, mlp64_int8_score, mlp64_int8_score_scalar, sum_kinetic_energy,
         sum_kinetic_energy_scalar,
     },
-    run_coupled_song_cohort, run_coupled_song_cohort_parallel, run_domain_reality_audit,
-    run_m49_narrative_life_exam, run_m50_autonomous_playtest_suite,
+    run_anthro_ethic_living_audit, run_coupled_song_cohort, run_coupled_song_cohort_parallel,
+    run_domain_reality_audit, run_m49_narrative_life_exam, run_m50_autonomous_playtest_suite,
 };
-use jianghu_world::{REGION_AREA_KM2, REGION_SPAN_KM, SongRegionAtlas};
+use jianghu_world::{
+    REGION_AREA_KM2, REGION_SPAN_KM, SettlementScene, SongRegionAtlas, run_city_arch_critic,
+};
 use std::{
     cmp::Reverse, collections::BinaryHeap, env, hint::black_box, path::PathBuf, time::Instant,
 };
@@ -27,6 +29,8 @@ fn main() {
     let mut run_m49_exam = false;
     let mut run_m50_playtest = false;
     let mut run_m53_domain_audit = false;
+    let mut run_m67_anthro_critic = false;
+    let mut run_m68_city_arch_critic = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -60,6 +64,12 @@ fn main() {
             }
             "--m53-domain-audit" => {
                 run_m53_domain_audit = true;
+            }
+            "--m67-anthro-critic" => {
+                run_m67_anthro_critic = true;
+            }
+            "--m68-city-arch-critic" => {
+                run_m68_city_arch_critic = true;
             }
             _ => {}
         }
@@ -205,6 +215,96 @@ fn main() {
     if run_m53_domain_audit {
         run_m53_domain_audit_suite();
     }
+    if run_m67_anthro_critic {
+        run_m67_anthro_critic_suite();
+    }
+    if run_m68_city_arch_critic {
+        run_m68_city_arch_critic_suite(&content);
+    }
+}
+
+fn run_m68_city_arch_critic_suite(content: &ContentRegistry) {
+    println!(
+        "\n=== M68 City Planner & Architectural Critic (DSM Structural FEM + Post-Assembly SceneBvh) ==="
+    );
+    let mut rng = RngService::new(6800);
+    let atlas = SongRegionAtlas::generate(6800, 1_200, content);
+    let scene = SettlementScene::build_qinghe(&mut rng);
+    let rep = run_city_arch_critic(&scene, &atlas);
+    for a in &rep.axes {
+        println!(
+            "  [{}] {:<24} ({}) | score={:>5.2}% | {}",
+            if a.passed { "PASS" } else { "FAIL" },
+            a.axis.code(),
+            a.axis.title_zh(),
+            f32::from(a.score_bps) * 0.01,
+            a.observation,
+        );
+        for r in &a.failure_reasons {
+            println!("      -> FAILURE: {r}");
+        }
+    }
+    println!("  --- Direct Stiffness Structural FEM Breakdown ---");
+    for s in &rep.structural_results {
+        println!(
+            "    [{}] {:<28} | span={:>4.1}m | max_sag={:>5.2}mm | FoS={:>5.2} | solve={:>5.1} us",
+            if s.passed { "PASS" } else { "FAIL" },
+            s.name,
+            s.span_m,
+            s.max_deflection_mm,
+            s.min_fos,
+            s.solve_us,
+        );
+    }
+    println!(
+        "M68_CITY_ARCH_SUMMARY : {}/{} PASS | neg_ctrl_rejected={} | bvh={}parts({:.2}ms) | overall={:.2}% | elapsed={:.1} ms | hash={}",
+        rep.passed_count,
+        rep.total_count,
+        rep.negative_control_rejected,
+        rep.bvh_part_count,
+        rep.bvh_build_ms + rep.bvh_overlap_ms,
+        f32::from(rep.overall_score_bps) * 0.01,
+        rep.elapsed_ms,
+        rep.report_hash.short_hex(),
+    );
+    assert!(
+        rep.passed_count == rep.total_count && rep.negative_control_rejected,
+        "M68 City Planner & Architectural Critic must pass all {} axes and reject floating-eave negative control!",
+        rep.total_count
+    );
+}
+
+fn run_m67_anthro_critic_suite() {
+    println!(
+        "\n=== M67 Anthropological, Ethical & Historical Living-Character Daily-Life Critic ==="
+    );
+    let rep = run_anthro_ethic_living_audit(6700);
+    for p in &rep.pillars {
+        println!(
+            "  [{}] {:<28} ({}) | score={:>5.2}% | {}",
+            if p.passed { "PASS" } else { "FAIL" },
+            p.pillar.code(),
+            p.pillar.title_zh(),
+            f32::from(p.score_bps) * 0.01,
+            p.observation,
+        );
+        for reason in &p.failure_reasons {
+            println!("      -> FAILURE: {reason}");
+        }
+    }
+    println!(
+        "M67_ANTHRO_SUMMARY : {}/{} PASS | overall={:.2}% | elapsed={:.1} ms | hash={}",
+        rep.passed_count,
+        rep.total_count,
+        f32::from(rep.overall_score_bps) * 0.01,
+        rep.elapsed_ms,
+        rep.report_hash.short_hex(),
+    );
+    assert_eq!(
+        rep.passed_count, rep.total_count,
+        "M67 Anthropological, Ethical & Historical Living-Character Critic must pass all {} pillars!",
+        rep.total_count
+    );
 }
 
 fn run_m53_domain_audit_suite() {
@@ -238,14 +338,14 @@ fn run_m53_domain_audit_suite() {
 
 fn run_m50_playtest_suite() {
     println!(
-        "\n=== M50/M55 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter (7 Personas, 117,000 Ticks) ==="
+        "\n=== M50/M55/M58/M61 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter (9 Personas, 144,000 Ticks) ==="
     );
     let t0 = Instant::now();
     let rep = run_m50_autonomous_playtest_suite(5000, 1);
     let ms = t0.elapsed().as_secs_f64() * 1_000.0;
     for pr in &rep.persona_reports {
         println!(
-            "  [{}] {:<25} ({}) | ticks={:>5} | reg={:>2} | skills={:>3} | act={:>3} | saves={} | summits={:#05b} | tombs={} | peaks(vfx={} aud={} dec={} proj={} log={} tr={}) | defects={} | hash={}",
+            "  [{}] {:<25} ({}) | ticks={:>5} | reg={:>2} | skills={:>3} | act={:>3} | saves={} | summits={:#06b} | tombs={} | wx={:>2} | boss={:>2} | voy={:>2} | fest={:#06b} | peaks(vfx={} aud={} dec={} proj={} log={} tr={}) | defects={} | hash={}",
             if pr.defects.is_empty() {
                 "PASS"
             } else {
@@ -260,6 +360,10 @@ fn run_m50_playtest_suite() {
             pr.save_roundtrips_checked,
             pr.summits_reached_mask,
             pr.tomb_entries_total,
+            pr.weather_transitions_seen,
+            pr.mountain_trial_clears,
+            pr.voyages_completed,
+            pr.festivals_mask,
             pr.peak_vfx_len,
             pr.peak_audio_len,
             pr.peak_decal_len,

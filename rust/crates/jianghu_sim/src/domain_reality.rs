@@ -27,6 +27,8 @@ pub enum DomainDiscipline {
     MartialArtsAndCombatFairness = 4,
     CulturalAndAestheticAuthenticity = 5,
     FiveAxisParetoBalance = 6,
+    AnthroEthicHistoricalLiving = 7,
+    CityPlannerAndArchCritic = 8,
 }
 
 impl DomainDiscipline {
@@ -39,6 +41,8 @@ impl DomainDiscipline {
             Self::MartialArtsAndCombatFairness => "COMBAT_FAIRNESS",
             Self::CulturalAndAestheticAuthenticity => "CULTURE_AESTHETICS",
             Self::FiveAxisParetoBalance => "FIVE_AXIS_PARETO",
+            Self::AnthroEthicHistoricalLiving => "ANTHRO_ETHIC_LIFE",
+            Self::CityPlannerAndArchCritic => "CITY_PLAN_ARCH_CRITIC",
         }
     }
 
@@ -51,6 +55,8 @@ impl DomainDiscipline {
             Self::MartialArtsAndCombatFairness => "武学招式与战斗公平约束",
             Self::CulturalAndAestheticAuthenticity => "北宋礼制文脉与国风雅韵护栏",
             Self::FiveAxisParetoBalance => "五维帕累托平衡（画质/工艺/玩法/体验/效能）",
+            Self::AnthroEthicHistoricalLiving => "人伦百态：人类学、伦理与北宋历史实证",
+            Self::CityPlannerAndArchCritic => "《平江图》城规与《营造法式》结构BVH双层评审",
         }
     }
 }
@@ -79,7 +85,7 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
     let t0 = Instant::now();
     let content = ContentRegistry::default();
     let pack = UnifiedSurveyPack::canonical();
-    let mut checks = Vec::with_capacity(7);
+    let mut checks = Vec::with_capacity(9);
 
     // 1. Geomorphology & Alpine Ecology (SRTM + Qilian + Sacred Mountains: Wudang, Huashan 32m, Emei 36m)
     let mut world = SimWorld::new(seed, 2_048, 100, &content);
@@ -88,6 +94,7 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
     let dem_rivers = pack.dem_raster.major_river_cells;
     let huashan_top_mm = world.scene.terrain_height_at(-202_000, 128_000, 45_000).0;
     let emei_top_mm = world.scene.terrain_height_at(201_000, 132_000, 45_000).0;
+    let shaolin_top_mm = world.scene.terrain_height_at(-208_000, -216_000, 45_000).0;
     let quanzhou_port_ok = world.scene.region_at(54_000, -162_000)
         == jianghu_world::WorldRegionId::QuanzhouPort
         && world
@@ -95,6 +102,9 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
             .wayposts
             .iter()
             .any(|w| w.region == jianghu_world::WorldRegionId::QuanzhouPort);
+    let shaolin_ok = world.scene.region_at(-208_000, -198_000)
+        == jianghu_world::WorldRegionId::SongshanShaolin
+        && shaolin_top_mm >= 33_000;
     let geo_ok = dem_max_m >= 5_000
         && dem_rivers >= 2_000
         && qilian_m.shannon_biome_diversity >= 1.50
@@ -102,7 +112,8 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         && qilian_m.max_elevation_m >= 16.0
         && huashan_top_mm >= 30_000
         && emei_top_mm >= 34_000
-        && quanzhou_port_ok;
+        && quanzhou_port_ok
+        && shaolin_ok;
     let geo_score = if geo_ok {
         (9_200 + (((huashan_top_mm + emei_top_mm).clamp(0, 80_000) as u32) / 110).min(720)) as u16
     } else {
@@ -113,13 +124,14 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         passed: geo_ok,
         score_bps: geo_score,
         observation: format!(
-            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m | QuanzhouPort={}",
+            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m Shaolin={:.1}m | QuanzhouPort={}",
             dem_max_m,
             dem_rivers,
             qilian_m.shannon_biome_diversity,
             qilian_m.shannon_tree_diversity,
             huashan_top_mm as f32 * 0.001,
             emei_top_mm as f32 * 0.001,
+            shaolin_top_mm as f32 * 0.001,
             quanzhou_port_ok
         ),
         trade_off_note: "Compressed vertical exaggeration preserves panoramic mountain majesty within playable 30-60s climbs".to_owned(),
@@ -174,19 +186,34 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         < OriginCorridor::GrandCanalGrain.lead_days()
         && OriginCorridor::GrandCanalGrain.lead_days()
             < OriginCorridor::MingzhouMaritime.lead_days();
+    // M60: Verify Quanzhou Maritime Silk Road voyage tariff conservation (`抽分一成`)
+    let mut voyage_probe = crate::maritime_voyage::MaritimeVoyageState::new();
+    let mut v_rng = jianghu_core::RngService::new(seed ^ 0x6001);
+    let _ = voyage_probe.launch_voyage(
+        crate::maritime_voyage::MaritimeRouteId::MingzhouCoastal,
+        2_000,
+    );
+    for _ in 0..320 {
+        if voyage_probe.step_tick(12_500, 120, &mut v_rng).completed {
+            break;
+        }
+    }
+    let voyage_ok = voyage_probe.voyages_completed == 1
+        && voyage_probe.shibosi_tariffs_paid_wen * 10 == voyage_probe.gross_trade_wen;
     let econ_ok = dag_ok
         && ont.total_bullwhip_overshoots == 0
         && ont.total_crafted_finished >= 200
         && wage_wen >= rice_wen
         && lead_order_ok
-        && cal.overall_score >= 92.0;
-    let econ_score = if econ_ok { 9_850 } else { 6_800 };
+        && cal.overall_score >= 92.0
+        && voyage_ok;
+    let econ_score = if econ_ok { 9_880 } else { 6_800 };
     checks.push(DomainCheckResult {
         discipline: DomainDiscipline::HistoricalEconomyAndLogistics,
         passed: econ_ok,
         score_bps: econ_score,
         observation: format!(
-            "DAG={}({}raw->{}sup, 0_mass_viol) | 30d_canal_shock crafted={} deliv={} bullwhip={} | rice={}w wage={}w/d | survey={:.1}",
+            "DAG={}({}raw->{}sup, 0_mass_viol) | 30d_canal_shock crafted={} deliv={} bullwhip={} | rice={}w wage={}w/d | shibosi_tariff={}w | survey={:.1}",
             dag_ok,
             RAW_MATERIALS.len(),
             FINISHED_SUPPLIES.len(),
@@ -195,6 +222,7 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
             ont.total_bullwhip_overshoots,
             rice_wen,
             wage_wen,
+            voyage_probe.shibosi_tariffs_paid_wen,
             cal.overall_score
         ),
         trade_off_note: "Base-Stock 1-for-1 replenishment keeps markets lively from Day 1 without artificial scarcity soft-locks or bullwhip inflation".to_owned(),
@@ -372,6 +400,53 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         trade_off_note: "Every realism & visual subsystem fits well inside 60Hz budget with deterministic parallel replay".to_owned(),
     });
 
+    // 8. M67 Anthropological, Ethical & Historical Living-Character Daily-Life Critic (6 Pillars)
+    let anthro = crate::anthro_ethic_critic::run_anthro_ethic_living_audit(seed ^ 0x6708);
+    let anthro_ok = anthro.passed_count == anthro.total_count;
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::AnthroEthicHistoricalLiving,
+        passed: anthro_ok,
+        score_bps: anthro.overall_score_bps,
+        observation: format!(
+            "pillars={}/{} | 24h_JSD={:.4} | midday_H={:.2}b | crowd={:.2}% | dunbar={:.2}x recip={:.2} | reg_JSD={:.3} | gini={:.3}",
+            anthro.passed_count,
+            anthro.total_count,
+            anthro.live_time_use_jsd,
+            anthro.midday_entropy_bits,
+            anthro.crowding_pct,
+            anthro.dunbar_kin_ratio,
+            anthro.reciprocity_index,
+            anthro.min_regional_jsd,
+            anthro.gini_wealth,
+        ),
+        trade_off_note: "Post-simulation 6-pillar behavioral forensics verify real-world Song daily routines, kinship care, granary welfare & zero crowding".to_owned(),
+    });
+
+    // 9. M68 City Planner & Architectural Critic (DSM Structural FEM + Post-Assembly SceneBvh + 12 Axes)
+    let city_arch = jianghu_world::run_city_arch_critic(&world.scene, &world.atlas);
+    let city_arch_ok =
+        city_arch.passed_count == city_arch.total_count && city_arch.negative_control_rejected;
+    let min_fos = city_arch
+        .structural_results
+        .iter()
+        .map(|s| s.min_fos)
+        .fold(f64::INFINITY, f64::min);
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::CityPlannerAndArchCritic,
+        passed: city_arch_ok,
+        score_bps: city_arch.overall_score_bps,
+        observation: format!(
+            "axes={}/{} | DSM_min_FoS={:.2} neg_ctrl={} | BVH={}parts({:.2}ms) | registry=21(13core+8macro)",
+            city_arch.passed_count,
+            city_arch.total_count,
+            min_fos,
+            city_arch.negative_control_rejected,
+            city_arch.bvh_part_count,
+            city_arch.bvh_build_ms + city_arch.bvh_overlap_ms,
+        ),
+        trade_off_note: "Microsecond DSM truss FEM & post-assembly BVH certify real Song urbanism & load paths at 0.000ms live frame cost".to_owned(),
+    });
+
     let passed_count = checks.iter().filter(|c| c.passed).count();
     let total_count = checks.len();
     let overall_score_bps =
@@ -399,7 +474,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn m53_domain_expertise_reality_check_passes_all_7_disciplines() {
+    fn m53_domain_expertise_reality_check_passes_all_disciplines() {
         let rep = run_domain_reality_audit(5300);
         for c in &rep.checks {
             assert!(
@@ -410,7 +485,7 @@ mod tests {
                 c.observation
             );
         }
-        assert_eq!(rep.passed_count, 7);
+        assert_eq!(rep.passed_count, 9);
         assert!(rep.overall_score_bps >= 9_200);
     }
 }

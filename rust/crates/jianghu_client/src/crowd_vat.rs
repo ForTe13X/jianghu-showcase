@@ -1196,8 +1196,14 @@ pub fn sync_song_crowd_vat(
             if x.abs() > arena_m || z.abs() > arena_m {
                 continue;
             }
-            // Keep citizens out of open canal water (unless crossing Hongqiao central bridge span).
+            // Keep citizens out of open canal water AND Quanzhou Maritime Port deep-water harbor bay!
             if z > canal_n && z < canal_s && x.abs() > 4.6 {
+                continue;
+            }
+            let on_quanzhou_jetty =
+                ((36.5..=43.5).contains(&x) || (64.5..=71.5).contains(&x)) && z >= -193.5;
+            if (-20.0..=128.0).contains(&x) && (-280.0..=-167.2).contains(&z) && !on_quanzhou_jetty
+            {
                 continue;
             }
             let y = sim

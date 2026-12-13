@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -211,6 +211,12 @@ try {
         'DomainAuditM53' {
             Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m53-domain-audit')
         }
+        'AnthroCriticM67' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m67-anthro-critic')
+        }
+        'CityArchCriticM68' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m68-city-arch-critic')
+        }
         'CriticM53' {
             $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\m52_frames' }
             $trackLog = Join-Path $fdir 'track_log.jsonl'
@@ -369,6 +375,21 @@ try {
                 & $pythonExe $criticScript --frames-dir $fdir --pattern 'm55_*.png' --track-log (Join-Path $fdir 'track_log.jsonl') --out-md (Join-Path $repoRoot 'reports\bevy_showcase\M55_SOTA_VISUAL_CRITIC.md') --out-json (Join-Path $repoRoot 'reports\raw\bevy_showcase\m55_sota_critic.json') --label 'M55 Sacred Mountains'
                 if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
             }
+        }
+        'ShowcaseM58' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m58_maritime_weather.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m58_frames' -DefaultSheet 'reports\bevy_showcase\m58_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m58_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M58_MARITIME_WEATHER_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m55_frames' -Flag '--m58-maritime-weather' -FramePrefix 'm58' -Label 'M58 Maritime Weather & Bosses 1080p' -PassResolution
+        }
+        'ShowcaseM61' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m61_shaolin_festivals.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m61_frames' -DefaultSheet 'reports\bevy_showcase\m61_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m61_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M61_SHAOLIN_FESTIVALS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m58_frames' -Flag '--m61-shaolin-festivals' -FramePrefix 'm61' -Label 'M61 Shaolin, Voyages & Festivals 1080p' -PassResolution
+        }
+        'ShowcaseM64' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m64_cinematic_v2.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m64_frames' -DefaultSheet 'reports\bevy_showcase\m64_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m64_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M64_CINEMATIC_V2_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m61_frames' -Flag '--m64-cinematic-v2' -FramePrefix 'm64' -Label 'M64 Cinematic V2.0 2.39:1' -PassResolution
+        }
+        'ShowcaseM66' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m66_props_furnishing.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m66_frames' -DefaultSheet 'reports\bevy_showcase\m66_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m66_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M66_PROPS_FURNISHING_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m64_frames' -Flag '--m66-props-furnishing' -FramePrefix 'm66' -Label 'M66 Props & Furnishing 2.39:1' -PassResolution
+        }
+        'ShowcaseM68' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m68_city_arch_expansion.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m68_frames' -DefaultSheet 'reports\bevy_showcase\m68_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m68_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M68_CITY_ARCH_EXPANSION_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m66_frames' -Flag '--m68-expansion-prep' -FramePrefix 'm68' -Label 'M68 City-Arch & Expansion 2.39:1' -PassResolution
         }
     }
 } finally {

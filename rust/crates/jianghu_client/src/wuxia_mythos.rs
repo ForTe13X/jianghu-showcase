@@ -314,6 +314,7 @@ pub fn sync_m35_overlays(
     state: Res<M35OverlayState>,
     drawer: Res<CharacterDrawerState>,
     world_map: Res<WorldMapState>,
+    cinema: Res<crate::world_render::CinemaScopeState>,
     assets: Res<MythicCgAssets>,
     mut cg_root_q: Query<
         (&mut Node, &mut BackgroundColor),
@@ -391,7 +392,7 @@ pub fn sync_m35_overlays(
         ),
     >,
 ) {
-    let modal_open = drawer.open || world_map.open;
+    let modal_open = drawer.open || world_map.open || cinema.hud_clean;
     // 1. Sync CG Scroll Cut-In
     if let Ok((mut node, mut bg)) = cg_root_q.single_mut() {
         if !modal_open

@@ -250,8 +250,14 @@ pub struct PlayerIntent {
     pub cycle_weather: bool,
     /// M56: Pin a specific `WeatherRegime` (`0..=5`) deterministically for showcases & testing.
     pub set_weather: Option<u8>,
-    /// M57: Start a Sacred Mountain Menpai Boss Sparring Trial (`Some(0)` Huashan, `Some(1)` Emei).
+    /// M57: Start a Sacred Mountain Menpai Boss Sparring Trial (`Some(0)` Huashan, `Some(1)` Emei, `Some(2)` Shaolin).
     pub start_mountain_trial: Option<u8>,
+    /// M60: Charter a Northern Song *Fuchuan* ocean junk along a Maritime Silk Road route (`0..=3`).
+    pub launch_voyage: Option<u8>,
+    /// M60: Cycle Northern Song seasonal festival preview (`F5`).
+    pub cycle_festival: bool,
+    /// M60: Pin a specific Northern Song seasonal festival (`0..=3`) deterministically for showcases & testing.
+    pub set_festival: Option<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -891,8 +897,12 @@ pub struct SimWorld {
     pub mountain_ordeal: crate::mountain_ordeal::MountainOrdealState,
     /// M56 Deterministic Four-Season & Dynamic Weather Simulation Engine coupled to Mountains & Maritime Port.
     pub weather: crate::weather::WeatherSeasonState,
-    /// M57 Deterministic Sacred Mountain Menpai Boss Sparring Trials (`风清玄 · 华山剑圣` & `灭绝静慧 · 峨眉宗师`).
+    /// M57 Deterministic Sacred Mountain Menpai Boss Sparring Trials (`风清玄 · 华山剑圣`, `灭绝静慧 · 峨眉宗师` & `玄慈方丈 · 少林金身`).
     pub mountain_trials: crate::mountain_trials::MountainTrialState,
+    /// M60 Deterministic Maritime Silk Road Voyages & Sea-Trade Arbitrage (`泉州刺桐港 · 市舶司`).
+    pub maritime_voyage: crate::maritime_voyage::MaritimeVoyageState,
+    /// M60 Deterministic Northern Song Four-Season Living Festivals (`清明 / 端阳 / 中秋 / 元宵`).
+    pub festivals: crate::festivals::SongFestivalState,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
     prev_charge_stage: u8,
@@ -1124,6 +1134,8 @@ impl SimWorld {
             mountain_ordeal: crate::mountain_ordeal::MountainOrdealState::new(),
             weather: crate::weather::WeatherSeasonState::new(),
             mountain_trials: crate::mountain_trials::MountainTrialState::new(),
+            maritime_voyage: crate::maritime_voyage::MaritimeVoyageState::new(),
+            festivals: crate::festivals::SongFestivalState::new(),
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
@@ -1707,6 +1719,31 @@ impl SimWorld {
                 self.push_log(msg, rgb);
                 handled = true;
             }
+            if !handled
+                && self.active_region == WorldRegionId::QuanzhouPort
+                && self.player.z_mm <= -168_000
+                && self.maritime_voyage.active.is_none()
+            {
+                let route = crate::maritime_voyage::MaritimeRouteId::from_u8(
+                    self.maritime_voyage.next_route_cursor,
+                );
+                match self
+                    .maritime_voyage
+                    .launch_voyage(route, self.hero_build.copper_wen)
+                {
+                    Ok((cost, msg, rgb)) => {
+                        self.hero_build.copper_wen =
+                            self.hero_build.copper_wen.saturating_sub(cost);
+                        self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.85);
+                        self.push_log(msg, rgb);
+                        handled = true;
+                    }
+                    Err((msg, rgb)) => {
+                        self.push_log(msg, rgb);
+                        handled = true;
+                    }
+                }
+            }
             if !handled {
                 self.try_travel_nearby_waypost();
             }
@@ -1846,6 +1883,30 @@ impl SimWorld {
                 rgb,
                 [rgb[0] * 4.4, rgb[1] * 4.4, rgb[2] * 4.4],
             );
+            self.push_log(msg, rgb);
+        }
+        if let Some(route_u8) = intent.launch_voyage {
+            let route = crate::maritime_voyage::MaritimeRouteId::from_u8(route_u8);
+            match self
+                .maritime_voyage
+                .launch_voyage(route, self.hero_build.copper_wen)
+            {
+                Ok((cost, msg, rgb)) => {
+                    self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_sub(cost);
+                    self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.86);
+                    self.push_log(msg, rgb);
+                }
+                Err((msg, rgb)) => self.push_log(msg, rgb),
+            }
+        }
+        if intent.cycle_festival {
+            let (msg, rgb) = self.festivals.cycle_next();
+            self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.72);
+            self.push_log(msg, rgb);
+        } else if let Some(fest_u8) = intent.set_festival {
+            let (msg, rgb) = self
+                .festivals
+                .set_festival(crate::festivals::SongFestivalId::from_u8(fest_u8), 2_400);
             self.push_log(msg, rgb);
         }
         if intent.cycle_menpai {
@@ -1999,6 +2060,7 @@ impl SimWorld {
                 WorldRegionId::HuashanPrecipice => 3,    // 永兴军路 (西岳华山)
                 WorldRegionId::EmeiCloudSummit => 18,    // 成都府路 (峨眉金顶)
                 WorldRegionId::QuanzhouPort => 16,       // 福建路 (泉州刺桐港 · 市舶司)
+                WorldRegionId::SongshanShaolin => 2,     // 京西北路 (嵩山少林 · 达摩石窟)
                 _ => 0,                                  // 京东东路 (清河镇)
             };
             self.survey_runtime.sync_circuit_and_economy(
@@ -2649,6 +2711,31 @@ impl SimWorld {
             &mut self.rng,
         ) {
             self.push_log(w_msg, w_rgb);
+        }
+        // M60: Step Northern Song Four-Season Living Festivals & Maritime Silk Road Voyages!
+        if let Some((f_msg, f_rgb)) = self.festivals.step_tick(self.weather.season) {
+            self.push_log(f_msg, f_rgb);
+        }
+        let martial_rating =
+            (self.player.max_hp as u32 / 8).saturating_add(u32::from(self.player.rage_bps) / 100);
+        let v_out = self.maritime_voyage.step_tick(
+            self.weather.regime.maritime_tailwind_bps(),
+            martial_rating,
+            &mut self.rng,
+        );
+        if v_out.copper_delta > 0 {
+            self.hero_build.copper_wen = self
+                .hero_build
+                .copper_wen
+                .saturating_add(v_out.copper_delta as u32);
+        }
+        if v_out.completed {
+            self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.92);
+        } else if v_out.pirate_repelled {
+            self.emit_audio(SimAudioKind::Deflect, 0.0, 0.88);
+        }
+        if let Some((v_msg, v_rgb)) = v_out.log {
+            self.push_log(v_msg, v_rgb);
         }
         // M54: Step deterministic Sacred Mountain-Climbing Ordeal & Nature-Reverence Engine!
         let qi_ratio_bps = ((self.player.qi_x10.max(0) as u64 * 10_000)
@@ -9064,6 +9151,8 @@ impl SimWorld {
         self.mountain_ordeal.hash_into(&mut h);
         self.weather.hash_into(&mut h);
         self.mountain_trials.hash_into(&mut h);
+        self.maritime_voyage.hash_into(&mut h);
+        self.festivals.hash_into(&mut h);
         for pool in &self.substance_pools {
             h.u32(pool.id)
                 .u8(pool.kind as u8)

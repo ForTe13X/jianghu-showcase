@@ -396,11 +396,11 @@ pub fn build_song_hip_ridges_mesh(width: f32, depth: f32, height: f32, with_ridg
 /// Spawns a complete concave *Yingzao Fashi* tiled hip roof with soffit fascia, curved hip ridges,
 /// exposed perimeter under-eave rafter tails (*chuanzi*), main ridge beam, and twin *chiwen* finials.
 #[allow(clippy::too_many_arguments)]
-pub fn spawn_curved_song_roof(
+pub fn spawn_curved_song_roof<M: Material>(
     parent: &mut ChildSpawnerCommands,
     meshes: &mut Assets<Mesh>,
     cube_m: &Handle<Mesh>,
-    roof_mat: Handle<StandardMaterial>,
+    roof_mat: Handle<M>,
     trim_mat: Handle<StandardMaterial>,
     dark_timber_mat: Handle<StandardMaterial>,
     ridge_mat: Handle<StandardMaterial>,
@@ -1625,21 +1625,28 @@ pub fn spawn_weathering_decals(
     }
 }
 
-/// Curated classical textured CC0/original interior dressing (`marsh-rug`, `river-print`, `gallery-stoneware`).
+/// Curated classical textured CC0/original interior dressing (`marsh-rug`, `river-print`, `gallery-stoneware`,
+/// plus M66 sheltered Northern Song parlor furnishings across Qinghe 1F/2F, Bianjing Fanlou & Suzhou Pavilion).
 pub fn spawn_curated_interior_dressing(commands: &mut Commands, tex: &ProceduralTextures) {
-    // Woven patterned floor rugs inside 清河酒楼大堂 & 听竹雅间 (grounded cleanly above floor y = 0.06)
-    commands.spawn((
-        WorldAssetRoot(tex.prop_marsh_rug.clone()),
-        Transform::from_xyz(-5.6, 0.066, -6.1).with_scale(Vec3::splat(1.52)),
-    ));
-    commands.spawn((
-        WorldAssetRoot(tex.prop_marsh_rug.clone()),
-        Transform::from_xyz(2.4, 0.066, -6.1).with_scale(Vec3::splat(1.24)),
-    ));
+    // Woven patterned floor rugs inside 清河酒楼大堂, 听竹雅间, 2F 雅阁, 汴京樊楼 & 姑苏醉仙楼
+    for &(x, y, z, s) in &[
+        (-5.6f32, 0.066f32, -6.1f32, 1.52f32),
+        (2.4, 0.066, -6.1, 1.24),
+        (-3.2, 3.556, -6.2, 1.38),
+        (91.5, 0.066, 81.0, 1.65),
+        (0.0, 0.066, 145.6, 1.55),
+    ] {
+        commands.spawn((
+            WorldAssetRoot(tex.prop_marsh_rug.clone()),
+            Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s)),
+        ));
+    }
     // Framed classical river landscape prints mounted flush on north interior walls facing +Z
     for &(x, y, z, s) in &[
         (-3.6f32, 1.48f32, -12.04f32, 1.55f32),
         (0.6, 1.48, -12.04, 1.45),
+        (3.4, 1.48, -12.04, 1.35),
+        (-3.2, 4.92, -12.04, 1.48),
         (28.5, 1.48, -10.04, 1.45),
     ] {
         commands.spawn((
@@ -1647,10 +1654,12 @@ pub fn spawn_curated_interior_dressing(commands: &mut Commands, tex: &Procedural
             Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s)),
         ));
     }
-    // Glazed stoneware ceramic vessel clusters resting neatly beside tea hall & apothecary walls
+    // Glazed stoneware ceramic vessel clusters resting neatly beside tea hall, parlor & apothecary walls
     for &(x, y, z, yaw, s) in &[
         (-10.2f32, 0.065f32, -11.2f32, 0.4f32, 2.15f32),
         (4.8, 0.065, -11.1, 1.8, 2.05),
+        (-10.8, 0.065, -0.8, 1.2, 1.95),
+        (-1.0, 0.065, -11.2, 2.2, 1.85),
         (26.0, 0.065, -9.2, 0.9, 1.95),
         (31.2, 0.065, -9.2, 2.5, 1.95),
     ] {
@@ -1659,6 +1668,30 @@ pub fn spawn_curated_interior_dressing(commands: &mut Commands, tex: &Procedural
             Transform::from_xyz(x, y, z)
                 .with_rotation(Quat::from_rotation_y(yaw))
                 .with_scale(Vec3::splat(s)),
+        ));
+    }
+    // M66: Sheltered indoor Northern Song parlor furnishings (foyer West Lake oiled-paper parasol stand,
+    // indoor *Boshan* bronze censers & 2F VIP chamber carved rosewood brocade garment rack — zero clipping!)
+    commands.spawn((
+        WorldAssetRoot(tex.glb_m47_parasol_stand.clone()),
+        Transform::from_xyz(-1.35, 0.055, -0.55)
+            .with_rotation(Quat::from_rotation_y(std::f32::consts::PI - 0.32))
+            .with_scale(Vec3::splat(0.86)),
+    ));
+    commands.spawn((
+        WorldAssetRoot(tex.glb_m47_pibo_crest.clone()),
+        Transform::from_xyz(3.2, 3.55, -10.2)
+            .with_rotation(Quat::from_rotation_y(std::f32::consts::PI - 0.18))
+            .with_scale(Vec3::splat(0.88)),
+    ));
+    for &(bx, by, bz, sc) in &[
+        (-1.2f32, 0.055f32, -9.8f32, 0.72f32),
+        (4.6, 0.055, -1.2, 0.70),
+        (1.6, 3.55, -2.4, 0.70),
+    ] {
+        commands.spawn((
+            WorldAssetRoot(tex.glb_m44_incense_brazier.clone()),
+            Transform::from_xyz(bx, by, bz).with_scale(Vec3::splat(sc)),
         ));
     }
 }

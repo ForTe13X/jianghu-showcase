@@ -1,0 +1,666 @@
+//! M68 Big Regional Expansion Foundation — Modular Region Pack Registry & Venue Anchors.
+//!
+//! Decouples future macro-regions (`R14–R21` across the `24 km × 24 km` Northern Song continent)
+//! from the monolithic `settlement.rs` core hub while preserving all 13 existing playable regions
+//! bit-exact. Every region registers:
+//! - Continent center `(anchor_mm)` and footprint half-extents (`bounds_half_mm`),
+//! - Climate band, cultural archetype, and Song Circuit (`SONG_CIRCUITS[23]`) link,
+//! - Data-driven `RegionVenueAnchor`s driving culturally distinct `RegionalLifeCohort`s.
+
+use crate::WorldRegionId;
+use jianghu_core::{cos_bps, sin_bps};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum RegionalClimate {
+    CentralPlainsMild = 0,
+    JiangnanHumid = 1,
+    AlpineHighland = 2,
+    HexiArid = 3,
+    MaritimeSubtropical = 4,
+    ShuBasinMist = 5,
+    SteppeFrontier = 6,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum CulturalArchetype {
+    UrbanMercantile = 0,
+    ImperialMetropolis = 1,
+    MonasticChan = 2,
+    DaoistMountain = 3,
+    MaritimeCosmopolis = 4,
+    ScholarGarden = 5,
+    FrontierGarrison = 6,
+    SilkRoadOasis = 7,
+    RuralPastoral = 8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum VenueArchetype {
+    HomeQuarter = 0,
+    MorningMarket = 1,
+    Winehouse = 2,
+    TeaHouse = 3,
+    CraftWorkshop = 4,
+    MonasticHall = 5,
+    HarborPier = 6,
+    ApothecaryClinic = 7,
+    Academy = 8,
+    GuardPost = 9,
+    GranaryCharity = 10,
+    WaterWell = 11,
+    BridgeGate = 12,
+    ExchangeBank = 13,
+    Caravanserai = 14,
+}
+
+/// Data-driven physical venue anchor inside any region (core hub or `24 km` continent expansion).
+#[derive(Clone, Copy, Debug)]
+pub struct RegionVenueAnchor {
+    pub archetype: VenueArchetype,
+    pub name_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub y_mm: i32,
+}
+
+impl RegionVenueAnchor {
+    /// Deterministic 8-slot personal-space apron (`r = 1.4..2.7 m`) preventing citizen stacking.
+    pub fn slot_pos_mm(self, slot_idx: u8) -> (i32, i32) {
+        let idx = slot_idx % 8;
+        let ring = idx / 4;
+        let spoke = u32::from(idx % 4);
+        let ang = ((spoke * 16_384 + u32::from(ring) * 8_192) & 0xFFFF) as u16;
+        let rad = if ring == 0 { 1_450 } else { 2_650 };
+        (
+            self.x_mm + (cos_bps(ang) * rad) / 10_000,
+            self.z_mm + (sin_bps(ang) * rad) / 10_000,
+        )
+    }
+}
+
+/// Unified descriptor for every existing (R01–R13) and planned continent expansion region (R14–R21).
+#[derive(Clone, Copy, Debug)]
+pub struct RegionPackDescriptor {
+    pub id_code: u8,
+    pub world_region: Option<WorldRegionId>,
+    pub code: &'static str,
+    pub name_zh: &'static str,
+    pub name_en: &'static str,
+    pub circuit_id: u8,
+    pub anchor_mm: (i32, i32),
+    pub bounds_half_mm: (i32, i32),
+    pub base_elev_mm: i32,
+    pub climate: RegionalClimate,
+    pub cultural_archetype: CulturalArchetype,
+    /// `true` for regions sitting outside the `±248 m` Core Hero Hub (`>= 1,200 m` horizon isolation).
+    pub is_continent_macro: bool,
+    /// `true` once full scene geometry + living cohort + playtest coverage are shipped.
+    pub is_playable_now: bool,
+    pub wave: u8,
+}
+
+pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
+    RegionPackDescriptor {
+        id_code: 0,
+        world_region: Some(WorldRegionId::QingheTown),
+        code: "region.jingdong.qinghe_town",
+        name_zh: "清河镇 · 虹桥漕市",
+        name_en: "Qinghe Town · Rainbow Bridge",
+        circuit_id: 0,
+        anchor_mm: (0, 6_000),
+        bounds_half_mm: (42_000, 38_000),
+        base_elev_mm: 0,
+        climate: RegionalClimate::CentralPlainsMild,
+        cultural_archetype: CulturalArchetype::UrbanMercantile,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 1,
+        world_region: Some(WorldRegionId::HerbValley),
+        code: "region.jingdong.herb_valley",
+        name_zh: "西山药谷 · 翠篁秘径",
+        name_en: "Western Herb Valley",
+        circuit_id: 0,
+        anchor_mm: (-72_000, -14_000),
+        bounds_half_mm: (34_000, 34_000),
+        base_elev_mm: 1_200,
+        climate: RegionalClimate::CentralPlainsMild,
+        cultural_archetype: CulturalArchetype::RuralPastoral,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 2,
+        world_region: Some(WorldRegionId::SouthFishery),
+        code: "region.jingdong.south_fishery",
+        name_zh: "南岸渔港 · 碧波苇荡",
+        name_en: "South Fishery Pier",
+        circuit_id: 0,
+        anchor_mm: (26_000, 48_000),
+        bounds_half_mm: (32_000, 26_000),
+        base_elev_mm: 0,
+        climate: RegionalClimate::JiangnanHumid,
+        cultural_archetype: CulturalArchetype::RuralPastoral,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 3,
+        world_region: Some(WorldRegionId::NorthernFrontier),
+        code: "region.jingxi.northern_frontier",
+        name_zh: "北境关隘 · 伏牛险寨",
+        name_en: "Northern Frontier Outpost",
+        circuit_id: 3,
+        anchor_mm: (0, -76_000),
+        bounds_half_mm: (38_000, 32_000),
+        base_elev_mm: 2_400,
+        climate: RegionalClimate::SteppeFrontier,
+        cultural_archetype: CulturalArchetype::FrontierGarrison,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 4,
+        world_region: Some(WorldRegionId::WudangPeak),
+        code: "region.jingxinan.wudang_peak",
+        name_zh: "武当山 · 紫霄仙观",
+        name_en: "Mount Wudang · Purple Cloud",
+        circuit_id: 4,
+        anchor_mm: (-108_000, -108_000),
+        bounds_half_mm: (42_000, 42_000),
+        base_elev_mm: 18_000,
+        climate: RegionalClimate::AlpineHighland,
+        cultural_archetype: CulturalArchetype::DaoistMountain,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 5,
+        world_region: Some(WorldRegionId::BianjingMetro),
+        code: "region.kaifeng.bianjing_metro",
+        name_zh: "汴京御街 · 樊楼坊市",
+        name_en: "Bianjing Imperial Avenue",
+        circuit_id: 2,
+        anchor_mm: (111_000, 102_000),
+        bounds_half_mm: (44_000, 44_000),
+        base_elev_mm: 0,
+        climate: RegionalClimate::CentralPlainsMild,
+        cultural_archetype: CulturalArchetype::ImperialMetropolis,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 6,
+        world_region: Some(WorldRegionId::WindcliffCitadel),
+        code: "region.hedong.windcliff_citadel",
+        name_zh: "听风悬城 · 绝壁雄关",
+        name_en: "Windcliff Citadel",
+        circuit_id: 7,
+        anchor_mm: (-108_000, 108_000),
+        bounds_half_mm: (42_000, 42_000),
+        base_elev_mm: 14_000,
+        climate: RegionalClimate::AlpineHighland,
+        cultural_archetype: CulturalArchetype::FrontierGarrison,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 7,
+        world_region: Some(WorldRegionId::QilianWilds),
+        code: "region.qinfeng.qilian_wilds",
+        name_zh: "祁连大漠 · 沧浪雪峰",
+        name_en: "Qilian Desert & Snow Peak",
+        circuit_id: 9,
+        anchor_mm: (108_000, 108_000),
+        bounds_half_mm: (46_000, 46_000),
+        base_elev_mm: 4_000,
+        climate: RegionalClimate::HexiArid,
+        cultural_archetype: CulturalArchetype::SilkRoadOasis,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 8,
+        world_region: Some(WorldRegionId::SuzhouPeachTerrace),
+        code: "region.liangzhe.suzhou_peach",
+        name_zh: "姑苏桃花坞 · 醉仙楼坊",
+        name_en: "Suzhou Peach Blossom Terrace",
+        circuit_id: 12,
+        anchor_mm: (0, 158_000),
+        bounds_half_mm: (42_000, 40_000),
+        base_elev_mm: 0,
+        climate: RegionalClimate::JiangnanHumid,
+        cultural_archetype: CulturalArchetype::ScholarGarden,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 9,
+        world_region: Some(WorldRegionId::HuashanPrecipice),
+        code: "region.yongxing.huashan_precipice",
+        name_zh: "西岳华山 · 苍龙岭剑宗",
+        name_en: "Mount Hua · Canglong Ridge",
+        circuit_id: 8,
+        anchor_mm: (-202_000, 128_000),
+        bounds_half_mm: (44_000, 44_000),
+        base_elev_mm: 32_000,
+        climate: RegionalClimate::AlpineHighland,
+        cultural_archetype: CulturalArchetype::DaoistMountain,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 10,
+        world_region: Some(WorldRegionId::EmeiCloudSummit),
+        code: "region.chengdu.emei_summit",
+        name_zh: "峨眉金顶 · 华藏云海",
+        name_en: "Mount Emei · Golden Summit",
+        circuit_id: 18,
+        anchor_mm: (201_000, 132_000),
+        bounds_half_mm: (44_000, 44_000),
+        base_elev_mm: 36_000,
+        climate: RegionalClimate::ShuBasinMist,
+        cultural_archetype: CulturalArchetype::MonasticChan,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 11,
+        world_region: Some(WorldRegionId::QuanzhouPort),
+        code: "region.fujian.quanzhou_port",
+        name_zh: "泉州刺桐港 · 市舶司",
+        name_en: "Quanzhou Zaytun Maritime Port",
+        circuit_id: 17,
+        anchor_mm: (54_000, -176_000),
+        bounds_half_mm: (46_000, 42_000),
+        base_elev_mm: 0,
+        climate: RegionalClimate::MaritimeSubtropical,
+        cultural_archetype: CulturalArchetype::MaritimeCosmopolis,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+    RegionPackDescriptor {
+        id_code: 12,
+        world_region: Some(WorldRegionId::SongshanShaolin),
+        code: "region.jingxibei.songshan_shaolin",
+        name_zh: "嵩山少林 · 达摩石窟",
+        name_en: "Mount Song · Shaolin Monastery",
+        circuit_id: 3,
+        anchor_mm: (-208_000, -198_000),
+        bounds_half_mm: (44_000, 44_000),
+        base_elev_mm: 34_000,
+        climate: RegionalClimate::AlpineHighland,
+        cultural_archetype: CulturalArchetype::MonasticChan,
+        is_continent_macro: false,
+        is_playable_now: true,
+        wave: 0,
+    },
+];
+
+/// Reserved `24 km × 24 km` continent macro-regions (`R14–R21`) spaced `>= 1,600 m` apart for
+/// zero visual horizon bleed (Wave 1: M69; Wave 2: M70; Wave 3: M71).
+pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
+    RegionPackDescriptor {
+        id_code: 13,
+        world_region: None,
+        code: "region.liangzhe.linan_westlake",
+        name_zh: "临安西湖 · 苏堤烟柳",
+        name_en: "Lin'an West Lake · Su Causeway",
+        circuit_id: 12,
+        anchor_mm: (1_850_000, 2_200_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 1_500,
+        climate: RegionalClimate::JiangnanHumid,
+        cultural_archetype: CulturalArchetype::ScholarGarden,
+        is_continent_macro: true,
+        is_playable_now: false,
+        wave: 1,
+    },
+    RegionPackDescriptor {
+        id_code: 14,
+        world_region: None,
+        code: "region.chengdu.jinjiang_brocade",
+        name_zh: "成都锦官 · 望江竹市",
+        name_en: "Chengdu Brocade Market & Jiaozi Bureau",
+        circuit_id: 18,
+        anchor_mm: (-3_200_000, 1_650_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 3_200,
+        climate: RegionalClimate::ShuBasinMist,
+        cultural_archetype: CulturalArchetype::UrbanMercantile,
+        is_continent_macro: true,
+        is_playable_now: false,
+        wave: 1,
+    },
+    RegionPackDescriptor {
+        id_code: 15,
+        world_region: None,
+        code: "region.qinfeng.dunhuang_mogao",
+        name_zh: "河西敦煌 · 鸣沙石窟",
+        name_en: "Dunhuang Mogao Grottoes & Caravanserai",
+        circuit_id: 9,
+        anchor_mm: (-4_800_000, -2_100_000),
+        bounds_half_mm: (100_000, 100_000),
+        base_elev_mm: 6_400,
+        climate: RegionalClimate::HexiArid,
+        cultural_archetype: CulturalArchetype::SilkRoadOasis,
+        is_continent_macro: true,
+        is_playable_now: false,
+        wave: 1,
+    },
+    RegionPackDescriptor {
+        id_code: 16,
+        world_region: None,
+        code: "region.jingxibei.luoyang_longmen",
+        name_zh: "洛阳龙门 · 伊水石窟",
+        name_en: "Luoyang Longmen & Peony Gardens",
+        circuit_id: 3,
+        anchor_mm: (-1_450_000, -1_600_000),
+        bounds_half_mm: (90_000, 90_000),
+        base_elev_mm: 2_800,
+        climate: RegionalClimate::CentralPlainsMild,
+        cultural_archetype: CulturalArchetype::ScholarGarden,
+        is_continent_macro: true,
+        is_playable_now: false,
+        wave: 2,
+    },
+    RegionPackDescriptor {
+        id_code: 17,
+        world_region: None,
+        code: "region.huainan.yangzhou_canal",
+        name_zh: "扬州二十四桥 · 漕运盐坊",
+        name_en: "Yangzhou 24-Bridge Grand Canal Locks",
+        circuit_id: 10,
+        anchor_mm: (2_100_000, 650_000),
+        bounds_half_mm: (90_000, 90_000),
+        base_elev_mm: 1_200,
+        climate: RegionalClimate::JiangnanHumid,
+        cultural_archetype: CulturalArchetype::UrbanMercantile,
+        is_continent_macro: true,
+        is_playable_now: false,
+        wave: 2,
+    },
+    RegionPackDescriptor {
+        id_code: 18,
+        world_region: None,
+        code: "region.hebei.yanyun_pass",
+        name_zh: "燕云雄关 · 居庸烽燧",
+        name_en: "Yanyun Frontier Pass & Horse Market",
+        circuit_id: 6,
+        anchor_mm: (-650_000, -3_900_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 9_800,
+        climate: RegionalClimate::SteppeFrontier,
+        cultural_archetype: CulturalArchetype::FrontierGarrison,
+        is_continent_macro: true,
+        is_playable_now: false,
+        wave: 2,
+    },
+    RegionPackDescriptor {
+        id_code: 19,
+        world_region: None,
+        code: "region.guangnan.guangzhou_fanfang",
+        name_zh: "广州番坊 · 南海波斯市",
+        name_en: "Guangzhou Fanfang Maritime Quarter",
+        circuit_id: 22,
+        anchor_mm: (1_600_000, 4_600_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 800,
+        climate: RegionalClimate::MaritimeSubtropical,
+        cultural_archetype: CulturalArchetype::MaritimeCosmopolis,
+        is_continent_macro: true,
+        is_playable_now: false,
+        wave: 3,
+    },
+    RegionPackDescriptor {
+        id_code: 20,
+        world_region: None,
+        code: "region.jingdong.taishan_ascent",
+        name_zh: "东岳泰山 · 十八盘南天门",
+        name_en: "Mount Tai · Southern Gate of Heaven",
+        circuit_id: 0,
+        anchor_mm: (3_400_000, -1_500_000),
+        bounds_half_mm: (100_000, 100_000),
+        base_elev_mm: 18_500,
+        climate: RegionalClimate::AlpineHighland,
+        cultural_archetype: CulturalArchetype::DaoistMountain,
+        is_continent_macro: true,
+        is_playable_now: false,
+        wave: 3,
+    },
+];
+
+/// Regional venue anchors for the 4 major outer-hub hubs populated with live M68 `RegionalLifeCohort`s.
+pub const BIANJING_VENUE_ANCHORS: [RegionVenueAnchor; 5] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Winehouse,
+        name_zh: "樊楼正店",
+        x_mm: 111_000,
+        z_mm: 96_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "御街瓦子市",
+        x_mm: 111_000,
+        z_mm: 108_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "潘楼茶肆",
+        x_mm: 102_000,
+        z_mm: 102_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Academy,
+        name_zh: "国子监太学",
+        x_mm: 120_000,
+        z_mm: 102_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::GuardPost,
+        name_zh: "开封府巡亭",
+        x_mm: 111_000,
+        z_mm: 115_000,
+        y_mm: 0,
+    },
+];
+
+pub const SUZHOU_VENUE_ANCHORS: [RegionVenueAnchor; 5] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Winehouse,
+        name_zh: "姑苏醉仙楼",
+        x_mm: 0,
+        z_mm: 154_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::CraftWorkshop,
+        name_zh: "桃花坞绣坊",
+        x_mm: -8_000,
+        z_mm: 162_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "沧浪品茗亭",
+        x_mm: 8_000,
+        z_mm: 162_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "平江河埠市",
+        x_mm: 0,
+        z_mm: 168_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HomeQuarter,
+        name_zh: "江南枕河院",
+        x_mm: 10_000,
+        z_mm: 156_000,
+        y_mm: 0,
+    },
+];
+
+pub const QUANZHOU_VENUE_ANCHORS: [RegionVenueAnchor; 5] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "刺桐西栈桥",
+        x_mm: 40_800,
+        z_mm: -178_000,
+        y_mm: 500,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::ExchangeBank,
+        name_zh: "福建市舶司",
+        x_mm: 54_000,
+        z_mm: -162_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Caravanserai,
+        name_zh: "泉州蕃坊客栈",
+        x_mm: 46_000,
+        z_mm: -166_000,
+        y_mm: 0,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::CraftWorkshop,
+        name_zh: "刺桐东栈桥",
+        x_mm: 67_200,
+        z_mm: -178_000,
+        y_mm: 500,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "海风茶肆",
+        x_mm: 54_000,
+        z_mm: -170_000,
+        y_mm: 0,
+    },
+];
+
+pub const SHAOLIN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MonasticHall,
+        name_zh: "大雄宝殿",
+        x_mm: -208_000,
+        z_mm: -202_000,
+        y_mm: 12_000,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Academy,
+        name_zh: "少林藏经阁",
+        x_mm: -208_000,
+        z_mm: -214_000,
+        y_mm: 16_000,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "禅堂斋房",
+        x_mm: -198_000,
+        z_mm: -196_000,
+        y_mm: 10_000,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::CraftWorkshop,
+        name_zh: "梅花桩武场",
+        x_mm: -216_000,
+        z_mm: -194_000,
+        y_mm: 10_000,
+    },
+];
+
+/// Unified catalog of all 21 Song Empire regions (`13` active core + `8` continent macro-regions).
+#[derive(Clone, Debug)]
+pub struct RegionRegistry {
+    pub descriptors: Vec<RegionPackDescriptor>,
+}
+
+impl RegionRegistry {
+    pub fn canonical() -> Self {
+        let mut descriptors =
+            Vec::with_capacity(CORE_HUB_DESCRIPTORS.len() + EXPANSION_MACRO_DESCRIPTORS.len());
+        descriptors.extend_from_slice(&CORE_HUB_DESCRIPTORS);
+        descriptors.extend_from_slice(&EXPANSION_MACRO_DESCRIPTORS);
+        Self { descriptors }
+    }
+
+    pub fn playable_count(&self) -> usize {
+        self.descriptors
+            .iter()
+            .filter(|d| d.is_playable_now)
+            .count()
+    }
+
+    pub fn continent_macro_regions(&self) -> impl Iterator<Item = &RegionPackDescriptor> {
+        self.descriptors.iter().filter(|d| d.is_continent_macro)
+    }
+
+    pub fn venues_for_region(region: WorldRegionId) -> &'static [RegionVenueAnchor] {
+        match region {
+            WorldRegionId::BianjingMetro => &BIANJING_VENUE_ANCHORS,
+            WorldRegionId::SuzhouPeachTerrace => &SUZHOU_VENUE_ANCHORS,
+            WorldRegionId::QuanzhouPort => &QUANZHOU_VENUE_ANCHORS,
+            WorldRegionId::SongshanShaolin => &SHAOLIN_VENUE_ANCHORS,
+            _ => &[],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m68_region_registry_enforces_zero_horizon_bleed_for_all_continent_expansions() {
+        let reg = RegionRegistry::canonical();
+        assert_eq!(reg.descriptors.len(), 21);
+        assert_eq!(reg.playable_count(), 13);
+
+        let macros: Vec<&RegionPackDescriptor> = reg.continent_macro_regions().collect();
+        assert_eq!(macros.len(), 8);
+        for d in &macros {
+            let dist_hub = (f64::from(d.anchor_mm.0).hypot(f64::from(d.anchor_mm.1))) * 0.001;
+            assert!(
+                dist_hub >= 1_200.0,
+                "Continent region {} sits too close to Core Hub ({dist_hub:.1} m < 1,200 m)",
+                d.code
+            );
+        }
+        for i in 0..macros.len() {
+            for j in (i + 1)..macros.len() {
+                let dx = f64::from(macros[i].anchor_mm.0 - macros[j].anchor_mm.0);
+                let dz = f64::from(macros[i].anchor_mm.1 - macros[j].anchor_mm.1);
+                let sep_m = dx.hypot(dz) * 0.001;
+                assert!(
+                    sep_m >= 1_200.0,
+                    "Continent regions {} and {} violate zero-horizon-bleed ({sep_m:.1} m < 1,200 m)",
+                    macros[i].code,
+                    macros[j].code
+                );
+            }
+        }
+    }
+}

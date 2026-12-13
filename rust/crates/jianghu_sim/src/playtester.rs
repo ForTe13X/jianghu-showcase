@@ -1,32 +1,35 @@
-//! M50/M55 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter Engine (`jianghu_sim::playtester`).
+//! M50/M55/M58/M61 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter Engine (`jianghu_sim::playtester`).
 //!
 //! Mimics diverse long-horizon human players purely through `SimWorld::step(PlayerIntent)` and
-//! public `SaveSnapshot` APIs across 7 distinct personas (`ExplorerParkourist`, `CombatMenpaiFuzzer`,
+//! public `SaveSnapshot` APIs across 9 distinct personas (`ExplorerParkourist`, `CombatMenpaiFuzzer`,
 //! `ArtisanGastronomeBiopic`, `SocialOutlawChaosMonkey`, `LongHorizonSoakBot`,
-//! `MountainPilgrimClimber`, `TombDungeonDelver`), running 12 continuous tick-by-tick defect
-//! oracles (including M54 Mountain Ordeal bounds & M34 Tomb-City PCG invariants) and emitting
-//! minimized deterministic repro capsules.
+//! `MountainPilgrimClimber`, `TombDungeonDelver`, `MaritimeWeatherMaster`, `ShaolinVoyageMaster`),
+//! running 12 continuous tick-by-tick defect oracles (including M54 Mountain Ordeal bounds,
+//! M56 Weather/Maritime, M57/M59 Summit Boss Trials, & M60 Maritime Voyages/Festivals) and
+//! emitting minimized deterministic repro capsules.
 
-use crate::{PlayerIntent, SimWorld};
+use crate::{MountainBossKind, PlayerIntent, SimWorld};
 use jianghu_core::{ContentRegistry, SaveSnapshot, StateHash, rng::mix_u64};
 use jianghu_world::{TombSiteId, WorldRegionId};
 use std::collections::VecDeque;
 
-/// Seven distinct autonomous player personas mimicking broad long-horizon playstyles.
+/// Nine distinct autonomous player personas mimicking broad long-horizon playstyles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum PlaytestPersona {
-    ExplorerParkourist = 0, // 轻功游侠 — all 11 regions, Qinggong leaps, mounts, scouting
+    ExplorerParkourist = 0, // 轻功游侠 — all 13 regions, Qinggong leaps, mounts, scouting
     CombatMenpaiFuzzer = 1, // 百战狂侠 — Soul Sacrifice combos, 10 Menpai skills, raids
     ArtisanGastronomeBiopic = 2, // 百工味圣 — cooking, forging, trading, biopic, save/load
     SocialOutlawChaosMonkey = 3, // 市井顽徒 — 13 activities, uniform swaps, crime & interrupts
     LongHorizonSoakBot = 4, // 百年行者 — 36,000-tick endurance soak & leak hunter
     MountainPilgrimClimber = 5, // 问道登峰客 — Huashan (32m), Emei (36m), Wudang sacred ordeal climbs
     TombDungeonDelver = 6, // 摸金探秘者 — seamless PCG underground tomb-city puzzles, boss & resets
+    MaritimeWeatherMaster = 7, // 海丝行商客 — Region 12 Quanzhou Port, all 6 weather regimes & M57 summit bosses
+    ShaolinVoyageMaster = 8, // 禅武海客 — Region 13 Songshan Shaolin (34m + Vajra Abbot), M60 Maritime Voyages & 4 Festivals
 }
 
 impl PlaytestPersona {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::ExplorerParkourist,
         Self::CombatMenpaiFuzzer,
         Self::ArtisanGastronomeBiopic,
@@ -34,6 +37,8 @@ impl PlaytestPersona {
         Self::LongHorizonSoakBot,
         Self::MountainPilgrimClimber,
         Self::TombDungeonDelver,
+        Self::MaritimeWeatherMaster,
+        Self::ShaolinVoyageMaster,
     ];
 
     pub const fn code(self) -> &'static str {
@@ -45,6 +50,8 @@ impl PlaytestPersona {
             Self::LongHorizonSoakBot => "LONG_HORIZON_SOAK",
             Self::MountainPilgrimClimber => "MOUNTAIN_PILGRIM_CLIMBER",
             Self::TombDungeonDelver => "TOMB_DUNGEON_DELVER",
+            Self::MaritimeWeatherMaster => "MARITIME_WEATHER_MASTER",
+            Self::ShaolinVoyageMaster => "SHAOLIN_VOYAGE_MASTER",
         }
     }
 
@@ -57,6 +64,8 @@ impl PlaytestPersona {
             Self::LongHorizonSoakBot => "百年行者",
             Self::MountainPilgrimClimber => "问道登峰客",
             Self::TombDungeonDelver => "摸金探秘者",
+            Self::MaritimeWeatherMaster => "海丝行商客",
+            Self::ShaolinVoyageMaster => "禅武海客",
         }
     }
 
@@ -147,11 +156,15 @@ pub struct PersonaPlaytestReport {
     pub peak_transit_len: usize,
     pub summits_reached_mask: u8,
     pub tomb_entries_total: u32,
+    pub weather_transitions_seen: u32,
+    pub mountain_trial_clears: u32,
+    pub voyages_completed: u32,
+    pub festivals_mask: u8,
     pub defects: Vec<DefectReproCapsule>,
     pub final_hash: StateHash,
 }
 
-/// Full M50/M55 campaign report across all 7 autonomous personas (`117,000` ticks at default duration).
+/// Full M50/M55/M58/M61 campaign report across all 9 autonomous personas (`144,000` ticks at default duration).
 #[derive(Clone, Debug)]
 pub struct AutonomousPlaytestSuiteReport {
     pub total_ticks: u64,
@@ -300,9 +313,9 @@ impl AutonomousPlayerBot {
 
         match self.persona {
             PlaytestPersona::ExplorerParkourist => {
-                // Visit all 12 Song regions (including Huashan, Emei & Quanzhou Port!) via genuine waypost travel
-                if t > 0 && t.is_multiple_of(1_050) {
-                    self.target_region_cursor = (self.target_region_cursor + 1) % 12;
+                // Visit all 13 Song regions (including Huashan, Emei, Quanzhou Port & Songshan Shaolin!)
+                if t > 0 && t.is_multiple_of(950) {
+                    self.target_region_cursor = (self.target_region_cursor + 1) % 13;
                     intent.travel_region = Some(self.target_region_cursor);
                 }
                 if t.is_multiple_of(110) {
@@ -420,8 +433,8 @@ impl AutonomousPlayerBot {
             }
             PlaytestPersona::LongHorizonSoakBot => {
                 // Mixed endurance workload across 36,000 ticks hunting slow leaks & long-horizon drift
-                if t > 0 && t.is_multiple_of(2_850) {
-                    self.target_region_cursor = (self.target_region_cursor + 1) % 12;
+                if t > 0 && t.is_multiple_of(2_600) {
+                    self.target_region_cursor = (self.target_region_cursor + 1) % 13;
                     intent.travel_region = Some(self.target_region_cursor);
                 }
                 intent.trigger_held = (t % 90) < 18;
@@ -709,6 +722,351 @@ impl AutonomousPlayerBot {
                     }
                 }
             }
+            PlaytestPersona::MaritimeWeatherMaster => {
+                // M58 Persona 8 (`海丝行商客`): explores Region 12 Quanzhou Maritime Port jetties,
+                // cycles all 6 dynamic Northern Song weather regimes, then ascends Mt. Huashan & Mt. Emei
+                // to duel both M57 Sacred Mountain Grandmasters with aerial Qinggong counters!
+                intent.jump_pressed = false;
+                if t == 0 {
+                    intent.travel_region = Some(WorldRegionId::QuanzhouPort as u8);
+                    self.mountain_stage = 0;
+                    self.phase_ticks = 0;
+                }
+                match world.active_region {
+                    WorldRegionId::QuanzhouPort => {
+                        self.phase_ticks = self.phase_ticks.saturating_add(1);
+                        if self.phase_ticks.is_multiple_of(110) {
+                            intent.cycle_weather = true;
+                        }
+                        let (gx, gz) = if self.phase_ticks < 220 {
+                            (40_000, -149_000)
+                        } else if self.phase_ticks < 460 {
+                            (40_000, -184_000) // West Deep-Water Timber Jetty
+                        } else if self.phase_ticks < 600 {
+                            (68_000, -162_000)
+                        } else {
+                            (68_000, -184_000) // East Deep-Water Timber Jetty
+                        };
+                        let (mx, mz) =
+                            Self::steer_towards_int(world.player.x_mm, world.player.z_mm, gx, gz);
+                        intent.move_x = if self.detour_ticks > 0 {
+                            self.heading_x
+                        } else {
+                            mx
+                        };
+                        intent.move_z = if self.detour_ticks > 0 {
+                            self.heading_z
+                        } else {
+                            mz
+                        };
+                        intent.aim_x = mx;
+                        intent.aim_z = mz;
+                        if self.phase_ticks.is_multiple_of(180) {
+                            intent.scout_pressed = true;
+                        }
+                        if self.phase_ticks >= 720 {
+                            intent.travel_region = Some(WorldRegionId::HuashanPrecipice as u8);
+                            self.mountain_stage = 1;
+                            self.phase_ticks = 0;
+                        }
+                    }
+                    WorldRegionId::HuashanPrecipice => {
+                        if world.player.elevation_mm < 31_000 {
+                            if world.mountain_ordeal.at_rest_shrine
+                                && world.mountain_ordeal.grip_stamina_bps < 8_400
+                            {
+                                intent.move_x = 0;
+                                intent.move_z = 0;
+                            } else {
+                                let (mx, mz) = Self::steer_towards_int(
+                                    world.player.x_mm,
+                                    world.player.z_mm,
+                                    -202_000,
+                                    126_000,
+                                );
+                                intent.move_x = mx;
+                                intent.move_z = mz;
+                                intent.aim_x = mx;
+                                intent.aim_z = mz;
+                                if !world.mountain_ordeal.on_iron_chain && t.is_multiple_of(90) {
+                                    intent.dash_pressed = true;
+                                }
+                            }
+                            self.phase_ticks = 0;
+                        } else {
+                            self.phase_ticks = self.phase_ticks.saturating_add(1);
+                            let b = &world.mountain_trials.bosses[0];
+                            if self.phase_ticks == 5
+                                && world.mountain_trials.active_trial
+                                    != Some(MountainBossKind::HuashanSwordSaint)
+                            {
+                                intent.start_mountain_trial = Some(0);
+                            }
+                            let (mx, mz) = Self::steer_towards_int(
+                                world.player.x_mm,
+                                world.player.z_mm,
+                                b.x_mm,
+                                b.z_mm,
+                            );
+                            intent.move_x = mx;
+                            intent.move_z = mz;
+                            intent.aim_x = mx;
+                            intent.aim_z = mz;
+                            if self.phase_ticks.is_multiple_of(26) {
+                                intent.jump_pressed = true; // Aerial Qinggong +55% counter!
+                            }
+                            intent.trigger_held = (self.phase_ticks % 22) < 15;
+                            intent.guard_held = (self.phase_ticks % 64) >= 56;
+                            if self.phase_ticks.is_multiple_of(70) {
+                                intent.cast_menpai_skill = Some(0);
+                            }
+                            if (self.phase_ticks > 40
+                                && world.mountain_trials.active_trial.is_none()
+                                && b.clears >= 1)
+                                || self.phase_ticks >= 900
+                            {
+                                intent.travel_region = Some(WorldRegionId::EmeiCloudSummit as u8);
+                                self.mountain_stage = 2;
+                                self.phase_ticks = 0;
+                            }
+                        }
+                    }
+                    WorldRegionId::EmeiCloudSummit => {
+                        if world.player.elevation_mm < 35_000 {
+                            if world.mountain_ordeal.at_rest_shrine
+                                && world.mountain_ordeal.grip_stamina_bps < 8_400
+                            {
+                                intent.move_x = 0;
+                                intent.move_z = 0;
+                            } else {
+                                let (mx, mz) = Self::steer_towards_int(
+                                    world.player.x_mm,
+                                    world.player.z_mm,
+                                    201_000,
+                                    125_800,
+                                );
+                                intent.move_x = mx;
+                                intent.move_z = mz;
+                                intent.aim_x = mx;
+                                intent.aim_z = mz;
+                                if !world.mountain_ordeal.on_iron_chain && t.is_multiple_of(90) {
+                                    intent.dash_pressed = true;
+                                }
+                            }
+                            self.phase_ticks = 0;
+                        } else {
+                            self.phase_ticks = self.phase_ticks.saturating_add(1);
+                            let b = &world.mountain_trials.bosses[1];
+                            if self.phase_ticks == 5
+                                && world.mountain_trials.active_trial
+                                    != Some(MountainBossKind::EmeiGoldenAbbot)
+                            {
+                                intent.start_mountain_trial = Some(1);
+                            }
+                            let (mx, mz) = Self::steer_towards_int(
+                                world.player.x_mm,
+                                world.player.z_mm,
+                                b.x_mm,
+                                b.z_mm,
+                            );
+                            intent.move_x = mx;
+                            intent.move_z = mz;
+                            intent.aim_x = mx;
+                            intent.aim_z = mz;
+                            if self.phase_ticks.is_multiple_of(26) {
+                                intent.jump_pressed = true;
+                            }
+                            intent.trigger_held = (self.phase_ticks % 22) < 15;
+                            intent.guard_held = (self.phase_ticks % 64) >= 56;
+                            if self.phase_ticks.is_multiple_of(70) {
+                                intent.cast_menpai_skill = Some(8); // Emei Frost Lotus vs Abbot!
+                            }
+                            if (self.phase_ticks > 40
+                                && world.mountain_trials.active_trial.is_none()
+                                && b.clears >= 1)
+                                || self.phase_ticks >= 900
+                            {
+                                intent.travel_region = Some(WorldRegionId::QuanzhouPort as u8);
+                                self.mountain_stage = 0;
+                                self.phase_ticks = 0;
+                            }
+                        }
+                    }
+                    _ => {
+                        intent.travel_region = Some(WorldRegionId::QuanzhouPort as u8);
+                    }
+                }
+            }
+            PlaytestPersona::ShaolinVoyageMaster => {
+                // M61 Persona 9 (`禅武海客`): ascends Region 13 Songshan Shaolin (`0 -> 14 -> 26 m`),
+                // duels & defeats M59 Grandmaster `玄慈方丈` (`start_mountain_trial = Some(2)`),
+                // climbs the west flank stair onto `34 m` `五乳峰 · 达摩面壁石窟` (summit bit `3`),
+                // then travels to Region 12 Quanzhou Port to launch Maritime Silk Road voyages and
+                // celebrate all 4 Northern Song seasonal festivals!
+                intent.jump_pressed = false;
+                if t == 0 {
+                    intent.travel_region = Some(WorldRegionId::SongshanShaolin as u8);
+                    self.mountain_stage = 0;
+                    self.phase_ticks = 0;
+                }
+                match world.active_region {
+                    WorldRegionId::SongshanShaolin => {
+                        if self.mountain_stage == 0 {
+                            if world.player.elevation_mm < 25_000 {
+                                if world.mountain_ordeal.at_rest_shrine
+                                    && world.mountain_ordeal.grip_stamina_bps < 8_400
+                                {
+                                    intent.move_x = 0;
+                                    intent.move_z = 0;
+                                } else {
+                                    let (mx, mz) = Self::steer_towards_int(
+                                        world.player.x_mm,
+                                        world.player.z_mm,
+                                        -208_000,
+                                        -197_200,
+                                    );
+                                    intent.move_x = mx;
+                                    intent.move_z = mz;
+                                    intent.aim_x = mx;
+                                    intent.aim_z = mz;
+                                    if t.is_multiple_of(85) {
+                                        intent.dash_pressed = true;
+                                    }
+                                }
+                                self.phase_ticks = 0;
+                            } else {
+                                self.phase_ticks = self.phase_ticks.saturating_add(1);
+                                let b = &world.mountain_trials.bosses[2];
+                                if self.phase_ticks == 5
+                                    && world.mountain_trials.active_trial
+                                        != Some(MountainBossKind::ShaolinVajraAbbot)
+                                {
+                                    intent.start_mountain_trial = Some(2);
+                                }
+                                let (mx, mz) = Self::steer_towards_int(
+                                    world.player.x_mm,
+                                    world.player.z_mm,
+                                    b.x_mm,
+                                    b.z_mm,
+                                );
+                                intent.move_x = mx;
+                                intent.move_z = mz;
+                                intent.aim_x = mx;
+                                intent.aim_z = mz;
+                                if self.phase_ticks.is_multiple_of(26) {
+                                    intent.jump_pressed = true; // Aerial Qinggong +55% Vajra counter!
+                                }
+                                intent.trigger_held = (self.phase_ticks % 22) < 15;
+                                intent.guard_held = (self.phase_ticks % 64) >= 56;
+                                if self.phase_ticks.is_multiple_of(65) {
+                                    intent.cast_menpai_skill = Some(7); // Shaolin Dharma Bell Palm!
+                                }
+                                if (self.phase_ticks > 40
+                                    && world.mountain_trials.active_trial.is_none()
+                                    && b.clears >= 1)
+                                    || self.phase_ticks >= 900
+                                {
+                                    self.mountain_stage = 1;
+                                    self.phase_ticks = 0;
+                                }
+                            }
+                        } else if self.mountain_stage == 1 {
+                            if world.player.elevation_mm < 33_000 {
+                                // Align cleanly with west flank Ramp 3 (`x: -225.5..-219.0`, `z: -205..-213`)
+                                let (gx, gz) = if world.player.x_mm > -220_000
+                                    && world.player.z_mm > -205_500
+                                {
+                                    (-222_200, -201_000)
+                                } else {
+                                    (-222_200, -217_500)
+                                };
+                                let (mx, mz) = Self::steer_towards_int(
+                                    world.player.x_mm,
+                                    world.player.z_mm,
+                                    gx,
+                                    gz,
+                                );
+                                intent.move_x = mx;
+                                intent.move_z = mz;
+                                intent.aim_x = mx;
+                                intent.aim_z = mz;
+                                self.phase_ticks = 0;
+                            } else {
+                                // Reached 34 m `五乳峰 · 达摩面壁石窟` summit!
+                                self.phase_ticks = self.phase_ticks.saturating_add(1);
+                                let (mx, mz) = Self::steer_towards_int(
+                                    world.player.x_mm,
+                                    world.player.z_mm,
+                                    -208_000,
+                                    -217_200,
+                                );
+                                intent.move_x = mx;
+                                intent.move_z = mz;
+                                intent.aim_x = mx;
+                                intent.aim_z = mz;
+                                if self.phase_ticks >= 90 {
+                                    intent.travel_region = Some(WorldRegionId::QuanzhouPort as u8);
+                                    self.mountain_stage = 2;
+                                    self.phase_ticks = 0;
+                                }
+                            }
+                        } else {
+                            intent.travel_region = Some(WorldRegionId::QuanzhouPort as u8);
+                        }
+                    }
+                    WorldRegionId::QuanzhouPort => {
+                        self.phase_ticks = self.phase_ticks.saturating_add(1);
+                        let (gx, gz) = if self.phase_ticks < 240 {
+                            (40_000, -168_000)
+                        } else if self.phase_ticks < 600 {
+                            (40_000, -184_000)
+                        } else {
+                            (68_000, -180_000)
+                        };
+                        let (mx, mz) =
+                            Self::steer_towards_int(world.player.x_mm, world.player.z_mm, gx, gz);
+                        intent.move_x = if self.detour_ticks > 0 {
+                            self.heading_x
+                        } else {
+                            mx
+                        };
+                        intent.move_z = if self.detour_ticks > 0 {
+                            self.heading_z
+                        } else {
+                            mz
+                        };
+                        intent.aim_x = mx;
+                        intent.aim_z = mz;
+                        if world.maritime_voyage.active.is_none()
+                            && self.phase_ticks.is_multiple_of(30)
+                        {
+                            let route_idx = ((self.phase_ticks / 30) % 4) as u8;
+                            let route = crate::maritime_voyage::MaritimeRouteId::from_u8(route_idx);
+                            let chosen = if world.hero_build.copper_wen >= route.charter_cost_wen()
+                            {
+                                route_idx
+                            } else {
+                                0
+                            };
+                            intent.launch_voyage = Some(chosen);
+                        }
+                        if self.phase_ticks.is_multiple_of(130) {
+                            intent.cycle_festival = true;
+                        }
+                        if self.phase_ticks.is_multiple_of(220) {
+                            intent.cycle_weather = true;
+                        }
+                        if self.phase_ticks >= 1_800 {
+                            intent.travel_region = Some(WorldRegionId::SongshanShaolin as u8);
+                            self.mountain_stage = 0;
+                            self.phase_ticks = 0;
+                        }
+                    }
+                    _ => {
+                        intent.travel_region = Some(WorldRegionId::SongshanShaolin as u8);
+                    }
+                }
+            }
         }
         intent
     }
@@ -770,6 +1128,7 @@ pub fn run_persona_playtest(
     let mut save_roundtrips_checked = 0u32;
     let mut tomb_entries_total = 0u32;
     let mut was_in_tomb = false;
+    let mut festivals_mask = 1u8 << (world.festivals.active as u8);
 
     let mut peak_vfx = 0usize;
     let mut peak_audio = 0usize;
@@ -834,6 +1193,7 @@ pub fn run_persona_playtest(
 
         world.step(intent);
         regions_mask |= 1u16 << (world.active_region as u8);
+        festivals_mask |= 1u8 << (world.festivals.active as u8);
         if world.active_tomb.active_inside && !was_in_tomb {
             tomb_entries_total = tomb_entries_total.saturating_add(1);
         }
@@ -876,6 +1236,11 @@ pub fn run_persona_playtest(
             || world.mountain_ordeal.altitude_chill_bps > 10_000
             || world.mountain_ordeal.reverence_awe_bps > 10_000
             || world.mountain_ordeal.wind_gust_bps.abs() > 10_000
+            || world.festivals.lantern_count > 48
+            || world
+                .maritime_voyage
+                .active
+                .is_some_and(|v| v.progress_units > v.total_units)
         {
             record_defect(
                 &mut defects,
@@ -1102,13 +1467,17 @@ pub fn run_persona_playtest(
         peak_transit_len: peak_transit,
         summits_reached_mask: world.mountain_ordeal.summits_reached_mask,
         tomb_entries_total,
+        weather_transitions_seen: world.weather.transitions_total,
+        mountain_trial_clears: world.mountain_trials.total_clears,
+        voyages_completed: world.maritime_voyage.voyages_completed,
+        festivals_mask,
         defects,
         final_hash: world.state_hash(),
     }
 }
 
-/// Runs the full 7-persona M50/M55 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter Suite
-/// (`117,000` ticks at default duration) plus bit-exact determinism verification!
+/// Runs the full 9-persona M50/M55/M58/M61 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter Suite
+/// (`144,000` ticks at default duration) plus bit-exact determinism verification!
 pub fn run_m50_autonomous_playtest_suite(
     seed: u64,
     scale_div: u32,
@@ -1163,13 +1532,13 @@ mod tests {
 
     #[test]
     fn m50_five_persona_autonomous_playtest_exposes_zero_defects_and_is_deterministic() {
-        // Fast unit-test horizon (`scale_div = 10` -> 11,700 real ticks across all 7 personas!)
+        // Fast unit-test horizon (`scale_div = 10` -> 14,400 real ticks across all 9 personas!)
         let rep = run_m50_autonomous_playtest_suite(5000, 10);
         assert!(
             rep.determinism_verified,
             "autonomous playtester replay must be 100% bit-exact deterministic"
         );
-        assert_eq!(rep.persona_reports.len(), 7);
+        assert_eq!(rep.persona_reports.len(), 9);
         for pr in &rep.persona_reports {
             assert!(
                 pr.defects.is_empty(),
@@ -1180,7 +1549,63 @@ mod tests {
             );
         }
         assert_eq!(rep.total_defects, 0);
-        assert!(rep.total_ticks >= 11_700);
+        assert!(rep.total_ticks >= 14_400);
+    }
+
+    #[test]
+    fn m61_shaolin_voyage_master_conquers_shaolin_voyages_and_festivals_with_zero_defects() {
+        let rep = run_persona_playtest(PlaytestPersona::ShaolinVoyageMaster, 6100, 4_200, 512);
+        assert!(
+            rep.defects.is_empty(),
+            "ShaolinVoyageMaster exposed defects: {:?}",
+            rep.defects.first()
+        );
+        assert!(
+            (rep.summits_reached_mask & (1 << 3)) != 0,
+            "ShaolinVoyageMaster must climb Songshan Shaolin 34 m Dharma Cave summit (mask={:#b})",
+            rep.summits_reached_mask
+        );
+        assert!(
+            rep.mountain_trial_clears >= 1,
+            "ShaolinVoyageMaster must clear M59 Shaolin Vajra Abbot grandmaster trial (clears={})",
+            rep.mountain_trial_clears
+        );
+        assert!(
+            rep.voyages_completed >= 1,
+            "ShaolinVoyageMaster must complete >=1 Maritime Silk Road voyage from Quanzhou (voy={})",
+            rep.voyages_completed
+        );
+        assert_eq!(
+            rep.festivals_mask & 0b1111,
+            0b1111,
+            "ShaolinVoyageMaster must exercise all 4 Northern Song seasonal festivals (mask={:#b})",
+            rep.festivals_mask
+        );
+    }
+
+    #[test]
+    fn m58_maritime_weather_master_tests_quanzhou_weather_and_summit_bosses_with_zero_defects() {
+        let rep = run_persona_playtest(PlaytestPersona::MaritimeWeatherMaster, 5800, 3_600, 512);
+        assert!(
+            rep.defects.is_empty(),
+            "MaritimeWeatherMaster exposed defects: {:?}",
+            rep.defects.first()
+        );
+        assert!(
+            rep.regions_visited >= 3,
+            "MaritimeWeatherMaster must visit Quanzhou + Huashan + Emei (visited={})",
+            rep.regions_visited
+        );
+        assert!(
+            rep.weather_transitions_seen >= 4,
+            "MaritimeWeatherMaster must exercise >=4 dynamic weather regimes (seen={})",
+            rep.weather_transitions_seen
+        );
+        assert!(
+            rep.mountain_trial_clears >= 1,
+            "MaritimeWeatherMaster must clear at least one M57 sacred summit boss trial (clears={})",
+            rep.mountain_trial_clears
+        );
     }
 
     #[test]

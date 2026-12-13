@@ -4811,9 +4811,16 @@ pub fn sync_boss_telegraphs(
                     (f32::from(half_arc_u16) / 65_536.0) * std::f32::consts::TAU,
                 ),
             };
-            let (core, rim) = if tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 1 {
-                // M57 Emei Golden-Summit Buddhist Solar Lotus Telegraph (luminous amber-gold!)
-                if tg.enraged {
+            let (core, rim) = if tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 1
+                || tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 2
+            {
+                // M57/M59 Emei Golden-Summit & Shaolin Vajra Buddhist Solar Lotus Telegraphs!
+                if tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 2 {
+                    (
+                        Vec4::new(3.90, 1.65, 0.18, 0.96),
+                        Vec4::new(0.62, 0.22, 0.03, 0.18),
+                    )
+                } else if tg.enraged {
                     (
                         Vec4::new(3.85, 2.25, 0.32, 0.96),
                         Vec4::new(0.56, 0.28, 0.04, 0.18),

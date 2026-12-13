@@ -17,6 +17,7 @@ mod particles;
 mod raid_render;
 mod showcase;
 mod sky_clouds;
+mod song_cloth;
 mod textures;
 mod tomb_render;
 mod track_qa;
@@ -49,13 +50,18 @@ use bevy::{
     input::mouse::MouseWheel,
     light::{
         Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder,
-        DirectionalLightShadowMap, ShadowFilteringMethod, atmosphere::ScatteringMedium,
+        DirectionalLightShadowMap, ShadowFilteringMethod, VolumetricFog, VolumetricLight,
+        atmosphere::ScatteringMedium,
     },
     pbr::{
         ContactShadows, DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion,
         ScreenSpaceAmbientOcclusionQualityLevel,
     },
-    post_process::bloom::Bloom,
+    post_process::{
+        bloom::Bloom,
+        dof::{DepthOfField, DepthOfFieldMode},
+        effect_stack::Vignette,
+    },
     prelude::*,
     render::view::ColorGrading,
     window::{PrimaryWindow, WindowResolution},
@@ -82,6 +88,7 @@ use particles::{init_particle_pool, tick_particle_pool};
 use raid_render::{spawn_raid_zones_and_chests, sync_maze_mechanisms, sync_raid_zones_and_chests};
 use showcase::{ShowcaseDirector, ShowcaseKind};
 use sky_clouds::{SkyCloudDomeState, sync_sky_cloud_dome};
+use song_cloth::SongClothPlugin;
 use std::{
     env,
     path::PathBuf,
@@ -89,6 +96,7 @@ use std::{
 };
 use textures::{
     GeoTerrainMaterial, ProceduralTextures, SongLatticeWindowMaterial, SongWaterMaterial,
+    SongWeatheredFacadeMaterial, SongWetPavementMaterial,
 };
 use tomb_render::{spawn_overworld_tomb_entrances, sync_tomb_dungeon_scene};
 use track_qa::LifetimeTrackRecorder;
@@ -98,14 +106,15 @@ use vfx::{
 };
 use world_map::{WorldMapState, handle_world_map_input, spawn_world_map_ui, update_world_map_ui};
 use world_render::{
-    ArchVizPose, CameraMode, SunLight, TimeOfDay, spawn_m3_cruising_boats, spawn_settlement,
-    sync_clue_nodes, sync_m3_atmosphere_and_traffic, sync_m18_ambient_vfx, sync_m20_world_dynamics,
-    sync_resource_nodes, sync_settlement_state,
+    ActiveRegionResidency, ArchVizPose, CameraMode, CinemaScopeState, SunLight, TimeOfDay,
+    spawn_m3_cruising_boats, spawn_settlement, sync_active_region_residency, sync_clue_nodes,
+    sync_festival_sky_lanterns, sync_m3_atmosphere_and_traffic, sync_m18_ambient_vfx,
+    sync_m20_world_dynamics, sync_resource_nodes, sync_settlement_state,
 };
 use wuxia_mythos::{M35OverlayState, spawn_m35_overlays, sync_m35_overlays};
 use wuxia_overlay::{
-    spawn_wuxia_overlay, sync_minimap_poi_pips, update_minimap_buff_tray, update_minimap_overlay,
-    update_world_nameplates_and_popups,
+    spawn_wuxia_overlay, sync_minimap_poi_pips, update_cinemascope_overlay,
+    update_minimap_buff_tray, update_minimap_overlay, update_world_nameplates_and_popups,
 };
 
 #[derive(Component)]
@@ -132,6 +141,7 @@ pub struct LaunchConfig {
     frames_dir: PathBuf,
     track_log: Option<PathBuf>,
     initial_camera_mode: CameraMode,
+    cinematic_start: bool,
 }
 
 impl LaunchConfig {
@@ -149,6 +159,7 @@ impl LaunchConfig {
             frames_dir: PathBuf::from("../reports/raw/bevy_showcase/frames"),
             track_log: None,
             initial_camera_mode: CameraMode::IsometricOrtho,
+            cinematic_start: false,
         };
         let mut args = env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -203,6 +214,20 @@ impl LaunchConfig {
                 }
                 "--m52-full-integration" => cfg.showcase = Some(ShowcaseKind::FullIntegrationM52),
                 "--m55-sacred-mountains" => cfg.showcase = Some(ShowcaseKind::SacredMountainsM55),
+                "--m58-maritime-weather" => {
+                    cfg.showcase = Some(ShowcaseKind::MaritimeWeatherBossM58)
+                }
+                "--m61-shaolin-festivals" => {
+                    cfg.showcase = Some(ShowcaseKind::ShaolinVoyageFestivalM61)
+                }
+                "--m64-cinematic-v2" => cfg.showcase = Some(ShowcaseKind::CinematicUpgradeV2M64),
+                "--m66-props-furnishing" => {
+                    cfg.showcase = Some(ShowcaseKind::PropsFurnishingOverhaulM66)
+                }
+                "--m68-expansion-prep" => cfg.showcase = Some(ShowcaseKind::CityArchExpansionM68),
+                "--cinematic" => {
+                    cfg.cinematic_start = true;
+                }
                 "--track-log" => {
                     if let Some(v) = args.next() {
                         cfg.track_log = Some(PathBuf::from(v));
@@ -357,10 +382,20 @@ fn main() {
         MaterialPlugin::<WuxiaVfxMaterial>::default(),
         MaterialPlugin::<GeoTerrainMaterial>::default(),
         MaterialPlugin::<SongLatticeWindowMaterial>::default(),
+        MaterialPlugin::<SongWetPavementMaterial>::default(),
+        MaterialPlugin::<SongWeatheredFacadeMaterial>::default(),
         SongCrowdVatPlugin,
+        SongClothPlugin,
     ))
+    .init_resource::<ActiveRegionResidency>()
     .insert_resource(SimRes(sim))
     .insert_resource(cfg.initial_camera_mode)
+    .insert_resource(CinemaScopeState {
+        active: cfg.cinematic_start,
+        hud_clean: false,
+        dof_focal_override: None,
+        title_card: None,
+    })
     .init_resource::<SkyCloudDomeState>()
     .insert_resource(DirectionalLightShadowMap { size: 4096 })
     .insert_resource(UiScale((cfg.height as f32 / 760.0).clamp(1.0, 2.5)))
@@ -419,6 +454,8 @@ fn main() {
                     sync_settlement_state,
                     sync_raid_zones_and_chests,
                     sync_m3_atmosphere_and_traffic,
+                    sync_active_region_residency,
+                    sync_festival_sky_lanterns,
                     sync_player_and_telegraph,
                     sync_mountain_trial_bosses_and_rim_light,
                     sync_hero_uniform_and_aura,
@@ -468,6 +505,7 @@ fn main() {
                     update_world_map_ui,
                     sync_m35_overlays,
                     sync_open_road_world_and_hud,
+                    update_cinemascope_overlay,
                 )
                     .chain(),
                 (
@@ -498,6 +536,8 @@ fn main() {
                     sync_m20_world_dynamics,
                     sync_raid_zones_and_chests,
                     sync_m3_atmosphere_and_traffic,
+                    sync_active_region_residency,
+                    sync_festival_sky_lanterns,
                 )
                     .chain(),
                 (
@@ -555,6 +595,7 @@ fn main() {
                     update_world_map_ui,
                     sync_m35_overlays,
                     sync_open_road_world_and_hud,
+                    update_cinemascope_overlay,
                 )
                     .chain(),
             )
@@ -563,6 +604,16 @@ fn main() {
     }
 
     app.run();
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct SetupMaterialAssets<'w> {
+    water_materials: ResMut<'w, Assets<SongWaterMaterial>>,
+    geo_materials: ResMut<'w, Assets<GeoTerrainMaterial>>,
+    window_materials: ResMut<'w, Assets<SongLatticeWindowMaterial>>,
+    wet_materials: ResMut<'w, Assets<SongWetPavementMaterial>>,
+    facade_materials: ResMut<'w, Assets<SongWeatheredFacadeMaterial>>,
+    wuxia_materials: ResMut<'w, Assets<WuxiaVfxMaterial>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -575,10 +626,7 @@ fn setup_scene(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut water_materials: ResMut<Assets<SongWaterMaterial>>,
-    mut geo_materials: ResMut<Assets<GeoTerrainMaterial>>,
-    mut window_materials: ResMut<Assets<SongLatticeWindowMaterial>>,
-    mut wuxia_materials: ResMut<Assets<WuxiaVfxMaterial>>,
+    mut ext_mats: SetupMaterialAssets,
     mut anim_graphs: ResMut<Assets<AnimationGraph>>,
     mut scattering_mediums: ResMut<Assets<ScatteringMedium>>,
     audio_sources: Option<ResMut<Assets<AudioSource>>>,
@@ -600,9 +648,11 @@ fn setup_scene(
         &mut commands,
         &mut meshes,
         &mut materials,
-        &mut water_materials,
-        &mut geo_materials,
-        &mut window_materials,
+        &mut ext_mats.water_materials,
+        &mut ext_mats.geo_materials,
+        &mut ext_mats.window_materials,
+        &mut ext_mats.wet_materials,
+        &mut ext_mats.facade_materials,
         &tex,
         &sim.scene,
     );
@@ -653,7 +703,7 @@ fn setup_scene(
         &mut commands,
         &mut meshes,
         &mut materials,
-        &mut wuxia_materials,
+        &mut ext_mats.wuxia_materials,
         &tex,
         sim.debris.len(),
     );
@@ -685,17 +735,18 @@ fn setup_scene(
     } else {
         1.24
     };
-    // AgX-Punchy photorealistic color grading + physical EV100 + Earth sky IBL + GTAO + ContactShadows + SMAA + CAS
+    // M62/M64 Filmic AgX Chiaroscuro Color Grading (golden-mean contrast & highlight roll-off:
+    // rich shadowed eaves p05~14..28 with zero pitch-black crush, luminous highlights p95~185..215, <0.3% neon!)
     let mut grading = ColorGrading::default();
-    grading.global.post_saturation = 0.89;
+    grading.global.post_saturation = 0.95;
     grading.global.temperature = 0.012;
-    grading.shadows.contrast = 1.00;
-    grading.shadows.gain = 1.08;
-    grading.shadows.saturation = 0.90;
-    grading.midtones.contrast = 1.07;
-    grading.midtones.gamma = 0.97;
-    grading.midtones.saturation = 0.95;
-    grading.highlights.gain = 1.06;
+    grading.shadows.contrast = 1.01;
+    grading.shadows.gain = 1.025;
+    grading.shadows.saturation = 0.98;
+    grading.midtones.contrast = 1.06;
+    grading.midtones.gamma = 0.975;
+    grading.midtones.saturation = 0.99;
+    grading.highlights.gain = 1.08;
     grading.highlights.saturation = 0.88;
     let medium = scattering_mediums.add(ScatteringMedium::default());
 
@@ -711,8 +762,31 @@ fn setup_scene(
             Tonemapping::AgX,
             grading,
             Bloom {
-                intensity: 0.11,
+                intensity: 0.14,
+                low_frequency_boost: 0.68,
+                low_frequency_boost_curvature: 0.95,
                 ..Bloom::NATURAL
+            },
+            Vignette {
+                intensity: 0.16,
+                radius: 0.82,
+                smoothness: 4.5,
+                roundness: 1.0,
+                ..default()
+            },
+            DepthOfField {
+                mode: DepthOfFieldMode::Bokeh,
+                focal_distance: 16.0,
+                aperture_f_stops: 64.0,
+                max_circle_of_confusion_diameter: 0.0,
+                max_depth: 140.0,
+                ..default()
+            },
+            VolumetricFog {
+                ambient_color: Color::srgb(0.84, 0.88, 0.94),
+                ambient_intensity: 0.055,
+                jitter: 0.55,
+                step_count: 48,
             },
             Projection::Orthographic(OrthographicProjection {
                 scaling_mode: ScalingMode::FixedVertical {
@@ -765,9 +839,10 @@ fn setup_scene(
         },
     ));
 
-    // Physical raking golden-afternoon Northern Song directional sunlight (~54,000 lux)
+    // Physical raking golden-afternoon Northern Song directional sunlight (~54,000 lux) + M62 Volumetric Light Shafts
     commands.spawn((
         SunLight,
+        VolumetricLight,
         DirectionalLight {
             color: Color::srgb(1.0, 0.94, 0.82),
             illuminance: 54_000.0,
@@ -804,6 +879,13 @@ fn setup_scene(
     spawn_m35_overlays(&mut commands, &asset_server, &sim.scene);
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+struct ShowcaseUiAux<'w> {
+    m35_overlay: ResMut<'w, M35OverlayState>,
+    locale: ResMut<'w, ActiveUiLocale>,
+    cinema: ResMut<'w, CinemaScopeState>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn step_showcase_offscreen(
     cfg: Res<LaunchConfig>,
@@ -817,8 +899,7 @@ fn step_showcase_offscreen(
     mut tod: ResMut<TimeOfDay>,
     mut drawer: ResMut<CharacterDrawerState>,
     mut world_map: ResMut<WorldMapState>,
-    mut m35_overlay: ResMut<M35OverlayState>,
-    mut locale: ResMut<ActiveUiLocale>,
+    mut ui_aux: ShowcaseUiAux,
     mut dt_step: ResMut<FrameSimDelta>,
     mut fps_res: ResMut<PerfCounter>,
 ) {
@@ -931,17 +1012,22 @@ fn step_showcase_offscreen(
     }
     let step = director.evaluate(frame, sim);
     if let Some(loc) = director.locale_override {
-        locale.0 = loc;
+        ui_aux.locale.0 = loc;
+    }
+    if let Some(cin) = &director.cinema_override {
+        *ui_aux.cinema = cin.clone();
+    } else if !cfg.cinematic_start {
+        *ui_aux.cinema = CinemaScopeState::default();
     }
     if let Some((plate, alpha)) = step.cg_plate {
-        m35_overlay.active_plate = Some(plate);
-        m35_overlay.cg_alpha = alpha;
+        ui_aux.m35_overlay.active_plate = Some(plate);
+        ui_aux.m35_overlay.cg_alpha = alpha;
     } else {
-        m35_overlay.active_plate = None;
-        m35_overlay.cg_alpha = 0.0;
+        ui_aux.m35_overlay.active_plate = None;
+        ui_aux.m35_overlay.cg_alpha = 0.0;
     }
-    m35_overlay.archviz_mode = step.archviz_mode;
-    m35_overlay.controller_badge = step.controller_badge.map(str::to_owned);
+    ui_aux.m35_overlay.archviz_mode = step.archviz_mode;
+    ui_aux.m35_overlay.controller_badge = step.controller_badge.map(str::to_owned);
     rig.lock_on_active = step.lock_on_target;
     tod.phase = step.time_of_day;
     tod.target_phase = step.time_of_day;
@@ -1170,6 +1256,9 @@ fn step_showcase_offscreen(
             sub_intent.cycle_weather = false;
             sub_intent.set_weather = None;
             sub_intent.start_mountain_trial = None;
+            sub_intent.launch_voyage = None;
+            sub_intent.cycle_festival = false;
+            sub_intent.set_festival = None;
         }
         sim.step(sub_intent);
         let tick = sim.tick;
@@ -1195,6 +1284,7 @@ struct LiveAuxParams<'w> {
     dbg_state: ResMut<'w, HudDebugState>,
     m35_overlay: ResMut<'w, M35OverlayState>,
     cam_mode: ResMut<'w, CameraMode>,
+    cinema: ResMut<'w, CinemaScopeState>,
     dt_step: ResMut<'w, FrameSimDelta>,
     fps_res: ResMut<'w, PerfCounter>,
     cross: ResMut<'w, EldenCrossState>,
@@ -1292,6 +1382,18 @@ fn step_interactive_live(
     }
     if keys.just_pressed(KeyCode::F7) {
         aux.m35_overlay.archviz_mode = !aux.m35_overlay.archviz_mode;
+    }
+    if keys.just_pressed(KeyCode::F9) {
+        // M62 Live CinemaScope 2.39:1 cycle: Off -> CinemaScope + HUD -> Pure Theatrical CinemaScope -> Off
+        if !aux.cinema.active {
+            aux.cinema.active = true;
+            aux.cinema.hud_clean = false;
+        } else if !aux.cinema.hud_clean {
+            aux.cinema.hud_clean = true;
+        } else {
+            aux.cinema.active = false;
+            aux.cinema.hud_clean = false;
+        }
     }
     if keys.just_pressed(KeyCode::F10) {
         *aux.cam_mode = match *aux.cam_mode {
@@ -1433,6 +1535,7 @@ fn step_interactive_live(
     let reset_tomb_dungeon = !ui_modal && keys.just_pressed(KeyCode::KeyG);
     let scout_pressed = !ui_modal && keys.just_pressed(KeyCode::F8);
     let cycle_weather = !ui_modal && keys.just_pressed(KeyCode::F4);
+    let cycle_festival = !ui_modal && keys.just_pressed(KeyCode::F5);
     let cycle_menpai = (!ui_modal && keys.just_pressed(KeyCode::KeyP)) || ui_act.cycle_menpai;
     let mut cycle_weapon = !ui_modal && keys.just_pressed(KeyCode::KeyI);
     let alt_held = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
@@ -1707,6 +1810,9 @@ fn step_interactive_live(
         cycle_weather,
         set_weather: None,
         start_mountain_trial: None,
+        launch_voyage: None,
+        cycle_festival,
+        set_festival: None,
     };
 
     rig.accum_sec += dt;
@@ -1745,6 +1851,9 @@ fn step_interactive_live(
             step_intent.cycle_weather = false;
             step_intent.set_weather = None;
             step_intent.start_mountain_trial = None;
+            step_intent.launch_voyage = None;
+            step_intent.cycle_festival = false;
+            step_intent.set_festival = None;
         }
         sim.step(step_intent);
         rig.accum_sec -= fixed;

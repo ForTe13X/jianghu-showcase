@@ -68,6 +68,7 @@ impl OffscreenCapture {
         img.texture_descriptor.usage |= TextureUsages::COPY_SRC;
         let target = images.add(img);
 
+        // M62 High-Bitrate CRF-15 Mastering (Report 50 §2.3: preserves 1K/2K stone, snow & foliage micro-grain!)
         let mut child = Command::new("ffmpeg")
             .args([
                 "-hide_banner",
@@ -86,9 +87,11 @@ impl OffscreenCapture {
                 "-c:v",
                 "libx264",
                 "-preset",
-                "medium",
+                "fast",
                 "-crf",
-                "18",
+                "15",
+                "-threads",
+                "4",
                 "-pix_fmt",
                 "yuv420p",
                 "-movflags",
@@ -147,6 +150,7 @@ impl OffscreenCapture {
         let mux_msg = if self.captured_frames > 0 && self.video_only_mp4.is_file() {
             match self.audio.write_wav(&wav_path, duration_secs) {
                 Ok(cues) => {
+                    // M62 Theatrical Audio Mastering (Report 49 §4: EBU R128 -14 LUFS / -1.5 dBTP, 320 kbps AAC)
                     let mux = Command::new("ffmpeg")
                         .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
                         .arg(&self.video_only_mp4)
@@ -155,10 +159,12 @@ impl OffscreenCapture {
                         .args([
                             "-c:v",
                             "copy",
+                            "-af",
+                            "loudnorm=I=-14:TP=-1.5:LRA=11",
                             "-c:a",
                             "aac",
                             "-b:a",
-                            "192k",
+                            "320k",
                             "-shortest",
                             "-movflags",
                             "+faststart",
@@ -170,7 +176,7 @@ impl OffscreenCapture {
                     match mux {
                         Ok(s) if s.success() => {
                             let _ = fs::remove_file(&self.video_only_mp4);
-                            format!("aac 48kHz stereo ({cues} spatial SFX cues)")
+                            format!("aac 48kHz stereo 320k -14 LUFS ({cues} spatial SFX cues)")
                         }
                         other => {
                             let _ = fs::copy(&self.video_only_mp4, &self.output_mp4);

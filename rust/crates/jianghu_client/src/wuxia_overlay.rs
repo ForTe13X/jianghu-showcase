@@ -10,7 +10,7 @@
 
 use crate::{
     FrameSimDelta, SimRes, actors::m, character_ui::CharacterDrawerState, hud::ActiveUiLocale,
-    ui_icons::WuxiaIconAtlas, world_map::WorldMapState,
+    ui_icons::WuxiaIconAtlas, world_map::WorldMapState, world_render::CinemaScopeState,
 };
 use bevy::{
     prelude::*,
@@ -86,6 +86,14 @@ pub struct NpcPlateTitle(pub usize);
 pub struct NpcPlateName(pub usize);
 #[derive(Component)]
 pub struct DamagePopupNode(pub usize);
+#[derive(Component)]
+pub struct CinemaScopeBar;
+#[derive(Component)]
+pub struct CinemaTitleCardRoot;
+#[derive(Component)]
+pub struct CinemaTitleCardMain;
+#[derive(Component)]
+pub struct CinemaTitleCardSub;
 
 #[derive(Clone, Copy)]
 struct ActivePopup {
@@ -634,6 +642,138 @@ pub fn spawn_wuxia_overlay(
                 }
             });
         });
+
+    // M62 Report-49 Authentic `2.39:1` CinemaScope Anamorphic Letterbox Mattes (12.78% top & bottom = 138 px @ 1080p)
+    // + Full-Screen Song-Calligraphy Theatrical Intertitle Card (toggled via `[F9]` or ShowcaseM64)
+    for is_top in [true, false] {
+        commands.spawn((
+            CinemaScopeBar,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                top: if is_top { Val::Px(0.0) } else { Val::Auto },
+                bottom: if is_top { Val::Auto } else { Val::Px(0.0) },
+                height: Val::Percent(12.78),
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.012, 0.012, 0.016)),
+            GlobalZIndex(90),
+            Visibility::Hidden,
+        ));
+    }
+    commands
+        .spawn((
+            CinemaTitleCardRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(14.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.014, 0.013, 0.017, 1.0)),
+            GlobalZIndex(95),
+            Visibility::Hidden,
+        ))
+        .with_children(|card| {
+            card.spawn((
+                Node {
+                    width: Val::Px(120.0),
+                    height: Val::Px(1.5),
+                    margin: UiRect::bottom(Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.84, 0.24, 0.18, 0.85)),
+            ));
+            card.spawn((
+                CinemaTitleCardMain,
+                Text::new(""),
+                font_px(&font, 42.0),
+                TextColor(Color::srgb(0.95, 0.86, 0.66)),
+                shadow,
+            ));
+            card.spawn((
+                CinemaTitleCardSub,
+                Text::new(""),
+                font_px(&ui_font, 14.5),
+                TextColor(Color::srgba(0.84, 0.78, 0.68, 0.88)),
+                shadow,
+            ));
+            card.spawn((
+                Node {
+                    width: Val::Px(120.0),
+                    height: Val::Px(1.5),
+                    margin: UiRect::top(Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.84, 0.24, 0.18, 0.85)),
+            ));
+        });
+}
+
+/// M62/M66 Updates the `2.39:1` CinemaScope letterbox mattes, dynamic minimap safe-frame inset, and intertitle cards.
+#[allow(clippy::type_complexity)]
+pub fn update_cinemascope_overlay(
+    cinema: Res<CinemaScopeState>,
+    mut bar_q: Query<&mut Visibility, (With<CinemaScopeBar>, Without<CinemaTitleCardRoot>)>,
+    mut card_q: Query<&mut Visibility, (With<CinemaTitleCardRoot>, Without<CinemaScopeBar>)>,
+    mut minimap_node_q: Query<
+        &mut Node,
+        (
+            With<MinimapRoot>,
+            Without<CinemaScopeBar>,
+            Without<CinemaTitleCardRoot>,
+        ),
+    >,
+    mut main_txt_q: Query<&mut Text, (With<CinemaTitleCardMain>, Without<CinemaTitleCardSub>)>,
+    mut sub_txt_q: Query<&mut Text, (With<CinemaTitleCardSub>, Without<CinemaTitleCardMain>)>,
+) {
+    let bar_vis = if cinema.active {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut v in &mut bar_q {
+        if *v != bar_vis {
+            *v = bar_vis;
+        }
+    }
+    // M66: Shift top-right bronze-mirror minimap + buff tray cleanly below the `12.78%` CinemaScope matte!
+    if let Ok(mut mn) = minimap_node_q.single_mut() {
+        let want_top = if cinema.active {
+            Val::Percent(14.1)
+        } else {
+            Val::Px(20.0)
+        };
+        if mn.top != want_top {
+            mn.top = want_top;
+        }
+    }
+    if let Ok(mut cv) = card_q.single_mut() {
+        if let Some((zh, en)) = cinema.title_card {
+            if *cv != Visibility::Inherited {
+                *cv = Visibility::Inherited;
+            }
+            if let Ok(mut mt) = main_txt_q.single_mut()
+                && mt.0 != zh
+            {
+                mt.0 = zh.to_owned();
+            }
+            if let Ok(mut st) = sub_txt_q.single_mut()
+                && st.0 != en
+            {
+                st.0 = en.to_owned();
+            }
+        } else if *cv != Visibility::Hidden {
+            *cv = Visibility::Hidden;
+        }
+    }
 }
 
 /// M43 Updates the Top-Right MMORPG Quick-Hotkey Strip & 5-Slot Active Buff / Culinary Aura Tray
@@ -644,6 +784,7 @@ pub fn update_minimap_buff_tray(
     locale: Res<ActiveUiLocale>,
     drawer: Res<CharacterDrawerState>,
     world_map: Res<WorldMapState>,
+    cinema: Res<CinemaScopeState>,
     icons: Res<WuxiaIconAtlas>,
     mut hotkey_q: Query<&mut Text, (With<MinimapHotkeyText>, Without<HudBuffTag>)>,
     mut slot_q: Query<(&HudBuffSlot, &mut Visibility)>,
@@ -651,7 +792,7 @@ pub fn update_minimap_buff_tray(
     mut tag_q: Query<(&HudBuffTag, &mut Text, &mut TextColor), Without<MinimapHotkeyText>>,
     mut tray_cache: Local<Option<(bool, usize, u16, bool, u8, u32, bool)>>,
 ) {
-    if drawer.open || world_map.open {
+    if drawer.open || world_map.open || cinema.hud_clean {
         return;
     }
     let sim = &sim_res.0;
@@ -800,6 +941,7 @@ pub fn update_minimap_overlay(
     sim_res: Res<SimRes>,
     drawer: Res<CharacterDrawerState>,
     world_map: Res<WorldMapState>,
+    cinema: Res<CinemaScopeState>,
     mut root_q: Query<
         &mut Visibility,
         (
@@ -863,7 +1005,7 @@ pub fn update_minimap_overlay(
     mut picked_buf: Local<Vec<(i32, f32, f32, Color, f32)>>,
 ) {
     if let Ok(mut rv) = root_q.single_mut() {
-        let want = if drawer.open || world_map.open {
+        let want = if drawer.open || world_map.open || cinema.hud_clean {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -872,7 +1014,7 @@ pub fn update_minimap_overlay(
             *rv = want;
         }
     }
-    if drawer.open || world_map.open {
+    if drawer.open || world_map.open || cinema.hud_clean {
         return;
     }
     let sim = &sim_res.0;
@@ -1014,6 +1156,7 @@ pub fn update_world_nameplates_and_popups(
     dt_step: Res<FrameSimDelta>,
     drawer: Res<CharacterDrawerState>,
     world_map: Res<WorldMapState>,
+    cinema: Res<CinemaScopeState>,
     ui_scale: Res<UiScale>,
     mut pool: ResMut<PopupPool>,
     cam_q: Query<(&Camera, &GlobalTransform), (With<Camera3d>, With<IsDefaultUiCamera>)>,
@@ -1111,8 +1254,11 @@ pub fn update_world_nameplates_and_popups(
         * inv_ui;
     let ui_w = vp_size.x;
     let ui_h = vp_size.y;
-    let suppress_plates =
-        drawer.open || world_map.open || sim.agents.tier0_count > 300 || sim.tick == 0;
+    let suppress_plates = drawer.open
+        || world_map.open
+        || cinema.hud_clean
+        || sim.agents.tier0_count > 300
+        || sim.tick == 0;
     let in_safe_frame = |vp: Vec2| {
         if !(54.0..=(ui_w - 64.0)).contains(&vp.x) || !(58.0..=(ui_h - 124.0)).contains(&vp.y) {
             return false;
@@ -1285,7 +1431,7 @@ pub fn update_world_nameplates_and_popups(
 
     for (tag, mut node, mut txt, mut col, mut vis) in &mut popup_q {
         let s = pool.slots[tag.0];
-        if !s.active || drawer.open || world_map.open {
+        if !s.active || drawer.open || world_map.open || cinema.hud_clean {
             *vis = Visibility::Hidden;
             continue;
         }

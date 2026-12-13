@@ -108,7 +108,7 @@ pub struct MapLandmark {
     pub z_m: f32,
 }
 
-pub const REGIONAL_LANDMARKS: [MapLandmark; 24] = [
+pub const REGIONAL_LANDMARKS: [MapLandmark; 25] = [
     MapLandmark {
         name_zh: "清河虹桥",
         subtitle_zh: "京东东路 · 漕运坊市",
@@ -324,6 +324,15 @@ pub const REGIONAL_LANDMARKS: [MapLandmark; 24] = [
         region: WorldRegionId::QuanzhouPort,
         x_m: 54.0,
         z_m: -162.0,
+    },
+    MapLandmark {
+        name_zh: "嵩山少林 · 塔林禅武",
+        subtitle_zh: "京西北路 · 大雄宝殿、梅花桩与达摩石窟",
+        desc_zh: "禅宗祖庭嵩山少林寺，下有千年砖石塔林与梅花桩坪，上抵大雄宝殿与五乳峰达摩面壁石窟。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::SongshanShaolin,
+        x_m: -208.0,
+        z_m: -196.0,
     },
 ];
 
@@ -918,7 +927,7 @@ pub fn spawn_world_map_ui(
                                 ..default()
                             },))
                                 .with_children(|right| {
-                                    for (idx, lbl) in [(0u8, "宋境"), (1, "八域"), (2, "详图")] {
+                                    for (idx, lbl) in [(0u8, "宋境"), (1, "十三域"), (2, "详图")] {
                                         right
                                             .spawn((
                                                 WorldMapPresetBtn(idx),
@@ -1312,7 +1321,7 @@ pub fn spawn_world_map_ui(
 
                     // --- Bottom Footer Hint Strip ---
                     frame.spawn((
-                        Text::new("操作: [M] 开合舆图 · [F11] 中/EN切换 · 滚轮/± 缩放 (大宋282万km² ↔ 八域实景) · 拖拽/WASD漫游 · 点击地标导航"),
+                        Text::new("操作: [M] 开合舆图 · [F11] 中/EN切换 · 滚轮/± 缩放 (大宋282万km² ↔ 十三域实景) · 拖拽/WASD漫游 · 点击地标导航"),
                         font_px(&ui_font, 11.2),
                         TextColor(Color::srgb(0.80, 0.74, 0.60)),
                     ));
@@ -1810,7 +1819,7 @@ pub fn update_world_map_ui(
                 (1, jianghu_core::UiLocale::En) => "Regions".to_owned(),
                 (2, jianghu_core::UiLocale::En) => "Detail".to_owned(),
                 (0, _) => "宋境".to_owned(),
-                (1, _) => "八域".to_owned(),
+                (1, _) => "十三域".to_owned(),
                 _ => "详图".to_owned(),
             };
             continue;
@@ -1838,7 +1847,7 @@ pub fn update_world_map_ui(
                         hero_z
                     ),
                     _ => format!(
-                        "舆图大观 · 八域实景 · {} ({:.0}m, {:.0}m)",
+                        "舆图大观 · 十三域实景 · {} ({:.0}m, {:.0}m)",
                         sim.active_region.name_zh(),
                         hero_x,
                         hero_z
@@ -1853,7 +1862,7 @@ pub fn update_world_map_ui(
                         "N ↑  |  Real SRTM z6 DEM · ~{li} Li / Grid  |  Scroll to Zoom Regions · [F11] Lang"
                     ),
                     _ => format!(
-                        "北 ↑  |  SRTM z6 实测高程 · 计里画方约 {li} 里/格  |  滚轮下潜至八域实景"
+                        "北 ↑  |  SRTM z6 实测高程 · 计里画方约 {li} 里/格  |  滚轮下潜至十三域实景"
                     ),
                 }
             } else {

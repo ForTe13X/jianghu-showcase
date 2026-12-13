@@ -3,15 +3,18 @@
 //! seamless indoor/outdoor action combat, destructible props, and Six Doors crime escalation.
 
 pub mod agents;
+pub mod anthro_ethic_critic;
 pub mod biopic_legend;
 pub mod deck;
 pub mod desiring_living;
 pub mod domain_reality;
+pub mod festivals;
 pub mod gastronomy;
 pub mod hyper_scale;
 pub mod kernels;
 pub mod life_sim;
 pub mod lisp_rules;
+pub mod maritime_voyage;
 pub mod mountain_ordeal;
 pub mod mountain_trials;
 pub mod narrative_exam;
@@ -30,6 +33,11 @@ pub use agents::{
     ANIM_DASH, ANIM_DEAD, ANIM_GUARD, ANIM_IDLE, ANIM_RUN, ANIM_WALK, AgentStore,
     DEFAULT_POPULATION, MacroEvent, MacroEventKind, SimTier,
 };
+pub use anthro_ethic_critic::{
+    AnthroEthicLivingReport, AnthroPillar, AnthroPillarResult, MonasticPreceptSample,
+    audit_monastic_precepts, compute_gini, compute_spatial_crowding_pct, jensen_shannon_divergence,
+    run_anthro_ethic_living_audit, shannon_entropy_bits,
+};
 pub use biopic_legend::{CulinaryBiopicState, PowerWebLiveNode};
 pub use deck::{
     DECK_SIZE, OFFERINGS_PER_PAGE, OfferingDeck, OfferingSkill, PAGE_COUNT, PAGE_TITLES,
@@ -43,6 +51,7 @@ pub use desiring_living::{
 pub use domain_reality::{
     DomainCheckResult, DomainDiscipline, DomainRealityReport, run_domain_reality_audit,
 };
+pub use festivals::{SongFestivalId, SongFestivalState};
 pub use gastronomy::{
     CULINARY_VENUE_COUNT, CULINARY_VENUE_NAMES, CookedCreation, CulinaryCategory, CulinaryGrade,
     CulinaryMethod, CulinarySocialEvent, GastronomyState, INGREDIENT_SPECS, IngredientSpec,
@@ -57,13 +66,15 @@ pub use kernels::{
 };
 pub use life_sim::{
     AmbientWeather, CarriedPropKind, HOUSEHOLD_NAMES, LIVING_RESIDENT_COUNT, LiveActivityGoal,
-    LivingResident, LivingWorldRoutineState, SongHousehold, TownVenue, turn_towards_u16,
+    LivingResident, LivingWorldRoutineState, RegionalCitizenLive, SongHousehold, TownVenue,
+    VenueSlotRing, turn_towards_u16,
 };
 pub use lisp_rules::{
     CompiledMaskRule, SONG_HARD_AXIOMS, SONG_SOFT_BYTECODE, SONG_SOFT_CLAUSES, SongRuleContext,
     eval_song_hard_axioms_aot, eval_song_soft_batch_aot, eval_song_soft_batch_vm,
     eval_song_soft_score_aot,
 };
+pub use maritime_voyage::{ActiveVoyage, MaritimeRouteId, MaritimeVoyageState, VoyageStepOutcome};
 pub use mountain_ordeal::{MountainOrdealState, SacredMountainKind};
 pub use mountain_trials::{
     MOUNTAIN_BOSS_CASTER_BASE, MountainBossKind, MountainBossLive, MountainTrialState,

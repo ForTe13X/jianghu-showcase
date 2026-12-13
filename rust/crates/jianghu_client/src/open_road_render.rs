@@ -758,6 +758,7 @@ pub fn sync_open_road_world_and_hud(
     m35_overlay: Res<M35OverlayState>,
     drawer: Res<CharacterDrawerState>,
     world_map: Res<WorldMapState>,
+    cinema: Res<crate::world_render::CinemaScopeState>,
     mut coach_q: Query<
         (&TradeCoachVis, &mut Transform),
         (
@@ -880,7 +881,7 @@ pub fn sync_open_road_world_and_hud(
     }
 
     // 4. Sync Stoneshard Travel Survival & Exploration HUD (strictly hidden when Art-Scroll/Map/Archviz/Tomb active!)
-    let modal_open = drawer.open || world_map.open;
+    let modal_open = drawer.open || world_map.open || cinema.hud_clean;
     let show_survival = !modal_open && !m35_overlay.archviz_mode && !in_tomb;
     if let Ok(mut node) = hud_root_q.single_mut() {
         node.display = if show_survival {
@@ -888,6 +889,15 @@ pub fn sync_open_road_world_and_hud(
         } else {
             Display::None
         };
+        // M66: In playable `[F9]` CinemaScope mode, drop travel survival pill cleanly below top-left location & festival badges!
+        let want_top = if cinema.active {
+            Val::Percent(27.5)
+        } else {
+            Val::Px(120.0)
+        };
+        if node.top != want_top {
+            node.top = want_top;
+        }
     }
     if show_survival {
         let s = &orw.survival;

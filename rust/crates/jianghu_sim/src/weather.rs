@@ -392,7 +392,9 @@ impl WeatherSeasonState {
             WorldRegionId::QuanzhouPort => 55, // Subtropical Fujian maritime warmth (+5.5°C)
             WorldRegionId::SuzhouPeachTerrace | WorldRegionId::SouthFishery => 15,
             WorldRegionId::QilianWilds => -45,
-            WorldRegionId::HuashanPrecipice | WorldRegionId::EmeiCloudSummit => -30,
+            WorldRegionId::HuashanPrecipice
+            | WorldRegionId::EmeiCloudSummit
+            | WorldRegionId::SongshanShaolin => -30,
             _ => 0,
         };
         let weather_offset: i16 = match self.regime {

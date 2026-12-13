@@ -26,6 +26,7 @@ pub enum SacredMountainKind {
     Wudang = 1,
     Huashan = 2,
     Emei = 3,
+    Songshan = 4,
 }
 
 impl SacredMountainKind {
@@ -35,6 +36,7 @@ impl SacredMountainKind {
             Self::Wudang => "武当山 · 紫霄绝顶",
             Self::Huashan => "西岳华山 · 苍龙剑脊",
             Self::Emei => "峨眉金顶 · 华藏云海",
+            Self::Songshan => "嵩山少林 · 五乳达摩峰",
         }
     }
 
@@ -44,6 +46,7 @@ impl SacredMountainKind {
             Self::Wudang => "Mt. Wudang · Zixiao Peak",
             Self::Huashan => "Mt. Huashan · Canglong Spine",
             Self::Emei => "Mt. Emei · Golden Cloud Summit",
+            Self::Songshan => "Mt. Songshan · Shaolin Dharma Peak",
         }
     }
 }
@@ -126,6 +129,7 @@ impl MountainOrdealState {
             WorldRegionId::WudangPeak => SacredMountainKind::Wudang,
             WorldRegionId::HuashanPrecipice => SacredMountainKind::Huashan,
             WorldRegionId::EmeiCloudSummit => SacredMountainKind::Emei,
+            WorldRegionId::SongshanShaolin => SacredMountainKind::Songshan,
             _ => SacredMountainKind::None,
         };
         self.active_mountain = mtn;
@@ -285,6 +289,49 @@ impl MountainOrdealState {
                     )
                 }
             }
+            SacredMountainKind::Songshan => {
+                // Songshan trail: z=-142m 少林塔林 (0m) -> z=-178m 梅花桩演武坪 (14m)
+                // -> z=-200m 大雄宝殿 (26m) -> z=-218m 五乳峰达摩面壁石窟 (34m)
+                let shrine =
+                    (x_mm - (-208_000)).abs() < 12_000 && (z_mm - (-178_000)).abs() < 5_000;
+                if elev_mm >= 32_500 {
+                    (
+                        "五乳峰 · 达摩面壁石窟",
+                        "Wuru Peak · Bodhidharma Cave",
+                        false,
+                        false,
+                        false,
+                        Some(3u8),
+                    )
+                } else if elev_mm >= 25_000 {
+                    (
+                        "嵩山少林 · 大雄宝殿演武场",
+                        "Shaolin Mahavira Hall Courtyard",
+                        false,
+                        false,
+                        false,
+                        None,
+                    )
+                } else if shrine {
+                    (
+                        "少林禅武坪 · 梅花桩歇脚",
+                        "Shaolin Plum-Blossom Stakes Rest",
+                        false,
+                        false,
+                        true,
+                        None,
+                    )
+                } else {
+                    (
+                        "少林山门 · 千年塔林古阶",
+                        "Shaolin Pagoda Forest Ascent",
+                        false,
+                        false,
+                        false,
+                        None,
+                    )
+                }
+            }
             SacredMountainKind::None => ("中原坦途", "Central Plains", false, false, false, None),
         };
 
@@ -372,6 +419,9 @@ impl MountainOrdealState {
                     }
                     SacredMountainKind::Emei => {
                         "【登临峨眉金顶】云海翻涌佛光微现，天地辽阔令人屏息，心神澄明！"
+                    }
+                    SacredMountainKind::Songshan => {
+                        "【登临达摩石窟】越过千年塔林与大雄宝殿，五乳峰禅意空明，金刚不坏！"
                     }
                     _ => "【登临武当紫霄】七十二盘拾级而上，古观松风涤荡尘怀！",
                 };

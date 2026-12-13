@@ -1490,17 +1490,30 @@ pub fn spawn_hud(
         });
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct HudModalFlags<'w> {
+    drawer: Res<'w, CharacterDrawerState>,
+    world_map: Res<'w, crate::world_map::WorldMapState>,
+    cinema: Res<'w, crate::world_render::CinemaScopeState>,
+}
+
+impl HudModalFlags<'_> {
+    #[inline]
+    fn hidden(&self) -> bool {
+        self.drawer.open || self.world_map.open || self.cinema.hud_clean
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_hud_panels(
     sim_res: Res<SimRes>,
     actor_res: Res<ActorMaterials>,
     dbg_state: Res<HudDebugState>,
     locale: Res<ActiveUiLocale>,
-    drawer: Res<CharacterDrawerState>,
-    world_map: Res<crate::world_map::WorldMapState>,
+    modals: HudModalFlags,
     fps_res: Res<crate::PerfCounter>,
     mut main_vis_q: Query<
-        &mut Visibility,
+        (&mut Visibility, &mut Node),
         (
             With<HudMainLayer>,
             Without<HudDebugPanel>,
@@ -1557,8 +1570,8 @@ pub fn update_hud_panels(
     mut place_cache: Local<Option<(&'static str, u16, &'static str, &'static str)>>,
     mut sub_cache: Local<Option<(u16, &'static str, &'static str, u8)>>,
 ) {
-    if let Ok(mut mv) = main_vis_q.single_mut() {
-        let want_vis = if drawer.open || world_map.open {
+    if let Ok((mut mv, mut root_node)) = main_vis_q.single_mut() {
+        let want_vis = if modals.hidden() {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -1566,8 +1579,20 @@ pub fn update_hud_panels(
         if *mv != want_vis {
             *mv = want_vis;
         }
+        // M66: Dynamically inset HUD safe-frame inside the `12.78%` top & bottom 2.39:1 CinemaScope mattes!
+        let (want_top, want_h) = if modals.cinema.active {
+            (Val::Percent(12.78), Val::Percent(74.44))
+        } else {
+            (Val::Percent(0.0), Val::Percent(100.0))
+        };
+        if root_node.top != want_top {
+            root_node.top = want_top;
+        }
+        if root_node.height != want_h {
+            root_node.height = want_h;
+        }
     }
-    if drawer.open || world_map.open {
+    if modals.hidden() {
         return;
     }
     let sim = &sim_res.0;
@@ -1951,6 +1976,7 @@ pub fn update_hud_vitals_and_context(
         let col = match mo.active_mountain {
             jianghu_sim::SacredMountainKind::Huashan => Color::srgba(0.84, 0.92, 0.98, 0.94),
             jianghu_sim::SacredMountainKind::Emei => Color::srgba(0.98, 0.86, 0.52, 0.94),
+            jianghu_sim::SacredMountainKind::Songshan => Color::srgba(1.00, 0.78, 0.36, 0.94),
             _ => Color::srgba(0.76, 0.92, 0.96, 0.92),
         };
         Some((
@@ -1962,13 +1988,38 @@ pub fn update_hud_vitals_and_context(
         ))
     } else if sim.active_region == jianghu_world::WorldRegionId::QuanzhouPort {
         let tw = sim.weather.regime.maritime_tailwind_bps() / 100;
+        let voyage_str = if let Some(v) = sim.maritime_voyage.active {
+            format!(
+                " · 远航【{}】{}%",
+                v.route.name_zh(),
+                sim.maritime_voyage.progress_pct()
+            )
+        } else if sim.maritime_voyage.voyages_completed > 0 {
+            format!(
+                " · 完航{}次 · 抽分{}文",
+                sim.maritime_voyage.voyages_completed, sim.maritime_voyage.shibosi_tariffs_paid_wen
+            )
+        } else {
+            " · 福船三艘在泊（栈桥[V]启航）".to_owned()
+        };
         Some((
             format!(
-                "泉州刺桐港 · 市舶司海丝 · {} · 季风航速{}% · 福船三艘在泊",
+                "泉州刺桐港 · 市舶司海丝 · {} · 季风航速{}%{voyage_str}",
                 sim.weather.regime.name_zh(),
                 tw
             ),
             Color::srgba(0.46, 0.90, 0.96, 0.94),
+        ))
+    } else if sim.festivals.manual_override_ticks > 0 {
+        let f = sim.festivals.active;
+        Some((
+            format!(
+                "【{}】{} · 孔明河灯 {} 盏 · [F5] 节庆",
+                f.name_zh(),
+                f.verse_zh(),
+                sim.festivals.lantern_count
+            ),
+            Color::srgba(1.00, 0.84, 0.44, 0.96),
         ))
     } else if sim.active_region == jianghu_world::WorldRegionId::SuzhouPeachTerrace {
         let floor_tag = if sim.player.floor_level > 0 {
@@ -2795,6 +2846,7 @@ pub fn update_hud_mmorpg_icons(
     locale: Res<ActiveUiLocale>,
     drawer: Res<CharacterDrawerState>,
     world_map: Res<WorldMapState>,
+    cinema: Res<crate::world_render::CinemaScopeState>,
     icons: Res<WuxiaIconAtlas>,
     cross: Res<EldenCrossState>,
     mut ease: ResMut<HudHpEaseState>,
@@ -2809,7 +2861,7 @@ pub fn update_hud_mmorpg_icons(
     )>,
     mut txt_q: Query<(&mut Text, Option<&HudWeatherText>, Option<&HudSectRankText>)>,
 ) {
-    if drawer.open || world_map.open {
+    if drawer.open || world_map.open || cinema.hud_clean {
         return;
     }
     let sim = &sim_res.0;

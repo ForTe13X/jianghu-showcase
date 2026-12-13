@@ -15,6 +15,8 @@ struct GeoTerrainParams {
     hydrology: vec4<f32>,
     // xy = prevailing desert wind dir (xz normalized), z = ripple_strength, w = snow_sparkle
     aeolian: vec4<f32>,
+    // M62 dynamic weather wetness: x = wetness (0..1), y = rain_rate, z = time_sec, w = night_glow
+    weather: vec4<f32>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> geo: GeoTerrainParams;
@@ -319,16 +321,30 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let snow_perturb = vec3(surf_n2.x * 0.36 + (sastrugi - 0.5) * 0.24, 0.0, surf_n2.y * 0.36);
     pbr.N = normalize(geom_n + mix(combined_perturb, snow_perturb, snow_mask));
 
-    // 6. Physically grounded PBR roughness & reflectance
+    // 6. Physically grounded PBR roughness & reflectance + M62 Report-48 bimodal rain puddles
     var rough = 0.86 * hw.x + 0.93 * hw.y + (0.78 - 0.08 * pebble_n) * hw.z;
     rough = mix(rough, 0.82 - 0.14 * strata_fine, rock_mask);
     rough = mix(rough, 0.16, damp_shore);
     rough = mix(rough, 0.44 - 0.12 * micro_n * geo.aeolian.w, snow_mask);
 
+    var refl = mix(0.32, 0.60, max(damp_shore, snow_mask * 0.55));
+    let w_wet = clamp(geo.weather.x, 0.0, 1.0);
+    if w_wet > 0.01 {
+        let flat_ground = smoothstep(0.72, 0.94, geom_n.y) * (1.0 - snow_mask);
+        let p_noise = fbm3(wp.xz * 0.13 + vec2(3.7, -6.1)) * 0.68 + detail_n * 0.32;
+        let p_mask = smoothstep(0.56, 0.74, p_noise + (w_wet - 0.55) * 0.32)
+            * smoothstep(0.20, 0.60, w_wet)
+            * flat_ground;
+        col *= mix(mix(1.0, 0.78, w_wet * flat_ground), 0.44, p_mask);
+        rough = mix(mix(rough, rough * 0.64, w_wet * flat_ground), 0.028, p_mask);
+        refl = mix(refl, 0.94, p_mask);
+        pbr.N = normalize(mix(pbr.N, vec3<f32>(0.0, 1.0, 0.0), p_mask * 0.92));
+    }
+
     pbr.material.base_color = vec4(col, 1.0);
-    pbr.material.perceptual_roughness = clamp(rough, 0.15, 0.96);
+    pbr.material.perceptual_roughness = clamp(rough, 0.025, 0.96);
     pbr.material.metallic = 0.0;
-    pbr.material.reflectance = vec3<f32>(mix(0.32, 0.60, max(damp_shore, snow_mask * 0.55)));
+    pbr.material.reflectance = vec3<f32>(refl);
 
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));

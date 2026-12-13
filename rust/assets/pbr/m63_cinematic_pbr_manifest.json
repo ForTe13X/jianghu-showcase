@@ -1,0 +1,148 @@
+{
+  "milestone": "M63",
+  "pipeline": "Isotropic-2D-FFT-Spectral + Retinex-40pct + 3-Octave-Scharr-OpenGL + Cavity-AO/ARM + BC7-Zstd12-KTX2",
+  "reference": "survival-lab-audit Report 48 Layer 2 & Report 50 \u00a72.1",
+  "plate_count": 6,
+  "total_ktx2_files": 18,
+  "total_mb": 18.15,
+  "plates": [
+    {
+      "stem": "song-cinema-flagstone",
+      "title": "Song Chiseled Qing-shiban Flagstone",
+      "resolution": [
+        1024,
+        1024
+      ],
+      "retinex_delight_strength": 0.4,
+      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
+      "toroidal_seam_excess_diffuse": 0.0,
+      "toroidal_seam_step_ratio_diffuse": 0.8122,
+      "toroidal_seam_step_ratio_height": 0.5309,
+      "interior_grain_laplacian": 0.04557,
+      "roughness_min": 0.43,
+      "roughness_max": 0.95,
+      "ao_min": 0.22,
+      "bytes": {
+        "diffuse_ktx2": 1050363,
+        "nor_gl_ktx2": 1140521,
+        "arm_ktx2": 1040016,
+        "total_kb": 3155.2
+      }
+    },
+    {
+      "stem": "song-cinema-courtyard",
+      "title": "Song Dressed Granite Courtyard Pavers",
+      "resolution": [
+        1024,
+        1024
+      ],
+      "retinex_delight_strength": 0.4,
+      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
+      "toroidal_seam_excess_diffuse": 0.0,
+      "toroidal_seam_step_ratio_diffuse": 0.8923,
+      "toroidal_seam_step_ratio_height": 0.5719,
+      "interior_grain_laplacian": 0.10936,
+      "roughness_min": 0.417,
+      "roughness_max": 0.933,
+      "ao_min": 0.22,
+      "bytes": {
+        "diffuse_ktx2": 879585,
+        "nor_gl_ktx2": 1170686,
+        "arm_ktx2": 1031880,
+        "total_kb": 3009.9
+      }
+    },
+    {
+      "stem": "song-cinema-ashlar-wall",
+      "title": "Weathered Song Lime-Plaster & Qing-zhuan Brick Wall",
+      "resolution": [
+        1024,
+        1024
+      ],
+      "retinex_delight_strength": 0.4,
+      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
+      "toroidal_seam_excess_diffuse": 0.0,
+      "toroidal_seam_step_ratio_diffuse": 0.958,
+      "toroidal_seam_step_ratio_height": 0.7104,
+      "interior_grain_laplacian": 0.03641,
+      "roughness_min": 0.611,
+      "roughness_max": 0.93,
+      "ao_min": 0.22,
+      "bytes": {
+        "diffuse_ktx2": 1016218,
+        "nor_gl_ktx2": 1119891,
+        "arm_ktx2": 1030487,
+        "total_kb": 3092.4
+      }
+    },
+    {
+      "stem": "song-cinema-cliff-granite",
+      "title": "Fractured Alpine Granite & Gneiss Cliff",
+      "resolution": [
+        1024,
+        1024
+      ],
+      "retinex_delight_strength": 0.4,
+      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
+      "toroidal_seam_excess_diffuse": 0.0,
+      "toroidal_seam_step_ratio_diffuse": 0.9153,
+      "toroidal_seam_step_ratio_height": 0.9595,
+      "interior_grain_laplacian": 0.04821,
+      "roughness_min": 0.52,
+      "roughness_max": 0.96,
+      "ao_min": 0.22,
+      "bytes": {
+        "diffuse_ktx2": 1063993,
+        "nor_gl_ktx2": 1186802,
+        "arm_ktx2": 1051879,
+        "total_kb": 3225.3
+      }
+    },
+    {
+      "stem": "song-cinema-glazed-tile",
+      "title": "Northern Song Glazed Barrel Roof Tiles",
+      "resolution": [
+        1024,
+        1024
+      ],
+      "retinex_delight_strength": 0.4,
+      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
+      "toroidal_seam_excess_diffuse": 0.0,
+      "toroidal_seam_step_ratio_diffuse": 0.8016,
+      "toroidal_seam_step_ratio_height": 0.4289,
+      "interior_grain_laplacian": 0.03089,
+      "roughness_min": 0.28,
+      "roughness_max": 0.9,
+      "ao_min": 0.22,
+      "bytes": {
+        "diffuse_ktx2": 1042862,
+        "nor_gl_ktx2": 1048889,
+        "arm_ktx2": 1055509,
+        "total_kb": 3073.5
+      }
+    },
+    {
+      "stem": "song-cinema-harbor-timber",
+      "title": "Salt-Weathered Fujian Camphorwood Pier Planks",
+      "resolution": [
+        1024,
+        1024
+      ],
+      "retinex_delight_strength": 0.4,
+      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
+      "toroidal_seam_excess_diffuse": 0.0,
+      "toroidal_seam_step_ratio_diffuse": 0.9028,
+      "toroidal_seam_step_ratio_height": 0.8802,
+      "interior_grain_laplacian": 0.10504,
+      "roughness_min": 0.327,
+      "roughness_max": 0.96,
+      "ao_min": 0.22,
+      "bytes": {
+        "diffuse_ktx2": 958435,
+        "nor_gl_ktx2": 1180274,
+        "arm_ktx2": 965471,
+        "total_kb": 3031.4
+      }
+    }
+  ]
+}

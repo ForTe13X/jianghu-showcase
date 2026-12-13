@@ -4,7 +4,10 @@
 use bevy::prelude::Resource;
 use jianghu_sim::{AutonomousPlayerBot, PlayerIntent, PlaytestPersona, SimWorld};
 
-use crate::{world_render::ArchVizPose, wuxia_mythos::MythicCgPlate};
+use crate::{
+    world_render::{ArchVizPose, CinemaScopeState},
+    wuxia_mythos::MythicCgPlate,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShowcaseKind {
@@ -35,6 +38,11 @@ pub enum ShowcaseKind {
     AutonomousVisualPatrolM51,
     FullIntegrationM52,
     SacredMountainsM55,
+    MaritimeWeatherBossM58,
+    ShaolinVoyageFestivalM61,
+    CinematicUpgradeV2M64,
+    PropsFurnishingOverhaulM66,
+    CityArchExpansionM68,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +89,8 @@ pub struct ShowcaseDirector {
     pub m35_wp_frames: u32,
     pub m35_key_emitted: [bool; 16],
     pub locale_override: Option<jianghu_core::UiLocale>,
+    /// M62 Optional `2.39:1` CinemaScope Director Mode override (letterbox, clean HUD, optical DOF, intertitles).
+    pub cinema_override: Option<CinemaScopeState>,
     /// M51 Tier 2 Live GPU-Rendered Autonomous Visual Patrol bot cohort (5 personas).
     pub m51_bots: [AutonomousPlayerBot; 5],
     /// M55 Live Mountain Pilgrim Climber bot driving authentic Huashan & Emei stair ascents.
@@ -117,6 +127,11 @@ impl ShowcaseDirector {
             ShowcaseKind::AutonomousVisualPatrolM51 => 720, // 24.0 s @ 30 fps 1080p (M51 零帧灰模根因消除 + 玄墨宋锦侠客行卷 + Tier2实机自驱巡检)
             ShowcaseKind::FullIntegrationM52 => 720, // 24.0 s @ 30 fps 1080p (M52 自驱民生×六层物产本体中英双语界面全栈终验)
             ShowcaseKind::SacredMountainsM55 => 720, // 24.0 s @ 30 fps 1080p (M55 西岳华山×峨眉金顶云海佛光×武当仙山×听风修缮×SOTA视觉评审)
+            ShowcaseKind::MaritimeWeatherBossM58 => 720, // 24.0 s @ 30 fps 1080p (M58 泉州刺桐港海丝×四季六态动态气象×华山/峨眉双宗师论剑×逆光轮廓光影终验)
+            ShowcaseKind::ShaolinVoyageFestivalM61 => 720, // 24.0 s @ 30 fps 1080p (M61 嵩山少林塔林×玄慈方丈论剑×泉州海丝远航×北宋四季孔明灯会终验)
+            ShowcaseKind::CinematicUpgradeV2M64 => 900, // 30.0 s @ 30 fps 1080p (M64 2.39:1 CinemaScope 电影版终验: 双态积水雨纹/体积雾/1K Scharr PBR/景深散景/三山海丝)
+            ShowcaseKind::PropsFurnishingOverhaulM66 => 900, // 30.0 s @ 30 fps 1080p (M66 雕塑石狮/福船吊机/十六骨油纸伞/彩楼石牌坊/御街陈设/室内陈设/[F9] HUD 安全框终验)
+            ShowcaseKind::CityArchExpansionM68 => 900, // 30.0 s @ 30 fps 1080p (M68 城规建筑双评审 + XPBD 随风酒旗茶幌帆旗 + 福船四浮筒浮力 + 跨州府民生扩容终验)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -174,6 +189,21 @@ impl ShowcaseDirector {
             ShowcaseKind::SacredMountainsM55 => {
                 "M55 西岳华山 · 峨眉金顶云海佛光 · 登峰苦旅与SOTA视觉品鉴"
             }
+            ShowcaseKind::MaritimeWeatherBossM58 => {
+                "M58 泉州刺桐港 · 四季动态气象 · 华山峨眉双宗师论剑终验"
+            }
+            ShowcaseKind::ShaolinVoyageFestivalM61 => {
+                "M61 嵩山少林禅武 · 泉州海丝远航 · 北宋四季孔明灯会终验"
+            }
+            ShowcaseKind::CinematicUpgradeV2M64 => {
+                "M64 电影版 2.39:1 · 江南烟雨积水、体积雾光柱、1K Scharr PBR 与光学景深"
+            }
+            ShowcaseKind::PropsFurnishingOverhaulM66 => {
+                "M66 匠心器物重塑 · 精雕石狮、福船吊机、彩楼石牌坊、街坊布景与室内陈设"
+            }
+            ShowcaseKind::CityArchExpansionM68 => {
+                "M68 城规建筑双评审 · XPBD 宋韵酒旗帆旗、福船浮力与九州扩容底座"
+            }
         };
         Self {
             kind,
@@ -187,6 +217,7 @@ impl ShowcaseDirector {
             m35_wp_frames: 0,
             m35_key_emitted: [false; 16],
             locale_override: None,
+            cinema_override: None,
             m51_bots: [
                 AutonomousPlayerBot::new(PlaytestPersona::ExplorerParkourist, 5101),
                 AutonomousPlayerBot::new(PlaytestPersona::CombatMenpaiFuzzer, 5102),
@@ -200,6 +231,7 @@ impl ShowcaseDirector {
 
     pub fn evaluate(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
         self.locale_override = None;
+        self.cinema_override = None;
         let step = match self.kind {
             ShowcaseKind::CombatAndWorld => eval_combat_showcase(frame, world),
             ShowcaseKind::CrowdLodOverview => eval_crowd_showcase(frame),
@@ -245,6 +277,21 @@ impl ShowcaseDirector {
             }
             ShowcaseKind::SacredMountainsM55 => {
                 self.eval_sacred_mountains_m55_showcase(frame, world)
+            }
+            ShowcaseKind::MaritimeWeatherBossM58 => {
+                self.eval_maritime_weather_boss_m58_showcase(frame, world)
+            }
+            ShowcaseKind::ShaolinVoyageFestivalM61 => {
+                self.eval_shaolin_voyage_festival_m61_showcase(frame, world)
+            }
+            ShowcaseKind::CinematicUpgradeV2M64 => {
+                self.eval_cinematic_v2_m64_showcase(frame, world)
+            }
+            ShowcaseKind::PropsFurnishingOverhaulM66 => {
+                self.eval_props_furnishing_m66_showcase(frame, world)
+            }
+            ShowcaseKind::CityArchExpansionM68 => {
+                self.eval_city_arch_expansion_m68_showcase(frame, world)
             }
         };
         self.current_caption = step.caption;
@@ -7399,5 +7446,1967 @@ impl ShowcaseDirector {
             controller_badge,
             archviz_pose,
         }
+    }
+
+    /// M58 Flagship Showcase (`720` frames = `16 × 45`f @ `1920×1080`, `24.0 s`):
+    /// Region 12 `泉州刺桐港 · 市舶司` (*Fuchuan* junks, Kaiyuan twin stone pagodas, Customs Hall,
+    /// cranes & deep-water timber jetties), all 6 Northern Song dynamic weather regimes (Clear,
+    /// Mountain Mist, Jiangnan Rain, Alpine Snow, Monsoon Squall, Golden Afterglow), M57 Sacred
+    /// Mountain Menpai Boss Sparring Trials (`风清玄 · 华山剑圣` & `灭绝静慧 · 峨眉宗师`) with active
+    /// Raid Boss Bar + summit telegraphs + aerial *Qinggong* counters, AgX rim-lit chiaroscuro,
+    /// `KeyC` Bilingual Scroll, and `KeyM` 12-Region Shan-Shui Atlas selecting `泉州刺桐港`!
+    #[allow(clippy::too_many_lines)]
+    fn eval_maritime_weather_boss_m58_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let mut intent = PlayerIntent::default();
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut teleport_floor: Option<u8> = None;
+        let mut drawer_open = false;
+        let mut drawer_tab: Option<u8> = None;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut lock_on_target = false;
+        let mut ensure_full_rage = false;
+        let mut day_number: u16 = 1;
+        let time_of_day: f32;
+        let archviz_pose: Option<ArchVizPose>;
+        let caption: &'static str;
+        let controller_badge: Option<&'static str>;
+
+        match beat {
+            0 => {
+                // Region 12 Quanzhou Maritime Port Grand Plaza: Paifang -> 市舶司 Hall -> Twin 17m Kaiyuan Pagodas!
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(11); // WorldRegionId::QuanzhouPort
+                    intent.set_weather = Some(0); // ClearSunlit
+                } else if cf == 1 {
+                    teleport_mm = Some((54_000, -142_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 54_000, -148_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [43.5, 8.2, -133.5],
+                    look_target: [54.5, 4.8, -162.0],
+                    fov_deg: 50.0,
+                });
+                caption = "M58 一 · 泉州刺桐港 · 市舶司燕尾脊官署与东西开元石塔";
+                controller_badge =
+                    Some("Region 12 Quanzhou Maritime Port · Shibosi Hall & Twin 17m Pagodas");
+            }
+            1 => {
+                // West Deep-Water Timber Jetty: Harbor Cranes, Spice/Silk Crates & Moored Song *Fuchuan* Junk!
+                time_of_day = 0.26;
+                if cf == 0 {
+                    intent.set_weather = Some(0);
+                    teleport_mm = Some((40_000, -172_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 40_000, -184_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -400;
+                    intent.aim_z = -900;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [48.6, 5.4, -170.5],
+                    look_target: [33.8, 4.4, -184.5],
+                    fov_deg: 48.0,
+                });
+                caption = "M58 二 · 刺桐西栈桥 · 绞盘吊机、瓷帛货箱与大宋远洋福船";
+                controller_badge =
+                    Some("West Timber Jetty · Harbor Cranes & 22m Song Fuchuan Ocean Junk");
+            }
+            2 => {
+                // Quanzhou Harbor Bay Hero Panorama: All 3 Wave-Rocking Ocean *Fuchuan* Junks on South China Sea!
+                time_of_day = 0.28;
+                if cf == 0 {
+                    intent.set_weather = Some(0);
+                    teleport_mm = Some((68_000, -174_000));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 68_000, -184_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -500;
+                    intent.aim_z = -860;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [77.5, 9.8, -166.0],
+                    look_target: [51.0, 3.6, -196.5],
+                    fov_deg: 52.0,
+                });
+                caption = "M58 三 · 刺桐碧湾全景 · 三艘远洋福船扬帆破浪与海丝通商";
+                controller_badge =
+                    Some("Quanzhou Bay Panorama · 3 Wave-Rocking Fuchuan Junks & Song Water");
+            }
+            3 => {
+                // Monsoon Squall (`南海季风骤雨`) over Quanzhou Harbor: Slanted 3D Rain, Wet Jetty & Rolling Swell!
+                time_of_day = 0.34;
+                if cf == 0 {
+                    intent.set_weather = Some(4); // MonsoonSquall
+                    teleport_mm = Some((40_000, -179_000));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 40_000, -188_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -350;
+                    intent.aim_z = -920;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [48.2, 5.2, -174.0],
+                    look_target: [34.0, 4.2, -189.0],
+                    fov_deg: 48.0,
+                });
+                caption = "M58 四 · 南海季风骤雨 · 刺桐港斜风急雨与怒涛摇曳福船";
+                controller_badge =
+                    Some("Dynamic Weather · Monsoon Squall (SE Trade Gale + 3D Rain Streaks)");
+            }
+            4 => {
+                // Jiangnan Spring Rain (`江南春雨`) over Region 9 Suzhou Peach-Blossom Terrace!
+                day_number = 2;
+                time_of_day = 0.32;
+                if cf == 0 {
+                    intent.travel_region = Some(8); // WorldRegionId::SuzhouPeachTerrace
+                    intent.set_weather = Some(2); // JiangnanRain
+                } else if cf == 1 {
+                    teleport_mm = Some((0, 169_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 0, 161_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-8.6, 5.2, 174.5],
+                    look_target: [0.6, 2.8, 154.0],
+                    fov_deg: 48.0,
+                });
+                caption = "M58 五 · 姑苏江南春雨 · 桃花坞烟雨画舫与湿润青石古街";
+                controller_badge =
+                    Some("Dynamic Weather · Jiangnan Rain over Suzhou Peach-Blossom Terrace");
+            }
+            5 => {
+                // Alpine Snowfall (`高山飞雪`) drifting over Mt. Huashan `苍龙岭` with Rim-Lit Hero Ascent!
+                day_number = 2;
+                time_of_day = 0.28;
+                if cf == 0 {
+                    intent.travel_region = Some(9); // WorldRegionId::HuashanPrecipice
+                    intent.set_weather = Some(3); // AlpineSnow
+                } else if cf == 1 {
+                    teleport_mm = Some((-202_000, 148_400));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -202_000, 138_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-194.2, 30.6, 151.8],
+                    look_target: [-202.0, 27.2, 138.0],
+                    fov_deg: 50.0,
+                });
+                caption = "M58 六 · 华山苍龙飞雪 · 高山瑞雪飘零与三点逆光行者剪影";
+                controller_badge =
+                    Some("Dynamic Weather · Alpine Snowfall + M57 HeroRimLight Ascent");
+            }
+            6 => {
+                // M57 Mt. Huashan 32.0m Boss Sparring Trial — Opening Clash vs `风清玄 · 华山剑圣` (zero stele occlusion!)
+                day_number = 2;
+                time_of_day = 0.26;
+                lock_on_target = true;
+                if cf == 0 {
+                    intent.set_weather = Some(1); // MountainMist
+                    teleport_mm = Some((-202_000, 125_200));
+                    teleport_floor = Some(0);
+                } else if cf == 2 {
+                    intent.start_mountain_trial = Some(0); // Huashan Sword-Saint!
+                } else {
+                    let (mx, mz) = steer_to(w, -202_000, 126_400);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if (22..=28).contains(&cf) {
+                        intent.guard_held = true;
+                    }
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-194.2, 36.2, 132.4],
+                    look_target: [-202.0, 33.4, 127.6],
+                    fov_deg: 48.0,
+                });
+                caption = "M58 七 · 华山绝顶论剑 · 风清玄剑圣现身与「独孤破剑环」蓄势";
+                controller_badge =
+                    Some("M57 Boss Trial · Huashan Sword-Saint (32.0 m) + Active Raid Bar");
+            }
+            7 => {
+                // M57 Mt. Huashan Boss Trial — Aerial *Qinggong* Counter-Strike (+55% Poise Shatter)!
+                day_number = 2;
+                time_of_day = 0.62;
+                lock_on_target = true;
+                ensure_full_rage = true;
+                if cf == 0 {
+                    intent.set_weather = Some(0); // ClearSunlit
+                    teleport_mm = Some((-202_000, 125_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let b = &w.mountain_trials.bosses[0];
+                    let (mx, mz) = steer_to(w, b.x_mm, b.z_mm);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if cf == 16 {
+                        intent.jump_pressed = true; // Qinggong leap!
+                    }
+                    if cf == 22 {
+                        intent.cast_menpai_skill = Some(0); // Tianxia Wugou aerial counter burst!
+                    }
+                    if (26..=34).contains(&cf) {
+                        intent.trigger_held = true;
+                    }
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-194.0, 36.2, 133.4],
+                    look_target: [-202.0, 33.5, 127.2],
+                    fov_deg: 48.0,
+                });
+                caption = "M58 八 · 凌空御风破剑 · 轻功空中反击(+55%)与剑气震撼山巅";
+                controller_badge =
+                    Some("M57 Aerial Qinggong Counter (+55% DMG/Poise) vs Huashan Sword-Saint");
+            }
+            8 => {
+                // Mt. Huashan `思过崖` Golden Afterglow (`雨霁晚霞`) Granite Monolith Vista!
+                day_number = 2;
+                time_of_day = 0.66;
+                if cf == 0 {
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                    teleport_mm = Some((-208_800, 126_000));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -210_200, 125_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -600;
+                    intent.aim_z = -800;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-202.4, 36.4, 132.4],
+                    look_target: [-214.5, 31.8, 113.0],
+                    fov_deg: 52.0,
+                });
+                caption = "M58 九 · 雨霁晚霞思过崖 · 夕照华山层理花岗孤峰与峡谷云岚";
+                controller_badge =
+                    Some("Dynamic Weather · Golden Afterglow over Huashan Granite Spires");
+            }
+            9 => {
+                // M57 Mt. Emei 36.0m Boss Sparring Trial — `灭绝静慧 · 峨眉宗师` before `金顶华藏殿`!
+                day_number = 3;
+                time_of_day = 0.62;
+                lock_on_target = true;
+                if cf == 0 {
+                    intent.travel_region = Some(10); // WorldRegionId::EmeiCloudSummit
+                    intent.set_weather = Some(0); // ClearSunlit
+                } else if cf == 1 {
+                    teleport_mm = Some((201_000, 123_800));
+                    teleport_floor = Some(0);
+                } else if cf == 2 {
+                    intent.start_mountain_trial = Some(1); // Emei Golden Abbot!
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 125_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [194.8, 39.2, 119.6],
+                    look_target: [201.0, 38.2, 130.5],
+                    fov_deg: 46.0,
+                });
+                caption = "M58 十 · 峨眉金顶问禅 · 灭绝静慧宗师与「佛光普照印」金莲阵";
+                controller_badge =
+                    Some("M57 Boss Trial · Emei Golden Abbot (36.0 m) + Buddhist Gold Telegraph");
+            }
+            10 => {
+                // M57 Mt. Emei Boss Trial — Martial Climax: `冰魄广寒莲` Frost Lotus vs Golden Abbot (unobstructed west terrace sightline!)
+                day_number = 3;
+                time_of_day = 0.64;
+                lock_on_target = true;
+                ensure_full_rage = true;
+                if cf == 0 {
+                    intent.set_weather = Some(0);
+                    teleport_mm = Some((201_000, 124_400));
+                    teleport_floor = Some(0);
+                } else {
+                    let b = &w.mountain_trials.bosses[1];
+                    let (mx, mz) = steer_to(w, b.x_mm, b.z_mm);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if cf == 14 {
+                        intent.jump_pressed = true;
+                    }
+                    if cf == 20 {
+                        intent.cast_menpai_skill = Some(8); // Emei Frost Lotus Field!
+                    }
+                    if (25..=34).contains(&cf) {
+                        intent.trigger_held = true;
+                    }
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [194.6, 39.6, 121.2],
+                    look_target: [201.0, 38.2, 129.0],
+                    fov_deg: 48.0,
+                });
+                caption = "M58 十一 · 冰莲映佛光 · 峨眉宗师二阶交锋与鎏金铜殿绝景";
+                controller_badge =
+                    Some("M57 Emei Climax · Frost-Lotus Domain vs Golden-Summit Abbot");
+            }
+            11 => {
+                // Mt. Emei `舍身崖` Golden Afterglow Sea of Clouds & Gossamer `峨眉佛光`!
+                day_number = 3;
+                time_of_day = 0.70;
+                if cf == 0 {
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                    teleport_mm = Some((201_000, 118_600));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 116_600);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [204.2, 38.6, 121.6],
+                    look_target: [201.0, 30.8, 100.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M58 十二 · 晚霞金顶云海 · 舍身崖俯瞰翻涌云涛与瑞光佛环";
+                controller_badge =
+                    Some("Emei Sheshen Cliff · Golden Afterglow Sea of Clouds & Buddha Halo");
+            }
+            12 => {
+                // Qinghe Rainbow Bridge Golden Chiaroscuro (unobstructed stone bridge approach — zero willow occlusion!)
+                day_number = 4;
+                time_of_day = 0.56;
+                if cf == 0 {
+                    intent.travel_region = Some(0); // WorldRegionId::QingheTown
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                } else if cf == 1 {
+                    teleport_mm = Some((-4_200, 14_800));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -4_200, 8_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.8, 3.6, 20.4],
+                    look_target: [-2.4, 1.8, 9.6],
+                    fov_deg: 46.0,
+                });
+                caption = "M58 十三 · 清河虹桥晚霞 · 明暗层次升华与三点轮廓光行者";
+                controller_badge =
+                    Some("M57 Lighting Calibration · HeroRimLight + Chiaroscuro on Hongqiao");
+            }
+            13 => {
+                // Bianjing Imperial Boulevard (`汴京御街 · 樊楼`) warm sunlit avenue framing (zero empty dusk sky band!)
+                day_number = 4;
+                time_of_day = 0.44;
+                if cf == 0 {
+                    intent.travel_region = Some(5); // WorldRegionId::BianjingMetro
+                    intent.set_weather = Some(0); // ClearSunlit
+                } else if cf == 1 {
+                    teleport_mm = Some((111_000, 108_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 111_000, 94_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [106.8, 4.8, 111.2],
+                    look_target: [111.5, 1.5, 94.0],
+                    fov_deg: 46.0,
+                });
+                caption = "M58 十四 · 汴京御街樊楼 · 大宋帝都高楼天际与明暗光影";
+                controller_badge =
+                    Some("Bianjing Imperial Avenue · Fanlou Skyline & Calibrated Shadows");
+            }
+            14 => {
+                // KeyC (`侠客行卷 · 行旅百业` Bilingual): Weather, Maritime, Living & Sacred Summits Telemetry!
+                day_number = 4;
+                time_of_day = 0.62;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                drawer_open = true;
+                drawer_tab = Some(4); // DrawerTab::Life
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [103.5, 5.4, 116.5],
+                    look_target: [111.5, 4.6, 89.0],
+                    fov_deg: 50.0,
+                });
+                caption = "M58 十五 · 侠客行卷·百业气象 · 海丝港埠、四季气象与双峰论剑";
+                controller_badge =
+                    Some("KeyC Scroll (Bilingual) · M56 Weather/Maritime + M57 Summit Trials");
+            }
+            _ => {
+                // Finale: KeyM 12-Region Shan-Shui Atlas selecting Landmark 23 (`泉州刺桐港 · 市舶司`)!
+                day_number = 4;
+                time_of_day = 0.62;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                world_map_view = Some((0.86, [28.0, -135.0], 23)); // 泉州刺桐港 · 市舶司 selected!
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [103.5, 5.4, 116.5],
+                    look_target: [111.5, 4.6, 89.0],
+                    fov_deg: 50.0,
+                });
+                caption = "M58 十六 · 舆图大观·十二域全览 · 泉州刺桐海丝港埠与万里山河";
+                controller_badge =
+                    Some("KeyM 12-Region Shan-Shui Atlas · Quanzhou Maritime Port Selected");
+            }
+        }
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor,
+            drawer_open,
+            drawer_tab,
+            ensure_full_rage,
+            world_map_view,
+            keyframe_name: (cf == 32).then(|| format!("m58_{beat:02}.png")),
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M61: **Songshan Shaolin Monastery, Maritime Silk Road Voyages & Song Four-Season Living Festivals
+    /// Final Verification Showcase** (`720` frames = `24.0 s @ 30 fps 1080p`, 16 beats × 45 frames).
+    /// Covers Region 13 Songshan Shaolin (`0 -> 14 -> 26 -> 34 m` Pagoda Forest, *Meihuazhuang*,
+    /// `大雄宝殿` & live M59 Shaolin Vajra Abbot `玄慈方丈` duel, `五乳峰 · 达摩面壁石窟`),
+    /// M60 Quanzhou Maritime Silk Road live voyages & monsoon tailwinds, all 4 Northern Song seasonal
+    /// festivals (`元宵鳌山 / 中秋拜月 / 清明踏青 / 端阳竞渡`) with 3D rising *Kongming* sky-lanterns,
+    /// Sacred Mountain Trinity, `KeyC` Bilingual scroll, and `KeyM` 13-Region Shan-Shui Atlas!
+    #[allow(clippy::too_many_lines)]
+    fn eval_shaolin_voyage_festival_m61_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut teleport_floor: Option<u8> = None;
+        let mut drawer_open = false;
+        let mut drawer_tab: Option<u8> = None;
+        let mut ensure_full_rage = false;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut lock_on_target = false;
+        let mut day_number = 1u16;
+        let time_of_day: f32;
+        let caption: &'static str;
+        let controller_badge: Option<&'static str>;
+        let archviz_pose: Option<ArchVizPose>;
+
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+
+        match beat {
+            0 => {
+                // Region 13 Songshan Shaolin Mountain Gate & UNESCO Pagoda Forest (`少林山门 · 千年塔林`, `0 m`)!
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(12); // WorldRegionId::SongshanShaolin
+                    intent.set_weather = Some(0); // ClearSunlit
+                } else if cf == 1 {
+                    teleport_mm = Some((-208_000, -142_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -208_000, -152_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-197.5, 6.4, -135.8],
+                    look_target: [-209.5, 4.4, -152.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M61 一 · 嵩山少林山门 · 千年砖石塔林与古道登阶";
+                controller_badge =
+                    Some("Region 13 Songshan Shaolin · Mountain Gate & UNESCO Pagoda Forest");
+            }
+            1 => {
+                // Tier 1 (`14.0 m`): `少林禅武坪 · 梅花桩阵` & Bronze Temple Bell (tight heroic martial framing!)
+                time_of_day = 0.28;
+                if cf == 0 {
+                    intent.set_weather = Some(0);
+                    teleport_mm = Some((-212_500, -176_800));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -216_000, -178_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -800;
+                    intent.aim_z = -400;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-209.6, 17.2, -172.8],
+                    look_target: [-219.8, 15.2, -178.4],
+                    fov_deg: 48.0,
+                });
+                caption = "M61 二 · 少林禅武坪 · 十四丈梅花桩阵与青铜禅钟";
+                controller_badge =
+                    Some("Songshan Tier 1 (14.0 m) · Meihuazhuang Balance Stakes & Bell");
+            }
+            2 => {
+                // Tier 2 (`26.0 m`): Monumental `大雄宝殿` & Live M59 Shaolin Vajra Abbot `玄慈方丈` Opening Clash!
+                time_of_day = 0.30;
+                lock_on_target = true;
+                if cf == 0 {
+                    intent.set_weather = Some(0);
+                    teleport_mm = Some((-208_000, -194_600));
+                    teleport_floor = Some(0);
+                } else if cf == 2 {
+                    intent.start_mountain_trial = Some(2); // Shaolin Vajra Abbot!
+                } else {
+                    let (mx, mz) = steer_to(w, -208_000, -195_800);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if (22..=28).contains(&cf) {
+                        intent.guard_held = true;
+                    }
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-199.2, 29.8, -189.2],
+                    look_target: [-208.0, 28.4, -200.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M61 三 · 嵩山大雄宝殿 · 玄慈方丈现身与「金刚伏魔圈」蓄势";
+                controller_badge =
+                    Some("M59 Boss Trial · Shaolin Vajra Abbot (26.0 m) + Mahavira Hall");
+            }
+            3 => {
+                // Tier 2 (`26.0 m`): Aerial *Qinggong* `达摩金钟掌` Climax vs `玄慈方丈 · 少林金身`!
+                time_of_day = 0.46;
+                lock_on_target = true;
+                ensure_full_rage = true;
+                if cf == 0 {
+                    intent.set_weather = Some(0);
+                    teleport_mm = Some((-208_000, -194_800));
+                    teleport_floor = Some(0);
+                } else {
+                    let b = &w.mountain_trials.bosses[2];
+                    let (mx, mz) = steer_to(w, b.x_mm, b.z_mm);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if cf == 14 {
+                        intent.jump_pressed = true;
+                    }
+                    if cf == 17 {
+                        intent.cast_menpai_skill = Some(7); // Shaolin Dharma Bell Palm bursts into radiant sparks by cf==32!
+                    }
+                    if (24..=34).contains(&cf) {
+                        intent.trigger_held = true;
+                    }
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-217.2, 30.4, -187.4],
+                    look_target: [-208.0, 28.0, -200.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M61 四 · 达摩金钟破伏魔 · 轻功凌空绝学对决少林金身方丈";
+                controller_badge =
+                    Some("M59 Shaolin Climax · Aerial Dharma Bell Palm vs Vajra Abbot");
+            }
+            4 => {
+                // Tier 3 Summit (`34.0 m`): `五乳峰 · 达摩面壁石窟` in Sunlit Mountain Vista!
+                time_of_day = 0.44;
+                if cf == 0 {
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                    teleport_mm = Some((-208_000, -214_400));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -208_000, -215_800);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -400;
+                    intent.aim_z = -900;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-196.8, 37.8, -209.5],
+                    look_target: [-209.5, 36.2, -219.8],
+                    fov_deg: 52.0,
+                });
+                caption = "M61 五 · 五乳峰达摩石窟 · 三十四丈禅宗祖庭晚霞绝景";
+                controller_badge =
+                    Some("Songshan Summit (34.0 m) · Bodhidharma Cliff Cave & Granite Spires");
+            }
+            5 => {
+                // Region 12 Quanzhou Maritime Port: Live M60 Maritime Silk Road Voyage Launch (`三佛齐香料航线`)!
+                day_number = 2;
+                time_of_day = 0.26;
+                if cf == 0 {
+                    intent.travel_region = Some(11); // WorldRegionId::QuanzhouPort
+                    intent.set_weather = Some(0); // ClearSunlit
+                } else if cf == 1 {
+                    teleport_mm = Some((40_000, -175_500));
+                    teleport_floor = Some(0);
+                } else if cf == 3 {
+                    intent.launch_voyage = Some(3); // Srivijaya Spice Route!
+                } else {
+                    let (mx, mz) = steer_to(w, 40_000, -182_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -400;
+                    intent.aim_z = -900;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [45.6, 4.9, -173.2],
+                    look_target: [35.4, 3.6, -184.5],
+                    fov_deg: 48.0,
+                });
+                caption = "M61 六 · 泉州刺桐发舶 · 三佛齐香料远航与市舶司抽分清关";
+                controller_badge =
+                    Some("M60 Maritime Silk Road · Srivijaya Spice Voyage & Shibosi HUD");
+            }
+            6 => {
+                // Region 12 Quanzhou Bay: Monsoon Tailwind Accelerated Sailing (`南海季风 1.55×`)!
+                day_number = 2;
+                time_of_day = 0.30;
+                if cf == 0 {
+                    intent.set_weather = Some(4); // MonsoonSquall
+                    teleport_mm = Some((68_000, -175_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 68_000, -182_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -500;
+                    intent.aim_z = -860;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [74.5, 7.6, -170.5],
+                    look_target: [53.5, 3.6, -193.0],
+                    fov_deg: 50.0,
+                });
+                caption = "M61 七 · 顺风季候远航 · 刺桐碧湾三艘福船乘风破浪";
+                controller_badge =
+                    Some("M60 Monsoon Tailwind (1.55x Speed) · Quanzhou Bay Fuchuan Fleet");
+            }
+            7 => {
+                // M60 Song Living Festival 1: `元宵鳌山灯会` (48 Glowing *Kongming* Sky-Lanterns) over `清河虹桥`!
+                day_number = 2;
+                time_of_day = 0.54;
+                if cf == 0 {
+                    intent.travel_region = Some(0); // WorldRegionId::QingheTown
+                    intent.set_weather = Some(0); // ClearSunlit
+                    intent.set_festival = Some(3); // YuanxiaoLanterns (48 lanterns!)
+                } else if cf == 1 {
+                    teleport_mm = Some((-4_200, 14_800));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -4_200, 8_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.8, 3.6, 20.4],
+                    look_target: [-2.4, 2.4, 9.4],
+                    fov_deg: 48.0,
+                });
+                caption = "M61 八 · 元宵鳌山灯会 · 四十八盏孔明飞灯照亮清河虹桥";
+                controller_badge =
+                    Some("M60 Festival · Yuanxiao Lanterns (48 Rising 3D Kongming Lanterns)");
+            }
+            8 => {
+                // M60 Song Living Festival 2: `中秋拜月灯市` (34 Honey-Gold Sky-Lanterns) over `汴京御街 · 樊楼`!
+                day_number = 3;
+                time_of_day = 0.44;
+                if cf == 0 {
+                    intent.travel_region = Some(5); // WorldRegionId::BianjingMetro
+                    intent.set_weather = Some(0); // ClearSunlit warm golden sunset
+                    intent.set_festival = Some(2); // MidAutumnMoon (34 lanterns!)
+                } else if cf == 1 {
+                    teleport_mm = Some((111_000, 108_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 111_000, 94_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [106.8, 4.8, 111.2],
+                    look_target: [111.5, 1.8, 94.0],
+                    fov_deg: 46.0,
+                });
+                caption = "M61 九 · 汴京中秋拜月 · 樊楼华灯如昼与御街漫天祈愿明灯";
+                controller_badge =
+                    Some("M60 Festival · Mid-Autumn Moon over Bianjing Fanlou Boulevard");
+            }
+            9 => {
+                // M60 Song Living Festival 3: `清明踏青游园` (Rose-Blossom Lanterns) in `姑苏桃花坞`!
+                day_number = 3;
+                time_of_day = 0.32;
+                if cf == 0 {
+                    intent.travel_region = Some(8); // WorldRegionId::SuzhouPeachTerrace
+                    intent.set_weather = Some(0); // ClearSunlit
+                    intent.set_festival = Some(0); // QingmingOuting
+                } else if cf == 1 {
+                    teleport_mm = Some((0, 169_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 0, 161_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-8.6, 4.8, 174.5],
+                    look_target: [0.6, 3.6, 154.0],
+                    fov_deg: 48.0,
+                });
+                caption = "M61 十 · 姑苏清明踏青 · 桃花坞水榭画舫与春风飞樱祈福灯";
+                controller_badge =
+                    Some("M60 Festival · Qingming Spring Outing in Suzhou Peach Terrace");
+            }
+            10 => {
+                // M60 Song Living Festival 4: `端阳龙舟竞渡` (Vermilion-Gold Lanterns) along `清河汴水`!
+                day_number = 3;
+                time_of_day = 0.42;
+                if cf == 0 {
+                    intent.travel_region = Some(0); // WorldRegionId::QingheTown
+                    intent.set_weather = Some(0);
+                    intent.set_festival = Some(1); // DuanwuDragonBoat
+                } else if cf == 1 {
+                    teleport_mm = Some((8_500, 14_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 4_200, 11_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -650;
+                    intent.aim_z = -750;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [15.4, 5.2, 19.8],
+                    look_target: [2.2, 2.8, 7.6],
+                    fov_deg: 48.0,
+                });
+                caption = "M61 十一 · 清河端阳竞渡 · 汴水漕船彩灯与夏日百业喧腾";
+                controller_badge =
+                    Some("M60 Festival · Duanwu Dragon-Boat Regatta along Qinghe Canal");
+            }
+            11 => {
+                // Sacred Mountain Trinity — Mt. Huashan `风清玄` Sword-Saint Duel (`32.0 m`)!
+                day_number = 4;
+                time_of_day = 0.56;
+                lock_on_target = true;
+                if cf == 0 {
+                    intent.travel_region = Some(9); // WorldRegionId::HuashanPrecipice
+                    intent.set_weather = Some(0);
+                } else if cf == 1 {
+                    teleport_mm = Some((-202_000, 125_200));
+                    teleport_floor = Some(0);
+                } else if cf == 2 {
+                    intent.start_mountain_trial = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -202_000, 126_400);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if cf == 20 {
+                        intent.cast_menpai_skill = Some(0);
+                    }
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-194.2, 36.2, 132.4],
+                    look_target: [-202.0, 33.4, 127.6],
+                    fov_deg: 48.0,
+                });
+                caption = "M61 十二 · 三山宗师荟萃 · 西岳华山风清玄剑圣绝顶论剑";
+                controller_badge =
+                    Some("Sacred Mountain Trinity · Huashan Sword-Saint Trial (32.0 m)");
+            }
+            12 => {
+                // Sacred Mountain Trinity — Mt. Emei `灭绝静慧` Golden-Summit Duel (`36.0 m`)!
+                day_number = 4;
+                time_of_day = 0.62;
+                lock_on_target = true;
+                ensure_full_rage = true;
+                if cf == 0 {
+                    intent.travel_region = Some(10); // WorldRegionId::EmeiCloudSummit
+                    intent.set_weather = Some(0);
+                } else if cf == 1 {
+                    teleport_mm = Some((201_000, 124_200));
+                    teleport_floor = Some(0);
+                } else if cf == 2 {
+                    intent.start_mountain_trial = Some(1);
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 125_600);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if cf == 20 {
+                        intent.cast_menpai_skill = Some(8);
+                    }
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [196.4, 39.0, 120.8],
+                    look_target: [201.4, 37.8, 127.8],
+                    fov_deg: 48.0,
+                });
+                caption = "M61 十三 · 峨眉金顶冰莲 · 灭绝静慧宗师与鎏金华藏殿对决";
+                controller_badge =
+                    Some("Sacred Mountain Trinity · Emei Golden Abbot Trial (36.0 m)");
+            }
+            13 => {
+                // Sacred Mountain Grandeur — Mt. Emei `舍身崖` Golden Afterglow Sea of Clouds & `佛光`!
+                day_number = 4;
+                time_of_day = 0.66;
+                if cf == 0 {
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                    teleport_mm = Some((201_000, 118_600));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 116_600);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [204.2, 38.6, 121.6],
+                    look_target: [201.0, 30.8, 100.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M61 十四 · 舍身崖云海佛光 · 大宋名山宏大意境与晚霞余晖";
+                controller_badge =
+                    Some("Emei Sheshen Cliff · Golden Afterglow Sea of Clouds & Buddha Halo");
+            }
+            14 => {
+                // `KeyC` (`侠客行卷 · 行旅百业` Bilingual): Songshan, Voyages, Festivals & Economy!
+                day_number = 4;
+                time_of_day = 0.62;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                drawer_open = true;
+                drawer_tab = Some(4);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [204.2, 38.6, 121.6],
+                    look_target: [201.0, 30.8, 100.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M61 十五 · 侠客行卷·禅武海丝 · 十三域百业、海船贸易与四季节令";
+                controller_badge =
+                    Some("KeyC Scroll (Bilingual) · M59 Shaolin + M60 Voyages & Festivals");
+            }
+            _ => {
+                // Finale: `KeyM` 13-Region Shan-Shui Atlas selecting Landmark 24 (`嵩山少林 · 塔林禅武`)!
+                day_number = 4;
+                time_of_day = 0.62;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                world_map_view = Some((0.96, [-20.0, -58.0], 24)); // Full painted Song terrain + 嵩山少林 selected!
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [204.2, 38.6, 121.6],
+                    look_target: [201.0, 30.8, 100.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M61 十六 · 舆图大观·十三域实景 · 嵩山少林塔林与万里大宋山河";
+                controller_badge =
+                    Some("KeyM 13-Region Shan-Shui Atlas · Songshan Shaolin Selected");
+            }
+        }
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor,
+            drawer_open,
+            drawer_tab,
+            ensure_full_rage,
+            world_map_view,
+            keyframe_name: (cf == 32).then(|| format!("m61_{beat:02}.png")),
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M64 30-second (`900`-frame @ `30 fps`, `1920×1080`) **Cinematic Version 2.0** Director's Cut
+    /// in authentic **`2.39:1` CinemaScope** (`survival-lab-audit` Reports 30/48/49/50 distilled into
+    /// live Bevy `0.20.1` Northern Song *行者江湖*):
+    ///   - 3 poetic Song-calligraphy CinemaScope intertitle cards (`m64_00`, `m64_06`, `m64_15`)
+    ///   - 13 slow-dolly `33 mm` oblique eye-level live 3D shots showcasing:
+    ///     * M62 bimodal patchy rain puddles & concentric raindrop ripples (`JiangnanRain` / `MonsoonSquall`)
+    ///     * M62 post-rain mirror twilight reflections (`GoldenAfterglow`) & `AgX - Punchy` chiaroscuro
+    ///     * M62 localized landmark `VolumetricFog` + 8 `FogVolume` shafts & optical `DepthOfField` bokeh
+    ///     * M63 6× `1024×1024` Isotropic-FFT Retinex + 3-Octave Scharr Song PBR hero materials
+    ///     * Songshan Shaolin, Mt. Huashan, Mt. Emei Grandmasters, Quanzhou *Fuchuan* fleet, Windcliff Citadel,
+    ///       and a live playable `[F9]` CinemaScope + HUD shot (`m64_14`)!
+    #[allow(clippy::too_many_lines)]
+    fn eval_cinematic_v2_m64_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        const BEAT_STARTS: [u32; 17] = [
+            0, 36, 102, 164, 226, 286, 346, 378, 440, 502, 562, 622, 682, 742, 802, 864, 900,
+        ];
+        let mut beat = 15usize;
+        for i in 0..16 {
+            if f >= BEAT_STARTS[i] && f < BEAT_STARTS[i + 1] {
+                beat = i;
+                break;
+            }
+        }
+        let b_start = BEAT_STARTS[beat];
+        let b_len = (BEAT_STARTS[beat + 1] - b_start).max(1);
+        let cf = f.saturating_sub(b_start);
+        let t = (cf as f32 / (b_len.saturating_sub(1).max(1)) as f32).clamp(0.0, 1.0);
+        let lerp3 = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] {
+            [
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+            ]
+        };
+
+        let mut intent = PlayerIntent::default();
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut teleport_floor: Option<u8> = None;
+        let mut ensure_full_rage = false;
+        let mut lock_on_target = false;
+        let mut day_number = 1u16;
+        let time_of_day: f32;
+        let caption: &'static str;
+        let mut controller_badge: Option<&'static str> = None;
+        let archviz_pose: Option<ArchVizPose>;
+        let mut cinema = CinemaScopeState {
+            active: true,
+            hud_clean: true,
+            dof_focal_override: None,
+            title_card: None,
+        };
+
+        match beat {
+            0 => {
+                // Opening 2.39:1 Song-Calligraphy Intertitle Card (`大 宋 · 行 者 江 湖`)
+                time_of_day = 0.30;
+                if cf == 0 {
+                    intent.travel_region = Some(0); // QingheTown
+                    intent.set_weather = Some(2); // JiangnanRain (pre-warm puddles!)
+                } else if cf == 1 {
+                    teleport_mm = Some((-4_200, 14_800));
+                    teleport_floor = Some(0);
+                }
+                cinema.title_card = Some((
+                    "大 宋 · 行 者 江 湖",
+                    "NORTHERN SONG CINEMASCOPE 2.39:1  ·  M62–M64 CINEMATIC EDITION",
+                ));
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-6.4, 3.8, 21.6],
+                    look_target: [-2.2, 2.3, 9.4],
+                    fov_deg: 46.0,
+                });
+                caption = "M64 序幕 · 大宋行者江湖 · 2.39:1 宽银幕电影版";
+            }
+            1 => {
+                // Qinghe Rain-Slicked Rainbow Bridge & Market (`清河长街 · 江南烟雨`): proven tree-free sightline!
+                time_of_day = 0.30;
+                if cf == 0 {
+                    intent.set_weather = Some(2); // JiangnanRain
+                    intent.set_festival = Some(3); // Warm lanterns reflecting on wet stone!
+                    teleport_mm = Some((-4_200, 14_800));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -4_200, 8_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(13.0);
+                archviz_pose = Some(ArchVizPose {
+                    // Exact tree-free M61-verified Qinghe sightline with smooth forward dolly!
+                    eye_pos: lerp3([-6.4, 3.8, 21.8], [-5.4, 3.5, 19.6]),
+                    look_target: lerp3([-2.4, 2.4, 9.8], [-2.2, 2.3, 8.6]),
+                    fov_deg: 46.0,
+                });
+                caption = "M64 一 · 江南烟雨清河街 · 双态积水雨纹与 1K Scharr 青石板";
+            }
+            2 => {
+                // Qinghe Rainbow Bridge & Canal `虹桥雨霁` in `GoldenAfterglow`: Calm mirror twilight puddles + canal FogVolume
+                time_of_day = 0.36;
+                if cf == 0 {
+                    intent.set_weather = Some(5); // GoldenAfterglow (post-rain calm mirror puddles!)
+                    teleport_mm = Some((8_200, 15_600));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 3_600, 14_800);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -800;
+                    intent.aim_z = -600;
+                }
+                cinema.dof_focal_override = Some(14.5);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([15.6, 4.9, 19.8], [12.4, 4.4, 18.2]),
+                    look_target: lerp3([1.0, 2.5, 8.2], [-0.4, 2.4, 7.2]),
+                    fov_deg: 46.0,
+                });
+                caption = "M64 二 · 虹桥雨霁晚霞 · 镜面水洼倒影与汴水体积雾光柱";
+            }
+            3 => {
+                // Bianjing Imperial Boulevard `汴京樊楼 · 元宵鳌山` (`GoldenAfterglow` + 48 rising Kongming lanterns)
+                day_number = 2;
+                time_of_day = 0.38;
+                if cf == 0 {
+                    intent.travel_region = Some(5); // BianjingMetro
+                    intent.set_weather = Some(5); // GoldenAfterglow wet boulevard reflections!
+                    intent.set_festival = Some(3); // YuanxiaoLanterns (48 lanterns!)
+                } else if cf == 1 {
+                    teleport_mm = Some((111_000, 110_500));
+                    teleport_floor = Some(0);
+                } else {
+                    // Stop cleanly south of z=95.5 sky-bridge to keep zero terrain-sink anomalies!
+                    let (mx, mz) = steer_to(w, 111_000, 101_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(15.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([106.4, 4.7, 113.2], [107.6, 4.4, 109.2]),
+                    look_target: lerp3([111.5, 2.3, 95.0], [111.5, 2.6, 92.5]),
+                    fov_deg: 46.0,
+                });
+                caption = "M64 三 · 汴京樊楼灯岚 · 四十八盏孔明飞灯与雨后御街倒影";
+            }
+            4 => {
+                // Suzhou Peach-Blossom Terrace `姑苏桃花坞` in `JiangnanRain`
+                day_number = 2;
+                time_of_day = 0.22;
+                if cf == 0 {
+                    intent.travel_region = Some(8); // SuzhouPeachTerrace
+                    intent.set_weather = Some(2); // JiangnanRain
+                    intent.set_festival = Some(0); // QingmingOuting
+                } else if cf == 1 {
+                    teleport_mm = Some((0, 169_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 0, 161_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(14.5);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-8.6, 4.7, 175.0], [-6.4, 4.3, 171.6]),
+                    look_target: lerp3([0.6, 3.2, 154.5], [0.8, 3.2, 153.2]),
+                    fov_deg: 46.0,
+                });
+                caption = "M64 四 · 姑苏烟雨水榭 · 青黛筒瓦、风化白灰砖墙与湿润石坪";
+            }
+            5 => {
+                // Intimate 33mm Optical Bokeh Portrait in Sunlit Suzhou Plaza (`dof_focal_override = Some(7.8)`)
+                day_number = 2;
+                time_of_day = 0.28;
+                if cf == 0 {
+                    intent.set_weather = Some(0); // ClearSunlit warm golden courtyard
+                    teleport_mm = Some((0, 167_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 0, 162_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(7.8);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-5.2, 2.8, 171.2], [-3.8, 2.6, 168.6]),
+                    look_target: lerp3([0.2, 2.2, 161.2], [0.4, 2.1, 159.4]),
+                    fov_deg: 40.0,
+                });
+                caption = "M64 五 · 行者逆光近影 · 33mm 光学散景景深与 AgX 明暗层次";
+            }
+            6 => {
+                // Act II Song-Calligraphy Intertitle Card (`三 山 · 禅 武 惊 鸿`)
+                day_number = 3;
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(12); // SongshanShaolin
+                    intent.set_weather = Some(1); // MountainMist
+                } else if cf == 1 {
+                    teleport_mm = Some((-208_000, -142_500));
+                    teleport_floor = Some(0);
+                }
+                cinema.title_card = Some((
+                    "三 山 · 禅 武 惊 鸿",
+                    "VOLUMETRIC PEAKS  ·  SHAOLIN, HUASHAN & EMEI GRANDMASTERS",
+                ));
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-196.2, 5.4, -135.2],
+                    look_target: [-209.5, 4.2, -152.5],
+                    fov_deg: 46.0,
+                });
+                caption = "M64 第二幕 · 三山禅武惊鸿 · 嵩山、华山、峨眉实景";
+            }
+            7 => {
+                // Songshan Shaolin UNESCO Pagoda Forest (`嵩山少林 · 塔林晨岚`, `MountainMist` + volumetric incense fog)
+                day_number = 3;
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.set_weather = Some(1); // MountainMist
+                    teleport_mm = Some((-208_000, -142_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -208_000, -152_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(16.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-196.2, 5.6, -135.2], [-199.6, 5.3, -139.2]),
+                    look_target: lerp3([-209.5, 4.2, -152.5], [-208.5, 4.5, -154.0]),
+                    fov_deg: 46.0,
+                });
+                caption = "M64 七 · 嵩山少林塔林 · 晨岚体积雾与 Voronoi 裂面花岗岩壁";
+            }
+            8 => {
+                // Songshan Shaolin Mahavira Hall (`大雄宝殿`) vs Vajra Abbot `玄慈方丈` Kinetic Duel!
+                day_number = 3;
+                time_of_day = 0.30;
+                lock_on_target = true;
+                ensure_full_rage = true;
+                if cf == 0 {
+                    intent.set_weather = Some(0); // ClearSunlit crisp god-rays
+                    teleport_mm = Some((-208_000, -194_600));
+                    teleport_floor = Some(0);
+                } else if cf == 2 {
+                    intent.start_mountain_trial = Some(2); // Shaolin Vajra Abbot!
+                } else {
+                    let b = &w.mountain_trials.bosses[2];
+                    let (mx, mz) = steer_to(w, b.x_mm, b.z_mm);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    // Crisp kinetic martial clash & guard sparks at cf==18 before full-screen dome expands!
+                    if (14..=24).contains(&cf) {
+                        intent.guard_held = true;
+                    }
+                    if cf == 34 {
+                        intent.jump_pressed = true;
+                    }
+                    if cf == 37 {
+                        intent.cast_menpai_skill = Some(7); // Plays dynamically in the 30s MP4 after keyframe capture!
+                    }
+                }
+                cinema.dof_focal_override = Some(14.5);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-198.2, 30.0, -187.8], [-201.4, 29.8, -188.6]),
+                    look_target: lerp3([-208.0, 28.2, -200.5], [-208.0, 28.2, -200.0]),
+                    fov_deg: 48.0,
+                });
+                caption = "M64 八 · 少林大雄宝殿 · 达摩金钟掌对决玄慈方丈宽银幕激战";
+            }
+            9 => {
+                // Mt. Huashan `西岳华山 · 绝壁剑气` (`32.0 m`, `MountainMist`) vs Sword-Saint `风清玄`
+                day_number = 3;
+                time_of_day = 0.36;
+                lock_on_target = true;
+                if cf == 0 {
+                    intent.travel_region = Some(9); // HuashanPrecipice
+                    intent.set_weather = Some(1); // MountainMist
+                } else if cf == 1 {
+                    teleport_mm = Some((-202_000, 125_200));
+                    teleport_floor = Some(0);
+                } else if cf == 2 {
+                    intent.start_mountain_trial = Some(0); // Huashan Sword-Saint!
+                } else {
+                    let (mx, mz) = steer_to(w, -202_000, 126_400);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if (14..=22).contains(&cf) {
+                        intent.trigger_held = true;
+                    }
+                    if cf == 32 {
+                        intent.cast_menpai_skill = Some(0);
+                    }
+                }
+                cinema.dof_focal_override = Some(13.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-192.6, 36.2, 133.2], [-195.8, 35.8, 131.4]),
+                    look_target: lerp3([-202.0, 33.4, 127.6], [-202.0, 33.6, 127.2]),
+                    fov_deg: 48.0,
+                });
+                caption = "M64 九 · 西岳华山论剑 · 绝壁云岚与风清玄剑圣惊鸿对决";
+            }
+            10 => {
+                // Mt. Emei Golden Summit `峨眉金顶 · 鎏金华藏殿与云海` (`36.0 m`, `ClearSunlit` crisp shadows over cloud sea!)
+                day_number = 4;
+                time_of_day = 0.28;
+                if cf == 0 {
+                    intent.travel_region = Some(10); // EmeiCloudSummit
+                    intent.set_weather = Some(0); // ClearSunlit (crisp summit shadows above the lower cloud sea!)
+                } else if cf == 1 {
+                    teleport_mm = Some((201_000, 123_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 126_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = 1_000;
+                }
+                cinema.dof_focal_override = Some(13.5);
+                archviz_pose = Some(ArchVizPose {
+                    // Frame carved weathered granite terrace, stone lion, incense pagoda, hero & hall cleanly!
+                    eye_pos: lerp3([193.6, 40.4, 121.4], [195.8, 39.8, 120.2]),
+                    look_target: lerp3([201.4, 37.0, 126.4], [201.8, 37.2, 127.0]),
+                    fov_deg: 46.0,
+                });
+                caption = "M64 十 · 峨眉金顶华藏 · 鎏金大殿、花岗石台与云海晴光";
+            }
+            11 => {
+                // Quanzhou Maritime Silk Road Harbor `泉州刺桐港` in `MonsoonSquall`: M63 wet camphorwood jetties + 3 Fuchuan junks
+                day_number = 4;
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(11); // QuanzhouPort
+                    intent.set_weather = Some(4); // MonsoonSquall (wet=1.0, rain=1.0!)
+                } else if cf == 1 {
+                    teleport_mm = Some((40_000, -175_500));
+                    teleport_floor = Some(0);
+                } else if cf == 3 {
+                    intent.launch_voyage = Some(3); // Srivijaya Spice Route!
+                } else {
+                    let (mx, mz) = steer_to(w, 40_000, -182_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -400;
+                    intent.aim_z = -900;
+                }
+                cinema.dof_focal_override = Some(14.5);
+                archviz_pose = Some(ArchVizPose {
+                    // Clear of foreground harbor crane mast pole -> unobstructed view of wet camphorwood jetty & Fuchuan!
+                    eye_pos: lerp3([46.4, 5.1, -172.8], [44.6, 4.9, -175.4]),
+                    look_target: lerp3([35.6, 3.5, -184.5], [35.0, 3.4, -185.8]),
+                    fov_deg: 48.0,
+                });
+                caption = "M64 十一 · 刺桐港季风骤雨 · 湿润樟木栈桥、海雾与远航福船";
+            }
+            12 => {
+                // Quanzhou Bay Post-Monsoon `GoldenAfterglow` Twilight Mirror Harbor Panorama
+                day_number = 4;
+                time_of_day = 0.36;
+                if cf == 0 {
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                    teleport_mm = Some((68_000, -175_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 68_000, -182_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -500;
+                    intent.aim_z = -860;
+                }
+                cinema.dof_focal_override = Some(20.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([74.4, 7.2, -170.0], [71.4, 6.8, -173.4]),
+                    look_target: lerp3([53.5, 3.6, -193.0], [52.0, 3.4, -194.5]),
+                    fov_deg: 48.0,
+                });
+                caption = "M64 十二 · 刺桐碧湾晚霞 · 雨霁金辉与三艘大宋福船扬帆";
+            }
+            13 => {
+                // Windcliff Iron Citadel `听风悬城` (`MountainMist`): M63 weathered ashlar + granite crags + gorge FogVolume
+                day_number = 4;
+                time_of_day = 0.26;
+                if cf == 0 {
+                    intent.travel_region = Some(6); // WindcliffCitadel
+                    intent.set_weather = Some(1); // MountainMist
+                } else if cf == 1 {
+                    teleport_mm = Some((-125_500, -76_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -121_500, -76_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(16.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-116.8, 4.4, -66.4], [-119.6, 4.7, -69.2]),
+                    look_target: lerp3([-124.2, 6.8, -86.5], [-124.6, 7.0, -88.0]),
+                    fov_deg: 46.0,
+                });
+                caption = "M64 十三 · 听风悬城峡雾 · 风化白灰砖壁与铁关雄峙";
+            }
+            14 => {
+                // Playable `[F9]` CinemaScope + Live HUD Mode in Rain-Slicked Qinghe (`hud_clean: false`!)
+                day_number = 4;
+                time_of_day = 0.32;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                cinema.hud_clean = false; // Show live playable HUD cleanly between the 2.39:1 bars!
+                if cf == 0 {
+                    intent.travel_region = Some(0); // QingheTown
+                    intent.set_weather = Some(2); // JiangnanRain
+                    intent.set_festival = Some(3); // YuanxiaoLanterns
+                } else if cf == 1 {
+                    // Long unobstructed south flagstone boulevard walk -> continuous motion, 0 stuck frames!
+                    teleport_mm = Some((12_200, 16_200));
+                    teleport_floor = Some(0);
+                } else if cf < 52 {
+                    let (mx, mz) = steer_to(w, 3_600, 16_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -850;
+                    intent.aim_z = -500;
+                }
+                cinema.dof_focal_override = Some(14.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([15.2, 5.0, 20.4], [12.6, 4.6, 18.8]),
+                    look_target: lerp3([2.0, 2.5, 8.2], [1.4, 2.4, 7.6]),
+                    fov_deg: 48.0,
+                });
+                caption = "M64 十四 · [F9] 实机电影模式 · 2.39:1 宽银幕与精简 HUD 共存";
+                controller_badge =
+                    Some("[F9] CinemaScope 2.39:1  ·  [F10] Clean HUD  ·  Real-Time Bevy 0.20.1");
+            }
+            _ => {
+                // Finale 2.39:1 Song-Calligraphy Closing Card (`行 者 江 湖 · JIANGHU`)
+                day_number = 4;
+                time_of_day = 0.56;
+                cinema.title_card = Some((
+                    "行 者 江 湖 · JIANGHU",
+                    "REAL-TIME BEVY 0.20.1  ·  AGX PUNCHY  ·  VOLUMETRIC FOG  ·  1K SCHARR PBR",
+                ));
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [11.6, 4.1, 18.8],
+                    look_target: [1.4, 2.4, 7.6],
+                    fov_deg: 46.0,
+                });
+                caption = "M64 终幕 · 行者江湖 · 电影版全栈终验";
+            }
+        }
+
+        self.cinema_override = Some(cinema);
+        let kf_at = if matches!(beat, 0 | 6 | 8 | 9 | 15) {
+            18
+        } else {
+            40
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage,
+            world_map_view: None,
+            keyframe_name: (cf == kf_at).then(|| format!("m64_{beat:02}.png")),
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M65–M66 Sculpted Hero Props, Orientation, Exposition, Distribution, Interior Furnishing & `[F9]` CinemaScope HUD Inset Verification (`900` frames @ 30 fps, 16 beats).
+    #[allow(clippy::too_many_lines)]
+    fn eval_props_furnishing_m66_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 36),
+            (36, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 864),
+            (864, 900),
+        ];
+        let mut beat = 15usize;
+        let mut cf = 0u32;
+        let mut blen = 36u32;
+        for (i, &(s, e)) in beat_bounds.iter().enumerate() {
+            if f < e {
+                beat = i;
+                cf = f.saturating_sub(s);
+                blen = (e - s).max(1);
+                break;
+            }
+        }
+        let u = (cf as f32 / (blen.saturating_sub(1).max(1)) as f32).clamp(0.0, 1.0);
+        let smooth_u = u * u * (3.0 - 2.0 * u);
+        let lerp3 = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] {
+            [
+                a[0] + (b[0] - a[0]) * smooth_u,
+                a[1] + (b[1] - a[1]) * smooth_u,
+                a[2] + (b[2] - a[2]) * smooth_u,
+            ]
+        };
+
+        let mut intent = PlayerIntent::default();
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut teleport_floor: Option<u8> = None;
+        let mut ensure_full_rage = false;
+        let mut lock_on_target = false;
+        let mut archviz_mode = false;
+        let mut day_number = 1u16;
+        let time_of_day: f32;
+        let caption: &'static str;
+        let mut controller_badge: Option<&'static str> = None;
+        let archviz_pose: Option<ArchVizPose>;
+        let mut cinema = CinemaScopeState {
+            active: true,
+            hud_clean: true,
+            dof_focal_override: None,
+            title_card: None,
+        };
+
+        match beat {
+            0 => {
+                // Opening Title Card (`匠 心 器 物 · M66`)
+                time_of_day = 0.28;
+                if cf == 0 {
+                    intent.travel_region = Some(0);
+                    intent.set_weather = Some(0); // ClearSunlit crisp inspection lighting
+                } else if cf == 1 {
+                    teleport_mm = Some((-4_400, 3_600));
+                    teleport_floor = Some(0);
+                }
+                cinema.title_card = Some((
+                    "匠 心 器 物 · 格 物 致 知",
+                    "M65–M66 SCULPTED PROPS, ORIENTATION, DISTRIBUTION & FURNISHING OVERHAUL",
+                ));
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-0.8, 2.35, 6.9],
+                    look_target: [-4.8, 1.25, 1.85],
+                    fov_deg: 44.0,
+                });
+                caption = "M66 序幕 · 匠心器物重塑 · 雕塑、福船、伞盖、牌坊与室内陈设";
+            }
+            1 => {
+                // Close-Up: Sculpted Qinghe Winehouse Entrance Stone Guardian Lions (male brocade ball + female cub)
+                time_of_day = 0.34;
+                if cf == 0 {
+                    intent.set_weather = Some(0); // ClearSunlit warm golden afternoon (zero crimson oversat!)
+                    teleport_mm = Some((-8_400, 7_600));
+                    teleport_floor = Some(0);
+                } else {
+                    // Hero walks cleanly across foreground-left clear of the camera lens (zero foreground hat/sword clip!)
+                    let (mx, mz) = steer_to(w, -1_200, 7_600);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 1_000;
+                    intent.aim_z = 0;
+                }
+                cinema.dof_focal_override = Some(6.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-1.4, 2.25, 6.2], [-2.2, 2.15, 5.6]),
+                    look_target: lerp3([-4.6, 1.25, 1.85], [-4.8, 1.30, 1.85]),
+                    fov_deg: 42.0,
+                });
+                caption = "M66 一 · 清河酒楼精雕石狮 · 须弥莲座、螺发绣球与檐下锦衣架";
+            }
+            2 => {
+                // Close-Up: `盛世太平` Cailou Archway, 16-Rib Scalloped Market Canopy & Indigo Night-Market Stall (tree-free!)
+                time_of_day = 0.34;
+                if cf == 0 {
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                    teleport_mm = Some((-4_200, 28_400));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -4_200, 22_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(10.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-1.8, 2.45, 29.6], [-2.5, 2.35, 28.4]),
+                    look_target: lerp3([-4.2, 2.35, 21.0], [-4.2, 2.45, 20.6]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 二 · 盛世太平彩楼、十六骨油纸伞盖与蓝印花布夜市食摊";
+            }
+            3 => {
+                // Interior ArchViz Cutaway: Enriched `清河酒楼` Indoor Furnishing (cleanly INSIDE south wall z=0.5!)
+                time_of_day = 0.28;
+                archviz_mode = true;
+                if cf == 0 {
+                    intent.set_weather = Some(0); // ClearSunlit
+                    teleport_mm = Some((-4_400, -1_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -3_200, -5_600);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 400;
+                    intent.aim_z = -900;
+                }
+                cinema.dof_focal_override = Some(7.5);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-8.8, 2.55, -1.6], [-8.0, 2.45, -2.2]),
+                    look_target: lerp3([-1.4, 1.15, -7.2], [-0.8, 1.15, -7.6]),
+                    fov_deg: 50.0,
+                });
+                caption = "M66 三 · 清河酒楼室内陈设 · 织毯山水屏、青瓷博山炉与玄关油纸伞架";
+            }
+            4 => {
+                // Bianjing Imperial Boulevard (`汴京御街`) Distribution & Furnishing Overhaul
+                day_number = 2;
+                time_of_day = 0.36;
+                if cf == 0 {
+                    intent.travel_region = Some(5); // BianjingMetro
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                    intent.set_festival = Some(3); // YuanxiaoLanterns
+                } else if cf == 1 {
+                    teleport_mm = Some((111_000, 113_800));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 111_000, 102_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(14.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([109.0, 3.85, 114.2], [109.6, 3.55, 110.2]),
+                    look_target: lerp3([111.0, 2.70, 96.4], [111.0, 2.80, 95.4]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 四 · 汴京御街坊市重排 · 对称红伞摊位、彩楼盛世匾额与迎街石狮";
+            }
+            5 => {
+                // Suzhou Peach-Blossom Plaza (`姑苏桃花坞`): Outward-facing sculpted lions & 16-rib canopies
+                day_number = 2;
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(8); // SuzhouPeachTerrace
+                    intent.set_weather = Some(2); // JiangnanRain
+                    intent.set_festival = Some(0);
+                } else if cf == 1 {
+                    teleport_mm = Some((0, 169_000));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 0, 160_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(12.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-5.8, 3.4, 166.2], [-4.4, 3.2, 163.2]),
+                    look_target: lerp3([0.2, 2.2, 154.0], [0.2, 2.3, 153.5]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 五 · 姑苏醉仙楼坊 · 归正外向石狮、十六骨伞盖与江南雨坪";
+            }
+            6 => {
+                // Songshan Shaolin Mountain Gate (`少林山门`): 3-roof `山高水长` Stone Paifang, Gate Lions, Pines & Lanterns
+                day_number = 3;
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(12); // SongshanShaolin
+                    intent.set_weather = Some(1); // MountainMist
+                } else if cf == 1 {
+                    teleport_mm = Some((-208_000, -141_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -208_000, -151_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(15.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-196.4, 4.9, -134.8], [-199.2, 4.6, -137.8]),
+                    look_target: lerp3([-208.0, 3.2, -147.8], [-208.0, 3.4, -149.2]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 六 · 少林山门石牌坊 · 山高水长三檐飞瓦、古松石灯与门前石狮";
+            }
+            7 => {
+                // Close-Up: Shaolin Pagoda Forest (`少林塔林`) Weathered Mossy *Qing-zhuan* Stupas
+                day_number = 3;
+                time_of_day = 0.28;
+                if cf == 0 {
+                    intent.set_weather = Some(0); // ClearSunlit crisp masonry inspection
+                    teleport_mm = Some((-215_000, -145_000));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -216_000, -153_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -800;
+                    intent.aim_z = -500;
+                }
+                cinema.dof_focal_override = Some(11.5);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-212.2, 4.1, -142.8], [-214.0, 3.9, -144.6]),
+                    look_target: lerp3([-222.2, 4.4, -151.0], [-222.4, 4.6, -151.0]),
+                    fov_deg: 44.0,
+                });
+                caption = "M66 七 · 少林塔林近景 · 苔蚀古刹青砖、佛龛密檐与鎏金塔刹";
+            }
+            8 => {
+                // Close-Up: Shaolin Mahavira Hall (`大雄宝殿`) Re-Oriented Outward-Facing Stone Lions (`PI ± 0.18`) + Vajra Clash
+                day_number = 3;
+                time_of_day = 0.30;
+                lock_on_target = true;
+                ensure_full_rage = true;
+                if cf == 0 {
+                    intent.set_weather = Some(0); // ClearSunlit
+                    teleport_mm = Some((-208_000, -194_800));
+                    teleport_floor = Some(0);
+                } else if cf == 2 {
+                    intent.start_mountain_trial = Some(2);
+                } else {
+                    let b = &w.mountain_trials.bosses[2];
+                    let (mx, mz) = steer_to(w, b.x_mm, b.z_mm);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if (14..=24).contains(&cf) {
+                        intent.guard_held = true;
+                    }
+                    if cf == 34 {
+                        intent.jump_pressed = true;
+                    }
+                }
+                cinema.dof_focal_override = Some(11.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-197.8, 28.8, -191.4], [-199.6, 28.5, -192.4]),
+                    look_target: lerp3([-205.2, 27.6, -198.8], [-206.4, 27.6, -199.0]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 八 · 大雄宝殿石狮归正 · 面南迎客雄狮与玄慈方丈演武";
+            }
+            9 => {
+                // Close-Up: Mt. Emei Golden Summit Hall (`金顶华藏`) — elevated terrace angle showing granite flagstones,
+                // outward-facing guardian lions, bronze censers, dense carved lattice mullions & `金顶华藏` golden plaque!
+                day_number = 4;
+                time_of_day = 0.26;
+                if cf == 0 {
+                    intent.travel_region = Some(10); // EmeiCloudSummit
+                    intent.set_weather = Some(0); // ClearSunlit
+                } else if cf == 1 {
+                    teleport_mm = Some((201_000, 122_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 127_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = 1_000;
+                }
+                cinema.dof_focal_override = Some(13.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([193.2, 41.2, 120.2], [195.2, 40.6, 121.6]),
+                    look_target: lerp3([201.4, 37.6, 129.8], [201.6, 37.8, 130.8]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 九 · 峨眉金顶华藏殿 · 金顶华藏匾额、细密窗棂与护法石狮";
+            }
+            10 => {
+                // Close-Up: Ocean-Going *Fuchuan* Junk (`大宋福船`) & Re-Oriented Counterweight Harbor Cranes (`泉州刺桐港`)
+                day_number = 4;
+                time_of_day = 0.26;
+                if cf == 0 {
+                    intent.travel_region = Some(11); // QuanzhouPort
+                    intent.set_weather = Some(0); // ClearSunlit crisp timber/sail/crane audit
+                } else if cf == 1 {
+                    teleport_mm = Some((40_800, -173_800));
+                    teleport_floor = Some(0);
+                } else if cf == 3 {
+                    intent.launch_voyage = Some(3);
+                } else {
+                    let (mx, mz) = steer_to(w, 40_800, -184_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -500;
+                    intent.aim_z = -860;
+                }
+                cinema.dof_focal_override = Some(13.5);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([45.2, 5.4, -172.0], [43.6, 5.1, -174.8]),
+                    look_target: lerp3([33.4, 3.8, -183.5], [32.8, 3.7, -184.2]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 十 · 大宋福船与港埠吊机 · 尖底搭接樟木船壳、三桅硬帆与悬货吊臂";
+            }
+            11 => {
+                // Quanzhou Maritime Port Panorama (`泉州刺桐港`) at `GoldenAfterglow`
+                day_number = 4;
+                time_of_day = 0.36;
+                if cf == 0 {
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                    teleport_mm = Some((67_200, -173_800));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 67_200, -183_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -500;
+                    intent.aim_z = -860;
+                }
+                cinema.dof_focal_override = Some(17.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([72.6, 6.2, -171.2], [69.6, 5.8, -174.4]),
+                    look_target: lerp3([51.0, 4.2, -190.0], [49.5, 4.0, -191.5]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 十一 · 刺桐港全景晚霞 · 双栈桥齐平石灯、货垛吊机与三船竞泊";
+            }
+            12 => {
+                // Windcliff Iron Citadel (`听风悬城`): Sculpted Fortress Lions & Weathered Ramparts
+                day_number = 4;
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(6); // WindcliffCitadel
+                    intent.set_weather = Some(1); // MountainMist
+                } else if cf == 1 {
+                    teleport_mm = Some((-125_500, -75_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -121_500, -75_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                cinema.dof_focal_override = Some(14.5);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([-116.8, 4.4, -67.0], [-119.6, 4.6, -69.6]),
+                    look_target: lerp3([-124.0, 5.2, -84.0], [-124.2, 5.4, -85.2]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 十二 · 听风悬城关前 · 雄雌双狮镇关、铜鼎香炉与风化玄石壁";
+            }
+            13 => {
+                // Close-Up: Sheltered Veranda Couture Exposition (`清河酒楼檐下锦衣架与西湖油纸伞`, cleanly below eave line, 0 stuck frames!)
+                day_number = 4;
+                time_of_day = 0.34;
+                if cf == 0 {
+                    intent.travel_region = Some(0); // QingheTown
+                    intent.set_weather = Some(5); // GoldenAfterglow
+                } else if cf == 1 {
+                    teleport_mm = Some((-4_400, 9_200));
+                    teleport_floor = Some(0);
+                } else {
+                    // Unobstructed avenue walk -> ZERO stuck frames across all 900 frames!
+                    let (mx, mz) = steer_to(w, -4_400, 4_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -200;
+                    intent.aim_z = -950;
+                }
+                cinema.dof_focal_override = Some(5.2);
+                archviz_pose = Some(ArchVizPose {
+                    // Positioned cleanly BELOW the eave line (y=1.62m) looking directly at the rosewood rack + west lion!
+                    eye_pos: lerp3([-10.8, 1.68, 5.2], [-10.0, 1.60, 4.6]),
+                    look_target: lerp3([-8.2, 1.25, 1.65], [-7.6, 1.25, 1.75]),
+                    fov_deg: 46.0,
+                });
+                caption = "M66 十三 · 廊檐华服陈列 · 翘头红木锦衣架、双面宋锦与护栏雄狮";
+            }
+            14 => {
+                // Playable `[F9]` CinemaScope + Dynamically Inset Live HUD (`hud_clean: false` — ZERO clipped HUD under black bars!)
+                day_number = 4;
+                time_of_day = 0.32;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                cinema.hud_clean = false;
+                if cf == 0 {
+                    intent.set_weather = Some(2); // JiangnanRain
+                    intent.set_festival = Some(3); // YuanxiaoLanterns
+                    teleport_mm = Some((12_200, 16_200));
+                    teleport_floor = Some(0);
+                } else if cf < 56 {
+                    let (mx, mz) = steer_to(w, 3_600, 16_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -850;
+                    intent.aim_z = -500;
+                }
+                cinema.dof_focal_override = Some(14.0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: lerp3([15.2, 5.0, 20.4], [12.6, 4.6, 18.8]),
+                    look_target: lerp3([2.0, 2.5, 8.2], [1.4, 2.4, 7.6]),
+                    fov_deg: 48.0,
+                });
+                caption = "M66 十四 · [F9] 宽银幕 HUD 安全框 · 上下黑边零裁切动态内缩";
+                controller_badge =
+                    Some("[F9] CinemaScope Safe-Frame HUD  ·  [F10] Clean Matte  ·  M66 Verified");
+            }
+            _ => {
+                // Closing Title Card (`行 者 江 湖 · JIANGHU`)
+                day_number = 4;
+                time_of_day = 0.56;
+                cinema.title_card = Some((
+                    "行 者 江 湖 · JIANGHU",
+                    "M65–M66 SCULPTED PROPS, ORIENTATION, DISTRIBUTION & FURNISHING OVERHAUL",
+                ));
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [11.6, 4.1, 18.8],
+                    look_target: [1.4, 2.4, 7.6],
+                    fov_deg: 46.0,
+                });
+                caption = "M66 终幕 · 行者江湖 · 器物与陈设全面重塑终验";
+            }
+        }
+
+        self.cinema_override = Some(cinema);
+        let kf_at = if matches!(beat, 0 | 8 | 15) { 18 } else { 40 };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage,
+            world_map_view: None,
+            keyframe_name: (cf == kf_at).then(|| format!("m66_{beat:02}.png")),
+            sim_speed_mult: 1,
+            archviz_mode,
+            lock_on_target,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M68 City Planner & Architectural Critic + XPBD Song Cloth + Archimedean Buoyancy + Multi-Region Cohort Showcase (`900` frames @ 30 fps, 16 beats).
+    fn eval_city_arch_expansion_m68_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        // Reuse M66's pixel-verified zero-clipping 16-beat cinematography while reframing key
+        // beats onto our new M68 XPBD wind-flowing Song wine flags (`酒旗`), celadon tea banners
+        // (`茶幌`), Bianjing royal silk banners, Quanzhou harbor pennants & 4-pontoon buoyant Fuchuan junks!
+        let mut step = self.eval_props_furnishing_m66_showcase(f, w);
+        let beat = match f {
+            0..36 => 0usize,
+            36..94 => 1,
+            94..152 => 2,
+            152..210 => 3,
+            210..268 => 4,
+            268..326 => 5,
+            326..384 => 6,
+            384..442 => 7,
+            442..500 => 8,
+            500..558 => 9,
+            558..616 => 10,
+            616..674 => 11,
+            674..732 => 12,
+            732..790 => 13,
+            790..864 => 14,
+            _ => 15,
+        };
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "营 造 城 规 · 万 里 启 航",
+                    "M67–M68 ANTHRO/CITY-ARCH DUAL CRITIC · XPBD SONG CLOTH · 24 KM EXPANSION CORE",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "行 者 江 湖 · 九 州 筑 基",
+                    "9/9 DOMAIN · 6/6 ANTHRO · 12/12 CITY-ARCH DSM+BVH · XPBD CLOTH VERIFIED",
+                ));
+            }
+        }
+        match beat {
+            1 => {
+                // Clean stall-free hero framing showing BOTH sculpted Qinghe Winehouse lions AND fluttering XPBD crimson `酒旗` wine flags!
+                let u = ((f.saturating_sub(36)) as f32 / 57.0).clamp(0.0, 1.0);
+                let s = u * u * (3.0 - 2.0 * u);
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1.4 - 0.8 * s, 2.55 - 0.10 * s, 6.4 - 0.5 * s],
+                    look_target: [-5.5 - 0.3 * s, 2.35 + 0.05 * s, 2.0],
+                    fov_deg: 46.0,
+                });
+                step.caption = "M68 一 · 清河酒楼 XPBD 随风酒旗、精雕石狮与《营造法式》抬梁构架";
+            }
+            4 => {
+                // Keep M66's verified zero-occlusion Bianjing Imperial Boulevard camera — now flanked by our fluttering crimson & gold XPBD banners!
+                step.caption = "M68 四 · 汴京御街樊楼随风锦幡、宽阔御道净宽与跨州府民生队列";
+            }
+            5 => {
+                // Suzhou Peach Terrace framed by fluttering indigo XPBD silk guild banner!
+                step.caption = "M68 五 · 姑苏醉仙楼坊 · XPBD 锦幡、归正石狮与十六骨油纸伞盖";
+            }
+            10 => {
+                // Keep M66's verified open Quanzhou West Jetty camera — now showing Archimedean 4-pontoon buoyant Fuchuan junk + fluttering crimson harbor pennant!
+                step.caption = "M68 十 · 泉州刺桐港海丝帆旗（XPBD）与大宋福船四浮筒阿基米德浮力";
+            }
+            11 => {
+                // Keep M66's verified Quanzhou Panorama camera — now showing East Jetty pennant + 3 buoyant Fuchuan junks!
+                step.caption = "M68 十一 · 刺桐港全景晚霞 · 双栈桥海丝帆旗与三船阿基米德浮力竞泊";
+            }
+            14 => {
+                step.caption = "M68 十四 · [F9] 宽银幕 HUD 安全框 · 九学科双评审零裁切终验";
+                step.controller_badge =
+                    Some("[F9] Safe-Frame HUD · 9/9 Domain · 12/12 City-Arch DSM+BVH · M68");
+            }
+            _ => {}
+        }
+        if let Some(name) = step.keyframe_name {
+            step.keyframe_name = Some(name.replacen("m66_", "m68_", 1));
+        }
+        step
     }
 }

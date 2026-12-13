@@ -1,0 +1,40 @@
+{
+  "pipeline": "M59 Parallel Blender 5.3.0 Northern Song Songshan Shaolin Asset Pipeline",
+  "wall_seconds": 1.88,
+  "cumulative_worker_seconds": 7.35,
+  "parallel_speedup": 3.91,
+  "assets": [
+    {
+      "file": "shaolin_daxiong_hall.glb",
+      "size_kib": 267.6,
+      "triangles": 1392,
+      "vertices": 2574,
+      "packed_images": 3,
+      "bake_s": 1.84
+    },
+    {
+      "file": "shaolin_pagoda_forest.glb",
+      "size_kib": 176.2,
+      "triangles": 1172,
+      "vertices": 2071,
+      "packed_images": 2,
+      "bake_s": 1.84
+    },
+    {
+      "file": "shaolin_dharma_cave_arch.glb",
+      "size_kib": 104.1,
+      "triangles": 336,
+      "vertices": 612,
+      "packed_images": 2,
+      "bake_s": 1.85
+    },
+    {
+      "file": "shaolin_training_stakes.glb",
+      "size_kib": 232.5,
+      "triangles": 804,
+      "vertices": 1398,
+      "packed_images": 3,
+      "bake_s": 1.82
+    }
+  ]
+}

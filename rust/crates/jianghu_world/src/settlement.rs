@@ -928,10 +928,13 @@ pub enum WorldRegionId {
     /// Region 12: `泉州刺桐港 · 市舶司` — Northern Song Maritime Silk Road seaport (`福建路`),
     /// twin granite Kaiyuan harbor pagodas, Minnan swallowtail Customs Hall, timber cargo jetties & 3 *Fuchuan* ocean junks.
     QuanzhouPort = 11,
+    /// Region 13: `嵩山少林 · 达摩石窟` — Northern Song Chan Buddhist martial mountain (`京西北路`),
+    /// UNESCO Pagoda Forest (`少林塔林`), *Meihuazhuang* balance stakes, double-eave `大雄宝殿`, & `34 m` `达摩面壁石窟`.
+    SongshanShaolin = 12,
 }
 
 impl WorldRegionId {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::QingheTown,
         Self::HerbValley,
         Self::SouthFishery,
@@ -944,6 +947,7 @@ impl WorldRegionId {
         Self::HuashanPrecipice,
         Self::EmeiCloudSummit,
         Self::QuanzhouPort,
+        Self::SongshanShaolin,
     ];
 
     #[inline]
@@ -960,13 +964,14 @@ impl WorldRegionId {
             9 => Self::HuashanPrecipice,
             10 => Self::EmeiCloudSummit,
             11 => Self::QuanzhouPort,
+            12 => Self::SongshanShaolin,
             _ => Self::QingheTown,
         }
     }
 
     #[inline]
     pub const fn next(self) -> Self {
-        Self::from_u8(((self as u8) + 1) % 12)
+        Self::from_u8(((self as u8) + 1) % 13)
     }
 
     #[inline]
@@ -984,6 +989,7 @@ impl WorldRegionId {
             Self::HuashanPrecipice => "西岳华山",
             Self::EmeiCloudSummit => "峨眉金顶",
             Self::QuanzhouPort => "泉州刺桐港",
+            Self::SongshanShaolin => "嵩山少林",
         }
     }
 
@@ -1002,6 +1008,7 @@ impl WorldRegionId {
             Self::HuashanPrecipice => "永兴军路 · 苍龙剑脊",
             Self::EmeiCloudSummit => "成都府路 · 华藏云海",
             Self::QuanzhouPort => "福建路 · 市舶海丝",
+            Self::SongshanShaolin => "京西北路 · 塔林禅武",
         }
     }
 
@@ -1020,6 +1027,7 @@ impl WorldRegionId {
             Self::HuashanPrecipice => [0.95, 0.99, 1.07],
             Self::EmeiCloudSummit => [1.07, 1.01, 0.93],
             Self::QuanzhouPort => [1.04, 1.01, 0.96],
+            Self::SongshanShaolin => [1.06, 1.00, 0.91],
         }
     }
 }
@@ -3653,11 +3661,15 @@ impl SettlementScene {
         s.apply_m36_song_open_road_world();
         s.apply_m54_huashan_and_emei();
         s.apply_m56_quanzhou_maritime_port();
+        s.apply_m59_songshan_shaolin();
         s
     }
 
-    /// Resolves which of the 12 playable Northern Song biome regions covers `(x_mm, z_mm)`.
+    /// Resolves which of the 13 playable Northern Song biome regions covers `(x_mm, z_mm)`.
     pub fn region_at(&self, x_mm: i32, z_mm: i32) -> WorldRegionId {
+        if (-242_000..=-174_000).contains(&x_mm) && (-224_000..=-136_000).contains(&z_mm) {
+            return WorldRegionId::SongshanShaolin;
+        }
         if (16_000..=94_000).contains(&x_mm) && (-218_000..=-138_000).contains(&z_mm) {
             return WorldRegionId::QuanzhouPort;
         }
@@ -3966,6 +3978,20 @@ impl SettlementScene {
                     "醉仙渡驿 · 石狮广场"
                 } else {
                     "姑苏桃花坞 · 醉仙楼坊"
+                },
+                false,
+            );
+        }
+        if (-242_000..=-174_000).contains(&x_mm) && (-224_000..=-136_000).contains(&z_mm) {
+            return (
+                if z_mm <= -212_000 {
+                    "五乳峰 · 达摩面壁石窟"
+                } else if z_mm <= -194_000 {
+                    "嵩山少林 · 大雄宝殿演武场"
+                } else if z_mm <= -174_000 {
+                    "少林禅武坪 · 梅花桩阵"
+                } else {
+                    "少林山门 · 千年砖石塔林"
                 },
                 false,
             );
@@ -9047,7 +9073,7 @@ impl SettlementScene {
                 false,
             );
         }
-        // Imperial boulevard avenue maples, ginkgos & street lanterns
+        // Imperial boulevard avenue maples, ginkgos, symmetrical market canopies & curb lanterns (M66)
         for &(tx, tz, tk) in &[
             (101_000, 126_000, TreeKind::Ginkgo),
             (121_000, 126_000, TreeKind::Ginkgo),
@@ -9062,6 +9088,33 @@ impl SettlementScene {
                 scale_bps: 11_600,
                 kind: tk,
             });
+        }
+        // M66: Cohesive Northern Song architectural curb bays lining Bianjing Imperial Boulevard (`汴京御街`, 9.2 m clear avenue!)
+        for &(px, pz, yaw) in &[
+            (106_000, 97_200, 49_152u16),
+            (116_000, 97_200, 16_384),
+            (106_000, 114_800, 49_152),
+            (116_000, 114_800, 16_384),
+        ] {
+            self.prop(None, PropKind::MarketParasol, px, pz, 24, yaw);
+        }
+        for &(ax, az, yaw) in &[
+            (105_400, 99_600, 8_192u16),
+            (116_600, 99_600, 57_344),
+            (105_400, 112_800, 24_576),
+            (116_600, 112_800, 40_960),
+        ] {
+            self.prop(None, PropKind::AmphoraCluster, ax, az, 24, yaw);
+        }
+        for &(lx, lz) in &[
+            (106_200, 91_200),
+            (115_800, 91_200),
+            (106_200, 106_800),
+            (115_800, 106_800),
+            (106_200, 118_800),
+            (115_800, 118_800),
+        ] {
+            self.prop(None, PropKind::StoneLantern, lx, lz, 24, 0);
         }
 
         // =====================================================================
@@ -12149,25 +12202,32 @@ impl SettlementScene {
             49_152,
         );
 
-        // 3. Stone Guardian Lions, Market Parasols, Amphora Clusters, Stalls & Storyteller Stage
-        self.prop(None, PropKind::StoneGuardianLion, -6_400, 153_200, 30, 0);
-        self.prop(None, PropKind::StoneGuardianLion, 6_400, 153_200, 30, 0);
+        // 3. Stone Guardian Lions (M66: pavilion pair faces south `+Z` into plaza; canal pair angles inward!)
+        self.prop(
+            None,
+            PropKind::StoneGuardianLion,
+            -6_400,
+            153_200,
+            30,
+            30_400,
+        );
+        self.prop(
+            None,
+            PropKind::StoneGuardianLion,
+            6_400,
+            153_200,
+            30,
+            35_136,
+        );
         self.prop(
             None,
             PropKind::StoneGuardianLion,
             -9_800,
             171_200,
             26,
-            5_600,
+            59_936,
         );
-        self.prop(
-            None,
-            PropKind::StoneGuardianLion,
-            9_800,
-            171_200,
-            26,
-            59_900,
-        );
+        self.prop(None, PropKind::StoneGuardianLion, 9_800, 171_200, 26, 5_600);
 
         // M34 root-cause fix: position all 7 vermilion market parasols cleanly clear of wooden stall awnings!
         for &(px, pz, yaw) in &[
@@ -13615,21 +13675,26 @@ impl SettlementScene {
             .unwrap_or(0)
             .saturating_add(1);
 
-        // Coastal granite seawall quay & customs plaza (`x: 20..88 m, z: -169..-142 m`)
-        self.floor(
-            20_000,
-            88_000,
-            -169_000,
-            -142_000,
-            28,
-            FloorStyle::CourtyardStone,
-        );
+        // Coastal granite seawall quay & customs plaza (`x: 20..88 m, z: -169..-142 m`, elevated to `0.26 m` above sea!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "泉州刺桐港 · 市舶司海埠",
+            region: WorldRegionId::QuanzhouPort,
+            min_x: 20_000,
+            max_x: 88_000,
+            min_z: -169_000,
+            max_z: -142_000,
+            top_y_mm: 260,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: false,
+        });
+        next_plat_id = next_plat_id.saturating_add(1);
         self.floor(
             30_000,
             78_000,
             -166_000,
             -146_000,
-            44,
+            274,
             FloorStyle::ClaySettsLane,
         );
         // Ceremonial coastal Paifang & `刺桐海驿` Maritime Waypost
@@ -13644,7 +13709,7 @@ impl SettlementScene {
             x_mm: 54_000,
             z_mm: -145_500,
         });
-        // Twin walkable deep-water timber cargo jetties (`西/东栈桥码头`, `y = 0.28 m`, `z: -194..-168 m`)
+        // Twin walkable deep-water timber cargo jetties (`西/东栈桥码头`, `y = 0.50 m` over sea water, `z: -194..-168 m`)
         for (lbl, x0, x1) in [
             ("刺桐港 · 西栈桥货埠", 36_000, 44_000),
             ("刺桐港 · 东栈桥货埠", 64_000, 72_000),
@@ -13657,7 +13722,7 @@ impl SettlementScene {
                 max_x: x1,
                 min_z: -194_000,
                 max_z: -168_000,
-                top_y_mm: 280,
+                top_y_mm: 500,
                 style: FloorStyle::BridgeTimber,
                 is_mountain_cliff: false,
             });
@@ -13695,17 +13760,27 @@ impl SettlementScene {
                 });
             }
         }
+        // M66: Fix jetty stone lanterns flush atop `500 mm` timber jetty decks (previously sunk at 280 mm!)
         for &(lx, lz, ly) in &[
             (47_000, -166_500, 28),
             (61_000, -166_500, 28),
-            (37_200, -172_000, 280),
-            (42_800, -184_000, 280),
-            (65_200, -172_000, 280),
-            (70_800, -184_000, 280),
+            (42_600, -172_000, 500),
+            (42_600, -184_000, 500),
+            (65_400, -172_000, 500),
+            (65_400, -184_000, 500),
             (46_500, -150_000, 44),
             (61_500, -150_000, 44),
         ] {
             self.prop(None, PropKind::StoneLantern, lx, lz, ly, 0);
+        }
+        // M66: Spice & Longquan porcelain stoneware amphora stacks flanking Quanzhou quay customs stalls
+        for &(ax, az, yaw) in &[
+            (37_200, -161_500, 4_000u16),
+            (43_800, -161_500, 20_000),
+            (64_200, -161_500, 36_000),
+            (70_800, -161_500, 52_000),
+        ] {
+            self.prop(None, PropKind::AmphoraCluster, ax, az, 28, yaw);
         }
         // Subtropical Fujian headland greenery & granite shoreline boulders
         for &(tx, tz, kind, sc) in &[
@@ -13734,6 +13809,213 @@ impl SettlementScene {
                 z_mm: rz,
                 scale_bps: sc,
                 yaw_u16: ((rx.unsigned_abs() * 19) & 0xFFFF) as u16,
+                is_taihu: false,
+            });
+        }
+    }
+
+    /// M59: Region 13 — **Songshan Shaolin Monastery & Dharma Cave (`嵩山少林 · 达摩石窟`, `x: -242..-174 m, z: -224..-136 m`)**.
+    fn apply_m59_songshan_shaolin(&mut self) {
+        let mut next_plat_id = self
+            .terrain_platforms
+            .iter()
+            .map(|p| p.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        let mut next_ramp_id = self
+            .terrain_ramps
+            .iter()
+            .map(|r| r.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+
+        // Lower Monastery Courtyard & UNESCO Pagoda Forest (`少林山门 · 塔林`, `0 m`)
+        self.floor(
+            -232_000,
+            -184_000,
+            -158_000,
+            -139_000,
+            32,
+            FloorStyle::CourtyardStone,
+        );
+        self.floor(
+            -213_000,
+            -203_000,
+            -158_000,
+            -140_000,
+            46,
+            FloorStyle::FlagstoneStreet,
+        );
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::SongshanShaolin,
+            name_zh: "少林山门驿",
+            x_mm: -208_000,
+            z_mm: -142_500,
+        });
+        self.gates.push(LandmarkGateDef {
+            x_mm: -208_000,
+            z_mm: -147_000,
+            yaw_u16: 0,
+        });
+        // M66: Ceremonial stone lanterns, ancient Songshan pines/cypresses & mossy boulders framing the Shaolin gate courtyard
+        for &(lx, lz) in &[
+            (-214_600, -142_200),
+            (-201_400, -142_200),
+            (-213_600, -151_500),
+            (-202_400, -151_500),
+            (-213_600, -156_800),
+            (-202_400, -156_800),
+        ] {
+            self.prop(None, PropKind::StoneLantern, lx, lz, 36, 0);
+        }
+        for &(tx, tz, kind, sc) in &[
+            (-233_500, -143_500, TreeKind::Pine, 12_800),
+            (-229_500, -157_500, TreeKind::CliffCypress, 12_200),
+            (-216_500, -160_500, TreeKind::Pine, 11_400),
+            (-182_500, -143_500, TreeKind::Pine, 12_800),
+            (-186_500, -157_500, TreeKind::CliffCypress, 12_200),
+            (-199_500, -160_500, TreeKind::Pine, 11_400),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                kind,
+                scale_bps: sc,
+            });
+        }
+        for &(rx, rz, sc) in &[
+            (-230_800, -145_200, 12_600),
+            (-226_400, -158_400, 11_400),
+            (-215_200, -159_200, 10_600),
+            (-185_200, -145_200, 12_600),
+            (-189_600, -158_400, 11_400),
+            (-200_800, -159_200, 10_600),
+        ] {
+            self.rocks.push(RockDef {
+                x_mm: rx,
+                z_mm: rz,
+                scale_bps: sc,
+                yaw_u16: ((rx.unsigned_abs() * 23) & 0xFFFF) as u16,
+                is_taihu: false,
+            });
+        }
+
+        // Ramp 1: `少林禅武青石阶` (`0 -> 14.0 m`, ascending `-Z`)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: next_ramp_id,
+            min_x: -212_500,
+            max_x: -203_500,
+            min_z: -174_000,
+            max_z: -158_000,
+            base_y_mm: 0,
+            top_y_mm: 14_000,
+            ascend_axis: 3,
+            step_count: 28,
+        });
+        next_ramp_id = next_ramp_id.saturating_add(1);
+
+        // Tier 1: `少林演武坪 · 梅花桩阵` (`14.0 m` Pilgrim Rest & Martial Stakes Terrace!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "少林禅武坪 · 梅花桩阵",
+            region: WorldRegionId::SongshanShaolin,
+            min_x: -228_000,
+            max_x: -188_000,
+            min_z: -182_000,
+            max_z: -174_000,
+            top_y_mm: 14_000,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: true,
+        });
+        next_plat_id = next_plat_id.saturating_add(1);
+
+        // Ramp 2: `大雄宝殿丹陛长阶` (`14.0 -> 26.0 m`, ascending `-Z`)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: next_ramp_id,
+            min_x: -212_500,
+            max_x: -203_500,
+            min_z: -194_000,
+            max_z: -182_000,
+            base_y_mm: 14_000,
+            top_y_mm: 26_000,
+            ascend_axis: 3,
+            step_count: 24,
+        });
+        next_ramp_id = next_ramp_id.saturating_add(1);
+
+        // Tier 2: `嵩山少林 · 大雄宝殿演武场` (`26.0 m` Main Monastery Hall & Vajra Abbot Arena!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "嵩山少林 · 大雄宝殿演武场",
+            region: WorldRegionId::SongshanShaolin,
+            min_x: -228_000,
+            max_x: -188_000,
+            min_z: -206_000,
+            max_z: -194_000,
+            top_y_mm: 26_000,
+            style: FloorStyle::JadeMarbleDais,
+            is_mountain_cliff: true,
+        });
+        next_plat_id = next_plat_id.saturating_add(1);
+
+        // Ramp 3: `五乳峰达摩石径` (`26.0 -> 34.0 m`, west flank clear of `大雄宝殿`!)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: next_ramp_id,
+            min_x: -225_500,
+            max_x: -219_000,
+            min_z: -213_000,
+            max_z: -205_000,
+            base_y_mm: 26_000,
+            top_y_mm: 34_000,
+            ascend_axis: 3,
+            step_count: 18,
+        });
+
+        // Tier 3 Summit: `五乳峰 · 达摩面壁石窟` (`34.0 m` Sacred Cliff Grotto Summit!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "五乳峰 · 达摩面壁石窟",
+            region: WorldRegionId::SongshanShaolin,
+            min_x: -226_000,
+            max_x: -192_000,
+            min_z: -222_000,
+            max_z: -213_000,
+            top_y_mm: 34_000,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: true,
+        });
+
+        // Songshan ancient ginkgos, cliff cypresses & temple pines (kept strictly clear of sightlines!)
+        for &(tx, tz, kind, sc) in &[
+            (-234_000, -146_000, TreeKind::Ginkgo, 12_800),
+            (-182_000, -146_000, TreeKind::Ginkgo, 12_600),
+            (-233_000, -162_000, TreeKind::CliffCypress, 12_200),
+            (-183_000, -162_000, TreeKind::Pine, 12_000),
+            (-229_500, -177_500, TreeKind::Ginkgo, 11_400),
+            (-186_500, -177_500, TreeKind::Maple, 11_600),
+            (-229_000, -199_000, TreeKind::CliffCypress, 11_200),
+            (-187_000, -199_000, TreeKind::Ginkgo, 11_400),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                kind,
+                scale_bps: sc,
+            });
+        }
+        for &(rx, rz, sc) in &[
+            (-230_000, -156_000, 12_500),
+            (-186_000, -156_000, 12_500),
+            (-224_000, -214_500, 11_500),
+            (-193_500, -215_000, 11_800),
+        ] {
+            self.rocks.push(RockDef {
+                x_mm: rx,
+                z_mm: rz,
+                scale_bps: sc,
+                yaw_u16: ((rx.unsigned_abs() * 23) & 0xFFFF) as u16,
                 is_taihu: false,
             });
         }

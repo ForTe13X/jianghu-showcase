@@ -1,0 +1,146 @@
+// M62 / M64 Real-Time Macro Ground Aging + Bimodal Patchy Rain Puddles & Animated Raindrop Ripples
+// Adapted from `survival-lab-audit` Report 48 (Layer 3 & §5.1) and upgraded in M64 with permanent
+// world-space surface weathering (dry OR wet!) so wide Northern Song flagstones (`青石板`),
+// temple courtyards, bridges, and harbor piers NEVER look sterile, immaculate, or UV-tiled:
+//   * Always-on macro mineral staining (8–18 m FBM), road-dust/silt packed into mortar crevices,
+//     damp olive-moss/lichen creep, and pedestrian-polished wear lanes (`roughness` contrast)
+//   * Live weather bimodal patchy rain puddles (~28% mirror `roughness -> 0.022`, ~72% damp stone)
+//     with concentric animated raindrop ripples and warm Song lantern Fresnel reflection!
+import bevy_pbr::render::{
+    forward_io::{FragmentOutput, VertexOutput},
+    pbr_fragment::pbr_input_from_standard_material,
+    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+};
+
+struct SongWetPavementParams {
+    // x = wetness (0.0 dry .. 1.0 drenched monsoon), y = rain_rate (0..1 active drop ripples),
+    // z = time_sec, w = night_glow (0..1 lantern-lit evening reflection boost)
+    weather_params: vec4<f32>,
+    // xyz = sky/lantern Fresnel reflection bounce tint (linear), w = puddle_scale (default 1.0)
+    puddle_tint: vec4<f32>,
+};
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> wet_cfg: SongWetPavementParams;
+
+fn hash21(p: vec2<f32>) -> f32 {
+    let p3 = fract(vec3(p.xyx) * 0.1031);
+    let q = p3 + dot(p3, p3.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+fn vnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+        mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+        u.y,
+    );
+}
+
+fn fbm3(p: vec2<f32>) -> f32 {
+    var sum = 0.0;
+    var amp = 0.5;
+    var q = p;
+    for (var i = 0; i < 3; i = i + 1) {
+        sum += vnoise(q) * amp;
+        q = mat2x2<f32>(1.64, -1.18, 1.18, 1.64) * q + vec2(13.7, 7.9);
+        amp *= 0.5;
+    }
+    return sum / 0.875;
+}
+
+// Procedural multi-cell concentric raindrop ripples inside shallow rain puddles
+fn rain_ripple_normal(xz: vec2<f32>, t: f32) -> vec2<f32> {
+    let cell = floor(xz * 1.45);
+    let local = fract(xz * 1.45) - vec2(0.5, 0.5);
+    let seed = hash21(cell + vec2(3.1, 7.7));
+    let phase = fract(t * (1.15 + seed * 0.55) + seed * 6.2831);
+    let center = (vec2(hash21(cell + vec2(11.3, 2.7)), hash21(cell + vec2(5.9, 19.1))) - vec2(0.5)) * 0.48;
+    let dvec = local - center;
+    let dist = length(dvec);
+    let ring_r = phase * 0.44;
+    let wave = sin((dist - ring_r) * 44.0) * exp(-abs(dist - ring_r) * 14.0) * (1.0 - phase);
+    let dir = dvec / max(dist, 0.005);
+    return dir * wave * 0.14;
+}
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var pbr = pbr_input_from_standard_material(in, is_front);
+
+    let wetness = clamp(wet_cfg.weather_params.x, 0.0, 1.0);
+    let rain_rate = clamp(wet_cfg.weather_params.y, 0.0, 1.0);
+    let t_sec = wet_cfg.weather_params.z;
+    let night_glow = clamp(wet_cfg.weather_params.w, 0.0, 1.0);
+    let p_scale = max(wet_cfg.puddle_tint.w, 0.25);
+
+    let wp = in.world_position.xz;
+    let up_facing = smoothstep(0.55, 0.92, pbr.world_normal.y);
+    // Estimate micro-crown height from material albedo luminance (mortar crevices & plank grooves are darker)
+    let luma = dot(pbr.material.base_color.rgb, vec3(0.299, 0.587, 0.114));
+    let stone_valley = clamp(1.0 - smoothstep(0.08, 0.58, luma), 0.0, 1.0);
+
+    // --- M64 Permanent World-Space Surface Aging & Lived-In Patina (active BOTH dry & wet!) ---
+    let macro_patina = fbm3(wp * (0.095 * p_scale) + vec2(-6.3, 11.4));
+    let silt_noise = fbm3(wp * (0.28 * p_scale) + vec2(17.1, -9.2));
+    let moss_field = fbm3(wp * (0.21 * p_scale) + vec2(-21.5, -4.8));
+
+    // 1. Multi-meter tonal aging & foot-traffic wear breakup (eliminates sterile uniform stone plazas!)
+    var aged_rgb = pbr.material.base_color.rgb * mix(0.79, 1.08, macro_patina);
+    // 2. Road dust / clay silt packed into recessed stone mortar joints & plank seams
+    let grime_mask = clamp(smoothstep(0.38, 0.78, silt_noise) * (0.28 + 0.72 * stone_valley), 0.0, 0.72) * up_facing;
+    let silt_rgb = mix(vec3(0.115, 0.102, 0.084), vec3(0.165, 0.145, 0.112), macro_patina);
+    aged_rgb = mix(aged_rgb, aged_rgb * 0.56 + silt_rgb * 0.44, grime_mask * 0.62);
+    // 3. Organic crevice olive-moss & damp lichen tufts (stronger near joints & damp zones)
+    let moss_mask = smoothstep(0.56, 0.82, moss_field) * (0.22 + 0.78 * stone_valley) * up_facing;
+    let moss_rgb = vec3(0.068, 0.118, 0.052);
+    aged_rgb = mix(aged_rgb, moss_rgb, moss_mask * 0.58);
+    pbr.material.base_color = vec4(aged_rgb, pbr.material.base_color.a);
+
+    // 4. Micro-roughness contrast: worn pedestrian stone crowns polish slightly; silty/mossy joints roughen
+    let wear_polish = smoothstep(0.56, 0.84, macro_patina) * (1.0 - stone_valley);
+    pbr.material.perceptual_roughness = clamp(
+        pbr.material.perceptual_roughness + grime_mask * 0.16 + moss_mask * 0.18 - wear_polish * 0.14,
+        0.22,
+        0.96,
+    );
+
+    // --- M62 Report-48 Live Bimodal Patchy Rain Puddles & Animated Raindrop Ripples ---
+    if wetness > 0.01 {
+        let macro_basin = fbm3(wp * (0.14 * p_scale) + vec2(4.2, -3.1));
+        let micro_basin = vnoise(wp * (0.62 * p_scale) + vec2(-9.4, 5.8));
+        let puddle_field = macro_basin * 0.64 + micro_basin * 0.16 + stone_valley * 0.28 + (wetness - 0.55) * 0.34;
+
+        // Report 48 bimodal puddle mask: ~28% crisp mirror puddles, ~72% damp rough stone crowns
+        let puddle = smoothstep(0.56, 0.72, puddle_field) * smoothstep(0.18, 0.55, wetness) * up_facing;
+        let damp = wetness * up_facing;
+
+        // 1. Porous darkening: damp stone darkens 0.74x, submerged puddle absorbs water down to 0.44x
+        let damp_darken = mix(1.0, 0.76, damp * 0.85);
+        let puddle_darken = mix(damp_darken, 0.44, puddle);
+        pbr.material.base_color = vec4(pbr.material.base_color.rgb * puddle_darken, pbr.material.base_color.a);
+
+        // 2. Bimodal roughness: damp stone stays tactile (0.32..0.72), puddles snap to crisp mirror (0.022)
+        let base_r = pbr.material.perceptual_roughness;
+        let damp_r = mix(base_r, clamp(base_r * 0.58, 0.28, 0.64), damp);
+        pbr.material.perceptual_roughness = mix(damp_r, 0.022, puddle);
+
+        // 3. Water meniscus specular reflectance + flattened normal + active raindrop ripples!
+        pbr.material.reflectance = mix(pbr.material.reflectance, vec3<f32>(0.96), puddle);
+        let ripple = rain_ripple_normal(wp, t_sec) * rain_rate * puddle;
+        let meniscus_n = normalize(vec3<f32>(ripple.x, 1.0, ripple.y));
+        pbr.N = normalize(mix(pbr.N, meniscus_n, puddle * 0.94));
+
+        // 4. Subtle grazing sky / warm Song lantern Fresnel reflection sheen inside puddles
+        let ndotv = clamp(dot(pbr.N, normalize(pbr.V)), 0.0, 1.0);
+        let fresnel = pow(1.0 - ndotv, 4.0);
+        let glint_rgb = wet_cfg.puddle_tint.rgb * (0.28 + night_glow * 0.85);
+        pbr.material.emissive += vec4(glint_rgb * fresnel * puddle * 0.36, 0.0);
+    }
+
+    var out: FragmentOutput;
+    out.color = main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));
+    return out;
+}

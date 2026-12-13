@@ -1460,60 +1460,48 @@ pub fn spawn_actors(
         ),
     ));
 
-    // M57 — Permanent 3D Articulated Sacred-Mountain Grandmasters (Huashan 32m & Emei 36m)
+    // M57/M59 — Permanent 27-Joint HM08 Articulated Sacred-Mountain Grandmasters (Huashan 32m, Emei 36m & Shaolin 26m)
     // Note Bevy 0.20 Torus::new(inner_radius, outer_radius): 0.85..0.91 => gossamer 0.03m tube @ 0.88m radius
     let mountain_boss_halo_mesh = meshes.add(Torus::new(0.85, 0.91));
-    let mountain_boss_specs: [(usize, Color, Color, Color, LinearRgba); 2] = [
+    let mountain_boss_specs = [
         (
-            0, // 风清玄 · 华山剑圣 (Celadon-Frost Taoist Sword-Saint + Indigo Mantle)
-            Color::srgb(0.76, 0.86, 0.90),
-            Color::srgb(0.18, 0.34, 0.56),
+            0usize, // 风清玄 · 华山剑圣 (27-joint HM08 Song Taoist Sword-Saint + Frost-Azure Sword Halo)
+            1u8,
+            tex.glb_m38_scholar_su.clone(),
+            tex.glb_weapon_jian.clone(),
+            1.10f32,
             Color::srgb(0.56, 0.86, 0.96),
             LinearRgba::new(0.55, 2.25, 3.10, 1.0),
         ),
         (
-            1, // 灭绝静慧 · 峨眉宗师 (Saffron-Gold Kasaya + Ivory Silk + Buddhist Halo)
-            Color::srgb(0.84, 0.62, 0.22),
-            Color::srgb(0.68, 0.20, 0.14),
+            1, // 灭绝静慧 · 峨眉宗师 (27-joint HM08 Song Emei Abbess + Incandescent Golden Buddhist Halo)
+            0,
+            tex.glb_m38_heroine_linwan.clone(),
+            tex.glb_weapon_jian.clone(),
+            1.14,
             Color::srgb(0.98, 0.84, 0.40),
             LinearRgba::new(3.20, 2.15, 0.48, 1.0),
         ),
+        (
+            2, // 玄慈方丈 · 少林金身 (27-joint HM08 Song Shaolin Vajra Abbot + Bronze Zen Staff + Vajra Halo)
+            4,
+            tex.glb_m38_warlord_hu.clone(),
+            tex.glb_weapon_tiegon.clone(),
+            1.06,
+            Color::srgb(1.00, 0.68, 0.20),
+            LinearRgba::new(3.60, 1.85, 0.28, 1.0),
+        ),
     ];
-    for (idx, robe_col, cloak_col, sash_col, aura_emissive) in mountain_boss_specs {
+    for (idx, archetype, hm08_glb, weapon_glb, hm08_scale, sash_col, aura_emissive) in
+        mountain_boss_specs
+    {
         let b = &sim.mountain_trials.bosses[idx];
-        let robe_m = tex
-            .linen_fabric
-            .to_material(materials, robe_col, 0.68, 0.04);
-        let cloak_m = tex
-            .linen_fabric
-            .to_material(materials, cloak_col, 0.72, 0.02);
-        let sash_m = materials.add(StandardMaterial {
-            base_color: sash_col,
-            emissive: aura_emissive * 0.22,
-            perceptual_roughness: 0.44,
-            metallic: 0.28,
-            ..default()
-        });
         let aura_m = materials.add(StandardMaterial {
             base_color: sash_col.with_alpha(0.72),
             emissive: aura_emissive,
             perceptual_roughness: 0.22,
             alpha_mode: AlphaMode::Blend,
             unlit: false,
-            ..default()
-        });
-        let skin_m = materials.add(StandardMaterial {
-            base_color: Color::srgb(0.84, 0.70, 0.58),
-            perceptual_roughness: 0.62,
-            ..default()
-        });
-        let hair_m = materials.add(StandardMaterial {
-            base_color: if idx == 0 {
-                Color::srgb(0.78, 0.80, 0.84) // Silver-white sage beard/hair for Feng Qingxuan
-            } else {
-                Color::srgb(0.14, 0.13, 0.15)
-            },
-            perceptual_roughness: 0.72,
             ..default()
         });
         commands
@@ -1534,60 +1522,31 @@ pub fn spawn_actors(
                 boss.spawn((
                     PointLight {
                         color: sash_col,
-                        intensity: 4_200.0,
-                        range: 7.2,
+                        intensity: 4_800.0,
+                        range: 7.5,
                         radius: 0.28,
                         shadow_maps_enabled: false,
                         ..default()
                     },
                     Transform::from_xyz(0.0, 2.35, 0.0),
                 ));
-                // Flowing lower martial robe skirt (tapered wide Song hem)
+                // Full 27-joint + 10-FACS MakeHuman HM08 Northern Song Grandmaster character GLB!
                 boss.spawn((
-                    Mesh3d(cyl.clone()),
-                    MeshMaterial3d(robe_m.clone()),
-                    Transform::from_xyz(0.0, 0.54, 0.0).with_scale(Vec3::new(0.46, 0.96, 0.42)),
+                    Hm08NpcRig {
+                        sim_idx: usize::MAX,
+                        archetype,
+                        mood: 2, // Focused martial grandmaster gaze
+                        active_clip: 0,
+                        clip_time: idx as f32 * 0.9,
+                        seed_phase: idx as f32 * 1.7,
+                    },
+                    WorldAssetRoot(hm08_glb),
+                    Transform::from_xyz(0.0, 0.0, 0.0)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::splat(hm08_scale)),
+                    Visibility::Visible,
                 ));
-                // Upper torso Taoist/Buddhist surcoat
-                boss.spawn((
-                    Mesh3d(cyl.clone()),
-                    MeshMaterial3d(robe_m),
-                    Transform::from_xyz(0.0, 1.24, 0.0).with_scale(Vec3::new(0.36, 0.62, 0.30)),
-                ));
-                // Embroidered luminous waist sash
-                boss.spawn((
-                    Mesh3d(cyl.clone()),
-                    MeshMaterial3d(sash_m),
-                    Transform::from_xyz(0.0, 0.98, 0.0).with_scale(Vec3::new(0.39, 0.16, 0.33)),
-                ));
-                // Sweeping layered cape mantle behind shoulders
-                boss.spawn((
-                    Mesh3d(cube.clone()),
-                    MeshMaterial3d(cloak_m),
-                    Transform::from_xyz(-0.22, 1.02, 0.0)
-                        .with_rotation(Quat::from_rotation_z(-0.22))
-                        .with_scale(Vec3::new(0.14, 1.18, 0.66)),
-                ));
-                // Sculpted Blender Song pauldrons
-                boss.spawn((
-                    WorldAssetRoot(tex.glb_hero_pauldron_l.clone()),
-                    Transform::from_xyz(0.0, 1.46, -0.30).with_scale(Vec3::splat(1.12)),
-                ));
-                boss.spawn((
-                    WorldAssetRoot(tex.glb_hero_pauldron_r.clone()),
-                    Transform::from_xyz(0.0, 1.46, 0.30).with_scale(Vec3::splat(1.12)),
-                ));
-                // Sculpted head + silver topknot / gilded monastic crown
-                boss.spawn((
-                    Mesh3d(sphere.clone()),
-                    MeshMaterial3d(skin_m),
-                    Transform::from_xyz(0.0, 1.72, 0.0).with_scale(Vec3::new(0.21, 0.24, 0.20)),
-                ));
-                boss.spawn((
-                    Mesh3d(sphere.clone()),
-                    MeshMaterial3d(hair_m),
-                    Transform::from_xyz(-0.02, 1.88, 0.0).with_scale(Vec3::new(0.15, 0.16, 0.15)),
-                ));
+                // Sculpted Blender Jade Hairpin Crown / Gilded Summit Crest flush on HM08 coiffure
                 boss.spawn((
                     WorldAssetRoot(if idx == 0 {
                         tex.glb_hero_jade_crown.clone()
@@ -1595,30 +1554,44 @@ pub fn spawn_actors(
                         tex.glb_tomb_boss_crest.clone()
                     }),
                     Transform::from_xyz(0.0, 1.94, 0.0).with_scale(Vec3::splat(if idx == 0 {
-                        1.25
+                        1.10
                     } else {
-                        0.48
+                        0.38
                     })),
                 ));
-                // Right-hand Grandmaster Legend Sword Pivot (`独孤无锋剑` / `倚天青霜剑`)
+                // Right-hand Grandmaster Legend Weapon Pivot (`独孤无锋剑` / `倚天青霜剑` / `少林降魔禅杖`)
                 boss.spawn((
                     MountainTrialBossWeapon { idx },
-                    Transform::from_xyz(0.26, 1.16, 0.36),
+                    Transform::from_xyz(
+                        if idx == 2 { 0.12 } else { 0.18 },
+                        if idx == 2 { 1.02 } else { 1.06 },
+                        if idx == 2 { 0.24 } else { 0.28 },
+                    ),
                 ))
                 .with_children(|wp| {
-                    wp.spawn((
-                        WorldAssetRoot(tex.glb_weapon_jian.clone()),
-                        Transform::from_xyz(0.32, 0.06, 0.0)
-                            .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, -0.58))
-                            .with_scale(Vec3::splat(1.38)),
-                    ));
-                    wp.spawn((
-                        Mesh3d(cube.clone()),
-                        MeshMaterial3d(aura_m.clone()),
-                        Transform::from_xyz(0.72, 0.36, 0.0)
-                            .with_rotation(Quat::from_rotation_z(0.55))
-                            .with_scale(Vec3::new(1.15, 0.045, 0.085)),
-                    ));
+                    if idx == 2 {
+                        // Upright Shaolin Bronze Zen Staff gripped cleanly in right hand
+                        wp.spawn((
+                            WorldAssetRoot(weapon_glb),
+                            Transform::from_xyz(0.08, -0.14, 0.0)
+                                .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, -0.16))
+                                .with_scale(Vec3::splat(1.06)),
+                        ));
+                    } else {
+                        wp.spawn((
+                            WorldAssetRoot(weapon_glb),
+                            Transform::from_xyz(0.32, 0.06, 0.0)
+                                .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, -0.58))
+                                .with_scale(Vec3::splat(1.36)),
+                        ));
+                        wp.spawn((
+                            Mesh3d(cube.clone()),
+                            MeshMaterial3d(aura_m.clone()),
+                            Transform::from_xyz(0.72, 0.36, 0.0)
+                                .with_rotation(Quat::from_rotation_z(0.55))
+                                .with_scale(Vec3::new(1.12, 0.042, 0.075)),
+                        ));
+                    }
                 });
                 // Orbiting Sacred-Summit Martial Qi Halo Ring
                 boss.spawn((
@@ -3469,15 +3442,21 @@ pub fn sync_hm08_facs_and_npc_clips(
                 // M39 Drive expressive HM08 life-routine animations directly from `LivingResident::goal`!
                 use jianghu_sim::LiveActivityGoal as G;
                 match res.goal {
-                    G::CookingWok | G::WhiskingTea | G::WorkingCraft => {
+                    G::CookingWok | G::WhiskingTea | G::WorkingCraft | G::DocksideStevedore => {
                         if arch == 1 { 2 } else { 3 } // Inspect / Talk & Craft gesture
                     }
                     G::DawnBreakfast
                     | G::MiddayDining
                     | G::NightMarketDining
                     | G::TeaContestSocial
-                    | G::GreetingNeighbor => {
-                        if arch == 0 || arch == 1 { 2 } else { 3 } // Polite Song greeting / warm conversation
+                    | G::GreetingNeighbor
+                    | G::HouseholdSupper
+                    | G::KinSickCare
+                    | G::GranaryRelief
+                    | G::ForeignMerchantTrade
+                    | G::MonasticSutra
+                    | G::VegetarianRefectory => {
+                        if arch == 0 || arch == 1 { 2 } else { 3 } // Polite Song greeting / ritual / conversation
                     }
                     _ => 0usize,
                 }

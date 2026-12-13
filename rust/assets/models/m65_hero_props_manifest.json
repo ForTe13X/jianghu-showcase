@@ -1,0 +1,166 @@
+{
+  "milestone": "M65",
+  "pipeline": "Parallel Blender 5.3.0 Hero Prop, Sculpture, Ship, Canopy & Monument Re-Bakery (512px FFT Albedo + Scharr Normals)",
+  "asset_count": 12,
+  "wall_seconds": 3.94,
+  "cumulative_worker_seconds": 14.32,
+  "parallel_speedup": 3.63,
+  "assets": [
+    {
+      "file": "m44_refinement/song_stone_lion_pedestal.glb",
+      "size_kib": 894.7,
+      "triangles": 7204,
+      "vertices": 8600,
+      "packed_images": 4,
+      "bounds_y": [
+        0,
+        1.952
+      ],
+      "key": "song_stone_lion_pedestal",
+      "bake_s": 1.26
+    },
+    {
+      "file": "stone_guardian_lion.glb",
+      "size_kib": 907.9,
+      "triangles": 7512,
+      "vertices": 8842,
+      "packed_images": 4,
+      "bounds_y": [
+        0,
+        1.952
+      ],
+      "key": "stone_guardian_lion",
+      "bake_s": 1.32
+    },
+    {
+      "file": "m56_maritime/song_fuchuan_junk.glb",
+      "size_kib": 1708.2,
+      "triangles": 6906,
+      "vertices": 10732,
+      "packed_images": 12,
+      "bounds_y": [
+        0,
+        12.79
+      ],
+      "key": "song_fuchuan_junk",
+      "bake_s": 1.36
+    },
+    {
+      "file": "m56_maritime/harbor_crane_and_cargo.glb",
+      "size_kib": 930.6,
+      "triangles": 1532,
+      "vertices": 2258,
+      "packed_images": 8,
+      "bounds_y": [
+        0,
+        5.139
+      ],
+      "key": "harbor_crane_and_cargo",
+      "bake_s": 1.16
+    },
+    {
+      "file": "market_parasol.glb",
+      "size_kib": 869.8,
+      "triangles": 908,
+      "vertices": 1263,
+      "packed_images": 8,
+      "bounds_y": [
+        0,
+        3.04
+      ],
+      "key": "market_parasol",
+      "bake_s": 1.15
+    },
+    {
+      "file": "m47_couture/song_westlake_parasol_stand.glb",
+      "size_kib": 1104.1,
+      "triangles": 1672,
+      "vertices": 2316,
+      "packed_images": 10,
+      "bounds_y": [
+        0,
+        2.217
+      ],
+      "key": "song_westlake_parasol_stand",
+      "bake_s": 1.15
+    },
+    {
+      "file": "m47_couture/song_lantern_flower_arch.glb",
+      "size_kib": 1364.2,
+      "triangles": 2380,
+      "vertices": 3722,
+      "packed_images": 12,
+      "bounds_y": [
+        0,
+        5.343
+      ],
+      "key": "song_lantern_flower_arch",
+      "bake_s": 1.22
+    },
+    {
+      "file": "stone_paifang.glb",
+      "size_kib": 736.3,
+      "triangles": 2064,
+      "vertices": 3406,
+      "packed_images": 6,
+      "bounds_y": [
+        0,
+        5.14
+      ],
+      "key": "stone_paifang",
+      "bake_s": 1.12
+    },
+    {
+      "file": "m54_mountains/emei_golden_summit_hall.glb",
+      "size_kib": 1452.9,
+      "triangles": 5848,
+      "vertices": 8501,
+      "packed_images": 10,
+      "bounds_y": [
+        0,
+        9.485
+      ],
+      "key": "emei_golden_summit_hall",
+      "bake_s": 1.21
+    },
+    {
+      "file": "m59_shaolin/shaolin_pagoda_forest.glb",
+      "size_kib": 793.8,
+      "triangles": 2020,
+      "vertices": 2582,
+      "packed_images": 6,
+      "bounds_y": [
+        0,
+        9.954
+      ],
+      "key": "shaolin_pagoda_forest",
+      "bake_s": 1.1
+    },
+    {
+      "file": "m39_gastronomy/song_night_market_stall.glb",
+      "size_kib": 1273.2,
+      "triangles": 1492,
+      "vertices": 1893,
+      "packed_images": 12,
+      "bounds_y": [
+        0,
+        2.536
+      ],
+      "key": "song_night_market_stall",
+      "bake_s": 1.19
+    },
+    {
+      "file": "m47_couture/song_guofeng_pibo_crest.glb",
+      "size_kib": 818.6,
+      "triangles": 1540,
+      "vertices": 1569,
+      "packed_images": 8,
+      "bounds_y": [
+        0,
+        2.088
+      ],
+      "key": "song_guofeng_pibo_crest",
+      "bake_s": 1.08
+    }
+  ]
+}

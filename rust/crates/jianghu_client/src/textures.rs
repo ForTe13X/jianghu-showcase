@@ -44,6 +44,8 @@ pub struct GeoTerrainParams {
     pub hydrology: Vec4,
     /// `xy = prevailing desert wind dir, z = ripple_strength, w = snow_sparkle`
     pub aeolian: Vec4,
+    /// M62 Dynamic weather wetness: `x = wetness (0..1), y = rain_rate (0..1), z = time_sec, w = night_glow`
+    pub weather: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -98,6 +100,54 @@ impl MaterialExtension for SongLatticeWindowExt {
 }
 
 pub type SongLatticeWindowMaterial = ExtendedMaterial<StandardMaterial, SongLatticeWindowExt>;
+
+/// M62 Real-Time Bimodal Patchy Rain Puddles & Animated Raindrop Ripples parameters
+/// (adapted from `survival-lab-audit` Report 48 Layer 3 & §5.1).
+#[derive(ShaderType, Clone, Debug)]
+pub struct SongWetPavementParams {
+    /// `x = wetness (0..1), y = rain_rate (0..1), z = time_sec, w = night_glow (0..1)`
+    pub weather_params: Vec4,
+    /// `xyz = sky/lantern Fresnel bounce tint (linear), w = puddle_scale`
+    pub puddle_tint: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct SongWetPavementExt {
+    #[uniform(100)]
+    pub wet_cfg: SongWetPavementParams,
+}
+
+impl MaterialExtension for SongWetPavementExt {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/song_wet_pavement.wesl".into()
+    }
+}
+
+pub type SongWetPavementMaterial = ExtendedMaterial<StandardMaterial, SongWetPavementExt>;
+
+/// M64 World-Space Architectural Facade, Pillar, Roof & Mountain-Cliff Weathering parameters
+/// (rising capillary plinth damp/moss, vertical rainwater runoff & eave soot streaks, macro aging).
+#[derive(ShaderType, Clone, Debug)]
+pub struct SongWeatheredFacadeParams {
+    /// `x = wetness (0..1), y = grime_strength, z = moss_strength, w = soot_drip_strength`
+    pub weather_params: Vec4,
+    /// `x = macro_scale, y = patina_warmth, z = plinth_height_m, w = roof_moss_boost`
+    pub aging_params: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct SongWeatheredFacadeExt {
+    #[uniform(100)]
+    pub facade_cfg: SongWeatheredFacadeParams,
+}
+
+impl MaterialExtension for SongWeatheredFacadeExt {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/song_weathered_facade.wesl".into()
+    }
+}
+
+pub type SongWeatheredFacadeMaterial = ExtendedMaterial<StandardMaterial, SongWeatheredFacadeExt>;
 
 #[derive(Clone)]
 pub struct PbrTriple {
@@ -174,6 +224,74 @@ impl PbrTriple {
             perceptual_roughness: roughness,
             metallic,
             ..default()
+        })
+    }
+
+    pub fn to_wet_pavement_material(
+        &self,
+        materials: &mut Assets<SongWetPavementMaterial>,
+        tint: Color,
+        roughness: f32,
+        metallic: f32,
+        puddle_scale: f32,
+    ) -> Handle<SongWetPavementMaterial> {
+        materials.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: tint,
+                base_color_texture: Some(self.diffuse.clone()),
+                normal_map_texture: Some(self.normal.clone()),
+                occlusion_texture: Some(self.arm.clone()),
+                metallic_roughness_texture: Some(self.arm.clone()),
+                perceptual_roughness: roughness,
+                metallic,
+                ..default()
+            },
+            extension: SongWetPavementExt {
+                wet_cfg: SongWetPavementParams {
+                    weather_params: Vec4::new(0.0, 0.0, 0.0, 0.0),
+                    puddle_tint: Vec4::new(0.76, 0.84, 0.94, puddle_scale),
+                },
+            },
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn to_weathered_facade_material(
+        &self,
+        materials: &mut Assets<SongWeatheredFacadeMaterial>,
+        tint: Color,
+        roughness: f32,
+        metallic: f32,
+        grime: f32,
+        moss: f32,
+        soot_drip: f32,
+        macro_scale: f32,
+        patina_warmth: f32,
+        plinth_height_m: f32,
+        roof_moss_boost: f32,
+    ) -> Handle<SongWeatheredFacadeMaterial> {
+        materials.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: tint,
+                base_color_texture: Some(self.diffuse.clone()),
+                normal_map_texture: Some(self.normal.clone()),
+                occlusion_texture: Some(self.arm.clone()),
+                metallic_roughness_texture: Some(self.arm.clone()),
+                perceptual_roughness: roughness,
+                metallic,
+                ..default()
+            },
+            extension: SongWeatheredFacadeExt {
+                facade_cfg: SongWeatheredFacadeParams {
+                    weather_params: Vec4::new(0.0, grime, moss, soot_drip),
+                    aging_params: Vec4::new(
+                        macro_scale,
+                        patina_warmth,
+                        plinth_height_m,
+                        roof_moss_boost,
+                    ),
+                },
+            },
         })
     }
 
@@ -278,6 +396,13 @@ pub struct ProceduralTextures {
     pub char_shanwen_armor: PbrTriple,
     pub char_worn_leather: PbrTriple,
     pub creature_fur_scales: PbrTriple,
+    // M63 Cinematic V2.0 1024px Isotropic-FFT Retinex + 3-Octave Scharr + Cavity-AO Song Hero PBR triples
+    pub cinema_flagstone: PbrTriple,
+    pub cinema_courtyard: PbrTriple,
+    pub cinema_ashlar_wall: PbrTriple,
+    pub cinema_cliff_granite: PbrTriple,
+    pub cinema_glazed_tile: PbrTriple,
+    pub cinema_harbor_timber: PbrTriple,
     // Botanical bark + clamped alpha-cutout foliage leaf-spray & understory triples
     pub oak_bark_pbr: PbrTriple,
     pub birch_bark_pbr: PbrTriple,
@@ -438,6 +563,11 @@ pub struct ProceduralTextures {
     pub glb_m56_stone_pagoda: Handle<WorldAsset>,
     pub glb_m56_shibosi_hall: Handle<WorldAsset>,
     pub glb_m56_harbor_crane: Handle<WorldAsset>,
+    // M59 Songshan Shaolin Monastery (Region 13: `嵩山少林 · 达摩石窟`) Hero PBR GLBs (Blender 5.3)
+    pub glb_m59_daxiong_hall: Handle<WorldAsset>,
+    pub glb_m59_pagoda_forest: Handle<WorldAsset>,
+    pub glb_m59_dharma_cave: Handle<WorldAsset>,
+    pub glb_m59_training_stakes: Handle<WorldAsset>,
     // M39 Northern Song Indoor & Outdoor Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂立轴`)
     pub m39_signage: [Handle<Image>; 14],
     // Single-primitive meshes for GPU-instanced 1,600+ crowd citizens
@@ -511,6 +641,20 @@ impl ProceduralTextures {
             char_shanwen_armor: PbrTriple::load(asset_server, "char_shanwen_armor", "Diffuse"),
             char_worn_leather: PbrTriple::load(asset_server, "char_worn_leather", "Diffuse"),
             creature_fur_scales: PbrTriple::load(asset_server, "creature_fur_scales", "Diffuse"),
+            cinema_flagstone: PbrTriple::load(asset_server, "song-cinema-flagstone", "Diffuse"),
+            cinema_courtyard: PbrTriple::load(asset_server, "song-cinema-courtyard", "Diffuse"),
+            cinema_ashlar_wall: PbrTriple::load(asset_server, "song-cinema-ashlar-wall", "Diffuse"),
+            cinema_cliff_granite: PbrTriple::load(
+                asset_server,
+                "song-cinema-cliff-granite",
+                "Diffuse",
+            ),
+            cinema_glazed_tile: PbrTriple::load(asset_server, "song-cinema-glazed-tile", "Diffuse"),
+            cinema_harbor_timber: PbrTriple::load(
+                asset_server,
+                "song-cinema-harbor-timber",
+                "Diffuse",
+            ),
             oak_bark_pbr: PbrTriple::load_custom(
                 asset_server,
                 "oak-bark",
@@ -707,6 +851,10 @@ impl ProceduralTextures {
             glb_m56_stone_pagoda: glb("m56_maritime/quanzhou_stone_pagoda"),
             glb_m56_shibosi_hall: glb("m56_maritime/shibosi_customs_hall"),
             glb_m56_harbor_crane: glb("m56_maritime/harbor_crane_and_cargo"),
+            glb_m59_daxiong_hall: glb("m59_shaolin/shaolin_daxiong_hall"),
+            glb_m59_pagoda_forest: glb("m59_shaolin/shaolin_pagoda_forest"),
+            glb_m59_dharma_cave: glb("m59_shaolin/shaolin_dharma_cave_arch"),
+            glb_m59_training_stakes: glb("m59_shaolin/shaolin_training_stakes"),
             m39_signage: [
                 asset_server.load("textures/m39_signage/plaque_qinghe_winehouse.png"),
                 asset_server.load("textures/m39_signage/plaque_jianzhan_teahouse.png"),
@@ -800,6 +948,12 @@ impl ProceduralTextures {
             &self.char_shanwen_armor,
             &self.char_worn_leather,
             &self.creature_fur_scales,
+            &self.cinema_flagstone,
+            &self.cinema_courtyard,
+            &self.cinema_ashlar_wall,
+            &self.cinema_cliff_granite,
+            &self.cinema_glazed_tile,
+            &self.cinema_harbor_timber,
             &self.oak_bark_pbr,
             &self.birch_bark_pbr,
             &self.oak_spray,
@@ -931,6 +1085,10 @@ impl ProceduralTextures {
             &self.glb_m56_stone_pagoda,
             &self.glb_m56_shibosi_hall,
             &self.glb_m56_harbor_crane,
+            &self.glb_m59_daxiong_hall,
+            &self.glb_m59_pagoda_forest,
+            &self.glb_m59_dharma_cave,
+            &self.glb_m59_training_stakes,
             &self.prop_market_crates,
             &self.prop_stoneware,
             &self.prop_marsh_rug,

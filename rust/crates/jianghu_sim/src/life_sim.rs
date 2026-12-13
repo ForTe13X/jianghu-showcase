@@ -27,6 +27,7 @@ use crate::{
     gastronomy::{GastronomyState, SONG_MENU},
 };
 use jianghu_core::{Faction, RngService, atan2_u16, cos_bps, hash::StateHasher, sin_bps};
+use jianghu_world::{RegionRegistry, WorldRegionId};
 
 pub const LIVING_RESIDENT_COUNT: usize = 32;
 
@@ -107,6 +108,37 @@ impl TownVenue {
     }
 }
 
+/// Deterministic personal-space slot ring (`12` slots, min pair spacing >= `1.15 m`) around each
+/// `TownVenue`, preventing Tier-0 citizens from stacking into a single-point mosh pit while
+/// clamping safely clear of the Qinghe canal water band (`z in 11_800..19_600 mm`).
+pub struct VenueSlotRing;
+
+impl VenueSlotRing {
+    pub const SLOTS: u8 = 12;
+
+    pub fn slot_pos_mm(venue: TownVenue, slot_idx: u8) -> (i32, i32) {
+        let (vx, vz) = venue.pos_mm();
+        let idx = slot_idx % Self::SLOTS;
+        // Two staggered concentric rings (6 inner @ 1.55m, 6 outer @ 2.95m, 30-deg phase offset)
+        // Guarantee pairwise distance >= 1.45 m for all 12 distinct slots!
+        let ring = idx / 6;
+        let spoke = u32::from(idx % 6);
+        let ang_u16 = ((spoke * 10_922 + u32::from(ring) * 5_461) & 0xFFFF) as u16;
+        let rad_mm = if ring == 0 { 1_550 } else { 2_950 };
+        let sx = vx + (cos_bps(ang_u16) * rad_mm) / 10_000;
+        let mut sz = vz + (sin_bps(ang_u16) * rad_mm) / 10_000;
+        // Keep North-bank slots strictly north of the canal embankment and South-bank slots south!
+        if !venue.is_south_of_canal() {
+            if sz > 10_800 {
+                sz = 10_800 - (i32::from(idx % 4) * 420);
+            }
+        } else if sz < 20_600 {
+            sz = 20_600 + (i32::from(idx % 4) * 420);
+        }
+        (sx, sz)
+    }
+}
+
 /// Real-world carried 3D prop held visually by a live citizen during their routine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -140,6 +172,13 @@ pub enum LiveActivityGoal {
     GreetingNeighbor = 12,
     ClinicTreatment = 13,
     RainSheltering = 14,
+    HouseholdSupper = 15,
+    KinSickCare = 16,
+    GranaryRelief = 17,
+    MonasticSutra = 18,
+    VegetarianRefectory = 19,
+    DocksideStevedore = 20,
+    ForeignMerchantTrade = 21,
 }
 
 impl LiveActivityGoal {
@@ -160,6 +199,13 @@ impl LiveActivityGoal {
             Self::GreetingNeighbor => "叉手寒暄",
             Self::ClinicTreatment => "回春堂诊病",
             Self::RainSheltering => "避雨听檐",
+            Self::HouseholdSupper => "阖家晚膳",
+            Self::KinSickCare => "亲邻抓药照料",
+            Self::GranaryRelief => "常平仓济困",
+            Self::MonasticSutra => "晨钟早课禅修",
+            Self::VegetarianRefectory => "斋堂素膳",
+            Self::DocksideStevedore => "市舶码头装卸",
+            Self::ForeignMerchantTrade => "蕃商互市交易",
         }
     }
 }
@@ -253,28 +299,60 @@ pub struct LivingResident {
     pub meals_bought: u16,
     pub deliveries_done: u16,
     pub chats_done: u16,
+    pub household_suppers: u16,
+    pub kin_cares_done: u16,
+    pub relief_received: u16,
+    pub last_dish_served: Option<u8>,
     pub status_zh: &'static str,
     pub latest_diary_zh: String,
 }
 
+/// M68 Multi-Region Culturally Authentic Living Resident (Bianjing, Suzhou, Quanzhou, Shaolin & future R14–R21).
+#[derive(Clone, Debug)]
+pub struct RegionalCitizenLive {
+    pub id: u8,
+    pub region: WorldRegionId,
+    pub name_zh: &'static str,
+    pub role_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub y_mm: i32,
+    pub yaw_u16: u16,
+    pub venue_idx: u8,
+    pub goal: LiveActivityGoal,
+    pub dwell_ticks: u16,
+}
+
 /// Deterministic real-world living-world manager coordinating all 32 live named 3D citizens,
-/// 8 kinship households, weather-reactive routines, clinic triage, Song `商税` fiscal loop,
-/// gossip propagation, and apprentice skill mastery.
+/// 24 regional citizens across Bianjing/Suzhou/Quanzhou/Shaolin, 8 kinship households,
+/// weather-reactive routines, clinic triage, Song `商税` fiscal loop, `常平仓/居养院` welfare,
+/// Dunbar pairwise reciprocity graph, and skill mastery.
 #[derive(Clone, Debug)]
 pub struct LivingWorldRoutineState {
     pub residents: Vec<LivingResident>,
+    /// M68 Culturally differentiated live citizen cohorts inhabiting Bianjing, Suzhou, Quanzhou & Shaolin!
+    pub regional_citizens: Vec<RegionalCitizenLive>,
     /// M46 O(1) reverse-lookup LUT (`agent_idx -> resident index`, `u8::MAX` = unbound),
     /// replacing the O(32) linear scan inside `SimWorld::step`'s Tier-0 hot loop.
     agent_to_resident: Vec<u8>,
     pub households: Vec<SongHousehold>,
     pub weather: AmbientWeather,
+    /// Optional deterministic weather override used by weather-coupled gameplay & M67 critic probes.
+    pub weather_override: Option<AmbientWeather>,
     pub yamen_tax_treasury_wen: u32,
     pub total_meals_bought_live: u64,
     pub total_takeouts_delivered_live: u64,
     pub total_chashou_greetings_live: u64,
     pub total_clinic_treatments_live: u64,
+    pub total_household_suppers_live: u64,
+    pub total_kin_sick_cares_live: u64,
+    pub total_granary_relief_events: u64,
+    pub total_granary_relief_wen: u64,
+    pub cold_weather_iced_dish_violations: u32,
     pub total_rumors_spread: u64,
     pub total_copper_spent_on_food: u64,
+    /// M67 directed social interaction counts `[a * 32 + b]` for empirical Dunbar & reciprocity audits.
+    pub social_adj: [u8; LIVING_RESIDENT_COUNT * LIVING_RESIDENT_COUNT],
     pub latest_gossip_zh: &'static str,
     pub last_planned_shichen: u8,
     pub active_takeout_leg: u8,
@@ -668,6 +746,7 @@ impl LivingWorldRoutineState {
     pub fn new_unbound() -> Self {
         Self {
             residents: Vec::new(),
+            regional_citizens: build_initial_regional_citizens(),
             agent_to_resident: Vec::new(),
             households: HOUSEHOLD_NAMES
                 .iter()
@@ -680,13 +759,20 @@ impl LivingWorldRoutineState {
                 })
                 .collect(),
             weather: AmbientWeather::ClearMild,
+            weather_override: None,
             yamen_tax_treasury_wen: 1_200,
             total_meals_bought_live: 0,
             total_takeouts_delivered_live: 0,
             total_chashou_greetings_live: 0,
             total_clinic_treatments_live: 0,
+            total_household_suppers_live: 0,
+            total_kin_sick_cares_live: 0,
+            total_granary_relief_events: 0,
+            total_granary_relief_wen: 0,
+            cold_weather_iced_dish_violations: 0,
             total_rumors_spread: 0,
             total_copper_spent_on_food: 0,
+            social_adj: [0u8; LIVING_RESIDENT_COUNT * LIVING_RESIDENT_COUNT],
             latest_gossip_zh: TOWN_GOSSIP_POOL[0],
             last_planned_shichen: 255,
             active_takeout_leg: 0,
@@ -717,14 +803,12 @@ impl LivingWorldRoutineState {
             // opening streets feel authentically bustling and zero residents overlap!
             let start_venue = if bp.culinary {
                 bp.work
-            } else {
+            } else if ri % 3 == 0 {
                 TownVenue::DawnBiscuitStall
+            } else {
+                bp.work
             };
-            let (vx, vz) = start_venue.pos_mm();
-            let ring_ang = ((ri as u32).wrapping_mul(11_477) & 0xFFFF) as u16;
-            let ring_r = 1_400 + ((ri as i32 % 4) * 750);
-            let sx = vx + (cos_bps(ring_ang) * ring_r) / 10_000;
-            let sz = vz + (sin_bps(ring_ang) * ring_r) / 10_000;
+            let (sx, sz) = VenueSlotRing::slot_pos_mm(start_venue, ri as u8);
             agents.rel_x_mm[agent_idx] = sx;
             agents.rel_z_mm[agent_idx] = sz;
             agents.home_x_mm[agent_idx] = sx;
@@ -788,6 +872,10 @@ impl LivingWorldRoutineState {
                 meals_bought: 0,
                 deliveries_done: 0,
                 chats_done: 0,
+                household_suppers: 0,
+                kin_cares_done: 0,
+                relief_received: 0,
+                last_dish_served: None,
                 status_zh: if bp.takeout {
                     "提朱漆食盒赴书院"
                 } else if bp.culinary {
@@ -829,16 +917,24 @@ impl LivingWorldRoutineState {
 
         Self {
             residents,
+            regional_citizens: build_initial_regional_citizens(),
             agent_to_resident,
             households,
             weather: AmbientWeather::ClearMild,
+            weather_override: None,
             yamen_tax_treasury_wen: 1_200,
             total_meals_bought_live: 0,
             total_takeouts_delivered_live: 0,
             total_chashou_greetings_live: 0,
             total_clinic_treatments_live: 0,
+            total_household_suppers_live: 0,
+            total_kin_sick_cares_live: 0,
+            total_granary_relief_events: 0,
+            total_granary_relief_wen: 0,
+            cold_weather_iced_dish_violations: 0,
             total_rumors_spread: 0,
             total_copper_spent_on_food: 0,
+            social_adj: [0u8; LIVING_RESIDENT_COUNT * LIVING_RESIDENT_COUNT],
             latest_gossip_zh: TOWN_GOSSIP_POOL[0],
             last_planned_shichen: 0,
             active_takeout_leg: 0,
@@ -867,23 +963,35 @@ impl LivingWorldRoutineState {
         gastronomy: &mut GastronomyState,
         rng: &mut RngService,
     ) {
+        let prev_weather = self.weather;
+        if let Some(ov) = self.weather_override {
+            self.weather = ov;
+        }
         let shichen_changed = self.last_planned_shichen != shichen_idx;
         if shichen_changed {
             self.last_planned_shichen = shichen_idx;
-            // Realistic diurnal Northern Song ambient weather curve (mild dawn -> warm midday -> crisp dusk)
-            self.weather = match (day as usize + shichen_idx as usize) % 6 {
-                2 | 3 if matches!(shichen_idx, 3..=5) => AmbientWeather::SummerHeat,
-                4 if shichen_idx == 5 => AmbientWeather::LightRain,
-                5 if shichen_idx >= 6 => AmbientWeather::CrispColdWind,
-                _ => AmbientWeather::ClearMild,
-            };
+            if self.weather_override.is_none() {
+                // Realistic diurnal Northern Song ambient weather curve (mild dawn -> warm midday -> crisp dusk)
+                self.weather = match (day as usize + shichen_idx as usize) % 6 {
+                    2 | 3 if matches!(shichen_idx, 3..=5) => AmbientWeather::SummerHeat,
+                    4 if shichen_idx == 5 => AmbientWeather::LightRain,
+                    5 if shichen_idx >= 6 => AmbientWeather::CrispColdWind,
+                    _ => AmbientWeather::ClearMild,
+                };
+            }
         }
+        let weather_shifted_to_rain =
+            self.weather == AmbientWeather::LightRain && prev_weather != AmbientWeather::LightRain;
 
-        // First collect positions for fast neighbor social check (O(32), zero alloc).
+        // First collect positions & household illness flags (O(32), zero alloc).
         let mut pos_cache = [(0i32, 0i32); LIVING_RESIDENT_COUNT];
+        let mut hh_has_ill = [false; 8];
         for (ri, r) in self.residents.iter().enumerate() {
             if r.agent_idx < agents.tier0_count {
                 pos_cache[ri] = (agents.rel_x_mm[r.agent_idx], agents.rel_z_mm[r.agent_idx]);
+            }
+            if r.health_bps < 7_200 && (r.household_id as usize) < hh_has_ill.len() {
+                hh_has_ill[r.household_id as usize] = true;
             }
         }
 
@@ -903,11 +1011,11 @@ impl LivingWorldRoutineState {
             if (tick + ri as u64).is_multiple_of(15) {
                 let r = &mut self.residents[ri];
                 let h_rate = match r.goal {
-                    LiveActivityGoal::SleepingIndoors => 2,
+                    LiveActivityGoal::SleepingIndoors => 1,
                     LiveActivityGoal::WorkingCraft
                     | LiveActivityGoal::CookingWok
-                    | LiveActivityGoal::DeliveringTakeout => 9,
-                    _ => 5,
+                    | LiveActivityGoal::DeliveringTakeout => 4,
+                    _ => 2,
                 };
                 r.hunger_bps = r.hunger_bps.saturating_add(h_rate).min(10_000);
                 r.thirst_bps = r
@@ -952,15 +1060,57 @@ impl LivingWorldRoutineState {
                 }
             }
 
-            // 2. Re-evaluate circadian / real-world need-driven goal on shichen change or dwell completion
-            //    (Takeout runners always finish delivering their hot lacquer food-box before replanning!)
-            let need_replan = (shichen_changed && !self.residents[ri].is_takeout_runner) || {
-                let r = &self.residents[ri];
-                r.wp_idx >= r.wp_len && r.dwell_ticks == 0
-            };
+            // 2. Re-evaluate circadian / real-world need-driven goal cleanly:
+            //    - Never interrupt an active commute mid-street for routine shichen changes (prevents
+            //      mid-street ping-pong reversals & lets citizens finish arriving at venues!).
+            //    - Immediate overrides only for bedtime (`9..=11`), rain onset, acute illness/kin care,
+            //      or `常平仓` destitution welfare!
+            let hh_ill = hh_has_ill
+                .get(self.residents[ri].household_id as usize)
+                .copied()
+                .unwrap_or(false);
+            let is_commuting = self.residents[ri].wp_idx < self.residents[ri].wp_len;
+            let in_active_dwell = self.residents[ri].dwell_ticks > 120;
+            let urgent_bedtime = shichen_changed
+                && matches!(shichen_idx, 9..=11)
+                && !self.residents[ri].is_nocturnal
+                && self.residents[ri].goal != LiveActivityGoal::SleepingIndoors;
+            let urgent_welfare = self.residents[ri].copper_wen < 30
+                && self.residents[ri].hunger_bps >= 7_200
+                && self.residents[ri].goal != LiveActivityGoal::GranaryRelief;
+            let urgent_kin_care = hh_ill
+                && self.residents[ri].health_bps >= 8_000
+                && !self.residents[ri].is_culinary_guild
+                && !self.residents[ri].is_nocturnal
+                && !self.residents[ri].is_takeout_runner
+                && self.residents[ri].goal != LiveActivityGoal::KinSickCare
+                && self.residents[ri].goal != LiveActivityGoal::SleepingIndoors;
+            let need_replan = (shichen_changed
+                && !self.residents[ri].is_takeout_runner
+                && !is_commuting
+                && !in_active_dwell)
+                || urgent_bedtime
+                || (weather_shifted_to_rain
+                    && !self.residents[ri].is_culinary_guild
+                    && !self.residents[ri].is_takeout_runner
+                    && self.residents[ri].goal != LiveActivityGoal::SleepingIndoors)
+                || urgent_welfare
+                || urgent_kin_care
+                || {
+                    let r = &self.residents[ri];
+                    r.wp_idx >= r.wp_len && r.dwell_ticks == 0
+                };
 
             if need_replan {
-                self.assign_next_real_world_goal(ri, (ax, az), shichen_idx, day, gastronomy, rng);
+                self.assign_next_real_world_goal(
+                    ri,
+                    (ax, az),
+                    shichen_idx,
+                    day,
+                    hh_ill,
+                    gastronomy,
+                    rng,
+                );
             }
 
             // 3. Smooth road-graph waypoint steering with arrival deceleration & capped angular turn rate!
@@ -988,11 +1138,16 @@ impl LivingWorldRoutineState {
 
                     // Natural arrival deceleration inside 2.4 m radius for graceful stop!
                     let base_speed = if r.is_takeout_runner {
-                        1_780
-                    } else if r.goal == LiveActivityGoal::StreetPatrol {
-                        1_550
+                        2_150
+                    } else if matches!(
+                        r.goal,
+                        LiveActivityGoal::StreetPatrol
+                            | LiveActivityGoal::KinSickCare
+                            | LiveActivityGoal::GranaryRelief
+                    ) {
+                        1_950
                     } else {
-                        1_380
+                        1_760
                     };
                     let slow_factor = dist_manh.clamp(850, 2_400);
                     let speed = (base_speed * slow_factor) / 2_400;
@@ -1014,49 +1169,156 @@ impl LivingWorldRoutineState {
                 agents.vel_z_mm[agent_idx] = (agents.vel_z_mm[agent_idx] * 76) / 100;
                 agents.anim_state[agent_idx] = ANIM_IDLE;
                 agents.anim_phase[agent_idx] = agents.anim_phase[agent_idx].wrapping_add(260);
-
-                // Opportunistic smooth neighbor face-to-face `叉手礼` social interaction!
-                if r.goal != LiveActivityGoal::CookingWok
-                    && r.goal != LiveActivityGoal::SleepingIndoors
-                    && (tick + ri as u64).is_multiple_of(30)
+                // Active craft/kitchen/hearth workers naturally shift facing between stove, counter & patrons
+                // (eliminates frozen mannequin stiffness during multi-shichen shifts!).
+                if matches!(
+                    r.goal,
+                    LiveActivityGoal::CookingWok
+                        | LiveActivityGoal::WhiskingTea
+                        | LiveActivityGoal::WorkingCraft
+                ) && (tick + ri as u64 * 19).is_multiple_of(180)
                 {
+                    let shift = if ((tick / 180) + ri as u64).is_multiple_of(2) {
+                        4_200u16
+                    } else {
+                        61_336u16
+                    };
+                    agents.yaw_u16[agent_idx] = agents.yaw_u16[agent_idx].wrapping_add(shift);
+                }
+
+                // M67 Personal-space micro-separation for non-household neighbors standing < 860 mm apart
+                if r.goal != LiveActivityGoal::SleepingIndoors {
+                    let my_hh = r.household_id;
+                    let mut push_x = 0i32;
+                    let mut push_z = 0i32;
                     for (oj, &(ox, oz)) in pos_cache.iter().enumerate() {
                         if oj == ri || oj >= res_len {
+                            continue;
+                        }
+                        if self.residents[oj].household_id == my_hh {
+                            continue;
+                        }
+                        let dx = ax - ox;
+                        let dz = az - oz;
+                        let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+                        if d2 < 860 * 860 {
+                            let (nx, nz) = if d2 < 25 {
+                                let dir = if ri < oj { -1 } else { 1 };
+                                (dir * 260, ((ri as i32 % 3) - 1) * 180)
+                            } else {
+                                (dx.clamp(-320, 320), dz.clamp(-320, 320))
+                            };
+                            push_x += nx;
+                            push_z += nz;
+                        }
+                    }
+                    if push_x != 0 || push_z != 0 {
+                        // Never nudge a dwelling citizen into the canal band (`z in 11_400..20_000`)!
+                        let next_z = az + (push_z / 30);
+                        agents.vel_x_mm[agent_idx] += push_x.clamp(-420, 420);
+                        if !(11_400..=20_000).contains(&next_z) {
+                            agents.vel_z_mm[agent_idx] += push_z.clamp(-420, 420);
+                        }
+                    }
+                }
+
+                // Opportunistic smooth neighbor face-to-face `叉手礼` social interaction with
+                // Dunbar kinship & guild clustering + reciprocal partner reply!
+                let r_goal = self.residents[ri].goal;
+                let r_dwell = self.residents[ri].dwell_ticks;
+                let r_chats = self.residents[ri].chats_done;
+                let r_hh = self.residents[ri].household_id;
+                let r_work = self.residents[ri].work_venue;
+                if r_goal != LiveActivityGoal::CookingWok
+                    && r_goal != LiveActivityGoal::SleepingIndoors
+                    && (tick + ri as u64).is_multiple_of(30)
+                {
+                    // Prioritize household kin & same-guild peers (Dunbar inner rings!) before strangers
+                    let mut best_partner: Option<(usize, i32, i32, u8)> = None;
+                    for (oj, &(ox, oz)) in pos_cache.iter().enumerate() {
+                        if oj == ri || oj >= res_len {
+                            continue;
+                        }
+                        if self.residents[oj].goal == LiveActivityGoal::SleepingIndoors {
                             continue;
                         }
                         let dx = ox - ax;
                         let dz = oz - az;
                         let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-                        if d2 > 600 * 600 && d2 < 2_600 * 2_600 {
-                            let face_yaw = atan2_u16(dz, dx);
-                            agents.yaw_u16[agent_idx] =
-                                turn_towards_u16(agents.yaw_u16[agent_idx], face_yaw, 950);
-                            if r.dwell_ticks > 30 && r.chats_done < 999 {
+                        let same_hh = self.residents[oj].household_id == r_hh;
+                        let same_guild = self.residents[oj].work_venue == r_work;
+                        let max_r = if same_hh {
+                            4_200i64
+                        } else if same_guild {
+                            3_400i64
+                        } else {
+                            2_500i64
+                        };
+                        if d2 > 550 * 550 && d2 < max_r * max_r {
+                            let prio = if same_hh {
+                                3u8
+                            } else if same_guild {
+                                2u8
+                            } else {
+                                1u8
+                            };
+                            if best_partner.is_none_or(|b| prio > b.3) {
+                                best_partner = Some((oj, dx, dz, prio));
+                            }
+                        }
+                    }
+                    if let Some((oj, dx, dz, prio)) = best_partner {
+                        let face_yaw = atan2_u16(dz, dx);
+                        agents.yaw_u16[agent_idx] =
+                            turn_towards_u16(agents.yaw_u16[agent_idx], face_yaw, 950);
+                        if r_dwell > 20 && r_chats < 999 {
+                            let gossip = TOWN_GOSSIP_POOL
+                                [(ri + oj + (tick as usize / 60)) % TOWN_GOSSIP_POOL.len()];
+                            let weight_bump = if prio >= 3 { 2u8 } else { 1u8 };
+                            {
+                                let r = &mut self.residents[ri];
                                 r.social_bps = r.social_bps.saturating_add(140).min(10_000);
                                 r.stress_bps = r.stress_bps.saturating_sub(90);
                                 r.chats_done = r.chats_done.saturating_add(1);
                                 r.rumors_heard = r.rumors_heard.saturating_add(1);
-                                let gossip = TOWN_GOSSIP_POOL
-                                    [(ri + oj + (tick as usize / 60)) % TOWN_GOSSIP_POOL.len()];
-                                self.latest_gossip_zh = gossip;
-                                self.total_rumors_spread += 1;
-                                self.total_chashou_greetings_live += 1;
-                                r.latest_diary_zh = format!("叉手寒暄：{}", gossip);
+                                r.latest_diary_zh = if prio >= 3 {
+                                    format!("家亲寒暄：{}", gossip)
+                                } else {
+                                    format!("叉手寒暄：{}", gossip)
+                                };
                             }
-                            break;
+                            let idx_ab = ri * LIVING_RESIDENT_COUNT + oj;
+                            self.social_adj[idx_ab] =
+                                self.social_adj[idx_ab].saturating_add(weight_bump);
+                            // Authentic Northern Song `叉手还礼` reciprocal greeting from partner!
+                            if prio >= 2 || (tick + oj as u64).is_multiple_of(2) {
+                                let idx_ba = oj * LIVING_RESIDENT_COUNT + ri;
+                                self.social_adj[idx_ba] =
+                                    self.social_adj[idx_ba].saturating_add(weight_bump);
+                                let o = &mut self.residents[oj];
+                                o.social_bps = o.social_bps.saturating_add(90).min(10_000);
+                                o.chats_done = o.chats_done.saturating_add(1);
+                            }
+                            self.latest_gossip_zh = gossip;
+                            self.total_rumors_spread += 1;
+                            self.total_chashou_greetings_live += 1;
                         }
                     }
                 }
             }
         }
+        // M68 Step culturally distinct regional citizen cohorts (Bianjing, Suzhou, Quanzhou, Shaolin)
+        step_regional_citizens(&mut self.regional_citizens, shichen_idx);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn assign_next_real_world_goal(
         &mut self,
         ri: usize,
         (ax, az): (i32, i32),
         shichen_idx: u8,
         day: u16,
+        household_has_ill_kin: bool,
         gastronomy: &mut GastronomyState,
         rng: &mut RngService,
     ) {
@@ -1065,6 +1327,13 @@ impl LivingWorldRoutineState {
         // 1. Takeout Runner (`食盒外卖跑堂`): Continuous real-world loop picking up warm lacquer
         //    `朱漆食盒` at `清河酒楼` and carrying them across `清河虹桥` to `栖霞书院` / `建盏茶坊` / `州桥夜市`!
         if r.is_takeout_runner {
+            if matches!(shichen_idx, 9..=11) {
+                r.goal = LiveActivityGoal::SleepingIndoors;
+                r.carried_prop = CarriedPropKind::None;
+                r.status_zh = "跑堂归宅安寝";
+                plan_route(r, ax, az, r.home_venue);
+                return;
+            }
             let next_venue = if r.target_venue == TownVenue::QingheWinehouse {
                 self.active_takeout_leg = (self.active_takeout_leg + 1) % 3;
                 r.carried_prop = CarriedPropKind::LacquerFoodBox;
@@ -1103,17 +1372,31 @@ impl LivingWorldRoutineState {
             return;
         }
 
-        // 3. Homeostatic overrides + weather reactivity + clinic triage + 12-shichen Song lifecycle!
-        //    (Northern Song Bianjing had no evening curfew: night markets bustle through 酉–戌时,
-        //    residents turn in to sleep indoors after midnight 子–丑时!)
+        // 3. Homeostatic overrides + Song public welfare (`常平仓/居养院`) + kin sick-care +
+        //    weather sheltering + staggered 12-shichen Northern Song circadian rhythm!
         let weather = self.weather;
-        let (goal, dest, status, prop) = if matches!(shichen_idx, 9..=11) || r.fatigue_bps >= 8_400
+        let is_early_rural = matches!(
+            r.work_venue,
+            TownVenue::WestGrainField | TownVenue::SouthFisheryPier
+        );
+        let (goal, dest, status, prop) = if matches!(shichen_idx, 9..=11)
+            || (shichen_idx == 8 && is_early_rural)
+            || r.fatigue_bps >= 8_400
         {
             (
                 LiveActivityGoal::SleepingIndoors,
                 r.home_venue,
                 "归宅安寝",
                 CarriedPropKind::None,
+            )
+        } else if r.copper_wen < 30 && r.hunger_bps >= 7_200 {
+            // M67 Song Public Welfare Floor (`常平仓 / 居养院`): destitute hungry citizen walks to
+            // Six Doors / Granary relief station for conserved emergency grain ration!
+            (
+                LiveActivityGoal::GranaryRelief,
+                TownVenue::SixDoorsPost,
+                "赴常平仓领济困平价粮",
+                CarriedPropKind::MarketBasket,
             )
         } else if r.health_bps < 7_400 {
             // Genuine real-world illness/fatigue triage -> detour to `回春堂药坊`!
@@ -1123,12 +1406,20 @@ impl LivingWorldRoutineState {
                 "赴回春堂问诊抓药",
                 CarriedPropKind::HerbSatchel,
             )
+        } else if household_has_ill_kin && r.health_bps >= 8_000 && !r.is_culinary_guild {
+            // M67 Anthropological Kinship Care: healthy kin member fetches medicine for ill relative!
+            (
+                LiveActivityGoal::KinSickCare,
+                TownVenue::ApothecaryHall,
+                "替家中病亲赴回春堂抓药",
+                CarriedPropKind::HerbSatchel,
+            )
         } else if weather == AmbientWeather::LightRain && !r.is_culinary_guild {
             // Weather-reactive rain sheltering under winehouse / teahouse eaves!
-            let shelter = if ri.is_multiple_of(2) {
-                TownVenue::QingheWinehouse
-            } else {
-                TownVenue::JianzhanTeaHouse
+            let shelter = match ri % 3 {
+                0 => TownVenue::QingheWinehouse,
+                1 => TownVenue::JianzhanTeaHouse,
+                _ => r.home_venue,
             };
             (
                 LiveActivityGoal::RainSheltering,
@@ -1136,25 +1427,48 @@ impl LivingWorldRoutineState {
                 "微雨入茶肆檐下避雨",
                 CarriedPropKind::None,
             )
-        } else if shichen_idx <= 1 || r.hunger_bps >= 6_200 {
-            // Dawn breakfast or hungry -> physically walk to food stall/winehouse/night market!
+        } else if shichen_idx == 6 && !r.is_culinary_guild {
+            // M67 Household Evening Commensality (`酉时 · 阖家晚膳`): families gather for supper!
+            (
+                LiveActivityGoal::HouseholdSupper,
+                r.home_venue,
+                "酉时归宅阖家晚膳",
+                CarriedPropKind::MarketBasket,
+            )
+        } else if shichen_idx == 0 && (!r.is_culinary_guild || ri.is_multiple_of(3)) {
+            // Staggered dawn breakfast (`卯时 · 晓市早膳`) while cooks fire the stoves!
+            let food_venue = if ri.is_multiple_of(2) {
+                TownVenue::DawnBiscuitStall
+            } else {
+                TownVenue::QingheWinehouse
+            };
+            (
+                LiveActivityGoal::DawnBreakfast,
+                food_venue,
+                "晓市用早膳",
+                CarriedPropKind::None,
+            )
+        } else if r.hunger_bps >= 6_800 {
             let food_venue = if shichen_idx <= 1 {
                 TownVenue::DawnBiscuitStall
-            } else if shichen_idx >= 6 {
+            } else if shichen_idx >= 7 {
                 TownVenue::ZhouqiaoNightMarket
             } else {
                 TownVenue::QingheWinehouse
             };
             let g = if shichen_idx <= 1 {
                 LiveActivityGoal::DawnBreakfast
-            } else if shichen_idx >= 6 {
+            } else if shichen_idx >= 7 {
                 LiveActivityGoal::NightMarketDining
             } else {
                 LiveActivityGoal::MiddayDining
             };
             (g, food_venue, "赴食肆用膳", CarriedPropKind::None)
-        } else if r.thirst_bps >= 6_400 || shichen_idx == 2 {
-            // Tea-whisking competition (`巳时 · 建盏斗茶雅会`) or thirsty!
+        } else if r.thirst_bps >= 6_600
+            || (shichen_idx == 2
+                && (ri.is_multiple_of(3) || r.work_venue == TownVenue::JianzhanTeaHouse))
+        {
+            // Staggered Tea-whisking competition (`巳时 · 建盏斗茶雅会`) while crafts continue!
             let g = if r.work_venue == TownVenue::JianzhanTeaHouse {
                 LiveActivityGoal::WhiskingTea
             } else {
@@ -1166,8 +1480,8 @@ impl LivingWorldRoutineState {
                 "建盏茶坊品七汤点茶",
                 CarriedPropKind::TeaTray,
             )
-        } else if shichen_idx == 3 {
-            // Midday banquet dining (`午时`)
+        } else if shichen_idx == 3 && !ri.is_multiple_of(4) {
+            // Midday banquet dining (`午时`) staggered with active kitchen/craft/patrol
             if r.is_culinary_guild && r.work_venue == TownVenue::QingheWinehouse {
                 (
                     LiveActivityGoal::CookingWok,
@@ -1175,48 +1489,93 @@ impl LivingWorldRoutineState {
                     "午市猛火烹珍馐",
                     CarriedPropKind::None,
                 )
+            } else if r.work_venue == TownVenue::JianzhanTeaHouse {
+                (
+                    LiveActivityGoal::WhiskingTea,
+                    TownVenue::JianzhanTeaHouse,
+                    "午市点茶迎客",
+                    CarriedPropKind::TeaTray,
+                )
             } else {
                 (
                     LiveActivityGoal::MiddayDining,
-                    TownVenue::QingheWinehouse,
+                    if ri.is_multiple_of(3) {
+                        TownVenue::DawnBiscuitStall
+                    } else {
+                        TownVenue::QingheWinehouse
+                    },
                     "酒楼雅聚午膳",
                     CarriedPropKind::None,
                 )
             }
-        } else if shichen_idx >= 6 {
-            // Lantern-lit `州桥夜市` evening promenade (`酉戌时`)!
-            let dest = if ri.is_multiple_of(3) {
-                TownVenue::ConfectionShop
-            } else {
-                TownVenue::ZhouqiaoNightMarket
+        } else if shichen_idx >= 7 {
+            // Lantern-lit `州桥夜市` evening promenade (`戌亥时`) for urban leisure & night-market trade!
+            let (g, dest) = match ri % 4 {
+                0 => (
+                    LiveActivityGoal::NightMarketDining,
+                    TownVenue::ConfectionShop,
+                ),
+                1 => (
+                    LiveActivityGoal::TeaContestSocial,
+                    TownVenue::JianzhanTeaHouse,
+                ),
+                2 => (LiveActivityGoal::HouseholdSupper, r.home_venue),
+                _ => (
+                    LiveActivityGoal::NightMarketDining,
+                    TownVenue::ZhouqiaoNightMarket,
+                ),
             };
             (
-                LiveActivityGoal::NightMarketDining,
+                g,
                 dest,
                 "游州桥夜市尝冰饮小食",
                 CarriedPropKind::MarketBasket,
             )
         } else {
-            // Prime daytime industry / workshop / culinary craft (`辰巳未申`)
+            // Prime daytime industry / workshop / culinary craft (`辰巳未申`) — authentic staggered
+            // Song street bustle (`WorkingCraft`, `CookingWok`, `WhiskingTea`, `StreetPatrol`,
+            // `MarketShopping`, `TeaContestSocial`, `MiddayDining`, `GreetingNeighbor`)!
+            let phase_mix = (ri + shichen_idx as usize) % 9;
             let g = if r.work_venue == TownVenue::QingheWinehouse && r.is_culinary_guild {
                 LiveActivityGoal::CookingWok
             } else if r.work_venue == TownVenue::JianzhanTeaHouse && r.is_culinary_guild {
                 LiveActivityGoal::WhiskingTea
-            } else if ri.is_multiple_of(4) && r.target_venue == r.work_venue {
+            } else if r.work_venue == TownVenue::SixDoorsPost {
+                LiveActivityGoal::StreetPatrol
+            } else if phase_mix == 0 {
                 LiveActivityGoal::MarketShopping
+            } else if phase_mix == 1 {
+                LiveActivityGoal::TeaContestSocial
+            } else if phase_mix == 2 {
+                LiveActivityGoal::GreetingNeighbor
             } else {
                 LiveActivityGoal::WorkingCraft
             };
-            let dest = if g == LiveActivityGoal::MarketShopping {
-                TownVenue::DawnBiscuitStall
-            } else {
-                r.work_venue
+            let dest = match g {
+                LiveActivityGoal::MarketShopping => {
+                    if ri.is_multiple_of(2) {
+                        TownVenue::DawnBiscuitStall
+                    } else {
+                        TownVenue::ConfectionShop
+                    }
+                }
+                LiveActivityGoal::TeaContestSocial => TownVenue::JianzhanTeaHouse,
+                LiveActivityGoal::GreetingNeighbor => {
+                    if ri.is_multiple_of(2) {
+                        TownVenue::QingheWinehouse
+                    } else {
+                        r.home_venue
+                    }
+                }
+                _ => r.work_venue,
             };
             let prop = match dest {
                 TownVenue::ApothecaryHall => CarriedPropKind::HerbSatchel,
                 TownVenue::BeishanBrewery => CarriedPropKind::WineFlagon,
                 TownVenue::JianzhanTeaHouse => CarriedPropKind::TeaTray,
-                TownVenue::DawnBiscuitStall => CarriedPropKind::MarketBasket,
+                TownVenue::DawnBiscuitStall | TownVenue::ConfectionShop => {
+                    CarriedPropKind::MarketBasket
+                }
                 _ => CarriedPropKind::None,
             };
             // Guild cooks proactively cook batches if stock is low when starting a work shift
@@ -1250,7 +1609,18 @@ impl LivingWorldRoutineState {
         rng: &mut RngService,
     ) {
         let r = &mut self.residents[ri];
-        r.dwell_ticks = 180 + ((ri as u16 * 37) % 150);
+        r.dwell_ticks = match r.goal {
+            LiveActivityGoal::SleepingIndoors => 1_800,
+            LiveActivityGoal::WorkingCraft
+            | LiveActivityGoal::CookingWok
+            | LiveActivityGoal::WhiskingTea => 1_320 + ((ri as u16 * 37) % 240),
+            LiveActivityGoal::DawnBreakfast
+            | LiveActivityGoal::MiddayDining
+            | LiveActivityGoal::NightMarketDining => 760 + ((ri as u16 * 31) % 180),
+            LiveActivityGoal::HouseholdSupper => 840 + ((ri as u16 * 29) % 160),
+            LiveActivityGoal::TeaContestSocial => 620 + ((ri as u16 * 23) % 160),
+            _ => 420 + ((ri as u16 * 37) % 160),
+        };
 
         match r.goal {
             LiveActivityGoal::DawnBreakfast
@@ -1289,6 +1659,13 @@ impl LivingWorldRoutineState {
                     r.social_bps = r.social_bps.saturating_add(450).min(10_000);
                     r.stress_bps = r.stress_bps.saturating_sub(420);
                     r.meals_bought = r.meals_bought.saturating_add(1);
+                    r.last_dish_served = Some(desired_dish);
+                    if self.weather == AmbientWeather::CrispColdWind
+                        && matches!(desired_dish, 33 | 35)
+                    {
+                        self.cold_weather_iced_dish_violations =
+                            self.cold_weather_iced_dish_violations.saturating_add(1);
+                    }
                     r.status_zh = spec.name_zh;
                     r.latest_diary_zh = format!("品【{}】花费{}文", spec.name_zh, paid);
                     // Song commercial tax (`商税 2%` remitted from guild kitchen revenue -> Yamen!)
@@ -1385,6 +1762,74 @@ impl LivingWorldRoutineState {
                 r.hygiene_bps = r.hygiene_bps.saturating_add(1_800).min(10_000);
                 r.latest_diary_zh = "归宅安寝·养足精神".to_owned();
             }
+            LiveActivityGoal::HouseholdSupper => {
+                // M67 Household evening commensality: shared home supper + mutual kin bonds!
+                let hh_id = r.household_id;
+                r.hunger_bps = r.hunger_bps.saturating_sub(2_800);
+                r.thirst_bps = r.thirst_bps.saturating_sub(1_600);
+                r.social_bps = r.social_bps.saturating_add(650).min(10_000);
+                r.stress_bps = r.stress_bps.saturating_sub(520);
+                r.household_suppers = r.household_suppers.saturating_add(1);
+                r.status_zh = "酉时阖家共进晚膳";
+                r.latest_diary_zh = "酉时与家亲围炉共膳·天伦叙话".to_owned();
+                self.total_household_suppers_live += 1;
+                // Record reciprocal household dining bond in the Dunbar social adjacency matrix
+                let res_len = self.residents.len();
+                for oj in 0..res_len {
+                    if oj != ri && self.residents[oj].household_id == hh_id {
+                        let ab = ri * LIVING_RESIDENT_COUNT + oj;
+                        let ba = oj * LIVING_RESIDENT_COUNT + ri;
+                        self.social_adj[ab] = self.social_adj[ab].saturating_add(2);
+                        self.social_adj[ba] = self.social_adj[ba].saturating_add(2);
+                    }
+                }
+            }
+            LiveActivityGoal::KinSickCare => {
+                // M67 Kin sick-care medicine dispatch: fetch conserved herbs & nurse ill kin!
+                let hh_id = r.household_id;
+                let fee = 16u32.min(r.copper_wen);
+                r.copper_wen -= fee;
+                gastronomy.guild_kitchen_copper =
+                    gastronomy.guild_kitchen_copper.saturating_add(fee);
+                r.kin_cares_done = r.kin_cares_done.saturating_add(1);
+                r.social_bps = r.social_bps.saturating_add(500).min(10_000);
+                r.status_zh = "归家奉汤药照料病亲";
+                r.latest_diary_zh = format!("赴回春堂代病亲抓药(-{}文)", fee);
+                self.total_kin_sick_cares_live += 1;
+                let res_len = self.residents.len();
+                for oj in 0..res_len {
+                    if oj != ri
+                        && self.residents[oj].household_id == hh_id
+                        && self.residents[oj].health_bps < 7_600
+                    {
+                        self.residents[oj].health_bps = self.residents[oj]
+                            .health_bps
+                            .saturating_add(1_800)
+                            .min(10_000);
+                        self.residents[oj].stress_bps =
+                            self.residents[oj].stress_bps.saturating_sub(900);
+                        let ab = ri * LIVING_RESIDENT_COUNT + oj;
+                        let ba = oj * LIVING_RESIDENT_COUNT + ri;
+                        self.social_adj[ab] = self.social_adj[ab].saturating_add(3);
+                        self.social_adj[ba] = self.social_adj[ba].saturating_add(3);
+                    }
+                }
+            }
+            LiveActivityGoal::GranaryRelief => {
+                // M67 Northern Song `常平仓 / 居养院` public welfare relief (strictly conserved
+                // transfer from `yamen_tax_treasury_wen` -> citizen pocket + emergency porridge!).
+                let grant = 36u32.min(self.yamen_tax_treasury_wen);
+                self.yamen_tax_treasury_wen -= grant;
+                r.copper_wen = r.copper_wen.saturating_add(grant);
+                r.hunger_bps = r.hunger_bps.saturating_sub(4_600);
+                r.thirst_bps = r.thirst_bps.saturating_sub(2_400);
+                r.stress_bps = r.stress_bps.saturating_sub(800);
+                r.relief_received = r.relief_received.saturating_add(1);
+                r.status_zh = "常平仓领平价义粮";
+                r.latest_diary_zh = format!("常平仓·居养院济困赈粮(+{}文)", grant);
+                self.total_granary_relief_events += 1;
+                self.total_granary_relief_wen += u64::from(grant);
+            }
             _ => {}
         }
     }
@@ -1399,31 +1844,181 @@ impl LivingWorldRoutineState {
             h.u32(r.copper_wen);
             h.u8(r.goal as u8);
         }
+        for rc in &self.regional_citizens {
+            h.i32(rc.x_mm);
+            h.i32(rc.z_mm);
+            h.u8(rc.goal as u8);
+        }
+    }
+}
+
+fn build_initial_regional_citizens() -> Vec<RegionalCitizenLive> {
+    let roster: [(WorldRegionId, &str, &str); 24] = [
+        // Bianjing Imperial Avenue (`汴京御街`)
+        (WorldRegionId::BianjingMetro, "蔡太学", "国子监博士"),
+        (WorldRegionId::BianjingMetro, "白樊堂", "樊楼迎宾掌柜"),
+        (WorldRegionId::BianjingMetro, "沈缎商", "御街彩帛客"),
+        (WorldRegionId::BianjingMetro, "高瓦子", "瓦舍说书人"),
+        (WorldRegionId::BianjingMetro, "包巡使", "开封府巡官"),
+        (WorldRegionId::BianjingMetro, "柳画师", "翰林画院生"),
+        // Suzhou Peach Terrace (`姑苏桃花坞`)
+        (WorldRegionId::SuzhouPeachTerrace, "沈绣娘", "苏绣织锦师"),
+        (WorldRegionId::SuzhouPeachTerrace, "唐才子", "桃花坞墨客"),
+        (WorldRegionId::SuzhouPeachTerrace, "陆茗翁", "沧浪碧螺茶师"),
+        (WorldRegionId::SuzhouPeachTerrace, "周画舫", "平江摇橹船家"),
+        (WorldRegionId::SuzhouPeachTerrace, "林果农", "吴中蜜桃园丁"),
+        (WorldRegionId::SuzhouPeachTerrace, "苏琵琶", "醉仙楼评弹女"),
+        // Quanzhou Maritime Port (`泉州刺桐港`)
+        (WorldRegionId::QuanzhouPort, "蒲市舶", "福建市舶司判官"),
+        (WorldRegionId::QuanzhouPort, "阿里番商", "波斯乳香海商"),
+        (WorldRegionId::QuanzhouPort, "陈舵头", "大宋福船船长"),
+        (WorldRegionId::QuanzhouPort, "林挑夫", "刺桐码头装卸工"),
+        (WorldRegionId::QuanzhouPort, "郑船匠", "福船水密隔舱匠"),
+        (WorldRegionId::QuanzhouPort, "吴茶嫂", "海风茶肆女掌柜"),
+        // Songshan Shaolin Monastery (`嵩山少林`)
+        (WorldRegionId::SongshanShaolin, "玄慧禅师", "藏经阁首座"),
+        (WorldRegionId::SongshanShaolin, "澄观武僧", "梅花桩教头"),
+        (WorldRegionId::SongshanShaolin, "净明知客", "大雄宝殿知客僧"),
+        (WorldRegionId::SongshanShaolin, "慧清火工", "斋堂素膳行者"),
+        (WorldRegionId::SongshanShaolin, "法远药僧", "少林药局采药僧"),
+        (WorldRegionId::SongshanShaolin, "悟真钟头", "晨钟暮鼓司钟僧"),
+    ];
+    let mut out = Vec::with_capacity(roster.len());
+    for (idx, &(region, name_zh, role_zh)) in roster.iter().enumerate() {
+        let venues = RegionRegistry::venues_for_region(region);
+        let vi = idx % venues.len().max(1);
+        let (x_mm, z_mm, y_mm) = venues
+            .get(vi)
+            .map(|v| {
+                let (sx, sz) = v.slot_pos_mm(idx as u8);
+                (sx, sz, v.y_mm)
+            })
+            .unwrap_or((0, 0, 0));
+        let goal = match region {
+            WorldRegionId::SongshanShaolin => LiveActivityGoal::MonasticSutra,
+            WorldRegionId::QuanzhouPort => {
+                if idx.is_multiple_of(2) {
+                    LiveActivityGoal::DocksideStevedore
+                } else {
+                    LiveActivityGoal::ForeignMerchantTrade
+                }
+            }
+            WorldRegionId::SuzhouPeachTerrace => LiveActivityGoal::TeaContestSocial,
+            _ => LiveActivityGoal::WorkingCraft,
+        };
+        out.push(RegionalCitizenLive {
+            id: idx as u8,
+            region,
+            name_zh,
+            role_zh,
+            x_mm,
+            z_mm,
+            y_mm,
+            yaw_u16: ((idx as u32 * 9_157) & 0xFFFF) as u16,
+            venue_idx: vi as u8,
+            goal,
+            dwell_ticks: 180 + (idx as u16 * 31) % 240,
+        });
+    }
+    out
+}
+
+fn step_regional_citizens(citizens: &mut [RegionalCitizenLive], shichen: u8) {
+    for c in citizens.iter_mut() {
+        let venues = RegionRegistry::venues_for_region(c.region);
+        if venues.is_empty() {
+            continue;
+        }
+        let target_v = venues[(c.venue_idx as usize) % venues.len()];
+        let (tx, tz) = target_v.slot_pos_mm(c.id);
+        let dx = tx - c.x_mm;
+        let dz = tz - c.z_mm;
+        let dist = dx.abs() + dz.abs();
+        if dist > 600 {
+            let yaw = atan2_u16(dz, dx);
+            c.yaw_u16 = turn_towards_u16(c.yaw_u16, yaw, 680);
+            c.x_mm += (cos_bps(c.yaw_u16) * 28) / 10_000;
+            c.z_mm += (sin_bps(c.yaw_u16) * 28) / 10_000;
+        } else if c.dwell_ticks > 0 {
+            c.dwell_ticks -= 1;
+        } else {
+            // Culturally authentic regional routine transitions (obeying M67 monastic/maritime precepts!)
+            c.venue_idx = ((c.venue_idx as usize + 1) % venues.len()) as u8;
+            c.dwell_ticks = 320 + (u16::from(c.id) * 43) % 240;
+            c.goal = match c.region {
+                WorldRegionId::SongshanShaolin => match shichen {
+                    8..=10 => LiveActivityGoal::SleepingIndoors,
+                    11 | 0 | 5 => LiveActivityGoal::MonasticSutra,
+                    3 => LiveActivityGoal::VegetarianRefectory,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+                WorldRegionId::QuanzhouPort => match shichen {
+                    9..=11 => LiveActivityGoal::SleepingIndoors,
+                    1 | 2 | 4 => LiveActivityGoal::DocksideStevedore,
+                    5 | 7 => LiveActivityGoal::ForeignMerchantTrade,
+                    3 => LiveActivityGoal::MiddayDining,
+                    _ => LiveActivityGoal::TeaContestSocial,
+                },
+                WorldRegionId::SuzhouPeachTerrace => match shichen {
+                    9..=11 => LiveActivityGoal::SleepingIndoors,
+                    2 | 6 => LiveActivityGoal::TeaContestSocial,
+                    7 | 8 => LiveActivityGoal::NightMarketDining,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+                _ => match shichen {
+                    10..=11 => LiveActivityGoal::SleepingIndoors,
+                    7..=9 => LiveActivityGoal::NightMarketDining,
+                    2 | 5 => LiveActivityGoal::TeaContestSocial,
+                    3 => LiveActivityGoal::MiddayDining,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+            };
+        }
     }
 }
 
 /// Builds a clean multi-hop road/bridge path between `(ax, az)` and `dest`, always routing across
 /// `清河虹桥` whenever crossing between North and South canal banks!
 fn plan_route(r: &mut LivingResident, ax: i32, az: i32, dest: TownVenue) {
+    let same_venue = r.target_venue == dest;
     r.target_venue = dest;
-    let (mut dx, mut dz) = dest.pos_mm();
-    // Spread patrons smoothly across a 2.6 m radius apron at each venue so nobody stacks on one spot!
-    let slot_ang = ((u32::from(r.resident_id).wrapping_mul(10_921)
-        + u32::from(r.meals_bought) * 4_391)
-        & 0xFFFF) as u16;
-    let slot_rad = 1_100 + (i32::from(r.resident_id % 4) * 480);
-    dx += (cos_bps(slot_ang) * slot_rad) / 10_000;
-    dz += (sin_bps(slot_ang) * slot_rad) / 10_000;
+    // M67 VenueSlotRing dispersal: assign each resident a clean non-overlapping personal-space
+    // slot around `dest` (staying strictly clear of the Qinghe canal water band!).
+    let slot_idx = r
+        .resident_id
+        .wrapping_add((r.meals_bought.wrapping_add(r.chats_done) & 0x07) as u8);
+    let (dx, dz) = VenueSlotRing::slot_pos_mm(dest, slot_idx);
+    // If already stationed at `dest` (e.g., continuing a multi-shichen workshop shift or sleeping),
+    // stay smoothly at the current station instead of pacing needlessly across the courtyard!
+    if same_venue && (ax - dx).abs() + (az - dz).abs() < 4_800 {
+        r.waypoints[0] = (ax, az);
+        r.wp_len = 1;
+        r.wp_idx = 0;
+        return;
+    }
 
+    let (bn_x, bn_z) = TownVenue::HongqiaoBridgeN.pos_mm();
+    let (bs_x, bs_z) = TownVenue::HongqiaoBridgeS.pos_mm();
+    let lane_off = (i32::from(r.resident_id % 3) - 1) * 750;
+    let on_bridge_band = (11_200..=20_200).contains(&az);
     let start_south = az > 15_500;
     let dest_south = dest.is_south_of_canal();
     r.wp_idx = 0;
 
-    if start_south != dest_south {
+    if on_bridge_band {
+        // M67 Root-Cause Canal-Safety Fix: if replanned while mid-bridge over the canal,
+        // ALWAYS exit cleanly along the Hongqiao Bridge axis before turning east/west!
+        if dest_south {
+            r.waypoints[0] = (bs_x + lane_off, bs_z);
+            r.waypoints[1] = (dx, dz);
+            r.wp_len = 2;
+        } else {
+            r.waypoints[0] = (bn_x + lane_off, bn_z);
+            r.waypoints[1] = (dx, dz);
+            r.wp_len = 2;
+        }
+    } else if start_south != dest_south {
         // Must cross Hongqiao Rainbow Bridge cleanly via north/south bridge mouths!
-        let (bn_x, bn_z) = TownVenue::HongqiaoBridgeN.pos_mm();
-        let (bs_x, bs_z) = TownVenue::HongqiaoBridgeS.pos_mm();
-        let lane_off = (i32::from(r.resident_id % 3) - 1) * 750;
         if !start_south {
             r.waypoints[0] = (bn_x + lane_off, bn_z);
             r.waypoints[1] = (bs_x + lane_off, bs_z);

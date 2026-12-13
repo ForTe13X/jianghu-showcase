@@ -4,9 +4,11 @@
 pub mod atlas;
 pub mod audit;
 pub mod citadel_graph;
+pub mod city_arch_critic;
 pub mod continent_pcg;
 pub mod dungeon;
 pub mod geology;
+pub mod regions;
 pub mod settlement;
 pub mod streaming;
 pub mod survey_dem;
@@ -23,6 +25,10 @@ pub use audit::{
 pub use citadel_graph::{
     SpatialEdge, SpatialEdgeKind, SpatialGraph, SpatialGraphAudit, SpatialZone,
     tomb_dungeon_spatial_graph, windcliff_peak_castle_graph,
+};
+pub use city_arch_critic::{
+    BvhBox, CityArchAxis, CityArchAxisResult, CityArchCriticReport, SceneBvh, StructuralFemResult,
+    TrussMember, TrussNode, evaluate_song_structural_fem, run_city_arch_critic, solve_dsm_truss,
 };
 pub use continent_pcg::{
     CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, CONTINENT_PLAYABLE_HALF_MM,
@@ -43,6 +49,11 @@ pub use geology::{
     GEO_OASIS_CZ_M, GEO_OASIS_WATER_Y_M, GEO_RIVER_WATER_Y_M, GeoBiome, GeoEcologyMetrics,
     GeoTerrainField, HERO_HUB_STAMP_RADIUS_M, SONG_CONTINENT_HALF_M, SongLithology, SongMacroBiome,
     SongMacroGeologySample, river_center_z, river_half_width, sample_song_macro_geology,
+};
+pub use regions::{
+    BIANJING_VENUE_ANCHORS, CORE_HUB_DESCRIPTORS, CulturalArchetype, EXPANSION_MACRO_DESCRIPTORS,
+    QUANZHOU_VENUE_ANCHORS, RegionPackDescriptor, RegionRegistry, RegionVenueAnchor,
+    RegionalClimate, SHAOLIN_VENUE_ANCHORS, SUZHOU_VENUE_ANCHORS, VenueArchetype,
 };
 pub use settlement::{
     BoatDef, BreakableWindowDef, BridgeDef, BuildingDef, BuildingId, CatenaryLanternDef, ChestDef,

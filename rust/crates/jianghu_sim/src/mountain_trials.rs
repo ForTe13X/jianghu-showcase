@@ -22,16 +22,22 @@ pub const MOUNTAIN_BOSS_CASTER_BASE: u32 = u32::MAX - 10;
 pub enum MountainBossKind {
     HuashanSwordSaint = 0,
     EmeiGoldenAbbot = 1,
+    ShaolinVajraAbbot = 2,
 }
 
 impl MountainBossKind {
-    pub const ALL: [Self; 2] = [Self::HuashanSwordSaint, Self::EmeiGoldenAbbot];
+    pub const ALL: [Self; 3] = [
+        Self::HuashanSwordSaint,
+        Self::EmeiGoldenAbbot,
+        Self::ShaolinVajraAbbot,
+    ];
 
     #[inline]
     pub const fn from_u8(v: u8) -> Self {
         match v {
             0 => Self::HuashanSwordSaint,
-            _ => Self::EmeiGoldenAbbot,
+            1 => Self::EmeiGoldenAbbot,
+            _ => Self::ShaolinVajraAbbot,
         }
     }
 
@@ -51,6 +57,8 @@ impl MountainBossKind {
             Some(Self::HuashanSwordSaint)
         } else if caster_idx == MOUNTAIN_BOSS_CASTER_BASE + 1 {
             Some(Self::EmeiGoldenAbbot)
+        } else if caster_idx == MOUNTAIN_BOSS_CASTER_BASE + 2 {
+            Some(Self::ShaolinVajraAbbot)
         } else {
             None
         }
@@ -61,6 +69,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => "风清玄 · 华山剑圣",
             Self::EmeiGoldenAbbot => "灭绝静慧 · 峨眉宗师",
+            Self::ShaolinVajraAbbot => "玄慈方丈 · 少林金身",
         }
     }
 
@@ -69,6 +78,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => "华山绝顶论剑 · 弱点：轻功凌空破剑 (+55%)",
             Self::EmeiGoldenAbbot => "峨眉金顶问禅 · 弱点：御风凌空破印 (+55%)",
+            Self::ShaolinVajraAbbot => "嵩山少林禅武 · 弱点：腾空破金刚罩 (+55%)",
         }
     }
 
@@ -77,6 +87,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => "独孤无锋剑谱",
             Self::EmeiGoldenAbbot => "倚天青霜剑诀",
+            Self::ShaolinVajraAbbot => "易筋洗髓经卷",
         }
     }
 
@@ -86,6 +97,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => (-202_000, 128_200, 32_000),
             Self::EmeiGoldenAbbot => (201_000, 127_000, 36_000),
+            Self::ShaolinVajraAbbot => (-208_000, -197_600, 26_000),
         }
     }
 
@@ -96,6 +108,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => (-213_000, -191_000, 121_200, 132_600),
             Self::EmeiGoldenAbbot => (191_000, 211_000, 122_400, 131_200),
+            Self::ShaolinVajraAbbot => (-219_500, -196_500, -199_400, -194_800),
         }
     }
 
@@ -104,6 +117,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => 1_850,
             Self::EmeiGoldenAbbot => 1_920,
+            Self::ShaolinVajraAbbot => 2_100,
         }
     }
 
@@ -112,6 +126,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => 520,
             Self::EmeiGoldenAbbot => 540,
+            Self::ShaolinVajraAbbot => 620,
         }
     }
 
@@ -120,6 +135,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => 2_400,
             Self::EmeiGoldenAbbot => 2_600,
+            Self::ShaolinVajraAbbot => 2_800,
         }
     }
 
@@ -128,6 +144,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => "独孤破剑环",
             Self::EmeiGoldenAbbot => "佛光普照印",
+            Self::ShaolinVajraAbbot => "金刚伏魔圈",
         }
     }
 
@@ -136,6 +153,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => "苍龙断云斩",
             Self::EmeiGoldenAbbot => "峨眉九阳剑阵",
+            Self::ShaolinVajraAbbot => "大威天龙佛掌",
         }
     }
 
@@ -144,6 +162,7 @@ impl MountainBossKind {
         match self {
             Self::HuashanSwordSaint => [0.36, 0.86, 0.98],
             Self::EmeiGoldenAbbot => [1.0, 0.82, 0.34],
+            Self::ShaolinVajraAbbot => [1.0, 0.64, 0.16],
         }
     }
 }
@@ -267,7 +286,7 @@ pub struct MountainTrialHitOut {
 
 #[derive(Clone, Debug)]
 pub struct MountainTrialState {
-    pub bosses: [MountainBossLive; 2],
+    pub bosses: [MountainBossLive; 3],
     pub active_trial: Option<MountainBossKind>,
     pub total_clears: u32,
     pub aerial_counters_landed: u32,
@@ -286,6 +305,7 @@ impl MountainTrialState {
             bosses: [
                 MountainBossLive::new(MountainBossKind::HuashanSwordSaint),
                 MountainBossLive::new(MountainBossKind::EmeiGoldenAbbot),
+                MountainBossLive::new(MountainBossKind::ShaolinVajraAbbot),
             ],
             active_trial: None,
             total_clears: 0,
@@ -380,8 +400,8 @@ impl MountainTrialState {
         let dz_p = pz_mm - b.z_mm;
         let d2_p = i64::from(dx_p) * i64::from(dx_p) + i64::from(dz_p) * i64::from(dz_p);
 
-        // If hero departs the summit sanctuary (> 28 m or > 10 m altitude drop), disengage cleanly.
-        if d2_p > 28_000i64 * 28_000i64 || (p_elev_mm - b.elevation_mm).abs() > 10_000 {
+        // If hero departs the summit sanctuary (> 28 m or > 6 m altitude tier change), disengage cleanly.
+        if d2_p > 28_000i64 * 28_000i64 || (p_elev_mm - b.elevation_mm).abs() > 6_000 {
             b.sparring_active = false;
             let (hx, hz, hy) = active_kind.home_mm();
             b.x_mm = hx;
@@ -470,6 +490,22 @@ impl MountainTrialState {
                     58,
                     active_kind.phase2_cast_zh(),
                 ),
+                (MountainBossKind::ShaolinVajraAbbot, false) => (
+                    BossTelegraphShape::Circle,
+                    5_200,
+                    56,
+                    48,
+                    active_kind.phase1_cast_zh(),
+                ),
+                (MountainBossKind::ShaolinVajraAbbot, true) => (
+                    BossTelegraphShape::Cone {
+                        half_arc_u16: 12_500,
+                    },
+                    6_600,
+                    50,
+                    64,
+                    active_kind.phase2_cast_zh(),
+                ),
             };
             out.spawn_telegraph = Some(MountainTelegraphOrder {
                 caster_idx: active_kind.caster_id(),
@@ -482,7 +518,10 @@ impl MountainTrialState {
                 damage,
                 enraged: phase2,
                 is_palace_frost: active_kind == MountainBossKind::HuashanSwordSaint,
-                is_fortress_gold: active_kind == MountainBossKind::EmeiGoldenAbbot,
+                is_fortress_gold: matches!(
+                    active_kind,
+                    MountainBossKind::EmeiGoldenAbbot | MountainBossKind::ShaolinVajraAbbot
+                ),
                 title_zh,
             });
         }
@@ -657,5 +696,38 @@ mod tests {
             st.state_hash()
         };
         assert_eq!(run_once(), run_once());
+    }
+
+    #[test]
+    fn m59_shaolin_vajra_abbot_trial_is_deterministic() {
+        let run = || {
+            let mut st = MountainTrialState::new();
+            let (msg, _) = st.start_trial(MountainBossKind::ShaolinVajraAbbot);
+            assert!(msg.contains("玄慈方丈"));
+            let (hx, hz, hy) = MountainBossKind::ShaolinVajraAbbot.home_mm();
+            let mut cleared = false;
+            let mut telegraphs = 0u32;
+            for tick in 0..420u64 {
+                let out = st.step_tick(tick, hx, hz + 2_200, hy, false, 3_000);
+                if let Some(tg) = out.spawn_telegraph {
+                    assert_eq!(tg.caster_idx, MOUNTAIN_BOSS_CASTER_BASE + 2);
+                    telegraphs += 1;
+                }
+                if tick >= 12 && tick.is_multiple_of(8) && st.active_trial.is_some() {
+                    let b = st.bosses[2];
+                    let h = st.apply_hit(b.x_mm, b.z_mm, hy + 800, 4_200, 210, true);
+                    if h.trial_cleared {
+                        assert_eq!(h.reward_copper, 2_800);
+                        cleared = true;
+                        break;
+                    }
+                }
+            }
+            assert!(telegraphs >= 1);
+            assert!(cleared);
+            assert_eq!(st.bosses[2].clears, 1);
+            st.state_hash()
+        };
+        assert_eq!(run(), run());
     }
 }

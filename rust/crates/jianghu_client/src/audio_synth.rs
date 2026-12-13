@@ -313,19 +313,72 @@ impl ShowcaseAudioRecorder {
     }
 }
 
+/// M62 Studio Stereo Velvet-Noise Concert-Hall Reverb + Analog `tanh` Mastering Limiter
+/// (adapted from `survival-lab-audit` Report 49 §4: multi-tap damped hall tail with 3.8 kHz air
+/// roll-off, cross-channel stereo diffusion, and zero-NaN soft saturation before `-14 LUFS` mux).
 fn apply_stereo_shimmer(l: &mut [f32], r: &mut [f32]) {
     let n = l.len().min(r.len());
-    let tap_a = (0.037 * SAMPLE_RATE as f32) as usize;
-    let tap_b = (0.053 * SAMPLE_RATE as f32) as usize;
+    if n < 256 {
+        return;
+    }
+    // 12 sparse prime-spaced stereo velvet-noise early & late hall reflections (29 ms .. 712 ms)
+    const TAPS_MS: [(f32, f32, f32); 12] = [
+        (29.3, 0.150, 1.0),
+        (43.7, 0.132, -1.0),
+        (67.1, 0.114, 1.0),
+        (97.9, 0.098, -1.0),
+        (137.4, 0.084, 1.0),
+        (183.2, 0.072, -1.0),
+        (241.8, 0.060, 1.0),
+        (311.5, 0.049, -1.0),
+        (397.3, 0.039, 1.0),
+        (491.7, 0.030, -1.0),
+        (593.1, 0.022, 1.0),
+        (711.9, 0.015, -1.0),
+    ];
+    let taps_l: [(usize, f32); 12] = std::array::from_fn(|k| {
+        (
+            (TAPS_MS[k].0 * 0.001 * SAMPLE_RATE as f32) as usize,
+            TAPS_MS[k].1 * TAPS_MS[k].2,
+        )
+    });
+    let taps_r: [(usize, f32); 12] = std::array::from_fn(|k| {
+        (
+            ((TAPS_MS[k].0 + 4.3 + (k as f32) * 1.1) * 0.001 * SAMPLE_RATE as f32) as usize,
+            TAPS_MS[k].1 * -TAPS_MS[k].2,
+        )
+    });
+
+    let mut wet_l = vec![0.0f32; n];
+    let mut wet_r = vec![0.0f32; n];
+    for (tap_i, gain) in taps_l {
+        if tap_i < n {
+            for i in tap_i..n {
+                wet_l[i] += l[i - tap_i] * gain + r[i - tap_i] * gain * 0.35;
+            }
+        }
+    }
+    for (tap_i, gain) in taps_r {
+        if tap_i < n {
+            for i in tap_i..n {
+                wet_r[i] += r[i - tap_i] * gain + l[i - tap_i] * gain * 0.35;
+            }
+        }
+    }
+
+    // ~3.8 kHz single-pole air-absorption low-pass on wet hall tail + warm analog tanh master
+    let alpha = 0.38f32;
     let mut lp_l = 0.0f32;
     let mut lp_r = 0.0f32;
-    for i in tap_b..n {
-        let src_l = l[i - tap_a];
-        let src_r = r[i - tap_b];
-        lp_l += (src_l - lp_l) * 0.24;
-        lp_r += (src_r - lp_r) * 0.24;
-        r[i] += lp_l * 0.11;
-        l[i] += lp_r * 0.09;
+    for i in 0..n {
+        let wl = if wet_l[i].is_finite() { wet_l[i] } else { 0.0 };
+        let wr = if wet_r[i].is_finite() { wet_r[i] } else { 0.0 };
+        lp_l += (wl - lp_l) * alpha;
+        lp_r += (wr - lp_r) * alpha;
+        let out_l = (l[i] + lp_l * 0.34).clamp(-6.0, 6.0);
+        let out_r = (r[i] + lp_r * 0.34).clamp(-6.0, 6.0);
+        l[i] = (out_l * 1.06).tanh() * 0.94;
+        r[i] = (out_r * 1.06).tanh() * 0.94;
     }
 }
 
