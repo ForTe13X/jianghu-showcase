@@ -41,7 +41,7 @@ use jianghu_sim::deck::{OFFERINGS_PER_PAGE, PAGE_TITLES};
 const VISIBLE_ROWS: usize = 8;
 const STUDIO_ORIGIN: Vec3 = Vec3::new(0.0, -140.0, 0.0);
 
-pub const TAB_DISPLAY_ORDER: [DrawerTab; 8] = [
+pub const TAB_DISPLAY_ORDER: [DrawerTab; 9] = [
     DrawerTab::Equipped,
     DrawerTab::Skills,
     DrawerTab::Stash,
@@ -50,9 +50,23 @@ pub const TAB_DISPLAY_ORDER: [DrawerTab; 8] = [
     DrawerTab::Gastronomy,
     DrawerTab::Life,
     DrawerTab::Surveys,
+    DrawerTab::Biopic,
 ];
 
-fn tab_label_zh(tab: DrawerTab) -> &'static str {
+fn tab_label(tab: DrawerTab, locale: jianghu_core::UiLocale) -> &'static str {
+    if locale == jianghu_core::UiLocale::En {
+        return match tab {
+            DrawerTab::Equipped => "Hero",
+            DrawerTab::Skills => "Arts",
+            DrawerTab::Stash => "Bag",
+            DrawerTab::Gems => "Gems",
+            DrawerTab::Curios => "Relics",
+            DrawerTab::Gastronomy => "Cuisine",
+            DrawerTab::Life => "Trade",
+            DrawerTab::Surveys => "Survey",
+            DrawerTab::Biopic => "Biopic",
+        };
+    }
     match tab {
         DrawerTab::Equipped => "人物·装备",
         DrawerTab::Skills => "武学·心法",
@@ -62,6 +76,7 @@ fn tab_label_zh(tab: DrawerTab) -> &'static str {
         DrawerTab::Gastronomy => "庖厨·珍馐",
         DrawerTab::Life => "行旅·百业",
         DrawerTab::Surveys => "实测·志略",
+        DrawerTab::Biopic => "味圣·行纪",
     }
 }
 
@@ -75,6 +90,7 @@ fn tab_seal_char(tab: DrawerTab) -> &'static str {
         DrawerTab::Gastronomy => "膳",
         DrawerTab::Life => "行",
         DrawerTab::Surveys => "志",
+        DrawerTab::Biopic => "圣",
     }
 }
 
@@ -104,6 +120,7 @@ pub enum DrawerTab {
     Skills = 5,
     Gastronomy = 6,
     Surveys = 7,
+    Biopic = 8,
 }
 
 impl DrawerTab {
@@ -186,6 +203,8 @@ pub struct PendingUiIntent {
     pub travel_region: Option<u8>,
     pub map_open: bool,
     pub cook_song_dish: Option<(u8, u8)>,
+    pub biopic_action: Option<u8>,
+    pub cycle_locale: bool,
 }
 
 #[derive(Component)]
@@ -245,9 +264,15 @@ pub struct DrawerTabBtn(pub DrawerTab);
 #[derive(Component)]
 pub struct DrawerTabText(pub DrawerTab);
 #[derive(Component)]
-pub struct DrawerActionBtn(pub u8); // 0=uniform, 1=meridian, 2=reforge, 3=fuse, 4=reset, 5=save, 6=load, 7=slot, 8=salvage, 9=menpai, 10=ore_forge
+pub struct DrawerActionBtn(pub u8); // 0=uniform, 1=meridian, 2=reforge, 3=fuse, 4=reset, 5=save, 6=load, 7=slot, 8=salvage, 9=menpai, 10=ore_forge, 11=locale
 #[derive(Component)]
 pub struct DrawerSaveSlotText;
+#[derive(Component)]
+pub struct DrawerLocaleBtnText;
+#[derive(Component)]
+pub struct DrawerHeaderTitle;
+#[derive(Component)]
+pub struct DrawerHeaderSub;
 #[derive(Component)]
 pub struct DrawerRightSub;
 #[derive(Component)]
@@ -275,6 +300,7 @@ pub fn spawn_character_preview_studio(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     hero_glb: Handle<WorldAsset>,
+    backdrop_tex: Handle<Image>,
 ) -> CharacterPreviewTarget {
     let preview_img = images.add(Image::new_target_texture(
         512,
@@ -301,32 +327,32 @@ pub fn spawn_character_preview_studio(
         RenderTarget::Image(preview_img.into()),
         Msaa::Off,
         Tonemapping::AgX,
-        bevy::camera::Exposure { ev100: 11.25 },
+        bevy::camera::Exposure { ev100: 9.2 },
         Projection::Perspective(PerspectiveProjection {
             fov: 32.0_f32.to_radians(),
             near: 0.15,
             far: 24.0,
             ..default()
         }),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 1.18, 3.25))
-            .looking_at(STUDIO_ORIGIN + Vec3::new(0.0, 0.98, 0.0), Vec3::Y),
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 1.06, 3.92))
+            .looking_at(STUDIO_ORIGIN + Vec3::new(0.0, 0.96, 0.0), Vec3::Y),
     ));
 
-    // Warm 3-point museum studio lighting (balanced with global DirectionalLight so basalt pedestal & indigo brocade stay rich!)
+    // Warm 3-point museum studio lighting (illuminates face, jade crown & SongJin brocade cleanly!)
     commands.spawn((
         PointLight {
-            color: Color::srgb(1.0, 0.92, 0.78),
-            intensity: 34_000.0,
+            color: Color::srgb(1.0, 0.94, 0.84),
+            intensity: 64_000.0,
             range: 14.0,
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(1.6, 2.3, 2.4)),
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(1.5, 2.2, 2.6)),
     ));
     commands.spawn((
         PointLight {
-            color: Color::srgb(0.40, 0.88, 0.80),
-            intensity: 26_000.0,
+            color: Color::srgb(0.42, 0.84, 0.80),
+            intensity: 34_000.0,
             range: 14.0,
             shadow_maps_enabled: false,
             ..default()
@@ -335,59 +361,69 @@ pub fn spawn_character_preview_studio(
     ));
     commands.spawn((
         PointLight {
-            color: Color::srgb(0.95, 0.80, 0.60),
-            intensity: 16_000.0,
+            color: Color::srgb(0.98, 0.84, 0.68),
+            intensity: 28_000.0,
             range: 12.0,
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(-1.5, 1.1, 2.1)),
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(-1.4, 1.3, 2.4)),
     ));
 
-    // Dark ink-wash studio backdrop wall behind hero
+    // M43 Painted *Qianli Jiangshan* (`千里江山图`) Song mineral ink-wash mountain scroll studio backdrop
+    // (unlit Rectangle facing +Z so overworld sun never washes it out and UVs map right-side-up!)
     let wall_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.035, 0.030, 0.026),
-        perceptual_roughness: 0.94,
-        metallic: 0.0,
+        base_color: Color::WHITE,
+        base_color_texture: Some(backdrop_tex),
+        unlit: true,
         ..default()
     });
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(6.5, 4.8, 0.2))),
+        Mesh3d(meshes.add(Rectangle::new(3.8, 3.8))),
         MeshMaterial3d(wall_mat),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 1.4, -2.0)),
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 1.06, -1.9)),
     ));
 
-    // Carved Imperial Black-Basalt Revolving Pedestal + Subtle Gleaming Gold Rim
+    // Carved Imperial Obsidian-Jade Revolving Pedestal (unlit dark slate so overworld DirectionalLight
+    // NEVER blows it out to flat cream!) + Subtle Gleaming Gilded Bronze Rim!
     let ped_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.025, 0.022, 0.020),
-        perceptual_roughness: 0.92,
-        metallic: 0.08,
+        base_color: Color::srgb(0.11, 0.145, 0.155),
+        unlit: true,
+        ..default()
+    });
+    let ped_ring_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.16, 0.21, 0.215),
+        unlit: true,
         ..default()
     });
     let gold_rim_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.86, 0.70, 0.32),
-        emissive: LinearRgba::new(0.45, 0.32, 0.08, 1.0),
-        perceptual_roughness: 0.28,
-        metallic: 0.86,
+        base_color: Color::srgb(0.86, 0.70, 0.34),
+        unlit: true,
         ..default()
     });
     commands.spawn((
         Mesh3d(meshes.add(Cylinder::new(0.76, 0.14))),
         MeshMaterial3d(ped_mat),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.09, 0.0)),
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.08, 0.0)),
+    ));
+    commands.spawn((
+        Mesh3d(meshes.add(Cylinder::new(0.56, 0.02))),
+        MeshMaterial3d(ped_ring_mat),
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.004, 0.0)),
     ));
     commands.spawn((
         CharacterPreviewHaloRing,
-        Mesh3d(meshes.add(Torus::new(0.72, 0.018))),
+        // NOTE: Bevy `Torus::new(inner_radius, outer_radius)` — slender 2 cm gilded rim around the 76 cm obsidian pedestal!
+        Mesh3d(meshes.add(Torus::new(0.71, 0.75))),
         MeshMaterial3d(gold_rim_mat),
         Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.005, 0.0)),
     ));
 
-    // Live Animated 27-Joint + 10-FACS HM08 Hero Standing Cleanly on the Studio Pedestal!
+    // Live Animated 27-Joint + 10-FACS HM08 Hero Standing Cleanly ON TOP of the Obsidian Pedestal!
     commands.spawn((
         CharacterPreviewTurntable,
         WorldAssetRoot(hero_glb),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 0.02, 0.0))
+        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 0.012, 0.0))
             .with_rotation(Quat::from_rotation_y(-0.24))
             .with_scale(Vec3::splat(1.0)),
         Visibility::Visible,
@@ -488,14 +524,21 @@ pub fn spawn_character_drawer(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     hero_glb: Handle<WorldAsset>,
+    icons: &WuxiaIconAtlas,
 ) {
     commands.insert_resource(CharacterDrawerState::default());
     commands.insert_resource(PendingUiIntent::default());
-    let icons = WuxiaIconAtlas::build(images);
-    commands.insert_resource(icons.clone());
-    let preview = spawn_character_preview_studio(commands, images, meshes, materials, hero_glb);
+    let preview = spawn_character_preview_studio(
+        commands,
+        images,
+        meshes,
+        materials,
+        hero_glb,
+        icons.portrait_backdrop.clone(),
+    );
 
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
+    let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
     let ivory = Color::srgb(0.96, 0.92, 0.84);
     let parchment = Color::srgb(0.88, 0.82, 0.70);
     let gold = Color::srgb(0.90, 0.76, 0.44);
@@ -503,10 +546,9 @@ pub fn spawn_character_drawer(
     let rule = Color::srgba(0.86, 0.72, 0.44, 0.34);
     let rule_soft = Color::srgba(0.86, 0.72, 0.44, 0.16);
     let cinnabar = Color::srgb(0.76, 0.19, 0.14);
-    let lacquer_roller = Color::srgba(0.068, 0.052, 0.042, 0.98);
-    let scroll_body = Color::srgba(0.088, 0.074, 0.062, 0.96);
-    let card_paper = Color::srgba(0.135, 0.114, 0.094, 0.90);
-    let badge_bg = Color::srgba(0.17, 0.14, 0.11, 0.92);
+    let lacquer_roller = Color::srgba(0.068, 0.052, 0.042, 0.84);
+    let card_paper = Color::srgba(0.135, 0.114, 0.094, 0.72);
+    let badge_bg = Color::srgba(0.17, 0.14, 0.11, 0.80);
 
     commands
         .spawn((
@@ -519,7 +561,7 @@ pub fn spawn_character_drawer(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.032, 0.025, 0.020, 0.58)),
+            BackgroundColor(Color::srgba(0.032, 0.025, 0.020, 0.44)),
             GlobalZIndex(90),
             Visibility::Hidden,
         ))
@@ -527,23 +569,24 @@ pub fn spawn_character_drawer(
             backdrop
                 .spawn((
                     Node {
-                        width: Val::Px(1160.0),
+                        width: Val::Px(1240.0),
                         flex_direction: FlexDirection::Column,
                         border: UiRect::all(Val::Px(1.5)),
                         border_radius: BorderRadius::all(Val::Px(4.0)),
                         overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(scroll_body),
-                    BorderColor::all(Color::srgba(0.88, 0.74, 0.44, 0.68)),
+                    // M51: Woven Northern Song obsidian-silk damask (`玄墨宋锦团花云纹`) backdrop
+                    ImageNode::new(icons.drawer_silk_backdrop.clone()),
+                    BorderColor::all(Color::srgba(0.88, 0.74, 0.44, 0.74)),
                 ))
                 .with_children(|scroll| {
-                    // 1. TOP EBONY SCROLL ROLLER HEADER (`侠客行卷` + [LB] 6 Tabs [RB] + Save Bar)
+                    // 1. TOP EBONY SCROLL ROLLER HEADER (`侠客行卷` + [LB] 9 Tabs [RB] + Locale & Save Bar)
                     scroll
                         .spawn((
                             Node {
                                 width: Val::Percent(100.0),
-                                padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(9.0)),
                                 border: UiRect::bottom(Val::Px(1.5)),
                                 flex_direction: FlexDirection::Row,
                                 justify_content: JustifyContent::SpaceBetween,
@@ -557,7 +600,7 @@ pub fn spawn_character_drawer(
                             hdr.spawn(Node {
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
-                                column_gap: Val::Px(10.0),
+                                column_gap: Val::Px(8.0),
                                 ..default()
                             })
                             .with_children(|left| {
@@ -589,30 +632,34 @@ pub fn spawn_character_drawer(
                                 })
                                 .with_children(|tt| {
                                     tt.spawn((
+                                        DrawerHeaderTitle,
                                         Text::new("侠客行卷 · 人物与秘藏"),
-                                        font_px(&font, 15.2),
+                                        font_px(&font, 14.5),
                                         TextColor(ivory),
+                                        TextLayout::new(Justify::Left, LineBreak::NoWrap),
                                     ));
                                     tt.spawn((
-                                        Text::new("天龙八部实景纸娃娃 · 侠客水墨卷轴 · 悬停详览"),
-                                        font_px(&font, 8.4),
+                                        DrawerHeaderSub,
+                                        Text::new("双层宋刻·现代无衬线字体 · F11 中/EN 切换"),
+                                        font_px(&ui_font, 9.6),
                                         TextColor(muted),
+                                        TextLayout::new(Justify::Left, LineBreak::NoWrap),
                                     ));
                                 });
                             });
 
-                            // Controller [LB] + 6 Tabs + [RB]
+                            // Controller [LB] + 9 Tabs + [RB]
                             hdr.spawn(Node {
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
-                                column_gap: Val::Px(5.5),
+                                column_gap: Val::Px(3.5),
                                 ..default()
                             })
                             .with_children(|tabbar| {
                                 tabbar
                                     .spawn((
                                         Node {
-                                            padding: UiRect::axes(Val::Px(6.0), Val::Px(2.5)),
+                                            padding: UiRect::axes(Val::Px(5.0), Val::Px(2.5)),
                                             border: UiRect::all(Val::Px(1.0)),
                                             border_radius: BorderRadius::all(Val::Px(2.5)),
                                             ..default()
@@ -621,14 +668,14 @@ pub fn spawn_character_drawer(
                                         BorderColor::all(Color::srgba(0.88, 0.74, 0.44, 0.58)),
                                     ))
                                     .with_children(|b| {
-                                        b.spawn((Text::new("LB"), font_px(&font, 9.0), TextColor(gold)));
+                                        b.spawn((Text::new("LB"), font_px(&ui_font, 9.5), TextColor(gold)));
                                     });
                                 for tab in TAB_DISPLAY_ORDER {
                                     tabbar
                                         .spawn((
                                             DrawerTabBtn(tab),
                                             Node {
-                                                padding: UiRect::axes(Val::Px(6.5), Val::Px(4.0)),
+                                                padding: UiRect::axes(Val::Px(5.5), Val::Px(4.0)),
                                                 border: UiRect::bottom(Val::Px(2.0)),
                                                 border_radius: BorderRadius::top(Val::Px(2.5)),
                                                 ..default()
@@ -639,16 +686,17 @@ pub fn spawn_character_drawer(
                                         .with_children(|tb| {
                                             tb.spawn((
                                                 DrawerTabText(tab),
-                                                Text::new(tab_label_zh(tab)),
-                                                font_px(&font, 10.0),
+                                                Text::new(tab_label(tab, jianghu_core::UiLocale::Zh)),
+                                                font_px(&ui_font, 10.2),
                                                 TextColor(parchment),
+                                                TextLayout::new(Justify::Center, LineBreak::NoWrap),
                                             ));
                                         });
                                 }
                                 tabbar
                                     .spawn((
                                         Node {
-                                            padding: UiRect::axes(Val::Px(6.0), Val::Px(2.5)),
+                                            padding: UiRect::axes(Val::Px(5.0), Val::Px(2.5)),
                                             border: UiRect::all(Val::Px(1.0)),
                                             border_radius: BorderRadius::all(Val::Px(2.5)),
                                             ..default()
@@ -657,38 +705,51 @@ pub fn spawn_character_drawer(
                                         BorderColor::all(Color::srgba(0.88, 0.74, 0.44, 0.58)),
                                     ))
                                     .with_children(|b| {
-                                        b.spawn((Text::new("RB"), font_px(&font, 9.0), TextColor(gold)));
+                                        b.spawn((Text::new("RB"), font_px(&ui_font, 9.5), TextColor(gold)));
                                     });
                             });
 
-                            // Quick Save/Slot Utilities
+                            // Quick Locale ([F11] 中/EN) + Save/Slot Utilities
                             hdr.spawn(Node {
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
-                                column_gap: Val::Px(4.5),
+                                column_gap: Val::Px(4.0),
                                 ..default()
                             })
                             .with_children(|acts| {
-                                for (code, lbl) in [(7u8, "档一"), (5, "F5存"), (6, "F9读"), (4, "重置")] {
+                                for (code, lbl) in [
+                                    (11u8, "中"),
+                                    (7, "档一"),
+                                    (5, "F5存"),
+                                    (6, "F9读"),
+                                    (4, "重置"),
+                                ] {
                                     acts.spawn((
                                         DrawerActionBtn(code),
                                         Node {
-                                            padding: UiRect::axes(Val::Px(6.0), Val::Px(3.0)),
+                                            padding: UiRect::axes(Val::Px(5.5), Val::Px(3.0)),
                                             border: UiRect::all(Val::Px(1.0)),
                                             border_radius: BorderRadius::all(Val::Px(2.0)),
                                             ..default()
                                         },
-                                        BackgroundColor(badge_bg),
-                                        BorderColor::all(Color::srgba(0.85, 0.72, 0.46, 0.36)),
+                                        BackgroundColor(if code == 11 {
+                                            Color::srgba(0.14, 0.32, 0.30, 0.94)
+                                        } else {
+                                            badge_bg
+                                        }),
+                                        BorderColor::all(Color::srgba(0.85, 0.72, 0.46, 0.44)),
                                     ))
                                     .with_children(|b| {
                                         let mut t = b.spawn((
                                             Text::new(lbl),
-                                            font_px(&font, 8.8),
-                                            TextColor(gold),
+                                            font_px(&ui_font, 9.8),
+                                            TextColor(if code == 11 { ivory } else { gold }),
+                                            TextLayout::new(Justify::Center, LineBreak::NoWrap),
                                         ));
                                         if code == 7 {
                                             t.insert(DrawerSaveSlotText);
+                                        } else if code == 11 {
+                                            t.insert(DrawerLocaleBtnText);
                                         }
                                     });
                                 }
@@ -919,13 +980,13 @@ pub fn spawn_character_drawer(
                                                     top.spawn((
                                                         DrawerIdentityText,
                                                         Text::new("行者 · 丐帮"),
-                                                        font_px(&font, 9.6),
+                                                        font_px(&ui_font, 10.6),
                                                         TextColor(ivory),
                                                     ));
                                                     top.spawn((
                                                         DrawerPowerText,
                                                         Text::new("战力 —"),
-                                                        font_px(&font, 9.8),
+                                                        font_px(&ui_font, 10.6),
                                                         TextColor(gold),
                                                     ));
                                                 });
@@ -987,9 +1048,9 @@ pub fn spawn_character_drawer(
                                                 .with_children(|bot| {
                                                     bot.spawn((
                                                         Text::new(
-                                                            "实景 3D 动态端详 · [RS] 手动旋转 · 悬停八器览详",
+                                                            "实景 3D 动态端详 · [RS] 旋转 · 悬停八器览详",
                                                         ),
-                                                        font_px(&font, 8.2),
+                                                        font_px(&ui_font, 9.6),
                                                         TextColor(parchment),
                                                     ));
                                                 });
@@ -1063,13 +1124,13 @@ pub fn spawn_character_drawer(
                                                 tx.spawn((
                                                     DrawerInspectTitle,
                                                     Text::new(""),
-                                                    font_px(&font, 11.4),
+                                                    font_px(&font, 12.2),
                                                     TextColor(gold),
                                                 ));
                                                 tx.spawn((
                                                     DrawerInspectBody,
                                                     Text::new(""),
-                                                    font_px(&font, 9.0),
+                                                    font_px(&ui_font, 10.4),
                                                     TextColor(ivory),
                                                 ));
                                             });
@@ -1087,14 +1148,14 @@ pub fn spawn_character_drawer(
                                         insp.spawn((
                                             DrawerInspectGems,
                                             Text::new(""),
-                                            font_px(&font, 9.0),
+                                            font_px(&ui_font, 10.2),
                                             TextColor(Color::srgb(0.62, 0.90, 0.88)),
                                         ));
                                         // Suite Set Synergy & Special Traits Exposition
                                         insp.spawn((
                                             DrawerInspectSynergy,
                                             Text::new(""),
-                                            font_px(&font, 8.8),
+                                            font_px(&ui_font, 10.0),
                                             TextColor(parchment),
                                         ));
                                     });
@@ -1149,19 +1210,19 @@ pub fn spawn_character_drawer(
                                             .with_children(|sec1| {
                                                 sec1.spawn((
                                                     Text::new("人物修为 · 侠客四维与战斗属性"),
-                                                    font_px(&font, 10.4),
+                                                    font_px(&font, 11.4),
                                                     TextColor(gold),
                                                 ));
                                                 sec1.spawn((
                                                     DrawerSummaryStatsText,
                                                     Text::new(""),
-                                                    font_px(&font, 9.8),
+                                                    font_px(&ui_font, 10.6),
                                                     TextColor(ivory),
                                                 ));
                                                 sec1.spawn((
                                                     DrawerAttrText,
                                                     Text::new(""),
-                                                    font_px(&font, 9.1),
+                                                    font_px(&ui_font, 10.2),
                                                     TextColor(parchment),
                                                 ));
                                             });
@@ -1211,13 +1272,13 @@ pub fn spawn_character_drawer(
                                                         .with_children(|top| {
                                                             top.spawn((
                                                                 Text::new(axis.label_zh()),
-                                                                font_px(&font, 10.0),
+                                                                font_px(&ui_font, 10.6),
                                                                 TextColor(ivory),
                                                             ));
                                                             top.spawn((
                                                                 DrawerElemNums(idx),
                                                                 Text::new(""),
-                                                                font_px(&font, 9.0),
+                                                                font_px(&ui_font, 10.0),
                                                                 TextColor(parchment),
                                                             ));
                                                         });
@@ -1294,13 +1355,13 @@ pub fn spawn_character_drawer(
                                                                 head.spawn((
                                                                     DrawerManualTitle(idx),
                                                                     Text::new(""),
-                                                                    font_px(&font, 10.0),
+                                                                    font_px(&ui_font, 10.6),
                                                                     TextColor(ivory),
                                                                 ));
                                                                 head.spawn((
                                                                     DrawerManualMeta(idx),
                                                                     Text::new(""),
-                                                                    font_px(&font, 8.8),
+                                                                    font_px(&ui_font, 9.8),
                                                                     TextColor(gold),
                                                                 ));
                                                             });
@@ -1392,7 +1453,7 @@ pub fn spawn_character_drawer(
                                                         .with_children(|b| {
                                                             b.spawn((
                                                                 Text::new(lbl),
-                                                                font_px(&font, 8.8),
+                                                                font_px(&ui_font, 9.8),
                                                                 TextColor(gold),
                                                             ));
                                                         });
@@ -1401,7 +1462,7 @@ pub fn spawn_character_drawer(
                                                 mgmt.spawn((
                                                     DrawerSatchelText,
                                                     Text::new(""),
-                                                    font_px(&font, 8.8),
+                                                    font_px(&ui_font, 9.8),
                                                     TextColor(parchment),
                                                 ));
                                             });
@@ -1432,13 +1493,14 @@ pub fn spawn_character_drawer(
                                             th.spawn((
                                                 DrawerRightSub,
                                                 Text::new(""),
-                                                font_px(&font, 10.8),
+                                                font_px(&font, 11.8),
                                                 TextColor(gold),
                                             ));
                                             th.spawn((
-                                                Text::new("悬停/择格即在左侧展开璀璨详览"),
-                                                font_px(&font, 8.8),
+                                                Text::new("悬停详览 · [F11] 中/EN"),
+                                                font_px(&ui_font, 9.8),
                                                 TextColor(muted),
+                                                TextLayout::new(Justify::Right, LineBreak::NoWrap),
                                             ));
                                         });
 
@@ -1505,13 +1567,13 @@ pub fn spawn_character_drawer(
                                                     tx.spawn((
                                                         DrawerRowTitle(idx),
                                                         Text::new(""),
-                                                        font_px(&font, 10.6),
+                                                        font_px(&ui_font, 11.2),
                                                         TextColor(ivory),
                                                     ));
                                                     tx.spawn((
                                                         DrawerRowMeta(idx),
                                                         Text::new(""),
-                                                        font_px(&font, 8.8),
+                                                        font_px(&ui_font, 9.8),
                                                         TextColor(parchment),
                                                     ));
                                                 });
@@ -1539,14 +1601,14 @@ pub fn spawn_character_drawer(
                         .with_children(|ftr| {
                             ftr.spawn((
                                 Text::new(
-                                    "[LB / RB] 切换卷轴  ·  [十字键] 八器择格  ·  [RS] 旋转3D侠像  ·  [A] 穿戴/镶嵌/易宗  ·  [X] 重铸/升玉  ·  [Y] 易装/调脉  ·  [B/Start] 归鞘",
+                                    "[LB/RB] 切换卷轴  ·  [十字键] 八器择格  ·  [RS] 旋转3D侠像  ·  [A] 执行/续写行纪  ·  [X] 重铸/升玉  ·  [F11] 中/EN切换  ·  [B/C] 归鞘",
                                 ),
-                                font_px(&font, 9.0),
+                                font_px(&ui_font, 9.8),
                                 TextColor(parchment),
                             ));
                             ftr.spawn((
-                                Text::new("魂献三页 · 法环十字御器"),
-                                font_px(&font, 9.0),
+                                Text::new("魂献三页 · 法环御器 · 味圣行纪"),
+                                font_px(&ui_font, 9.8),
                                 TextColor(gold),
                             ));
                         });
@@ -1629,6 +1691,7 @@ pub fn handle_character_drawer_clicks(
                 8 => pending.salvage_oldest_stash = true,
                 9 => pending.cycle_menpai = true,
                 10 => pending.ore_forge_slot = Some(drawer.selected_slot as u8),
+                11 => pending.cycle_locale = true,
                 _ => {}
             }
             return;
@@ -1706,6 +1769,29 @@ pub fn trigger_drawer_row_action(
             7 => pending.ore_forge_slot = Some(drawer.selected_slot as u8),
             _ => {}
         },
+        DrawerTab::Biopic => {
+            let bio = &sim.biopic;
+            let code = match row_idx {
+                0 => 255, // Auto-Advance Next Biopic Chapter
+                1 => 0,   // Train Brigade & 10 Instrumental Means
+                2 => {
+                    let nf = (0..8u8)
+                        .find(|&f| (bio.frontiers_conquered_mask & (1 << f)) == 0)
+                        .unwrap_or(0);
+                    1 + nf
+                }
+                3 => {
+                    let nv = (0..4u8)
+                        .find(|&v| (bio.vaults_raided_mask & (1 << v)) == 0)
+                        .unwrap_or(0);
+                    10 + nv
+                }
+                4 => 20, // Romance, Marriage & Power Web
+                5 => 21, // Decadent Banquet Trial
+                _ => 22, // Bergson Creative Evolution Synthesis
+            };
+            pending.biopic_action = Some(code);
+        }
         _ => {}
     }
 }
@@ -1726,14 +1812,20 @@ fn pick_top_arbitrage_material(
     items.get(rank).map(|&(_, k)| k)
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct PaperdollCtx<'w> {
+    time: Res<'w, Time>,
+    sim_res: Res<'w, SimRes>,
+    locale: Res<'w, crate::hud::ActiveUiLocale>,
+    drawer: Res<'w, CharacterDrawerState>,
+    icons: Res<'w, WuxiaIconAtlas>,
+}
+
 /// Updates the 8 Radiant Equipment Paperdoll Icon Tiles, pulsing rarity borders, 24 live colored
 /// Gem Socket Pips, animated skill-emblem overlay, and the Radiant Hover/Focus Exposition Card!
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_character_paperdoll(
-    time: Res<Time>,
-    sim_res: Res<SimRes>,
-    drawer: Res<CharacterDrawerState>,
-    icons: Res<WuxiaIconAtlas>,
+    ctx: PaperdollCtx,
     mut card_q: Query<
         (&DrawerPaperdollCard, &mut BackgroundColor, &mut BorderColor),
         (
@@ -1840,6 +1932,13 @@ pub fn update_character_paperdoll(
         ),
     >,
 ) {
+    let PaperdollCtx {
+        time,
+        sim_res,
+        locale,
+        drawer,
+        icons,
+    } = ctx;
     if !drawer.open {
         return;
     }
@@ -1923,295 +2022,472 @@ pub fn update_character_paperdoll(
     }
 
     // 3. Radiant Hover / Focus Individual Item Exposition Card (1M+ ItemDna + Supply Chain + Gems + Suite Synergy + Gastronomy!)
-    let (insp_handle, insp_col, title_str, body_str, gems_str, syn_str) =
-        if drawer.hovered_slot.is_some() || drawer.tab == DrawerTab::Equipped {
-            let g = &build.gear[active_slot];
-            let ax = ElemAxis::from_u8(g.affixes.elem_axis);
-            let rgb = g.rarity.color_rgb();
-            let dna_desc = g.dna.describe();
-            let trace = sim.trade_supply.trace_item_supply(g.dna);
-            let sock_desc: Vec<String> = g
-                .sockets
-                .iter()
-                .enumerate()
-                .map(|(si, j)| {
-                    if j.is_empty() {
-                        format!("{}孔:○空槽", si + 1)
-                    } else {
-                        format!("{}孔:●{}", si + 1, j.label_short())
-                    }
-                })
-                .collect();
-            let suit_zh = build.suit_summary_zh();
-            let suit_cnt = build.active_set_bonuses().len();
-            (
-                icons.equip[active_slot].clone(),
-                Color::srgb(rgb[0], rgb[1], rgb[2]),
-                format!(
-                    "［{}］{}  {}  （{} · {}）",
-                    g.rarity.label_zh(),
-                    g.name_zh,
-                    "★".repeat(g.stars as usize),
-                    dna_desc.engraving_zh,
-                    dna_desc.catalog_code,
-                ),
-                format!(
-                    "传承:{} · 材质:{}/{} · 气血+{} {}攻+{:.1}% 减抗+{:.1}% 会心+{:.1}%",
-                    dna_desc.lineage_zh,
-                    dna_desc.material_zh,
-                    dna_desc.temper_zh,
-                    g.affixes.hp_flat,
-                    ax.label_zh(),
-                    g.affixes.elem_atk_bps as f32 / 100.0,
-                    g.affixes.shred_bps as f32 / 100.0,
-                    g.affixes.crit_bps as f32 / 100.0,
-                ),
-                format!(
-                    "三孔灵玉: {}  |  物源溯源: {}",
-                    sock_desc.join(" "),
-                    trace.chain_summary_zh
-                ),
-                format!(
-                    "套装共鸣: {}({}条) · 6,710万图谱库 · 料价 {}文({:.2}×)",
-                    suit_zh,
-                    suit_cnt,
-                    trace.dynamic_material_price_wen,
-                    f32::from(trace.price_index_bps) / 10_000.0,
-                ),
-            )
-        } else if drawer.tab == DrawerTab::Surveys {
-            let pack = jianghu_core::UnifiedSurveyPack::canonical();
-            let cal = sim.survey_runtime.evaluate_calibration(
-                &sim.gastronomy,
-                &sim.life_sim,
-                &sim.trade_supply,
-                &sim.society,
-            );
-            let prov = pack
-                .provenance_sources
-                .get(focus_row.min(5))
-                .map(|p| p.citation.as_str())
-                .unwrap_or("M40 六维实测与史志总库");
-            let chk = cal.checks.get(focus_row.min(5));
-            (
-                icons.misc[focus_row % icons.misc.len()].clone(),
-                Color::srgb(0.46, 0.90, 0.84),
-                format!(
-                    "【M40 现实实测与史志总库】第{}维 · {} ({}/6 PASS · {:.0}分)",
-                    focus_row.min(5) + 1,
-                    chk.map_or("全境校核", |c| c.name_zh),
-                    sim.survey_runtime.pillars_passed,
-                    cal.overall_score,
-                ),
-                format!("文献与数据溯源：{}", prov),
-                format!(
-                    "实测观测：{}",
-                    chk.map_or("23路总户1588.9万 · 商税885万贯", |c| c
-                        .observed_zh
-                        .as_str())
-                ),
-                format!(
-                    "对标基准：{} · DEM校验 #{}",
-                    chk.map_or("实测达标", |c| c.benchmark_zh.as_str()),
-                    &pack.dem_raster.sha256[..12],
-                ),
-            )
-        } else if drawer.tab == DrawerTab::Gastronomy {
-            const FEATURED_DISHES: [u8; 8] = [0, 1, 8, 10, 14, 20, 30, 31];
-            let did = FEATURED_DISHES[focus_row.min(7)];
-            let spec = &jianghu_sim::SONG_MENU[did as usize];
-            let cat_i = spec.category as usize;
-            let gastro = &sim.gastronomy;
-            let last_c = gastro.crafted_creations.first();
-            let sensory_str = if let Some(c) = last_c {
-                format!(
-                    "最近出品【{}·{}】{}分 (色{} 香{} 味{} 形{} 器{})",
-                    c.spec().name_zh,
-                    c.grade.label_zh(),
-                    c.composite_score,
-                    c.sensory_scores[0],
-                    c.sensory_scores[1],
-                    c.sensory_scores[2],
-                    c.sensory_scores[3],
-                    c.sensory_scores[4],
-                )
-            } else {
-                "五味评鉴：按 [A] 立即按五阶火候烹制品鉴".to_owned()
-            };
-            (
-                icons.gastro[cat_i.min(5)].clone(),
-                Color::srgb(0.98, 0.80, 0.42),
-                format!(
-                    "【{} · {}】{}  （典出 {} · 现存{}份）",
-                    spec.category.label_zh(),
-                    spec.method.label_zh(),
-                    spec.name_zh,
-                    spec.source_zh,
-                    gastro.dish_stock[did as usize],
-                ),
-                format!(
-                    "刀工:{} · 盛器:{} · 五味(酸{}苦{}甘{}辛{}咸{}) · {}",
-                    spec.knife.label_zh(),
-                    spec.ideal_vessel.label_zh(),
-                    spec.five_flavors[0],
-                    spec.five_flavors[1],
-                    spec.five_flavors[2],
-                    spec.five_flavors[3],
-                    spec.five_flavors[4],
-                    spec.flavor_note_zh,
-                ),
-                sensory_str,
-                format!(
-                    "时令食俗:{} · 冰窖存冰{}块 · 朱漆食盒外卖已送{}单 · 庖厨造诣{}品",
-                    gastro.active_event.title_zh(),
-                    gastro.ice_cellar_blocks,
-                    gastro.takeout_boxes_delivered,
-                    gastro.player_culinary_rank,
-                ),
-            )
-        } else if drawer.tab == DrawerTab::Skills {
-            let ic = icons.skills[focus_row % icons.skills.len()].clone();
-            let gold_c = Color::srgb(0.96, 0.82, 0.42);
-            let (t, b, g, s) = match focus_row {
-                0 => (
-                    format!("【宗门心法】{} · 实战悟道总纲", build.menpai.name_zh()),
-                    format!(
-                        "主兵刃 {} · 当前经脉 {} · [A] 切换四大名门",
-                        build.weapon_class.name_zh(),
-                        build.stance.name_zh()
-                    ),
-                    "心法联动: 冰/火/玄/毒四属性伤害随实战重数递进".to_owned(),
-                    "手柄绝技: [D-Pad ↑] 切换门派绝学 · [LT+↑] 瞬发 · [LB+RB] 满怒终极绝学"
-                        .to_owned(),
-                ),
-                1..=3 => {
-                    let p = focus_row - 1;
-                    let base = p * OFFERINGS_PER_PAGE;
-                    let s0 = &sim.deck.skills[base];
-                    let s1 = &sim.deck.skills[base + 1];
-                    let s2 = &sim.deck.skills[base + 2];
-                    (
-                        format!("【魂献供物卷】{}", PAGE_TITLES[p].0),
-                        format!(
-                            "[X]{}(威{})  [Y]{}(威{})  [B]{}(威{})",
-                            s0.display_name,
-                            s0.base_power,
-                            s1.display_name,
-                            s1.base_power,
-                            s2.display_name,
-                            s2.base_power
-                        ),
-                        format!(
-                            "蓄劲破招: 长按 [RT] 蓄至墨鸣霸体 · 断招窗({}t)切技增怒",
-                            s0.cancel_tick
-                        ),
-                        "魂献快切: 轻按 [LB/RB] 翻页 · 按住 [RB/LB] + X/Y/B 跨页无缝瞬发"
-                            .to_owned(),
-                    )
+    let (insp_handle, insp_col, title_str, body_str, gems_str, syn_str) = if drawer
+        .hovered_slot
+        .is_some()
+        || drawer.tab == DrawerTab::Equipped
+    {
+        let g = &build.gear[active_slot];
+        let ax = ElemAxis::from_u8(g.affixes.elem_axis);
+        let rgb = g.rarity.color_rgb();
+        let dna_desc = g.dna.describe();
+        let trace = sim.trade_supply.trace_item_supply(g.dna);
+        let sock_desc: Vec<String> = g
+            .sockets
+            .iter()
+            .enumerate()
+            .map(|(si, j)| {
+                if j.is_empty() {
+                    format!("{}孔:○空槽", si + 1)
+                } else {
+                    format!("{}孔:●{}", si + 1, j.label_short())
                 }
-                4 => (
-                    "【丐帮绝学】天下无狗 · 飞龙在天".to_owned(),
-                    "三道苍青金龙破土怒啸扫荡八方，双龙化阵环身自动护体灼敌".to_owned(),
-                    "属性增益: 毒/火双象联动 · 大范围破甲击飞 · 摧毁场景器物".to_owned(),
-                    "施放方式: 法环十字槽 [↑] 切至本绝学后瞬发，或键盘 [4]/[5]".to_owned(),
+            })
+            .collect();
+        let suit_zh = build.suit_summary_zh();
+        let suit_cnt = build.active_set_bonuses().len();
+        (
+            icons.equip[active_slot].clone(),
+            Color::srgb(rgb[0], rgb[1], rgb[2]),
+            format!(
+                "［{}］{}  {}  （{} · {}）",
+                g.rarity.label_zh(),
+                g.name_zh,
+                "★".repeat(g.stars as usize),
+                dna_desc.engraving_zh,
+                dna_desc.catalog_code,
+            ),
+            format!(
+                "传承:{} · 材质:{}/{} · 气血+{} {}攻+{:.1}% 减抗+{:.1}% 会心+{:.1}%",
+                dna_desc.lineage_zh,
+                dna_desc.material_zh,
+                dna_desc.temper_zh,
+                g.affixes.hp_flat,
+                ax.label_zh(),
+                g.affixes.elem_atk_bps as f32 / 100.0,
+                g.affixes.shred_bps as f32 / 100.0,
+                g.affixes.crit_bps as f32 / 100.0,
+            ),
+            format!(
+                "三孔灵玉: {}  |  物源溯源: {}",
+                sock_desc.join(" "),
+                trace.chain_summary_zh
+            ),
+            format!(
+                "套装共鸣: {}({}条) · 6,710万图谱库 · 料价 {}文({:.2}×)",
+                suit_zh,
+                suit_cnt,
+                trace.dynamic_material_price_wen,
+                f32::from(trace.price_index_bps) / 10_000.0,
+            ),
+        )
+    } else if drawer.tab == DrawerTab::Biopic {
+        let bio = &sim.biopic;
+        let loc = locale.0;
+        let latest_ep = bio.epiphanies.last();
+        let title_s = match loc {
+            jianghu_core::UiLocale::En => format!(
+                "Culinary Master Biopic · {} (Divine {}% · Conatus {}%)",
+                bio.current_act.title_en(),
+                bio.divine_guidance_bps / 100,
+                bio.conatus_power_bps / 100,
+            ),
+            jianghu_core::UiLocale::Bilingual => format!(
+                "《味圣行纪》{} · {} ({}%)",
+                bio.current_act.title_zh(),
+                bio.current_act.title_en(),
+                bio.conatus_power_bps / 100,
+            ),
+            jianghu_core::UiLocale::Zh => format!(
+                "《味圣行纪 · 庖丁化境》{} · 天启{}% · 努力(Conatus){}%",
+                bio.current_act.title_zh(),
+                bio.divine_guidance_bps / 100,
+                bio.conatus_power_bps / 100,
+            ),
+        };
+        let body_s = match loc {
+            jianghu_core::UiLocale::En => bio.last_chronicle_en.clone(),
+            jianghu_core::UiLocale::Bilingual => {
+                format!("{} | {}", bio.last_chronicle_zh, bio.last_chronicle_en)
+            }
+            jianghu_core::UiLocale::Zh => bio.last_chronicle_zh.clone(),
+        };
+        let cone_s = match loc {
+            jianghu_core::UiLocale::En => format!(
+                "Bergson Memory Cone: {} layers · Durée {}bps · Spinoza Affect: {} · Envy {}%",
+                bio.memory_cone.len(),
+                bio.duree_depth_bps,
+                bio.dominant_affect.label_en(),
+                bio.rival_envy_pressure / 100,
+            ),
+            _ => format!(
+                "柏格森记忆圆锥: {}层 · 绵延(Durée){}bps · 斯宾诺莎情动:{} · 嫉火{}%",
+                bio.memory_cone.len(),
+                bio.duree_depth_bps,
+                bio.dominant_affect.label_zh(),
+                bio.rival_envy_pressure / 100,
+            ),
+        };
+        let ep_s = if let Some(ep) = latest_ep {
+            match loc {
+                jianghu_core::UiLocale::En => format!(
+                    "Creative Evolution Dish: {} [#{:08x}] · Joy {}bps",
+                    ep.title_en, ep.epiphany_hash as u32, ep.conatus_joy_bps
                 ),
-                5 => (
-                    "【大理天龙】六脉神剑 · 中冲剑 · 少商剑".to_owned(),
-                    "走位连射无形剑气 + 16米中冲重炮穿透 + 少商控场寒脉震荡".to_owned(),
-                    "属性增益: 冰/玄双象穿透 · 高频移动射击手感 · 融爆连携".to_owned(),
-                    "施放方式: 法环十字槽 [↑] 或键盘 [6]/[7]/[8]".to_owned(),
+                _ => format!(
+                    "创造进化绝味: {} [#{:08x}] · 欢悦 {}bps",
+                    ep.title_zh, ep.epiphany_hash as u32, ep.conatus_joy_bps
                 ),
-                6 => (
-                    "【武当星宿】北斗神兽天象阵 · 苍龙破九霄".to_owned(),
-                    "天穹映现北斗七星阵图，召唤上古瑞兽法相并降下十四柄天剑".to_owned(),
-                    "属性增益: 玄雷天象全屏压制 · 配合梯云纵三段踏檐破窗".to_owned(),
-                    "施放方式: 法环十字槽 [↑] 或键盘 [9]/[0]".to_owned(),
-                ),
-                _ => (
-                    "【名门秘传】逍遥凌波 · 少林达摩 · 峨眉冰魄".to_owned(),
-                    "汇集宋代诸大名门镇派绝学，兼备控场、金钟护体与范围寒莲".to_owned(),
-                    "御器联动: [→] 瞬换六大兵刃 · [←] 瞬切经脉 · [↓] 速服丹药佳肴".to_owned(),
-                    "提示: 穿戴对应套装触发 2/4/6 件共鸣大幅强化绝学威力".to_owned(),
-                ),
-            };
-            (ic, gold_c, t, b, g, s)
-        } else if drawer.tab == DrawerTab::Stash && focus_row < build.stash_gear.len() {
-            let g = &build.stash_gear[build.stash_gear.len() - 1 - focus_row];
-            let rgb = g.rarity.color_rgb();
-            let ax = ElemAxis::from_u8(g.affixes.elem_axis);
-            (
-                icons.equip[g.slot as usize].clone(),
-                Color::srgb(rgb[0], rgb[1], rgb[2]),
+            }
+        } else {
+            bio.current_act.cinema_motif(loc)
+        };
+        (
+            icons.biopic[focus_row % icons.biopic.len()].clone(),
+            Color::srgb(0.98, 0.80, 0.36),
+            title_s,
+            body_s,
+            cone_s,
+            ep_s,
+        )
+    } else if drawer.tab == DrawerTab::Life {
+        let n = sim.desiring_residents.len().max(1);
+        let valid = sim
+            .desiring_decisions
+            .iter()
+            .filter(|d| d.commonsense_valid)
+            .count();
+        let mean_con = sim
+            .desiring_residents
+            .iter()
+            .map(|r| u32::from(r.conatus_bps))
+            .sum::<u32>()
+            / (n as u32 * 100);
+        let mean_dig = sim
+            .desiring_residents
+            .iter()
+            .map(|r| u32::from(r.couture_dignity_bps))
+            .sum::<u32>()
+            / (n as u32 * 100);
+        let mut drv_counts = [0u16; jianghu_sim::PsychicDriverKind::COUNT];
+        for d in &sim.desiring_decisions {
+            drv_counts[d.driver as usize] += 1;
+        }
+        let (top_i, top_c) = drv_counts
+            .iter()
+            .enumerate()
+            .max_by_key(|&(_, &c)| c)
+            .map_or((5, 0), |(i, &c)| (i, c));
+        let top_drv = match top_i {
+            0 => jianghu_sim::PsychicDriverKind::LeibnizLockeSontag,
+            1 => jianghu_sim::PsychicDriverKind::LacanZizekObjetA,
+            2 => jianghu_sim::PsychicDriverKind::BergsonMemoryCone,
+            3 => jianghu_sim::PsychicDriverKind::FreudSublimation,
+            4 => jianghu_sim::PsychicDriverKind::FoucaultCareOfSelf,
+            5 => jianghu_sim::PsychicDriverKind::SpinozaHegelConatus,
+            _ => jianghu_sim::PsychicDriverKind::NietzscheExistential,
+        };
+        let ont = &sim.ontology_supply;
+        match locale.0 {
+            jianghu_core::UiLocale::En => (
+                icons.biopic[7].clone(),
+                Color::srgb(0.46, 0.92, 0.80),
+                format!("M45 Living ({valid}/{n}) & M48 6-Layer Ontology Supply (0 Bullwhip)"),
                 format!(
-                    "［{} · 藏器］{}  {}",
-                    g.rarity.label_zh(),
-                    g.name_zh,
-                    "★".repeat(g.stars as usize)
+                    "13-Thinker Desiring: Mean Conatus {mean_con}% · Couture Dignity {mean_dig}% · Lead Driver: {} ({top_c}/{n}).",
+                    top_drv.name_en(),
                 ),
                 format!(
-                    "部位:{} · 出处:{} · 气血+{} · {}攻+{:.1}% · 减抗+{:.1}%",
-                    g.slot.label_zh(),
-                    g.maker_zh,
-                    g.affixes.hp_flat,
-                    ax.label_zh(),
-                    g.affixes.elem_atk_bps as f32 / 100.0,
-                    g.affixes.shred_bps as f32 / 100.0
-                ),
-                "换装规则: 原装备已镶嵌之三孔灵玉将 100% 无损继承转移".to_owned(),
-                format!(
-                    "操作指引: 按 [A] 立即换装 · 按 [X] 熔炼拆解为精粹与铜钱（盘缠 {}文）",
-                    build.copper_wen
-                ),
-            )
-        } else if drawer.tab == DrawerTab::Gems && focus_row < build.spare_jades.len() {
-            let gem = build.spare_jades[build.spare_jades.len() - 1 - focus_row];
-            let col = jade_gem_color(gem.kind);
-            (
-                icons.gems[(gem.kind as usize).min(8)].clone(),
-                col,
-                format!(
-                    "【灵玉珍宝】{}  （第{}阶璀璨晶体）",
-                    gem.label_short(),
-                    gem.tier
+                    "M48 Supply DAG: 12 Corridors -> 24 Raws -> 10 Stations -> 24 Substrates -> 48 Supplies | In-Transit: {} · Delivered: {} · Crafted: {} · Bullwhip: {}",
+                    ont.in_transit.len(),
+                    ont.total_shipments_delivered,
+                    ont.total_crafted_finished,
+                    ont.total_bullwhip_overshoots,
                 ),
                 format!(
-                    "聚焦目标槽位: 【{}】 · 零氪无损随时摘取替换",
-                    build.gear[active_slot].slot.label_zh()
+                    "Trade Balance {:+} Wen · Commercial Tax {} Wen · Weather: {}",
+                    sim.trade_supply.trade_balance_wen(),
+                    sim.trade_supply.commercial_tax_treasury_wen,
+                    sim.life_sim.weather.label_zh(),
                 ),
-                "合成规则: 同名同阶灵玉 ×3 可零损耗三合晋阶（I 阶 → VI 阶）".to_owned(),
-                "操作指引: 按 [A] 立即镶入聚焦装备 · 按 [X] 或 [H] 触发三合升玉".to_owned(),
+            ),
+            jianghu_core::UiLocale::Bilingual => (
+                icons.biopic[7].clone(),
+                Color::srgb(0.46, 0.92, 0.80),
+                format!("【自驱民生 M45 ({valid}/{n}) × 百工本体 M48 · Living & Supply DAG】"),
+                format!(
+                    "十三哲欲望函数：均努力 Conatus {mean_con}% · 国风雅韵 Dignity {mean_dig}% · 主导驱力 {} ({}/{top_c}人)。",
+                    top_drv.name_zh(),
+                    top_drv.name_en(),
+                ),
+                format!(
+                    "六层本体补给网：12道→24原材→10工坊→24半成品→48品类 | 在途 {}批 · 交付 {} · 成器 {} · 牛鞭越限 {}",
+                    ont.in_transit.len(),
+                    ont.total_shipments_delivered,
+                    ont.total_crafted_finished,
+                    ont.total_bullwhip_overshoots,
+                ),
+                format!(
+                    "商贸顺差 {:+}文 · 熙宁商税 {}文 · 市井风闻：{}",
+                    sim.trade_supply.trade_balance_wen(),
+                    sim.trade_supply.commercial_tax_treasury_wen,
+                    sim.life_sim.latest_gossip_zh,
+                ),
+            ),
+            jianghu_core::UiLocale::Zh => (
+                icons.biopic[7].clone(),
+                Color::srgb(0.46, 0.92, 0.80),
+                format!("【自驱民生 ({valid}/{n}合常理) × 六层物产本体 · 零牛鞭补给网】"),
+                format!(
+                    "十三哲欲望函数：均努力(Conatus) {mean_con}% · 国风雅韵 {mean_dig}% · 当下主导驱力【{}】({top_c}人)。",
+                    top_drv.name_zh(),
+                ),
+                format!(
+                    "六层本体网络：12商道→24原材→10工坊→24中材→48成品 | 在途 {}批 · 累计交付 {} · 造器 {} · 牛鞭越限 {}",
+                    ont.in_transit.len(),
+                    ont.total_shipments_delivered,
+                    ont.total_crafted_finished,
+                    ont.total_bullwhip_overshoots,
+                ),
+                format!(
+                    "商贸顺差 {:+}文 · 熙宁商税 {}文 · 市井风闻：{}",
+                    sim.trade_supply.trade_balance_wen(),
+                    sim.trade_supply.commercial_tax_treasury_wen,
+                    sim.life_sim.latest_gossip_zh,
+                ),
+            ),
+        }
+    } else if drawer.tab == DrawerTab::Surveys {
+        let pack = jianghu_core::UnifiedSurveyPack::canonical();
+        let cal = sim.survey_runtime.evaluate_calibration(
+            &sim.gastronomy,
+            &sim.life_sim,
+            &sim.trade_supply,
+            &sim.society,
+        );
+        let prov = pack
+            .provenance_sources
+            .get(focus_row.min(5))
+            .map(|p| p.citation.as_str())
+            .unwrap_or("M40 六维实测与史志总库");
+        let chk = cal.checks.get(focus_row.min(5));
+        (
+            icons.misc[focus_row % icons.misc.len()].clone(),
+            Color::srgb(0.46, 0.90, 0.84),
+            format!(
+                "【M40 现实实测与史志总库】第{}维 · {} ({}/6 PASS · {:.0}分)",
+                focus_row.min(5) + 1,
+                chk.map_or("全境校核", |c| c.name_zh),
+                sim.survey_runtime.pillars_passed,
+                cal.overall_score,
+            ),
+            format!("文献与数据溯源：{}", prov),
+            format!(
+                "实测观测：{}",
+                chk.map_or("23路总户1588.9万 · 商税885万贯", |c| c
+                    .observed_zh
+                    .as_str())
+            ),
+            format!(
+                "对标基准：{} · DEM校验 #{}",
+                chk.map_or("实测达标", |c| c.benchmark_zh.as_str()),
+                &pack.dem_raster.sha256[..12],
+            ),
+        )
+    } else if drawer.tab == DrawerTab::Gastronomy {
+        const FEATURED_DISHES: [u8; 8] = [0, 1, 8, 10, 14, 20, 30, 31];
+        let did = FEATURED_DISHES[focus_row.min(7)];
+        let spec = &jianghu_sim::SONG_MENU[did as usize];
+        let cat_i = spec.category as usize;
+        let gastro = &sim.gastronomy;
+        let last_c = gastro.crafted_creations.first();
+        let sensory_str = if let Some(c) = last_c {
+            format!(
+                "最近出品【{}·{}】{}分 (色{} 香{} 味{} 形{} 器{})",
+                c.spec().name_zh,
+                c.grade.label_zh(),
+                c.composite_score,
+                c.sensory_scores[0],
+                c.sensory_scores[1],
+                c.sensory_scores[2],
+                c.sensory_scores[3],
+                c.sensory_scores[4],
             )
         } else {
-            let ic = if drawer.tab == DrawerTab::Curios {
-                icons.misc[0].clone()
-            } else {
-                icons.misc[1].clone()
-            };
-            let cb = build.curio_set_bonus();
-            (
-                ic,
-                Color::srgb(0.96, 0.82, 0.44),
-                format!(
-                    "【博物行旅】{} · 盘缠 {}文",
-                    sim.active_region.name_zh(),
-                    build.copper_wen
-                ),
-                format!(
-                    "奇珍共鸣: {} ({}/6) · 气血+{} · 全攻+{:.1}%",
-                    cb.tier_name_zh,
-                    cb.unique_provenances,
-                    cb.hp_flat,
-                    cb.elem_atk_bps as f32 / 100.0
-                ),
-                format!(
-                    "商贸盈利: {}文 · 炊烟佳肴: {}道 · 客栈安枕: {}夜",
-                    build.pantry.trade_profit_wen,
-                    build.pantry.dishes_cooked,
-                    build.pantry.lodging_nights
-                ),
-                "操作指引: 悬停左侧八器图标可随时查验穿戴装备、宝石与套装共鸣".to_owned(),
-            )
+            "五味评鉴：按 [A] 立即按五阶火候烹制品鉴".to_owned()
         };
+        (
+            icons.gastro[cat_i.min(5)].clone(),
+            Color::srgb(0.98, 0.80, 0.42),
+            format!(
+                "【{} · {}】{}  （典出 {} · 现存{}份）",
+                spec.category.label_zh(),
+                spec.method.label_zh(),
+                spec.name_zh,
+                spec.source_zh,
+                gastro.dish_stock[did as usize],
+            ),
+            format!(
+                "刀工:{} · 盛器:{} · 五味(酸{}苦{}甘{}辛{}咸{}) · {}",
+                spec.knife.label_zh(),
+                spec.ideal_vessel.label_zh(),
+                spec.five_flavors[0],
+                spec.five_flavors[1],
+                spec.five_flavors[2],
+                spec.five_flavors[3],
+                spec.five_flavors[4],
+                spec.flavor_note_zh,
+            ),
+            sensory_str,
+            format!(
+                "时令食俗:{} · 冰窖存冰{}块 · 朱漆食盒外卖已送{}单 · 庖厨造诣{}品",
+                gastro.active_event.title_zh(),
+                gastro.ice_cellar_blocks,
+                gastro.takeout_boxes_delivered,
+                gastro.player_culinary_rank,
+            ),
+        )
+    } else if drawer.tab == DrawerTab::Skills {
+        let ic = icons.skills[focus_row % icons.skills.len()].clone();
+        let gold_c = Color::srgb(0.96, 0.82, 0.42);
+        let (t, b, g, s) = match focus_row {
+            0 => (
+                format!("【宗门心法】{} · 实战悟道总纲", build.menpai.name_zh()),
+                format!(
+                    "主兵刃 {} · 当前经脉 {} · [A] 切换四大名门",
+                    build.weapon_class.name_zh(),
+                    build.stance.name_zh()
+                ),
+                "心法联动: 冰/火/玄/毒四属性伤害随实战重数递进".to_owned(),
+                "手柄绝技: [D-Pad ↑] 切换门派绝学 · [LT+↑] 瞬发 · [LB+RB] 满怒终极绝学".to_owned(),
+            ),
+            1..=3 => {
+                let p = focus_row - 1;
+                let base = p * OFFERINGS_PER_PAGE;
+                let s0 = &sim.deck.skills[base];
+                let s1 = &sim.deck.skills[base + 1];
+                let s2 = &sim.deck.skills[base + 2];
+                (
+                    format!("【魂献供物卷】{}", PAGE_TITLES[p].0),
+                    format!(
+                        "[X]{}(威{})  [Y]{}(威{})  [B]{}(威{})",
+                        s0.display_name,
+                        s0.base_power,
+                        s1.display_name,
+                        s1.base_power,
+                        s2.display_name,
+                        s2.base_power
+                    ),
+                    format!(
+                        "蓄劲破招: 长按 [RT] 蓄至墨鸣霸体 · 断招窗({}t)切技增怒",
+                        s0.cancel_tick
+                    ),
+                    "魂献快切: 轻按 [LB/RB] 翻页 · 按住 [RB/LB] + X/Y/B 跨页无缝瞬发".to_owned(),
+                )
+            }
+            4 => (
+                "【丐帮绝学】天下无狗 · 飞龙在天".to_owned(),
+                "三道苍青金龙破土怒啸扫荡八方，双龙化阵环身自动护体灼敌".to_owned(),
+                "属性增益: 毒/火双象联动 · 大范围破甲击飞 · 摧毁场景器物".to_owned(),
+                "施放方式: 法环十字槽 [↑] 切至本绝学后瞬发，或键盘 [4]/[5]".to_owned(),
+            ),
+            5 => (
+                "【大理天龙】六脉神剑 · 中冲剑 · 少商剑".to_owned(),
+                "走位连射无形剑气 + 16米中冲重炮穿透 + 少商控场寒脉震荡".to_owned(),
+                "属性增益: 冰/玄双象穿透 · 高频移动射击手感 · 融爆连携".to_owned(),
+                "施放方式: 法环十字槽 [↑] 或键盘 [6]/[7]/[8]".to_owned(),
+            ),
+            6 => (
+                "【武当星宿】北斗神兽天象阵 · 苍龙破九霄".to_owned(),
+                "天穹映现北斗七星阵图，召唤上古瑞兽法相并降下十四柄天剑".to_owned(),
+                "属性增益: 玄雷天象全屏压制 · 配合梯云纵三段踏檐破窗".to_owned(),
+                "施放方式: 法环十字槽 [↑] 或键盘 [9]/[0]".to_owned(),
+            ),
+            _ => (
+                "【名门秘传】逍遥凌波 · 少林达摩 · 峨眉冰魄".to_owned(),
+                "汇集宋代诸大名门镇派绝学，兼备控场、金钟护体与范围寒莲".to_owned(),
+                "御器联动: [→] 瞬换六大兵刃 · [←] 瞬切经脉 · [↓] 速服丹药佳肴".to_owned(),
+                "提示: 穿戴对应套装触发 2/4/6 件共鸣大幅强化绝学威力".to_owned(),
+            ),
+        };
+        (ic, gold_c, t, b, g, s)
+    } else if drawer.tab == DrawerTab::Stash && focus_row < build.stash_gear.len() {
+        let g = &build.stash_gear[build.stash_gear.len() - 1 - focus_row];
+        let rgb = g.rarity.color_rgb();
+        let ax = ElemAxis::from_u8(g.affixes.elem_axis);
+        (
+            icons.equip[g.slot as usize].clone(),
+            Color::srgb(rgb[0], rgb[1], rgb[2]),
+            format!(
+                "［{} · 藏器］{}  {}",
+                g.rarity.label_zh(),
+                g.name_zh,
+                "★".repeat(g.stars as usize)
+            ),
+            format!(
+                "部位:{} · 出处:{} · 气血+{} · {}攻+{:.1}% · 减抗+{:.1}%",
+                g.slot.label_zh(),
+                g.maker_zh,
+                g.affixes.hp_flat,
+                ax.label_zh(),
+                g.affixes.elem_atk_bps as f32 / 100.0,
+                g.affixes.shred_bps as f32 / 100.0
+            ),
+            "换装规则: 原装备已镶嵌之三孔灵玉将 100% 无损继承转移".to_owned(),
+            format!(
+                "操作指引: 按 [A] 立即换装 · 按 [X] 熔炼拆解为精粹与铜钱（盘缠 {}文）",
+                build.copper_wen
+            ),
+        )
+    } else if drawer.tab == DrawerTab::Gems && focus_row < build.spare_jades.len() {
+        let gem = build.spare_jades[build.spare_jades.len() - 1 - focus_row];
+        let col = jade_gem_color(gem.kind);
+        (
+            icons.gems[(gem.kind as usize).min(8)].clone(),
+            col,
+            format!(
+                "【灵玉珍宝】{}  （第{}阶璀璨晶体）",
+                gem.label_short(),
+                gem.tier
+            ),
+            format!(
+                "聚焦目标槽位: 【{}】 · 零氪无损随时摘取替换",
+                build.gear[active_slot].slot.label_zh()
+            ),
+            "合成规则: 同名同阶灵玉 ×3 可零损耗三合晋阶（I 阶 → VI 阶）".to_owned(),
+            "操作指引: 按 [A] 立即镶入聚焦装备 · 按 [X] 或 [H] 触发三合升玉".to_owned(),
+        )
+    } else {
+        let ic = if drawer.tab == DrawerTab::Curios {
+            icons.misc[0].clone()
+        } else {
+            icons.misc[1].clone()
+        };
+        let cb = build.curio_set_bonus();
+        (
+            ic,
+            Color::srgb(0.96, 0.82, 0.44),
+            format!(
+                "【博物行旅】{} · 盘缠 {}文",
+                sim.active_region.name_zh(),
+                build.copper_wen
+            ),
+            format!(
+                "奇珍共鸣: {} ({}/6) · 气血+{} · 全攻+{:.1}%",
+                cb.tier_name_zh,
+                cb.unique_provenances,
+                cb.hp_flat,
+                cb.elem_atk_bps as f32 / 100.0
+            ),
+            format!(
+                "商贸盈利: {}文 · 炊烟佳肴: {}道 · 客栈安枕: {}夜",
+                build.pantry.trade_profit_wen,
+                build.pantry.dishes_cooked,
+                build.pantry.lodging_nights
+            ),
+            "操作指引: 悬停左侧八器图标可随时查验穿戴装备、宝石与套装共鸣".to_owned(),
+        )
+    };
 
     if let Ok(mut b) = insp_frame_q.single_mut() {
         *b = BorderColor::all(insp_col);
@@ -2520,6 +2796,7 @@ pub fn update_character_drawer_left(
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_character_drawer_right(
     sim_res: Res<SimRes>,
+    locale: Res<crate::hud::ActiveUiLocale>,
     drawer: Res<CharacterDrawerState>,
     icons: Res<WuxiaIconAtlas>,
     mut tab_btn_q: Query<
@@ -2527,8 +2804,16 @@ pub fn update_character_drawer_right(
         Without<DrawerRowBtn>,
     >,
     mut tab_txt_q: Query<
-        (&DrawerTabText, &mut TextColor),
-        (Without<DrawerRowTitle>, Without<DrawerRowMeta>),
+        (&DrawerTabText, &mut Text, &mut TextColor),
+        (
+            Without<DrawerRowTitle>,
+            Without<DrawerRowMeta>,
+            Without<DrawerRightSub>,
+            Without<DrawerSaveSlotText>,
+            Without<DrawerLocaleBtnText>,
+            Without<DrawerHeaderTitle>,
+            Without<DrawerHeaderSub>,
+        ),
     >,
     mut sub_q: Query<
         &mut Text,
@@ -2537,6 +2822,10 @@ pub fn update_character_drawer_right(
             Without<DrawerRowTitle>,
             Without<DrawerRowMeta>,
             Without<DrawerSaveSlotText>,
+            Without<DrawerTabText>,
+            Without<DrawerLocaleBtnText>,
+            Without<DrawerHeaderTitle>,
+            Without<DrawerHeaderSub>,
         ),
     >,
     mut row_btn_q: Query<
@@ -2551,6 +2840,9 @@ pub fn update_character_drawer_right(
             Without<DrawerRowMeta>,
             Without<DrawerTabText>,
             Without<DrawerSaveSlotText>,
+            Without<DrawerLocaleBtnText>,
+            Without<DrawerHeaderTitle>,
+            Without<DrawerHeaderSub>,
         ),
     >,
     mut row_m_q: Query<
@@ -2559,6 +2851,10 @@ pub fn update_character_drawer_right(
             Without<DrawerRightSub>,
             Without<DrawerRowTitle>,
             Without<DrawerSaveSlotText>,
+            Without<DrawerTabText>,
+            Without<DrawerLocaleBtnText>,
+            Without<DrawerHeaderTitle>,
+            Without<DrawerHeaderSub>,
         ),
     >,
     mut slot_lbl_q: Query<
@@ -2569,6 +2865,24 @@ pub fn update_character_drawer_right(
             Without<DrawerRowTitle>,
             Without<DrawerRowMeta>,
             Without<DrawerTabText>,
+            Without<DrawerLocaleBtnText>,
+            Without<DrawerHeaderTitle>,
+            Without<DrawerHeaderSub>,
+        ),
+    >,
+    mut loc_lbl_q: Query<
+        (
+            &mut Text,
+            Option<&DrawerLocaleBtnText>,
+            Option<&DrawerHeaderTitle>,
+            Option<&DrawerHeaderSub>,
+        ),
+        (
+            Without<DrawerRightSub>,
+            Without<DrawerRowTitle>,
+            Without<DrawerRowMeta>,
+            Without<DrawerTabText>,
+            Without<DrawerSaveSlotText>,
         ),
     >,
 ) {
@@ -2584,11 +2898,35 @@ pub fn update_character_drawer_right(
         .min(VISIBLE_ROWS - 1);
 
     if let Ok(mut sl) = slot_lbl_q.single_mut() {
-        sl.0 = match drawer.save_slot {
-            2 => "档二".to_owned(),
-            3 => "档三".to_owned(),
+        sl.0 = match (drawer.save_slot, locale.0) {
+            (2, jianghu_core::UiLocale::En) => "Slot 2".to_owned(),
+            (3, jianghu_core::UiLocale::En) => "Slot 3".to_owned(),
+            (_, jianghu_core::UiLocale::En) => "Slot 1".to_owned(),
+            (2, _) => "档二".to_owned(),
+            (3, _) => "档三".to_owned(),
             _ => "档一".to_owned(),
         };
+    }
+    for (mut txt, is_loc, is_ht, is_hs) in &mut loc_lbl_q {
+        if is_loc.is_some() {
+            txt.0 = locale.0.badge().to_owned();
+        } else if is_ht.is_some() {
+            txt.0 = match locale.0 {
+                jianghu_core::UiLocale::Zh => "侠客行卷 · 人物与秘藏".to_owned(),
+                jianghu_core::UiLocale::Bilingual => "侠客行卷 · Hero & Codex Scroll".to_owned(),
+                jianghu_core::UiLocale::En => "Jianghu Art-Scroll · Hero & Codex".to_owned(),
+            };
+        } else if is_hs.is_some() {
+            txt.0 = match locale.0 {
+                jianghu_core::UiLocale::Zh => "双层宋刻·现代无衬线字体 · F11 中/EN 切换".to_owned(),
+                jianghu_core::UiLocale::Bilingual => {
+                    "Songti Display × Modern Sans · [F11] 中/EN · RS Rotate".to_owned()
+                }
+                jianghu_core::UiLocale::En => {
+                    "Song Dynasty Wuxia Codex · [LB/RB] Tabs · [F11] Language".to_owned()
+                }
+            };
+        }
     }
 
     for (btn, mut bg, mut border) in &mut tab_btn_q {
@@ -2600,7 +2938,8 @@ pub fn update_character_drawer_right(
             *border = BorderColor::all(Color::NONE);
         }
     }
-    for (tt, mut col) in &mut tab_txt_q {
+    for (tt, mut txt, mut col) in &mut tab_txt_q {
+        txt.0 = tab_label(tt.0, locale.0).to_owned();
         col.0 = if tt.0 == drawer.tab {
             Color::srgb(0.99, 0.95, 0.86)
         } else {
@@ -2640,13 +2979,38 @@ pub fn update_character_drawer_right(
                 sim.gastronomy.total_dish_portions(),
                 sim.gastronomy.ice_cellar_blocks,
             ),
-            DrawerTab::Life => format!(
-                "【百业民生 · 进出口商贸】 {} · 顺差 {:+}文 · 活民{}人 · 传闻{}条",
-                sim.life_sim.weather.label_zh(),
-                sim.trade_supply.trade_balance_wen(),
-                sim.life_sim.residents.len(),
-                sim.life_sim.total_rumors_spread,
-            ),
+            DrawerTab::Life => {
+                let n = sim.desiring_residents.len().max(1);
+                let mean_con = sim
+                    .desiring_residents
+                    .iter()
+                    .map(|r| u32::from(r.conatus_bps))
+                    .sum::<u32>()
+                    / (n as u32 * 100);
+                let ont = &sim.ontology_supply;
+                match locale.0 {
+                    jianghu_core::UiLocale::En => format!(
+                        "LIVING & ONTOLOGY · {} Citizens ({mean_con}%) · 12->48 DAG (Craft {}, Bullwhip {})",
+                        sim.desiring_residents.len(),
+                        ont.total_crafted_finished,
+                        ont.total_bullwhip_overshoots,
+                    ),
+                    jianghu_core::UiLocale::Bilingual => format!(
+                        "【百业民生 · M45×M48】{}活民(均努力{mean_con}%) · 12道48品(造器{}·牛鞭{}) · 顺差{:+}文",
+                        sim.desiring_residents.len(),
+                        ont.total_crafted_finished,
+                        ont.total_bullwhip_overshoots,
+                        sim.trade_supply.trade_balance_wen(),
+                    ),
+                    jianghu_core::UiLocale::Zh => format!(
+                        "【百业民生 · 自驱×本体】{}活民(均努力{mean_con}%) · 12道48品(造器{}·牛鞭{}) · 顺差{:+}文",
+                        sim.desiring_residents.len(),
+                        ont.total_crafted_finished,
+                        ont.total_bullwhip_overshoots,
+                        sim.trade_supply.trade_balance_wen(),
+                    ),
+                }
+            }
             DrawerTab::Surveys => {
                 let cal = sim.survey_runtime.evaluate_calibration(
                     &sim.gastronomy,
@@ -2661,6 +3025,31 @@ pub fn update_character_drawer_right(
                     sim.survey_runtime.current_rice_dou_wen,
                     sim.survey_runtime.current_day_wage_wen,
                 )
+            }
+            DrawerTab::Biopic => {
+                let bio = &sim.biopic;
+                match locale.0 {
+                    jianghu_core::UiLocale::En => format!(
+                        "CULINARY BIOPIC · {} · {}/8 Frontiers · {}/4 Vaults · [A] Next",
+                        bio.current_act.title_en(),
+                        bio.frontiers_conquered_count(),
+                        bio.vaults_raided_count(),
+                    ),
+                    jianghu_core::UiLocale::Bilingual => format!(
+                        "【味圣行纪 · Biopic】{} · 八极{}/8 · 窃库{}/4 · 创味{}道 · [A] 续写",
+                        bio.current_act.title_zh(),
+                        bio.frontiers_conquered_count(),
+                        bio.vaults_raided_count(),
+                        bio.epiphanies.len(),
+                    ),
+                    jianghu_core::UiLocale::Zh => format!(
+                        "【味圣行纪 · 柏格森×斯宾诺莎】{} · 八极{}/8 · 窃府{}/4 · 绝味{}道 · [A] 续写",
+                        bio.current_act.title_zh(),
+                        bio.frontiers_conquered_count(),
+                        bio.vaults_raided_count(),
+                        bio.epiphanies.len(),
+                    ),
+                }
             }
             DrawerTab::Equipped => String::new(),
         };
@@ -2913,33 +3302,175 @@ pub fn update_character_drawer_right(
             DrawerTab::Life => {
                 let life = &sim.life_sim;
                 let trade = &sim.trade_supply;
+                let ont = &sim.ontology_supply;
+                let en = locale.0 == jianghu_core::UiLocale::En;
+                let bi = locale.0 == jianghu_core::UiLocale::Bilingual;
+                let n = sim.desiring_residents.len().max(1);
+                let valid = sim
+                    .desiring_decisions
+                    .iter()
+                    .filter(|d| d.commonsense_valid)
+                    .count();
+                let mean_con = sim
+                    .desiring_residents
+                    .iter()
+                    .map(|r| u32::from(r.conatus_bps))
+                    .sum::<u32>()
+                    / (n as u32 * 100);
+                let mean_dig = sim
+                    .desiring_residents
+                    .iter()
+                    .map(|r| u32::from(r.couture_dignity_bps))
+                    .sum::<u32>()
+                    / (n as u32 * 100);
+                let mut drv_counts = [0u16; jianghu_sim::PsychicDriverKind::COUNT];
+                for d in &sim.desiring_decisions {
+                    drv_counts[d.driver as usize] += 1;
+                }
+                let (top_i, top_c) = drv_counts
+                    .iter()
+                    .enumerate()
+                    .max_by_key(|&(_, &c)| c)
+                    .map_or((5, 0), |(i, &c)| (i, c));
+                let top_drv = match top_i {
+                    0 => jianghu_sim::PsychicDriverKind::LeibnizLockeSontag,
+                    1 => jianghu_sim::PsychicDriverKind::LacanZizekObjetA,
+                    2 => jianghu_sim::PsychicDriverKind::BergsonMemoryCone,
+                    3 => jianghu_sim::PsychicDriverKind::FreudSublimation,
+                    4 => jianghu_sim::PsychicDriverKind::FoucaultCareOfSelf,
+                    5 => jianghu_sim::PsychicDriverKind::SpinozaHegelConatus,
+                    _ => jianghu_sim::PsychicDriverKind::NietzscheExistential,
+                };
                 match idx {
                     0 => (
-                        icons.misc[2].clone(),
-                        format!(
-                            "【进出口商贸】出口 {}文 · 进口 {}文 · 商税 {}文",
-                            trade.export_value_wen,
-                            trade.import_value_wen,
-                            trade.commercial_tax_treasury_wen,
-                        ),
-                        trade.last_trade_headline_zh.clone(),
-                        gold_c,
+                        icons.biopic[7].clone(),
+                        if en {
+                            format!(
+                                "[M45 Autonomous Living] {valid}/{n} Grounded · Conatus {mean_con}% · Couture {mean_dig}%"
+                            )
+                        } else if bi {
+                            format!(
+                                "【自驱民生 · M45 Living】{valid}/{n}合常理 · 努力{mean_con}% · 雅韵{mean_dig}% · 主驱{}",
+                                top_drv.name_en(),
+                            )
+                        } else {
+                            format!(
+                                "【十三哲自驱民生】{valid}/{n}活民合常理 · 均努力{mean_con}% · 国风雅韵{mean_dig}%"
+                            )
+                        },
+                        if en {
+                            format!(
+                                "13-Thinker Lead Driver: {} ({top_c}/{n}) · 200B Zero-Heap POD · 0 Commonsense Breaches",
+                                top_drv.name_en(),
+                            )
+                        } else {
+                            format!(
+                                "主导驱力：{} ({top_c}/{n}人) · 200B 零堆内存 POD · 反媚俗雅韵护栏激活",
+                                top_drv.name_zh(),
+                            )
+                        },
+                        Color::srgb(0.46, 0.94, 0.80),
                     ),
                     1 => (
+                        icons.misc[3].clone(),
+                        if en {
+                            "[M48 6-Layer Ontology DAG] 12 Corr -> 24 Raw -> 10 Stn -> 24 Sub -> 48 SKUs"
+                                .to_owned()
+                        } else if bi {
+                            format!(
+                                "【六层物产本体 · M48 DAG】12道→24原→10坊→24中→48品 · 在途{} · 牛鞭{}",
+                                ont.in_transit.len(),
+                                ont.total_bullwhip_overshoots,
+                            )
+                        } else {
+                            format!(
+                                "【北宋六层物产本体网】12商道→24原材→10工坊→24中材→48品类 · 牛鞭越限{}",
+                                ont.total_bullwhip_overshoots,
+                            )
+                        },
+                        if en {
+                            format!(
+                                "Zero-Bullwhip Base-Stock · In-Transit: {} · Delivered: {} · Crafted: {} · Day {}",
+                                ont.in_transit.len(),
+                                ont.total_shipments_delivered,
+                                ont.total_crafted_finished,
+                                ont.day_cursor,
+                            )
+                        } else {
+                            format!(
+                                "零牛鞭Base-Stock · 在途{}批 · 累计交付{} · 造器{} · 质量守恒100% · 第{}日",
+                                ont.in_transit.len(),
+                                ont.total_shipments_delivered,
+                                ont.total_crafted_finished,
+                                ont.day_cursor,
+                            )
+                        },
+                        gold_c,
+                    ),
+                    2 => (
+                        icons.misc[2].clone(),
+                        if en {
+                            format!(
+                                "[Song Commerce] Export {}w · Import {}w · Commercial Tax {}w",
+                                trade.export_value_wen,
+                                trade.import_value_wen,
+                                trade.commercial_tax_treasury_wen,
+                            )
+                        } else {
+                            format!(
+                                "【进出口商贸】出口 {}文 · 进口 {}文 · 商税 {}文",
+                                trade.export_value_wen,
+                                trade.import_value_wen,
+                                trade.commercial_tax_treasury_wen,
+                            )
+                        },
+                        if en {
+                            format!(
+                                "Balance {:+} Wen · Live 4-Corridor Silk Road, Grand Canal & Mingzhou Maritime Trade",
+                                trade.trade_balance_wen(),
+                            )
+                        } else {
+                            trade.last_trade_headline_zh.clone()
+                        },
+                        Color::srgb(0.96, 0.82, 0.48),
+                    ),
+                    3 => (
                         icons.misc[0].clone(),
-                        format!(
-                            "【北宋民生实况】天气:{} · 购膳{}次 · 食盒外卖{}单 · 诊病{}次",
-                            life.weather.label_zh(),
-                            life.total_meals_bought_live,
-                            sim.gastronomy.takeout_boxes_delivered,
-                            life.total_clinic_treatments_live,
-                        ),
-                        format!("市井风闻：{}", life.latest_gossip_zh),
+                        if en {
+                            format!(
+                                "[Town Pulse] Meals Bought {} · Takeout Boxes {} · Clinic Visits {}",
+                                life.total_meals_bought_live,
+                                sim.gastronomy.takeout_boxes_delivered,
+                                life.total_clinic_treatments_live,
+                            )
+                        } else {
+                            format!(
+                                "【北宋民生实况】天气:{} · 购膳{}次 · 食盒外卖{}单 · 诊病{}次",
+                                life.weather.label_zh(),
+                                life.total_meals_bought_live,
+                                sim.gastronomy.takeout_boxes_delivered,
+                                life.total_clinic_treatments_live,
+                            )
+                        },
+                        if en {
+                            format!(
+                                "Live 32 bound citizens patrolling bridge, tea stalls & apothecary · {} rumors",
+                                life.total_rumors_spread,
+                            )
+                        } else {
+                            format!("市井风闻：{}", life.latest_gossip_zh)
+                        },
                         Color::srgb(0.42, 0.90, 0.84),
                     ),
-                    2..=6 => {
-                        let r_idx = idx - 2;
+                    4..=6 => {
+                        let r_idx = idx - 4;
                         if let Some(res) = life.residents.get(r_idx) {
+                            let des = sim.desiring_residents.get(r_idx);
+                            let dec = sim.desiring_decisions.get(r_idx);
+                            let con_p = des.map_or(72, |d| d.conatus_bps / 100);
+                            let dig_p = des.map_or(76, |d| d.couture_dignity_bps / 100);
+                            let drv_en = dec.map_or("Conatus", |d| d.driver.name_en());
+                            let drv_zh = dec.map_or("自存互认", |d| d.driver.name_zh());
                             let hh_name = life
                                 .households
                                 .get(res.household_id as usize)
@@ -2947,21 +3478,42 @@ pub fn update_character_drawer_right(
                                 .unwrap_or("清河民户");
                             (
                                 icons.gastro[(r_idx + 1) % 6].clone(),
-                                format!(
-                                    "【{} · {}】{} · {} ({}文 · 康{}%)",
-                                    res.name_zh,
-                                    res.role_zh,
-                                    res.goal.label_zh(),
-                                    hh_name,
-                                    res.copper_wen,
-                                    res.health_bps / 100,
-                                ),
-                                format!(
-                                    "手记：{} · 技艺{}% · 饥{}%",
-                                    res.latest_diary_zh,
-                                    res.craft_skill_bps / 100,
-                                    res.hunger_bps / 100,
-                                ),
+                                if en {
+                                    format!(
+                                        "[Citizen #{}] {} · Conatus {}% · Dignity {}% · {}w",
+                                        r_idx + 1,
+                                        drv_en,
+                                        con_p,
+                                        dig_p,
+                                        res.copper_wen,
+                                    )
+                                } else {
+                                    format!(
+                                        "【{} · {}】{} · 努力{}% · 雅韵{}% ({}文)",
+                                        res.name_zh,
+                                        res.role_zh,
+                                        drv_zh,
+                                        con_p,
+                                        dig_p,
+                                        res.copper_wen,
+                                    )
+                                },
+                                if en {
+                                    format!(
+                                        "Craft {}% · Health {}% · Hunger {}% · Grounded M45 Decision",
+                                        res.craft_skill_bps / 100,
+                                        res.health_bps / 100,
+                                        res.hunger_bps / 100,
+                                    )
+                                } else {
+                                    format!(
+                                        "{} · {} · 技艺{}% · 康{}%",
+                                        hh_name,
+                                        res.latest_diary_zh,
+                                        res.craft_skill_bps / 100,
+                                        res.health_bps / 100,
+                                    )
+                                },
                                 Color::srgb(0.92, 0.86, 0.72),
                             )
                         } else {
@@ -2973,18 +3525,30 @@ pub fn update_character_drawer_right(
                         let c1 = &trade.corridors[1];
                         (
                             icons.misc[3].clone(),
-                            format!(
-                                "【四大商路】{}({}) · {}({})",
-                                c0.corridor.name_zh(),
-                                c0.shipments_completed,
-                                c1.corridor.name_zh(),
-                                c1.shipments_completed,
-                            ),
-                            format!(
-                                "{} | {} · [A] 精矿锻兵",
-                                c0.corridor.exports_zh(),
-                                c1.corridor.exports_zh(),
-                            ),
+                            if en {
+                                format!(
+                                    "[Macro Corridors] Maritime({}) · Silk Road({}) · [A] Ore Master Forge",
+                                    c0.shipments_completed, c1.shipments_completed,
+                                )
+                            } else {
+                                format!(
+                                    "【四大商路】{}({}) · {}({}) · [A] 精矿锻兵",
+                                    c0.corridor.name_zh(),
+                                    c0.shipments_completed,
+                                    c1.corridor.name_zh(),
+                                    c1.shipments_completed,
+                                )
+                            },
+                            if en {
+                                "Mingzhou Porcelain & Silk Exports | Hexi Jade, Horse & Tea Imports"
+                                    .to_owned()
+                            } else {
+                                format!(
+                                    "{} | {}",
+                                    c0.corridor.exports_zh(),
+                                    c1.corridor.exports_zh(),
+                                )
+                            },
                             Color::srgb(0.98, 0.66, 0.34),
                         )
                     }
@@ -3047,6 +3611,256 @@ pub fn update_character_drawer_right(
                         "《平江图》359桥/61坊/264巷 + FOC 0-6500m 6带植物谱 · 按 [M] 启封实测SRTM青绿总图".to_owned(),
                         Color::srgb(0.96, 0.80, 0.44),
                     )
+                }
+            }
+            DrawerTab::Biopic => {
+                let bio = &sim.biopic;
+                let en = locale.0 == jianghu_core::UiLocale::En;
+                let bi = locale.0 == jianghu_core::UiLocale::Bilingual;
+                match idx {
+                    0 => (
+                        icons.biopic[0].clone(),
+                        if en {
+                            format!(
+                                "[Act {}/7] {} · Divine Palate {}% · Fame {}",
+                                bio.current_act as u8 + 1,
+                                bio.current_act.title_en(),
+                                bio.divine_guidance_bps / 100,
+                                bio.reputation_fame
+                            )
+                        } else if bi {
+                            format!(
+                                "【{} · {}】天启{}% · 声望{}",
+                                bio.current_act.title_zh(),
+                                bio.current_act.title_en(),
+                                bio.divine_guidance_bps / 100,
+                                bio.reputation_fame
+                            )
+                        } else {
+                            format!(
+                                "【七幕传记】{} · 天启味觉{}% · 江湖声望{}",
+                                bio.current_act.title_zh(),
+                                bio.divine_guidance_bps / 100,
+                                bio.reputation_fame
+                            )
+                        },
+                        if en {
+                            format!(
+                                "{} · [A] Auto-Advance Next Chapter",
+                                bio.current_act.cinema_motif_en()
+                            )
+                        } else {
+                            format!(
+                                "{} · 按 [A] 自动续写下一幕",
+                                bio.current_act.cinema_motif_zh()
+                            )
+                        },
+                        gold_c,
+                    ),
+                    1 => (
+                        icons.biopic[1].clone(),
+                        if en {
+                            format!(
+                                "[10 Instrumental Means] Avg {}/1000 · Knife {} · Agi {} · Trade {} · Brigade {}",
+                                bio.avg_instrumental_mastery(),
+                                bio.instrumental_mastery[0],
+                                bio.instrumental_mastery[5],
+                                bio.instrumental_mastery[2],
+                                bio.instrumental_mastery[9],
+                            )
+                        } else {
+                            format!(
+                                "【十艺皆器 · 均{}】武刀{} 轻身{} 商议{} 臂力{} 格物{} 资本{} 门徒{}",
+                                bio.avg_instrumental_mastery(),
+                                bio.instrumental_mastery[0],
+                                bio.instrumental_mastery[5],
+                                bio.instrumental_mastery[2],
+                                bio.instrumental_mastery[4],
+                                bio.instrumental_mastery[6],
+                                bio.instrumental_mastery[8],
+                                bio.instrumental_mastery[9],
+                            )
+                        },
+                        if en {
+                            "Martial, Social, Trade, Logistics, Strength, Agility, Intellect, Science, Capital, Followers -> [A] Train".to_owned()
+                        } else {
+                            "武道/交际/商议/行货/臂力/轻功/格物/火候/资本/门徒皆护至味 · [A] 砺艺"
+                                .to_owned()
+                        },
+                        Color::srgb(0.96, 0.78, 0.42),
+                    ),
+                    2 => (
+                        icons.biopic[2].clone(),
+                        if en {
+                            format!(
+                                "[8 Extreme Frontiers {}/8] Rare Atoms: {} · Hermit Tricks: {}/8",
+                                bio.frontiers_conquered_count(),
+                                bio.total_rare_ingredients(),
+                                bio.tricks_learned_count(),
+                            )
+                        } else {
+                            format!(
+                                "【八极寻珍 {}/8】采得原子奇材 {}份 · 隐士偏方 {}/8",
+                                bio.frontiers_conquered_count(),
+                                bio.total_rare_ingredients(),
+                                bio.tricks_learned_count(),
+                            )
+                        },
+                        if en {
+                            "Desert · Wasteland · Glacier · Swamp · Rainforest · Volcano · Deep Ocean · Hermit Peaks · [A] Expedition".to_owned()
+                        } else {
+                            "大漠·荒原·冰川·沼泽·热带密林·火山·深海·幽谷绝峰 · [A] 赴下一极境采珍"
+                                .to_owned()
+                        },
+                        Color::srgb(0.38, 0.90, 0.84),
+                    ),
+                    3 => (
+                        icons.biopic[3].clone(),
+                        if en {
+                            format!(
+                                "[Maniac Vault & Viceroy Heists {}/4] Legendary Cookers Liberated: {}/8",
+                                bio.vaults_raided_count(),
+                                bio.cookers_owned_count(),
+                            )
+                        } else {
+                            format!(
+                                "【窃鼎闯府 {}/4】夜闯节度使/权相秘库 · 夺传世厨器 {}/8",
+                                bio.vaults_raided_count(),
+                                bio.cookers_owned_count(),
+                            )
+                        },
+                        if en {
+                            "Salt-Viceroy Ice Vault · Chancellor Cellar · Windcliff Armory · Taihu Jade Pavilion · [A] Heist".to_owned()
+                        } else {
+                            "不窃金银只为宝镬老酵：盐铁冰窖/权相秘库/听风铁窖/太湖冰殿 · [A] 夜闯"
+                                .to_owned()
+                        },
+                        Color::srgb(0.98, 0.48, 0.34),
+                    ),
+                    4 => (
+                        icons.biopic[4].clone(),
+                        if en {
+                            format!(
+                                "[Spinoza Power Web · 10 Cast] Spouse: {} · Affect: {} · Envy {}%",
+                                if bio.married_to_spouse {
+                                    "Married (Su Qingheng)"
+                                } else {
+                                    "Courting"
+                                },
+                                bio.dominant_affect.label_en(),
+                                bio.rival_envy_pressure / 100,
+                            )
+                        } else {
+                            format!(
+                                "【情火权网 · 斯宾诺莎十人图】姻缘:{} · 情动:{} · 权贵嫉火{}%",
+                                if bio.married_to_spouse {
+                                    "与苏青蘅结发"
+                                } else {
+                                    "同灶相知"
+                                },
+                                bio.dominant_affect.label_zh(),
+                                bio.rival_envy_pressure / 100,
+                            )
+                        },
+                        if en {
+                            "Mentor Zhou · Smith Lu · Spouse Su · Brigade · Salt Viceroy · Imperial Chief · Sonic Cult · [A] Vow".to_owned()
+                        } else {
+                            "友情/爱情/婚姻/师徒/嫉火(Invidia)/听味先锋教派动态博弈 · [A] 结发聚义"
+                                .to_owned()
+                        },
+                        Color::srgb(0.98, 0.64, 0.74),
+                    ),
+                    5 => (
+                        icons.biopic[5].clone(),
+                        if en {
+                            format!(
+                                "[Decadent Banquet Trial] {} · Conatus Power {}%",
+                                if bio.decadent_banquet_won {
+                                    "VICTORY — Honest Charcoal Bowl Shattered Vanity"
+                                } else {
+                                    "PENDING — Imperial Court & Viceroy Ambush"
+                                },
+                                bio.conatus_power_bps / 100,
+                            )
+                        } else {
+                            format!(
+                                "【暗宴试炼 · The Menu × 食神】{} · 努力(Conatus){}%",
+                                if bio.decadent_banquet_won {
+                                    "已破浮华暗宴（满座落泪折服）"
+                                } else {
+                                    "待赴御膳总管浮华暗宴"
+                                },
+                                bio.conatus_power_bps / 100,
+                            )
+                        },
+                        if en {
+                            "Shatter elitist decadence & dissolve rival Invidia with one humble memory bowl · [A] Confront".to_owned()
+                        } else {
+                            "以一碗炭火记忆葱油饭击穿权贵浮华，化嫉火为敬畏 · [A] 赴宴破局"
+                                .to_owned()
+                        },
+                        Color::srgb(0.98, 0.80, 0.34),
+                    ),
+                    6 => (
+                        icons.biopic[6].clone(),
+                        if en {
+                            format!(
+                                "[Bergson Matter & Memory Cone] {} Imprints · Durée {}bps · Hash #{:08x}",
+                                bio.memory_cone.len(),
+                                bio.duree_depth_bps,
+                                bio.memory_cone_hash as u32,
+                            )
+                        } else {
+                            format!(
+                                "【柏格森物质与记忆圆锥】已凝{}层记忆 · 绵延(Durée){}bps · #{:08x}",
+                                bio.memory_cone.len(),
+                                bio.duree_depth_bps,
+                                bio.memory_cone_hash as u32,
+                            )
+                        },
+                        if en {
+                            "Every lived trial contracts into sensory apex S — irreversible qualitative time · [A] Synthesize".to_owned()
+                        } else {
+                            "倒置圆锥 S-AB：人生全部经历收缩入舌尖一点，不可逆绵延塑味 · [A] 创味"
+                                .to_owned()
+                        },
+                        Color::srgb(0.58, 0.82, 0.98),
+                    ),
+                    _ => {
+                        let ep_cnt = bio.epiphanies.len();
+                        let ep_desc = bio.epiphanies.last().map_or_else(
+                            || {
+                                if en {
+                                    "Press [A] to contract Memory Cone into an unrepeatable 64-bit Epiphany Dish".to_owned()
+                                } else {
+                                    "按 [A] 收缩全部记忆圆锥 × 八极原子奇材 × 传世宝镬创制无穷新味".to_owned()
+                                }
+                            },
+                            |ep| {
+                                if en {
+                                    format!("Latest: {} [#{:08x}]", ep.title_en, ep.epiphany_hash as u32)
+                                } else {
+                                    format!("最新绝味：{} [#{:08x}]", ep.title_zh, ep.epiphany_hash as u32)
+                                }
+                            },
+                        );
+                        (
+                            icons.biopic[7].clone(),
+                            if en {
+                                format!(
+                                    "[Creative Evolution Infinity · {} Dishes] Spinoza Amor Intellectualis",
+                                    ep_cnt
+                                )
+                            } else {
+                                format!(
+                                    "【创造进化 · 无穷圣味 ({}道)】斯宾诺莎神即自然 × 理智之爱",
+                                    ep_cnt
+                                )
+                            },
+                            ep_desc,
+                            Color::srgb(0.98, 0.88, 0.46),
+                        )
+                    }
                 }
             }
             DrawerTab::Equipped => (

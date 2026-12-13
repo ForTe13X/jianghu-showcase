@@ -3,26 +3,45 @@
 //! seamless indoor/outdoor action combat, destructible props, and Six Doors crime escalation.
 
 pub mod agents;
+pub mod biopic_legend;
 pub mod deck;
+pub mod desiring_living;
+pub mod domain_reality;
 pub mod gastronomy;
 pub mod hyper_scale;
 pub mod kernels;
 pub mod life_sim;
 pub mod lisp_rules;
+pub mod mountain_ordeal;
+pub mod mountain_trials;
+pub mod narrative_exam;
+pub mod ontology_supply;
 pub mod open_road;
+pub mod playtester;
 pub mod sim;
 pub mod society;
 pub mod survey_calibration;
 pub mod timing_wheel;
 pub mod trade_supply;
+pub mod weather;
 
 pub use agents::{
     AI_ATTACK, AI_CHASE, AI_DEAD, AI_FLEE, AI_GUARD, AI_IDLE, AI_PATROL, AI_STUNNED, ANIM_ATTACK,
     ANIM_DASH, ANIM_DEAD, ANIM_GUARD, ANIM_IDLE, ANIM_RUN, ANIM_WALK, AgentStore,
     DEFAULT_POPULATION, MacroEvent, MacroEventKind, SimTier,
 };
+pub use biopic_legend::{CulinaryBiopicState, PowerWebLiveNode};
 pub use deck::{
     DECK_SIZE, OFFERINGS_PER_PAGE, OfferingDeck, OfferingSkill, PAGE_COUNT, PAGE_TITLES,
+};
+pub use desiring_living::{
+    CompactSongResident, CoupledSongCohortReport, MEMORY_CONE_CAP, MemoryConeSlot,
+    PreparedSongDayContext, PsychicDriverKind, SONG_ASSEMBLAGE_COUNT, SONG_ASSEMBLAGE_SPECS,
+    SongAssemblageKind, SongAssemblageSpec, SongDesiringDecision, SongWorldContext,
+    run_coupled_song_cohort, run_coupled_song_cohort_parallel,
+};
+pub use domain_reality::{
+    DomainCheckResult, DomainDiscipline, DomainRealityReport, run_domain_reality_audit,
 };
 pub use gastronomy::{
     CULINARY_VENUE_COUNT, CULINARY_VENUE_NAMES, CookedCreation, CulinaryCategory, CulinaryGrade,
@@ -45,9 +64,22 @@ pub use lisp_rules::{
     eval_song_hard_axioms_aot, eval_song_soft_batch_aot, eval_song_soft_batch_vm,
     eval_song_soft_score_aot,
 };
+pub use mountain_ordeal::{MountainOrdealState, SacredMountainKind};
+pub use mountain_trials::{
+    MOUNTAIN_BOSS_CASTER_BASE, MountainBossKind, MountainBossLive, MountainTrialState,
+};
+pub use narrative_exam::{
+    EXAM_INVARIANT_COUNT, NarrativeExamCheck, NarrativeLifeExamReport, run_m49_narrative_life_exam,
+};
+pub use ontology_supply::{OntologySupplyState, TransitShipment};
 pub use open_road::{
     CoachState, OpenRoadWorldState, OpenWorldPoi, RoadRole, SimRoadTraveler, SimTradeCoach,
     TravelSurvivalState,
+};
+pub use playtester::{
+    AutonomousPlayerBot, AutonomousPlaytestSuiteReport, DefectOracleKind, DefectReproCapsule,
+    IntentReplayStep, PersonaPlaytestReport, PlaytestPersona, run_m50_autonomous_playtest_suite,
+    run_persona_playtest,
 };
 pub use sim::{
     ActiveBossInfo, ActiveTombState, BossTelegraphShape, CombatLogEntry, DamagePopupKind,
@@ -69,3 +101,4 @@ pub use trade_supply::{
     COMMODITY_COUNT, CorridorShipmentState, EmpireTradeSupplyState, ItemSupplyChainTrace,
     MacroCommodity, TRADE_CORRIDOR_COUNT, TradeCorridor,
 };
+pub use weather::{SongSeason, WeatherRegime, WeatherSeasonState};

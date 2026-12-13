@@ -263,6 +263,9 @@ pub struct LivingResident {
 #[derive(Clone, Debug)]
 pub struct LivingWorldRoutineState {
     pub residents: Vec<LivingResident>,
+    /// M46 O(1) reverse-lookup LUT (`agent_idx -> resident index`, `u8::MAX` = unbound),
+    /// replacing the O(32) linear scan inside `SimWorld::step`'s Tier-0 hot loop.
+    agent_to_resident: Vec<u8>,
     pub households: Vec<SongHousehold>,
     pub weather: AmbientWeather,
     pub yamen_tax_treasury_wen: u32,
@@ -665,6 +668,7 @@ impl LivingWorldRoutineState {
     pub fn new_unbound() -> Self {
         Self {
             residents: Vec::new(),
+            agent_to_resident: Vec::new(),
             households: HOUSEHOLD_NAMES
                 .iter()
                 .enumerate()
@@ -817,8 +821,15 @@ impl LivingWorldRoutineState {
             })
             .collect();
 
+        let max_agent_idx = residents.iter().map(|r| r.agent_idx).max().unwrap_or(0);
+        let mut agent_to_resident = vec![u8::MAX; max_agent_idx + 1];
+        for (ri, r) in residents.iter().enumerate() {
+            agent_to_resident[r.agent_idx] = ri as u8;
+        }
+
         Self {
             residents,
+            agent_to_resident,
             households,
             weather: AmbientWeather::ClearMild,
             yamen_tax_treasury_wen: 1_200,
@@ -834,10 +845,15 @@ impl LivingWorldRoutineState {
         }
     }
 
-    /// Looks up the bound `LivingResident` (if any) for a Tier-0 `agent_idx` in O(32).
-    #[inline]
+    /// Looks up the bound `LivingResident` (if any) for a Tier-0 `agent_idx` in O(1).
+    #[inline(always)]
     pub fn resident_for_agent(&self, agent_idx: usize) -> Option<&LivingResident> {
-        self.residents.iter().find(|r| r.agent_idx == agent_idx)
+        let slot = *self.agent_to_resident.get(agent_idx)?;
+        if slot == u8::MAX {
+            None
+        } else {
+            self.residents.get(slot as usize)
+        }
     }
 
     /// Steps every bound living resident's circadian planner, physiological needs, road-graph

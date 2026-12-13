@@ -1,0 +1,56 @@
+{
+  "pipeline": "M54 Parallel Blender 5.3.0 Sacred Mountain Asset Pipeline",
+  "wall_seconds": 1.17,
+  "cumulative_worker_seconds": 6.74,
+  "parallel_speedup": 5.76,
+  "assets": [
+    {
+      "file": "huashan_cliff_pine.glb",
+      "size_kib": 344.4,
+      "triangles": 1168,
+      "vertices": 3019,
+      "packed_images": 3,
+      "bake_s": 1.16
+    },
+    {
+      "file": "mountain_iron_chain_post.glb",
+      "size_kib": 208.6,
+      "triangles": 1120,
+      "vertices": 1718,
+      "packed_images": 2,
+      "bake_s": 1.1
+    },
+    {
+      "file": "cliff_rest_pavilion.glb",
+      "size_kib": 143.1,
+      "triangles": 788,
+      "vertices": 1054,
+      "packed_images": 2,
+      "bake_s": 1.11
+    },
+    {
+      "file": "huashan_sword_stele.glb",
+      "size_kib": 198.1,
+      "triangles": 920,
+      "vertices": 1419,
+      "packed_images": 2,
+      "bake_s": 1.11
+    },
+    {
+      "file": "emei_golden_summit_hall.glb",
+      "size_kib": 594.6,
+      "triangles": 5272,
+      "vertices": 7998,
+      "packed_images": 3,
+      "bake_s": 1.16
+    },
+    {
+      "file": "mountain_incense_pagoda.glb",
+      "size_kib": 74.5,
+      "triangles": 240,
+      "vertices": 360,
+      "packed_images": 1,
+      "bake_s": 1.1
+    }
+  ]
+}

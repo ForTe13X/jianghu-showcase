@@ -30,8 +30,8 @@ mod wuxia_overlay;
 use actors::{
     m, spawn_actors, sync_articulated_npc_and_creature_limbs, sync_boss_skinned_animations,
     sync_hero_activity_bones_and_weapons, sync_hero_skinned_animation, sync_hero_uniform_and_aura,
-    sync_hm08_facs_and_npc_clips, sync_horse_mounts, sync_npcs_and_projectiles,
-    sync_player_and_telegraph,
+    sync_hm08_facs_and_npc_clips, sync_horse_mounts, sync_mountain_trial_bosses_and_rim_light,
+    sync_npcs_and_projectiles, sync_player_and_telegraph,
 };
 use audio_synth::{LiveAudioBank, ZoneTheme};
 use bevy::{
@@ -71,9 +71,9 @@ use chunk_stream::{init_continent_chunk_streamer, sync_continent_chunk_streamer}
 use crowd_vat::{SongCrowdVatPlugin, sync_song_crowd_vat};
 use distant_lod::{init_distant_lod, sync_distant_lod};
 use hud::{
-    EldenCrossState, HudDebugState, spawn_hud, update_boss_bar_hud, update_elden_cross_hud,
-    update_hud_caption_and_combo, update_hud_deck, update_hud_panels, update_hud_rage_seal,
-    update_hud_vitals_and_context,
+    ActiveUiLocale, EldenCrossState, HudDebugState, spawn_hud, update_boss_bar_hud,
+    update_elden_cross_hud, update_hud_caption_and_combo, update_hud_deck, update_hud_mmorpg_icons,
+    update_hud_panels, update_hud_rage_seal, update_hud_vitals_and_context,
 };
 use jianghu_core::{ContentRegistry, SaveSnapshot};
 use jianghu_sim::{DEFAULT_POPULATION, PlayerIntent, RAGE_MAX_BPS, SimWorld};
@@ -104,7 +104,7 @@ use world_render::{
 };
 use wuxia_mythos::{M35OverlayState, spawn_m35_overlays, sync_m35_overlays};
 use wuxia_overlay::{
-    spawn_wuxia_overlay, sync_minimap_poi_pips, update_minimap_overlay,
+    spawn_wuxia_overlay, sync_minimap_poi_pips, update_minimap_buff_tray, update_minimap_overlay,
     update_world_nameplates_and_popups,
 };
 
@@ -190,6 +190,19 @@ impl LaunchConfig {
                 "--m38-showcase" => cfg.showcase = Some(ShowcaseKind::ContinentCharactersM38),
                 "--m39-showcase" => cfg.showcase = Some(ShowcaseKind::LivingGastronomyM39),
                 "--m40-showcase" => cfg.showcase = Some(ShowcaseKind::UnifiedSurveysM40),
+                "--m41-showcase" => cfg.showcase = Some(ShowcaseKind::CulinaryBiopicM41),
+                "--m42-multicohort-qa" => cfg.showcase = Some(ShowcaseKind::MultiCohortQaM42),
+                "--m43-hud-showcase" => cfg.showcase = Some(ShowcaseKind::MmorpgHudM43),
+                "--m44-asset-refinement" => cfg.showcase = Some(ShowcaseKind::AssetRefinementM44),
+                "--m45-autonomous-living" => cfg.showcase = Some(ShowcaseKind::AutonomousLivingM45),
+                "--m47-guofeng-couture" => cfg.showcase = Some(ShowcaseKind::GuofengCoutureM47),
+                "--m48-ontology-pipeline" => cfg.showcase = Some(ShowcaseKind::OntologyPipelineM48),
+                "--m49-living-odyssey" => cfg.showcase = Some(ShowcaseKind::LivingOdysseyM49),
+                "--m51-visual-patrol" => {
+                    cfg.showcase = Some(ShowcaseKind::AutonomousVisualPatrolM51)
+                }
+                "--m52-full-integration" => cfg.showcase = Some(ShowcaseKind::FullIntegrationM52),
+                "--m55-sacred-mountains" => cfg.showcase = Some(ShowcaseKind::SacredMountainsM55),
                 "--track-log" => {
                     if let Some(v) = args.next() {
                         cfg.track_log = Some(PathBuf::from(v));
@@ -407,6 +420,7 @@ fn main() {
                     sync_raid_zones_and_chests,
                     sync_m3_atmosphere_and_traffic,
                     sync_player_and_telegraph,
+                    sync_mountain_trial_bosses_and_rim_light,
                     sync_hero_uniform_and_aura,
                     sync_hero_skinned_animation,
                     sync_hero_activity_bones_and_weapons,
@@ -439,8 +453,13 @@ fn main() {
                     update_hud_deck,
                     update_hud_vitals_and_context,
                     update_hud_rage_seal,
+                    update_hud_mmorpg_icons,
                     update_elden_cross_hud,
+                )
+                    .chain(),
+                (
                     update_minimap_overlay,
+                    update_minimap_buff_tray,
                     sync_minimap_poi_pips,
                     update_world_nameplates_and_popups,
                     update_character_paperdoll,
@@ -483,6 +502,7 @@ fn main() {
                     .chain(),
                 (
                     sync_player_and_telegraph,
+                    sync_mountain_trial_bosses_and_rim_light,
                     sync_hero_uniform_and_aura,
                     sync_hero_skinned_animation,
                     sync_hero_activity_bones_and_weapons,
@@ -520,8 +540,13 @@ fn main() {
                     update_hud_deck,
                     update_hud_vitals_and_context,
                     update_hud_rage_seal,
+                    update_hud_mmorpg_icons,
                     update_elden_cross_hud,
+                )
+                    .chain(),
+                (
                     update_minimap_overlay,
+                    update_minimap_buff_tray,
                     sync_minimap_poi_pips,
                     update_world_nameplates_and_popups,
                     update_character_paperdoll,
@@ -762,8 +787,9 @@ fn setup_scene(
         Transform::from_xyz(42.0, 34.0, 26.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    spawn_hud(&mut commands, &asset_server, director.is_some());
-    spawn_wuxia_overlay(&mut commands, &asset_server, &sim.scene);
+    let icons = ui_icons::WuxiaIconAtlas::build(&mut images);
+    spawn_hud(&mut commands, &asset_server, &icons, director.is_some());
+    spawn_wuxia_overlay(&mut commands, &asset_server, &sim.scene, &icons);
     spawn_character_drawer(
         &mut commands,
         &asset_server,
@@ -771,7 +797,9 @@ fn setup_scene(
         &mut meshes,
         &mut materials,
         preview_hero_glb,
+        &icons,
     );
+    commands.insert_resource(icons);
     spawn_world_map_ui(&mut commands, &asset_server, &mut images, &sim.scene);
     spawn_m35_overlays(&mut commands, &asset_server, &sim.scene);
 }
@@ -790,6 +818,7 @@ fn step_showcase_offscreen(
     mut drawer: ResMut<CharacterDrawerState>,
     mut world_map: ResMut<WorldMapState>,
     mut m35_overlay: ResMut<M35OverlayState>,
+    mut locale: ResMut<ActiveUiLocale>,
     mut dt_step: ResMut<FrameSimDelta>,
     mut fps_res: ResMut<PerfCounter>,
 ) {
@@ -901,6 +930,9 @@ fn step_showcase_offscreen(
         );
     }
     let step = director.evaluate(frame, sim);
+    if let Some(loc) = director.locale_override {
+        locale.0 = loc;
+    }
     if let Some((plate, alpha)) = step.cg_plate {
         m35_overlay.active_plate = Some(plate);
         m35_overlay.cg_alpha = alpha;
@@ -939,6 +971,7 @@ fn step_showcase_offscreen(
             5 => DrawerTab::Skills,
             6 => DrawerTab::Gastronomy,
             7 => DrawerTab::Surveys,
+            8 => DrawerTab::Biopic,
             _ => DrawerTab::Equipped,
         };
         if tab_idx == 5 {
@@ -947,6 +980,8 @@ fn step_showcase_offscreen(
             drawer.focused_row = 0; // Focus `蟹酿橙` flagship dish in Gastronomy workbench!
         } else if tab_idx == 7 {
             drawer.focused_row = 0; // Focus Pillar 1 Yuanfeng Jiuyu Zhi in Unified Survey dashboard!
+        } else if tab_idx == 8 {
+            drawer.focused_row = 0; // Focus Act chronicle in Culinary Biopic dashboard!
         }
     }
     if step.ensure_full_rage {
@@ -957,9 +992,43 @@ fn step_showcase_offscreen(
     // Qinghe Street at frame 960 for the roaring `天下无狗` climax!
     if matches!(
         cfg.showcase,
-        Some(ShowcaseKind::LivingGastronomyM39 | ShowcaseKind::UnifiedSurveysM40)
+        Some(
+            ShowcaseKind::LivingGastronomyM39
+                | ShowcaseKind::UnifiedSurveysM40
+                | ShowcaseKind::CulinaryBiopicM41
+                | ShowcaseKind::MultiCohortQaM42
+                | ShowcaseKind::AssetRefinementM44
+                | ShowcaseKind::AutonomousLivingM45
+                | ShowcaseKind::GuofengCoutureM47
+                | ShowcaseKind::OntologyPipelineM48
+                | ShowcaseKind::LivingOdysseyM49
+                | ShowcaseKind::AutonomousVisualPatrolM51
+                | ShowcaseKind::FullIntegrationM52
+                | ShowcaseKind::SacredMountainsM55
+        )
     ) {
-        if frame < 960 {
+        let climax_f = if matches!(
+            cfg.showcase,
+            Some(ShowcaseKind::MultiCohortQaM42 | ShowcaseKind::AssetRefinementM44)
+        ) {
+            780
+        } else if matches!(
+            cfg.showcase,
+            Some(
+                ShowcaseKind::AutonomousLivingM45
+                    | ShowcaseKind::GuofengCoutureM47
+                    | ShowcaseKind::OntologyPipelineM48
+                    | ShowcaseKind::LivingOdysseyM49
+                    | ShowcaseKind::AutonomousVisualPatrolM51
+                    | ShowcaseKind::FullIntegrationM52
+                    | ShowcaseKind::SacredMountainsM55
+            )
+        ) {
+            630
+        } else {
+            960
+        };
+        if frame < climax_f {
             sim.boss_telegraphs.clear();
             for i in 0..sim.agents.tier0_count {
                 if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8 {
@@ -970,7 +1039,7 @@ fn step_showcase_offscreen(
                     sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
                 }
             }
-        } else if frame == 960 {
+        } else if frame == climax_f {
             let mut staged = 0i32;
             for i in 0..sim.agents.tier0_count {
                 if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
@@ -978,6 +1047,36 @@ fn step_showcase_offscreen(
                 {
                     sim.agents.rel_x_mm[i] = -1_200 + (staged % 4) * 2_200;
                     sim.agents.rel_z_mm[i] = 7_600 + (staged / 4) * 2_200;
+                    sim.agents.ai_state[i] = jianghu_sim::AI_CHASE;
+                    staged += 1;
+                }
+            }
+        }
+    } else if matches!(cfg.showcase, Some(ShowcaseKind::MmorpgHudM43)) {
+        // Keep street sub-bandits (`x < 35 m`) off serene Qinghe Street / Winehouse during Beats 0..2,
+        // while keeping Blackwind Fortress Boss (`x = 62 m`) untouched for Beats 3..6!
+        if frame < 135 {
+            sim.boss_telegraphs.clear();
+            for i in 0..sim.agents.tier0_count {
+                if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
+                    && sim.agents.rel_x_mm[i] < 35_000
+                {
+                    sim.agents.rel_x_mm[i] = -52_000 - ((i as i32 % 5) * 1_800);
+                    sim.agents.rel_z_mm[i] = -36_000 - ((i as i32 % 4) * 1_800);
+                    sim.agents.vel_x_mm[i] = 0;
+                    sim.agents.vel_z_mm[i] = 0;
+                    sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
+                }
+            }
+        } else if frame == 496 {
+            let mut staged = 0i32;
+            for i in 0..sim.agents.tier0_count {
+                if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
+                    && sim.agents.ai_state[i] != jianghu_sim::AI_DEAD
+                    && staged < 5
+                {
+                    sim.agents.rel_x_mm[i] = 1_200 + (staged % 3) * 1_600;
+                    sim.agents.rel_z_mm[i] = 5_800 + (staged / 3) * 1_600;
                     sim.agents.ai_state[i] = jianghu_sim::AI_CHASE;
                     staged += 1;
                 }
@@ -997,7 +1096,7 @@ fn step_showcase_offscreen(
                 .map_or(0, |b| sim.scene.building_base_y_mm(b.id));
             b_base + i32::from(sim.player.floor_level) * 3_450 + 50
         } else {
-            sim.scene.terrain_height_at(tx, tz, 30_000).0
+            sim.scene.terrain_height_at(tx, tz, 50_000).0
         };
         sim.player.vel_x_mm = 0;
         sim.player.vel_y_mm = 0;
@@ -1067,6 +1166,10 @@ fn step_showcase_offscreen(
             sub_intent.sell_material = None;
             sub_intent.ore_forge_slot = None;
             sub_intent.cook_song_dish = None;
+            sub_intent.biopic_action = None;
+            sub_intent.cycle_weather = false;
+            sub_intent.set_weather = None;
+            sub_intent.start_mountain_trial = None;
         }
         sim.step(sub_intent);
         let tick = sim.tick;
@@ -1095,6 +1198,7 @@ struct LiveAuxParams<'w> {
     dt_step: ResMut<'w, FrameSimDelta>,
     fps_res: ResMut<'w, PerfCounter>,
     cross: ResMut<'w, EldenCrossState>,
+    locale: ResMut<'w, ActiveUiLocale>,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -1196,6 +1300,9 @@ fn step_interactive_live(
         };
         rig.archviz_pose = None;
     }
+    if keys.just_pressed(KeyCode::F11) {
+        aux.locale.0 = aux.locale.0.next();
+    }
     if !drawer.open && keys.just_pressed(KeyCode::Tab) {
         rig.lock_on_active = !rig.lock_on_active;
     }
@@ -1284,6 +1391,9 @@ fn step_interactive_live(
     }
 
     let ui_act = std::mem::take(&mut *pending_ui);
+    if ui_act.cycle_locale {
+        aux.locale.0 = aux.locale.0.next();
+    }
     let ui_modal = drawer.open || ui_act.map_open;
     let mut trigger_held = mouse.pressed(MouseButton::Left) && !ui_modal;
     let mut guard_held = mouse.pressed(MouseButton::Right) && !ui_modal;
@@ -1322,6 +1432,7 @@ fn step_interactive_live(
     let toggle_mount = !ui_modal && keys.just_pressed(KeyCode::KeyR);
     let reset_tomb_dungeon = !ui_modal && keys.just_pressed(KeyCode::KeyG);
     let scout_pressed = !ui_modal && keys.just_pressed(KeyCode::F8);
+    let cycle_weather = !ui_modal && keys.just_pressed(KeyCode::F4);
     let cycle_menpai = (!ui_modal && keys.just_pressed(KeyCode::KeyP)) || ui_act.cycle_menpai;
     let mut cycle_weapon = !ui_modal && keys.just_pressed(KeyCode::KeyI);
     let alt_held = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
@@ -1592,6 +1703,10 @@ fn step_interactive_live(
         sell_material: ui_act.sell_material,
         ore_forge_slot,
         cook_song_dish: ui_act.cook_song_dish,
+        biopic_action: ui_act.biopic_action,
+        cycle_weather,
+        set_weather: None,
+        start_mountain_trial: None,
     };
 
     rig.accum_sec += dt;
@@ -1626,6 +1741,10 @@ fn step_interactive_live(
             step_intent.sell_material = None;
             step_intent.ore_forge_slot = None;
             step_intent.cook_song_dish = None;
+            step_intent.biopic_action = None;
+            step_intent.cycle_weather = false;
+            step_intent.set_weather = None;
+            step_intent.start_mountain_trial = None;
         }
         sim.step(step_intent);
         rig.accum_sec -= fixed;

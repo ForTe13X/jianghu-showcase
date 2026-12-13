@@ -242,6 +242,16 @@ pub struct PlayerIntent {
     pub scout_pressed: bool,
     /// M39: Execute 5-stage Northern Song culinary pipeline `(dish_id 0..36, vessel_u8 0..8)`.
     pub cook_song_dish: Option<(u8, u8)>,
+    /// M41: Advance Culinary Master Biopic chapter / extreme frontier expedition / Viceroy vault heist /
+    /// Bergson Creative Evolution dish synthesis (`0`=Brigade, `1..=8`=Extreme Frontier, `10..=13`=Vault Heist,
+    /// `20`=Romance & Power Web, `21`=Banquet Trial, `22`=Creative Evolution Dish, `255`=Auto Next Chapter).
+    pub biopic_action: Option<u8>,
+    /// M56: Cycle dynamic Northern Song weather regime (`F7` live weather preview: Clear/Mist/Rain/Snow/Monsoon/Afterglow).
+    pub cycle_weather: bool,
+    /// M56: Pin a specific `WeatherRegime` (`0..=5`) deterministically for showcases & testing.
+    pub set_weather: Option<u8>,
+    /// M57: Start a Sacred Mountain Menpai Boss Sparring Trial (`Some(0)` Huashan, `Some(1)` Emei).
+    pub start_mountain_trial: Option<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -864,6 +874,25 @@ pub struct SimWorld {
     /// M40 Unified 6-Pillar Real-World Survey Runtime Calibration (1080 CE census/tax, SRTM DEM,
     /// WorldClim agro-terroir, Yuanfeng wages/rice prices, Pingjiang/Yingzao Fashi & USGS spectral).
     pub survey_runtime: crate::survey_calibration::SurveyRuntimeState,
+    /// M41 Culinary Master Biopic Narrative & Bergson × Spinoza Atomic Spatiotemporal Engine
+    /// (zero extra bytes on 100K `AgentStore` SoA arrays).
+    pub biopic: crate::biopic_legend::CulinaryBiopicState,
+    /// M45 Adapted `<bevy-survival-lab>` 13-Thinker Autonomous Living Desiring-Function coupled
+    /// 1-to-1 onto Qinghe's 32 live town residents (`CompactSongResident`, zero-heap POD).
+    pub desiring_residents:
+        [crate::desiring_living::CompactSongResident; crate::life_sim::LIVING_RESIDENT_COUNT],
+    pub desiring_decisions:
+        [crate::desiring_living::SongDesiringDecision; crate::life_sim::LIVING_RESIDENT_COUNT],
+    pub desiring_steps_total: u32,
+    /// M48 Formal 6-Layer Northern Song Material & Item Ontology Supply Network (strict BoM +
+    /// zero-bullwhip Base-Stock lead-time replenishment across 12 corridors & 48 finished supplies).
+    pub ontology_supply: crate::ontology_supply::OntologySupplyState,
+    /// M54 Deterministic Sacred Mountain-Climbing Ordeal & Nature-Reverence Engine (Huashan / Emei / Wudang).
+    pub mountain_ordeal: crate::mountain_ordeal::MountainOrdealState,
+    /// M56 Deterministic Four-Season & Dynamic Weather Simulation Engine coupled to Mountains & Maritime Port.
+    pub weather: crate::weather::WeatherSeasonState,
+    /// M57 Deterministic Sacred Mountain Menpai Boss Sparring Trials (`风清玄 · 华山剑圣` & `灭绝静慧 · 峨眉宗师`).
+    pub mountain_trials: crate::mountain_trials::MountainTrialState,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
     prev_charge_stage: u8,
@@ -964,6 +993,14 @@ impl SimWorld {
                 gallop_phase_u16: 0,
             })
             .collect();
+        let desiring_seed = seed ^ 0x4D45_534F_4E47_4C56;
+        let desiring_residents = std::array::from_fn(|idx| {
+            crate::desiring_living::CompactSongResident::from_seed(idx as u32, desiring_seed)
+        });
+        let init_ctx = crate::desiring_living::SongWorldContext::default();
+        let desiring_decisions = std::array::from_fn(|idx| {
+            desiring_residents[idx].evaluate_desiring_grounded(&init_ctx)
+        });
         let mut world = Self {
             tick: 0,
             rng,
@@ -1079,6 +1116,14 @@ impl SimWorld {
             life_sim,
             trade_supply: crate::trade_supply::EmpireTradeSupplyState::new(),
             survey_runtime: crate::survey_calibration::SurveyRuntimeState::default(),
+            biopic: crate::biopic_legend::CulinaryBiopicState::new(),
+            desiring_residents,
+            desiring_decisions,
+            desiring_steps_total: 0,
+            ontology_supply: crate::ontology_supply::OntologySupplyState::new(),
+            mountain_ordeal: crate::mountain_ordeal::MountainOrdealState::new(),
+            weather: crate::weather::WeatherSeasonState::new(),
+            mountain_trials: crate::mountain_trials::MountainTrialState::new(),
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
@@ -1124,6 +1169,15 @@ impl SimWorld {
                 }
             }
             return best.map(|(_, x, z)| (x, z, "古墓重甲兵俑"));
+        }
+        if let Some(mb) = self.mountain_trials.active_boss() {
+            let dx = i64::from(mb.x_mm - px);
+            let dz = i64::from(mb.z_mm - pz);
+            if dx * dx + dz * dz <= max_d2
+                && (self.player.elevation_mm - mb.elevation_mm).abs() <= 6_000
+            {
+                return Some((mb.x_mm, mb.z_mm, mb.kind.name_zh()));
+            }
         }
         if let Some(hw) = self
             .open_road
@@ -1196,6 +1250,38 @@ impl SimWorld {
                     max_hp: b.max_hp.max(1),
                     posture: ((b.poise.max(0) * 100) / b.max_poise.max(1)).clamp(0, 100),
                     enraged: b.phase >= 2,
+                    casting_zh,
+                    cast_progress_bps,
+                });
+            }
+        }
+        // M57: Surface active Sacred Mountain Grandmaster sparring duel on top-center raid boss bar!
+        if let Some(mb) = self.mountain_trials.active_boss() {
+            let dx = i64::from(mb.x_mm - self.player.x_mm);
+            let dz = i64::from(mb.z_mm - self.player.z_mm);
+            let max_d2 = i64::from(max_dist_mm.max(26_000)) * i64::from(max_dist_mm.max(26_000));
+            if dx * dx + dz * dz <= max_d2
+                && (self.player.elevation_mm - mb.elevation_mm).abs() <= 8_000
+            {
+                let cid = mb.kind.caster_id();
+                let tg = self.boss_telegraphs.iter().find(|t| t.caster_idx == cid);
+                let (casting_zh, cast_progress_bps) = match tg {
+                    Some(t) => {
+                        let pct = ((u32::from(t.age_ticks) * 10_000)
+                            / u32::from(t.windup_ticks.max(1)))
+                        .min(10_000) as u16;
+                        (Some(t.title_zh), pct)
+                    }
+                    None => (None, 0),
+                };
+                return Some(ActiveBossInfo {
+                    idx: cid,
+                    title_zh: mb.kind.name_zh(),
+                    role_zh: mb.kind.role_zh(),
+                    hp: mb.hp.max(0),
+                    max_hp: mb.max_hp.max(1),
+                    posture: ((mb.poise.max(0) * 100) / mb.max_poise.max(1)).clamp(0, 100),
+                    enraged: mb.phase >= 2,
                     casting_zh,
                     cast_progress_bps,
                 });
@@ -1597,6 +1683,30 @@ impl SimWorld {
                 self.push_log(msg, col);
                 handled = true;
             }
+            if !handled
+                && let Some((kind, msg, rgb)) = self.mountain_trials.try_challenge_nearby(
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    self.player.elevation_mm,
+                )
+            {
+                let (bx, bz, by) = kind.home_mm();
+                self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.90);
+                self.emit_vfx(
+                    SimVfxKind::QiEmpowerDome,
+                    bx,
+                    by + 200,
+                    bz,
+                    0,
+                    4_600,
+                    2,
+                    true,
+                    rgb,
+                    [rgb[0] * 4.2, rgb[1] * 4.2, rgb[2] * 4.2],
+                );
+                self.push_log(msg, rgb);
+                handled = true;
+            }
             if !handled {
                 self.try_travel_nearby_waypost();
             }
@@ -1674,11 +1784,69 @@ impl SimWorld {
         if buff_changed {
             self.recompute_hero_stats();
         }
+        if let Some(act_code) = intent.biopic_action {
+            let shichen = ((self.solar_hour_bps as usize * 12) / 10_000).min(11) as u8;
+            let (msg, rgb) = self.biopic.execute_action(
+                act_code,
+                u32::from(self.day_count),
+                shichen,
+                &mut self.rng,
+            );
+            self.emit_audio(SimAudioKind::CookSizzle, 0.0, 0.72);
+            self.push_log(msg, rgb);
+        }
+        if self.tick.is_multiple_of(180) {
+            let shichen = ((self.solar_hour_bps as usize * 12) / 10_000).min(11) as u8;
+            self.biopic.on_shichen_tick(
+                u32::from(self.day_count),
+                shichen,
+                self.gastronomy.dishes_cooked_total as u32,
+                self.windows_breached_total,
+                self.hero_build.copper_wen,
+            );
+        }
         if intent.reset_raids {
             self.reset_raid_zones();
         }
         if let Some(reg_u8) = intent.travel_region {
             self.travel_to_region(WorldRegionId::from_u8(reg_u8));
+        }
+        if intent.cycle_weather {
+            let next = self.weather.cycle_regime();
+            self.push_log(
+                format!(
+                    "【天时切换】{} · {}（{:.1}°C）",
+                    self.weather.season.name_zh(),
+                    next.name_zh(),
+                    f32::from(self.weather.ambient_temp_c_tenths) * 0.1
+                ),
+                [0.64, 0.86, 0.96],
+            );
+        } else if let Some(w_u8) = intent.set_weather {
+            self.weather
+                .set_regime(crate::weather::WeatherRegime::from_u8(w_u8), 1_800);
+        }
+        if let Some(trial_u8) = intent.start_mountain_trial {
+            let kind = crate::mountain_trials::MountainBossKind::from_u8(trial_u8);
+            let (msg, rgb) = self.mountain_trials.start_trial(kind);
+            let (bx, bz, by) = kind.home_mm();
+            self.boss_telegraphs.retain(|t| {
+                crate::mountain_trials::MountainBossKind::from_caster_id(t.caster_idx).is_none()
+            });
+            self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.92);
+            self.emit_vfx(
+                SimVfxKind::QiEmpowerDome,
+                bx,
+                by + 200,
+                bz,
+                0,
+                4_800,
+                2,
+                true,
+                rgb,
+                [rgb[0] * 4.4, rgb[1] * 4.4, rgb[2] * 4.4],
+            );
+            self.push_log(msg, rgb);
         }
         if intent.cycle_menpai {
             self.hero_build.menpai = self.hero_build.menpai.next();
@@ -1725,7 +1893,13 @@ impl SimWorld {
         if intent.toggle_mount {
             self.toggle_warhorse_mount();
         }
-        if self.player.is_indoors && self.player.mounted_horse_idx.is_some() {
+        if (self.player.is_indoors
+            || self.player.active_building.is_some()
+            || self.player.floor_level > 0
+            || self.player.on_rooftop
+            || self.active_tomb.active_inside)
+            && self.player.mounted_horse_idx.is_some()
+        {
             self.player.mounted_horse_idx = None;
         }
         self.tick_substance_pools();
@@ -1822,6 +1996,9 @@ impl SimWorld {
                 WorldRegionId::WudangPeak => 4,          // 京西南路
                 WorldRegionId::WindcliffCitadel => 7,    // 河东路
                 WorldRegionId::QilianWilds => 9,         // 秦凤路
+                WorldRegionId::HuashanPrecipice => 3,    // 永兴军路 (西岳华山)
+                WorldRegionId::EmeiCloudSummit => 18,    // 成都府路 (峨眉金顶)
+                WorldRegionId::QuanzhouPort => 16,       // 福建路 (泉州刺桐港 · 市舶司)
                 _ => 0,                                  // 京东东路 (清河镇)
             };
             self.survey_runtime.sync_circuit_and_economy(
@@ -2344,8 +2521,12 @@ impl SimWorld {
                     self.player.on_rooftop = false;
                     if self.player.elevation_mm > terr_y + 1_600 {
                         self.player.active_building = None;
+                        self.player.floor_level = 0;
                     }
                 }
+            }
+            if self.player.active_building.is_none() {
+                self.player.floor_level = 0;
             }
 
             let (room_zh, indoors) = if self.player.on_rooftop {
@@ -2368,7 +2549,12 @@ impl SimWorld {
 
             // M33: Live warhorse mount sync, 4-beat gallop phase, hoof-dust VFX & rhythmic hoof SFX
             if let Some(hi) = self.player.mounted_horse_idx {
-                if indoors || self.player.on_rooftop {
+                if indoors
+                    || self.player.active_building.is_some()
+                    || self.player.floor_level > 0
+                    || self.player.on_rooftop
+                    || self.active_tomb.active_inside
+                {
                     self.player.mounted_horse_idx = None;
                 } else if let Some(horse) = self.horse_mounts.get_mut(hi as usize) {
                     let spd = isqrt_u64(
@@ -2441,6 +2627,100 @@ impl SimWorld {
                     self.push_log(format!("跃出室外 → {room_zh}"), [0.68, 0.88, 0.96]);
                 }
             }
+        }
+        // Unconditional post-movement spatial invariants across all branches (tomb, window breach, rooftop, indoors)
+        if self.player.is_indoors
+            || self.player.active_building.is_some()
+            || self.player.floor_level > 0
+            || self.player.on_rooftop
+            || self.active_tomb.active_inside
+        {
+            self.player.mounted_horse_idx = None;
+        }
+        if self.player.active_building.is_none() {
+            self.player.floor_level = 0;
+        }
+        // M56: Step deterministic Northern Song Four-Season & Dynamic Weather engine!
+        let cur_region = self.scene.region_at(self.player.x_mm, self.player.z_mm);
+        if let Some((w_msg, w_rgb)) = self.weather.step_tick(
+            self.day_count,
+            cur_region,
+            self.player.elevation_mm,
+            &mut self.rng,
+        ) {
+            self.push_log(w_msg, w_rgb);
+        }
+        // M54: Step deterministic Sacred Mountain-Climbing Ordeal & Nature-Reverence Engine!
+        let qi_ratio_bps = ((self.player.qi_x10.max(0) as u64 * 10_000)
+            / self.player.max_qi_x10.max(1) as u64)
+            .min(10_000) as u16;
+        if let Some((msg, rgb, play_bell)) = self.mountain_ordeal.step_tick(
+            self.tick,
+            cur_region,
+            self.player.x_mm,
+            self.player.z_mm,
+            self.player.elevation_mm,
+            self.hero_build.pantry.meal_buff_ticks > 0,
+            qi_ratio_bps,
+        ) {
+            self.push_log(msg, rgb);
+            if play_bell {
+                self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.88);
+            }
+        }
+        self.mountain_ordeal.apply_weather_coupling(
+            self.weather.regime.climb_grip_drain_mult_bps(),
+            self.weather.regime.alpine_chill_mult_bps(),
+            self.weather.regime == crate::weather::WeatherRegime::GoldenAfterglow,
+        );
+        if self.mountain_ordeal.at_rest_shrine && self.tick.is_multiple_of(15) {
+            self.player.hp = (self.player.hp + 5).min(self.player.max_hp);
+            self.player.qi_x10 = (self.player.qi_x10 + 24).min(self.player.max_qi_x10);
+        } else if self.mountain_ordeal.reverence_awe_bps >= 5_000 && self.tick.is_multiple_of(30) {
+            self.player.qi_x10 = (self.player.qi_x10 + 16).min(self.player.max_qi_x10);
+        }
+        // M57: Step Sacred Mountain Menpai Boss Sparring Trials (Huashan Sword-Saint & Emei Abbot)
+        let has_m_tg = self.boss_telegraphs.iter().any(|t| {
+            crate::mountain_trials::MountainBossKind::from_caster_id(t.caster_idx).is_some()
+        });
+        let wind_mag_bps = self
+            .weather
+            .wind_x_bps
+            .unsigned_abs()
+            .max(self.weather.wind_z_bps.unsigned_abs());
+        let m_out = self.mountain_trials.step_tick(
+            self.tick,
+            self.player.x_mm,
+            self.player.z_mm,
+            self.player.elevation_mm,
+            has_m_tg,
+            wind_mag_bps,
+        );
+        if let Some((msg, rgb)) = m_out.log {
+            self.push_log(msg, rgb);
+        }
+        if let Some(ord) = m_out.spawn_telegraph
+            && self.boss_telegraphs.len() < MAX_BOSS_TELEGRAPHS
+        {
+            let tg_id = self.alloc_id();
+            self.boss_telegraphs.push(SimBossTelegraph {
+                id: tg_id,
+                caster_idx: ord.caster_idx,
+                shape: ord.shape,
+                x_mm: ord.x_mm,
+                z_mm: ord.z_mm,
+                yaw_u16: ord.yaw_u16,
+                radius_mm: ord.radius_mm,
+                age_ticks: 0,
+                windup_ticks: ord.windup_ticks,
+                damage: ord.damage,
+                enraged: ord.enraged,
+                is_palace: ord.is_palace_frost,
+                is_fortress: ord.is_fortress_gold,
+                title_zh: ord.title_zh,
+            });
+            self.boss_telegraphs_fired = self.boss_telegraphs_fired.wrapping_add(1);
+            self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.80);
         }
         let new_region = self.scene.region_at(self.player.x_mm, self.player.z_mm);
         if new_region != self.active_region {
@@ -3323,7 +3603,7 @@ impl SimWorld {
         self.player.x_mm = tx;
         self.player.z_mm = tz;
         self.player.floor_level = 0;
-        self.player.elevation_mm = self.scene.terrain_height_at(tx, tz, 30_000).0;
+        self.player.elevation_mm = self.scene.terrain_height_at(tx, tz, 45_000).0;
         self.player.vel_x_mm = 0;
         self.player.vel_y_mm = 0;
         self.player.vel_z_mm = 0;
@@ -3517,6 +3797,7 @@ impl SimWorld {
         self.player.vel_x_mm = i32::from(win.inward_x) * 3_400;
         self.player.vel_z_mm = i32::from(win.inward_z) * 3_400;
         self.player.air_jumps_used = 0;
+        self.player.mounted_horse_idx = None;
         self.player.on_rooftop = false;
         self.player.active_building = Some(win.building_id);
         self.player.floor_level = win.floor_level;
@@ -4570,8 +4851,13 @@ impl SimWorld {
             self.push_log(format!("【翻身下马】牵停 {hname}"), [0.88, 0.80, 0.62]);
             return true;
         }
-        if self.player.is_indoors || self.player.on_rooftop {
-            self.push_log("室内或屋脊无法纵马！", [0.90, 0.62, 0.44]);
+        if self.player.is_indoors
+            || self.player.active_building.is_some()
+            || self.player.floor_level > 0
+            || self.player.on_rooftop
+            || self.active_tomb.active_inside
+        {
+            self.push_log("室内、楼阁、地宫或屋脊无法纵马！", [0.90, 0.62, 0.44]);
             return false;
         }
         let px = self.player.x_mm;
@@ -6832,6 +7118,98 @@ impl SimWorld {
             self.react_substance_pools(ox, oz, radius_mm, axis, fiery);
             return (t_hits, t_smashed);
         }
+        let mut mountain_hits = 0usize;
+        if self.mountain_trials.active_trial.is_some() {
+            let airborne = self.player.air_jumps_used > 0 || self.player.vel_y_mm > 500;
+            let mh = self.mountain_trials.apply_hit(
+                ox,
+                oz,
+                self.player.elevation_mm,
+                radius_mm,
+                damage,
+                airborne,
+            );
+            if let Some(kind) = mh.hit_boss {
+                mountain_hits = 1;
+                self.player.combo_hits = self.player.combo_hits.saturating_add(1);
+                self.player.combo_timer = 210;
+                self.grant_rage_bps(if mh.aerial_bonus { 620 } else { 380 });
+                self.hitstop_ticks = self.hitstop_ticks.max(if mh.aerial_bonus { 3 } else { 2 });
+                self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.88);
+                self.emit_damage_popup(
+                    mh.boss_x_mm,
+                    mh.boss_y_mm + 2_150,
+                    mh.boss_z_mm,
+                    mh.dealt_damage,
+                    if mh.aerial_bonus {
+                        DamagePopupKind::Melt
+                    } else {
+                        DamagePopupKind::Normal
+                    },
+                );
+                let col = kind.accent_rgb();
+                self.emit_vfx(
+                    SimVfxKind::BladeArcWave,
+                    mh.boss_x_mm,
+                    mh.boss_y_mm + 1_150,
+                    mh.boss_z_mm,
+                    aim_yaw,
+                    2_600,
+                    if mh.aerial_bonus { 2 } else { 1 },
+                    mh.aerial_bonus,
+                    col,
+                    [col[0] * 5.2, col[1] * 5.2, col[2] * 5.2],
+                );
+                if mh.poise_broken {
+                    self.emit_audio(SimAudioKind::Deflect, 0.0, 0.94);
+                    self.push_log(
+                        format!("【破招失衡】「{}」架势崩解！快趁势追击！", kind.name_zh()),
+                        [1.0, 0.88, 0.36],
+                    );
+                }
+                if mh.phase2_triggered {
+                    self.emit_audio(SimAudioKind::DragonRoar, 0.0, 0.94);
+                    self.screen_shake_bps = self.screen_shake_bps.max(5_200);
+                    self.emit_vfx(
+                        SimVfxKind::QiEmpowerDome,
+                        mh.boss_x_mm,
+                        mh.boss_y_mm + 240,
+                        mh.boss_z_mm,
+                        aim_yaw,
+                        5_600,
+                        2,
+                        true,
+                        col,
+                        [col[0] * 5.8, col[1] * 5.8, col[2] * 5.8],
+                    );
+                    self.push_log(
+                        format!(
+                            "【宗师变阵】「{}」运转二阶绝学「{}」！",
+                            kind.name_zh(),
+                            kind.phase2_cast_zh()
+                        ),
+                        col,
+                    );
+                }
+                if mh.trial_cleared {
+                    self.boss_telegraphs
+                        .retain(|t| t.caster_idx != kind.caster_id());
+                    self.hero_build.copper_wen =
+                        self.hero_build.copper_wen.saturating_add(mh.reward_copper);
+                    self.raid_clears = self.raid_clears.saturating_add(1);
+                    self.emit_audio(SimAudioKind::StarChartChime, 0.0, 1.0);
+                    self.push_log(
+                        format!(
+                            "【论剑得胜】折服「{}」· 获赐【{}】与 {} 文赏银！",
+                            kind.name_zh(),
+                            kind.relic_name_zh(),
+                            mh.reward_copper
+                        ),
+                        [1.0, 0.88, 0.42],
+                    );
+                }
+            }
+        }
         let t0_n = self.agents.tier0_count;
         filter_within_radius_sq(
             &self.agents.rel_x_mm[..t0_n],
@@ -6842,7 +7220,7 @@ impl SimWorld {
             &mut self.query_scratch,
         );
         let candidates = std::mem::take(&mut self.query_scratch);
-        let mut hits = 0usize;
+        let mut hits = mountain_hits;
         for &idx_u32 in &candidates {
             let i = idx_u32 as usize;
             if self.agents.ai_state[i] == AI_DEAD {
@@ -8080,6 +8458,47 @@ impl SimWorld {
             &mut self.gastronomy,
             &mut self.rng,
         );
+        // M45 Step 1 live town citizen's 13-thinker Desiring-Function every 90 ticks (1.5 s)
+        // coupling live weather, grain price flux & circadian shichen into emergent Song whispers!
+        if self.tick.is_multiple_of(90) && self.tick > 0 {
+            let slot = ((self.tick / 90) as usize) % crate::life_sim::LIVING_RESIDENT_COUNT;
+            let temp_c_tenths = match self.life_sim.weather {
+                crate::life_sim::AmbientWeather::ClearMild => 210,
+                crate::life_sim::AmbientWeather::SummerHeat => 315,
+                crate::life_sim::AmbientWeather::LightRain => 155,
+                crate::life_sim::AmbientWeather::CrispColdWind => 85,
+            };
+            let ctx = crate::desiring_living::SongWorldContext {
+                food_price_index_bps: (10_000 + i32::from(self.daily_market_flux_bps))
+                    .clamp(7_000, 16_000) as u16,
+                temp_c_tenths,
+                shichen: cur_shichen,
+                venue_open: (2..=10).contains(&cur_shichen),
+                has_winter_cloak: true,
+            };
+            let dec = self.desiring_residents[slot].step_autonomous_day(self.day_count, &ctx);
+            self.desiring_decisions[slot] = dec;
+            self.desiring_steps_total = self.desiring_steps_total.saturating_add(1);
+            let res_name = self.life_sim.residents[slot].name_zh;
+            let con_pct = self.desiring_residents[slot].conatus_bps / 100;
+            let dig_pct = self.desiring_residents[slot].couture_dignity_bps / 100;
+            self.push_log(
+                format!(
+                    "【自驱民生·{}】{}择【{}】（自存{}% · 雅韵{}%）",
+                    dec.driver.name_zh(),
+                    res_name,
+                    dec.chosen.name_zh(),
+                    con_pct,
+                    dig_pct,
+                ),
+                [0.46, 0.90, 0.80],
+            );
+        }
+
+        if self.tick.is_multiple_of(180) && self.tick > 0 {
+            let supply_day = (self.tick / 180) as u16;
+            self.ontology_supply.step_supply_day(supply_day, None);
+        }
 
         // Batch AVX2 + inline-asm velocity integration across all active Tier 0 agents.
         integrate_positions_q16(
@@ -8151,6 +8570,12 @@ impl SimWorld {
                 self.active_tomb.active_inside
                     && self.active_tomb.boss.alive
                     && self.active_tomb.boss.stagger_ticks == 0
+            } else if let Some(mk) = crate::mountain_trials::MountainBossKind::from_caster_id(
+                self.boss_telegraphs[i].caster_idx,
+            ) {
+                self.mountain_trials.active_trial == Some(mk)
+                    && self.mountain_trials.bosses[mk.index()].sparring_active
+                    && self.mountain_trials.bosses[mk.index()].stagger_ticks == 0
             } else {
                 c < self.agents.tier0_count
                     && self.agents.ai_state[c] != AI_DEAD
@@ -8172,11 +8597,16 @@ impl SimWorld {
         let px = self.player.x_mm;
         let pz = self.player.z_mm;
         for tg in ready {
+            let tg_base_y = if tg.caster_idx == TOMB_BOSS_CASTER_ID {
+                TOMB_FLOOR_Y_MM
+            } else {
+                self.scene.terrain_height_at(tg.x_mm, tg.z_mm, 50_000).0
+            };
             if tg.is_fortress {
                 self.emit_vfx(
                     SimVfxKind::FireMeteorLotus,
                     tg.x_mm,
-                    120,
+                    tg_base_y + 160,
                     tg.z_mm,
                     tg.yaw_u16,
                     tg.radius_mm,
@@ -8197,7 +8627,7 @@ impl SimWorld {
                 self.emit_vfx(
                     SimVfxKind::FrostSpikeFan,
                     tg.x_mm,
-                    120,
+                    tg_base_y + 160,
                     tg.z_mm,
                     tg.yaw_u16,
                     tg.radius_mm,
@@ -8209,7 +8639,7 @@ impl SimWorld {
                 self.emit_vfx(
                     SimVfxKind::SuperconductChain,
                     tg.x_mm,
-                    480,
+                    tg_base_y + 520,
                     tg.z_mm,
                     tg.yaw_u16,
                     tg.radius_mm,
@@ -8230,7 +8660,7 @@ impl SimWorld {
                 self.emit_vfx(
                     SimVfxKind::BladeArcWave,
                     tg.x_mm,
-                    1_020,
+                    tg_base_y + 1_020,
                     tg.z_mm,
                     tg.yaw_u16,
                     tg.radius_mm,
@@ -8288,6 +8718,10 @@ impl SimWorld {
                         190,
                         DamagePopupKind::Melt,
                     );
+                } else if let Some((bx, by, bz)) =
+                    self.mountain_trials.on_telegraph_deflected(tg.caster_idx)
+                {
+                    self.emit_damage_popup(bx, by + 2_200, bz, 185, DamagePopupKind::Melt);
                 } else {
                     let c = tg.caster_idx as usize;
                     if c < self.agents.tier0_count {
@@ -8622,6 +9056,14 @@ impl SimWorld {
         self.life_sim.write_hash(&mut h);
         self.trade_supply.write_hash(&mut h);
         self.survey_runtime.write_hash(&mut h);
+        self.biopic.write_hash(&mut h);
+        for dr in &self.desiring_residents {
+            dr.hash_into(&mut h);
+        }
+        self.ontology_supply.hash_into(&mut h);
+        self.mountain_ordeal.hash_into(&mut h);
+        self.weather.hash_into(&mut h);
+        self.mountain_trials.hash_into(&mut h);
         for pool in &self.substance_pools {
             h.u32(pool.id)
                 .u8(pool.kind as u8)

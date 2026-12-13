@@ -234,11 +234,7 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
             let wx = origin.x + gx as i32 * step;
             let s = sample_song_macro_geology(seed, wx, wz);
             let idx = gz * stride + gx;
-            let elev = if key.ring == LodRing::Ring2 {
-                sample_continent_ground_height_m(seed, wx as f32, wz as f32)
-            } else {
-                s.elevation_m
-            };
+            let elev = sample_continent_ground_height_m(seed, wx as f32, wz as f32);
             heights[idx] = elev + TERRAIN_Y_BIAS;
             biomes[idx] = s.biome;
             snows[idx] = s.snow_01;
@@ -277,9 +273,9 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
 
     let step_f = step as f32;
     let uv_scale = if key.ring == LodRing::Ring2 {
-        0.045
+        0.085
     } else {
-        0.018
+        0.032
     };
     let mut positions = Vec::with_capacity(stride * stride + stride * 4);
     let mut normals = Vec::with_capacity(stride * stride + stride * 4);
@@ -313,7 +309,7 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
             normals.push(normal.to_array());
             uvs.push([
                 (origin.x as f32 + lx) * uv_scale,
-                (origin.y as f32 + lz) * uv_scale,
+                (origin.y as f32 + lz) * uv_scale + h * 0.055,
             ]);
             colors.push(biome_vertex_color(biomes[idx], h, slope, snows[idx]));
         }
@@ -379,6 +375,8 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
     mesh.insert_indices(Indices::U32(indices));
+    // M42: Generate vertex tangents so `tex.cliff_strata` normal maps actually illuminate distant ridges!
+    let _ = mesh.generate_tangents();
 
     BuiltDistantCell {
         key,

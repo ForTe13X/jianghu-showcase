@@ -16,8 +16,10 @@ use jianghu_world::SettlementScene;
 
 use crate::{
     actors::{build_ring_mesh, m},
+    character_ui::CharacterDrawerState,
     foliage_arch::spawn_curved_song_roof,
     textures::ProceduralTextures,
+    world_map::WorldMapState,
     world_render::OverworldGroundSlab,
     wuxia_mythos::M35OverlayState,
 };
@@ -674,39 +676,40 @@ pub fn spawn_open_road_world(
         Visibility::Hidden,
     ));
 
-    // 8. Minimalist Stoneshard Travel Survival & Site Discovery HUD Strip (top-left below location chop)
+    // 8. Minimalist Stoneshard Travel Survival & Site Discovery HUD Strip (stacked cleanly BELOW top-left chop + status chip!)
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
+    let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
     commands
         .spawn((
             OpenRoadHudRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(96.0),
+                top: Val::Px(120.0),
                 left: Val::Px(24.0),
-                width: Val::Px(332.0),
+                width: Val::Px(322.0),
                 flex_direction: FlexDirection::Column,
-                border: UiRect::left(Val::Px(2.5)),
-                border_radius: BorderRadius::right(Val::Px(4.0)),
-                padding: UiRect::axes(Val::Px(10.0), Val::Px(6.5)),
-                row_gap: Val::Px(3.0),
+                border: UiRect::left(Val::Px(2.0)),
+                border_radius: BorderRadius::right(Val::Px(3.0)),
+                padding: UiRect::axes(Val::Px(9.0), Val::Px(5.5)),
+                row_gap: Val::Px(2.5),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.03, 0.045, 0.055, 0.82)),
-            BorderColor::all(Color::srgba(0.86, 0.74, 0.42, 0.82)),
+            BackgroundColor(Color::srgba(0.025, 0.036, 0.048, 0.78)),
+            BorderColor::all(Color::srgba(0.86, 0.74, 0.42, 0.78)),
             GlobalZIndex(42),
         ))
         .with_children(|p| {
             p.spawn((
                 OpenRoadVitalsText,
                 Text::new(""),
-                font_px(&font, 11.5),
-                TextColor(Color::srgb(0.96, 0.88, 0.62)),
+                font_px(&ui_font, 10.2),
+                TextColor(Color::srgb(0.96, 0.89, 0.66)),
             ));
             p.spawn((
                 OpenRoadExploreText,
                 Text::new(""),
-                font_px(&font, 10.5),
+                font_px(&ui_font, 9.5),
                 TextColor(Color::srgb(0.80, 0.92, 0.86)),
             ));
         });
@@ -717,7 +720,7 @@ pub fn spawn_open_road_world(
             DiscoveryBannerRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(56.0),
+                top: Val::Px(80.0),
                 left: Val::Percent(30.0),
                 width: Val::Percent(40.0),
                 flex_direction: FlexDirection::Column,
@@ -753,6 +756,8 @@ pub fn spawn_open_road_world(
 pub fn sync_open_road_world_and_hud(
     sim_res: Res<crate::SimRes>,
     m35_overlay: Res<M35OverlayState>,
+    drawer: Res<CharacterDrawerState>,
+    world_map: Res<WorldMapState>,
     mut coach_q: Query<
         (&TradeCoachVis, &mut Transform),
         (
@@ -874,8 +879,9 @@ pub fn sync_open_road_world_and_hud(
         }
     }
 
-    // 4. Sync Stoneshard Travel Survival & Exploration HUD (shown whenever Archviz card is not occupying top-left!)
-    let show_survival = !m35_overlay.archviz_mode && !in_tomb;
+    // 4. Sync Stoneshard Travel Survival & Exploration HUD (strictly hidden when Art-Scroll/Map/Archviz/Tomb active!)
+    let modal_open = drawer.open || world_map.open;
+    let show_survival = !modal_open && !m35_overlay.archviz_mode && !in_tomb;
     if let Ok(mut node) = hud_root_q.single_mut() {
         node.display = if show_survival {
             Display::Flex
@@ -908,7 +914,8 @@ pub fn sync_open_road_world_and_hud(
 
     // 5. Sync Discovery / Roadside Encounter Banner
     if let Ok(mut node) = ban_root_q.single_mut() {
-        if let Some(title) = orw.active_banner_zh
+        if !modal_open
+            && let Some(title) = orw.active_banner_zh
             && orw.banner_ticks > 0
         {
             node.display = Display::Flex;

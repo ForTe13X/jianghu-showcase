@@ -99,13 +99,13 @@ impl SpatialHash {
         self.indices.clear();
     }
 
-    #[inline]
+    #[inline(always)]
     fn bucket(&self, cx: i32, cz: i32) -> usize {
         let h = (cx as u32).wrapping_mul(73856093) ^ (cz as u32).wrapping_mul(19349663);
         (h as usize) & self.table_mask
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn insert(&mut self, agent_idx: u32, x_mm: i32, z_mm: i32) {
         let b = self.bucket(x_mm >> self.cell_shift, z_mm >> self.cell_shift);
         let head = if self.stamps[b] == self.gen_stamp {
@@ -120,6 +120,7 @@ impl SpatialHash {
         self.heads[b] = slot;
     }
 
+    #[inline(always)]
     pub fn query_rect(&self, x_mm: i32, z_mm: i32, radius_mm: i32, mut f: impl FnMut(u32)) {
         let min_cx = (x_mm - radius_mm) >> self.cell_shift;
         let max_cx = (x_mm + radius_mm) >> self.cell_shift;
@@ -199,7 +200,7 @@ impl AgentStore {
         scene: &SettlementScene,
         rng: &mut RngService,
     ) -> Self {
-        let total = total_population.max(96);
+        let total = total_population.max(256);
         let s = rng.stream(RngStreamId::AgentVariation);
 
         let mut store = Self {
@@ -605,7 +606,8 @@ impl AgentStore {
         }
 
         // 4. Fill remaining Tier 0 bustling town citizens (higher density in crowd-showcase mode)
-        let target_t0 = visible_crowd_target.clamp(160, total.min(2_800));
+        let max_t0 = total.min(2_800);
+        let target_t0 = visible_crowd_target.clamp(160.min(max_t0), max_t0);
         while store.len() < target_t0 {
             let i = store.len() as u64;
             let (mut x, mut z) = if visible_crowd_target > 260 {

@@ -4797,7 +4797,7 @@ pub fn sync_boss_telegraphs(
         let ground_y = if sim.active_tomb.active_inside {
             m(jianghu_world::TOMB_FLOOR_Y_MM)
         } else {
-            m(sim.scene.terrain_height_at(tg.x_mm, tg.z_mm, 20_000).0)
+            m(sim.scene.terrain_height_at(tg.x_mm, tg.z_mm, 50_000).0)
         };
         *vis = Visibility::Visible;
         tf.translation = Vec3::new(m(tg.x_mm), ground_y + 0.11, m(tg.z_mm));
@@ -4811,7 +4811,20 @@ pub fn sync_boss_telegraphs(
                     (f32::from(half_arc_u16) / 65_536.0) * std::f32::consts::TAU,
                 ),
             };
-            let (core, rim) = if tg.is_palace {
+            let (core, rim) = if tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 1 {
+                // M57 Emei Golden-Summit Buddhist Solar Lotus Telegraph (luminous amber-gold!)
+                if tg.enraged {
+                    (
+                        Vec4::new(3.85, 2.25, 0.32, 0.96),
+                        Vec4::new(0.56, 0.28, 0.04, 0.18),
+                    )
+                } else {
+                    (
+                        Vec4::new(3.25, 2.10, 0.42, 0.92),
+                        Vec4::new(0.42, 0.24, 0.05, 0.16),
+                    )
+                }
+            } else if tg.is_palace {
                 if tg.enraged {
                     (
                         Vec4::new(2.75, 0.36, 1.55, 0.94),

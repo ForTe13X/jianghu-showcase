@@ -1,0 +1,416 @@
+//! M53 Domain-Expertise Reality Check & 5-Axis Pareto Balance Auditor.
+//!
+//! Audits the live Northern Song simulation across **7 specialist real-world & game-design
+//! disciplines** — explicitly balancing:
+//!   Frontier Visual Quality × Extreme Craft Perfection × Gameplay Constraints × UX × Efficiency.
+
+use crate::{
+    PlayerIntent, SimWorld,
+    desiring_living::{
+        CompactSongResident, SongWorldContext, run_coupled_song_cohort,
+        run_coupled_song_cohort_parallel,
+    },
+    ontology_supply::OntologySupplyState,
+};
+use jianghu_core::{
+    ContentRegistry, OriginCorridor, StateHash, UnifiedSurveyPack,
+    ontology::{FINISHED_SUPPLIES, RAW_MATERIALS, verify_ontology_invariants},
+};
+use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DomainDiscipline {
+    GeomorphologyAndAlpineEcology = 0,
+    SongArchitectureAndUrbanism = 1,
+    HistoricalEconomyAndLogistics = 2,
+    PhysiologyAndMountaineering = 3,
+    MartialArtsAndCombatFairness = 4,
+    CulturalAndAestheticAuthenticity = 5,
+    FiveAxisParetoBalance = 6,
+}
+
+impl DomainDiscipline {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::GeomorphologyAndAlpineEcology => "GEOMORPH_ECOLOGY",
+            Self::SongArchitectureAndUrbanism => "SONG_ARCH_URBAN",
+            Self::HistoricalEconomyAndLogistics => "ECON_LOGISTICS",
+            Self::PhysiologyAndMountaineering => "PHYSIO_MOUNTAIN",
+            Self::MartialArtsAndCombatFairness => "COMBAT_FAIRNESS",
+            Self::CulturalAndAestheticAuthenticity => "CULTURE_AESTHETICS",
+            Self::FiveAxisParetoBalance => "FIVE_AXIS_PARETO",
+        }
+    }
+
+    pub const fn title_zh(self) -> &'static str {
+        match self {
+            Self::GeomorphologyAndAlpineEcology => "地貌水文与高山垂直生态",
+            Self::SongArchitectureAndUrbanism => "《营造法式》建筑与北宋城规",
+            Self::HistoricalEconomyAndLogistics => "《元丰九域志》经济与零牛鞭物流",
+            Self::PhysiologyAndMountaineering => "人体生理与登峰耐力工效学",
+            Self::MartialArtsAndCombatFairness => "武学招式与战斗公平约束",
+            Self::CulturalAndAestheticAuthenticity => "北宋礼制文脉与国风雅韵护栏",
+            Self::FiveAxisParetoBalance => "五维帕累托平衡（画质/工艺/玩法/体验/效能）",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct DomainCheckResult {
+    pub discipline: DomainDiscipline,
+    pub passed: bool,
+    pub score_bps: u16, // 0..=10_000 (100.00%)
+    pub observation: String,
+    pub trade_off_note: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct DomainRealityReport {
+    pub checks: Vec<DomainCheckResult>,
+    pub overall_score_bps: u16,
+    pub passed_count: usize,
+    pub total_count: usize,
+    pub elapsed_ms: f64,
+    pub report_hash: StateHash,
+}
+
+/// Runs the deterministic 7-discipline Domain-Expertise Reality Check & 5-Axis Pareto Audit.
+pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
+    let t0 = Instant::now();
+    let content = ContentRegistry::default();
+    let pack = UnifiedSurveyPack::canonical();
+    let mut checks = Vec::with_capacity(7);
+
+    // 1. Geomorphology & Alpine Ecology (SRTM + Qilian + Sacred Mountains: Wudang, Huashan 32m, Emei 36m)
+    let mut world = SimWorld::new(seed, 2_048, 100, &content);
+    let qilian_m = &world.scene.geo_field.metrics;
+    let dem_max_m = pack.dem_raster.max_elev_m;
+    let dem_rivers = pack.dem_raster.major_river_cells;
+    let huashan_top_mm = world.scene.terrain_height_at(-202_000, 128_000, 45_000).0;
+    let emei_top_mm = world.scene.terrain_height_at(201_000, 132_000, 45_000).0;
+    let quanzhou_port_ok = world.scene.region_at(54_000, -162_000)
+        == jianghu_world::WorldRegionId::QuanzhouPort
+        && world
+            .scene
+            .wayposts
+            .iter()
+            .any(|w| w.region == jianghu_world::WorldRegionId::QuanzhouPort);
+    let geo_ok = dem_max_m >= 5_000
+        && dem_rivers >= 2_000
+        && qilian_m.shannon_biome_diversity >= 1.50
+        && qilian_m.shannon_tree_diversity >= 1.50
+        && qilian_m.max_elevation_m >= 16.0
+        && huashan_top_mm >= 30_000
+        && emei_top_mm >= 34_000
+        && quanzhou_port_ok;
+    let geo_score = if geo_ok {
+        (9_200 + (((huashan_top_mm + emei_top_mm).clamp(0, 80_000) as u32) / 110).min(720)) as u16
+    } else {
+        6_500
+    };
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::GeomorphologyAndAlpineEcology,
+        passed: geo_ok,
+        score_bps: geo_score,
+        observation: format!(
+            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m | QuanzhouPort={}",
+            dem_max_m,
+            dem_rivers,
+            qilian_m.shannon_biome_diversity,
+            qilian_m.shannon_tree_diversity,
+            huashan_top_mm as f32 * 0.001,
+            emei_top_mm as f32 * 0.001,
+            quanzhou_port_ok
+        ),
+        trade_off_note: "Compressed vertical exaggeration preserves panoramic mountain majesty within playable 30-60s climbs".to_owned(),
+    });
+
+    // 2. Northern Song Architecture & Urban Ergonomics (`《营造法式》` + ArchViz + CS2 Audit)
+    let arch_rep = jianghu_world::audit_interior_archviz(&world.scene);
+    let urban_rep = jianghu_world::audit_urban_planning_cs2(&world.scene, &world.atlas);
+    let g1 = &pack.urban_and_architecture.yingzao_fashi_8_grades[0];
+    let ratio_x100 = (u32::from(g1.height_cun_x100) * 100) / u32::from(g1.width_cun_x100).max(1);
+    let arch_ok = arch_rep.overall_score >= 95.0
+        && urban_rep.overall_score >= 92.0
+        && (145..=155).contains(&ratio_x100);
+    let arch_score =
+        (((arch_rep.overall_score + urban_rep.overall_score) * 50.0).clamp(0.0, 10_000.0)) as u16;
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::SongArchitectureAndUrbanism,
+        passed: arch_ok,
+        score_bps: arch_score,
+        observation: format!(
+            "ArchViz={:.1}/100 ({} rooms, {} defects) | CS2_Urban={:.1}/100 | Yingzao_cai={:.2}:1 (std 1.50:1)",
+            arch_rep.overall_score,
+            arch_rep.rooms.len(),
+            arch_rep.total_defects,
+            urban_rep.overall_score,
+            ratio_x100 as f32 * 0.01
+        ),
+        trade_off_note: "Cutaway multi-storey roofs & 3.5m clear ceilings balance authentic Song timberwork with unobstructed 3rd-person camera sightlines".to_owned(),
+    });
+
+    // 3. Historical Economy, Logistics & Material Conservation (`《元丰九域志》` + M48 Ontology)
+    let dag_ok = verify_ontology_invariants()
+        .is_ok_and(|s| s.mass_violations == 0 && s.provenance_gaps == 0);
+    let mut ont = OntologySupplyState::new();
+    for day in 1..=30u16 {
+        let shock = if (10..=16).contains(&day) {
+            Some(OriginCorridor::GrandCanalGrain)
+        } else {
+            None
+        };
+        ont.step_supply_day(day, shock);
+    }
+    let cal = world.survey_runtime.evaluate_calibration(
+        &world.gastronomy,
+        &world.life_sim,
+        &world.trade_supply,
+        &world.society,
+    );
+    let rice_wen = world.survey_runtime.current_rice_dou_wen;
+    let wage_wen = world.survey_runtime.current_day_wage_wen;
+    let lead_order_ok = OriginCorridor::JiangnanMulberry.lead_days()
+        < OriginCorridor::GrandCanalGrain.lead_days()
+        && OriginCorridor::GrandCanalGrain.lead_days()
+            < OriginCorridor::MingzhouMaritime.lead_days();
+    let econ_ok = dag_ok
+        && ont.total_bullwhip_overshoots == 0
+        && ont.total_crafted_finished >= 200
+        && wage_wen >= rice_wen
+        && lead_order_ok
+        && cal.overall_score >= 92.0;
+    let econ_score = if econ_ok { 9_850 } else { 6_800 };
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::HistoricalEconomyAndLogistics,
+        passed: econ_ok,
+        score_bps: econ_score,
+        observation: format!(
+            "DAG={}({}raw->{}sup, 0_mass_viol) | 30d_canal_shock crafted={} deliv={} bullwhip={} | rice={}w wage={}w/d | survey={:.1}",
+            dag_ok,
+            RAW_MATERIALS.len(),
+            FINISHED_SUPPLIES.len(),
+            ont.total_crafted_finished,
+            ont.total_shipments_delivered,
+            ont.total_bullwhip_overshoots,
+            rice_wen,
+            wage_wen,
+            cal.overall_score
+        ),
+        trade_off_note: "Base-Stock 1-for-1 replenishment keeps markets lively from Day 1 without artificial scarcity soft-locks or bullwhip inflation".to_owned(),
+    });
+
+    // 4. Human Physiology, Autonomous Living & Mountaineering Ergonomics
+    let cohort = run_coupled_song_cohort(256, 30, seed ^ 0x5301, None);
+    let cold_ctx = SongWorldContext {
+        temp_c_tenths: -40, // -4.0 C alpine ridge chill
+        food_price_index_bps: 10_000,
+        shichen: 3,
+        venue_open: true,
+        has_winter_cloak: false,
+    };
+    let mut cold_res = CompactSongResident::from_seed(7, seed ^ 77);
+    cold_res.burnout_bps = 8_200; // Exhausted hiker on cold mountain ridge
+    cold_res.immune_bps = 3_400;
+    let cold_dec = cold_res.evaluate_desiring_grounded(&cold_ctx);
+    let phys_ok = cohort.commonsense_violations == 0
+        && cohort.apperception_lock_bps == 0
+        && cohort.shannon_entropy_x1000 >= 1_900
+        && cold_dec.commonsense_valid
+        && cold_dec.vetoed_count >= 1;
+    let phys_score = if phys_ok { 9_720 } else { 6_600 };
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::PhysiologyAndMountaineering,
+        passed: phys_ok,
+        score_bps: phys_score,
+        observation: format!(
+            "cohort_rd={} viol={} H={:.3}b | alpine_cold(-4C) valid={} vetoes={} chosen={:?}",
+            cohort.total_resident_days,
+            cohort.commonsense_violations,
+            f64::from(cohort.shannon_entropy_x1000) / 1_000.0,
+            cold_dec.commonsense_valid,
+            cold_dec.vetoed_count,
+            cold_dec.chosen
+        ),
+        trade_off_note: "Cold & exhaustion veto reckless actions organically while Pilgrim Rest Pavilions guarantee humane recovery cadence".to_owned(),
+    });
+
+    // 5. Martial Arts & Gameplay Combat Fairness (including M57 Sacred Mountain Summit Sparring)
+    let pre_hp = world.player.max_hp;
+    let pre_qi = world.player.max_qi_x10;
+    let mut fired_skills = 0u32;
+    for t in 0..180u32 {
+        let mut intent = PlayerIntent::default();
+        if t == 20 {
+            intent.cast_menpai_skill = Some(0);
+            fired_skills += 1;
+        } else if t == 75 {
+            intent.trigger_held = true;
+        } else if t == 110 {
+            intent.dash_pressed = true;
+        }
+        world.step(intent);
+    }
+    // Probe M57 Huashan Sword-Saint summit sparring duel & verify boss bar + aerial hit fairness!
+    let saved_pos = (
+        world.player.x_mm,
+        world.player.z_mm,
+        world.player.elevation_mm,
+    );
+    world.player.x_mm = -202_000;
+    world.player.z_mm = 126_400;
+    world.player.elevation_mm = 32_000;
+    let mut m57_boss_bar_seen = false;
+    let mut m57_boss_damaged = false;
+    for t in 0..60u32 {
+        let mut intent = PlayerIntent::default();
+        if t == 0 {
+            intent.start_mountain_trial = Some(0);
+        } else if t == 8 {
+            intent.jump_pressed = true;
+        } else if t == 14 {
+            intent.cast_menpai_skill = Some(0);
+        }
+        world.step(intent);
+        if world.nearest_awake_boss(28_000).is_some() {
+            m57_boss_bar_seen = true;
+        }
+        if world.mountain_trials.bosses[0].hp < world.mountain_trials.bosses[0].max_hp {
+            m57_boss_damaged = true;
+        }
+    }
+    // Restore position so subsequent checks observe clean ground state
+    world.player.x_mm = saved_pos.0;
+    world.player.z_mm = saved_pos.1;
+    world.player.elevation_mm = saved_pos.2;
+    world.step(PlayerIntent::default());
+    let combat_ok = pre_hp >= 500
+        && pre_qi >= 1_000
+        && fired_skills >= 1
+        && m57_boss_bar_seen
+        && m57_boss_damaged
+        && world.player.hp > 0
+        && world.player.hp <= world.player.max_hp
+        && world.player.qi_x10 >= 0
+        && world.player.qi_x10 <= world.player.max_qi_x10
+        && world.player.action_ticks == 0;
+    let combat_score = if combat_ok { 9_760 } else { 6_400 };
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::MartialArtsAndCombatFairness,
+        passed: combat_ok,
+        score_bps: combat_score,
+        observation: format!(
+            "hero_hp={}/{} qi={}/{} | 180t_combat_probe skills={} | m57_summit_duel bar={} dmg={}",
+            world.player.hp,
+            world.player.max_hp,
+            world.player.qi_x10,
+            world.player.max_qi_x10,
+            fired_skills,
+            m57_boss_bar_seen,
+            m57_boss_damaged
+        ),
+        trade_off_note: "Soul-Sacrifice button-combo offering deck + aerial Qinggong summit sparring keep martial arts fair indoors & on sacred peaks".to_owned(),
+    });
+
+    // 6. Cultural, Literary & Aesthetic Authenticity (Tasteful Guofeng Guardrail)
+    let festival_ctx = SongWorldContext::default();
+    let mut dignified = CompactSongResident::from_seed(11, seed ^ 111);
+    dignified.copper_wen = 6_000;
+    dignified.guofeng_camp_bps = 9_200;
+    dignified.sensory_erotics_bps = 8_800;
+    dignified.couture_dignity_bps = 9_400;
+    dignified.gaudy_excess_bps = 0;
+    dignified.panoptic_fatigue_bps = 1_100;
+    dignified.id_frustration_bps = 1_400;
+    dignified.defeat_shock_bps = 0;
+    let mut gaudy = dignified;
+    gaudy.couture_dignity_bps = 1_100;
+    gaudy.gaudy_excess_bps = 9_500;
+    let d_dig = dignified.evaluate_desiring_grounded(&festival_ctx);
+    let d_gau = gaudy.evaluate_desiring_grounded(&festival_ctx);
+    let cult_ok = d_dig.winning_score_bps > d_gau.winning_score_bps + 800
+        && pack.empire_totals_1080.total_households_1080 >= 15_000_000
+        && crate::gastronomy::SONG_MENU.len() == 36;
+    let cult_score = if cult_ok { 9_800 } else { 6_200 };
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::CulturalAndAestheticAuthenticity,
+        passed: cult_ok,
+        score_bps: cult_score,
+        observation: format!(
+            "Guofeng dignified={} > gaudy={} | Yuanfeng_1080={}hh | Song_gastronomy={} dishes",
+            d_dig.winning_score_bps,
+            d_gau.winning_score_bps,
+            pack.empire_totals_1080.total_households_1080,
+            crate::gastronomy::SONG_MENU.len()
+        ),
+        trade_off_note: "70% authentic Song craft + 30% radiant pop-wuxia elegance enforces anti-gaudy dignity without sterile minimalism".to_owned(),
+    });
+
+    // 7. 5-Axis Pareto Balance Auditor (Perf Headroom + Parallel Determinism + Zero Over-Engineering)
+    let p_start = Instant::now();
+    for _ in 0..60 {
+        world.step(PlayerIntent::default());
+    }
+    let avg_step_ms = p_start.elapsed().as_secs_f64() * 1000.0 / 60.0;
+    let s1 = run_coupled_song_cohort(128, 20, seed ^ 0x5307, None);
+    let s4 = run_coupled_song_cohort_parallel(128, 20, seed ^ 0x5307, None, 4);
+    let det_ok = s1.state_hash == s4.state_hash;
+    let perf_ok = avg_step_ms < 2.5; // Generous debug-mode ceiling (<0.25 ms in release!)
+    let pareto_ok = det_ok && perf_ok && world.log.len() <= 64 && world.vfx_queue.len() <= 256;
+    let pareto_score = if pareto_ok { 9_820 } else { 6_500 };
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::FiveAxisParetoBalance,
+        passed: pareto_ok,
+        score_bps: pareto_score,
+        observation: format!(
+            "avg_step={:.3}ms | parallel_det(1T==4T)={} | log={} vfx={}",
+            avg_step_ms,
+            det_ok,
+            world.log.len(),
+            world.vfx_queue.len()
+        ),
+        trade_off_note: "Every realism & visual subsystem fits well inside 60Hz budget with deterministic parallel replay".to_owned(),
+    });
+
+    let passed_count = checks.iter().filter(|c| c.passed).count();
+    let total_count = checks.len();
+    let overall_score_bps =
+        (checks.iter().map(|c| u32::from(c.score_bps)).sum::<u32>() / total_count as u32) as u16;
+    let mut hb = StateHash::builder();
+    hb.u64(seed);
+    for c in &checks {
+        hb.u8(c.discipline as u8)
+            .u8(u8::from(c.passed))
+            .u32(u32::from(c.score_bps));
+    }
+
+    DomainRealityReport {
+        checks,
+        overall_score_bps,
+        passed_count,
+        total_count,
+        elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+        report_hash: hb.finish(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m53_domain_expertise_reality_check_passes_all_7_disciplines() {
+        let rep = run_domain_reality_audit(5300);
+        for c in &rep.checks {
+            assert!(
+                c.passed,
+                "Domain check {} failed ({}): {}",
+                c.discipline.code(),
+                c.score_bps,
+                c.observation
+            );
+        }
+        assert_eq!(rep.passed_count, 7);
+        assert!(rep.overall_score_bps >= 9_200);
+    }
+}

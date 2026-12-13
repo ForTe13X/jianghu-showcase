@@ -919,10 +919,19 @@ pub enum WorldRegionId {
     /// Region 9: `姑苏桃花坞 · 醉仙楼坊` — Epic Fab-inspired 3-tiered Jiangnan grand pavilion plaza,
     /// stone guardian lions, catenary paper-lantern strings, fruit orchard, storyteller stage & busy canal market.
     SuzhouPeachTerrace = 8,
+    /// Region 10: `华山 · 苍龙岭` — Mesozoic granite monoliths, `千尺幢` iron-chain stairs,
+    /// knife-edge `苍龙岭` ridge, `回心亭` rest shrine & `华山派剑宗` summit compound (`0 -> 32 m`).
+    HuashanPrecipice = 9,
+    /// Region 11: `峨眉山 · 金顶` — lush Sichuan vertical forest ascent, `洗象池` mountain spring,
+    /// `舍身崖` overlooking volumetric Golden Sea of Clouds & `佛光`, crowned by `峨眉派华藏金顶` (`0 -> 36 m`).
+    EmeiCloudSummit = 10,
+    /// Region 12: `泉州刺桐港 · 市舶司` — Northern Song Maritime Silk Road seaport (`福建路`),
+    /// twin granite Kaiyuan harbor pagodas, Minnan swallowtail Customs Hall, timber cargo jetties & 3 *Fuchuan* ocean junks.
+    QuanzhouPort = 11,
 }
 
 impl WorldRegionId {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::QingheTown,
         Self::HerbValley,
         Self::SouthFishery,
@@ -932,6 +941,9 @@ impl WorldRegionId {
         Self::WindcliffCitadel,
         Self::QilianWilds,
         Self::SuzhouPeachTerrace,
+        Self::HuashanPrecipice,
+        Self::EmeiCloudSummit,
+        Self::QuanzhouPort,
     ];
 
     #[inline]
@@ -945,13 +957,16 @@ impl WorldRegionId {
             6 => Self::WindcliffCitadel,
             7 => Self::QilianWilds,
             8 => Self::SuzhouPeachTerrace,
+            9 => Self::HuashanPrecipice,
+            10 => Self::EmeiCloudSummit,
+            11 => Self::QuanzhouPort,
             _ => Self::QingheTown,
         }
     }
 
     #[inline]
     pub const fn next(self) -> Self {
-        Self::from_u8(((self as u8) + 1) % 9)
+        Self::from_u8(((self as u8) + 1) % 12)
     }
 
     #[inline]
@@ -966,6 +981,9 @@ impl WorldRegionId {
             Self::WindcliffCitadel => "听风悬城",
             Self::QilianWilds => "祁连大漠",
             Self::SuzhouPeachTerrace => "姑苏桃花坞",
+            Self::HuashanPrecipice => "西岳华山",
+            Self::EmeiCloudSummit => "峨眉金顶",
+            Self::QuanzhouPort => "泉州刺桐港",
         }
     }
 
@@ -981,6 +999,9 @@ impl WorldRegionId {
             Self::WindcliffCitadel => "河东路 · 绝壁雄关",
             Self::QilianWilds => "秦凤西域 · 沧浪雪峰",
             Self::SuzhouPeachTerrace => "两浙路 · 醉仙楼坊",
+            Self::HuashanPrecipice => "永兴军路 · 苍龙剑脊",
+            Self::EmeiCloudSummit => "成都府路 · 华藏云海",
+            Self::QuanzhouPort => "福建路 · 市舶海丝",
         }
     }
 
@@ -996,6 +1017,9 @@ impl WorldRegionId {
             Self::WindcliffCitadel => [0.92, 0.96, 1.05],
             Self::QilianWilds => [1.04, 0.99, 0.93],
             Self::SuzhouPeachTerrace => [1.03, 0.99, 0.96],
+            Self::HuashanPrecipice => [0.95, 0.99, 1.07],
+            Self::EmeiCloudSummit => [1.07, 1.01, 0.93],
+            Self::QuanzhouPort => [1.04, 1.01, 0.96],
         }
     }
 }
@@ -1952,7 +1976,6 @@ impl SettlementScene {
             s.prop(Some(inn), PropKind::TeaTable, tx, tz, 50, 0);
             s.prop(Some(inn), PropKind::WoodBench, tx - 1_120, tz, 50, 16_384);
             s.prop(Some(inn), PropKind::WoodBench, tx + 1_120, tz, 50, 16_384);
-            s.prop(Some(inn), PropKind::WineJar, tx + 300, tz - 240, 815, 0);
         }
         s.prop_with_light(
             Some(inn),
@@ -3628,11 +3651,22 @@ impl SettlementScene {
         s.apply_m33_substances_and_livery();
         s.apply_m34_seamless_roads_and_deoverlap();
         s.apply_m36_song_open_road_world();
+        s.apply_m54_huashan_and_emei();
+        s.apply_m56_quanzhou_maritime_port();
         s
     }
 
-    /// Resolves which of the 9 playable Northern Song biome regions covers `(x_mm, z_mm)`.
+    /// Resolves which of the 12 playable Northern Song biome regions covers `(x_mm, z_mm)`.
     pub fn region_at(&self, x_mm: i32, z_mm: i32) -> WorldRegionId {
+        if (16_000..=94_000).contains(&x_mm) && (-218_000..=-138_000).contains(&z_mm) {
+            return WorldRegionId::QuanzhouPort;
+        }
+        if x_mm <= -166_000 && z_mm >= 112_000 {
+            return WorldRegionId::HuashanPrecipice;
+        }
+        if x_mm >= 164_000 && z_mm >= 112_000 {
+            return WorldRegionId::EmeiCloudSummit;
+        }
         if self.geo_field.contains_mm(x_mm, z_mm) {
             return WorldRegionId::QilianWilds;
         }
@@ -3935,6 +3969,22 @@ impl SettlementScene {
                 },
                 false,
             );
+        }
+        if (16_000..=94_000).contains(&x_mm) && (-218_000..=-138_000).contains(&z_mm) {
+            return (
+                if z_mm < -168_000 {
+                    "刺桐港 · 福船深水栈桥"
+                } else {
+                    "泉州刺桐港 · 市舶司海埠"
+                },
+                false,
+            );
+        }
+        if x_mm <= -166_000 && z_mm >= 112_000 {
+            return ("华山玉泉山门 · 青柯古道", false);
+        }
+        if x_mm >= 164_000 && z_mm >= 112_000 {
+            return ("峨眉清音山门 · 九十九道拐", false);
         }
         if x_mm <= -78_000 && z_mm >= 46_000 {
             return ("武当山门 · 遇真坊", false);
@@ -12302,7 +12352,7 @@ impl SettlementScene {
             (-35_200, 176_800, 38_000),
             (-41_400, 170_500, 52_000),
             (-42_600, 179_400, 18_000),
-            (-33_800, 184_200, 46_000),
+            (-38_800, 184_200, 46_000), // M55 playtester fix: clear of SuzhouWaterCrypt portal (-34.5, 184.5)
             (-24_600, 180_400, 6_000),
         ] {
             self.prop(None, PropKind::FruitOrchardTree, fx, fz, 20, fyaw);
@@ -13104,6 +13154,588 @@ impl SettlementScene {
             {
                 p.x_mm = if p.x_mm < 0 { -5_200 } else { 5_200 };
             }
+        }
+    }
+
+    /// M54: Sacred Mountain Peaks — **Region 10: Mt. Huashan (`西岳华山 · 千尺幢 · 苍龙岭 · 华山派剑宗`, 0 → 32 m)**
+    /// and **Region 11: Mt. Emei (`峨眉金顶 · 九十九道拐 · 洗象池 · 舍身崖云海 · 华藏金顶`, 0 → 36 m)**,
+    /// plus Windcliff gatehouse apron micro-foliage & boulder breakup (remediating M51 `m51_11` flat apron).
+    fn apply_m54_huashan_and_emei(&mut self) {
+        let mut next_plat_id = self
+            .terrain_platforms
+            .iter()
+            .map(|p| p.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        let mut next_ramp_id = self
+            .terrain_ramps
+            .iter()
+            .map(|r| r.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+
+        // =====================================================================
+        // 1. REGION 10: 西岳华山 · 千尺幢 · 苍龙岭 · 华山派剑宗 (`x:-236..-168m, z:116..212m`)
+        // =====================================================================
+        // Trailhead Plaza (`华山玉泉院山门`, y = 0 m)
+        self.floor(
+            -214_000,
+            -190_000,
+            194_000,
+            210_000,
+            24,
+            FloorStyle::CourtyardStone,
+        );
+        self.gates.push(LandmarkGateDef {
+            x_mm: -202_000,
+            z_mm: 198_000,
+            yaw_u16: 0,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::HuashanPrecipice,
+            name_zh: "华山玉泉驿",
+            x_mm: -202_000,
+            z_mm: 204_000,
+        });
+        // Ramp 1: `青柯坪古道` (0 -> 9.0 m)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: next_ramp_id,
+            min_x: -206_000,
+            max_x: -198_000,
+            min_z: 180_000,
+            max_z: 194_000,
+            base_y_mm: 24,
+            top_y_mm: 9_000,
+            ascend_axis: 3, // ascending -Z
+            step_count: 22,
+        });
+        next_ramp_id = next_ramp_id.saturating_add(1);
+
+        // Tier 1: `回心石亭坪` (9.0 m Pilgrim Rest Pavilion Terrace!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "华山 · 回心石亭坪",
+            region: WorldRegionId::HuashanPrecipice,
+            min_x: -212_000,
+            max_x: -192_000,
+            min_z: 169_000,
+            max_z: 180_000,
+            top_y_mm: 9_000,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: true,
+        });
+        next_plat_id = next_plat_id.saturating_add(1);
+
+        // Ramp 2: `千尺幢 · 铁索百丈险阶` (9.0 -> 22.0 m narrow steep granite gorge stair!)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: next_ramp_id,
+            min_x: -204_500,
+            max_x: -199_500,
+            min_z: 155_000,
+            max_z: 169_000,
+            base_y_mm: 9_000,
+            top_y_mm: 22_000,
+            ascend_axis: 3,
+            step_count: 28,
+        });
+        next_ramp_id = next_ramp_id.saturating_add(1);
+
+        // Towering sheer Mesozoic granite gorge flanks framing `千尺幢`
+        for (min_x, max_x, min_z, max_z, top_y, lbl) in [
+            (
+                -224_000,
+                -206_000,
+                152_000,
+                174_000,
+                29_500,
+                "华山 · 西壁绝岩",
+            ),
+            (
+                -198_000,
+                -180_000,
+                152_000,
+                174_000,
+                27_500,
+                "华山 · 东壁绝岩",
+            ),
+            (
+                -236_000,
+                -220_000,
+                118_000,
+                148_000,
+                39_000,
+                "西岳 · 莲花绝峰",
+            ),
+            (
+                -184_000,
+                -168_000,
+                118_000,
+                148_000,
+                36_500,
+                "西岳 · 落雁孤峰",
+            ),
+        ] {
+            self.terrain_platforms.push(TerrainPlatformDef {
+                id: next_plat_id,
+                name_zh: lbl,
+                region: WorldRegionId::HuashanPrecipice,
+                min_x,
+                max_x,
+                min_z,
+                max_z,
+                top_y_mm: top_y,
+                style: FloorStyle::CourtyardStone,
+                is_mountain_cliff: true,
+            });
+            next_plat_id = next_plat_id.saturating_add(1);
+        }
+
+        // Tier 2: `百尺峡石台` (22.0 m)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "华山 · 百尺峡石台",
+            region: WorldRegionId::HuashanPrecipice,
+            min_x: -206_500,
+            max_x: -197_500,
+            min_z: 150_000,
+            max_z: 155_000,
+            top_y_mm: 22_000,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: true,
+        });
+        next_plat_id = next_plat_id.saturating_add(1);
+
+        // Ramp 3: `苍龙岭 · 绝壁刃脊` (22.0 -> 32.0 m dramatic 3.6m knife-edge granite spine!)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: next_ramp_id,
+            min_x: -203_800,
+            max_x: -200_200,
+            min_z: 136_000,
+            max_z: 150_000,
+            base_y_mm: 22_000,
+            top_y_mm: 32_000,
+            ascend_axis: 3,
+            step_count: 24,
+        });
+        next_ramp_id = next_ramp_id.saturating_add(1);
+
+        // Tier 3 Summit: `华山派 · 朝阳剑阁与思过崖` (32.0 m monumental granite summit plateau!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "华山派 · 朝阳剑阁与思过崖",
+            region: WorldRegionId::HuashanPrecipice,
+            min_x: -218_000,
+            max_x: -186_000,
+            min_z: 118_000,
+            max_z: 136_000,
+            top_y_mm: 32_000,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: true,
+        });
+        next_plat_id = next_plat_id.saturating_add(1);
+
+        // Huashan chasm waterfall & dramatic alpine rocks/trees
+        self.waterfalls.push(WaterfallDef {
+            x_mm: -216_500,
+            z_mm: 156_000,
+            top_y_mm: 29_500,
+            bottom_y_mm: 0,
+            width_mm: 3_600,
+        });
+        for &(tx, tz, kind, sc) in &[
+            (-212_000, 198_000, TreeKind::CliffCypress, 11_800),
+            (-192_000, 196_000, TreeKind::Pine, 11_200),
+            (-216_000, 184_000, TreeKind::CliffCypress, 12_500),
+            (-188_000, 182_000, TreeKind::Pine, 12_000),
+            (-214_000, 124_000, TreeKind::CliffCypress, 10_800),
+            (-189_000, 124_000, TreeKind::CliffCypress, 11_000),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                kind,
+                scale_bps: sc,
+            });
+        }
+        for &(rx, rz, sc) in &[
+            (-210_000, 192_000, 12_500),
+            (-194_000, 188_000, 14_000),
+            (-210_000, 174_000, 11_500),
+            (-214_000, 132_000, 13_000),
+            (-190_000, 131_000, 12_500),
+        ] {
+            self.rocks.push(RockDef {
+                x_mm: rx,
+                z_mm: rz,
+                scale_bps: sc,
+                yaw_u16: ((rx.unsigned_abs() * 7) & 0xFFFF) as u16,
+                is_taihu: false,
+            });
+        }
+        for &(lx, lz, ly) in &[
+            (-207_000, 197_000, 24),
+            (-197_000, 197_000, 24),
+            (-208_000, 174_000, 9_000),
+            (-196_000, 174_000, 9_000),
+            (-210_000, 131_000, 32_000),
+            (-194_000, 131_000, 32_000),
+        ] {
+            self.prop(None, PropKind::StoneLantern, lx, lz, ly, 0);
+        }
+
+        // =====================================================================
+        // 2. REGION 11: 峨眉金顶 · 九十九道拐 · 洗象池 · 舍身崖云海 · 华藏金顶 (`x:166..236m, z:116..212m`)
+        // =====================================================================
+        // Trailhead (`清音阁山门`, y = 0 m)
+        self.floor(
+            188_000,
+            214_000,
+            194_000,
+            210_000,
+            24,
+            FloorStyle::CourtyardStone,
+        );
+        self.gates.push(LandmarkGateDef {
+            x_mm: 201_000,
+            z_mm: 198_000,
+            yaw_u16: 0,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::EmeiCloudSummit,
+            name_zh: "峨眉清音驿",
+            x_mm: 201_000,
+            z_mm: 204_000,
+        });
+        // Ramp 1: `九十九道拐 · 蜀山苍翠竹阶` (0 -> 12.0 m)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: next_ramp_id,
+            min_x: 197_000,
+            max_x: 205_000,
+            min_z: 178_000,
+            max_z: 194_000,
+            base_y_mm: 24,
+            top_y_mm: 12_000,
+            ascend_axis: 3,
+            step_count: 24,
+        });
+        next_ramp_id = next_ramp_id.saturating_add(1);
+
+        // Tier 1: `洗象池 · 翠泉歇脚坪` (12.0 m Elephant-Bathing Spring Pavilion Terrace!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "峨眉 · 洗象池翠泉坪",
+            region: WorldRegionId::EmeiCloudSummit,
+            min_x: 188_000,
+            max_x: 214_000,
+            min_z: 166_000,
+            max_z: 178_000,
+            top_y_mm: 12_000,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: true,
+        });
+        next_plat_id = next_plat_id.saturating_add(1);
+
+        // Ramp 2: `雷洞坪 · 穿云天梯` (12.0 -> 36.0 m soaring straight ABOVE the Sea of Clouds!)
+        self.terrain_ramps.push(TerrainRampDef {
+            id: next_ramp_id,
+            min_x: 197_500,
+            max_x: 204_500,
+            min_z: 144_000,
+            max_z: 166_000,
+            base_y_mm: 12_000,
+            top_y_mm: 36_000,
+            ascend_axis: 3,
+            step_count: 36,
+        });
+
+        // Lush Sichuan flanking cloud-wreathed mountain shoulders & twin waterfalls
+        for (min_x, max_x, min_z, max_z, top_y, lbl) in [
+            (
+                168_000,
+                187_000,
+                148_000,
+                180_000,
+                24_500,
+                "峨眉 · 千佛青峰",
+            ),
+            (
+                215_000,
+                234_000,
+                148_000,
+                180_000,
+                25_500,
+                "峨眉 · 万佛翠岭",
+            ),
+            (
+                166_000,
+                183_000,
+                120_000,
+                144_000,
+                32_000,
+                "峨眉 · 卧云西崖",
+            ),
+            (
+                219_000,
+                236_000,
+                120_000,
+                144_000,
+                34_000,
+                "峨眉 · 普贤东峰",
+            ),
+        ] {
+            self.terrain_platforms.push(TerrainPlatformDef {
+                id: next_plat_id,
+                name_zh: lbl,
+                region: WorldRegionId::EmeiCloudSummit,
+                min_x,
+                max_x,
+                min_z,
+                max_z,
+                top_y_mm: top_y,
+                style: FloorStyle::CourtyardStone,
+                is_mountain_cliff: true,
+            });
+            next_plat_id = next_plat_id.saturating_add(1);
+        }
+
+        // Tier 2 Summit: `峨眉派 · 金顶华藏寺` (36.0 m above the Golden Sea of Clouds!)
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "峨眉派 · 金顶华藏寺",
+            region: WorldRegionId::EmeiCloudSummit,
+            min_x: 184_000,
+            max_x: 218_000,
+            min_z: 121_000,
+            max_z: 144_000,
+            top_y_mm: 36_000,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: true,
+        });
+        next_plat_id = next_plat_id.saturating_add(1);
+
+        // Cantilevered `舍身崖` cliff overlook (`z: 115..121 m, y = 36.0 m`) hanging directly over the Cloud Sea!
+        self.terrain_platforms.push(TerrainPlatformDef {
+            id: next_plat_id,
+            name_zh: "峨眉金顶 · 舍身崖云海观台",
+            region: WorldRegionId::EmeiCloudSummit,
+            min_x: 195_000,
+            max_x: 207_000,
+            min_z: 115_000,
+            max_z: 121_000,
+            top_y_mm: 36_000,
+            style: FloorStyle::CourtyardStone,
+            is_mountain_cliff: true,
+        });
+
+        self.waterfalls.push(WaterfallDef {
+            x_mm: 185_500,
+            z_mm: 172_000,
+            top_y_mm: 24_500,
+            bottom_y_mm: 0,
+            width_mm: 4_200,
+        });
+        self.waterfalls.push(WaterfallDef {
+            x_mm: 216_500,
+            z_mm: 168_000,
+            top_y_mm: 25_500,
+            bottom_y_mm: 0,
+            width_mm: 3_600,
+        });
+        for &(tx, tz, kind, sc) in &[
+            (189_000, 198_000, TreeKind::Ginkgo, 12_500),
+            (213_000, 198_000, TreeKind::Willow, 12_200),
+            (191_000, 186_000, TreeKind::Pine, 12_500),
+            (211_000, 186_000, TreeKind::CliffCypress, 12_200),
+            (190_000, 174_000, TreeKind::Maple, 11_800),
+            (212_000, 174_000, TreeKind::Pine, 11_600),
+            (188_000, 136_000, TreeKind::CliffCypress, 10_800),
+            (214_000, 136_000, TreeKind::CliffCypress, 10_800),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                kind,
+                scale_bps: sc,
+            });
+        }
+        for &(lx, lz, ly) in &[
+            (196_000, 197_000, 24),
+            (206_000, 197_000, 24),
+            (194_000, 172_000, 12_000),
+            (208_000, 172_000, 12_000),
+            (192_000, 129_000, 36_000),
+            (210_000, 129_000, 36_000),
+        ] {
+            self.prop(None, PropKind::StoneLantern, lx, lz, ly, 0);
+        }
+
+        // =====================================================================
+        // 3. M51 Follow-Up: Windcliff Gatehouse Outer Meadow Apron Micro-Foliage & Boulder Breakup
+        // =====================================================================
+        for &(rx, rz, sc) in &[
+            (-131_000, -76_000, 11_500),
+            (-116_000, -75_000, 12_500),
+            (-129_000, -69_000, 13_500),
+            (-118_000, -69_500, 11_000),
+        ] {
+            self.rocks.push(RockDef {
+                x_mm: rx,
+                z_mm: rz,
+                scale_bps: sc,
+                yaw_u16: ((rx.unsigned_abs() * 11) & 0xFFFF) as u16,
+                is_taihu: false,
+            });
+        }
+        for &(tx, tz, kind, sc) in &[
+            (-133_500, -73_000, TreeKind::CliffCypress, 10_800),
+            (-114_500, -73_500, TreeKind::Pine, 11_200),
+            (-131_000, -81_000, TreeKind::Pine, 9_600),
+            (-116_000, -81_000, TreeKind::CliffCypress, 9_600),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                kind,
+                scale_bps: sc,
+            });
+        }
+    }
+
+    /// M56: Region 12 — **Quanzhou Maritime Silk Road Port (`泉州刺桐港 · 市舶司`, `x: 16..94 m, z: -218..-138 m`)**:
+    /// granite seawall promenade, Customs Superintendency plaza, twin walkable deep-water timber jetties,
+    /// maritime spice & celadon market stalls, coastal banyan/pine headlands & harbor waypost `刺桐海驿`.
+    fn apply_m56_quanzhou_maritime_port(&mut self) {
+        let mut next_plat_id = self
+            .terrain_platforms
+            .iter()
+            .map(|p| p.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+
+        // Coastal granite seawall quay & customs plaza (`x: 20..88 m, z: -169..-142 m`)
+        self.floor(
+            20_000,
+            88_000,
+            -169_000,
+            -142_000,
+            28,
+            FloorStyle::CourtyardStone,
+        );
+        self.floor(
+            30_000,
+            78_000,
+            -166_000,
+            -146_000,
+            44,
+            FloorStyle::ClaySettsLane,
+        );
+        // Ceremonial coastal Paifang & `刺桐海驿` Maritime Waypost
+        self.gates.push(LandmarkGateDef {
+            x_mm: 54_000,
+            z_mm: -149_000,
+            yaw_u16: 0,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::QuanzhouPort,
+            name_zh: "刺桐海驿",
+            x_mm: 54_000,
+            z_mm: -145_500,
+        });
+        // Twin walkable deep-water timber cargo jetties (`西/东栈桥码头`, `y = 0.28 m`, `z: -194..-168 m`)
+        for (lbl, x0, x1) in [
+            ("刺桐港 · 西栈桥货埠", 36_000, 44_000),
+            ("刺桐港 · 东栈桥货埠", 64_000, 72_000),
+        ] {
+            self.terrain_platforms.push(TerrainPlatformDef {
+                id: next_plat_id,
+                name_zh: lbl,
+                region: WorldRegionId::QuanzhouPort,
+                min_x: x0,
+                max_x: x1,
+                min_z: -194_000,
+                max_z: -168_000,
+                top_y_mm: 280,
+                style: FloorStyle::BridgeTimber,
+                is_mountain_cliff: false,
+            });
+            next_plat_id = next_plat_id.saturating_add(1);
+        }
+        // Maritime Silk Road spice, frankincense & Longquan porcelain stalls lining the seawall quay
+        self.stalls.push(StallDef {
+            x_mm: 40_500,
+            z_mm: -161_500,
+            half_w_mm: 2_100,
+            half_d_mm: 1_200,
+            canopy_rgb: [0.76, 0.20, 0.14],
+            stripe_rgb: [0.94, 0.78, 0.36],
+            label: "蕃商乳香胡椒行",
+        });
+        self.stalls.push(StallDef {
+            x_mm: 67_500,
+            z_mm: -161_500,
+            half_w_mm: 2_100,
+            half_d_mm: 1_200,
+            canopy_rgb: [0.16, 0.42, 0.48],
+            stripe_rgb: [0.90, 0.84, 0.62],
+            label: "海丝龙泉青瓷栈",
+        });
+        // Seawall mooring bollards & carved granite harbor lanterns
+        for bx in (24_000..=84_000).step_by(6_000) {
+            if !(36_000..=44_000).contains(&bx) && !(64_000..=72_000).contains(&bx) {
+                self.curbs.push(CurbStripDef {
+                    min_x: bx - 140,
+                    max_x: bx + 140,
+                    min_z: -168_800,
+                    max_z: -168_520,
+                    height_mm: 560,
+                    is_bollard: true,
+                });
+            }
+        }
+        for &(lx, lz, ly) in &[
+            (47_000, -166_500, 28),
+            (61_000, -166_500, 28),
+            (37_200, -172_000, 280),
+            (42_800, -184_000, 280),
+            (65_200, -172_000, 280),
+            (70_800, -184_000, 280),
+            (46_500, -150_000, 44),
+            (61_500, -150_000, 44),
+        ] {
+            self.prop(None, PropKind::StoneLantern, lx, lz, ly, 0);
+        }
+        // Subtropical Fujian headland greenery & granite shoreline boulders
+        for &(tx, tz, kind, sc) in &[
+            (22_000, -150_000, TreeKind::Willow, 12_600),
+            (23_500, -163_000, TreeKind::CliffCypress, 11_800),
+            (86_000, -150_000, TreeKind::Ginkgo, 12_400),
+            (84_500, -163_000, TreeKind::Pine, 11_800),
+            (33_000, -145_000, TreeKind::Maple, 11_500),
+            (75_000, -145_000, TreeKind::Willow, 12_200),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                kind,
+                scale_bps: sc,
+            });
+        }
+        for &(rx, rz, sc) in &[
+            (21_000, -167_000, 13_000),
+            (87_000, -167_000, 13_500),
+            (25_500, -144_000, 11_200),
+            (82_500, -144_000, 11_500),
+        ] {
+            self.rocks.push(RockDef {
+                x_mm: rx,
+                z_mm: rz,
+                scale_bps: sc,
+                yaw_u16: ((rx.unsigned_abs() * 19) & 0xFFFF) as u16,
+                is_taihu: false,
+            });
         }
     }
 }

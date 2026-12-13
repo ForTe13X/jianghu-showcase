@@ -9,7 +9,8 @@
 //!   (Superconduct) elemental reaction labels.
 
 use crate::{
-    FrameSimDelta, SimRes, actors::m, character_ui::CharacterDrawerState, world_map::WorldMapState,
+    FrameSimDelta, SimRes, actors::m, character_ui::CharacterDrawerState, hud::ActiveUiLocale,
+    ui_icons::WuxiaIconAtlas, world_map::WorldMapState,
 };
 use bevy::{
     prelude::*,
@@ -20,12 +21,13 @@ use jianghu_sim::{AI_DEAD, DamagePopupKind};
 use jianghu_world::SettlementScene;
 use std::f32::consts::TAU;
 
-const MAP_PX: f32 = 98.0;
+const MAP_PX: f32 = 104.0;
 const MAP_HALF_SPAN_M: f32 = 44.0;
 const MAX_MINIMAP_NPCS: usize = 18;
 const MAX_MINIMAP_BOATS: usize = 5;
 const MAX_NAMEPLATES: usize = 6;
 const MAX_POPUPS: usize = 18;
+const MAX_BUFF_SLOTS: usize = 5;
 const PLATE_HALF_W: f32 = 50.0;
 
 fn font_px(font: &Handle<Font>, px: f32) -> TextFont {
@@ -47,6 +49,14 @@ fn ink_shadow() -> TextShadow {
 pub struct MinimapRoot;
 #[derive(Component)]
 pub struct MinimapCoordText;
+#[derive(Component)]
+pub struct MinimapHotkeyText;
+#[derive(Component)]
+pub struct HudBuffSlot(pub usize);
+#[derive(Component)]
+pub struct HudBuffIcon(pub usize);
+#[derive(Component)]
+pub struct HudBuffTag(pub usize);
 #[derive(Component)]
 pub struct MinimapStaticRect {
     pub cx: f32,
@@ -130,9 +140,11 @@ pub fn spawn_wuxia_overlay(
     commands: &mut Commands,
     asset_server: &AssetServer,
     scene: &SettlementScene,
+    icons: &WuxiaIconAtlas,
 ) {
     commands.insert_resource(PopupPool::default());
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
+    let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
     let gold_rim = Color::srgba(0.86, 0.75, 0.52, 0.56);
     let shadow = ink_shadow();
     let scale = (MAP_PX * 0.5) / MAP_HALF_SPAN_M;
@@ -148,7 +160,7 @@ pub fn spawn_wuxia_overlay(
             GlobalZIndex(-1),
         ))
         .with_children(|layer| {
-            // 1. Borderless ink-shadowed Hero two-line overhead mark
+            // 1. Translucent Song-ink pill Hero two-line overhead mark (crisp on bright sky & plaster!)
             layer
                 .spawn((
                     HeroPlateRoot,
@@ -157,27 +169,30 @@ pub fn spawn_wuxia_overlay(
                         width: Val::Px(PLATE_HALF_W * 2.0),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
+                        padding: UiRect::axes(Val::Px(4.0), Val::Px(1.5)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
                         ..default()
                     },
+                    BackgroundColor(Color::srgba(0.025, 0.032, 0.042, 0.48)),
                     Visibility::Hidden,
                 ))
                 .with_children(|p| {
                     p.spawn((
                         HeroPlateTitle,
                         Text::new("清河游侠"),
-                        font_px(&font, 8.5),
-                        TextColor(Color::srgba(0.96, 0.85, 0.54, 0.92)),
+                        font_px(&ui_font, 9.0),
+                        TextColor(Color::srgba(0.96, 0.85, 0.54, 0.96)),
                         shadow,
                     ));
                     p.spawn((
                         Text::new("行者·墨鸣"),
-                        font_px(&font, 10.0),
-                        TextColor(Color::srgb(0.95, 0.97, 0.94)),
+                        font_px(&ui_font, 10.4),
+                        TextColor(Color::srgb(0.96, 0.98, 0.95)),
                         shadow,
                     ));
                 });
 
-            // 2. Borderless airy nearby NPC two-line world titles
+            // 2. Subtle Song-ink pill nearby NPC two-line world titles
             for idx in 0..MAX_NAMEPLATES {
                 layer
                     .spawn((
@@ -187,23 +202,26 @@ pub fn spawn_wuxia_overlay(
                             width: Val::Px(PLATE_HALF_W * 2.0),
                             flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
+                            padding: UiRect::axes(Val::Px(4.0), Val::Px(1.5)),
+                            border_radius: BorderRadius::all(Val::Px(3.0)),
                             ..default()
                         },
+                        BackgroundColor(Color::srgba(0.025, 0.032, 0.042, 0.46)),
                         Visibility::Hidden,
                     ))
                     .with_children(|p| {
                         p.spawn((
                             NpcPlateTitle(idx),
                             Text::new(""),
-                            font_px(&font, 8.0),
-                            TextColor(Color::srgba(0.94, 0.84, 0.58, 0.86)),
+                            font_px(&ui_font, 8.8),
+                            TextColor(Color::srgba(0.95, 0.86, 0.60, 0.94)),
                             shadow,
                         ));
                         p.spawn((
                             NpcPlateName(idx),
                             Text::new(""),
-                            font_px(&font, 9.5),
-                            TextColor(Color::srgb(0.90, 0.94, 0.95)),
+                            font_px(&ui_font, 10.0),
+                            TextColor(Color::srgb(0.93, 0.96, 0.96)),
                             shadow,
                         ));
                     });
@@ -517,14 +535,264 @@ pub fn spawn_wuxia_overlay(
                     });
             });
 
+            // Crisp Song-ink coordinate pill beneath bronze mirror
             wrap.spawn((
-                MinimapCoordText,
-                Text::new("-4, 6"),
-                font_px(&font, 9.0),
-                TextColor(Color::srgba(0.90, 0.86, 0.78, 0.76)),
+                Node {
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+                    border: UiRect::all(Val::Px(0.8)),
+                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.025, 0.032, 0.042, 0.62)),
+                BorderColor::all(Color::srgba(0.88, 0.76, 0.50, 0.36)),
+            ))
+            .with_children(|cp| {
+                cp.spawn((
+                    MinimapCoordText,
+                    Text::new("-4, 6"),
+                    font_px(&ui_font, 9.8),
+                    TextColor(Color::srgba(0.95, 0.91, 0.82, 0.94)),
+                    shadow,
+                ));
+            });
+
+            // Quick-hotkey micro-strip (`[M] 舆图 · [C] 行卷 · [F11]`)
+            wrap.spawn((
+                MinimapHotkeyText,
+                Text::new("[M] 舆图 · [C] 行卷 · [F11]"),
+                font_px(&ui_font, 9.0),
+                TextColor(Color::srgba(0.92, 0.85, 0.68, 0.84)),
                 shadow,
             ));
+
+            // M43 5-Slot MMORPG Active Buff & Culinary Aura Icon Tray (Justice Online / FFXIV style)
+            wrap.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::FlexEnd,
+                align_items: AlignItems::FlexStart,
+                column_gap: Val::Px(4.5),
+                margin: UiRect::top(Val::Px(3.0)),
+                ..default()
+            })
+            .with_children(|tray| {
+                for slot in 0..MAX_BUFF_SLOTS {
+                    tray.spawn((
+                        HudBuffSlot(slot),
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(1.5),
+                            ..default()
+                        },
+                        Visibility::Hidden,
+                    ))
+                    .with_children(|b| {
+                        b.spawn((
+                            Node {
+                                width: Val::Px(26.0),
+                                height: Val::Px(26.0),
+                                padding: UiRect::all(Val::Px(2.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                border_radius: BorderRadius::all(Val::Px(4.0)),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.04, 0.048, 0.058, 0.84)),
+                            BorderColor::all(Color::srgba(0.92, 0.78, 0.44, 0.78)),
+                        ))
+                        .with_children(|ic| {
+                            ic.spawn((
+                                HudBuffIcon(slot),
+                                ImageNode::new(icons.gastro[0].clone()),
+                                Node {
+                                    width: Val::Px(21.0),
+                                    height: Val::Px(21.0),
+                                    ..default()
+                                },
+                            ));
+                        });
+                        b.spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(3.5), Val::Px(0.5)),
+                                border_radius: BorderRadius::all(Val::Px(2.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.025, 0.032, 0.042, 0.68)),
+                        ))
+                        .with_children(|tg| {
+                            tg.spawn((
+                                HudBuffTag(slot),
+                                Text::new(""),
+                                font_px(&ui_font, 8.2),
+                                TextColor(Color::srgb(0.96, 0.90, 0.72)),
+                                shadow,
+                            ));
+                        });
+                    });
+                }
+            });
         });
+}
+
+/// M43 Updates the Top-Right MMORPG Quick-Hotkey Strip & 5-Slot Active Buff / Culinary Aura Tray
+/// directly beneath the bronze-mirror minimap (`饱腹 / 安枕 / 套装共鸣 / 蓄劲怒火 / 味圣天启`).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_minimap_buff_tray(
+    sim_res: Res<SimRes>,
+    locale: Res<ActiveUiLocale>,
+    drawer: Res<CharacterDrawerState>,
+    world_map: Res<WorldMapState>,
+    icons: Res<WuxiaIconAtlas>,
+    mut hotkey_q: Query<&mut Text, (With<MinimapHotkeyText>, Without<HudBuffTag>)>,
+    mut slot_q: Query<(&HudBuffSlot, &mut Visibility)>,
+    mut icon_q: Query<(&HudBuffIcon, &mut ImageNode)>,
+    mut tag_q: Query<(&HudBuffTag, &mut Text, &mut TextColor), Without<MinimapHotkeyText>>,
+    mut tray_cache: Local<Option<(bool, usize, u16, bool, u8, u32, bool)>>,
+) {
+    if drawer.open || world_map.open {
+        return;
+    }
+    let sim = &sim_res.0;
+    let en = locale.0 == jianghu_core::UiLocale::En;
+    let set_cnt = sim.hero_build.active_set_bonuses().len();
+    let meal_secs = sim.hero_build.pantry.meal_buff_ticks / 60;
+    let rest_on = sim.hero_build.pantry.rest_buff_ticks > 0;
+    let (combat_kind, combat_val) = if sim.player.feilong_sentry_ticks > 0 {
+        (1u8, u32::from(sim.player.feilong_sentry_ticks) / 60)
+    } else if sim.deck.empowered {
+        (2u8, 1u32)
+    } else if sim.player.fury_ramp_stacks > 0 {
+        (3u8, u32::from(sim.player.fury_ramp_stacks))
+    } else if sim.player.on_rooftop {
+        (4u8, 1u32)
+    } else {
+        (0u8, 0u32)
+    };
+    let biopic_on = sim.biopic.divine_guidance_bps >= 5_000 || !sim.biopic.epiphanies.is_empty();
+    let key = (
+        en,
+        set_cnt,
+        meal_secs,
+        rest_on,
+        combat_kind,
+        combat_val,
+        biopic_on,
+    );
+    if *tray_cache == Some(key) {
+        return;
+    }
+    *tray_cache = Some(key);
+
+    if let Ok(mut hk) = hotkey_q.single_mut() {
+        let next = if en {
+            "[M] Atlas · [C] Scroll · [F11]"
+        } else {
+            "[M] 舆图 · [C] 行卷 · [F11]"
+        };
+        if hk.as_ref().0 != next {
+            hk.0.clear();
+            hk.0.push_str(next);
+        }
+    }
+
+    let mut active: Vec<(Handle<Image>, String, Color)> = Vec::with_capacity(MAX_BUFF_SLOTS);
+    // 1. Suit Set Synergy Aura (active whenever wearing >= 2 matched Song set pieces)
+    if set_cnt > 0 {
+        active.push((
+            icons.equip[1].clone(),
+            if en {
+                format!("Set×{set_cnt}")
+            } else {
+                format!("套装{set_cnt}")
+            },
+            Color::srgb(0.96, 0.84, 0.46),
+        ));
+    }
+    // 2. Culinary Meal Buff (`饱腹`)
+    if sim.hero_build.pantry.meal_buff_ticks > 0 {
+        let secs = sim.hero_build.pantry.meal_buff_ticks / 60;
+        active.push((
+            icons.gastro[0].clone(),
+            if en {
+                format!("Fed {secs}s")
+            } else {
+                format!("饱腹{secs}s")
+            },
+            Color::srgb(0.98, 0.78, 0.42),
+        ));
+    }
+    // 3. Inn Lodging Rest Aura (`安枕`)
+    if sim.hero_build.pantry.rest_buff_ticks > 0 {
+        active.push((
+            icons.misc[1].clone(),
+            if en { "Rested" } else { "安枕" }.to_owned(),
+            Color::srgb(0.54, 0.92, 0.78),
+        ));
+    }
+    // 4. Active Combat Empower / Fury / Feilong / Liumai / Qinggong Buff
+    if sim.player.feilong_sentry_ticks > 0 {
+        let s = sim.player.feilong_sentry_ticks / 60;
+        active.push((
+            icons.skills[4].clone(),
+            if en {
+                format!("Drag {s}s")
+            } else {
+                format!("飞龙{s}s")
+            },
+            Color::srgb(1.0, 0.80, 0.30),
+        ));
+    } else if sim.deck.empowered {
+        active.push((
+            icons.skills[1].clone(),
+            if en { "Charged" } else { "蓄劲" }.to_owned(),
+            Color::srgb(0.99, 0.86, 0.38),
+        ));
+    } else if sim.player.fury_ramp_stacks > 0 {
+        active.push((
+            icons.skills[2].clone(),
+            if en {
+                format!("Fury×{}", sim.player.fury_ramp_stacks)
+            } else {
+                format!("怒火×{}", sim.player.fury_ramp_stacks)
+            },
+            Color::srgb(0.98, 0.56, 0.28),
+        ));
+    } else if sim.player.on_rooftop {
+        active.push((
+            icons.skills[5].clone(),
+            if en { "Qinggong" } else { "御风" }.to_owned(),
+            Color::srgb(0.42, 0.90, 0.96),
+        ));
+    }
+    // 5. Culinary Biopic Divine Palate / Conatus Aura (`味圣天启`)
+    if sim.biopic.divine_guidance_bps >= 5_000 || !sim.biopic.epiphanies.is_empty() {
+        active.push((
+            icons.biopic[1].clone(),
+            if en { "Palate" } else { "味圣" }.to_owned(),
+            Color::srgb(0.98, 0.84, 0.44),
+        ));
+    }
+
+    for (slot, mut vis) in &mut slot_q {
+        *vis = if slot.0 < active.len() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+    for (ic, mut img) in &mut icon_q {
+        if let Some((h, _, _)) = active.get(ic.0) {
+            img.image = h.clone();
+        }
+    }
+    for (tg, mut txt, mut col) in &mut tag_q {
+        if let Some((_, label, c)) = active.get(tg.0) {
+            txt.0 = label.clone();
+            col.0 = *c;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -591,13 +859,18 @@ pub fn update_minimap_overlay(
             Without<MinimapCluePip>,
         ),
     >,
+    mut coord_cache: Local<Option<(i32, i32)>>,
+    mut picked_buf: Local<Vec<(i32, f32, f32, Color, f32)>>,
 ) {
     if let Ok(mut rv) = root_q.single_mut() {
-        *rv = if drawer.open || world_map.open {
+        let want = if drawer.open || world_map.open {
             Visibility::Hidden
         } else {
             Visibility::Inherited
         };
+        if *rv != want {
+            *rv = want;
+        }
     }
     if drawer.open || world_map.open {
         return;
@@ -607,8 +880,12 @@ pub fn update_minimap_overlay(
     let pz = m(sim.player.z_mm);
     let scale = (MAP_PX * 0.5) / MAP_HALF_SPAN_M;
 
-    if let Ok(mut txt) = coord_q.single_mut() {
-        txt.0 = format!("{}, {}", px.round() as i32, pz.round() as i32);
+    let coord_now = (px.round() as i32, pz.round() as i32);
+    if *coord_cache != Some(coord_now) {
+        *coord_cache = Some(coord_now);
+        if let Ok(mut txt) = coord_q.single_mut() {
+            txt.0 = format!("{}, {}", coord_now.0, coord_now.1);
+        }
     }
     for (rect, mut node) in &mut static_q {
         let (mx, my) = world_to_map(rect.cx, rect.cz, px, pz);
@@ -638,7 +915,8 @@ pub fn update_minimap_overlay(
         anode.top = Val::Px(MAP_PX * 0.5 + yaw.sin() * 6.2 - 1.5);
     }
 
-    let mut picked: Vec<(i32, f32, f32, Color, f32)> = Vec::with_capacity(32);
+    picked_buf.clear();
+    let picked = &mut *picked_buf;
     for i in 0..sim.agents.tier0_count {
         if sim.agents.ai_state[i] == AI_DEAD {
             continue;

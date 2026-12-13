@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','BenchM38','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -199,6 +199,27 @@ try {
         'BenchM38' {
             Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m38-frontier')
         }
+        'BenchM46' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m46-perf')
+        }
+        'ExamM49' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m49-exam')
+        }
+        'PlaytestM50' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m50-playtest')
+        }
+        'DomainAuditM53' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m53-domain-audit')
+        }
+        'CriticM53' {
+            $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\m52_frames' }
+            $trackLog = Join-Path $fdir 'track_log.jsonl'
+            $outMd = Join-Path $repoRoot 'reports\bevy_showcase\M53_SOTA_VISUAL_CRITIC_BASELINE.md'
+            $outJson = Join-Path $repoRoot 'reports\raw\bevy_showcase\m53_critic_baseline.json'
+            if (-not $pythonExe) { throw 'python was not found on PATH.' }
+            & $pythonExe (Join-Path $repoRoot 'tools\sota_visual_critic.py') --frames-dir $fdir --pattern 'm52_*.png' --track-log $trackLog --out-md $outMd --out-json $outJson --label 'M52 Baseline'
+            if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
+        }
         'Play' {
             Invoke-Cargo @('run', $optRel, $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population")
         }
@@ -309,6 +330,45 @@ try {
         }
         'ShowcaseM40' {
             Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m40_unified_surveys.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m40_frames' -DefaultSheet 'reports\bevy_showcase\m40_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m40_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M40_UNIFIED_SURVEYS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m39_frames' -Flag '--m40-showcase' -FramePrefix 'm40' -Label 'M40 Unified Surveys 1080p' -PassResolution
+        }
+        'ShowcaseM41' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m41_culinary_biopic.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m41_frames' -DefaultSheet 'reports\bevy_showcase\m41_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m41_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M41_CULINARY_BIOPIC_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m40_frames' -Flag '--m41-showcase' -FramePrefix 'm41' -Label 'M41 Culinary Biopic 1080p' -PassResolution
+        }
+        'ShowcaseM42' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m42_multicohort_qa.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m42_frames' -DefaultSheet 'reports\bevy_showcase\m42_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m42_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M42_MULTICOHORT_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m41_frames' -Flag '--m42-multicohort-qa' -FramePrefix 'm42' -Label 'M42 Multi-Cohort QA 1080p' -PassResolution
+        }
+        'ShowcaseM43' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m43_mmorpg_hud.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m43_frames' -DefaultSheet 'reports\bevy_showcase\m43_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m43_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M43_MMORPG_HUD_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m42_frames' -Flag '--m43-hud-showcase' -FramePrefix 'm43' -Label 'M43 MMORPG HUD 1080p' -PassResolution
+        }
+        'ShowcaseM44' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m44_asset_refinement.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m44_frames' -DefaultSheet 'reports\bevy_showcase\m44_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m44_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M44_ASSET_REFINEMENT_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m42_frames' -Flag '--m44-asset-refinement' -FramePrefix 'm44' -Label 'M44 Asset Refinement 1080p' -PassResolution
+        }
+        'ShowcaseM45' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m45_autonomous_living.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m45_frames' -DefaultSheet 'reports\bevy_showcase\m45_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m45_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M45_AUTONOMOUS_LIVING_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m44_frames' -Flag '--m45-autonomous-living' -FramePrefix 'm45' -Label 'M45 Autonomous Living 1080p' -PassResolution
+        }
+        'ShowcaseM47' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m47_guofeng_couture.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m47_frames' -DefaultSheet 'reports\bevy_showcase\m47_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m47_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M47_GUOFENG_COUTURE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m45_frames' -Flag '--m47-guofeng-couture' -FramePrefix 'm47' -Label 'M47 Guofeng Couture 1080p' -PassResolution
+        }
+        'ShowcaseM48' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m48_ontology_pipeline.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m48_frames' -DefaultSheet 'reports\bevy_showcase\m48_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m48_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M48_ONTOLOGY_PIPELINE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m47_frames' -Flag '--m48-ontology-pipeline' -FramePrefix 'm48' -Label 'M48 Ontology Pipeline 1080p' -PassResolution
+        }
+        'ShowcaseM49' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m49_living_odyssey.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m49_frames' -DefaultSheet 'reports\bevy_showcase\m49_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m49_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M49_LIVING_ODYSSEY_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m44_frames' -Flag '--m49-living-odyssey' -FramePrefix 'm49' -Label 'M49 Living Odyssey 1080p' -PassResolution
+        }
+        'ShowcaseM51' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m51_visual_patrol.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m51_frames' -DefaultSheet 'reports\bevy_showcase\m51_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m51_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M51_VISUAL_PATROL_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m49_frames' -Flag '--m51-visual-patrol' -FramePrefix 'm51' -Label 'M51 Autonomous Visual Patrol 1080p' -PassResolution
+        }
+        'ShowcaseM52' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m52_full_integration.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m52_frames' -DefaultSheet 'reports\bevy_showcase\m52_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m52_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M52_FULL_INTEGRATION_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m49_frames' -Flag '--m52-full-integration' -FramePrefix 'm52' -Label 'M52 Full Integration 1080p' -PassResolution
+        }
+        'ShowcaseM55' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m55_sacred_mountains.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m55_frames' -DefaultSheet 'reports\bevy_showcase\m55_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m55_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M55_SACRED_MOUNTAINS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m52_frames' -Flag '--m55-sacred-mountains' -FramePrefix 'm55' -Label 'M55 Sacred Mountains 1080p' -PassResolution
+            $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\m55_frames' }
+            $criticScript = Join-Path $repoRoot 'tools\sota_visual_critic.py'
+            if ($pythonExe -and (Test-Path -LiteralPath $criticScript)) {
+                & $pythonExe $criticScript --frames-dir $fdir --pattern 'm55_*.png' --track-log (Join-Path $fdir 'track_log.jsonl') --out-md (Join-Path $repoRoot 'reports\bevy_showcase\M55_SOTA_VISUAL_CRITIC.md') --out-json (Join-Path $repoRoot 'reports\raw\bevy_showcase\m55_sota_critic.json') --label 'M55 Sacred Mountains'
+                if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
+            }
         }
     }
 } finally {

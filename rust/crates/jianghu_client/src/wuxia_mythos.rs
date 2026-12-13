@@ -1,6 +1,7 @@
 //! M35 — Hyperbolic Mythological Wuxia Manifestation Scripts, Museum-Grade CG Cut-In Plates,
 //! Strict Housing-Agency Archviz Inspection HUD & Dual-Stick Controller Telemetry Strip.
 
+use crate::{character_ui::CharacterDrawerState, world_map::WorldMapState};
 use bevy::{
     prelude::*,
     text::{FontSize, FontSource},
@@ -176,6 +177,7 @@ pub fn spawn_m35_overlays(
     scene: &SettlementScene,
 ) {
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
+    let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
     let plates = [
         asset_server.load("cg/cg_qinghe_song_panorama.jpg"),
         asset_server.load("cg/cg_tomb_boss_xuanjia.jpg"),
@@ -238,15 +240,15 @@ pub fn spawn_m35_overlays(
             ));
         });
 
-    // 2. Strict Housing-Agency Interior Archviz Inspection Spec Card (top-left below location chop)
+    // 2. Strict Housing-Agency Interior Archviz Inspection Spec Card (top-left below location chop + status chip)
     commands
         .spawn((
             ArchvizCardRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(96.0),
+                top: Val::Px(120.0),
                 left: Val::Px(24.0),
-                width: Val::Px(320.0),
+                width: Val::Px(322.0),
                 flex_direction: FlexDirection::Column,
                 border: UiRect::left(Val::Px(2.5)),
                 border_radius: BorderRadius::right(Val::Px(4.0)),
@@ -269,38 +271,39 @@ pub fn spawn_m35_overlays(
             p.spawn((
                 ArchvizCardBodyText,
                 Text::new(""),
-                font_px(&font, 10.5),
+                font_px(&ui_font, 10.2),
                 TextColor(Color::srgb(0.92, 0.91, 0.86)),
             ));
         });
 
-    // 3. Minimalist Dual-Stick Controller & Uncut Time-Lapse Telemetry Pill (bottom-center)
+    // 3. Minimalist Dual-Stick Controller & Uncut Time-Lapse Telemetry Pill (tucked cleanly below top caption, zero bottom-HUD collision!)
     commands
         .spawn((
             ControllerPillRoot,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(14.0),
-                left: Val::Percent(32.0),
-                width: Val::Percent(36.0),
+                top: Val::Px(50.0),
+                left: Val::Percent(50.0),
+                margin: UiRect::left(Val::Px(-230.0)),
+                width: Val::Px(460.0),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(3.0)),
                 border: UiRect::all(Val::Px(1.0)),
-                border_radius: BorderRadius::all(Val::Px(12.0)),
+                border_radius: BorderRadius::all(Val::Px(10.0)),
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.03, 0.035, 0.05, 0.72)),
-            BorderColor::all(Color::srgba(0.86, 0.76, 0.50, 0.45)),
+            BackgroundColor(Color::srgba(0.025, 0.032, 0.044, 0.72)),
+            BorderColor::all(Color::srgba(0.86, 0.76, 0.50, 0.42)),
             GlobalZIndex(43),
         ))
         .with_children(|p| {
             p.spawn((
                 ControllerPillText,
                 Text::new(""),
-                font_px(&font, 10.5),
-                TextColor(Color::srgb(0.94, 0.88, 0.70)),
+                font_px(&ui_font, 9.6),
+                TextColor(Color::srgb(0.94, 0.88, 0.72)),
             ));
         });
 }
@@ -309,6 +312,8 @@ pub fn spawn_m35_overlays(
 pub fn sync_m35_overlays(
     sim_res: Res<crate::SimRes>,
     state: Res<M35OverlayState>,
+    drawer: Res<CharacterDrawerState>,
+    world_map: Res<WorldMapState>,
     assets: Res<MythicCgAssets>,
     mut cg_root_q: Query<
         (&mut Node, &mut BackgroundColor),
@@ -386,9 +391,11 @@ pub fn sync_m35_overlays(
         ),
     >,
 ) {
+    let modal_open = drawer.open || world_map.open;
     // 1. Sync CG Scroll Cut-In
     if let Ok((mut node, mut bg)) = cg_root_q.single_mut() {
-        if let Some(plate) = state.active_plate
+        if !modal_open
+            && let Some(plate) = state.active_plate
             && state.cg_alpha > 0.02
         {
             node.display = Display::Flex;
@@ -412,7 +419,7 @@ pub fn sync_m35_overlays(
     // 2. Sync Housing-Agency Archviz Inspection Card
     if let Ok(mut node) = arch_root_q.single_mut() {
         let sim = &sim_res.0;
-        if state.archviz_mode {
+        if !modal_open && state.archviz_mode {
             node.display = Display::Flex;
             if let Some(bid) = sim.player.active_building
                 && let Some(room) = state.archviz_report.lookup_room(
@@ -475,9 +482,14 @@ pub fn sync_m35_overlays(
         }
     }
 
-    // 3. Sync Controller Gameplay & Time-Lapse Badge
+    // 3. Sync Controller Gameplay & Time-Lapse Badge (hidden while modal menus or boss bar active!)
+    let boss_active =
+        sim_res.0.nearest_awake_boss(18_500).is_some() || sim_res.0.player.combo_hits > 0;
     if let Ok(mut node) = ctrl_root_q.single_mut() {
-        if let Some(badge) = &state.controller_badge {
+        if !modal_open
+            && !boss_active
+            && let Some(badge) = &state.controller_badge
+        {
             node.display = Display::Flex;
             if let Ok(mut t) = ctrl_text_q.single_mut() {
                 **t = badge.clone();

@@ -271,6 +271,27 @@ pub struct HorseMountVisual {
     pub idx: usize,
 }
 
+/// M57 AgX-calibrated Filmic 3-Point Rim-Accent Light tracking slightly behind the hero so
+/// the hero's silhouette pops cleanly against bright flagstones and mountain mist.
+#[derive(Component)]
+pub struct HeroRimLight;
+
+/// M57 Sacred Mountain Menpai Grandmaster root (`0 = Huashan Sword-Saint`, `1 = Emei Abbot`).
+#[derive(Component)]
+pub struct MountainTrialBossRoot {
+    pub idx: usize,
+}
+
+#[derive(Component)]
+pub struct MountainTrialBossAura {
+    pub idx: usize,
+}
+
+#[derive(Component)]
+pub struct MountainTrialBossWeapon {
+    pub idx: usize,
+}
+
 #[derive(Resource)]
 pub struct ActorMaterials {
     pub hero_coat_mat: Handle<StandardMaterial>,
@@ -633,9 +654,10 @@ pub fn spawn_actors(
                                 .with_scale(Vec3::new(0.04, 0.04, 0.44)),
                         ));
                     });
-                    // Twin flowing crimson hat cord ribbons
+                    // Twin flowing crimson hat cord ribbons (tagged `PlayerDefaultCoat` so they hide cleanly when HM08 rig links!)
                     for rz in [-0.07f32, 0.09] {
                         t.spawn((
+                            PlayerDefaultCoat,
                             Mesh3d(cube.clone()),
                             MeshMaterial3d(hero_sash.clone()),
                             Transform::from_xyz(-0.35, 1.48, rz)
@@ -1420,6 +1442,195 @@ pub fn spawn_actors(
             });
     }
 
+    // M57 — Filmic 3-Point Hero Rim-Accent Light (crisp AgX figure-ground silhouette lift!)
+    commands.spawn((
+        HeroRimLight,
+        PointLight {
+            color: Color::srgb(1.0, 0.94, 0.82),
+            intensity: 7_200.0,
+            range: 9.0,
+            radius: 0.35,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(
+            m(sim.player.x_mm) + 1.55,
+            m(sim.player.elevation_mm) + 2.75,
+            m(sim.player.z_mm) - 1.75,
+        ),
+    ));
+
+    // M57 — Permanent 3D Articulated Sacred-Mountain Grandmasters (Huashan 32m & Emei 36m)
+    // Note Bevy 0.20 Torus::new(inner_radius, outer_radius): 0.85..0.91 => gossamer 0.03m tube @ 0.88m radius
+    let mountain_boss_halo_mesh = meshes.add(Torus::new(0.85, 0.91));
+    let mountain_boss_specs: [(usize, Color, Color, Color, LinearRgba); 2] = [
+        (
+            0, // 风清玄 · 华山剑圣 (Celadon-Frost Taoist Sword-Saint + Indigo Mantle)
+            Color::srgb(0.76, 0.86, 0.90),
+            Color::srgb(0.18, 0.34, 0.56),
+            Color::srgb(0.56, 0.86, 0.96),
+            LinearRgba::new(0.55, 2.25, 3.10, 1.0),
+        ),
+        (
+            1, // 灭绝静慧 · 峨眉宗师 (Saffron-Gold Kasaya + Ivory Silk + Buddhist Halo)
+            Color::srgb(0.84, 0.62, 0.22),
+            Color::srgb(0.68, 0.20, 0.14),
+            Color::srgb(0.98, 0.84, 0.40),
+            LinearRgba::new(3.20, 2.15, 0.48, 1.0),
+        ),
+    ];
+    for (idx, robe_col, cloak_col, sash_col, aura_emissive) in mountain_boss_specs {
+        let b = &sim.mountain_trials.bosses[idx];
+        let robe_m = tex
+            .linen_fabric
+            .to_material(materials, robe_col, 0.68, 0.04);
+        let cloak_m = tex
+            .linen_fabric
+            .to_material(materials, cloak_col, 0.72, 0.02);
+        let sash_m = materials.add(StandardMaterial {
+            base_color: sash_col,
+            emissive: aura_emissive * 0.22,
+            perceptual_roughness: 0.44,
+            metallic: 0.28,
+            ..default()
+        });
+        let aura_m = materials.add(StandardMaterial {
+            base_color: sash_col.with_alpha(0.72),
+            emissive: aura_emissive,
+            perceptual_roughness: 0.22,
+            alpha_mode: AlphaMode::Blend,
+            unlit: false,
+            ..default()
+        });
+        let skin_m = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.84, 0.70, 0.58),
+            perceptual_roughness: 0.62,
+            ..default()
+        });
+        let hair_m = materials.add(StandardMaterial {
+            base_color: if idx == 0 {
+                Color::srgb(0.78, 0.80, 0.84) // Silver-white sage beard/hair for Feng Qingxuan
+            } else {
+                Color::srgb(0.14, 0.13, 0.15)
+            },
+            perceptual_roughness: 0.72,
+            ..default()
+        });
+        commands
+            .spawn((
+                MountainTrialBossRoot { idx },
+                Transform::from_xyz(m(b.x_mm), m(b.elevation_mm) + 0.03, m(b.z_mm))
+                    .with_rotation(sim_yaw_quat(b.yaw_u16)),
+                Visibility::Visible,
+            ))
+            .with_children(|boss| {
+                // Ground contact shadow disc
+                boss.spawn((
+                    Mesh3d(shadow_disc.clone()),
+                    MeshMaterial3d(shadow_mat.clone()),
+                    Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(1.55, 1.0, 1.55)),
+                ));
+                // Subtle dramatic summit rim PointLight on the grandmaster
+                boss.spawn((
+                    PointLight {
+                        color: sash_col,
+                        intensity: 4_200.0,
+                        range: 7.2,
+                        radius: 0.28,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.35, 0.0),
+                ));
+                // Flowing lower martial robe skirt (tapered wide Song hem)
+                boss.spawn((
+                    Mesh3d(cyl.clone()),
+                    MeshMaterial3d(robe_m.clone()),
+                    Transform::from_xyz(0.0, 0.54, 0.0).with_scale(Vec3::new(0.46, 0.96, 0.42)),
+                ));
+                // Upper torso Taoist/Buddhist surcoat
+                boss.spawn((
+                    Mesh3d(cyl.clone()),
+                    MeshMaterial3d(robe_m),
+                    Transform::from_xyz(0.0, 1.24, 0.0).with_scale(Vec3::new(0.36, 0.62, 0.30)),
+                ));
+                // Embroidered luminous waist sash
+                boss.spawn((
+                    Mesh3d(cyl.clone()),
+                    MeshMaterial3d(sash_m),
+                    Transform::from_xyz(0.0, 0.98, 0.0).with_scale(Vec3::new(0.39, 0.16, 0.33)),
+                ));
+                // Sweeping layered cape mantle behind shoulders
+                boss.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(cloak_m),
+                    Transform::from_xyz(-0.22, 1.02, 0.0)
+                        .with_rotation(Quat::from_rotation_z(-0.22))
+                        .with_scale(Vec3::new(0.14, 1.18, 0.66)),
+                ));
+                // Sculpted Blender Song pauldrons
+                boss.spawn((
+                    WorldAssetRoot(tex.glb_hero_pauldron_l.clone()),
+                    Transform::from_xyz(0.0, 1.46, -0.30).with_scale(Vec3::splat(1.12)),
+                ));
+                boss.spawn((
+                    WorldAssetRoot(tex.glb_hero_pauldron_r.clone()),
+                    Transform::from_xyz(0.0, 1.46, 0.30).with_scale(Vec3::splat(1.12)),
+                ));
+                // Sculpted head + silver topknot / gilded monastic crown
+                boss.spawn((
+                    Mesh3d(sphere.clone()),
+                    MeshMaterial3d(skin_m),
+                    Transform::from_xyz(0.0, 1.72, 0.0).with_scale(Vec3::new(0.21, 0.24, 0.20)),
+                ));
+                boss.spawn((
+                    Mesh3d(sphere.clone()),
+                    MeshMaterial3d(hair_m),
+                    Transform::from_xyz(-0.02, 1.88, 0.0).with_scale(Vec3::new(0.15, 0.16, 0.15)),
+                ));
+                boss.spawn((
+                    WorldAssetRoot(if idx == 0 {
+                        tex.glb_hero_jade_crown.clone()
+                    } else {
+                        tex.glb_tomb_boss_crest.clone()
+                    }),
+                    Transform::from_xyz(0.0, 1.94, 0.0).with_scale(Vec3::splat(if idx == 0 {
+                        1.25
+                    } else {
+                        0.48
+                    })),
+                ));
+                // Right-hand Grandmaster Legend Sword Pivot (`独孤无锋剑` / `倚天青霜剑`)
+                boss.spawn((
+                    MountainTrialBossWeapon { idx },
+                    Transform::from_xyz(0.26, 1.16, 0.36),
+                ))
+                .with_children(|wp| {
+                    wp.spawn((
+                        WorldAssetRoot(tex.glb_weapon_jian.clone()),
+                        Transform::from_xyz(0.32, 0.06, 0.0)
+                            .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, -0.58))
+                            .with_scale(Vec3::splat(1.38)),
+                    ));
+                    wp.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(aura_m.clone()),
+                        Transform::from_xyz(0.72, 0.36, 0.0)
+                            .with_rotation(Quat::from_rotation_z(0.55))
+                            .with_scale(Vec3::new(1.15, 0.045, 0.085)),
+                    ));
+                });
+                // Orbiting Sacred-Summit Martial Qi Halo Ring
+                boss.spawn((
+                    MountainTrialBossAura { idx },
+                    Mesh3d(mountain_boss_halo_mesh.clone()),
+                    MeshMaterial3d(aura_m),
+                    Transform::from_xyz(-0.18, 1.56, 0.0)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+                ));
+            });
+    }
+
     commands.insert_resource(ActorMaterials {
         hero_coat_mat: hero_robe,
         hero_cloak_mat: hero_mantle,
@@ -2173,21 +2384,22 @@ pub fn sync_hero_skinned_animation(
             // M38: Socket sculpted martial weapons & activity props directly onto HM08 `R_Hand` / `L_Hand`!
             if (bname == "R_Hand" || bname == "forearm_r") && !has_wep {
                 let hand_pos = if bname == "R_Hand" {
-                    Vec3::new(0.0, 0.06, 0.02)
+                    Vec3::new(0.032, 0.088, 0.042)
                 } else {
-                    Vec3::new(0.0, 0.28, 0.0)
+                    Vec3::new(0.032, 0.30, 0.035)
                 };
                 commands
                     .entity(ent)
                     .insert(WeaponSocketBound)
                     .with_children(|hand| {
                         // 1. All 6 sculpted Blender 5.3 martial weapon archetypes on right-hand socket
+                        // M42: Angled forward-downward cleanly clear of the HM08 sleeve & wrist!
                         hand.spawn((
                             Transform::from_translation(hand_pos).with_rotation(Quat::from_euler(
                                 EulerRot::XYZ,
-                                0.72,
-                                0.0,
-                                -0.10,
+                                1.22,
+                                0.12,
+                                -0.18,
                             )),
                             Visibility::Visible,
                         ))
@@ -4013,5 +4225,110 @@ pub fn sync_articulated_npc_and_creature_limbs(
             Quat::from_euler(EulerRot::XYZ, arm.side * 0.06, 0.0, sway)
         };
         tf.rotation = rot;
+    }
+}
+
+/// M57: Syncs the two 3D Sacred-Mountain Grandmasters (`风清玄 · 华山剑圣` & `灭绝静慧 · 峨眉宗师`)
+/// and tracks the AgX-calibrated 3-point `HeroRimLight` behind the player for crisp figure-ground
+/// silhouette separation on both sunlit plazas and misty mountain summits.
+#[allow(clippy::type_complexity)]
+pub fn sync_mountain_trial_bosses_and_rim_light(
+    sim_res: Res<crate::SimRes>,
+    mut rim_q: Query<(&mut Transform, &mut PointLight), With<HeroRimLight>>,
+    mut boss_q: Query<
+        (&MountainTrialBossRoot, &mut Transform, &mut Visibility),
+        Without<HeroRimLight>,
+    >,
+    mut weapon_q: Query<
+        (&MountainTrialBossWeapon, &mut Transform),
+        (Without<HeroRimLight>, Without<MountainTrialBossRoot>),
+    >,
+    mut aura_q: Query<
+        (&MountainTrialBossAura, &mut Transform),
+        (
+            Without<HeroRimLight>,
+            Without<MountainTrialBossRoot>,
+            Without<MountainTrialBossWeapon>,
+        ),
+    >,
+) {
+    let sim = &sim_res.0;
+    let t = sim.tick as f32 / 60.0;
+
+    // 1. Track AgX-calibrated Hero Rim-Accent Light behind-right of player
+    if let Ok((mut rtf, mut rlight)) = rim_q.single_mut() {
+        let p = &sim.player;
+        let base_y = if sim.active_tomb.active_inside {
+            m(p.elevation_mm)
+        } else {
+            m(p.elevation_mm
+                .max(sim.scene.ground_height_mm(p.x_mm, p.z_mm)))
+        };
+        rtf.translation = Vec3::new(m(p.x_mm) + 1.55, base_y + 2.75, m(p.z_mm) - 1.75);
+        rlight.intensity = if sim.active_tomb.active_inside {
+            2_800.0
+        } else if p.is_indoors {
+            4_200.0
+        } else {
+            7_400.0
+        };
+    }
+
+    // 2. Sync Sacred Mountain Grandmaster avatars (hidden while inside underground tombs)
+    let hide_overworld = sim.active_tomb.active_inside;
+    for (root, mut btf, mut bvis) in &mut boss_q {
+        if hide_overworld {
+            *bvis = Visibility::Hidden;
+            continue;
+        }
+        *bvis = Visibility::Visible;
+        let b = &sim.mountain_trials.bosses[root.idx];
+        let ph = (f32::from(b.anim_phase_u16) / 65_536.0) * std::f32::consts::TAU;
+        let float_bob = if b.sparring_active {
+            0.12 + ph.sin().abs() * 0.14
+        } else {
+            0.03 + (t * 2.1 + root.idx as f32).sin() * 0.04
+        };
+        let stagger_tilt = if b.stagger_ticks > 0 { 0.24 } else { 0.0 };
+        btf.translation = Vec3::new(m(b.x_mm), m(b.elevation_mm) + float_bob, m(b.z_mm));
+        btf.rotation = sim_yaw_quat(b.yaw_u16) * Quat::from_rotation_z(stagger_tilt);
+        let scale_pulse = if b.hit_flash_ticks > 0 {
+            1.14
+        } else if b.phase >= 2 && b.sparring_active {
+            1.16
+        } else {
+            1.08
+        };
+        btf.scale = Vec3::splat(scale_pulse);
+    }
+
+    for (wep, mut wtf) in &mut weapon_q {
+        let b = &sim.mountain_trials.bosses[wep.idx];
+        if b.cast_anim_ticks > 0 {
+            let u = 1.0 - (f32::from(b.cast_anim_ticks) / 42.0).clamp(0.0, 1.0);
+            wtf.rotation =
+                Quat::from_euler(EulerRot::YXZ, u * std::f32::consts::TAU * 1.5, 0.0, 0.55);
+        } else if b.sparring_active {
+            wtf.rotation = Quat::from_rotation_y((t * 4.8 + wep.idx as f32).sin() * 0.55);
+        } else {
+            wtf.rotation = Quat::from_rotation_y((t * 1.4 + wep.idx as f32).sin() * 0.08);
+        }
+    }
+
+    for (aura, mut atf) in &mut aura_q {
+        let b = &sim.mountain_trials.bosses[aura.idx];
+        let spin_speed = if b.sparring_active {
+            if b.phase >= 2 { 4.2 } else { 2.6 }
+        } else {
+            0.85
+        };
+        let scale = if b.sparring_active {
+            if b.phase >= 2 { 1.38 } else { 1.15 }
+        } else {
+            0.88
+        };
+        atf.scale = Vec3::splat(scale);
+        atf.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
+            * Quat::from_rotation_y(t * spin_speed + aura.idx as f32 * 1.5);
     }
 }

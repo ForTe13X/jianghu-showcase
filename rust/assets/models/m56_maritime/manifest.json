@@ -1,0 +1,40 @@
+{
+  "pipeline": "M56 Parallel Blender 5.3.0 Northern Song Maritime Port Asset Pipeline",
+  "wall_seconds": 0.85,
+  "cumulative_worker_seconds": 3.33,
+  "parallel_speedup": 3.92,
+  "assets": [
+    {
+      "file": "song_fuchuan_junk.glb",
+      "size_kib": 204.4,
+      "triangles": 1264,
+      "vertices": 1976,
+      "packed_images": 2,
+      "bake_s": 0.83
+    },
+    {
+      "file": "quanzhou_stone_pagoda.glb",
+      "size_kib": 205.1,
+      "triangles": 1500,
+      "vertices": 2468,
+      "packed_images": 1,
+      "bake_s": 0.83
+    },
+    {
+      "file": "shibosi_customs_hall.glb",
+      "size_kib": 195.4,
+      "triangles": 1324,
+      "vertices": 2116,
+      "packed_images": 3,
+      "bake_s": 0.84
+    },
+    {
+      "file": "harbor_crane_and_cargo.glb",
+      "size_kib": 134.4,
+      "triangles": 728,
+      "vertices": 1102,
+      "packed_images": 2,
+      "bake_s": 0.83
+    }
+  ]
+}

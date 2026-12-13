@@ -215,6 +215,24 @@ pub struct CruisingBoatVis {
     pub idx: usize,
 }
 
+/// M56 Ocean-going Northern Song *Fuchuan* merchant junk bobbing in Quanzhou Port bay.
+#[derive(Component)]
+pub struct HarborJunkVis {
+    pub base_pos: Vec3,
+    pub base_yaw: f32,
+    pub phase: f32,
+    pub scale: f32,
+}
+
+/// M56 Zero-allocation 3D GPU Weather Particle Pool (96 wind-slanted rain streaks / alpine snowflakes).
+#[derive(Component)]
+pub struct WeatherParticleVis {
+    pub idx: u16,
+    pub seed_x: f32,
+    pub seed_z: f32,
+    pub seed_y: f32,
+}
+
 #[derive(Resource, Default)]
 pub struct TimeOfDay {
     /// `0.0` = sunlit golden afternoon, `0.55` = amber sunset, `0.90..1.0` = lantern-lit Song dusk.
@@ -496,12 +514,15 @@ pub fn spawn_settlement(
     ]));
 
     // --- 3. Floor & Biome Paving Zones (tangent-mapped 1024×1024 KTX2 normal + ARM PBR triples) ---
+    // M42: Upgraded `FlagstoneStreet` & `CourtyardStone` from fine low-contrast `park_setts` to
+    // crisp hand-cut Song ashlar/flagstone masonry (`mossy_flagstone` + `flagstone`) so wide urban
+    // boulevards (`汴京御街`, `清河长街`) retain tactile stonework detail at 10-30 m distance!
     let mat_flagstone =
-        tex.park_setts
-            .to_material(materials, Color::srgb(0.54, 0.52, 0.48), 0.80, 0.0);
+        tex.mossy_flagstone
+            .to_material(materials, Color::srgb(0.68, 0.66, 0.61), 0.78, 0.0);
     let mat_courtyard =
-        tex.clay_setts
-            .to_material(materials, Color::srgb(0.68, 0.64, 0.58), 0.78, 0.0);
+        tex.flagstone
+            .to_material(materials, Color::srgb(0.66, 0.63, 0.57), 0.80, 0.0);
     let mat_setts = tex
         .clay_setts
         .to_material(materials, Color::srgb(0.62, 0.57, 0.50), 0.82, 0.0);
@@ -574,8 +595,8 @@ pub fn spawn_settlement(
         let cz = m(f.min_z + f.max_z) * 0.5;
         let y = m(f.y_mm);
         let (mat, tile_m) = match f.style {
-            FloorStyle::FlagstoneStreet => (mat_flagstone.clone(), 1.85),
-            FloorStyle::CourtyardStone => (mat_courtyard.clone(), 1.65),
+            FloorStyle::FlagstoneStreet => (mat_flagstone.clone(), 2.15),
+            FloorStyle::CourtyardStone => (mat_courtyard.clone(), 1.95),
             FloorStyle::ClaySettsLane => (mat_setts.clone(), 1.75),
             FloorStyle::WarmPinePlank => (mat_pine.clone(), 1.85),
             FloorStyle::OakParlorPlank => (mat_oak.clone(), 1.70),
@@ -755,10 +776,12 @@ pub fn spawn_settlement(
                 0.0,
             )
         } else {
-            tex.limewash.to_material(
+            // M42: Use richly detailed 784 KB `song_weathered_plaster` (normal+ARM) across all
+            // Northern Song urban & tavern walls instead of low-contrast flat `upper-limewash`!
+            tex.weathered_plaster.to_material(
                 materials,
-                Color::srgb(tint[0] * 0.78, tint[1] * 0.77, tint[2] * 0.74),
-                0.88,
+                Color::srgb(tint[0] * 0.84, tint[1] * 0.82, tint[2] * 0.78),
+                0.86,
                 0.0,
             )
         };
@@ -1042,14 +1065,14 @@ pub fn spawn_settlement(
             perceptual_roughness: 0.50,
             ..default()
         });
-        let upper_plaster = tex.limewash.to_material(
+        let upper_plaster = tex.weathered_plaster.to_material(
             materials,
             Color::srgb(
-                b.plaster_tint[0] * 0.78,
-                b.plaster_tint[1] * 0.77,
-                b.plaster_tint[2] * 0.74,
+                b.plaster_tint[0] * 0.84,
+                b.plaster_tint[1] * 0.82,
+                b.plaster_tint[2] * 0.78,
             ),
-            0.88,
+            0.86,
             0.0,
         );
         // Authentic Northern Song glazed charcoal-slate ceramic roof ridges with muted bronze chiwen finials
@@ -1678,6 +1701,789 @@ pub fn spawn_settlement(
                     Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::splat(1.28)),
                 ));
             });
+    }
+
+    // --- 10c-m44. M44 Continuous High-Fidelity Blender 5.3 Hero PBR Assets across Northern Song Regions ---
+    // Note: Blender +Y front maps to Bevy -Z under glTF export, so `+PI` faces south (+Z) into rooms/plazas!
+    // 1. `御膳双灶铁釜` Imperial Dual-Wok Hearth (`清河酒楼 1F` kitchen alcove, `汴京御街` east curb & `州桥夜市`)
+    for (hx, hy, hz, hyaw, hsc) in [
+        (-5.6f32, 0.0f32, -6.9f32, std::f32::consts::PI, 0.88f32),
+        (116.4, 0.0, 108.8, std::f32::consts::FRAC_PI_2, 1.0),
+        (-9.2, 0.0, 24.4, std::f32::consts::PI + 0.42, 0.96),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m44_wok_hearth.clone()),
+            Transform::from_xyz(hx, hy, hz)
+                .with_rotation(Quat::from_rotation_y(hyaw))
+                .with_scale(Vec3::splat(hsc)),
+        ));
+    }
+    // 2. `总督秘库珍器柜` Viceroy Culinary Treasure Vault (`清河酒楼 1F` display alcove & `汴京 · 樊楼` arcade)
+    for (vx, vy, vz, vyaw, vsc) in [
+        (
+            1.0f32,
+            0.0f32,
+            -7.4f32,
+            std::f32::consts::PI - 0.18,
+            0.86f32,
+        ),
+        (106.2, 0.0, 96.4, -std::f32::consts::FRAC_PI_2, 1.0),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m44_viceroy_vault.clone()),
+            Transform::from_xyz(vx, vy, vz)
+                .with_rotation(Quat::from_rotation_y(vyaw))
+                .with_scale(Vec3::splat(vsc)),
+        ));
+    }
+    // 3. `北宋翘檐宫灯柱` Carved Street Archway Palace Lantern Standards (`清河长街`, `汴京御街`, `州桥夜市`)
+    for (lx, ly, lz, lyaw) in [
+        (-0.6f32, 0.0f32, 5.1f32, 0.0f32),
+        (-8.4, 0.0, 5.1, 0.0),
+        (106.4, 0.0, 112.5, std::f32::consts::FRAC_PI_2),
+        (115.6, 0.0, 112.5, -std::f32::consts::FRAC_PI_2),
+        (106.4, 0.0, 99.5, std::f32::consts::FRAC_PI_2),
+        (115.6, 0.0, 99.5, -std::f32::consts::FRAC_PI_2),
+        (-0.2, 0.0, 22.8, 0.0),
+        (-8.2, 0.0, 22.8, 0.0),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m44_archway_lantern.clone()),
+            Transform::from_xyz(lx, ly, lz).with_rotation(Quat::from_rotation_y(lyaw)),
+        ));
+    }
+    // 4. `清明市集菜果手推车` Spoked-Wheel Song Produce Handcarts (`清河长街`, `汴京御街`, `州桥夜市`)
+    for (cx, cy, cz, cyaw) in [
+        (3.6f32, 0.0f32, 9.2f32, -0.35f32),
+        (107.0, 0.0, 107.6, 0.28),
+        (-2.0, 0.0, 21.8, -0.55),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m44_produce_cart.clone()),
+            Transform::from_xyz(cx, cy, cz).with_rotation(Quat::from_rotation_y(cyaw)),
+        ));
+    }
+    // 5. `石狮抱鼓石座` Sculpted Granite Guardian Lions (`汴京 · 樊楼`, `听风悬城`, `姑苏桃花坞`)
+    for (sx, sy, sz, syaw) in [
+        (105.8f32, 0.0f32, 104.2f32, -std::f32::consts::FRAC_PI_2),
+        (116.2, 0.0, 104.2, std::f32::consts::FRAC_PI_2),
+        (-116.8, 0.0, -79.2, std::f32::consts::PI),
+        (-130.8, 0.0, -79.2, std::f32::consts::PI),
+        (-4.8, 0.0, 154.0, std::f32::consts::PI),
+        (4.8, 0.0, 154.0, std::f32::consts::PI),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m44_stone_lion.clone()),
+            Transform::from_xyz(sx, sy, sz).with_rotation(Quat::from_rotation_y(syaw)),
+        ));
+    }
+    // 6. `鎏金博山铜鼎香炉` Pierced Patinated-Bronze *Boshan* Tripod Braziers (`清河`, `汴京`, `武当云台`, `听风悬城`)
+    for (bx, by, bz, bsc) in [
+        (-1.4f32, 0.0f32, 8.6f32, 0.92f32),
+        (115.4, 0.0, 102.6, 1.0),
+        (-111.5, 7.4, 84.5, 1.08),
+        (-118.5, 7.4, 84.5, 1.08),
+        (-121.2, 0.0, -78.8, 1.05),
+        (-126.4, 0.0, -78.8, 1.05),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m44_incense_brazier.clone()),
+            Transform::from_xyz(bx, by, bz).with_scale(Vec3::splat(bsc)),
+        ));
+    }
+
+    // --- 10c-m47. M47 Diegetic Enrichment & Tasteful Guofeng Pop-Wuxia Couture Hero PBR Assets ---
+    // Blending 70% Northern Song craftsmanship + 30% radiant *Guofeng* aesthetics with strict
+    // dignity guardrails (front faces Blender +Y -> Bevy -Z, so `+PI` faces south `+Z`).
+    // 1. `流霞披帛锦衣架` Flowing Iridescent Silk *Pibo* Couture Display Stands
+    for (px, py, pz, pyaw, psc) in [
+        (
+            -7.6f32,
+            0.0f32,
+            7.4f32,
+            std::f32::consts::PI + 0.55,
+            1.02f32,
+        ),
+        (2.4, 0.0, -5.8, std::f32::consts::PI - 0.35, 0.92),
+        (106.8, 0.0, 101.6, -std::f32::consts::FRAC_PI_2, 1.04),
+        (-2.8, 0.0, 159.8, std::f32::consts::PI + 0.36, 1.04),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m47_pibo_crest.clone()),
+            Transform::from_xyz(px, py, pz)
+                .with_rotation(Quat::from_rotation_y(pyaw))
+                .with_scale(Vec3::splat(psc)),
+        ));
+    }
+    // 2. `幽兰香粉阁` Northern Song Cosmetics, Flower-Dew Perfume & Jade-Comb Atelier Stalls
+    for (rx, ry, rz, ryaw, rsc) in [
+        (2.4f32, 0.0f32, 5.2f32, std::f32::consts::PI - 0.62, 0.98f32),
+        (-0.2, 0.0, 26.2, std::f32::consts::PI - 0.85, 1.0),
+        (114.6, 0.0, 108.6, std::f32::consts::FRAC_PI_2, 1.0),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m47_rouge_atelier.clone()),
+            Transform::from_xyz(rx, ry, rz)
+                .with_rotation(Quat::from_rotation_y(ryaw))
+                .with_scale(Vec3::splat(rsc)),
+        ));
+    }
+    // 3. `雅乐古筝台` Carved Rosewood 13-Bridge *Guzheng* Music Pavilion Stages
+    for (gx, gy, gz, gyaw, gsc) in [
+        (
+            -7.2f32,
+            0.0f32,
+            26.6f32,
+            std::f32::consts::PI + 0.65,
+            1.0f32,
+        ),
+        (115.2, 0.0, 105.8, std::f32::consts::FRAC_PI_2, 1.02),
+        (5.4, 0.0, 158.2, std::f32::consts::PI - 0.48, 1.04),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m47_guzheng_stage.clone()),
+            Transform::from_xyz(gx, gy, gz)
+                .with_rotation(Quat::from_rotation_y(gyaw))
+                .with_scale(Vec3::splat(gsc)),
+        ));
+    }
+    // 4. `西湖油纸伞架` Painted Peach-Blossom & Celadon Oil-Paper Parasol Stands
+    for (ux, uy, uz, uyaw, usc) in [
+        (
+            -7.4f32,
+            0.0f32,
+            10.2f32,
+            std::f32::consts::PI + 0.72,
+            1.04f32,
+        ),
+        (-5.8, 0.0, 156.8, std::f32::consts::PI + 0.50, 1.06),
+        (107.2, 0.0, 111.0, -std::f32::consts::FRAC_PI_2, 1.04),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m47_parasol_stand.clone()),
+            Transform::from_xyz(ux, uy, uz)
+                .with_rotation(Quat::from_rotation_y(uyaw))
+                .with_scale(Vec3::splat(usc)),
+        ));
+    }
+    // 5. `流光锦绣彩幡` Embroidered Brocade Crane-Finial Silk Street Banners
+    for (fx, fy, fz, fyaw) in [
+        (-0.8f32, 0.0f32, 10.6f32, std::f32::consts::PI),
+        (-8.2, 0.0, 12.2, 0.0),
+        (106.4, 0.0, 109.2, -std::f32::consts::FRAC_PI_2),
+        (115.6, 0.0, 109.2, std::f32::consts::FRAC_PI_2),
+        (-5.2, 0.0, 161.4, std::f32::consts::PI),
+        (5.2, 0.0, 161.4, std::f32::consts::PI),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m47_silk_banner.clone()),
+            Transform::from_xyz(fx, fy, fz).with_rotation(Quat::from_rotation_y(fyaw)),
+        ));
+    }
+    // 6. `花朝宫灯彩楼` Floral Peach-Blossom & Palace-Lantern Festival Archways (4.6m clear span!)
+    for (ax, ay, az, ayaw) in [
+        (-4.4f32, 0.0f32, 11.4f32, std::f32::consts::PI),
+        (-4.2, 0.0, 20.6, std::f32::consts::PI),
+        (0.0, 0.0, 162.8, std::f32::consts::PI),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m47_lantern_arch.clone()),
+            Transform::from_xyz(ax, ay, az).with_rotation(Quat::from_rotation_y(ayaw)),
+        ));
+    }
+
+    // --- 10c-m48. M48 Ontology Network Artisan Craft-Station Hero PBR GLBs (Parallel Pipeline) ---
+    // Deployed across Qinghe Artisan Quarter, Bianjing Boulevard, Zhouqiao & Suzhou Terrace!
+    // 1. `宋锦织机坊` Silk Brocade Drawloom
+    for (x, y, z, yaw) in [
+        (4.8f32, 0.0f32, 4.4f32, std::f32::consts::PI - 0.55),
+        (-7.4, 0.0, 159.0, std::f32::consts::PI + 0.50),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m48_silk_loom.clone()),
+            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+        ));
+    }
+    // 2. `龙泉青瓷晾坯架` Longquan Celadon Dragon-Kiln Drying Rack
+    for (x, y, z, yaw) in [
+        (5.2f32, 0.0f32, 8.2f32, std::f32::consts::PI - 0.72),
+        (106.6, 0.0, 114.2, -std::f32::consts::FRAC_PI_2),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m48_dragon_kiln_rack.clone()),
+            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+        ));
+    }
+    // 3. `琢玉旋车坊` Hetian Jade Carving Treadle Lathe
+    for (x, y, z, yaw) in [
+        (5.2f32, 0.0f32, 11.4f32, std::f32::consts::PI - 0.78),
+        (115.2, 0.0, 114.2, std::f32::consts::FRAC_PI_2),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m48_jade_lathe.clone()),
+            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+        ));
+    }
+    // 4. `西湖焙茶铁锅灶` West-Lake Tea Roasting Hearth
+    for (x, y, z, yaw) in [
+        (-11.4f32, 0.0f32, 9.4f32, std::f32::consts::PI + 1.15),
+        (1.6, 0.0, 24.4, std::f32::consts::PI - 0.85),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m48_tea_roaster.clone()),
+            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+        ));
+    }
+    // 5. `回春百草药柜` 24-Drawer Apothecary Medicine Cabinet
+    for (x, y, z, yaw) in [
+        (-11.4f32, 0.0f32, 6.2f32, std::f32::consts::PI + 1.10),
+        (106.4, 0.0, 98.4, -std::f32::consts::FRAC_PI_2),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m48_herb_cabinet.clone()),
+            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+        ));
+    }
+    // 6. `生漆茜草染缸坊` Triplet Indigo/Madder/Saffron Lacquer & Silk Dye Vats
+    for (x, y, z, yaw) in [
+        (-11.4f32, 0.0f32, 12.6f32, std::f32::consts::PI + 1.25),
+        (7.4, 0.0, 159.8, std::f32::consts::PI - 0.55),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m48_dye_vats.clone()),
+            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+        ));
+    }
+
+    // --- 10c-m54. M54/M55 Sacred Mountains: Mt. Huashan (`西岳华山`) & Mt. Emei (`峨眉金顶云海`) ---
+    // 1. Contorted Huashan Cliff Pines (`华山迎客苍松`) firmly anchored onto granite ledges & summits
+    for (x, y, z, yaw, sc) in [
+        (-209.5f32, 9.0f32, 172.0f32, 0.45f32, 1.35f32),
+        (-194.2, 9.0, 175.5, -2.55, 1.25),
+        (-206.8, 29.5, 161.5, 0.25, 1.45), // Anchored firmly on West Gorge cliff rim
+        (-197.0, 27.5, 155.5, 2.85, 1.35), // Anchored firmly on East Gorge cliff rim
+        (-205.2, 26.8, 143.0, 0.15, 1.36), // Anchored onto sculpted granite rock spur beside Canglongling!
+        (-198.8, 28.4, 140.5, 3.00, 1.30), // Anchored onto sculpted granite rock spur beside Canglongling!
+        (-213.5, 32.0, 122.0, 0.65, 1.55), // Framing Huashan Siguo Cliff (`思过崖`)
+        (-190.5, 32.0, 122.5, -2.35, 1.48),
+        (191.5, 12.0, 171.0, 0.50, 1.30), // Emei Elephant-Bathing Pool pines
+        (210.5, 12.0, 172.0, -2.60, 1.28),
+        (189.0, 36.0, 124.0, 0.72, 1.45), // Emei Sheshen Cliff summit pines
+        (213.0, 36.0, 124.5, -2.42, 1.42),
+        (193.2, 36.0, 118.2, 0.95, 1.18), // Framing Sheshen Cliff left overlook
+        (208.8, 36.0, 118.2, -2.15, 1.18), // Framing Sheshen Cliff right overlook
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m54_cliff_pine.clone()),
+            Transform::from_xyz(x, y, z)
+                .with_rotation(Quat::from_rotation_y(yaw))
+                .with_scale(Vec3::splat(sc)),
+        ));
+    }
+    // 1b. Warm Golden Mountain Shrine PointLights illuminating `千尺幢`, `回心亭`, `苍龙岭`, `华山剑碑` & `峨眉金顶`!
+    for (lx, ly, lz, col, inten, rng) in [
+        (
+            -202.0f32,
+            11.4f32,
+            174.5f32,
+            Color::srgb(1.00, 0.72, 0.34),
+            14_000.0f32,
+            16.0f32,
+        ),
+        (
+            -202.0,
+            14.8,
+            164.5,
+            Color::srgb(1.00, 0.74, 0.36),
+            18_000.0,
+            18.0,
+        ),
+        (
+            -202.0,
+            19.6,
+            158.0,
+            Color::srgb(1.00, 0.76, 0.40),
+            18_000.0,
+            18.0,
+        ),
+        (
+            -202.0,
+            27.6,
+            143.0,
+            Color::srgb(1.00, 0.78, 0.44),
+            15_000.0,
+            16.0,
+        ),
+        (
+            -202.0,
+            34.8,
+            127.0,
+            Color::srgb(1.00, 0.80, 0.42),
+            20_000.0,
+            22.0,
+        ),
+        (
+            194.5,
+            14.6,
+            171.5,
+            Color::srgb(1.00, 0.74, 0.36),
+            14_000.0,
+            16.0,
+        ),
+        (
+            201.0,
+            39.2,
+            128.0,
+            Color::srgb(1.00, 0.82, 0.44),
+            24_000.0,
+            24.0,
+        ),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            PointLight {
+                color: col,
+                intensity: inten,
+                range: rng,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(lx, ly, lz),
+        ));
+    }
+    // 2. Forged Iron Chain Bollards (`千尺幢 & 苍龙岭 & 雷洞坪 铁索柱`) lining sheer stairs & ridges
+    for step_i in 0..5usize {
+        let t = step_i as f32 / 4.0;
+        // Huashan `千尺幢` steep gorge iron chains (`z: 168 -> 156, y: 9.4 -> 21.4`)
+        let hz = 168.0 - t * 12.0;
+        let hy = 9.4 + t * 12.0;
+        for sx in [-204.2f32, -199.8f32] {
+            commands.spawn((
+                OverworldGroundSlab,
+                WorldAssetRoot(tex.glb_m54_iron_chain.clone()),
+                Transform::from_xyz(sx, hy, hz).with_rotation(Quat::from_rotation_y(0.0)),
+            ));
+        }
+        // Huashan `苍龙岭` knife-edge ridge iron chains (`z: 149 -> 137, y: 22.5 -> 31.5`)
+        let cz = 149.0 - t * 12.0;
+        let cy = 22.5 + t * 9.0;
+        for sx in [-203.7f32, -200.3f32] {
+            commands.spawn((
+                OverworldGroundSlab,
+                WorldAssetRoot(tex.glb_m54_iron_chain.clone()),
+                Transform::from_xyz(sx, cy, cz).with_rotation(Quat::from_rotation_y(0.0)),
+            ));
+        }
+        // Emei `雷洞坪` cloud-piercing stairs iron chains (`z: 164 -> 146, y: 13.5 -> 34.0`)
+        let ez = 164.0 - t * 18.0;
+        let ey = 13.5 + t * 20.5;
+        for sx in [197.8f32, 204.2f32] {
+            commands.spawn((
+                OverworldGroundSlab,
+                WorldAssetRoot(tex.glb_m54_iron_chain.clone()),
+                Transform::from_xyz(sx, ey, ez).with_rotation(Quat::from_rotation_y(0.0)),
+            ));
+        }
+    }
+    // 3. Cantilevered Pilgrim Rest Pavilions (`回心亭`, `思过崖亭`, `洗象池亭`)
+    for (x, y, z, yaw, sc) in [
+        (-202.0f32, 9.0f32, 174.5f32, 0.0f32, 1.15f32), // Huashan `回心石亭`
+        (-212.0, 32.0, 129.0, 0.40, 1.10),              // Huashan `思过崖观峰亭`
+        (194.5, 12.0, 171.5, 0.25, 1.18),               // Emei `洗象池歇脚亭`
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m54_rest_pavilion.clone()),
+            Transform::from_xyz(x, y, z)
+                .with_rotation(Quat::from_rotation_y(yaw))
+                .with_scale(Vec3::splat(sc)),
+        ));
+    }
+    // 4. Huashan Sword-Sect Compound (`华山剑碑` + `华山剑阁` + Hanging Bell + Braziers at y = 32.0 m!)
+    commands.spawn((
+        OverworldGroundSlab,
+        WorldAssetRoot(tex.glb_m54_sword_stele.clone()),
+        Transform::from_xyz(-202.0, 32.0, 124.5)
+            .with_rotation(Quat::from_rotation_y(0.0))
+            .with_scale(Vec3::splat(1.25)),
+    ));
+    commands.spawn((
+        OverworldGroundSlab,
+        WorldAssetRoot(tex.glb_hanging_bell.clone()),
+        Transform::from_xyz(-193.5, 32.0, 128.5).with_scale(Vec3::splat(1.15)),
+    ));
+    for (bx, by, bz) in [
+        (-206.5f32, 32.0f32, 129.5f32),
+        (-197.5, 32.0, 129.5),
+        (196.0, 36.0, 128.5),
+        (206.0, 36.0, 128.5),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m44_incense_brazier.clone()),
+            Transform::from_xyz(bx, by, bz).with_scale(Vec3::splat(1.15)),
+        ));
+    }
+    // 5. Emei Golden Summit Sanctuary (`峨眉金顶华藏殿`, gleaming gilded bronze double-eave roof @ y = 36.0 m!)
+    //    `yaw = 0.0` aligns Blender's ornate gilded doorway, balustrade steps & plaque straight toward `-Z` (`舍身崖`)!
+    commands.spawn((
+        OverworldGroundSlab,
+        WorldAssetRoot(tex.glb_m54_emei_golden_hall.clone()),
+        Transform::from_xyz(201.0, 36.0, 134.5)
+            .with_rotation(Quat::from_rotation_y(0.0))
+            .with_scale(Vec3::splat(1.42)),
+    ));
+    for (lx, ly, lz, lyaw) in [
+        (196.2f32, 36.0f32, 125.0f32, 0.25f32),
+        (205.8, 36.0, 125.0, -0.25),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m44_stone_lion.clone()),
+            Transform::from_xyz(lx, ly, lz).with_rotation(Quat::from_rotation_y(lyaw)),
+        ));
+    }
+    // 6. Emei Carved Stone Pilgrimage Incense Stupas (`洗象池石经幢`) along `九十九道拐`, `洗象池` & `舍身崖`
+    for (x, y, z, yaw) in [
+        (195.0f32, 0.0f32, 196.5f32, 0.0f32),
+        (207.0, 0.0, 196.5, 0.0),
+        (196.0, 6.2, 186.0, 0.4),
+        (206.0, 6.2, 186.0, -0.4),
+        (206.5, 12.0, 171.5, 0.2),
+        (195.5, 22.0, 156.0, 0.0),
+        (206.5, 22.0, 156.0, 0.0),
+        (195.6, 36.0, 116.8, 0.0),
+        (206.4, 36.0, 116.8, 0.0),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m54_incense_pagoda.clone()),
+            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+        ));
+    }
+    // 7. Sculpted Multi-Faceted Mesozoic Granite Monolith Spires & Canyon Crag Buttresses
+    //    (replaces smooth cones & wraps vertical canyon faces in organic fractured Huashan/Emei cliffs!)
+    let granite_spire_mat =
+        tex.cliff_strata
+            .to_material(materials, Color::srgb(0.84, 0.81, 0.76), 0.84, 0.02);
+    let emei_crag_mat =
+        tex.cliff_strata
+            .to_material(materials, Color::srgb(0.56, 0.66, 0.52), 0.86, 0.01);
+    let crag_meshes = [
+        meshes.add(build_stratified_granite_peak_mesh(5501)),
+        meshes.add(build_stratified_granite_peak_mesh(5502)),
+        meshes.add(build_stratified_granite_peak_mesh(5503)),
+    ];
+    // 7a. Distant & flanking Huashan granite monolith spires + canyon-corner rock buttresses + Canglongling pine spurs
+    for (idx, (sx, sy, sz, rx, h_s, rz, yaw)) in [
+        // Towering outer Huashan monolith peaks (`莲花峰`, `落雁峰`, `玉女峰`)
+        (
+            -228.0f32, 0.0f32, 134.0f32, 14.0f32, 48.0f32, 13.0f32, 0.35f32,
+        ),
+        (-176.0, 0.0, 132.0, 13.0, 44.0, 12.5, -0.55),
+        (-220.0, 0.0, 106.0, 15.5, 46.0, 13.5, 0.80),
+        (-184.0, 0.0, 102.0, 14.5, 43.0, 13.0, -0.25),
+        (-202.0, 0.0, 90.0, 18.0, 42.0, 15.0, 0.15),
+        (-242.0, 0.0, 156.0, 15.0, 40.0, 13.5, 1.10),
+        (-164.0, 0.0, 158.0, 14.0, 38.0, 13.0, -0.80),
+        // Canyon-wall rock buttresses clothing the rectangular corners of `千尺幢` granite flanks
+        // (seated strictly outside `回心石亭坪` x:-212..-192, z:169..180 for unobstructed sightlines!)
+        (-221.5, 0.0, 168.5, 11.2, 33.5, 9.2, 0.20),
+        (-182.5, 0.0, 168.5, 11.2, 31.5, 9.2, -0.35),
+        (-226.0, 0.0, 162.0, 9.5, 34.0, 11.5, 0.90),
+        (-178.0, 0.0, 162.0, 9.5, 32.0, 11.5, -0.95),
+        (-216.0, 0.0, 153.5, 10.2, 33.0, 9.4, 1.45),
+        (-188.0, 0.0, 153.5, 10.2, 31.0, 9.4, -1.25),
+        // Solid granite cliff spurs rising directly underneath the two leaning `苍龙岭` cliff pines (ZERO floating!)
+        (-205.5, 0.0, 143.0, 3.0, 27.6, 3.0, 0.40),
+        (-198.5, 0.0, 140.5, 3.0, 29.2, 3.0, -0.70),
+    ]
+    .iter()
+    .enumerate()
+    {
+        commands.spawn((
+            OverworldGroundSlab,
+            Mesh3d(crag_meshes[idx % crag_meshes.len()].clone()),
+            MeshMaterial3d(granite_spire_mat.clone()),
+            Transform::from_xyz(*sx, *sy, *sz)
+                .with_rotation(Quat::from_rotation_y(*yaw))
+                .with_scale(Vec3::new(*rx, *h_s, *rz)),
+        ));
+    }
+    // 7b. Lush verdant Sichuan cliff crag buttresses clothing Mt. Emei's flanks & framing the Golden Summit horizon!
+    for (idx, (sx, sy, sz, rx, h_s, rz, yaw)) in [
+        (
+            178.0f32, 0.0f32, 176.0f32, 13.0f32, 29.0f32, 11.5f32, 0.45f32,
+        ),
+        (224.0, 0.0, 176.0, 13.0, 30.0, 11.5, -0.45),
+        (175.0, 0.0, 154.0, 14.5, 33.0, 13.0, 1.10),
+        (227.0, 0.0, 154.0, 14.5, 34.0, 13.0, -1.10),
+        (170.0, 0.0, 128.0, 15.0, 39.5, 13.5, 0.65),
+        (232.0, 0.0, 128.0, 15.0, 41.0, 13.5, -0.65),
+        (172.0, 0.0, 96.0, 18.0, 34.0, 16.0, 0.30),
+        (230.0, 0.0, 96.0, 18.0, 35.0, 16.0, -0.30),
+        (201.0, 0.0, 158.0, 12.0, 32.0, 10.0, 0.0),
+    ]
+    .iter()
+    .enumerate()
+    {
+        commands.spawn((
+            OverworldGroundSlab,
+            Mesh3d(crag_meshes[(idx + 1) % crag_meshes.len()].clone()),
+            MeshMaterial3d(emei_crag_mat.clone()),
+            Transform::from_xyz(*sx, *sy, *sz)
+                .with_rotation(Quat::from_rotation_y(*yaw))
+                .with_scale(Vec3::new(*rx, *h_s, *rz)),
+        ));
+    }
+    // 8. Multi-Layer Volumetric Golden Sea of Clouds (`金顶云海` at Mt. Emei & Valley Mist beneath Huashan `苍龙岭`)
+    //    + Gossamer Concentric Emei Buddha's Halo (`峨眉佛光` / Brocken Spectre optical rings) off `舍身崖`!
+    let cloud_gold_top_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(1.00, 0.87, 0.66, 0.78),
+        emissive: LinearRgba::new(0.56, 0.36, 0.16, 1.0),
+        perceptual_roughness: 0.96,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    let cloud_amber_mid_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.95, 0.82, 0.72, 0.72),
+        emissive: LinearRgba::new(0.32, 0.24, 0.22, 1.0),
+        perceptual_roughness: 0.98,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    let cloud_mist_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.84, 0.90, 0.96, 0.52),
+        emissive: LinearRgba::new(0.16, 0.21, 0.28, 1.0),
+        perceptual_roughness: 0.98,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    let cloud_puff_mesh = meshes.add(Sphere::new(1.0).mesh().ico(3).unwrap());
+    // Emei Golden Sea of Clouds (`y = 20..28 m`, rolling backlit amber-gold billows beneath `舍身崖` @ `36.0 m`!)
+    for (ci, (cx, cy, cz, rx, ry, rz)) in [
+        (201.0f32, 23.2f32, 99.0f32, 16.0f32, 4.8f32, 13.0f32),
+        (184.0, 25.4, 102.0, 17.5, 5.8, 14.0),
+        (218.0, 25.8, 104.0, 17.5, 5.6, 14.5),
+        (168.0, 23.8, 114.0, 16.0, 4.6, 13.0),
+        (234.0, 24.0, 116.0, 16.0, 4.8, 13.0),
+        (192.0, 26.8, 86.0, 19.0, 6.2, 15.0),
+        (212.0, 27.2, 84.0, 18.5, 6.0, 14.5),
+        (174.0, 24.6, 78.0, 21.0, 5.4, 16.0),
+        (228.0, 25.0, 76.0, 21.0, 5.6, 16.0),
+        (201.0, 21.8, 110.5, 13.5, 3.6, 9.5),
+        (188.0, 22.8, 111.0, 12.0, 4.0, 9.0),
+        (214.0, 23.0, 111.5, 12.0, 4.0, 9.0),
+        (201.0, 26.2, 72.0, 24.0, 5.8, 16.5),
+        (158.0, 24.2, 92.0, 20.0, 5.0, 16.0),
+        (244.0, 24.5, 92.0, 20.0, 5.0, 16.0),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mat = if ci % 2 == 0 {
+            cloud_gold_top_mat.clone()
+        } else {
+            cloud_amber_mid_mat.clone()
+        };
+        commands.spawn((
+            OverworldGroundSlab,
+            Mesh3d(cloud_puff_mesh.clone()),
+            MeshMaterial3d(mat),
+            Transform::from_xyz(*cx, *cy, *cz).with_scale(Vec3::new(*rx, *ry, *rz)),
+        ));
+    }
+    // Huashan Cool Granite Chasm Cloud-Mist (`y = 14..19 m` swirling beneath `苍龙岭`!)
+    for (cx, cy, cz, rx, ry, rz) in [
+        (-216.0f32, 16.5f32, 142.0f32, 14.0f32, 3.6f32, 14.0f32),
+        (-188.0, 16.0, 144.0, 14.0, 3.4, 14.0),
+        (-202.0, 18.0, 106.0, 26.0, 4.8, 16.0),
+        (-226.0, 19.5, 112.0, 18.0, 4.2, 14.0),
+        (-178.0, 19.0, 112.0, 18.0, 4.0, 14.0),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            Mesh3d(cloud_puff_mesh.clone()),
+            MeshMaterial3d(cloud_mist_mat.clone()),
+            Transform::from_xyz(cx, cy, cz).with_scale(Vec3::new(rx, ry, rz)),
+        ));
+    }
+    // Gossamer Atmospheric Emei Buddha's Halo (`峨眉佛光` / Brocken Spectre delicate concentric optical rings!)
+    // Bevy 0.20 `Torus::new(inner_radius, outer_radius)` -> delicate 0.18..0.24 m thin ethereal rings!
+    for (inner_r, outer_r, col) in [
+        (3.88f32, 4.14f32, Color::srgba(1.00, 0.80, 0.34, 0.36)),
+        (4.18, 4.42, Color::srgba(0.60, 0.94, 0.66, 0.28)),
+        (4.46, 4.68, Color::srgba(0.50, 0.78, 1.00, 0.24)),
+        (4.72, 4.92, Color::srgba(0.84, 0.62, 0.98, 0.18)),
+    ] {
+        let halo_mat = materials.add(StandardMaterial {
+            base_color: col,
+            emissive: LinearRgba::new(
+                col.to_srgba().red * 1.9,
+                col.to_srgba().green * 1.9,
+                col.to_srgba().blue * 1.9,
+                1.0,
+            ),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        });
+        commands.spawn((
+            OverworldGroundSlab,
+            Mesh3d(meshes.add(Torus::new(inner_r, outer_r))),
+            MeshMaterial3d(halo_mat),
+            Transform::from_xyz(201.0, 32.2, 102.5)
+                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        ));
+    }
+
+    // --- 10c-m56. Region 12: Quanzhou Maritime Silk Road Port (`泉州刺桐港 · 市舶司`) & 3D Weather Pool ---
+    // 1. Deep-emerald South China Sea harbor water (`泉州刺桐湾`, `x: 10..98 m, z: -226..-168 m`)
+    let harbor_water_mat = water_materials.add(ExtendedMaterial {
+        base: StandardMaterial {
+            base_color: Color::srgba(0.03, 0.24, 0.30, 0.94),
+            perceptual_roughness: 0.05,
+            reflectance: 0.94,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        },
+        extension: SongWaterExt {
+            water: SongWaterParams {
+                deep_color: Vec4::new(0.012, 0.088, 0.142, 1.0),
+                shallow_color: Vec4::new(0.048, 0.265, 0.285, 0.94),
+                flow_params: Vec4::new(0.82, 0.26, 0.48, 0.26),
+                bounds_z: Vec4::new(-999.0, 999.0, 0.72, 0.0),
+            },
+            water_normal_map: tex.water_normal.clone(),
+        },
+    });
+    commands.spawn((
+        OverworldGroundSlab,
+        Mesh3d(tiled_plane(meshes, 96.0, 62.0, 14.0, 9.0)),
+        MeshMaterial3d(harbor_water_mat.clone()),
+        Transform::from_xyz(54.0, -0.46, -198.0),
+    ));
+    // 2. Maritime Trade Superintendency Hall (`泉州市舶司官厅`) facing North (`-Z`) straight over the harbor!
+    commands.spawn((
+        OverworldGroundSlab,
+        WorldAssetRoot(tex.glb_m56_shibosi_hall.clone()),
+        Transform::from_xyz(54.0, 0.04, -153.5)
+            .with_rotation(Quat::from_rotation_y(0.0))
+            .with_scale(Vec3::splat(1.26)),
+    ));
+    // 3. Twin 5-storey Quanzhou Kaiyuan-style Granite Harbor Pagodas (`泉州东西石塔`, 17 m maritime beacons!)
+    for (px, pz, pyaw) in [(27.5f32, -156.5f32, 0.18f32), (80.5, -156.5, -0.18)] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m56_stone_pagoda.clone()),
+            Transform::from_xyz(px, 0.04, pz)
+                .with_rotation(Quat::from_rotation_y(pyaw))
+                .with_scale(Vec3::splat(1.06)),
+        ));
+    }
+    // 4. Four Song Counterweight Timber Dockside Cranes & Celadon/Spice Cargo Stacks on the Twin Jetties
+    for (cx, cy, cz, cyaw) in [
+        (41.2f32, 0.28f32, -177.5f32, -1.45f32),
+        (37.6, 0.28, -187.5, -1.70),
+        (66.8, 0.28, -177.5, 1.45),
+        (70.4, 0.28, -187.5, 1.70),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m56_harbor_crane.clone()),
+            Transform::from_xyz(cx, cy, cz)
+                .with_rotation(Quat::from_rotation_y(cyaw))
+                .with_scale(Vec3::splat(1.04)),
+        ));
+    }
+    // 5. Three Ocean-Going Northern Song *Fuchuan* Merchant Junks (`大宋福船`) moored & sailing in the bay!
+    for (idx, (jx, jy, jz, jyaw, jsc)) in [
+        (29.8f32, -0.44f32, -184.5f32, 0.14f32, 1.05f32),
+        (78.2, -0.44, -184.5, -0.16, 1.05),
+        (54.0, -0.44, -207.0, 1.18, 1.24),
+    ]
+    .iter()
+    .enumerate()
+    {
+        commands.spawn((
+            OverworldGroundSlab,
+            HarborJunkVis {
+                base_pos: Vec3::new(*jx, *jy, *jz),
+                base_yaw: *jyaw,
+                phase: idx as f32 * 2.1,
+                scale: *jsc,
+            },
+            WorldAssetRoot(tex.glb_m56_fuchuan_junk.clone()),
+            Transform::from_xyz(*jx, *jy, *jz)
+                .with_rotation(Quat::from_rotation_y(*jyaw))
+                .with_scale(Vec3::splat(*jsc)),
+        ));
+    }
+    // 6. Warm Coastal Harbor Beacon & Customs Plaza PointLights
+    for (lx, ly, lz, inten, rng) in [
+        (54.0f32, 4.2f32, -159.0f32, 22_000.0f32, 24.0f32),
+        (27.5, 15.5, -156.5, 18_000.0, 22.0),
+        (80.5, 15.5, -156.5, 18_000.0, 22.0),
+        (40.0, 3.6, -182.0, 14_000.0, 18.0),
+        (68.0, 3.6, -182.0, 14_000.0, 18.0),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            PointLight {
+                color: Color::srgb(1.00, 0.78, 0.38),
+                intensity: inten,
+                range: rng,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(lx, ly, lz),
+        ));
+    }
+    // 7. M56 Zero-Allocation 3D GPU Weather Particle Pool (96 wind-slanted rain streaks / alpine snowflakes)
+    let weather_drop_mesh = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
+    let weather_drop_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.86, 0.93, 1.00, 0.72),
+        emissive: LinearRgba::new(0.45, 0.56, 0.68, 1.0),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    for i in 0..96u16 {
+        let fi = f32::from(i);
+        let sx = ((fi * 17.31).sin()) * 16.5;
+        let sz = ((fi * 23.77).cos()) * 16.5;
+        let sy = ((fi * 7.13).sin() * 0.5 + 0.5) * 16.0;
+        commands.spawn((
+            WeatherParticleVis {
+                idx: i,
+                seed_x: sx,
+                seed_z: sz,
+                seed_y: sy,
+            },
+            Mesh3d(weather_drop_mesh.clone()),
+            MeshMaterial3d(weather_drop_mat.clone()),
+            Transform::from_xyz(0.0, -40.0, 0.0),
+            Visibility::Hidden,
+        ));
     }
 
     // --- 10d. M39 Rich Northern Song Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂画轴`) BOTH Outdoors & Indoors! ---
@@ -4701,7 +5507,31 @@ pub fn sync_m3_atmosphere_and_traffic(
         (With<Camera3d>, With<IsDefaultUiCamera>),
     >,
     mut dusk_lights_q: Query<(&DuskLampLight, &mut PointLight)>,
-    mut cruise_q: Query<(&CruisingBoatVis, &mut Transform), Without<SunLight>>,
+    mut cruise_q: Query<
+        (&CruisingBoatVis, &mut Transform),
+        (
+            Without<SunLight>,
+            Without<HarborJunkVis>,
+            Without<WeatherParticleVis>,
+        ),
+    >,
+    mut junk_q: Query<
+        (&HarborJunkVis, &mut Transform),
+        (
+            Without<SunLight>,
+            Without<CruisingBoatVis>,
+            Without<WeatherParticleVis>,
+        ),
+    >,
+    mut weather_q: Query<
+        (&WeatherParticleVis, &mut Transform, &mut Visibility),
+        (
+            Without<SunLight>,
+            Without<CruisingBoatVis>,
+            Without<HarborJunkVis>,
+            Without<OverworldGroundSlab>,
+        ),
+    >,
     mut slab_q: Query<&mut Visibility, With<OverworldGroundSlab>>,
 ) {
     let sim = &sim_res.0;
@@ -4740,38 +5570,59 @@ pub fn sync_m3_atmosphere_and_traffic(
             fog.color = Color::srgba(0.02, 0.032, 0.048, 1.0);
             fog.directional_light_color = Color::srgba(0.26, 0.56, 0.72, 0.28);
         }
+        for (_, _, mut wvis) in &mut weather_q {
+            *wvis = Visibility::Hidden;
+        }
         return;
     }
 
-    // Physical 3-stop Northern Song atmosphere curve: sunlit afternoon (0.0) -> amber sunset (0.55) -> indigo lantern dusk (1.0)
+    // Physical 3-stop Northern Song atmosphere curve + M56 Dynamic Weather & Season Modulation!
     let sunset = (1.0 - ((p - 0.52) / 0.48).abs()).clamp(0.0, 1.0);
     let dusk_sq = p * p;
+    let weather_regime = sim.weather.regime;
+    let is_rain = matches!(
+        weather_regime,
+        jianghu_sim::WeatherRegime::JiangnanRain | jianghu_sim::WeatherRegime::MonsoonSquall
+    );
+    let is_snow = weather_regime == jianghu_sim::WeatherRegime::AlpineSnow;
+    let is_afterglow = weather_regime == jianghu_sim::WeatherRegime::GoldenAfterglow;
+    let fog_fac = f32::from(sim.weather.fog_density_bps) * 0.0001;
+    let (w_sun_mul, w_amb_tint, w_fog_tint): (f32, [f32; 3], [f32; 3]) = match weather_regime {
+        jianghu_sim::WeatherRegime::ClearSunlit => (1.00, [1.00, 1.00, 1.00], [1.00, 1.00, 1.00]),
+        jianghu_sim::WeatherRegime::MountainMist => (0.86, [0.88, 0.96, 1.06], [0.86, 0.94, 1.04]),
+        jianghu_sim::WeatherRegime::JiangnanRain => (0.72, [0.78, 0.88, 1.04], [0.68, 0.78, 0.92]),
+        jianghu_sim::WeatherRegime::AlpineSnow => (0.82, [0.90, 0.96, 1.08], [0.90, 0.95, 1.04]),
+        jianghu_sim::WeatherRegime::MonsoonSquall => (0.64, [0.70, 0.84, 0.98], [0.58, 0.72, 0.84]),
+        jianghu_sim::WeatherRegime::GoldenAfterglow => {
+            (1.08, [1.14, 0.96, 0.82], [1.12, 0.90, 0.72])
+        }
+    };
 
     clear.0 = Color::srgb(
-        (0.46 + sunset * 0.24 - dusk_sq * 0.41).clamp(0.02, 1.0),
-        (0.58 - sunset * 0.14 - dusk_sq * 0.49).clamp(0.03, 1.0),
-        (0.70 - sunset * 0.30 - dusk_sq * 0.50).clamp(0.06, 1.0),
+        ((0.46 + sunset * 0.24 - dusk_sq * 0.41) * w_fog_tint[0]).clamp(0.02, 1.0),
+        ((0.58 - sunset * 0.14 - dusk_sq * 0.49) * w_fog_tint[1]).clamp(0.03, 1.0),
+        ((0.70 - sunset * 0.30 - dusk_sq * 0.50) * w_fog_tint[2]).clamp(0.06, 1.0),
     );
-    // M34 root-cause shadow-crushing fix: calibrate physical sky-bounce hemisphere ambient & IBL
-    // ratio (~15% sky diffuse vs direct sun) so tree/eave shadows read as luminous cool-blue daylight
-    // instead of crushed `#000000` black voids!
+    // M34 root-cause shadow-crushing fix + M56 weather sky-bounce tinting
     let reg_tint = sim.active_region.atmosphere_tint_rgb();
     ambient.color = Color::srgb(
-        ((0.68 + sunset * 0.24 - dusk_sq * 0.34) * reg_tint[0]).clamp(0.08, 1.0),
-        ((0.80 - sunset * 0.08 - dusk_sq * 0.32) * reg_tint[1]).clamp(0.10, 1.0),
-        ((0.98 - sunset * 0.24 - dusk_sq * 0.08) * reg_tint[2]).clamp(0.14, 1.0),
+        ((0.68 + sunset * 0.24 - dusk_sq * 0.34) * reg_tint[0] * w_amb_tint[0]).clamp(0.08, 1.0),
+        ((0.80 - sunset * 0.08 - dusk_sq * 0.32) * reg_tint[1] * w_amb_tint[1]).clamp(0.10, 1.0),
+        ((0.98 - sunset * 0.24 - dusk_sq * 0.08) * reg_tint[2] * w_amb_tint[2]).clamp(0.14, 1.0),
     );
     let indoor_archviz = *cam_mode == CameraMode::ArchVizPerspective && sim.player.is_indoors;
-    ambient.brightness =
-        1_580.0 * (1.0 - p * 0.84) + 185.0 * p + if indoor_archviz { 480.0 } else { 0.0 };
+    // M57: Deepened outdoor sunlit-vs-shadow chiaroscuro (1,580 -> 1,340) paired with HeroRimLight
+    ambient.brightness = (1_340.0 * (1.0 - p * 0.84) + 175.0 * p) * (0.86 + fog_fac * 0.22)
+        + if indoor_archviz { 520.0 } else { 0.0 };
 
     if let Ok((mut sun, mut stf)) = sun_q.single_mut() {
+        let ag_warm = if is_afterglow { 0.16 } else { 0.0 };
         sun.color = Color::srgb(
-            1.0 - dusk_sq * 0.40,
-            0.94 - sunset * 0.20 - dusk_sq * 0.22,
-            0.83 - sunset * 0.36 + dusk_sq * 0.15,
+            (1.0 - dusk_sq * 0.40 + ag_warm).clamp(0.20, 1.0),
+            (0.94 - sunset * 0.20 - dusk_sq * 0.22).clamp(0.20, 1.0),
+            (0.83 - sunset * 0.36 + dusk_sq * 0.15 - ag_warm).clamp(0.20, 1.0),
         );
-        sun.illuminance = 44_000.0 * (1.0 - p).powf(1.36) + 2_400.0 * p;
+        sun.illuminance = (44_000.0 * (1.0 - p).powf(1.36) + 2_400.0 * p) * w_sun_mul;
         let elev = 36.0 - p * 16.0;
         let yaw = p * 0.65;
         let pos = Quat::from_rotation_y(yaw) * Vec3::new(42.0, elev, 26.0);
@@ -4779,19 +5630,19 @@ pub fn sync_m3_atmosphere_and_traffic(
     }
     if let Ok((mut bloom, mut exposure, mut env_ibl, mut fog)) = cam_fx_q.single_mut() {
         exposure.ev100 = 11.78 - p * 2.30 - if indoor_archviz { 1.35 } else { 0.0 };
-        env_ibl.intensity = 2.45 * (1.0 - p * 0.78) + 0.32 * p;
-        bloom.intensity = 0.055 + p * 0.13;
+        env_ibl.intensity = (2.45 * (1.0 - p * 0.78) + 0.32 * p) * (0.88 + w_sun_mul * 0.14);
+        bloom.intensity = 0.055 + p * 0.13 + if is_afterglow { 0.03 } else { 0.0 };
         fog.color = Color::srgba(
-            (0.68 + sunset * 0.16 - dusk_sq * 0.60).clamp(0.04, 1.0),
-            (0.77 - sunset * 0.15 - dusk_sq * 0.65).clamp(0.06, 1.0),
-            (0.85 - sunset * 0.38 - dusk_sq * 0.64).clamp(0.10, 1.0),
+            ((0.68 + sunset * 0.16 - dusk_sq * 0.60) * w_fog_tint[0]).clamp(0.04, 1.0),
+            ((0.77 - sunset * 0.15 - dusk_sq * 0.65) * w_fog_tint[1]).clamp(0.06, 1.0),
+            ((0.85 - sunset * 0.38 - dusk_sq * 0.64) * w_fog_tint[2]).clamp(0.10, 1.0),
             1.0,
         );
         fog.directional_light_color = Color::srgba(
-            1.0 - dusk_sq * 0.45,
-            0.92 - sunset * 0.20 - dusk_sq * 0.30,
-            0.78 - sunset * 0.36 + dusk_sq * 0.14,
-            0.35 * (1.0 - dusk_sq * 0.6),
+            (1.0 - dusk_sq * 0.45) * w_fog_tint[0],
+            (0.92 - sunset * 0.20 - dusk_sq * 0.30) * w_fog_tint[1],
+            (0.78 - sunset * 0.36 + dusk_sq * 0.14) * w_fog_tint[2],
+            (0.35 + fog_fac * 0.25) * (1.0 - dusk_sq * 0.55),
         );
     }
     if let Some(mut wm) = window_mats.get_mut(&atmo.window_mat) {
@@ -4823,6 +5674,67 @@ pub fn sync_m3_atmosphere_and_traffic(
                 0.0,
                 (ph * 0.62).cos() * 0.02,
             );
+    }
+    // M56 Gentle sea-swell roll & pitch on Quanzhou Port *Fuchuan* ocean junks!
+    let swell_amp = if weather_regime == jianghu_sim::WeatherRegime::MonsoonSquall {
+        1.85
+    } else {
+        1.0
+    };
+    for (hj, mut tf) in &mut junk_q {
+        let wave = t * 1.15 + hj.phase;
+        tf.translation = Vec3::new(
+            hj.base_pos.x,
+            hj.base_pos.y + wave.sin() * 0.11 * swell_amp,
+            hj.base_pos.z,
+        );
+        tf.rotation = Quat::from_rotation_y(hj.base_yaw)
+            * Quat::from_euler(
+                EulerRot::XYZ,
+                (wave * 0.75).sin() * 0.028 * swell_amp,
+                0.0,
+                (wave * 0.92).cos() * 0.036 * swell_amp,
+            );
+        tf.scale = Vec3::splat(hj.scale);
+    }
+    // M56 Animate 96 3D GPU Weather Particles (slanted rain streaks or spiraling alpine snowflakes!)
+    let px = m(sim.player.x_mm);
+    let py = m(sim.player.elevation_mm);
+    let pz = m(sim.player.z_mm);
+    let wx = f32::from(sim.weather.wind_x_bps) * 0.0001;
+    let wz = f32::from(sim.weather.wind_z_bps) * 0.0001;
+    let show_weather = (is_rain || is_snow) && !sim.player.is_indoors;
+    for (wp, mut tf, mut vis) in &mut weather_q {
+        if !show_weather {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        *vis = Visibility::Visible;
+        let fi = f32::from(wp.idx);
+        if is_rain {
+            let fall_spd = if weather_regime == jianghu_sim::WeatherRegime::MonsoonSquall {
+                16.5
+            } else {
+                12.5
+            };
+            let h_mod = (wp.seed_y - t * fall_spd).rem_euclid(16.0);
+            let drift_x = (wp.seed_x + t * wx * 5.2).rem_euclid(32.0) - 16.0;
+            let drift_z = (wp.seed_z + t * wz * 5.2).rem_euclid(32.0) - 16.0;
+            tf.translation = Vec3::new(px + drift_x, py + h_mod + 0.4, pz + drift_z);
+            tf.rotation = Quat::from_euler(EulerRot::XYZ, wz * 0.34, 0.0, -wx * 0.34);
+            tf.scale = Vec3::new(0.028, 0.92, 0.028);
+        } else {
+            // Soft drifting alpine snowflakes spiraling gently in mountain wind
+            let h_mod = (wp.seed_y - t * 2.15).rem_euclid(16.0);
+            let swirl_x = (t * 1.4 + fi * 0.7).sin() * 0.85;
+            let swirl_z = (t * 1.1 + fi * 1.1).cos() * 0.85;
+            let drift_x = (wp.seed_x + t * wx * 1.8 + swirl_x).rem_euclid(32.0) - 16.0;
+            let drift_z = (wp.seed_z + t * wz * 1.8 + swirl_z).rem_euclid(32.0) - 16.0;
+            tf.translation = Vec3::new(px + drift_x, py + h_mod + 0.5, pz + drift_z);
+            tf.rotation = Quat::from_euler(EulerRot::XYZ, t * 0.8 + fi, t * 1.1, fi * 0.3);
+            let s = 0.095 + (fi % 3.0) * 0.028;
+            tf.scale = Vec3::splat(s);
+        }
     }
 }
 
@@ -5070,6 +5982,112 @@ fn build_geo_terrain_mesh(field: &GeoTerrainField) -> Mesh {
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, norm);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+    mesh.insert_indices(Indices::U32(indices));
+    with_tangents(mesh)
+}
+
+/// M55 Procedural Multi-Tiered Fractured Granite Monolith Crag Mesh (`西岳花岗岩千仞绝峰` / `峨眉青崖`):
+/// builds a unit-height (`y: 0..1`) irregular 9-faceted vertical-jointed mountain peak with stepped
+/// geological ledges, asymmetric craggy summit shoulders, crisp flat-faceted rocky normals, and
+/// world-proportional UVs so cliff strata textures stay razor-sharp without cone pinching!
+fn build_stratified_granite_peak_mesh(seed: u32) -> Mesh {
+    let sides = 9usize;
+    let rings: [(f32, f32); 6] = [
+        (0.00, 1.00),
+        (0.24, 0.88),
+        (0.50, 0.74),
+        (0.74, 0.52),
+        (0.91, 0.28),
+        (1.00, 0.08),
+    ];
+    let mut ring_pts: Vec<Vec<Vec3>> = Vec::with_capacity(rings.len());
+    for (ri, &(y_frac, base_r)) in rings.iter().enumerate() {
+        let mut pts = Vec::with_capacity(sides);
+        // Subtle asymmetric tectonic lean per ring
+        let lean_x = (y_frac * 0.22) * ((seed as f32 * 1.37).sin());
+        let lean_z = (y_frac * 0.18) * ((seed as f32 * 2.11).cos());
+        for s in 0..sides {
+            let ang = (s as f32 / sides as f32) * std::f32::consts::TAU
+                + (ri as f32) * 0.14
+                + (seed as f32) * 0.41;
+            let h1 = ((s as f32 * 3.7 + ri as f32 * 2.1 + seed as f32 * 1.9).sin()) * 0.24;
+            let h2 = ((s as f32 * 7.3 - ri as f32 * 4.3 + seed as f32 * 0.7).cos()) * 0.14;
+            let r = (base_r * (1.0 + h1 + h2)).max(0.05);
+            let y_jit = if ri > 0 && ri < rings.len() - 1 {
+                ((s as f32 * 5.1 + seed as f32 * 2.7).sin()) * 0.045
+            } else {
+                0.0
+            };
+            pts.push(Vec3::new(
+                lean_x + ang.cos() * r,
+                (y_frac + y_jit).clamp(0.0, 1.0),
+                lean_z + ang.sin() * r,
+            ));
+        }
+        ring_pts.push(pts);
+    }
+
+    let mut pos: Vec<[f32; 3]> = Vec::new();
+    let mut norm: Vec<[f32; 3]> = Vec::new();
+    let mut uv: Vec<[f32; 2]> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+
+    let mut push_tri = |a: Vec3, b: Vec3, c: Vec3, ua: [f32; 2], ub: [f32; 2], uc: [f32; 2]| {
+        let n = (b - a).cross(c - a).normalize_or_zero();
+        let n = if n.length_squared() < 0.01 {
+            Vec3::Y
+        } else {
+            n
+        };
+        let base = pos.len() as u32;
+        pos.extend_from_slice(&[a.to_array(), b.to_array(), c.to_array()]);
+        norm.extend_from_slice(&[n.to_array(); 3]);
+        uv.extend_from_slice(&[ua, ub, uc]);
+        indices.extend_from_slice(&[base, base + 1, base + 2]);
+    };
+
+    for ri in 0..(rings.len() - 1) {
+        let v0 = rings[ri].0 * 6.0;
+        let v1 = rings[ri + 1].0 * 6.0;
+        for s in 0..sides {
+            let sn = (s + 1) % sides;
+            let u0 = (s as f32 / sides as f32) * 5.0;
+            let u1 = ((s + 1) as f32 / sides as f32) * 5.0;
+            let p00 = ring_pts[ri][s];
+            let p10 = ring_pts[ri][sn];
+            let p01 = ring_pts[ri + 1][s];
+            let p11 = ring_pts[ri + 1][sn];
+            // Counter-clockwise outward-facing cliff facet quads
+            push_tri(p00, p01, p11, [u0, v0], [u0, v1], [u1, v1]);
+            push_tri(p00, p11, p10, [u0, v0], [u1, v1], [u1, v0]);
+        }
+    }
+    // Irregular jagged crag summit cap
+    let top_ring = &ring_pts[rings.len() - 1];
+    let apex = Vec3::new(
+        0.16 * (seed as f32 * 1.37).sin(),
+        1.03,
+        0.14 * (seed as f32 * 2.11).cos(),
+    );
+    for s in 0..sides {
+        let sn = (s + 1) % sides;
+        push_tri(
+            top_ring[s],
+            apex,
+            top_ring[sn],
+            [0.0, 5.8],
+            [0.5, 6.2],
+            [1.0, 5.8],
+        );
+    }
+
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, norm);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     mesh.insert_indices(Indices::U32(indices));
     with_tangents(mesh)
 }

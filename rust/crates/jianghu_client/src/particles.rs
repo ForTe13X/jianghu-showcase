@@ -1588,38 +1588,45 @@ impl ParticlePool {
             }
         }
 
-        // 3. Soft shimmering treasure motes drifting skyward off nearby unopened loot chests
-        for (idx, ch) in sim.scene.chests.iter().enumerate() {
-            if sim.chest_opened.get(idx).copied().unwrap_or(true) {
-                continue;
-            }
-            let cx = m(ch.x_mm);
-            let cz = m(ch.z_mm);
-            if (cx - px).powi(2) + (cz - pz).powi(2) > 28.0 * 28.0 {
-                continue;
-            }
-            let a = self.range(0.0, TAU);
-            let rad = self.range(0.12, 0.65);
-            {
-                let slot = ParticleSlot {
-                    kind: if ch.min_stars >= 6 {
-                        ParticleKind::GoldFlare
-                    } else {
-                        ParticleKind::VioletSpark
-                    },
-                    pos: Vec3::new(cx + a.cos() * rad, 0.55, cz + a.sin() * rad),
-                    vel: Vec3::new(
-                        self.range(-0.35, 0.35),
-                        self.range(2.4, 4.8),
-                        self.range(-0.35, 0.35),
-                    ),
-                    drag: 0.98,
-                    lifetime: self.range(0.65, 1.20),
-                    size_start: Vec2::splat(self.range(0.24, 0.46)),
-                    size_end: Vec2::splat(0.04),
-                    ..Default::default()
-                };
-                self.emit(slot);
+        // 3. Soft shimmering treasure motes drifting skyward off nearby unopened outdoor/imperial chests.
+        //    M42: suppress bright floating spark diamonds inside quiet town buildings (e.g. 清河酒楼 1F)
+        //    so grounded Song interiors never have arcade-like lavender cubes hovering over chests.
+        if sim.tick.is_multiple_of(3) {
+            for (idx, ch) in sim.scene.chests.iter().enumerate() {
+                if sim.chest_opened.get(idx).copied().unwrap_or(true) {
+                    continue;
+                }
+                if !ch.is_imperial && sim.scene.building_containing(ch.x_mm, ch.z_mm).is_some() {
+                    continue;
+                }
+                let cx = m(ch.x_mm);
+                let cz = m(ch.z_mm);
+                if (cx - px).powi(2) + (cz - pz).powi(2) > 28.0 * 28.0 {
+                    continue;
+                }
+                let a = self.range(0.0, TAU);
+                let rad = self.range(0.12, 0.55);
+                {
+                    let slot = ParticleSlot {
+                        kind: if ch.min_stars >= 6 {
+                            ParticleKind::GoldFlare
+                        } else {
+                            ParticleKind::VioletSpark
+                        },
+                        pos: Vec3::new(cx + a.cos() * rad, 0.55, cz + a.sin() * rad),
+                        vel: Vec3::new(
+                            self.range(-0.28, 0.28),
+                            self.range(1.6, 3.2),
+                            self.range(-0.28, 0.28),
+                        ),
+                        drag: 0.98,
+                        lifetime: self.range(0.55, 1.00),
+                        size_start: Vec2::splat(self.range(0.14, 0.26)),
+                        size_end: Vec2::splat(0.03),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
             }
         }
 

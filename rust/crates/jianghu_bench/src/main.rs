@@ -10,6 +10,8 @@ use jianghu_sim::{
         lut64_remap_u8_scalar, mlp64_int8_score, mlp64_int8_score_scalar, sum_kinetic_energy,
         sum_kinetic_energy_scalar,
     },
+    run_coupled_song_cohort, run_coupled_song_cohort_parallel, run_domain_reality_audit,
+    run_m49_narrative_life_exam, run_m50_autonomous_playtest_suite,
 };
 use jianghu_world::{REGION_AREA_KM2, REGION_SPAN_KM, SongRegionAtlas};
 use std::{
@@ -21,6 +23,10 @@ fn main() {
     let mut population = DEFAULT_POPULATION;
     let mut ticks = 180u32;
     let mut run_m38_frontier = false;
+    let mut run_m46_perf = false;
+    let mut run_m49_exam = false;
+    let mut run_m50_playtest = false;
+    let mut run_m53_domain_audit = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -41,6 +47,19 @@ fn main() {
             }
             "--m38-frontier" => {
                 run_m38_frontier = true;
+            }
+            "--m46-perf" => {
+                run_m38_frontier = true;
+                run_m46_perf = true;
+            }
+            "--m49-exam" => {
+                run_m49_exam = true;
+            }
+            "--m50-playtest" => {
+                run_m50_playtest = true;
+            }
+            "--m53-domain-audit" => {
+                run_m53_domain_audit = true;
             }
             _ => {}
         }
@@ -173,6 +192,169 @@ fn main() {
 
     if run_m38_frontier {
         run_m38_frontier_suite();
+    }
+    if run_m46_perf {
+        run_m46_perf_suite();
+    }
+    if run_m49_exam {
+        run_m49_exam_suite();
+    }
+    if run_m50_playtest {
+        run_m50_playtest_suite();
+    }
+    if run_m53_domain_audit {
+        run_m53_domain_audit_suite();
+    }
+}
+
+fn run_m53_domain_audit_suite() {
+    println!("\n=== M53 Domain-Expertise Reality Check & 5-Axis Pareto Balance Audit ===");
+    let rep = run_domain_reality_audit(5300);
+    for c in &rep.checks {
+        println!(
+            "  [{}] {:<18} ({}) | score={:>5.2}% | {} | trade-off: {}",
+            if c.passed { "PASS" } else { "FAIL" },
+            c.discipline.code(),
+            c.discipline.title_zh(),
+            f32::from(c.score_bps) * 0.01,
+            c.observation,
+            c.trade_off_note
+        );
+    }
+    println!(
+        "M53_DOMAIN_SUMMARY : {}/{} PASS | overall={:.2}% | elapsed={:.1} ms | hash={}",
+        rep.passed_count,
+        rep.total_count,
+        f32::from(rep.overall_score_bps) * 0.01,
+        rep.elapsed_ms,
+        rep.report_hash.short_hex()
+    );
+    assert_eq!(
+        rep.passed_count, rep.total_count,
+        "M53 Domain-Expertise Reality Check must pass all {} disciplines!",
+        rep.total_count
+    );
+}
+
+fn run_m50_playtest_suite() {
+    println!(
+        "\n=== M50/M55 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter (7 Personas, 117,000 Ticks) ==="
+    );
+    let t0 = Instant::now();
+    let rep = run_m50_autonomous_playtest_suite(5000, 1);
+    let ms = t0.elapsed().as_secs_f64() * 1_000.0;
+    for pr in &rep.persona_reports {
+        println!(
+            "  [{}] {:<25} ({}) | ticks={:>5} | reg={:>2} | skills={:>3} | act={:>3} | saves={} | summits={:#05b} | tombs={} | peaks(vfx={} aud={} dec={} proj={} log={} tr={}) | defects={} | hash={}",
+            if pr.defects.is_empty() {
+                "PASS"
+            } else {
+                "BUG!"
+            },
+            pr.persona.code(),
+            pr.persona.name_zh(),
+            pr.ticks_executed,
+            pr.regions_visited,
+            pr.skills_fired,
+            pr.activities_triggered,
+            pr.save_roundtrips_checked,
+            pr.summits_reached_mask,
+            pr.tomb_entries_total,
+            pr.peak_vfx_len,
+            pr.peak_audio_len,
+            pr.peak_decal_len,
+            pr.peak_proj_len,
+            pr.peak_log_len,
+            pr.peak_transit_len,
+            pr.defects.len(),
+            pr.final_hash.short_hex(),
+        );
+        for d in &pr.defects {
+            println!(
+                "      -> REPRO CAPSULE: tick={} oracle={} region={} pos={:?} elev={} floor={} | {}",
+                d.tick,
+                d.oracle.code(),
+                d.region_zh,
+                d.pos_mm,
+                d.elevation_mm,
+                d.floor_level,
+                d.detail
+            );
+        }
+    }
+    println!(
+        "M50_PLAYTEST_SUMMARY : {} total ticks in {ms:.1} ms ({:.0} ticks/s) | defects={} | det={} | hash={}",
+        rep.total_ticks,
+        rep.total_ticks as f64 / (ms / 1_000.0).max(1e-6),
+        rep.total_defects,
+        rep.determinism_verified,
+        rep.suite_hash.short_hex()
+    );
+    assert!(
+        rep.determinism_verified && rep.total_defects == 0,
+        "M50 Long-Horizon Autonomous Playtest exposed {} defect(s)!",
+        rep.total_defects
+    );
+}
+
+fn run_m49_exam_suite() {
+    println!("\n=== M49 Lore & Biopic Narrative-Driven Life-Exploration Examination ===");
+    let t0 = Instant::now();
+    let rep = run_m49_narrative_life_exam(4900);
+    let ms = t0.elapsed().as_secs_f64() * 1_000.0;
+    for chk in &rep.checks {
+        println!(
+            "  [{}] #{} {:<36} | {} | {}",
+            if chk.passed { "PASS" } else { "FAIL" },
+            chk.id,
+            chk.code,
+            chk.title_zh,
+            chk.evidence
+        );
+    }
+    println!(
+        "M49_EXAM_SUMMARY : {}/{} PASS | elapsed={ms:.2} ms | hash={}",
+        rep.passed_count,
+        rep.total_checks,
+        rep.exam_state_hash.short_hex()
+    );
+    assert!(
+        rep.all_passed,
+        "M49 Narrative Life Examination must pass 8/8"
+    );
+}
+
+fn run_m46_perf_suite() {
+    println!("\n=== M46 Continuous Performance Pass: Autonomous Living Cohort Parallelism ===");
+    let hw_threads = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(8)
+        .min(16);
+    for &(residents, days) in &[(2_000usize, 365u16), (10_000usize, 365u16)] {
+        let t_sc = Instant::now();
+        let r_sc = run_coupled_song_cohort(residents, days, 42, Some((120, 160)));
+        let ms_sc = t_sc.elapsed().as_secs_f64() * 1_000.0;
+
+        let t_par = Instant::now();
+        let r_par =
+            run_coupled_song_cohort_parallel(residents, days, 42, Some((120, 160)), hw_threads);
+        let ms_par = t_par.elapsed().as_secs_f64() * 1_000.0;
+        assert_eq!(
+            r_sc, r_par,
+            "M46 parallel cohort must match scalar bit-exact"
+        );
+
+        let total_rd = r_par.total_resident_days as f64;
+        let mrd_s = (total_rd / 1_000_000.0) / (ms_par / 1_000.0).max(1e-9);
+        println!(
+            "DESIRING_COHORT ({residents:>5} x {days}d = {:>7} rd): 1T={ms_sc:>6.2} ms | {hw_threads}T_prepared={ms_par:>5.2} ms | speedup={:.2}x | {mrd_s:.2}M rd/s | pod={}B | H={:.3}b | viol={} | hash={} [bit-exact OK]",
+            r_par.total_resident_days,
+            ms_sc / ms_par.max(1e-6),
+            r_par.pod_bytes,
+            f64::from(r_par.shannon_entropy_x1000) / 1_000.0,
+            r_par.commonsense_violations,
+            r_par.state_hash.short_hex(),
+        );
     }
 }
 

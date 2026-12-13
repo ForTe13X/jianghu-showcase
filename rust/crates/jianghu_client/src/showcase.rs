@@ -2,7 +2,7 @@
 //! 16 keyframe visual-QA captures through `SimWorld::step(PlayerIntent)`.
 
 use bevy::prelude::Resource;
-use jianghu_sim::{PlayerIntent, SimWorld};
+use jianghu_sim::{AutonomousPlayerBot, PlayerIntent, PlaytestPersona, SimWorld};
 
 use crate::{world_render::ArchVizPose, wuxia_mythos::MythicCgPlate};
 
@@ -24,6 +24,17 @@ pub enum ShowcaseKind {
     ContinentCharactersM38,
     LivingGastronomyM39,
     UnifiedSurveysM40,
+    CulinaryBiopicM41,
+    MultiCohortQaM42,
+    MmorpgHudM43,
+    AssetRefinementM44,
+    AutonomousLivingM45,
+    GuofengCoutureM47,
+    OntologyPipelineM48,
+    LivingOdysseyM49,
+    AutonomousVisualPatrolM51,
+    FullIntegrationM52,
+    SacredMountainsM55,
 }
 
 #[derive(Clone, Debug)]
@@ -69,6 +80,11 @@ pub struct ShowcaseDirector {
     pub m35_wp_idx: usize,
     pub m35_wp_frames: u32,
     pub m35_key_emitted: [bool; 16],
+    pub locale_override: Option<jianghu_core::UiLocale>,
+    /// M51 Tier 2 Live GPU-Rendered Autonomous Visual Patrol bot cohort (5 personas).
+    pub m51_bots: [AutonomousPlayerBot; 5],
+    /// M55 Live Mountain Pilgrim Climber bot driving authentic Huashan & Emei stair ascents.
+    pub m55_climber: AutonomousPlayerBot,
 }
 
 impl ShowcaseDirector {
@@ -90,6 +106,17 @@ impl ShowcaseDirector {
             ShowcaseKind::ContinentCharactersM38 => 1080, // 36.0 s @ 30 fps 1080p (M38 24公里流式大陆 + HM08 27关节10-FACS宋代全群像 + 实时HM08 VAT人群 + 定时轮/Lisp-AOT/AVX-512内核)
             ShowcaseKind::LivingGastronomyM39 => 1080, // 36.0 s @ 30 fps 1080p (M39 真实民生机制 + 丝滑去木偶步态 + 6700万图谱与进出口供应链 + 宋代神级庖厨珍馐与室内外书画题匾)
             ShowcaseKind::UnifiedSurveysM40 => 1080, // 36.0 s @ 30 fps 1080p (M40 六维现实世界实测数据融合: 真实SRTM中国DEM与D8水文 + 元丰九域志23路户籍商税 + WorldClim农候 + 熙宁物价生命表 + 平江图/营造法式 + USGS光谱植被带)
+            ShowcaseKind::CulinaryBiopicM41 => 1080, // 36.0 s @ 30 fps 1080p (M41 根因穿模与排版修复 + 双层字体/中英双语国际化 + 《味圣行纪》七幕传奇与柏格森×斯宾诺莎原子本体论引擎)
+            ShowcaseKind::MultiCohortQaM42 => 960, // 32.0 s @ 30 fps 1080p (M42 十六队列多维度实机逐帧视觉质检 + 根因铺装/灰泥/远山法线/室内光柱/HUD零重叠全量复核)
+            ShowcaseKind::MmorpgHudM43 => 720, // 24.0 s @ 30 fps 1080p (M43 MMORPG 标杆界面重塑: 图绘供物冷却帘/残血缓降条/首领目标框/增益托盘/千里江山3D肖像背景/全中英国际化)
+            ShowcaseKind::AssetRefinementM44 => 960, // 32.0 s @ 30 fps 1080p (M44 Blender 5.3 六大北宋精雕PBR英雄资产全境实装 + 十六队列最终复核对比)
+            ShowcaseKind::AutonomousLivingM45 => 720, // 24.0 s @ 30 fps 1080p (M45 适配 survival-lab 十三哲自驱民生内核 + 32活态市民实时决策与全境巡检)
+            ShowcaseKind::GuofengCoutureM47 => 720, // 24.0 s @ 30 fps 1080p (M47 国风雅韵华服与市井器物美学增丰：六大流光锦绣/香粉/古筝/油纸伞/彩幡/花朝彩楼巡检)
+            ShowcaseKind::OntologyPipelineM48 => 720, // 24.0 s @ 30 fps 1080p (M48 北宋六层物产本体网络与并行管线六大工坊实景巡检)
+            ShowcaseKind::LivingOdysseyM49 => 720, // 24.0 s @ 30 fps 1080p (M49 编年史叙事与味圣行纪全栈融合终验：自驱民生×国风华服×百工本体×终极行纪)
+            ShowcaseKind::AutonomousVisualPatrolM51 => 720, // 24.0 s @ 30 fps 1080p (M51 零帧灰模根因消除 + 玄墨宋锦侠客行卷 + Tier2实机自驱巡检)
+            ShowcaseKind::FullIntegrationM52 => 720, // 24.0 s @ 30 fps 1080p (M52 自驱民生×六层物产本体中英双语界面全栈终验)
+            ShowcaseKind::SacredMountainsM55 => 720, // 24.0 s @ 30 fps 1080p (M55 西岳华山×峨眉金顶云海佛光×武当仙山×听风修缮×SOTA视觉评审)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -114,6 +141,39 @@ impl ShowcaseDirector {
             ShowcaseKind::UnifiedSurveysM40 => {
                 "一 · 实测山河 · SRTM 卫星高程中国总图与《元丰九域志》23路"
             }
+            ShowcaseKind::CulinaryBiopicM41 => {
+                "一 · 根因修缮 · 零穿模侠背、双层清晰字体与清河酒楼无瑕珍馐"
+            }
+            ShowcaseKind::MultiCohortQaM42 => {
+                "队列 1A · 行者近影 · 零穿模侠背、佩剑间隙与零重叠双层HUD"
+            }
+            ShowcaseKind::MmorpgHudM43 => {
+                "一 · MMORPG 标杆界面 · 门派徽章、图绘供物槽与右上增益托盘"
+            }
+            ShowcaseKind::AssetRefinementM44 => {
+                "M44 队列 1A · 精雕英雄资产全境实装 · 翘檐宫灯柱与青石古街"
+            }
+            ShowcaseKind::AutonomousLivingM45 => {
+                "M45 十三哲自驱民生 · 清河三十二活民实时欲望函数与雅韵市井"
+            }
+            ShowcaseKind::GuofengCoutureM47 => {
+                "M47 国风雅韵华服 · 流霞披帛 · 幽兰香粉阁 · 雅乐古筝 · 西湖油纸伞 · 花朝彩楼"
+            }
+            ShowcaseKind::OntologyPipelineM48 => {
+                "M48 北宋物产本体网络 · 12道24原材10工坊48品类 · 零牛鞭供需与并行管线"
+            }
+            ShowcaseKind::LivingOdysseyM49 => {
+                "M49 清河编年与味圣行纪 · M45–M49 全栈融合终极实机巡检"
+            }
+            ShowcaseKind::AutonomousVisualPatrolM51 => {
+                "M51 实机自驱巡检 · 零帧灰模消除 · 玄墨宋锦行卷与五人格真机自治"
+            }
+            ShowcaseKind::FullIntegrationM52 => {
+                "M52 全栈融合终验 · 零灰模 · 自驱民生×六层物产本体中英双语界面"
+            }
+            ShowcaseKind::SacredMountainsM55 => {
+                "M55 西岳华山 · 峨眉金顶云海佛光 · 登峰苦旅与SOTA视觉品鉴"
+            }
         };
         Self {
             kind,
@@ -126,10 +186,20 @@ impl ShowcaseDirector {
             m35_wp_idx: 0,
             m35_wp_frames: 0,
             m35_key_emitted: [false; 16],
+            locale_override: None,
+            m51_bots: [
+                AutonomousPlayerBot::new(PlaytestPersona::ExplorerParkourist, 5101),
+                AutonomousPlayerBot::new(PlaytestPersona::CombatMenpaiFuzzer, 5102),
+                AutonomousPlayerBot::new(PlaytestPersona::ArtisanGastronomeBiopic, 5103),
+                AutonomousPlayerBot::new(PlaytestPersona::SocialOutlawChaosMonkey, 5104),
+                AutonomousPlayerBot::new(PlaytestPersona::LongHorizonSoakBot, 5105),
+            ],
+            m55_climber: AutonomousPlayerBot::new(PlaytestPersona::MountainPilgrimClimber, 5501),
         }
     }
 
     pub fn evaluate(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        self.locale_override = None;
         let step = match self.kind {
             ShowcaseKind::CombatAndWorld => eval_combat_showcase(frame, world),
             ShowcaseKind::CrowdLodOverview => eval_crowd_showcase(frame),
@@ -153,6 +223,29 @@ impl ShowcaseDirector {
             }
             ShowcaseKind::LivingGastronomyM39 => eval_living_gastronomy_m39_showcase(frame, world),
             ShowcaseKind::UnifiedSurveysM40 => eval_unified_surveys_m40_showcase(frame, world),
+            ShowcaseKind::CulinaryBiopicM41 => self.eval_culinary_biopic_m41_showcase(frame, world),
+            ShowcaseKind::MultiCohortQaM42 => self.eval_multi_cohort_qa_m42_showcase(frame, world),
+            ShowcaseKind::MmorpgHudM43 => self.eval_mmorpg_hud_m43_showcase(frame, world),
+            ShowcaseKind::AssetRefinementM44 => {
+                self.eval_asset_refinement_m44_showcase(frame, world)
+            }
+            ShowcaseKind::AutonomousLivingM45 => {
+                self.eval_autonomous_living_m45_showcase(frame, world)
+            }
+            ShowcaseKind::GuofengCoutureM47 => self.eval_guofeng_couture_m47_showcase(frame, world),
+            ShowcaseKind::OntologyPipelineM48 => {
+                self.eval_ontology_pipeline_m48_showcase(frame, world)
+            }
+            ShowcaseKind::LivingOdysseyM49 => self.eval_living_odyssey_m49_showcase(frame, world),
+            ShowcaseKind::AutonomousVisualPatrolM51 => {
+                self.eval_autonomous_visual_patrol_m51_showcase(frame, world)
+            }
+            ShowcaseKind::FullIntegrationM52 => {
+                self.eval_full_integration_m52_showcase(frame, world)
+            }
+            ShowcaseKind::SacredMountainsM55 => {
+                self.eval_sacred_mountains_m55_showcase(frame, world)
+            }
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -5213,5 +5306,2098 @@ fn eval_unified_surveys_m40_showcase(f: u32, w: &SimWorld) -> ShowcaseStep {
         cg_plate: None,
         controller_badge,
         archviz_pose,
+    }
+}
+
+impl ShowcaseDirector {
+    /// M41 — Full HD `1920×1080 @ 30 fps` (`1,080` frames / `36.0 s`) Visual Defect Remediation,
+    /// Dual-Tier Typography/i18n (`中 / 中/EN / EN`), and Culinary Master Biopic Narrative
+    /// (`《味圣行纪 · 庖丁化境》` — Bergson *Matter & Memory* × *Creative Evolution* × Spinoza *Conatus*):
+    ///   Act 1 (`0..130`)   — Visual Fix Proofs #1 & #2: Clean HM08 Hero Back (ZERO red hat-ribbon planks!)
+    ///                        + Crisp Dual-Tier HUD (`NotoSansSC` + `Songti`) + Clean Indoor `清河酒楼 1F`
+    ///                        Banquet Table (ZERO terracotta wine-jar clipping into `蟹酿橙/东坡肉`!).
+    ///   Act 2 (`130..255`) — Visual Fix Proof #3: Obsidian-Jade Unlit 3D Hero Portrait Studio (zero cream washout,
+    ///                        grounded boots!) + `128×128` Gilded Cloisonné Icons + Live `中` → `中/EN` Bilingual UI.
+    ///   Act 3 (`255..385`) — Visual Fix Proof #4 & #5: Seamless Ring2↔Ring3 SRTM Continent Horizon behind `翠屏茶寮`
+    ///                        (ZERO vertical cliff wall!) + Single-Line Zero-Wrap `KeyM` SRTM Empire Atlas (`中/EN`).
+    ///   Act 4 (`385..540`) — Biopic Acts I–III (`杏花灶村` → `庖丁入世` 10 Instrumental Means → `八极寻珍` 8 Extreme
+    ///                        Frontiers) in Tab 9 `味圣·行纪` (`DrawerTab::Biopic`) + Live `祁连大漠·沧浪雪峰` expedition.
+    ///   Act 5 (`540..710`) — Biopic Act IV (`窃鼎闯府 · Maniac Viceroy Mansion & High-Security Vault Heists`):
+    ///                        Nocturnal *Qinggong* rooftop sprint & high-rise breach at `汴京樊楼`, liberating all 4
+    ///                        High-Security Vaults & 8 Legendary Cookers while Salt-Viceroy *Invidia* surges!
+    ///   Act 6 (`710..875`) — Biopic Acts V–VI (`情火恩仇` Culinary Marriage & Power Web + `暗宴试炼` Decadent Banquet
+    ///                        Trial) on golden-dusk `清河酒楼 / 州桥夜市` + Tab 9 `味圣·行纪` in full `EN` International Mode!
+    ///   Act 7 (`875..1080`)— Biopic Act VII (`庖丁化境 · Bergson Creative Evolution × Spinoza Amor Intellectualis`):
+    ///                        Contracting the entire inverted Memory Cone into unrepeatable 64-bit `CulinaryEpiphanyDish`
+    ///                        masterpieces (`中/EN`), closing with lantern-lit `清河虹桥` roaring dragon finale!
+    #[allow(clippy::too_many_lines)]
+    fn eval_culinary_biopic_m41_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let caption;
+        let target_zoom = 1.12f32;
+        let target_orbit_rad = 0.0f32;
+        let time_of_day;
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut teleport_floor: Option<u8> = None;
+        let mut ensure_full_rage = false;
+        let controller_badge;
+        let archviz_pose: Option<ArchVizPose>;
+        let mut drawer_open = false;
+        let mut drawer_tab: Option<u8> = None;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+
+        if f < 130 {
+            // Act 1: Visual Fix Proof #1 & #2 — Clean HM08 Hero Back (ZERO red planks!) + Uncluttered Indoor Banquet!
+            time_of_day = 0.28;
+            self.locale_override = Some(jianghu_core::UiLocale::Zh);
+            caption = "一 · 根因修缮 · 零穿模侠背、双层清晰字体与清河酒楼无瑕珍馐";
+            controller_badge = Some(
+                "视觉修缮 #1/#2 · 彻底移除背部红带穿模 + 移除酒楼桌面大坛穿模 + 双层宋刻/思源黑体HUD",
+            );
+            if f == 0 {
+                teleport_mm = Some((-4_400, 6_600));
+            }
+            if f < 66 {
+                let (mx, mz) = steer_to(w, -4_400, 2_200);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                let t = f as f32 / 66.0;
+                // Rear 3/4 portrait follow specifically proving ZERO red planks on HM08 Hero's back!
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4.4 - 0.6 + t * 1.2, 2.05, 8.8 - t * 3.8],
+                    look_target: [-4.4, 1.28, 5.2 - t * 3.4],
+                    fov_deg: 42.0,
+                });
+            } else {
+                if f == 66 {
+                    teleport_mm = Some((-4_400, -3_600));
+                }
+                let (mx, mz) = steer_to(w, -4_400, -5_600);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                let u = (f - 66) as f32 / 64.0;
+                // Close-up of the east banquet table `(-2.2, -4.8)` proving ZERO WineJar clipping into `蟹酿橙/东坡肉`!
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4.0 + u * 0.45, 1.54, -3.1 - u * 0.25],
+                    look_target: [-2.1, 1.04, -5.0],
+                    fov_deg: 44.0,
+                });
+            }
+        } else if f < 255 {
+            // Act 2: Visual Fix Proof #3 — Fixed Unlit Obsidian-Jade 3D Portrait Studio + 128px Icons + Live 中/EN!
+            time_of_day = 0.30;
+            self.locale_override = Some(if f < 195 {
+                jianghu_core::UiLocale::Zh
+            } else {
+                jianghu_core::UiLocale::Bilingual
+            });
+            caption = if f < 195 {
+                "二 · 精修界面 · 墨玉3D侠像摄影棚（去过曝、脚踏实地）与128px鎏金徽章"
+            } else {
+                "二 · 国际化排版 · [F11] 实时切换 中 / 中·EN 双语与现代可读性字体"
+            };
+            controller_badge = Some(
+                "视觉修缮 #3 · Unlit墨玉台座 + 128×128景泰蓝图标 + 宋刻标题×NotoSansSC正文双层排版",
+            );
+            drawer_open = true;
+            drawer_tab = Some(0);
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [-5.4, 2.55, 10.6],
+                look_target: [-4.0, 1.95, 1.0],
+                fov_deg: 46.0,
+            });
+        } else if f < 385 {
+            // Act 3: Visual Fix Proof #4 & #5 — Seamless Ring2↔Ring3 SRTM Horizon + Single-Line KeyM Atlas!
+            time_of_day = 0.34;
+            self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+            if f < 325 {
+                caption =
+                    "三 · 远景无瑕 · Ring2↔Ring3 统一SRTM高程采样（彻底消除翠屏茶寮后方垂直断崖）";
+                controller_badge = Some(
+                    "视觉修缮 #4 · Ring2与Ring3统一采样sample_continent_ground_height_m · 无缝山脊地平线",
+                );
+                if f == 255 {
+                    teleport_mm = Some((12_000, 298_000));
+                }
+                let (mx, mz) = steer_to(w, 12_000, 324_000);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                let t = (f - 255) as f32 / 70.0;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3.4 + t * 10.5, 4.9 + t * 1.2, 292.0 + t * 22.0],
+                    look_target: [14.0, 2.5, 336.0],
+                    fov_deg: 50.0,
+                });
+            } else {
+                caption = "三 · 舆图精排 · 单行不换行SRTM双语总图与紧凑志略卡片（零遮挡成都府路）";
+                controller_badge = Some(
+                    "视觉修缮 #5 · KeyM 宋境SRTM总图单行表头(NoWrap) + 260px志略卡 + 双层无衬线字",
+                );
+                world_map_view = Some((0.54, [-12.0, 8.0], 18)); // Chengdu circuit cleanly visible!
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [12.0, 5.5, 314.0],
+                    look_target: [14.0, 2.4, 336.0],
+                    fov_deg: 50.0,
+                });
+            }
+        } else if f < 540 {
+            // Act 4: Biopic Acts I–III (`杏花灶村` -> `庖丁入世` 10 Means -> `八极寻珍` 8 Extreme Frontiers)!
+            time_of_day = 0.36;
+            self.locale_override = Some(jianghu_core::UiLocale::Zh);
+            // Step deterministically through Act II Brigade + all 8 Extreme Frontiers!
+            match f {
+                390 => intent.biopic_action = Some(0), // Act II: Brigade & 10 Instrumental Means
+                402 => intent.biopic_action = Some(1), // Frontier 1: Desert
+                410 => intent.biopic_action = Some(2), // Frontier 2: Wasteland
+                418 => intent.biopic_action = Some(3), // Frontier 3: Glacier
+                426 => intent.biopic_action = Some(4), // Frontier 4: Swamp
+                434 => intent.biopic_action = Some(5), // Frontier 5: Tropic Rainforest
+                442 => intent.biopic_action = Some(6), // Frontier 6: Volcano
+                450 => intent.biopic_action = Some(7), // Frontier 7: Deep Ocean
+                458 => intent.biopic_action = Some(8), // Frontier 8: Secluded Hermit Peaks
+                _ => {}
+            }
+            if f < 476 {
+                caption = "四 · 《味圣行纪》第一至三幕 · 村灶启明、十艺皆器与八极极境寻珍";
+                controller_badge = Some(
+                    "味圣·行纪 (Tab 9) · 杏花灶村→唯诺灶台十艺→大漠/荒原/冰川/沼泽/雨林/火山/深海/绝峰",
+                );
+                drawer_open = true;
+                drawer_tab = Some(8); // 9th Tab: `味圣·行纪`!
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.4, 2.55, 10.6],
+                    look_target: [-4.0, 1.95, 1.0],
+                    fov_deg: 46.0,
+                });
+            } else {
+                // Live expedition vista in extreme Qilian Desert + Glacial Snow Peak (`祁连大漠·沧浪雪峰`)!
+                caption = "四 · 八极采珍实景 · 深入祁连赤岩大漠与万载玄冰峰采得原子奇材";
+                controller_badge = Some(
+                    "柏格森物质原子 (MatterAtom) · 16种极境奇材 + 8大隐士偏方烹饪绝技实景采风",
+                );
+                if f == 476 {
+                    intent.travel_region = Some(7); // QilianWilds
+                    teleport_mm = Some((186_000, -64_000));
+                }
+                let (mx, mz) = steer_to(w, 174_000, -78_000);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                let t = (f - 476) as f32 / 64.0;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [198.0 - t * 18.0, 9.2 + t * 5.2, -52.0 - t * 12.0],
+                    look_target: [158.0, 6.2, -112.0],
+                    fov_deg: 50.0,
+                });
+            }
+        } else if f < 710 {
+            // Act 5: Biopic Act IV (`窃鼎闯府 · Maniac Viceroy Mansion & High-Security Vault Heists`)!
+            time_of_day = 0.60; // Dramatic golden-crimson twilight heist lighting!
+            self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+            caption = "五 · 第四幕 窃鼎闯府 · 轻功夜闯节度使冰窖与权相秘库（不盗金银独夺宝镬）";
+            controller_badge = Some(
+                "Act IV Maniac Heist · 轻功飞檐破窗连闯4座严密秘库 · 夺8件传世厨器 · 权贵嫉火(Invidia)暴涨",
+            );
+            if f == 540 {
+                intent.travel_region = Some(5); // Region 6: Bianjing Imperial Metropolis (`汴京樊楼`)
+                teleport_mm = Some((111_000, 118_000));
+                teleport_floor = Some(0);
+            }
+            match f {
+                556 => intent.biopic_action = Some(10), // Salt-Viceroy Ice Vault
+                586 => intent.biopic_action = Some(11), // Grand Chancellor Sealed Cellar
+                616 => intent.biopic_action = Some(12), // Windcliff Iron-Marshal Armory-Pantry
+                646 => intent.biopic_action = Some(13), // Taihu Admiral Floating Jade Ice-Pavilion
+                _ => {}
+            }
+            // Sprint & Qinggong-vault cleanly along wide Bianjing Imperial Boulevard (`z >= 100 m`, south of the 4.2m sky-bridge overhang!)
+            let (mx, mz) = steer_to(w, 111_400, 100_500);
+            intent.move_x = mx;
+            intent.move_z = mz;
+            intent.jump_pressed = matches!(f, 568 | 578 | 620 | 630);
+            let t = (f - 540) as f32 / 170.0;
+            archviz_pose = Some(ArchVizPose {
+                eye_pos: [102.5 + t * 17.0, 6.2 + t * 2.4, 121.0 - t * 14.0],
+                look_target: [112.0, 2.8, 90.0],
+                fov_deg: 48.0,
+            });
+        } else if f < 875 {
+            // Act 6: Biopic Acts V–VI (`情火恩仇` Romance & Power Web + `暗宴试炼` Decadent Banquet Trial) + Full `EN` UI!
+            time_of_day = 0.66;
+            if f == 710 {
+                intent.travel_region = Some(0); // Return to Qinghe Hongqiao South Plaza & Winehouse!
+                teleport_mm = Some((-4_400, 20_900));
+                intent.biopic_action = Some(20); // Act V: Culinary Marriage & Power Web
+            }
+            if f == 768 {
+                intent.biopic_action = Some(21); // Act VI: Decadent Banquet Trial won!
+            }
+            if f < 805 {
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                caption = "六 · 第五至六幕 · 同灶结发欢悦(Laetitia)与州桥炭火击碎浮华暗宴";
+                controller_badge = Some(
+                    "Acts V–VI · 《味觉之爱》×《菜单》×《食神》×《落魄大厨》：真味化解权网嫉火",
+                );
+                let (mx, mz) = steer_to(w, -3_800, 22_900);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                let t = (f - 710) as f32 / 95.0;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-6.4 + t * 4.2, 2.28, 20.2 + t * 0.4],
+                    look_target: [-4.2, 1.56, 25.0],
+                    fov_deg: 48.0,
+                });
+            } else {
+                // Full International English (`UiLocale::En`) view of Tab 9 `Biopic`!
+                self.locale_override = Some(jianghu_core::UiLocale::En);
+                caption = "Act VI · International EN Mode · Culinary Biopic, Spinoza Power Web & Bergson Cone";
+                controller_badge = Some(
+                    "Live i18n [F11 = EN] · Full English Biopic UI + NotoSansSC Legibility + 128px Medallions",
+                );
+                drawer_open = true;
+                drawer_tab = Some(8);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4.6, 2.35, 20.4],
+                    look_target: [-4.2, 1.55, 25.0],
+                    fov_deg: 48.0,
+                });
+            }
+        } else {
+            // Act 7: Biopic Act VII (`庖丁化境 · Bergson Creative Evolution Infinity × Spinoza Amor Intellectualis`) + Climax!
+            time_of_day = 0.66;
+            ensure_full_rage = true;
+            if f == 878 || f == 910 {
+                intent.biopic_action = Some(22); // Synthesize two unrepeatable 64-bit Bergson Creative Evolution dishes!
+            }
+            if f < 960 {
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                caption =
+                    "七 · 第七幕 庖丁化境 · 柏格森记忆圆锥创造进化无穷圣味 × 斯宾诺莎理智之爱";
+                controller_badge = Some(
+                    "Act VII Saint-Like Legacy · 倒置记忆圆锥收缩创制无穷新味 (64-bit Hash) · Amor Intellectualis",
+                );
+                drawer_open = true;
+                drawer_tab = Some(8);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.2, 3.85, 14.0],
+                    look_target: [-4.0, 1.8, 4.0],
+                    fov_deg: 48.0,
+                });
+            } else {
+                self.locale_override = Some(jianghu_core::UiLocale::Zh);
+                caption = "终章 · 味圣化境 · 千家灯火清河虹桥、零穿模实机与苍龙烟火江湖";
+                controller_badge = Some(
+                    "M41 全栈验证 · 五大视觉修缮清零 + 双层字体中英双语 + 七幕味圣行纪 × 柏格森斯宾诺莎本体",
+                );
+                if f == 960 {
+                    teleport_mm = Some((-3_600, 8_200));
+                }
+                let (mx, mz) = steer_to(w, 4_200, 8_400);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                if f == 992 {
+                    intent.cast_menpai_skill = Some(0);
+                }
+                let t = (f - 960) as f32 / 120.0;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-11.5 + t * 6.5, 4.4, 18.8 - t * 2.0],
+                    look_target: [0.5, 2.2, 3.2],
+                    fov_deg: 50.0,
+                });
+            }
+        }
+
+        let keyframe_name = match f {
+            34 => Some("m41_00.png".into()), // Fix #1: Clean HM08 Hero Back (ZERO red planks!) + Crisp Dual-Tier HUD
+            102 => Some("m41_01.png".into()), // Fix #2: Clean Indoor Qinghe Winehouse Banquet (ZERO WineJar clipping!)
+            165 => Some("m41_02.png".into()), // Fix #3: Fixed Obsidian-Jade 3D Portrait Studio + 128px Icons (ZH)
+            228 => Some("m41_03.png".into()), // Fix #3b: Live Bilingual (`中/EN`) Art-Scroll Menu + Dual-Tier Fonts
+            296 => Some("m41_04.png".into()), // Fix #4: Seamless Ring2↔Ring3 SRTM Horizon behind 翠屏茶寮 (ZERO cliff wall!)
+            356 => Some("m41_05.png".into()), // Fix #5: Zero-Wrap Single-Line KeyM SRTM Empire Atlas (`中/EN`)
+            420 => Some("m41_06.png".into()), // Tab 9 `味圣·行纪` Acts I–III (Brigade 10 Means + Extreme Expeditions)
+            468 => Some("m41_07.png".into()), // Tab 9 `味圣·行纪` All 8 Extreme Frontiers Conquered (16 Rare Atoms!)
+            516 => Some("m41_08.png".into()), // Live Expedition in Extreme Qilian Desert & Glacial Peaks
+            596 => Some("m41_09.png".into()), // Act IV Maniac Nocturnal Qinggong Heist at Bianjing Fanlou
+            668 => Some("m41_10.png".into()), // Act IV Viceroy Mansion Rooftop Vault Heist (4/4 Vaults, 8/8 Cookers!)
+            752 => Some("m41_11.png".into()), // Act V–VI Culinary Marriage & Golden-Dusk Zhouqiao Night-Market Joy
+            838 => Some("m41_12.png".into()), // Full International `EN` Mode (`Tab 9 Biopic` — Spinoza & Bergson!)
+            926 => Some("m41_13.png".into()), // Act VII Saint-Like Creative Evolution (Unrepeatable 64-bit Epiphany!)
+            1008 => Some("m41_14.png".into()), // Lantern-Lit Qinghe Hongqiao Tianxia Wugou Dragon Finale
+            1056 => Some("m41_15.png".into()), // Dusk Illuminated Song Gastronomy & Culinary Master Legend Closing
+            _ => None,
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom,
+            target_orbit_rad,
+            time_of_day,
+            day_number: 1 + (f / 180) as u16,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor,
+            drawer_open,
+            drawer_tab,
+            ensure_full_rage,
+            world_map_view,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M42 — 16-Cohort Multi-Cohort Visual Frame-View QA Harness (`960` frames = `32.0 s @ 30 fps`,
+    /// `60` frames = `2.0 s` per visual cohort, `m42_00.png..m42_15.png`):
+    /// Systematically audits all 8 high-risk visual domains across 16 distinct camera cohorts so
+    /// clipping, flat materials, distant normal-map seams, indoor arcade markers, and HUD collisions
+    /// can never hide behind a single hero path!
+    #[allow(clippy::too_many_lines)]
+    fn eval_multi_cohort_qa_m42_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let cohort = (f / 60).min(15);
+        let cf = f % 60;
+        let t = cf as f32 / 60.0;
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut teleport_floor: Option<u8> = None;
+        let mut drawer_open = false;
+        let mut drawer_tab: Option<u8> = None;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut archviz_mode = false;
+        let mut ensure_full_rage = false;
+        let mut time_of_day = 0.30f32;
+        let caption: &'static str;
+        let controller_badge: Option<&'static str>;
+        let archviz_pose: Option<ArchVizPose>;
+
+        match cohort {
+            0 => {
+                // Cohort 1A: Hero Rear 3/4 Close-Up (verify zero back planks, clean wrist/sword angle, zero HUD overlap!)
+                caption = "队列 1A · 行者近影 · 零穿模侠背、佩剑间隙与零重叠双层HUD";
+                controller_badge =
+                    Some("Cohort 1A · Hero Rigging & Weapon Clearance + Zero-Collision HUD");
+                if cf == 0 {
+                    teleport_mm = Some((-4_400, 6_600));
+                }
+                let (mx, mz) = steer_to(w, -4_400, 2_800);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-2.6 + t * 0.8, 2.10, 8.4 - t * 2.4],
+                    look_target: [-4.2, 1.35, 4.4 - t * 2.2],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                // Cohort 1B: 6-Somatotype Song Cast & Carved Flagstone Qinghe Street Front Close-Up
+                caption = "队列 1B · 宋韵群像 · 6体态HM08名宿与青石古街铺装质检";
+                controller_badge =
+                    Some("Cohort 1B · 6-Somatotype Cast Grounding & Flagstone Street PBR");
+                if cf == 0 {
+                    teleport_mm = Some((-4_200, 9_400));
+                }
+                let (mx, mz) = steer_to(w, -1_200, 8_800);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-6.8 + t * 2.2, 1.85, 11.4 - t * 0.6],
+                    look_target: [-2.4, 1.35, 7.2],
+                    fov_deg: 44.0,
+                });
+            }
+            2 => {
+                // Cohort 2A: Indoor `清河酒楼 1F` Banquet (zero jar clipping, zero cyan ceiling laser, weathered plaster!)
+                caption = "队列 2A · 酒楼1F室内 · 零坛穿模珍馐、去激光柱与风化灰泥墙面";
+                controller_badge =
+                    Some("Cohort 2A · Indoor Banquet Contact + Subtle Chest Halo + Plaster PBR");
+                if cf == 0 {
+                    teleport_mm = Some((-4_400, -3_600));
+                }
+                let (mx, mz) = steer_to(w, -4_400, -5_600);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4.0 + t * 0.45, 1.54, -3.1 - t * 0.25],
+                    look_target: [-2.1, 1.04, -5.0],
+                    fov_deg: 44.0,
+                });
+            }
+            3 => {
+                // Cohort 2B: Indoor `清河酒楼 2F` Cutaway ArchViz + Staircase Clearance
+                caption = "队列 2B · 酒楼2F验房 · 实木楼板、窗棂与房产巡检零遮挡";
+                controller_badge =
+                    Some("Cohort 2B · 2F ArchViz Cutaway & Top-Left Card Non-Collision");
+                archviz_mode = true;
+                if cf == 0 {
+                    teleport_mm = Some((-2_400, -6_200));
+                    teleport_floor = Some(1);
+                }
+                let (mx, mz) = steer_to(w, -2_800, -4_200);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.2 + t * 0.8, 5.15, -3.0 - t * 0.5],
+                    look_target: [-2.4, 4.45, -6.2],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                // Cohort 3A: Bianjing Imperial Boulevard (`汴京御街`) — NEW Carved Flagstones + Weathered Plaster + Normal-Mapped Mountains!
+                caption = "队列 3A · 汴京御街 · 青石铺装、风化灰泥樊楼与远山法线地层修复";
+                controller_badge = Some(
+                    "Cohort 3A · Bianjing Flat-Surface Fix (Mossy Flagstone + Weathered Plaster + Distant Tangents)",
+                );
+                time_of_day = 0.36;
+                if cf == 0 {
+                    intent.travel_region = Some(5); // BianjingMetro
+                } else if cf == 1 {
+                    teleport_mm = Some((111_000, 117_000));
+                    teleport_floor = Some(0);
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, 111_200, 102_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [104.0 + t * 9.0, 5.6, 120.0 - t * 6.0],
+                    look_target: [111.5, 2.4, 92.0],
+                    fov_deg: 48.0,
+                });
+            }
+            5 => {
+                // Cohort 3B: Bianjing Market Stalls & Sky-Bridge Detail + Ink-Backed Nameplates
+                caption = "队列 3B · 汴京市集 · 飞桥檐廊、绸缎青瓷摊位与墨底名牌可读性";
+                controller_badge =
+                    Some("Cohort 3B · Bianjing Street Stalls & Readable Ink-Pill Nameplates");
+                time_of_day = 0.38;
+                let (mx, mz) = steer_to(w, 111_400, 100_500);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [117.5 - t * 4.5, 3.1, 114.0 - t * 4.0],
+                    look_target: [107.0, 1.9, 101.0],
+                    fov_deg: 46.0,
+                });
+            }
+            6 => {
+                // Cohort 4A: Suzhou Peach-Blossom Terrace (`姑苏桃花坞 · 醉仙楼坊`)
+                caption = "队列 4A · 姑苏桃花坞 · 醉仙三层飞檐、石狮油纸伞与灯笼索";
+                controller_badge =
+                    Some("Cohort 4A · Suzhou Pavilion Facade, Stone Lions & Peach Blossoms");
+                time_of_day = 0.32;
+                if cf == 0 {
+                    intent.travel_region = Some(8); // SuzhouPeachTerrace
+                } else if cf == 1 {
+                    teleport_mm = Some((0, 168_000));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, 0, 156_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-11.0 + t * 6.0, 3.6, 174.0 - t * 4.0],
+                    look_target: [0.0, 3.2, 146.0],
+                    fov_deg: 48.0,
+                });
+            }
+            7 => {
+                // Cohort 4B: Northern Post-Road `翠屏茶寮` & Unified Ring2↔Ring3 SRTM Mountain Horizon
+                caption = "队列 4B · 翠屏茶寮远景 · Ring2↔Ring3 无缝SRTM山脊与法线质感";
+                controller_badge =
+                    Some("Cohort 4B · Unified Ring2/Ring3 SRTM Horizon + Tangent Normal Maps");
+                time_of_day = 0.34;
+                if cf == 0 {
+                    intent.travel_region = Some(0); // QingheTown / north road
+                } else if cf == 1 {
+                    teleport_mm = Some((12_000, 298_000));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, 12_000, 318_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [4.2 + t * 9.0, 4.9 + t * 0.8, 293.0 + t * 18.0],
+                    look_target: [14.0, 2.6, 336.0],
+                    fov_deg: 50.0,
+                });
+            }
+            8 => {
+                // Cohort 5A: Qilian Desert Crescent Oasis & Red Sandstone Yardang Strata
+                caption = "队列 5A · 祁连月牙泉 · 鸣沙绿洲、赤岩雅丹与胡杨林生态带";
+                controller_badge =
+                    Some("Cohort 5A · Qilian Desert Dunes, Yardang Strata & Oasis Water");
+                time_of_day = 0.38;
+                if cf == 0 {
+                    intent.travel_region = Some(7); // QilianWilds
+                } else if cf == 1 {
+                    teleport_mm = Some((172_000, -56_000));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, 166_000, -64_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [182.0 - t * 8.0, 8.8, -46.0 - t * 6.0],
+                    look_target: [160.0, 2.2, -68.0],
+                    fov_deg: 48.0,
+                });
+            }
+            9 => {
+                // Cohort 5B: Canglang Alpine Gorge, Vertical Conifer Forest & Glacial Snow Peak
+                caption = "队列 5B · 沧浪雪峰 · 高山针叶林垂直带与积雪峰顶远望";
+                controller_badge = Some("Cohort 5B · Alpine Vertical Ecology & Snow Peak Relief");
+                time_of_day = 0.40;
+                if cf == 0 {
+                    teleport_mm = Some((186_000, -78_000));
+                }
+                let (mx, mz) = steer_to(w, 182_000, -90_000);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [194.0 - t * 10.0, 11.0 + t * 3.0, -68.0 - t * 10.0],
+                    look_target: [176.0, 8.0, -118.0],
+                    fov_deg: 50.0,
+                });
+            }
+            10 => {
+                // Cohort 6A: Wudang Sacred Mountain Sanctuary (`武当紫霄宫`) Terraces & Waterfalls
+                caption = "队列 6A · 武当仙山 · 绝壁飞瀑、太极演武云台与紫霄道观";
+                controller_badge =
+                    Some("Cohort 6A · Wudang Stepped Granite Cliffs, Waterfalls & Taiji Dais");
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(4); // WudangPeak
+                } else if cf == 1 {
+                    teleport_mm = Some((-115_000, 92_000));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, -115_000, 82_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-103.0 - t * 5.0, 12.2, 102.0 - t * 8.0],
+                    look_target: [-116.0, 7.6, 74.0],
+                    fov_deg: 48.0,
+                });
+            }
+            11 => {
+                // Cohort 6B: Windcliff Stormveil Citadel (`听风悬城`) Battlements & Keep
+                caption = "队列 6B · 听风悬城 · 绝壁瓮城雉堞、飞桥箭道与镇岳天堡";
+                controller_badge =
+                    Some("Cohort 6B · Windcliff Citadel Ashlar Masonry & Stormveil Verticality");
+                time_of_day = 0.30;
+                if cf == 0 {
+                    intent.travel_region = Some(6); // WindcliffCitadel
+                } else if cf == 1 {
+                    teleport_mm = Some((-119_000, -76_000));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, -128_000, -76_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-112.0 - t * 8.0, 11.5, -66.0 - t * 6.0],
+                    look_target: [-124.0, 8.2, -108.0],
+                    fov_deg: 50.0,
+                });
+            }
+            12 => {
+                // Cohort 7A: Golden-Dusk `州桥夜市` Food Stalls, Ice-Tubs & Living Citizens
+                caption = "队列 7A · 州桥夜市 · 暖暮灯笼、冰鉴食摊与北宋活民食客";
+                controller_badge =
+                    Some("Cohort 7A · Golden-Dusk Lantern Balance & Night-Market Gastronomy");
+                time_of_day = 0.66;
+                if cf == 0 {
+                    intent.travel_region = Some(0); // QingheTown
+                } else if cf == 1 {
+                    teleport_mm = Some((-4_400, 20_900));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, -3_800, 22_900);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-6.4 + t * 4.0, 2.35, 20.2 + t * 0.4],
+                    look_target: [-4.2, 1.56, 25.0],
+                    fov_deg: 48.0,
+                });
+            }
+            13 => {
+                // Cohort 7B: Lantern-Lit `清河虹桥` Roaring `天下无狗` Dragon & VFX Readability
+                caption = "队列 7B · 虹桥夜战 · 天下无狗苍龙特效、水面倒影与连击HUD";
+                controller_badge =
+                    Some("Cohort 7B · HDR Dragon VFX Readability & Water Reflections");
+                time_of_day = 0.66;
+                ensure_full_rage = true;
+                if cf == 0 {
+                    teleport_mm = Some((-3_600, 8_200));
+                }
+                let (mx, mz) = steer_to(w, 4_000, 8_400);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                if cf == 16 {
+                    intent.cast_menpai_skill = Some(0);
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-11.2 + t * 6.0, 4.4, 18.6 - t * 2.0],
+                    look_target: [0.5, 2.2, 3.2],
+                    fov_deg: 50.0,
+                });
+            }
+            14 => {
+                // Cohort 8A: UI Cohort — Art-Scroll `人物·装备` (Centered 3D Portrait, ZERO Left-Edge HUD Leak!)
+                caption = "队列 8A · 界面质检 · 居中3D侠像、墨玉金环底座与零侧漏背景HUD";
+                controller_badge = None;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                time_of_day = 0.30;
+                drawer_open = true;
+                drawer_tab = Some(0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.4, 2.8, 10.6],
+                    look_target: [-4.0, 1.95, 1.0],
+                    fov_deg: 46.0,
+                });
+            }
+            _ => {
+                // Cohort 8B: UI Cohort — `KeyM` Real-SRTM Empire Atlas (Zero Background HUD Leak!)
+                caption = "队列 8B · 舆图质检 · 零背景HUD穿帮、单行双语表头与成都府路无遮挡";
+                controller_badge = None;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                time_of_day = 0.30;
+                world_map_view = Some((0.54, [-12.0, 8.0], 18));
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.4, 2.8, 10.6],
+                    look_target: [-4.0, 1.95, 1.0],
+                    fov_deg: 46.0,
+                });
+            }
+        }
+
+        // Emit one sharp keyframe cleanly near the middle/peak of each 60-frame cohort (`cf == 36`).
+        let keyframe_name = (cf == 36).then(|| format!("m42_{cohort:02}.png"));
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.12,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number: 1 + (cohort / 4) as u16,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor,
+            drawer_open,
+            drawer_tab,
+            ensure_full_rage,
+            world_map_view,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M43 Comparative AAA MMORPG HUD Overhaul & Full i18n Parity Showcase (`720` frames = `16 × 45`f beats):
+    /// showcases Circular Sect Crest Medallion, smooth trailing ghost HP ease, Top-Center Boss/Target Frame
+    /// (`HP%` + 25/50/75% ticks + Posture + Cast Bar), Illustrated Offering Deck with vertical cooldown curtains,
+    /// Circular `绝学` Medallion Orb, Top-Right Bronze-Mirror Minimap + 5-Slot Buff/Culinary Aura Tray,
+    /// Weather/Solar Pill, Painted *Qianli Jiangshan* 3D Portrait Studio Backdrop, and live `ZH / Bilingual / EN`.
+    #[allow(clippy::too_many_lines)]
+    fn eval_mmorpg_hud_m43_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let t = cf as f32 / 45.0;
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut teleport_floor: Option<u8> = None;
+        let mut drawer_open = false;
+        let mut drawer_tab: Option<u8> = None;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut ensure_full_rage = false;
+        let mut time_of_day = 0.32f32;
+        let caption: &'static str;
+        let controller_badge: Option<&'static str>;
+        let archviz_pose: Option<ArchVizPose>;
+
+        match beat {
+            0 => {
+                // Beat 0: Sunlit Qinghe Street — trigger culinary buff so Top-Right MMORPG Buff Tray glows!
+                caption = "一 · 清河晴昼 · 门派徽章、天时药丸、图绘供物与右上增益托盘";
+                controller_badge = Some(
+                    "M43 MMORPG HUD · Sect Crest + Illustrated Offering Deck + Top-Right Buff Tray",
+                );
+                if cf == 0 {
+                    teleport_mm = Some((-4_400, 7_600));
+                }
+                if cf == 3 {
+                    intent.cook_recipe = Some(0); // SteamedCarp -> activates 饱腹 meal buff!
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, -2_000, 6_600);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-6.4 + t * 1.8, 2.25, 11.4 - t * 1.2],
+                    look_target: [-2.4, 1.35, 5.8],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                // Beat 1: Hongqiao Bridge — serene bridge crossing with suit + meal buffs
+                caption = "二 · 虹桥御风 · 动态增益图标托盘与宋韵水岸可读性";
+                controller_badge = Some(
+                    "M43 Top-Right Buff/Aura Tray · Suit Synergy + Culinary Meal + Clean Waterline",
+                );
+                let (mx, mz) = steer_to(w, -4_200, 14_800);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-10.2 + t * 3.0, 4.0, 18.8 - t * 2.0],
+                    look_target: [-3.2, 1.8, 12.6],
+                    fov_deg: 48.0,
+                });
+            }
+            2 => {
+                // Beat 2: Grounded Indoor `清河酒楼 1F` — clean minimalist HUD framing inside interior
+                caption = "三 · 酒楼室内 · 简约零遮挡宋韵界标与无光柱静谧堂食";
+                controller_badge =
+                    Some("M43 Indoor HUD Clarity · Zero Clutter + Weather Pill + Clean Framing");
+                if cf == 0 {
+                    teleport_mm = Some((-4_400, -3_800));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, -4_400, -5_400);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4.0 + t * 0.4, 1.56, -3.1 - t * 0.2],
+                    look_target: [-2.1, 1.04, -5.0],
+                    fov_deg: 44.0,
+                });
+            }
+            3 => {
+                // Beat 3: Blackwind Fortress Raid Boss — Top-Center MMORPG Target/Boss Frame (`宗师首领`, HP%, ticks, Posture!)
+                caption = "四 · 首领目标框 · 宗师徽印、实时血量%、三段刻度与架势条";
+                controller_badge = None; // Hidden cleanly while Boss Target Frame occupies top-center!
+                ensure_full_rage = true;
+                if cf == 0 {
+                    teleport_mm = Some((62_000, -56_000));
+                }
+                if cf == 12 {
+                    intent.cast_menpai_skill = Some(1); // Feilong Zaitian aura inside Fortress battle!
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, 62_000, -61_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [55.0 + t * 4.5, 4.2, -49.0 - t * 3.0],
+                    look_target: [62.0, 1.8, -62.0],
+                    fov_deg: 48.0,
+                });
+            }
+            4 => {
+                // Beat 4: Active Boss Strike Exchange — Trailing Ghost HP Ease + Live Cooldown Curtains!
+                caption = "五 · 攻防博弈 · 首领残血缓降条与供物卡面实时半透明冷却帘";
+                controller_badge = None;
+                let (mx, mz) = steer_to(w, 62_000, -61_800);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                // Hold & release RT (`trigger_held`) across 3 slots so live cooldown curtains & ghost HP glow!
+                if cf == 4 {
+                    intent.select_slot = Some(0);
+                    intent.trigger_held = true;
+                } else if cf == 5 {
+                    intent.trigger_held = true;
+                } else if cf == 12 {
+                    intent.select_slot = Some(1);
+                    intent.trigger_held = true;
+                } else if cf == 13 {
+                    intent.trigger_held = true;
+                } else if cf == 21 {
+                    intent.select_slot = Some(2);
+                    intent.trigger_held = true;
+                } else if cf == 22 {
+                    intent.trigger_held = true;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [68.5 - t * 3.5, 4.0, -53.0 - t * 2.5],
+                    look_target: [62.0, 1.7, -61.5],
+                    fov_deg: 46.0,
+                });
+            }
+            5 => {
+                // Beat 5: Page II Elemental Arts + Pulsing Full Circular `绝学` Medallion Orb!
+                caption = "六 · 五行翻页 · 圆形鎏金绝学宝珠满蓄脉动与右键化解提示";
+                controller_badge = None;
+                ensure_full_rage = true;
+                if cf == 2 {
+                    intent.page_delta = 1;
+                }
+                if cf == 10 || cf == 11 {
+                    intent.select_slot = Some(0);
+                    intent.trigger_held = true;
+                }
+                if cf == 20 || cf == 21 {
+                    intent.select_slot = Some(1);
+                    intent.trigger_held = true;
+                }
+                let (mx, mz) = steer_to(w, 61_200, -60_500);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [55.5 + t * 4.0, 3.8, -53.0 - t * 2.0],
+                    look_target: [62.0, 1.7, -61.2],
+                    fov_deg: 46.0,
+                });
+            }
+            6 => {
+                // Beat 6: Page III Control Arts + Ultimate Triggered + Calligraphic Combo Stamp!
+                caption = "七 · 绝学倾泻 · 圆形印珠触发、连击印章与跨页供物冷却帘";
+                controller_badge = None;
+                ensure_full_rage = true;
+                if cf == 2 {
+                    intent.page_delta = 1;
+                }
+                if cf == 10 {
+                    intent.trigger_ultimate = true;
+                }
+                if cf == 19 || cf == 20 {
+                    intent.select_slot = Some(2);
+                    intent.trigger_held = true;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [67.0 - t * 4.5, 4.4, -52.0 - t * 3.0],
+                    look_target: [62.0, 1.9, -61.5],
+                    fov_deg: 48.0,
+                });
+            }
+            7 => {
+                // Beat 7: Bianjing Imperial Boulevard in Full International `EN` Mode!
+                caption = "八 · 国际英文化 · 汴京御街全英文HUD、天时药丸与增益托盘";
+                controller_badge = Some(
+                    "M43 Full EN Mode · Clear Sunlit + Beggar Crest + I/II/III Deck + Buff Tray",
+                );
+                self.locale_override = Some(jianghu_core::UiLocale::En);
+                time_of_day = 0.36;
+                if cf == 0 {
+                    intent.travel_region = Some(5); // BianjingMetro
+                } else if cf == 1 {
+                    teleport_mm = Some((111_000, 117_000));
+                    teleport_floor = Some(0);
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, 111_200, 102_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [104.5 + t * 7.0, 5.2, 120.0 - t * 5.0],
+                    look_target: [111.5, 2.3, 95.0],
+                    fov_deg: 48.0,
+                });
+            }
+            8 => {
+                // Beat 8: Suzhou Peach-Blossom Terrace (`Bilingual`) — cycle Menpai to Dali Tianlong crest!
+                caption = "九 · 姑苏双语 · 门派切换（大理天龙徽章）与中英双语HUD";
+                controller_badge =
+                    Some("M43 Bilingual HUD · Dali Tianlong Sect Crest + Suzhou Pavilion");
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                time_of_day = 0.34;
+                if cf == 0 {
+                    intent.travel_region = Some(8); // SuzhouPeachTerrace
+                    intent.cycle_menpai = true;
+                } else if cf == 1 {
+                    teleport_mm = Some((0, 168_000));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, 0, 156_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-10.5 + t * 5.0, 3.6, 173.0 - t * 4.0],
+                    look_target: [0.0, 3.1, 146.0],
+                    fov_deg: 48.0,
+                });
+            }
+            9 => {
+                // Beat 9: Wudang Sacred Peak — Golden Dusk (`暮霭 · 晚照` pill) + Wudang Sect Crest!
+                caption = "十 · 武当晚照 · 暮霭天时药丸、武当徽章与悬崖云台";
+                controller_badge =
+                    Some("M43 Dusk Palette · Wudang Sect Crest + Golden Dusk Weather Pill");
+                time_of_day = 0.64;
+                if cf == 0 {
+                    intent.travel_region = Some(4); // WudangPeak
+                    intent.cycle_menpai = true;
+                } else if cf == 1 {
+                    teleport_mm = Some((-115_000, 92_000));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, -115_000, 82_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-103.0 - t * 4.0, 12.2, 101.0 - t * 6.0],
+                    look_target: [-116.0, 7.6, 74.0],
+                    fov_deg: 48.0,
+                });
+            }
+            10 => {
+                // Beat 10: Golden-Dusk `州桥夜市` — Warm Lantern Market + HUD Contrast Audit
+                caption = "十一 · 州桥夜市 · 暖暮灯火下的高可读墨底界面与增益托盘";
+                controller_badge =
+                    Some("M43 Golden-Dusk Readability · Zhouqiao Night Market Gastronomy");
+                time_of_day = 0.66;
+                if cf == 0 {
+                    intent.travel_region = Some(0); // QingheTown
+                } else if cf == 1 {
+                    teleport_mm = Some((-4_400, 20_900));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, -3_800, 22_900);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-6.4 + t * 3.5, 2.35, 20.2 + t * 0.4],
+                    look_target: [-4.2, 1.56, 25.0],
+                    fov_deg: 48.0,
+                });
+            }
+            11 => {
+                // Beat 11: Lantern Night `清河虹桥` (`夜灯 · 星辉`) — Roaring `天下无狗` Dragon Climax!
+                caption = "十二 · 虹桥夜战 · 夜灯天时、天下无狗苍龙与满蓄圆形宝珠";
+                controller_badge = None;
+                time_of_day = 0.78;
+                ensure_full_rage = true;
+                if cf == 0 {
+                    teleport_mm = Some((-3_400, 8_200));
+                }
+                if cf >= 2 {
+                    let (mx, mz) = steer_to(w, 3_200, 6_400);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                if cf == 14 {
+                    intent.cast_menpai_skill = Some(0); // Tianxia Wugou
+                }
+                if cf == 21 || cf == 22 {
+                    intent.select_slot = Some(0);
+                    intent.trigger_held = true;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-10.8 + t * 5.0, 4.4, 18.2 - t * 2.0],
+                    look_target: [0.6, 2.1, 4.2],
+                    fov_deg: 50.0,
+                });
+            }
+            12 => {
+                // Beat 12: `KeyC` Art-Scroll (`ZH`) — NEW Painted *Qianli Jiangshan* 3D Studio Backdrop!
+                caption = "十三 · 侠客行卷 · 全新《千里江山图》3D侠像画屏背景（中文）";
+                controller_badge = None;
+                time_of_day = 0.32;
+                drawer_open = true;
+                drawer_tab = Some(0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.4, 2.8, 10.6],
+                    look_target: [-4.0, 1.95, 1.0],
+                    fov_deg: 46.0,
+                });
+            }
+            13 => {
+                // Beat 13: `KeyC` Art-Scroll (`EN`) — Full International Mode + Painted Studio Backdrop!
+                caption = "十四 · 国际行卷 · 全英文人物装备卷轴与青绿山水3D展台";
+                controller_badge = None;
+                self.locale_override = Some(jianghu_core::UiLocale::En);
+                time_of_day = 0.32;
+                drawer_open = true;
+                drawer_tab = Some(0);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.4, 2.8, 10.6],
+                    look_target: [-4.0, 1.95, 1.0],
+                    fov_deg: 46.0,
+                });
+            }
+            14 => {
+                // Beat 14: `KeyM` Real-SRTM Empire Atlas (`Bilingual`) — Zero HUD Leak
+                caption = "十五 · 舆图双语 · 实测SRTM宋境总图与零侧漏背景HUD";
+                controller_badge = None;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                time_of_day = 0.32;
+                world_map_view = Some((0.54, [-12.0, 8.0], 18));
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.4, 2.8, 10.6],
+                    look_target: [-4.0, 1.95, 1.0],
+                    fov_deg: 46.0,
+                });
+            }
+            _ => {
+                // Beat 15: `KeyM` Real-SRTM Empire Atlas (`EN` Full International Mode!)
+                caption = "十六 · 国际舆图 · 全英文筛选按钮、缩放预设与实测SRTM总图";
+                controller_badge = None;
+                self.locale_override = Some(jianghu_core::UiLocale::En);
+                time_of_day = 0.32;
+                world_map_view = Some((0.54, [8.0, 2.0], 0));
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-5.4, 2.8, 10.6],
+                    look_target: [-4.0, 1.95, 1.0],
+                    fov_deg: 46.0,
+                });
+            }
+        }
+
+        let keyframe_name = (cf == 30).then(|| format!("m43_{beat:02}.png"));
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.12,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number: 1 + (beat / 4) as u16,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor,
+            drawer_open,
+            drawer_tab,
+            ensure_full_rage,
+            world_map_view,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M44 Final 16-Cohort Multi-Cohort Visual QA + Continuous High-Fidelity Blender 5.3 Hero PBR
+    /// Asset Refinement Showcase (`960` frames = `16 × 60`f cohorts, apples-to-apples vs M42).
+    fn eval_asset_refinement_m44_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let mut step = self.eval_multi_cohort_qa_m42_showcase(f, w);
+        let cohort = (f / 60).min(15);
+        let cf = f % 60;
+        let t = cf as f32 / 60.0;
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m42_", "m44_");
+        }
+        // Frame our 6 brand-new M44 Blender 5.3 Hero PBR GLBs cleanly inside key cohorts!
+        match cohort {
+            0 => {
+                step.caption = "M44 队列 1A · 行者与北宋翘檐宫灯柱 · 精雕石座暖丝宫灯实装";
+                step.controller_badge =
+                    Some("M44 Asset Refinement · Street Archway Lantern + M43 MMORPG HUD");
+                if cf == 3 {
+                    step.intent.cook_recipe = Some(0); // Activate meal buff so top-right Buff Tray gleams!
+                }
+            }
+            1 => {
+                step.caption =
+                    "M44 队列 1B · 清明菜果手推车与博山铜鼎 · 12辐木轮、鲜果青鲤与古青铜炉";
+                step.controller_badge =
+                    Some("M44 Hero GLBs · Market Produce Cart + Patinated Bronze Boshan Brazier");
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-0.8 + t * 2.4, 2.05, 13.0 - t * 1.4],
+                    look_target: [1.2, 1.05, 8.8],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                step.caption = "M44 队列 2A · 酒楼1F御膳双灶铁釜与总督秘库珍器柜 · 室内高精PBR实装";
+                step.controller_badge =
+                    Some("M44 Indoor Hero GLBs · Dual-Wok Brick Hearth + Viceroy Treasure Vault");
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3.4 + t * 0.6, 1.62, -2.5 - t * 0.2],
+                    look_target: [-2.4, 1.15, -6.8],
+                    fov_deg: 52.0,
+                });
+            }
+            4 => {
+                step.caption = "M44 队列 3A · 汴京御街精雕实装 · 宫灯长廊、石狮抱鼓、御灶与菜果车";
+                step.controller_badge = Some(
+                    "M44 Bianjing Boulevard · 4 Palace Lanterns + Stone Lions + Produce Cart + Hearth",
+                );
+            }
+            5 => {
+                step.caption = "M44 队列 3B · 樊楼石狮抱鼓与市集手推车 · 近景高精雕刻与墨底名牌";
+                step.controller_badge = Some(
+                    "M44 Bianjing Close-Up · Carved Stone Lions + Produce Cart + Boshan Brazier",
+                );
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [112.4 - t * 3.2, 2.45, 111.4 - t * 2.2],
+                    look_target: [106.8, 1.25, 105.6],
+                    fov_deg: 46.0,
+                });
+            }
+            10 => {
+                step.caption = "M44 队列 6A · 武当紫霄云台 · 鎏金博山铜鼎双炉与悬崖道观";
+                step.controller_badge =
+                    Some("M44 Wudang Sanctuary · Twin Gilded Boshan Tripod Braziers");
+            }
+            11 => {
+                step.caption = "M44 队列 6B · 听风悬城 · 镇关双石狮、博山铜鼎与绝壁雄关";
+                step.controller_badge =
+                    Some("M44 Windcliff Citadel · Guardian Stone Lions + Twin Boshan Braziers");
+            }
+            12 => {
+                step.caption = "M44 队列 7A · 州桥夜市 · 暖暮宫灯柱、御膳铁釜、菜果车与北宋活民";
+                step.controller_badge = Some(
+                    "M44 Zhouqiao Night Market · Palace Lanterns + Imperial Hearth + Produce Cart",
+                );
+            }
+            14 => {
+                step.caption = "M44 队列 8A · 侠客行卷 · 《千里江山图》3D侠像画屏与双语国际化";
+            }
+            15 => {
+                step.caption = "M44 队列 8B · 舆图大观 · 零穿帮实测SRTM宋境总图与中英切换";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M45 Autonomous Living Engine Showcase (`720` frames = `16 × 45`f beats @ `1920×1080`):
+    /// showcases live 13-thinker Desiring-Function autonomous whispers across Qinghe's 32 living
+    /// citizens, Winehouse 1F, Zhouqiao Night Market, Bianjing Imperial Boulevard, Suzhou,
+    /// Wudang Sanctuary, lantern-lit Hongqiao climax, and `KeyC` Life/Biopic ledger.
+    fn eval_autonomous_living_m45_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let mapped_f = beat * 60 + (cf * 60) / 45;
+        let mut step = self.eval_asset_refinement_m44_showcase(mapped_f, w);
+        step.keyframe_name = (cf == 32).then(|| format!("m45_{beat:02}.png"));
+        if cf == 0 {
+            step.teleport_mm = None;
+            step.teleport_floor = None;
+        } else if cf == 1 {
+            let s1 = self.eval_asset_refinement_m44_showcase(beat * 60 + 1, w);
+            step.intent.travel_region = None;
+            step.teleport_mm = s1.teleport_mm;
+            step.teleport_floor = s1.teleport_floor;
+            if beat == 0 {
+                step.teleport_mm = Some((-4_400, 6_600));
+            } else if beat == 1 {
+                step.teleport_mm = Some((-4_200, 9_400));
+            } else if beat == 2 {
+                step.teleport_mm = Some((-4_400, -3_600));
+            } else if beat == 3 {
+                step.teleport_mm = Some((-2_400, -6_200));
+                step.teleport_floor = Some(1);
+            } else if beat == 9 {
+                step.teleport_mm = Some((186_000, -78_000));
+            } else if beat == 13 {
+                step.teleport_mm = Some((-3_600, 8_200));
+            }
+        } else {
+            step.intent.travel_region = None;
+            step.teleport_mm = None;
+            step.teleport_floor = None;
+        }
+        match beat {
+            0 => {
+                step.caption = "M45 一 · 十三哲自驱民生 · 清河长街活民实时欲望函数决策";
+                step.controller_badge = Some(
+                    "M45 Autonomous Living · 13-Thinker Drive-Dominant Fusion + Zero-Heap POD",
+                );
+            }
+            1 => {
+                step.caption = "M45 二 · 市井百工与雅韵游赏 · 实时【自驱民生】耳语播报";
+                step.controller_badge = Some(
+                    "M45 Emergent Whispers · Freud Sublimation / Foucault Care / Sontag Aesthetics",
+                );
+            }
+            2 => {
+                step.caption = "M45 三 · 酒楼1F庖厨造物 · 御膳双灶铁釜与总督秘库珍器柜";
+                step.controller_badge =
+                    Some("M45 Matter-Shaping Craft · Winehouse 1F Hearth & Vault");
+            }
+            4 => {
+                step.caption = "M45 五 · 汴京御街自驱生态 · 熙宁物价与供需弹性联动";
+                step.controller_badge =
+                    Some("M45 Coupled Song Economy · Bianjing Boulevard & Stone Lions");
+            }
+            12 => {
+                step.caption = "M45 十三 · 州桥夜市知音共饮 · 黑格尔互认与暖暮灯火";
+                step.controller_badge =
+                    Some("M45 Mutual Recognition Feast · Zhouqiao Golden-Dusk Market");
+            }
+            14 => {
+                step.caption = "M45 十五 · 行旅百业与味圣行纪 · 实机自驱队列验证总览";
+                step.drawer_open = true;
+                step.drawer_tab = Some(6);
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M47 Diegetic Enrichment & Tasteful *Guofeng* Couture Showcase (`720` frames = `16 × 45`f
+    /// @ `1920×1080`): close-up inspection of all 6 beveled PBR *Guofeng* GLBs (`流霞披帛锦衣架`,
+    /// `幽兰香粉阁`, `雅乐古筝台`, `西湖油纸伞架`, `流光锦绣彩幡`, `花朝宫灯彩楼`) across Qinghe,
+    /// Winehouse 1F, Zhouqiao Night Market, Bianjing Boulevard, and Suzhou Peach-Blossom Terrace.
+    fn eval_guofeng_couture_m47_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let mut step = self.eval_autonomous_living_m45_showcase(f, w);
+        step.keyframe_name = (cf == 32).then(|| format!("m47_{beat:02}.png"));
+        match beat {
+            0 => {
+                // Close-up Qinghe Street Floral Arch, Silk Banners & Flowing *Pibo* Couture Stand
+                if cf == 1 {
+                    step.teleport_mm = Some((-4_400, 9_200));
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-2.8, 2.5, 17.8],
+                    look_target: [-4.8, 1.8, 9.6],
+                    fov_deg: 46.0,
+                });
+                step.caption = "M47 一 · 清河花朝宫灯彩楼 · 流霞披帛锦衣架与流光彩幡";
+                step.controller_badge =
+                    Some("M47 Guofeng Couture · Flower-Lantern Arch & Iridescent Pibo Drape");
+            }
+            1 => {
+                // Close-up `幽兰香粉阁` Song Rouge/Perfume Atelier (clean unobstructed angle!)
+                if cf == 1 {
+                    step.teleport_mm = Some((-1_800, 8_400));
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-0.2, 2.0, 9.4],
+                    look_target: [2.4, 1.3, 5.2],
+                    fov_deg: 44.0,
+                });
+                step.caption = "M47 二 · 幽兰香粉阁 · 宋代花露青瓷瓶 · 菱花铜镜与胭脂玉梳";
+                step.controller_badge =
+                    Some("M47 Beauty & Fragrance Atelier · 70% Song Craft + 30% Guofeng Radiance");
+            }
+            2 => {
+                // Qinghe Winehouse 1F interior with Dual-Wok Hearth, Vault & Indoor Couture Stand
+                step.caption = "M47 三 · 酒楼1F雅韵陈设 · 御膳双灶 · 秘库珍器与流霞锦衣架";
+                step.controller_badge =
+                    Some("M47 Interior Diegetic Dressing · Winehouse 1F Couture & Hearth");
+            }
+            3 => {
+                // Close-up `西湖油纸伞架` & `流霞披帛锦衣架` west curb of Qinghe Street
+                if cf == 1 {
+                    step.teleport_mm = Some((-5_200, 9_400));
+                    step.teleport_floor = Some(0);
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-2.8, 2.0, 12.0],
+                    look_target: [-7.5, 1.3, 8.8],
+                    fov_deg: 44.0,
+                });
+                step.caption = "M47 四 · 西湖油纸伞架与流霞披帛 · 绘桃油纸伞 · 团扇与步摇";
+                step.controller_badge =
+                    Some("M47 West-Lake Parasols & Pibo Couture · Zero Gaudy / High Dignity");
+            }
+            4 => {
+                step.caption = "M47 五 · 汴京御街 · 流光锦绣彩幡 · 雅乐古筝台与香粉阁";
+                step.controller_badge =
+                    Some("M47 Bianjing Imperial Boulevard · Silk Banners & Guzheng Stage");
+            }
+            6 => {
+                // Suzhou Peach-Blossom Terrace Floral Arch, Pibo Stand & Guzheng Pavilion
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-0.6, 2.6, 169.8],
+                    look_target: [0.8, 1.9, 159.4],
+                    fov_deg: 46.0,
+                });
+                step.caption = "M47 七 · 姑苏桃花坞 · 花朝彩楼 · 雅乐古筝与西湖油纸伞";
+                step.controller_badge =
+                    Some("M47 Suzhou Peach Terrace · Floral Arch, Parasols & Guzheng Dais");
+            }
+            12 => {
+                // Golden-dusk Zhouqiao Night Market `雅乐古筝台` + `花朝宫灯彩楼` + `幽兰香粉阁`
+                if cf == 1 {
+                    step.teleport_mm = Some((-4_200, 24_200));
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1.6, 2.4, 30.8],
+                    look_target: [-5.2, 1.5, 25.4],
+                    fov_deg: 46.0,
+                });
+                step.caption = "M47 十三 · 州桥夜市暖暮 · 雅乐古筝台 · 花朝宫灯与流霞夜游";
+                step.controller_badge =
+                    Some("M47 Zhouqiao Dusk · Rosewood Guzheng Stage & Palace Lantern Arch");
+            }
+            14 => {
+                step.caption = "M47 十五 · 侠客行卷 · 千里江山3D华服端详与雅韵气度";
+                step.drawer_open = true;
+                step.drawer_tab = Some(0);
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M48 Northern Song Material & Item Ontology Network + Parallel Asset Pipeline Showcase
+    /// (`720` frames = `16 × 45`f @ `1920×1080`): close-up inspection of all 6 ontology artisan
+    /// craft-station GLBs (`宋锦织机坊`, `龙泉青瓷晾坯架`, `琢玉旋车坊`, `西湖焙茶铁锅灶`,
+    /// `回春百草药柜`, `生漆茜草染缸坊`) across Qinghe, Bianjing & Suzhou.
+    fn eval_ontology_pipeline_m48_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let mut step = self.eval_guofeng_couture_m47_showcase(f, w);
+        step.keyframe_name = (cf == 32).then(|| format!("m48_{beat:02}.png"));
+        match beat {
+            0 => {
+                // Qinghe East Artisan Row: `宋锦织机坊` + `龙泉青瓷晾坯架` + `琢玉旋车坊`
+                if cf == 1 {
+                    step.teleport_mm = Some((1_200, 9_000));
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2.2, 2.1, 13.4],
+                    look_target: [5.0, 1.2, 7.8],
+                    fov_deg: 46.0,
+                });
+                step.caption = "M48 一 · 清河百工坊 · 宋锦织机 · 龙泉青瓷晾坯架与琢玉旋车";
+                step.controller_badge =
+                    Some("M48 Ontology Stations · Silk Drawloom, Dragon Kiln Rack & Jade Lathe");
+            }
+            1 => {
+                // Close-up `龙泉青瓷晾坯架` + `琢玉旋车坊`
+                if cf == 1 {
+                    step.teleport_mm = Some((1_800, 10_600));
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1.6, 1.9, 13.6],
+                    look_target: [5.2, 1.1, 9.8],
+                    fov_deg: 44.0,
+                });
+                step.caption = "M48 二 · 龙泉青瓷与和田琢玉 · 质量守恒BoM与32位无混叠SKU";
+                step.controller_badge = Some(
+                    "M48 Provenance DAG · 12 Corridors -> 24 Raws -> 24 Inters -> 48 Supplies",
+                );
+            }
+            3 => {
+                // Qinghe West Artisan Row: `回春百草药柜` + `西湖焙茶铁锅灶` + `生漆茜草染缸坊`
+                if cf == 1 {
+                    step.teleport_mm = Some((-6_200, 9_800));
+                    step.teleport_floor = Some(0);
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-7.2, 2.2, 10.6],
+                    look_target: [-11.4, 1.2, 9.2],
+                    fov_deg: 48.0,
+                });
+                step.caption = "M48 四 · 回春百草药柜 · 西湖焙茶灶与生漆茜草染缸坊";
+                step.controller_badge = Some(
+                    "M48 Parallel Bakery · Apothecary Cabinet, Tea Roaster & Lacquer Dye Vats",
+                );
+            }
+            4 => {
+                // Bianjing Artisan Boulevard showing Kiln Rack, Jade Lathe & Apothecary Cabinet
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [110.8, 2.5, 118.4],
+                    look_target: [110.6, 1.4, 112.0],
+                    fov_deg: 46.0,
+                });
+                step.caption = "M48 五 · 汴京百工御街 · 零牛鞭Base-Stock漕运海舶补给网";
+                step.controller_badge =
+                    Some("M48 Zero-Bullwhip Base-Stock · 2d Post-Road / 4d Canal / 12d Maritime");
+            }
+            6 => {
+                // Suzhou Terrace with Silk Loom & Lacquer Dye Vats framing the floral archway
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [0.4, 2.8, 169.4],
+                    look_target: [0.2, 1.6, 159.4],
+                    fov_deg: 48.0,
+                });
+                step.caption = "M48 七 · 姑苏桑梓染织 · 宋锦织机 · 茜草染缸与花朝彩楼";
+                step.controller_badge =
+                    Some("M48 Jiangnan Silk Ontology · Loom + Dye Vats + Guofeng Couture");
+            }
+            14 => {
+                step.caption = "M48 十五 · 侠客行卷 · 行旅市井与六层物产本体检验";
+                step.drawer_open = true;
+                step.drawer_tab = Some(7);
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M49 Final Integrated Lore & Biopic Narrative Odyssey Showcase (`720` frames = `16 × 45`f
+    /// @ `1920×1080`): grand synthesis of M45 Autonomous Living, M46 Zero-Relayout HUD,
+    /// M47 Tasteful *Guofeng* Couture, M48 Parallel Ontology Craft Stations, and M49 Chronicle +
+    /// 7-Act Culinary Biopic (`KeyC` Tab 8 `味圣·行纪` & `KeyM` SRTM Empire Atlas).
+    fn eval_living_odyssey_m49_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let mut step = self.eval_guofeng_couture_m47_showcase(f, w);
+        step.keyframe_name = (cf == 32).then(|| format!("m49_{beat:02}.png"));
+        match beat {
+            0 => {
+                // Qinghe Grand Boulevard: Floral Arch, Silk Banners, Pibo Couture & Autonomous Citizens
+                step.caption = "M49 一 · 清河编年开篇 · 花朝彩楼 · 流霞披帛与自驱活民";
+                step.controller_badge =
+                    Some("M49 Final Odyssey · M45 Living + M47 Guofeng Arch + M48 Stations");
+            }
+            1 => {
+                // East Artisan & Rouge Quarter: `幽兰香粉阁` + `龙泉青瓷晾坯架` + `琢玉旋车坊`
+                if cf == 1 {
+                    step.teleport_mm = Some((1_600, 10_200));
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1.6, 1.9, 13.6],
+                    look_target: [5.2, 1.1, 9.8],
+                    fov_deg: 44.0,
+                });
+                step.caption = "M49 二 · 清河百工本体 · 龙泉青瓷 · 和田琢玉与零牛鞭供需";
+                step.controller_badge =
+                    Some("M49 M48 Ontology Proof · 12 Corridors -> 48 Supplies -> 0 Bullwhip");
+            }
+            3 => {
+                // West Artisan Courtyard + West-Lake Parasols & Pibo Couture
+                if cf == 1 {
+                    step.teleport_mm = Some((-5_200, 9_400));
+                    step.teleport_floor = Some(0);
+                }
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-2.8, 2.0, 12.0],
+                    look_target: [-7.5, 1.3, 8.8],
+                    fov_deg: 44.0,
+                });
+                step.caption = "M49 四 · 西湖油纸伞 · 流霞披帛锦衣与回春百草药柜";
+                step.controller_badge =
+                    Some("M49 Tasteful Guofeng · 70% Song Craft + 30% Viral Pop Elegance");
+            }
+            4 => {
+                // Bianjing Imperial Boulevard full synthesis
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [110.8, 2.5, 118.4],
+                    look_target: [110.6, 1.4, 112.0],
+                    fov_deg: 46.0,
+                });
+                step.caption = "M49 五 · 汴京御街全览 · 百工工坊 · 锦绣彩幡与熙宁商市";
+                step.controller_badge =
+                    Some("M49 Bianjing Metropolis · Full Integrated M45-M49 World");
+            }
+            6 => {
+                // Suzhou Peach-Blossom Terrace: Floral Arch, Pibo, Parasols, Silk Loom, Dye Vats & Guzheng
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [0.4, 2.8, 169.4],
+                    look_target: [0.2, 1.6, 159.4],
+                    fov_deg: 48.0,
+                });
+                step.caption = "M49 七 · 姑苏桃花坞 · 桑梓染织 · 雅乐古筝与花朝盛景";
+                step.controller_badge =
+                    Some("M49 Suzhou Terrace · Complete Craft-to-Couture Living Ecosystem");
+            }
+            12 => {
+                // Zhouqiao Golden-Dusk Guzheng Stage + Lantern Market
+                step.caption = "M49 十三 · 州桥暖暮雅乐 · 十三弦古筝 · 知音共饮与万家灯火";
+                step.controller_badge =
+                    Some("M49 Zhouqiao Dusk · Mutual Recognition Feast & Guzheng Acoustics");
+            }
+            14 => {
+                // Open 9th Art-Scroll Tab `味圣·行纪` (7-Act Culinary Biopic & Bergson-Spinoza Exam!)
+                step.caption = "M49 十五 · 《味圣行纪》与清河编年 · 八大鲁棒性不变量 8/8 通过";
+                step.drawer_open = true;
+                step.drawer_tab = Some(8);
+            }
+            15 => {
+                // Finale: SRTM Northern Song 23-Circuit Empire Atlas (`KeyM`)
+                step.caption = "M49 十六 · 舆图大观 · 大宋二十三路实测山河与全境闭环终验";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M51 Tier 2 Live GPU-Rendered Autonomous Visual Patrol Showcase (`720` frames = `16 × 45`f
+    /// @ `1920×1080`): proves zero frame-0 gray texture pop-in via full `PbrTriple` + HM08 readiness
+    /// barrier, showcases the new woven Northern Song obsidian-silk damask `KeyC` (`侠客行卷`)
+    /// backdrop, and drives the live Bevy client using all 5 `AutonomousPlayerBot` personas from
+    /// `jianghu_sim::playtester`!
+    fn eval_autonomous_visual_patrol_m51_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let mut step = self.eval_living_odyssey_m49_showcase(f, w);
+        step.keyframe_name = (cf == 32).then(|| format!("m51_{beat:02}.png"));
+
+        // Drive live gameplay beats 0..=13 via real `AutonomousPlayerBot::decide_intent(w)`!
+        if beat <= 13 && cf >= 3 {
+            let bot_idx = match beat {
+                0 | 1 | 8 | 9 => 0, // ExplorerParkourist
+                4 | 5 | 11 => 1,    // CombatMenpaiFuzzer
+                2 | 3 | 6 => 2,     // ArtisanGastronomeBiopic
+                7 | 10 => 3,        // SocialOutlawChaosMonkey
+                _ => 4,             // LongHorizonSoakBot
+            };
+            let mut bot_intent = self.m51_bots[bot_idx].decide_intent(w);
+            // Let the director manage cross-region transitions cleanly between beats while the
+            // bot autonomously steers, leaps, casts menpai skills, cooks, and interacts live!
+            bot_intent.travel_region = None;
+            bot_intent.reset_raids = false;
+            bot_intent.reset_tomb_dungeon = false;
+            step.intent = bot_intent;
+        }
+
+        match beat {
+            0 => {
+                // Direct apples-to-apples frame-0 zero-pop-in proof vs `m49_00.png`!
+                step.caption = "M51 一 · 零帧灰模彻底消除 · 轻功游侠自驱巡游清河花朝彩楼";
+                step.controller_badge =
+                    Some("M51 Zero-Pop-In Barrier · Full PbrTriple + HM08 GPU Settle + Live Bot");
+            }
+            1 => {
+                step.caption = "M51 二 · 轻功游侠自驱巡检 · 清河百工青瓷坊与琢玉旋车";
+                step.controller_badge = Some("Tier 2 Autonomous Patrol · EXPLORER_PARKOURIST");
+            }
+            2 => {
+                step.caption = "M51 三 · 百工味圣自驱室内巡检 · 清河酒楼一楼双灶与秘库";
+                step.controller_badge =
+                    Some("Tier 2 Autonomous Patrol · ARTISAN_GASTRONOME_BIOPIC");
+            }
+            3 => {
+                step.caption = "M51 四 · 百工味圣清河西市自驱 · 油纸伞架 · 披帛锦衣与药柜";
+                step.controller_badge =
+                    Some("Tier 2 Autonomous Patrol · ARTISAN_GASTRONOME_BIOPIC");
+            }
+            4 => {
+                step.caption = "M51 五 · 百战狂侠汴京御街自驱演武 · 门派绝学与兵刃连招";
+                step.controller_badge = Some("Tier 2 Autonomous Patrol · COMBAT_MENPAI_FUZZER");
+            }
+            5 => {
+                // Tighter dynamic chase-camera framing Bianjing street architecture & live bot combat!
+                step.archviz_pose = None;
+                step.target_zoom = 0.66;
+                step.target_orbit_rad = 0.0;
+                step.caption = "M51 六 · 百战狂侠实机定轴跟拍 · 自动切换门派与实景战斗";
+                step.controller_badge = Some("Live Bot Combat Chase · COMBAT_MENPAI_FUZZER");
+            }
+            6 => {
+                step.caption = "M51 七 · 百工味圣姑苏桃花坞自驱 · 宋锦织机 · 染缸与彩楼";
+                step.controller_badge = Some("Tier 2 Autonomous Patrol · Suzhou Living Ecosystem");
+            }
+            7 => {
+                step.archviz_pose = None;
+                step.target_zoom = 1.15;
+                step.target_orbit_rad = 0.0;
+                step.caption = "M51 八 · 市井顽徒自驱交互巡检 · 实景饮宴闲聊与百态动作";
+                step.controller_badge = Some("Live Bot Social Patrol · SOCIAL_OUTLAW_CHAOS");
+            }
+            8 => {
+                step.caption = "M51 九 · 轻功游侠踏雪轻功巡检 · 屋脊落点与高程楼层零漂移";
+                step.controller_badge =
+                    Some("Tier 2 Autonomous Patrol · M50 Floor-Level Guard Live");
+            }
+            9 => {
+                step.caption = "M51 十 · 轻功游侠山川官道自驱 · 祁连山脊与多生态实景";
+                step.controller_badge = Some("Tier 2 Autonomous Patrol · EXPLORER_PARKOURIST");
+            }
+            10 => {
+                step.caption = "M51 十一 · 市井顽徒官道漫游自驱 · 战马门阶下马防穿模实测";
+                step.controller_badge = Some("Tier 2 Autonomous Patrol · M50 Mount Guard Live");
+            }
+            11 => {
+                // Tighter dynamic chase-camera framing Windcliff fortress stone masonry & live combat!
+                step.archviz_pose = None;
+                step.target_zoom = 0.64;
+                step.target_orbit_rad = 0.0;
+                step.caption = "M51 十二 · 百战狂侠实机压测 · 粒子特效队列严守上限零泄露";
+                step.controller_badge = Some("Live Bot Combat Soak · Zero Queue/Memory Leaks");
+            }
+            12 => {
+                step.caption = "M51 十三 · 百年行者州桥暖暮巡检 · 古筝雅乐与万家灯火";
+                step.controller_badge = Some("Tier 2 Autonomous Patrol · LONG_HORIZON_SOAK");
+            }
+            13 => {
+                step.caption = "M51 十四 · 百年行者全境自驱收官 · 零软锁零异常实机验证";
+                step.controller_badge =
+                    Some("Tier 2 Autonomous Patrol · 0 Anomalies / 0 Softlocks");
+            }
+            14 => {
+                // Direct apples-to-apples proof vs `m49_14.png`: woven Song obsidian-silk damask `KeyC`!
+                step.caption = "M51 十五 · 侠客行卷玄墨宋锦团花底纹 · 消除纯色块告警与雅致升级";
+                step.drawer_open = true;
+                step.drawer_tab = Some(8);
+            }
+            15 => {
+                step.caption = "M51 十六 · 舆图大观 · 实机自驱巡检全境闭环收官";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M52 Final Full-Stack Integration Showcase (`720` frames = `16 × 45`f @ `1920×1080`):
+    /// verifies zero frame-0 pop-in, live autonomous bot gameplay across all Song landmarks
+    /// (including Windcliff Citadel stone gatehouse masonry on beat 11!), and surfaces live M45
+    /// Autonomous Living (32 citizens) + M48 6-Layer Item Ontology & Zero-Bullwhip Supply metrics
+    /// directly inside `KeyC` (`行旅·百业` in both Bilingual & EN locales!) and `KeyM` (`舆图大观`).
+    fn eval_full_integration_m52_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let mut step = self.eval_autonomous_visual_patrol_m51_showcase(f, w);
+        step.keyframe_name = (cf == 32).then(|| format!("m52_{beat:02}.png"));
+
+        match beat {
+            0 => {
+                step.caption = "M52 一 · 零灰模全量PBR终验 · 清河花朝彩楼与自驱游侠";
+                step.controller_badge =
+                    Some("M52 Final Integration · Zero Frame-0 Pop-In + Live Bot");
+            }
+            11 => {
+                // Keep monumental Windcliff Citadel stone gatehouse ArchViz framing while live
+                // CombatMenpaiFuzzer executes skills in the courtyard (eliminates flat outer apron!)
+                let m49_11 = self.eval_living_odyssey_m49_showcase(f, w);
+                step.archviz_pose = m49_11.archviz_pose;
+                step.caption = "M52 十二 · 听风悬城雄关石垒 · 百战狂侠实机绝学演武";
+                step.controller_badge =
+                    Some("M52 Windcliff Iron Citadel · Stone Masonry + Live Bot Combat");
+            }
+            13 => {
+                // Showcase M45 Autonomous Living + M48 6-Layer Item Ontology in KeyC `行旅·百业` (Bilingual)!
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                step.intent = PlayerIntent::default();
+                step.drawer_open = true;
+                step.drawer_tab = Some(4); // DrawerTab::Life (`行旅·百业`)
+                step.caption = "M52 十四 · 侠客行卷·百业本体 · 自驱民生32活民×六层物产补给网(中英)";
+                step.controller_badge =
+                    Some("M52 KeyC Tab Life (Bilingual) · Live M45 Living + M48 Supply DAG");
+            }
+            14 => {
+                // Verify 100% zero-wrap English (`UiLocale::En`) i18n parity on KeyC `Trade` (`行旅·百业`)!
+                self.locale_override = Some(jianghu_core::UiLocale::En);
+                step.intent = PlayerIntent::default();
+                step.drawer_open = true;
+                step.drawer_tab = Some(4); // DrawerTab::Life (`Trade`)
+                step.caption =
+                    "M52 十五 · KeyC Living & Ontology Supply (EN Parity · Silk Backdrop)";
+                step.controller_badge =
+                    Some("M52 KeyC Tab Trade (EN) · Full i18n Parity + Song Silk Damask");
+            }
+            15 => {
+                // Finale: SRTM Empire Atlas (`KeyM`) with live M48 Supply & M45 Living dossier card!
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                step.caption = "M52 十六 · 舆图大观终验 · 二十三路SRTM山河×本体补给与自驱民生卡";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M55 Sacred Martial Mountains, Mountain-Climbing Ordeal & SOTA Visual Critic Showcase
+    /// (`720` frames = `16 × 45`f @ `1920×1080`):
+    ///   - Beats 0..=5: **Mt. Huashan (`西岳华山`, 0 -> 32 m)** — Trailhead Paifang, `回心石亭`,
+    ///     live-bot `千尺幢` iron-chain climb, `苍龙岭` knife-edge ridge over valley mist,
+    ///     `华山派` Sword-Sect compound & `思过崖` sunset monolith granite spires!
+    ///   - Beats 6..=11: **Mt. Emei (`峨眉金顶`, 0 -> 36 m)** — `清音阁` twin waterfalls,
+    ///     live-bot `九十九道拐` ascent, `洗象池` rest pavilion, `雷洞坪` cloud-piercing stairs,
+    ///     gilded bronze `金顶华藏殿`, and `舍身崖` overlook gazing across the volumetric
+    ///     Golden Sea of Clouds & luminous `峨眉佛光` Brocken Spectre!
+    ///   - Beat 12: **Mt. Wudang (`武当紫霄`)** sacred martial peak trinity!
+    ///   - Beat 13: **Windcliff Iron Citadel** outer apron micro-foliage & boulder breakup fix!
+    ///   - Beat 14–15: **`KeyC` (`行旅·百业`)** woven silk damask + **`KeyM` (`舆图大观`)** Regional
+    ///     Topographic Scroll highlighting Mt. Huashan & Mt. Emei landmarks!
+    #[allow(clippy::too_many_lines)]
+    fn eval_sacred_mountains_m55_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let beat = (f / 45).min(15);
+        let cf = f % 45;
+        let mut intent = PlayerIntent::default();
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut teleport_floor: Option<u8> = None;
+        let archviz_pose: Option<ArchVizPose>;
+        let mut drawer_open = false;
+        let mut drawer_tab: Option<u8> = None;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let time_of_day: f32;
+        let mut day_number = 1u16;
+        let caption: &'static str;
+        let controller_badge: Option<&'static str>;
+
+        match beat {
+            0 => {
+                // Mt. Huashan Trailhead (`华山玉泉山门`, y = 0 m) gazing up at Paifang & sculpted granite cliffs
+                time_of_day = 0.22;
+                if cf == 0 {
+                    intent.travel_region = Some(9); // WorldRegionId::HuashanPrecipice
+                } else if cf == 1 {
+                    teleport_mm = Some((-202_000, 202_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -202_000, 196_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-196.2, 3.2, 208.2],
+                    look_target: [-202.0, 13.8, 174.0],
+                    fov_deg: 50.0,
+                });
+                caption = "M55 一 · 西岳华山 · 玉泉山门仰望花岗岩绝壁千仞";
+                controller_badge =
+                    Some("Mt. Huashan Trailhead (0 -> 32 m) · Mesozoic Granite Batholith");
+            }
+            1 => {
+                // Mt. Huashan Tier 1: `回心石亭` Cantilevered Pilgrim Rest Pavilion (y = 9.0 m)
+                time_of_day = 0.28;
+                if cf == 0 {
+                    teleport_mm = Some((-200_400, 177_600));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -201_200, 175_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-195.8, 12.6, 181.2],
+                    look_target: [-202.0, 11.4, 172.0],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 二 · 华山回心亭 · 崖松炉火歇脚与千尺幢峡口";
+                controller_badge =
+                    Some("Huashan Turn-Back-Heart Pavilion (9.0 m) · Grip & Chill Recovery");
+            }
+            2 => {
+                // Mt. Huashan Ramp 2: `千尺幢 · 铁索百丈险阶` — Live MountainPilgrimClimber bot ascending!
+                // Bright midday sun (`tod = 0.44`) slicing down the granite chasm + golden shrine lanterns!
+                time_of_day = 0.44;
+                if cf == 0 {
+                    teleport_mm = Some((-202_000, 165_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let mut bot_intent = self.m55_climber.decide_intent(w);
+                    bot_intent.travel_region = None;
+                    intent = bot_intent;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-201.6, 17.8, 165.4],
+                    look_target: [-202.0, 23.2, 151.5],
+                    fov_deg: 52.0,
+                });
+                caption = "M55 三 · 华山千尺幢 · 铁索百丈险阶实机登攀苦旅";
+                controller_badge =
+                    Some("Thousand-Foot Iron-Chain Gorge (9 -> 22 m) · Live Pilgrim Bot");
+            }
+            3 => {
+                // Mt. Huashan Ramp 3: `苍龙岭 · 绝壁刃脊` knife-edge spine over chasm cloud-mist!
+                time_of_day = 0.28;
+                if cf == 0 {
+                    teleport_mm = Some((-202_000, 148_400));
+                    teleport_floor = Some(0);
+                } else {
+                    let mut bot_intent = self.m55_climber.decide_intent(w);
+                    bot_intent.travel_region = None;
+                    intent = bot_intent;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-194.0, 30.8, 152.0],
+                    look_target: [-202.2, 27.2, 138.0],
+                    fov_deg: 50.0,
+                });
+                caption = "M55 四 · 华山苍龙岭 · 绝壁刃脊横风与苍松云霭";
+                controller_badge =
+                    Some("Canglongling Knife-Edge Spine (22 -> 32 m) · Katabatic Crosswind");
+            }
+            4 => {
+                // Mt. Huashan Summit (`华山派 · 朝阳剑阁`, y = 32.0 m): Sword Stele, Bell, Braziers & Sword Salute!
+                time_of_day = 0.64;
+                if cf == 0 {
+                    teleport_mm = Some((-202_000, 131_600));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -202_000, 128_800);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                    if cf == 22 {
+                        intent.cast_menpai_skill = Some(4); // Crisp golden-sword aura salute at Sword Stele!
+                    }
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-194.8, 35.6, 136.4],
+                    look_target: [-202.4, 34.4, 124.2],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 五 · 华山剑宗绝顶 · 朝阳剑碑、古钟炉鼎与剑气凌霄";
+                controller_badge =
+                    Some("Huashan Sword-Sect Summit (32.0 m) · Reverence Awe & Sword Stele");
+            }
+            5 => {
+                // Mt. Huashan `思过崖` Golden-Dusk Granite Monolith Spire Vista (y = 32.0 m)
+                time_of_day = 0.68;
+                if cf == 0 {
+                    teleport_mm = Some((-208_800, 126_000));
+                    teleport_floor = Some(0);
+                } else {
+                    intent.aim_x = -600;
+                    intent.aim_z = -800;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-202.6, 36.2, 132.4],
+                    look_target: [-214.5, 31.8, 113.0],
+                    fov_deg: 52.0,
+                });
+                caption = "M55 六 · 华山思过崖 · 夕照莲花孤峰与千仞峡谷云烟";
+                controller_badge =
+                    Some("Siguo Cliff Vista (32.0 m) · 46 m Granite Monolith Spires & Mist");
+            }
+            6 => {
+                // Mt. Emei Trailhead (`峨眉清音阁山门`, y = 0 m): Paifang, Stone Stupas & Twin Waterfalls!
+                day_number = 2;
+                time_of_day = 0.24;
+                if cf == 0 {
+                    intent.travel_region = Some(10); // WorldRegionId::EmeiCloudSummit
+                } else if cf == 1 {
+                    teleport_mm = Some((201_000, 202_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 196_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [194.6, 3.6, 208.4],
+                    look_target: [201.0, 13.8, 173.0],
+                    fov_deg: 50.0,
+                });
+                caption = "M55 七 · 峨眉清音山门 · 石经幢、银杏古道与双崖飞瀑";
+                controller_badge =
+                    Some("Mt. Emei Trailhead (0 -> 36 m) · Sichuan Cloud-Forest Pilgrimage");
+            }
+            7 => {
+                // Mt. Emei Ramp 1: `九十九道拐 · 蜀山苍翠竹阶` — Live Pilgrim Bot ascending!
+                day_number = 2;
+                time_of_day = 0.26;
+                if cf == 0 {
+                    teleport_mm = Some((201_000, 191_800));
+                    teleport_floor = Some(0);
+                } else {
+                    let mut bot_intent = self.m55_climber.decide_intent(w);
+                    bot_intent.travel_region = None;
+                    intent = bot_intent;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [208.6, 9.8, 192.6],
+                    look_target: [200.6, 9.2, 177.0],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 八 · 峨眉九十九道拐 · 苍松丹枫石阶与双瀑回声";
+                controller_badge =
+                    Some("Emei 99 Switchbacks (0 -> 12 m) · Live Mountain Pilgrim Bot");
+            }
+            8 => {
+                // Mt. Emei Tier 1: `洗象池 · 翠泉歇脚亭` (y = 12.0 m)
+                day_number = 2;
+                time_of_day = 0.28;
+                if cf == 0 {
+                    teleport_mm = Some((200_200, 174_600));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 198_500, 172_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = -400;
+                    intent.aim_z = -900;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [208.4, 15.8, 177.8],
+                    look_target: [198.2, 15.2, 169.5],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 九 · 峨眉洗象池 · 翠泉石亭歇脚与穿云天梯起阶";
+                controller_badge = Some("Elephant-Bathing Spring Pavilion (12.0 m) · Shrine Rest");
+            }
+            9 => {
+                // Mt. Emei Ramp 2: `雷洞坪 · 穿云天梯` soaring straight through the Golden Sea of Clouds!
+                day_number = 2;
+                time_of_day = 0.66;
+                if cf == 0 {
+                    teleport_mm = Some((201_000, 156_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let mut bot_intent = self.m55_climber.decide_intent(w);
+                    bot_intent.travel_region = None;
+                    intent = bot_intent;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [209.6, 30.2, 160.8],
+                    look_target: [201.0, 30.6, 143.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M55 十 · 峨眉雷洞坪 · 铁索穿云天梯破开金顶云海";
+                controller_badge =
+                    Some("Leidongping Cloud-Piercing Steps (12 -> 36 m) · Above Cloud Deck");
+            }
+            10 => {
+                // Mt. Emei Golden Summit Sanctuary (`峨眉派 · 金顶华藏殿`, y = 36.0 m) — ornate gilded front facade!
+                day_number = 2;
+                time_of_day = 0.68;
+                if cf == 0 {
+                    teleport_mm = Some((201_000, 125_400));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 127_400);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = 1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [193.6, 39.8, 118.4],
+                    look_target: [201.0, 40.4, 134.5],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 十一 · 峨眉金顶华藏殿 · 鎏金重檐铜殿与镇山石狮";
+                controller_badge =
+                    Some("Emei Golden Summit Hall (36.0 m) · Gilded Bronze Sanctuary");
+            }
+            11 => {
+                // Mt. Emei `舍身崖` Cantilevered Overlook gazing over Volumetric Golden Sea of Clouds & Gossamer `佛光`!
+                day_number = 2;
+                time_of_day = 0.72;
+                if cf == 0 {
+                    teleport_mm = Some((201_000, 118_600));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, 201_000, 116_600);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [204.2, 38.6, 121.6],
+                    look_target: [201.0, 30.8, 100.5],
+                    fov_deg: 50.0,
+                });
+                caption = "M55 十二 · 峨眉舍身崖 · 俯瞰翻涌金顶云海与祥瑞佛光";
+                controller_badge =
+                    Some("Sheshen Cliff Overlook (36.0 m) · Golden Sea of Clouds & Buddha Halo");
+            }
+            12 => {
+                // Mt. Wudang `紫霄演武台` (`7.4 m` Taiji Plaza ascending to `10.8 m` `紫霄真武大殿`)!
+                day_number = 3;
+                time_of_day = 0.25;
+                if cf == 0 {
+                    intent.travel_region = Some(4); // WorldRegionId::WudangPeak
+                } else if cf == 1 {
+                    teleport_mm = Some((-116_000, 81_200));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -116_000, 75_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-107.6, 13.8, 86.8],
+                    look_target: [-116.0, 12.6, 63.0],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 十三 · 武当紫霄绝顶 · 太极演武云台与三大仙山交辉";
+                controller_badge =
+                    Some("Mt. Wudang Zixiao Peak (7.4 -> 10.8 m) · Sacred Mountain Trinity");
+            }
+            13 => {
+                // Windcliff Iron Citadel outer apron micro-foliage & boulder breakup verification (0 stuck frames!)
+                day_number = 3;
+                time_of_day = 0.64;
+                if cf == 0 {
+                    intent.travel_region = Some(6); // WorldRegionId::WindcliffCitadel
+                } else if cf == 1 {
+                    teleport_mm = Some((-125_500, -76_500));
+                    teleport_floor = Some(0);
+                } else {
+                    let (mx, mz) = steer_to(w, -121_500, -76_500);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = 0;
+                    intent.aim_z = -1_000;
+                }
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-118.2, 4.4, -67.2],
+                    look_target: [-124.0, 4.8, -86.5],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 十四 · 听风悬城外坪修缮 · 山石崖松错落与玄铁雄关";
+                controller_badge =
+                    Some("Windcliff Apron Fix Verification · Boulders + Cliff Pines + Citadel");
+            }
+            14 => {
+                // KeyC (`侠客行卷 · 行旅百业`) woven silk damask backdrop + live Living & Ontology telemetry
+                day_number = 3;
+                time_of_day = 0.64;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                drawer_open = true;
+                drawer_tab = Some(4); // DrawerTab::Life
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-118.2, 4.4, -67.2],
+                    look_target: [-124.0, 4.8, -86.5],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 十五 · 侠客行卷·百业本体 · 宋锦团花底纹与全栈民生检验";
+                controller_badge =
+                    Some("KeyC Scroll (Bilingual) · M45 Living + M48 Supply + M54 Mountains");
+            }
+            _ => {
+                // Finale: KeyM Regional Topographic Scroll showcasing BOTH Mt. Huashan & Mt. Emei landmarks!
+                day_number = 3;
+                time_of_day = 0.64;
+                self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+                world_map_view = Some((0.88, [0.0, 118.0], 22)); // Regional Shan-Shui scroll, `峨眉金顶 · 华藏云海` selected!
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-118.2, 4.4, -67.2],
+                    look_target: [-124.0, 4.8, -86.5],
+                    fov_deg: 48.0,
+                });
+                caption = "M55 十六 · 舆图大观 · 西岳华山与峨眉金顶山川地标全览";
+                controller_badge =
+                    Some("KeyM Shan-Shui Regional Scroll · Huashan & Emei Landmarks Live");
+            }
+        }
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor,
+            drawer_open,
+            drawer_tab,
+            ensure_full_rage: false,
+            world_map_view,
+            keyframe_name: (cf == 32).then(|| format!("m55_{beat:02}.png")),
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
     }
 }

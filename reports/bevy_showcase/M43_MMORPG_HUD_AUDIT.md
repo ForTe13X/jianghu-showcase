@@ -1,0 +1,22 @@
+# M43 Comparative AAA MMORPG HUD Overhaul & Full i18n Parity Audit
+
+- **Date**: 2026-12-13
+- **Scope**: Stride 2 of the M42–M44 autonomous `/goal` campaign — benchmark **行者江湖 (Jianghu)**'s HUD against six leading Wuxia MMORPG and Action-RPG standards (*Where Winds Meet*, *Justice Online*, *Black Desert Online*, *FFXIV*, *Tianlong Babu*, and *Elden Ring × Soul Sacrifice Delta*; see [MMORPG_HUD_BENCHMARK_STUDY.md](../../docs/design/MMORPG_HUD_BENCHMARK_STUDY.md)), and execute a complete visual, ergonomic, and internationalization overhaul across all HUD zones and modals.
+- **Verification**:
+  - `.\tools\bevy_dev.ps1 -Action Format` + `Verify`: **`53 / 53` tests PASS**, `0` clippy warnings (`-D warnings`).
+  - `.\tools\bevy_dev.ps1 -Action ShowcaseM43`: `720` frames (`24.0 s @ 30 fps`, `1920×1080`, AAC `48 kHz` stereo, `87` spatial SFX cues), **`52.41 MiB`** (`54,951,687 B`), **`15.4 capture fps`**, `0` runtime/shader/GLB/PNG `ERROR` lines.
+  - **Lifetime Track Telemetry**: **`0 / 720` anomalies** across `5` regions (`清河镇`, `北境关隘`, `汴京御街`, `姑苏桃花坞`, `武当山`), `P95 |foot_gap| = 0.000 m`, `Max |foot_gap| = 0.000 m`.
+  - **Composite Photorealism**: **`89.8 / 100`** (`+0.1` vs M42 `89.7`; Detail **`97.7`**, Naturalism **`78.2`**, Lighting **`88.1`** (`+2.6`), **`11 / 16` PASS**, peak frames `m43_10 = 97.1`, `m43_01 = 97.0`, `m43_03 = 94.6`, `m43_11 = 94.5`, `m43_14 = 93.1`, `m43_15 = 92.9`, `m43_08 = 92.1`, `m43_00 = 90.6`).
+
+---
+
+## 1. Benchmark-Driven MMORPG HUD Upgrades Implemented & Verified
+
+| HUD Zone | Benchmark Inspiration | M43 Upgrade Delivered | Verified Keyframe Evidence |
+|---|---|---|---|
+| **Top-Left Header** | *Where Winds Meet* / *Justice Online* | Inline rounded **Weather/Solar Emblem Pill** (`晴 · 日丽` / `Clear · Sunlit`, `暮霭 · 晚照` / `Golden Dusk`, `夜灯 · 星辉` / `Lantern Night`) synced to `TimeOfDay.phase` + `ActiveUiLocale` | `m43_00` (`ZH`), `m43_07` (`EN`), `m43_09` (Dusk), `m43_11` (Night) |
+| **Top-Center Target / Boss Frame** | *FFXIV* / *Elden Ring* / *Where Winds Meet* | Upgraded `448 px` frame supporting BOTH Raid/Tomb Bosses and engaged hostile targets: **Rank Crest Pill** (`宗师首领` / `BOSS` / `FOE`), live numeric **`HP%`**, **smooth champagne-gold trailing ghost damage-ease bar** (`HudBossHpGhost`), `25/50/75%` tick notches, Posture bar, and glowing Telegraph Cast Progress Bar (`[右键化解]`) | `m43_03` (`94.6/100`, Boss at `31%` with unmistakable trailing gold damage ease & `狂暴` stamp) |
+| **Top-Right Minimap + Active Buff Tray** | *Justice Online* / *FFXIV* / *Tianlong Babu* | `104×104` bronze-mirror minimap + Song-ink coordinate pill + localized Quick-Hotkey Strip (`[M] 舆图 · [C] 行卷 · [F11]` / `[M] Atlas · [C] Scroll · [F11]`) + **5-Slot MMORPG Buff/Culinary Aura Icon Tray** (`套装4`, `饱腹59s`, `飞龙2s`, `蓄劲`, `味圣`) | `m43_00`, `m43_03`, `m43_04`, `m43_07` (`Set×4`, `Fed 48s`, `Charged`) |
+| **Bottom-Left Vital Cluster** | *Elden Ring* × *Justice Online* | **4-Slot Elden Cross-HUD** upgraded with `20×20` painted icons + **Circular `44×44` Gilded Sect Crest Medallion** (live Menpai switch: `丐帮/Beggar`, `大理/Dali`, `武当/Wudang`) + layered **`232×8.2 px` Player HP Bar** with smooth trailing ghost ease (`HudHpGhostBar`) & `25/50/75%` ticks | `m43_00`, `m43_04` (live trailing yellow HP ease + `×8` fury pips), `m43_07`, `m43_08`, `m43_09` |
+| **Bottom-Right Offering Deck & `绝学` Orb** | *Soul Sacrifice Delta* × *Tianlong Babu* | All 3 Offering Deck cards (`118×48 px`) now embed **`29×29` painted cloisonné skill icons**, live **`dc` jade ready glow**, and **translucent vertical cooldown curtains** (`HudSlotCdCurtain`); square rage box replaced by sculpted **circular `60×60` gilded `绝学` medallion orb** with Menpai backdrop art & molten pulsing ready state | `m43_00`, `m43_03`, `m43_04` (cooldown curtain on `柳叶飞刀` + molten circular `F · 绝学` orb), `m43_07` (`I Blade / II Elem / III Grip`) |
+| **3D Portrait Studio & Full `ZH / Bilingual / EN` Parity** | *Tianlong Babu* × *Justice Online* × *FFXIV* | Procedural `512×512` ***Qianli Jiangshan* (`千里江山图`) mineral blue-green mountain scroll & golden moon-ring backdrop** (`ui_icons.rs`) behind the live rotating 3D HM08 Hero (`KeyC` score rose `+2.1` to `83.9/100`), plus zero-wrap localized headers, filter pills (`All / Wayposts / Citadels / Wonders / Markets`), and scale presets (`Empire / Regions / Detail`) across `KeyC` & `KeyM` | `m43_12` (`KeyC` Bilingual), `m43_13` (`KeyC` EN), `m43_14` (`KeyM` Bilingual), `m43_15` (`KeyM` EN single-line header, `92.9/100 PASS`) |

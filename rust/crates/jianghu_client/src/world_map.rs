@@ -78,6 +78,23 @@ impl MapCategory {
             Self::Market => "坊市",
         }
     }
+
+    const fn label_en(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Waypost => "Wayposts",
+            Self::Stronghold => "Citadels",
+            Self::Wonder => "Wonders",
+            Self::Market => "Markets",
+        }
+    }
+
+    const fn label_for(self, locale: jianghu_core::UiLocale) -> &'static str {
+        match locale {
+            jianghu_core::UiLocale::En => self.label_en(),
+            _ => self.label_zh(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -91,7 +108,7 @@ pub struct MapLandmark {
     pub z_m: f32,
 }
 
-pub const REGIONAL_LANDMARKS: [MapLandmark; 21] = [
+pub const REGIONAL_LANDMARKS: [MapLandmark; 24] = [
     MapLandmark {
         name_zh: "清河虹桥",
         subtitle_zh: "京东东路 · 漕运坊市",
@@ -281,6 +298,33 @@ pub const REGIONAL_LANDMARKS: [MapLandmark; 21] = [
         x_m: -24.0,
         z_m: 171.0,
     },
+    MapLandmark {
+        name_zh: "西岳华山 · 苍龙剑脊",
+        subtitle_zh: "永兴军路 · 千尺幢铁索与华山剑宗",
+        desc_zh: "花岗岩千仞绝壁拔地而起，经回心亭、千尺幢、苍龙岭登临思过崖华山剑碑。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::HuashanPrecipice,
+        x_m: -202.0,
+        z_m: 128.0,
+    },
+    MapLandmark {
+        name_zh: "峨眉金顶 · 华藏云海",
+        subtitle_zh: "成都府路 · 洗象池、舍身崖与佛光",
+        desc_zh: "穿过九十九道拐与洗象池翠泉，直上雷洞坪穿云天梯，俯瞰金顶翻涌云海与佛光。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::EmeiCloudSummit,
+        x_m: 201.0,
+        z_m: 132.0,
+    },
+    MapLandmark {
+        name_zh: "泉州刺桐港 · 市舶司",
+        subtitle_zh: "福建路 · 东西石塔与大宋福船海港",
+        desc_zh: "宋代海上丝绸之路第一大港，市舶司燕尾官厅临海而立，东西石塔照耀三艘远洋福船。",
+        category: MapCategory::Market,
+        region: WorldRegionId::QuanzhouPort,
+        x_m: 54.0,
+        z_m: -162.0,
+    },
 ];
 
 #[derive(Resource)]
@@ -343,11 +387,15 @@ pub struct WorldMapCardTravelBtn;
 #[derive(Component)]
 pub struct WorldMapFilterBtn(pub MapCategory);
 #[derive(Component)]
+pub struct WorldMapFilterLabel(pub MapCategory);
+#[derive(Component)]
 pub struct WorldMapLayerBtn(pub u8);
 #[derive(Component)]
 pub struct WorldMapZoomBtn(pub i8);
 #[derive(Component)]
 pub struct WorldMapPresetBtn(pub u8);
+#[derive(Component)]
+pub struct WorldMapPresetLabel(pub u8);
 #[derive(Component)]
 pub struct WorldMapRecenterBtn;
 #[derive(Component)]
@@ -485,7 +533,8 @@ fn paint_regional_scroll(scene: &SettlementScene, color_relief: bool) -> Image {
                 && y_m <= GEO_RIVER_WATER_Y_M + 0.15;
             let in_oasis = ((wx - GEO_OASIS_CX_M) / 9.2).hypot((wz - GEO_OASIS_CZ_M) / 7.2) < 1.0
                 && y_m <= 1.05;
-            if in_canal || in_pond || in_geo_river || in_oasis {
+            let in_quanzhou_bay = (12.0..=98.0).contains(&wx) && (-226.0..=-168.0).contains(&wz);
+            if in_canal || in_pond || in_geo_river || in_oasis || in_quanzhou_bay {
                 let water_col = if color_relief {
                     [0.24, 0.53, 0.57]
                 } else {
@@ -708,6 +757,7 @@ pub fn spawn_world_map_ui(
     scene: &SettlementScene,
 ) {
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
+    let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
     let regional_relief_tex = images.add(paint_regional_scroll(scene, true));
     let regional_ink_tex = images.add(paint_regional_scroll(scene, false));
     // M40: Load the real satellite SRTM/ETOPO z=6 *Qianli Jiangshan* China relief map (30 stitched
@@ -821,9 +871,10 @@ pub fn spawn_world_map_ui(
                                     });
                                     left.spawn((
                                         WorldMapScaleTitle,
-                                        Text::new("舆图大观 · 宋境山河志 · 八域实景"),
-                                        font_px(&font, 15.0),
+                                        Text::new("舆图大观 · 实测SRTM宋境 (282万km² · 23路)"),
+                                        font_px(&font, 14.0),
                                         TextColor(silk_ink),
+                                        TextLayout::new(Justify::Left, LineBreak::NoWrap),
                                         soft_shadow(),
                                     ));
                                 });
@@ -850,8 +901,9 @@ pub fn spawn_world_map_ui(
                                         ))
                                         .with_children(|b| {
                                             b.spawn((
+                                                WorldMapFilterLabel(cat),
                                                 Text::new(cat.label_zh()),
-                                                font_px(&font, 12.0),
+                                                font_px(&ui_font, 11.5),
                                                 TextColor(silk_ink),
                                             ));
                                         });
@@ -881,8 +933,9 @@ pub fn spawn_world_map_ui(
                                             ))
                                             .with_children(|b| {
                                                 b.spawn((
+                                                    WorldMapPresetLabel(idx),
                                                     Text::new(lbl),
-                                                    font_px(&font, 12.0),
+                                                    font_px(&ui_font, 11.5),
                                                     TextColor(muted_gold),
                                                 ));
                                             });
@@ -902,8 +955,9 @@ pub fn spawn_world_map_ui(
                                         .with_children(|b| {
                                             b.spawn((
                                                 Text::new("收卷 [M]"),
-                                                font_px(&font, 12.0),
+                                                font_px(&ui_font, 11.0),
                                                 TextColor(silk_ink),
+                                                TextLayout::new(Justify::Center, LineBreak::NoWrap),
                                             ));
                                         });
                                 });
@@ -991,7 +1045,7 @@ pub fn spawn_world_map_ui(
                                     ));
                                     pin.spawn((
                                         Text::new(lm.name_zh),
-                                        font_px(&font, 11.5),
+                                        font_px(&ui_font, 11.5),
                                         TextColor(silk_ink),
                                         soft_shadow(),
                                     ));
@@ -1032,7 +1086,7 @@ pub fn spawn_world_map_ui(
                                     ));
                                     pin.spawn((
                                         Text::new(cir.name_zh),
-                                        font_px(&font, 10.5),
+                                        font_px(&ui_font, 10.8),
                                         TextColor(silk_ink),
                                         soft_shadow(),
                                     ));
@@ -1096,7 +1150,7 @@ pub fn spawn_world_map_ui(
                                         .with_children(|b| {
                                             b.spawn((
                                                 Text::new(lbl),
-                                                font_px(&font, 11.5),
+                                                font_px(&ui_font, 11.5),
                                                 TextColor(silk_ink),
                                             ));
                                         });
@@ -1120,7 +1174,7 @@ pub fn spawn_world_map_ui(
                                         .with_children(|b| {
                                             b.spawn((
                                                 Text::new(sym),
-                                                font_px(&font, 16.0),
+                                                font_px(&ui_font, 16.0),
                                                 TextColor(muted_gold),
                                             ));
                                         });
@@ -1142,7 +1196,7 @@ pub fn spawn_world_map_ui(
                                     .with_children(|b| {
                                         b.spawn((
                                             Text::new("归位"),
-                                            font_px(&font, 11.5),
+                                            font_px(&ui_font, 11.5),
                                             TextColor(silk_ink),
                                         ));
                                     });
@@ -1154,10 +1208,10 @@ pub fn spawn_world_map_ui(
                                 Node {
                                     position_type: PositionType::Absolute,
                                     left: Val::Px(12.0),
-                                    bottom: Val::Px(12.0),
-                                    width: Val::Px(286.0),
+                                    bottom: Val::Px(10.0),
+                                    width: Val::Px(260.0),
                                     flex_direction: FlexDirection::Column,
-                                    padding: UiRect::all(Val::Px(10.0)),
+                                    padding: UiRect::all(Val::Px(9.0)),
                                     row_gap: Val::Px(4.0),
                                     border: UiRect::all(Val::Px(1.2)),
                                     border_radius: BorderRadius::all(Val::Px(5.0)),
@@ -1176,14 +1230,14 @@ pub fn spawn_world_map_ui(
                                 card.spawn((
                                     WorldMapCardSub,
                                     Text::new("祁连大漠 · 地下水绿洲"),
-                                    font_px(&font, 11.5),
+                                    font_px(&ui_font, 11.2),
                                     TextColor(muted_gold),
                                 ));
                                 card.spawn((
                                     WorldMapCardBody,
                                     Text::new("鸣沙怀抱碧泉，胡杨垂柳环绕。"),
-                                    font_px(&font, 11.5),
-                                    TextColor(Color::srgb(0.84, 0.82, 0.76)),
+                                    font_px(&ui_font, 11.2),
+                                    TextColor(Color::srgb(0.86, 0.84, 0.78)),
                                 ));
                                 card.spawn((Node {
                                     flex_direction: FlexDirection::Row,
@@ -1207,7 +1261,7 @@ pub fn spawn_world_map_ui(
                                             b.spawn((
                                                 WorldMapCardNavLabel,
                                                 Text::new("驿路导航"),
-                                                font_px(&font, 12.0),
+                                                font_px(&ui_font, 11.5),
                                                 TextColor(silk_ink),
                                             ));
                                         });
@@ -1225,7 +1279,7 @@ pub fn spawn_world_map_ui(
                                         .with_children(|b| {
                                             b.spawn((
                                                 Text::new("驿马速达"),
-                                                font_px(&font, 12.0),
+                                                font_px(&ui_font, 11.5),
                                                 TextColor(silk_ink),
                                             ));
                                         });
@@ -1250,7 +1304,7 @@ pub fn spawn_world_map_ui(
                                 sb.spawn((
                                     WorldMapScaleBarText,
                                     Text::new("北 ↑  |  比例尺: 64丈  |  滚轮缩放 · 拖拽漫游"),
-                                    font_px(&font, 11.0),
+                                    font_px(&ui_font, 11.0),
                                     TextColor(muted_gold),
                                 ));
                             });
@@ -1258,9 +1312,9 @@ pub fn spawn_world_map_ui(
 
                     // --- Bottom Footer Hint Strip ---
                     frame.spawn((
-                        Text::new("操作: [M] 开合舆图 · 滚轮 / ± 缩放 (大宋282万km² ↔ 八域实景) · 拖拽/WASD漫游 · 点击地标导航或驿马速达"),
-                        font_px(&font, 11.5),
-                        TextColor(Color::srgb(0.76, 0.70, 0.56)),
+                        Text::new("操作: [M] 开合舆图 · [F11] 中/EN切换 · 滚轮/± 缩放 (大宋282万km² ↔ 八域实景) · 拖拽/WASD漫游 · 点击地标导航"),
+                        font_px(&ui_font, 11.2),
+                        TextColor(Color::srgb(0.80, 0.74, 0.60)),
                     ));
                 });
         });
@@ -1486,6 +1540,7 @@ pub fn handle_world_map_input(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_world_map_ui(
     sim_res: Res<SimRes>,
+    locale: Res<crate::hud::ActiveUiLocale>,
     mut map: ResMut<WorldMapState>,
     mut root_q: Query<&mut Visibility, With<WorldMapRoot>>,
     mut tile_q: Query<(&mut Node, &mut ImageNode), With<WorldMapTileImage>>,
@@ -1545,6 +1600,8 @@ pub fn update_world_map_ui(
         Option<&WorldMapCardSub>,
         Option<&WorldMapCardBody>,
         Option<&WorldMapCardNavLabel>,
+        Option<&WorldMapFilterLabel>,
+        Option<&WorldMapPresetLabel>,
     )>,
     mut btn_style_q: Query<(
         &mut BackgroundColor,
@@ -1742,28 +1799,71 @@ pub fn update_world_map_ui(
     }
 
     // Update Dynamic Header, Scale Bar & Place Card Copy
-    for (mut text, title, scale_bar, c_title, c_sub, c_body, c_nav) in &mut texts_q {
+    for (mut text, title, scale_bar, c_title, c_sub, c_body, c_nav, f_lbl, p_lbl) in &mut texts_q {
+        if let Some(fl) = f_lbl {
+            text.0 = fl.0.label_for(locale.0).to_owned();
+            continue;
+        }
+        if let Some(pl) = p_lbl {
+            text.0 = match (pl.0, locale.0) {
+                (0, jianghu_core::UiLocale::En) => "Empire".to_owned(),
+                (1, jianghu_core::UiLocale::En) => "Regions".to_owned(),
+                (2, jianghu_core::UiLocale::En) => "Detail".to_owned(),
+                (0, _) => "宋境".to_owned(),
+                (1, _) => "八域".to_owned(),
+                _ => "详图".to_owned(),
+            };
+            continue;
+        }
         if title.is_some() {
             text.0 = if empire_mode {
-                format!(
-                    "舆图大观 · 实测SRTM中国高程 × 元丰九域志23路总图 ({}万km² · 1588.9万户)",
-                    REGION_AREA_KM2 / 10_000
-                )
+                match locale.0 {
+                    jianghu_core::UiLocale::Zh => format!(
+                        "舆图大观 · 实测SRTM宋境 ({}万km² · 23路)",
+                        REGION_AREA_KM2 / 10_000
+                    ),
+                    jianghu_core::UiLocale::Bilingual => {
+                        "舆图大观 · Song SRTM Atlas (2.82M km² · 23路)".to_owned()
+                    }
+                    jianghu_core::UiLocale::En => {
+                        "Song SRTM Atlas (2.82M km² · 23 Circuits)".to_owned()
+                    }
+                }
             } else {
-                format!(
-                    "舆图大观 · 八域山河实景 · 当前: {} ({:.0}m, {:.0}m)",
-                    sim.active_region.name_zh(),
-                    hero_x,
-                    hero_z
-                )
+                match locale.0 {
+                    jianghu_core::UiLocale::En => format!(
+                        "Regional Atlas · {} ({:.0}m, {:.0}m)",
+                        sim.active_region.name_zh(),
+                        hero_x,
+                        hero_z
+                    ),
+                    _ => format!(
+                        "舆图大观 · 八域实景 · {} ({:.0}m, {:.0}m)",
+                        sim.active_region.name_zh(),
+                        hero_x,
+                        hero_z
+                    ),
+                }
             };
         } else if scale_bar.is_some() {
             text.0 = if empire_mode {
                 let li = (380.0 / (map.zoom / 0.54)).round() as i32;
-                format!("北 ↑  |  SRTM z6 实测高程 · 计里画方约 {li} 里/格  |  滚轮下潜至八域实景")
+                match locale.0 {
+                    jianghu_core::UiLocale::En => format!(
+                        "N ↑  |  Real SRTM z6 DEM · ~{li} Li / Grid  |  Scroll to Zoom Regions · [F11] Lang"
+                    ),
+                    _ => format!(
+                        "北 ↑  |  SRTM z6 实测高程 · 计里画方约 {li} 里/格  |  滚轮下潜至八域实景"
+                    ),
+                }
             } else {
                 let zhang = (64.0 / map.zoom).round().max(6.0) as i32;
-                format!("北 ↑  |  比例尺: {zhang} 丈  |  滚轮缩至宋境总图 · 拖拽漫游")
+                match locale.0 {
+                    jianghu_core::UiLocale::En => format!(
+                        "N ↑  |  Scale: {zhang} Zhang  |  Scroll to Empire Atlas · Drag Pan"
+                    ),
+                    _ => format!("北 ↑  |  比例尺: {zhang} 丈  |  滚轮缩至宋境总图 · 拖拽漫游"),
+                }
             };
         } else if c_title.is_some() {
             text.0 = if empire_mode {
@@ -1778,7 +1878,10 @@ pub fn update_world_map_ui(
                     format!("{} ({})", c.name_zh, c.name_en)
                 }
             } else {
-                let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
+                let lm = REGIONAL_LANDMARKS[map
+                    .selected_landmark
+                    .unwrap_or(0)
+                    .min(REGIONAL_LANDMARKS.len() - 1)];
                 lm.name_zh.to_owned()
             };
         } else if c_sub.is_some() {
@@ -1797,37 +1900,92 @@ pub fn update_world_map_ui(
                     format!("{} · 在册宋民", c.biome.display_zh())
                 }
             } else {
-                let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
+                let lm = REGIONAL_LANDMARKS[map
+                    .selected_landmark
+                    .unwrap_or(0)
+                    .min(REGIONAL_LANDMARKS.len() - 1)];
                 let elev = sim
                     .scene
-                    .terrain_height_at((lm.x_m * 1000.0) as i32, (lm.z_m * 1000.0) as i32, 30_000)
+                    .terrain_height_at((lm.x_m * 1000.0) as i32, (lm.z_m * 1000.0) as i32, 45_000)
                     .0 as f32
                     * 0.001;
                 format!("{} · 海拔 {:.1}m", lm.subtitle_zh, elev)
             };
         } else if c_body.is_some() {
+            let n_res = sim.desiring_residents.len().max(1);
+            let valid_res = sim
+                .desiring_decisions
+                .iter()
+                .filter(|d| d.commonsense_valid)
+                .count();
+            let mean_con = sim
+                .desiring_residents
+                .iter()
+                .map(|r| u32::from(r.conatus_bps))
+                .sum::<u32>()
+                / (n_res as u32 * 100);
+            let mean_dig = sim
+                .desiring_residents
+                .iter()
+                .map(|r| u32::from(r.couture_dignity_bps))
+                .sum::<u32>()
+                / (n_res as u32 * 100);
+            let ont = &sim.ontology_supply;
+            let live_tail = match locale.0 {
+                jianghu_core::UiLocale::En => format!(
+                    "\nM48 Supply: 12->48 DAG · Craft {} · Transit {} · Bullwhip {}\nM45 Living: {valid_res}/{n_res} grounded · Conatus {mean_con}% · Dignity {mean_dig}%",
+                    ont.total_crafted_finished,
+                    ont.in_transit.len(),
+                    ont.total_bullwhip_overshoots,
+                ),
+                jianghu_core::UiLocale::Bilingual => format!(
+                    "\n【本体补给 M48】12道→48品 · 造器{} · 在途{} · 牛鞭{}\n【自驱民生 M45】{valid_res}/{n_res}合常理 · 努力{mean_con}% · 雅韵{mean_dig}%",
+                    ont.total_crafted_finished,
+                    ont.in_transit.len(),
+                    ont.total_bullwhip_overshoots,
+                ),
+                jianghu_core::UiLocale::Zh => format!(
+                    "\n【六层物产补给】12商道→48品类 · 造器{} · 在途{} · 牛鞭{}\n【十三哲自驱民生】{valid_res}/{n_res}活民合常理 · 努力{mean_con}% · 雅韵{mean_dig}%",
+                    ont.total_crafted_finished,
+                    ont.in_transit.len(),
+                    ont.total_bullwhip_overshoots,
+                ),
+            };
             text.0 = if empire_mode {
                 let c_idx = map.selected_circuit.unwrap_or(0).min(22);
                 if let Some(sc) = survey_pack.circuit(c_idx as u8) {
-                    format!(
-                        "《元丰九域志》辖{}州{}县，距汴京{}里；年均{:.1}°C / 降水{}mm({})；土贡：{}；农产：{}。",
-                        sc.prefectures,
-                        sc.counties,
-                        sc.post_li_from_kaifeng,
-                        f32::from(sc.mean_temp_c10) * 0.1,
-                        sc.annual_precip_mm,
-                        sc.soil_class,
-                        sc.monopoly_goods_zh,
-                        sc.primary_crops_zh,
-                    )
+                    match locale.0 {
+                        jianghu_core::UiLocale::En => format!(
+                            "Yuanfeng 1080: {} Pref / {} Counties · {} Li from Kaifeng · {:.1}C / {}mm ({}).{live_tail}",
+                            sc.prefectures,
+                            sc.counties,
+                            sc.post_li_from_kaifeng,
+                            f32::from(sc.mean_temp_c10) * 0.1,
+                            sc.annual_precip_mm,
+                            sc.soil_class,
+                        ),
+                        _ => format!(
+                            "《元丰九域志》辖{}州{}县，距汴京{}里；年均{:.1}°C/{}mm({})；土贡：{}。{live_tail}",
+                            sc.prefectures,
+                            sc.counties,
+                            sc.post_li_from_kaifeng,
+                            f32::from(sc.mean_temp_c10) * 0.1,
+                            sc.annual_precip_mm,
+                            sc.soil_class,
+                            sc.monopoly_goods_zh,
+                        ),
+                    }
                 } else {
-                    "点击宋境二十三路印信查览实测高程、户籍商税与农候物产。".to_owned()
+                    format!("点击宋境二十三路印信查览实测高程、户籍商税与农候物产。{live_tail}")
                 }
             } else {
-                let lm = REGIONAL_LANDMARKS[map.selected_landmark.unwrap_or(0).min(15)];
+                let lm = REGIONAL_LANDMARKS[map
+                    .selected_landmark
+                    .unwrap_or(0)
+                    .min(REGIONAL_LANDMARKS.len() - 1)];
                 let dist_m = (lm.x_m - hero_x).hypot(lm.z_m - hero_z);
                 format!(
-                    "{}\n距君 {:.0}m（约 {:.0} 丈） · 所属: {}",
+                    "{}\n距君 {:.0}m（约 {:.0} 丈） · 所属: {}{live_tail}",
                     lm.desc_zh,
                     dist_m,
                     dist_m / 3.1,
@@ -1836,9 +1994,9 @@ pub fn update_world_map_ui(
             };
         } else if c_nav.is_some() {
             text.0 = if map.pinned_landmark == map.selected_landmark && !empire_mode {
-                "取消导航".to_owned()
+                locale.0.pick("取消导航", "Clear Route")
             } else {
-                "驿路导航".to_owned()
+                locale.0.pick("驿路导航", "Set Route")
             };
         }
     }

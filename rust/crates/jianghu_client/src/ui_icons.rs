@@ -11,7 +11,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
-const ICON_SZ: usize = 96;
+const ICON_SZ: usize = 128;
 
 #[derive(Resource, Clone)]
 pub struct WuxiaIconAtlas {
@@ -25,6 +25,15 @@ pub struct WuxiaIconAtlas {
     pub misc: [Handle<Image>; 4],
     /// M39 6 Painted Song Gastronomy Category Icons (`蟹酿橙/名菜`, `羊肉汤饼/面食`, `武大炊饼/小食`, `荷花酥/细点`, `眉寿黄酒/美酒`, `建盏点茶/香饮`).
     pub gastro: [Handle<Image>; 6],
+    /// M41 8 Culinary Biopic & Bergson-Spinoza Philosophy Medallions
+    /// (`VillageHearth`, `WokMastery`, `ExtremeFrontier`, `ViceroyHeist`, `KitchenRomance`, `PowerWebEnvy`, `BergsonDuree`, `SpinozaConatus`).
+    pub biopic: [Handle<Image>; 8],
+    /// M43 512×512 procedural *Qianli Jiangshan* (`千里江山图`) Song mineral ink-wash mountain scroll
+    /// backdrop for the live 3D Character Portrait Studio inside `KeyC`.
+    pub portrait_backdrop: Handle<Image>,
+    /// M51 512×512 procedural woven Northern Song obsidian-silk damask (`玄墨宋锦团花云纹`)
+    /// panel backdrop for `KeyC` (`侠客行卷`), eliminating flat-color UI tiles while honoring museum lacquer aesthetics.
+    pub drawer_silk_backdrop: Handle<Image>,
 }
 
 impl WuxiaIconAtlas {
@@ -78,12 +87,27 @@ impl WuxiaIconAtlas {
             bake_icon(images, paint_gastro_wine_ewer),
             bake_icon(images, paint_gastro_diancha_jian),
         ];
+        let biopic = [
+            bake_icon(images, paint_biopic_hearth),
+            bake_icon(images, paint_biopic_dragon_wok),
+            bake_icon(images, paint_biopic_glacier_volcano),
+            bake_icon(images, paint_biopic_vault_heist),
+            bake_icon(images, paint_biopic_lotus_romance),
+            bake_icon(images, paint_biopic_power_web),
+            bake_icon(images, paint_biopic_bergson_cone),
+            bake_icon(images, paint_biopic_spinoza_sun),
+        ];
+        let portrait_backdrop = bake_portrait_backdrop(images);
+        let drawer_silk_backdrop = bake_drawer_silk_backdrop(images);
         Self {
             equip,
             gems,
             skills,
             misc,
             gastro,
+            biopic,
+            portrait_backdrop,
+            drawer_silk_backdrop,
         }
     }
 }
@@ -151,22 +175,29 @@ fn sd_box(px: f32, py: f32, bx: f32, by: f32) -> f32 {
     dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0)
 }
 
-/// Shared Song ink-parchment radial medallion canvas with subtle gilt corner filigree.
+/// Shared Song ink-lacquer radial medallion canvas with double gilded-cloisonné border & corner filigree.
 fn ink_canvas(x: f32, y: f32, glow: [f32; 3]) -> [f32; 4] {
     let r = x.hypot(y);
-    let bg = [0.09, 0.075, 0.062];
-    let rad = (1.0 - r * 0.85).clamp(0.0, 1.0).powf(1.8);
+    let bg = [0.075, 0.064, 0.054];
+    let rad = (1.0 - r * 0.82).clamp(0.0, 1.0).powf(1.65);
     let mut c = [
-        bg[0] + glow[0] * rad * 0.42,
-        bg[1] + glow[1] * rad * 0.42,
-        bg[2] + glow[2] * rad * 0.42,
+        bg[0] + glow[0] * rad * 0.44,
+        bg[1] + glow[1] * rad * 0.44,
+        bg[2] + glow[2] * rad * 0.44,
         1.0,
     ];
-    // Delicate inner antique-bronze ring & ink-wash vignette
-    let ring = 1.0 - sstep(0.015, 0.032, (r - 0.82).abs());
-    c = blend(c, [0.82, 0.68, 0.40], ring * 0.35);
-    let edge = sstep(0.86, 0.98, x.abs().max(y.abs()));
-    c = blend(c, [0.04, 0.032, 0.026], edge * 0.72);
+    // Delicate concentric antique-bronze cloisonné rings
+    let ring = 1.0 - sstep(0.012, 0.026, (r - 0.80).abs());
+    c = blend(c, [0.88, 0.74, 0.44], ring * 0.42);
+    // Double square gilt hairline frame + 4 Song lacquer corner brackets
+    let box_d = x.abs().max(y.abs());
+    let outer_gold = 1.0 - sstep(0.010, 0.024, (box_d - 0.93).abs());
+    let inner_gold = 1.0 - sstep(0.008, 0.020, (box_d - 0.86).abs());
+    let corner_mask = sstep(0.62, 0.72, x.abs().min(y.abs()));
+    c = blend(c, [0.86, 0.72, 0.42], outer_gold * 0.62);
+    c = blend(c, [0.96, 0.84, 0.50], inner_gold * corner_mask * 0.75);
+    let edge = sstep(0.94, 0.99, box_d);
+    c = blend(c, [0.03, 0.025, 0.020], edge * 0.85);
     c
 }
 
@@ -534,49 +565,109 @@ fn paint_skill_lotus(x: f32, y: f32) -> [f32; 4] {
 }
 
 fn paint_curio_seal(x: f32, y: f32) -> [f32; 4] {
-    let mut c = ink_canvas(x, y, [0.92, 0.76, 0.34]);
-    let base = sd_box(x, y + 0.22, 0.44, 0.28);
-    let knob = x.hypot(y - 0.24) - 0.24;
+    // Ornate carved Imperial Hetian-Jade Dragon Seal (`传国玉玺印`) with gilded bevel & cinnabar stamp
+    let mut c = ink_canvas(x, y, [0.46, 0.88, 0.72]);
+    let plinth = sd_box(x, y + 0.24, 0.48, 0.24);
+    let step_mid = sd_box(x, y - 0.02, 0.36, 0.08);
+    let arch = (x.hypot(y - 0.16) - 0.24).max(-(x.hypot(y - 0.14) - 0.11));
+    let body = plinth.min(step_mid).min(arch);
+    let shade = 0.72 + 0.36 * (0.45 - x * 0.4 + y * 0.45).clamp(0.0, 1.0);
     c = blend(
         c,
-        [0.28, 0.78, 0.62],
-        1.0 - sstep(-0.02, 0.025, base.min(knob)),
+        [0.24 * shade, 0.76 * shade, 0.62 * shade],
+        1.0 - sstep(-0.015, 0.02, body),
     );
-    let chop = sd_box(x, y + 0.48, 0.36, 0.06);
-    c = blend(c, [0.84, 0.20, 0.14], 1.0 - sstep(-0.015, 0.02, chop));
+    // Specular jade highlight + gold inlay line
+    let rim = (plinth.abs() - 0.018).max(y + 0.46);
+    c = blend(
+        c,
+        [0.92, 0.84, 0.56],
+        (1.0 - sstep(-0.01, 0.018, rim)) * 0.65,
+    );
+    // Cinnabar wax base impression
+    let chop = sd_box(x, y + 0.54, 0.42, 0.065);
+    c = blend(c, [0.86, 0.20, 0.14], 1.0 - sstep(-0.012, 0.018, chop));
+    // Crimson silk tassel hanging on right
+    let cord = sd_seg(x, y, 0.22, 0.18, 0.56, -0.26) - 0.026;
+    c = blend(c, [0.92, 0.26, 0.18], 1.0 - sstep(-0.01, 0.015, cord));
     c
 }
 
 fn paint_elixir_gourd(x: f32, y: f32) -> [f32; 4] {
-    let mut c = ink_canvas(x, y, [0.38, 0.86, 0.56]);
-    let lo = x.hypot(y + 0.24) - 0.36;
-    let hi = x.hypot(y - 0.24) - 0.22;
-    c = blend(c, [0.78, 0.58, 0.24], 1.0 - sstep(-0.02, 0.025, lo.min(hi)));
-    let tie = sd_box(x, y - 0.02, 0.20, 0.045);
-    c = blend(c, [0.86, 0.20, 0.14], 1.0 - sstep(-0.015, 0.02, tie));
+    // Gleaming lacquered Medicine Gourd (`济世金丹葫芦`) with jade cork, silk cord & warm specular
+    let mut c = ink_canvas(x, y, [0.44, 0.88, 0.60]);
+    let lo = x.hypot(y + 0.25) - 0.36;
+    let hi = x.hypot(y - 0.22) - 0.22;
+    let body = lo.min(hi);
+    let spec = (-((x + 0.14).hypot(y + 0.12) * 5.2)).exp() * 0.45
+        + (-((x + 0.08).hypot(y - 0.28) * 6.5)).exp() * 0.40;
+    c = blend(
+        c,
+        [0.78 + spec * 0.22, 0.54 + spec * 0.34, 0.20 + spec * 0.22],
+        1.0 - sstep(-0.018, 0.02, body),
+    );
+    // Dark waist band & cinnabar bow
+    let waist = sd_box(x, y - 0.02, 0.22, 0.048);
+    c = blend(c, [0.88, 0.22, 0.14], 1.0 - sstep(-0.012, 0.016, waist));
+    let stopper = sd_box(x, y - 0.48, 0.09, 0.07);
+    c = blend(c, [0.36, 0.82, 0.68], 1.0 - sstep(-0.012, 0.016, stopper));
+    // Subtle healing qi sparkle
+    let spark = (-((x - 0.44).hypot(y - 0.36) * 8.0)).exp();
+    c = blend(c, [0.76, 1.0, 0.88], spark * 0.78);
     c
 }
 
 fn paint_coin_sycee(x: f32, y: f32) -> [f32; 4] {
-    let mut c = ink_canvas(x, y, [0.96, 0.80, 0.30]);
-    let r = x.hypot(y);
-    let disc = 1.0 - sstep(0.54, 0.58, r);
-    let hole = 1.0 - sstep(0.18, 0.21, x.abs().max(y.abs()));
-    c = blend(c, [0.92, 0.74, 0.26], disc * (1.0 - hole));
+    // Northern Song Imperial Silver Sycee Ingot (`元丰官银元宝`) + Gilded Square-Hole Cash Coin
+    let mut c = ink_canvas(x, y, [0.96, 0.80, 0.32]);
+    // Boat-shaped sycee ingot in upper half
+    let wing = ((x / 0.62).hypot((y - 0.06) / 0.28) - 1.0).max(-(y - 0.12));
+    let dome = ((x / 0.28).hypot((y - 0.14) / 0.22)) - 1.0;
+    let sycee = wing.min(dome);
+    let s_hi = 0.74 + 0.36 * (0.5 + y * 0.8 - x * 0.35).clamp(0.0, 1.0);
+    c = blend(
+        c,
+        [0.95 * s_hi, 0.80 * s_hi, 0.34 * s_hi],
+        1.0 - sstep(-0.016, 0.02, sycee),
+    );
+    // Classic Song square-hole bronze cash coin in lower right
+    let cx = x - 0.20;
+    let cy = y + 0.30;
+    let r = cx.hypot(cy);
+    let coin_disc = 1.0 - sstep(0.28, 0.31, r);
+    let coin_rim = (1.0 - sstep(0.015, 0.03, (r - 0.25).abs())) * 0.5;
+    let sq_hole = 1.0 - sstep(0.085, 0.105, cx.abs().max(cy.abs()));
+    c = blend(c, [0.88, 0.68, 0.24], coin_disc * (1.0 - sq_hole));
+    c = blend(c, [1.0, 0.92, 0.56], coin_rim);
     c
 }
 
 fn paint_forge_anvil(x: f32, y: f32) -> [f32; 4] {
-    let mut c = ink_canvas(x, y, [0.98, 0.46, 0.18]);
-    let top = sd_box(x, y - 0.06, 0.54, 0.16);
-    let foot = sd_box(x, y + 0.36, 0.34, 0.22);
+    // Master Smithy Anvil, Glowing Meteorite Blade & Rising Hearth Sparks (`百炼玄铁砧`)
+    let mut c = ink_canvas(x, y, [0.98, 0.48, 0.18]);
+    let horn = sd_seg(x, y, -0.58, -0.02, -0.18, -0.06) - 0.09;
+    let top = sd_box(x - 0.08, y + 0.04, 0.40, 0.13);
+    let waist = sd_box(x - 0.04, y + 0.26, 0.22, 0.14);
+    let base = sd_box(x - 0.04, y + 0.46, 0.44, 0.09);
+    let anvil = horn.min(top).min(waist).min(base);
+    let sh = 0.68 + 0.40 * (0.4 - y * 0.5 - x * 0.25).clamp(0.0, 1.0);
     c = blend(
         c,
-        [0.34, 0.35, 0.40],
-        1.0 - sstep(-0.02, 0.025, top.min(foot)),
+        [0.34 * sh, 0.38 * sh, 0.44 * sh],
+        1.0 - sstep(-0.015, 0.02, anvil),
     );
-    let ember = x.hypot(y - 0.36) - 0.14;
-    c = blend(c, [1.0, 0.64, 0.18], 1.0 - sstep(-0.02, 0.06, ember));
+    // Glowing white-hot steel bar & hammer sparks
+    let ingot = sd_box(x - 0.04, y - 0.12, 0.28, 0.055);
+    c = blend(c, [1.0, 0.72, 0.24], 1.0 - sstep(-0.012, 0.02, ingot));
+    for (sx, sy) in [
+        (-0.26f32, 0.34f32),
+        (0.04, 0.48),
+        (0.34, 0.38),
+        (0.18, 0.24),
+    ] {
+        let g = (-((x - sx).hypot(y - sy) * 11.0)).exp();
+        c = blend(c, [1.0, 0.88, 0.44], g * 0.92);
+    }
     c
 }
 
@@ -695,4 +786,341 @@ fn paint_gastro_diancha_jian(x: f32, y: f32) -> [f32; 4] {
         1.0 - sstep(-0.015, 0.02, leaf1.min(leaf2)),
     );
     c
+}
+
+// --- M41 Culinary Master Biopic & Bergson-Spinoza Philosophy Medallions (`味圣行纪`) ---
+
+fn paint_biopic_hearth(x: f32, y: f32) -> [f32; 4] {
+    // Act I: Village Clay Hearth & Golden Divine Spark (`微末灶火 · 天启味觉`)
+    let mut c = ink_canvas(x, y, [0.98, 0.56, 0.16]);
+    let hearth = sd_box(x, y + 0.34, 0.54, 0.24);
+    c = blend(c, [0.44, 0.32, 0.24], 1.0 - sstep(-0.015, 0.02, hearth));
+    let flame = ((x / 0.30).hypot((y - 0.08 - x.abs() * 0.4) / 0.44)) - 1.0;
+    c = blend(c, [0.98, 0.42, 0.10], 1.0 - sstep(-0.02, 0.03, flame));
+    let core = ((x / 0.16).hypot((y - 0.02) / 0.24)) - 1.0;
+    c = blend(c, [1.0, 0.90, 0.48], 1.0 - sstep(-0.02, 0.03, core));
+    c
+}
+
+fn paint_biopic_dragon_wok(x: f32, y: f32) -> [f32; 4] {
+    // Act II: Meteorite Iron Wok & Cleaver Flash (`借武入庖 · 猛火颠勺`)
+    let mut c = ink_canvas(x, y, [0.96, 0.36, 0.18]);
+    let wok = (x.hypot(y + 0.18) - 0.52).max(y + 0.08);
+    c = blend(c, [0.22, 0.24, 0.28], 1.0 - sstep(-0.015, 0.02, wok));
+    let handle = sd_seg(x, y, 0.44, -0.06, 0.74, 0.10) - 0.05;
+    c = blend(c, [0.64, 0.44, 0.24], 1.0 - sstep(-0.012, 0.018, handle));
+    // Wok-hei blazing golden flame crown
+    for (fx, fh) in [(-0.22f32, 0.36f32), (0.0, 0.50), (0.22, 0.34)] {
+        let d = ((x - fx) / 0.15).hypot((y - fh * 0.55) / fh) - 1.0;
+        c = blend(c, [1.0, 0.74, 0.24], (1.0 - sstep(-0.02, 0.04, d)) * 0.85);
+    }
+    c
+}
+
+fn paint_biopic_glacier_volcano(x: f32, y: f32) -> [f32; 4] {
+    // Act III: Dual Extreme Frontiers — Glacier Peak × Volcanic Caldera (`八荒寻珍`)
+    let mut c = ink_canvas(x, y, [0.34, 0.78, 0.92]);
+    // Left glacial snow peak
+    let peak_l =
+        sd_seg(x, y, -0.58, -0.44, -0.18, 0.44).min(sd_seg(x, y, -0.18, 0.44, 0.12, -0.44)) - 0.12;
+    c = blend(c, [0.68, 0.92, 0.98], 1.0 - sstep(-0.02, 0.025, peak_l));
+    // Right volcanic caldera glowing magma
+    let peak_r =
+        sd_seg(x, y, -0.06, -0.44, 0.26, 0.34).min(sd_seg(x, y, 0.26, 0.34, 0.60, -0.44)) - 0.12;
+    c = blend(c, [0.32, 0.24, 0.22], 1.0 - sstep(-0.02, 0.025, peak_r));
+    let lava = (-((x - 0.26).hypot(y - 0.36) * 5.2)).exp();
+    c = blend(c, [1.0, 0.44, 0.12], lava * 0.95);
+    c
+}
+
+fn paint_biopic_vault_heist(x: f32, y: f32) -> [f32; 4] {
+    // Act IV: Viceroy High-Security Vault Lock & Imperial Golden Jar (`狂徒盗珍 · 总督密库`)
+    let mut c = ink_canvas(x, y, [0.92, 0.72, 0.26]);
+    let vault = sd_box(x, y, 0.52, 0.52);
+    c = blend(c, [0.24, 0.22, 0.20], 1.0 - sstep(-0.015, 0.02, vault));
+    let lock_r = x.hypot(y);
+    let ring = 1.0 - sstep(0.02, 0.045, (lock_r - 0.30).abs());
+    c = blend(c, [0.94, 0.76, 0.30], ring);
+    let key = sd_box(x, y + 0.04, 0.07, 0.18).min(x.hypot(y - 0.12) - 0.11);
+    c = blend(c, [1.0, 0.88, 0.44], 1.0 - sstep(-0.015, 0.02, key));
+    c
+}
+
+fn paint_biopic_lotus_romance(x: f32, y: f32) -> [f32; 4] {
+    // Act V: Twin-Heart Lotus & Shared Porcelain Bowl (`并蒂灶心 · 烟火良缘`)
+    let mut c = ink_canvas(x, y, [0.96, 0.56, 0.66]);
+    for sx in [-0.22f32, 0.22] {
+        let r = (x - sx).hypot(y - 0.06);
+        let ang = (y - 0.06).atan2(x - sx);
+        let pet = 0.24 + 0.10 * (ang * 5.0).cos().abs();
+        c = blend(
+            c,
+            [0.98, 0.70, 0.78],
+            (1.0 - sstep(pet - 0.02, pet + 0.02, r)) * 0.92,
+        );
+        c = blend(c, [1.0, 0.86, 0.36], 1.0 - sstep(0.06, 0.10, r));
+    }
+    let stem =
+        sd_seg(x, y, -0.22, -0.10, 0.0, -0.52).min(sd_seg(x, y, 0.22, -0.10, 0.0, -0.52)) - 0.026;
+    c = blend(c, [0.30, 0.74, 0.48], 1.0 - sstep(-0.01, 0.016, stem));
+    c
+}
+
+fn paint_biopic_power_web(x: f32, y: f32) -> [f32; 4] {
+    // Act VI: Court Power Web, Envy & Satirical Mask (`盛名招妒 · 权网风波`)
+    let mut c = ink_canvas(x, y, [0.76, 0.32, 0.88]);
+    let nodes = [
+        (0.0f32, 0.50f32),
+        (0.46, 0.16),
+        (0.30, -0.44),
+        (-0.30, -0.44),
+        (-0.46, 0.16),
+    ];
+    for i in 0..5 {
+        let a = nodes[i];
+        let b = nodes[(i + 1) % 5];
+        let d = sd_seg(x, y, a.0, a.1, b.0, b.1).min(sd_seg(x, y, 0.0, 0.0, a.0, a.1));
+        c = blend(c, [0.84, 0.64, 0.96], (1.0 - sstep(0.012, 0.028, d)) * 0.78);
+    }
+    for (nx, ny) in nodes {
+        let g = (-((x - nx).hypot(y - ny) * 12.0)).exp();
+        c = blend(c, [0.98, 0.42, 0.38], g * 0.92);
+    }
+    c = blend(c, [1.0, 0.84, 0.38], 1.0 - sstep(0.08, 0.14, x.hypot(y)));
+    c
+}
+
+fn paint_biopic_bergson_cone(x: f32, y: f32) -> [f32; 4] {
+    // Bergson Inverted Memory Cone (`柏格森记忆圆锥 · 绵延 Durée`) touching Plane of Matter!
+    let mut c = ink_canvas(x, y, [0.38, 0.88, 0.86]);
+    // Horizontal Plane of Matter at y = -0.42
+    let plane = sd_seg(x, y, -0.68, -0.44, 0.68, -0.44) - 0.025;
+    c = blend(c, [0.88, 0.76, 0.46], 1.0 - sstep(-0.01, 0.02, plane));
+    // Inverted Memory Cone apex (0, -0.42) expanding upward to (-0.54..0.54, +0.48)
+    let e_l = sd_seg(x, y, 0.0, -0.42, -0.54, 0.48) - 0.022;
+    let e_r = sd_seg(x, y, 0.0, -0.42, 0.54, 0.48) - 0.022;
+    c = blend(
+        c,
+        [0.46, 0.94, 0.92],
+        1.0 - sstep(-0.01, 0.02, e_l.min(e_r)),
+    );
+    // Concentric pure-memory planes inside cone
+    for (cy, rx) in [(0.46f32, 0.52f32), (0.18, 0.35), (-0.10, 0.18)] {
+        let ell = ((x / rx).hypot((y - cy) / (rx * 0.22)) - 1.0).abs();
+        c = blend(c, [0.76, 0.98, 0.94], (1.0 - sstep(0.02, 0.07, ell)) * 0.80);
+    }
+    // Luminous sensory-motor apex S
+    c = blend(c, [1.0, 0.92, 0.54], (-x.hypot(y + 0.42) * 10.0).exp());
+    c
+}
+
+fn paint_biopic_spinoza_sun(x: f32, y: f32) -> [f32; 4] {
+    // Spinoza Monistic Substance (`斯宾诺莎实体 · Conatus 无限`) radiating golden geometric rays!
+    let mut c = ink_canvas(x, y, [0.98, 0.82, 0.34]);
+    let r = x.hypot(y);
+    let ang = y.atan2(x);
+    let rays = 0.5 + 0.5 * (ang * 8.0).cos();
+    let halo = (1.0 - sstep(0.24, 0.68, r)) * rays * 0.65;
+    c = blend(c, [1.0, 0.86, 0.38], halo);
+    // Infinity lemniscate inside golden sun
+    let inf_l = ((x + 0.19).hypot(y) - 0.19).abs();
+    let inf_r = ((x - 0.19).hypot(y) - 0.19).abs();
+    c = blend(
+        c,
+        [1.0, 0.96, 0.78],
+        1.0 - sstep(0.02, 0.055, inf_l.min(inf_r)),
+    );
+    c
+}
+
+/// Bakes a deterministic `512×512` *Qianli Jiangshan* (`千里江山图`) mineral malachite/azurite
+/// & antique gold-mist mountain scroll painting for the 3D Hero Portrait Studio backdrop.
+fn bake_portrait_backdrop(images: &mut Assets<Image>) -> Handle<Image> {
+    const SZ: usize = 512;
+    let mut bytes = vec![0u8; SZ * SZ * 4];
+    for py in 0..SZ {
+        // v in [0, 1] bottom-to-top
+        let v = 1.0 - (py as f32 + 0.5) / SZ as f32;
+        for px in 0..SZ {
+            let u = (px as f32 + 0.5) / SZ as f32;
+            let x = u * 2.0 - 1.0;
+            let y = v * 2.0 - 1.0;
+
+            // 1. Deep Song ink-celadon antique silk base gradient + subtle vertical weave
+            let weave = ((px as f32 * 0.45).sin() * 0.5 + (py as f32 * 0.35).cos() * 0.5) * 0.008;
+            let mut r = 0.055 + 0.085 * v + weave;
+            let mut g = 0.088 + 0.115 * v + weave;
+            let mut b = 0.105 + 0.095 * v + weave;
+
+            // 2. Warm antique golden-silk halo behind the Hero's upper silhouette (`u=0.5, v=0.58`)
+            let halo_d = ((u - 0.50) * 1.15).hypot((v - 0.58) * 1.05);
+            let halo = (-halo_d * halo_d * 4.2).exp();
+            r += halo * 0.22;
+            g += halo * 0.19;
+            b += halo * 0.10;
+
+            // Delicate concentric moon-disc scroll seal behind shoulders
+            let moon_ring = (halo_d - 0.29).abs();
+            let ring_a = (1.0 - sstep(0.002, 0.011, moon_ring)) * 0.28;
+            r = r * (1.0 - ring_a) + 0.88 * ring_a;
+            g = g * (1.0 - ring_a) + 0.74 * ring_a;
+            b = b * (1.0 - ring_a) + 0.42 * ring_a;
+
+            // 3. Far azurite misty Song peaks (layered sinusoidal ridgelines)
+            let far_h = 0.52
+                + 0.13 * (u * 5.2 + 0.6).sin()
+                + 0.07 * (u * 11.4 - 1.1).cos()
+                + 0.03 * (u * 23.0).sin();
+            if v < far_h {
+                let depth = ((far_h - v) * 3.8).clamp(0.0, 1.0);
+                let mist = (1.0 - depth).powf(1.6);
+                let m_r = 0.11 + mist * 0.12;
+                let m_g = 0.21 + mist * 0.14;
+                let m_b = 0.24 + mist * 0.12;
+                let a = sstep(0.0, 0.025, far_h - v) * 0.82;
+                r = r * (1.0 - a) + m_r * a;
+                g = g * (1.0 - a) + m_g * a;
+                b = b * (1.0 - a) + m_b * a;
+            }
+
+            // 4. Mid malachite mineral peaks with gold-ochre ridge highlight
+            let mid_h = 0.37
+                + 0.14 * (u * 4.4 - 0.9).sin().abs()
+                + 0.06 * (u * 9.8 + 1.4).sin()
+                + 0.025 * (u * 19.2).cos();
+            if v < mid_h {
+                let d = mid_h - v;
+                let crest = (1.0 - sstep(0.0, 0.035, d)) * 0.42;
+                let m_r = 0.08 + crest * 0.48;
+                let m_g = 0.23 + crest * 0.34;
+                let m_b = 0.20 + crest * 0.08;
+                let a = sstep(0.0, 0.018, d) * 0.90;
+                r = r * (1.0 - a) + m_r * a;
+                g = g * (1.0 - a) + m_g * a;
+                b = b * (1.0 - a) + m_b * a;
+            }
+
+            // 5. Drifting golden-ivory cloud mist ribbon separating mid & foreground crags
+            let mist_y = 0.29 + 0.025 * (u * 6.5).sin();
+            let mist_band = (-((v - mist_y) / 0.055).powi(2)).exp() * 0.26;
+            r = r * (1.0 - mist_band) + 0.72 * mist_band;
+            g = g * (1.0 - mist_band) + 0.66 * mist_band;
+            b = b * (1.0 - mist_band) + 0.50 * mist_band;
+
+            // 6. Near dark pine-ink rocky foreground slopes framing the pedestal
+            let near_h = 0.19 + 0.09 * (x * x) + 0.03 * (u * 15.0 + 0.4).sin();
+            if v < near_h {
+                let a = sstep(0.0, 0.020, near_h - v) * 0.92;
+                r = r * (1.0 - a) + 0.045 * a;
+                g = g * (1.0 - a) + 0.068 * a;
+                b = b * (1.0 - a) + 0.072 * a;
+            }
+
+            // 7. Gentle museum vignette + faint antique gold scroll edge border
+            let vig = (1.0 - (x * x * 0.36 + y * y * 0.26)).clamp(0.42, 1.0);
+            r *= vig;
+            g *= vig;
+            b *= vig;
+
+            let edge = x.abs().max(y.abs());
+            if edge > 0.94 && edge < 0.955 {
+                r = r * 0.65 + 0.86 * 0.35;
+                g = g * 0.65 + 0.72 * 0.35;
+                b = b * 0.65 + 0.40 * 0.35;
+            }
+
+            let idx = (py * SZ + px) * 4;
+            bytes[idx] = (r.clamp(0.0, 1.0) * 255.0) as u8;
+            bytes[idx + 1] = (g.clamp(0.0, 1.0) * 255.0) as u8;
+            bytes[idx + 2] = (b.clamp(0.0, 1.0) * 255.0) as u8;
+            bytes[idx + 3] = 255;
+        }
+    }
+    let img = Image::new(
+        Extent3d {
+            width: SZ as u32,
+            height: SZ as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        bytes,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    images.add(img)
+}
+
+/// M51: Bakes a deterministic `512×512` woven Northern Song obsidian-silk damask (`玄墨宋锦团花云纹`)
+/// backdrop for `KeyC` (`侠客行卷`) — fine silk warp/weft grain, diagonal Song lattice brocade,
+/// subtle bronze-gold ruyi cloud medallions, and warm antique parchment-edge patina!
+fn bake_drawer_silk_backdrop(images: &mut Assets<Image>) -> Handle<Image> {
+    const SZ: usize = 512;
+    let mut bytes = vec![0u8; SZ * SZ * 4];
+    for py in 0..SZ {
+        let v = (py as f32 + 0.5) / SZ as f32;
+        for px in 0..SZ {
+            let u = (px as f32 + 0.5) / SZ as f32;
+            let x = u * 2.0 - 1.0;
+            let y = v * 2.0 - 1.0;
+
+            // Fine Song silk damask warp + weft threads + micro organic fiber slub
+            let warp = (px as f32 * 1.55).sin() * 0.5 + 0.5;
+            let weft = (py as f32 * 1.35 + (px as f32 * 0.12).sin() * 1.4).sin() * 0.5 + 0.5;
+            let twill = (((px + py) as f32) * 0.65).sin() * 0.5 + 0.5;
+            let fiber = (warp * 0.42 + weft * 0.38 + twill * 0.20) - 0.5;
+
+            // Repeating Northern Song geometric diamond-lattice brocade (`龟背锦纹`)
+            let gx = (u * 14.0).fract() - 0.5;
+            let gy = (v * 9.0).fract() - 0.5;
+            let diamond = (gx.abs() + gy.abs() - 0.44).abs();
+            let lattice = 1.0 - sstep(0.014, 0.046, diamond);
+            let inner_d = (gx.abs() + gy.abs() - 0.22).abs();
+            let floret = (1.0 - sstep(0.012, 0.040, inner_d)) * 0.65;
+
+            // Subtle cloud-scroll watermarks (`云纹暗花`) drifting across upper & lower bands
+            let cloud_w = ((u * 18.0 + (v * 9.0).sin() * 1.8).sin()
+                * (v * 14.0 + (u * 7.0).cos() * 1.4).cos())
+            .abs();
+            let damask_sheen = (lattice * 0.55 + floret * 0.45 + cloud_w * 0.28).clamp(0.0, 1.0);
+
+            // Warm museum obsidian-lacquer silk base with subtle top-center lantern glow
+            let lamp_d = ((u - 0.50) * 1.1).hypot((v - 0.34) * 1.4);
+            let lamp_glow = (-lamp_d * lamp_d * 2.6).exp();
+            let mut r = 0.082 + lamp_glow * 0.056 + fiber * 0.032 + damask_sheen * 0.072;
+            let mut g = 0.070 + lamp_glow * 0.045 + fiber * 0.026 + damask_sheen * 0.058;
+            let mut b = 0.058 + lamp_glow * 0.028 + fiber * 0.020 + damask_sheen * 0.038;
+
+            // Delicate antique-gold double key-fret frame border along outer edges
+            let edge = x.abs().max(y.abs());
+            if (edge > 0.962 && edge < 0.974) || (edge > 0.940 && edge < 0.946) {
+                r = r * 0.58 + 0.84 * 0.42;
+                g = g * 0.58 + 0.68 * 0.42;
+                b = b * 0.58 + 0.36 * 0.42;
+            }
+
+            // Gentle museum vignette framing the scroll
+            let vig = (1.0 - (x * x * 0.24 + y * y * 0.20)).clamp(0.62, 1.0);
+            r *= vig;
+            g *= vig;
+            b *= vig;
+
+            let idx = (py * SZ + px) * 4;
+            bytes[idx] = (r.clamp(0.0, 1.0) * 255.0) as u8;
+            bytes[idx + 1] = (g.clamp(0.0, 1.0) * 255.0) as u8;
+            bytes[idx + 2] = (b.clamp(0.0, 1.0) * 255.0) as u8;
+            bytes[idx + 3] = 248;
+        }
+    }
+    let img = Image::new(
+        Extent3d {
+            width: SZ as u32,
+            height: SZ as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        bytes,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    images.add(img)
 }

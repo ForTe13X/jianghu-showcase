@@ -14,20 +14,45 @@
 //! - Center-right: pure calligraphic combo stamp revealed only while `combo_hits >= 2`.
 
 use crate::{
-    SimRes, actors::ActorMaterials, character_ui::CharacterDrawerState, showcase::ShowcaseDirector,
+    FrameSimDelta, SimRes, TimeOfDay, actors::ActorMaterials, character_ui::CharacterDrawerState,
+    showcase::ShowcaseDirector, ui_icons::WuxiaIconAtlas, world_map::WorldMapState,
 };
 use bevy::{
     prelude::*,
     text::{FontSize, FontSource},
 };
 use jianghu_sim::{
-    RAGE_MAX_BPS,
+    AI_DEAD, RAGE_MAX_BPS,
     deck::{OFFERINGS_PER_PAGE, PAGE_COUNT},
 };
 
 const PAGE_LABELS_MIN: [&str; PAGE_COUNT] = ["一 锋刃", "二 五行", "三 擒拿"];
+const PAGE_LABELS_EN: [&str; PAGE_COUNT] = ["I Blade", "II Elem", "III Grip"];
 const SLOT_KEYS_MIN: [&str; OFFERINGS_PER_PAGE] = ["X", "Y", "B"];
 const ULT_SIGILS: [&str; PAGE_COUNT] = ["剑", "焚", "雷"];
+
+/// M43 Smooth trailing damage-ease ghost HP state for Player and Target/Boss MMORPG unit frames
+/// (*Elden Ring* × *Where Winds Meet* × *Justice Online* tactile hit readability).
+#[derive(Resource, Clone, Copy)]
+pub struct HudHpEaseState {
+    pub player_ghost_pct: f32,
+    pub player_hold_s: f32,
+    pub target_ghost_pct: f32,
+    pub target_hold_s: f32,
+    pub last_target_id: Option<u32>,
+}
+
+impl Default for HudHpEaseState {
+    fn default() -> Self {
+        Self {
+            player_ghost_pct: 100.0,
+            player_hold_s: 0.0,
+            target_ghost_pct: 100.0,
+            target_hold_s: 0.0,
+            last_target_id: None,
+        }
+    }
+}
 
 fn font_px(font: &Handle<Font>, px: f32) -> TextFont {
     TextFont {
@@ -48,6 +73,10 @@ fn ink_shadow() -> TextShadow {
 pub struct HudDebugState {
     pub visible: bool,
 }
+
+/// M41 Live Internationalization Locale (`[F11]` cycles `中` -> `中/EN` -> `EN`).
+#[derive(Resource, Default, Clone, Copy)]
+pub struct ActiveUiLocale(pub jianghu_core::UiLocale);
 
 /// Live state for the **Elden Ring 4-Slot Cross-HUD (`十字御器槽`)** + **Soul Sacrifice Delta**
 /// shoulder-hold modifier indicator (`LB`/`RB`).
@@ -83,6 +112,16 @@ pub const CROSS_MENPAI_RGB: [[f32; 3]; 6] = [
 
 pub const CROSS_ELIXIR_NAMES: [&str; 4] = ["清蒸河鲤", "灵芝回春", "参茸暖锅", "行旅水囊"];
 
+/// M46 Zero-re-layout Bevy `Text` updater: inspects `as_ref().0` before mutating so unchanged
+/// strings never trip Bevy's `Changed<Text>` / `cosmic-text` glyph-reshaping pipeline.
+#[inline]
+fn set_text_if_changed(txt: &mut Mut<'_, Text>, next: &str) {
+    if txt.as_ref().0 != next {
+        txt.0.clear();
+        txt.0.push_str(next);
+    }
+}
+
 #[derive(Component)]
 pub struct HudMainLayer;
 #[derive(Component)]
@@ -93,6 +132,8 @@ pub struct HudDebugText;
 pub struct HudPlaceTitle;
 #[derive(Component)]
 pub struct HudPlaceSub;
+#[derive(Component)]
+pub struct HudWeatherText;
 #[derive(Component)]
 pub struct HudStatusChipWrap;
 #[derive(Component)]
@@ -108,25 +149,41 @@ pub struct HudCaptionText;
 #[derive(Component)]
 pub struct HudBossWrap;
 #[derive(Component)]
+pub struct HudBossRankText;
+#[derive(Component)]
 pub struct HudBossName;
 #[derive(Component)]
 pub struct HudBossEnrage;
 #[derive(Component)]
+pub struct HudBossHpPct;
+#[derive(Component)]
 pub struct HudBossCast;
+#[derive(Component)]
+pub struct HudBossHpGhost;
 #[derive(Component)]
 pub struct HudBossHpFill;
 #[derive(Component)]
 pub struct HudBossPostureFill;
 #[derive(Component)]
+pub struct HudBossCastTrack;
+#[derive(Component)]
+pub struct HudBossCastFill;
+#[derive(Component)]
 pub struct HudWhisperLine(pub usize);
 #[derive(Component)]
 pub struct HudBuildMark;
+#[derive(Component)]
+pub struct HudSectCrestImg;
+#[derive(Component)]
+pub struct HudSectRankText;
 #[derive(Component)]
 pub struct HudFuryPip(pub u8);
 #[derive(Component)]
 pub struct HudFuryPill;
 #[derive(Component)]
 pub struct HudEmpowerPill;
+#[derive(Component)]
+pub struct HudHpGhostBar;
 #[derive(Component)]
 pub struct HudHpBar;
 #[derive(Component)]
@@ -156,6 +213,10 @@ pub struct HudSlotCard(pub usize);
 #[derive(Component)]
 pub struct HudSlotStripe(pub usize);
 #[derive(Component)]
+pub struct HudSlotIcon(pub usize);
+#[derive(Component)]
+pub struct HudSlotCdCurtain(pub usize);
+#[derive(Component)]
 pub struct HudSlotTitle(pub usize);
 #[derive(Component)]
 pub struct HudSlotKey(pub usize);
@@ -168,6 +229,8 @@ pub struct HudRageRing;
 #[derive(Component)]
 pub struct HudRageFill;
 #[derive(Component)]
+pub struct HudRageIcon;
+#[derive(Component)]
 pub struct HudRageSigil;
 #[derive(Component)]
 pub struct HudRageCaption;
@@ -176,6 +239,8 @@ pub struct HudLifePillsText;
 #[derive(Component)]
 pub struct HudCrossCard(pub u8); // 0=Up(Menpai), 1=Left(Stance), 2=Right(Weapon), 3=Down(Elixir)
 #[derive(Component)]
+pub struct HudCrossIcon(pub u8);
+#[derive(Component)]
 pub struct HudCrossTitle(pub u8);
 #[derive(Component)]
 pub struct HudCrossStripe(pub u8);
@@ -183,10 +248,18 @@ pub struct HudCrossStripe(pub u8);
 pub struct HudShoulderBadge(pub u8); // 0=LB, 1=RB
 
 #[allow(clippy::too_many_lines)]
-pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_caption: bool) {
+pub fn spawn_hud(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    icons: &WuxiaIconAtlas,
+    show_caption: bool,
+) {
     commands.insert_resource(HudDebugState::default());
+    commands.insert_resource(ActiveUiLocale::default());
     commands.insert_resource(EldenCrossState::default());
+    commands.insert_resource(HudHpEaseState::default());
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
+    let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
     let ivory = Color::srgb(0.96, 0.94, 0.89);
     let parchment = Color::srgba(0.89, 0.85, 0.76, 0.86);
     let gold_soft = Color::srgba(0.88, 0.77, 0.54, 0.62);
@@ -251,6 +324,25 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         TextColor(ivory),
                         shadow,
                     ));
+                    // M43 Crisp Weather/Solar Emblem Pill inside Top-Left Header
+                    row.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(6.0), Val::Px(1.5)),
+                            border: UiRect::all(Val::Px(0.8)),
+                            border_radius: BorderRadius::all(Val::Px(9.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.10, 0.12, 0.14, 0.72)),
+                        BorderColor::all(Color::srgba(0.92, 0.78, 0.48, 0.44)),
+                    ))
+                    .with_children(|wp| {
+                        wp.spawn((
+                            HudWeatherText,
+                            Text::new("晴 · 日丽"),
+                            font_px(&ui_font, 9.2),
+                            TextColor(Color::srgb(0.96, 0.88, 0.62)),
+                        ));
+                    });
                 });
                 // Whisper-fine champagne-gold filigree divider
                 tl.spawn((
@@ -281,7 +373,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     sub.spawn((
                         HudPlaceSub,
                         Text::new("晴昼 · 申时"),
-                        font_px(&font, 10.0),
+                        font_px(&ui_font, 10.8),
                         TextColor(parchment),
                         shadow,
                     ));
@@ -330,7 +422,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     chip.spawn((
                         HudStatusChipText,
                         Text::new(""),
-                        font_px(&font, 9.2),
+                        font_px(&ui_font, 10.5),
                         TextColor(Color::srgb(0.96, 0.89, 0.72)),
                         shadow,
                     ));
@@ -353,7 +445,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     dbg.spawn((
                         HudDebugText,
                         Text::new(""),
-                        font_px(&font, 9.5),
+                        font_px(&ui_font, 10.5),
                         TextColor(parchment),
                     ));
                 });
@@ -365,31 +457,31 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     HudCaptionWrap,
                     Node {
                         position_type: PositionType::Absolute,
-                        top: Val::Px(19.0),
+                        top: Val::Px(18.0),
                         left: Val::Percent(50.0),
-                        margin: UiRect::left(Val::Px(-220.0)),
-                        width: Val::Px(440.0),
-                        padding: UiRect::axes(Val::Px(16.0), Val::Px(5.0)),
+                        margin: UiRect::left(Val::Px(-270.0)),
+                        width: Val::Px(540.0),
+                        padding: UiRect::axes(Val::Px(18.0), Val::Px(5.5)),
                         border: UiRect::vertical(Val::Px(1.0)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.028, 0.035, 0.046, 0.54)),
-                    BorderColor::all(Color::srgba(0.88, 0.77, 0.54, 0.42)),
+                    BackgroundColor(Color::srgba(0.024, 0.030, 0.042, 0.64)),
+                    BorderColor::all(Color::srgba(0.88, 0.77, 0.54, 0.50)),
                 ))
                 .with_children(|cap| {
                     cap.spawn((
                         HudCaptionText,
                         Text::new(""),
-                        font_px(&font, 11.0),
+                        font_px(&font, 12.6),
                         TextColor(ivory),
                         shadow,
                     ));
                 });
             }
 
-            // --- 2b. Top-center: Minimalist Song-ink Raid Boss HP / Posture / Telegraph hairline ---
+            // --- 2b. Top-center: M43 AAA MMORPG Target / Raid Boss Frame (Rank Crest + HP% + Trailing Ghost Ease + Threshold Ticks + Cast Bar) ---
             let boss_top = if show_caption { 54.0 } else { 20.0 };
             root.spawn((
                 HudBossWrap,
@@ -397,16 +489,17 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     position_type: PositionType::Absolute,
                     top: Val::Px(boss_top),
                     left: Val::Percent(50.0),
-                    margin: UiRect::left(Val::Px(-208.0)),
-                    width: Val::Px(416.0),
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                    margin: UiRect::left(Val::Px(-224.0)),
+                    width: Val::Px(448.0),
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(3.5),
-                    border: UiRect::bottom(Val::Px(1.0)),
+                    row_gap: Val::Px(4.0),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(4.0)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.022, 0.028, 0.040, 0.70)),
-                BorderColor::all(Color::srgba(0.86, 0.68, 0.42, 0.38)),
+                BackgroundColor(Color::srgba(0.022, 0.028, 0.040, 0.82)),
+                BorderColor::all(Color::srgba(0.90, 0.74, 0.44, 0.56)),
                 Visibility::Hidden,
             ))
             .with_children(|bb| {
@@ -421,60 +514,129 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     row.spawn(Node {
                         flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(7.0),
+                        column_gap: Val::Px(6.5),
                         ..default()
                     })
                     .with_children(|left| {
                         left.spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(5.5), Val::Px(1.5)),
+                                border: UiRect::all(Val::Px(0.8)),
+                                border_radius: BorderRadius::all(Val::Px(2.5)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.56, 0.14, 0.11, 0.90)),
+                            BorderColor::all(Color::srgba(0.98, 0.82, 0.44, 0.72)),
+                        ))
+                        .with_children(|rk| {
+                            rk.spawn((
+                                HudBossRankText,
+                                Text::new("宗师首领"),
+                                font_px(&ui_font, 8.8),
+                                TextColor(Color::srgb(0.99, 0.92, 0.74)),
+                            ));
+                        });
+                        left.spawn((
                             HudBossName,
                             Text::new(""),
-                            font_px(&font, 11.4),
+                            font_px(&font, 12.8),
                             TextColor(ivory),
                             shadow,
                         ));
                         left.spawn((
                             HudBossEnrage,
                             Text::new("狂暴"),
-                            font_px(&font, 8.8),
-                            TextColor(Color::srgb(0.98, 0.34, 0.24)),
+                            font_px(&ui_font, 9.8),
+                            TextColor(Color::srgb(0.99, 0.36, 0.24)),
                             shadow,
                             Visibility::Hidden,
                         ));
                     });
-                    row.spawn((
-                        HudBossCast,
-                        Text::new(""),
-                        font_px(&font, 9.5),
-                        TextColor(Color::srgb(0.98, 0.78, 0.40)),
-                        shadow,
-                    ));
+                    row.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|right| {
+                        right.spawn((
+                            HudBossCast,
+                            Text::new(""),
+                            font_px(&ui_font, 10.2),
+                            TextColor(Color::srgb(0.99, 0.82, 0.38)),
+                            shadow,
+                        ));
+                        right.spawn((
+                            HudBossHpPct,
+                            Text::new("100%"),
+                            font_px(&ui_font, 10.6),
+                            TextColor(Color::srgb(0.96, 0.92, 0.84)),
+                            shadow,
+                        ));
+                    });
                 });
+                // Layered Boss HP Track: Trailing Champagne Ghost Ease + Crimson Fill + 25/50/75% Ticks
                 bb.spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        height: Val::Px(5.2),
+                        height: Val::Px(8.0),
+                        border: UiRect::all(Val::Px(0.8)),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.08, 0.05, 0.05, 0.86)),
+                    BackgroundColor(Color::srgba(0.08, 0.05, 0.05, 0.90)),
+                    BorderColor::all(Color::srgba(0.86, 0.72, 0.44, 0.38)),
                 ))
                 .with_children(|trk| {
                     trk.spawn((
-                        HudBossHpFill,
+                        HudBossHpGhost,
                         Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
                             width: Val::Percent(100.0),
                             height: Val::Percent(100.0),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.76, 0.16, 0.14)),
+                        BackgroundColor(Color::srgb(0.96, 0.86, 0.56)),
                     ));
+                    trk.spawn((
+                        HudBossHpFill,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.80, 0.17, 0.14)),
+                    ));
+                    for pct in [25.0f32, 50.0, 75.0] {
+                        trk.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Percent(pct),
+                                top: Val::Px(0.0),
+                                width: Val::Px(1.0),
+                                height: Val::Percent(100.0),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.04, 0.04, 0.05, 0.58)),
+                        ));
+                    }
                 });
+                // Posture gauge
                 bb.spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        height: Val::Px(2.4),
+                        height: Val::Px(3.0),
+                        border_radius: BorderRadius::all(Val::Px(1.0)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.06, 0.06, 0.07, 0.78)),
+                    BackgroundColor(Color::srgba(0.06, 0.06, 0.07, 0.82)),
                 ))
                 .with_children(|ptrk| {
                     ptrk.spawn((
@@ -484,7 +646,31 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                             height: Val::Percent(100.0),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.88, 0.70, 0.34)),
+                        BackgroundColor(Color::srgb(0.90, 0.72, 0.34)),
+                    ));
+                });
+                // Telegraph Cast Progress Bar (shown only while target is winding up a martial art)
+                bb.spawn((
+                    HudBossCastTrack,
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Px(3.0),
+                        border_radius: BorderRadius::all(Val::Px(1.0)),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.07, 0.05, 0.04, 0.85)),
+                    Visibility::Hidden,
+                ))
+                .with_children(|ctrk| {
+                    ctrk.spawn((
+                        HudBossCastFill,
+                        Node {
+                            width: Val::Percent(0.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.99, 0.74, 0.24)),
                     ));
                 });
             });
@@ -548,7 +734,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                 cw.spawn((
                     HudComboRank,
                     Text::new("锋芒初露"),
-                    font_px(&font, 9.2),
+                    font_px(&font, 11.0),
                     TextColor(Color::srgb(0.95, 0.84, 0.56)),
                     shadow,
                 ));
@@ -565,7 +751,13 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                 ..default()
             })
             .with_children(|bl_row| {
-                // 4a. Elden Ring 4-Slot Diamond Cross-HUD (`十字御器槽`) in Tale of Wuxia ink-lacquer style
+                // 4a. Elden Ring 4-Slot Diamond Cross-HUD (`十字御器槽`) upgraded with painted art icons
+                let cross_icons: [Handle<Image>; 4] = [
+                    icons.skills[4].clone(),
+                    icons.skills[0].clone(),
+                    icons.equip[0].clone(),
+                    icons.gastro[0].clone(),
+                ];
                 let spawn_cross_tile = |parent: &mut ChildSpawnerCommands,
                                         slot: u8,
                                         arrow: &str,
@@ -575,17 +767,17 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         .spawn((
                             HudCrossCard(slot),
                             Node {
-                                width: Val::Px(74.0),
-                                height: Val::Px(32.0),
+                                width: Val::Px(92.0),
+                                height: Val::Px(34.0),
                                 border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::all(Val::Px(2.5)),
+                                border_radius: BorderRadius::all(Val::Px(3.0)),
                                 flex_direction: FlexDirection::Row,
-                                align_items: AlignItems::Stretch,
+                                align_items: AlignItems::Center,
                                 overflow: Overflow::clip(),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(0.062, 0.052, 0.044, 0.78)),
-                            BorderColor::all(Color::srgba(0.86, 0.72, 0.44, 0.44)),
+                            BackgroundColor(Color::srgba(0.062, 0.052, 0.044, 0.82)),
+                            BorderColor::all(Color::srgba(0.86, 0.72, 0.44, 0.48)),
                         ))
                         .with_children(|c| {
                             c.spawn((
@@ -597,9 +789,19 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                                 },
                                 BackgroundColor(accent),
                             ));
+                            c.spawn((
+                                HudCrossIcon(slot),
+                                ImageNode::new(cross_icons[slot as usize % 4].clone()),
+                                Node {
+                                    width: Val::Px(20.0),
+                                    height: Val::Px(20.0),
+                                    margin: UiRect::left(Val::Px(4.0)),
+                                    ..default()
+                                },
+                            ));
                             c.spawn(Node {
                                 flex_grow: 1.0,
-                                padding: UiRect::axes(Val::Px(5.0), Val::Px(2.5)),
+                                padding: UiRect::axes(Val::Px(4.5), Val::Px(2.0)),
                                 flex_direction: FlexDirection::Column,
                                 justify_content: JustifyContent::SpaceBetween,
                                 ..default()
@@ -607,13 +809,13 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                             .with_children(|inn| {
                                 inn.spawn((
                                     Text::new(arrow),
-                                    font_px(&font, 7.6),
-                                    TextColor(Color::srgba(0.90, 0.78, 0.48, 0.90)),
+                                    font_px(&ui_font, 8.6),
+                                    TextColor(Color::srgba(0.92, 0.80, 0.50, 0.94)),
                                 ));
                                 inn.spawn((
                                     HudCrossTitle(slot),
                                     Text::new(init_txt),
-                                    font_px(&font, 9.6),
+                                    font_px(&ui_font, 10.4),
                                     TextColor(ivory),
                                     shadow,
                                 ));
@@ -669,7 +871,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                                 .with_children(|hub| {
                                     hub.spawn((
                                         Text::new("十"),
-                                        font_px(&font, 8.2),
+                                        font_px(&ui_font, 10.0),
                                         TextColor(Color::srgb(0.92, 0.80, 0.50)),
                                     ));
                                 });
@@ -691,7 +893,64 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         );
                     });
 
-                // 4b. Whispers, uniform/stance & HP/Qi vital ribbons
+                // 4b-crest: M43 Circular Gilded Sect Crest Medallion (Justice Online / Tianlong Babu anchor!)
+                bl_row
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(3.0),
+                        margin: UiRect::bottom(Val::Px(4.0)),
+                        ..default()
+                    })
+                    .with_children(|crest| {
+                        crest
+                            .spawn((
+                                Node {
+                                    width: Val::Px(44.0),
+                                    height: Val::Px(44.0),
+                                    border: UiRect::all(Val::Px(1.6)),
+                                    border_radius: BorderRadius::all(Val::Px(22.0)),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    overflow: Overflow::clip(),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.055, 0.048, 0.042, 0.88)),
+                                BorderColor::all(Color::srgba(0.94, 0.80, 0.46, 0.84)),
+                            ))
+                            .with_children(|med| {
+                                med.spawn((
+                                    HudSectCrestImg,
+                                    ImageNode::new(icons.skills[0].clone()),
+                                    Node {
+                                        width: Val::Px(34.0),
+                                        height: Val::Px(34.0),
+                                        ..default()
+                                    },
+                                ));
+                            });
+                        crest
+                            .spawn((
+                                Node {
+                                    padding: UiRect::axes(Val::Px(6.0), Val::Px(1.0)),
+                                    border: UiRect::all(Val::Px(0.8)),
+                                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.04, 0.045, 0.055, 0.78)),
+                                BorderColor::all(Color::srgba(0.88, 0.76, 0.46, 0.48)),
+                            ))
+                            .with_children(|rk| {
+                                rk.spawn((
+                                    HudSectRankText,
+                                    Text::new("丐帮"),
+                                    font_px(&ui_font, 8.8),
+                                    TextColor(Color::srgb(0.96, 0.88, 0.60)),
+                                ));
+                            });
+                    });
+
+                // 4b. Whispers, uniform/stance & HP/Qi vital ribbons (with trailing damage-ease ghost bar!)
                 bl_row
                     .spawn(Node {
                         flex_direction: FlexDirection::Column,
@@ -699,173 +958,201 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         ..default()
                     })
                     .with_children(|bl| {
-                // Two quiet floating whispers resting on a soft smoke veil for crisp daylight readability
-                bl.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(2.5),
-                        margin: UiRect::bottom(Val::Px(3.0)),
-                        padding: UiRect::axes(Val::Px(7.0), Val::Px(3.5)),
-                        border_radius: BorderRadius::all(Val::Px(2.0)),
-                        max_width: Val::Px(348.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.025, 0.030, 0.038, 0.38)),
-                ))
-                .with_children(|feed| {
-                    for line_idx in 0..2usize {
-                        feed.spawn((
-                            HudWhisperLine(line_idx),
-                            Text::new(""),
-                            font_px(&font, 9.5),
-                            TextColor(parchment),
-                            shadow,
-                        ));
-                    }
-                });
+                        // Two quiet floating whispers resting on a soft smoke veil for crisp daylight readability
+                        bl.spawn((
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(2.5),
+                                margin: UiRect::bottom(Val::Px(3.0)),
+                                padding: UiRect::axes(Val::Px(7.0), Val::Px(3.5)),
+                                border_radius: BorderRadius::all(Val::Px(2.0)),
+                                max_width: Val::Px(348.0),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.025, 0.030, 0.038, 0.38)),
+                        ))
+                        .with_children(|feed| {
+                            for line_idx in 0..2usize {
+                                feed.spawn((
+                                    HudWhisperLine(line_idx),
+                                    Text::new(""),
+                                    font_px(&ui_font, 10.6),
+                                    TextColor(parchment),
+                                    shadow,
+                                ));
+                            }
+                        });
 
-                // Subtle uniform · stance line + segmented `怒火` ember pips + dynamic combat state gleams
-                bl.spawn(Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|meta| {
-                    meta.spawn((
-                        HudBuildMark,
-                        Text::new("行者布衣 · 衡脉"),
-                        font_px(&font, 10.0),
-                        TextColor(parchment),
-                        shadow,
-                    ));
-                    meta.spawn(Node {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(2.0),
-                        ..default()
-                    })
-                    .with_children(|pips| {
-                        for idx in 0..8u8 {
-                            pips.spawn((
-                                HudFuryPip(idx),
-                                Node {
-                                    width: Val::Px(5.0),
-                                    height: Val::Px(3.6),
-                                    border_radius: BorderRadius::all(Val::Px(1.0)),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgb(0.98, 0.56, 0.24)),
+                        // Subtle uniform · stance line + segmented `怒火` ember pips + dynamic combat state gleams
+                        bl.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|meta| {
+                            meta.spawn((
+                                HudBuildMark,
+                                Text::new("行者布衣 · 衡脉"),
+                                font_px(&ui_font, 10.8),
+                                TextColor(parchment),
+                                shadow,
+                            ));
+                            meta.spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(2.0),
+                                ..default()
+                            })
+                            .with_children(|pips| {
+                                for idx in 0..8u8 {
+                                    pips.spawn((
+                                        HudFuryPip(idx),
+                                        Node {
+                                            width: Val::Px(5.0),
+                                            height: Val::Px(3.6),
+                                            border_radius: BorderRadius::all(Val::Px(1.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgb(0.98, 0.56, 0.24)),
+                                        Visibility::Hidden,
+                                    ));
+                                }
+                            });
+                            meta.spawn((
+                                HudFuryPill,
+                                Text::new(""),
+                                font_px(&ui_font, 10.2),
+                                TextColor(Color::srgb(0.98, 0.62, 0.30)),
+                                shadow,
                                 Visibility::Hidden,
                             ));
-                        }
-                    });
-                    meta.spawn((
-                        HudFuryPill,
-                        Text::new(""),
-                        font_px(&font, 9.0),
-                        TextColor(Color::srgb(0.98, 0.62, 0.30)),
-                        shadow,
-                        Visibility::Hidden,
-                    ));
-                    meta.spawn((
-                        HudEmpowerPill,
-                        Text::new("蓄劲"),
-                        font_px(&font, 9.5),
-                        TextColor(Color::srgb(0.98, 0.84, 0.38)),
-                        shadow,
-                        Visibility::Hidden,
-                    ));
-                });
-
-                // Slender cinnabar HP hairline ribbon + crisp tabular HP readout
-                bl.spawn(Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|hp_row| {
-                    hp_row
-                        .spawn((
-                            Node {
-                                width: Val::Px(224.0),
-                                height: Val::Px(6.2),
-                                border: UiRect::all(Val::Px(0.9)),
-                                border_radius: BorderRadius::all(Val::Px(2.0)),
-                                overflow: Overflow::clip(),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.036, 0.042, 0.052, 0.72)),
-                            BorderColor::all(Color::srgba(0.88, 0.77, 0.54, 0.42)),
-                        ))
-                        .with_children(|track| {
-                            track.spawn((
-                                HudHpBar,
-                                Node {
-                                    width: Val::Percent(100.0),
-                                    height: Val::Percent(100.0),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgb(0.82, 0.22, 0.18)),
+                            meta.spawn((
+                                HudEmpowerPill,
+                                Text::new("蓄劲"),
+                                font_px(&ui_font, 10.5),
+                                TextColor(Color::srgb(0.98, 0.84, 0.38)),
+                                shadow,
+                                Visibility::Hidden,
                             ));
                         });
-                    hp_row.spawn((
-                        HudHpNum,
-                        Text::new("600/600"),
-                        font_px(&font, 8.8),
-                        TextColor(Color::srgba(0.95, 0.92, 0.86, 0.86)),
-                        shadow,
-                    ));
-                });
 
-                // Narrower celadon-jade Qi breath ribbon + crisp Qi readout tucked delicately beneath
-                bl.spawn(Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|qi_row| {
-                    qi_row
-                        .spawn((
-                            Node {
-                                width: Val::Px(176.0),
-                                height: Val::Px(3.6),
-                                border_radius: BorderRadius::all(Val::Px(1.5)),
-                                overflow: Overflow::clip(),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.036, 0.052, 0.060, 0.68)),
-                        ))
-                        .with_children(|track| {
-                            track.spawn((
-                                HudQiBar,
-                                Node {
-                                    width: Val::Percent(100.0),
-                                    height: Val::Percent(100.0),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgb(0.28, 0.80, 0.72)),
+                        // M43 Layered Cinnabar HP Bar with Smooth Trailing Ghost Damage-Ease + 25/50/75% Ticks
+                        bl.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|hp_row| {
+                            hp_row
+                                .spawn((
+                                    Node {
+                                        width: Val::Px(232.0),
+                                        height: Val::Px(8.2),
+                                        border: UiRect::all(Val::Px(1.0)),
+                                        border_radius: BorderRadius::all(Val::Px(2.5)),
+                                        overflow: Overflow::clip(),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.036, 0.042, 0.052, 0.80)),
+                                    BorderColor::all(Color::srgba(0.88, 0.77, 0.54, 0.50)),
+                                ))
+                                .with_children(|track| {
+                                    track.spawn((
+                                        HudHpGhostBar,
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            left: Val::Px(0.0),
+                                            top: Val::Px(0.0),
+                                            width: Val::Percent(100.0),
+                                            height: Val::Percent(100.0),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgb(0.96, 0.84, 0.50)),
+                                    ));
+                                    track.spawn((
+                                        HudHpBar,
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            left: Val::Px(0.0),
+                                            top: Val::Px(0.0),
+                                            width: Val::Percent(100.0),
+                                            height: Val::Percent(100.0),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgb(0.84, 0.22, 0.18)),
+                                    ));
+                                    for pct in [25.0f32, 50.0, 75.0] {
+                                        track.spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                left: Val::Percent(pct),
+                                                top: Val::Px(0.0),
+                                                width: Val::Px(1.0),
+                                                height: Val::Percent(100.0),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgba(0.04, 0.04, 0.05, 0.42)),
+                                        ));
+                                    }
+                                });
+                            hp_row.spawn((
+                                HudHpNum,
+                                Text::new("600/600"),
+                                font_px(&ui_font, 10.4),
+                                TextColor(Color::srgba(0.96, 0.93, 0.87, 0.94)),
+                                shadow,
                             ));
                         });
-                    qi_row.spawn((
-                        HudQiNum,
-                        Text::new("180"),
-                        font_px(&font, 8.4),
-                        TextColor(Color::srgba(0.68, 0.90, 0.86, 0.84)),
-                        shadow,
-                    ));
-                });
 
-                // M17 Song copper ledger & active culinary/lodging/case micro-emblems
-                bl.spawn((
-                    HudLifePillsText,
-                    Text::new("5800文"),
-                    font_px(&font, 8.6),
-                    TextColor(Color::srgba(0.95, 0.85, 0.56, 0.92)),
-                    shadow,
-                ));
+                        // Narrower celadon-jade Qi breath ribbon + crisp Qi readout tucked delicately beneath
+                        bl.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|qi_row| {
+                            qi_row
+                                .spawn((
+                                    Node {
+                                        width: Val::Px(188.0),
+                                        height: Val::Px(4.4),
+                                        border_radius: BorderRadius::all(Val::Px(1.8)),
+                                        overflow: Overflow::clip(),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.036, 0.052, 0.060, 0.74)),
+                                ))
+                                .with_children(|track| {
+                                    track.spawn((
+                                        HudQiBar,
+                                        Node {
+                                            width: Val::Percent(100.0),
+                                            height: Val::Percent(100.0),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgb(0.28, 0.80, 0.72)),
+                                    ));
+                                });
+                            qi_row.spawn((
+                                HudQiNum,
+                                Text::new("180"),
+                                font_px(&ui_font, 10.0),
+                                TextColor(Color::srgba(0.68, 0.90, 0.86, 0.90)),
+                                shadow,
+                            ));
+                        });
+
+                        // M17 Song copper ledger & active culinary/lodging/case micro-emblems
+                        bl.spawn((
+                            HudLifePillsText,
+                            Text::new("5800文"),
+                            font_px(&ui_font, 10.2),
+                            TextColor(Color::srgba(0.95, 0.85, 0.56, 0.95)),
+                            shadow,
+                        ));
                     });
             });
 
@@ -906,7 +1193,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         ip.spawn((
                             HudInteractText,
                             Text::new(""),
-                            font_px(&font, 9.6),
+                            font_px(&ui_font, 10.8),
                             TextColor(Color::srgb(0.98, 0.88, 0.56)),
                             shadow,
                         ));
@@ -943,7 +1230,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         .with_children(|b| {
                             b.spawn((
                                 Text::new("LB"),
-                                font_px(&font, 8.2),
+                                font_px(&ui_font, 9.6),
                                 TextColor(Color::srgb(0.92, 0.80, 0.50)),
                             ));
                         });
@@ -958,7 +1245,7 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                                 t.spawn((
                                     HudPageLabel(page),
                                     Text::new(*label),
-                                    font_px(&font, 10.0),
+                                    font_px(&ui_font, 10.8),
                                     TextColor(ivory),
                                     shadow,
                                 ));
@@ -987,13 +1274,13 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         .with_children(|b| {
                             b.spawn((
                                 Text::new("RB"),
-                                font_px(&font, 8.2),
+                                font_px(&ui_font, 9.6),
                                 TextColor(Color::srgb(0.92, 0.80, 0.50)),
                             ));
                         });
                     });
 
-                    // Three sleek translucent obsidian Offering tiles
+                    // M43 Three Illustrated Offering Deck Tiles (Painted 32x32 Skill Art + Vertical Cooldown Curtain!)
                     deck.spawn(Node {
                         flex_direction: FlexDirection::Row,
                         column_gap: Val::Px(8.0),
@@ -1004,31 +1291,61 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                             row.spawn((
                                 HudSlotCard(slot),
                                 Node {
-                                    width: Val::Px(92.0),
-                                    height: Val::Px(44.0),
-                                    border: UiRect::all(Val::Px(1.0)),
-                                    border_radius: BorderRadius::all(Val::Px(2.5)),
+                                    width: Val::Px(118.0),
+                                    height: Val::Px(48.0),
+                                    border: UiRect::all(Val::Px(1.1)),
+                                    border_radius: BorderRadius::all(Val::Px(4.0)),
                                     flex_direction: FlexDirection::Row,
-                                    align_items: AlignItems::Stretch,
+                                    align_items: AlignItems::Center,
                                     overflow: Overflow::clip(),
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgba(0.032, 0.042, 0.054, 0.68)),
-                                BorderColor::all(Color::srgba(0.85, 0.75, 0.54, 0.28)),
+                                BackgroundColor(Color::srgba(0.032, 0.042, 0.054, 0.78)),
+                                BorderColor::all(Color::srgba(0.85, 0.75, 0.54, 0.34)),
                             ))
                             .with_children(|card| {
                                 card.spawn((
                                     HudSlotStripe(slot),
                                     Node {
-                                        width: Val::Px(2.5),
+                                        width: Val::Px(2.8),
                                         height: Val::Percent(100.0),
                                         ..default()
                                     },
                                     BackgroundColor(Color::srgb(0.24, 0.84, 0.72)),
                                 ));
+                                card.spawn((
+                                    Node {
+                                        width: Val::Px(34.0),
+                                        height: Val::Px(34.0),
+                                        margin: UiRect::left(Val::Px(5.0)),
+                                        padding: UiRect::all(Val::Px(2.0)),
+                                        border: UiRect::all(Val::Px(0.9)),
+                                        border_radius: BorderRadius::all(Val::Px(3.5)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        overflow: Overflow::clip(),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.02, 0.025, 0.032, 0.86)),
+                                    BorderColor::all(Color::srgba(0.88, 0.76, 0.48, 0.44)),
+                                ))
+                                .with_children(|ic| {
+                                    ic.spawn((
+                                        HudSlotIcon(slot),
+                                        ImageNode::new(
+                                            icons.skills[(slot + 1) % icons.skills.len()].clone(),
+                                        ),
+                                        Node {
+                                            width: Val::Px(29.0),
+                                            height: Val::Px(29.0),
+                                            ..default()
+                                        },
+                                    ));
+                                });
                                 card.spawn(Node {
                                     flex_grow: 1.0,
-                                    padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                                    height: Val::Percent(100.0),
+                                    padding: UiRect::axes(Val::Px(6.5), Val::Px(5.0)),
                                     flex_direction: FlexDirection::Column,
                                     justify_content: JustifyContent::SpaceBetween,
                                     ..default()
@@ -1037,16 +1354,33 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                                     inner.spawn((
                                         HudSlotTitle(slot),
                                         Text::new(""),
-                                        font_px(&font, 11.5),
+                                        font_px(&font, 11.4),
                                         TextColor(ivory),
+                                        shadow,
                                     ));
                                     inner.spawn((
                                         HudSlotKey(slot),
                                         Text::new(*key_ch),
-                                        font_px(&font, 9.0),
-                                        TextColor(Color::srgba(0.82, 0.78, 0.68, 0.72)),
+                                        font_px(&ui_font, 9.8),
+                                        TextColor(Color::srgba(0.90, 0.85, 0.72, 0.90)),
                                     ));
                                 });
+                                // Translucent dark vertical cooldown sweep curtain
+                                card.spawn((
+                                    HudSlotCdCurtain(slot),
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: Val::Px(0.0),
+                                        right: Val::Px(0.0),
+                                        bottom: Val::Px(0.0),
+                                        height: Val::Percent(0.0),
+                                        border: UiRect::top(Val::Px(1.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.015, 0.020, 0.032, 0.66)),
+                                    BorderColor::all(Color::srgba(0.95, 0.82, 0.46, 0.65)),
+                                    Visibility::Hidden,
+                                ));
                             });
                         }
                     });
@@ -1077,15 +1411,17 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     // Controller-first Soul Sacrifice Delta × Elden Ring × Tianlong Babu footer whisper
                     deck.spawn((
                         HudChargeHint,
-                        Text::new("LB/RB 魂献翻页 · X/Y/B 择诀 · RT 蓄力释放 · 十字键 法环御器 · Start/C 侠客行卷"),
-                        font_px(&font, 8.3),
-                        TextColor(Color::srgba(0.95, 0.92, 0.86, 0.82)),
+                        Text::new(
+                            "LB/RB 翻页 · X/Y/B 择诀 · RT 释放 · 十字键 御器 · C 行卷 · F11 中/EN",
+                        ),
+                        font_px(&ui_font, 9.8),
+                        TextColor(Color::srgba(0.95, 0.92, 0.86, 0.88)),
                         TextLayout::new(Justify::Right, LineBreak::NoWrap),
                         shadow,
                     ));
                 });
 
-                // Right adjacent: Sculptural Song lacquer chop seal (`印`) for the `绝学` Rage Gauge
+                // Right adjacent: M43 Sculptural Circular `绝学` Gilded Medallion Orb (60x60 px)
                 br.spawn(Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -1098,36 +1434,46 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                         .spawn((
                             HudRageRing,
                             Node {
-                                width: Val::Px(54.0),
-                                height: Val::Px(54.0),
-                                border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(4.0)),
+                                width: Val::Px(60.0),
+                                height: Val::Px(60.0),
+                                border: UiRect::all(Val::Px(2.0)),
+                                border_radius: BorderRadius::all(Val::Px(30.0)),
                                 overflow: Overflow::clip(),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(0.036, 0.042, 0.054, 0.76)),
-                            BorderColor::all(Color::srgba(0.88, 0.76, 0.50, 0.64)),
+                            BackgroundColor(Color::srgba(0.036, 0.042, 0.054, 0.84)),
+                            BorderColor::all(Color::srgba(0.92, 0.79, 0.48, 0.74)),
                         ))
                         .with_children(|ring| {
                             ring.spawn((
                                 HudRageFill,
                                 Node {
                                     position_type: PositionType::Absolute,
-                                    left: Val::Px(1.5),
-                                    right: Val::Px(1.5),
-                                    bottom: Val::Px(1.5),
+                                    left: Val::Px(0.0),
+                                    right: Val::Px(0.0),
+                                    bottom: Val::Px(0.0),
                                     height: Val::Percent(8.0),
-                                    border_radius: BorderRadius::all(Val::Px(2.0)),
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgba(0.76, 0.24, 0.16, 0.86)),
+                                BackgroundColor(Color::srgba(0.76, 0.24, 0.16, 0.84)),
+                            ));
+                            ring.spawn((
+                                HudRageIcon,
+                                ImageNode::new(icons.skills[4].clone())
+                                    .with_color(Color::srgba(1.0, 0.96, 0.88, 0.42)),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    width: Val::Px(42.0),
+                                    height: Val::Px(42.0),
+                                    ..default()
+                                },
                             ));
                             ring.spawn((
                                 HudRageSigil,
                                 Text::new("剑"),
-                                font_px(&font, 20.0),
+                                font_px(&font, 21.0),
                                 TextColor(ivory),
                                 shadow,
                             ));
@@ -1135,8 +1481,8 @@ pub fn spawn_hud(commands: &mut Commands, asset_server: &AssetServer, show_capti
                     seal_col.spawn((
                         HudRageCaption,
                         Text::new("8%"),
-                        font_px(&font, 8.8),
-                        TextColor(Color::srgb(0.95, 0.91, 0.82)),
+                        font_px(&ui_font, 10.2),
+                        TextColor(Color::srgb(0.96, 0.92, 0.82)),
                         shadow,
                     ));
                 });
@@ -1149,7 +1495,9 @@ pub fn update_hud_panels(
     sim_res: Res<SimRes>,
     actor_res: Res<ActorMaterials>,
     dbg_state: Res<HudDebugState>,
+    locale: Res<ActiveUiLocale>,
     drawer: Res<CharacterDrawerState>,
+    world_map: Res<crate::world_map::WorldMapState>,
     fps_res: Res<crate::PerfCounter>,
     mut main_vis_q: Query<
         &mut Visibility,
@@ -1206,31 +1554,51 @@ pub fn update_hud_panels(
             Without<HudDebugText>,
         ),
     >,
+    mut place_cache: Local<Option<(&'static str, u16, &'static str, &'static str)>>,
+    mut sub_cache: Local<Option<(u16, &'static str, &'static str, u8)>>,
 ) {
     if let Ok(mut mv) = main_vis_q.single_mut() {
-        *mv = if drawer.open {
+        let want_vis = if drawer.open || world_map.open {
             Visibility::Hidden
         } else {
             Visibility::Inherited
         };
+        if *mv != want_vis {
+            *mv = want_vis;
+        }
     }
-    if drawer.open {
+    if drawer.open || world_map.open {
         return;
     }
     let sim = &sim_res.0;
     let dist = sim.scene.district_at(sim.player.x_mm, sim.player.z_mm);
-    if let Ok(mut txt) = place_q.single_mut() {
-        txt.0 = if dist.id.starts_with("district.raid.") {
-            format!("{} · 第{}重", dist.name_zh, sim.raid_tier)
-        } else {
-            format!(
-                "{} · {}",
-                sim.active_region.name_zh(),
-                sim.player.room_name_zh
-            )
-        };
+    let place_key = (
+        dist.id,
+        sim.raid_tier,
+        sim.active_region.name_zh(),
+        sim.player.room_name_zh,
+    );
+    if *place_cache != Some(place_key) {
+        *place_cache = Some(place_key);
+        if let Ok(mut txt) = place_q.single_mut() {
+            let next = if dist.id.starts_with("district.raid.") {
+                format!("{} · 第{}重", dist.name_zh, sim.raid_tier)
+            } else {
+                let reg = sim.active_region.name_zh();
+                let room = sim.player.room_name_zh;
+                if room.starts_with(reg) {
+                    room.to_string()
+                } else {
+                    format!("{reg} · {room}")
+                }
+            };
+            set_text_if_changed(&mut txt, &next);
+        }
     }
     let hour_zh = sim.solar_shichen_zh();
+    let w_season = sim.weather.season.name_zh();
+    let w_reg = sim.weather.regime.name_zh();
+    let w_temp_c = sim.weather.ambient_temp_c_tenths / 10;
     let space_zh = if let Some(bid) = sim.player.active_building {
         let total_floors = sim.scene.building_floors_count(bid);
         if total_floors > 1 {
@@ -1245,8 +1613,35 @@ pub fn update_hud_panels(
     } else {
         sim.active_region.circuit_zh()
     };
-    if let Ok(mut txt) = sub_q.single_mut() {
-        txt.0 = format!("第{}日 · {hour_zh}  ·  {space_zh}", sim.day_count);
+    let sub_key = (
+        sim.day_count,
+        hour_zh,
+        space_zh,
+        ((locale.0 as u8) << 4) | (sim.weather.regime as u8),
+    );
+    if *sub_cache != Some(sub_key) {
+        *sub_cache = Some(sub_key);
+        if let Ok(mut txt) = sub_q.single_mut() {
+            let next = match locale.0 {
+                jianghu_core::UiLocale::Zh => {
+                    format!(
+                        "第{}日 · {w_season}{w_reg} {w_temp_c}°C · {hour_zh} · {space_zh}",
+                        sim.day_count
+                    )
+                }
+                jianghu_core::UiLocale::Bilingual => format!(
+                    "第{}日 Day {} · {w_season}{w_reg} {w_temp_c}°C · {space_zh} [{}]",
+                    sim.day_count,
+                    sim.day_count,
+                    locale.0.badge()
+                ),
+                jianghu_core::UiLocale::En => format!(
+                    "Day {} · Song Solar {} · {} [EN]",
+                    sim.day_count, hour_zh, space_zh
+                ),
+            };
+            set_text_if_changed(&mut txt, &next);
+        }
     }
     let stars = sim.wanted_stars();
     for (pip, mut vis) in &mut pip_q {
@@ -1279,28 +1674,30 @@ pub fn update_hud_panels(
         );
     }
 
-    let recent: Vec<&jianghu_sim::CombatLogEntry> = sim.log.iter().rev().take(2).rev().collect();
+    let log_len = sim.log.len();
+    let recent_len = log_len.min(2);
+    let recent: [Option<&jianghu_sim::CombatLogEntry>; 2] = match recent_len {
+        0 => [None, None],
+        1 => [sim.log.back(), None],
+        _ => [sim.log.get(log_len - 2), sim.log.back()],
+    };
     for (line, mut txt, mut col) in &mut whisper_q {
-        if let Some(entry) = recent.get(line.0) {
+        if let Some(entry) = recent.get(line.0).copied().flatten() {
             let age = sim.tick.saturating_sub(entry.tick);
             let fade = if age > 320 {
                 (1.0 - (age - 320) as f32 / 140.0).clamp(0.0, 1.0)
             } else {
                 1.0
             };
-            let tier_alpha = if line.0 + 1 == recent.len() {
-                0.88
-            } else {
-                0.46
-            };
-            txt.0 = entry.text.clone();
+            let tier_alpha = if line.0 + 1 == recent_len { 0.88 } else { 0.46 };
+            set_text_if_changed(&mut txt, &entry.text);
             col.0 = Color::srgba(
                 entry.accent_rgb[0] * 0.45 + 0.55,
                 entry.accent_rgb[1] * 0.45 + 0.52,
                 entry.accent_rgb[2] * 0.45 + 0.46,
                 fade * tier_alpha,
             );
-        } else {
+        } else if !txt.as_ref().0.is_empty() {
             txt.0.clear();
         }
     }
@@ -1345,20 +1742,24 @@ pub fn update_hud_caption_and_combo(
     if let Some(dir) = director
         && let Ok(mut txt) = cap_q.single_mut()
     {
-        txt.0 = dir.current_caption.to_owned();
+        set_text_if_changed(&mut txt, dir.current_caption);
     }
     let hits = sim.player.combo_hits;
     let show_combo = hits >= 2;
     if let Ok(mut cv) = combo_vis_q.single_mut() {
-        *cv = if show_combo {
+        let want = if show_combo {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
+        if *cv != want {
+            *cv = want;
+        }
     }
     if show_combo {
         if let Ok(mut ct) = combo_txt_q.single_mut() {
-            ct.0 = hits.to_string();
+            let next = hits.to_string();
+            set_text_if_changed(&mut ct, &next);
         }
         if let Ok((mut rk, mut col)) = combo_rank_q.single_mut() {
             let (label, rgb) = if hits >= 50 {
@@ -1370,7 +1771,7 @@ pub fn update_hud_caption_and_combo(
             } else {
                 ("锋芒初露", Color::srgb(0.94, 0.86, 0.66))
             };
-            rk.0 = label.to_owned();
+            set_text_if_changed(&mut rk, label);
             col.0 = rgb;
         }
         if let Ok(mut bn) = combo_bar_q.single_mut() {
@@ -1442,16 +1843,25 @@ pub fn update_hud_vitals_and_context(
             Without<HudStatusChipText>,
         ),
     >,
+    mut vital_cache: Local<Option<(i32, i32, i32)>>,
 ) {
     if drawer.open {
         return;
     }
     let sim = &sim_res.0;
-    if let Ok(mut hn) = hp_num_q.single_mut() {
-        hn.0 = format!("{}/{}", sim.player.hp.max(0), sim.player.max_hp);
-    }
-    if let Ok(mut qn) = qi_num_q.single_mut() {
-        qn.0 = format!("{}", (sim.player.qi_x10 / 10).max(0));
+    let hp_now = sim.player.hp.max(0);
+    let max_hp_now = sim.player.max_hp;
+    let qi_now = (sim.player.qi_x10 / 10).max(0);
+    if *vital_cache != Some((hp_now, max_hp_now, qi_now)) {
+        *vital_cache = Some((hp_now, max_hp_now, qi_now));
+        if let Ok(mut hn) = hp_num_q.single_mut() {
+            let next = format!("{hp_now}/{max_hp_now}");
+            set_text_if_changed(&mut hn, &next);
+        }
+        if let Ok(mut qn) = qi_num_q.single_mut() {
+            let next = format!("{qi_now}");
+            set_text_if_changed(&mut qn, &next);
+        }
     }
     let stacks = sim.player.fury_ramp_stacks;
     for (pip, mut vis, mut bg) in &mut fury_pip_q {
@@ -1523,6 +1933,43 @@ pub fn update_hud_vitals_and_context(
             ),
             Color::srgba(c[0], c[1], c[2], 0.92),
         ))
+    } else if sim.mountain_ordeal.active_mountain != jianghu_sim::SacredMountainKind::None {
+        let mo = &sim.mountain_ordeal;
+        let elev_m = mo.altitude_m_x10 as f32 * 0.1;
+        let grip_p = mo.grip_stamina_bps / 100;
+        let chill_p = mo.altitude_chill_bps / 100;
+        let awe_p = mo.reverence_awe_bps / 100;
+        let chain_tag = if mo.at_rest_shrine {
+            " · 山亭炉火歇脚"
+        } else if mo.on_iron_chain {
+            " · 铁索抓附"
+        } else if awe_p >= 60 {
+            " · 山水敬畏澄明"
+        } else {
+            ""
+        };
+        let col = match mo.active_mountain {
+            jianghu_sim::SacredMountainKind::Huashan => Color::srgba(0.84, 0.92, 0.98, 0.94),
+            jianghu_sim::SacredMountainKind::Emei => Color::srgba(0.98, 0.86, 0.52, 0.94),
+            _ => Color::srgba(0.76, 0.92, 0.96, 0.92),
+        };
+        Some((
+            format!(
+                "{} · 海拔 {:.1}m · 登攀{}% · 寒{}%{chain_tag}",
+                mo.active_stage_zh, elev_m, grip_p, chill_p
+            ),
+            col,
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::QuanzhouPort {
+        let tw = sim.weather.regime.maritime_tailwind_bps() / 100;
+        Some((
+            format!(
+                "泉州刺桐港 · 市舶司海丝 · {} · 季风航速{}% · 福船三艘在泊",
+                sim.weather.regime.name_zh(),
+                tw
+            ),
+            Color::srgba(0.46, 0.90, 0.96, 0.94),
+        ))
     } else if sim.active_region == jianghu_world::WorldRegionId::SuzhouPeachTerrace {
         let floor_tag = if sim.player.floor_level > 0 {
             format!("第{}层 · ", sim.player.floor_level + 1)
@@ -1590,10 +2037,13 @@ pub fn update_hud_vitals_and_context(
         } else {
             "东京大都".to_owned()
         };
-        Some((
-            format!("{tag} · 汴京御街 · {}", sim.player.room_name_zh),
-            Color::srgba(0.96, 0.78, 0.36, 0.90),
-        ))
+        let room = sim.player.room_name_zh;
+        let line = if room.starts_with("汴京御街") {
+            format!("{tag} · {room}")
+        } else {
+            format!("{tag} · 汴京御街 · {room}")
+        };
+        Some((line, Color::srgba(0.96, 0.78, 0.36, 0.90)))
     } else if active_bldg_name == Some("昭陵地宫 · 秘藏偏殿") {
         let lit = sim.tomb_braziers_lit.count_ones();
         if lit >= 4 {
@@ -1718,6 +2168,7 @@ pub fn update_hud_vitals_and_context(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_hud_deck(
     sim_res: Res<SimRes>,
+    locale: Res<ActiveUiLocale>,
     drawer: Res<CharacterDrawerState>,
     mut hp_bar_q: Query<
         &mut Node,
@@ -1766,8 +2217,16 @@ pub fn update_hud_deck(
     >,
     mut emp_q: Query<&mut Visibility, (With<HudEmpowerPill>, Without<HudFuryPill>)>,
     mut page_lbl_q: Query<
-        (&HudPageLabel, &mut TextColor),
-        (Without<HudSlotKey>, Without<HudRageCaption>),
+        (&HudPageLabel, &mut Text, &mut TextColor),
+        (
+            Without<HudBuildMark>,
+            Without<HudFuryPill>,
+            Without<HudSlotTitle>,
+            Without<HudSlotKey>,
+            Without<HudChargeHint>,
+            Without<HudRageSigil>,
+            Without<HudRageCaption>,
+        ),
     >,
     mut page_rule_q: Query<
         (&HudPageRule, &mut BackgroundColor),
@@ -1895,7 +2354,12 @@ pub fn update_hud_deck(
         };
     }
 
-    for (lbl, mut col) in &mut page_lbl_q {
+    for (lbl, mut txt, mut col) in &mut page_lbl_q {
+        txt.0 = if locale.0 == jianghu_core::UiLocale::En {
+            PAGE_LABELS_EN[lbl.0.min(PAGE_COUNT - 1)].to_owned()
+        } else {
+            PAGE_LABELS_MIN[lbl.0.min(PAGE_COUNT - 1)].to_owned()
+        };
         col.0 = if lbl.0 == sim.deck.active_page {
             Color::srgb(0.99, 0.96, 0.90)
         } else {
@@ -1974,12 +2438,27 @@ pub fn update_hud_deck(
     }
     if let Ok(mut txt) = hint_q.single_mut() {
         txt.0 = match (sim.deck.charging, stage) {
-            (true, 2) => "墨鸣满蓄 · 霸体破阵".to_owned(),
-            (true, 1) => "蓄势待发".to_owned(),
-            (true, 0) => "凝气蓄锋".to_owned(),
-            _ if sim.player.dc_flash_ticks > 0 => "断招衔诀 · 怒气激增".to_owned(),
-            _ => "LB/RB 魂献翻页 · X/Y/B 择诀 · RT 蓄力释放 · 十字键 法环御器 · Start/C 侠客行卷"
-                .to_owned(),
+            (true, 2) => locale
+                .0
+                .pick("墨鸣满蓄 · 霸体破阵", "FULL CHARGE · HYPER ARMOR"),
+            (true, 1) => locale.0.pick("蓄势待发", "PRIMED"),
+            (true, 0) => locale.0.pick("凝气蓄锋", "CHARGING QI"),
+            _ if sim.player.dc_flash_ticks > 0 => {
+                locale.0.pick("断招衔诀 · 怒气激增", "DELAY-CANCEL · +RAGE")
+            }
+            _ => match locale.0 {
+                jianghu_core::UiLocale::Zh => {
+                    "LB/RB 翻页 · X/Y/B 择诀 · RT 释放 · 十字键 御器 · C 行卷 · F11 中/EN"
+                        .to_owned()
+                }
+                jianghu_core::UiLocale::Bilingual => {
+                    "LB/RB Deck · X/Y/B Skill · RT Cast · C Scroll 行卷 · F11 中/EN".to_owned()
+                }
+                jianghu_core::UiLocale::En => {
+                    "LB/RB Page · X/Y/B Art · RT Release · D-Pad Cross · C Scroll · F11 Lang"
+                        .to_owned()
+                }
+            },
         };
     }
 }
@@ -2079,70 +2558,383 @@ pub fn update_hud_rage_seal(
     }
 }
 
-/// Shows the minimalist top-center Song-ink Raid Boss HP/posture bar when facing a named boss.
+/// M43 Updates the AAA MMORPG Target / Raid Boss Unit Frame (Rank Crest, live HP%, smooth trailing
+/// ghost damage-ease bar, Posture gauge & glowing Telegraph Cast Progress bar) for BOTH named Raid/
+/// Tomb Bosses and engaged hostile targets during active combat.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_boss_bar_hud(
     sim_res: Res<SimRes>,
+    dt_step: Res<FrameSimDelta>,
+    locale: Res<ActiveUiLocale>,
     drawer: Res<CharacterDrawerState>,
-    mut wrap_q: Query<&mut Visibility, (With<HudBossWrap>, Without<HudBossEnrage>)>,
-    mut name_q: Query<&mut Text, (With<HudBossName>, Without<HudBossCast>)>,
-    mut enrage_q: Query<&mut Visibility, (With<HudBossEnrage>, Without<HudBossWrap>)>,
-    mut cast_q: Query<(&mut Text, &mut TextColor), (With<HudBossCast>, Without<HudBossName>)>,
-    mut hp_q: Query<
-        (&mut Node, &mut BackgroundColor),
-        (With<HudBossHpFill>, Without<HudBossPostureFill>),
+    world_map: Res<WorldMapState>,
+    mut ease: ResMut<HudHpEaseState>,
+    mut wrap_q: Query<
+        &mut Visibility,
+        (
+            With<HudBossWrap>,
+            Without<HudBossEnrage>,
+            Without<HudBossCastTrack>,
+        ),
     >,
-    mut posture_q: Query<&mut Node, (With<HudBossPostureFill>, Without<HudBossHpFill>)>,
+    mut texts_q: Query<(
+        &mut Text,
+        &mut TextColor,
+        Option<&HudBossRankText>,
+        Option<&HudBossName>,
+        Option<&HudBossCast>,
+        Option<&HudBossHpPct>,
+    )>,
+    mut enrage_q: Query<
+        &mut Visibility,
+        (
+            With<HudBossEnrage>,
+            Without<HudBossWrap>,
+            Without<HudBossCastTrack>,
+        ),
+    >,
+    mut bars_q: Query<(
+        &mut Node,
+        &mut BackgroundColor,
+        Option<&HudBossHpGhost>,
+        Option<&HudBossHpFill>,
+        Option<&HudBossPostureFill>,
+        Option<&HudBossCastFill>,
+    )>,
+    mut cast_track_q: Query<
+        &mut Visibility,
+        (
+            With<HudBossCastTrack>,
+            Without<HudBossWrap>,
+            Without<HudBossEnrage>,
+        ),
+    >,
 ) {
     let sim = &sim_res.0;
-    let suppress = drawer.open || sim.agents.tier0_count >= 500 || sim.player.floor_level > 0;
-    let boss = if suppress {
+    let suppress = drawer.open
+        || world_map.open
+        || sim.agents.tier0_count >= 500
+        || sim.player.floor_level > 0;
+
+    // Resolve primary named boss OR nearest engaged hostile target during active combat
+    struct TargetInfo {
+        id: u32,
+        is_boss: bool,
+        name: String,
+        hp: i32,
+        max_hp: i32,
+        posture: i32,
+        enraged: bool,
+        casting_zh: Option<&'static str>,
+        cast_bps: u16,
+    }
+    let target = if suppress {
         None
+    } else if let Some(b) = sim.nearest_awake_boss(18_500) {
+        Some(TargetInfo {
+            id: b.idx,
+            is_boss: true,
+            name: format!("{}  ·  {}", b.title_zh, b.role_zh),
+            hp: b.hp,
+            max_hp: b.max_hp,
+            posture: b.posture,
+            enraged: b.enraged,
+            casting_zh: b.casting_zh,
+            cast_bps: b.cast_progress_bps,
+        })
+    } else if sim.player.combo_hits > 0 {
+        let px = sim.player.x_mm;
+        let pz = sim.player.z_mm;
+        let max_d2 = 13_000i64 * 13_000i64;
+        let mut best: Option<(i64, usize)> = None;
+        for i in 0..sim.agents.tier0_count {
+            if sim.agents.ai_state[i] == AI_DEAD
+                || sim.agents.faction[i] != jianghu_core::Faction::BlackwindBandit as u8
+            {
+                continue;
+            }
+            let dx = i64::from(sim.agents.rel_x_mm[i] - px);
+            let dz = i64::from(sim.agents.rel_z_mm[i] - pz);
+            let d2 = dx * dx + dz * dz;
+            if d2 <= max_d2 && best.is_none_or(|(bd, _)| d2 < bd) {
+                best = Some((d2, i));
+            }
+        }
+        best.map(|(_, i)| {
+            let title = sim
+                .agents
+                .cold
+                .get(&(i as u32))
+                .map_or("绿林悍匪", |d| d.title_zh);
+            TargetInfo {
+                id: i as u32,
+                is_boss: false,
+                name: title.to_owned(),
+                hp: i32::from(sim.agents.hp[i]).max(0),
+                max_hp: i32::from(sim.agents.max_hp[i]).max(1),
+                posture: 65,
+                enraged: false,
+                casting_zh: None,
+                cast_bps: 0,
+            }
+        })
     } else {
-        sim.nearest_awake_boss(15_500)
+        None
     };
+
     let Ok(mut wrap_vis) = wrap_q.single_mut() else {
         return;
     };
-    let Some(b) = boss else {
+    let Some(t) = target else {
         *wrap_vis = Visibility::Hidden;
+        ease.last_target_id = None;
         return;
     };
     *wrap_vis = Visibility::Inherited;
-    if let Ok(mut name) = name_q.single_mut() {
-        name.0 = format!("{}  ·  {}", b.title_zh, b.role_zh);
+
+    let hp_pct = (t.hp as f32 / t.max_hp.max(1) as f32 * 100.0).clamp(0.0, 100.0);
+    let dt = dt_step.seconds.clamp(0.0, 0.1);
+    if ease.last_target_id != Some(t.id) {
+        ease.last_target_id = Some(t.id);
+        ease.target_ghost_pct = hp_pct;
+        ease.target_hold_s = 0.0;
+    } else if hp_pct < ease.target_ghost_pct - 0.15 {
+        if ease.target_hold_s <= 0.0 {
+            ease.target_hold_s = 0.22;
+        }
+        ease.target_hold_s = (ease.target_hold_s - dt).max(0.0);
+        if ease.target_hold_s <= 0.0 {
+            ease.target_ghost_pct = (ease.target_ghost_pct - dt * 28.0).max(hp_pct);
+        }
+    } else {
+        ease.target_ghost_pct = hp_pct;
+        ease.target_hold_s = 0.0;
+    }
+
+    let en = locale.0 == jianghu_core::UiLocale::En;
+    for (mut txt, mut col, rk, nm, ct, hp_p) in &mut texts_q {
+        if rk.is_some() {
+            txt.0 = match (t.is_boss, en) {
+                (true, true) => "BOSS".to_owned(),
+                (true, false) => "宗师首领".to_owned(),
+                (false, true) => "FOE".to_owned(),
+                (false, false) => "江湖强敌".to_owned(),
+            };
+        } else if nm.is_some() {
+            txt.0 = t.name.clone();
+        } else if hp_p.is_some() {
+            txt.0 = format!("{:.0}%", hp_pct.ceil());
+        } else if ct.is_some() {
+            if let Some(skill_zh) = t.casting_zh {
+                if t.cast_bps >= 7_000 {
+                    txt.0 = if en {
+                        format!("[{skill_zh}] RMB DEFLECT")
+                    } else {
+                        format!("【{skill_zh}】右键化解")
+                    };
+                    col.0 = Color::srgb(1.0, 0.88, 0.42);
+                } else {
+                    txt.0 = if en {
+                        format!("Casting · {skill_zh}")
+                    } else {
+                        format!("蓄势 · {skill_zh}")
+                    };
+                    col.0 = Color::srgb(0.98, 0.56, 0.36);
+                }
+            } else {
+                txt.0.clear();
+            }
+        }
     }
     if let Ok(mut ev) = enrage_q.single_mut() {
-        *ev = if b.enraged {
+        *ev = if t.enraged {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
     }
-    if let Ok((mut ct, mut cc)) = cast_q.single_mut() {
-        if let Some(skill_zh) = b.casting_zh {
-            if b.cast_progress_bps >= 7_000 {
-                ct.0 = format!("【{skill_zh}】右键化解");
-                cc.0 = Color::srgb(1.0, 0.88, 0.42);
-            } else {
-                ct.0 = format!("蓄势 · {skill_zh}");
-                cc.0 = Color::srgb(0.98, 0.56, 0.36);
-            }
+    if let Ok(mut cv) = cast_track_q.single_mut() {
+        *cv = if t.casting_zh.is_some() {
+            Visibility::Inherited
         } else {
-            ct.0.clear();
-        }
-    }
-    if let Ok((mut hn, mut hbg)) = hp_q.single_mut() {
-        let hp_pct = (b.hp as f32 / b.max_hp.max(1) as f32 * 100.0).clamp(0.0, 100.0);
-        hn.width = Val::Percent(hp_pct);
-        hbg.0 = if b.enraged {
-            Color::srgb(0.92, 0.24, 0.12)
-        } else {
-            Color::srgb(0.76, 0.16, 0.14)
+            Visibility::Hidden
         };
     }
-    if let Ok(mut pn) = posture_q.single_mut() {
-        pn.width = Val::Percent(b.posture.clamp(0, 100) as f32);
+    for (mut node, mut bg, is_ghost, is_hp, is_pos, is_cast) in &mut bars_q {
+        if is_ghost.is_some() {
+            node.width = Val::Percent(ease.target_ghost_pct);
+        } else if is_hp.is_some() {
+            node.width = Val::Percent(hp_pct);
+            bg.0 = if t.enraged {
+                Color::srgb(0.94, 0.25, 0.12)
+            } else {
+                Color::srgb(0.80, 0.17, 0.14)
+            };
+        } else if is_pos.is_some() {
+            node.width = Val::Percent(t.posture.clamp(0, 100) as f32);
+        } else if is_cast.is_some() {
+            let cp = (f32::from(t.cast_bps) / 100.0).clamp(0.0, 100.0);
+            node.width = Val::Percent(cp);
+            bg.0 = if t.cast_bps >= 7_000 {
+                Color::srgb(1.0, 0.90, 0.42)
+            } else {
+                Color::srgb(0.96, 0.54, 0.24)
+            };
+        }
+    }
+}
+
+/// M43 Updates player trailing ghost HP ease, Sect Crest Medallion, Offering Deck painted art icons,
+/// vertical translucent cooldown curtains, circular `绝学` Menpai emblem, Cross-HUD art icons, and
+/// the Top-Left Weather/Solar Emblem Pill.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_hud_mmorpg_icons(
+    sim_res: Res<SimRes>,
+    dt_step: Res<FrameSimDelta>,
+    tod: Res<TimeOfDay>,
+    locale: Res<ActiveUiLocale>,
+    drawer: Res<CharacterDrawerState>,
+    world_map: Res<WorldMapState>,
+    icons: Res<WuxiaIconAtlas>,
+    cross: Res<EldenCrossState>,
+    mut ease: ResMut<HudHpEaseState>,
+    mut hp_ghost_q: Query<&mut Node, (With<HudHpGhostBar>, Without<HudSlotCdCurtain>)>,
+    mut cd_q: Query<(&HudSlotCdCurtain, &mut Node, &mut Visibility), Without<HudHpGhostBar>>,
+    mut img_q: Query<(
+        &mut ImageNode,
+        Option<&HudSectCrestImg>,
+        Option<&HudSlotIcon>,
+        Option<&HudRageIcon>,
+        Option<&HudCrossIcon>,
+    )>,
+    mut txt_q: Query<(&mut Text, Option<&HudWeatherText>, Option<&HudSectRankText>)>,
+) {
+    if drawer.open || world_map.open {
+        return;
+    }
+    let sim = &sim_res.0;
+    let dt = dt_step.seconds.clamp(0.0, 0.1);
+    let hp_pct = (sim.player.hp as f32 / sim.player.max_hp.max(1) as f32 * 100.0).clamp(0.0, 100.0);
+    if hp_pct < ease.player_ghost_pct - 0.15 {
+        if ease.player_hold_s <= 0.0 {
+            ease.player_hold_s = 0.24;
+        }
+        ease.player_hold_s = (ease.player_hold_s - dt).max(0.0);
+        if ease.player_hold_s <= 0.0 {
+            ease.player_ghost_pct = (ease.player_ghost_pct - dt * 24.0).max(hp_pct);
+        }
+    } else {
+        ease.player_ghost_pct = hp_pct;
+        ease.player_hold_s = 0.0;
+    }
+    if let Ok(mut gn) = hp_ghost_q.single_mut() {
+        gn.width = Val::Percent(ease.player_ghost_pct);
+    }
+
+    let base = sim.deck.active_page * OFFERINGS_PER_PAGE;
+    for (curt, mut node, mut vis) in &mut cd_q {
+        let idx = base + curt.0;
+        let cd = sim.deck.cooldowns[idx];
+        let max_cd = sim.deck.skills[idx].cooldown_ticks.max(1);
+        if cd > 0 {
+            let pct = (f32::from(cd) / f32::from(max_cd) * 100.0).clamp(6.0, 100.0);
+            node.height = Val::Percent(pct);
+            *vis = Visibility::Inherited;
+        } else {
+            node.height = Val::Percent(0.0);
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    // Map Offering Deck page × slot to crisp painted 128×128 skill emblems
+    const DECK_ICONS: [[usize; 3]; 3] = [[1, 4, 5], [2, 6, 7], [3, 0, 5]];
+    let page = sim.deck.active_page.min(2);
+    let menpai_idx = sim.hero_build.menpai as usize;
+    let sect_icon = icons.skills[menpai_idx % icons.skills.len()].clone();
+    let ult_icon = icons.skills[4 + (page % 4)].clone();
+    let cross_m = (cross.active_menpai_slot as usize) % 4;
+    let cross_e = (cross.active_elixir_slot as usize) % icons.gastro.len();
+
+    for (mut img, is_sect, slot_ic, is_rage, cross_ic) in &mut img_q {
+        if is_sect.is_some() {
+            img.image = sect_icon.clone();
+        } else if let Some(s) = slot_ic {
+            let ii = DECK_ICONS[page][s.0.min(2)];
+            img.image = icons.skills[ii].clone();
+        } else if is_rage.is_some() {
+            img.image = ult_icon.clone();
+        } else if let Some(c) = cross_ic {
+            img.image = match c.0 {
+                0 => icons.skills[4 + cross_m].clone(),
+                1 => icons.skills[0].clone(),
+                2 => icons.equip[0].clone(),
+                _ => icons.gastro[cross_e].clone(),
+            };
+        }
+    }
+
+    let en = locale.0 == jianghu_core::UiLocale::En;
+    let weather_str = if tod.phase < 0.22 {
+        if en {
+            "Dawn · Mist"
+        } else {
+            "晨曦 · 轻岚"
+        }
+    } else if tod.phase < 0.56 {
+        if en {
+            "Clear · Sunlit"
+        } else {
+            "晴 · 日丽"
+        }
+    } else if tod.phase < 0.74 {
+        if en {
+            "Golden Dusk"
+        } else {
+            "暮霭 · 晚照"
+        }
+    } else {
+        if en {
+            "Lantern Night"
+        } else {
+            "夜灯 · 星辉"
+        }
+    };
+    let sect_short = match sim.hero_build.menpai {
+        jianghu_core::MenpaiId::Gaibang => {
+            if en {
+                "Beggar"
+            } else {
+                "丐帮"
+            }
+        }
+        jianghu_core::MenpaiId::Wudang => {
+            if en {
+                "Wudang"
+            } else {
+                "武当"
+            }
+        }
+        jianghu_core::MenpaiId::DaliTianlong => {
+            if en {
+                "Dali"
+            } else {
+                "大理"
+            }
+        }
+        jianghu_core::MenpaiId::Xiaoyao => {
+            if en {
+                "Xiaoyao"
+            } else {
+                "逍遥"
+            }
+        }
+    };
+    for (mut txt, is_w, is_sr) in &mut txt_q {
+        if is_w.is_some() {
+            txt.0 = weather_str.to_owned();
+        } else if is_sr.is_some() {
+            txt.0 = sect_short.to_owned();
+        }
     }
 }
 

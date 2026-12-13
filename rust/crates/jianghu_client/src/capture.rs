@@ -31,6 +31,7 @@ pub struct OffscreenCapture {
     pub total_frames: u32,
     pub captured_frames: u32,
     pub warmup_frames: u32,
+    pub assets_loaded_logged: bool,
     pub scene_ready: bool,
     pub in_flight: bool,
     pub finished: bool,
@@ -112,7 +113,8 @@ impl OffscreenCapture {
             fps,
             total_frames,
             captured_frames: 0,
-            warmup_frames: 32,
+            warmup_frames: 36,
+            assets_loaded_logged: false,
             scene_ready: false,
             in_flight: false,
             finished: false,
@@ -217,10 +219,18 @@ pub fn request_capture_frame(
     if !cap.scene_ready {
         let loaded = textures.all_critical_loaded(&asset_server);
         let elapsed = cap.started_at.elapsed();
-        if !loaded && elapsed < Duration::from_secs(12) {
+        if !loaded && elapsed < Duration::from_secs(35) {
             return;
         }
-        if cap.warmup_frames > 0 || elapsed < Duration::from_millis(950) {
+        if !cap.assets_loaded_logged {
+            cap.assets_loaded_logged = true;
+            println!(
+                "[capture] Asset barrier cleared (all_loaded={loaded}) at {:.2}s; draining {} GPU upload settle frames",
+                elapsed.as_secs_f64(),
+                cap.warmup_frames
+            );
+        }
+        if cap.warmup_frames > 0 || elapsed < Duration::from_millis(1200) {
             cap.warmup_frames = cap.warmup_frames.saturating_sub(1);
             return;
         }
@@ -267,7 +277,7 @@ fn on_readback_complete(
                 }
             }
         }
-        if buckets.len() >= 12 || cap.started_at.elapsed() >= Duration::from_secs(14) {
+        if buckets.len() >= 14 || cap.started_at.elapsed() >= Duration::from_secs(40) {
             cap.scene_ready = true;
             cap.started_at = Instant::now();
         }

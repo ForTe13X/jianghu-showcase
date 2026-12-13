@@ -872,29 +872,38 @@ pub fn spawn_raid_zones_and_chests(
                 } else {
                     Visibility::Visible
                 };
+                // M42: Inside peaceful town interiors (`building_id.is_some() && !ch.is_imperial`),
+                // replace tall ceiling-piercing cyan arcade beams with a subtle low-profile gilded floor
+                // shimmer ring so indoor Song winehouses stay photorealistic!
+                let is_quiet_indoor = building_id.is_some() && !ch.is_imperial;
                 root.spawn((
                     RaidChestBeacon { idx, building_id },
                     Transform::from_xyz(0.0, 0.10, 0.0),
                     start_vis,
                 ))
                 .with_children(|bc| {
-                    bc.spawn((
-                        Mesh3d(beacon_cone.clone()),
-                        MeshMaterial3d(beam_core_mat),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, 3.6, 0.0).with_scale(Vec3::new(0.16, 7.2, 0.16)),
-                    ));
-                    bc.spawn((
-                        Mesh3d(beacon_cone.clone()),
-                        MeshMaterial3d(beam_halo_mat),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, 2.6, 0.0).with_scale(Vec3::new(0.52, 5.2, 0.52)),
-                    ));
+                    if !is_quiet_indoor {
+                        bc.spawn((
+                            Mesh3d(beacon_cone.clone()),
+                            MeshMaterial3d(beam_core_mat),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, 3.6, 0.0)
+                                .with_scale(Vec3::new(0.16, 7.2, 0.16)),
+                        ));
+                        bc.spawn((
+                            Mesh3d(beacon_cone.clone()),
+                            MeshMaterial3d(beam_halo_mat),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, 2.6, 0.0)
+                                .with_scale(Vec3::new(0.52, 5.2, 0.52)),
+                        ));
+                    }
                     bc.spawn((
                         Mesh3d(ring.clone()),
                         MeshMaterial3d(ring_mat),
                         NotShadowCaster,
-                        Transform::from_xyz(0.0, 0.06, 0.0).with_scale(Vec3::splat(1.28)),
+                        Transform::from_xyz(0.0, 0.05, 0.0)
+                            .with_scale(Vec3::splat(if is_quiet_indoor { 0.92 } else { 1.28 })),
                     ));
                 });
                 if ch.is_imperial {
