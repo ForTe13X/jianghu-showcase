@@ -250,7 +250,7 @@ def evaluate_twelve_disciplines(
             round(vfx_score, 2),
             88.0,
             vfx_score >= 88.0 and defects == 0,
-            f"Read={read_ax:.1f} · flat={flat_pct:.1f}% · sat={oversat_pct:.2f}% · sculpted_packs={manifests_ok}/{manifests_total} (M76–M88 GLBs)",
+            f"Read={read_ax:.1f} · flat={flat_pct:.1f}% · sat={oversat_pct:.2f}% · sculpted_packs={manifests_ok}/{manifests_total} (M76–M92 GLBs)",
         ),
         DisciplineVerdict(
             2,
@@ -280,7 +280,7 @@ def evaluate_twelve_disciplines(
             round(prod_score, 2),
             88.0,
             prod_score >= 88.0,
-            f"Arch/Botanical={craft_ax:.1f} · Depth={depth:.1f} · 6 regional Song boss arenas + Stormveil citadel + tomb mirror puzzles · AR7=68/68 metric scale parity",
+            f"Arch/Botanical={craft_ax:.1f} · Depth={depth:.1f} · 24/24 playable regions (Waves 1–4) + Banquet Tournaments + Stormveil citadel · AR7=77/77 metric scale parity",
         ),
         DisciplineVerdict(
             5,
@@ -469,6 +469,9 @@ def main() -> int:
         repo / "rust" / "assets" / "models" / "m87_gi_fixtures_manifest.json",
         repo / "rust" / "assets" / "models" / "m88_tomb_puzzle_manifest.json",
         repo / "rust" / "assets" / "models" / "m89_companion_relics_manifest.json",
+        repo / "rust" / "assets" / "models" / "m90_culinary_mastery_manifest.json",
+        repo / "rust" / "assets" / "models" / "m91_wave4_frontiers_manifest.json",
+        repo / "rust" / "assets" / "models" / "m92_banquet_tournament_manifest.json",
     ]
     manifests_ok = sum(1 for m in manifests if m.exists())
 

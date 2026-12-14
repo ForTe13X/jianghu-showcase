@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -456,6 +456,15 @@ try {
         }
         'ShowcaseM89' {
             Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m89_companion_squad.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m89_frames' -DefaultSheet 'reports\bevy_showcase\m89_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m89_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M89_COMPANION_SQUAD_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m88_frames' -Flag '--m89-companion-squad' -FramePrefix 'm89' -Label 'M89 Companion Squad Co-op AI & AEGIS Formation 2.39:1' -PassResolution
+        }
+        'ShowcaseM90' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m90_culinary_mastery.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m90_frames' -DefaultSheet 'reports\bevy_showcase\m90_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m90_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M90_CULINARY_MASTERY_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m89_frames' -Flag '--m90-culinary-mastery' -FramePrefix 'm90' -Label 'M90 Song Culinary Mastery Wok & Tea Loop 2.39:1' -PassResolution
+        }
+        'ShowcaseM91' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m91_wave4_frontiers.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m91_frames' -DefaultSheet 'reports\bevy_showcase\m91_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m91_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M91_WAVE4_FRONTIERS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m90_frames' -Flag '--m91-wave4-frontiers' -FramePrefix 'm91' -Label 'M91 Wave 4 Frontier Expansion 24/24 Regions 2.39:1' -PassResolution
+        }
+        'ShowcaseM92' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m92_banquet_tournament.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m92_frames' -DefaultSheet 'reports\bevy_showcase\m92_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m92_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M92_BANQUET_TOURNAMENT_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m91_frames' -Flag '--m92-banquet-tournament' -FramePrefix 'm92' -Label 'M92 Seasonal Song Banquet Tournament 2.39:1' -PassResolution
         }
         'WorldMapShot' {
             $tmpDir = Join-Path $repoRoot 'reports\raw\map_shot_frames'

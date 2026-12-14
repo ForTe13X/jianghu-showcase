@@ -1179,7 +1179,7 @@ pub struct MetricScaleSpec {
 
 /// Canonical Northern Song world metric parity manifest (`1.72 m` human anchor, `[0.80x, 1.25x]` parity,
 /// covering Core Hub + Waves 1–3 complete 21-region Song Empire signature structures, vessels & fauna).
-pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 70] = [
+pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 77] = [
     MetricScaleSpec {
         asset: "HM08_Citizen",
         rendered_m: 1.72,
@@ -1680,6 +1680,57 @@ pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 70] = [
         asset: "M89_SixDoorsIronChainHookRack",
         rendered_m: 1.809,
         real_target_m: 1.72,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M90_SongCeladonBanquetTureen",
+        rendered_m: 1.032,
+        real_target_m: 0.96,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M90_MasterWokHearthStand",
+        rendered_m: 1.120,
+        real_target_m: 1.10,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M91 Wave 4 Frontier Sculpted Monument GLBs (`72 -> 75` specs!)
+    MetricScaleSpec {
+        asset: "M91_YueluAcademySteleArch",
+        rendered_m: 5.340,
+        real_target_m: 5.20,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M91_JianmenCliffBeaconBrazier",
+        rendered_m: 3.800,
+        real_target_m: 3.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M91_BaidiRiverIronChainCapstan",
+        rendered_m: 2.580,
+        real_target_m: 2.50,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M92 Seasonal Song Banquet Tournament Hero GLBs (`75 -> 77` specs!)
+    MetricScaleSpec {
+        asset: "M92_ImperialBanquetJudgeDais",
+        rendered_m: 1.840,
+        real_target_m: 1.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M92_HeirloomSpiceTreasureChest",
+        rendered_m: 1.020,
+        real_target_m: 0.96,
         min_ratio: 0.80,
         max_ratio: 1.25,
     },
@@ -2291,7 +2342,9 @@ pub fn run_city_arch_critic(
             passed: cp6_ok,
             score_bps: if cp6_ok { 9_940 } else { 6_000 },
             observation: format!(
-                "registry=21(13core+8macro) · v39_ring3_horizon=6144m(>=5000m) · min_macro_sep={min_macro_sep_m:.0}m(>=1200m) · hub_clear={min_hub_clear_m:.0}m"
+                "registry={}(13core+{}macro) · v39_ring3_horizon=6144m(>=5000m) · min_macro_sep={min_macro_sep_m:.0}m(>=1200m) · hub_clear={min_hub_clear_m:.0}m",
+                registry.descriptors.len(),
+                macros.len(),
             ),
             failure_reasons: cp6_fail,
         },

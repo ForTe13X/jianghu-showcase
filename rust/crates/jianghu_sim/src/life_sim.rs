@@ -1853,7 +1853,7 @@ impl LivingWorldRoutineState {
 }
 
 fn build_initial_regional_citizens() -> Vec<RegionalCitizenLive> {
-    let roster: [(WorldRegionId, &str, &str); 72] = [
+    let roster: [(WorldRegionId, &str, &str); 90] = [
         // Bianjing Imperial Avenue (`汴京御街`)
         (WorldRegionId::BianjingMetro, "蔡太学", "国子监博士"),
         (WorldRegionId::BianjingMetro, "白樊堂", "樊楼迎宾掌柜"),
@@ -2002,6 +2002,59 @@ fn build_initial_regional_citizens() -> Vec<RegionalCitizenLive> {
             "南天门云海烹茶老翁",
         ),
         (WorldRegionId::TaishanAscent, "刘石刻匠", "东岳摩崖题刻石匠"),
+        // M91 Wave 4 Frontier — R22 Mount Heng & Yuelu Academy (`南岳衡山 · 岳麓书院`, `荆湖南路`)
+        (WorldRegionId::HengshanYuelu, "周山长", "岳麓书院理学山长"),
+        (WorldRegionId::HengshanYuelu, "朱讲席", "赫曦台经义讲学先生"),
+        (
+            WorldRegionId::HengshanYuelu,
+            "湘枫茶童",
+            "爱晚亭君山银针茶童",
+        ),
+        (
+            WorldRegionId::HengshanYuelu,
+            "萧碑拓师",
+            "御赐岳麓石牌坊拓墨师",
+        ),
+        (WorldRegionId::HengshanYuelu, "祝香客", "南岳祝融峰朝圣香客"),
+        (WorldRegionId::HengshanYuelu, "贺书生", "湖湘游学举子"),
+        // M91 Wave 4 Frontier — R23 Jianmen Pass (`剑门雄关 · 蜀道天梯`, `利州路`)
+        (WorldRegionId::JianmenPass, "姜守备", "剑门雄关宋军把总"),
+        (WorldRegionId::JianmenPass, "雷烽卒", "金牛栈道狼烟烽火兵"),
+        (WorldRegionId::JianmenPass, "蜀骡夫", "利州蜀锦茶马帮头"),
+        (WorldRegionId::JianmenPass, "铁栈匠", "悬崖栈道修桥木石匠"),
+        (WorldRegionId::JianmenPass, "胡盐商", "川陕官盐行脚商客"),
+        (WorldRegionId::JianmenPass, "樊哨官", "剑阁险关夜巡校尉"),
+        // M91 Wave 4 Frontier — R24 Baidi Citadel & Three Gorges (`白帝孤城 · 瞿塘夔门`, `夔州路`)
+        (
+            WorldRegionId::BaidiThreeGorges,
+            "陆夔州",
+            "白帝城题诗观澜文士",
+        ),
+        (
+            WorldRegionId::BaidiThreeGorges,
+            "王锁江",
+            "夔门锁江铁柱司闸官",
+        ),
+        (
+            WorldRegionId::BaidiThreeGorges,
+            "陈纤夫",
+            "瞿塘峡川江木船老纤夫",
+        ),
+        (
+            WorldRegionId::BaidiThreeGorges,
+            "杜舵公",
+            "三峡急流掌舵老船工",
+        ),
+        (
+            WorldRegionId::BaidiThreeGorges,
+            "蜀药客",
+            "川江顺流巴蜀药材商",
+        ),
+        (
+            WorldRegionId::BaidiThreeGorges,
+            "唐庙祝",
+            "白帝庙托孤堂司香祝",
+        ),
     ];
     let mut out = Vec::with_capacity(roster.len());
     for (idx, &(region, name_zh, role_zh)) in roster.iter().enumerate() {
@@ -2075,9 +2128,23 @@ fn build_initial_regional_citizens() -> Vec<RegionalCitizenLive> {
                     LiveActivityGoal::DocksideStevedore
                 }
             }
-            WorldRegionId::TaishanAscent => {
+            WorldRegionId::TaishanAscent | WorldRegionId::HengshanYuelu => {
                 if idx.is_multiple_of(2) {
                     LiveActivityGoal::MonasticSutra
+                } else {
+                    LiveActivityGoal::TeaContestSocial
+                }
+            }
+            WorldRegionId::JianmenPass => {
+                if idx.is_multiple_of(2) {
+                    LiveActivityGoal::StreetPatrol
+                } else {
+                    LiveActivityGoal::WorkingCraft
+                }
+            }
+            WorldRegionId::BaidiThreeGorges => {
+                if idx.is_multiple_of(2) {
+                    LiveActivityGoal::DocksideStevedore
                 } else {
                     LiveActivityGoal::TeaContestSocial
                 }
@@ -2198,11 +2265,23 @@ fn step_regional_citizens(citizens: &mut [RegionalCitizenLive], shichen: u8) {
                     6 | 7 => LiveActivityGoal::NightMarketDining,
                     _ => LiveActivityGoal::TeaContestSocial,
                 },
-                WorldRegionId::TaishanAscent => match shichen {
+                WorldRegionId::TaishanAscent | WorldRegionId::HengshanYuelu => match shichen {
                     8..=10 => LiveActivityGoal::SleepingIndoors,
                     11 | 0 | 1 => LiveActivityGoal::MonasticSutra,
                     2 | 4 | 5 => LiveActivityGoal::TeaContestSocial,
                     3 => LiveActivityGoal::VegetarianRefectory,
+                    _ => LiveActivityGoal::WorkingCraft,
+                },
+                WorldRegionId::JianmenPass => match shichen {
+                    9..=10 => LiveActivityGoal::SleepingIndoors,
+                    11 | 0 | 6 | 7 => LiveActivityGoal::StreetPatrol,
+                    1 | 2 | 4 => LiveActivityGoal::WorkingCraft,
+                    _ => LiveActivityGoal::MiddayDining,
+                },
+                WorldRegionId::BaidiThreeGorges => match shichen {
+                    9..=10 => LiveActivityGoal::SleepingIndoors,
+                    11 | 0 | 1 | 4 => LiveActivityGoal::DocksideStevedore,
+                    2 | 5 | 6 => LiveActivityGoal::TeaContestSocial,
                     _ => LiveActivityGoal::WorkingCraft,
                 },
                 _ => match shichen {

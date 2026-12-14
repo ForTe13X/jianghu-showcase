@@ -363,12 +363,23 @@ impl WeatherSeasonState {
                         WeatherRegime::ClearSunlit
                     }
                 }
-                WorldRegionId::TaishanAscent => {
+                WorldRegionId::TaishanAscent | WorldRegionId::JianmenPass => {
                     if self.season == SongSeason::Winter || roll < 24 {
                         WeatherRegime::AlpineSnow
                     } else if roll < 54 {
                         WeatherRegime::MountainMist
                     } else if roll < 76 {
+                        WeatherRegime::GoldenAfterglow
+                    } else {
+                        WeatherRegime::ClearSunlit
+                    }
+                }
+                WorldRegionId::HengshanYuelu | WorldRegionId::BaidiThreeGorges => {
+                    if roll < 32 {
+                        WeatherRegime::MountainMist
+                    } else if roll < 54 {
+                        WeatherRegime::JiangnanRain
+                    } else if roll < 78 {
                         WeatherRegime::GoldenAfterglow
                     } else {
                         WeatherRegime::ClearSunlit
@@ -465,6 +476,9 @@ impl WeatherSeasonState {
             WorldRegionId::LuoyangLongmen => 5,    // Mild Central Plains Yi River valley (+0.5°C)
             WorldRegionId::YanyunPass => -55,      // Crisp Northern Song steppe frontier (-5.5°C)
             WorldRegionId::TaishanAscent => -45,   // Sacred Mount Tai alpine summit (-4.5°C)
+            WorldRegionId::HengshanYuelu => 10,    // Misty Mount Heng & Yuelu Academy (+1.0°C)
+            WorldRegionId::JianmenPass => -25,     // Crisp Qin-Shu mountain fortress pass (-2.5°C)
+            WorldRegionId::BaidiThreeGorges => 20, // Yangtze Qutang Gorge canyon mist (+2.0°C)
             WorldRegionId::QilianWilds => -45,
             WorldRegionId::HuashanPrecipice
             | WorldRegionId::EmeiCloudSummit

@@ -5,9 +5,11 @@
 pub mod aegis_crowd;
 pub mod agents;
 pub mod anthro_ethic_critic;
+pub mod banquet_tournament;
 pub mod biopic_legend;
 pub mod citadel_raid;
 pub mod companion_squad;
+pub mod culinary_mastery;
 pub mod deck;
 pub mod desiring_living;
 pub mod domain_reality;
@@ -49,6 +51,10 @@ pub use anthro_ethic_critic::{
     audit_monastic_precepts, compute_gini, compute_spatial_crowding_pct, jensen_shannon_divergence,
     run_anthro_ethic_living_audit, shannon_entropy_bits,
 };
+pub use banquet_tournament::{
+    BanquetMatchPhase, BanquetTournamentState, BanquetTrophyRank, BanquetVenueId,
+    BanquetVerdictOutcome,
+};
 pub use biopic_legend::{CulinaryBiopicState, PowerWebLiveNode};
 pub use citadel_raid::{
     CITADEL_BALCONY_COUNT, CITADEL_SET_CHEST_COUNT, CITADEL_SHORTCUT_COUNT, CitadelRaidStepEvents,
@@ -57,6 +63,10 @@ pub use citadel_raid::{
 };
 pub use companion_squad::{
     COMPANION_COUNT, ComboExecResult, CompanionId, CompanionMember, CompanionSquadState, SquadOrder,
+};
+pub use culinary_mastery::{
+    CulinaryMasteryState, CulinaryStage, REGIONAL_SPECIALTY_COUNT, REGIONAL_SPECIALTY_DISHES,
+    RegionalSpecialtyDish, TastingOutcome,
 };
 pub use deck::{
     DECK_SIZE, OFFERINGS_PER_PAGE, OfferingDeck, OfferingSkill, PAGE_COUNT, PAGE_TITLES,

@@ -2148,6 +2148,30 @@ pub fn update_hud_vitals_and_context(
             ),
             Color::srgba(0.98, 0.84, 0.44, 0.94),
         ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::HengshanYuelu {
+        Some((
+            format!(
+                "南岳衡山 · 岳麓书院 · {} · 御赐石牌坊 / 赫曦讲堂",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.96, 0.64, 0.42, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::JianmenPass {
+        Some((
+            format!(
+                "剑门雄关 · 蜀道天梯 · {} · 金牛悬崖栈道 / 狼烟烽火台",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.92, 0.84, 0.52, 0.94),
+        ))
+    } else if sim.active_region == jianghu_world::WorldRegionId::BaidiThreeGorges {
+        Some((
+            format!(
+                "白帝孤城 · 瞿塘夔门 · {} · 锁江铁柱绞盘 / 三峡木船",
+                sim.weather.regime.name_zh()
+            ),
+            Color::srgba(0.46, 0.92, 0.88, 0.94),
+        ))
     } else if sim.active_region == jianghu_world::WorldRegionId::BianjingMetro {
         let tag = if active_bldg_name == Some("汴京 · 樊楼") {
             format!("三层樊楼 · 第{}层", sim.player.floor_level + 1)

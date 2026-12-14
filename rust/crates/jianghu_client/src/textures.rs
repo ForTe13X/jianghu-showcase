@@ -701,6 +701,15 @@ pub struct ProceduralTextures {
     pub glb_m88_jade_sun_seal_pedestal: Handle<WorldAsset>,
     pub glb_m89_guqin_zither_prop: Handle<WorldAsset>,
     pub glb_m89_iron_chain_hook_weapon: Handle<WorldAsset>,
+    pub glb_m90_celadon_banquet_tureen: Handle<WorldAsset>,
+    pub glb_m90_bronze_wok_ladle_stand: Handle<WorldAsset>,
+    // M91 Wave 4 Frontier Landmark Centerpiece GLBs (3 GLBs — AR7 75/75!)
+    pub glb_m91_yuelu_academy_stele_arch: Handle<WorldAsset>,
+    pub glb_m91_jianmen_cliff_beacon_braziers: Handle<WorldAsset>,
+    pub glb_m91_baidi_river_iron_chain_capstan: Handle<WorldAsset>,
+    // M92 Seasonal Song Banquet Tournament Hero GLBs (2 GLBs — AR7 77/77!)
+    pub glb_m92_imperial_banquet_judge_dais: Handle<WorldAsset>,
+    pub glb_m92_heirloom_spice_treasure_chest: Handle<WorldAsset>,
     // M39 Northern Song Indoor & Outdoor Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂立轴`)
     pub m39_signage: [Handle<Image>; 14],
     // Single-primitive meshes for GPU-instanced 1,600+ crowd citizens
@@ -1062,6 +1071,25 @@ impl ProceduralTextures {
             glb_m88_jade_sun_seal_pedestal: glb("m88_tomb_puzzle/m88_jade_sun_seal_pedestal"),
             glb_m89_guqin_zither_prop: glb("m89_companion_relics/m89_guqin_zither_prop"),
             glb_m89_iron_chain_hook_weapon: glb("m89_companion_relics/m89_iron_chain_hook_weapon"),
+            glb_m90_celadon_banquet_tureen: glb(
+                "m90_culinary_mastery/m90_song_celadon_banquet_tureen",
+            ),
+            glb_m90_bronze_wok_ladle_stand: glb("m90_culinary_mastery/m90_bronze_wok_ladle_stand"),
+            glb_m91_yuelu_academy_stele_arch: glb(
+                "m91_wave4_frontiers/m91_yuelu_academy_stele_arch",
+            ),
+            glb_m91_jianmen_cliff_beacon_braziers: glb(
+                "m91_wave4_frontiers/m91_jianmen_cliff_beacon_braziers",
+            ),
+            glb_m91_baidi_river_iron_chain_capstan: glb(
+                "m91_wave4_frontiers/m91_baidi_river_iron_chain_capstan",
+            ),
+            glb_m92_imperial_banquet_judge_dais: glb(
+                "m92_banquet_tournament/m92_imperial_banquet_judge_dais",
+            ),
+            glb_m92_heirloom_spice_treasure_chest: glb(
+                "m92_banquet_tournament/m92_heirloom_spice_treasure_chest",
+            ),
             m39_signage: [
                 asset_server.load("textures/m39_signage/plaque_qinghe_winehouse.png"),
                 asset_server.load("textures/m39_signage/plaque_jianzhan_teahouse.png"),
@@ -1358,6 +1386,13 @@ impl ProceduralTextures {
             &self.glb_m88_jade_sun_seal_pedestal,
             &self.glb_m89_guqin_zither_prop,
             &self.glb_m89_iron_chain_hook_weapon,
+            &self.glb_m90_celadon_banquet_tureen,
+            &self.glb_m90_bronze_wok_ladle_stand,
+            &self.glb_m91_yuelu_academy_stele_arch,
+            &self.glb_m91_jianmen_cliff_beacon_braziers,
+            &self.glb_m91_baidi_river_iron_chain_capstan,
+            &self.glb_m92_imperial_banquet_judge_dais,
+            &self.glb_m92_heirloom_spice_treasure_chest,
             &self.prop_market_crates,
             &self.prop_stoneware,
             &self.prop_marsh_rug,

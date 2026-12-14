@@ -1,0 +1,36 @@
+{
+  "milestone": "M90",
+  "pack_name": "m90_culinary_mastery",
+  "blender": "E:\\Tools\\blender\\blender-5.3.0-windows-x64\\blender.exe",
+  "asset_count": 2,
+  "assets": [
+    {
+      "file": "m90_bronze_wok_ladle_stand.glb",
+      "bytes": 2510544,
+      "triangles": 3272,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        1.18,
+        1.12,
+        0.802
+      ],
+      "description": "Northern Song Masonry Cast-Iron Master Wok Hearth & Bronze Ladle Rack",
+      "elapsed_s": 8.74
+    },
+    {
+      "file": "m90_song_celadon_banquet_tureen.glb",
+      "bytes": 1595360,
+      "triangles": 3552,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        0.928,
+        1.032,
+        0.928
+      ],
+      "description": "Imperial Ru-Ware Sky-Blue Celadon Lotus Banquet Tureen & Lacquered Tasting Table",
+      "elapsed_s": 9.09
+    }
+  ]
+}

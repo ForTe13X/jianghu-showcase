@@ -404,7 +404,7 @@ fn spawn_cloth_specs_filtered(
         f32,
         Color,
         f32,
-    ); 24] = [
+    ); 27] = [
         // 1-2. Qinghe Winehouse (`清河酒楼`) flanking crimson `酒旗` wine flags cleanly beside entrance lions!
         (
             WorldRegionId::QingheTown,
@@ -705,6 +705,43 @@ fn spawn_cloth_specs_filtered(
             13.2,
             Color::srgb(0.18, 0.36, 0.64),
             1.9,
+        ),
+        // 25-27. M91 Wave 4 — Yuelu Academy crimson scholar banner, Jianmen iron-pass war pennant, Baidi river flag!
+        (
+            WorldRegionId::HengshanYuelu,
+            [-394.0, 16.0, 3_504.2],
+            0.15,
+            0.84,
+            1.72,
+            ClothPinMode::TopEdge,
+            Vec3::new(0.86, 0.04, -0.50),
+            9.2,
+            Color::srgb(0.74, 0.22, 0.18),
+            0.8,
+        ),
+        (
+            WorldRegionId::JianmenPass,
+            [-3_593.5, 19.6, -202.0],
+            0.22,
+            1.66,
+            0.76,
+            ClothPinMode::LeftEdge,
+            Vec3::new(0.94, 0.08, -0.32),
+            12.8,
+            Color::srgb(0.78, 0.58, 0.16),
+            1.4,
+        ),
+        (
+            WorldRegionId::BaidiThreeGorges,
+            [-1_843.0, 11.0, 2_656.5],
+            -0.20,
+            1.64,
+            0.78,
+            ClothPinMode::LeftEdge,
+            Vec3::new(0.88, 0.06, 0.46),
+            11.4,
+            Color::srgb(0.18, 0.44, 0.56),
+            2.1,
         ),
     ];
 

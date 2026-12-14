@@ -276,6 +276,14 @@ pub struct PlayerIntent {
     /// (`0..=2=Toggle Recruit LinWan/SuShusheng/ZhanButou`, `10..=13=Order Follow/Guard/ComboStrike/Rest`,
     /// `20..=22=Co-op Combo TwinSwordHarmony/GuqinSonicShatter/IronChainDragonBind`, `30=Recruit All 3`).
     pub companion_action: Option<u8>,
+    /// M90: Song Culinary Mastery interactive 4-stage wok-cooking & tasting action
+    /// (`0..=5=Start Prep for Regional Specialty Dish 0..=5`, `10=Commit Heat Control`,
+    /// `11=Commit Glaze & Plate`, `12=Complete Patron Tasting`, `20=Auto-Advance Active Stage`).
+    pub culinary_action: Option<u8>,
+    /// M92: Seasonal Song Tavern Banquet & Culinary Tournament action
+    /// (`0..=2=Open Tournament at Qinghe/Bianjing/Linan`, `10..=15=Serve Specialty Dish 0..=5 for active course`,
+    /// `20=Auto-Advance Banquet Tournament`).
+    pub banquet_action: Option<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -952,6 +960,10 @@ pub struct SimWorld {
     pub sighting_ledger: crate::aegis_crowd::SightingProvenanceLedger,
     /// M89 Expanded Wuxia Menpai & Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`).
     pub companion_squad: crate::companion_squad::CompanionSquadState,
+    /// M90 Song Culinary Mastery (`神级庖厨`) Live Interactive 4-Stage Wok-Cooking & Tasting Loop.
+    pub culinary_mastery: crate::culinary_mastery::CulinaryMasteryState,
+    /// M92 Seasonal Song Tavern Banquet & Imperial Culinary Tournament (`御宴食神大会`).
+    pub banquet_tournament: crate::banquet_tournament::BanquetTournamentState,
     aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm>,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
@@ -1208,6 +1220,8 @@ impl SimWorld {
                 start_z,
                 WorldRegionId::QingheTown,
             ),
+            culinary_mastery: crate::culinary_mastery::CulinaryMasteryState::new(),
+            banquet_tournament: crate::banquet_tournament::BanquetTournamentState::new(),
             aegis_wall_boxes,
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
@@ -1658,6 +1672,8 @@ impl SimWorld {
             || intent.festival_action.is_some()
             || intent.tomb_mirror_action.is_some()
             || intent.companion_action.is_some()
+            || intent.culinary_action.is_some()
+            || intent.banquet_action.is_some()
         {
             // Fast-travel, duel initiation, or citadel/festival interactive action breaks prior hitstop cleanly.
             self.hitstop_ticks = 0;
@@ -2238,6 +2254,14 @@ impl SimWorld {
         if let Some(c_act) = intent.companion_action {
             self.apply_companion_action(c_act);
         }
+        if let Some(k_act) = intent.culinary_action {
+            self.apply_culinary_action(k_act);
+        }
+        self.culinary_mastery.step_tick();
+        if let Some(b_act) = intent.banquet_action {
+            self.apply_banquet_action(b_act);
+        }
+        self.banquet_tournament.step_tick();
         self.companion_squad.step_tick(
             self.tick,
             self.player.x_mm,
@@ -2450,6 +2474,9 @@ impl SimWorld {
                 WorldRegionId::YanyunPass => 6,          // 河北北境 (燕云雄关 · 居庸烽燧)
                 WorldRegionId::GuangzhouFanfang => 22,   // 广南东路 (广州蕃坊 · 南海波斯市)
                 WorldRegionId::TaishanAscent => 0,       // 京东东路 (东岳泰山 · 十八盘南天门)
+                WorldRegionId::HengshanYuelu => 16,      // 荆湖南路 (南岳衡山 · 岳麓书院)
+                WorldRegionId::JianmenPass => 20,        // 利州路 (剑门雄关 · 蜀道天梯)
+                WorldRegionId::BaidiThreeGorges => 21,   // 夔州路 (白帝孤城 · 瞿塘夔门)
                 _ => 0,                                  // 京东东路 (清河镇)
             };
             self.survey_runtime.sync_circuit_and_economy(
@@ -6034,6 +6061,151 @@ impl SimWorld {
             return self.exit_tomb_dungeon();
         }
         false
+    }
+
+    /// M92 — Deterministic Seasonal Song Tavern Banquet & Culinary Tournament Reducer.
+    pub fn apply_banquet_action(&mut self, action: u8) {
+        let resolved = if action == 20 {
+            match self.banquet_tournament.phase {
+                crate::banquet_tournament::BanquetMatchPhase::Idle
+                | crate::banquet_tournament::BanquetMatchPhase::Awarded => {
+                    match self.active_region {
+                        WorldRegionId::BianjingMetro => 1,
+                        WorldRegionId::LinanWestLake => 2,
+                        _ => 0,
+                    }
+                }
+                crate::banquet_tournament::BanquetMatchPhase::Course1Appetizer => {
+                    10 + self.banquet_tournament.venue.preferred_dishes()[0]
+                }
+                crate::banquet_tournament::BanquetMatchPhase::Course2MainDish => {
+                    10 + self.banquet_tournament.venue.preferred_dishes()[1]
+                }
+                crate::banquet_tournament::BanquetMatchPhase::Course3TeaFinale => 13, // 建盏七汤点茶
+            }
+        } else {
+            action
+        };
+        match resolved {
+            0..=2 => {
+                let venue = crate::banquet_tournament::BanquetVenueId::from_u8(resolved);
+                let msg = self.banquet_tournament.open_tournament(venue);
+                self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.78);
+                self.push_log(msg, [0.98, 0.86, 0.44]);
+            }
+            10..=15 => {
+                let dish_idx = resolved - 10;
+                match self.banquet_tournament.serve_course(
+                    dish_idx,
+                    self.weather.season,
+                    &mut self.culinary_mastery,
+                    &self.gastronomy,
+                    &self.companion_squad,
+                    &mut self.rng,
+                ) {
+                    Ok((course_log, final_out)) => {
+                        self.emit_audio(SimAudioKind::CookSizzle, 0.0, 0.76);
+                        self.push_log(course_log, [0.96, 0.84, 0.46]);
+                        if let Some(out) = final_out {
+                            self.hero_build.copper_wen =
+                                self.hero_build.copper_wen.saturating_add(out.copper_prize);
+                            self.player.hp = self.player.max_hp;
+                            self.player.qi_x10 = self.player.max_qi_x10;
+                            self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.92);
+                            self.push_log(out.log_zh, [1.0, 0.90, 0.42]);
+                        }
+                    }
+                    Err(err) => self.push_log(err, [0.94, 0.48, 0.36]),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// M90 — Deterministic Song Culinary Mastery 4-Stage Interactive Wok-Cooking & Tasting Reducer.
+    pub fn apply_culinary_action(&mut self, action: u8) {
+        let resolved = if action == 20 {
+            match self.culinary_mastery.stage {
+                crate::culinary_mastery::CulinaryStage::Idle => {
+                    (self.culinary_mastery.sessions_completed_total as u8) % 6
+                }
+                crate::culinary_mastery::CulinaryStage::PrepIngredients
+                | crate::culinary_mastery::CulinaryStage::WokHeatControl => 10,
+                crate::culinary_mastery::CulinaryStage::GlazeAndPlate => 11,
+                crate::culinary_mastery::CulinaryStage::PatronTasting => 12,
+            }
+        } else {
+            action
+        };
+        match resolved {
+            0..=5 => match self
+                .culinary_mastery
+                .start_prep(resolved, &mut self.gastronomy)
+            {
+                Ok(msg) => {
+                    self.emit_audio(SimAudioKind::CookSizzle, 0.0, 0.72);
+                    self.push_log(msg, [0.96, 0.84, 0.44]);
+                }
+                Err(err) => self.push_log(err, [0.94, 0.48, 0.36]),
+            },
+            10 => match self.culinary_mastery.commit_heat_control() {
+                Ok(msg) => {
+                    self.emit_audio(SimAudioKind::CookSizzle, 0.0, 0.86);
+                    self.emit_vfx(
+                        SimVfxKind::ChargeStageGlint,
+                        self.player.x_mm,
+                        self.player.elevation_mm + 950,
+                        self.player.z_mm,
+                        self.player.yaw_u16,
+                        950,
+                        1,
+                        true,
+                        [0.98, 0.74, 0.24],
+                        [2.4, 1.7, 0.55],
+                    );
+                    self.push_log(msg, [0.98, 0.78, 0.32]);
+                }
+                Err(err) => self.push_log(err, [0.94, 0.48, 0.36]),
+            },
+            11 => match self
+                .culinary_mastery
+                .commit_glaze_and_plate(&self.gastronomy)
+            {
+                Ok(msg) => {
+                    self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.68);
+                    self.push_log(msg, [0.58, 0.92, 0.84]);
+                }
+                Err(err) => self.push_log(err, [0.94, 0.48, 0.36]),
+            },
+            12 => match self
+                .culinary_mastery
+                .complete_patron_tasting(&mut self.gastronomy, &mut self.rng)
+            {
+                Ok(out) => {
+                    self.hero_build.copper_wen =
+                        self.hero_build.copper_wen.saturating_add(out.copper_earned);
+                    self.player.qi_x10 =
+                        (self.player.qi_x10 + out.hero_qi_bonus_x10).min(self.player.max_qi_x10);
+                    self.player.hp = self.player.max_hp;
+                    self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.88);
+                    self.emit_vfx(
+                        SimVfxKind::ChargeStageGlint,
+                        self.player.x_mm,
+                        self.player.elevation_mm + 950,
+                        self.player.z_mm,
+                        self.player.yaw_u16,
+                        1_050,
+                        1,
+                        true,
+                        [0.98, 0.84, 0.34],
+                        [2.4, 1.85, 0.6],
+                    );
+                    self.push_log(out.log_zh, [0.98, 0.88, 0.42]);
+                }
+                Err(err) => self.push_log(err, [0.94, 0.48, 0.36]),
+            },
+            _ => {}
+        }
     }
 
     /// M89 — Deterministic Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`) Reducer.
@@ -10439,6 +10611,8 @@ impl SimWorld {
         self.citadel_raid.hash_into(&mut h);
         self.sighting_ledger.hash_into(&mut h);
         self.companion_squad.hash_into(&mut h);
+        self.culinary_mastery.hash_into(&mut h);
+        self.banquet_tournament.hash_into(&mut h);
         h.u64(self.aegis_metrics.cbf_interventions_total)
             .u32(self.aegis_metrics.los_verified_sightings)
             .u32(self.aegis_metrics.los_blocked_false_reports);

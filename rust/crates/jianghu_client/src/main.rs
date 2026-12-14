@@ -6,6 +6,7 @@
 mod actors;
 mod anatomy_hud;
 mod audio_synth;
+mod banquet_render;
 mod biomech_v11;
 mod botaniq_flora;
 mod capture;
@@ -13,6 +14,7 @@ mod character_ui;
 mod chunk_stream;
 mod companion_render;
 mod crowd_vat;
+mod culinary_render;
 mod distant_lod;
 mod empire_transit_render;
 mod foliage_arch;
@@ -34,6 +36,7 @@ mod vfx;
 mod wave1_render;
 mod wave2_render;
 mod wave3_render;
+mod wave4_render;
 mod world_map;
 mod world_render;
 mod wuxia_mythos;
@@ -296,6 +299,11 @@ impl LaunchConfig {
                 }
                 "--m88-tomb-gi-puzzle" => cfg.showcase = Some(ShowcaseKind::TombGiMirrorPuzzleM88),
                 "--m89-companion-squad" => cfg.showcase = Some(ShowcaseKind::CompanionSquadM89),
+                "--m90-culinary-mastery" => cfg.showcase = Some(ShowcaseKind::CulinaryMasteryM90),
+                "--m91-wave4-frontiers" => cfg.showcase = Some(ShowcaseKind::Wave4FrontiersM91),
+                "--m92-banquet-tournament" => {
+                    cfg.showcase = Some(ShowcaseKind::BanquetTournamentM92)
+                }
                 "--world-map-coverage-shot" => {
                     cfg.showcase = Some(ShowcaseKind::WorldMapCoverageAtlas)
                 }
@@ -570,6 +578,8 @@ fn main() {
                     sync_m85_biomech_v11_and_hand_props,
                     interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
                     companion_render::sync_m89_companions_and_auras,
+                    culinary_render::sync_m90_culinary_aroma,
+                    banquet_render::sync_m92_banquet_celebration,
                     sync_npcs_and_projectiles,
                     sync_boss_telegraphs,
                     sync_hero_sword_trail,
@@ -666,6 +676,8 @@ fn main() {
                     sync_m85_biomech_v11_and_hand_props,
                     interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
                     companion_render::sync_m89_companions_and_auras,
+                    culinary_render::sync_m90_culinary_aroma,
+                    banquet_render::sync_m92_banquet_celebration,
                     sync_npcs_and_projectiles,
                     sync_boss_telegraphs,
                     sync_hero_sword_trail,
@@ -801,6 +813,21 @@ fn setup_scene(
     );
     // M89 Expanded Wuxia Menpai & Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`) + Sculpted Relics!
     companion_render::spawn_m89_companions_and_relics(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &tex,
+        &sim.scene,
+    );
+    // M90 Song Culinary Mastery (`神级庖厨`) Sculpted Master Wok Hearths & Ru-Ware Celadon Tureens!
+    culinary_render::spawn_m90_culinary_stations(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &tex,
+        &sim.scene,
+    );
+    banquet_render::spawn_m92_banquet_venues(
         &mut commands,
         &mut meshes,
         &mut materials,
@@ -2049,6 +2076,16 @@ fn step_interactive_live(
         } else {
             None
         },
+        culinary_action: if !ui_modal && keys.just_pressed(KeyCode::KeyC) {
+            Some(20) // Auto-advance 4-stage live Song wok-cooking / tasting loop!
+        } else {
+            None
+        },
+        banquet_action: if !ui_modal && keys.just_pressed(KeyCode::KeyB) {
+            Some(20) // Auto-advance 3-course seasonal Song Banquet Tournament!
+        } else {
+            None
+        },
     };
 
     rig.accum_sec += dt;
@@ -2076,6 +2113,8 @@ fn step_interactive_live(
             step_intent.interact_pressed = false;
             step_intent.tomb_mirror_action = None;
             step_intent.companion_action = None;
+            step_intent.culinary_action = None;
+            step_intent.banquet_action = None;
             step_intent.equip_stash_idx = None;
             step_intent.salvage_stash_idx = None;
             step_intent.reset_raids = false;

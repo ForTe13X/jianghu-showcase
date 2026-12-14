@@ -177,6 +177,29 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
             .abs()
             <= 20;
     let wave3_ok = guangzhou_ok && taishan_ok;
+    // M91 Wave 4 Frontier Macro-Region weld verification (`Hengshan Yuelu`, `Jianmen Pass`, `Baidi Three Gorges` — 24/24!)
+    let hengshan_ok = world.scene.region_at(-400_000, 3_500_000)
+        == jianghu_world::WorldRegionId::HengshanYuelu
+        && (world.scene.terrain_height_at(-400_000, 3_500_000, 45_000).0 - 11_400).abs() <= 20;
+    let jianmen_ok = world.scene.region_at(-3_600_000, -200_000)
+        == jianghu_world::WorldRegionId::JianmenPass
+        && (world
+            .scene
+            .terrain_height_at(-3_600_000, -200_000, 45_000)
+            .0
+            - 14_800)
+            .abs()
+            <= 20;
+    let baidi_ok = world.scene.region_at(-1_850_000, 2_650_000)
+        == jianghu_world::WorldRegionId::BaidiThreeGorges
+        && (world
+            .scene
+            .terrain_height_at(-1_850_000, 2_650_000, 45_000)
+            .0
+            - 6_200)
+            .abs()
+            <= 20;
+    let wave4_ok = hengshan_ok && jianmen_ok && baidi_ok;
     let geo_ok = dem_max_m >= 5_000
         && dem_rivers >= 2_000
         && qilian_m.shannon_biome_diversity >= 1.50
@@ -188,7 +211,8 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         && shaolin_ok
         && wave1_ok
         && wave2_ok
-        && wave3_ok;
+        && wave3_ok
+        && wave4_ok;
     let geo_score = if geo_ok {
         (9_200 + (((huashan_top_mm + emei_top_mm).clamp(0, 80_000) as u32) / 110).min(720)) as u16
     } else {
@@ -199,7 +223,7 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         passed: geo_ok,
         score_bps: geo_score,
         observation: format!(
-            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m Shaolin={:.1}m | QuanzhouPort={} | Waves(1={} 2={} 3={})",
+            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m Shaolin={:.1}m | QuanzhouPort={} | Waves(1={} 2={} 3={} 4={})",
             dem_max_m,
             dem_rivers,
             qilian_m.shannon_biome_diversity,
@@ -210,7 +234,8 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
             quanzhou_port_ok,
             wave1_ok,
             wave2_ok,
-            wave3_ok
+            wave3_ok,
+            wave4_ok
         ),
         trade_off_note: "Compressed vertical exaggeration preserves panoramic mountain majesty within playable 30-60s climbs".to_owned(),
     });
@@ -550,19 +575,22 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         .iter()
         .map(|s| s.min_fos)
         .fold(f64::INFINITY, f64::min);
-    let reg_playable = jianghu_world::RegionRegistry::canonical().playable_count();
+    let reg = jianghu_world::RegionRegistry::canonical();
+    let reg_total = reg.descriptors.len();
+    let reg_playable = reg.playable_count();
     checks.push(DomainCheckResult {
         discipline: DomainDiscipline::CityPlannerAndArchCritic,
-        passed: city_arch_ok && reg_playable == 21,
+        passed: city_arch_ok && reg_playable == reg_total && reg_playable >= 24,
         score_bps: city_arch.overall_score_bps,
         observation: format!(
-            "axes={}/{} | DSM_min_FoS={:.2} neg_ctrl={} | BVH={}parts({:.2}ms) | registry=21({}playable)",
+            "axes={}/{} | DSM_min_FoS={:.2} neg_ctrl={} | BVH={}parts({:.2}ms) | registry={}({}playable)",
             city_arch.passed_count,
             city_arch.total_count,
             min_fos,
             city_arch.negative_control_rejected,
             city_arch.bvh_part_count,
             city_arch.bvh_build_ms + city_arch.bvh_overlap_ms,
+            reg_total,
             reg_playable,
         ),
         trade_off_note: "Microsecond DSM truss FEM & post-assembly BVH certify real Song urbanism & load paths at 0.000ms live frame cost".to_owned(),

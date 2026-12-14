@@ -248,9 +248,37 @@ pub const SONG_HERO_STAMPS: &[HeroStampDef] = &[
         center_z_m: -1_500.0,
         plateau_radius_m: 100.0,
     },
+    // M91 Wave 4 Frontier Expansion (`21 -> 24` Playable Regions — 0 remaining MacroPlanned circuits!)
+    HeroStampDef {
+        id: "stamp.wave4_hengshan_yuelu",
+        name_zh: "南岳衡山 · 岳麓书院",
+        circuit_zh: "荆湖南路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -400.0,
+        center_z_m: 3_500.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave4_jianmen_pass",
+        name_zh: "剑门雄关 · 蜀道天梯",
+        circuit_zh: "利州路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -3_600.0,
+        center_z_m: -200.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave4_baidi_gorges",
+        name_zh: "白帝孤城 · 瞿塘夔门",
+        circuit_zh: "夔州路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -1_850.0,
+        center_z_m: 2_650.0,
+        plateau_radius_m: 96.0,
+    },
 ];
 
-/// Returns `Some(target_elev_m)` when `(x_m, z_m)` lies inside a Wave 1–3 handcrafted macro-region pad.
+/// Returns `Some(target_elev_m)` when `(x_m, z_m)` lies inside a Wave 1–4 handcrafted macro-region pad.
 #[inline]
 pub fn macro_expansion_pad_elev(x_m: f32, z_m: f32) -> Option<f32> {
     for stamp in SONG_HERO_STAMPS {
@@ -266,6 +294,9 @@ pub fn macro_expansion_pad_elev(x_m: f32, z_m: f32) -> Option<f32> {
                 "stamp.wave2_yanyun_pass" => 9.8,
                 "stamp.wave3_guangzhou_fanfang" => 0.8,
                 "stamp.wave3_taishan_ascent" => 18.5,
+                "stamp.wave4_hengshan_yuelu" => 11.4,
+                "stamp.wave4_jianmen_pass" => 14.8,
+                "stamp.wave4_baidi_gorges" => 6.2,
                 _ => 2.0,
             });
         }
@@ -394,6 +425,9 @@ pub fn sample_continent_ground_height_m(seed: u64, x_m: f32, z_m: f32) -> f32 {
                     "stamp.wave2_yanyun_pass" => 9.8,
                     "stamp.wave3_guangzhou_fanfang" => 0.8,
                     "stamp.wave3_taishan_ascent" => 18.5,
+                    "stamp.wave4_hengshan_yuelu" => 11.4,
+                    "stamp.wave4_jianmen_pass" => 14.8,
+                    "stamp.wave4_baidi_gorges" => 6.2,
                     _ => 2.0,
                 };
                 if d <= stamp.plateau_radius_m {

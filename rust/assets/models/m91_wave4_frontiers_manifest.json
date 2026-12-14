@@ -1,0 +1,50 @@
+{
+  "milestone": "M91",
+  "pack_name": "m91_wave4_frontiers",
+  "blender": "E:\\Tools\\blender\\blender-5.3.0-windows-x64\\blender.exe",
+  "asset_count": 3,
+  "assets": [
+    {
+      "file": "m91_baidi_river_iron_chain_capstan.glb",
+      "bytes": 2122232,
+      "triangles": 3368,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        3.045,
+        2.58,
+        2.566
+      ],
+      "description": "夔州路 · 白帝瞿塘锁江铁柱绞盘 — Octagonal Yangtze granite pier, cast-iron blockade capstan wrapped in forged chain links, hardwood levers & bronze tidal crest",
+      "elapsed_s": 2.14
+    },
+    {
+      "file": "m91_jianmen_cliff_beacon_braziers.glb",
+      "bytes": 2658312,
+      "triangles": 1432,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        2.16,
+        3.8,
+        2.16
+      ],
+      "description": "利州路 · 剑门雄关狼烟烽火台 — Shu mountain-pass stepped granite plinth, bolted oak lookout lattice, forged iron wolf-smoke brazier & bronze alarm bell",
+      "elapsed_s": 2.15
+    },
+    {
+      "file": "m91_yuelu_academy_stele_arch.glb",
+      "bytes": 2193692,
+      "triangles": 1124,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        4.6,
+        5.34,
+        1.434
+      ],
+      "description": "荆湖南路 · 岳麓书院石牌坊与御赐碑亭 — Hunan bluestone memorial paifang, carved lotus pedestals, dougong brackets, cinnabar plaque & celadon glazed roof",
+      "elapsed_s": 2.14
+    }
+  ]
+}

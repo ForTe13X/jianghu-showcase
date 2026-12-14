@@ -185,7 +185,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 5,
         landmarks_zh: "清河镇·药谷·渔港·黑风关·泰山",
-        milestone_tag: "M3–M88 全栈+地宫三镜阵",
+        milestone_tag: "M3–M90 全栈+镜阵+侠侣+庖厨",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -245,7 +245,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "燕云雄关·铁浮屠玄陵",
-        milestone_tag: "M70–M88 边城GI+地宫首领",
+        milestone_tag: "M70–M90 边城GI+地宫+侠侣+庖厨",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -341,12 +341,12 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
     CircuitWorkCoverage {
         circuit_id: 16,
         short_zh: "荆湖南",
-        tier: CircuitCoverageTier::MacroPlanned,
-        coverage_pct: 35,
-        playable_regions: 0,
-        landmarks_zh: "岳麓衡山·宏观规划(待扩Wave4)",
-        milestone_tag: "M40 SRTM+1080户籍",
-        pillars_mask: 0b00_0011,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "南岳衡山·岳麓书院石牌坊·赫曦台",
+        milestone_tag: "M91 Wave4 岳麓书院+红枫",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 17,
@@ -381,22 +381,22 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
     CircuitWorkCoverage {
         circuit_id: 20,
         short_zh: "利州路",
-        tier: CircuitCoverageTier::MacroPlanned,
-        coverage_pct: 35,
-        playable_regions: 0,
-        landmarks_zh: "剑门蜀道·宏观规划(待扩Wave4)",
-        milestone_tag: "M40 SRTM+1080户籍",
-        pillars_mask: 0b00_0011,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "剑门雄关·金牛崖壁栈道·狼烟烽台",
+        milestone_tag: "M91 Wave4 剑门蜀道+烽火",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 21,
         short_zh: "夔州路",
-        tier: CircuitCoverageTier::MacroPlanned,
-        coverage_pct: 35,
-        playable_regions: 0,
-        landmarks_zh: "瞿塘三峡·宏观规划(待扩Wave4)",
-        milestone_tag: "M40 SRTM+1080户籍",
-        pillars_mask: 0b00_0011,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "白帝孤城·瞿塘夔门·锁江铁柱绞盘",
+        milestone_tag: "M91 Wave4 瞿塘三峡+白帝",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 22,
@@ -427,8 +427,11 @@ pub const fn region_to_circuit_idx(reg: WorldRegionId) -> usize {
         WorldRegionId::DunhuangMogao => 9, // 秦凤路
         WorldRegionId::YangzhouCanal => 10, // 淮南东路
         WorldRegionId::LinanWestLake | WorldRegionId::SuzhouPeachTerrace => 12, // 两浙路
+        WorldRegionId::HengshanYuelu => 16, // 荆湖南路
         WorldRegionId::QuanzhouPort => 17, // 福建路
         WorldRegionId::ChengduBrocade | WorldRegionId::EmeiCloudSummit => 18, // 成都府路
+        WorldRegionId::JianmenPass => 20,  // 利州路
+        WorldRegionId::BaidiThreeGorges => 21, // 夔州路
         WorldRegionId::GuangzhouFanfang => 22, // 广南东路
     }
 }
@@ -475,7 +478,7 @@ fn format_pillars_line(mask: u8) -> String {
     )
 }
 
-pub const REGIONAL_LANDMARKS: [MapLandmark; 33] = [
+pub const REGIONAL_LANDMARKS: [MapLandmark; 36] = [
     MapLandmark {
         name_zh: "清河虹桥",
         subtitle_zh: "京东东路 · 漕运坊市",
@@ -773,6 +776,33 @@ pub const REGIONAL_LANDMARKS: [MapLandmark; 33] = [
         x_m: 3_400.0,
         z_m: -1_500.0,
     },
+    MapLandmark {
+        name_zh: "南岳衡山 · 岳麓书院",
+        subtitle_zh: "荆湖南路 · 岳麓石牌坊、赫曦讲堂与爱晚枫林",
+        desc_zh: "北宋四大书院之首岳麓书院坐落湘楚衡岳，御赐青石牌坊与赫曦台讲学钟声回荡红枫谷间。",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::HengshanYuelu,
+        x_m: -400.0,
+        z_m: 3_500.0,
+    },
+    MapLandmark {
+        name_zh: "剑门雄关 · 蜀道天梯",
+        subtitle_zh: "利州路 · 剑门七十二峰绝壁、金牛崖壁栈道与狼烟烽火台",
+        desc_zh: "一夫当关万夫莫开，剑门双壁直插云霄，宋军箭楼跨险而筑，崖壁悬栈通达川陕茶马古道。",
+        category: MapCategory::Stronghold,
+        region: WorldRegionId::JianmenPass,
+        x_m: -3_600.0,
+        z_m: -200.0,
+    },
+    MapLandmark {
+        name_zh: "白帝孤城 · 瞿塘夔门",
+        subtitle_zh: "夔州路 · 白帝庙托孤堂、夔门双崖与锁江铁柱绞盘",
+        desc_zh: "朝辞白帝彩云间，瞿塘夔门锁控长江三峡咽喉，巨型锻铁绞盘横扼江涛，川江木船破浪穿峡。",
+        category: MapCategory::Stronghold,
+        region: WorldRegionId::BaidiThreeGorges,
+        x_m: -1_850.0,
+        z_m: 2_650.0,
+    },
 ];
 
 #[derive(Resource)]
@@ -955,6 +985,9 @@ fn paint_regional_scroll(scene: &SettlementScene, color_relief: bool) -> Image {
                         WorldRegionId::YanyunPass => [0.56, 0.58, 0.60],
                         WorldRegionId::GuangzhouFanfang => [0.42, 0.72, 0.70],
                         WorldRegionId::TaishanAscent => [0.58, 0.66, 0.48],
+                        WorldRegionId::HengshanYuelu => [0.74, 0.48, 0.36],
+                        WorldRegionId::JianmenPass => [0.54, 0.57, 0.52],
+                        WorldRegionId::BaidiThreeGorges => [0.38, 0.62, 0.62],
                         _ => [0.79, 0.76, 0.64],
                     };
                     let mut c0 = mix3(silk, base, 0.56);
@@ -1378,7 +1411,7 @@ pub fn spawn_world_map_ui(
                                 ..default()
                             },))
                                 .with_children(|right| {
-                                    for (idx, lbl) in [(0u8, "宋境"), (1, "二十一域"), (2, "详图")] {
+                                    for (idx, lbl) in [(0u8, "宋境"), (1, "二十四域"), (2, "详图")] {
                                         right
                                             .spawn((
                                                 WorldMapPresetBtn(idx),
@@ -1581,9 +1614,15 @@ pub fn spawn_world_map_ui(
                                 BorderColor::all(gold_border),
                             ))
                             .with_children(|leg| {
+                                let (hc_init, st_init, mp_init, reg_init, cov_init) =
+                                    empire_coverage_summary();
                                 leg.spawn((
                                     WorldMapCoverageSummaryText,
-                                    Text::new("工程覆盖进度 · M89 | 23路总覆盖 80.9% · 21/21域 100% · AR7 70/70 · 侠侣3/3"),
+                                    Text::new(format!(
+                                        "工程覆盖进度 · M92 | 23路总覆盖 {}.{}% · {reg_init}/24域 100% · AR7 77/77 · 侠侣3/3 · 御宴0/3",
+                                        cov_init / 10,
+                                        cov_init % 10
+                                    )),
                                     font_px(&ui_font, 11.2),
                                     TextColor(Color::srgb(0.98, 0.90, 0.62)),
                                     soft_shadow(),
@@ -1598,15 +1637,15 @@ pub fn spawn_world_map_ui(
                                         for (tier, cnt_lbl) in [
                                             (
                                                 CircuitCoverageTier::Handcrafted3D,
-                                                "★ 精雕实装 13路(100%)",
+                                                format!("★ 精雕实装 {hc_init}路(100%)"),
                                             ),
                                             (
                                                 CircuitCoverageTier::StreamedCorridor,
-                                                "● 流式商道 7路(65%)",
+                                                format!("● 流式商道 {st_init}路(65%)"),
                                             ),
                                             (
                                                 CircuitCoverageTier::MacroPlanned,
-                                                "○ 宏观待扩 3路(35%)",
+                                                format!("○ 宏观待扩 {mp_init}路(35%)"),
                                             ),
                                         ] {
                                             row.spawn((Node {
@@ -1890,7 +1929,7 @@ pub fn spawn_world_map_ui(
 
                     // --- Bottom Footer Hint Strip ---
                     frame.spawn((
-                        Text::new("操作: [M] 开合舆图 · [F11] 中/EN切换 · 滚轮/± 缩放 (大宋282万km²·23路覆盖 ↔ 二十一域实景) · 拖拽/WASD漫游 · 点击印信查览进度"),
+                        Text::new("操作: [M] 开合舆图 · [F11] 中/EN切换 · 滚轮/± 缩放 (大宋282万km²·23路覆盖 ↔ 二十四域实景) · 拖拽/WASD漫游 · 点击印信查览进度"),
                         font_px(&ui_font, 11.2),
                         TextColor(Color::srgb(0.80, 0.74, 0.60)),
                     ));
@@ -2440,6 +2479,7 @@ pub fn update_world_map_ui(
     };
     let squad_cnt = sim.companion_squad.recruited_count();
     let squad_ord = sim.companion_squad.order.label_zh();
+    let dish_mastered = sim.culinary_mastery.mastered_count();
     for (mut text, title, scale_bar, cov_sum, c_title, c_sub, c_body, c_nav, f_lbl, p_lbl) in
         &mut texts_q
     {
@@ -2450,10 +2490,10 @@ pub fn update_world_map_ui(
         if let Some(pl) = p_lbl {
             text.0 = match (pl.0, locale.0) {
                 (0, jianghu_core::UiLocale::En) => "Empire".to_owned(),
-                (1, jianghu_core::UiLocale::En) => "21 Regions".to_owned(),
+                (1, jianghu_core::UiLocale::En) => "24 Regions".to_owned(),
                 (2, jianghu_core::UiLocale::En) => "Detail".to_owned(),
                 (0, _) => "宋境".to_owned(),
-                (1, _) => "二十一域".to_owned(),
+                (1, _) => "二十四域".to_owned(),
                 _ => "详图".to_owned(),
             };
             continue;
@@ -2461,14 +2501,16 @@ pub fn update_world_map_ui(
         if cov_sum.is_some() {
             text.0 = match locale.0 {
                 jianghu_core::UiLocale::En => format!(
-                    "Work Coverage M89 | 23 Circuits {}.{}% ({hc_cnt} Full/{st_cnt} Stream/{mp_cnt} Macro) | {reg_cnt}/21 Regions | AR7 70/70 | Squad {squad_cnt}/3",
+                    "Work Coverage M92 | 23 Circuits {}.{}% ({hc_cnt} Full/{st_cnt} Stream/{mp_cnt} Macro) | {reg_cnt}/24 Regions | AR7 77/77 | Squad {squad_cnt}/3 | Dishes {dish_mastered}/6 | Banquets {}/3",
                     cov_x10 / 10,
-                    cov_x10 % 10
+                    cov_x10 % 10,
+                    sim.banquet_tournament.heirlooms_collected()
                 ),
                 _ => format!(
-                    "工程覆盖进度 · M89 | 23路总覆盖 {}.{}% · {reg_cnt}/21域 100% · AR7 70/70 · 侠侣{squad_cnt}/3({squad_ord}) · {mirror_tag}",
+                    "工程覆盖进度 · M92 | 23路总覆盖 {}.{}% · {reg_cnt}/24域 100% · AR7 77/77 · 侠侣{squad_cnt}/3({squad_ord}) · 庖厨{dish_mastered}/6 · 御宴{}/3 · {mirror_tag}",
                     cov_x10 / 10,
-                    cov_x10 % 10
+                    cov_x10 % 10,
+                    sim.banquet_tournament.heirlooms_collected()
                 ),
             };
             continue;
@@ -2490,13 +2532,13 @@ pub fn update_world_map_ui(
             } else {
                 match locale.0 {
                     jianghu_core::UiLocale::En => format!(
-                        "21-Region Atlas · {} ({:.0}m, {:.0}m)",
+                        "24-Region Atlas · {} ({:.0}m, {:.0}m)",
                         sim.active_region.name_zh(),
                         hero_x,
                         hero_z
                     ),
                     _ => format!(
-                        "舆图大观 · 二十一域实景 · {} ({:.0}m, {:.0}m)",
+                        "舆图大观 · 二十四域实景 · {} ({:.0}m, {:.0}m)",
                         sim.active_region.name_zh(),
                         hero_x,
                         hero_z
@@ -2722,15 +2764,18 @@ mod tests {
             assert!(!cov.milestone_tag.is_empty());
         }
         let (hc, st, mp, reg_total, pct_x10) = empire_coverage_summary();
-        assert_eq!(hc, 13, "expected 13 handcrafted 3D circuits");
+        assert_eq!(hc, 16, "expected 16 handcrafted 3D circuits after Wave 4");
         assert_eq!(st, 7, "expected 7 streamed convoy corridor circuits");
-        assert_eq!(mp, 3, "expected 3 macro-planned frontier circuits");
+        assert_eq!(
+            mp, 0,
+            "all 3 Wave 4 macro-planned frontiers must be graduated"
+        );
         assert_eq!(hc + st + mp, 23);
         assert_eq!(
-            reg_total, 21,
-            "all 21 playable regions must be accounted for"
+            reg_total, 24,
+            "all 24 playable regions must be accounted for"
         );
-        assert_eq!(pct_x10, 809, "expected 80.9% weighted 23-circuit coverage");
+        assert_eq!(pct_x10, 893, "expected 89.3% weighted 23-circuit coverage");
         for reg in WorldRegionId::ALL {
             let cid = region_to_circuit_idx(reg);
             assert_eq!(

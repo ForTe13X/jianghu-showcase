@@ -1,0 +1,36 @@
+{
+  "milestone": "M92",
+  "pack_name": "m92_banquet_tournament",
+  "blender": "E:\\Tools\\blender\\blender-5.3.0-windows-x64\\blender.exe",
+  "asset_count": 2,
+  "assets": [
+    {
+      "file": "m92_heirloom_spice_treasure_chest.glb",
+      "bytes": 1963924,
+      "triangles": 464,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        1.04,
+        1.02,
+        0.76
+      ],
+      "description": "御赐奇香宝匣 — Brass-bound camphor-wood imperial spice & cookware trophy coffer with lotus clasp and 3 celadon heirloom spice jars on presentation tray",
+      "elapsed_s": 0.81
+    },
+    {
+      "file": "m92_imperial_banquet_judge_dais.glb",
+      "bytes": 1984760,
+      "triangles": 908,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        2.3,
+        1.84,
+        1.32
+      ],
+      "description": "御宴品评主案 — Carved Song cinnabar-lacquer banquet judge dais, 3 Ru-ware celadon critic bowls, gilt wine ewer, jade tally plaque & 3-panel silk landscape screen",
+      "elapsed_s": 0.89
+    }
+  ]
+}

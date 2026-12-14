@@ -313,9 +313,9 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
     },
 ];
 
-/// Reserved `24 km × 24 km` continent macro-regions (`R14–R21`) spaced `>= 1,600 m` apart for
-/// zero visual horizon bleed (Wave 1: M69; Wave 2: M70; Wave 3: M71).
-pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
+/// Reserved `24 km × 24 km` continent macro-regions (`R14–R24`) spaced `>= 1,570 m` apart for
+/// zero visual horizon bleed (Wave 1: M69; Wave 2: M70; Wave 3: M71; Wave 4: M91).
+pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 11] = [
     RegionPackDescriptor {
         id_code: 13,
         world_region: Some(WorldRegionId::LinanWestLake),
@@ -443,6 +443,55 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 8] = [
         is_continent_macro: true,
         is_playable_now: true,
         wave: 3,
+    },
+    // M91 Wave 4 Frontier Expansion (`21 -> 24` Playable Regions — 0 remaining MacroPlanned frontiers!)
+    RegionPackDescriptor {
+        id_code: 21,
+        world_region: Some(WorldRegionId::HengshanYuelu),
+        code: "region.jinghunan.hengshan_yuelu",
+        name_zh: "南岳衡山 · 岳麓书院",
+        name_en: "Mount Heng · Yuelu Academy",
+        circuit_id: 16,
+        anchor_mm: (-400_000, 3_500_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 11_400,
+        climate: RegionalClimate::JiangnanHumid,
+        cultural_archetype: CulturalArchetype::ScholarGarden,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 4,
+    },
+    RegionPackDescriptor {
+        id_code: 22,
+        world_region: Some(WorldRegionId::JianmenPass),
+        code: "region.lizhou.jianmen_pass",
+        name_zh: "剑门雄关 · 蜀道天梯",
+        name_en: "Jianmen Pass · Shu Plank Road",
+        circuit_id: 20,
+        anchor_mm: (-3_600_000, -200_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 14_800,
+        climate: RegionalClimate::AlpineHighland,
+        cultural_archetype: CulturalArchetype::FrontierGarrison,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 4,
+    },
+    RegionPackDescriptor {
+        id_code: 23,
+        world_region: Some(WorldRegionId::BaidiThreeGorges),
+        code: "region.kuizhou.baidi_three_gorges",
+        name_zh: "白帝孤城 · 瞿塘夔门",
+        name_en: "Baidi Citadel · Qutang Three Gorges",
+        circuit_id: 21,
+        anchor_mm: (-1_850_000, 2_650_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 6_200,
+        climate: RegionalClimate::ShuBasinMist,
+        cultural_archetype: CulturalArchetype::FrontierGarrison,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 4,
     },
 ];
 
@@ -847,7 +896,101 @@ pub const TAISHAN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
     },
 ];
 
-/// Unified catalog of all 21 Song Empire regions (`21/21` playable: `13` core + `8` Waves 1–3 continent macros!).
+/// M91 Wave 4 Frontier Macro-Region Venue Anchors (`Hengshan Yuelu`, `Jianmen Pass`, `Baidi Three Gorges`).
+pub const HENGSHAN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Academy,
+        name_zh: "岳麓书院石牌坊",
+        x_mm: -400_000,
+        z_mm: 3_504_000,
+        y_mm: 11_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MonasticHall,
+        name_zh: "赫曦台讲堂坪",
+        x_mm: -400_000,
+        z_mm: 3_490_000,
+        y_mm: 11_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "爱晚枫亭茶肆",
+        x_mm: -386_000,
+        z_mm: 3_504_000,
+        y_mm: 11_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "祝融朝圣南门",
+        x_mm: -414_000,
+        z_mm: 3_508_000,
+        y_mm: 11_400,
+    },
+];
+
+pub const JIANMEN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::GuardPost,
+        name_zh: "剑门雄关箭楼",
+        x_mm: -3_600_000,
+        z_mm: -206_000,
+        y_mm: 14_800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "金牛栈道烽火台",
+        x_mm: -3_588_000,
+        z_mm: -194_000,
+        y_mm: 14_800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Caravanserai,
+        name_zh: "剑阁蜀商马驿",
+        x_mm: -3_612_000,
+        z_mm: -192_000,
+        y_mm: 14_800,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "利州茶马关市",
+        x_mm: -3_600_000,
+        z_mm: -186_000,
+        y_mm: 14_800,
+    },
+];
+
+pub const BAIDI_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MonasticHall,
+        name_zh: "白帝庙托孤堂",
+        x_mm: -1_850_000,
+        z_mm: 2_638_000,
+        y_mm: 6_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::GuardPost,
+        name_zh: "夔门锁江铁柱台",
+        x_mm: -1_838_000,
+        z_mm: 2_654_000,
+        y_mm: 6_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "瞿塘峡纤夫石埠",
+        x_mm: -1_862_000,
+        z_mm: 2_656_000,
+        y_mm: 6_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "夔州观澜诗亭",
+        x_mm: -1_850_000,
+        z_mm: 2_655_000,
+        y_mm: 6_200,
+    },
+];
+
+/// Unified catalog of all 24 Song Empire regions (`24/24` playable: `13` core + `11` Waves 1–4 continent macros!).
 #[derive(Clone, Debug)]
 pub struct RegionRegistry {
     pub descriptors: Vec<RegionPackDescriptor>,
@@ -887,6 +1030,9 @@ impl RegionRegistry {
             WorldRegionId::YanyunPass => &YANYUN_VENUE_ANCHORS,
             WorldRegionId::GuangzhouFanfang => &GUANGZHOU_VENUE_ANCHORS,
             WorldRegionId::TaishanAscent => &TAISHAN_VENUE_ANCHORS,
+            WorldRegionId::HengshanYuelu => &HENGSHAN_VENUE_ANCHORS,
+            WorldRegionId::JianmenPass => &JIANMEN_VENUE_ANCHORS,
+            WorldRegionId::BaidiThreeGorges => &BAIDI_VENUE_ANCHORS,
             _ => &[],
         }
     }
@@ -899,11 +1045,11 @@ mod tests {
     #[test]
     fn m68_region_registry_enforces_zero_horizon_bleed_for_all_continent_expansions() {
         let reg = RegionRegistry::canonical();
-        assert_eq!(reg.descriptors.len(), 21);
-        assert_eq!(reg.playable_count(), 21);
+        assert_eq!(reg.descriptors.len(), 24);
+        assert_eq!(reg.playable_count(), 24);
 
         let macros: Vec<&RegionPackDescriptor> = reg.continent_macro_regions().collect();
-        assert_eq!(macros.len(), 8);
+        assert_eq!(macros.len(), 11);
         for d in &macros {
             let dist_hub = (f64::from(d.anchor_mm.0).hypot(f64::from(d.anchor_mm.1))) * 0.001;
             assert!(

@@ -242,24 +242,46 @@ pub fn format_song_anatomy_tab(
             };
             let flux_pct = (10_000 + i32::from(sim.daily_market_flux_bps)) / 100;
             let ice_pct = ((stocked_dishes * 100) / sim.gastronomy.dish_stock.len().max(1)) as u16;
+            let cm = &sim.culinary_mastery;
+            let bt = &sim.banquet_tournament;
+            let heat_pct = cm.heat_cursor_bps / 100;
+            let rep_pct = cm.tavern_reputation_bps / 100;
+            let active_dish =
+                jianghu_sim::REGIONAL_SPECIALTY_DISHES[cm.active_specialty_id as usize % 6].name_zh;
             format!(
-                "宋宴冷链总库: {} 份成品菜肴 ({}/{} 谱系) · {} 份鲜材 (均鲜度 {}%)\n\
-                 粮价指数: {}%   食肆气象: {}   食盒外送: {} 单\n\
-                 供应覆盖: {} {:3}%   酒楼佳肴: 清蒸河鲤 / 蟹酿橙 / 羊肉汤饼\n\
-                 冰窖藏鲜: 铜箍冰鉴 · 阳澄河蟹 / 汴河青鲤 / 姑苏青梅 / 建安龙团\n\
-                 本户归属: {}  ·  户均积蓄充裕 · 零牛鞭效应稳态",
+                "宋宴冷链总库: {} 份成品 ({}/{} 谱系) · {} 份鲜材 (均鲜度 {}%)\n\
+                 神级庖厨 M90: {} · 主打「{}」 · 火候 {} {:3}%\n\
+                 御宴大会 M92: {} ({}) · 均分 {}.{} · 奇香宝匣 {}/3 · 侠侣加成 +{}分\n\
+                 酒楼声望: {} {:3}% ({}) · 名菜精研 {}/6 · 粮价 {}% · 覆盖 {} {:3}%\n\
+                 实录: {}",
                 total_stock,
                 stocked_dishes,
                 sim.gastronomy.dish_stock.len(),
                 total_ing,
                 mean_fresh_pct,
+                cm.stage.label_zh(),
+                active_dish,
+                ascii_gauge(heat_pct),
+                heat_pct,
+                bt.venue.name_zh(),
+                bt.last_rank.title_zh(),
+                bt.last_avg_score_bps / 100,
+                (bt.last_avg_score_bps % 100) / 10,
+                bt.heirlooms_collected(),
+                bt.last_companion_bonus_bps / 100,
+                ascii_gauge(rep_pct),
+                rep_pct,
+                cm.reputation_title_zh(),
+                cm.mastered_count(),
                 flux_pct,
-                sim.life_sim.weather.label_zh(),
-                res.deliveries_done,
                 ascii_gauge(ice_pct),
                 ice_pct,
-                jianghu_sim::HOUSEHOLD_NAMES
-                    [(res.household_id as usize) % jianghu_sim::HOUSEHOLD_NAMES.len()],
+                if bt.tournaments_completed > 0 || bt.phase != jianghu_sim::BanquetMatchPhase::Idle
+                {
+                    bt.last_verdict_zh.as_str()
+                } else {
+                    cm.last_tasting_log_zh.as_str()
+                },
             )
         }
         2 => {

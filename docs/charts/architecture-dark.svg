@@ -18,7 +18,7 @@
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#a371f7">02 · WORLD</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#e6edf3">jianghu_world</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#21262d" stroke-width="1"/>
-    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">21/21 SRTM Northern Song</text>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">24/24 SRTM Northern Song</text>
     <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Botaniq 5-stratum &amp; Shanshui</text>
     <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">DSM FEM + SceneBvh critics</text>
   </g>
@@ -31,7 +31,7 @@
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#e6edf3">jianghu_sim</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#21262d" stroke-width="1"/>
     <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">20M CSR &amp; 100K SimWorld</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Companion AEGIS CBF AI</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Companions &amp; Song Banquets</text>
     <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">6-tier Sekiro/Wukong ACT</text>
   </g>
   <line x1="710" y1="75" x2="723" y2="75" stroke="#30363d" stroke-width="1.6"/>
@@ -44,7 +44,7 @@
     <line x1="16" y1="63" x2="198" y2="63" stroke="#21262d" stroke-width="1"/>
     <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Bevy 0.20.1 · &lt;=3 GPU LRU</text>
     <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">AFTERLIGHT 6-lobe GI + IGN</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Dual-Critic · 126/126 tests</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Dual-Critic · 134/134 tests</text>
   </g>
   <rect x="12" y="152" width="936" height="26" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1"/>
   <text x="480" y="169" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#8b949e">Rust 1.97.1 (Edition 2024)  ·  Bevy 0.20.1 Vulkan  ·  Blender 5.3 BC7/Zstd KTX2  ·  100% Local Offline Binary</text>

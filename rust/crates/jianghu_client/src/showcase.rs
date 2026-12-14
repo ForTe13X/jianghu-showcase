@@ -64,6 +64,9 @@ pub enum ShowcaseKind {
     InteriorGiShaftsM87,
     TombGiMirrorPuzzleM88,
     CompanionSquadM89,
+    CulinaryMasteryM90,
+    Wave4FrontiersM91,
+    BanquetTournamentM92,
     WorldMapCoverageAtlas,
 }
 
@@ -177,6 +180,9 @@ impl ShowcaseDirector {
             ShowcaseKind::InteriorGiShaftsM87 => 900, // 30.0 s @ 30 fps 1080p (M87 AFTERLIGHT 五弹六瓣室内GI + Jimenez IGN 丁达尔光柱 + 2K风化微粒与接地AO + 博山香炉火盆 66/66)
             ShowcaseKind::TombGiMirrorPuzzleM88 => 900, // 30.0 s @ 30 fps 1080p (M88 地下古墓地宫 AFTERLIGHT 六瓣天窗火盆GI + IGN幽冥光柱 + 三铜镜引光解玄玉印机关 68/68)
             ShowcaseKind::CompanionSquadM89 => 900, // 30.0 s @ 30 fps 1080p (M89 侠侣门徒同行 · 林晚/苏书生/展捕头 AEGIS编队 + 三大合击绝技 + 21域跨州同行 70/70)
+            ShowcaseKind::CulinaryMasteryM90 => 900, // 30.0 s @ 30 fps 1080p (M90 神级庖厨 · 四阶交互掌勺翻炒点茶 + 汝窑天青御膳盅 + 铁锅灶台 + F12 宋宴供应实测 72/72)
+            ShowcaseKind::Wave4FrontiersM91 => 900, // 30.0 s @ 30 fps 1080p (M91 Wave 4 三路实装 · 荆湖南岳麓书院 + 利州剑门雄关 + 夔州白帝瞿塘 · 24/24域 89.3%覆盖 75/75)
+            ShowcaseKind::BanquetTournamentM92 => 900, // 30.0 s @ 30 fps 1080p (M92 御宴食神大会 · 侠侣协同三道斗味 + 御宴品评主案 + 奇香宝匣 + F12 御宴实测 77/77)
             ShowcaseKind::WorldMapCoverageAtlas => 10, // Quick 1080p `[M]` Song Empire Atlas Coverage Snapshot (23 circuits marked on map)
         };
         let initial_caption = match kind {
@@ -312,6 +318,15 @@ impl ShowcaseDirector {
             }
             ShowcaseKind::CompanionSquadM89 => {
                 "M89 侠侣门徒同行合击 · 林晚青霜剑、苏书生焦尾琴、展捕头铁锁链 AEGIS 编队与 21 域江湖同游"
+            }
+            ShowcaseKind::CulinaryMasteryM90 => {
+                "M90 神级庖厨四阶烹调 · 备料控火勾芡品鉴、汝窑天青御膳盅、青砖大锅灶与 F12 宋宴冷链实测"
+            }
+            ShowcaseKind::Wave4FrontiersM91 => {
+                "M91 第四波边疆三路实装 · 南岳岳麓书院、剑门蜀道雄关、白帝瞿塘夔门与 24/24 域全境覆盖跃升 89.3%"
+            }
+            ShowcaseKind::BanquetTournamentM92 => {
+                "M92 宋宴食神大会 · 侠侣三杰协同斗味、御宴品评主案、奇香宝匣赐珍与汴京樊楼中秋御宴"
             }
             ShowcaseKind::WorldMapCoverageAtlas => {
                 "舆图大观 · 大宋二十三路与二十一域实装覆盖进度标注"
@@ -455,6 +470,13 @@ impl ShowcaseDirector {
                 self.eval_tomb_gi_mirror_puzzle_m88_showcase(frame, world)
             }
             ShowcaseKind::CompanionSquadM89 => self.eval_companion_squad_m89_showcase(frame, world),
+            ShowcaseKind::CulinaryMasteryM90 => {
+                self.eval_culinary_mastery_m90_showcase(frame, world)
+            }
+            ShowcaseKind::Wave4FrontiersM91 => self.eval_wave4_frontiers_m91_showcase(frame, world),
+            ShowcaseKind::BanquetTournamentM92 => {
+                self.eval_banquet_tournament_m92_showcase(frame, world)
+            }
             ShowcaseKind::WorldMapCoverageAtlas => self.eval_world_map_coverage_shot(frame),
         };
         self.current_caption = step.caption;
@@ -14318,6 +14340,538 @@ impl ShowcaseDirector {
         step
     }
 
+    /// M90 — Song Culinary Mastery (`神级庖厨`) Live Interactive 4-Stage Wok-Cooking, Tea-Whisking
+    /// & Supply-Chain Tasting Loop (`备料切配 → 控火翻炒 → 勾芡装盘 → 客座品鉴`) tied directly to
+    /// regional cold-chain ingredients, tavern reputation, sculpted Ru-ware celadon banquet tureen,
+    /// cast-iron master wok hearth (`AR7 72/72`), and live `F12` Anatomy HUD Tab 2 telemetry!
+    fn eval_culinary_mastery_m90_showcase(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        let mut step = self.eval_companion_squad_m89_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m89_", "m90_");
+        }
+        let f = frame.min(899);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let u =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "神 级 庖 厨 · 猛 火 颠 勺 · 汝 窑 御 膳",
+                    "M90 SONG CULINARY MASTERY · 4-STAGE WOK COOKING & TEA WHISKING · SUPPLY-CHAIN TASTING · 72/72 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "色 香 味 器 · 客 座 品 鉴 · 天 下 食 神",
+                    "RU-WARE CELADON TUREEN · MASTER WOK HEARTH · F12 TAB 2 TELEMETRY · 72/72 AR7 · M90",
+                ));
+            }
+        }
+
+        // Toggle live translucent F12 Tab 2 (`宋宴供应 · 神级庖厨`) ONLY during Beat 2 (`m90_02.png`)!
+        self.anatomy_hud_override = if beat == 2 { Some((1, 0)) } else { None };
+
+        match beat {
+            0 => {
+                step.caption = "M90 序幕 · [神级庖厨 · 四阶交互掌勺] 青砖大锅灶 × 汝窑天青御膳盅 × 宋宴冷链品鉴";
+            }
+            1 => {
+                // Beat 1 (`m90_01.png` @ f=71): Qinghe Winehouse Culinary Plaza — Master Wok Hearth + Ru-Ware Celadon Tureen!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.companion_action = None;
+                if f == 38 {
+                    step.teleport_mm = Some((1_350, 9_900));
+                    step.teleport_floor = Some(0);
+                    step.intent.culinary_action = Some(0); // Stage 1: 蟹酿橙 备料切配!
+                } else if f == 64 {
+                    step.intent.culinary_action = Some(10); // Stage 2: 控火翻炒 golden Maillard wok-hei!
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                    step.intent.culinary_action = None;
+                }
+                step.intent.move_x = 0;
+                step.intent.move_z = 0;
+                step.time_of_day = 0.28;
+                step.caption = "M90 一 · [清河酒楼外灶 · 备料控火] 青砖熟铁大锅灶 × 汝窑天青莲瓣御膳盅 × 蟹酿橙颠勺凝香";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [4.6 - 0.8 * s, 2.75, 13.8 - 0.4 * s],
+                    look_target: [1.30, 1.05, 9.2],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m90_02.png` @ f=128): Stage 3 Glaze & Plate -> Stage 4 Patron Tasting + Live `F12` Tab 2 Telemetry!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.companion_action = None;
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.intent.culinary_action = match f {
+                    104 => Some(11), // Stage 3: 勾芡装盘
+                    120 => Some(12), // Stage 4: 客座品鉴 -> 御膳神品!
+                    _ => None,
+                };
+                step.time_of_day = 0.30;
+                step.caption = "M90 二 · [F12 宋宴冷链实测 · 客座品鉴] 勾芡装盘盛入汝窑天青盅 · 客座评定御膳神品与酒楼声望跃升";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3.8 - 0.5 * s, 2.60, 13.4 - 0.3 * s],
+                    look_target: [1.20, 1.05, 9.2],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m90_03.png` @ f=186): Qixia Academy Open Moon-Gate Gravel Forecourt — `建盏七汤点茶` Feast!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.companion_action = None;
+                if f == 152 {
+                    step.teleport_mm = Some((19_400, 25_600));
+                    step.teleport_floor = Some(0);
+                    step.intent.culinary_action = Some(3); // 建盏七汤点茶
+                } else if f == 164 {
+                    step.intent.culinary_action = Some(10); // 七汤击拂
+                } else if f == 172 {
+                    step.intent.culinary_action = Some(11);
+                } else if f == 180 {
+                    step.intent.culinary_action = Some(12); // 品鉴成茶!
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                    step.intent.culinary_action = None;
+                }
+                step.time_of_day = 0.32;
+                step.caption = "M90 三 · [栖霞书院 · 建盏七汤点茶] 宋代斗茶四阶击拂 × 雕漆汝窑宴席与荷塘亭台雅集";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [18.9 + 1.0 * s, 2.45, 22.9 + 0.3 * s],
+                    look_target: [19.4, 0.98, 26.8],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                // Beat 4 (`m90_04.png` @ f=244): Yanyun Pass Vanguard Feast beside sculpted Celadon Tureen & Six-Doors Rack!
+                step.intent.set_weather = Some(0);
+                step.intent.companion_action = None;
+                if f == 210 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+                    step.intent.culinary_action = None;
+                } else if f == 224 {
+                    step.intent.travel_region = None;
+                    step.intent.culinary_action = Some(5); // 塞外胡枣炙全羊
+                } else if f == 230 {
+                    step.intent.travel_region = None;
+                    step.intent.culinary_action = Some(10);
+                } else if f == 236 {
+                    step.intent.travel_region = None;
+                    step.intent.culinary_action = Some(11);
+                } else if f == 240 {
+                    step.intent.travel_region = None;
+                    step.intent.culinary_action = Some(12);
+                } else {
+                    step.intent.travel_region = None;
+                    step.intent.culinary_action = None;
+                }
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.time_of_day = 0.34;
+                step.caption =
+                    "M90 四 · [燕云雄关 · 边塞炙羊庆功宴] 塞外炙羊御膳品鉴 × 侠侣同行犒赏三军";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-651.2 + 3.2 * s, 13.8, -3_893.8 - 1.2 * s],
+                    look_target: [-648.0, 11.2, -3_902.5],
+                    fov_deg: 47.0,
+                });
+            }
+            14 => {
+                step.caption = "M90 十四 · [F9 全境评审] 神级庖厨四阶烹调 × 汝窑天青御膳盅 × 青砖大锅灶 × 72/72 尺度终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Song Culinary Mastery · 4-Stage Wok & Tea Loop · F12 Tab 2 · AR7 72/72 · M90",
+                );
+            }
+            15 => {
+                step.caption = "M90 终章 · 神级庖厨天下食神 · 四阶烹调点茶、冷链声望闭环与大宋二十三路全境终验";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M91 — Wave 4 Frontier Expansion (`荆湖南路 · 岳麓书院` / `利州路 · 剑门雄关` / `夔州路 · 白帝瞿塘`)
+    /// graduating all 3 remaining MacroPlanned Song circuits to `100% Handcrafted 3D` (`16/23` Full · `89.3%`
+    /// empire coverage · `24/24` playable regions · `AR7 75/75` · strict `<= 3` GPU macro LRU cap)!
+    fn eval_wave4_frontiers_m91_showcase(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        let mut step = self.eval_culinary_mastery_m90_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m90_", "m91_");
+        }
+        self.anatomy_hud_override = None;
+        let f = frame.min(899);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let u =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "岳 麓 剑 门 · 瞿 塘 白 帝 · 二 十 四 域",
+                    "M91 WAVE 4 FRONTIERS · HENGSHAN YUELU · JIANMEN PASS · BAIDI THREE GORGES · 89.3% EMPIRE · 75/75 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "十 六 路 精 雕 · 零 待 扩 边 疆 · 万 里 江 山",
+                    "24/24 PLAYABLE REGIONS · 16/23 FULL 3D CIRCUITS · 89.3% COVERAGE · 75/75 AR7 · M91",
+                ));
+            }
+        }
+
+        match beat {
+            0 => {
+                step.caption = "M91 序幕 · [第四波三路精雕] 荆湖南岳麓书院 × 利州剑门雄关 × 夔州白帝瞿塘 · 24/24 域全境贯通";
+            }
+            1 => {
+                // Beat 1 (`m91_01.png` @ f=71): R22 `南岳衡山 · 岳麓书院` (`荆湖南路`, `-400, 11.4, +3500`)!
+                step.intent.set_weather = Some(0);
+                step.intent.culinary_action = None;
+                step.intent.companion_action = None;
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.intent.travel_region = if f == 38 {
+                    Some(jianghu_world::WorldRegionId::HengshanYuelu as u8)
+                } else {
+                    None
+                };
+                step.time_of_day = 0.28;
+                step.caption = "M91 一 · [荆湖南路 · 岳麓书院] 御赐青石牌坊 × 赫曦讲堂 × 岳麓红枫谷与湖湘理学诸生";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-406.5 + 8.0 * s, 15.8, 3_517.5 - 2.2 * s],
+                    look_target: [-400.0, 13.6, 3_498.5],
+                    fov_deg: 48.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m91_02.png` @ f=128): R23 `剑门雄关 · 蜀道天梯` (`利州路`, `-3600, 14.8, -200`)!
+                step.intent.set_weather = Some(0);
+                step.intent.culinary_action = None;
+                step.intent.companion_action = None;
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.intent.travel_region = if f == 94 {
+                    Some(jianghu_world::WorldRegionId::JianmenPass as u8)
+                } else {
+                    None
+                };
+                step.time_of_day = 0.25;
+                step.caption =
+                    "M91 二 · [利州路 · 剑门雄关] 双峰夹峙金牛古道 × 崖壁悬空栈道 × 锻铁狼烟烽火台";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_605.5 + 7.5 * s, 18.8, -184.0 - 2.0 * s],
+                    look_target: [-3_600.0, 17.6, -208.0],
+                    fov_deg: 49.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m91_03.png` @ f=186): R24 `白帝孤城 · 瞿塘夔门` (`夔州路`, `-1850, 6.2, +2650`)!
+                step.intent.set_weather = Some(0);
+                step.intent.culinary_action = None;
+                step.intent.companion_action = None;
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.intent.travel_region = if f == 152 {
+                    Some(jianghu_world::WorldRegionId::BaidiThreeGorges as u8)
+                } else {
+                    None
+                };
+                step.time_of_day = 0.26;
+                step.caption = "M91 三 · [夔州路 · 白帝瞿塘夔门] 夔门双崖锁江铁柱绞盘 × 白帝托孤堂 × 川江木船穿峡";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_863.5 + 8.5 * s, 11.4, 2_647.5 + 1.5 * s],
+                    look_target: [-1_845.5, 6.2, 2_674.0],
+                    fov_deg: 49.0,
+                });
+            }
+            4 => {
+                // Beat 4 (`m91_04.png` @ f=244): Seamless Return to Yanyun Pass demonstrating strict LRU `<= 3` cap!
+                step.intent.set_weather = Some(0);
+                step.intent.culinary_action = None;
+                step.intent.companion_action = None;
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.intent.travel_region = if f == 210 {
+                    Some(jianghu_world::WorldRegionId::YanyunPass as u8)
+                } else {
+                    None
+                };
+                step.time_of_day = 0.34;
+                step.caption = "M91 四 · [动态流式LRU ≤ 3驻留] 跨越4000公里从瞿塘三峡无缝跃迁燕云雄关 · 显存恒定零溢出";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-651.2 + 3.2 * s, 13.8, -3_893.8 - 1.2 * s],
+                    look_target: [-648.0, 11.2, -3_902.5],
+                    fov_deg: 47.0,
+                });
+            }
+            14 => {
+                step.caption = "M91 十四 · [F9 全境评审] 24/24 实景域 × 16/23 精雕路(89.3%) × 零待扩边疆 × 75/75 尺度终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Wave 4 Frontiers (Hengshan/Jianmen/Baidi) · 24/24 Regions · 89.3% Atlas · AR7 75/75 · M91",
+                );
+            }
+            15 => {
+                step.caption = "M91 终章 · 岳麓书院、剑门雄关、白帝瞿塘全量实装 · 大宋二十三路覆盖率跃升 89.3%";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M92 — Seasonal Song Tavern Banquet & Imperial Culinary Tournament (`御宴食神大会`)
+    /// uniting M89 Companion Squad synergy (`+16.5` judge bonus), M90 Culinary Mastery & cold-chain
+    /// freshness, sculpted Imperial Judge Dais & Heirloom Spice Treasure Chest (`AR7 77/77`), live
+    /// `F12` Tab 2 tournament telemetry, and multi-venue Qinghe/Bianjing showcases!
+    fn eval_banquet_tournament_m92_showcase(
+        &mut self,
+        frame: u32,
+        world: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut step = self.eval_wave4_frontiers_m91_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m91_", "m92_");
+        }
+        let f = frame.min(899);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let u =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "御 宴 食 神 · 侠 侣 斗 味 · 奇 香 宝 匣",
+                    "M92 SEASONAL SONG BANQUET TOURNAMENT · 3-COURSE CRITIC JUDGING · COMPANION SYNERGY · 77/77 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "御 榜 揭 晓 · 奇 香 赐 珍 · 宋 宴 盛 景",
+                    "QINGHE & BIANJING GRAND BANQUET · F12 TAB 2 TELEMETRY · 24/24 REGIONS · 77/77 AR7 · M92",
+                ));
+            }
+        }
+
+        self.anatomy_hud_override = if beat == 2 { Some((1, 0)) } else { None };
+
+        match beat {
+            0 => {
+                step.caption =
+                    "M92 序幕 · [御宴食神大会] 御宴朱漆品评主案 × 奇香宝匣 × 侠侣三杰协同斗味";
+            }
+            1 => {
+                // Beat 1 (`m92_01.png` @ f=71): Qinghe Grand Avenue East Sunlit Banquet Promenade — shooting west along clear street!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                if f == 38 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::QingheTown as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 39 {
+                    step.teleport_mm = Some((10_800, 8_400));
+                    step.teleport_floor = Some(0);
+                    step.intent.banquet_action = Some(0);
+                } else if f == 56 {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                    step.intent.banquet_action = Some(10);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.28;
+                step.caption = "M92 一 · [清河酒楼 · 春茗乡宴] 御宴朱漆品评主案 × 奇香宝匣 × 钱学士登座品评头道蟹酿橙";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [13.8 - 1.0 * s, 2.75, 7.6 - 0.1 * s],
+                    look_target: [8.6, 1.05, 8.2],
+                    fov_deg: 48.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m92_02.png` @ f=128): Course 2 & 3 -> ImperialChef Award + Live `F12` Tab 2 Telemetry!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.intent.banquet_action = match f {
+                    102 => Some(11),
+                    118 => Some(13),
+                    _ => None,
+                };
+                step.time_of_day = 0.29;
+                step.caption = "M92 二 · [F12 御宴实测 · 揭榜赐珍] 三道品评荣膺御宴食神 · 侠侣协同加成 +16 分并获赐奇香宝匣";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [13.5 - 0.9 * s, 2.75, 7.2 + 0.1 * s],
+                    look_target: [8.4, 1.05, 8.5],
+                    fov_deg: 48.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m92_03.png` @ f=186): Bianjing Fanlou Imperial Boulevard Autumn Grand Banquet Cup!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                if f == 152 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::BianjingMetro as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 153 {
+                    step.teleport_mm = Some((110_900, 105_800));
+                    step.teleport_floor = Some(0);
+                    step.intent.banquet_action = Some(1);
+                } else if f == 164 {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                    step.intent.banquet_action = Some(12);
+                } else if f == 172 {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                    step.intent.banquet_action = Some(15);
+                } else if f == 180 {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                    step.intent.banquet_action = Some(13);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.30;
+                step.caption = "M92 三 · [汴京樊楼 · 中秋御宴] 东京天街三层樊楼前开席 · 尚食局冯提举御赐玄铁龙纹勺";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [110.5 + 1.8 * s, 2.85, 109.2 - 0.5 * s],
+                    look_target: [110.9, 1.45, 102.5],
+                    fov_deg: 46.0,
+                });
+            }
+            14 => {
+                step.caption = "M92 十四 · [F9 全境评审] 季节御宴食神大会 × 侠侣三杰协同 × 奇香宝匣 × 77/77 尺度终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Song Banquet Tournament · Companion Synergy · F12 Tab 2 · AR7 77/77 · M92",
+                );
+            }
+            15 => {
+                step.caption =
+                    "M92 终章 · 宋宴食神大会圆满落幕 · 侠侣斗味、御宴赐珍与二十四域全境共生";
+            }
+            _ => {}
+        }
+        step
+    }
+
     /// Dedicated 1080p snapshot of the `[M]` Song Empire Worldview Map with all 23 circuits marked
     /// by live work-coverage tiers (`★ 100% 精雕实装` / `● 65% 流式商道` / `○ 35% 宏观待扩`).
     fn eval_world_map_coverage_shot(&mut self, frame: u32) -> ShowcaseStep {
@@ -14334,7 +14888,7 @@ impl ShowcaseDirector {
             drawer_open: false,
             drawer_tab: None,
             ensure_full_rage: false,
-            world_map_view: Some((0.46, [-108.0, 48.0], 0)),
+            world_map_view: Some((0.39, [-148.0, 2.0], 0)),
             keyframe_name: if frame == 8 {
                 Some("world_map_coverage.png".to_owned())
             } else {

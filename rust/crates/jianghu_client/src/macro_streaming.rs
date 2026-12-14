@@ -23,6 +23,7 @@ use crate::{
     wave1_render::spawn_wave1_single_region,
     wave2_render::spawn_wave2_single_region,
     wave3_render::spawn_wave3_single_region,
+    wave4_render::spawn_wave4_single_region,
     world_render::{ActiveRegionResidency, RegionEntityScope, WaterHandles},
 };
 
@@ -173,6 +174,20 @@ pub fn sync_dynamic_macro_region_streaming(
                     &sim.0,
                 );
             }
+            WorldRegionId::HengshanYuelu
+            | WorldRegionId::JianmenPass
+            | WorldRegionId::BaidiThreeGorges => {
+                spawn_wave4_single_region(
+                    spawn_reg,
+                    &mut commands,
+                    &mut meshes,
+                    &mut materials,
+                    &mut water_materials,
+                    &mut new_waters,
+                    &tex,
+                    &sim.0,
+                );
+            }
             _ => {}
         }
         spawn_macro_region_cloth_banners(spawn_reg, &mut commands, &mut meshes, &mut materials);
@@ -221,7 +236,7 @@ mod tests {
         assert_eq!(lru.ensure_region(WorldRegionId::QuanzhouPort), (None, None));
         assert_eq!(lru.resident_count(), 0);
 
-        let all_8_macros = [
+        let all_11_macros = [
             WorldRegionId::LinanWestLake,
             WorldRegionId::ChengduBrocade,
             WorldRegionId::DunhuangMogao,
@@ -230,14 +245,17 @@ mod tests {
             WorldRegionId::YanyunPass,
             WorldRegionId::GuangzhouFanfang,
             WorldRegionId::TaishanAscent,
+            WorldRegionId::HengshanYuelu,
+            WorldRegionId::JianmenPass,
+            WorldRegionId::BaidiThreeGorges,
         ];
-        for (i, &reg) in all_8_macros.iter().enumerate() {
+        for (i, &reg) in all_11_macros.iter().enumerate() {
             let (spawned, evicted) = lru.ensure_region(reg);
             assert_eq!(spawned, Some(reg));
             if i < MAX_RESIDENT_MACROS {
                 assert_eq!(evicted, None);
             } else {
-                assert_eq!(evicted, Some(all_8_macros[i - MAX_RESIDENT_MACROS]));
+                assert_eq!(evicted, Some(all_11_macros[i - MAX_RESIDENT_MACROS]));
             }
             assert!(
                 lru.resident_count() <= MAX_RESIDENT_MACROS,
@@ -247,25 +265,25 @@ mod tests {
         }
         assert_eq!(lru.resident_count(), 3);
         assert_eq!(lru.peak_resident_macros, 3);
-        assert_eq!(lru.spawns_total, 8);
-        assert_eq!(lru.evictions_total, 5);
+        assert_eq!(lru.spawns_total, 11);
+        assert_eq!(lru.evictions_total, 8);
 
-        // Cache hit on YanyunPass promotes it to MRU (zero spawn, zero evict!)
-        assert_eq!(lru.ensure_region(WorldRegionId::YanyunPass), (None, None));
-        assert_eq!(lru.spawns_total, 8);
-        assert_eq!(lru.evictions_total, 5);
+        // Cache hit on JianmenPass promotes it to MRU (zero spawn, zero evict!)
+        assert_eq!(lru.ensure_region(WorldRegionId::JianmenPass), (None, None));
+        assert_eq!(lru.spawns_total, 11);
+        assert_eq!(lru.evictions_total, 8);
 
-        // Revisiting previously evicted Lin'an cleanly spawns Lin'an and evicts Guangzhou (the LRU)!
+        // Revisiting previously evicted Lin'an cleanly spawns Lin'an and evicts HengshanYuelu (the LRU)!
         assert_eq!(
             lru.ensure_region(WorldRegionId::LinanWestLake),
             (
                 Some(WorldRegionId::LinanWestLake),
-                Some(WorldRegionId::GuangzhouFanfang)
+                Some(WorldRegionId::HengshanYuelu)
             )
         );
         assert_eq!(lru.resident_count(), 3);
         assert_eq!(lru.peak_resident_macros, 3);
-        assert_eq!(lru.spawns_total, 9);
-        assert_eq!(lru.evictions_total, 6);
+        assert_eq!(lru.spawns_total, 12);
+        assert_eq!(lru.evictions_total, 9);
     }
 }

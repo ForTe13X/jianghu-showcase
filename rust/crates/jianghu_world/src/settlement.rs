@@ -957,10 +957,22 @@ pub enum WorldRegionId {
     /// Eighteen Bends ascending granite steps, monumental Southern Gate of Heaven (`南天门`),
     /// Imperial Song Emperor Zhenzong *Fengshan* Altar (`玉皇顶封禅石碑`) & ancient Taishan cliff pines.
     TaishanAscent = 20,
+    /// Region 22 (M91 Wave 4 Frontier): `南岳衡山 · 岳麓书院` (`荆湖南路`, `-400 m, +3,500 m`) —
+    /// Song Imperial Yuelu Academy ceremonial bluestone arch (`岳麓书院`), Hexi Lecture Terrace,
+    /// Zhurong Peak fire-shrine lantern promenade & autumn maple mountain valley.
+    HengshanYuelu = 21,
+    /// Region 23 (M91 Wave 4 Frontier): `剑门雄关 · 蜀道天梯` (`利州路`, `-3,600 m, -200 m`) —
+    /// Sheer twin-cliff Shu-road mountain fortress pass (`剑门天下险`), cliffside timber gallery
+    /// plank-road (`金牛栈道`) & iron-banded wolf-smoke cliff-beacon watchtower.
+    JianmenPass = 22,
+    /// Region 24 (M91 Wave 4 Frontier): `白帝孤城 · 瞿塘夔门` (`夔州路`, `-1,850 m, +2,650 m`) —
+    /// Yangtze Three Gorges river-promontory fortress (`白帝城`), twin Qutang Gorge stone portals
+    /// (`夔门`), cast-iron river-blockade chain capstan (`锁江铁柱`) & buoyant Shu gorge river barges.
+    BaidiThreeGorges = 23,
 }
 
 impl WorldRegionId {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 24] = [
         Self::QingheTown,
         Self::HerbValley,
         Self::SouthFishery,
@@ -982,6 +994,9 @@ impl WorldRegionId {
         Self::YanyunPass,
         Self::GuangzhouFanfang,
         Self::TaishanAscent,
+        Self::HengshanYuelu,
+        Self::JianmenPass,
+        Self::BaidiThreeGorges,
     ];
 
     #[inline]
@@ -1007,16 +1022,19 @@ impl WorldRegionId {
             18 => Self::YanyunPass,
             19 => Self::GuangzhouFanfang,
             20 => Self::TaishanAscent,
+            21 => Self::HengshanYuelu,
+            22 => Self::JianmenPass,
+            23 => Self::BaidiThreeGorges,
             _ => Self::QingheTown,
         }
     }
 
     #[inline]
     pub const fn next(self) -> Self {
-        Self::from_u8(((self as u8) + 1) % 21)
+        Self::from_u8(((self as u8) + 1) % 24)
     }
 
-    /// Returns `true` for the 8 outer `24 km × 24 km` continent expansion macro-regions (`R14–R21`)
+    /// Returns `true` for the 11 outer `24 km × 24 km` continent expansion macro-regions (`R14–R24`)
     /// managed by M71's dynamic GPU residency streamer (`<= 3` active macro-regions in VRAM).
     #[inline]
     pub const fn is_continent_macro(self) -> bool {
@@ -1030,6 +1048,9 @@ impl WorldRegionId {
                 | Self::YanyunPass
                 | Self::GuangzhouFanfang
                 | Self::TaishanAscent
+                | Self::HengshanYuelu
+                | Self::JianmenPass
+                | Self::BaidiThreeGorges
         )
     }
 
@@ -1057,6 +1078,9 @@ impl WorldRegionId {
             Self::YanyunPass => "燕云雄关",
             Self::GuangzhouFanfang => "广州番坊",
             Self::TaishanAscent => "东岳泰山",
+            Self::HengshanYuelu => "南岳岳麓",
+            Self::JianmenPass => "剑门雄关",
+            Self::BaidiThreeGorges => "白帝夔门",
         }
     }
 
@@ -1084,6 +1108,9 @@ impl WorldRegionId {
             Self::YanyunPass => "河北北境 · 居庸烽燧",
             Self::GuangzhouFanfang => "广南东路 · 南海波斯市",
             Self::TaishanAscent => "京东东路 · 十八盘南天门",
+            Self::HengshanYuelu => "荆湖南路 · 岳麓衡山",
+            Self::JianmenPass => "利州路 · 剑门蜀道",
+            Self::BaidiThreeGorges => "夔州路 · 瞿塘白帝",
         }
     }
 
@@ -1111,6 +1138,9 @@ impl WorldRegionId {
             Self::YanyunPass => [0.94, 0.98, 1.06],
             Self::GuangzhouFanfang => [1.04, 1.01, 0.95],
             Self::TaishanAscent => [1.03, 0.99, 0.94],
+            Self::HengshanYuelu => [1.04, 0.98, 0.93],
+            Self::JianmenPass => [0.95, 0.99, 1.04],
+            Self::BaidiThreeGorges => [0.96, 1.02, 1.04],
         }
     }
 }
@@ -3775,6 +3805,16 @@ impl SettlementScene {
         }
         if (x_mm - 3_400_000).abs() <= 145_000 && (z_mm - (-1_500_000)).abs() <= 145_000 {
             return WorldRegionId::TaishanAscent;
+        }
+        // M91 Wave 4 Frontier continent macro-regions (graduating all 3 remaining MacroPlanned circuits -> 24/24!)
+        if (x_mm - (-400_000)).abs() <= 145_000 && (z_mm - 3_500_000).abs() <= 145_000 {
+            return WorldRegionId::HengshanYuelu;
+        }
+        if (x_mm - (-3_600_000)).abs() <= 145_000 && (z_mm - (-200_000)).abs() <= 145_000 {
+            return WorldRegionId::JianmenPass;
+        }
+        if (x_mm - (-1_850_000)).abs() <= 145_000 && (z_mm - 2_650_000).abs() <= 145_000 {
+            return WorldRegionId::BaidiThreeGorges;
         }
         if (-242_000..=-174_000).contains(&x_mm) && (-224_000..=-136_000).contains(&z_mm) {
             return WorldRegionId::SongshanShaolin;
@@ -14112,6 +14152,25 @@ impl SettlementScene {
             name_zh: "东岳泰山驿",
             x_mm: 3_400_000,
             z_mm: -1_484_000,
+        });
+        // M91 Wave 4 Frontier Imperial Post-Stations (24/24 Complete — 0 remaining MacroPlanned frontiers!)
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::HengshanYuelu,
+            name_zh: "南岳岳麓驿",
+            x_mm: -400_000,
+            z_mm: 3_514_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::JianmenPass,
+            name_zh: "剑门雄关驿",
+            x_mm: -3_600_000,
+            z_mm: -184_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::BaidiThreeGorges,
+            name_zh: "白帝夔门驿",
+            x_mm: -1_850_000,
+            z_mm: 2_656_000,
         });
         self.gates.push(LandmarkGateDef {
             x_mm: -208_000,

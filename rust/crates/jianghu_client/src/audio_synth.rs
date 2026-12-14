@@ -83,6 +83,7 @@ impl M78BiomeSoundscape {
                 | WorldRegionId::LuoyangLongmen
                 | WorldRegionId::QuanzhouPort
                 | WorldRegionId::SuzhouPeachTerrace
+                | WorldRegionId::BaidiThreeGorges
         );
         let is_alpine = matches!(
             region,
@@ -91,6 +92,8 @@ impl M78BiomeSoundscape {
                 | WorldRegionId::WudangPeak
                 | WorldRegionId::HuashanPrecipice
                 | WorldRegionId::EmeiCloudSummit
+                | WorldRegionId::HengshanYuelu
+                | WorldRegionId::JianmenPass
         );
         let is_desert = matches!(region, WorldRegionId::DunhuangMogao);
         Self {
