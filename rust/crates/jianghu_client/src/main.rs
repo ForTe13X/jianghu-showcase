@@ -304,6 +304,7 @@ impl LaunchConfig {
                 "--m92-banquet-tournament" => {
                     cfg.showcase = Some(ShowcaseKind::BanquetTournamentM92)
                 }
+                "--m93-world-map-quests" => cfg.showcase = Some(ShowcaseKind::WorldMapQuestM93),
                 "--world-map-coverage-shot" => {
                     cfg.showcase = Some(ShowcaseKind::WorldMapCoverageAtlas)
                 }
@@ -1238,6 +1239,11 @@ fn step_showcase_offscreen(
         } else {
             world_map.selected_landmark = Some(msel);
             world_map.pinned_landmark = Some(msel);
+        }
+        if let Some((tf_u8, show_q, q_sel)) = director.world_map_extras {
+            world_map.tier_filter = world_map::CoverageTierFilter::from_u8(tf_u8);
+            world_map.show_quests = show_q;
+            world_map.selected_quest = q_sel;
         }
     } else {
         world_map.open = false;

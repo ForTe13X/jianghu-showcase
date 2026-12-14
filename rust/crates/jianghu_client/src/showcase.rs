@@ -67,6 +67,7 @@ pub enum ShowcaseKind {
     CulinaryMasteryM90,
     Wave4FrontiersM91,
     BanquetTournamentM92,
+    WorldMapQuestM93,
     WorldMapCoverageAtlas,
 }
 
@@ -118,6 +119,8 @@ pub struct ShowcaseDirector {
     pub cinema_override: Option<CinemaScopeState>,
     /// M86 Optional `F12` Song Resident Anatomy Editorial HUD override `(tab 0..4, resident_idx 0..32)`.
     pub anatomy_hud_override: Option<(usize, usize)>,
+    /// M93 Optional `[M]` Worldview Map interactive filter & quest pin override `(tier_filter_u8, show_quests, selected_quest_idx)`.
+    pub world_map_extras: Option<(u8, bool, Option<usize>)>,
     /// M51 Tier 2 Live GPU-Rendered Autonomous Visual Patrol bot cohort (5 personas).
     pub m51_bots: [AutonomousPlayerBot; 5],
     /// M55 Live Mountain Pilgrim Climber bot driving authentic Huashan & Emei stair ascents.
@@ -183,6 +186,7 @@ impl ShowcaseDirector {
             ShowcaseKind::CulinaryMasteryM90 => 900, // 30.0 s @ 30 fps 1080p (M90 神级庖厨 · 四阶交互掌勺翻炒点茶 + 汝窑天青御膳盅 + 铁锅灶台 + F12 宋宴供应实测 72/72)
             ShowcaseKind::Wave4FrontiersM91 => 900, // 30.0 s @ 30 fps 1080p (M91 Wave 4 三路实装 · 荆湖南岳麓书院 + 利州剑门雄关 + 夔州白帝瞿塘 · 24/24域 89.3%覆盖 75/75)
             ShowcaseKind::BanquetTournamentM92 => 900, // 30.0 s @ 30 fps 1080p (M92 御宴食神大会 · 侠侣协同三道斗味 + 御宴品评主案 + 奇香宝匣 + F12 御宴实测 77/77)
+            ShowcaseKind::WorldMapQuestM93 => 900, // 30.0 s @ 30 fps 1080p (M93 舆图大观交互筛查 + 12九州活动标信 + 动态君印 + 24域驿马直达)
             ShowcaseKind::WorldMapCoverageAtlas => 10, // Quick 1080p `[M]` Song Empire Atlas Coverage Snapshot (23 circuits marked on map)
         };
         let initial_caption = match kind {
@@ -328,8 +332,11 @@ impl ShowcaseDirector {
             ShowcaseKind::BanquetTournamentM92 => {
                 "M92 宋宴食神大会 · 侠侣三杰协同斗味、御宴品评主案、奇香宝匣赐珍与汴京樊楼中秋御宴"
             }
+            ShowcaseKind::WorldMapQuestM93 => {
+                "M93 舆图大观交互筛查 · 覆盖等级一键筛选、12九州活动标信、动态君印与24域驿马直达"
+            }
             ShowcaseKind::WorldMapCoverageAtlas => {
-                "舆图大观 · 大宋二十三路与二十一域实装覆盖进度标注"
+                "舆图大观 · M93 大宋二十三路交互覆盖图谱（16精雕实装 · 7流式商道 · 0待扩 · 24/24域100% · 89.3%）"
             }
         };
         Self {
@@ -346,6 +353,7 @@ impl ShowcaseDirector {
             locale_override: None,
             cinema_override: None,
             anatomy_hud_override: None,
+            world_map_extras: None,
             m51_bots: [
                 AutonomousPlayerBot::new(PlaytestPersona::ExplorerParkourist, 5101),
                 AutonomousPlayerBot::new(PlaytestPersona::CombatMenpaiFuzzer, 5102),
@@ -360,6 +368,7 @@ impl ShowcaseDirector {
     pub fn evaluate(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
         self.locale_override = None;
         self.cinema_override = None;
+        self.world_map_extras = None;
         let step = match self.kind {
             ShowcaseKind::CombatAndWorld => eval_combat_showcase(frame, world),
             ShowcaseKind::CrowdLodOverview => eval_crowd_showcase(frame),
@@ -477,6 +486,7 @@ impl ShowcaseDirector {
             ShowcaseKind::BanquetTournamentM92 => {
                 self.eval_banquet_tournament_m92_showcase(frame, world)
             }
+            ShowcaseKind::WorldMapQuestM93 => self.eval_world_map_quest_m93_showcase(frame, world),
             ShowcaseKind::WorldMapCoverageAtlas => self.eval_world_map_coverage_shot(frame),
         };
         self.current_caption = step.caption;
@@ -14872,12 +14882,158 @@ impl ShowcaseDirector {
         step
     }
 
+    /// M93 — Interactive `[M]` Worldview Map Coverage-Tier Filters, 12 Live Quest/Activity Jewel Pins,
+    /// Dynamic Hero Circuit Tracking (`君`) & Direct 24-Region Fast-Travel (`舆图筛查 · 标信直达`).
+    fn eval_world_map_quest_m93_showcase(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        let mut step = self.eval_banquet_tournament_m92_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m92_", "m93_");
+        }
+        self.anatomy_hud_override = None;
+        let f = frame.min(899);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let u =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "舆 图 大 观 · 筛 查 标 信 · 驿 马 直 达",
+                    "M93 INTERACTIVE WORLDVIEW ATLAS · COVERAGE TIER FILTERS · 12 QUEST PINS · DIRECT 24-REGION TRAVEL",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "山 河 舆 图 · 州 府 直 达 · 盛 世 长 卷",
+                    "16/23 FULL 3D CIRCUITS · 24/24 PLAYABLE REGIONS · 89.3% COVERAGE · 12 LIVE QUEST PINS · M93",
+                ));
+            }
+        }
+
+        match beat {
+            0 => {
+                step.caption = "M93 序幕 · [舆图交互升级] 覆盖等级一键筛选 × 12九州活动标信 × 动态君印 × 24域驿马直达";
+            }
+            1 => {
+                // Beat 1 (`m93_01.png` @ f=71): Wave 4 `南岳衡山 · 岳麓书院` — scenic departure hub before opening `[M]`!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = None;
+                step.intent.travel_region = if f == 38 {
+                    Some(jianghu_world::WorldRegionId::HengshanYuelu as u8)
+                } else {
+                    None
+                };
+                step.time_of_day = 0.28;
+                step.caption = "M93 一 · [荆湖南路 · 岳麓书院] 第四波边疆名胜实景巡游 · 准备展卷查览九州活动标信";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-406.8 + 4.8 * s, 14.0, 3_509.2 - 1.2 * s],
+                    look_target: [-399.5, 13.0, 3_497.5],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m93_02.png` @ f=128): Live `[M]` Interactive Empire Atlas (MODAL_UI, non-CinemaScope)!
+                // Hero pin `君` dynamically tracks `荆湖南 100%`, tier filter = `★精雕16路`, `[宴] 汴京樊楼御宴` selected!
+                self.cinema_override = None;
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = Some((0.39, [-148.0, 2.0], 1));
+                self.world_map_extras = Some((1, true, Some(1)));
+                step.time_of_day = 0.28;
+                step.caption = "M93 二 · [舆图大观 · 精雕筛查与活动标信] 君印实位荆湖南 · 筛选★精雕16路 · 选定[宴]汴京樊楼御宴一键直达";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-402.0, 14.0, 3_508.0],
+                    look_target: [-399.5, 13.0, 3_497.5],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m93_03.png` @ f=186): Direct 1-click fast-travel from `[M]` straight into Bianjing Banquet!
+                step.world_map_view = None;
+                step.caption = "M93 三 · [驿马直赴 · 汴京樊楼御宴] 自舆图活动标信一键驰驿东京天街 · 御宴品评主案与奇香宝匣即刻迎宾";
+            }
+            4 => {
+                // Beat 4 (`m93_04.png` @ f=244): Direct fast-travel into Wave 4 `夔州路 · 白帝瞿塘夔门`!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = None;
+                step.intent.travel_region = if f == 210 {
+                    Some(jianghu_world::WorldRegionId::BaidiThreeGorges as u8)
+                } else {
+                    None
+                };
+                step.time_of_day = 0.26;
+                step.caption = "M93 四 · [驿马直达 · 白帝瞿塘夔门] 跨越千里直抵长江三峡白帝古渡 · 锁江铁柱绞盘与川江木船实景";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_863.5 + 8.5 * s, 11.4, 2_647.5 + 1.5 * s],
+                    look_target: [-1_845.5, 6.2, 2_674.0],
+                    fov_deg: 49.0,
+                });
+            }
+            14 => {
+                step.caption = "M93 十四 · [F9 全境评审] 交互舆图筛查 × 12九州活动标信 × 动态君印 × 24域驿马直达终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Interactive Worldview Map · Tier Filters · 12 Quest Pins · Direct 24-Region Travel · M93",
+                );
+            }
+            15 => {
+                step.caption = "M93 终章 · 舆图覆盖筛查、九州活动标信与二十四域驿马直达全面贯通";
+            }
+            _ => {}
+        }
+        step
+    }
+
     /// Dedicated 1080p snapshot of the `[M]` Song Empire Worldview Map with all 23 circuits marked
-    /// by live work-coverage tiers (`★ 100% 精雕实装` / `● 65% 流式商道` / `○ 35% 宏观待扩`).
+    /// by live work-coverage tiers (`★ 100% 精雕实装` / `● 65% 流式商道` / `○ 35% 宏观待扩`)
+    /// plus M93 interactive tier-filter pills, 12 Quest/Activity jewel pins & direct 24-region fast-travel!
     fn eval_world_map_coverage_shot(&mut self, frame: u32) -> ShowcaseStep {
+        self.world_map_extras = Some((0, true, Some(9))); // All 23 circuits + 12 Quest Pins + Wave 4 `岳麓书院讲学` selected
         let mut step = ShowcaseStep {
             intent: PlayerIntent::default(),
-            caption: "舆图大观 · 大宋二十三路实装覆盖进度标注（13精雕实装 · 7流式商道 · 3宏观待扩 · 21/21域100%）",
+            caption: "舆图大观 · M93 大宋二十三路交互覆盖图谱（16精雕实装 · 7流式商道 · 0待扩 · 24/24域100% · 89.3% · 12九州活动）",
             target_zoom: 1.24,
             target_orbit_rad: 0.0,
             time_of_day: 0.28,
@@ -14888,7 +15044,7 @@ impl ShowcaseDirector {
             drawer_open: false,
             drawer_tab: None,
             ensure_full_rage: false,
-            world_map_view: Some((0.39, [-148.0, 2.0], 0)),
+            world_map_view: Some((0.39, [-148.0, 2.0], 16)),
             keyframe_name: if frame == 8 {
                 Some("world_map_coverage.png".to_owned())
             } else {
