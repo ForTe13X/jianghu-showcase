@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -432,6 +432,44 @@ try {
         }
         'ShowcaseM81' {
             Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m81_squads_lairs.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m81_frames' -DefaultSheet 'reports\bevy_showcase\m81_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m81_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M81_SQUADS_LAIRS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m80_frames' -Flag '--m81-squads-lairs' -FramePrefix 'm81' -Label 'M81 Tiered Squads, Boss Lairs & Destructible Cover 2.39:1' -PassResolution
+        }
+        'ShowcaseM82' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m82_song_festivals.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m82_frames' -DefaultSheet 'reports\bevy_showcase\m82_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m82_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M82_SONG_FESTIVALS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m81_frames' -Flag '--m82-song-festivals' -FramePrefix 'm82' -Label 'M82 Living Song Festival Night Spectacles 2.39:1' -PassResolution
+        }
+        'ShowcaseM83' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m83_citadel_raid.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m83_frames' -DefaultSheet 'reports\bevy_showcase\m83_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m83_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M83_CITADEL_RAID_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m82_frames' -Flag '--m83-citadel-raid' -FramePrefix 'm83' -Label 'M83 Stormveil Multi-Storey Citadel Raid 2.39:1' -PassResolution
+        }
+        'ShowcaseM84' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m84_interactive_festivals.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m84_frames' -DefaultSheet 'reports\bevy_showcase\m84_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m84_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M84_INTERACTIVE_FESTIVALS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m83_frames' -Flag '--m84-interactive-festivals' -FramePrefix 'm84' -Label 'M84 Interactive Lantern-Boat Boarding & Chabaixi 2.39:1' -PassResolution
+        }
+        'ShowcaseM85' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m85_biomech_props_foliage.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m85_frames' -DefaultSheet 'reports\bevy_showcase\m85_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m85_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M85_BIOMECH_PROPS_FOLIAGE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m84_frames' -Flag '--m85-biomech-props-foliage' -FramePrefix 'm85' -Label 'M85 v11/v12 Song Biomechanics & Props 2.39:1' -PassResolution
+        }
+        'ShowcaseM86' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m86_anatomy_aegis_hud.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m86_frames' -DefaultSheet 'reports\bevy_showcase\m86_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m86_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M86_ANATOMY_AEGIS_HUD_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m85_frames' -Flag '--m86-anatomy-aegis-hud' -FramePrefix 'm86' -Label 'M86 F12 Anatomy HUD & AEGIS Joint CBF 2.39:1' -PassResolution
+        }
+        'ShowcaseM87' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m87_interior_gi_shafts.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m87_frames' -DefaultSheet 'reports\bevy_showcase\m87_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m87_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M87_INTERIOR_GI_SHAFTS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m86_frames' -Flag '--m87-interior-gi-shafts' -FramePrefix 'm87' -Label 'M87 AFTERLIGHT 6-Lobe Interior GI & Shafts 2.39:1' -PassResolution
+        }
+        'ShowcaseM88' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m88_tomb_gi_puzzle.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m88_frames' -DefaultSheet 'reports\bevy_showcase\m88_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m88_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M88_TOMB_GI_PUZZLE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m87_frames' -Flag '--m88-tomb-gi-puzzle' -FramePrefix 'm88' -Label 'M88 Underground Tomb GI & 3-Mirror Optical Puzzle 2.39:1' -PassResolution
+        }
+        'ShowcaseM89' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m89_companion_squad.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m89_frames' -DefaultSheet 'reports\bevy_showcase\m89_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m89_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M89_COMPANION_SQUAD_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m88_frames' -Flag '--m89-companion-squad' -FramePrefix 'm89' -Label 'M89 Companion Squad Co-op AI & AEGIS Formation 2.39:1' -PassResolution
+        }
+        'WorldMapShot' {
+            $tmpDir = Join-Path $repoRoot 'reports\raw\map_shot_frames'
+            $tmpMp4 = Join-Path $tmpDir 'world_map_shot_tmp.mp4'
+            $outDir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\bevy_showcase' }
+            foreach ($d in @($tmpDir, $outDir)) {
+                if ($d -and -not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+            }
+            Invoke-Cargo @('run', '--release', '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population", '--world-map-coverage-shot', '--width', "$Width", '--height', "$Height", '--record', $tmpMp4, '--record-fps', '30', '--frames-dir', $tmpDir)
+            if (Test-Path -LiteralPath (Join-Path $tmpDir 'world_map_coverage.png')) {
+                Copy-Item -LiteralPath (Join-Path $tmpDir 'world_map_coverage.png') -Destination (Join-Path $outDir 'world_map_coverage.png') -Force
+            }
+            Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+            Write-Host "[bevy_dev] Worldview Map Coverage 1080p snapshot written: $(Join-Path $outDir 'world_map_coverage.png')"
         }
     }
 } finally {

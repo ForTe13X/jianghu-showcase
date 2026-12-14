@@ -2902,11 +2902,15 @@ pub fn sync_hero_activity_bones_and_weapons(
         };
     }
 
-    // 1. Toggle 6 swappable 3D Blender weapons (draw during combat/Hostile/Robbery; sheathe during peaceful life)
-    let show_weapon = matches!(
-        act,
-        ActivityKind::None | ActivityKind::Hostile | ActivityKind::Robbery
-    );
+    // 1. Toggle 6 swappable 3D Blender weapons (draw during combat/Hostile/Robbery; sheathe when holding peaceful M85 Song hand props!)
+    let m85_peaceful_prop = sim.festivals.chabaixi_player.whisk_stage > 0
+        || sim.festivals.boat_ride.boarded_boat_idx.is_some()
+        || sim.weather.wetness_bps >= 4_200;
+    let show_weapon = !m85_peaceful_prop
+        && matches!(
+            act,
+            ActivityKind::None | ActivityKind::Hostile | ActivityKind::Robbery
+        );
     for (wv, mut vis) in &mut weapon_q {
         let active_match = wv.class == wc && (!wv.offhand || wc.dual_wield());
         *vis = if show_weapon && active_match {
@@ -4736,4 +4740,282 @@ pub fn sync_m81_squads_and_lair_props(
         tf.translation = Vec3::new(m(cx), ground_y, m(cz - 6_600));
         tf.rotation = Quat::from_rotation_y((t * 0.6).sin() * 0.04);
     }
+}
+
+/// M85 — Live `v11 / v12` Song Character Biomechanics, 1-DOF Gravity Prop Pendulum, `0.24 Hz`
+/// Thoracic Breathing & 8 Action-Grounded Sculpted Song Hand-Prop Sockets (`AR7 64/64`).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync_m85_biomech_v11_and_hand_props(
+    mut commands: Commands,
+    sim_res: Res<crate::SimRes>,
+    dt_step: Res<crate::FrameSimDelta>,
+    tod: Res<crate::TimeOfDay>,
+    tex: Res<crate::textures::ProceduralTextures>,
+    mut telemetry: ResMut<crate::biomech_v11::SongBiomechV11Telemetry>,
+    mut hero_q: Query<
+        (Entity, Option<&mut crate::biomech_v11::SongBiomechV11State>),
+        With<PlayerSkinnedRig>,
+    >,
+    mut npc_q: Query<
+        (
+            Entity,
+            &Hm08NpcRig,
+            Option<&mut crate::biomech_v11::SongBiomechV11State>,
+        ),
+        Without<PlayerSkinnedRig>,
+    >,
+    children_q: Query<&Children>,
+    name_q: Query<&Name>,
+    bound_q: Query<Has<crate::biomech_v11::NpcHandPropsBound>>,
+    mut prop_q: Query<(
+        &crate::biomech_v11::SongHandPropVisual,
+        &mut Transform,
+        &mut Visibility,
+    )>,
+) {
+    use crate::biomech_v11::{
+        NpcHandPropsBound, SongBiomechV11State, SongHandPropKind, SongHandPropVisual,
+        resolve_npc_hand_prop,
+    };
+    use jianghu_core::ActivityKind;
+    use jianghu_sim::{AI_DEAD, ANIM_ATTACK};
+
+    let sim = &sim_res.0;
+    let dt = dt_step.seconds.clamp(1.0 / 120.0, 0.05);
+    let t = sim.tick as f32 / 60.0;
+    let rain_wet = sim.weather.wetness_bps as f32 / 10_000.0;
+    let wind_gust = (sim.weather.wind_x_bps as f32 / 10_000.0) * (t * 1.4).sin() * 0.45;
+    let is_night_or_fest = tod.phase >= 0.44 || sim.festivals.manual_override_ticks > 0;
+
+    let mut solved_rigs = 0u32;
+    let mut min_sole = f32::MAX;
+    let mut max_pen = 0.0f32;
+    let mut peak_crease = 0.0f32;
+    let mut peak_codman = -1.8f32;
+    let mut hero_breath_deg = 0.0f32;
+    let mut mcp_splay_deg = 0.0f32;
+    let mut hero_pend_rad = 0.0f32;
+
+    // 1. Player Hero `v11/v12` biomechanics + 8-prop socketed R_Hand kit
+    let p = &sim.player;
+    let p_speed_mps =
+        ((p.vel_x_mm as f32 * p.vel_x_mm as f32 + p.vel_z_mm as f32 * p.vel_z_mm as f32).sqrt())
+            * 0.001;
+    let hero_active_prop: Option<SongHandPropKind> = if p.action_ticks > 0
+        || p.combo_timer > 0
+        || matches!(
+            p.active_activity,
+            ActivityKind::Hostile | ActivityKind::Robbery
+        ) {
+        None
+    } else if sim.festivals.chabaixi_player.whisk_stage > 0 {
+        Some(SongHandPropKind::BambooTeaWhisk)
+    } else if sim.festivals.boat_ride.boarded_boat_idx.is_some() {
+        Some(SongHandPropKind::SilkLotusLantern)
+    } else if rain_wet >= 0.42 {
+        Some(SongHandPropKind::OiledPaperUmbrella)
+    } else {
+        match p.active_activity {
+            ActivityKind::Drink => Some(SongHandPropKind::LacquerWineGourd),
+            ActivityKind::Eat => Some(SongHandPropKind::SongIronCleaver),
+            ActivityKind::Entertainment => Some(SongHandPropKind::SongPipaLute),
+            ActivityKind::Greeting | ActivityKind::Chatting | ActivityKind::Humor => {
+                Some(SongHandPropKind::FoldingSilkFan)
+            }
+            ActivityKind::Relax => Some(SongHandPropKind::CalligraphyScroll),
+            ActivityKind::None if is_night_or_fest => Some(SongHandPropKind::SilkLotusLantern),
+            _ => None,
+        }
+    };
+
+    for (hero_root, maybe_bio) in &mut hero_q {
+        match maybe_bio {
+            Some(mut bio) => {
+                hero_pend_rad = bio.step_full_body(dt, t, p_speed_mps, wind_gust);
+                solved_rigs += 1;
+                min_sole = min_sole.min(bio.min_sole_y_mm);
+                max_pen = max_pen.max(bio.max_capsule_pen_mm);
+                peak_crease = peak_crease.max(bio.last_morphs.peak_cloth_crease());
+                peak_codman = peak_codman.max(bio.last_codman_deg);
+                hero_breath_deg = bio.last_morphs.thoracic_breath_deg;
+                mcp_splay_deg = bio.last_morphs.mean_mcp_splay_deg();
+            }
+            None => {
+                commands
+                    .entity(hero_root)
+                    .insert(SongBiomechV11State::for_archetype(1, 0.0));
+            }
+        }
+
+        // Socket all 8 sculpted M85 hand props onto Hero's `R_Hand` bone once
+        let mut stack = vec![hero_root];
+        while let Some(ent) = stack.pop() {
+            if let Ok(name) = name_q.get(ent)
+                && name.as_str() == "R_Hand"
+                && !bound_q.get(ent).unwrap_or(false)
+            {
+                commands
+                    .entity(ent)
+                    .insert(NpcHandPropsBound)
+                    .with_children(|hand| {
+                        for kind in SongHandPropKind::ALL {
+                            let tf = kind.hand_socket_transform();
+                            hand.spawn((
+                                SongHandPropVisual {
+                                    kind,
+                                    is_hero: true,
+                                    owner_sim_idx: usize::MAX,
+                                    base_rot: tf.rotation,
+                                },
+                                WorldAssetRoot(tex.glb_m85_hand_props[kind as usize].clone()),
+                                tf,
+                                Visibility::Hidden,
+                            ));
+                        }
+                    });
+                break;
+            }
+            if let Ok(kids) = children_q.get(ent) {
+                stack.extend(kids.iter());
+            }
+        }
+    }
+
+    // 2. All live HM08 Northern Song NPCs (`v11/v12` solver + action-grounded single hand prop)
+    let mut npc_pendulum_by_idx: Vec<(usize, f32, bool)> = Vec::new();
+    for (root_ent, rig, maybe_bio) in &mut npc_q {
+        let (alive, attacking, spd_mps, goal) = if rig.sim_idx < sim.agents.tier0_count {
+            let i = rig.sim_idx;
+            let alive = sim.agents.ai_state[i] != AI_DEAD;
+            let attacking = sim.agents.anim_state[i] == ANIM_ATTACK;
+            let spd_sq =
+                i64::from(sim.agents.vel_x_mm[i]).pow(2) + i64::from(sim.agents.vel_z_mm[i]).pow(2);
+            let spd_mps = (spd_sq as f32).sqrt() * 0.001;
+            let goal = sim.life_sim.resident_for_agent(i).map(|r| r.goal);
+            (alive, attacking, spd_mps, goal)
+        } else {
+            (true, false, 0.0, None)
+        };
+
+        let pend = match maybe_bio {
+            Some(mut bio) => {
+                let pr = bio.step_full_body(dt, t, if alive { spd_mps } else { 0.0 }, wind_gust);
+                solved_rigs += 1;
+                min_sole = min_sole.min(bio.min_sole_y_mm);
+                max_pen = max_pen.max(bio.max_capsule_pen_mm);
+                peak_crease = peak_crease.max(bio.last_morphs.peak_cloth_crease());
+                peak_codman = peak_codman.max(bio.last_codman_deg);
+                pr
+            }
+            None => {
+                commands
+                    .entity(root_ent)
+                    .insert(SongBiomechV11State::for_archetype(
+                        rig.archetype,
+                        rig.seed_phase,
+                    ));
+                0.0
+            }
+        };
+        if rig.sim_idx != usize::MAX {
+            npc_pendulum_by_idx.push((rig.sim_idx, pend, alive && !attacking));
+        }
+
+        // Socket one deterministic role-matched sculpted Song hand prop onto each HM08 NPC `R_Hand`
+        if let Some(prop_kind) = resolve_npc_hand_prop(
+            goal,
+            rig.archetype,
+            if rig.sim_idx == usize::MAX {
+                (rig.seed_phase * 100.0) as usize
+            } else {
+                rig.sim_idx
+            },
+            is_night_or_fest,
+            rain_wet,
+            false,
+        ) {
+            let mut stack = vec![root_ent];
+            while let Some(ent) = stack.pop() {
+                if let Ok(name) = name_q.get(ent)
+                    && name.as_str() == "R_Hand"
+                    && !bound_q.get(ent).unwrap_or(false)
+                {
+                    let tf = prop_kind.hand_socket_transform();
+                    commands
+                        .entity(ent)
+                        .insert(NpcHandPropsBound)
+                        .with_children(|hand| {
+                            hand.spawn((
+                                SongHandPropVisual {
+                                    kind: prop_kind,
+                                    is_hero: false,
+                                    owner_sim_idx: rig.sim_idx,
+                                    base_rot: tf.rotation,
+                                },
+                                WorldAssetRoot(tex.glb_m85_hand_props[prop_kind as usize].clone()),
+                                tf,
+                                Visibility::Visible,
+                            ));
+                        });
+                    break;
+                }
+                if let Ok(kids) = children_q.get(ent) {
+                    stack.extend(kids.iter());
+                }
+            }
+        }
+    }
+
+    // 3. Drive live visibility & 1-DOF damped gravity pendulum sway on all M85 bone-socketed props
+    let mut active_hand_props = 0u32;
+    for (hp, mut tf, mut vis) in &mut prop_q {
+        if hp.is_hero {
+            let show = hero_active_prop == Some(hp.kind);
+            *vis = if show {
+                active_hand_props += 1;
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            };
+            if show && hp.kind.uses_gravity_pendulum() {
+                tf.rotation = hp.base_rot * Quat::from_rotation_x(hero_pend_rad);
+            } else {
+                tf.rotation = hp.base_rot;
+            }
+        } else if hp.owner_sim_idx != usize::MAX {
+            if let Some(&(_, pend, show)) = npc_pendulum_by_idx
+                .iter()
+                .find(|&&(idx, _, _)| idx == hp.owner_sim_idx)
+            {
+                *vis = if show {
+                    active_hand_props += 1;
+                    Visibility::Visible
+                } else {
+                    Visibility::Hidden
+                };
+                if show && hp.kind.uses_gravity_pendulum() {
+                    tf.rotation = hp.base_rot * Quat::from_rotation_x(pend);
+                } else {
+                    tf.rotation = hp.base_rot;
+                }
+            }
+        } else {
+            // Streamed regional / festival HM08 Song citizen prop (`is_hero == false, sim_idx == usize::MAX`)
+            active_hand_props += 1;
+            *vis = Visibility::Visible;
+            if hp.kind.uses_gravity_pendulum() {
+                let sway = (t * 1.9 + (hp.kind as u8 as f32) * 0.7).sin() * 0.11;
+                tf.rotation = hp.base_rot * Quat::from_rotation_x(sway);
+            }
+        }
+    }
+
+    telemetry.solved_rigs = solved_rigs;
+    telemetry.min_sole_y_mm = if solved_rigs > 0 { min_sole } else { 0.5 };
+    telemetry.max_capsule_pen_mm = max_pen;
+    telemetry.peak_cloth_crease = peak_crease;
+    telemetry.mean_mcp_splay_deg = mcp_splay_deg;
+    telemetry.peak_codman_deg = peak_codman;
+    telemetry.hero_breath_deg = hero_breath_deg;
+    telemetry.active_hand_props = active_hand_props;
 }

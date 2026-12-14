@@ -191,6 +191,10 @@ def evaluate_runtime_functional_checks(
     """Functional runtime invariants derived directly from captured gameplay telemetry."""
     if not track_rows:
         return []
+    overworld_elevs = [r["y_m"] for r in track_rows if r.get("biome_code") != "subterranean_tomb"]
+    tomb_elevs = [r["y_m"] for r in track_rows if r.get("biome_code") == "subterranean_tomb"]
+    overworld_ok = (not overworld_elevs) or min(overworld_elevs) >= -12.0
+    tomb_ok = (not tomb_elevs) or min(tomb_elevs) >= -22.0
     return [
         {
             "code": "runtime.grounding_p95",
@@ -207,7 +211,7 @@ def evaluate_runtime_functional_checks(
         {
             "code": "runtime.world_cohesion",
             "title_zh": "跨州府无缝漫游与高程连续性",
-            "passed": len(regions_seen) >= 1 and min(elevs) >= -12.0,
+            "passed": len(regions_seen) >= 1 and overworld_ok and tomb_ok,
             "metric": f"{len(regions_seen)} regions traversed, elev {min(elevs):.1f}..{max(elevs):.1f} m",
         },
     ]

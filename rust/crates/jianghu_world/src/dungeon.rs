@@ -30,15 +30,18 @@ pub enum TombSiteId {
     WudangStarCavern = 2,
     WindcliffCatacombs = 3,
     QilianDragonTomb = 4,
+    /// M83 Stormveil-Grade Yanyun Frontier Citadel Secret Basement Crypt (`燕云地宫 · 铁浮屠玄陵`).
+    YanyunFortressCrypt = 5,
 }
 
 impl TombSiteId {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::QingheCrypt,
         Self::SuzhouWaterCrypt,
         Self::WudangStarCavern,
         Self::WindcliffCatacombs,
         Self::QilianDragonTomb,
+        Self::YanyunFortressCrypt,
     ];
 
     pub const fn from_u8(v: u8) -> Self {
@@ -47,6 +50,7 @@ impl TombSiteId {
             2 => Self::WudangStarCavern,
             3 => Self::WindcliffCatacombs,
             4 => Self::QilianDragonTomb,
+            5 => Self::YanyunFortressCrypt,
             _ => Self::QingheCrypt,
         }
     }
@@ -108,6 +112,17 @@ impl TombSiteId {
                 theme_rgb: [0.28, 0.16, 0.12],
                 accent_rgb: [1.00, 0.46, 0.16],
             },
+            Self::YanyunFortressCrypt => TombSiteMeta {
+                site: self,
+                region: WorldRegionId::YanyunPass,
+                name_zh: "燕云地宫 · 铁浮屠玄陵",
+                subtitle_zh: "居庸雄关秘道 · 镇岳铁浮屠幽冥战尊",
+                entrance_x_mm: -662_500,
+                entrance_z_mm: -3_908_200,
+                boss_kind: TombBossKind::IronPagodaDreadlord,
+                theme_rgb: [0.18, 0.16, 0.22],
+                accent_rgb: [1.00, 0.36, 0.18],
+            },
         }
     }
 }
@@ -138,6 +153,9 @@ pub enum TombBossKind {
     /// Mythic subterranean ember dragon: flame breath cones, tail whirl & CharcoalEmbers;
     /// Weak to Water / Frost SteamCloud blind (1.85x crit), Swords/Sabers (`Jian`/`Dadao`) & Aerial Plunge!
     CinderWyrmSovereign = 2,
+    /// M83 Apex Song Frontier Citadel-Crypt Warlord (`镇岳铁浮屠 · 幽冥战尊`): 3-phase lamellar dreadnought;
+    /// Weak to Citadel 3-Piece Set Synergy (+32% posture break), Polearms/Swords (`Qiang`/`Jian`), & Frost/Xuan Shred!
+    IronPagodaDreadlord = 3,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -192,6 +210,18 @@ impl TombBossKind {
                 atk_dmg: 72,
                 preferred_weapons: [WeaponClass::Jian, WeaponClass::Dadao],
                 weak_element_code: 2,
+                resistant_element_code: 1,
+            },
+            Self::IronPagodaDreadlord => TombBossProfile {
+                name_zh: "镇岳铁浮屠 · 幽冥战尊",
+                title_zh: "燕云秘陵 · 三阶重甲霸主",
+                weakness_zh: "弱点：镇岳玄甲三件套共鸣(+32%破架) · 长枪/长剑 · 寒霜玄雷减抗",
+                unique_relic_zh: "镇岳方天画戟",
+                max_hp: 1_680,
+                max_poise: 520,
+                atk_dmg: 78,
+                preferred_weapons: [WeaponClass::Qiang, WeaponClass::Jian],
+                weak_element_code: 0,
                 resistant_element_code: 1,
             },
         }
@@ -308,6 +338,123 @@ pub struct TombMobSpawn {
     pub is_elite: bool,
 }
 
+/// M88 — Pure fixed-point rotatable Song bronze mirror stand (`青铜八卦聚光镜`).
+/// `yaw_octant` is quantized in `0..=7` (`45°` steps: `0=+X, 1=+X/-Z, 2=-Z, 3=-X/-Z, 4=-X, 5=-X/+Z, 6=+Z, 7=+X/+Z`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TombMirrorRelay {
+    pub id: u8,
+    pub label_zh: &'static str,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub yaw_octant: u8,
+    pub target_octant: u8,
+    pub lit: bool,
+}
+
+/// Pure fixed-point active optical beam segment traced between skylight oculus, mirrors & jade seal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TombLightSegment {
+    pub x0_mm: i32,
+    pub z0_mm: i32,
+    pub x1_mm: i32,
+    pub z1_mm: i32,
+    pub active: bool,
+}
+
+/// M88 — Deterministic multi-mirror optical beam puzzle inside every PCG Underground Tomb-City.
+#[derive(Clone, Debug)]
+pub struct TombLightBeamPuzzle {
+    pub oculus_x_mm: i32,
+    pub oculus_z_mm: i32,
+    pub seal_x_mm: i32,
+    pub seal_z_mm: i32,
+    pub mirrors: [TombMirrorRelay; 3],
+    pub segments: [TombLightSegment; 4],
+    pub lit_mirrors: u8,
+    pub seal_unlocked: bool,
+    pub relic_vault_claimed: bool,
+}
+
+impl TombLightBeamPuzzle {
+    /// Deterministically recomputes the 4-segment optical beam chain from integer octant states.
+    pub fn evaluate_chain(&mut self) -> (u8, bool) {
+        for m in &mut self.mirrors {
+            m.yaw_octant &= 7;
+            m.lit = false;
+        }
+        // Mirror 0 always receives the vertical skylight oculus shaft.
+        self.mirrors[0].lit = true;
+        self.segments[0] = TombLightSegment {
+            x0_mm: self.oculus_x_mm,
+            z0_mm: self.oculus_z_mm,
+            x1_mm: self.mirrors[0].x_mm,
+            z1_mm: self.mirrors[0].z_mm,
+            active: true,
+        };
+
+        let m0_ok = self.mirrors[0].yaw_octant == self.mirrors[0].target_octant;
+        self.segments[1] = TombLightSegment {
+            x0_mm: self.mirrors[0].x_mm,
+            z0_mm: self.mirrors[0].z_mm,
+            x1_mm: self.mirrors[1].x_mm,
+            z1_mm: self.mirrors[1].z_mm,
+            active: m0_ok,
+        };
+        if m0_ok {
+            self.mirrors[1].lit = true;
+        }
+
+        let m1_ok = m0_ok && self.mirrors[1].yaw_octant == self.mirrors[1].target_octant;
+        self.segments[2] = TombLightSegment {
+            x0_mm: self.mirrors[1].x_mm,
+            z0_mm: self.mirrors[1].z_mm,
+            x1_mm: self.mirrors[2].x_mm,
+            z1_mm: self.mirrors[2].z_mm,
+            active: m1_ok,
+        };
+        if m1_ok {
+            self.mirrors[2].lit = true;
+        }
+
+        let m2_ok = m1_ok && self.mirrors[2].yaw_octant == self.mirrors[2].target_octant;
+        self.segments[3] = TombLightSegment {
+            x0_mm: self.mirrors[2].x_mm,
+            z0_mm: self.mirrors[2].z_mm,
+            x1_mm: self.seal_x_mm,
+            z1_mm: self.seal_z_mm,
+            active: m2_ok,
+        };
+
+        self.lit_mirrors = u8::from(self.mirrors[0].lit)
+            + u8::from(self.mirrors[1].lit)
+            + u8::from(self.mirrors[2].lit);
+        self.seal_unlocked = m2_ok;
+        (self.lit_mirrors, self.seal_unlocked)
+    }
+
+    /// Rotates mirror `idx` (`0..=2`) by `+45°` (1 octant) and re-evaluates the optical chain.
+    pub fn rotate_mirror(&mut self, idx: usize) -> (u8, bool) {
+        if let Some(m) = self.mirrors.get_mut(idx) {
+            m.yaw_octant = (m.yaw_octant + 1) & 7;
+        }
+        self.evaluate_chain()
+    }
+
+    /// Snaps the next misaligned mirror (`0 -> 1 -> 2`) cleanly into alignment and re-evaluates.
+    /// Returns `Some(mirror_id)` if a mirror was aligned, or `None` if already fully solved.
+    pub fn align_next_mirror(&mut self) -> Option<u8> {
+        for m in &mut self.mirrors {
+            if m.yaw_octant != m.target_octant {
+                m.yaw_octant = m.target_octant;
+                let id = m.id;
+                self.evaluate_chain();
+                return Some(id);
+            }
+        }
+        None
+    }
+}
+
 /// Complete deterministic PCG Underground Tomb-City layout generated for `(world_seed, site, run_index)`.
 #[derive(Clone, Debug)]
 pub struct TombDungeonLayout {
@@ -329,6 +476,8 @@ pub struct TombDungeonLayout {
     pub chests: Vec<TombChestDef>,
     pub props: Vec<TombPropPlacement>,
     pub mob_spawns: Vec<TombMobSpawn>,
+    /// M88 Interactive 3-mirror skylight optical beam puzzle inside `PuzzleSanctum`.
+    pub light_puzzle: TombLightBeamPuzzle,
     pub boss_x_mm: i32,
     pub boss_z_mm: i32,
     pub boss_kind: TombBossKind,
@@ -736,6 +885,60 @@ impl TombDungeonLayout {
             },
         ];
 
+        // M88 Interactive 3-Mirror Skylight Optical Beam Puzzle inside `PuzzleSanctum`
+        let m0_target: u8 = if branch_sign > 0 { 0 } else { 4 };
+        let m1_target: u8 = 2; // North (-Z)
+        let m2_target: u8 = if branch_sign > 0 { 4 } else { 0 };
+        let m0_off = (stream.range_i32(1, 3) as u8) & 7;
+        let m1_off = (stream.range_i32(2, 5) as u8) & 7;
+        let m2_off = (stream.range_i32(1, 4) as u8) & 7;
+        let mut light_puzzle = TombLightBeamPuzzle {
+            oculus_x_mm: p_cx - branch_sign * 3_400,
+            oculus_z_mm: p_cz + 2_600,
+            seal_x_mm: p_cx,
+            seal_z_mm: p_cz - 3_200,
+            mirrors: [
+                TombMirrorRelay {
+                    id: 0,
+                    label_zh: "青铜聚光镜 · 乾",
+                    x_mm: p_cx - branch_sign * 3_400,
+                    z_mm: p_cz + 2_600,
+                    yaw_octant: (m0_target + m0_off) & 7,
+                    target_octant: m0_target,
+                    lit: true,
+                },
+                TombMirrorRelay {
+                    id: 1,
+                    label_zh: "青铜聚光镜 · 离",
+                    x_mm: p_cx + branch_sign * 3_400,
+                    z_mm: p_cz + 2_600,
+                    yaw_octant: (m1_target + m1_off) & 7,
+                    target_octant: m1_target,
+                    lit: false,
+                },
+                TombMirrorRelay {
+                    id: 2,
+                    label_zh: "青铜聚光镜 · 巽",
+                    x_mm: p_cx + branch_sign * 3_400,
+                    z_mm: p_cz - 3_200,
+                    yaw_octant: (m2_target + m2_off) & 7,
+                    target_octant: m2_target,
+                    lit: false,
+                },
+            ],
+            segments: [TombLightSegment {
+                x0_mm: 0,
+                z0_mm: 0,
+                x1_mm: 0,
+                z1_mm: 0,
+                active: false,
+            }; 4],
+            lit_mirrors: 1,
+            seal_unlocked: false,
+            relic_vault_claimed: false,
+        };
+        light_puzzle.evaluate_chain();
+
         Self {
             site,
             run_index,
@@ -755,6 +958,7 @@ impl TombDungeonLayout {
             chests,
             props,
             mob_spawns,
+            light_puzzle,
             boss_x_mm: ox,
             boss_z_mm: boss_z_center - 2_400,
             boss_kind: meta.boss_kind,
@@ -864,5 +1068,33 @@ mod tests {
         assert_ne!(a.pcg_seed, next.pcg_seed);
         assert!(next.rooms.len() >= 10);
         assert_eq!(next.puzzles.len(), 4);
+    }
+
+    #[test]
+    fn m88_bronze_mirror_beam_chain_solves_deterministically_and_unlocks_jade_seal() {
+        for site in TombSiteId::ALL {
+            let mut layout = TombDungeonLayout::generate(42, site, 0);
+            let mirror = TombDungeonLayout::generate(42, site, 0);
+            assert_eq!(layout.light_puzzle.mirrors, mirror.light_puzzle.mirrors);
+            assert!(!layout.light_puzzle.seal_unlocked);
+            assert_eq!(layout.light_puzzle.lit_mirrors, 1);
+            assert!(layout.light_puzzle.segments[0].active);
+            assert!(!layout.light_puzzle.segments[3].active);
+
+            // Stepwise manual octant rotation solves Mirror 0 -> 1 -> 2 deterministically!
+            for idx in 0..3 {
+                let mut spins = 0;
+                while layout.light_puzzle.mirrors[idx].yaw_octant
+                    != layout.light_puzzle.mirrors[idx].target_octant
+                {
+                    layout.light_puzzle.rotate_mirror(idx);
+                    spins += 1;
+                    assert!(spins <= 8, "octant rotation must converge within 8 steps");
+                }
+            }
+            assert_eq!(layout.light_puzzle.lit_mirrors, 3);
+            assert!(layout.light_puzzle.seal_unlocked);
+            assert!(layout.light_puzzle.segments.iter().all(|s| s.active));
+        }
     }
 }

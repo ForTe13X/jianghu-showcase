@@ -1,0 +1,28 @@
+{
+  "milestone": "M88",
+  "pack": "m88_tomb_puzzle",
+  "count": 2,
+  "elapsed_s": 1.37,
+  "assets": [
+    {
+      "file": "m88_song_bronze_mirror_stand.glb",
+      "bytes": 1830376,
+      "triangles": 2028,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.88,
+      "height_m": 1.583,
+      "depth_m": 0.88
+    },
+    {
+      "file": "m88_jade_sun_seal_pedestal.glb",
+      "bytes": 1661896,
+      "triangles": 3212,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 1.16,
+      "height_m": 1.432,
+      "depth_m": 1.16
+    }
+  ]
+}

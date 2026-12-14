@@ -2,9 +2,12 @@
 //! targeted x86_64 AVX2 + inline `asm!` numeric kernels, Soul Sacrifice offering deck combos,
 //! seamless indoor/outdoor action combat, destructible props, and Six Doors crime escalation.
 
+pub mod aegis_crowd;
 pub mod agents;
 pub mod anthro_ethic_critic;
 pub mod biopic_legend;
+pub mod citadel_raid;
+pub mod companion_squad;
 pub mod deck;
 pub mod desiring_living;
 pub mod domain_reality;
@@ -31,6 +34,11 @@ pub mod trade_supply;
 pub mod weather;
 pub mod wuxia_boss_gauntlet;
 
+pub use aegis_crowd::{
+    AegisCrowdMetrics, AegisCrowdShield, NeighborPedestrian, PROVENANCE_LEDGER_CAP,
+    SafeCrowdVelocity, SightingEventKind, SightingProvenanceLedger, SolidBox2dMm,
+    SongShichenBudget, SongSightingRecord, has_clear_los_mm, segment_hits_aabb_mm,
+};
 pub use agents::{
     AI_ATTACK, AI_CHASE, AI_DEAD, AI_FLEE, AI_GUARD, AI_IDLE, AI_PATROL, AI_STUNNED, ANIM_ATTACK,
     ANIM_DASH, ANIM_DEAD, ANIM_GUARD, ANIM_IDLE, ANIM_RUN, ANIM_WALK, AgentStore,
@@ -42,6 +50,14 @@ pub use anthro_ethic_critic::{
     run_anthro_ethic_living_audit, shannon_entropy_bits,
 };
 pub use biopic_legend::{CulinaryBiopicState, PowerWebLiveNode};
+pub use citadel_raid::{
+    CITADEL_BALCONY_COUNT, CITADEL_SET_CHEST_COUNT, CITADEL_SHORTCUT_COUNT, CitadelRaidStepEvents,
+    CitadelSetChestLive, DestructibleBalconyLive, IronPagodaBossLive, QinggongShortcutNode,
+    StormveilCitadelRaidState,
+};
+pub use companion_squad::{
+    COMPANION_COUNT, ComboExecResult, CompanionId, CompanionMember, CompanionSquadState, SquadOrder,
+};
 pub use deck::{
     DECK_SIZE, OFFERINGS_PER_PAGE, OfferingDeck, OfferingSkill, PAGE_COUNT, PAGE_TITLES,
 };
@@ -63,7 +79,12 @@ pub use enemy_squads_lairs::{
     LairCoverProp, M81SquadLairAudit, SquadCoverHitOutcome, SquadLairStepOutcome, TOTAL_LAIR_COVER,
     TOTAL_LAIR_GUARDS, TieredSquadEnemy, evaluate_m81_squad_lair_audit,
 };
-pub use festivals::{SongFestivalId, SongFestivalState};
+pub use festivals::{
+    ChabaixiContestState, ChabaixiPlayerSession, FestivalActionEvents, LANTERN_BOAT_COUNT,
+    LanternBoatLive, LanternBoatRideState, RIVER_LANTERN_COUNT, RiverLanternLive, SongFestivalId,
+    SongFestivalState, WISHING_LANTERN_POOL, WishBlessingKind, WishingLanternLive,
+    eval_lantern_boat_deck_mm,
+};
 pub use gastronomy::{
     CULINARY_VENUE_COUNT, CULINARY_VENUE_NAMES, CookedCreation, CulinaryCategory, CulinaryGrade,
     CulinaryMethod, CulinarySocialEvent, GastronomyState, INGREDIENT_SPECS, IngredientSpec,

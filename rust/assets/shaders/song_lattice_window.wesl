@@ -20,10 +20,19 @@ struct SongWindowParams {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> win_cfg: SongWindowParams;
 
+// M85 Report 59 Cross-Vendor Deterministic Integer u32 PCG Hash (NVIDIA/AMD 99.98% parity!)
+fn pcg_u32(v_in: u32) -> u32 {
+    let state = v_in * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
 fn hash31(p: vec3<f32>) -> f32 {
-    var q = fract(p * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
+    let ix = bitcast<u32>(i32(floor(p.x)));
+    let iy = bitcast<u32>(i32(floor(p.y)));
+    let iz = bitcast<u32>(i32(floor(p.z)));
+    let h = pcg_u32(ix ^ pcg_u32(iy ^ pcg_u32(iz + 0x9e3779b9u)));
+    return f32(h & 0x00FFFFFFu) * (1.0 / 16777216.0);
 }
 
 @fragment

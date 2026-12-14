@@ -26,11 +26,54 @@ use jianghu_sim::SimWorld;
 use jianghu_world::{TreeKind, WorldRegionId};
 
 use crate::{
+    SimRes,
+    actors::build_ring_mesh,
     foliage_arch::{build_botanical_tree_meshes, build_understory_tuft_mesh, tiled_box_mesh},
     textures::{ProceduralTextures, SongWaterExt, SongWaterMaterial, SongWaterParams},
     wave1_render::{Wave1RegionalCitizenVis, build_tiled_water_plane},
     world_render::{HarborJunkVis, OverworldGroundSlab, RegionEntityScope},
 };
+
+/// M83 Destructible cantilevered Song timber war-balcony (`敌楼木栈`) along Yanyun Fortress walls.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct M83CitadelBalconyVis {
+    pub idx: usize,
+    pub base_pos: Vec3,
+}
+
+/// M83 Stormveil vertical rooftop Qinggong shortcut ring & barred-gate loop marker.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct M83CitadelShortcutVis {
+    pub idx: usize,
+    pub base_pos: Vec3,
+}
+
+/// M83 Tiered Set-Synergy Imperial War-Vault Chest rarity pillar beacon (`珍品 / 绝品 / 传世`).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct M83CitadelChestBeacon {
+    pub idx: usize,
+    pub base_height: f32,
+}
+
+/// M83 Towering subterranean/sanctum `镇岳铁浮屠 · 幽冥战尊` Iron Pagoda Dreadlord Boss visual.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct M83IronPagodaBossVis {
+    pub base_pos: Vec3,
+}
+
+/// Deterministic collapse transform `(offset_y, pitch_rad, scale_xyz)` for a shattered M83 timber balcony.
+#[must_use]
+pub fn eval_m83_balcony_collapse(collapsed: bool, collapse_ticks: u16) -> (f32, f32, Vec3) {
+    if !collapsed {
+        return (0.0, 0.0, Vec3::ONE);
+    }
+    let u = (f32::from(collapse_ticks) / 28.0).clamp(0.0, 1.0);
+    let ease = 1.0 - (1.0 - u) * (1.0 - u);
+    let drop_y = -0.92 * ease;
+    let pitch = 0.42 * ease;
+    let sc = Vec3::new(1.0 + 0.06 * ease, 1.0 - 0.56 * ease, 1.0 + 0.08 * ease);
+    (drop_y, pitch, sc)
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_wave2_single_region(
@@ -872,7 +915,7 @@ pub fn spawn_wave2_single_region(
             (26.5, -8.0, 1.85, 2.15, 1.80, 0.30),
             (25.5, 4.5, 1.55, 1.70, 1.55, 1.40),
             (-24.0, -8.5, 1.75, 1.95, 1.70, -0.75),
-            (12.5, -9.0, 1.35, 1.45, 1.35, 2.30),
+            (29.5, -9.0, 1.35, 1.45, 1.35, 2.30),
         ] {
             commands.spawn((
                 OverworldGroundSlab,
@@ -1031,6 +1074,176 @@ pub fn spawn_wave2_single_region(
                 Transform::from_xyz(lx, ly, lz),
             ));
         }
+
+        // =====================================================================
+        // M83 Stormveil-Grade Multi-Storey Citadel Raid (`镇岳天堡 · 飞檐破关`):
+        //   - 6 Destructible Timber War-Balconies (`1F` & `2F` Great Wall galleries)
+        //   - 4 Rooftop Qinggong Shortcut & One-Way Barred-Gate Loop Rings
+        //   - 3 Tiered Set-Synergy Imperial War-Vault Chests (`Rare / Epic / Mythic`)
+        //   - Secret West Bastion Underground Tomb Portal (`燕云地宫 · 铁浮屠玄陵`)
+        //   - Towering `镇岳铁浮屠 · 幽冥战尊` Dreadlord Guarding the Inner Sanctum!
+        // =====================================================================
+        let ring_m = meshes.add(build_ring_mesh(0.74, 1.0, 28));
+        let beam_m = meshes.add(Cylinder::new(0.24, 1.0));
+        let shortcut_mat = materials.add(StandardMaterial {
+            base_color: Color::srgba(0.26, 0.94, 0.78, 0.85),
+            emissive: LinearRgba::new(0.45, 2.8, 2.2, 1.0),
+            unlit: true,
+            cull_mode: None,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        });
+        let boss_ring_mat = materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 0.36, 0.14, 0.86),
+            emissive: LinearRgba::new(3.6, 1.1, 0.25, 1.0),
+            unlit: true,
+            cull_mode: None,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        });
+
+        // 1. Six Destructible Song Timber War-Balconies (`m83_timber_war_balcony.glb`)
+        for (idx, b) in sim.citadel_raid.balconies.iter().enumerate() {
+            let base_pos = Vec3::new(
+                b.x_mm as f32 * 0.001,
+                b.y_mm as f32 * 0.001,
+                b.z_mm as f32 * 0.001,
+            );
+            commands.spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(reg),
+                M83CitadelBalconyVis { idx, base_pos },
+                WorldAssetRoot(tex.glb_m83_timber_war_balcony.clone()),
+                Transform::from_translation(base_pos),
+            ));
+        }
+
+        // 2. Four Interconnected Stormveil Qinggong Shortcut & Barred-Gate Loop Markers
+        for (idx, sc) in sim.citadel_raid.shortcuts.iter().enumerate() {
+            let base_pos = Vec3::new(
+                sc.x_mm as f32 * 0.001,
+                sc.y_mm as f32 * 0.001 + 0.14,
+                sc.z_mm as f32 * 0.001,
+            );
+            commands.spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(reg),
+                M83CitadelShortcutVis { idx, base_pos },
+                NotShadowCaster,
+                Mesh3d(ring_m.clone()),
+                MeshMaterial3d(shortcut_mat.clone()),
+                Transform::from_translation(base_pos).with_scale(Vec3::splat(1.25)),
+            ));
+        }
+
+        // 3. Three Lootable Tiered Set-Synergy Imperial War-Vault Chests (`m83_imperial_set_vault_chest.glb`)
+        for (idx, ch) in sim.citadel_raid.chests.iter().enumerate() {
+            let pos = Vec3::new(
+                ch.x_mm as f32 * 0.001,
+                ch.y_mm as f32 * 0.001,
+                ch.z_mm as f32 * 0.001,
+            );
+            let rgb = ch.rarity.color_rgb();
+            let beam_h = match idx {
+                0 => 4.2,
+                1 => 5.2,
+                _ => 6.4,
+            };
+            let beam_mat = materials.add(StandardMaterial {
+                base_color: Color::srgba(rgb[0], rgb[1], rgb[2], 0.42),
+                emissive: LinearRgba::new(rgb[0] * 3.2, rgb[1] * 3.2, rgb[2] * 3.2, 1.0),
+                alpha_mode: AlphaMode::Add,
+                unlit: true,
+                cull_mode: None,
+                ..default()
+            });
+            commands
+                .spawn((
+                    OverworldGroundSlab,
+                    RegionEntityScope(reg),
+                    WorldAssetRoot(tex.glb_m83_imperial_set_vault_chest.clone()),
+                    Transform::from_translation(pos),
+                ))
+                .with_children(|p| {
+                    p.spawn((
+                        M83CitadelChestBeacon {
+                            idx,
+                            base_height: beam_h,
+                        },
+                        NotShadowCaster,
+                        Mesh3d(beam_m.clone()),
+                        MeshMaterial3d(beam_mat),
+                        Transform::from_xyz(0.0, beam_h * 0.5 + 0.5, 0.0)
+                            .with_scale(Vec3::new(1.0, beam_h, 1.0)),
+                    ));
+                    p.spawn((
+                        PointLight {
+                            color: Color::srgb(rgb[0], rgb[1], rgb[2]),
+                            intensity: 16_000.0,
+                            range: 12.0,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 1.65, 0.0),
+                    ));
+                });
+        }
+
+        // 4. Secret West Bastion Underground Tomb Portal (`燕云地宫 · 铁浮屠玄陵`, `glb_tomb_portal_arch`)
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(reg),
+                WorldAssetRoot(tex.glb_tomb_portal_arch.clone()),
+                Transform::from_xyz(cx - 12.5, cy, cz - 8.2)
+                    .with_rotation(Quat::from_rotation_y(0.18))
+                    .with_scale(Vec3::splat(1.12)),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.44, 0.18),
+                        intensity: 26_000.0,
+                        range: 18.0,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.35, 1.1),
+                ));
+            });
+
+        // 5. Towering `镇岳铁浮屠 · 幽冥战尊` Armored Citadel-Crypt Boss (`m83_iron_pagoda_boss_statue.glb`)
+        let boss_pos = Vec3::new(
+            sim.citadel_raid.iron_pagoda_boss.x_mm as f32 * 0.001,
+            sim.citadel_raid.iron_pagoda_boss.y_mm as f32 * 0.001,
+            sim.citadel_raid.iron_pagoda_boss.z_mm as f32 * 0.001,
+        );
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(reg),
+                M83IronPagodaBossVis { base_pos: boss_pos },
+                WorldAssetRoot(tex.glb_m83_iron_pagoda_boss_statue.clone()),
+                Transform::from_translation(boss_pos),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    NotShadowCaster,
+                    Mesh3d(ring_m.clone()),
+                    MeshMaterial3d(boss_ring_mat),
+                    Transform::from_xyz(0.0, 0.16, 0.0).with_scale(Vec3::splat(2.15)),
+                ));
+                p.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.42, 0.16),
+                        intensity: 24_000.0,
+                        range: 18.0,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.6, 0.8),
+                ));
+            });
     }
 
     // =========================================================================
@@ -1072,5 +1285,127 @@ pub fn spawn_wave2_single_region(
                 .with_rotation(Quat::from_rotation_y(-yaw))
                 .with_scale(Vec3::splat(stature)),
         ));
+    }
+}
+
+/// M83 Per-frame Stormveil Multi-Storey Citadel Raid Synchronizer:
+/// Animates destructible timber war-balcony collapses, pulsing Qinggong shortcut rings,
+/// tiered Imperial War-Vault rarity beacons, and the 3-phase `镇岳铁浮屠` Boss!
+#[allow(clippy::type_complexity)]
+pub fn sync_m83_citadel_raid(
+    sim_res: Res<SimRes>,
+    mut balcony_q: Query<
+        (&M83CitadelBalconyVis, &mut Transform),
+        (
+            Without<M83CitadelShortcutVis>,
+            Without<M83CitadelChestBeacon>,
+            Without<M83IronPagodaBossVis>,
+        ),
+    >,
+    mut shortcut_q: Query<
+        (&M83CitadelShortcutVis, &mut Transform),
+        (
+            Without<M83CitadelBalconyVis>,
+            Without<M83CitadelChestBeacon>,
+            Without<M83IronPagodaBossVis>,
+        ),
+    >,
+    mut beacon_q: Query<
+        (&M83CitadelChestBeacon, &mut Transform),
+        (
+            Without<M83CitadelBalconyVis>,
+            Without<M83CitadelShortcutVis>,
+            Without<M83IronPagodaBossVis>,
+        ),
+    >,
+    mut boss_q: Query<
+        (&M83IronPagodaBossVis, &mut Transform),
+        (
+            Without<M83CitadelBalconyVis>,
+            Without<M83CitadelShortcutVis>,
+            Without<M83CitadelChestBeacon>,
+        ),
+    >,
+) {
+    let raid = &sim_res.0.citadel_raid;
+    let t = sim_res.0.tick as f32 / 60.0;
+
+    for (bv, mut tf) in &mut balcony_q {
+        if let Some(b) = raid.balconies.get(bv.idx) {
+            let (dy, pitch, sc) = eval_m83_balcony_collapse(b.collapsed, b.collapse_ticks);
+            tf.translation = Vec3::new(bv.base_pos.x, bv.base_pos.y + dy, bv.base_pos.z);
+            tf.rotation = Quat::from_rotation_x(pitch);
+            tf.scale = sc;
+        }
+    }
+
+    for (sv, mut tf) in &mut shortcut_q {
+        let unlocked = raid.shortcuts.get(sv.idx).is_some_and(|s| s.unlocked);
+        let pulse = 1.0 + (t * 3.2 + sv.idx as f32).sin() * 0.10;
+        let sc = if unlocked { 1.48 * pulse } else { 1.05 * pulse };
+        tf.translation = Vec3::new(
+            sv.base_pos.x,
+            sv.base_pos.y + (t * 2.4 + sv.idx as f32).sin() * 0.04,
+            sv.base_pos.z,
+        );
+        tf.rotation = Quat::from_rotation_y(t * 0.9 + sv.idx as f32);
+        tf.scale = Vec3::splat(sc);
+    }
+
+    for (cb, mut tf) in &mut beacon_q {
+        let opened = raid.chests.get(cb.idx).is_some_and(|c| c.opened);
+        if opened {
+            tf.scale = Vec3::ZERO;
+        } else {
+            let pulse = 0.88 + 0.16 * (t * 3.8 + cb.idx as f32 * 1.4).sin().abs();
+            tf.scale = Vec3::new(pulse, cb.base_height, pulse);
+        }
+    }
+
+    let b = &raid.iron_pagoda_boss;
+    for (bv, mut tf) in &mut boss_q {
+        if b.defeated {
+            tf.translation = Vec3::new(bv.base_pos.x, bv.base_pos.y - 0.55, bv.base_pos.z);
+            tf.rotation = Quat::from_rotation_x(0.72);
+            tf.scale = Vec3::splat(0.92);
+        } else {
+            let phase_sc = match b.phase {
+                1 => 1.00,
+                2 => 1.10,
+                _ => 1.18,
+            };
+            let bob = if b.awakened {
+                (t * 3.0).sin().abs() * 0.10
+            } else {
+                0.0
+            };
+            let yaw = if b.awakened {
+                (t * 0.55).sin() * 0.24
+            } else {
+                0.0
+            };
+            tf.translation = Vec3::new(bv.base_pos.x, bv.base_pos.y + bob, bv.base_pos.z);
+            tf.rotation = Quat::from_rotation_y(yaw);
+            tf.scale = Vec3::splat(phase_sc);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m83_balcony_collapse_kinematics_stay_bounded_and_monotonic() {
+        let (dy0, p0, s0) = eval_m83_balcony_collapse(false, 0);
+        assert_eq!(dy0, 0.0);
+        assert_eq!(p0, 0.0);
+        assert_eq!(s0, Vec3::ONE);
+
+        let (dy_mid, p_mid, s_mid) = eval_m83_balcony_collapse(true, 10);
+        let (dy_end, p_end, s_end) = eval_m83_balcony_collapse(true, 60);
+        assert!(dy_mid < 0.0 && dy_end < dy_mid && dy_end >= -1.0);
+        assert!(p_mid > 0.0 && p_end >= p_mid && p_end <= 0.5);
+        assert!(s_end.y < s_mid.y && s_end.y >= 0.40);
     }
 }

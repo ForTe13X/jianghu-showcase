@@ -1,0 +1,44 @@
+{
+  "pack": "m83_citadel_raid",
+  "title": "M83 Stormveil Multi-Storey Citadel Raid & Iron Pagoda Tomb Boss",
+  "blender_exe": "E:\\Tools\\blender\\blender-5.3.0-windows-x64\\blender.exe",
+  "total_bake_s": 1.31,
+  "assets": {
+    "m83_timber_war_balcony": {
+      "file": "rust/assets/models/m83_citadel_raid/m83_timber_war_balcony.glb",
+      "bytes": 506708,
+      "triangles": 336,
+      "extents_m": [
+        4.6,
+        3.408,
+        2.207
+      ],
+      "y_min_m": 0,
+      "tangents": true
+    },
+    "m83_imperial_set_vault_chest": {
+      "file": "rust/assets/models/m83_citadel_raid/m83_imperial_set_vault_chest.glb",
+      "bytes": 317540,
+      "triangles": 312,
+      "extents_m": [
+        1.46,
+        1.08,
+        0.89
+      ],
+      "y_min_m": 0,
+      "tangents": true
+    },
+    "m83_iron_pagoda_boss_statue": {
+      "file": "rust/assets/models/m83_citadel_raid/m83_iron_pagoda_boss_statue.glb",
+      "bytes": 339320,
+      "triangles": 668,
+      "extents_m": [
+        1.96,
+        3.45,
+        1.372
+      ],
+      "y_min_m": 0,
+      "tangents": true
+    }
+  }
+}

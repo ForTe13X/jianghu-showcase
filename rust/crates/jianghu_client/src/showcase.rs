@@ -56,6 +56,15 @@ pub enum ShowcaseKind {
     WuxiaWave2M79,
     BossLegendsM80,
     SquadsLairsM81,
+    SongFestivalsM82,
+    CitadelRaidM83,
+    InteractiveFestivalsM84,
+    BiomechPropsFoliageM85,
+    AnatomyAegisHudM86,
+    InteriorGiShaftsM87,
+    TombGiMirrorPuzzleM88,
+    CompanionSquadM89,
+    WorldMapCoverageAtlas,
 }
 
 #[derive(Clone, Debug)]
@@ -104,6 +113,8 @@ pub struct ShowcaseDirector {
     pub locale_override: Option<jianghu_core::UiLocale>,
     /// M62 Optional `2.39:1` CinemaScope Director Mode override (letterbox, clean HUD, optical DOF, intertitles).
     pub cinema_override: Option<CinemaScopeState>,
+    /// M86 Optional `F12` Song Resident Anatomy Editorial HUD override `(tab 0..4, resident_idx 0..32)`.
+    pub anatomy_hud_override: Option<(usize, usize)>,
     /// M51 Tier 2 Live GPU-Rendered Autonomous Visual Patrol bot cohort (5 personas).
     pub m51_bots: [AutonomousPlayerBot; 5],
     /// M55 Live Mountain Pilgrim Climber bot driving authentic Huashan & Emei stair ascents.
@@ -158,6 +169,15 @@ impl ShowcaseDirector {
             ShowcaseKind::WuxiaWave2M79 => 900, // 30.0 s @ 30 fps 1080p (M79 达摩金钟掌 + 冰魄广寒莲 + 万剑归宗全雕琢绝学终验)
             ShowcaseKind::BossLegendsM80 => 900, // 30.0 s @ 30 fps 1080p (M80 江湖群雄谱六阶首领死斗 + 只狼悟空弹反识破绝杀 + 十二维度评审)
             ShowcaseKind::SquadsLairsM81 => 900, // 30.0 s @ 30 fps 1080p (M81 铁盾枪阵死士护法精锐小队 + 无缝秘境战旗 + 可摧毁雕龙石柱战鼎终验)
+            ShowcaseKind::SongFestivalsM82 => 900, // 30.0 s @ 30 fps 1080p (M82 大宋灯节奇观 · 西湖放河灯画舫灯船巡游 + 茶百戏斗茶盛会 + 50/50 尺度终验)
+            ShowcaseKind::CitadelRaidM83 => 900, // 30.0 s @ 30 fps 1080p (M83 镇岳天堡飞檐破关 · 多层可摧毁敌楼木栈 + 轻功捷径 + 镇岳套装秘库 + 铁浮屠战尊 + 53/53)
+            ShowcaseKind::InteractiveFestivalsM84 => 900, // 30.0 s @ 30 fps 1080p (M84 画舫登船放灯点茶 · 西湖扬州灯船登舟 + 皇家祈福莲灯 + 可玩茶百戏斗茶 + 56/56)
+            ShowcaseKind::BiomechPropsFoliageM85 => 900, // 30.0 s @ 30 fps 1080p (M85 v11/v12 宋人仿生步态与衣褶 + 八大宋制手执器物 + 0.42 逆光透叶 + u32 PCG 跨卡一致 + 64/64)
+            ShowcaseKind::AnatomyAegisHudM86 => 900, // 30.0 s @ 30 fps 1080p (M86 F12 四页宋民剖析HUD + AEGIS四趟联合主动集CBF防穿盾 + FNV-1a视线实证溯源)
+            ShowcaseKind::InteriorGiShaftsM87 => 900, // 30.0 s @ 30 fps 1080p (M87 AFTERLIGHT 五弹六瓣室内GI + Jimenez IGN 丁达尔光柱 + 2K风化微粒与接地AO + 博山香炉火盆 66/66)
+            ShowcaseKind::TombGiMirrorPuzzleM88 => 900, // 30.0 s @ 30 fps 1080p (M88 地下古墓地宫 AFTERLIGHT 六瓣天窗火盆GI + IGN幽冥光柱 + 三铜镜引光解玄玉印机关 68/68)
+            ShowcaseKind::CompanionSquadM89 => 900, // 30.0 s @ 30 fps 1080p (M89 侠侣门徒同行 · 林晚/苏书生/展捕头 AEGIS编队 + 三大合击绝技 + 21域跨州同行 70/70)
+            ShowcaseKind::WorldMapCoverageAtlas => 10, // Quick 1080p `[M]` Song Empire Atlas Coverage Snapshot (23 circuits marked on map)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -269,6 +289,33 @@ impl ShowcaseDirector {
             ShowcaseKind::SquadsLairsM81 => {
                 "M81 秘境破阵铁甲伏兵 · 四类精锐护卫协同战术、无缝首领据点与可摧毁石柱战鼎"
             }
+            ShowcaseKind::SongFestivalsM82 => {
+                "M82 西湖放河灯茶百戏 · 廿八莲灯四画舫灯船夜游、三地斗茶盛会与 50/50 尺度里程碑"
+            }
+            ShowcaseKind::CitadelRaidM83 => {
+                "M83 镇岳天堡飞檐破关 · 多层敌楼木栈摧毁、屋脊轻功捷径、镇岳套秘库与铁浮屠地宫首领"
+            }
+            ShowcaseKind::InteractiveFestivalsM84 => {
+                "M84 画舫登船点茶放灯 · 亲乘西湖扬州灯船、燃放皇家祈福莲灯与可玩三阶茶百戏斗茶"
+            }
+            ShowcaseKind::BiomechPropsFoliageM85 => {
+                "M85 宋人仿生步态器物 · 八大宋制骨绑手执器物、单摆提灯、逆光透叶与跨卡 PCG 着色"
+            }
+            ShowcaseKind::AnatomyAegisHudM86 => {
+                "M86 宋民剖析与盾卫溯源 · F12 四页民生面板、AEGIS 联合主动集防穿与视线实证账本"
+            }
+            ShowcaseKind::InteriorGiShaftsM87 => {
+                "M87 光影宋韵五弹间光 · AFTERLIGHT 六瓣室内GI、IGN 丁达尔光柱、2K风化微粒与铜炉火盆"
+            }
+            ShowcaseKind::TombGiMirrorPuzzleM88 => {
+                "M88 地宫秘窟铜镜引光 · AFTERLIGHT 幽冥天窗六瓣GI、IGN光柱、青铜聚光镜解谜与玄甲地宫"
+            }
+            ShowcaseKind::CompanionSquadM89 => {
+                "M89 侠侣门徒同行合击 · 林晚青霜剑、苏书生焦尾琴、展捕头铁锁链 AEGIS 编队与 21 域江湖同游"
+            }
+            ShowcaseKind::WorldMapCoverageAtlas => {
+                "舆图大观 · 大宋二十三路与二十一域实装覆盖进度标注"
+            }
         };
         Self {
             kind,
@@ -283,6 +330,7 @@ impl ShowcaseDirector {
             m35_key_emitted: [false; 16],
             locale_override: None,
             cinema_override: None,
+            anatomy_hud_override: None,
             m51_bots: [
                 AutonomousPlayerBot::new(PlaytestPersona::ExplorerParkourist, 5101),
                 AutonomousPlayerBot::new(PlaytestPersona::CombatMenpaiFuzzer, 5102),
@@ -389,6 +437,25 @@ impl ShowcaseDirector {
             ShowcaseKind::WuxiaWave2M79 => self.eval_wuxia_wave2_m79_showcase(frame, world),
             ShowcaseKind::BossLegendsM80 => self.eval_boss_legends_m80_showcase(frame, world),
             ShowcaseKind::SquadsLairsM81 => self.eval_squads_lairs_m81_showcase(frame, world),
+            ShowcaseKind::SongFestivalsM82 => self.eval_song_festivals_m82_showcase(frame, world),
+            ShowcaseKind::CitadelRaidM83 => self.eval_citadel_raid_m83_showcase(frame, world),
+            ShowcaseKind::InteractiveFestivalsM84 => {
+                self.eval_interactive_festivals_m84_showcase(frame, world)
+            }
+            ShowcaseKind::BiomechPropsFoliageM85 => {
+                self.eval_biomech_props_foliage_m85_showcase(frame, world)
+            }
+            ShowcaseKind::AnatomyAegisHudM86 => {
+                self.eval_anatomy_aegis_hud_m86_showcase(frame, world)
+            }
+            ShowcaseKind::InteriorGiShaftsM87 => {
+                self.eval_interior_gi_shafts_m87_showcase(frame, world)
+            }
+            ShowcaseKind::TombGiMirrorPuzzleM88 => {
+                self.eval_tomb_gi_mirror_puzzle_m88_showcase(frame, world)
+            }
+            ShowcaseKind::CompanionSquadM89 => self.eval_companion_squad_m89_showcase(frame, world),
+            ShowcaseKind::WorldMapCoverageAtlas => self.eval_world_map_coverage_shot(frame),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -12734,6 +12801,1553 @@ impl ShowcaseDirector {
             }
             _ => {}
         }
+        step
+    }
+
+    /// M82 Showcase (`西湖放河灯 · 茶百戏盛会`, `AR7 50/50` Milestone):
+    /// Showcases Living Northern Song Festival Spectacles across Qinghe, Yangzhou Canal & Linan
+    /// West Lake — 28 drifting carved lotus river lanterns (`m82_song_river_lotus_lantern.glb`),
+    /// 4 cruising crimson-gold festival lantern boats (`m82_festival_lantern_boat.glb`), and 3
+    /// lively `茶百戏 · 斗茶盛会` Tea-Contest Pavilions (`m82_diancha_tea_contest_stall.glb`) with
+    /// cheering HM08 tea connoisseurs, paired with ceremonial *tanggu* drum & pentatonic *dizi*
+    /// flute ambience AND full M80/M81 boss-lair action spectacles!
+    fn eval_song_festivals_m82_showcase(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut step = self.eval_squads_lairs_m81_showcase(f, w);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let s =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m81_", "m82_");
+        }
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "西 湖 放 河 灯 · 茶 百 戏 盛 会",
+                    "M82 LIVING SONG FESTIVAL PARADE · LANTERN BOATS · CHABAIXI TEA CONTEST · 50/50 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "万 盏 河 灯 · 百 戏 斗 茶",
+                    "28 RIVER LANTERNS · 4 LANTERN BOATS · 3 CHABAIXI PAVILIONS · 50/50 AR7 · M82",
+                ));
+            }
+        }
+
+        // Ignite Mid-Autumn / Yuanxiao lantern festival mood cleanly across festival beats!
+        if f == 0 {
+            step.intent.set_festival = Some(3); // YuanxiaoLanterns — full 48 sky-lanterns + glowing water parade!
+        }
+
+        match beat {
+            0 => {
+                step.time_of_day = 0.50;
+                step.caption =
+                    "M82 序幕 · [清河放河灯] 栖霞荷池碧波莲灯浮水、孔明千灯升空与宋城晚霞";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [8.5 + 3.0 * s, 7.2, 45.8 - 1.8 * s],
+                    look_target: [20.0, 1.8, 33.8],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                // Qinghe Qixia Garden East-South Courtyard `茶百戏 · 斗茶盛会` (>16 m from Shen Tanhua lair — zero aggro/sparks!)
+                step.intent.start_legend_duel = None;
+                step.intent.cast_menpai_skill = None;
+                step.intent.trigger_held = false;
+                step.ensure_full_rage = false;
+                step.lock_on_target = false;
+                step.intent.move_x = 0;
+                step.intent.move_z = 0;
+                if f == 38 {
+                    step.teleport_mm = Some((26_200, 44_200));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.time_of_day = 0.36;
+                step.caption =
+                    "M82 一 · [清河茶百戏 · 斗茶盛会] 建盏茶筅击拂汤花、宋代茗客喝彩与栖霞河灯映辉";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [23.8 + 1.8 * s, 2.55, 45.2 - 0.5 * s],
+                    look_target: [28.4, 1.45, 42.4],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                // Yangzhou Grand Canal `扬州夜游 · 画舫灯船` East-Lane Parade + Twenty-Four Moon Bridge!
+                step.time_of_day = 0.51;
+                step.caption = "M82 二 · [扬州运河灯船巡游] 二十四桥暖暮金霞、双画舫灯船东道巡江与八盏莲花河灯";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_094.5 + 2.2 * s, 6.2, 686.5 - 2.0 * s],
+                    look_target: [2_103.0, 2.1, 668.0],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                // Linan West Lake `西湖放河灯 · 雷峰夕照灯船` Unobstructed East-Causeway Panorama!
+                step.intent.start_legend_duel = None;
+                step.intent.cast_menpai_skill = None;
+                step.intent.trigger_held = false;
+                step.ensure_full_rage = false;
+                if f == 152 {
+                    step.teleport_mm = Some((1_852_000, 2_211_500));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.time_of_day = 0.52; // Peak Song golden sunset (`雷峰夕照`) + glowing sky & river lanterns!
+                step.caption =
+                    "M82 三 · [西湖放河灯 · 雷峰夕照] 十二莲灯漂浮碧波、双画舫灯船巡湖映雷峰塔";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_866.2 - 4.0 * s, 5.4, 2_212.5 - 0.6 * s],
+                    look_target: [1_851.5, 3.6, 2_193.5],
+                    fov_deg: 47.0,
+                });
+            }
+            4 => {
+                // Linan West Lake Su Causeway East Tea Terrace `茶百戏` Close-up!
+                // Stay in LinanWestLake for Beat 4, then pre-travel to GuangzhouFanfang at `f == 266` before Beat 5!
+                if f == 210 {
+                    step.intent.travel_region = None;
+                    step.teleport_mm = Some((1_854_400, 2_212_400));
+                } else if f == 266 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+                }
+                step.time_of_day = 0.36;
+                step.caption = "M82 四 · [苏堤茶百戏 · 斗茶雅集] 西湖东茶台茶百戏摊位、宋代士女品茗喝彩与远湖灯船";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_851.8 + 1.6 * s, 3.85, 2_217.6 - 0.6 * s],
+                    look_target: [1_856.2, 2.95, 2_212.0],
+                    fov_deg: 45.0,
+                });
+            }
+            5 => {
+                // Elevate & pull back slightly on Guangzhou `天下无狗` so soaring dragons arch ABOVE crisp Hero/Boss silhouettes!
+                if f == 284 {
+                    step.intent.cast_menpai_skill = None;
+                } else if f == 276 {
+                    step.ensure_full_rage = true;
+                    step.intent.cast_menpai_skill =
+                        Some(jianghu_core::MenpaiSkillId::TianxiaWugou as u8);
+                }
+                let (cx, cz, elev) = jianghu_sim::WuxiaLegendBossId::XiaoBeifeng.arena_center_mm();
+                let bx = cx as f32 * 0.001;
+                let bz = cz as f32 * 0.001;
+                let by = elev as f32 * 0.001;
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [bx + 7.8 - 1.4 * s, by + 5.8, bz + 10.8 - 1.0 * s],
+                    look_target: [bx, by + 1.8, bz - 0.8],
+                    fov_deg: 46.0,
+                });
+            }
+            13 => {
+                // West Lake Dynamic Reload (`<= 3/3` LRU streaming) — clear lakeside edge (`z = 2209.6`, zero banner clip!)
+                step.time_of_day = 0.52;
+                step.caption = "M82 十三 · [西湖灯节动态重载] 跨省归返临安 · 十二河灯、画舫灯船与斗茶台无缝复现";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_866.8 - 4.2 * s, 5.6, 2_209.6 - 0.5 * s],
+                    look_target: [1_851.5, 3.2, 2_195.0],
+                    fov_deg: 47.0,
+                });
+            }
+            14 => {
+                // Yangzhou Canal `[F9]` Safe-Frame HUD Festival Finale — Open Quay Walkway (ZERO willow tree occlusion!)
+                step.time_of_day = 0.51;
+                step.caption =
+                    "M82 十四 · [F9 全境评审] 西湖扬州河灯灯船 × 三地茶百戏斗茶 × 50/50 尺度里程碑";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · 28 River Lanterns · 4 Lantern Boats · 3 Chabaixi Stalls · AR7 50/50 · M82",
+                );
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_090.2 + 1.4 * s, 4.35, 677.6 - 1.4 * s],
+                    look_target: [2_096.8, 2.3, 665.0],
+                    fov_deg: 46.0,
+                });
+            }
+            15 => {
+                step.time_of_day = 0.52;
+                step.caption =
+                    "M82 终章 · 万盏河灯映二十四桥 · 大宋四时节庆、画舫灯船与茶百戏生生不息";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_090.5 + 3.2 * s, 8.8, 686.5 - 1.5 * s],
+                    look_target: [2_100.0, 2.8, 663.0],
+                    fov_deg: 47.0,
+                });
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M83 Showcase (`镇岳天堡 · 飞檐破关`, `AR7 53/53`):
+    /// Showcases the Stormveil-Grade Multi-Storey Song Frontier Citadel Raid at `燕云雄关 · 居庸烽燧`:
+    ///   - Beat 1: Multi-storey fortress panorama with 6 cantilevered `m83_timber_war_balcony.glb` fighting galleries,
+    ///     3 tiered `m83_imperial_set_vault_chest.glb` rarity beacons, West Bastion Secret Tomb Portal, & Iron Pagoda Boss!
+    ///   - Beat 2: Destructible Timber War-Balcony breach (`天下无狗` + `citadel_action = Some(2)`)!
+    ///   - Beat 3: Rooftop Qinggong Shortcut Leap (`0F -> 1F -> 2F` Great Wall Rampart) + Rare/Epic Set Vault Chest Looting!
+    ///   - Beat 4: West Bastion Secret Basement Tomb Portal (`暗道入陵`) & `镇岳铁浮屠 · 幽冥战尊` Boss Clash + Mythic 3/3 Set Vault!
+    ///   - Beats 5–13: Cross-empire Song continent & Boss-Lair sweep + West Lake Festival Reload!
+    ///   - Beat 14: Yanyun Citadel `[F9]` Safe-Frame HUD Victory Finale!
+    fn eval_citadel_raid_m83_showcase(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut step = self.eval_song_festivals_m82_showcase(f, w);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let s =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m82_", "m83_");
+        }
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "镇 岳 天 堡 · 飞 檐 破 关",
+                    "M83 STORMVEIL MULTI-STOREY CITADEL RAID · DESTRUCTIBLE BALCONIES · IRON PAGODA BOSS · 53/53 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "铁 浮 屠 伏 诛 · 镇 岳 玄 甲 成",
+                    "6 DESTRUCTIBLE BALCONIES · 4 QINGGONG SHORTCUTS · 3 SET VAULTS · 53/53 AR7 · M83",
+                ));
+            }
+        }
+
+        let (cx, cy, cz) = (-650.0f32, 9.80f32, -3_900.0f32);
+        match beat {
+            0 => {
+                if f == 0 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+                    step.intent.set_weather = Some(0);
+                    step.intent.set_festival = None; // Keep sunlit frontier citadel free of daytime sky-lanterns!
+                }
+                step.time_of_day = 0.35;
+                step.caption =
+                    "M83 序幕 · [镇岳天堡 · 居庸雄关] 多层飞檐敌楼木栈、轻功城垣捷径与铁浮屠玄陵";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [cx + 2.0 + 4.0 * s, cy + 9.2, cz + 21.0 - 2.0 * s],
+                    look_target: [cx, cy + 5.2, cz - 11.5],
+                    fov_deg: 47.0,
+                });
+            }
+            1 => {
+                // Multi-storey Yanyun Frontier Citadel Overview (all 6 timber war-balconies + chests + tomb portal + boss!)
+                step.intent.travel_region = None;
+                step.intent.start_legend_duel = None;
+                step.intent.cast_menpai_skill = None;
+                if f == 38 {
+                    step.teleport_mm = Some((-648_000, -3_897_000));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.time_of_day = 0.35;
+                step.caption = "M83 一 · [立体攻关全景] 六座一二层敌楼木栈悬挑长城、三色镇岳秘库与西垣玄陵密门";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [cx - 6.5 + 8.0 * s, cy + 7.2, cz + 14.5 - 2.5 * s],
+                    look_target: [cx + 4.0, cy + 4.4, cz - 10.5],
+                    fov_deg: 47.0,
+                });
+            }
+            2 => {
+                // Destructible Timber War-Balcony Breach (`天下无狗` shattering 1F & 2F East Timber Galleries!)
+                step.intent.travel_region = None;
+                step.intent.start_legend_duel = None;
+                if f == 94 {
+                    step.teleport_mm = Some((-636_000, -3_906_000));
+                } else if f == 108 {
+                    step.ensure_full_rage = true;
+                    step.intent.cast_menpai_skill =
+                        Some(jianghu_core::MenpaiSkillId::TianxiaWugou as u8);
+                    step.intent.citadel_action = Some(2);
+                } else if f == 120 {
+                    step.intent.citadel_action = Some(2);
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.time_of_day = 0.36;
+                step.caption =
+                    "M83 二 · [飞檐破廊 · 摧毁木栈] 天下无狗苍龙咆哮震塌东城一二层敌楼木栈";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [cx + 4.5 + 3.0 * s, cy + 6.4, cz + 5.8 - 1.5 * s],
+                    look_target: [cx + 16.5, cy + 3.2, cz - 9.8],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                // Rooftop Qinggong Shortcut Leap (`0F -> 1F -> 2F Great Wall Rampart`) + Rare & Epic Set Chest Looting!
+                step.intent.travel_region = None;
+                step.intent.start_legend_duel = None;
+                step.intent.cast_menpai_skill = None;
+                if f == 154 {
+                    step.intent.citadel_action = Some(1); // Leap 0F -> 1F Gallery
+                } else if f == 160 {
+                    step.intent.citadel_action = Some(3); // Loot 1F Rare Set Chest
+                } else if f == 166 {
+                    step.intent.citadel_action = Some(1); // Leap 1F -> 2F Great Wall Rampart
+                } else if f == 172 {
+                    step.intent.citadel_action = Some(3); // Loot 2F Epic Set Chest (`2/3 Set Synergy +15%`!)
+                }
+                step.teleport_mm = None;
+                step.time_of_day = 0.36;
+                step.caption = "M83 三 · [踏云登城 · 镇岳秘库] 屋脊轻功二段跃上长城雉堞 · 连开珍品绝品战箱激活共鸣";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [cx + 2.2 + 3.0 * s, cy + 9.8, cz - 1.2 - 1.4 * s],
+                    look_target: [cx + 11.5, cy + 6.8, cz - 12.6],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                // West Bastion Secret Basement Tomb Portal (`暗道入陵`) & `镇岳铁浮屠 · 幽冥战尊` Boss Awakening + Mythic Vault!
+                if f == 210 {
+                    step.intent.travel_region = None;
+                    step.intent.citadel_action = Some(4); // Unseal Secret Tomb Portal & Awaken Iron Pagoda Boss!
+                } else if f == 218 {
+                    step.intent.citadel_action = Some(3); // Loot 3rd Mythic Set Chest (`3/3 Set Synergy +32%`!)
+                } else if f == 224 {
+                    step.ensure_full_rage = true;
+                    step.intent.trigger_ultimate = true;
+                    step.intent.citadel_action = Some(5); // Phase 1 -> Phase 2 Boss Strike!
+                } else if f == 234 {
+                    step.intent.citadel_action = Some(5); // Phase 2 -> Phase 3 Awakening!
+                } else if f == 266 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+                }
+                step.teleport_mm = None;
+                step.time_of_day = 0.37;
+                step.caption = "M83 四 · [铁浮屠玄陵 · 幽冥战尊] 启西垣暗门战三阶镇岳铁浮屠 × 三件套共鸣万剑破甲";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [cx + 0.8 - 2.0 * s, cy + 4.8, cz + 8.6 - 1.2 * s],
+                    look_target: [cx - 7.4, cy + 2.2, cz - 5.2],
+                    fov_deg: 46.0,
+                });
+            }
+            14 => {
+                // Yanyun Frontier Citadel `[F9]` Safe-Frame HUD Finale (seamless reload back into YanyunPass!)
+                if f == 790 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+                    step.intent.set_weather = Some(0);
+                }
+                step.time_of_day = 0.36;
+                step.caption = "M83 十四 · [F9 全境评审] 镇岳多层攻关 × 摧毁敌楼木栈 × 铁浮屠秘陵 × 53/53 尺度终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · 6 Destructible Balconies · 4 Qinggong Shortcuts · 3 Set Vaults · AR7 53/53 · M83",
+                );
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [cx + 2.5 + 3.0 * s, cy + 7.0, cz + 14.2 - 2.0 * s],
+                    look_target: [cx - 2.5, cy + 3.6, cz - 8.5],
+                    fov_deg: 46.0,
+                });
+            }
+            15 => {
+                step.time_of_day = 0.37;
+                step.caption =
+                    "M83 终章 · 镇岳天堡飞檐破关 · 多层城垣捷径、镇岳三件套共鸣与铁浮屠地宫首领";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [cx + 6.0 - 2.5 * s, cy + 9.4, cz + 17.5 - 1.5 * s],
+                    look_target: [cx, cy + 4.8, cz - 10.5],
+                    fov_deg: 47.0,
+                });
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M84 Showcase (`画舫登船 · 放灯祈福 · 点茶斗艺`, `AR7 56/56`):
+    /// Showcases the full interactive Song Festival Gameplay Loop:
+    ///   - Beat 1: West Lake Su Causeway Boarding Pier Arch (`m84_lantern_pier_boarding_arch.glb`) & boarding the cruising painted lantern boat!
+    ///   - Beat 2: Cruising aboard the West Lake lantern boat while launching 2 custom gilded Wishing Lotus Lanterns (`m84_imperial_wishing_lantern.glb`)!
+    ///   - Beat 3: Playable 3-stage `茶百戏 · 点茶斗艺` Championship around the carved rosewood judging table (`m84_diancha_whisk_table.glb`) & animated Song connoisseurs!
+    ///   - Beat 4: Yangzhou East-Quay Lantern-Boat Boarding + Grand Canal Wishing Lantern Release facing Twenty-Four Moon Bridge!
+    ///   - Beats 5–13: Full cross-empire Boss-Lair + Stormveil Citadel + West Lake Reload sweep!
+    ///   - Beat 14: West Lake Su Causeway `[F9]` Safe-Frame HUD Finale (`AR7 56/56`)!
+    fn eval_interactive_festivals_m84_showcase(
+        &mut self,
+        frame: u32,
+        w: &SimWorld,
+    ) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut step = self.eval_song_festivals_m82_showcase(f, w);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let s =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m82_", "m84_");
+        }
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "画 舫 登 船 · 放 灯 祈 福 · 点 茶 斗 艺",
+                    "M84 INTERACTIVE LANTERN-BOAT BOARDING · PLAYABLE CHABAIXI · WISHING LANTERNS · 56/56 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "千 灯 寄 愿 · 茶 韵 满 江 湖",
+                    "LANTERN-BOAT RIDES · 3-STAGE CHABAIXI · 8 WISHING LANTERNS · 56/56 AR7 · M84",
+                ));
+            }
+        }
+
+        let (bx_m, by_m, bz_m) = if let Some(b_idx) = w.festivals.boat_ride.boarded_boat_idx {
+            let (dx, dy, dz) =
+                jianghu_sim::eval_lantern_boat_deck_mm(&w.festivals.lantern_boats[b_idx as usize]);
+            (dx as f32 * 0.001, dy as f32 * 0.001, dz as f32 * 0.001)
+        } else {
+            (
+                w.player.x_mm as f32 * 0.001,
+                w.player.elevation_mm as f32 * 0.001,
+                w.player.z_mm as f32 * 0.001,
+            )
+        };
+
+        match beat {
+            0 => {
+                if f == 0 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+                    step.intent.set_weather = Some(0);
+                    step.intent.set_festival = Some(2); // MidAutumnMoon warm moon-lantern ambience
+                }
+                step.time_of_day = 0.51;
+                step.caption = "M84 序幕 · [临安西湖 · 画舫渡口] 朱漆登船牌坊、碧波灯船与雷峰夕照";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_865.5 - 3.5 * s, 5.4, 2_210.5 - 0.5 * s],
+                    look_target: [1_852.4, 3.2, 2_201.0],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                // West Lake Boarding Pier Arch (`画舫登船牌坊`) & Interactive Lantern-Boat Boarding!
+                step.intent.travel_region = None;
+                step.intent.start_legend_duel = None;
+                step.intent.cast_menpai_skill = None;
+                if f == 44 {
+                    step.intent.festival_action = Some(1); // Board West Lake Festival Lantern Boat #0!
+                } else if f == 58 {
+                    step.intent.festival_action = Some(2); // Release 1st Custom Imperial Wishing Lantern!
+                }
+                step.teleport_mm = None;
+                step.time_of_day = 0.51;
+                step.caption = "M84 一 · [画舫登船 · 轻舟破波] 步过苏堤登船牌坊亲乘西湖灯船 · 燃放首盏皇家祈福莲灯";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_856.8 + 2.2 * s, 4.9, 2_212.2 - 0.6 * s],
+                    look_target: [
+                        bx_m * 0.55 + 1_852.4 * 0.45,
+                        2.7,
+                        bz_m * 0.55 + 2_204.5 * 0.45,
+                    ],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                // Cruising aboard the West Lake Lantern Boat + Releasing 2 more Wishing Lotus Lanterns -> Disembark!
+                step.intent.travel_region = None;
+                step.intent.start_legend_duel = None;
+                if f == 104 {
+                    step.intent.festival_action = Some(2); // Release 2nd Wishing Lantern (Trade Prosperity)
+                } else if f == 118 {
+                    step.intent.festival_action = Some(2); // Release 3rd Wishing Lantern (Culinary Epiphany)
+                } else if f == 148 {
+                    step.intent.festival_action = Some(1); // Disembark smoothly onto dry Su Causeway!
+                }
+                step.teleport_mm = None;
+                step.time_of_day = 0.52;
+                step.caption =
+                    "M84 二 · [西湖放灯祈福] 舟行碧波亲放三盏鎏金莲灯 · 诗意灵感加持与雷峰塔影";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_866.2 - 4.0 * s, 5.2, 2_209.6 - 0.5 * s],
+                    look_target: [bx_m * 0.5 + 1_853.0 * 0.5, by_m + 1.3, 2_198.5],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                // Playable 3-Stage `茶百戏 · 点茶斗艺` Championship around `m84_diancha_whisk_table.glb`!
+                step.intent.travel_region = None;
+                step.intent.start_legend_duel = None;
+                step.intent.cast_menpai_skill = None;
+                if f == 154 {
+                    step.teleport_mm = Some((1_855_200, 2_214_800));
+                } else {
+                    step.teleport_mm = None;
+                }
+                if f == 162 {
+                    step.intent.festival_action = Some(3); // Stage 1: 一击拂 · 建盏润膏
+                } else if f == 172 {
+                    step.intent.festival_action = Some(3); // Stage 2: 二击拂 · 汤花乳雾
+                } else if f == 182 {
+                    step.intent.festival_action = Some(3); // Stage 3: 三击拂 · 水丹青折桂!
+                }
+                step.time_of_day = 0.36;
+                step.caption = "M84 三 · [可玩茶百戏 · 三击拂夺魁] 红木点茶案铜汤瓶建盏茶筅 · 亲绘水丹青力压茗客";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_852.4 + 1.6 * s, 3.65, 2_218.2 - 0.6 * s],
+                    look_target: [1_856.2, 2.65, 2_213.6],
+                    fov_deg: 45.0,
+                });
+            }
+            4 => {
+                // Yangzhou Canal East-Quay Lantern-Boat Boarding Arch + Grand Canal Wishing Lantern!
+                if f == 210 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+                    step.intent.set_weather = Some(0);
+                } else if f == 218 {
+                    step.intent.festival_action = Some(1); // Board Yangzhou East-Lane Lantern Boat #2!
+                } else if f == 228 {
+                    step.intent.festival_action = Some(2); // Launch 4th Wishing Lantern on Grand Canal!
+                } else if f == 262 {
+                    step.intent.festival_action = Some(1); // Disembark smoothly before Guangzhou!
+                } else if f == 266 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+                }
+                step.teleport_mm = None;
+                step.time_of_day = 0.51;
+                step.caption =
+                    "M84 四 · [扬州运河登舟放灯] 东岸画舫牌坊登船巡江 · 鎏金莲灯飘向二十四桥";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_095.5 + 2.2 * s, 5.8, 686.0 - 2.0 * s],
+                    look_target: [2_104.8, 2.3, 670.0],
+                    fov_deg: 46.0,
+                });
+            }
+            14 => {
+                // West Lake Su Causeway `[F9]` Safe-Frame HUD Finale (clear view of Boarding Arch + Chabaixi + Boats!)
+                if f == 790 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+                    step.intent.set_weather = Some(0);
+                    step.teleport_mm = Some((1_854_400, 2_212_400));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.time_of_day = 0.51;
+                step.caption = "M84 十四 · [F9 全境评审] 西湖画舫登船牌坊 × 可玩茶百戏点茶案 × 皇家祈福莲灯 · 56/56";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Lantern-Boat Boarding · Playable Chabaixi · 8 Wish Lanterns · AR7 56/56 · M84",
+                );
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_863.8 - 3.6 * s, 5.2, 2_210.4 - 0.5 * s],
+                    look_target: [1_852.4, 3.0, 2_201.5],
+                    fov_deg: 46.0,
+                });
+            }
+            15 => {
+                step.time_of_day = 0.52;
+                step.caption = "M84 终章 · 画舫夜游千灯寄愿 · 西湖扬州登船放灯与大宋茶百戏雅集";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_865.2 - 3.2 * s, 6.4, 2_211.0 - 0.8 * s],
+                    look_target: [1_851.5, 3.2, 2_196.0],
+                    fov_deg: 47.0,
+                });
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M85 — SOTA `v11/v12` Song Character Biomechanics, 8 Bone-Socketed Song Hand Props,
+    /// Backlit Translucent Foliage (`0.42`) & Cross-Vendor `u32` PCG Shader Parity (`AR7 64/64`).
+    fn eval_biomech_props_foliage_m85_showcase(
+        &mut self,
+        frame: u32,
+        world: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut step = self.eval_interactive_festivals_m84_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m84_", "m85_");
+        }
+        let beat = ((frame / 56) as usize).min(15);
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "宋 人 仿 生 · 八 器 透 叶 · 跨 卡 一 致",
+                    "M85 V11/V12 BIOMECHANICS · 8 SONG HAND PROPS · 0.42 BACKLIT FOLIAGE · 64/64 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "万 民 灵 步 · 器 物 生 辉 · 逆 光 山 河",
+                    "V11/V12 ZERO-CLIP GAIT · 1-DOF PENDULUM PROPS · U32 PCG PARITY · 64/64 AR7 · M85",
+                ));
+            }
+        }
+        let lf = frame.saturating_sub(beat as u32 * 56);
+        let u = (lf as f32 / 56.0).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+        let f = frame;
+
+        match beat {
+            0 => {
+                // Qinghe Dawn Promenade: Hero with Folding Silk Fan (`折扇`) + Backlit Weeping Willows + u32 PCG Canal!
+                step.intent.travel_region = None;
+                step.intent.set_festival = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = if f == 6 {
+                    Some(jianghu_core::ActivityKind::Greeting as u8)
+                } else {
+                    None
+                };
+                if f == 0 {
+                    step.teleport_mm = Some((-6_000, 6_500));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.intent.move_x = if (14..46).contains(&f) { 760 } else { 0 };
+                step.intent.move_z = if (14..46).contains(&f) { 120 } else { 0 };
+                step.time_of_day = 0.28; // Luminous golden Song morning backlighting 0.42 willow/maple leaves!
+                step.caption = "M85 一 · [清河晨步 · 宋人仿生与八器] v11 三摇杆零滑步 · 手执折扇、单摆提灯与 0.42 逆光垂柳";
+                let px = world.player.x_mm as f32 * 0.001;
+                let pz = world.player.z_mm as f32 * 0.001;
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [px - 3.6 + 1.8 * s, 2.75, pz + 4.8 - 0.6 * s],
+                    look_target: [px + 0.4, 1.45, pz + 0.2],
+                    fov_deg: 44.0,
+                });
+            }
+            1 => {
+                // Qixia Scholar Courtyard: Calligraphy Scroll/Brush + Song Pipa Lute + Backlit Bamboo/Maple Canopy!
+                // Unobstructed open-plaza orbit completely clear of courtyard stone columns!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = if f == 62 {
+                    Some(jianghu_core::ActivityKind::Entertainment as u8)
+                } else {
+                    None
+                };
+                if f == 56 {
+                    step.teleport_mm = Some((19_200, 34_200));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.time_of_day = 0.34;
+                step.caption = "M85 二 · [栖霞书院 · 琵琶画卷与逆光修竹] 曲项琵琶与狼毫画卷骨绑手执 · 0.42 透光竹叶枫林";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [17.4 + 1.8 * s, 3.05, 36.4 - 0.8 * s],
+                    look_target: [20.2, 1.55, 33.4],
+                    fov_deg: 45.0,
+                });
+            }
+            2 => {
+                // Qinghe Rainy Mist Avenue beside Hongqiao Bridge: 16-Rib Oiled Paper Umbrella over u32 PCG Rain Puddles!
+                // Open stone quay north of canal (zero red market-canopy obstruction!).
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(2); // Rainy mist activating Oiled Paper Umbrellas + PCG puddles!
+                step.intent.trigger_activity = None;
+                step.intent.festival_action = None;
+                if f == 112 {
+                    step.teleport_mm = Some((-10_500, 7_600));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.intent.move_x = if (120..160).contains(&f) { 680 } else { 0 };
+                step.intent.move_z = 0;
+                step.time_of_day = 0.34;
+                step.caption = "M85 三 · [江南烟雨 · 油纸伞与跨卡 PCG 积水] 十六骨油纸伞自动撑开 · u32 PCG 确定性雨滴涟漪";
+                let px = world.player.x_mm as f32 * 0.001;
+                let pz = world.player.z_mm as f32 * 0.001;
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [px - 2.6 + 1.6 * s, 3.15, pz + 3.6 - 0.3 * s],
+                    look_target: [px + 0.6, 1.50, pz - 0.1],
+                    fov_deg: 44.0,
+                });
+            }
+            3 => {
+                // Transition to Linan West Lake Golden Sunset (`雷峰夕照`) for Tea Whisk + Pendulum Lotus Lanterns!
+                step.intent.set_weather = Some(0);
+                if f == 168 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+                    step.intent.set_festival = Some(1);
+                } else {
+                    step.intent.travel_region = None;
+                    step.intent.set_festival = None;
+                }
+                if f == 172 {
+                    step.teleport_mm = Some((1_855_200, 2_214_800));
+                } else {
+                    step.teleport_mm = None;
+                }
+                if f == 180 {
+                    step.intent.festival_action = Some(3); // Stage 1 Chabaixi -> wields Bamboo Tea Whisk (`茶筅`)!
+                } else if f == 194 {
+                    step.intent.festival_action = Some(3); // Stage 2 Chabaixi
+                } else {
+                    step.intent.festival_action = None;
+                }
+                step.time_of_day = 0.48;
+                step.caption = "M85 四 · [苏堤斗茶 · 茶筅击拂与荷花提灯] 手执竹制茶筅点茶 · 围观茗客单摆荷花提灯摇曳";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_852.2 + 1.8 * s, 3.60, 2_218.2 - 0.6 * s],
+                    look_target: [1_856.2, 2.55, 2_213.6],
+                    fov_deg: 45.0,
+                });
+            }
+            4 => {
+                // West Lake Su Causeway Golden Dusk Pendulum Lotus Lantern Stroll + Backlit Lake Willows -> Guangzhou!
+                step.intent.festival_action = if f == 228 || f == 262 { Some(1) } else { None };
+                if f == 266 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+                } else {
+                    step.intent.travel_region = None;
+                }
+                step.teleport_mm = None;
+                step.time_of_day = 0.51;
+                step.caption = "M85 五 · [西湖暮色 · 单摆荷灯巡舟] 1-DOF 阻尼重力提灯随步摇曳 · 0.42 透光垂柳映碧波";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_865.6 - 3.6 * s, 5.1, 2_210.4 - 0.5 * s],
+                    look_target: [1_852.6, 2.9, 2_199.0],
+                    fov_deg: 46.0,
+                });
+            }
+            14 => {
+                // `[F9]` Safe-Frame HUD Finale over West Lake Sunlit Afternoon (`AR7 64/64`, crisp < 0.4% sat!)
+                if f == 790 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+                    step.intent.set_weather = Some(0);
+                    step.teleport_mm = Some((1_854_400, 2_212_400));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.time_of_day = 0.41;
+                step.caption = "M85 十四 · [F9 全境评审] v11/v12 宋人仿生 × 八大手执器物 × 0.42 逆光透叶 × 跨卡 PCG · 64/64";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · v11/v12 Biomech · 8 Hand Props · 0.42 Backlit Foliage · u32 PCG · AR7 64/64",
+                );
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_863.8 - 3.6 * s, 5.2, 2_210.4 - 0.5 * s],
+                    look_target: [1_852.4, 3.0, 2_201.5],
+                    fov_deg: 46.0,
+                });
+            }
+            15 => {
+                step.time_of_day = 0.44;
+                step.caption =
+                    "M85 终章 · 万民灵步器物生辉 · 八大宋制骨绑手执器物、逆光林苑与确定性山河";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_865.2 - 3.2 * s, 6.4, 2_211.0 - 0.8 * s],
+                    look_target: [1_851.5, 3.2, 2_196.0],
+                    fov_deg: 47.0,
+                });
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M86 — Live `F12` Song Resident Anatomy Editorial HUD (4 Live Tabs) + `AEGIS` Fixed-Point
+    /// 4-Pass Joint Active-Set CBF Crowd Separation + `FNV-1a` Physical LOS Sighting Provenance.
+    fn eval_anatomy_aegis_hud_m86_showcase(
+        &mut self,
+        frame: u32,
+        world: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut step = self.eval_biomech_props_foliage_m85_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m85_", "m86_");
+        }
+        let beat = ((frame / 56) as usize).min(15);
+        let lf = frame.saturating_sub(beat as u32 * 56);
+        let u = (lf as f32 / 56.0).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+        let f = frame;
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "宋 民 剖 析 · 盾 卫 防 穿 · 视 线 溯 源",
+                    "M86 F12 EDITORIAL ANATOMY HUD · AEGIS 4-PASS JOINT CBF · FNV-1A LOS PROVENANCE",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "百 业 透 视 · 礼 让 无 穿 · 实 证 江 湖",
+                    "24.0H SHICHEN SIMPLEX · ZERO-FLOAT AEGIS SSM · CHAINED LOS LEDGER · M86",
+                ));
+            }
+        }
+
+        // Showcase all 4 translucent Editorial Anatomy HUD tabs across Beats 1..4, then hide for unobstructed CinemaScope!
+        self.anatomy_hud_override = match beat {
+            1 => Some((0, 0)),  // Tab 1/4: 十三哲自驱 · 欲望与自存 (Resident #1 郑大勺)
+            2 => Some((1, 4)),  // Tab 2/4: 宋宴冷链供应链 (Resident #5 陆点茶)
+            3 => Some((2, 10)), // Tab 3/4: 十二时辰 24.000h 流形 + v11 仿生 (Resident #11 苏书生)
+            4 => Some((3, 16)), // Tab 4/4: AEGIS 联合主动集 CBF + FNV-1a 视线溯源 (Resident #17 巡街捕快)
+            _ => None,
+        };
+
+        match beat {
+            1 => {
+                // Qinghe Winehouse & Bustling Morning Street with Tab 1/4 (`十三哲自驱`) translucent glass HUD!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                if f == 56 {
+                    step.teleport_mm = Some((-7_200, 6_800));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.intent.move_x = if (62..106).contains(&f) { 540 } else { 0 };
+                step.intent.move_z = 0;
+                step.time_of_day = 0.30;
+                step.caption = "M86 一 · [F12 民生剖析 1/4 · 十三哲自驱] 实机追踪清河百业自存 Conatus、国风雅韵与铜钱收支";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-11.5 + 2.2 * s, 3.65, 11.4 - 0.5 * s],
+                    look_target: [-4.5, 1.65, 6.4],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                // Qinghe Culinary Avenue & Tea Market with Tab 2/4 (`宋宴冷链供应链`) translucent glass HUD!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                if f == 112 {
+                    step.teleport_mm = Some((4_800, 7_200));
+                } else {
+                    step.teleport_mm = None;
+                }
+                step.intent.move_x = if (118..160).contains(&f) { 480 } else { 0 };
+                step.intent.move_z = 0;
+                step.time_of_day = 0.34;
+                step.caption = "M86 二 · [F12 民生剖析 2/4 · 宋宴冷链供应] 建盏茶坊与酒楼实机菜谱库存、冰窖藏鲜与零牛鞭效应";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1.5 + 2.4 * s, 3.85, 11.8 - 0.5 * s],
+                    look_target: [9.5, 1.75, 7.2],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                // West Lake Su Causeway with Tab 3/4 (`十二时辰 24.0h 流形 + v11 仿生`) translucent glass HUD!
+                step.caption = "M86 三 · [F12 民生剖析 3/4 · 十二时辰精确流形] 24.0h 严格守恒分配 × v11 鞋底零穿模与八器统计";
+            }
+            4 => {
+                // West Lake Dusk Pier with Tab 4/4 (`AEGIS 盾卫防穿 + FNV-1a 视线溯源`) translucent glass HUD!
+                step.caption = "M86 四 · [F12 民生剖析 4/4 · 盾卫防穿与视线溯源] AEGIS 四趟主动集避让统计与 FNV-1a 链式目击账本";
+            }
+            14 => {
+                step.caption = "M86 十四 · [F9 全境评审] F12 四页宋民剖析HUD × AEGIS 定点联合CBF防穿 × FNV-1a 视线实证溯源";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · [F12] 4-Tab Anatomy HUD · AEGIS Joint CBF · FNV-1a LOS Ledger · M86",
+                );
+            }
+            15 => {
+                step.caption = "M86 终章 · 百业透视礼让无穿 · 十二时辰精确流形、定点盾卫防穿与物理视线溯源江湖";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M87 — `AFTERLIGHT` Live 5-Bounce 6-Lobe Ambient Cube Interior GI, `Jimenez IGN` Volumetric
+    /// Sunbeam & Incense Shafts, Zero-Bloat `2K` Weathered Architectural PBR Sweep, Candlelit
+    /// Chiaroscuro `EV100`, & 2 Sculpted Song Bronze Interior GI Light Fixtures (`AR7 66/66`).
+    fn eval_interior_gi_shafts_m87_showcase(
+        &mut self,
+        frame: u32,
+        world: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut step = self.eval_biomech_props_foliage_m85_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m85_", "m87_");
+        }
+        let beat = ((frame / 56) as usize).min(15);
+        let lf = frame.saturating_sub(beat as u32 * 56);
+        let u = (lf as f32 / 56.0).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+        let f = frame;
+
+        self.anatomy_hud_override = None;
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "光 影 宋 韵 · 五 弹 间 光 · 丁 达 尔 烟 岚",
+                    "M87 AFTERLIGHT 5-BOUNCE 6-LOBE GI · JIMENEZ IGN SHAFTS · 2K WEATHERED PBR · 66/66 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "烛 影 斑 驳 · 檀 香 浮 动 · 盛 宋 写 实",
+                    "LIVE AMBIENT CUBE GI · BAND-FREE IGN SHAFTS · BRONZE CENSER & BRAZIER · 66/66 AR7 · M87",
+                ));
+            }
+        }
+
+        match beat {
+            0 => {
+                // Opening Title Card over Qinghe Winehouse South Facade, Sculpted Bronze Boshan Censer & 2K Plinth AO!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                if f == 0 {
+                    step.teleport_mm = Some((-5_500, 6_200));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.intent.move_x = 0;
+                step.intent.move_z = 0;
+                step.time_of_day = 0.30;
+                step.caption = "M87 序幕 · [清河酒楼外廊 · 2K风化微粒与博山香炉] 0.85m台基接触AO、双尺度风化微粒与青烟袅袅";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-9.2 + 2.0 * s, 2.75, 10.6 - 0.6 * s],
+                    look_target: [-5.4, 1.65, 2.4],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                // Qinghe Winehouse South Courtyard & Lattice Facade (`清河酒楼外廊`) — Crisp Frame-0 3D benchmark!
+                // Showcases 2K weathered brick/timber micro-grain, 0.85m plinth contact AO, sculpted gilded Boshan censer
+                // (`-6.60, 0.0, 4.90`) + palace charcoal brazier (`-4.35, 0.0, 5.15`), rising IGN incense wisp & backlit willows!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = if f == 64 {
+                    Some(jianghu_core::ActivityKind::Greeting as u8)
+                } else {
+                    None
+                };
+                if f == 56 {
+                    step.teleport_mm = Some((-5_450, 5_350));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.intent.move_x = 0;
+                step.intent.move_z = 0;
+                step.time_of_day = 0.30;
+                step.caption = "M87 一 · [清河酒楼南廊 · 2K风化微粒与博山铜炉] 0.85m台基接触AO × 鎏金香炉青烟 × 宣和炭盆";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-8.65 + 1.65 * s, 2.55, 9.55 - 0.55 * s],
+                    look_target: [-5.35, 1.38, 4.15],
+                    fov_deg: 45.0,
+                });
+            }
+            2 => {
+                // Qinghe Winehouse 2F Linjiang Pavilion (`临江雅阁`) Candlelit Chiaroscuro EV100 + Sunbeam Shafts + Bronze Censer!
+                // Tight 42-deg Vermeer/Song chiaroscuro lens highlighting carved oak table, crane carpet, palace bronze brazier,
+                // Boshan incense censer, silky off-center Jimenez IGN sunbeams & 2K weathered masonry!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = if f == 120 {
+                    Some(jianghu_core::ActivityKind::Drink as u8)
+                } else {
+                    None
+                };
+                if f == 112 {
+                    step.teleport_mm = Some((-4_850, -4_550));
+                    step.teleport_floor = Some(1);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.intent.move_x = 0;
+                step.intent.move_z = 0;
+                step.time_of_day = 0.44;
+                step.caption = "M87 二 · [清河酒楼 2F 临江雅阁 · 五弹六瓣室内GI] 宣和铜炭火盆 × 博山铜香炉 × 无条纹IGN光柱";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-7.25 + 0.70 * s, 4.88, -7.55 + 0.40 * s],
+                    look_target: [-4.45, 4.35, -3.55],
+                    fov_deg: 42.0,
+                });
+            }
+            3 => {
+                // Qixia Scholar Courtyard: Boshan Bronze Censer + Palace Brazier + Sunlit Incense Plumes + 2K Masonry!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.festival_action = None;
+                step.intent.trigger_activity = if f == 176 {
+                    Some(jianghu_core::ActivityKind::Entertainment as u8)
+                } else {
+                    None
+                };
+                if f == 168 {
+                    step.teleport_mm = Some((19_400, 33_600));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.36;
+                step.caption = "M87 三 · [栖霞书院庭院 · 博山檀烟与2K砖石] 雕琢鎏金香炉青烟袅袅 × 0.42 逆光修竹与风化砖墙";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [16.8 + 1.6 * s, 2.75, 36.2 - 0.7 * s],
+                    look_target: [20.1, 1.45, 32.6],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                // Yanyun Frontier Citadel Gallery: Golden Frontier Sunbeams + Twin Palace Bronze Braziers + 2K Ashlar -> Guangzhou!
+                step.intent.festival_action = None;
+                if f == 224 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+                    step.intent.set_weather = Some(0);
+                } else if f == 266 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+                } else {
+                    step.intent.travel_region = None;
+                }
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.time_of_day = 0.36;
+                step.caption = "M87 四 · [镇岳雄关 · 边塞光柱与双铜炭盆] 丁达尔金光斜切敌楼长廊 × 2K风化边城青石微粒";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-651.5 + 3.5 * s, 13.6, -3_893.0 - 1.2 * s],
+                    look_target: [-647.5, 11.4, -3_906.0],
+                    fov_deg: 47.0,
+                });
+            }
+            14 => {
+                // West Lake Su Causeway `[F9]` Safe-Frame HUD Finale with Sculpted Boshan Censer + 2K PBR + AR7 66/66!
+                step.caption = "M87 十四 · [F9 全境评审] AFTERLIGHT 五弹六瓣GI × IGN丁达尔光柱 × 2K风化PBR × 66/66 尺度终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · AFTERLIGHT 5-Bounce GI · Jimenez IGN Shafts · 2K Weathered PBR · AR7 66/66 · M87",
+                );
+            }
+            15 => {
+                step.caption = "M87 终章 · 光影宋韵烛影斑驳 · 五弹六瓣间光、无条纹IGN丁达尔光柱与大宋百城写实终验";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M88 — Interactive Multi-Room Underground Tomb-City (`地宫秘窟`) `AFTERLIGHT` 6-Lobe Cyan-Oculus
+    /// and Warm-Brazier GI, `Jimenez IGN` Skylight Shafts, `2K` Weathered Basalt PBR, and 3-Mirror Bronze
+    /// Optical Light-Beam Puzzle (`AR7 68/68`).
+    fn eval_tomb_gi_mirror_puzzle_m88_showcase(
+        &mut self,
+        frame: u32,
+        world: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut step = self.eval_interior_gi_shafts_m87_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m87_", "m88_");
+        }
+        let f = frame.min(899);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let u =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "地 宫 秘 窟 · 铜 镜 引 光 · 五 弹 幽 冥",
+                    "M88 TOMB AFTERLIGHT 6-LOBE GI · JIMENEZ IGN SKYLIGHT SHAFTS · BRONZE MIRROR PUZZLE · 68/68 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "三 镜 贯 霄 · 玄 玉 启 封 · 镇 陵 遗 珍",
+                    "OPTICAL MIRROR RELAY · JADE SUN-SEAL VAULT · 2K BASALT PBR · 68/68 AR7 · M88",
+                ));
+            }
+        }
+
+        let fy = jianghu_world::TOMB_FLOOR_Y_MM as f32 * 0.001;
+        match beat {
+            0 => {
+                // Opening Title Card over Qinghe Winehouse South Facade (clean pre-descent staging)
+                step.caption = "M88 序幕 · [地宫秘窟 · 铜镜引光] 探秘清河古墓、五弹幽冥六瓣间光与三镜贯霄玄玉阵";
+            }
+            1 => {
+                // Beat 1 (`m88_01.png` @ f=71 — Crisp Frame-0 3D benchmark at Sunlit Northern Frontier Tomb Portal Arch!)
+                // Framed cleanly clear of timber gate posts so backlit pines, stone lanterns & tomb archway pop!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                step.intent.tomb_mirror_action = None;
+                if f == 38 {
+                    step.teleport_mm = Some((-33_600, -38_400));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.intent.move_x = 0;
+                step.intent.move_z = if (46..84).contains(&f) { -420 } else { 0 };
+                step.time_of_day = 0.28;
+                step.caption =
+                    "M88 一 · [清河古墓入口 · 无缝潜入] 苍松绝壁隐秘石阙 · 零加载步入地下玄甲古墓";
+                let gy = world.scene.terrain_height_at(-34_000, -40_800, 20_000).0 as f32 * 0.001;
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-28.8 - 1.6 * s, gy + 3.85, -31.2 - 1.0 * s],
+                    look_target: [-34.0, gy + 1.55, -40.8],
+                    fov_deg: 48.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m88_02.png` @ f=128): Underground Tomb-City Entry & Guard Hall (`清河古墓 · 归墟石龛与兵俑厅`)!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                if f == 94 {
+                    step.intent.tomb_mirror_action = Some(20); // Seamless enter QingheCrypt!
+                } else {
+                    step.intent.tomb_mirror_action = None;
+                }
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.intent.move_x = 0;
+                step.intent.move_z = if (102..140).contains(&f) { -540 } else { 0 };
+                step.time_of_day = 0.50;
+                step.caption = "M88 二 · [玄甲地宫 · 五弹天窗六瓣GI] IGN 青曜天窗光柱 × 宣和铜炭火盆 × 2K风化玄石穹顶";
+                let ox = world.active_tomb.layout.origin_x_mm as f32 * 0.001;
+                let oz = world.active_tomb.layout.origin_z_mm as f32 * 0.001;
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [ox + 3.2 - 0.8 * s, fy + 2.45, oz - 3.0 - 1.0 * s],
+                    look_target: [ox - 0.8, fy + 1.30, oz - 12.6],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m88_03.png` @ f=186): Live 3-Mirror Bronze Optical Light-Beam Puzzle inside `五行机关密室`!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.festival_action = None;
+                step.intent.trigger_activity = None;
+                let lp = &world.active_tomb.layout.light_puzzle;
+                let sx_mm = lp.seal_x_mm;
+                let sz_mm = lp.seal_z_mm;
+                let sx = sx_mm as f32 * 0.001;
+                let sz = sz_mm as f32 * 0.001;
+                let m0x = lp.mirrors[0].x_mm as f32 * 0.001;
+                let m0z = lp.mirrors[0].z_mm as f32 * 0.001;
+                let bs = world.active_tomb.layout.branch_sign as f32;
+                if f == 152 {
+                    step.teleport_mm = Some((sx_mm + (bs as i32) * 800, sz_mm + 2_100));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                // Rotate & align Mirrors 0 -> 1 -> 2 early so by f=186 the full 4-segment cyan optical beam shines crisply!
+                step.intent.tomb_mirror_action = match f {
+                    156 | 162 | 168 => Some(10),
+                    174 => Some(11),
+                    _ => None,
+                };
+                step.intent.move_x = 0;
+                step.intent.move_z = 0;
+                step.time_of_day = 0.50;
+                step.caption = "M88 三 · [五行机关密室 · 青铜三镜引光] 旋转三座八卦铜镜贯通天窗光束 · 破日晷玄玉印启绝世秘库";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [sx - bs * 1.1 + bs * 0.9 * s, fy + 3.45, m0z + 1.4 - 0.3 * s],
+                    look_target: [sx * 0.55 + m0x * 0.45, fy + 1.10, sz + 0.2],
+                    fov_deg: 50.0,
+                });
+            }
+            4 => {
+                // Beat 4 (`m88_04.png` @ f=244): Grand Imperial Boss Vault (`地宫主陵殿 · 镇陵玄甲将军`) under vaulted rock roof!
+                let bx_mm = world.active_tomb.layout.boss_x_mm;
+                let bz_mm = world.active_tomb.layout.boss_z_mm;
+                let bx = bx_mm as f32 * 0.001;
+                let bz = bz_mm as f32 * 0.001;
+                step.intent.travel_region = None;
+                step.intent.tomb_mirror_action = None;
+                if f == 210 {
+                    step.teleport_mm = Some((bx_mm - 900, bz_mm + 3_900));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                if f == 222 {
+                    step.ensure_full_rage = true;
+                    step.intent.cast_menpai_skill =
+                        Some(jianghu_core::MenpaiSkillId::FeilongZaitian as u8);
+                }
+                step.time_of_day = 0.50;
+                step.caption = "M88 四 · [地宫主陵殿 · 玄甲将军死斗] 青曜天窗双光柱 × 宫廷炭盆暖反光 × 飞龙在天破玄甲";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [bx + 3.8 - 1.4 * s, fy + 2.65, bz + 7.2 - 0.6 * s],
+                    look_target: [bx - 0.2, fy + 1.55, bz - 1.4],
+                    fov_deg: 45.0,
+                });
+            }
+            5 => {
+                // Exit subterranean tomb cleanly on the EXACT first frame of Beat 5 as Guangzhou overworld camera takes over!
+                if f == 268 {
+                    step.intent.tomb_mirror_action = Some(255);
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+                }
+            }
+            14 => {
+                step.caption = "M88 十四 · [F9 全境评审] 地下古墓六瓣GI × IGN青曜光柱 × 三铜镜引光解谜 × 68/68 尺度终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Tomb AFTERLIGHT GI · IGN Skylights · 3-Mirror Optical Puzzle · AR7 68/68 · M88",
+                );
+            }
+            15 => {
+                step.caption = "M88 终章 · 三镜贯霄玄玉启封 · 地下古墓五弹六瓣间光、青铜聚光机关与镇陵秘库全量落地";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M89 — Expanded Wuxia Menpai & Companion Squad Co-op AI (`侠侣/门徒同行`) featuring
+    /// Lin Wan (`峨眉青霜剑`), Su Shusheng (`栖霞焦尾琴`), and Zhan Butou (`六扇门铁锁链`) with
+    /// AEGIS crowd-safe formation, 3 signature Co-op Combos (`双剑合璧` / `琴音破阵` / `铁锁擒龙`),
+    /// 2 sculpted companion relics (`AR7 70/70`), and cross-region 21-region journey!
+    fn eval_companion_squad_m89_showcase(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        let mut step = self.eval_interior_gi_shafts_m87_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m87_", "m89_");
+        }
+        let f = frame.min(899);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let (b0, b1): (u32, u32) = match beat {
+            0 => (0, 37),
+            1 => (38, 93),
+            2 => (94, 151),
+            3 => (152, 209),
+            4 => (210, 267),
+            5 => (268, 325),
+            6 => (326, 383),
+            7 => (384, 441),
+            8 => (442, 499),
+            9 => (500, 557),
+            10 => (558, 615),
+            11 => (616, 673),
+            12 => (674, 731),
+            13 => (732, 789),
+            14 => (790, 855),
+            _ => (856, 899),
+        };
+        let u =
+            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "侠 侣 同 行 · 三 杰 破 阵 · 剑 琴 铁 锁",
+                    "M89 COMPANION SQUAD CO-OP AI · AEGIS CROWD FORMATION · TWIN-SWORD / GUQIN / IRON-CHAIN COMBOS · 70/70 AR7",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "双 剑 合 璧 · 琴 音 破 阵 · 铁 锁 擒 龙",
+                    "LIN WAN · SU SHUSHENG · ZHAN BUTOU · 21-REGION SQUAD JOURNEY · 70/70 AR7 · M89",
+                ));
+            }
+        }
+
+        match beat {
+            0 => {
+                step.caption = "M89 序幕 · [侠侣门徒同行] 林晚、苏书生、展捕头齐聚清河坊市 · AEGIS 编队与合击绝技";
+                if f == 2 {
+                    step.intent.companion_action = Some(30); // Recruit all 3
+                }
+            }
+            1 => {
+                // Beat 1 (`m89_01.png` @ f=71): Qinghe Square Squad Muster beside sculpted Guqin Table & Six-Doors Chain Rack!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                if f == 38 {
+                    step.teleport_mm = Some((800, 11_600));
+                    step.teleport_floor = Some(0);
+                    step.intent.companion_action = Some(11); // Guard formation
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.intent.move_x = 0;
+                step.intent.move_z = if (46..64).contains(&f) { 260 } else { 0 };
+                step.time_of_day = 0.28;
+                step.caption = "M89 一 · [清河坊市 · 三杰列阵] 林晚青霜剑 × 苏书生仲尼古琴案 × 展捕头六扇门玄铁锁架";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1.6 - 1.6 * s, 3.25, 19.2 - 1.2 * s],
+                    look_target: [0.8, 1.15, 11.4],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m89_02.png` @ f=128): Qixia Academy Courtyard — Su Shusheng `琴音破阵` Guqin Sonic Shatter!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                if f == 94 {
+                    step.teleport_mm = Some((19_400, 33_200));
+                    step.teleport_floor = Some(0);
+                    step.intent.companion_action = Some(12); // ComboStrike formation
+                } else if f == 120 {
+                    step.intent.companion_action = Some(21); // 琴音破阵 Guqin Sonic Shatter!
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.30;
+                step.caption =
+                    "M89 二 · [栖霞书院 · 琴音破阵] 苏书生焦尾七弦琴共振五音气浪 · 破势回气";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [16.6 + 1.6 * s, 2.55, 36.2 - 0.7 * s],
+                    look_target: [20.0, 1.25, 31.8],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m89_03.png` @ f=186): Qinghe Bridge Plaza — Lin Wan `双剑合璧` Twin-Sword Harmony!
+                step.intent.travel_region = None;
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                if f == 152 {
+                    step.teleport_mm = Some((-3_800, 14_800));
+                    step.teleport_floor = Some(0);
+                    step.intent.companion_action = Some(12);
+                } else if f == 176 {
+                    step.intent.companion_action = Some(20); // 双剑合璧 Twin-Sword Harmony!
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.28;
+                step.caption = "M89 三 · [清河虹桥 · 双剑合璧] 林晚峨眉青霜剑联袂出击 · 翠霜双剑阵";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-9.2 + 2.2 * s, 3.65, 20.8 - 1.4 * s],
+                    look_target: [-3.8, 1.20, 14.8],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                // Beat 4 (`m89_04.png` @ f=244): Yanyun Pass Citadel — Zhan Butou `铁锁擒龙` Iron-Chain Dragon Bind!
+                step.intent.set_weather = Some(0);
+                step.intent.trigger_activity = None;
+                if f == 210 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+                } else if f == 234 {
+                    step.intent.travel_region = None;
+                    step.intent.companion_action = Some(22); // 铁锁擒龙 Iron-Chain Dragon Bind!
+                } else {
+                    step.intent.travel_region = None;
+                }
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.time_of_day = 0.34;
+                step.caption =
+                    "M89 四 · [燕云雄关 · 铁锁擒龙] 展捕头玄铁锁链破敌护关 · 21域跨州同步随行";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-651.2 + 3.2 * s, 13.8, -3_893.8 - 1.2 * s],
+                    look_target: [-647.4, 11.2, -3_903.5],
+                    fov_deg: 47.0,
+                });
+            }
+            5 => {
+                if f == 268 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+                }
+            }
+            14 => {
+                step.caption = "M89 十四 · [F9 全境评审] 侠侣三杰同行 × AEGIS安全编队 × 三大合击绝技 × 70/70 尺度终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Companion Squad Co-op AI · AEGIS Formation · 3 Combos · AR7 70/70 · M89",
+                );
+            }
+            15 => {
+                step.caption = "M89 终章 · 侠侣同行剑琴铁锁 · 林晚、苏书生、展捕头 21 域跨州伴行与合击武学全量落地";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// Dedicated 1080p snapshot of the `[M]` Song Empire Worldview Map with all 23 circuits marked
+    /// by live work-coverage tiers (`★ 100% 精雕实装` / `● 65% 流式商道` / `○ 35% 宏观待扩`).
+    fn eval_world_map_coverage_shot(&mut self, frame: u32) -> ShowcaseStep {
+        let mut step = ShowcaseStep {
+            intent: PlayerIntent::default(),
+            caption: "舆图大观 · 大宋二十三路实装覆盖进度标注（13精雕实装 · 7流式商道 · 3宏观待扩 · 21/21域100%）",
+            target_zoom: 1.24,
+            target_orbit_rad: 0.0,
+            time_of_day: 0.28,
+            day_number: 1,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view: Some((0.46, [-108.0, 48.0], 0)),
+            keyframe_name: if frame == 8 {
+                Some("world_map_coverage.png".to_owned())
+            } else {
+                None
+            },
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge: None,
+            archviz_pose: None,
+        };
+        step.intent.set_weather = Some(0);
         step
     }
 }

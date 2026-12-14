@@ -1,0 +1,36 @@
+{
+  "milestone": "M89",
+  "pack_name": "m89_companion_relics",
+  "blender": "E:\\Tools\\blender\\blender-5.3.0-windows-x64\\blender.exe",
+  "asset_count": 2,
+  "assets": [
+    {
+      "file": "m89_guqin_zither_prop.glb",
+      "bytes": 1401808,
+      "triangles": 2724,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        1.28,
+        0.91,
+        0.44
+      ],
+      "description": "Song Zhongni-style Lacquered Guqin on Blackwood Recital Table",
+      "elapsed_s": 1.49
+    },
+    {
+      "file": "m89_iron_chain_hook_weapon.glb",
+      "bytes": 2387548,
+      "triangles": 5292,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "bounds_m": [
+        0.88,
+        1.809,
+        0.88
+      ],
+      "description": "Six-Doors Constabulary Forged Iron Dragon-Bind Chain & Hook Stand",
+      "elapsed_s": 1.38
+    }
+  ]
+}

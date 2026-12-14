@@ -1,0 +1,88 @@
+{
+  "milestone": "M85",
+  "pack": "m85_song_hand_props",
+  "count": 8,
+  "elapsed_s": 3.06,
+  "assets": [
+    {
+      "file": "m85_bamboo_tea_whisk.glb",
+      "bytes": 398588,
+      "triangles": 1072,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.109,
+      "height_m": 0.258,
+      "depth_m": 0.11
+    },
+    {
+      "file": "m85_silk_lotus_hand_lantern.glb",
+      "bytes": 511828,
+      "triangles": 812,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.226,
+      "height_m": 0.426,
+      "depth_m": 0.319
+    },
+    {
+      "file": "m85_folding_silk_fan.glb",
+      "bytes": 280280,
+      "triangles": 280,
+      "has_tangents": true,
+      "y_min": 0.004,
+      "width_m": 0.452,
+      "height_m": 0.259,
+      "depth_m": 0.022
+    },
+    {
+      "file": "m85_calligraphy_scroll_brush.glb",
+      "bytes": 519256,
+      "triangles": 648,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.076,
+      "height_m": 0.38,
+      "depth_m": 0.057
+    },
+    {
+      "file": "m85_song_iron_wok_cleaver.glb",
+      "bytes": 452388,
+      "triangles": 320,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.038,
+      "height_m": 0.355,
+      "depth_m": 0.116
+    },
+    {
+      "file": "m85_lacquer_wine_gourd.glb",
+      "bytes": 369176,
+      "triangles": 720,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.196,
+      "height_m": 0.322,
+      "depth_m": 0.195
+    },
+    {
+      "file": "m85_oiled_paper_umbrella.glb",
+      "bytes": 370104,
+      "triangles": 840,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.926,
+      "height_m": 0.945,
+      "depth_m": 0.926
+    },
+    {
+      "file": "m85_song_pipa_lute.glb",
+      "bytes": 544748,
+      "triangles": 848,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.312,
+      "height_m": 0.962,
+      "depth_m": 0.148
+    }
+  ]
+}

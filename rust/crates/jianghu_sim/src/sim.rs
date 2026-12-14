@@ -99,7 +99,7 @@ pub struct ActiveTombState {
     pub layout_revision: u32,
     pub return_x_mm: i32,
     pub return_z_mm: i32,
-    pub run_counts: [u32; 5],
+    pub run_counts: [u32; 6],
     pub total_clears: u32,
     pub secret_luck_bps: u16,
     pub prop_broken: Vec<bool>,
@@ -158,7 +158,7 @@ impl ActiveTombState {
             layout_revision: revision,
             return_x_mm: meta.entrance_x_mm,
             return_z_mm: meta.entrance_z_mm + 2_200,
-            run_counts: [0; 5],
+            run_counts: [0; 6],
             total_clears: 0,
             secret_luck_bps: 0,
             prop_broken,
@@ -262,6 +262,20 @@ pub struct PlayerIntent {
     pub convoy_action: Option<(u8, u8)>,
     /// M80: Start a Tiered Wuxia Legend Boss Duel (`0..=5` -> `WuxiaLegendBossId`: T1 ShenTanhua .. T5+ APEX Xiongba).
     pub start_legend_duel: Option<u8>,
+    /// M83: Stormveil Multi-Storey Citadel Raid action (`1=Qinggong Shortcut`, `2=Breach Balcony`,
+    /// `3=Loot Set Chest`, `4=Open Secret Tomb Portal & Awaken Iron Pagoda Boss`, `5=Strike Boss`).
+    pub citadel_action: Option<u8>,
+    /// M84: Interactive Festival Gameplay action (`1=Board/Disembark Lantern Boat`,
+    /// `2=Release Custom Imperial Wishing Lantern`, `3=Chabaixi Diancha Whisk Stroke`, `4=Cycle Blessing`).
+    pub festival_action: Option<u8>,
+    /// M88: Subterranean Tomb-City Bronze-Mirror Light-Beam Puzzle action
+    /// (`0..=2=Rotate Mirror +45°`, `10=Align Next Mirror`, `11=Claim Unlocked Jade Seal Relic Vault`,
+    /// `20..=25=Enter Tomb Site 0..=5`, `255=Exit Tomb to Overworld`).
+    pub tomb_mirror_action: Option<u8>,
+    /// M89: Companion Squad Co-op AI action
+    /// (`0..=2=Toggle Recruit LinWan/SuShusheng/ZhanButou`, `10..=13=Order Follow/Guard/ComboStrike/Rest`,
+    /// `20..=22=Co-op Combo TwinSwordHarmony/GuqinSonicShatter/IronChainDragonBind`, `30=Recruit All 3`).
+    pub companion_action: Option<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -931,6 +945,14 @@ pub struct SimWorld {
     pub wuxia_gauntlet: crate::wuxia_boss_gauntlet::WuxiaBossGauntletState,
     /// M81 Tiered Enemy Squad Archetypes, Seamless Open-World Boss Lairs & Destructible Arena Cover.
     pub squads_lairs: crate::enemy_squads_lairs::EnemySquadsLairsState,
+    /// M83 Stormveil-Grade Multi-Storey Citadel Raid (`镇岳天堡`) & Iron Pagoda Vault Boss.
+    pub citadel_raid: crate::citadel_raid::StormveilCitadelRaidState,
+    /// M86 Pure Fixed-Point `AEGIS` 4-Pass Joint Active-Set CBF Crowd Metrics & LOS Provenance.
+    pub aegis_metrics: crate::aegis_crowd::AegisCrowdMetrics,
+    pub sighting_ledger: crate::aegis_crowd::SightingProvenanceLedger,
+    /// M89 Expanded Wuxia Menpai & Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`).
+    pub companion_squad: crate::companion_squad::CompanionSquadState,
+    aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm>,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
     prev_charge_stage: u8,
@@ -949,6 +971,17 @@ impl SimWorld {
         let mut rng = RngService::new(seed);
         let atlas = SongRegionAtlas::generate(seed, population as u32, content);
         let scene = SettlementScene::build_qinghe(&mut rng);
+        let aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm> = scene
+            .walls
+            .iter()
+            .filter(|w| w.floor_level == 0 && !w.is_stone_parapet)
+            .map(|w| crate::aegis_crowd::SolidBox2dMm {
+                min_x_mm: w.min_x,
+                max_x_mm: w.max_x,
+                min_z_mm: w.min_z,
+                max_z_mm: w.max_z,
+            })
+            .collect();
         let mut agents =
             AgentStore::generate(population, visible_crowd_target, &atlas, &scene, &mut rng);
         let gastronomy = crate::gastronomy::GastronomyState::new();
@@ -1167,6 +1200,15 @@ impl SimWorld {
             empire_transit: crate::empire_transit::EmpireTransitNetwork::new(),
             wuxia_gauntlet: crate::wuxia_boss_gauntlet::WuxiaBossGauntletState::new(),
             squads_lairs: crate::enemy_squads_lairs::EnemySquadsLairsState::new(),
+            citadel_raid: crate::citadel_raid::StormveilCitadelRaidState::new(),
+            aegis_metrics: crate::aegis_crowd::AegisCrowdMetrics::default(),
+            sighting_ledger: crate::aegis_crowd::SightingProvenanceLedger::new(),
+            companion_squad: crate::companion_squad::CompanionSquadState::new(
+                start_x,
+                start_z,
+                WorldRegionId::QingheTown,
+            ),
+            aegis_wall_boxes,
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
@@ -1610,8 +1652,14 @@ impl SimWorld {
         self.tick += 1;
         self.screen_shake_bps = (self.screen_shake_bps * 84) / 100;
 
-        if intent.travel_region.is_some() || intent.start_legend_duel.is_some() {
-            // Fast-travel or duel initiation always breaks prior combat hitstop cleanly.
+        if intent.travel_region.is_some()
+            || intent.start_legend_duel.is_some()
+            || intent.citadel_action.is_some()
+            || intent.festival_action.is_some()
+            || intent.tomb_mirror_action.is_some()
+            || intent.companion_action.is_some()
+        {
+            // Fast-travel, duel initiation, or citadel/festival interactive action breaks prior hitstop cleanly.
             self.hitstop_ticks = 0;
         }
         if self.hitstop_ticks > 0 {
@@ -2016,6 +2064,207 @@ impl SimWorld {
                 [rgb[0] * 4.2, rgb[1] * 4.2, rgb[2] * 4.2],
             );
             self.push_log(msg, rgb);
+        }
+        self.citadel_raid.step_tick();
+        if let Some(act) = intent.citadel_action {
+            let cev = self.citadel_raid.apply_action(
+                act,
+                self.player.x_mm,
+                self.player.z_mm,
+                &mut self.rng,
+            );
+            if let Some((tx, tz, ty)) = cev.teleport_target {
+                self.player.x_mm = tx;
+                self.player.z_mm = tz;
+                self.player.elevation_mm = ty;
+                self.player.vel_x_mm = 0;
+                self.player.vel_z_mm = 0;
+                self.player.vel_y_mm = 0;
+                self.player.air_jumps_used = 0;
+                self.emit_audio(SimAudioKind::Dash, 0.0, 0.92);
+                self.emit_vfx(
+                    SimVfxKind::DashAfterimage,
+                    tx,
+                    ty + 220,
+                    tz,
+                    0,
+                    2_600,
+                    2,
+                    true,
+                    [0.36, 0.92, 0.78],
+                    [1.2, 3.2, 2.8],
+                );
+            }
+            if cev.balconies_collapsed > 0 {
+                self.screen_shake_bps = self.screen_shake_bps.max(3_200);
+                self.emit_audio(
+                    SimAudioKind::PropBreak(PropMaterial::TimberCrate),
+                    0.0,
+                    0.96,
+                );
+                self.emit_vfx(
+                    SimVfxKind::PropShatterPuff,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 240,
+                    self.player.z_mm,
+                    0,
+                    5_600,
+                    2,
+                    true,
+                    [0.98, 0.62, 0.24],
+                    [3.6, 2.0, 0.7],
+                );
+                self.push_log(
+                    "【镇岳破廊】飞檐敌楼木栈应声崩塌，上层城垣奇袭通道已辟！",
+                    [0.98, 0.72, 0.34],
+                );
+            }
+            if let Some(cid) = cev.chest_opened {
+                self.hero_build.copper_wen =
+                    self.hero_build.copper_wen.saturating_add(cev.copper_gained);
+                self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.96);
+                let ch = self.citadel_raid.chests[cid as usize];
+                let col = ch.rarity.color_rgb();
+                self.emit_vfx(
+                    SimVfxKind::DeflectRing,
+                    ch.x_mm,
+                    ch.y_mm + 420,
+                    ch.z_mm,
+                    0,
+                    1_800,
+                    1,
+                    true,
+                    col,
+                    [col[0] * 2.4, col[1] * 2.4, col[2] * 2.4],
+                );
+                self.push_log(
+                    format!(
+                        "【秘库得宝】开启[{}]战箱获「{}」+{}文（镇岳套 {}/3 · 共鸣+{}%）",
+                        ch.rarity.label_zh(),
+                        ch.piece_name_zh,
+                        cev.copper_gained,
+                        self.citadel_raid.set_pieces_collected,
+                        self.citadel_raid.set_synergy_bonus_bps() / 100
+                    ),
+                    col,
+                );
+            }
+            if cev.boss_phase_shift || cev.boss_defeated {
+                let bx = self.citadel_raid.iron_pagoda_boss.x_mm;
+                let by = self.citadel_raid.iron_pagoda_boss.y_mm;
+                let bz = self.citadel_raid.iron_pagoda_boss.z_mm;
+                self.screen_shake_bps = self.screen_shake_bps.max(4_000);
+                self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.98);
+                self.emit_vfx(
+                    SimVfxKind::HitSpark,
+                    bx,
+                    by + 1_400,
+                    bz,
+                    0,
+                    2_200,
+                    1,
+                    true,
+                    [1.0, 0.42, 0.18],
+                    [2.8, 1.2, 0.45],
+                );
+                if cev.boss_defeated {
+                    self.hero_build.copper_wen =
+                        self.hero_build.copper_wen.saturating_add(cev.copper_gained);
+                    self.push_log(
+                        "【斩将夺关】镇岳铁浮屠·幽冥战尊伏诛！传世龙纹秘库大开！",
+                        [1.0, 0.78, 0.30],
+                    );
+                }
+            }
+        }
+        if let Some(fact) = intent.festival_action {
+            let ww = match self.active_region {
+                WorldRegionId::LinanWestLake => 1u8,
+                WorldRegionId::YangzhouCanal => 2u8,
+                _ => 0u8,
+            };
+            let (fev, flog) = self
+                .festivals
+                .apply_interactive_action(fact, ww, &mut self.rng);
+            if let Some((tx, tz, ty)) = fev.deck_teleport_mm {
+                self.player.x_mm = tx;
+                self.player.z_mm = tz;
+                self.player.elevation_mm = ty;
+                self.player.vel_x_mm = 0;
+                self.player.vel_z_mm = 0;
+                self.player.vel_y_mm = 0;
+                self.player.air_jumps_used = 0;
+                self.emit_audio(SimAudioKind::Dash, 0.0, 0.82);
+            }
+            if fev.wish_launched.is_some() {
+                self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.88);
+                self.emit_vfx(
+                    SimVfxKind::DeflectRing,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 280,
+                    self.player.z_mm,
+                    0,
+                    1_900,
+                    1,
+                    true,
+                    [1.0, 0.84, 0.36],
+                    [2.4, 1.9, 0.65],
+                );
+            }
+            if fev.chabaixi_stage.is_some() {
+                self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.86);
+                if fev.chabaixi_won {
+                    self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.94);
+                }
+            }
+            if fev.copper_reward > 0 {
+                self.hero_build.copper_wen =
+                    self.hero_build.copper_wen.saturating_add(fev.copper_reward);
+            }
+            if fev.qi_bonus_x10 > 0 {
+                self.player.qi_x10 =
+                    (self.player.qi_x10 + fev.qi_bonus_x10).min(self.player.max_qi_x10);
+            }
+            if fev.heal_full {
+                self.player.hp = self.player.max_hp;
+            }
+            if let Some((msg, rgb)) = flog {
+                self.push_log(msg, rgb);
+            }
+        }
+        if let Some(m_act) = intent.tomb_mirror_action {
+            self.apply_tomb_mirror_action(m_act);
+        }
+        if let Some(c_act) = intent.companion_action {
+            self.apply_companion_action(c_act);
+        }
+        self.companion_squad.step_tick(
+            self.tick,
+            self.player.x_mm,
+            self.player.z_mm,
+            self.player.vel_x_mm,
+            self.player.vel_z_mm,
+            &self.aegis_wall_boxes,
+            &mut self.aegis_metrics,
+            &mut self.rng,
+        );
+        // Keep boarded lantern-boat passenger glued smoothly to the cruising painted skiff deck!
+        if let Some(b_idx) = self.festivals.boat_ride.boarded_boat_idx {
+            let valid_region = (b_idx <= 1 && self.active_region == WorldRegionId::LinanWestLake)
+                || (b_idx >= 2 && self.active_region == WorldRegionId::YangzhouCanal);
+            if valid_region {
+                let (dx, dy, dz) = crate::festivals::eval_lantern_boat_deck_mm(
+                    &self.festivals.lantern_boats[b_idx as usize],
+                );
+                self.player.x_mm = dx;
+                self.player.z_mm = dz;
+                self.player.elevation_mm = dy;
+                self.player.vel_x_mm = 0;
+                self.player.vel_z_mm = 0;
+                self.player.vel_y_mm = 0;
+            } else {
+                self.festivals.boat_ride.boarded_boat_idx = None;
+            }
         }
         if let Some(route_u8) = intent.launch_voyage {
             let route = crate::maritime_voyage::MaritimeRouteId::from_u8(route_u8);
@@ -4163,6 +4412,8 @@ impl SimWorld {
         self.player.room_name_zh = room_zh;
         self.player.is_indoors = indoors;
         self.active_region = target;
+        self.companion_squad
+            .sync_region_travel(tx, tz, target, &mut self.rng);
         // Scenic travel consumes ~1 shichen of solar time
         let next_solar = u32::from(self.solar_hour_bps) + 750;
         if next_solar >= 10_000 {
@@ -5746,6 +5997,30 @@ impl SimWorld {
             self.solve_tomb_puzzle(pi, pkind, plbl, pnx, pnz);
             return true;
         }
+        // 3b. M88 Bronze-Mirror Light-Beam Optical Puzzle (`青铜聚光镜` & `日晷玄玉印台`)
+        if self.active_tomb.layout.light_puzzle.seal_unlocked
+            && !self.active_tomb.layout.light_puzzle.relic_vault_claimed
+        {
+            let sdx = i64::from(self.active_tomb.layout.light_puzzle.seal_x_mm - px);
+            let sdz = i64::from(self.active_tomb.layout.light_puzzle.seal_z_mm - pz);
+            if sdx * sdx + sdz * sdz <= 3_200i64 * 3_200i64 {
+                self.apply_tomb_mirror_action(11);
+                return true;
+            }
+        }
+        let mut near_mirror: Option<u8> = None;
+        for mir in &self.active_tomb.layout.light_puzzle.mirrors {
+            let mdx = i64::from(mir.x_mm - px);
+            let mdz = i64::from(mir.z_mm - pz);
+            if mdx * mdx + mdz * mdz <= 2_200i64 * 2_200i64 {
+                near_mirror = Some(mir.id);
+                break;
+            }
+        }
+        if let Some(mid) = near_mirror {
+            self.apply_tomb_mirror_action(mid);
+            return true;
+        }
         // 4. Reset Shrine (`归墟石龛`) for repeatable farming
         let rdx = i64::from(self.active_tomb.layout.reset_shrine_x_mm - px);
         let rdz = i64::from(self.active_tomb.layout.reset_shrine_z_mm - pz);
@@ -5759,6 +6034,273 @@ impl SimWorld {
             return self.exit_tomb_dungeon();
         }
         false
+    }
+
+    /// M89 — Deterministic Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`) Reducer.
+    pub fn apply_companion_action(&mut self, action: u8) {
+        match action {
+            0..=2 => {
+                let id = crate::companion_squad::CompanionId::from_u8(action);
+                self.companion_squad.toggle_recruit(
+                    id,
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    self.active_region,
+                );
+                let msg = self.companion_squad.last_banter_zh.clone();
+                self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.55);
+                self.push_log(msg, [0.56, 0.92, 0.78]);
+            }
+            10..=13 => {
+                let ord = crate::companion_squad::SquadOrder::from_u8(action - 10);
+                self.companion_squad.set_order(ord);
+                let msg = self.companion_squad.last_banter_zh.clone();
+                self.emit_audio(SimAudioKind::PageFlip, 0.0, 0.52);
+                self.push_log(msg, [0.92, 0.84, 0.56]);
+            }
+            20..=22 => {
+                let id = crate::companion_squad::CompanionId::from_u8(action - 20);
+                // Aim combo at nearest hostile Tier-0 enemy within 14 m, or 2.2 m ahead of hero
+                let mut tx = self.player.x_mm + 2_200;
+                let mut tz = self.player.z_mm - 1_400;
+                let mut best_d2 = 14_000i64 * 14_000i64;
+                let t0 = self.agents.tier0_count;
+                for i in 0..t0 {
+                    if self.agents.hp[i] <= 0 {
+                        continue;
+                    }
+                    let fac = Faction::from_u8(self.agents.faction[i]);
+                    if fac != Faction::BlackwindBandit {
+                        continue;
+                    }
+                    let dx = i64::from(self.agents.rel_x_mm[i] - self.player.x_mm);
+                    let dz = i64::from(self.agents.rel_z_mm[i] - self.player.z_mm);
+                    let d2 = dx * dx + dz * dz;
+                    if d2 < best_d2 {
+                        best_d2 = d2;
+                        tx = self.agents.rel_x_mm[i];
+                        tz = self.agents.rel_z_mm[i];
+                    }
+                }
+                if let Some(res) = self.companion_squad.trigger_combo(
+                    id,
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    tx,
+                    tz,
+                ) {
+                    self.player.qi_x10 =
+                        (self.player.qi_x10 + res.hero_qi_restore).min(self.player.max_qi_x10);
+                    self.screen_shake_bps = self.screen_shake_bps.max(2_200);
+                    let r2 = i64::from(res.radius_mm) * i64::from(res.radius_mm);
+                    let dmg_i16 = res.hp_damage.clamp(1, i32::from(i16::MAX)) as i16;
+                    for i in 0..t0 {
+                        if self.agents.hp[i] <= 0 {
+                            continue;
+                        }
+                        let fac = Faction::from_u8(self.agents.faction[i]);
+                        if fac != Faction::BlackwindBandit {
+                            continue;
+                        }
+                        let dx = i64::from(self.agents.rel_x_mm[i] - res.center_x_mm);
+                        let dz = i64::from(self.agents.rel_z_mm[i] - res.center_z_mm);
+                        if dx * dx + dz * dz <= r2 {
+                            self.agents.hp[i] = self.agents.hp[i].saturating_sub(dmg_i16).max(0);
+                            self.agents.hit_flash[i] = 16;
+                        }
+                    }
+                    let (vfx_kind, rgb, hdr, sfx) = match id {
+                        crate::companion_squad::CompanionId::LinWan => (
+                            SimVfxKind::BladeArcWave,
+                            [0.24, 0.94, 0.78],
+                            [1.4, 4.4, 3.8],
+                            SimAudioKind::BladeArc,
+                        ),
+                        crate::companion_squad::CompanionId::SuShusheng => (
+                            SimVfxKind::StarChartMythicArray,
+                            [0.92, 0.80, 0.36],
+                            [4.0, 3.2, 1.4],
+                            SimAudioKind::StarChartChime,
+                        ),
+                        crate::companion_squad::CompanionId::ZhanButou => (
+                            SimVfxKind::SnareNetBurst,
+                            [0.94, 0.42, 0.22],
+                            [4.2, 2.0, 1.2],
+                            SimAudioKind::SnareNet,
+                        ),
+                    };
+                    self.emit_audio(sfx, 0.0, 0.88);
+                    self.emit_vfx(
+                        vfx_kind,
+                        res.center_x_mm,
+                        self.player.elevation_mm + 850,
+                        res.center_z_mm,
+                        self.player.yaw_u16,
+                        res.radius_mm.min(3_200),
+                        2,
+                        true,
+                        rgb,
+                        hdr,
+                    );
+                    let msg = self.companion_squad.last_banter_zh.clone();
+                    self.push_log(msg, rgb);
+                }
+            }
+            30 => {
+                self.companion_squad.recruit_all(
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    self.active_region,
+                );
+                let msg = self.companion_squad.last_banter_zh.clone();
+                self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.76);
+                self.push_log(msg, [0.46, 0.96, 0.82]);
+            }
+            _ => {}
+        }
+    }
+
+    /// M88 — Deterministic Bronze-Mirror Light-Beam Optical Puzzle & Direct Tomb Entry/Exit Reducer.
+    pub fn apply_tomb_mirror_action(&mut self, action: u8) {
+        if action == 255 {
+            self.exit_tomb_dungeon();
+            return;
+        }
+        if (20..=25).contains(&action) {
+            let site = TombSiteId::from_u8(action - 20);
+            self.enter_tomb_site(site);
+            return;
+        }
+        if !self.active_tomb.active_inside {
+            return;
+        }
+        match action {
+            0..=2 => {
+                let idx = action as usize;
+                let was_unlocked = self.active_tomb.layout.light_puzzle.seal_unlocked;
+                let (lit, unlocked) = self.active_tomb.layout.light_puzzle.rotate_mirror(idx);
+                let mir = self.active_tomb.layout.light_puzzle.mirrors[idx];
+                self.emit_audio(SimAudioKind::JadeShatter, 0.0, 0.72);
+                self.emit_vfx(
+                    SimVfxKind::SubstanceReactionBurst,
+                    mir.x_mm,
+                    TOMB_FLOOR_Y_MM + 1_160,
+                    mir.z_mm,
+                    0,
+                    1_200,
+                    2,
+                    true,
+                    [0.34, 0.94, 0.88],
+                    [1.6, 4.2, 3.8],
+                );
+                if unlocked && !was_unlocked {
+                    self.on_tomb_light_seal_unlocked();
+                } else {
+                    self.push_log(
+                        format!(
+                            "【转动{}】方位 {}/8 · 聚光镜通光 {}/3",
+                            mir.label_zh, mir.yaw_octant, lit
+                        ),
+                        [0.38, 0.92, 0.86],
+                    );
+                }
+            }
+            10 => {
+                let was_unlocked = self.active_tomb.layout.light_puzzle.seal_unlocked;
+                if let Some(mid) = self.active_tomb.layout.light_puzzle.align_next_mirror() {
+                    let mir = self.active_tomb.layout.light_puzzle.mirrors[mid as usize];
+                    let lit = self.active_tomb.layout.light_puzzle.lit_mirrors;
+                    let unlocked = self.active_tomb.layout.light_puzzle.seal_unlocked;
+                    self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.84);
+                    self.emit_vfx(
+                        SimVfxKind::SubstanceReactionBurst,
+                        mir.x_mm,
+                        TOMB_FLOOR_Y_MM + 1_160,
+                        mir.z_mm,
+                        0,
+                        1_500,
+                        2,
+                        true,
+                        [0.32, 0.96, 0.86],
+                        [1.8, 4.8, 4.2],
+                    );
+                    if unlocked && !was_unlocked {
+                        self.on_tomb_light_seal_unlocked();
+                    } else {
+                        self.push_log(
+                            format!(
+                                "【聚光对准 · {}】青铜镜折射天窗灵光（{}/3 贯通）",
+                                mir.label_zh, lit
+                            ),
+                            [0.38, 0.95, 0.88],
+                        );
+                    }
+                }
+            }
+            11 if self.active_tomb.layout.light_puzzle.seal_unlocked
+                && !self.active_tomb.layout.light_puzzle.relic_vault_claimed =>
+            {
+                self.active_tomb.layout.light_puzzle.relic_vault_claimed = true;
+                let sx = self.active_tomb.layout.light_puzzle.seal_x_mm;
+                let sz = self.active_tomb.layout.light_puzzle.seal_z_mm;
+                let rng_stream = self.rng.stream(RngStreamId::Loot);
+                let relic = CraftedItem::drop_with_rng(true, rng_stream, "日晷玄玉秘库");
+                let rname = relic.name_zh.clone();
+                if self.hero_build.stash_gear.len() >= 18 {
+                    self.hero_build.stash_gear.remove(0);
+                }
+                self.hero_build.stash_gear.push(relic);
+                self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(1_280);
+                self.active_tomb.secret_luck_bps =
+                    self.active_tomb.secret_luck_bps.saturating_add(1_500);
+                self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.96);
+                self.emit_vfx(
+                    SimVfxKind::SubstanceReactionBurst,
+                    sx,
+                    TOMB_FLOOR_Y_MM + 1_120,
+                    sz,
+                    0,
+                    1_500,
+                    2,
+                    true,
+                    [0.98, 0.84, 0.34],
+                    [3.8, 2.9, 0.85],
+                );
+                self.push_log(
+                    format!(
+                        "【启封日晷玄玉秘库】获绝世遗珍【{rname}】+ 1280文 · 爆率加持 +15.0%！"
+                    ),
+                    [0.98, 0.86, 0.36],
+                );
+            }
+            _ => {}
+        }
+    }
+
+    fn on_tomb_light_seal_unlocked(&mut self) {
+        let sx = self.active_tomb.layout.light_puzzle.seal_x_mm;
+        let sz = self.active_tomb.layout.light_puzzle.seal_z_mm;
+        // Unlock the Boss Vault Iron Seal Gate automatically upon solving the 3-mirror optical puzzle!
+        if let Some(g0) = self.active_tomb.layout.gates.first_mut() {
+            g0.opened = true;
+        }
+        self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.94);
+        self.emit_vfx(
+            SimVfxKind::SubstanceReactionBurst,
+            sx,
+            TOMB_FLOOR_Y_MM + 1_120,
+            sz,
+            0,
+            1_800,
+            2,
+            true,
+            [0.36, 0.96, 0.86],
+            [1.6, 4.2, 3.8],
+        );
+        self.push_log(
+            "【三镜贯光 · 日晷玄玉印解封】天窗灵光洞穿玄玉璧 · 主陵封印门与日晷秘库齐开！",
+            [0.42, 0.98, 0.86],
+        );
     }
 
     fn solve_tomb_puzzle(
@@ -6182,6 +6724,18 @@ impl SimWorld {
                                 },
                                 5_800,
                                 52,
+                                true,
+                                false,
+                            ),
+                            TombBossKind::IronPagodaDreadlord => (
+                                if enraged {
+                                    "铁浮屠破阵重戟"
+                                } else {
+                                    "镇岳铁甲震地"
+                                },
+                                BossTelegraphShape::Circle,
+                                if enraged { 5_400 } else { 4_400 },
+                                if enraged { 44 } else { 54 },
                                 true,
                                 false,
                             ),
@@ -8592,11 +9146,26 @@ impl SimWorld {
             if self.agents.ai_state[i] == AI_DEAD {
                 continue;
             }
-            let dx = i64::from(self.agents.rel_x_mm[i] - ox);
-            let dz = i64::from(self.agents.rel_z_mm[i] - oz);
-            if dx * dx + dz * dz > r2 {
+            let wx = self.agents.rel_x_mm[i];
+            let wz = self.agents.rel_z_mm[i];
+            let dx = i64::from(wx - ox);
+            let dz = i64::from(wz - oz);
+            let d2 = dx * dx + dz * dz;
+            if d2 > r2 {
                 continue;
             }
+            // M86 AEGIS Physical Line-of-Sight Verification: wall-occluded NPCs cannot hallucinate
+            // sightings through solid Song masonry walls!
+            let clear_los =
+                crate::aegis_crowd::has_clear_los_mm(wx, wz, ox, oz, &self.aegis_wall_boxes);
+            if !clear_los {
+                self.aegis_metrics.los_blocked_false_reports = self
+                    .aegis_metrics
+                    .los_blocked_false_reports
+                    .saturating_add(1);
+                continue;
+            }
+            let dist_mm = crate::aegis_crowd::isqrt_u64(d2 as u64) as i32;
             match Faction::from_u8(self.agents.faction[i]) {
                 Faction::Civilian
                 | Faction::Merchant
@@ -8608,10 +9177,32 @@ impl SimWorld {
                     self.agents.morale[i] = self.agents.morale[i].saturating_sub(45);
                     if fac_is_human(self.agents.faction[i]) {
                         saw = true;
+                        self.aegis_metrics.los_verified_sightings =
+                            self.aegis_metrics.los_verified_sightings.saturating_add(1);
+                        self.sighting_ledger.record_verified_sighting(
+                            self.tick,
+                            i as u16,
+                            self.agents.faction[i],
+                            crate::aegis_crowd::SightingEventKind::StreetBrawl,
+                            ox,
+                            oz,
+                            dist_mm,
+                        );
                     }
                 }
                 Faction::SixDoorsConstable => {
                     saw = true;
+                    self.aegis_metrics.los_verified_sightings =
+                        self.aegis_metrics.los_verified_sightings.saturating_add(1);
+                    self.sighting_ledger.record_verified_sighting(
+                        self.tick,
+                        i as u16,
+                        self.agents.faction[i],
+                        crate::aegis_crowd::SightingEventKind::SixDoorsAlert,
+                        ox,
+                        oz,
+                        dist_mm,
+                    );
                 }
                 Faction::BlackwindBandit
                 | Faction::WildlingWolf
@@ -9141,31 +9732,60 @@ impl SimWorld {
                 }
             }
 
-            // O(1) soft capped local crowd separation (eliminates harsh spring-bounce twitching!).
-            let mut sep_x = 0i32;
-            let mut sep_z = 0i32;
-            let mut neighbors = 0u8;
-            self.agents.spatial.query_rect(ax, az, 920, |other_u32| {
+            // M86 Pure Fixed-Point `AEGIS` 4-Pass Joint Active-Set CBF + ISO/TS 15066 Moving-Pedestrian
+            // Speed & Separation Monitoring (`SSM`) preventing shoulder-clipping AND wall-pushing!
+            let mut nbs = [crate::aegis_crowd::NeighborPedestrian::default(); 6];
+            let mut nb_len = 0usize;
+            self.agents.spatial.query_rect(ax, az, 1_900, |other_u32| {
                 let o = other_u32 as usize;
-                if o == i || neighbors >= 5 {
+                if o == i || nb_len >= nbs.len() || self.agents.ai_state[o] == AI_DEAD {
                     return;
                 }
-                let sx = ax - self.agents.rel_x_mm[o];
-                let sz = az - self.agents.rel_z_mm[o];
-                let d2 = i64::from(sx) * i64::from(sx) + i64::from(sz) * i64::from(sz);
-                if d2 > 0 && d2 < 840 * 840 {
-                    sep_x += (sx * 3) / 2;
-                    sep_z += (sz * 3) / 2;
-                    neighbors += 1;
-                }
+                nbs[nb_len] = crate::aegis_crowd::NeighborPedestrian {
+                    x_mm: self.agents.rel_x_mm[o],
+                    z_mm: self.agents.rel_z_mm[o],
+                    vx_mm: self.agents.vel_x_mm[o],
+                    vz_mm: self.agents.vel_z_mm[o],
+                };
+                nb_len += 1;
             });
-            sep_x = sep_x.clamp(-650, 650);
-            sep_z = sep_z.clamp(-650, 650);
-
-            self.agents.vel_x_mm[i] =
-                (self.agents.vel_x_mm[i] * 82 + (desire_vx + sep_x) * 18) / 100;
-            self.agents.vel_z_mm[i] =
-                (self.agents.vel_z_mm[i] * 82 + (desire_vz + sep_z) * 18) / 100;
+            let mut near_walls = [crate::aegis_crowd::SolidBox2dMm {
+                min_x_mm: 0,
+                max_x_mm: 0,
+                min_z_mm: 0,
+                max_z_mm: 0,
+            }; 2];
+            let mut wall_len = 0usize;
+            for w in &self.aegis_wall_boxes {
+                if wall_len >= near_walls.len() {
+                    break;
+                }
+                if ax >= w.min_x_mm - 1_500
+                    && ax <= w.max_x_mm + 1_500
+                    && az >= w.min_z_mm - 1_500
+                    && az <= w.max_z_mm + 1_500
+                {
+                    near_walls[wall_len] = *w;
+                    wall_len += 1;
+                }
+            }
+            let max_spd = if self.agents.anim_state[i] == ANIM_RUN {
+                4_200
+            } else {
+                2_200
+            };
+            let safe_v = crate::aegis_crowd::AegisCrowdShield::project_safe_velocity(
+                ax,
+                az,
+                desire_vx,
+                desire_vz,
+                max_spd,
+                &nbs[..nb_len],
+                &near_walls[..wall_len],
+                &mut self.aegis_metrics,
+            );
+            self.agents.vel_x_mm[i] = (self.agents.vel_x_mm[i] * 80 + safe_v.vx_mm() * 20) / 100;
+            self.agents.vel_z_mm[i] = (self.agents.vel_z_mm[i] * 80 + safe_v.vz_mm() * 20) / 100;
         }
 
         // M39 Step all 32 live real-world Northern Song living residents right before batch integration!
@@ -9816,6 +10436,12 @@ impl SimWorld {
         self.empire_transit.hash_into(&mut h);
         self.wuxia_gauntlet.hash_into(&mut h);
         self.squads_lairs.hash_into(&mut h);
+        self.citadel_raid.hash_into(&mut h);
+        self.sighting_ledger.hash_into(&mut h);
+        self.companion_squad.hash_into(&mut h);
+        h.u64(self.aegis_metrics.cbf_interventions_total)
+            .u32(self.aegis_metrics.los_verified_sightings)
+            .u32(self.aegis_metrics.los_blocked_false_reports);
         for pool in &self.substance_pools {
             h.u32(pool.id)
                 .u8(pool.kind as u8)
@@ -9834,7 +10460,17 @@ impl SimWorld {
             .u32(self.active_tomb.total_clears)
             .i32(self.active_tomb.boss.hp)
             .i32(self.active_tomb.boss.poise)
-            .u32(self.active_tomb.loot_drops.len() as u32);
+            .u32(self.active_tomb.loot_drops.len() as u32)
+            .u32(u32::from(self.active_tomb.layout.light_puzzle.lit_mirrors))
+            .u32(u32::from(
+                self.active_tomb.layout.light_puzzle.seal_unlocked,
+            ))
+            .u32(u32::from(
+                self.active_tomb.layout.light_puzzle.relic_vault_claimed,
+            ));
+        for mir in &self.active_tomb.layout.light_puzzle.mirrors {
+            h.u32(u32::from(mir.yaw_octant));
+        }
         self.hero_build.hash_into(&mut h);
         for (st, dr) in self.rng.all_states() {
             h.u64(st).u64(dr);
@@ -11236,6 +11872,76 @@ mod tests {
             assert_eq!(w.active_tomb.layout.run_index, 1);
             assert_ne!(w.active_tomb.layout.pcg_seed, run0_seed);
             assert!(w.active_tomb.boss.alive);
+            w.state_hash()
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn m88_yanyun_fortress_crypt_and_all_6_tomb_sites_enter_and_reset_cleanly() {
+        let reg = ContentRegistry::load_or_empty(&PathBuf::from("../.."));
+        let mut w = SimWorld::new(88, 256, 24, &reg);
+        for site in TombSiteId::ALL {
+            assert!(w.enter_tomb_site(site), "failed entering {site:?}");
+            assert!(w.active_tomb.active_inside);
+            assert_eq!(w.active_tomb.layout.site, site);
+            assert!(!w.active_tomb.layout.light_puzzle.seal_unlocked);
+
+            // Align all 3 bronze mirrors -> unlocks Jade Sun-Seal & Boss Vault Seal Gate!
+            for _ in 0..3 {
+                w.step(PlayerIntent {
+                    tomb_mirror_action: Some(10),
+                    ..Default::default()
+                });
+            }
+            assert!(w.active_tomb.layout.light_puzzle.seal_unlocked);
+            assert_eq!(w.active_tomb.layout.light_puzzle.lit_mirrors, 3);
+            assert!(w.active_tomb.layout.gates[0].opened);
+
+            // Claim unlocked Jade Sun-Seal relic vault!
+            let luck_before = w.active_tomb.secret_luck_bps;
+            w.step(PlayerIntent {
+                tomb_mirror_action: Some(11),
+                ..Default::default()
+            });
+            assert!(w.active_tomb.layout.light_puzzle.relic_vault_claimed);
+            assert!(w.active_tomb.secret_luck_bps >= luck_before + 1_500);
+
+            // Reset & regenerate cleanly (including site 5 YanyunFortressCrypt!)
+            assert!(w.reset_active_tomb_dungeon());
+            assert_eq!(w.active_tomb.layout.run_index, 1);
+            assert!(!w.active_tomb.layout.light_puzzle.seal_unlocked);
+        }
+        w.step(PlayerIntent {
+            tomb_mirror_action: Some(255),
+            ..Default::default()
+        });
+        assert!(!w.active_tomb.active_inside);
+    }
+
+    #[test]
+    fn m88_tomb_mirror_puzzle_determinism_state_hash_parity() {
+        let reg = ContentRegistry::load_or_empty(&PathBuf::from("../.."));
+        let run = || {
+            let mut w = SimWorld::new(8802, 256, 24, &reg);
+            w.step(PlayerIntent {
+                tomb_mirror_action: Some(20), // Enter QingheCrypt
+                ..Default::default()
+            });
+            w.step(PlayerIntent {
+                tomb_mirror_action: Some(0), // Manual +45° spin on Mirror 0
+                ..Default::default()
+            });
+            for _ in 0..3 {
+                w.step(PlayerIntent {
+                    tomb_mirror_action: Some(10),
+                    ..Default::default()
+                });
+            }
+            w.step(PlayerIntent {
+                tomb_mirror_action: Some(11),
+                ..Default::default()
+            });
             w.state_hash()
         };
         assert_eq!(run(), run());

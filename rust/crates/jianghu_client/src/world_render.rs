@@ -1477,6 +1477,7 @@ pub fn spawn_settlement(
                 facade_cfg: SongWeatheredFacadeParams {
                     weather_params: Vec4::new(0.0, 0.88, 1.05, 0.72),
                     aging_params: Vec4::new(0.95, 0.58, 0.5, 1.25),
+                    gi_bounce_params: Vec4::new(0.28, 0.25, 0.20, 1.0),
                 },
             },
         });
@@ -3904,27 +3905,28 @@ pub fn spawn_settlement(
             ..default()
         })
     };
-    let willow_mat = spray_mat(materials, &tex.birch_spray, [0.44, 0.52, 0.36], 0.34, 0.28);
+    // M85 Report 60 + v44 A20: Backlit translucent Song foliage (`0.42–0.44` broadleaf / `0.36` conifer)
+    let willow_mat = spray_mat(materials, &tex.birch_spray, [0.44, 0.52, 0.36], 0.34, 0.42);
     let pine_mat = spray_mat(
         materials,
         &tex.woodland_bough,
         [0.30, 0.40, 0.30],
         0.36,
-        0.22,
+        0.36,
     );
-    let maple_mat = spray_mat(materials, &tex.oak_spray, [0.68, 0.30, 0.20], 0.34, 0.28);
-    let ginkgo_mat = spray_mat(materials, &tex.birch_spray, [0.76, 0.64, 0.30], 0.34, 0.30);
-    let birch_mat = spray_mat(materials, &tex.birch_spray, [0.58, 0.64, 0.38], 0.36, 0.30);
-    let huyang_mat = spray_mat(materials, &tex.oak_spray, [0.80, 0.58, 0.22], 0.34, 0.28);
+    let maple_mat = spray_mat(materials, &tex.oak_spray, [0.68, 0.30, 0.20], 0.34, 0.44);
+    let ginkgo_mat = spray_mat(materials, &tex.birch_spray, [0.76, 0.64, 0.30], 0.34, 0.44);
+    let birch_mat = spray_mat(materials, &tex.birch_spray, [0.58, 0.64, 0.38], 0.36, 0.42);
+    let huyang_mat = spray_mat(materials, &tex.oak_spray, [0.80, 0.58, 0.22], 0.34, 0.42);
     let cypress_mat = spray_mat(
         materials,
         &tex.woodland_bough,
         [0.24, 0.35, 0.28],
         0.36,
-        0.20,
+        0.36,
     );
-    let peach_mat = spray_mat(materials, &tex.birch_spray, [0.80, 0.58, 0.62], 0.34, 0.30);
-    let bamboo_spray_mat = spray_mat(materials, &tex.birch_spray, [0.34, 0.48, 0.32], 0.36, 0.28);
+    let peach_mat = spray_mat(materials, &tex.birch_spray, [0.80, 0.58, 0.62], 0.34, 0.44);
+    let bamboo_spray_mat = spray_mat(materials, &tex.birch_spray, [0.34, 0.48, 0.32], 0.36, 0.42);
     let bamboo_card_mesh = meshes.add(build_bamboo_spray_card());
 
     let (willow_tr, willow_ca) = build_botanical_tree_meshes(TreeKind::Willow);
@@ -6320,6 +6322,7 @@ pub fn sync_m3_atmosphere_and_traffic(
     tod: Res<TimeOfDay>,
     cam_mode: Res<CameraMode>,
     cinema: Res<CinemaScopeState>,
+    gi_state: Res<crate::interior_gi_m87::AfterlightGiState>,
     mut mats: AtmoMaterialParams,
     mut clear: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
@@ -6388,27 +6391,35 @@ pub fn sync_m3_atmosphere_and_traffic(
         // (Meshingun THE DUNGEONS contrast: deep cool cavern shadows p05 ~16-24 vs blazing amber candle
         // shrines, cool cyan skylight shafts, glowing jade Bagua arrays & 340k lm Azure Dragon bursts!)
         let meta = sim.active_tomb.layout.site.meta();
-        clear.0 = Color::srgb(0.015, 0.022, 0.034);
+        let gi_sky = gi_state.active_cube.sky_ceiling_bounce();
+        let gi_warm = gi_state.active_cube.warm_floor_bounce();
+        clear.0 = Color::srgb(0.022, 0.036, 0.052);
         ambient.color = Color::srgb(
-            (meta.theme_rgb[0] * 0.85 + 0.06).clamp(0.10, 0.34),
-            (meta.theme_rgb[1] * 1.05 + 0.09).clamp(0.14, 0.42),
-            (meta.theme_rgb[2] * 1.35 + 0.14).clamp(0.20, 0.56),
+            (meta.theme_rgb[0] * 0.85 + gi_warm.x * 0.24 + 0.10).clamp(0.18, 0.44),
+            (meta.theme_rgb[1] * 1.05 + gi_sky.y * 0.28 + 0.14).clamp(0.24, 0.54),
+            (meta.theme_rgb[2] * 1.32 + gi_sky.z * 0.34 + 0.18).clamp(0.30, 0.66),
         );
-        ambient.brightness = 108.0;
+        ambient.brightness = 340.0;
         if let Ok((mut sun, mut stf)) = sun_q.single_mut() {
-            sun.color = Color::srgb(0.68, 0.80, 0.96);
-            sun.illuminance = 19_200.0;
+            sun.color = Color::srgb(0.56, 0.78, 0.94);
+            sun.illuminance = 6_200.0;
             *stf = Transform::from_xyz(26.0, 38.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y);
         }
         if let Ok((_, mut bloom, mut exposure, mut env_ibl, mut fog, mut vig, mut dof)) =
             cam_fx_q.single_mut()
         {
-            exposure.ev100 = 10.82;
-            env_ibl.intensity = 0.22;
-            bloom.intensity = 0.21;
-            fog.color = Color::srgba(0.02, 0.032, 0.048, 1.0);
-            fog.directional_light_color = Color::srgba(0.26, 0.56, 0.72, 0.28);
-            vig.intensity = if cinema.active { 0.34 } else { 0.22 };
+            exposure.ev100 = crate::interior_gi_m87::calibrated_chiaroscuro_ev100(
+                p,
+                0.0,
+                true,
+                true,
+                gi_state.active_cube.sky_occlusion,
+            );
+            env_ibl.intensity = 0.64;
+            bloom.intensity = 0.16;
+            fog.color = Color::srgba(0.024, 0.040, 0.058, 1.0);
+            fog.directional_light_color = Color::srgba(0.30, 0.66, 0.84, 0.34);
+            vig.intensity = if cinema.active { 0.26 } else { 0.18 };
             dof.aperture_f_stops = 64.0;
         }
         for (_, _, mut wvis) in &mut weather_q {
@@ -6464,7 +6475,7 @@ pub fn sync_m3_atmosphere_and_traffic(
         };
     ambient.brightness =
         (1_400.0 * (1.0 - p * 0.76) + 250.0 * p) * (0.90 + fog_fac * 0.14) * overcast_fill
-            + if indoor_archviz { 520.0 } else { 0.0 };
+            + if indoor_archviz { 60.0 } else { 0.0 };
 
     if let Ok((mut sun, mut stf)) = sun_q.single_mut() {
         let ag_warm = if is_afterglow { 0.06 } else { 0.0 };
@@ -6489,8 +6500,13 @@ pub fn sync_m3_atmosphere_and_traffic(
             jianghu_sim::WeatherRegime::GoldenAfterglow => 0.04,
             _ => 0.0,
         };
-        exposure.ev100 =
-            11.71 - p * 2.26 - weather_ev_comp - if indoor_archviz { 1.35 } else { 0.0 };
+        exposure.ev100 = crate::interior_gi_m87::calibrated_chiaroscuro_ev100(
+            p,
+            weather_ev_comp,
+            indoor_archviz,
+            false,
+            gi_state.active_cube.sky_occlusion,
+        );
         env_ibl.intensity = (2.34 * (1.0 - p * 0.72) + 0.42 * p) * (0.93 + w_sun_mul * 0.11);
         // M62 Report-48 Optical Halation (`FOG_GLOW` equivalent via `Bloom::NATURAL`)
         let cinema_bloom = if cinema.active { 0.032 } else { 0.0 };

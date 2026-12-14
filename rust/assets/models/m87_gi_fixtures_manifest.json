@@ -1,0 +1,28 @@
+{
+  "milestone": "M87",
+  "pack": "m87_gi_fixtures",
+  "count": 2,
+  "elapsed_s": 1.51,
+  "assets": [
+    {
+      "file": "m87_bronze_incense_censer.glb",
+      "bytes": 2264684,
+      "triangles": 2868,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 0.624,
+      "height_m": 1.182,
+      "depth_m": 0.58
+    },
+    {
+      "file": "m87_palace_floor_brazier.glb",
+      "bytes": 1944196,
+      "triangles": 2996,
+      "has_tangents": true,
+      "y_min": 0,
+      "width_m": 1.054,
+      "height_m": 0.998,
+      "depth_m": 0.922
+    }
+  ]
+}

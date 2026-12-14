@@ -1179,7 +1179,7 @@ pub struct MetricScaleSpec {
 
 /// Canonical Northern Song world metric parity manifest (`1.72 m` human anchor, `[0.80x, 1.25x]` parity,
 /// covering Core Hub + Waves 1–3 complete 21-region Song Empire signature structures, vessels & fauna).
-pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 47] = [
+pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 70] = [
     MetricScaleSpec {
         asset: "HM08_Citizen",
         rendered_m: 1.72,
@@ -1513,6 +1513,173 @@ pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 47] = [
         asset: "M81_LairWarBanner",
         rendered_m: 4.20,
         real_target_m: 4.20,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M82 Living Song Festival Night Spectacles (`47 -> 50` specs — 50/50 Milestone!)
+    MetricScaleSpec {
+        asset: "M82_SongRiverLotusLantern",
+        rendered_m: 0.78,
+        real_target_m: 0.75,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M82_FestivalLanternBoat",
+        rendered_m: 5.40,
+        real_target_m: 5.40,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M82_DianchaTeaContestStall",
+        rendered_m: 3.20,
+        real_target_m: 3.20,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M83 Stormveil Multi-Storey Citadel Raid & Iron Pagoda Tomb Boss (`50 -> 53` specs!)
+    MetricScaleSpec {
+        asset: "M83_TimberWarBalcony",
+        rendered_m: 4.60,
+        real_target_m: 4.60,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M83_ImperialSetVaultChest",
+        rendered_m: 1.46,
+        real_target_m: 1.45,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M83_IronPagodaBossStatue",
+        rendered_m: 3.45,
+        real_target_m: 3.45,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M84 Interactive Festival Gameplay (`53 -> 56` specs!)
+    MetricScaleSpec {
+        asset: "M84_ImperialWishingLantern",
+        rendered_m: 0.90,
+        real_target_m: 0.90,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M84_DianchaWhiskTable",
+        rendered_m: 1.64,
+        real_target_m: 1.65,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M84_LanternPierBoardingArch",
+        rendered_m: 3.87,
+        real_target_m: 3.85,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M85 SOTA v11/v12 Song Action-Grounded Bone-Socketed Hand Props (`56 -> 64` specs!)
+    MetricScaleSpec {
+        asset: "M85_BambooTeaWhisk",
+        rendered_m: 0.258,
+        real_target_m: 0.26,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M85_SilkLotusHandLantern",
+        rendered_m: 0.426,
+        real_target_m: 0.42,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M85_FoldingSilkFan",
+        rendered_m: 0.452,
+        real_target_m: 0.45,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M85_CalligraphyScrollBrush",
+        rendered_m: 0.380,
+        real_target_m: 0.38,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M85_SongIronWokCleaver",
+        rendered_m: 0.355,
+        real_target_m: 0.36,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M85_LacquerWineGourd",
+        rendered_m: 0.322,
+        real_target_m: 0.32,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M85_OiledPaperUmbrella",
+        rendered_m: 0.945,
+        real_target_m: 0.94,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M85_SongPipaLute",
+        rendered_m: 0.962,
+        real_target_m: 0.96,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M87 `AFTERLIGHT` Sculpted Song Bronze Interior GI Light Fixtures (`64 -> 66` specs!)
+    MetricScaleSpec {
+        asset: "M87_Bronze_IncenseCenser",
+        rendered_m: 1.182,
+        real_target_m: 1.20,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M87_Palace_FloorBrazier",
+        rendered_m: 0.998,
+        real_target_m: 0.98,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M88 Subterranean Tomb-City Bronze-Mirror & Jade Sun-Seal Optical Puzzle GLBs (`66 -> 68` specs!)
+    MetricScaleSpec {
+        asset: "M88_BronzeMirrorStand",
+        rendered_m: 1.583,
+        real_target_m: 1.60,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M88_JadeSunSealPedestal",
+        rendered_m: 1.432,
+        real_target_m: 1.40,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M89_SongGuqinZitherTable",
+        rendered_m: 0.910,
+        real_target_m: 0.88,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M89_SixDoorsIronChainHookRack",
+        rendered_m: 1.809,
+        real_target_m: 1.72,
         min_ratio: 0.80,
         max_ratio: 1.25,
     },

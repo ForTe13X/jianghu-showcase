@@ -22,9 +22,11 @@
 //!      expanding `M78WaterRippleRing` water ripples on the pond surface, and trigger `KoiSplash` audio!
 
 use bevy::{light::NotShadowCaster, prelude::*};
-use jianghu_sim::SongSeason;
+use jianghu_sim::{
+    LanternBoatLive, RiverLanternLive, SongSeason, WISHING_LANTERN_POOL, WishingLanternLive,
+};
 use jianghu_world::WorldRegionId;
-use std::f32::consts::TAU;
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::{
     SimRes,
@@ -120,6 +122,164 @@ pub struct M78WaterRippleRing {
     pub age: f32,
     pub lifetime: f32,
     pub origin: Vec3,
+}
+
+/// M82 Drifting Northern Song wooden lotus river-lantern (`西湖放河灯`), coupled to `sim.festivals.river_lanterns[sim_idx]`.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct M82RiverLanternVis {
+    pub sim_idx: usize,
+}
+
+/// M82 Painted Northern Song festival lantern pleasure skiff (`画舫灯船`), coupled to `sim.festivals.lantern_boats[sim_idx]`.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct M82LanternBoatVis {
+    pub sim_idx: usize,
+}
+
+/// M82 Cheering HM08 Northern Song `茶百戏 · 斗茶盛会` Tea-Contest master/spectator standing around a contest pavilion.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct M82TeaContestSpectator {
+    pub base_pos: Vec3,
+    pub base_yaw: f32,
+    pub slot: u8,
+}
+
+/// M84 Player-launched custom gilded Imperial Wishing Lotus Lantern (`皇家祈福莲灯`) pooled entity (`0..8`).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct M84WishingLanternVis {
+    pub slot: usize,
+}
+
+/// Deterministic evaluation of an M84 player-launched Imperial Wishing Lotus Lantern's `(pos, yaw, scale)`.
+#[must_use]
+pub fn eval_m84_wishing_lantern_pose(
+    slot: usize,
+    wl: &WishingLanternLive,
+    t: f32,
+) -> (Vec3, f32, Vec3) {
+    if !wl.active {
+        return (Vec3::ZERO, 0.0, Vec3::ZERO);
+    }
+    let ang = (f32::from(wl.progress_bps) / 10_000.0) * TAU;
+    let phase = (slot as f32) * 1.17;
+    let lat_m = f32::from(wl.lateral_mm) * 0.001;
+    let bloom = (f32::from(wl.age_ticks) / 18.0).clamp(0.25, 1.0);
+    let pos = match wl.waterway_idx {
+        0 => {
+            let cx = if slot.is_multiple_of(2) { 14.2 } else { 24.8 };
+            let rx = (1.30 + lat_m * 0.12).clamp(0.9, 1.6);
+            let rz = (3.20 + lat_m * 0.16).clamp(2.4, 3.9);
+            Vec3::new(
+                cx + ang.cos() * rx,
+                0.044 + (t * 2.2 + phase).sin() * 0.014,
+                34.2 + ang.sin() * rz,
+            )
+        }
+        1 => {
+            // Linan West Lake East Emerald Lagoon right alongside the cruising lantern boats!
+            let rx = (9.8 + lat_m * 0.65).clamp(6.8, 12.8);
+            let rz = (2.8 + lat_m * 0.25).clamp(1.8, 3.6);
+            Vec3::new(
+                1_856.5 + ang.cos() * rx,
+                1.452 + (t * 2.0 + phase).sin() * 0.018,
+                2_201.5 + ang.sin() * rz,
+            )
+        }
+        _ => {
+            // Yangzhou Grand Canal East Parade Lane (`x in 2101..2107`, clear of West grain barge!)
+            let rx = (1.9 + lat_m * 0.28).clamp(1.1, 2.8);
+            let rz = (7.4 + lat_m * 0.45).clamp(5.2, 9.6);
+            Vec3::new(
+                2_103.8 + ang.cos() * rx,
+                1.152 + (t * 2.1 + phase).sin() * 0.016,
+                673.0 + ang.sin() * rz,
+            )
+        }
+    };
+    (pos, ang + phase, Vec3::splat(1.08 * bloom))
+}
+
+/// Deterministic evaluation of an M82 drifting Song lotus river-lantern's `(world_pos, yaw_rad)`.
+#[must_use]
+pub fn eval_m82_river_lantern_pose(
+    sim_idx: usize,
+    lantern: &RiverLanternLive,
+    t: f32,
+) -> (Vec3, f32) {
+    let ang = (f32::from(lantern.progress_bps) / 10_000.0) * TAU;
+    let phase = (f32::from(lantern.bob_phase_u16) / 65_535.0) * TAU;
+    let lat_m = f32::from(lantern.lateral_mm) * 0.001;
+    let (pos, yaw) = match lantern.waterway_idx {
+        0 => {
+            // Qinghe Qixia Lotus Pond West (`0..4`) & East (`4..8`) open basins (clear of central gazebo!)
+            let cx = if sim_idx < 4 { 14.2 } else { 24.8 };
+            let rx = (1.35 + lat_m * 0.08).clamp(0.95, 1.65);
+            let rz = (3.40 + lat_m * 0.14).clamp(2.60, 4.10);
+            let bob = (t * 2.1 + phase).sin() * 0.012;
+            (
+                Vec3::new(cx + ang.cos() * rx, 0.042 + bob, 34.2 + ang.sin() * rz),
+                ang * 0.75 + phase,
+            )
+        }
+        1 => {
+            // Linan West Lake open emerald water corridor between Su Causeway & Santan stone lanterns
+            let rx = (13.4 + lat_m * 0.55).clamp(10.0, 16.5);
+            let rz = (3.35 + lat_m * 0.22).clamp(2.2, 4.2);
+            let bob = (t * 1.9 + phase).sin() * 0.016;
+            (
+                Vec3::new(
+                    1_851.0 + ang.cos() * rx,
+                    1.448 + bob,
+                    2_201.8 + ang.sin() * rz,
+                ),
+                ang * 0.85 + phase,
+            )
+        }
+        _ => {
+            // Yangzhou Grand Canal wide-open basin south of Twenty-Four Moon Bridge (`z = 661..683`)
+            let rx = (4.8 + lat_m * 0.35).clamp(2.6, 6.2);
+            let rz = (9.6 + lat_m * 0.45).clamp(7.0, 11.4);
+            let bob = (t * 2.0 + phase).sin() * 0.015;
+            (
+                Vec3::new(
+                    2_100.0 + ang.cos() * rx,
+                    1.148 + bob,
+                    672.2 + ang.sin() * rz,
+                ),
+                ang * 0.8 + phase,
+            )
+        }
+    };
+    (pos, yaw)
+}
+
+/// Deterministic evaluation of an M82 painted Song festival lantern boat's `(pos_now, pos_next, roll_rad)`.
+#[must_use]
+pub fn eval_m82_lantern_boat_pose(boat: &LanternBoatLive, t: f32) -> (Vec3, Vec3, f32) {
+    let a0 = (f32::from(boat.progress_bps) / 10_000.0) * TAU;
+    let a1 = a0 + 0.06;
+    let phase = (f32::from(boat.sway_phase_u16) / 65_535.0) * TAU;
+    let bob0 = (t * 1.45 + phase).sin() * 0.022;
+    let bob1 = ((t + 0.12) * 1.45 + phase).sin() * 0.022;
+    let roll = (t * 1.65 + phase).sin() * 0.042;
+    let (center, rx, rz) = if boat.route_idx <= 1 {
+        // Linan West Lake East emerald lagoon oval (clear of West Pier, Grain Barge, Santan Lanterns & Causeway!)
+        (Vec3::new(1_858.0, 1.41, 2_201.5), 7.6, 2.6)
+    } else {
+        // Yangzhou Grand Canal EAST parade lane (5.4 m clear of West-lane grain barge, facing 24-Bridge!)
+        (Vec3::new(2_104.2, 1.11, 673.0), 1.6, 7.6)
+    };
+    let p0 = Vec3::new(
+        center.x + a0.cos() * rx,
+        center.y + bob0,
+        center.z + a0.sin() * rz,
+    );
+    let p1 = Vec3::new(
+        center.x + a1.cos() * rx,
+        center.y + bob1,
+        center.z + a1.sin() * rz,
+    );
+    (p0, p1, roll)
 }
 
 /// Deterministic evaluation of a single seasonal particle's `(world_pos, rotation, scale)`
@@ -471,6 +631,128 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
             Transform::from_translation(center).with_scale(Vec3::splat(sc)),
         ));
     }
+
+    // M82 Qinghe Qixia Lotus Pond Drifting Carved River Lotus Lanterns (`8` lanterns across West & East basins!)
+    for sim_idx in 0..8usize {
+        let mut ent = commands.spawn((
+            OverworldGroundSlab,
+            M82RiverLanternVis { sim_idx },
+            WorldAssetRoot(tex.glb_m82_song_river_lotus_lantern.clone()),
+            Transform::from_xyz(if sim_idx < 4 { 14.2 } else { 24.8 }, 0.042, 34.2)
+                .with_scale(Vec3::splat(1.06)),
+        ));
+        if sim_idx.is_multiple_of(2) {
+            ent.with_children(|parent| {
+                parent.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.72, 0.30),
+                        intensity: 6_500.0,
+                        range: 9.0,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 0.42, 0.0),
+                ));
+            });
+        }
+    }
+
+    // M82 Qinghe Qixia Garden East-South Courtyard `茶百戏 · 斗茶盛会` Tea-Contest Pavilion & 3 Animated HM08 Song Tea Masters!
+    // Placed cleanly at `(28.5, 0.0, 43.2)` — >16 m from Shen Tanhua's lair, clear of walls & framing Qixia Lotus Pond!
+    let qh_stall = Vec3::new(28.5, 0.0, 43.2);
+    commands
+        .spawn((
+            OverworldGroundSlab,
+            WorldAssetRoot(tex.glb_m82_diancha_tea_contest_stall.clone()),
+            Transform::from_translation(qh_stall).with_rotation(Quat::from_rotation_y(-0.35)),
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                PointLight {
+                    color: Color::srgb(1.0, 0.76, 0.38),
+                    intensity: 18_000.0,
+                    range: 14.0,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 2.45, 0.35),
+            ));
+        });
+    // Archetypes match `Hm08AnimLibrary`: `0=heroine_linwan, 1=scholar_su, 2=merchant_zhang`
+    let qh_spectators: &[(Vec3, f32, u8, u8, Handle<WorldAsset>)] = &[
+        (
+            Vec3::new(26.6, 0.0, 42.6),
+            1.15,
+            0,
+            1,
+            tex.glb_m38_scholar_su.clone(),
+        ),
+        (
+            Vec3::new(30.3, 0.0, 42.3),
+            -1.20,
+            1,
+            0,
+            tex.glb_m38_heroine_linwan.clone(),
+        ),
+        (
+            Vec3::new(28.2, 0.0, 44.8),
+            PI,
+            2,
+            2,
+            tex.glb_m38_merchant_zhang.clone(),
+        ),
+    ];
+    for (pos, yaw, slot, arch, glb) in qh_spectators {
+        commands.spawn((
+            OverworldGroundSlab,
+            crate::actors::Hm08NpcRig {
+                sim_idx: usize::MAX,
+                archetype: *arch,
+                mood: 1,
+                active_clip: 0,
+                clip_time: f32::from(*slot) * 0.7,
+                seed_phase: f32::from(*slot) * 1.9,
+            },
+            M82TeaContestSpectator {
+                base_pos: *pos,
+                base_yaw: *yaw,
+                slot: *slot,
+            },
+            WorldAssetRoot(glb.clone()),
+            Transform::from_translation(*pos).with_rotation(Quat::from_rotation_y(*yaw)),
+        ));
+    }
+    // M84 Qinghe carved rosewood `茶百戏` Diancha judging table right beside the pavilion!
+    commands.spawn((
+        OverworldGroundSlab,
+        WorldAssetRoot(tex.glb_m84_diancha_whisk_table.clone()),
+        Transform::from_xyz(28.0, 0.0, 44.3).with_rotation(Quat::from_rotation_y(-0.35)),
+    ));
+
+    // M84 Zero-churn 8-slot pool of player-launched Imperial Gilded Wishing Lotus Lanterns (`皇家祈福莲灯`)
+    for slot in 0..WISHING_LANTERN_POOL {
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                M84WishingLanternVis { slot },
+                WorldAssetRoot(tex.glb_m84_imperial_wishing_lantern.clone()),
+                Transform::from_scale(Vec3::ZERO),
+            ))
+            .with_children(|p| {
+                if slot.is_multiple_of(2) {
+                    p.spawn((
+                        PointLight {
+                            color: Color::srgb(1.0, 0.80, 0.32),
+                            intensity: 12_000.0,
+                            range: 12.0,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.52, 0.0),
+                    ));
+                }
+            });
+    }
 }
 
 /// Spawns dynamically streamed reactive cranes & pond koi for a macro-region, tagged with
@@ -791,6 +1073,285 @@ pub fn spawn_macro_region_wildlife(
             Transform::from_translation(center).with_scale(Vec3::splat(sc)),
         ));
     }
+
+    // M82 Dynamic Macro-Region Living Song Festival Spectacles (`西湖放河灯 · 画舫灯船 · 茶百戏`),
+    // strictly tagged with `RegionEntityScope(target)` for clean `<= 3/3` LRU eviction & reload!
+    if target == WorldRegionId::LinanWestLake {
+        for sim_idx in 8..20usize {
+            let mut ent = commands.spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(target),
+                M82RiverLanternVis { sim_idx },
+                WorldAssetRoot(tex.glb_m82_song_river_lotus_lantern.clone()),
+                Transform::from_xyz(1_851.0, 1.448, 2_201.8).with_scale(Vec3::splat(1.12)),
+            ));
+            if sim_idx.is_multiple_of(3) {
+                ent.with_children(|parent| {
+                    parent.spawn((
+                        PointLight {
+                            color: Color::srgb(1.0, 0.72, 0.30),
+                            intensity: 11_000.0,
+                            range: 13.0,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.48, 0.0),
+                    ));
+                });
+            }
+        }
+        for sim_idx in 0..2usize {
+            commands
+                .spawn((
+                    OverworldGroundSlab,
+                    RegionEntityScope(target),
+                    M82LanternBoatVis { sim_idx },
+                    WorldAssetRoot(tex.glb_m82_festival_lantern_boat.clone()),
+                    Transform::from_xyz(1_851.5, 1.41, 2_202.2),
+                ))
+                .with_children(|parent| {
+                    parent.spawn((
+                        PointLight {
+                            color: Color::srgb(1.0, 0.68, 0.28),
+                            intensity: 26_000.0,
+                            range: 20.0,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 1.85, 0.0),
+                    ));
+                });
+        }
+        // Linan West Lake Su Causeway East Tea Terrace `茶百戏` Contest Pavilion + 3 HM08 Song Tea Masters
+        let wl_stall = Vec3::new(1_856.2, 1.53, 2_212.5);
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(target),
+                WorldAssetRoot(tex.glb_m82_diancha_tea_contest_stall.clone()),
+                Transform::from_translation(wl_stall).with_rotation(Quat::from_rotation_y(PI)),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.76, 0.36),
+                        intensity: 20_000.0,
+                        range: 15.0,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.45, 0.35),
+                ));
+            });
+        for &(pos, yaw, slot, arch, ref glb) in &[
+            (
+                Vec3::new(1_854.1, 1.53, 2_213.6),
+                0.78,
+                0u8,
+                1u8,
+                tex.glb_m38_scholar_su.clone(),
+            ),
+            (
+                Vec3::new(1_858.3, 1.53, 2_213.4),
+                -0.82,
+                1u8,
+                0u8,
+                tex.glb_m38_heroine_linwan.clone(),
+            ),
+            (
+                Vec3::new(1_856.0, 1.53, 2_214.8),
+                0.08,
+                2u8,
+                2u8,
+                tex.glb_m38_merchant_zhang.clone(),
+            ),
+        ] {
+            commands.spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(target),
+                crate::actors::Hm08NpcRig {
+                    sim_idx: usize::MAX,
+                    archetype: arch,
+                    mood: 1,
+                    active_clip: 0,
+                    clip_time: f32::from(slot) * 0.7,
+                    seed_phase: f32::from(slot) * 1.9,
+                },
+                M82TeaContestSpectator {
+                    base_pos: pos,
+                    base_yaw: yaw,
+                    slot,
+                },
+                WorldAssetRoot(glb.clone()),
+                Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
+            ));
+        }
+        // M84 West Lake carved rosewood `茶百戏` judging table & vermilion Lantern-Boat Boarding Pier Arch!
+        commands.spawn((
+            OverworldGroundSlab,
+            RegionEntityScope(target),
+            WorldAssetRoot(tex.glb_m84_diancha_whisk_table.clone()),
+            Transform::from_xyz(1_856.2, 1.53, 2_214.1).with_rotation(Quat::from_rotation_y(PI)),
+        ));
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(target),
+                WorldAssetRoot(tex.glb_m84_lantern_pier_boarding_arch.clone()),
+                Transform::from_xyz(1_852.4, 1.53, 2_208.2),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.78, 0.34),
+                        intensity: 20_000.0,
+                        range: 16.0,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.35, 0.0),
+                ));
+            });
+    } else if target == WorldRegionId::YangzhouCanal {
+        for sim_idx in 20..28usize {
+            let mut ent = commands.spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(target),
+                M82RiverLanternVis { sim_idx },
+                WorldAssetRoot(tex.glb_m82_song_river_lotus_lantern.clone()),
+                Transform::from_xyz(2_100.0, 1.148, 672.2).with_scale(Vec3::splat(1.10)),
+            ));
+            if sim_idx.is_multiple_of(2) {
+                ent.with_children(|parent| {
+                    parent.spawn((
+                        PointLight {
+                            color: Color::srgb(1.0, 0.72, 0.30),
+                            intensity: 9_500.0,
+                            range: 12.0,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.45, 0.0),
+                    ));
+                });
+            }
+        }
+        for sim_idx in 2..4usize {
+            commands
+                .spawn((
+                    OverworldGroundSlab,
+                    RegionEntityScope(target),
+                    M82LanternBoatVis { sim_idx },
+                    WorldAssetRoot(tex.glb_m82_festival_lantern_boat.clone()),
+                    Transform::from_xyz(2_100.0, 1.11, 672.5),
+                ))
+                .with_children(|parent| {
+                    parent.spawn((
+                        PointLight {
+                            color: Color::srgb(1.0, 0.68, 0.28),
+                            intensity: 24_000.0,
+                            range: 18.0,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 1.85, 0.0),
+                    ));
+                });
+        }
+        // Yangzhou West Willow Tea Promenade `茶百戏` Contest Pavilion + 3 Animated HM08 Song Connoisseurs
+        let yz_stall = Vec3::new(2_086.8, 1.23, 666.5);
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(target),
+                WorldAssetRoot(tex.glb_m82_diancha_tea_contest_stall.clone()),
+                Transform::from_translation(yz_stall)
+                    .with_rotation(Quat::from_rotation_y(FRAC_PI_2)),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.76, 0.36),
+                        intensity: 19_000.0,
+                        range: 15.0,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.45, 0.35),
+                ));
+            });
+        for &(pos, yaw, slot, arch, ref glb) in &[
+            (
+                Vec3::new(2_088.6, 1.23, 664.8),
+                -2.35,
+                0u8,
+                1u8,
+                tex.glb_m38_scholar_su.clone(),
+            ),
+            (
+                Vec3::new(2_088.6, 1.23, 668.2),
+                -0.82,
+                1u8,
+                0u8,
+                tex.glb_m38_heroine_linwan.clone(),
+            ),
+            (
+                Vec3::new(2_089.1, 1.23, 666.5),
+                -FRAC_PI_2,
+                2u8,
+                2u8,
+                tex.glb_m38_merchant_zhang.clone(),
+            ),
+        ] {
+            commands.spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(target),
+                crate::actors::Hm08NpcRig {
+                    sim_idx: usize::MAX,
+                    archetype: arch,
+                    mood: 1,
+                    active_clip: 0,
+                    clip_time: f32::from(slot) * 0.7,
+                    seed_phase: f32::from(slot) * 1.9,
+                },
+                M82TeaContestSpectator {
+                    base_pos: pos,
+                    base_yaw: yaw,
+                    slot,
+                },
+                WorldAssetRoot(glb.clone()),
+                Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
+            ));
+        }
+        // M84 Yangzhou carved rosewood `茶百戏` judging table & East-Quay Lantern-Boat Boarding Arch!
+        commands.spawn((
+            OverworldGroundSlab,
+            RegionEntityScope(target),
+            WorldAssetRoot(tex.glb_m84_diancha_whisk_table.clone()),
+            Transform::from_xyz(2_088.3, 1.23, 666.5)
+                .with_rotation(Quat::from_rotation_y(FRAC_PI_2)),
+        ));
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(target),
+                WorldAssetRoot(tex.glb_m84_lantern_pier_boarding_arch.clone()),
+                Transform::from_xyz(2_109.8, 1.23, 672.0)
+                    .with_rotation(Quat::from_rotation_y(-FRAC_PI_2)),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.78, 0.34),
+                        intensity: 20_000.0,
+                        range: 16.0,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.35, 0.0),
+                ));
+            });
+    }
 }
 
 /// Per-frame update system driving Four-Season atmospheric particles, reactive cranes, reactive
@@ -998,6 +1559,91 @@ pub fn sync_m76_atmosphere_and_wildlife(
     }
 }
 
+/// M82 Per-frame Living Song Festival Spectacles Synchronizer:
+/// Drives all 28 drifting wooden lotus river-lanterns, 4 painted festival lantern boats,
+/// and animated cheering `茶百戏` Tea-Contest masters/spectators directly from deterministic `SimWorld::festivals`.
+#[allow(clippy::type_complexity)]
+pub fn sync_m82_song_festivals(
+    sim_res: Res<SimRes>,
+    mut lantern_q: Query<
+        (&M82RiverLanternVis, &mut Transform),
+        (
+            Without<M82LanternBoatVis>,
+            Without<M82TeaContestSpectator>,
+            Without<M84WishingLanternVis>,
+        ),
+    >,
+    mut boat_q: Query<
+        (&M82LanternBoatVis, &mut Transform),
+        (
+            Without<M82RiverLanternVis>,
+            Without<M82TeaContestSpectator>,
+            Without<M84WishingLanternVis>,
+        ),
+    >,
+    mut spec_q: Query<
+        (&M82TeaContestSpectator, &mut Transform),
+        (
+            Without<M82RiverLanternVis>,
+            Without<M82LanternBoatVis>,
+            Without<M84WishingLanternVis>,
+        ),
+    >,
+    mut wish_q: Query<
+        (&M84WishingLanternVis, &mut Transform),
+        (
+            Without<M82RiverLanternVis>,
+            Without<M82LanternBoatVis>,
+            Without<M82TeaContestSpectator>,
+        ),
+    >,
+) {
+    let sim = &sim_res.0;
+    let t = sim.tick as f32 / 60.0;
+
+    for (vis, mut tf) in &mut lantern_q {
+        if let Some(l) = sim.festivals.river_lanterns.get(vis.sim_idx) {
+            let (pos, yaw) = eval_m82_river_lantern_pose(vis.sim_idx, l, t);
+            tf.translation = pos;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+    }
+
+    for (vis, mut tf) in &mut boat_q {
+        if let Some(b) = sim.festivals.lantern_boats.get(vis.sim_idx) {
+            let (p0, p1, roll) = eval_m82_lantern_boat_pose(b, t);
+            tf.translation = p0;
+            if p0.distance_squared(p1) > 1e-6 {
+                tf.look_at(p1, Vec3::Y);
+                tf.rotate_local_z(roll);
+            }
+        }
+    }
+
+    let champ = sim.festivals.tea_contest.champion_idx;
+    let cheer_pulse = ((sim.festivals.tea_contest.round_ticks as f32) / 240.0 * TAU * 4.0)
+        .sin()
+        .abs();
+    for (sp, mut tf) in &mut spec_q {
+        let is_champ = sp.slot == champ;
+        let phase = f32::from(sp.slot) * 1.9;
+        let sway = (t * 2.4 + phase).sin() * if is_champ { 0.14 } else { 0.08 };
+        let hop = if is_champ { cheer_pulse * 0.035 } else { 0.0 };
+        tf.translation = Vec3::new(sp.base_pos.x, sp.base_pos.y + hop, sp.base_pos.z);
+        tf.rotation = Quat::from_rotation_y(sp.base_yaw + sway);
+    }
+
+    // M84 Custom Player-Launched Imperial Gilded Wishing Lotus Lanterns (`0..8` zero-churn pool)
+    for (wv, mut tf) in &mut wish_q {
+        if let Some(wl) = sim.festivals.wishing_lanterns.get(wv.slot) {
+            let (pos, yaw, sc) = eval_m84_wishing_lantern_pose(wv.slot, wl, t);
+            tf.translation = pos;
+            tf.rotation = Quat::from_rotation_y(yaw);
+            tf.scale = sc;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1138,5 +1784,67 @@ mod tests {
             b_flared.abs() > b_calm.abs() + 0.12,
             "alarmed crane must bank steeper"
         );
+    }
+
+    #[test]
+    fn m82_river_lantern_and_boat_kinematics_float_flush_and_stay_in_waterways() {
+        let wl_lantern = RiverLanternLive {
+            waterway_idx: 1,
+            progress_bps: 2_500,
+            lateral_mm: 600,
+            bob_phase_u16: 8_192,
+        };
+        let (lp, lyaw) = eval_m82_river_lantern_pose(10, &wl_lantern, 4.2);
+        assert!(lp.x > 1_832.0 && lp.x < 1_870.0 && lp.z > 2_196.0 && lp.z < 2_207.5);
+        assert!((lp.y - 1.448).abs() <= 0.02);
+        assert!(lyaw.is_finite());
+
+        let wl_boat = LanternBoatLive {
+            route_idx: 0,
+            progress_bps: 3_750,
+            sway_phase_u16: 12_000,
+        };
+        let (b0, b1, roll) = eval_m82_lantern_boat_pose(&wl_boat, 6.0);
+        assert!(b0.distance(b1) > 0.15);
+        assert!(b0.x > 1_849.0 && b0.x < 1_867.0 && b0.z > 2_198.0 && b0.z < 2_205.5);
+        assert!((b0.y - 1.41).abs() <= 0.03);
+        assert!(roll.abs() <= 0.05);
+
+        let yz_boat = LanternBoatLive {
+            route_idx: 2,
+            progress_bps: 5_000,
+            sway_phase_u16: 4_000,
+        };
+        let (y0, y1, _) = eval_m82_lantern_boat_pose(&yz_boat, 6.0);
+        assert!(y0.distance(y1) > 0.10);
+        assert!(y0.x > 2_101.0 && y0.x < 2_107.0 && y0.z > 664.0 && y0.z < 682.0);
+        assert!((y0.y - 1.11).abs() <= 0.03);
+    }
+
+    #[test]
+    fn m84_wishing_lantern_pool_pose_matches_waterway_and_stays_bounded() {
+        let inactive = WishingLanternLive {
+            active: false,
+            waterway_idx: 1,
+            progress_bps: 0,
+            lateral_mm: 0,
+            age_ticks: 0,
+            blessing: jianghu_sim::WishBlessingKind::MartialInsight,
+        };
+        let (_, _, sc0) = eval_m84_wishing_lantern_pose(0, &inactive, 1.0);
+        assert_eq!(sc0, Vec3::ZERO);
+
+        let wl_wish = WishingLanternLive {
+            active: true,
+            waterway_idx: 1,
+            progress_bps: 2_500,
+            lateral_mm: 400,
+            age_ticks: 24,
+            blessing: jianghu_sim::WishBlessingKind::CulinaryEpiphany,
+        };
+        let (p, yaw, sc) = eval_m84_wishing_lantern_pose(1, &wl_wish, 5.0);
+        assert!(p.x > 1_843.0 && p.x < 1_870.0 && p.z > 2_197.0 && p.z < 2_206.0);
+        assert!((p.y - 1.452).abs() <= 0.025);
+        assert!(yaw.is_finite() && sc.x > 0.9);
     }
 }

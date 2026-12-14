@@ -133,6 +133,8 @@ pub struct SongWeatheredFacadeParams {
     pub weather_params: Vec4,
     /// `x = macro_scale, y = patina_warmth, z = plinth_height_m, w = roof_moss_boost`
     pub aging_params: Vec4,
+    /// M87 `AFTERLIGHT` 6-lobe indirect bounce tint (`xyz`, linear) & `2K` micro-grain/contact-AO (`w`)
+    pub gi_bounce_params: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -347,6 +349,7 @@ impl PbrTriple {
                         plinth_height_m,
                         roof_moss_boost,
                     ),
+                    gi_bounce_params: Vec4::new(0.28, 0.25, 0.20, 1.0),
                 },
             },
         })
@@ -676,6 +679,28 @@ pub struct ProceduralTextures {
     pub glb_m81_song_dragon_pillar: Handle<WorldAsset>,
     pub glb_m81_iron_war_brazier: Handle<WorldAsset>,
     pub glb_m81_lair_war_banner: Handle<WorldAsset>,
+    // M82 Living Song Festival Night Spectacles (`西湖河灯 / 画舫灯船 / 茶百戏斗茶台` — AR7 50/50!)
+    pub glb_m82_song_river_lotus_lantern: Handle<WorldAsset>,
+    pub glb_m82_festival_lantern_boat: Handle<WorldAsset>,
+    pub glb_m82_diancha_tea_contest_stall: Handle<WorldAsset>,
+    // M83 Stormveil Multi-Storey Citadel Raid & Iron Pagoda Tomb Boss (`敌楼木栈 / 镇岳战箱 / 铁浮屠战尊`)
+    pub glb_m83_timber_war_balcony: Handle<WorldAsset>,
+    pub glb_m83_imperial_set_vault_chest: Handle<WorldAsset>,
+    pub glb_m83_iron_pagoda_boss_statue: Handle<WorldAsset>,
+    // M84 Interactive Festival Gameplay (`皇家祈福莲灯 / 茶百戏点茶案 / 画舫登船牌坊` — AR7 56/56!)
+    pub glb_m84_imperial_wishing_lantern: Handle<WorldAsset>,
+    pub glb_m84_diancha_whisk_table: Handle<WorldAsset>,
+    pub glb_m84_lantern_pier_boarding_arch: Handle<WorldAsset>,
+    // M85 SOTA v11/v12 Song Action-Grounded Bone-Socketed Hand Props (8 GLBs — AR7 64/64!)
+    pub glb_m85_hand_props: [Handle<WorldAsset>; 8],
+    // M87 `AFTERLIGHT` Song Bronze Interior GI Light Fixtures (2 GLBs — AR7 66/66!)
+    pub glb_m87_bronze_incense_censer: Handle<WorldAsset>,
+    pub glb_m87_palace_floor_brazier: Handle<WorldAsset>,
+    // M88 Subterranean Tomb-City Bronze-Mirror & Jade Sun-Seal Optical Puzzle GLBs (2 GLBs — AR7 68/68!)
+    pub glb_m88_bronze_mirror_stand: Handle<WorldAsset>,
+    pub glb_m88_jade_sun_seal_pedestal: Handle<WorldAsset>,
+    pub glb_m89_guqin_zither_prop: Handle<WorldAsset>,
+    pub glb_m89_iron_chain_hook_weapon: Handle<WorldAsset>,
     // M39 Northern Song Indoor & Outdoor Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂立轴`)
     pub m39_signage: [Handle<Image>; 14],
     // Single-primitive meshes for GPU-instanced 1,600+ crowd citizens
@@ -1004,6 +1029,39 @@ impl ProceduralTextures {
             glb_m81_song_dragon_pillar: glb("m81_boss_lairs/m81_song_dragon_pillar"),
             glb_m81_iron_war_brazier: glb("m81_boss_lairs/m81_iron_war_brazier"),
             glb_m81_lair_war_banner: glb("m81_boss_lairs/m81_lair_war_banner"),
+            glb_m82_song_river_lotus_lantern: glb(
+                "m82_song_festivals/m82_song_river_lotus_lantern",
+            ),
+            glb_m82_festival_lantern_boat: glb("m82_song_festivals/m82_festival_lantern_boat"),
+            glb_m82_diancha_tea_contest_stall: glb(
+                "m82_song_festivals/m82_diancha_tea_contest_stall",
+            ),
+            glb_m83_timber_war_balcony: glb("m83_citadel_raid/m83_timber_war_balcony"),
+            glb_m83_imperial_set_vault_chest: glb("m83_citadel_raid/m83_imperial_set_vault_chest"),
+            glb_m83_iron_pagoda_boss_statue: glb("m83_citadel_raid/m83_iron_pagoda_boss_statue"),
+            glb_m84_imperial_wishing_lantern: glb(
+                "m84_interactive_festivals/m84_imperial_wishing_lantern",
+            ),
+            glb_m84_diancha_whisk_table: glb("m84_interactive_festivals/m84_diancha_whisk_table"),
+            glb_m84_lantern_pier_boarding_arch: glb(
+                "m84_interactive_festivals/m84_lantern_pier_boarding_arch",
+            ),
+            glb_m85_hand_props: [
+                glb("m85_song_hand_props/m85_bamboo_tea_whisk"),
+                glb("m85_song_hand_props/m85_silk_lotus_hand_lantern"),
+                glb("m85_song_hand_props/m85_folding_silk_fan"),
+                glb("m85_song_hand_props/m85_calligraphy_scroll_brush"),
+                glb("m85_song_hand_props/m85_song_iron_wok_cleaver"),
+                glb("m85_song_hand_props/m85_lacquer_wine_gourd"),
+                glb("m85_song_hand_props/m85_oiled_paper_umbrella"),
+                glb("m85_song_hand_props/m85_song_pipa_lute"),
+            ],
+            glb_m87_bronze_incense_censer: glb("m87_gi_fixtures/m87_bronze_incense_censer"),
+            glb_m87_palace_floor_brazier: glb("m87_gi_fixtures/m87_palace_floor_brazier"),
+            glb_m88_bronze_mirror_stand: glb("m88_tomb_puzzle/m88_song_bronze_mirror_stand"),
+            glb_m88_jade_sun_seal_pedestal: glb("m88_tomb_puzzle/m88_jade_sun_seal_pedestal"),
+            glb_m89_guqin_zither_prop: glb("m89_companion_relics/m89_guqin_zither_prop"),
+            glb_m89_iron_chain_hook_weapon: glb("m89_companion_relics/m89_iron_chain_hook_weapon"),
             m39_signage: [
                 asset_server.load("textures/m39_signage/plaque_qinghe_winehouse.png"),
                 asset_server.load("textures/m39_signage/plaque_jianzhan_teahouse.png"),
@@ -1279,6 +1337,27 @@ impl ProceduralTextures {
             &self.glb_m81_song_dragon_pillar,
             &self.glb_m81_iron_war_brazier,
             &self.glb_m81_lair_war_banner,
+            &self.glb_m82_song_river_lotus_lantern,
+            &self.glb_m82_festival_lantern_boat,
+            &self.glb_m82_diancha_tea_contest_stall,
+            &self.glb_m83_timber_war_balcony,
+            &self.glb_m83_imperial_set_vault_chest,
+            &self.glb_m83_iron_pagoda_boss_statue,
+            &self.glb_m84_imperial_wishing_lantern,
+            &self.glb_m84_diancha_whisk_table,
+            &self.glb_m84_lantern_pier_boarding_arch,
+            &self.glb_m85_hand_props[0],
+            &self.glb_m85_hand_props[1],
+            &self.glb_m85_hand_props[2],
+            &self.glb_m85_hand_props[3],
+            &self.glb_m85_hand_props[4],
+            &self.glb_m85_hand_props[5],
+            &self.glb_m85_hand_props[6],
+            &self.glb_m85_hand_props[7],
+            &self.glb_m88_bronze_mirror_stand,
+            &self.glb_m88_jade_sun_seal_pedestal,
+            &self.glb_m89_guqin_zither_prop,
+            &self.glb_m89_iron_chain_hook_weapon,
             &self.prop_market_crates,
             &self.prop_stoneware,
             &self.prop_marsh_rug,

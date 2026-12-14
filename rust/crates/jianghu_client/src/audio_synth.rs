@@ -340,6 +340,7 @@ pub struct ShowcaseAudioRecorder {
     themes: Vec<(u64, ZoneTheme)>,
     soundscapes: Vec<(u64, M78BiomeSoundscape)>,
     wildlife_cues: Vec<(u64, M78WildlifeCue)>,
+    pub festival_bed_gain: f32,
     base_tick: Option<u64>,
     max_rel_tick: u64,
 }
@@ -351,6 +352,7 @@ impl ShowcaseAudioRecorder {
             themes: Vec::with_capacity(64),
             soundscapes: Vec::with_capacity(64),
             wildlife_cues: Vec::with_capacity(128),
+            festival_bed_gain: 0.0,
             base_tick: None,
             max_rel_tick: 0,
         }
@@ -426,6 +428,11 @@ impl ShowcaseAudioRecorder {
             ));
         }
         mix_m78_biome_season_bed(&mut buf_l, &mut buf_r, &scape_timeline);
+
+        // 1c. M82 Living Song Festival Night Spectacles Bed (`西湖放河灯` bamboo flute & ceremonial drum)
+        if self.festival_bed_gain > 0.001 {
+            mix_m82_festival_drum_flute_bed(&mut buf_l, &mut buf_r, self.festival_bed_gain);
+        }
 
         // 2. Mix every deterministic spatial combat/destruction SFX cue
         let mut sfx_seed = 0x517c_c1b7_2722_0a95u64;
@@ -1458,6 +1465,66 @@ pub fn mix_m78_wildlife_cue(
     }
 }
 
+/// M82 Northern Song Festival Ceremonial Bed (`大宋灯节 · 鼓笛和鸣`):
+/// Synthesizes warm *tanggu* (`堂鼓`) ceremonial lantern-boat drum beats, pentatonic Jiangnan
+/// *dizi* bamboo flute phrases (`宫商角徵羽`), and rhythmic *paiban* wooden clapper accents
+/// framing the `茶百戏` tea-contest crowds.
+pub fn mix_m82_festival_drum_flute_bed(l: &mut [f32], r: &mut [f32], gain: f32) {
+    let n = l.len().min(r.len());
+    if n < 256 || gain <= 0.0 {
+        return;
+    }
+    let g = gain.clamp(0.0, 1.0);
+    // D-major Jiangnan pentatonic (`D5, E5, F#5, A5, B5, A5, F#5, E5`)
+    const DIZI_HZ: [f32; 8] = [
+        587.33, 659.25, 739.99, 880.00, 987.77, 880.00, 739.99, 659.25,
+    ];
+    let total_secs = n as f32 / SAMPLE_RATE as f32;
+    let beat_s = 0.625f32; // warm 96 BPM ceremonial lantern-parade cadence
+    let mut step = 0usize;
+    let mut t_s = 0.18f32;
+    while t_s < total_secs - 0.35 {
+        let start = (t_s * SAMPLE_RATE as f32) as usize;
+        // Ceremonial *tanggu* low-pitched skin drum on beats 0 & 2
+        if step.is_multiple_of(2) {
+            let accent = if step.is_multiple_of(4) { 1.0 } else { 0.72 };
+            mix_sweep(
+                l,
+                r,
+                start,
+                118.0,
+                52.0,
+                0.28,
+                0.15 * accent * g,
+                0.76,
+                0.76,
+            );
+        }
+        // Crisp *paiban* bamboo clapper on off-beat for `茶百戏` crowd rhythm
+        if step % 4 == 3 {
+            let pan = if (step / 4).is_multiple_of(2) {
+                -0.32
+            } else {
+                0.32
+            };
+            let (gl, gr) = pan_gains(pan, 0.08 * g);
+            mix_bell(l, r, start, 1_480.0, 0.065, 0.45, gl, gr);
+        }
+        // Soaring Song *dizi* bamboo flute motif every 2 beats
+        if step.is_multiple_of(2) {
+            let hz = DIZI_HZ[(step / 2) % DIZI_HZ.len()];
+            let pan = if (step / 2).is_multiple_of(2) {
+                -0.38
+            } else {
+                0.38
+            };
+            mix_flute_note(l, r, start, hz, 1.05, 0.052 * g, pan);
+        }
+        t_s += beat_s;
+        step += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1528,5 +1595,26 @@ mod tests {
         let energy: f32 = l.iter().map(|&x| x * x).sum();
         assert!(peak.is_finite() && peak > 0.04 && peak <= 0.95);
         assert!(energy > 1.0);
+    }
+
+    #[test]
+    fn m82_festival_drum_flute_bed_synthesizes_clean_bounded_pentatonic_ambience() {
+        let n = (SAMPLE_RATE as usize) * 3;
+        let mut l = vec![0.0f32; n];
+        let mut r = vec![0.0f32; n];
+        mix_m82_festival_drum_flute_bed(&mut l, &mut r, 0.55);
+        let rms = (l.iter().map(|&x| x * x).sum::<f32>() / n as f32).sqrt();
+        let peak = l
+            .iter()
+            .chain(r.iter())
+            .fold(0.0f32, |acc, &x| acc.max(x.abs()));
+        assert!(
+            rms.is_finite() && rms > 0.002,
+            "festival bed too quiet: {rms}"
+        );
+        assert!(
+            peak.is_finite() && peak <= 0.45,
+            "festival bed too hot: {peak}"
+        );
     }
 }

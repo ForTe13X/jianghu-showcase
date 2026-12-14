@@ -150,8 +150,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let winter_frost = clamp((season_f - 2.15) / 0.85, 0.0, 1.0) * smoothstep(0.45, 0.95, tip);
     col = mix(col, vec3<f32>(0.68, 0.72, 0.76) * max(max_c, 0.35), winter_frost * 0.42);
 
-    // Subtle sunlit tip warmth / backlit blade translucency
-    col = col * (0.94 + 0.14 * tip);
+    // M85 Report 60 / v44 A20: physically motivated sunlit leaf translucency (`0.42` backlit glow)
+    // eliminates dark silhouette crushing on maple, willow, bamboo & meadow crowns under low sun!
+    let back_glow = 0.42 * smoothstep(0.18, 0.92, tip);
+    let warm_trans = vec3<f32>(1.14, 1.06, 0.78);
+    col = col * (0.95 + 0.16 * tip) + col * warm_trans * back_glow * 0.24;
 
     // Live rain wetness sheen on swaying grass & reeds
     if wetness > 0.01 {

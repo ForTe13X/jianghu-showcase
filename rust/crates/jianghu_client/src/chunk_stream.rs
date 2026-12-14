@@ -185,30 +185,30 @@ pub fn init_continent_chunk_streamer(
         &tex.prairie_understory,
         [0.44, 0.54, 0.30],
         0.38,
-        0.24,
+        0.40,
     );
 
     let tree_foliage_mats = [
-        make_spray_mat(materials, &tex.birch_spray, [0.44, 0.52, 0.36], 0.34, 0.28), // Willow
+        make_spray_mat(materials, &tex.birch_spray, [0.44, 0.52, 0.36], 0.34, 0.42), // Willow
         make_spray_mat(
             materials,
             &tex.woodland_bough,
             [0.30, 0.40, 0.30],
             0.36,
-            0.22,
+            0.36,
         ), // Pine
-        make_spray_mat(materials, &tex.oak_spray, [0.68, 0.30, 0.20], 0.34, 0.28),   // Maple
-        make_spray_mat(materials, &tex.birch_spray, [0.76, 0.64, 0.30], 0.34, 0.30), // Ginkgo
-        make_spray_mat(materials, &tex.birch_spray, [0.58, 0.64, 0.38], 0.36, 0.30), // Birch
-        make_spray_mat(materials, &tex.oak_spray, [0.80, 0.58, 0.22], 0.34, 0.28),   // HuYangPoplar
+        make_spray_mat(materials, &tex.oak_spray, [0.68, 0.30, 0.20], 0.34, 0.44), // Maple (Report 60 backlit!)
+        make_spray_mat(materials, &tex.birch_spray, [0.76, 0.64, 0.30], 0.34, 0.44), // Ginkgo
+        make_spray_mat(materials, &tex.birch_spray, [0.58, 0.64, 0.38], 0.36, 0.42), // Birch
+        make_spray_mat(materials, &tex.oak_spray, [0.80, 0.58, 0.22], 0.34, 0.42), // HuYangPoplar
         make_spray_mat(
             materials,
             &tex.woodland_bough,
             [0.24, 0.35, 0.28],
             0.36,
-            0.20,
+            0.36,
         ), // CliffCypress
-        make_spray_mat(materials, &tex.birch_spray, [0.82, 0.58, 0.64], 0.34, 0.30), // PeachBlossom
+        make_spray_mat(materials, &tex.birch_spray, [0.82, 0.58, 0.64], 0.34, 0.44), // PeachBlossom
     ];
 
     let all_kinds = [

@@ -13,9 +13,13 @@
 use crate::{
     actors::{build_ring_mesh, m, sim_yaw_quat},
     foliage_arch::tiled_box_mesh,
-    textures::ProceduralTextures,
+    interior_gi_m87::{
+        AfterlightBounceLight, ShaftKind, SongGiZone, SongVolumetricShaftExt,
+        SongVolumetricShaftMaterial, SongVolumetricShaftParams, VolumetricShaftBeam,
+    },
+    textures::{ProceduralTextures, SongWeatheredFacadeMaterial},
 };
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::{ecs::system::SystemParam, light::NotShadowCaster, pbr::ExtendedMaterial, prelude::*};
 use jianghu_world::{
     PropKind, TOMB_FLOOR_Y_MM, TombBossKind, TombPuzzleKind, TombRoomRole, TombSiteId,
 };
@@ -59,6 +63,77 @@ pub struct TombBossVis {
 #[derive(Component)]
 pub struct TombLootDropVis;
 
+/// M88 Rotating Song bronze mirror stand (`m88_song_bronze_mirror_stand.glb`).
+#[derive(Component)]
+pub struct TombMirrorVis {
+    pub id: u8,
+}
+
+/// M88 Active optical light-beam segment connecting Skylight Oculus -> Mirrors 0..2 -> Jade Sun-Seal.
+#[derive(Component)]
+pub struct TombLightBeamVis {
+    pub seg_idx: usize,
+}
+
+/// M88 Sculpted Imperial Jade Sun-Seal Pedestal (`m88_jade_sun_seal_pedestal.glb`) relic halo.
+#[derive(Component)]
+pub struct TombJadeSealHaloVis;
+
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct TombM88OpticalParams<'w, 's> {
+    shaft_mats: ResMut<'w, Assets<SongVolumetricShaftMaterial>>,
+    mirror_q: Query<
+        'w,
+        's,
+        (&'static TombMirrorVis, &'static mut Transform),
+        (
+            Without<TombGateVis>,
+            Without<TombChestVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombLightBeamVis>,
+            Without<TombJadeSealHaloVis>,
+        ),
+    >,
+    beam_q: Query<
+        'w,
+        's,
+        (
+            &'static TombLightBeamVis,
+            &'static mut Transform,
+            &'static mut Visibility,
+        ),
+        (
+            Without<TombGateVis>,
+            Without<TombChestVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombPropVis>,
+            Without<TombMirrorVis>,
+            Without<TombJadeSealHaloVis>,
+        ),
+    >,
+    seal_halo_q: Query<
+        'w,
+        's,
+        (
+            &'static TombJadeSealHaloVis,
+            &'static mut Transform,
+            &'static mut Visibility,
+        ),
+        (
+            Without<TombGateVis>,
+            Without<TombChestVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombPropVis>,
+            Without<TombMirrorVis>,
+            Without<TombLightBeamVis>,
+        ),
+    >,
+}
+
 #[derive(Resource)]
 pub struct TombRenderState {
     pub spawned_revision: u32,
@@ -68,16 +143,17 @@ pub struct TombRenderState {
     pub sphere_m: Handle<Mesh>,
     pub ring_m: Handle<Mesh>,
     pub beam_cyl_m: Handle<Mesh>,
-    pub floor_mat: Handle<StandardMaterial>,
-    pub boss_floor_mat: Handle<StandardMaterial>,
-    pub cavern_bedrock_mat: Handle<StandardMaterial>,
+    pub floor_mat: Handle<SongWeatheredFacadeMaterial>,
+    pub boss_floor_mat: Handle<SongWeatheredFacadeMaterial>,
+    pub cavern_bedrock_mat: Handle<SongWeatheredFacadeMaterial>,
     pub cavern_water_mat: Handle<StandardMaterial>,
-    pub wall_mat: Handle<StandardMaterial>,
+    pub wall_mat: Handle<SongWeatheredFacadeMaterial>,
     pub secret_wall_mat: Handle<StandardMaterial>,
     pub gate_iron_mat: Handle<StandardMaterial>,
     pub gold_mat: Handle<StandardMaterial>,
     pub jade_off_mat: Handle<StandardMaterial>,
     pub jade_on_mat: Handle<StandardMaterial>,
+    pub beam_core_mat: Handle<StandardMaterial>,
     pub fire_on_mat: Handle<StandardMaterial>,
     pub chest_epic_mat: Handle<StandardMaterial>,
     pub chest_rare_mat: Handle<StandardMaterial>,
@@ -88,12 +164,14 @@ pub struct TombRenderState {
     pub loot_spawned: FxHashMap<u32, Entity>,
 }
 
-/// Spawns the 5 Overworld Secret Tomb Entrance Archways (`tomb_portal_arch.glb`) & initializes
-/// reusable PBR material/mesh handles for zero-hitch dynamic PCG subterranean rebuilds.
+/// Spawns the 6 Overworld Secret Tomb Entrance Archways (`tomb_portal_arch.glb`) & initializes
+/// reusable 2K-weathered PBR material/mesh handles for zero-hitch dynamic PCG subterranean rebuilds.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_overworld_tomb_entrances(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    facade_materials: &mut Assets<SongWeatheredFacadeMaterial>,
     tex: &ProceduralTextures,
     scene: &jianghu_world::SettlementScene,
 ) {
@@ -132,51 +210,106 @@ pub fn spawn_overworld_tomb_entrances(
             });
     }
 
-    let floor_mat =
-        tex.mossy_flagstone
-            .to_material(materials, Color::srgb(0.76, 0.78, 0.78), 0.74, 0.04);
-    let boss_floor_mat =
-        tex.mossy_flagstone
-            .to_material(materials, Color::srgb(0.72, 0.75, 0.78), 0.68, 0.08);
-    let cavern_bedrock_mat =
-        tex.cliff_strata
-            .to_material(materials, Color::srgb(0.42, 0.44, 0.48), 0.90, 0.02);
+    // M88 Zero-Bloat 2K Weathered Basalt/Obsidian PBR + 0.85m Plinth Contact AO + Live AFTERLIGHT 6-Lobe GI!
+    let floor_mat = tex.cinema_flagstone.to_weathered_facade_material(
+        facade_materials,
+        Color::srgb(0.56, 0.60, 0.64),
+        0.70,
+        0.06,
+        0.94,
+        0.72,
+        0.35,
+        1.15,
+        0.26,
+        0.85,
+        0.24,
+    );
+    let boss_floor_mat = tex.cinema_flagstone.to_weathered_facade_material(
+        facade_materials,
+        Color::srgb(0.50, 0.55, 0.62),
+        0.62,
+        0.08,
+        0.96,
+        0.58,
+        0.42,
+        1.05,
+        0.24,
+        0.85,
+        0.20,
+    );
+    let cavern_bedrock_mat = tex.cinema_cliff_granite.to_weathered_facade_material(
+        facade_materials,
+        Color::srgb(0.38, 0.42, 0.48),
+        0.86,
+        0.02,
+        1.05,
+        0.84,
+        0.65,
+        0.85,
+        0.22,
+        1.20,
+        0.38,
+    );
     let cavern_water_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.03, 0.11, 0.15),
+        base_color: Color::srgb(0.05, 0.16, 0.22),
         normal_map_texture: Some(tex.water_normal.clone()),
-        emissive: LinearRgba::new(0.008, 0.055, 0.075, 1.0),
+        emissive: LinearRgba::new(0.015, 0.085, 0.115, 1.0),
         perceptual_roughness: 0.10,
         metallic: 0.22,
         reflectance: 0.90,
         ..default()
     });
-    let wall_mat =
-        tex.fortress_ashlar
-            .to_material(materials, Color::srgb(0.46, 0.48, 0.50), 0.86, 0.04);
+    let wall_mat = tex.cinema_ashlar_wall.to_weathered_facade_material(
+        facade_materials,
+        Color::srgb(0.46, 0.50, 0.56),
+        0.82,
+        0.05,
+        1.04,
+        0.76,
+        0.88,
+        1.15,
+        0.26,
+        0.95,
+        0.28,
+    );
     let secret_wall_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.34, 0.50, 0.48),
-        base_color_texture: Some(tex.fortress_ashlar.diffuse.clone()),
-        normal_map_texture: Some(tex.fortress_ashlar.normal.clone()),
-        emissive: LinearRgba::new(0.012, 0.062, 0.056, 1.0),
-        perceptual_roughness: 0.78,
+        base_color: Color::srgb(0.54, 0.64, 0.62),
+        base_color_texture: Some(tex.cinema_ashlar_wall.diffuse.clone()),
+        normal_map_texture: Some(tex.cinema_ashlar_wall.normal.clone()),
+        metallic_roughness_texture: Some(tex.cinema_ashlar_wall.arm.clone()),
+        emissive: LinearRgba::new(0.004, 0.022, 0.020, 1.0),
+        perceptual_roughness: 0.84,
         ..default()
     });
     let gate_iron_mat =
         tex.bare_steel
-            .to_material(materials, Color::srgb(0.24, 0.27, 0.30), 0.46, 0.78);
+            .to_material(materials, Color::srgb(0.32, 0.36, 0.40), 0.46, 0.78);
     let gold_mat = tex
         .brass
         .to_material(materials, Color::srgb(0.88, 0.70, 0.28), 0.30, 0.86);
     let jade_off_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.18, 0.38, 0.34),
-        emissive: LinearRgba::new(0.06, 0.22, 0.18, 1.0),
-        perceptual_roughness: 0.44,
+        base_color: Color::srgb(0.36, 0.56, 0.52),
+        base_color_texture: Some(tex.cinema_flagstone.diffuse.clone()),
+        normal_map_texture: Some(tex.cinema_flagstone.normal.clone()),
+        metallic_roughness_texture: Some(tex.cinema_flagstone.arm.clone()),
+        emissive: LinearRgba::new(0.02, 0.11, 0.09, 1.0),
+        perceptual_roughness: 0.52,
         ..default()
     });
     let jade_on_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.30, 0.96, 0.82),
-        emissive: LinearRgba::new(0.45, 2.85, 2.35, 1.0),
-        perceptual_roughness: 0.20,
+        base_color: Color::srgb(0.46, 0.96, 0.86),
+        base_color_texture: Some(tex.cinema_flagstone.diffuse.clone()),
+        normal_map_texture: Some(tex.cinema_flagstone.normal.clone()),
+        emissive: LinearRgba::new(0.32, 1.95, 1.65, 1.0),
+        perceptual_roughness: 0.28,
+        ..default()
+    });
+    let beam_core_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.56, 0.98, 0.94, 0.86),
+        emissive: LinearRgba::new(0.85, 2.35, 2.15, 1.0),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        cull_mode: None,
         ..default()
     });
     let fire_on_mat = materials.add(StandardMaterial {
@@ -226,6 +359,7 @@ pub fn spawn_overworld_tomb_entrances(
         gold_mat,
         jade_off_mat,
         jade_on_mat,
+        beam_core_mat,
         fire_on_mat,
         chest_epic_mat,
         chest_rare_mat,
@@ -247,6 +381,7 @@ pub fn sync_tomb_dungeon_scene(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut state: ResMut<TombRenderState>,
+    mut optical: TombM88OpticalParams,
     mut gate_q: Query<(&TombGateVis, &mut Transform, &mut Visibility)>,
     mut puzzle_q: Query<
         (&TombPuzzleVis, &mut MeshMaterial3d<StandardMaterial>),
@@ -299,8 +434,8 @@ pub fn sync_tomb_dungeon_scene(
         let root_ent = commands
             .spawn((TombCityRoot, Transform::IDENTITY, Visibility::Visible))
             .with_children(|root| {
-                // 0) Continuous Subterranean Basalt Cavern Bedrock + Glowing Sunken Aqueduct Floor
-                //    (eliminates empty black void corners & gives genuine Nokron/Catacomb depth!)
+                // 0) Continuous Subterranean Basalt Cavern Bedrock + Vaulted Rock Cavern Ceiling Canopy
+                //    (eliminates pitch-black void sky above cutaway walls & frames cyan skylight oculi!)
                 let cx0 = m(layout.origin_x_mm);
                 let cz0 = m(layout.origin_z_mm - 26_000);
                 let bedrock_mesh = meshes.add(tiled_box_mesh(124.0, 0.6, 124.0, 2.8));
@@ -309,6 +444,36 @@ pub fn sync_tomb_dungeon_scene(
                     MeshMaterial3d(state.cavern_bedrock_mat.clone()),
                     Transform::from_xyz(cx0, floor_y - 1.45, cz0),
                 ));
+                let ceiling_mesh = meshes.add(tiled_box_mesh(124.0, 0.7, 124.0, 3.0));
+                root.spawn((
+                    Mesh3d(ceiling_mesh),
+                    MeshMaterial3d(state.cavern_bedrock_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(cx0, floor_y + 6.85, cz0),
+                ));
+                // Soft cavern ceiling bounce lights so carved stone roof & upper walls show rich 2K relief
+                for &(rlx, rlz) in &[
+                    (cx0, m(layout.origin_z_mm - 5_500)),
+                    (cx0, m(layout.origin_z_mm - 13_500)),
+                    (
+                        m(layout.light_puzzle.seal_x_mm),
+                        m(layout.light_puzzle.seal_z_mm + 2_000),
+                    ),
+                    (m(layout.boss_x_mm), m(layout.boss_z_mm + 1_200)),
+                    (m(layout.boss_x_mm - 4_500), m(layout.boss_z_mm - 2_000)),
+                    (m(layout.boss_x_mm + 4_500), m(layout.boss_z_mm - 2_000)),
+                ] {
+                    root.spawn((
+                        PointLight {
+                            color: Color::srgb(0.62, 0.82, 0.94),
+                            intensity: 95_000.0,
+                            range: 26.0,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(rlx, floor_y + 5.25, rlz),
+                    ));
+                }
                 for side in [-1.0f32, 1.0f32] {
                     let water_mesh = meshes.add(tiled_box_mesh(3.8, 0.16, 66.0, 2.2));
                     root.spawn((
@@ -393,10 +558,13 @@ pub fn sync_tomb_dungeon_scene(
                             | TombRoomRole::BossVault
                     ) && room.id < 10
                     {
-                        let wall_h = 3.2f32;
+                        let wall_h = 5.4f32;
                         if matches!(
                             room.role,
-                            TombRoomRole::BossVault | TombRoomRole::SecretAlcove
+                            TombRoomRole::BossVault
+                                | TombRoomRole::SecretAlcove
+                                | TombRoomRole::PuzzleSanctum
+                                | TombRoomRole::GuardHall
                         ) {
                             let wm = meshes.add(tiled_box_mesh(rw + 1.0, wall_h, 0.8, 2.2));
                             root.spawn((
@@ -411,7 +579,9 @@ pub fn sync_tomb_dungeon_scene(
                         }
                         if matches!(
                             room.role,
-                            TombRoomRole::BossVault | TombRoomRole::EntryShrine
+                            TombRoomRole::BossVault
+                                | TombRoomRole::EntryShrine
+                                | TombRoomRole::PuzzleSanctum
                         ) {
                             for side in [-1.0f32, 1.0f32] {
                                 let wm = meshes.add(tiled_box_mesh(0.8, wall_h, rd + 0.6, 2.2));
@@ -425,6 +595,15 @@ pub fn sync_tomb_dungeon_scene(
                                     ),
                                 ));
                             }
+                        }
+                        // Overhead Song stone arch crossbeams anchoring cavern ceiling visually
+                        let rib_m = meshes.add(tiled_box_mesh(rw + 1.2, 0.55, 0.65, 1.8));
+                        for &rz_off in &[-rd * 0.28, rd * 0.28] {
+                            root.spawn((
+                                Mesh3d(rib_m.clone()),
+                                MeshMaterial3d(state.wall_mat.clone()),
+                                Transform::from_xyz(cx, floor_y + 5.65, cz + rz_off),
+                            ));
                         }
                         for &(sx, sz) in &[(-1.0f32, -1.0f32), (1.0, -1.0)] {
                             let lx = cx + sx * (rw * 0.42);
@@ -474,41 +653,112 @@ pub fn sync_tomb_dungeon_scene(
                                     .with_scale(Vec3::new(0.46, 0.26, 0.34)),
                             ));
                         }
-                        // M35 Leartes/Meshingun vertical complexity: tattered crimson-gold banners,
-                        // guardian statues & cool top-down subterranean shaft contrast in BossVault & GuardHall!
-                        if matches!(room.role, TombRoomRole::BossVault | TombRoomRole::GuardHall) {
-                            let shaft_mat = materials.add(StandardMaterial {
-                                base_color: Color::srgba(0.42, 0.74, 0.96, 0.085),
-                                emissive: LinearRgba::new(0.24, 0.62, 0.94, 1.0),
-                                alpha_mode: AlphaMode::Add,
-                                unlit: true,
-                                cull_mode: None,
-                                ..default()
+                        // M88 Band-Free `Jimenez IGN` Cyan Skylight Oculus Shafts + Warm Sculpted Bronze Braziers!
+                        // Pairs `AFTERLIGHT` 6-lobe cool-cyan skylight bounce with warm amber brazier chiaroscuro.
+                        if matches!(
+                            room.role,
+                            TombRoomRole::EntryShrine
+                                | TombRoomRole::GuardHall
+                                | TombRoomRole::PuzzleSanctum
+                                | TombRoomRole::BossVault
+                        ) {
+                            let (sx, sz, beam_w) = if room.role == TombRoomRole::PuzzleSanctum {
+                                (
+                                    m(layout.light_puzzle.oculus_x_mm),
+                                    m(layout.light_puzzle.oculus_z_mm),
+                                    1.65f32,
+                                )
+                            } else {
+                                (cx - 1.2, cz - 0.8, 2.10f32)
+                            };
+                            let ign_shaft_mat = optical.shaft_mats.add(ExtendedMaterial {
+                                base: StandardMaterial {
+                                    base_color: Color::srgba(0.46, 0.84, 0.96, 0.115),
+                                    unlit: true,
+                                    alpha_mode: AlphaMode::Blend,
+                                    cull_mode: None,
+                                    depth_bias: 1.0,
+                                    ..default()
+                                },
+                                extension: SongVolumetricShaftExt {
+                                    shaft_cfg: SongVolumetricShaftParams {
+                                        tint_opacity: Vec4::new(0.48, 0.86, 0.98, 0.115),
+                                        anim_params: Vec4::new(0.0, 0.18, 2.8, 1.95),
+                                    },
+                                },
                             });
                             root.spawn((
                                 Mesh3d(state.beam_cyl_m.clone()),
-                                MeshMaterial3d(shaft_mat),
+                                MeshMaterial3d(ign_shaft_mat.clone()),
                                 NotShadowCaster,
-                                Transform::from_xyz(cx - 1.4, floor_y + 4.4, cz - 0.8)
+                                Transform::from_xyz(sx, floor_y + 4.4, sz)
                                     .with_rotation(Quat::from_euler(
                                         EulerRot::XYZ,
-                                        0.14,
+                                        0.08,
                                         0.0,
-                                        -0.18,
+                                        -0.10,
                                     ))
-                                    .with_scale(Vec3::new(2.2, 10.5, 2.2)),
+                                    .with_scale(Vec3::new(beam_w, 9.6, beam_w)),
+                                VolumetricShaftBeam {
+                                    kind: ShaftKind::GoldenSunbeam,
+                                    base_opacity: 0.115,
+                                    mat_handle: ign_shaft_mat,
+                                },
                             ));
-                            // Cool top-down daylight-ish fill contrasting warm torch/brazier highlights
+                            // Cool cyan skylight oculus bounce fill contrasting warm bronze palace braziers
                             root.spawn((
                                 PointLight {
-                                    color: Color::srgb(0.56, 0.78, 1.0),
-                                    intensity: 74_000.0,
-                                    range: 20.0,
+                                    color: Color::srgb(0.46, 0.82, 0.98),
+                                    intensity: 68_000.0,
+                                    range: 19.0,
                                     shadow_maps_enabled: false,
                                     ..default()
                                 },
-                                Transform::from_xyz(cx - 1.6, floor_y + 7.2, cz - 0.6),
+                                Transform::from_xyz(sx, floor_y + 6.4, sz),
                             ));
+                        }
+                        // M88 Sculpted Palace Bronze Braziers (`m87_palace_floor_brazier.glb`) +
+                        // Warm `AFTERLIGHT` Indirect Bounce Probes flanking key subterranean halls!
+                        if matches!(
+                            room.role,
+                            TombRoomRole::EntryShrine
+                                | TombRoomRole::PuzzleSanctum
+                                | TombRoomRole::BossVault
+                        ) {
+                            let brazier_off = if room.role == TombRoomRole::BossVault {
+                                4.4f32
+                            } else {
+                                3.1f32
+                            };
+                            for (bi, &side) in [-1.0f32, 1.0f32].iter().enumerate() {
+                                let bx = cx + side * brazier_off;
+                                let bz = cz
+                                    + if room.role == TombRoomRole::PuzzleSanctum {
+                                        0.4
+                                    } else {
+                                        -1.2
+                                    };
+                                root.spawn((
+                                    WorldAssetRoot(tex.glb_m87_palace_floor_brazier.clone()),
+                                    Transform::from_xyz(bx, floor_y, bz)
+                                        .with_rotation(Quat::from_rotation_y(side * 0.45)),
+                                ));
+                                root.spawn((
+                                    PointLight {
+                                        color: Color::srgb(1.0, 0.66, 0.28),
+                                        intensity: 95_000.0,
+                                        range: 17.5,
+                                        shadow_maps_enabled: false,
+                                        ..default()
+                                    },
+                                    Transform::from_xyz(bx, floor_y + 1.35, bz),
+                                    AfterlightBounceLight {
+                                        zone: SongGiZone::UndergroundTombHall,
+                                        base_lumens: 95_000.0,
+                                        phase: (room.id as f32) * 1.1 + bi as f32 * 0.8,
+                                    },
+                                ));
+                            }
                         }
                         if room.role == TombRoomRole::BossVault {
                             // 4 flanking Soulslike stone guardian statues on carved plinths + imperial wall banners
@@ -580,11 +830,11 @@ pub fn sync_tomb_dungeon_scene(
                             PointLight {
                                 color: light_col,
                                 intensity: if room.role == TombRoomRole::BossVault {
-                                    320_000.0
+                                    440_000.0
                                 } else {
-                                    215_000.0
+                                    310_000.0
                                 },
-                                range: 22.0,
+                                range: 26.0,
                                 shadow_maps_enabled: false,
                                 ..default()
                             },
@@ -668,6 +918,7 @@ pub fn sync_tomb_dungeon_scene(
                     let pz = m(pz_node.z_mm);
                     match pz_node.kind {
                         TombPuzzleKind::BaguaPlate => {
+                            // Carved octagonal nephrite-jade stone relief dais + golden bronze Bagua border ring!
                             root.spawn((
                                 TombPuzzleVis {
                                     id: pz_node.id,
@@ -675,8 +926,14 @@ pub fn sync_tomb_dungeon_scene(
                                 },
                                 Mesh3d(state.cyl_m.clone()),
                                 MeshMaterial3d(state.jade_off_mat.clone()),
-                                Transform::from_xyz(px, floor_y + 0.08, pz)
-                                    .with_scale(Vec3::new(2.2, 0.14, 2.2)),
+                                Transform::from_xyz(px, floor_y + 0.07, pz)
+                                    .with_scale(Vec3::new(1.85, 0.14, 1.85)),
+                            ));
+                            root.spawn((
+                                Mesh3d(state.ring_m.clone()),
+                                MeshMaterial3d(state.gold_mat.clone()),
+                                Transform::from_xyz(px, floor_y + 0.145, pz)
+                                    .with_scale(Vec3::new(1.06, 1.0, 1.06)),
                             ));
                         }
                         TombPuzzleKind::OilBrazier => {
@@ -709,6 +966,128 @@ pub fn sync_tomb_dungeon_scene(
                         }
                         TombPuzzleKind::CrackedSecretWall => {}
                     }
+                }
+
+                // e2) M88 Interactive 3-Mirror Skylight Optical Beam Puzzle (`青铜聚光镜` + `日晷玄玉印台`)!
+                let lp = &layout.light_puzzle;
+                for mir in &lp.mirrors {
+                    let yaw_rad = f32::from(mir.yaw_octant & 7) * std::f32::consts::FRAC_PI_4;
+                    root.spawn((
+                        TombMirrorVis { id: mir.id },
+                        WorldAssetRoot(tex.glb_m88_bronze_mirror_stand.clone()),
+                        Transform::from_xyz(m(mir.x_mm), floor_y, m(mir.z_mm))
+                            .with_rotation(Quat::from_rotation_y(yaw_rad)),
+                        Visibility::Visible,
+                    ));
+                }
+                // Sculpted Imperial Jade Sun-Seal Pedestal (`m88_jade_sun_seal_pedestal.glb`)
+                let seal_x = m(lp.seal_x_mm);
+                let seal_z = m(lp.seal_z_mm);
+                root.spawn((
+                    WorldAssetRoot(tex.glb_m88_jade_sun_seal_pedestal.clone()),
+                    Transform::from_xyz(seal_x, floor_y, seal_z),
+                    Visibility::Visible,
+                ));
+                // Glowing Relic Seal Activation Halo & Vertical Cyan-Gold Beam when puzzle solved!
+                let seal_shaft_mat = optical.shaft_mats.add(ExtendedMaterial {
+                    base: StandardMaterial {
+                        base_color: Color::srgba(0.38, 0.96, 0.84, 0.16),
+                        unlit: true,
+                        alpha_mode: AlphaMode::Blend,
+                        cull_mode: None,
+                        depth_bias: 1.0,
+                        ..default()
+                    },
+                    extension: SongVolumetricShaftExt {
+                        shaft_cfg: SongVolumetricShaftParams {
+                            tint_opacity: Vec4::new(0.42, 0.98, 0.86, 0.16),
+                            anim_params: Vec4::new(0.0, 0.42, 3.6, 1.75),
+                        },
+                    },
+                });
+                root.spawn((
+                    TombJadeSealHaloVis,
+                    Transform::from_xyz(seal_x, floor_y + 0.08, seal_z),
+                    if lp.seal_unlocked {
+                        Visibility::Visible
+                    } else {
+                        Visibility::Hidden
+                    },
+                ))
+                .with_children(|sp| {
+                    sp.spawn((
+                        Mesh3d(state.ring_m.clone()),
+                        MeshMaterial3d(state.jade_on_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.04, 0.0).with_scale(Vec3::splat(1.65)),
+                    ));
+                    sp.spawn((
+                        Mesh3d(state.beam_cyl_m.clone()),
+                        MeshMaterial3d(seal_shaft_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 3.4, 0.0).with_scale(Vec3::new(0.95, 6.8, 0.95)),
+                        VolumetricShaftBeam {
+                            kind: ShaftKind::IncensePlume,
+                            base_opacity: 0.16,
+                            mat_handle: seal_shaft_mat,
+                        },
+                    ));
+                    sp.spawn((
+                        PointLight {
+                            color: Color::srgb(0.32, 0.98, 0.84),
+                            intensity: 48_000.0,
+                            range: 12.0,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 1.45, 0.0),
+                    ));
+                });
+
+                // 4 Dynamic Horizontal/Oculus Optical Light-Beam Shafts (`Oculus -> M0 -> M1 -> M2 -> Jade Seal`)
+                for seg_idx in 0..4usize {
+                    let beam_halo_mat = optical.shaft_mats.add(ExtendedMaterial {
+                        base: StandardMaterial {
+                            base_color: Color::srgba(0.42, 0.94, 0.90, 0.14),
+                            unlit: true,
+                            alpha_mode: AlphaMode::Blend,
+                            cull_mode: None,
+                            depth_bias: 1.0,
+                            ..default()
+                        },
+                        extension: SongVolumetricShaftExt {
+                            shaft_cfg: SongVolumetricShaftParams {
+                                tint_opacity: Vec4::new(0.46, 0.96, 0.92, 0.14),
+                                anim_params: Vec4::new(0.0, 0.55, 3.2, 1.75),
+                            },
+                        },
+                    });
+                    root.spawn((
+                        TombLightBeamVis { seg_idx },
+                        Transform::from_xyz(seal_x, floor_y + 1.16, seal_z),
+                        Visibility::Hidden,
+                    ))
+                    .with_children(|bp| {
+                        // Slender luminous cyan-jade optical core (`0.09 m` diameter)
+                        bp.spawn((
+                            Mesh3d(state.cyl_m.clone()),
+                            MeshMaterial3d(state.beam_core_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_scale(Vec3::new(0.18, 1.0, 0.18)),
+                        ));
+                        // Silky Jimenez IGN volumetric outer optical aura
+                        bp.spawn((
+                            Mesh3d(state.beam_cyl_m.clone()),
+                            MeshMaterial3d(beam_halo_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_scale(Vec3::new(0.55, 1.0, 0.55)),
+                            VolumetricShaftBeam {
+                                kind: ShaftKind::IncensePlume,
+                                base_opacity: 0.14,
+                                mat_handle: beam_halo_mat,
+                            },
+                        ));
+                    });
                 }
 
                 // f) Tomb Treasure Chests (Secret Epic Reliquary & Shortcut Coffer)
@@ -783,6 +1162,19 @@ pub fn sync_tomb_dungeon_scene(
                 ))
                 .with_children(|bp| {
                     match b.kind {
+                        TombBossKind::IronPagodaDreadlord => {
+                            // M83 Sculpted Blender 5.3 Towering `镇岳铁浮屠 · 幽冥战尊` Lamellar Dreadnought!
+                            bp.spawn((
+                                WorldAssetRoot(tex.glb_m83_iron_pagoda_boss_statue.clone()),
+                                Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::splat(1.12)),
+                            ));
+                            bp.spawn((
+                                Mesh3d(state.ring_m.clone()),
+                                MeshMaterial3d(state.fire_on_mat.clone()),
+                                NotShadowCaster,
+                                Transform::from_xyz(0.0, 0.14, 0.0).with_scale(Vec3::splat(2.15)),
+                            ));
+                        }
                         TombBossKind::CinderWyrmSovereign => {
                             bp.spawn((
                                 WorldAssetRoot(tex.glb_spirit_dragon.clone()),
@@ -955,6 +1347,52 @@ pub fn sync_tomb_dungeon_scene(
             tf.translation = Vec3::new(m(b.x_mm), floor_y + hover, m(b.z_mm));
             tf.rotation = sim_yaw_quat(b.yaw_u16) * Quat::from_rotation_z(stagger_lean);
             tf.scale = Vec3::splat(enrage_scale);
+        }
+    }
+
+    // 2b. M88 Animate Rotating Bronze Mirrors, Optical Light-Beam Chain & Jade Sun-Seal Halo!
+    let lp = &tomb.layout.light_puzzle;
+    for (mv, mut tf) in &mut optical.mirror_q {
+        if let Some(mir) = lp.mirrors.get(mv.id as usize) {
+            let target_yaw = f32::from(mir.yaw_octant & 7) * std::f32::consts::FRAC_PI_4;
+            tf.rotation = tf.rotation.slerp(Quat::from_rotation_y(target_yaw), 0.28);
+        }
+    }
+    for (bv, mut tf, mut vis) in &mut optical.beam_q {
+        let Some(seg) = lp.segments.get(bv.seg_idx) else {
+            *vis = Visibility::Hidden;
+            continue;
+        };
+        if !seg.active {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        *vis = Visibility::Visible;
+        if bv.seg_idx == 0 {
+            // Vertical cyan skylight oculus core descending directly onto Mirror 0 disc (`y = +1.16..+6.8 m`)
+            let mx = m(seg.x1_mm);
+            let mz = m(seg.z1_mm);
+            tf.translation = Vec3::new(mx, floor_y + 3.98, mz);
+            tf.rotation = Quat::IDENTITY;
+            tf.scale = Vec3::new(1.15, 5.64, 1.15);
+        } else {
+            let p0 = Vec3::new(m(seg.x0_mm), floor_y + 1.16, m(seg.z0_mm));
+            let p1 = Vec3::new(m(seg.x1_mm), floor_y + 1.16, m(seg.z1_mm));
+            let delta = p1 - p0;
+            let len = delta.length().max(0.1);
+            let dir = delta / len;
+            tf.translation = (p0 + p1) * 0.5;
+            tf.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
+            let pulse = 1.0 + (t * 5.2 + bv.seg_idx as f32).sin() * 0.08;
+            tf.scale = Vec3::new(pulse, len, pulse);
+        }
+    }
+    for (_, mut tf, mut vis) in &mut optical.seal_halo_q {
+        if lp.seal_unlocked {
+            *vis = Visibility::Visible;
+            tf.rotation = Quat::from_rotation_y(t * 0.95);
+        } else {
+            *vis = Visibility::Hidden;
         }
     }
 

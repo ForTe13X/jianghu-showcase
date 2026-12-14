@@ -42,9 +42,10 @@ pub use continent_pcg::{
 };
 pub use dungeon::{
     BOSS_DROP_TIERS, BossDropTierSpec, TOMB_FLOOR_Y_MM, TOMB_WALL_H_MM, TombBossKind,
-    TombBossProfile, TombChestDef, TombDungeonLayout, TombGateDef, TombMobSpawn, TombPillarDef,
-    TombPropPlacement, TombPuzzleKind, TombPuzzleNode, TombRoomDef, TombRoomRole, TombSiteId,
-    TombSiteMeta, TombTrapGrate,
+    TombBossProfile, TombChestDef, TombDungeonLayout, TombGateDef, TombLightBeamPuzzle,
+    TombLightSegment, TombMirrorRelay, TombMobSpawn, TombPillarDef, TombPropPlacement,
+    TombPuzzleKind, TombPuzzleNode, TombRoomDef, TombRoomRole, TombSiteId, TombSiteMeta,
+    TombTrapGrate,
 };
 pub use geology::{
     GEO_CELL_M, GEO_GRID_N, GEO_MAX_X_M, GEO_MAX_Z_M, GEO_MIN_X_M, GEO_MIN_Z_M, GEO_OASIS_CX_M,

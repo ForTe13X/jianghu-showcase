@@ -4,16 +4,20 @@
 //! frame-accurate offscreen MP4 showcase capture.
 
 mod actors;
+mod anatomy_hud;
 mod audio_synth;
+mod biomech_v11;
 mod botaniq_flora;
 mod capture;
 mod character_ui;
 mod chunk_stream;
+mod companion_render;
 mod crowd_vat;
 mod distant_lod;
 mod empire_transit_render;
 mod foliage_arch;
 mod hud;
+mod interior_gi_m87;
 mod m76_atmosphere_wildlife;
 mod macro_streaming;
 mod open_road_render;
@@ -39,8 +43,8 @@ use actors::{
     m, spawn_actors, sync_articulated_npc_and_creature_limbs, sync_boss_skinned_animations,
     sync_hero_activity_bones_and_weapons, sync_hero_skinned_animation, sync_hero_uniform_and_aura,
     sync_hm08_facs_and_npc_clips, sync_horse_mounts, sync_m81_squads_and_lair_props,
-    sync_mountain_trial_bosses_and_rim_light, sync_npcs_and_projectiles, sync_player_and_telegraph,
-    sync_wuxia_legend_bosses,
+    sync_m85_biomech_v11_and_hand_props, sync_mountain_trial_bosses_and_rim_light,
+    sync_npcs_and_projectiles, sync_player_and_telegraph, sync_wuxia_legend_bosses,
 };
 use audio_synth::{LiveAudioBank, ZoneTheme};
 use bevy::{
@@ -97,6 +101,7 @@ use jianghu_core::{ContentRegistry, SaveSnapshot};
 use jianghu_sim::{DEFAULT_POPULATION, PlayerIntent, RAGE_MAX_BPS, SimWorld};
 use m76_atmosphere_wildlife::{
     spawn_m76_atmosphere_and_core_wildlife, sync_m76_atmosphere_and_wildlife,
+    sync_m82_song_festivals,
 };
 use macro_streaming::{MacroRegionStreamer, sync_dynamic_macro_region_streaming};
 use open_road_render::{spawn_open_road_world, sync_open_road_world_and_hud};
@@ -122,6 +127,7 @@ use vfx::{
     sync_feilong_orbit_sentries, sync_hero_sword_trail, sync_substance_pools, tick_vfx_and_pools,
 };
 use wave1_render::sync_wave1_regional_citizens;
+use wave2_render::sync_m83_citadel_raid;
 use world_map::{WorldMapState, handle_world_map_input, spawn_world_map_ui, update_world_map_ui};
 use world_render::{
     ActiveRegionResidency, ArchVizPose, CameraMode, CinemaScopeState, SunLight, TimeOfDay,
@@ -160,6 +166,7 @@ pub struct LaunchConfig {
     track_log: Option<PathBuf>,
     initial_camera_mode: CameraMode,
     cinematic_start: bool,
+    life_hud_tab: Option<usize>,
 }
 
 impl LaunchConfig {
@@ -178,6 +185,7 @@ impl LaunchConfig {
             track_log: None,
             initial_camera_mode: CameraMode::IsometricOrtho,
             cinematic_start: false,
+            life_hud_tab: None,
         };
         let mut args = env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -274,6 +282,31 @@ impl LaunchConfig {
                 "--m79-wuxia-wave2" => cfg.showcase = Some(ShowcaseKind::WuxiaWave2M79),
                 "--m80-boss-legends" => cfg.showcase = Some(ShowcaseKind::BossLegendsM80),
                 "--m81-squads-lairs" => cfg.showcase = Some(ShowcaseKind::SquadsLairsM81),
+                "--m82-song-festivals" => cfg.showcase = Some(ShowcaseKind::SongFestivalsM82),
+                "--m83-citadel-raid" => cfg.showcase = Some(ShowcaseKind::CitadelRaidM83),
+                "--m84-interactive-festivals" => {
+                    cfg.showcase = Some(ShowcaseKind::InteractiveFestivalsM84)
+                }
+                "--m85-biomech-props-foliage" => {
+                    cfg.showcase = Some(ShowcaseKind::BiomechPropsFoliageM85)
+                }
+                "--m86-anatomy-aegis-hud" => cfg.showcase = Some(ShowcaseKind::AnatomyAegisHudM86),
+                "--m87-interior-gi-shafts" => {
+                    cfg.showcase = Some(ShowcaseKind::InteriorGiShaftsM87)
+                }
+                "--m88-tomb-gi-puzzle" => cfg.showcase = Some(ShowcaseKind::TombGiMirrorPuzzleM88),
+                "--m89-companion-squad" => cfg.showcase = Some(ShowcaseKind::CompanionSquadM89),
+                "--world-map-coverage-shot" => {
+                    cfg.showcase = Some(ShowcaseKind::WorldMapCoverageAtlas)
+                }
+                "--life-hud" => {
+                    let tab = args
+                        .next()
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .unwrap_or(0)
+                        % anatomy_hud::ANATOMY_TAB_COUNT;
+                    cfg.life_hud_tab = Some(tab);
+                }
                 "--cinematic" => {
                     cfg.cinematic_start = true;
                 }
@@ -435,6 +468,7 @@ fn main() {
         MaterialPlugin::<SongWeatheredFacadeMaterial>::default(),
         MaterialPlugin::<SongMacroTerrainMaterial>::default(),
         MaterialPlugin::<BotaniqWindMaterial>::default(),
+        MaterialPlugin::<interior_gi_m87::SongVolumetricShaftMaterial>::default(),
         SongCrowdVatPlugin,
         SongClothPlugin,
     ))
@@ -492,8 +526,17 @@ fn main() {
             Err(err) => eprintln!("[jianghu_track_qa] warning: failed opening track log: {err}"),
         }
     }
+    let init_anatomy = anatomy_hud::SongAnatomyHudState {
+        open: cfg.life_hud_tab.is_some(),
+        tab: cfg.life_hud_tab.unwrap_or(0),
+        resident_idx: 0,
+        showcase_force: false,
+    };
     app.insert_resource(cfg);
+    app.insert_resource(init_anatomy);
     app.init_resource::<MacroRegionStreamer>();
+    app.init_resource::<biomech_v11::SongBiomechV11Telemetry>();
+    app.init_resource::<interior_gi_m87::AfterlightGiState>();
 
     app.add_systems(Startup, setup_scene);
     if offscreen {
@@ -524,6 +567,9 @@ fn main() {
                 )
                     .chain(),
                 (
+                    sync_m85_biomech_v11_and_hand_props,
+                    interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
+                    companion_render::sync_m89_companions_and_auras,
                     sync_npcs_and_projectiles,
                     sync_boss_telegraphs,
                     sync_hero_sword_trail,
@@ -535,6 +581,8 @@ fn main() {
                     sync_distant_lod,
                     sync_botaniq_wind_and_seasons,
                     sync_m76_atmosphere_and_wildlife,
+                    sync_m82_song_festivals,
+                    sync_m83_citadel_raid,
                     sync_song_crowd_vat,
                     sync_character_preview_studio,
                 )
@@ -566,6 +614,7 @@ fn main() {
                     sync_m35_overlays,
                     sync_open_road_world_and_hud,
                     update_cinemascope_overlay,
+                    anatomy_hud::sync_song_anatomy_hud,
                 )
                     .chain(),
                 (
@@ -614,6 +663,9 @@ fn main() {
                     sync_hero_activity_bones_and_weapons,
                     sync_boss_skinned_animations,
                     sync_hm08_facs_and_npc_clips,
+                    sync_m85_biomech_v11_and_hand_props,
+                    interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
+                    companion_render::sync_m89_companions_and_auras,
                     sync_npcs_and_projectiles,
                     sync_boss_telegraphs,
                     sync_hero_sword_trail,
@@ -633,6 +685,8 @@ fn main() {
                     sync_distant_lod,
                     sync_botaniq_wind_and_seasons,
                     sync_m76_atmosphere_and_wildlife,
+                    sync_m82_song_festivals,
+                    sync_m83_citadel_raid,
                     sync_song_crowd_vat,
                     sync_character_preview_studio,
                 )
@@ -664,6 +718,7 @@ fn main() {
                     sync_m35_overlays,
                     sync_open_road_world_and_hud,
                     update_cinemascope_overlay,
+                    anatomy_hud::sync_song_anatomy_hud,
                 )
                     .chain(),
             )
@@ -684,6 +739,7 @@ struct SetupMaterialAssets<'w> {
     macro_terrain_materials: ResMut<'w, Assets<SongMacroTerrainMaterial>>,
     wind_materials: ResMut<'w, Assets<BotaniqWindMaterial>>,
     wuxia_materials: ResMut<'w, Assets<WuxiaVfxMaterial>>,
+    shaft_materials: ResMut<'w, Assets<interior_gi_m87::SongVolumetricShaftMaterial>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -735,6 +791,22 @@ fn setup_scene(
     );
     // M76 Four-Season Atmospheric Flora Particles + Core Hub Soaring Song Cranes & Qixia Pond Koi!
     spawn_m76_atmosphere_and_core_wildlife(&mut commands, &mut meshes, &mut materials, &tex);
+    // M87 `AFTERLIGHT` 5-Bounce 6-Lobe Ambient Cube Interior GI, `Jimenez IGN` Volumetric Shafts & Bronze Fixtures!
+    interior_gi_m87::spawn_m87_afterlight_gi_and_shafts(
+        &mut commands,
+        &mut meshes,
+        &mut ext_mats.shaft_materials,
+        &tex.glb_m87_bronze_incense_censer,
+        &tex.glb_m87_palace_floor_brazier,
+    );
+    // M89 Expanded Wuxia Menpai & Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`) + Sculpted Relics!
+    companion_render::spawn_m89_companions_and_relics(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &tex,
+        &sim.scene,
+    );
     // M71 True Dynamic GPU Macro-Region Residency Streaming:
     // Continent macro-regions (`R14–R21`) are NO LONGER statically spawned at startup;
     // `sync_dynamic_macro_region_streaming` spawns on demand & evicts LRU strictly at `<= 3` macros!
@@ -763,7 +835,14 @@ fn setup_scene(
         &sim.cruising_boats,
     );
     spawn_raid_zones_and_chests(&mut commands, &mut meshes, &mut materials, &tex, &sim.scene);
-    spawn_overworld_tomb_entrances(&mut commands, &mut meshes, &mut materials, &tex, &sim.scene);
+    spawn_overworld_tomb_entrances(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &mut ext_mats.facade_materials,
+        &tex,
+        &sim.scene,
+    );
     spawn_open_road_world(
         &mut commands,
         &asset_server,
@@ -963,6 +1042,7 @@ fn setup_scene(
     commands.insert_resource(icons);
     spawn_world_map_ui(&mut commands, &asset_server, &mut images, &sim.scene);
     spawn_m35_overlays(&mut commands, &asset_server, &sim.scene);
+    anatomy_hud::spawn_song_anatomy_hud(&mut commands, &asset_server);
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -970,6 +1050,7 @@ struct ShowcaseUiAux<'w> {
     m35_overlay: ResMut<'w, M35OverlayState>,
     locale: ResMut<'w, ActiveUiLocale>,
     cinema: ResMut<'w, CinemaScopeState>,
+    anatomy_hud: ResMut<'w, anatomy_hud::SongAnatomyHudState>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1277,6 +1358,15 @@ fn step_showcase_offscreen(
         sim.player.on_rooftop = false;
         rig.snap_camera = true;
     }
+    if let Some((tab, res_idx)) = director.anatomy_hud_override {
+        ui_aux.anatomy_hud.open = true;
+        ui_aux.anatomy_hud.tab = tab;
+        ui_aux.anatomy_hud.resident_idx = res_idx;
+        ui_aux.anatomy_hud.showcase_force = true;
+    } else if cfg.life_hud_tab.is_none() {
+        ui_aux.anatomy_hud.open = false;
+        ui_aux.anatomy_hud.showcase_force = false;
+    }
     rig.focus_override = step.camera_focus_override.map(Vec2::from_array);
     rig.archviz_pose = step.archviz_pose;
     *cam_mode = if step.archviz_pose.is_some() {
@@ -1342,6 +1432,8 @@ fn step_showcase_offscreen(
             sub_intent.cycle_weather = false;
             sub_intent.set_weather = None;
             sub_intent.start_mountain_trial = None;
+            sub_intent.citadel_action = None;
+            sub_intent.festival_action = None;
             sub_intent.launch_voyage = None;
             sub_intent.cycle_festival = false;
             sub_intent.set_festival = None;
@@ -1362,6 +1454,15 @@ fn step_showcase_offscreen(
                 jianghu_sim::SongSeason::from_day(sim.day_count),
             ),
         );
+        if matches!(
+            director.kind,
+            ShowcaseKind::SongFestivalsM82
+                | ShowcaseKind::InteractiveFestivalsM84
+                | ShowcaseKind::BiomechPropsFoliageM85
+                | ShowcaseKind::AnatomyAegisHudM86
+        ) {
+            cap.audio.festival_bed_gain = 0.36;
+        }
         cap.audio.record(tick, sim.audio_queue.drain(..));
     }
     dt_step.seconds = substeps as f32 / 60.0;
@@ -1382,6 +1483,7 @@ struct LiveAuxParams<'w> {
     fps_res: ResMut<'w, PerfCounter>,
     cross: ResMut<'w, EldenCrossState>,
     locale: ResMut<'w, ActiveUiLocale>,
+    anatomy_hud: ResMut<'w, anatomy_hud::SongAnatomyHudState>,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -1472,6 +1574,22 @@ fn step_interactive_live(
     }
     if keys.just_pressed(KeyCode::F3) {
         aux.dbg_state.visible = !aux.dbg_state.visible;
+    }
+    if keys.just_pressed(KeyCode::F12) {
+        aux.anatomy_hud.open = !aux.anatomy_hud.open;
+        aux.anatomy_hud.showcase_force = false;
+    }
+    if aux.anatomy_hud.open {
+        if keys.just_pressed(KeyCode::BracketRight) {
+            aux.anatomy_hud.next_tab();
+        } else if keys.just_pressed(KeyCode::BracketLeft) {
+            aux.anatomy_hud.prev_tab();
+        }
+        if keys.just_pressed(KeyCode::Period) {
+            aux.anatomy_hud.next_resident();
+        } else if keys.just_pressed(KeyCode::Comma) {
+            aux.anatomy_hud.prev_resident();
+        }
     }
     if keys.just_pressed(KeyCode::F7) {
         aux.m35_overlay.archviz_mode = !aux.m35_overlay.archviz_mode;
@@ -1908,6 +2026,29 @@ fn step_interactive_live(
         set_festival: None,
         convoy_action: None,
         start_legend_duel: None,
+        citadel_action: None,
+        festival_action: None,
+        tomb_mirror_action: None,
+        companion_action: if !ui_modal && keys.just_pressed(KeyCode::KeyG) {
+            Some(10 + ((sim.companion_squad.order as u8 + 1) % 4))
+        } else if !ui_modal
+            && (keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight))
+            && keys.just_pressed(KeyCode::Digit1)
+        {
+            Some(20)
+        } else if !ui_modal
+            && (keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight))
+            && keys.just_pressed(KeyCode::Digit2)
+        {
+            Some(21)
+        } else if !ui_modal
+            && (keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight))
+            && keys.just_pressed(KeyCode::Digit3)
+        {
+            Some(22)
+        } else {
+            None
+        },
     };
 
     rig.accum_sec += dt;
@@ -1933,6 +2074,8 @@ fn step_interactive_live(
             step_intent.reforge_slot = None;
             step_intent.fuse_jades = false;
             step_intent.interact_pressed = false;
+            step_intent.tomb_mirror_action = None;
+            step_intent.companion_action = None;
             step_intent.equip_stash_idx = None;
             step_intent.salvage_stash_idx = None;
             step_intent.reset_raids = false;
@@ -1943,6 +2086,8 @@ fn step_interactive_live(
             step_intent.ore_forge_slot = None;
             step_intent.cook_song_dish = None;
             step_intent.biopic_action = None;
+            step_intent.citadel_action = None;
+            step_intent.festival_action = None;
             step_intent.cycle_weather = false;
             step_intent.set_weather = None;
             step_intent.start_mountain_trial = None;

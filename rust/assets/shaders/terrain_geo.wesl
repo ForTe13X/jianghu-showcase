@@ -43,16 +43,29 @@ struct HexSample {
     normal_xy: vec2<f32>,
 };
 
-fn hash22(p: vec2<f32>) -> vec2<f32> {
-    let p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    let q = p3 + dot(p3, p3.yzx + 33.33);
-    return fract((q.xx + q.yz) * q.zy);
+// M85 Report 59 Cross-Vendor Deterministic Integer u32 PCG Hash (NVIDIA RTX 4090 / AMD 8060S parity!)
+fn pcg_u32(v_in: u32) -> u32 {
+    let state = v_in * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
 }
 
 fn hash21(p: vec2<f32>) -> f32 {
-    let p3 = fract(vec3(p.xyx) * 0.1031);
-    let q = p3 + dot(p3, p3.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
+    let ix = bitcast<u32>(i32(floor(p.x)));
+    let iy = bitcast<u32>(i32(floor(p.y)));
+    let h = pcg_u32(ix ^ pcg_u32(iy + 0x9e3779b9u));
+    return f32(h & 0x00FFFFFFu) * (1.0 / 16777216.0);
+}
+
+fn hash22(p: vec2<f32>) -> vec2<f32> {
+    let ix = bitcast<u32>(i32(floor(p.x)));
+    let iy = bitcast<u32>(i32(floor(p.y)));
+    let h1 = pcg_u32(ix ^ pcg_u32(iy + 0x9e3779b9u));
+    let h2 = pcg_u32(h1 ^ 0x85ebca6bu);
+    return vec2<f32>(
+        f32(h1 & 0x00FFFFFFu) * (1.0 / 16777216.0),
+        f32(h2 & 0x00FFFFFFu) * (1.0 / 16777216.0),
+    );
 }
 
 fn vnoise(p: vec2<f32>) -> f32 {
