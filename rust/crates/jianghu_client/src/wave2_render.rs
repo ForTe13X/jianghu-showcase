@@ -26,9 +26,7 @@ use jianghu_sim::SimWorld;
 use jianghu_world::{TreeKind, WorldRegionId};
 
 use crate::{
-    foliage_arch::{
-        build_botanical_tree_meshes, build_understory_tuft_mesh, tiled_box_mesh, with_tangents,
-    },
+    foliage_arch::{build_botanical_tree_meshes, build_understory_tuft_mesh, tiled_box_mesh},
     textures::{ProceduralTextures, SongWaterExt, SongWaterMaterial, SongWaterParams},
     wave1_render::{Wave1RegionalCitizenVis, build_tiled_water_plane},
     world_render::{HarborJunkVis, OverworldGroundSlab, RegionEntityScope},
@@ -177,28 +175,6 @@ pub fn spawn_wave2_single_region(
         cull_mode: None,
         ..default()
     });
-    // Blooming Luoyang Imperial Peonies (`姚黄` gold, `魏紫` magenta-plum, `洛阳红` crimson)
-    let peony_crimson_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.76, 0.22, 0.30),
-        perceptual_roughness: 0.68,
-        ..default()
-    });
-    let peony_plum_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.64, 0.26, 0.48),
-        perceptual_roughness: 0.68,
-        ..default()
-    });
-    let peony_gold_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.88, 0.72, 0.36),
-        perceptual_roughness: 0.66,
-        ..default()
-    });
-    let peony_leaf_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.28, 0.48, 0.26),
-        perceptual_roughness: 0.78,
-        ..default()
-    });
-
     // Shared botanical tree & tuft meshes
     let (willow_trunk, willow_canopy) = build_botanical_tree_meshes(TreeKind::Willow);
     let (peach_trunk, peach_canopy) = build_botanical_tree_meshes(TreeKind::PeachBlossom);
@@ -213,8 +189,6 @@ pub fn spawn_wave2_single_region(
     let cypress_trunk_h = meshes.add(cypress_trunk);
     let cypress_canopy_h = meshes.add(cypress_canopy);
     let tuft_mesh_h = meshes.add(build_understory_tuft_mesh());
-    let peony_bush_h = meshes.add(with_tangents(Sphere::new(0.42).mesh().ico(2).unwrap()));
-    let peony_bloom_h = meshes.add(with_tangents(Sphere::new(0.18).mesh().ico(1).unwrap()));
 
     let spawn_tree = |commands: &mut Commands,
                       reg: WorldRegionId,
@@ -436,8 +410,8 @@ pub fn spawn_wave2_single_region(
             Transform::from_xyz(cx + 9.2, cy + 0.02, cz + 15.6),
         ));
 
-        // 4 Sculpted Imperial Luoyang Peony Planter Beds (`姚黄 / 魏紫 / 洛阳红`)!
-        let peony_mats = [&peony_crimson_mat, &peony_plum_mat, &peony_gold_mat];
+        // M73: 4 Sculpted Botaniq Imperial Luoyang Peony Planter Beds (`姚黄 / 魏紫 / 洛阳红`) —
+        // replaces legacy icosphere bushes with multi-petal alpha-cutout `m73_botaniq_peony_shrub.glb`!
         for (bi, &(px, pz)) in [(7.5f32, 9.2f32), (22.5, 9.2), (7.5, 19.6), (-7.5, 10.0)]
             .iter()
             .enumerate()
@@ -456,24 +430,23 @@ pub fn spawn_wave2_single_region(
                 MeshMaterial3d(mulch_soil_mat.clone()),
                 Transform::from_xyz(cx + px, cy + 0.22, cz + pz),
             ));
-            for i in 0..7usize {
-                let fx = -1.8 + (i as f32) * 0.60;
-                let fz = if i % 2 == 0 { -0.52 } else { 0.52 };
+            for (si, &(fx, fz, sc)) in [
+                (-1.45f32, -0.12f32, 0.80f32),
+                (0.0, 0.15, 0.88),
+                (1.45, -0.10, 0.82),
+            ]
+            .iter()
+            .enumerate()
+            {
                 commands.spawn((
                     OverworldGroundSlab,
                     RegionEntityScope(reg),
-                    Mesh3d(peony_bush_h.clone()),
-                    MeshMaterial3d(peony_leaf_mat.clone()),
-                    Transform::from_xyz(cx + px + fx, cy + 0.52, cz + pz + fz)
-                        .with_scale(Vec3::new(1.05, 0.72, 1.05)),
-                ));
-                let bm_mat = peony_mats[(bi + i) % peony_mats.len()];
-                commands.spawn((
-                    OverworldGroundSlab,
-                    RegionEntityScope(reg),
-                    Mesh3d(peony_bloom_h.clone()),
-                    MeshMaterial3d(bm_mat.clone()),
-                    Transform::from_xyz(cx + px + fx, cy + 0.86, cz + pz + fz),
+                    WorldAssetRoot(tex.glb_m73_botaniq_peony_shrub.clone()),
+                    Transform::from_xyz(cx + px + fx, cy + 0.34, cz + pz + fz)
+                        .with_rotation(Quat::from_rotation_y(
+                            (bi as f32) * 1.15 + (si as f32) * 1.95,
+                        ))
+                        .with_scale(Vec3::splat(sc)),
                 ));
             }
         }
@@ -1081,6 +1054,7 @@ pub fn spawn_wave2_single_region(
         let y = rc.y_mm as f32 * 0.001 + 0.02;
         let z = rc.z_mm as f32 * 0.001;
         let yaw = (f32::from(rc.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+        let stature = 0.955 + ((idx * 37 + archetype * 13) % 10) as f32 * 0.01;
         commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(rc.region),
@@ -1088,11 +1062,15 @@ pub fn spawn_wave2_single_region(
                 citizen_idx: idx,
                 archetype,
                 base_y: y,
+                last_x: x,
+                last_z: z,
                 anim_bound: false,
                 last_walking: false,
             },
             WorldAssetRoot(glb_h),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(-yaw)),
+            Transform::from_xyz(x, y, z)
+                .with_rotation(Quat::from_rotation_y(-yaw))
+                .with_scale(Vec3::splat(stature)),
         ));
     }
 }

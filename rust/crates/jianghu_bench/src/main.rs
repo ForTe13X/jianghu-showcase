@@ -4,7 +4,7 @@ use jianghu_core::{ContentRegistry, RngService, RngStreamId, rng::mix_u64};
 use jianghu_sim::{
     CompactSongEmpireSoa, DEFAULT_POPULATION, DT_60HZ_Q16, HashedTimingWheel, PlayerIntent,
     SimWorld, active_backend, eval_song_soft_batch_aot, eval_song_soft_batch_vm,
-    filter_within_radius_sq, integrate_positions_q16,
+    evaluate_m80_boss_gauntlet_critic, filter_within_radius_sq, integrate_positions_q16,
     kernels::{
         filter_within_radius_sq_scalar, integrate_positions_q16_scalar, lut64_remap_u8,
         lut64_remap_u8_scalar, mlp64_int8_score, mlp64_int8_score_scalar, sum_kinetic_energy,
@@ -31,6 +31,7 @@ fn main() {
     let mut run_m53_domain_audit = false;
     let mut run_m67_anthro_critic = false;
     let mut run_m68_city_arch_critic = false;
+    let mut run_m80_combat_critic = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -70,6 +71,9 @@ fn main() {
             }
             "--m68-city-arch-critic" => {
                 run_m68_city_arch_critic = true;
+            }
+            "--m80-combat-critic" => {
+                run_m80_combat_critic = true;
             }
             _ => {}
         }
@@ -221,6 +225,61 @@ fn main() {
     if run_m68_city_arch_critic {
         run_m68_city_arch_critic_suite(&content);
     }
+    if run_m80_combat_critic {
+        run_m80_combat_critic_suite();
+    }
+}
+
+fn run_m80_combat_critic_suite() {
+    println!("\n=== M80 Tiered Wuxia Legends Boss Gauntlet & Sekiro/Wukong ACT Combat Critic ===");
+    let t0 = Instant::now();
+    let rep = evaluate_m80_boss_gauntlet_critic();
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1_000.0;
+    for d in &rep.duels {
+        println!(
+            "  [T{}] {:<16} ({}) | phases={}/{} | novice_win={}({}t) | skilled_win={}({}t,hp={}) | def={} mik={} vlt={} cln={} see={} f3={} db={} | viol={} | hash={}",
+            d.boss.tier(),
+            d.boss.name_zh(),
+            d.boss.lineage().label_zh(),
+            d.phases_reached,
+            d.boss.max_phases(),
+            d.novice_won,
+            d.novice_ticks,
+            d.skilled_won,
+            d.skilled_ticks,
+            d.skilled_hp_left,
+            d.skilled_deflects,
+            d.skilled_mikiri,
+            d.skilled_vaults,
+            d.skilled_shadow_clones,
+            d.skilled_see_throughs,
+            d.skilled_focus_smashes,
+            d.skilled_deathblows,
+            d.arena_bounds_violations,
+            d.state_hash.short_hex(),
+        );
+    }
+    println!(
+        "M80_COMBAT_SUMMARY : skilled={}/6 novice={}/6 curve={} act_all={} zero_viol={} | choreo={:.2} physics={:.2} martial={:.2} cultural={:.2} | elapsed={:.1} ms | hash={}",
+        rep.skilled_clears,
+        rep.novice_clears,
+        rep.difficulty_curve_monotone,
+        rep.all_act_mechanics_verified,
+        rep.zero_physics_violations,
+        rep.choreography_score,
+        rep.physics_hitbox_score,
+        rep.martial_arts_score,
+        rep.cultural_wuxia_score,
+        elapsed_ms,
+        rep.combined_hash.short_hex(),
+    );
+    assert!(
+        rep.skilled_clears == 6
+            && rep.difficulty_curve_monotone
+            && rep.all_act_mechanics_verified
+            && rep.zero_physics_violations,
+        "M80 Tiered Wuxia Boss Gauntlet & ACT Combat Critic failed core invariants!"
+    );
 }
 
 fn run_m68_city_arch_critic_suite(content: &ContentRegistry) {

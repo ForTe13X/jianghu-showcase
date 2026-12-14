@@ -486,16 +486,17 @@ pub fn spawn_wave3_single_region(
             Transform::from_xyz(cx, cy - 0.08, cz + 12.0),
         ));
 
-        // Iconic Eighteen Bends Ceremonial Granite Ascent (`泰山十八盘石阶`, rising cleanly up to `南天门`!)
+        // Iconic Eighteen Bends Ceremonial Granite Approach (`泰山十八盘石阶`, M75 flush-welded
+        // at `cy + 0.01 m` matching `南天门` archway & sim `y = 18.50 m` so zero ankles ever sink!)
         for step in 0..8usize {
             let sz = cz + 16.5 - (step as f32) * 2.1;
-            let sh = 0.20 + (step as f32) * 0.04;
+            let sh = 0.08f32;
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
-                Mesh3d(meshes.add(tiled_box_mesh(7.4, sh, 2.25, 1.8))),
+                Mesh3d(meshes.add(tiled_box_mesh(7.4, sh, 2.02, 1.8))),
                 MeshMaterial3d(quay_flagstone_mat.clone()),
-                Transform::from_xyz(cx, cy - 0.06 + sh * 0.5, sz),
+                Transform::from_xyz(cx, cy - 0.03, sz),
             ));
         }
         // Flanking ashlar Eighteen Bends stone balustrades & pilgrim lanterns
@@ -681,6 +682,7 @@ pub fn spawn_wave3_single_region(
         let y = rc.y_mm as f32 * 0.001 + 0.02;
         let z = rc.z_mm as f32 * 0.001;
         let yaw = (f32::from(rc.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+        let stature = 0.955 + ((idx * 37 + archetype * 13) % 10) as f32 * 0.01;
         commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(rc.region),
@@ -688,11 +690,15 @@ pub fn spawn_wave3_single_region(
                 citizen_idx: idx,
                 archetype,
                 base_y: y,
+                last_x: x,
+                last_z: z,
                 anim_bound: false,
                 last_walking: false,
             },
             WorldAssetRoot(glb_h),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(-yaw)),
+            Transform::from_xyz(x, y, z)
+                .with_rotation(Quat::from_rotation_y(-yaw))
+                .with_scale(Vec3::splat(stature)),
         ));
     }
 }

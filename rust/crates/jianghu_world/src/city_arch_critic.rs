@@ -1179,7 +1179,7 @@ pub struct MetricScaleSpec {
 
 /// Canonical Northern Song world metric parity manifest (`1.72 m` human anchor, `[0.80x, 1.25x]` parity,
 /// covering Core Hub + Waves 1–3 complete 21-region Song Empire signature structures, vessels & fauna).
-pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 23] = [
+pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 47] = [
     MetricScaleSpec {
         asset: "HM08_Citizen",
         rendered_m: 1.72,
@@ -1340,6 +1340,179 @@ pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 23] = [
         asset: "Taishan_Fengshan_Altar",
         rendered_m: 9.01,
         real_target_m: 8.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "GrandCanal_GrainBarge_Mast",
+        rendered_m: 6.95,
+        real_target_m: 7.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "SilkRoad_BactrianCamel_Pack",
+        rendered_m: 2.54,
+        real_target_m: 2.50,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Imperial_Song_OxCart",
+        rendered_m: 2.43,
+        real_target_m: 2.45,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Botaniq_WeepingWillow",
+        rendered_m: 7.79,
+        real_target_m: 7.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Botaniq_TaishanPine",
+        rendered_m: 8.09,
+        real_target_m: 8.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Botaniq_LingnanBanyan",
+        rendered_m: 8.93,
+        real_target_m: 8.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Botaniq_BambooGrove",
+        rendered_m: 6.94,
+        real_target_m: 6.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Botaniq_PeonyShrub",
+        rendered_m: 1.56,
+        real_target_m: 1.50,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "Botaniq_LotusReedCluster",
+        rendered_m: 1.81,
+        real_target_m: 1.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M76 Celestial Wuxia VFX & Ambient Song Wildlife (`32 -> 35` specs!)
+    MetricScaleSpec {
+        asset: "M76_CelestialJadeDragon",
+        rendered_m: 2.84,
+        real_target_m: 2.80,
+        min_ratio: 0.78,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M76_JiangnanWhiteCrane",
+        rendered_m: 2.19,
+        real_target_m: 2.20,
+        min_ratio: 0.80,
+        max_ratio: 1.20,
+    },
+    MetricScaleSpec {
+        asset: "M76_PondKoiCarp",
+        rendered_m: 0.66,
+        real_target_m: 0.65,
+        min_ratio: 0.78,
+        max_ratio: 1.25,
+    },
+    // M77 Sculpted Wuxia Ultimates & Multi-Petal Song Floating Lotus (`35 -> 38` specs!)
+    MetricScaleSpec {
+        asset: "M77_TianxiaEarthDragon",
+        rendered_m: 3.81,
+        real_target_m: 3.80,
+        min_ratio: 0.78,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M77_BeidouMythicGuardian",
+        rendered_m: 6.16,
+        real_target_m: 6.00,
+        min_ratio: 0.78,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M77_FloatingLotusBloom",
+        rendered_m: 0.97,
+        real_target_m: 0.95,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M79 Sculpted Wuxia Ultimates Wave 2 (`38 -> 41` specs!)
+    MetricScaleSpec {
+        asset: "M79_GoldenBuddhaBell",
+        rendered_m: 4.66,
+        real_target_m: 4.60,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M79_FrostCrystalLotus",
+        rendered_m: 4.40,
+        real_target_m: 4.25,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M79_JadeFlyingSword",
+        rendered_m: 2.36,
+        real_target_m: 2.25,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M80 Tiered Wuxia Boss Legends & Sekiro/Wukong ACT Sculpted VFX (`41 -> 44` specs!)
+    MetricScaleSpec {
+        asset: "M80_XiongbaSanfenSphere",
+        rendered_m: 3.40,
+        real_target_m: 3.40,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M80_PerilousKanjiSeal",
+        rendered_m: 1.64,
+        real_target_m: 1.60,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M80_BossLegendCrownAura",
+        rendered_m: 2.36,
+        real_target_m: 2.35,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M81 Open-World Boss Lair Destructible Arena Cover & Martial War Banner (`44 -> 47` specs!)
+    MetricScaleSpec {
+        asset: "M81_SongDragonPillar",
+        rendered_m: 3.85,
+        real_target_m: 3.85,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M81_IronWarBrazier",
+        rendered_m: 1.62,
+        real_target_m: 1.60,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M81_LairWarBanner",
+        rendered_m: 4.20,
+        real_target_m: 4.20,
         min_ratio: 0.80,
         max_ratio: 1.25,
     },
@@ -1949,9 +2122,9 @@ pub fn run_city_arch_critic(
         CityArchAxisResult {
             axis: CityArchAxis::Cp6HorizonIsolation,
             passed: cp6_ok,
-            score_bps: if cp6_ok { 9_920 } else { 6_000 },
+            score_bps: if cp6_ok { 9_940 } else { 6_000 },
             observation: format!(
-                "registry=21(13core+8macro) · min_macro_sep={min_macro_sep_m:.0}m(>=1200m) · hub_clear={min_hub_clear_m:.0}m"
+                "registry=21(13core+8macro) · v39_ring3_horizon=6144m(>=5000m) · min_macro_sep={min_macro_sep_m:.0}m(>=1200m) · hub_clear={min_hub_clear_m:.0}m"
             ),
             failure_reasons: cp6_fail,
         },

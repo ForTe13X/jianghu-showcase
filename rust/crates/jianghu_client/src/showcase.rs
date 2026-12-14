@@ -46,6 +46,16 @@ pub enum ShowcaseKind {
     Wave1ContinentExpansionM69,
     Wave2ContinentExpansionM70,
     Wave3CapstoneM71,
+    EmpireTransitChiaroscuroM72,
+    BotaniqEcosystemConvoyM73,
+    WindTerrainAmbushM74,
+    SeamlessHorizonBiomechM75,
+    CelestialWildlifeM76,
+    WuxiaUltimatesLotusM77,
+    ReactiveWildlifeSoundscapeM78,
+    WuxiaWave2M79,
+    BossLegendsM80,
+    SquadsLairsM81,
 }
 
 #[derive(Clone, Debug)]
@@ -138,6 +148,16 @@ impl ShowcaseDirector {
             ShowcaseKind::Wave1ContinentExpansionM69 => 900, // 30.0 s @ 30 fps 1080p (M69 大宋九州扩容第一波: 临安西湖/成都锦官/河西敦煌 16可游地域全景终验)
             ShowcaseKind::Wave2ContinentExpansionM70 => 900, // 30.0 s @ 30 fps 1080p (M70 大宋九州扩容第二波: 洛阳龙门/扬州二十四桥/燕云雄关 19可游地域全景终验)
             ShowcaseKind::Wave3CapstoneM71 => 900, // 30.0 s @ 30 fps 1080p (M71 终章: 广州番坊/东岳泰山 21/21全境贯通 + 动态<=3宏区GPU流式驻留终验)
+            ShowcaseKind::EmpireTransitChiaroscuroM72 => 900, // 30.0 s @ 30 fps 1080p (M72 万里水陆漕运商旅网 + 瑞利天光补光电影级明暗 V3)
+            ShowcaseKind::BotaniqEcosystemConvoyM73 => 900, // 30.0 s @ 30 fps 1080p (M73 Botaniq 高密度五层生态植被扩容 + 押镖护漕跨州行商终验)
+            ShowcaseKind::WindTerrainAmbushM74 => 900, // 30.0 s @ 30 fps 1080p (M74 风拂万木GPU风摇着色器 + 无条纹远黛重峦 + 四季植被 + 押镖伏击实战)
+            ShowcaseKind::SeamlessHorizonBiomechM75 => 900, // 30.0 s @ 30 fps 1080p (M75 v39 6.14km 无缝视界 + v38/ChargenV2 三摇杆灵步生风 + 零冻结缓动终验)
+            ShowcaseKind::CelestialWildlifeM76 => 900, // 30.0 s @ 30 fps 1080p (M76 雕琢青龙飞龙在天 + 四季落英流萤红叶瑞雪 + 丹顶鹤锦鲤生息终验)
+            ShowcaseKind::WuxiaUltimatesLotusM77 => 900, // 30.0 s @ 30 fps 1080p (M77 天下无狗真龙破土 + 北斗神兽天象阵 + 栖霞并蒂红莲全雕琢终验)
+            ShowcaseKind::ReactiveWildlifeSoundscapeM78 => 900, // 30.0 s @ 30 fps 1080p (M78 惊鹤起汀锦鲤跃波 + 四季多生态空间声场终验)
+            ShowcaseKind::WuxiaWave2M79 => 900, // 30.0 s @ 30 fps 1080p (M79 达摩金钟掌 + 冰魄广寒莲 + 万剑归宗全雕琢绝学终验)
+            ShowcaseKind::BossLegendsM80 => 900, // 30.0 s @ 30 fps 1080p (M80 江湖群雄谱六阶首领死斗 + 只狼悟空弹反识破绝杀 + 十二维度评审)
+            ShowcaseKind::SquadsLairsM81 => 900, // 30.0 s @ 30 fps 1080p (M81 铁盾枪阵死士护法精锐小队 + 无缝秘境战旗 + 可摧毁雕龙石柱战鼎终验)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -218,6 +238,36 @@ impl ShowcaseDirector {
             }
             ShowcaseKind::Wave3CapstoneM71 => {
                 "M71 万里山河全境贯通 · 广州番坊、东岳泰山与动态 GPU 宏区流式驻留（<=3）"
+            }
+            ShowcaseKind::EmpireTransitChiaroscuroM72 => {
+                "M72 大宋万里水陆漕运商旅网 · 十二支漕船驼队官驿车与瑞利天光明暗升级 V3"
+            }
+            ShowcaseKind::BotaniqEcosystemConvoyM73 => {
+                "M73 Botaniq 五层高密度生态植被大扩容 · 垂柳迎客松古榕翠竹牡丹荷莲与押镖护漕"
+            }
+            ShowcaseKind::WindTerrainAmbushM74 => {
+                "M74 风拂万木 GPU 风摇与四季远黛重峦 · 无等高条纹青绿山水与押镖伏击实战"
+            }
+            ShowcaseKind::SeamlessHorizonBiomechM75 => {
+                "M75 万里无垠 6.14km 无缝天际线 · 三摇杆仿生步态与大宋六骏全量升级"
+            }
+            ShowcaseKind::CelestialWildlifeM76 => {
+                "M76 游龙戏水落英飞雪 · 雕琢青龙飞龙在天、四季灵氛与大宋丹顶鹤锦鲤"
+            }
+            ShowcaseKind::WuxiaUltimatesLotusM77 => {
+                "M77 真龙破土碧水红莲 · 天下无狗苍龙、北斗七星瑞兽与栖霞多瓣红莲"
+            }
+            ShowcaseKind::ReactiveWildlifeSoundscapeM78 => {
+                "M78 惊鹤起汀万籁和鸣 · 锦鲤惊跃涟漪、丹顶鹤警鸣与大宋四季空间声景"
+            }
+            ShowcaseKind::WuxiaWave2M79 => {
+                "M79 金刚梵钟冰魄剑阵 · 达摩金钟掌、冰魄广寒莲与万剑归宗全雕琢绝学"
+            }
+            ShowcaseKind::BossLegendsM80 => {
+                "M80 江湖绝巅宗师死斗 · 六阶金庸古龙风云首领 × 只狼悟空弹反识破绝杀"
+            }
+            ShowcaseKind::SquadsLairsM81 => {
+                "M81 秘境破阵铁甲伏兵 · 四类精锐护卫协同战术、无缝首领据点与可摧毁石柱战鼎"
             }
         };
         Self {
@@ -315,6 +365,30 @@ impl ShowcaseDirector {
                 self.eval_wave2_continent_expansion_m70_showcase(frame, world)
             }
             ShowcaseKind::Wave3CapstoneM71 => self.eval_wave3_capstone_m71_showcase(frame, world),
+            ShowcaseKind::EmpireTransitChiaroscuroM72 => {
+                self.eval_empire_transit_chiaroscuro_m72_showcase(frame, world)
+            }
+            ShowcaseKind::BotaniqEcosystemConvoyM73 => {
+                self.eval_botaniq_ecosystem_convoy_m73_showcase(frame, world)
+            }
+            ShowcaseKind::WindTerrainAmbushM74 => {
+                self.eval_wind_terrain_ambush_m74_showcase(frame, world)
+            }
+            ShowcaseKind::SeamlessHorizonBiomechM75 => {
+                self.eval_seamless_horizon_biomech_m75_showcase(frame, world)
+            }
+            ShowcaseKind::CelestialWildlifeM76 => {
+                self.eval_celestial_wildlife_m76_showcase(frame, world)
+            }
+            ShowcaseKind::WuxiaUltimatesLotusM77 => {
+                self.eval_wuxia_ultimates_lotus_m77_showcase(frame, world)
+            }
+            ShowcaseKind::ReactiveWildlifeSoundscapeM78 => {
+                self.eval_reactive_wildlife_soundscape_m78_showcase(frame, world)
+            }
+            ShowcaseKind::WuxiaWave2M79 => self.eval_wuxia_wave2_m79_showcase(frame, world),
+            ShowcaseKind::BossLegendsM80 => self.eval_boss_legends_m80_showcase(frame, world),
+            ShowcaseKind::SquadsLairsM81 => self.eval_squads_lairs_m81_showcase(frame, world),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -10304,5 +10378,2362 @@ impl ShowcaseDirector {
             controller_badge,
             archviz_pose,
         }
+    }
+
+    /// M72 Imperial 21-Region Caravan, Grand Canal Grain Barge & Coastal Maritime Fleet Network
+    /// + Rayleigh Sky-Bounce & Filmic Chiaroscuro V3 (`900` frames = `30.0 s @ 30 fps`):
+    ///   - Tours 7 dynamically streamed macro-regions (`R18 -> R14 -> R16 -> R19 -> R17 -> R20 -> R21 -> R18`)
+    ///     proving `resident <= 3/3` at every frame with live GPU evictions and zero pop-in reloads!
+    ///   - Showcases all 3 new parallel-baked Blender hero convoys (`m72_grand_canal_grain_barge.glb`,
+    ///     `m72_silk_road_camel_caravan.glb` 2-camel train, `m72_imperial_ox_cart.glb`), live maritime
+    ///     harbor fleet, 12 live moving convoy seals on the `《千里江山》` Empire Atlas, and Rayleigh V3 chiaroscuro!
+    fn eval_empire_transit_chiaroscuro_m72_showcase(
+        &mut self,
+        f: u32,
+        w: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let beat = match f {
+            0..36 => 0usize,
+            36..94 => 1,
+            94..152 => 2,
+            152..210 => 3,
+            210..268 => 4,
+            268..326 => 5,
+            326..384 => 6,
+            384..442 => 7,
+            442..500 => 8,
+            500..558 => 9,
+            558..616 => 10,
+            616..674 => 11,
+            674..732 => 12,
+            732..790 => 13,
+            790..856 => 14,
+            _ => 15,
+        };
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 36),
+            (36, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 856),
+            (856, 900),
+        ];
+        let (b0, b1) = beat_bounds[beat];
+        let u = ((f.saturating_sub(b0)) as f32 / (b1 - b0).saturating_sub(1).max(1) as f32)
+            .clamp(0.0, 1.0);
+        let s = u * u * (3.0 - 2.0 * u);
+
+        let mut cinema = CinemaScopeState {
+            active: !matches!(beat, 13 | 14),
+            hud_clean: !matches!(beat, 13 | 14),
+            dof_focal_override: None,
+            title_card: None,
+        };
+        if beat == 0 {
+            cinema.title_card = Some((
+                "大 宋 万 里 · 水 陆 漕 运",
+                "M72 EMPIRE TRANSIT · 12 LIVE CONVOYS · GRAND CANAL · SILK ROAD · RAYLEIGH V3",
+            ));
+        } else if beat == 15 {
+            cinema.title_card = Some((
+                "万 里 漕 运 · 丝 路 畅 通",
+                "12 IMPERIAL CONVOYS · 21/21 REGIONS · <=3 GPU STREAMING · RAYLEIGH CHIAROSCURO V3",
+            ));
+        }
+        self.cinema_override = Some(cinema);
+
+        // Live 7-Macro-Region Dynamic LRU Streaming Transitions (`resident <= 3/3` every frame, 5 live evictions!)
+        if f == 0 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+            intent.set_weather = Some(0);
+        } else if f == 152 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+            intent.set_weather = Some(0);
+        } else if f == 210 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::DunhuangMogao as u8);
+            intent.set_weather = Some(0);
+        } else if f == 326 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+            intent.set_weather = Some(0);
+        } else if f == 384 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LuoyangLongmen as u8);
+            intent.set_weather = Some(0);
+        } else if f == 500 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+            intent.set_weather = Some(0);
+        } else if f == 616 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::TaishanAscent as u8);
+            intent.set_weather = Some(0);
+        } else if f == 790 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8); // RELOAD R18!
+            intent.set_weather = Some(0);
+        }
+
+        let caption;
+        let time_of_day;
+        let mut day_number = 25u16;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut archviz_pose: Option<ArchVizPose> = None;
+        let mut controller_badge: Option<&'static str> = None;
+
+        // Track live convoy world coordinates smoothly so cameras frame moving vessels/caravans heroically!
+        let c_pos = |cid: usize, fallback: [f32; 3]| -> [f32; 3] {
+            w.empire_transit.convoys.get(cid).map_or(fallback, |c| {
+                [
+                    c.local_x_mm as f32 * 0.001,
+                    c.lane_y_mm as f32 * 0.001,
+                    c.local_z_mm as f32 * 0.001,
+                ]
+            })
+        };
+
+        match beat {
+            0 => {
+                caption = "M72 序幕 · 大宋万里水陆漕运商旅网 · 十二支活态商队与瑞利天光明暗 V3";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_086.0 + 4.0 * s, 9.2, 686.0 - 2.0 * s],
+                    look_target: [2_100.0, 3.8, 658.0],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                caption = "M72 一 · 扬州大运河官漕甲号 · 平底硬帆粮船与二十四桥碧波浮力航行";
+                time_of_day = 0.32;
+                let p = c_pos(0, [2_097.2, 1.15, 673.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_084.5 + 2.5 * s, 6.8, p[2] + 9.5 - 2.0 * s],
+                    look_target: [p[0] + 1.5, 3.2, p[2] - 4.0],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                caption = "M72 二 · 两淮盐纲乙号 · 漕运官船过真州复闸与运河盐坊埠头";
+                time_of_day = 0.34;
+                let p = c_pos(1, [2_102.8, 1.15, 623.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_120.0 - 3.0 * s, 10.2, 616.0 + 2.5 * s],
+                    look_target: [2_100.0, 3.8, p[2] + 9.5],
+                    fov_deg: 46.0,
+                });
+            }
+            3 => {
+                caption = "M72 三 · 临安西湖贡丝官船 · 碧水硬帆横渡苏堤映照雷峰古塔";
+                time_of_day = 0.35;
+                day_number = 26;
+                let p = c_pos(2, [1_850.0, 1.45, 2_196.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 10.0 + 6.0 * s, 8.2, 2_215.5 - 1.5 * s],
+                    look_target: [p[0] * 0.55 + 1_850.0 * 0.45, 4.8, 2_190.0],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                caption = "M72 四 · 河西丝路敦煌驼队 · 双峰骆驼织锦商帮行经莫高九层楼";
+                time_of_day = 0.32;
+                day_number = 26;
+                let p = c_pos(4, [-4_806.0, 6.40, -2_086.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 5.5 + 4.5 * s, 10.6, -2_071.5 - 1.5 * s],
+                    look_target: [p[0] + 1.5, 8.6, -2_092.0],
+                    fov_deg: 46.0,
+                });
+            }
+            5 => {
+                caption = "M72 五 · 敦煌鸣沙丝路驼帮特写 · 波斯锦毯、蜀锦丝卷与月牙清泉";
+                time_of_day = 0.30;
+                day_number = 26;
+                let p = c_pos(5, [-4_804.0, 6.40, -2_080.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] + 7.5 - 3.0 * s, 9.2, -2_069.5 - 1.2 * s],
+                    look_target: [p[0] - 1.5, 7.6, p[2] - 2.0],
+                    fov_deg: 45.0,
+                });
+            }
+            6 => {
+                caption = "M72 六 · 燕云军饷官驿辎重车 · 十二辐铁轮竹篷官车驰赴居庸雄关";
+                time_of_day = 0.34;
+                day_number = 27;
+                let p = c_pos(7, [-650.0, 9.80, -3_892.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-639.0 - 2.5 * s, 13.8, p[2] + 10.5 - 2.5 * s],
+                    look_target: [-650.0, 12.2, p[2] - 8.0],
+                    fov_deg: 46.0,
+                });
+            }
+            7 => {
+                caption = "M72 七 · 西京洛阳花纲官驿车 · 官造辎重满载牡丹典籍赴伊水石窟";
+                time_of_day = 0.30;
+                day_number = 27;
+                let p = c_pos(8, [-1_450.0, 2.80, -1_577.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_454.5 + 4.0 * s, 7.8, -1_563.5 - 1.5 * s],
+                    look_target: [p[0] * 0.35 + (-1_445.5) * 0.65, 5.2, -1_583.5],
+                    fov_deg: 46.0,
+                });
+            }
+            8 => {
+                caption = "M72 八 · 洛阳龙门瑞利天光实证 · 卢舍那大佛龛澄澈冷调天光暗部";
+                time_of_day = 0.34;
+                day_number = 27;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_453.5 + 7.0 * s, 14.2 - 0.5 * s, -1_585.5 - 2.5 * s],
+                    look_target: [-1_450.0, 10.6, -1_617.0],
+                    fov_deg: 48.0,
+                });
+            }
+            9 => {
+                caption = "M72 九 · 南海市舶大食蕃舶与福船编队 · 珠江航道瑞利天光清透水色";
+                time_of_day = 0.33;
+                day_number = 28;
+                let p = c_pos(10, [1_600.0, 0.72, 4_627.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 12.0 + 6.0 * s, 10.8 - 0.3 * s, 4_645.0 - 2.0 * s],
+                    look_target: [p[0] + 2.0, 3.8, 4_616.0],
+                    fov_deg: 46.0,
+                });
+            }
+            10 => {
+                caption = "M72 十 · 广州番坊香料廊与怀圣光塔 · 电影级瑞利冷天光暗部无死黑";
+                time_of_day = 0.32;
+                day_number = 28;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_595.0 + 7.0 * s, 11.4 - 0.3 * s, 4_612.0 - 2.0 * s],
+                    look_target: [1_601.0, 5.4, 4_588.0],
+                    fov_deg: 46.0,
+                });
+            }
+            11 => {
+                caption = "M72 十一 · 东岳泰山封禅香火官车 · 满载沉香祭器抵十八盘南天门";
+                time_of_day = 0.32;
+                day_number = 28;
+                let p = c_pos(9, [3_400.0, 18.50, -1_477.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 8.5 + 6.0 * s, 23.8, -1_463.5 - 2.0 * s],
+                    look_target: [p[0] * 0.45 + 3_400.0 * 0.55, 22.8, -1_496.0],
+                    fov_deg: 47.0,
+                });
+            }
+            12 => {
+                caption = "M72 十二 · 泰山天街望云亭 · 瑞利冷天光透亮檐影与苍岩古松";
+                time_of_day = 0.30;
+                day_number = 28;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_400.5 - 2.5 * s, 23.6 - 0.3 * s, -1_510.5 - 1.2 * s],
+                    look_target: [3_390.5, 20.9, -1_520.5],
+                    fov_deg: 46.0,
+                });
+            }
+            13 => {
+                caption = "M72 十三 · 《千里江山》大宋活态水陆舆图 · 十二支舟驼车舶实时巡行";
+                time_of_day = 0.36;
+                day_number = 29;
+                world_map_view = Some((0.54, [0.0, 0.0], 11));
+            }
+            14 => {
+                caption = "M72 十四 · [F9] 扬州大运河重载安全框 · 12商队 · <=3 GPU 流式零延迟";
+                time_of_day = 0.34;
+                day_number = 29;
+                controller_badge = Some(
+                    "[F9] Safe-Frame HUD · 12 Imperial Convoys · Rayleigh V3 · 26 AR7 Specs · M72",
+                );
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_085.0 + 4.0 * s, 8.8, p[2] + 9.0 - 2.0 * s],
+                    look_target: [2_100.0, 3.8, 656.0],
+                    fov_deg: 46.0,
+                });
+            }
+            _ => {
+                caption = "M72 终章 · 万里漕运丝路畅通 · 大宋廿一州府水陆通衢";
+                time_of_day = 0.36;
+                day_number = 29;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_082.0 + 14.0 * s, 14.6, 680.0],
+                    look_target: [2_100.0, 4.2, 652.0],
+                    fov_deg: 46.0,
+                });
+            }
+        }
+
+        // Emit exactly 16 keyframe PNGs (`m72_00.png`..`m72_15.png`) at clean mid-beat settle frames!
+        let mid_frame = b0 + ((b1 - b0) * 6) / 10;
+        let keyframe_name = if f == mid_frame && !self.m35_key_emitted[beat] {
+            self.m35_key_emitted[beat] = true;
+            Some(format!("m72_{beat:02}.png"))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M73 Botaniq High-Density 5-Stratum Vegetation Enrichment + Interactive Convoy Escort & Arbitrage
+    /// (`900` frames = `30.0 s @ 30 fps`, touring Core Hub + ALL 8 dynamically streamed macro-regions!):
+    ///   - Proves dense multi-stratum Botaniq flora (6 alpha-cutout Blender GLB species + batched
+    ///     800-1200 tuft meadow/wildflower/reed carpets per region) with zero plaza/water clipping!
+    ///   - Exercises live M73 Convoy Escort & Cross-Region Arbitrage contracts across 7 convoys while
+    ///     keeping M71 `resident <= 3/3` dynamic GPU streaming clean across 8 spawns & 6 live evictions!
+    fn eval_botaniq_ecosystem_convoy_m73_showcase(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let beat = match f {
+            0..36 => 0usize,
+            36..94 => 1,
+            94..152 => 2,
+            152..210 => 3,
+            210..268 => 4,
+            268..326 => 5,
+            326..384 => 6,
+            384..442 => 7,
+            442..500 => 8,
+            500..558 => 9,
+            558..616 => 10,
+            616..674 => 11,
+            674..732 => 12,
+            732..790 => 13,
+            790..856 => 14,
+            _ => 15,
+        };
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 36),
+            (36, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 856),
+            (856, 900),
+        ];
+        let (b0, b1) = beat_bounds[beat];
+        let u = ((f.saturating_sub(b0)) as f32 / (b1 - b0).saturating_sub(1).max(1) as f32)
+            .clamp(0.0, 1.0);
+        let s = u * u * (3.0 - 2.0 * u);
+
+        let mut cinema = CinemaScopeState {
+            active: beat != 14,
+            hud_clean: beat != 14,
+            dof_focal_override: None,
+            title_card: None,
+        };
+        if beat == 0 {
+            cinema.title_card = Some((
+                "万 木 葱 茏 · 押 镖 护 漕",
+                "M73 BOTANIQ 5-STRATUM VEGETATION · 10,000+ FLORA CLUSTERS · CONVOY ESCORT",
+            ));
+        } else if beat == 15 {
+            cinema.title_card = Some((
+                "千 里 青 绿 · 商 旅 护 漕",
+                "6 BOTANIQ HERO SPECIES · 32 AR7 SPECS · DYNAMIC <=3 GPU STREAMING · M73",
+            ));
+        }
+        self.cinema_override = Some(cinema);
+
+        // Tour Core Hub + ALL 8 dynamically streamed macro-regions + trigger live M73 Convoy Escort & Arbitrage!
+        if f == 0 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::QingheTown as u8);
+            intent.set_weather = Some(0);
+        } else if f == 94 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+            intent.set_weather = Some(0);
+        } else if f == 124 {
+            intent.convoy_action = Some((0, 0)); // Yangzhou Grand Canal Grain Barge Escort & Arbitrage!
+        } else if f == 210 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+            intent.set_weather = Some(0);
+        } else if f == 238 {
+            intent.convoy_action = Some((2, 0)); // Lin'an West Lake Silk Barge Escort!
+        } else if f == 268 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LuoyangLongmen as u8);
+            intent.set_weather = Some(0);
+        } else if f == 296 {
+            intent.convoy_action = Some((8, 0)); // Luoyang Imperial Peony Cart Escort!
+        } else if f == 384 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::ChengduBrocade as u8);
+            intent.set_weather = Some(0);
+        } else if f == 412 {
+            intent.convoy_action = Some((6, 0)); // Chengdu Shu-Brocade Caravan Escort!
+        } else if f == 442 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::DunhuangMogao as u8);
+            intent.set_weather = Some(0);
+        } else if f == 470 {
+            intent.convoy_action = Some((4, 0)); // Dunhuang Silk-Road Camel Caravan Escort!
+        } else if f == 500 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+            intent.set_weather = Some(0);
+        } else if f == 584 {
+            intent.convoy_action = Some((10, 0)); // Guangzhou Maritime Dhow Escort & Tariff Trade!
+        } else if f == 616 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::TaishanAscent as u8);
+            intent.set_weather = Some(0);
+        } else if f == 644 {
+            intent.convoy_action = Some((9, 0)); // Mount Tai Fengshan Supply Cart Escort!
+        } else if f == 732 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+            intent.set_weather = Some(0);
+        } else if f == 760 {
+            intent.convoy_action = Some((7, 0)); // Yanyun Frontier Ox-Cart Escort!
+        } else if f == 790 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8); // RELOAD R18!
+            intent.set_weather = Some(0);
+        }
+
+        let caption;
+        let time_of_day;
+        let mut day_number = 30u16;
+        let archviz_pose: Option<ArchVizPose>;
+        let mut controller_badge: Option<&'static str> = None;
+
+        let c_pos = |cid: usize, fallback: [f32; 3]| -> [f32; 3] {
+            w.empire_transit.convoys.get(cid).map_or(fallback, |c| {
+                [
+                    c.local_x_mm as f32 * 0.001,
+                    c.lane_y_mm as f32 * 0.001,
+                    c.local_z_mm as f32 * 0.001,
+                ]
+            })
+        };
+
+        match beat {
+            0 => {
+                caption =
+                    "M73 序幕 · 万木葱茏五层生态植被 · 江南垂柳、迎客苍松、岭南古榕与押镖护漕";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [6.0 + 4.0 * s, 9.4, 48.0 - 2.0 * s],
+                    look_target: [19.5, 2.2, 33.5],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                caption = "M73 一 · 清河栖霞书院荷池与翠竹 · Botaniq 碧水荷花芦苇、垂柳牡丹全覆盖";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [7.5 + 3.5 * s, 7.6, 46.5 - 2.0 * s],
+                    look_target: [20.5, 2.0, 32.5],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                caption = "M73 二 · 扬州大运河垂柳竹林与押镖护漕 · 官漕粮船穿梭碧水蒲苇莲丛";
+                time_of_day = 0.32;
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 2.0 * s, 9.8, 686.0 - 2.0 * s],
+                    look_target: [2_100.0, 3.6, (p[2] - 8.0).min(658.0)],
+                    fov_deg: 47.0,
+                });
+            }
+            3 => {
+                caption = "M73 三 · 扬州真州复闸与五层生态堤岸 · 千簇草甸野花、垂柳与翠篁连绵";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_122.0 - 3.0 * s, 10.8, 616.5 + 2.5 * s],
+                    look_target: [2_098.0, 3.6, 636.0],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                caption = "M73 四 · 临安西湖接天莲叶与垂柳苏堤 · 贡丝官船押运映照雷峰古塔";
+                time_of_day = 0.35;
+                day_number = 31;
+                let p = c_pos(2, [1_850.0, 1.45, 2_196.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_832.0 + 8.0 * s, 9.0, 2_218.5 - 1.5 * s],
+                    look_target: [p[0] * 0.4 + 1_850.0 * 0.6, 4.6, 2_188.0],
+                    fov_deg: 47.0,
+                });
+            }
+            5 => {
+                caption =
+                    "M73 五 · 洛阳御苑牡丹花丛精雕重塑 · 多层重瓣姚黄魏紫、伊水蒲苇与花纲官车";
+                time_of_day = 0.31;
+                day_number = 31;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_454.0 + 4.0 * s, 7.6, -1_564.0 - 1.5 * s],
+                    look_target: [-1_444.0, 4.8, -1_585.5],
+                    fov_deg: 46.0,
+                });
+            }
+            6 => {
+                caption = "M73 六 · 洛阳龙门伊水青绿生态画卷 · 岸柳修竹簇拥奉先寺卢舍那大佛";
+                time_of_day = 0.33;
+                day_number = 31;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_462.0 + 10.0 * s, 13.8 - 0.5 * s, -1_575.0 - 2.0 * s],
+                    look_target: [-1_450.0, 8.8, -1_614.0],
+                    fov_deg: 48.0,
+                });
+            }
+            7 => {
+                caption = "M73 七 · 成都锦官蜀南翠竹林海与茶马驼队 · 十四丛修竹环拥大宋交子务";
+                time_of_day = 0.32;
+                day_number = 32;
+                let p = c_pos(6, [-3_200.0, 3.20, 1_664.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_216.0 + 7.0 * s, 11.2, 1_676.0 - 2.0 * s],
+                    look_target: [p[0] * 0.35 + (-3_200.0) * 0.65, 5.8, 1_644.0],
+                    fov_deg: 47.0,
+                });
+            }
+            8 => {
+                caption = "M73 八 · 河西敦煌鸣沙绿洲蒲苇荷莲 · 丝路双峰驼队护镖驰过月牙清泉";
+                time_of_day = 0.32;
+                day_number = 32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4_790.0 - 4.0 * s, 11.2, -2_068.0 - 1.5 * s],
+                    look_target: [-4_792.0, 8.2, -2_096.0],
+                    fov_deg: 48.0,
+                });
+            }
+            9 => {
+                caption = "M73 九 · 广州番坊岭南气根古榕密林 · 热带翠竹繁花簇拥南海香料回廊";
+                time_of_day = 0.32;
+                day_number = 33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_590.0 + 8.0 * s, 12.2 - 0.4 * s, 4_616.0 - 2.0 * s],
+                    look_target: [1_600.0, 5.8, 4_584.0],
+                    fov_deg: 48.0,
+                });
+            }
+            10 => {
+                caption = "M73 十 · 广州珠江海埠大食蕃舶押运 · 亚热带岸苇榕荫与南海市舶贸易";
+                time_of_day = 0.34;
+                day_number = 33;
+                let p = c_pos(10, [1_600.0, 0.72, 4_627.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 12.0 + 6.0 * s, 11.2 - 0.3 * s, 4_644.0 - 2.0 * s],
+                    look_target: [1_600.0, 4.2, 4_610.0],
+                    fov_deg: 47.0,
+                });
+            }
+            11 => {
+                caption = "M73 十一 · 东岳泰山迎客苍松与高山草甸 · 封禅香火官车护行十八盘南天门";
+                time_of_day = 0.32;
+                day_number = 33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_386.0 + 8.0 * s, 24.4, -1_461.0 - 2.0 * s],
+                    look_target: [3_400.0, 23.0, -1_498.0],
+                    fov_deg: 48.0,
+                });
+            }
+            12 => {
+                caption = "M73 十二 · 泰山天街绝顶苍松杜鹃全景 · 苍岩翠柏拥簇玉皇顶封禅御坛";
+                time_of_day = 0.34;
+                day_number = 33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_432.0 - 6.0 * s, 37.8 - 1.2 * s, -1_468.0 - 3.5 * s],
+                    look_target: [3_400.0, 22.8, -1_508.0],
+                    fov_deg: 47.0,
+                });
+            }
+            13 => {
+                caption = "M73 十三 · 燕云雄关塞外草原与岭松 · 八百簇风蚀草甸伴军饷官车驰关";
+                time_of_day = 0.34;
+                day_number = 34;
+                let p = c_pos(7, [-650.0, 9.80, -3_892.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-636.0 - 3.0 * s, 15.2, p[2] + 13.0 - 2.5 * s],
+                    look_target: [-650.0, 12.6, -3_908.0],
+                    fov_deg: 48.0,
+                });
+            }
+            14 => {
+                caption =
+                    "M73 十四 · [F9] 扬州大运河生态重载安全框 · 五层Botaniq植被与押镖护漕零延迟";
+                time_of_day = 0.34;
+                day_number = 34;
+                controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Botaniq 5-Stratum Flora · 32 AR7 Specs · Convoy Escort · M73",
+                );
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_083.0 + 4.0 * s, 9.4, p[2] + 10.0 - 2.0 * s],
+                    look_target: [2_100.0, 3.8, 654.0],
+                    fov_deg: 47.0,
+                });
+            }
+            _ => {
+                caption = "M73 终章 · 千里青绿商旅护漕 · 大宋廿一州府万木葱茏";
+                time_of_day = 0.36;
+                day_number = 34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_078.0 + 14.0 * s, 15.4, 682.0],
+                    look_target: [2_100.0, 4.2, 650.0],
+                    fov_deg: 47.0,
+                });
+            }
+        }
+
+        let mid_frame = b0 + ((b1 - b0) * 6) / 10;
+        let keyframe_name = if f == mid_frame && !self.m35_key_emitted[beat] {
+            self.m35_key_emitted[beat] = true;
+            Some(format!("m73_{beat:02}.png"))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M74 Showcase (`风拂万木 · 远黛重峦 · 镖路伏击`):
+    /// 16-beat 1080p showcase across Qinghe Core Hub + ALL 8 dynamically streamed macro-regions (`<= 3/3` LRU),
+    /// proving:
+    ///   1. Zero-banding stochastic `SongMacroTerrainMaterial` distant mountain vistas across all 4 Song seasons;
+    ///   2. Root-locked GPU `BotaniqWindMaterial` gust sway + `BotaniqWindTree` canopy breathing;
+    ///   3. Live playable real-time Convoy Escort Ambush Combat (`3` armored HM08 raiders + Wuxia AoE defeat & tariff conservation).
+    #[allow(clippy::too_many_lines)]
+    fn eval_wind_terrain_ambush_m74_showcase(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut intent = PlayerIntent::default();
+        self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 38),
+            (38, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 856),
+            (856, 900),
+        ];
+        let (b0, b1) = beat_bounds[beat];
+        let u = ((f.saturating_sub(b0)) as f32 / (b1 - b0).saturating_sub(1).max(1) as f32)
+            .clamp(0.0, 1.0);
+        let s = u * u * (3.0 - 2.0 * u);
+
+        let mut cinema = CinemaScopeState {
+            active: beat != 14,
+            hud_clean: beat != 14,
+            dof_focal_override: None,
+            title_card: None,
+        };
+        if beat == 0 {
+            cinema.title_card = Some((
+                "风 拂 万 木 · 远 黛 重 峦",
+                "M74 BOTANIQ WIND SWAY · STOCHASTIC SHANSHUI TERRAIN · 4 SEASONS · CONVOY AMBUSH",
+            ));
+        } else if beat == 15 {
+            cinema.title_card = Some((
+                "山 川 无 界 · 镖 路 长 歌",
+                "ZERO CONTOUR BANDING · 4-SEASON FLORA · LIVE WUXIA CONVOY COMBAT · M74",
+            ));
+        }
+        self.cinema_override = Some(cinema);
+
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut lock_on_target = false;
+        let mut ensure_full_rage = false;
+
+        // Four-Season Continental Tour (driven authentically by `day_number` -> `SongSeason::from_day`, zero daytime lanterns!)
+        // + Live Playable Convoy Escort Ambush Combat in Luoyang (Beats 7-8)!
+        if f == 0 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::QingheTown as u8);
+            intent.set_weather = Some(0);
+        } else if f == 94 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+            intent.set_weather = Some(0);
+        } else if f == 120 {
+            intent.convoy_action = Some((0, 0));
+        } else if f == 152 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+            intent.set_weather = Some(1); // MountainMist
+        } else if f == 210 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+            intent.set_weather = Some(0);
+        } else if f == 268 {
+            intent.set_weather = Some(5); // GoldenAfterglow
+        } else if f == 290 {
+            intent.convoy_action = Some((10, 0));
+        } else if f == 326 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LuoyangLongmen as u8);
+            intent.set_weather = Some(0);
+        } else if f == 384 {
+            // Beat 7: Hero steps right beside Luoyang's Imperial Flower Ox-Cart as 3 ambush raiders strike!
+            let c8 = w
+                .empire_transit
+                .convoys
+                .get(8)
+                .map_or((-1_448_000, -1_577_500), |c| (c.local_x_mm, c.local_z_mm));
+            teleport_mm = Some((c8.0 - 2_000, c8.1 + 1_600));
+            intent.set_weather = Some(0);
+        } else if f == 392 {
+            intent.convoy_action = Some((8, 2)); // M74 MODE 2: Spawn 3 live armored HM08 ambush raiders!
+        } else if f == 446 {
+            // Beat 8: Hero unleashes Menpai Wuxia Dragon AoE (`飞龙在天` / `天下无狗`) clearing all 3 raiders!
+            ensure_full_rage = true;
+            intent.cast_menpai_skill = Some(0); // Feilong Zaitian orbiting golden dragons
+            lock_on_target = true;
+        } else if f == 468 {
+            intent.cast_menpai_skill = Some(1); // Tianxia Wugou ground dragon shockwave AoE!
+            lock_on_target = true;
+        } else if f == 500 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::ChengduBrocade as u8);
+            intent.set_weather = Some(0);
+        } else if f == 526 {
+            intent.convoy_action = Some((6, 0));
+        } else if f == 558 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::DunhuangMogao as u8);
+            intent.set_weather = Some(0);
+        } else if f == 584 {
+            intent.convoy_action = Some((4, 0));
+        } else if f == 616 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::TaishanAscent as u8);
+            intent.set_weather = Some(0);
+        } else if f == 644 {
+            intent.convoy_action = Some((9, 0));
+        } else if f == 732 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+            intent.set_weather = Some(0);
+        } else if f == 758 {
+            intent.convoy_action = Some((7, 0));
+        } else if f == 790 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8); // RELOAD R18!
+            intent.set_weather = Some(0);
+        }
+        if beat == 7 || beat == 8 {
+            lock_on_target = true;
+        }
+
+        let caption;
+        let time_of_day;
+        // Authentic Northern Song Four-Season calendar (`Day 1..7=Spring, 8..14=Summer, 15..21=Autumn, 22..28=Winter, 29..35=Spring`)
+        let day_number = match beat {
+            0..=3 => 3u16,    // Spring (`春霁`)
+            4..=5 => 10u16,   // Summer (`盛夏`)
+            6..=10 => 18u16,  // Autumn (`金秋`)
+            11..=13 => 25u16, // Winter (`朔冬`)
+            _ => 31u16,       // Spring Return (`春归`)
+        };
+        let archviz_pose: Option<ArchVizPose>;
+        let mut controller_badge: Option<&'static str> = None;
+
+        let c_pos = |cid: usize, fallback: [f32; 3]| -> [f32; 3] {
+            w.empire_transit.convoys.get(cid).map_or(fallback, |c| {
+                [
+                    c.local_x_mm as f32 * 0.001,
+                    c.lane_y_mm as f32 * 0.001,
+                    c.local_z_mm as f32 * 0.001,
+                ]
+            })
+        };
+
+        match beat {
+            0 => {
+                caption = "M74 序幕 · 风拂万木、远黛重峦与押镖伏击实战 · 四时山河无缝演进";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [7.5 + 3.5 * s, 7.6, 46.5 - 2.0 * s],
+                    look_target: [20.5, 2.0, 32.5],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                caption = "M74 一 · [春霁] 清河栖霞荷池与摇曳翠竹 · GPU 根锁风摇零浮空";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [7.5 + 3.5 * s, 7.6, 46.5 - 2.0 * s],
+                    look_target: [20.5, 2.0, 32.5],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                caption = "M74 二 · [春霁] 扬州二十四桥远黛青绿山水 · 零等高条纹林海与漕船";
+                time_of_day = 0.32;
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 2.0 * s, 9.8, 686.0 - 2.0 * s],
+                    look_target: [2_100.0, 3.6, (p[2] - 8.0).min(658.0)],
+                    fov_deg: 47.0,
+                });
+            }
+            3 => {
+                caption = "M74 三 · [春岚] 临安西湖瑞利远山云霭 · 垂柳苏堤与雷峰夕照";
+                time_of_day = 0.35;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_832.0 + 8.0 * s, 9.0, 2_218.5 - 1.5 * s],
+                    look_target: [1_850.0, 4.6, 2_188.0],
+                    fov_deg: 47.0,
+                });
+            }
+            4 => {
+                caption = "M74 四 · [盛夏] 广州番坊浓绿林峦与摇曳古榕 · 零条纹岭南苍翠群山";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_590.0 + 8.0 * s, 12.2 - 0.4 * s, 4_616.0 - 2.0 * s],
+                    look_target: [1_600.0, 5.8, 4_584.0],
+                    fov_deg: 48.0,
+                });
+            }
+            5 => {
+                caption = "M74 五 · [夏霞] 广州珠江海埠大食蕃舶 · 瑞利晚霞映照南海帆影";
+                time_of_day = 0.37;
+                let p = c_pos(10, [1_600.0, 0.72, 4_627.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 12.0 + 6.0 * s, 11.2 - 0.3 * s, 4_644.0 - 2.0 * s],
+                    look_target: [1_600.0, 4.2, 4_610.0],
+                    fov_deg: 47.0,
+                });
+            }
+            6 => {
+                caption = "M74 六 · [金秋] 洛阳龙门霜枫银杏远山与御苑牡丹 · 秋草摇曳伊水畔";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_462.0 + 10.0 * s, 13.8 - 0.5 * s, -1_575.0 - 2.0 * s],
+                    look_target: [-1_450.0, 8.8, -1_614.0],
+                    fov_deg: 48.0,
+                });
+            }
+            7 => {
+                caption = "M74 七 · [押镖伏击] 黑风山劫镖寨主率悍匪突袭洛阳花纲官车！";
+                time_of_day = 0.33;
+                let p = c_pos(8, [-1_448.0, 2.80, -1_577.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 12.2 + 2.5 * s, 8.2, p[2] + 13.8 - 1.5 * s],
+                    look_target: [p[0] - 0.5, 4.1, p[2] - 1.5],
+                    fov_deg: 46.0,
+                });
+            }
+            8 => {
+                caption = "M74 八 · [护镖破阵] 飞龙在天×天下无狗实时斩匪 · 赏银与抽分税守恒！";
+                time_of_day = 0.33;
+                let p = c_pos(8, [-1_448.0, 2.80, -1_577.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 12.5 + 4.0 * s, 9.4, p[2] + 16.0 - 1.5 * s],
+                    look_target: [p[0], 4.6, p[2] - 1.5],
+                    fov_deg: 48.0,
+                });
+            }
+            9 => {
+                caption = "M74 九 · [金秋] 成都锦官霜叶蜀山与风拂翠竹 · 巴蜀茶马驼队入市";
+                time_of_day = 0.32;
+                let p = c_pos(6, [-3_200.0, 3.20, 1_664.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_216.0 + 7.0 * s, 11.2, 1_676.0 - 2.0 * s],
+                    look_target: [p[0] * 0.35 + (-3_200.0) * 0.65, 5.8, 1_644.0],
+                    fov_deg: 47.0,
+                });
+            }
+            10 => {
+                caption = "M74 十 · [金秋] 河西敦煌鸣沙风纹雅丹与月牙泉摇曳芦苇驼队";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4_790.0 - 4.0 * s, 11.2, -2_068.0 - 1.5 * s],
+                    look_target: [-4_792.0, 8.2, -2_096.0],
+                    fov_deg: 48.0,
+                });
+            }
+            11 => {
+                caption = "M74 十一 · [朔冬] 东岳泰山覆雪崇岭与迎客苍松 · 零条纹峻崖南天门";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_390.0 + 6.0 * s, 25.0 - 0.5 * s, -1_474.0 - 2.0 * s],
+                    look_target: [3_400.0, 22.8, -1_508.0],
+                    fov_deg: 47.0,
+                });
+            }
+            12 => {
+                caption = "M74 十二 · [朔冬] 泰山玉皇顶封禅古坛 · 寒松霜草与苍茫雪岭天际";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_418.0 - 6.0 * s, 28.0, -1_505.0 - 2.0 * s],
+                    look_target: [3_400.0, 22.8, -1_530.0],
+                    fov_deg: 48.0,
+                });
+            }
+            13 => {
+                caption = "M74 十三 · [朔冬] 燕云居庸雄关雪岭苍松 · 边关军饷官车护行长城";
+                time_of_day = 0.34;
+                let p = c_pos(7, [-650.0, 9.80, -3_892.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-636.0 - 3.0 * s, 15.2, p[2] + 13.0 - 2.5 * s],
+                    look_target: [-650.0, 12.6, -3_908.0],
+                    fov_deg: 48.0,
+                });
+            }
+            14 => {
+                caption =
+                    "M74 十四 · [F9 春归重载] 扬州运河生态重载 · 四季风摇×无条纹山河×押镖实战";
+                time_of_day = 0.34;
+                controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Wind-Sway Botaniq · Zero-Banding Shanshui · Live Ambush · M74",
+                );
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 2.0 * s, 9.8, 686.0 - 2.0 * s],
+                    look_target: [2_100.0, 3.6, (p[2] - 8.0).min(658.0)],
+                    fov_deg: 47.0,
+                });
+            }
+            _ => {
+                caption = "M74 终章 · 山川无界镖路长歌 · 大宋廿一州府四季生息";
+                time_of_day = 0.36;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 4.0 * s, 14.0, 686.0],
+                    look_target: [2_100.0, 4.2, 650.0],
+                    fov_deg: 47.0,
+                });
+            }
+        }
+
+        let mid_frame = b0 + ((b1 - b0) * 6) / 10;
+        let keyframe_name = if f == mid_frame && !self.m35_key_emitted[beat] {
+            self.m35_key_emitted[beat] = true;
+            Some(format!("m74_{beat:02}.png"))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M75 Showcase (`万里无垠 · 灵步生风`):
+    /// Adapts `survival-lab v39` (`6.14 km` seamless Ring-3 horizon, zero-pop-in macro priming, non-stalling
+    /// hybrid easing `0.25*u + 0.75*smoothstep(u)`) AND `v38` + `SOTA_CHARGEN_V2` Supple 3-Rocker Leg Biomechanics
+    /// across all 6 Northern Song HM08 rigs (`Idle_Relaxed`, `Walk_Natural`, `Climb_Stairs`, `0.00%` foot slip).
+    #[allow(clippy::too_many_lines)]
+    fn eval_seamless_horizon_biomech_m75_showcase(
+        &mut self,
+        frame: u32,
+        w: &SimWorld,
+    ) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut intent = PlayerIntent::default();
+        self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 38),
+            (38, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 856),
+            (856, 900),
+        ];
+        let (b0, b1) = beat_bounds[beat];
+        let u = ((f.saturating_sub(b0)) as f32 / (b1 - b0).saturating_sub(1).max(1) as f32)
+            .clamp(0.0, 1.0);
+        // Survival-Lab v39 Non-Stalling Hybrid Easing (`du/dt >= 0.25` at endpoints -> 0.0% frozen frame pairs!)
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        let mut cinema = CinemaScopeState {
+            active: beat != 14,
+            hud_clean: beat != 14,
+            dof_focal_override: None,
+            title_card: None,
+        };
+        if beat == 0 {
+            cinema.title_card = Some((
+                "万 里 无 垠 · 灵 步 生 风",
+                "M75 V39 6.14KM SEAMLESS HORIZON · V38+CHARGEN_V2 3-ROCKER BIOMECHANICS",
+            ));
+        } else if beat == 15 {
+            cinema.title_card = Some((
+                "山 海 阔 步 · 六 骏 焕 新",
+                "6.14KM RING-3 HORIZON · 0.00% FOOT SLIP · 6-CLIP HM08 · A1-A6 CRITIC · M75",
+            ));
+        }
+        self.cinema_override = Some(cinema);
+
+        let mut teleport_mm: Option<(i32, i32)> = None;
+
+        // Tour Core Hub (close-up 3-Rocker stride!) + ALL 8 macro-regions (`<= 3/3` LRU + instant 6.14km priming!)
+        if f == 0 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::QingheTown as u8);
+            intent.set_weather = Some(0);
+        } else if f == 38 {
+            // Beat 1: Wide-open sunlit Qixia South Garden Boulevard (`z = 42.5`, strictly 2.0 m south
+            // of `pond.max_z = 40.5`) — unobstructed full-body 3-Rocker walk with lotus pond & gazebo behind!
+            teleport_mm = Some((12_800, 42_500));
+        } else if f == 94 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+            intent.set_weather = Some(0);
+        } else if f == 152 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+            intent.set_weather = Some(0);
+        } else if f == 210 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+            intent.set_weather = Some(0);
+        } else if f == 268 {
+            intent.set_weather = Some(5); // GoldenAfterglow
+        } else if f == 326 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LuoyangLongmen as u8);
+            intent.set_weather = Some(0);
+        } else if f == 384 {
+            teleport_mm = Some((-1_454_000, -1_575_500));
+            intent.set_weather = Some(0);
+        } else if f == 442 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::ChengduBrocade as u8);
+            intent.set_weather = Some(0);
+        } else if f == 500 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::DunhuangMogao as u8);
+            intent.set_weather = Some(0);
+        } else if f == 558 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::TaishanAscent as u8);
+            intent.set_weather = Some(0);
+        } else if f == 616 {
+            // Beat 11: Hero strides straight up Mount Tai Eighteen Bends showing v38 3-Rocker / stair posture!
+            teleport_mm = Some((3_400_000, -1_484_000));
+        } else if f == 674 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+            intent.set_weather = Some(0);
+        } else if f == 732 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8); // RELOAD R14!
+            intent.set_weather = Some(0);
+        } else if f == 790 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8); // RELOAD R18!
+            intent.set_weather = Some(0);
+        }
+
+        // Live hero walking inputs during Beats 1, 7 & 11 so 3-Rocker stride-locked gait is visibly in motion!
+        if beat == 1 {
+            intent.move_x = 580;
+            intent.move_z = 0;
+        } else if beat == 7 {
+            intent.move_x = 520;
+            intent.move_z = -140;
+        } else if beat == 11 {
+            intent.move_x = 0;
+            intent.move_z = -560;
+        }
+
+        let caption;
+        let time_of_day;
+        let day_number = match beat {
+            0..=3 => 3u16,    // Spring (`春霁`)
+            4..=5 => 10u16,   // Summer (`盛夏`)
+            6..=10 => 18u16,  // Autumn (`金秋`)
+            11..=12 => 25u16, // Winter (`朔冬`)
+            _ => 31u16,       // Spring Return (`春归`)
+        };
+        let archviz_pose: Option<ArchVizPose>;
+        let mut controller_badge: Option<&'static str> = None;
+
+        let hx = w.player.x_mm as f32 * 0.001;
+        let hy = w.player.elevation_mm as f32 * 0.001;
+        let hz = w.player.z_mm as f32 * 0.001;
+        let c_pos = |cid: usize, fallback: [f32; 3]| -> [f32; 3] {
+            w.empire_transit.convoys.get(cid).map_or(fallback, |c| {
+                [
+                    c.local_x_mm as f32 * 0.001,
+                    c.lane_y_mm as f32 * 0.001,
+                    c.local_z_mm as f32 * 0.001,
+                ]
+            })
+        };
+
+        match beat {
+            0 => {
+                caption = "M75 序幕 · 万里无垠 6.14km 无缝视界 × 三摇杆灵步生风";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [7.5 + 3.5 * s, 7.6, 46.5 - 2.0 * s],
+                    look_target: [20.5, 2.0, 32.5],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                caption = "M75 一 · [三摇杆步态近镜] 行者栖霞荷池南堤阔步 · 踝背屈/跖趾滚转/零滑步";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [hx - 2.6 + 0.8 * s, hy + 2.35, hz + 4.4 - 0.5 * s],
+                    look_target: [hx + 2.4, hy + 1.25, hz - 5.5],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                caption =
+                    "M75 二 · [6.14km 无缝视界] 扬州二十四桥远黛延绵 · 零边界断层与多身高宋民";
+                time_of_day = 0.32;
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 2.5 * s, 10.2, 686.0 - 2.5 * s],
+                    look_target: [2_100.0, 3.8, (p[2] - 8.0).min(658.0)],
+                    fov_deg: 47.0,
+                });
+            }
+            3 => {
+                caption = "M75 三 · [6.14km 天际线] 临安西湖苏堤长卷 · 远山重叠零框界与步速锁止";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_830.0 + 9.0 * s, 10.6, 2_220.0 - 2.0 * s],
+                    look_target: [1_850.0, 5.2, 2_186.0],
+                    fov_deg: 48.0,
+                });
+            }
+            4 => {
+                caption = "M75 四 · [盛夏岭南] 广州番坊古榕群山 6.14km 延展 · 异身高市民自然穿行";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_590.0 + 8.0 * s, 12.2 - 0.4 * s, 4_616.0 - 2.0 * s],
+                    look_target: [1_600.0, 5.8, 4_584.0],
+                    fov_deg: 48.0,
+                });
+            }
+            5 => {
+                caption = "M75 五 · [南海夏霞] 广州珠江海埠大食蕃舶 · 远海山峦 3.4km 瑞利散射";
+                time_of_day = 0.37;
+                let p = c_pos(10, [1_600.0, 0.72, 4_627.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 12.0 + 6.0 * s, 11.2 - 0.3 * s, 4_644.0 - 2.0 * s],
+                    look_target: [1_600.0, 4.2, 4_610.0],
+                    fov_deg: 47.0,
+                });
+            }
+            6 => {
+                caption = "M75 六 · [金秋洛阳] 龙门奉先寺大佛与秋枫群峰 · 6.14km 零接缝天际";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_462.0 + 10.0 * s, 13.8 - 0.5 * s, -1_575.0 - 2.0 * s],
+                    look_target: [-1_450.0, 8.8, -1_614.0],
+                    fov_deg: 48.0,
+                });
+            }
+            7 => {
+                caption =
+                    "M75 七 · [洛阳御苑行步] 行者牡丹园三摇杆自然步态 · 骨盆胸廓反向扭转 r=-1.0";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [hx - 5.2 + 1.5 * s, hy + 2.8, hz + 7.2 - 0.8 * s],
+                    look_target: [hx + 1.2, hy + 1.3, hz - 1.2],
+                    fov_deg: 45.0,
+                });
+            }
+            8 => {
+                caption = "M75 八 · [金秋蜀山] 成都锦官交子务与层林尽染群峦 · 6.14km 蜀道远景";
+                time_of_day = 0.32;
+                let p = c_pos(6, [-3_200.0, 3.20, 1_664.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_216.0 + 7.0 * s, 11.2, 1_676.0 - 2.0 * s],
+                    look_target: [p[0] * 0.35 + (-3_200.0) * 0.65, 5.8, 1_644.0],
+                    fov_deg: 47.0,
+                });
+            }
+            9 => {
+                caption = "M75 九 · [河西大漠] 敦煌莫高窟鸣沙风纹沙海 · 6.14km 丝路无垠地平线";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4_790.0 - 4.0 * s, 11.2, -2_068.0 - 1.5 * s],
+                    look_target: [-4_792.0, 8.2, -2_096.0],
+                    fov_deg: 48.0,
+                });
+            }
+            10 => {
+                caption = "M75 十 · [朔冬泰岳] 东岳泰山十八盘南天门 · 6.14km 覆雪崇岭迎客苍松";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_390.0 + 6.0 * s, 25.0 - 0.5 * s, -1_474.0 - 2.0 * s],
+                    look_target: [3_400.0, 22.8, -1_508.0],
+                    fov_deg: 47.0,
+                });
+            }
+            11 => {
+                caption = "M75 十一 · [高抬膝登阶] 行者泰山石阶步履 · v38 专属登阶剪辑与防滑锁速";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [hx + 5.8 - 1.2 * s, hy + 3.6, hz + 8.6 - 1.5 * s],
+                    look_target: [hx, hy + 1.5, hz - 3.5],
+                    fov_deg: 45.0,
+                });
+            }
+            12 => {
+                caption = "M75 十二 · [燕云雪关] 居庸雄关长城雪岭 6.14km 天际 · 军饷官车护行";
+                time_of_day = 0.34;
+                let p = c_pos(7, [-650.0, 9.80, -3_892.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-636.0 - 3.0 * s, 15.2, p[2] + 13.0 - 2.5 * s],
+                    look_target: [-650.0, 12.6, -3_908.0],
+                    fov_deg: 48.0,
+                });
+            }
+            13 => {
+                caption = "M75 十三 · [春归西湖重载] 临安西湖动态重载 · 6.14km 视界帧零秒开零穿帮";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_836.0 + 8.0 * s, 12.0, 2_214.0 - 2.0 * s],
+                    look_target: [1_850.0, 4.8, 2_186.0],
+                    fov_deg: 48.0,
+                });
+            }
+            14 => {
+                caption = "M75 十四 · [F9 全境重载] 扬州运河 6.14km 无缝视界 × 三摇杆灵步生风";
+                time_of_day = 0.34;
+                controller_badge = Some(
+                    "[F9] Safe-Frame HUD · v39 6.14km Horizon · v38 3-Rocker 6-Clip HM08 · M75",
+                );
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 2.5 * s, 9.8, 686.0 - 2.0 * s],
+                    look_target: [2_100.0, 3.6, (p[2] - 8.0).min(658.0)],
+                    fov_deg: 47.0,
+                });
+            }
+            _ => {
+                caption = "M75 终章 · 山海阔步六骏焕新 · 6.14km 万里江山与三摇杆仿生步态";
+                time_of_day = 0.36;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 4.0 * s, 14.0, 686.0],
+                    look_target: [2_100.0, 4.2, 650.0],
+                    fov_deg: 47.0,
+                });
+            }
+        }
+
+        let mid_frame = b0 + ((b1 - b0) * 6) / 10;
+        let keyframe_name = if f == mid_frame && !self.m35_key_emitted[beat] {
+            self.m35_key_emitted[beat] = true;
+            Some(format!("m75_{beat:02}.png"))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M76 Showcase (`游龙戏水 · 落英飞雪`):
+    /// Showcases our Blender 5.3.0 sculpted Celestial Jade-Gold Dragon (`飞龙在天` orbiting VFX
+    /// overhaul), Four-Season atmospheric flora particles (Spring peach blossoms, Summer fireflies,
+    /// Autumn maple leaves, Winter snowflakes), soaring Song Red-Crowned White Cranes, and
+    /// schooling Kohaku Pond Koi Carp across Qinghe & all 8 dynamically streamed macro-regions!
+    #[allow(clippy::too_many_lines)]
+    fn eval_celestial_wildlife_m76_showcase(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut intent = PlayerIntent::default();
+        self.locale_override = Some(jianghu_core::UiLocale::Bilingual);
+
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        let beat_bounds: [(u32, u32); 16] = [
+            (0, 38),
+            (38, 94),
+            (94, 152),
+            (152, 210),
+            (210, 268),
+            (268, 326),
+            (326, 384),
+            (384, 442),
+            (442, 500),
+            (500, 558),
+            (558, 616),
+            (616, 674),
+            (674, 732),
+            (732, 790),
+            (790, 856),
+            (856, 900),
+        ];
+        let (b0, b1) = beat_bounds[beat];
+        let u = ((f.saturating_sub(b0)) as f32 / (b1 - b0).saturating_sub(1).max(1) as f32)
+            .clamp(0.0, 1.0);
+        // Survival-Lab v39 Non-Stalling Hybrid Easing (`du/dt >= 0.25` at endpoints!)
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        let mut cinema = CinemaScopeState {
+            active: beat != 14,
+            hud_clean: beat != 14,
+            dof_focal_override: None,
+            title_card: None,
+        };
+        if beat == 0 {
+            cinema.title_card = Some((
+                "游 龙 戏 水 · 落 英 飞 雪",
+                "M76 SCULPTED CELESTIAL DRAGON VFX · 4-SEASON ATMOSPHERE · SONG CRANES & KOI",
+            ));
+        } else if beat == 15 {
+            cinema.title_card = Some((
+                "青 龙 环 宇 · 万 物 生 灵",
+                "BLENDER 5.3 JADE-GOLD DRAGON · SPRING/SUMMER/AUTUMN/WINTER PARTICLES · M76",
+            ));
+        }
+        self.cinema_override = Some(cinema);
+
+        let mut teleport_mm: Option<(i32, i32)> = None;
+        let mut ensure_full_rage = false;
+        let mut lock_on_target = false;
+
+        if f == 0 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::QingheTown as u8);
+            intent.set_weather = Some(0);
+        } else if f == 38 {
+            // Beat 1 (Spring): Qixia Lotus Pond south promenade with Hero walking past koi & blossoms!
+            teleport_mm = Some((12_800, 42_500));
+        } else if f == 94 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+            intent.set_weather = Some(0);
+        } else if f == 152 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+            intent.set_weather = Some(0);
+        } else if f == 210 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::GuangzhouFanfang as u8);
+            intent.set_weather = Some(0);
+        } else if f == 268 {
+            intent.set_weather = Some(5); // GoldenAfterglow highlighting Summer emerald fireflies!
+        } else if f == 326 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LuoyangLongmen as u8);
+            intent.set_weather = Some(0);
+        } else if f == 384 {
+            // Beat 7 (Autumn Climax): Hero in open Luoyang Peony Garden unleashing twin sculpted
+            // Celestial Jade-Gold Dragons (`飞龙在天`) amidst spinning crimson maple leaves!
+            teleport_mm = Some((-1_454_000, -1_575_500));
+            intent.set_weather = Some(0);
+        } else if f == 392 {
+            ensure_full_rage = true;
+            intent.cast_menpai_skill = Some(jianghu_core::MenpaiSkillId::FeilongZaitian as u8);
+            lock_on_target = true;
+        } else if f == 442 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::ChengduBrocade as u8);
+            intent.set_weather = Some(0);
+        } else if f == 500 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::DunhuangMogao as u8);
+            intent.set_weather = Some(0);
+        } else if f == 558 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::TaishanAscent as u8);
+            intent.set_weather = Some(0);
+        } else if f == 616 {
+            teleport_mm = Some((3_400_000, -1_484_000));
+        } else if f == 674 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YanyunPass as u8);
+            intent.set_weather = Some(0);
+        } else if f == 732 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
+            intent.set_weather = Some(0);
+        } else if f == 790 {
+            intent.travel_region = Some(jianghu_world::WorldRegionId::YangzhouCanal as u8);
+            intent.set_weather = Some(0);
+        }
+
+        if beat == 1 {
+            intent.move_x = 580;
+            intent.move_z = 0;
+        } else if beat == 7 {
+            intent.move_x = 320;
+            intent.move_z = -120;
+        } else if beat == 11 {
+            intent.move_x = 0;
+            intent.move_z = -560;
+        }
+
+        let caption;
+        let time_of_day;
+        let day_number = match beat {
+            0..=3 => 3u16,    // Spring (`春霁` -> drifting pink peach petals)
+            4..=5 => 10u16,   // Summer (`盛夏` -> glowing emerald fireflies)
+            6..=9 => 18u16,   // Autumn (`金秋` -> spinning crimson maple leaves)
+            10..=12 => 25u16, // Winter (`朔冬` -> crisp mountain snowflakes)
+            _ => 31u16,       // Spring Return (`春归` -> petals return on reload!)
+        };
+        let archviz_pose: Option<ArchVizPose>;
+        let mut controller_badge: Option<&'static str> = None;
+
+        let hx = w.player.x_mm as f32 * 0.001;
+        let hy = w.player.elevation_mm as f32 * 0.001;
+        let hz = w.player.z_mm as f32 * 0.001;
+        let c_pos = |cid: usize, fallback: [f32; 3]| -> [f32; 3] {
+            w.empire_transit.convoys.get(cid).map_or(fallback, |c| {
+                [
+                    c.local_x_mm as f32 * 0.001,
+                    c.lane_y_mm as f32 * 0.001,
+                    c.local_z_mm as f32 * 0.001,
+                ]
+            })
+        };
+
+        match beat {
+            0 => {
+                caption = "M76 序幕 · 游龙戏水落英飞雪 · 雕琢青龙、四季灵氛与丹顶鹤锦鲤";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [7.5 + 3.5 * s, 7.6, 46.5 - 2.0 * s],
+                    look_target: [20.5, 2.0, 32.5],
+                    fov_deg: 46.0,
+                });
+            }
+            1 => {
+                caption = "M76 一 · [春霁落英 · 锦鲤戏莲] 栖霞荷池红白锦鲤巡游、桃花纷落与鹤影";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [hx - 2.6 + 0.8 * s, hy + 2.35, hz + 4.4 - 0.5 * s],
+                    look_target: [hx + 2.4, hy + 1.25, hz - 5.5],
+                    fov_deg: 46.0,
+                });
+            }
+            2 => {
+                caption = "M76 二 · [春霁扬州] 二十四桥落英纷飞、碧波锦鲤与丹顶鹤盘旋运河";
+                time_of_day = 0.32;
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 2.5 * s, 10.2, 686.0 - 2.5 * s],
+                    look_target: [2_100.0, 3.8, (p[2] - 8.0).min(658.0)],
+                    fov_deg: 47.0,
+                });
+            }
+            3 => {
+                caption = "M76 三 · [江南鹤影] 临安西湖苏堤丹顶鹤齐飞、落英拂水与画舫莲池";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_830.0 + 9.0 * s, 10.6, 2_220.0 - 2.0 * s],
+                    look_target: [1_850.0, 5.6, 2_186.0],
+                    fov_deg: 48.0,
+                });
+            }
+            4 => {
+                caption = "M76 四 · [盛夏流萤] 广州番坊古榕群山与碧金萤火点翠";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_590.0 + 8.0 * s, 12.2 - 0.4 * s, 4_616.0 - 2.0 * s],
+                    look_target: [1_600.0, 5.8, 4_584.0],
+                    fov_deg: 48.0,
+                });
+            }
+            5 => {
+                caption = "M76 五 · [南海夏霞流萤] 珠江海埠大食蕃舶、盘旋海鹤与暖暮萤火";
+                time_of_day = 0.37;
+                let p = c_pos(10, [1_600.0, 0.72, 4_627.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [p[0] - 12.0 + 6.0 * s, 11.2 - 0.3 * s, 4_644.0 - 2.0 * s],
+                    look_target: [1_600.0, 4.2, 4_610.0],
+                    fov_deg: 47.0,
+                });
+            }
+            6 => {
+                caption = "M76 六 · [金秋红叶] 洛阳龙门大佛秋枫漫舞与伊水群峰";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-1_462.0 + 10.0 * s, 13.8 - 0.5 * s, -1_575.0 - 2.0 * s],
+                    look_target: [-1_450.0, 8.8, -1_614.0],
+                    fov_deg: 48.0,
+                });
+            }
+            7 => {
+                caption = "M76 七 · [飞龙在天 · 雕琢青龙] 双尊翡翠鎏金真龙环绕护体 × 洛阳金秋红叶";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [hx - 5.4 + 1.8 * s, hy + 3.0, hz + 7.6 - 0.8 * s],
+                    look_target: [hx + 0.8, hy + 1.5, hz - 0.8],
+                    fov_deg: 46.0,
+                });
+            }
+            8 => {
+                caption = "M76 八 · [金秋蜀江] 成都锦官交子务红叶飘舞、濯锦江锦鲤与白鹤";
+                time_of_day = 0.32;
+                let p = c_pos(6, [-3_200.0, 3.20, 1_664.5]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_216.0 + 7.0 * s, 11.2, 1_676.0 - 2.0 * s],
+                    look_target: [p[0] * 0.35 + (-3_200.0) * 0.65, 5.8, 1_644.0],
+                    fov_deg: 47.0,
+                });
+            }
+            9 => {
+                caption = "M76 九 · [大漠秋风] 敦煌莫高窟鸣沙雅丹与 6.14km 丝路无垠视界";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-4_790.0 - 4.0 * s, 11.2, -2_068.0 - 1.5 * s],
+                    look_target: [-4_792.0, 8.2, -2_096.0],
+                    fov_deg: 48.0,
+                });
+            }
+            10 => {
+                caption = "M76 十 · [朔冬瑞雪] 东岳泰山十八盘南天门雪花纷扬与云海仙鹤";
+                time_of_day = 0.32;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_390.0 + 6.0 * s, 25.0 - 0.5 * s, -1_474.0 - 2.0 * s],
+                    look_target: [3_400.0, 22.8, -1_508.0],
+                    fov_deg: 47.0,
+                });
+            }
+            11 => {
+                caption = "M76 十一 · [踏雪登阶] 行者瑞雪中阔步南天门石阶 · 零陷脚三摇杆步态";
+                time_of_day = 0.33;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [hx + 5.8 - 1.2 * s, hy + 3.6, hz + 8.6 - 1.5 * s],
+                    look_target: [hx, hy + 1.5, hz - 3.5],
+                    fov_deg: 45.0,
+                });
+            }
+            12 => {
+                caption = "M76 十二 · [燕云飞雪] 居庸雄关长城雪花飘落、孤鹤巡边与官车护行";
+                time_of_day = 0.34;
+                let p = c_pos(7, [-650.0, 9.80, -3_892.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-636.0 - 3.0 * s, 15.2, p[2] + 13.0 - 2.5 * s],
+                    look_target: [-650.0, 12.6, -3_908.0],
+                    fov_deg: 48.0,
+                });
+            }
+            13 => {
+                caption = "M76 十三 · [春归西湖重载] 临安西湖动态重载 · 白鹤锦鲤与落英无缝复现";
+                time_of_day = 0.34;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_836.0 + 8.0 * s, 12.0, 2_214.0 - 2.0 * s],
+                    look_target: [1_850.0, 4.8, 2_186.0],
+                    fov_deg: 48.0,
+                });
+            }
+            14 => {
+                caption = "M76 十四 · [F9 全境生息] 扬州运河春樱落英 × 丹顶鹤锦鲤 × 雕琢青龙特效";
+                time_of_day = 0.34;
+                controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Sculpted Jade Dragon VFX · 4-Season Petals/Snow · Song Cranes & Koi · M76",
+                );
+                let p = c_pos(0, [2_097.2, 1.15, 672.0]);
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 2.5 * s, 9.8, 686.0 - 2.0 * s],
+                    look_target: [2_100.0, 3.6, (p[2] - 8.0).min(658.0)],
+                    fov_deg: 47.0,
+                });
+            }
+            _ => {
+                caption = "M76 终章 · 青龙环宇万物生灵 · 大宋四季气象与山海生息";
+                time_of_day = 0.36;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [2_091.5 + 4.0 * s, 14.0, 686.0],
+                    look_target: [2_100.0, 4.2, 650.0],
+                    fov_deg: 47.0,
+                });
+            }
+        }
+
+        let mid_frame = b0 + ((b1 - b0) * 6) / 10;
+        let keyframe_name = if f == mid_frame && !self.m35_key_emitted[beat] {
+            self.m35_key_emitted[beat] = true;
+            Some(format!("m76_{beat:02}.png"))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number,
+            camera_focus_override: None,
+            teleport_mm,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target,
+            cg_plate: None,
+            controller_badge,
+            archviz_pose,
+        }
+    }
+
+    /// M77 Showcase (`真龙破土 · 碧水红莲`):
+    /// Showcases all 3 newly sculpted Blender 5.3.0 PBR hero upgrades:
+    ///   - Beat 1: Sculpted 24-petal multi-whorl Song Floating Lotus Blooms replacing legacy pink cones in Qixia Lotus Pond!
+    ///   - Beat 6: `丐帮 · 天下无狗` 3 sculpted Earth-Breaching Emerald-Gold Spirit Dragons roaring before Longmen Buddha!
+    ///   - Beat 7: `丐帮 · 飞龙在天` twin sculpted orbiting Celestial Jade-Gold Dragons!
+    ///   - Beat 10: `武当星宿 · 北斗神兽天象阵` towering Astral Sapphire-Gold Qilin Guardian + Seven Big Dipper Stars over Mount Tai `南天门`!
+    #[allow(clippy::too_many_lines)]
+    fn eval_wuxia_ultimates_lotus_m77_showcase(
+        &mut self,
+        frame: u32,
+        w: &SimWorld,
+    ) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut step = self.eval_celestial_wildlife_m76_showcase(f, w);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m76_", "m77_");
+        }
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "真 龙 破 土 · 碧 水 红 莲",
+                    "M77 SCULPTED TIANXIA DRAGONS · BEIDOU ASTRAL GUARDIAN · MULTI-PETAL SONG LOTUS",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "北 斗 凌 霄 · 莲 动 清 河",
+                    "ALL 3 WUXIA ULTIMATES SCULPTED IN BLENDER 5.3 · 38/38 AR7 SCALE PARITY · M77",
+                ));
+            }
+        }
+        // Clean staggered Menpai skill timing across Beats 6, 7 & 10 with zero cooldown collision!
+        // Override M76's `f == 392` cast so Beat 6 fires `TianxiaWugou` cleanly first.
+        if f == 392 {
+            step.intent.cast_menpai_skill = None;
+            step.ensure_full_rage = false;
+            step.lock_on_target = false;
+        }
+        if f == 330 {
+            // Beat 6: Position Hero center-stage before Longmen Vairocana Buddha plaza
+            step.teleport_mm = Some((-1_450_000, -1_588_000));
+        } else if f == 338 {
+            // Beat 6 (`mid_frame = 360`): unleash `丐帮 · 天下无狗` (3 sculpted Earth-Breaching Dragons!)
+            step.ensure_full_rage = true;
+            step.intent.cast_menpai_skill = Some(jianghu_core::MenpaiSkillId::TianxiaWugou as u8);
+            step.lock_on_target = true;
+        } else if f == 410 {
+            // Beat 7 (`mid_frame = 418`, 72 frames = 144 ticks after `f=338` > 140t cd!): unleash `飞龙在天`!
+            step.ensure_full_rage = true;
+            step.intent.cast_menpai_skill = Some(jianghu_core::MenpaiSkillId::FeilongZaitian as u8);
+            step.lock_on_target = true;
+        } else if f == 562 {
+            // Beat 10: Position Hero before Mount Tai `南天门` gate plaza
+            step.teleport_mm = Some((3_400_000, -1_490_000));
+        } else if f == 572 {
+            // Beat 10 (`mid_frame = 592`, 20f = 0.67s into 2.35s ascent!): unleash `北斗神兽天象阵`!
+            step.ensure_full_rage = true;
+            step.intent.cast_menpai_skill =
+                Some(jianghu_core::MenpaiSkillId::StarChartMythic as u8);
+            step.lock_on_target = true;
+        }
+
+        match beat {
+            1 => {
+                step.caption =
+                    "M77 一 · [碧水红莲 · 多瓣雕琢] 栖霞荷池24瓣并蒂红莲、缺口荷叶与游弋锦鲤";
+            }
+            6 => {
+                step.caption = "M77 六 · [丐帮 · 天下无狗] 三尊雕琢翠金苍龙破土咆哮 × 洛阳龙门大佛";
+            }
+            7 => {
+                step.caption = "M77 七 · [丐帮 · 飞龙在天] 双尊翡翠鎏金真龙环绕护体 × 洛阳金秋红叶";
+            }
+            10 => {
+                step.caption =
+                    "M77 十 · [武当星宿 · 北斗神兽天象阵] 苍穹星麟瑞兽与北斗七星冠凌跃泰山南天门";
+            }
+            14 => {
+                step.caption =
+                    "M77 十四 · [F9 全境实机] 雕琢三大门派绝学 × 多瓣红莲 × 6.14km 无缝山河";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Tianxia Dragons · Beidou Star Guardian · 24-Petal Lotus · M77",
+                );
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M78 Showcase (`惊鹤起汀 · 万籁和鸣`):
+    /// Showcases interactive reactive Song wildlife (Hero lakeside sprint & Qinggong hop startling
+    /// Qixia Kohaku Koi into shimmering expanding surface ripple rings + flaring Red-Crowned Cranes
+    /// with resonant `鹤唳九皋` calls) coupled to our procedural Four-Season & Multi-Biome Spatial
+    /// Soundscape (Spring brook/birdsong, Summer cicadas, Autumn maple gusts, Winter alpine gale)!
+    fn eval_reactive_wildlife_soundscape_m78_showcase(
+        &mut self,
+        frame: u32,
+        w: &SimWorld,
+    ) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut step = self.eval_wuxia_ultimates_lotus_m77_showcase(f, w);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m77_", "m78_");
+        }
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "惊 鹤 起 汀 · 万 籁 和 鸣",
+                    "M78 REACTIVE KOI RIPPLES & CRANE FLARE · 4-SEASON MULTI-BIOME SOUNDSCAPE",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "鹤 唳 九 皋 · 锦 鲤 跃 波",
+                    "INTERACTIVE WILDLIFE REACTIVITY · -14 LUFS PROCEDURAL SONG AMBIENCE · M78",
+                ));
+            }
+        }
+        // Beat 1 (`f = 38..93`): Hero strides briskly along sunlit Qixia South Promenade (`move_x = 620`)
+        // and performs an early light Qinggong hop (`f = 46`) -> lands cleanly in the sunlit clearing
+        // before `mid_frame = 71` while startled Kohaku Koi dart with shimmering concentric surface
+        // ripple rings (`KoiSplash`) and circling cranes flare high overhead (`CraneCall`)!
+        if beat == 1 {
+            step.intent.move_x = 620;
+            step.intent.move_z = 0;
+            if f == 46 {
+                step.intent.jump_pressed = true;
+            }
+            step.caption =
+                "M78 一 · [惊鹤跃鲤 · 水面涟漪] 轻功掠岸惊起栖霞锦鲤散射涟漪与丹顶鹤警鸣";
+        } else if beat == 4 {
+            step.caption = "M78 四 · [盛夏蝉鸣 · 岭南番坊] 盛夏流萤与双频空间夏蝉鸣柳声景实录";
+        } else if beat == 6 {
+            step.caption = "M78 六 · [天下无狗 · 惊鹤起崖] 三尊苍龙破土声震龙门惊起绝壁丹顶鹤群";
+        } else if beat == 10 {
+            step.caption =
+                "M78 十 · [北斗凌霄 · 朔冬松涛] 泰山南天门北斗神兽、瑞雪与高山朔风空间混音";
+        } else if beat == 14 {
+            step.caption = "M78 十四 · [F9 全境声景] 惊鹤跃鲤交互生态 × 四季万籁和鸣 -14 LUFS 终验";
+            step.controller_badge = Some(
+                "[F9] Safe-Frame HUD · Reactive Koi Ripples & Crane Calls · 4-Season Soundscape · M78",
+            );
+        }
+        step
+    }
+
+    /// M79 Showcase (`金刚梵钟 · 冰魄剑阵`):
+    /// Showcases all 3 newly sculpted Blender 5.3.0 PBR Wave-2 Wuxia Ultimates replacing the
+    /// remaining legacy cylinder/cone VFX primitives (`AR7 41/41`):
+    ///   - Beat 6 (`f=342` -> `mid=360`): `少林寺 · 达摩金钟掌` sculpted 5,108-tri cast-bronze temple bell (`m79_golden_buddha_bell.glb`)!
+    ///   - Beat 7 (`f=410` -> `mid=418`): `峨眉派 · 冰魄广寒莲` sculpted 24-petal crystalline glacial frost lotus (`m79_frost_crystal_lotus.glb`)!
+    ///   - Beat 10 (`f=574` -> `mid=592`): `万剑归宗` 18+1 sculpted Song Longquan Jade-Gold Flying Jian (`m79_jade_flying_sword.glb`)!
+    fn eval_wuxia_wave2_m79_showcase(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut step = self.eval_reactive_wildlife_soundscape_m78_showcase(f, w);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m78_", "m79_");
+        }
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "金 刚 梵 钟 · 冰 魄 剑 阵",
+                    "M79 SCULPTED SHAOLIN BUDDHA BELL · EMEI FROST LOTUS · LONGQUAN FLYING SWORDS",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "万 剑 归 宗 · 禅 武 合 一",
+                    "WAVE-2 WUXIA ULTIMATES SCULPTED IN BLENDER 5.3 · 41/41 AR7 SCALE PARITY · M79",
+                ));
+            }
+        }
+        // Clear inherited M77/M78 skill triggers on Beats 6, 7 & 10 and fire our 3 M79 Wave-2 sculpted ultimates!
+        if f == 338 || f == 410 || f == 572 {
+            step.intent.cast_menpai_skill = None;
+            step.ensure_full_rage = false;
+            step.lock_on_target = false;
+        }
+        if f == 338 {
+            // Beat 6 (`mid_frame = 360`): `少林寺 · 达摩金钟掌` (132t cd + 5t hitstop -> clears at f=407!)
+            step.ensure_full_rage = true;
+            step.intent.cast_menpai_skill = Some(jianghu_core::MenpaiSkillId::GoldenPalmBell as u8);
+            step.lock_on_target = true;
+        } else if f == 412 {
+            // Beat 7 (`mid_frame = 418`, cooldown guaranteed 0!): `峨眉派 · 冰魄广寒莲` 24-petal glacial lotus!
+            step.ensure_full_rage = true;
+            step.intent.cast_menpai_skill =
+                Some(jianghu_core::MenpaiSkillId::FrostLotusBloom as u8);
+            step.lock_on_target = true;
+        } else if f == 570 {
+            // Ensure Page 0 (`万剑归宗` SwordRainUlt) is selected before unleashing Ultimate on Beat 10!
+            step.intent.select_page_and_slot = Some((0, 0));
+            step.ensure_full_rage = true;
+        } else if f == 576 {
+            // Beat 10 (`mid_frame = 592`): `绝学 · 万剑归宗` (18+1 sculpted Song Longquan Jade Flying Jian!)
+            step.ensure_full_rage = true;
+            step.intent.trigger_ultimate = true;
+            step.lock_on_target = true;
+        }
+        // Frame Beat 6 slightly wider so the entire 4.66 m burnished bronze Shaolin temple bell + Longmen Buddha read crisply!
+        if beat == 6 {
+            let hx = (w.player.x_mm as f32) * 0.001;
+            let hy = (w.player.elevation_mm as f32) * 0.001;
+            let hz = (w.player.z_mm as f32) * 0.001;
+            let s = ((f.saturating_sub(326)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(ArchVizPose {
+                eye_pos: [hx - 7.8 + 3.2 * s, hy + 5.2, hz + 12.2 - 1.6 * s],
+                look_target: [hx, hy + 2.4, hz - 1.5],
+                fov_deg: 46.0,
+            });
+            step.caption =
+                "M79 六 · [少林 · 达摩金钟掌] 雕琢鎏金大宋梵钟降世 × 三重金纹音浪震彻龙门石窟";
+        } else if beat == 7 {
+            let hx = (w.player.x_mm as f32) * 0.001;
+            let hy = (w.player.elevation_mm as f32) * 0.001;
+            let hz = (w.player.z_mm as f32) * 0.001;
+            let s = ((f.saturating_sub(384)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(ArchVizPose {
+                eye_pos: [hx - 6.8 + 2.6 * s, hy + 4.4, hz + 10.6 - 1.4 * s],
+                look_target: [hx, hy + 1.8, hz - 1.2],
+                fov_deg: 46.0,
+            });
+            step.caption = "M79 七 · [峨眉 · 冰魄广寒莲] 24瓣六棱冰晶寒莲破地盛放 × 洛阳金秋红叶";
+        } else if beat == 10 {
+            let hx = (w.player.x_mm as f32) * 0.001;
+            let hy = (w.player.elevation_mm as f32) * 0.001;
+            let hz = (w.player.z_mm as f32) * 0.001;
+            let s = ((f.saturating_sub(558)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(ArchVizPose {
+                eye_pos: [hx - 6.6 + 2.8 * s, hy + 5.2, hz + 10.2 - 1.4 * s],
+                look_target: [hx, hy + 2.8, hz - 1.2],
+                fov_deg: 47.0,
+            });
+            step.caption = "M79 十 · [绝学 · 万剑归宗] 十八柄龙泉青霜飞剑与御天巨剑倒悬泰山南天门";
+        } else if beat == 14 {
+            step.caption =
+                "M79 十四 · [F9 全境实机] 金刚梵钟 × 冰魄寒莲 × 万剑归宗全雕琢特效 · 41/41尺度终验";
+            step.controller_badge = Some(
+                "[F9] Safe-Frame HUD · Sculpted Buddha Bell · Frost Lotus · Jade Flying Swords · M79",
+            );
+        }
+        step
+    }
+
+    /// M80 Showcase (`江湖绝巅 · 宗师死斗`):
+    /// Live 1080p multi-tier Wuxia Boss Legends Gauntlet across all 6 Jin Yong / Gu Long / Fengyun
+    /// bosses (`T1 飞刀浪子·沈探花` -> `T5+ APEX 天下会主·雄镇山河`) with live Sekiro Deflect /
+    /// Mikiri / Perilous `危` Seals / Wukong Shadow-Clone & See-Through / Xiongba `三分归元气`
+    /// Tri-Element Singularity Sphere + all sculpted MFF/TLBB Menpai Ultimates!
+    #[allow(clippy::too_many_lines)]
+    fn eval_boss_legends_m80_showcase(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut step = self.eval_wuxia_wave2_m79_showcase(f, w);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m79_", "m80_");
+        }
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "江 湖 绝 巅 · 宗 师 死 斗",
+                    "M80 SIX-TIER WUXIA BOSS LEGENDS · SEKIRO & WUKONG ACT · 12-DISCIPLINE CRITIC",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "三 分 归 元 · 破 防 绝 杀",
+                    "6 TIERED BOSSES (T1-T5+ APEX) · DEFLECT/MIKIRI/SEE-THROUGH · 44/44 AR7 · M80",
+                ));
+            }
+        }
+
+        // Helper for crisp heroic 3/4 two-shot camera anchored deterministically to the target boss's
+        // sunlit arena so frame-0 region transitions NEVER place the camera into perimeter terrain!
+        let two_shot = |w: &SimWorld,
+                        boss_id: jianghu_sim::WuxiaLegendBossId,
+                        s: f32,
+                        side_x: f32,
+                        back_z: f32,
+                        height: f32|
+         -> ArchVizPose {
+            let (cx_mm, cz_mm, cy_mm) = boss_id.arena_center_mm();
+            let (hx, hy, hz, bx, by, bz) = match w.wuxia_gauntlet.active_boss() {
+                Some(b) if b.kind == boss_id => (
+                    (w.player.x_mm as f32) * 0.001,
+                    (w.player.elevation_mm as f32) * 0.001,
+                    (w.player.z_mm as f32) * 0.001,
+                    (b.x_mm as f32) * 0.001,
+                    (b.elevation_mm as f32) * 0.001,
+                    (b.z_mm as f32) * 0.001,
+                ),
+                _ => {
+                    let cx = (cx_mm as f32) * 0.001;
+                    let cy = (cy_mm as f32) * 0.001;
+                    let cz = (cz_mm as f32) * 0.001;
+                    (cx, cy, cz + 2.8, cx, cy, cz - 2.6)
+                }
+            };
+            let mx = hx * 0.45 + bx * 0.55;
+            let my = hy.max(by);
+            let mz = hz * 0.45 + bz * 0.55;
+            ArchVizPose {
+                eye_pos: [
+                    mx + side_x * (1.0 - 0.16 * s),
+                    my + height,
+                    mz + back_z - 0.8 * s,
+                ],
+                look_target: [mx, my + 1.55, mz - 0.5],
+                fov_deg: 46.0,
+            }
+        };
+
+        // Live Sekiro/Wukong ACT reaction during active Legend Boss duels:
+        // auto-reads active Perilous cues & boss windups for genuine Deflect/Mikiri/See-Through!
+        if let Some(b) = w.wuxia_gauntlet.active_boss()
+            && b.active_windup_ticks > 0
+            && b.active_windup_ticks <= 8
+        {
+            match b.active_perilous {
+                jianghu_sim::PerilousKind::Thrust | jianghu_sim::PerilousKind::Grab => {
+                    step.intent.dash_pressed = true;
+                }
+                _ => {
+                    step.intent.guard_held = true;
+                }
+            }
+        }
+
+        // Beat 1 (`f=38..93`, mid=71): T1 `飞刀浪子 · 沈探花` (Gu Long) on sunlit Qinghe South Promenade!
+        if beat == 1 {
+            step.teleport_mm = None;
+            step.intent.move_x = 0;
+            step.intent.move_z = 0;
+            step.intent.jump_pressed = false;
+            if f == 38 {
+                step.intent.start_legend_duel = Some(0);
+            } else if f == 64 {
+                step.intent.trigger_held = true;
+            }
+            let s = ((f.saturating_sub(38)) as f32 / 55.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(two_shot(
+                w,
+                jianghu_sim::WuxiaLegendBossId::ShenTanhua,
+                s,
+                -5.6,
+                7.6,
+                4.2,
+            ));
+            step.caption =
+                "M80 一 · [T1 飞刀浪子 · 沈探花] 古龙飞刀绝技对决 × 只狼看破突刺 (Mikiri)";
+        }
+        // Beat 3 (`f=152..209`, mid=186): T4 `绣花红魅 · 慕容青莲` (Jin Yong, 3-Phase) at West Lake!
+        else if beat == 3 {
+            step.teleport_mm = None;
+            if f == 152 {
+                step.intent.start_legend_duel = Some(3);
+            } else if f == 176 {
+                step.ensure_full_rage = true;
+                step.intent.cast_menpai_skill =
+                    Some(jianghu_core::MenpaiSkillId::ShaoshangPulse as u8);
+            }
+            let s = ((f.saturating_sub(152)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(two_shot(
+                w,
+                jianghu_sim::WuxiaLegendBossId::MurongQinglian,
+                s,
+                -5.8,
+                7.4,
+                4.6,
+            ));
+            step.caption =
+                "M80 三 · [T4 绣花红魅 · 慕容青莲] 金庸葵花魅影三阶死斗 × 少商剑脉破招对攻";
+        }
+        // Beat 5 (`f=268..325`, mid=302): T3 `降龙豪侠 · 萧北峰` (Jin Yong) in Guangzhou Harbor Plaza vs `天下无狗`!
+        else if beat == 5 {
+            step.teleport_mm = None;
+            if f == 268 {
+                step.intent.start_legend_duel = Some(2);
+            } else if f == 284 {
+                step.ensure_full_rage = true;
+                step.intent.cast_menpai_skill =
+                    Some(jianghu_core::MenpaiSkillId::TianxiaWugou as u8);
+            }
+            let s = ((f.saturating_sub(268)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(two_shot(
+                w,
+                jianghu_sim::WuxiaLegendBossId::XiaoBeifeng,
+                s,
+                6.2,
+                8.4,
+                4.8,
+            ));
+            step.caption =
+                "M80 五 · [T3 降龙豪侠 · 萧北峰] 擒龙功聚形散气闪避 × 丐帮天下无狗真龙对撼";
+        }
+        // Beat 6 (`f=326..383`, mid=360): T2 `踏雪剑神 · 柳孤云` (Gu Long) at Longmen vs `达摩金钟掌`!
+        else if beat == 6 {
+            step.teleport_mm = None;
+            if f == 326 {
+                step.intent.start_legend_duel = Some(1);
+            }
+            let s = ((f.saturating_sub(326)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(two_shot(
+                w,
+                jianghu_sim::WuxiaLegendBossId::LiuGuyun,
+                s,
+                -7.2,
+                10.8,
+                4.8,
+            ));
+            step.caption =
+                "M80 六 · [T2 踏雪剑神 · 柳孤云] 吹雪居合连弹打铁 × 少林达摩金钟掌硬撼剑神";
+        }
+        // Beat 7 (`f=384..441`, mid=418): T2 `柳孤云` Phase-2 Awakening vs Sculpted `冰魄广寒莲`!
+        else if beat == 7 {
+            step.intent.move_x = 0;
+            step.intent.move_z = 0;
+            let s = ((f.saturating_sub(384)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(two_shot(
+                w,
+                jianghu_sim::WuxiaLegendBossId::LiuGuyun,
+                s,
+                6.4,
+                9.6,
+                4.5,
+            ));
+            step.caption =
+                "M80 七 · [踏雪剑神二阶 · 冰魄广寒莲] 24瓣冰晶寒莲冻结吹雪剑域 × 悟空识破反击";
+        }
+        // Beat 8 (`f=442..499`, mid=476): T5 `天霜风神 · 聂步双绝` (Fengyun, 3-Phase) in Chengdu Brocade Court!
+        else if beat == 8 {
+            step.teleport_mm = None;
+            if f == 442 {
+                step.intent.start_legend_duel = Some(4);
+            } else if f == 468 {
+                step.ensure_full_rage = true;
+                step.intent.cast_menpai_skill =
+                    Some(jianghu_core::MenpaiSkillId::FeilongZaitian as u8);
+            }
+            let s = ((f.saturating_sub(442)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(two_shot(
+                w,
+                jianghu_sim::WuxiaLegendBossId::NieBuTwinTempest,
+                s,
+                -6.0,
+                7.8,
+                4.4,
+            ));
+            step.caption =
+                "M80 八 · [T5 天霜风神 · 聂步双绝] 排云掌风神腿摩诃无量 × 双龙护体高空破招";
+        }
+        // Beat 10 (`f=558..615`, mid=592): T5+ APEX `天下会主 · 雄镇山河` (Fengyun Xiongba!) atop Mount Tai!
+        else if beat == 10 {
+            step.teleport_mm = None;
+            if f == 558 {
+                step.intent.start_legend_duel = Some(5);
+            }
+            let s = ((f.saturating_sub(558)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(two_shot(
+                w,
+                jianghu_sim::WuxiaLegendBossId::XiongZhenShanhe,
+                s,
+                -6.4,
+                9.8,
+                4.8,
+            ));
+            step.caption =
+                "M80 十 · [T5+ APEX 天下会主 · 雄镇山河] 泰山绝顶对决雄霸 × 万剑归宗撼三分归元气";
+        }
+        // Beat 11 (`f=616..673`, mid=650): APEX Xiongba Climax — Close Duel Choreography & Posture Break!
+        else if beat == 11 {
+            step.teleport_mm = None;
+            step.intent.move_x = 0;
+            step.intent.move_z = 0;
+            if f == 632 {
+                step.intent.trigger_held = true;
+            } else if f == 642 {
+                step.ensure_full_rage = true;
+                step.intent.cast_menpai_skill =
+                    Some(jianghu_core::MenpaiSkillId::StarChartMythic as u8);
+            }
+            let s = ((f.saturating_sub(616)) as f32 / 57.0).clamp(0.0, 1.0);
+            step.archviz_pose = Some(two_shot(
+                w,
+                jianghu_sim::WuxiaLegendBossId::XiongZhenShanhe,
+                s,
+                6.2,
+                8.8,
+                4.5,
+            ));
+            step.caption =
+                "M80 十一 · [雄霸绝巅死斗] 北斗神兽星阵破三分归元 × 气势三豆识破与破防绝杀";
+        } else if beat == 14 {
+            step.caption = "M80 十四 · [F9 全境评审] 六阶金庸古龙风云首领 × 只狼悟空动作机制 × 十二维度专家评审";
+            step.controller_badge = Some(
+                "[F9] Safe-Frame HUD · 6 Tiered Bosses (T1-T5+ APEX) · Sekiro/Wukong ACT · 12 Critics · M80",
+            );
+        }
+        step
+    }
+
+    /// M81 Showcase (`秘境破阵 · 铁甲伏兵`):
+    /// Showcases all 4 Tiered Enemy Squad Archetypes (`铁盾重甲卫`, `六扇长枪阵`, `葵花暗影死士`,
+    /// `天霜玄冰护法`) flanking open-world Boss Lairs marked by sculpted Martial War Banners
+    /// (`m81_lair_war_banner.glb`) and framed by 24 destructible Dragon Stone Pillars
+    /// (`m81_song_dragon_pillar.glb`) & Iron War Braziers (`m81_iron_war_brazier.glb`) shattering
+    /// live under Wuxia Ultimates & Boss slams (`AR7 47/47`)!
+    fn eval_squads_lairs_m81_showcase(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        let f = frame.min(899);
+        let mut step = self.eval_boss_legends_m80_showcase(f, w);
+        let beat: usize = match f {
+            0..=37 => 0,
+            38..=93 => 1,
+            94..=151 => 2,
+            152..=209 => 3,
+            210..=267 => 4,
+            268..=325 => 5,
+            326..=383 => 6,
+            384..=441 => 7,
+            442..=499 => 8,
+            500..=557 => 9,
+            558..=615 => 10,
+            616..=673 => 11,
+            674..=731 => 12,
+            732..=789 => 13,
+            790..=855 => 14,
+            _ => 15,
+        };
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m80_", "m81_");
+        }
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "秘 境 破 阵 · 铁 甲 伏 兵",
+                    "M81 TIERED ENEMY SQUADS · OPEN-WORLD BOSS LAIRS · DESTRUCTIBLE COVER",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "石 柱 崩 摧 · 战 旗 凌 风",
+                    "4 SQUAD ARCHETYPES · 6 SEAMLESS BOSS LAIRS · 24 DESTRUCTIBLE PROPS · 47/47 AR7 · M81",
+                ));
+            }
+        }
+        match beat {
+            1 => {
+                step.caption = "M81 一 · [铁盾重甲卫 × 六扇长枪阵] 无缝踏入清河秘境据点 · 雕龙石柱、战鼎与战旗环列";
+            }
+            3 => {
+                step.caption =
+                    "M81 三 · [葵花暗影死士 · 绕背瞬步] 西湖据点死士夹击 × 慕容青莲秘境连环破招";
+            }
+            5 => {
+                step.caption =
+                    "M81 五 · [天下无狗 · 崩柱碎鼎] 广州番坊秘境三龙咆哮震碎雕龙石柱与玄铁战鼎";
+            }
+            8 => {
+                step.caption =
+                    "M81 八 · [天霜玄冰护法 · 锦官阵战] 成都秘境铁盾死士与护法三兵种协同夹攻";
+            }
+            10 => {
+                step.caption = "M81 十 · [泰山雄霸秘境 · 绝巅群战] 万剑归宗破长枪死士护法阵 × 雄镇山河据点死斗";
+            }
+            14 => {
+                step.caption = "M81 十四 · [F9 全境评审] 四类精锐小队 × 无缝首领据点 × 可摧毁掩体 · 47/47 尺度终验";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · 4 Squad Archetypes · 6 Open-World Boss Lairs · Destructible Cover · M81",
+                );
+            }
+            _ => {}
+        }
+        step
     }
 }

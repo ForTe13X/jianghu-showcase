@@ -3838,9 +3838,11 @@ pub fn spawn_settlement(
             0.88,
             0.0,
         );
+        // M75 Headroom Fix: keep bazaar stall front clearance >= 2.26 m so tall armored
+        // guards (`WarlordHu` 191 cm + helmet crest) never clip through cloth awnings!
         for dx in [-sx * 0.46, sx * 0.46] {
             for dz in [-sz * 0.44, sz * 0.44] {
-                let h = if dz < 0.0 { 2.58 } else { 2.20 };
+                let h = if dz < 0.0 { 2.86 } else { 2.48 };
                 commands.spawn((
                     Mesh3d(cyl_m.clone()),
                     MeshMaterial3d(dark_timber_mat.clone()),
@@ -3854,17 +3856,17 @@ pub fn spawn_settlement(
         commands.spawn((
             Mesh3d(awning_mesh),
             MeshMaterial3d(cloth.clone()),
-            Transform::from_xyz(cx, 2.42, cz).with_rotation(Quat::from_rotation_x(0.14)),
+            Transform::from_xyz(cx, 2.70, cz).with_rotation(Quat::from_rotation_x(0.14)),
         ));
         commands.spawn((
             Mesh3d(stripe_mesh),
             MeshMaterial3d(stripe.clone()),
-            Transform::from_xyz(cx, 2.47, cz).with_rotation(Quat::from_rotation_x(0.14)),
+            Transform::from_xyz(cx, 2.75, cz).with_rotation(Quat::from_rotation_x(0.14)),
         ));
         commands.spawn((
             Mesh3d(cube_m.clone()),
             MeshMaterial3d(cloth),
-            Transform::from_xyz(cx, 2.11, cz + sz * 0.5 + 0.22).with_scale(Vec3::new(
+            Transform::from_xyz(cx, 2.40, cz + sz * 0.5 + 0.22).with_scale(Vec3::new(
                 sx + 0.50,
                 0.28,
                 0.08,
@@ -4004,12 +4006,6 @@ pub fn spawn_settlement(
         perceptual_roughness: 0.56,
         ..default()
     });
-    let lotus_pink_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.94, 0.52, 0.64),
-        emissive: LinearRgba::new(0.45, 0.14, 0.22, 1.0),
-        perceptual_roughness: 0.52,
-        ..default()
-    });
     let fl_gold = materials.add(StandardMaterial {
         base_color: Color::srgb(0.94, 0.80, 0.28),
         perceptual_roughness: 0.78,
@@ -4031,24 +4027,36 @@ pub fn spawn_settlement(
         let base_p = Vec3::new(m(gc.x_mm), m(gc.y_mm), m(gc.z_mm));
         let rot = yaw_to_quat(gc.yaw_u16);
         match gc.kind {
-            GroundCoverKind::LotusPad | GroundCoverKind::LotusBloom => {
+            GroundCoverKind::LotusBloom => {
+                // M77: Sculpted Blender 5.3.0 24-petal Song lotus blossom + notched lily pads
+                // (completely replacing legacy primitive pink cones in Qixia Lotus Pond!)
                 commands.spawn((
-                    Mesh3d(cyl_m.clone()),
-                    MeshMaterial3d(lotus_pad_mat.clone()),
-                    Transform::from_xyz(base_p.x, 0.055, base_p.z).with_scale(Vec3::new(
-                        0.42 * sc,
-                        0.025,
-                        0.42 * sc,
-                    )),
+                    OverworldGroundSlab,
+                    WorldAssetRoot(tex.glb_m77_floating_lotus_bloom.clone()),
+                    Transform::from_xyz(base_p.x, 0.038, base_p.z)
+                        .with_rotation(rot)
+                        .with_scale(Vec3::splat(0.94 * sc)),
                 ));
-                if gc.kind == GroundCoverKind::LotusBloom {
+            }
+            GroundCoverKind::LotusPad => {
+                // M77: Enrich every 3rd pad with a blooming Song lotus cluster, and keep
+                // remaining floating pads low & organic right on the sunlit water surface!
+                if ((gc.x_mm.abs() + gc.z_mm.abs()) / 500) % 3 == 0 {
                     commands.spawn((
-                        Mesh3d(cone_m.clone()),
-                        MeshMaterial3d(lotus_pink_mat.clone()),
-                        Transform::from_xyz(base_p.x, 0.16, base_p.z).with_scale(Vec3::new(
-                            0.22 * sc,
-                            0.24 * sc,
-                            0.22 * sc,
+                        OverworldGroundSlab,
+                        WorldAssetRoot(tex.glb_m77_floating_lotus_bloom.clone()),
+                        Transform::from_xyz(base_p.x, 0.038, base_p.z)
+                            .with_rotation(rot)
+                            .with_scale(Vec3::splat(0.76 * sc)),
+                    ));
+                } else {
+                    commands.spawn((
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(lotus_pad_mat.clone()),
+                        Transform::from_xyz(base_p.x, 0.044, base_p.z).with_scale(Vec3::new(
+                            0.38 * sc,
+                            0.016,
+                            0.38 * sc,
                         )),
                     ));
                 }
@@ -6436,24 +6444,26 @@ pub fn sync_m3_atmosphere_and_traffic(
         ((0.58 - sunset * 0.10 - dusk_sq * 0.42) * w_fog_tint[1]).clamp(0.06, 1.0),
         ((0.70 - sunset * 0.22 - dusk_sq * 0.42) * w_fog_tint[2]).clamp(0.10, 1.0),
     );
-    // M34/M64 root-cause shadow-crushing fix + overcast sky-bounce fill preserving architectural detail under eaves
+    // M72 Rayleigh Cool Sky-Dome Hemisphere Bounce Fill V3:
+    // Calibrated cool-azure sky fill (+10% ambient, +6% sky IBL, 55.5k lux golden sun) lifts crushed blacks
+    // cleanly into p05 ~16-24 without ever washing out dynamic range (dr ~165) or midtone micro-contrast!
     let reg_tint = sim.active_region.atmosphere_tint_rgb();
     ambient.color = Color::srgb(
-        ((0.72 + sunset * 0.16 - dusk_sq * 0.26) * reg_tint[0] * w_amb_tint[0]).clamp(0.16, 1.0),
-        ((0.82 - sunset * 0.04 - dusk_sq * 0.24) * reg_tint[1] * w_amb_tint[1]).clamp(0.18, 1.0),
-        ((0.98 - sunset * 0.16 - dusk_sq * 0.06) * reg_tint[2] * w_amb_tint[2]).clamp(0.24, 1.0),
+        ((0.68 + sunset * 0.18 - dusk_sq * 0.24) * reg_tint[0] * w_amb_tint[0]).clamp(0.16, 1.0),
+        ((0.81 - sunset * 0.04 - dusk_sq * 0.23) * reg_tint[1] * w_amb_tint[1]).clamp(0.18, 1.0),
+        ((0.99 - sunset * 0.15 - dusk_sq * 0.05) * reg_tint[2] * w_amb_tint[2]).clamp(0.25, 1.0),
     );
     let indoor_archviz = *cam_mode == CameraMode::ArchVizPerspective && sim.player.is_indoors;
     let overcast_fill =
         match weather_regime {
             jianghu_sim::WeatherRegime::JiangnanRain
-            | jianghu_sim::WeatherRegime::MonsoonSquall => 1.10,
+            | jianghu_sim::WeatherRegime::MonsoonSquall => 1.11,
             jianghu_sim::WeatherRegime::MountainMist
             | jianghu_sim::WeatherRegime::GoldenAfterglow => 1.04,
-            _ => 0.96,
+            _ => 0.98,
         };
     ambient.brightness =
-        (1_140.0 * (1.0 - p * 0.74) + 250.0 * p) * (0.88 + fog_fac * 0.16) * overcast_fill
+        (1_400.0 * (1.0 - p * 0.76) + 250.0 * p) * (0.90 + fog_fac * 0.14) * overcast_fill
             + if indoor_archviz { 520.0 } else { 0.0 };
 
     if let Ok((mut sun, mut stf)) = sun_q.single_mut() {
@@ -6463,7 +6473,7 @@ pub fn sync_m3_atmosphere_and_traffic(
             (0.95 - sunset * 0.14 - dusk_sq * 0.18).clamp(0.28, 1.0),
             (0.86 - sunset * 0.24 + dusk_sq * 0.12 - ag_warm).clamp(0.46, 1.0),
         );
-        sun.illuminance = (52_000.0 * (1.0 - p).powf(1.24) + 3_800.0 * p) * w_sun_mul;
+        sun.illuminance = (57_000.0 * (1.0 - p).powf(1.24) + 3_800.0 * p) * w_sun_mul;
         let elev = 36.0 - p * 15.0;
         let yaw = p * 0.65;
         let pos = Quat::from_rotation_y(yaw) * Vec3::new(42.0, elev, 26.0);
@@ -6480,8 +6490,8 @@ pub fn sync_m3_atmosphere_and_traffic(
             _ => 0.0,
         };
         exposure.ev100 =
-            11.68 - p * 2.25 - weather_ev_comp - if indoor_archviz { 1.35 } else { 0.0 };
-        env_ibl.intensity = (2.10 * (1.0 - p * 0.72) + 0.42 * p) * (0.92 + w_sun_mul * 0.12);
+            11.71 - p * 2.26 - weather_ev_comp - if indoor_archviz { 1.35 } else { 0.0 };
+        env_ibl.intensity = (2.34 * (1.0 - p * 0.72) + 0.42 * p) * (0.93 + w_sun_mul * 0.11);
         // M62 Report-48 Optical Halation (`FOG_GLOW` equivalent via `Bloom::NATURAL`)
         let cinema_bloom = if cinema.active { 0.032 } else { 0.0 };
         bloom.intensity = 0.085 + p * 0.12 + if is_afterglow { 0.025 } else { 0.0 } + cinema_bloom;

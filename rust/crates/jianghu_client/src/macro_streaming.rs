@@ -15,8 +15,11 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::{
     SimRes,
+    botaniq_flora::spawn_macro_region_botaniq_ecosystem,
+    empire_transit_render::spawn_region_imperial_convoys,
+    m76_atmosphere_wildlife::spawn_macro_region_wildlife,
     song_cloth::spawn_macro_region_cloth_banners,
-    textures::{ProceduralTextures, SongWaterMaterial},
+    textures::{BotaniqWindMaterial, ProceduralTextures, SongWaterMaterial},
     wave1_render::spawn_wave1_single_region,
     wave2_render::spawn_wave2_single_region,
     wave3_render::spawn_wave3_single_region,
@@ -92,6 +95,7 @@ pub fn sync_dynamic_macro_region_streaming(
     tex: Res<ProceduralTextures>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut wind_materials: ResMut<Assets<BotaniqWindMaterial>>,
     mut water_materials: ResMut<Assets<SongWaterMaterial>>,
     mut water_handles: Option<ResMut<WaterHandles>>,
     mut streamer: ResMut<MacroRegionStreamer>,
@@ -172,6 +176,15 @@ pub fn sync_dynamic_macro_region_streaming(
             _ => {}
         }
         spawn_macro_region_cloth_banners(spawn_reg, &mut commands, &mut meshes, &mut materials);
+        spawn_region_imperial_convoys(spawn_reg, &mut commands, &tex, &sim.0);
+        spawn_macro_region_botaniq_ecosystem(
+            spawn_reg,
+            &mut commands,
+            &mut meshes,
+            &mut wind_materials,
+            &tex,
+        );
+        spawn_macro_region_wildlife(spawn_reg, &mut commands, &tex);
         if !new_waters.is_empty() {
             if let Some(wh) = water_handles.as_mut() {
                 wh.0.extend(new_waters.iter().cloned());

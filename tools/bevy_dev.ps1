@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -217,6 +217,9 @@ try {
         'CityArchCriticM68' {
             Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m68-city-arch-critic')
         }
+        'CombatCriticM80' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--m80-combat-critic')
+        }
         'CriticM53' {
             $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\m52_frames' }
             $trackLog = Join-Path $fdir 'track_log.jsonl'
@@ -399,6 +402,36 @@ try {
         }
         'ShowcaseM71' {
             Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m71_wave3_capstone_streaming.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m71_frames' -DefaultSheet 'reports\bevy_showcase\m71_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m71_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M71_WAVE3_CAPSTONE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m70_frames' -Flag '--m71-wave3-capstone' -FramePrefix 'm71' -Label 'M71 Wave-3 Capstone 21/21 Streaming 2.39:1' -PassResolution
+        }
+        'ShowcaseM72' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m72_empire_transit.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m72_frames' -DefaultSheet 'reports\bevy_showcase\m72_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m72_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M72_EMPIRE_TRANSIT_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m71_frames' -Flag '--m72-empire-transit' -FramePrefix 'm72' -Label 'M72 Imperial Transit & Rayleigh V3 2.39:1' -PassResolution
+        }
+        'ShowcaseM73' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m73_botaniq_convoy.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m73_frames' -DefaultSheet 'reports\bevy_showcase\m73_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m73_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M73_BOTANIQ_CONVOY_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m72_frames' -Flag '--m73-botaniq-convoy' -FramePrefix 'm73' -Label 'M73 Botaniq 5-Stratum Flora & Convoy Escort 2.39:1' -PassResolution
+        }
+        'ShowcaseM74' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m74_wind_terrain_ambush.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m74_frames' -DefaultSheet 'reports\bevy_showcase\m74_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m74_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M74_WIND_TERRAIN_AMBUSH_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m73_frames' -Flag '--m74-wind-terrain-escort' -FramePrefix 'm74' -Label 'M74 Wind Sway, Shanshui Terrain & Ambush 2.39:1' -PassResolution
+        }
+        'ShowcaseM75' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m75_horizon_biomech.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m75_frames' -DefaultSheet 'reports\bevy_showcase\m75_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m75_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M75_HORIZON_BIOMECH_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m74_frames' -Flag '--m75-horizon-biomech' -FramePrefix 'm75' -Label 'M75 6.14km Horizon & 3-Rocker Biomechanics 2.39:1' -PassResolution
+        }
+        'ShowcaseM76' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m76_celestial_wildlife.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m76_frames' -DefaultSheet 'reports\bevy_showcase\m76_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m76_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M76_CELESTIAL_WILDLIFE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m75_frames' -Flag '--m76-celestial-wildlife' -FramePrefix 'm76' -Label 'M76 Sculpted Celestial Wildlife 2.39:1' -PassResolution
+        }
+        'ShowcaseM77' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m77_wuxia_ultimates_lotus.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m77_frames' -DefaultSheet 'reports\bevy_showcase\m77_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m77_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M77_WUXIA_ULTIMATES_LOTUS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m76_frames' -Flag '--m77-wuxia-ultimates-lotus' -FramePrefix 'm77' -Label 'M77 Sculpted Wuxia Ultimates & Song Lotus 2.39:1' -PassResolution
+        }
+        'ShowcaseM78' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m78_reactive_wildlife_soundscape.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m78_frames' -DefaultSheet 'reports\bevy_showcase\m78_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m78_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M78_REACTIVE_WILDLIFE_SOUNDSCAPE_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m77_frames' -Flag '--m78-reactive-wildlife-soundscape' -FramePrefix 'm78' -Label 'M78 Reactive Wildlife & Soundscape 2.39:1' -PassResolution
+        }
+        'ShowcaseM79' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m79_wuxia_wave2.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m79_frames' -DefaultSheet 'reports\bevy_showcase\m79_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m79_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M79_WUXIA_WAVE2_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m78_frames' -Flag '--m79-wuxia-wave2' -FramePrefix 'm79' -Label 'M79 Wuxia Ultimates Wave-2 2.39:1' -PassResolution
+        }
+        'ShowcaseM80' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m80_boss_legends.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m80_frames' -DefaultSheet 'reports\bevy_showcase\m80_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m80_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M80_BOSS_LEGENDS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m79_frames' -Flag '--m80-boss-legends' -FramePrefix 'm80' -Label 'M80 Six-Tier Wuxia Boss Legends & ACT 2.39:1' -PassResolution
+        }
+        'ShowcaseM81' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m81_squads_lairs.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m81_frames' -DefaultSheet 'reports\bevy_showcase\m81_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m81_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M81_SQUADS_LAIRS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m80_frames' -Flag '--m81-squads-lairs' -FramePrefix 'm81' -Label 'M81 Tiered Squads, Boss Lairs & Destructible Cover 2.39:1' -PassResolution
         }
     }
 } finally {

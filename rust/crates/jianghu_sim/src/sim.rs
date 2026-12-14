@@ -258,6 +258,10 @@ pub struct PlayerIntent {
     pub cycle_festival: bool,
     /// M60: Pin a specific Northern Song seasonal festival (`0..=3`) deterministically for showcases & testing.
     pub set_festival: Option<u8>,
+    /// M73: Interact with an Imperial Song Convoy `(convoy_id 0..12, mode: 0=Escort&Arbitrage, 1=BoardPassage)`.
+    pub convoy_action: Option<(u8, u8)>,
+    /// M80: Start a Tiered Wuxia Legend Boss Duel (`0..=5` -> `WuxiaLegendBossId`: T1 ShenTanhua .. T5+ APEX Xiongba).
+    pub start_legend_duel: Option<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -612,6 +616,16 @@ pub enum SimVfxKind {
     SubstanceReactionBurst,
     /// M33 mounted warhorse rhythmic hoofbeat dust puff.
     HoofDustPuff,
+    /// M80 Sekiro floating sculpted 3D crimson-gold `危` Perilous attack seal!
+    PerilousWarningSeal,
+    /// M80 Fengyun Xiongba Phase-3 `三分归元气` rotating Tri-Element Sovereign Singularity Sphere!
+    SanfenTriElementSphere,
+    /// M80 Black Myth: Wukong `识破重击` Crimson-Gold See-Through counter shockwave!
+    SeeThroughCounterFlash,
+    /// M80 Black Myth: Wukong `聚形散气` Golden Phantom Shadow-Clone decoy burst!
+    ShadowCloneDecoy,
+    /// M80 Sekiro/Wuxia `破防绝杀` Cinematic Posture-Break Deathblow surge!
+    DeathblowExecution,
 }
 
 #[derive(Clone, Debug)]
@@ -681,6 +695,14 @@ pub enum SimAudioKind {
     HorseGallop,
     HorseNeigh,
     TigerRoar,
+    /// M80 Sekiro ominous `危` Perilous warning gong.
+    PerilousWarningGong,
+    /// M80 Black Myth: Wukong resonant `识破` counter boom.
+    SeeThroughBoom,
+    /// M80 Black Myth: Wukong `聚形散气` mist-snap decoy sound.
+    ShadowCloneSnap,
+    /// M80 Cinematic `破防绝杀` Deathblow finisher chord & steel shear.
+    DeathblowFinish,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -903,6 +925,12 @@ pub struct SimWorld {
     pub maritime_voyage: crate::maritime_voyage::MaritimeVoyageState,
     /// M60 Deterministic Northern Song Four-Season Living Festivals (`清明 / 端阳 / 中秋 / 元宵`).
     pub festivals: crate::festivals::SongFestivalState,
+    /// M72 Deterministic 21-Region Imperial Caravan, Grand Canal Grain Barge & Coastal Maritime Fleet Network.
+    pub empire_transit: crate::empire_transit::EmpireTransitNetwork,
+    /// M80 Tiered Wuxia Legends Boss Gauntlet (`T1..T5+ APEX`) + Sekiro/Wukong ACT Combat Core.
+    pub wuxia_gauntlet: crate::wuxia_boss_gauntlet::WuxiaBossGauntletState,
+    /// M81 Tiered Enemy Squad Archetypes, Seamless Open-World Boss Lairs & Destructible Arena Cover.
+    pub squads_lairs: crate::enemy_squads_lairs::EnemySquadsLairsState,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
     prev_charge_stage: u8,
@@ -1136,6 +1164,9 @@ impl SimWorld {
             mountain_trials: crate::mountain_trials::MountainTrialState::new(),
             maritime_voyage: crate::maritime_voyage::MaritimeVoyageState::new(),
             festivals: crate::festivals::SongFestivalState::new(),
+            empire_transit: crate::empire_transit::EmpireTransitNetwork::new(),
+            wuxia_gauntlet: crate::wuxia_boss_gauntlet::WuxiaBossGauntletState::new(),
+            squads_lairs: crate::enemy_squads_lairs::EnemySquadsLairsState::new(),
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
@@ -1182,6 +1213,15 @@ impl SimWorld {
             }
             return best.map(|(_, x, z)| (x, z, "古墓重甲兵俑"));
         }
+        if let Some(lb) = self.wuxia_gauntlet.active_boss() {
+            let dx = i64::from(lb.x_mm - px);
+            let dz = i64::from(lb.z_mm - pz);
+            if dx * dx + dz * dz <= max_d2
+                && (self.player.elevation_mm - lb.elevation_mm).abs() <= 8_000
+            {
+                return Some((lb.x_mm, lb.z_mm, lb.kind.name_zh()));
+            }
+        }
         if let Some(mb) = self.mountain_trials.active_boss() {
             let dx = i64::from(mb.x_mm - px);
             let dz = i64::from(mb.z_mm - pz);
@@ -1190,6 +1230,12 @@ impl SimWorld {
             {
                 return Some((mb.x_mm, mb.z_mm, mb.kind.name_zh()));
             }
+        }
+        if let Some(raider) = self
+            .empire_transit
+            .nearest_living_raider(px, pz, max_range_mm)
+        {
+            return Some(raider);
         }
         if let Some(hw) = self
             .open_road
@@ -1262,6 +1308,46 @@ impl SimWorld {
                     max_hp: b.max_hp.max(1),
                     posture: ((b.poise.max(0) * 100) / b.max_poise.max(1)).clamp(0, 100),
                     enraged: b.phase >= 2,
+                    casting_zh,
+                    cast_progress_bps,
+                });
+            }
+        }
+        // M80: Surface active Tiered Wuxia Legend Boss (`T1..T5+ APEX`) with Posture, Phase & Perilous `危` cue!
+        if let Some(lb) = self.wuxia_gauntlet.active_boss() {
+            let dx = i64::from(lb.x_mm - self.player.x_mm);
+            let dz = i64::from(lb.z_mm - self.player.z_mm);
+            let max_d2 = i64::from(max_dist_mm.max(28_000)) * i64::from(max_dist_mm.max(28_000));
+            if dx * dx + dz * dz <= max_d2
+                && (self.player.elevation_mm - lb.elevation_mm).abs() <= 9_000
+            {
+                let cid = lb.kind.caster_id();
+                let (casting_zh, cast_progress_bps) = if lb.deathblow_window_ticks > 0 {
+                    (Some("【破防绝杀 · DEATHBLOW!】"), 10_000)
+                } else if lb.active_windup_ticks > 0 {
+                    let elapsed = lb
+                        .active_windup_total
+                        .saturating_sub(lb.active_windup_ticks);
+                    let pct = ((u32::from(elapsed) * 10_000)
+                        / u32::from(lb.active_windup_total.max(1)))
+                    .min(10_000) as u16;
+                    let label = if lb.active_perilous.is_perilous() {
+                        lb.active_perilous.tag_zh()
+                    } else {
+                        lb.active_skill_zh
+                    };
+                    (Some(label), pct)
+                } else {
+                    (None, 0)
+                };
+                return Some(ActiveBossInfo {
+                    idx: cid,
+                    title_zh: lb.kind.name_zh(),
+                    role_zh: lb.kind.role_zh(),
+                    hp: lb.hp.max(0),
+                    max_hp: lb.max_hp.max(1),
+                    posture: ((lb.poise.max(0) * 100) / lb.max_poise.max(1)).clamp(0, 100),
+                    enraged: lb.phase >= 2,
                     casting_zh,
                     cast_progress_bps,
                 });
@@ -1524,6 +1610,10 @@ impl SimWorld {
         self.tick += 1;
         self.screen_shake_bps = (self.screen_shake_bps * 84) / 100;
 
+        if intent.travel_region.is_some() || intent.start_legend_duel.is_some() {
+            // Fast-travel or duel initiation always breaks prior combat hitstop cleanly.
+            self.hitstop_ticks = 0;
+        }
         if self.hitstop_ticks > 0 {
             self.hitstop_ticks -= 1;
             self.step_debris();
@@ -1882,6 +1972,48 @@ impl SimWorld {
                 true,
                 rgb,
                 [rgb[0] * 4.4, rgb[1] * 4.4, rgb[2] * 4.4],
+            );
+            self.push_log(msg, rgb);
+        }
+        if let Some(legend_u8) = intent.start_legend_duel {
+            let kind = crate::wuxia_boss_gauntlet::WuxiaLegendBossId::from_u8(legend_u8);
+            let ((hx, hz, _helev), msg, rgb) = self.wuxia_gauntlet.start_duel(kind);
+            self.boss_telegraphs.retain(|t| {
+                crate::wuxia_boss_gauntlet::WuxiaLegendBossId::from_caster_id(t.caster_idx)
+                    .is_none()
+            });
+            let ground_h = self.scene.terrain_height_at(hx, hz, 45_000).0;
+            let (bx, bz) = self
+                .wuxia_gauntlet
+                .active_boss()
+                .map_or((hx, hz - 5_200), |b| (b.x_mm, b.z_mm));
+            let ground_b = self.scene.terrain_height_at(bx, bz, 45_000).0;
+            if let Some(b) = self.wuxia_gauntlet.active_boss_mut() {
+                b.elevation_mm = ground_b;
+            }
+            self.player.x_mm = hx;
+            self.player.z_mm = hz;
+            self.player.elevation_mm = ground_h;
+            self.player.vel_x_mm = 0;
+            self.player.vel_z_mm = 0;
+            self.player.vel_y_mm = 0;
+            self.player.air_jumps_used = 0;
+            self.player.yaw_u16 = 32_768;
+            self.player.hp = self.player.max_hp;
+            self.player.qi_x10 = self.player.max_qi_x10;
+            self.squads_lairs.activate_lair(kind, ground_h);
+            self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.96);
+            self.emit_vfx(
+                SimVfxKind::QiEmpowerDome,
+                bx,
+                ground_b + 160,
+                bz,
+                0,
+                5_200,
+                2,
+                true,
+                rgb,
+                [rgb[0] * 4.2, rgb[1] * 4.2, rgb[2] * 4.2],
             );
             self.push_log(msg, rgb);
         }
@@ -2724,8 +2856,70 @@ impl SimWorld {
         if let Some((f_msg, f_rgb)) = self.festivals.step_tick(self.weather.season) {
             self.push_log(f_msg, f_rgb);
         }
+        // M72/M74: Step 21-Region Imperial Caravan/Barge/Fleet Network & live convoy ambush raiders!
+        self.empire_transit.step_tick(self.weather.regime);
+        let (raider_hit, raider_dmg) = self
+            .empire_transit
+            .step_ambush_tick(self.player.x_mm, self.player.z_mm);
+        if raider_hit && raider_dmg > 0 {
+            if intent.guard_held {
+                self.grant_rage_bps(420);
+                self.emit_audio(SimAudioKind::Deflect, 0.0, 0.85);
+            } else {
+                self.player.hp = (self.player.hp - raider_dmg).max(1);
+                self.emit_damage_popup(
+                    self.player.x_mm,
+                    1_700,
+                    self.player.z_mm,
+                    raider_dmg,
+                    DamagePopupKind::Normal,
+                );
+            }
+        }
         let martial_rating =
             (self.player.max_hp as u32 / 8).saturating_add(u32::from(self.player.rage_bps) / 100);
+        // M73: Interactive Convoy Escort, Cross-Region Arbitrage & Boarding Passage!
+        let mut pending_convoy_act = intent.convoy_action;
+        if pending_convoy_act.is_none()
+            && intent.interact_pressed
+            && let Some(cid) = self.empire_transit.nearest_convoy_in_region(
+                cur_region,
+                self.player.x_mm,
+                self.player.z_mm,
+                9_500,
+            )
+        {
+            pending_convoy_act = Some((cid, 0));
+        }
+        if let Some((cid, mode)) = pending_convoy_act {
+            let out = self.empire_transit.execute_convoy_interaction(
+                cid,
+                mode,
+                martial_rating,
+                &mut self.rng,
+            );
+            if out.copper_delta > 0 {
+                self.hero_build.copper_wen = self
+                    .hero_build
+                    .copper_wen
+                    .saturating_add(out.copper_delta as u32);
+                self.emit_audio(
+                    if out.ambush_repelled {
+                        SimAudioKind::Deflect
+                    } else {
+                        SimAudioKind::CoinClink
+                    },
+                    0.0,
+                    0.90,
+                );
+            }
+            if let Some((msg, rgb)) = out.log {
+                self.push_log(msg, rgb);
+            }
+            if let Some(dest_reg) = out.boarded_dest {
+                self.travel_to_region(dest_reg);
+            }
+        }
         let v_out = self.maritime_voyage.step_tick(
             self.weather.regime.maritime_tailwind_bps(),
             martial_rating,
@@ -2816,6 +3010,266 @@ impl SimWorld {
             });
             self.boss_telegraphs_fired = self.boss_telegraphs_fired.wrapping_add(1);
             self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.80);
+        }
+        // --- M80 Tiered Wuxia Legends Boss Gauntlet & Sekiro/Wukong ACT Step ---
+        let (l_out, l_counter) = self.wuxia_gauntlet.step_tick(
+            self.player.x_mm,
+            self.player.z_mm,
+            self.player.elevation_mm,
+            intent.guard_held,
+            intent.dash_pressed,
+            intent.jump_pressed,
+            &mut self.rng,
+        );
+        if let Some((msg, rgb)) = l_out.log_msg {
+            self.push_log(msg, rgb);
+        }
+        if let Some((tag, cx, cy, cz)) = l_counter {
+            self.hitstop_ticks = self.hitstop_ticks.max(4);
+            self.screen_shake_bps = self.screen_shake_bps.max(5_200);
+            self.boss_telegraphs_deflected = self.boss_telegraphs_deflected.saturating_add(1);
+            if tag == "聚形散气" {
+                self.emit_audio(SimAudioKind::ShadowCloneSnap, 0.0, 0.96);
+                self.emit_vfx(
+                    SimVfxKind::ShadowCloneDecoy,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 950,
+                    self.player.z_mm,
+                    self.player.yaw_u16,
+                    3_400,
+                    2,
+                    true,
+                    [1.0, 0.84, 0.28],
+                    [5.6, 4.0, 0.9],
+                );
+            } else {
+                self.emit_audio(SimAudioKind::Deflect, 0.0, 0.98);
+                self.emit_vfx(
+                    SimVfxKind::SeeThroughCounterFlash,
+                    cx,
+                    cy + 1_150,
+                    cz,
+                    self.player.yaw_u16,
+                    3_600,
+                    2,
+                    true,
+                    [1.0, 0.36, 0.16],
+                    [6.4, 2.2, 0.7],
+                );
+            }
+        }
+        if let Some((shape, tx, tz, tyaw, trad, twindup, tdmg, tenr, ttitle)) =
+            l_out.spawn_telegraph
+            && self.boss_telegraphs.len() < MAX_BOSS_TELEGRAPHS
+            && let Some((caster_idx, is_palace, is_fortress)) =
+                self.wuxia_gauntlet.active_boss().map(|lb| {
+                    (
+                        lb.kind.caster_id(),
+                        lb.kind.tier() >= 4,
+                        lb.kind.tier() >= 5,
+                    )
+                })
+        {
+            let tg_id = self.alloc_id();
+            self.boss_telegraphs.push(SimBossTelegraph {
+                id: tg_id,
+                caster_idx,
+                shape,
+                x_mm: tx,
+                z_mm: tz,
+                yaw_u16: tyaw,
+                radius_mm: trad,
+                age_ticks: 0,
+                windup_ticks: twindup,
+                damage: tdmg,
+                enraged: tenr,
+                is_palace,
+                is_fortress,
+                title_zh: ttitle,
+            });
+            self.boss_telegraphs_fired = self.boss_telegraphs_fired.wrapping_add(1);
+        }
+        if let Some((_per, wx, wy, wz, _title)) = l_out.perilous_warned {
+            self.emit_audio(SimAudioKind::PerilousWarningGong, 0.0, 0.98);
+            self.emit_vfx(
+                SimVfxKind::PerilousWarningSeal,
+                wx,
+                wy,
+                wz,
+                0,
+                2_600,
+                2,
+                true,
+                [1.0, 0.16, 0.14],
+                [7.2, 1.1, 0.8],
+            );
+        }
+        if let Some((sx, sy, sz)) = l_out.sanfen_sphere_burst {
+            self.emit_audio(SimAudioKind::UltimateRelease, 0.0, 1.0);
+            self.screen_shake_bps = self.screen_shake_bps.max(8_800);
+            self.emit_vfx(
+                SimVfxKind::SanfenTriElementSphere,
+                sx,
+                sy,
+                sz,
+                0,
+                7_400,
+                2,
+                true,
+                [0.98, 0.74, 0.24],
+                [5.8, 4.2, 1.4],
+            );
+        }
+        if let Some((sx, sz, rad, dmg, per, _title)) = l_out.strike_resolved {
+            // M81: Boss shockwaves also shatter nearby destructible arena stone pillars & iron braziers!
+            let boss_cov = self
+                .squads_lairs
+                .apply_area_strike(sx, sz, rad, dmg, true, false, false);
+            for (ckind, cx, cy, cz) in boss_cov.cover_props_broken {
+                let pmat = match ckind {
+                    crate::enemy_squads_lairs::LairCoverKind::DragonStonePillar => {
+                        PropMaterial::Ceramic
+                    }
+                    crate::enemy_squads_lairs::LairCoverKind::IronWarBrazier => {
+                        PropMaterial::IronBrazier
+                    }
+                };
+                self.emit_audio(SimAudioKind::PropBreak(pmat), 0.0, 0.96);
+                self.spawn_debris(cx, cy, cz, pmat, 14, 0, false);
+                self.emit_vfx(
+                    SimVfxKind::PropShatterPuff,
+                    cx,
+                    cy,
+                    cz,
+                    0,
+                    3_200,
+                    2,
+                    true,
+                    [1.0, 0.62, 0.20],
+                    [5.2, 2.8, 0.7],
+                );
+            }
+            let ddx = i64::from(self.player.x_mm - sx);
+            let ddz = i64::from(self.player.z_mm - sz);
+            if ddx * ddx + ddz * ddz <= i64::from(rad) * i64::from(rad) {
+                let (taken, did_deflect, poise_broke) =
+                    self.wuxia_gauntlet.resolve_boss_strike_on_player(
+                        dmg,
+                        per,
+                        intent.guard_held,
+                        self.player.dash_ticks > 0 || intent.dash_pressed,
+                        self.player.ultimate_iframe_ticks > 0,
+                    );
+                if did_deflect {
+                    self.hitstop_ticks = self.hitstop_ticks.max(4);
+                    self.boss_telegraphs_deflected =
+                        self.boss_telegraphs_deflected.saturating_add(1);
+                    self.grant_rage_bps(650);
+                    self.emit_audio(SimAudioKind::Deflect, 0.0, 1.0);
+                    self.emit_vfx(
+                        SimVfxKind::DeflectRing,
+                        self.player.x_mm,
+                        self.player.elevation_mm + 1_150,
+                        self.player.z_mm,
+                        self.player.yaw_u16,
+                        2_800,
+                        2,
+                        true,
+                        [1.0, 0.88, 0.34],
+                        [6.8, 5.2, 1.2],
+                    );
+                    if poise_broke {
+                        self.push_log(
+                            "【连弹破防】架势彻底崩解！趁势施展【绝杀处决】！",
+                            [1.0, 0.86, 0.28],
+                        );
+                    }
+                } else if taken > 0 {
+                    self.player.hp = (self.player.hp - taken).max(1);
+                    self.player.hit_flash = 10;
+                    self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.90);
+                    self.emit_damage_popup(
+                        self.player.x_mm,
+                        self.player.elevation_mm + 1_900,
+                        self.player.z_mm,
+                        taken,
+                        DamagePopupKind::Normal,
+                    );
+                }
+            }
+        }
+        // --- M81 Seamless Open-World Boss Lairs & Tiered Enemy Squad AI ---
+        let sq_out = self.squads_lairs.step_tick(
+            self.player.x_mm,
+            self.player.z_mm,
+            self.player.elevation_mm,
+            intent.dash_pressed,
+            &mut self.rng,
+        );
+        if let Some((msg, rgb)) = sq_out.log_msg {
+            self.push_log(msg, rgb);
+        }
+        for (arch, vx, vy, vz) in sq_out.tactical_vfx {
+            if matches!(
+                arch,
+                crate::enemy_squads_lairs::EnemySquadArchetype::SunflowerAssassin
+            ) {
+                self.emit_audio(SimAudioKind::ShadowCloneSnap, 0.0, 0.78);
+                self.emit_vfx(
+                    SimVfxKind::ShadowCloneDecoy,
+                    vx,
+                    vy,
+                    vz,
+                    0,
+                    2_200,
+                    1,
+                    false,
+                    arch.accent_rgb(),
+                    [4.2, 1.1, 1.4],
+                );
+            } else {
+                self.emit_vfx(
+                    SimVfxKind::FrostSpikeFan,
+                    vx,
+                    vy,
+                    vz,
+                    0,
+                    3_400,
+                    1,
+                    false,
+                    arch.accent_rgb(),
+                    [1.8, 3.8, 5.2],
+                );
+            }
+        }
+        for (sdmg, sper, _sx, _sy, _sz, _arch) in sq_out.enemy_strikes {
+            let (taken, did_deflect, _) = self.wuxia_gauntlet.resolve_boss_strike_on_player(
+                sdmg,
+                sper,
+                intent.guard_held,
+                self.player.dash_ticks > 0 || intent.dash_pressed,
+                self.player.ultimate_iframe_ticks > 0,
+            );
+            if did_deflect {
+                self.hitstop_ticks = self.hitstop_ticks.max(3);
+                self.emit_audio(SimAudioKind::Deflect, 0.0, 0.92);
+                self.emit_vfx(
+                    SimVfxKind::DeflectRing,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 1_100,
+                    self.player.z_mm,
+                    self.player.yaw_u16,
+                    2_200,
+                    1,
+                    true,
+                    [1.0, 0.86, 0.32],
+                    [5.4, 4.2, 0.9],
+                );
+            } else if taken > 0 {
+                self.player.hp = (self.player.hp - taken).max(1);
+                self.player.hit_flash = 8;
+                self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.82);
+            }
         }
         let new_region = self.scene.region_at(self.player.x_mm, self.player.z_mm);
         if new_region != self.active_region {
@@ -7214,6 +7668,178 @@ impl SimWorld {
             return (t_hits, t_smashed);
         }
         let mut mountain_hits = 0usize;
+        // M81: Route player AoE & melee strikes into active Boss Lair tiered squad enemies & destructible arena cover!
+        if self.squads_lairs.active_lair.is_some() {
+            let airborne = self.player.air_jumps_used > 0 || self.player.vel_y_mm > 500;
+            let heavy = damage >= 110 || radius_mm >= 5_800;
+            let sq_hit = self
+                .squads_lairs
+                .apply_area_strike(ox, oz, radius_mm, damage, heavy, airborne, true);
+            if sq_hit.enemies_hit > 0 {
+                mountain_hits += sq_hit.enemies_hit as usize;
+                self.player.combo_hits = self.player.combo_hits.saturating_add(sq_hit.enemies_hit);
+                self.player.combo_timer = 210;
+                self.grant_rage_bps((sq_hit.enemies_hit * 240).min(1_200) as u16);
+                if sq_hit.shields_broken > 0 {
+                    self.emit_audio(SimAudioKind::Deflect, 0.0, 0.98);
+                    self.push_log(
+                        format!(
+                            "【破盾重击】轰碎 {} 面铁甲重盾！护卫失衡破防！",
+                            sq_hit.shields_broken
+                        ),
+                        [1.0, 0.84, 0.30],
+                    );
+                } else if sq_hit.frontal_shield_blocks > 0 {
+                    self.emit_audio(SimAudioKind::Deflect, 0.0, 0.72);
+                }
+            }
+            for (ckind, cx, cy, cz) in sq_hit.cover_props_broken {
+                let pmat = match ckind {
+                    crate::enemy_squads_lairs::LairCoverKind::DragonStonePillar => {
+                        PropMaterial::Ceramic
+                    }
+                    crate::enemy_squads_lairs::LairCoverKind::IronWarBrazier => {
+                        PropMaterial::IronBrazier
+                    }
+                };
+                self.emit_audio(SimAudioKind::PropBreak(pmat), 0.0, 0.96);
+                self.spawn_debris(cx, cy, cz, pmat, 14, aim_yaw, false);
+                self.emit_vfx(
+                    SimVfxKind::PropShatterPuff,
+                    cx,
+                    cy,
+                    cz,
+                    aim_yaw,
+                    3_400,
+                    2,
+                    true,
+                    [1.0, 0.66, 0.22],
+                    [5.6, 3.0, 0.8],
+                );
+                self.push_log(
+                    format!(
+                        "【场景崩毁】武学劲气震碎【{}】！碎石星火飞溅！",
+                        ckind.name_zh()
+                    ),
+                    [1.0, 0.74, 0.28],
+                );
+            }
+        }
+        // M80: Route player offerings, heavy attacks & Menpai ultimates cleanly into active Wuxia Legend Boss!
+        if let Some((bx, by, bz, b_col, b_cid)) = self.wuxia_gauntlet.active_boss().map(|b| {
+            (
+                b.x_mm,
+                b.elevation_mm,
+                b.z_mm,
+                b.kind.aura_rgb(),
+                b.kind.caster_id(),
+            )
+        }) {
+            let ddx = i64::from(bx - ox);
+            let ddz = i64::from(bz - oz);
+            let reach = i64::from(radius_mm + 1_600);
+            if ddx * ddx + ddz * ddz <= reach * reach
+                && (self.player.elevation_mm - by).abs() <= 6_500
+            {
+                let airborne = self.player.air_jumps_used > 0 || self.player.vel_y_mm > 500;
+                let heavy = damage >= 110 || radius_mm >= 5_800;
+                let lh = self.wuxia_gauntlet.apply_player_hit(
+                    damage,
+                    (damage / 2).max(48),
+                    heavy,
+                    airborne,
+                );
+                if lh.dealt_damage > 0 {
+                    mountain_hits += 1;
+                    self.player.combo_hits = self.player.combo_hits.saturating_add(1);
+                    self.player.combo_timer = 210;
+                    self.grant_rage_bps(if lh.triggered_deathblow || lh.triggered_see_through {
+                        1_100
+                    } else {
+                        480
+                    });
+                    self.emit_damage_popup(
+                        bx,
+                        by + 2_250,
+                        bz,
+                        lh.dealt_damage,
+                        if lh.triggered_deathblow
+                            || lh.triggered_see_through
+                            || lh.triggered_focus_smash
+                        {
+                            DamagePopupKind::Melt
+                        } else {
+                            DamagePopupKind::Normal
+                        },
+                    );
+                    if lh.triggered_deathblow {
+                        self.hitstop_ticks = self.hitstop_ticks.max(6);
+                        self.screen_shake_bps = self.screen_shake_bps.max(9_200);
+                        self.emit_audio(SimAudioKind::DeathblowFinish, 0.0, 1.0);
+                        self.emit_vfx(
+                            SimVfxKind::DeathblowExecution,
+                            bx,
+                            by + 1_100,
+                            bz,
+                            aim_yaw,
+                            5_600,
+                            2,
+                            true,
+                            [1.0, 0.22, 0.16],
+                            [7.4, 2.2, 0.8],
+                        );
+                    } else if lh.triggered_see_through || lh.triggered_focus_smash {
+                        self.hitstop_ticks = self.hitstop_ticks.max(5);
+                        self.screen_shake_bps = self.screen_shake_bps.max(7_600);
+                        self.emit_audio(SimAudioKind::SeeThroughBoom, 0.0, 0.98);
+                        self.emit_vfx(
+                            SimVfxKind::SeeThroughCounterFlash,
+                            bx,
+                            by + 1_150,
+                            bz,
+                            aim_yaw,
+                            4_800,
+                            2,
+                            true,
+                            [1.0, 0.72, 0.22],
+                            [6.8, 3.8, 0.9],
+                        );
+                    } else {
+                        self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.90);
+                    }
+                    if let Some(new_p) = lh.phase_shifted_to {
+                        self.emit_audio(SimAudioKind::DragonRoar, 0.0, 0.98);
+                        self.screen_shake_bps = self.screen_shake_bps.max(7_400);
+                        self.emit_vfx(
+                            if new_p >= 3 {
+                                SimVfxKind::SanfenTriElementSphere
+                            } else {
+                                SimVfxKind::QiEmpowerDome
+                            },
+                            bx,
+                            by + 1_450,
+                            bz,
+                            aim_yaw,
+                            6_400,
+                            2,
+                            true,
+                            b_col,
+                            [b_col[0] * 5.4, b_col[1] * 5.4, b_col[2] * 5.4],
+                        );
+                    }
+                    if lh.defeated_now {
+                        self.boss_telegraphs.retain(|t| t.caster_idx != b_cid);
+                        self.hero_build.copper_wen =
+                            self.hero_build.copper_wen.saturating_add(1_800);
+                        self.raid_clears = self.raid_clears.saturating_add(1);
+                        self.emit_audio(SimAudioKind::StarChartChime, 0.0, 1.0);
+                    }
+                    if let Some((msg, rgb)) = lh.log_msg {
+                        self.push_log(msg, rgb);
+                    }
+                }
+            }
+        }
         if self.mountain_trials.active_trial.is_some() {
             let airborne = self.player.air_jumps_used > 0 || self.player.vel_y_mm > 500;
             let mh = self.mountain_trials.apply_hit(
@@ -9037,6 +9663,32 @@ impl SimWorld {
                     [0.98, 0.84, 0.36],
                 );
             }
+            // M74: Offensive Wuxia/Offering skills strike live Convoy Escort Ambush raiders!
+            let (c_hits, c_cleared) = self.empire_transit.damage_ambush_raiders_in_radius(
+                x_mm,
+                z_mm,
+                radius_mm.max(4_400) + 2_200,
+                dmg,
+            );
+            if c_hits > 0 {
+                self.player.combo_hits = self.player.combo_hits.saturating_add(u32::from(c_hits));
+                self.player.combo_timer = 220;
+                self.grant_rage_bps(u16::from(c_hits) * 380);
+                self.emit_damage_popup(x_mm, 1_900, z_mm, dmg, DamagePopupKind::Crit);
+                self.emit_audio(SimAudioKind::Deflect, 0.0, 0.88);
+            }
+            if let Some((reward_wen, tariff_wen, cargo_zh)) = c_cleared {
+                self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(reward_wen);
+                self.player.kills = self.player.kills.saturating_add(3);
+                self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.96);
+                self.push_log(
+                    format!(
+                        "【押镖大捷 · 护漕解围】尽歼劫镖悍匪！护全「{}」，获镖赏与互市净利 {}文（抽分税 {}文）！",
+                        cargo_zh, reward_wen, tariff_wen
+                    ),
+                    [1.00, 0.86, 0.36],
+                );
+            }
         }
     }
 
@@ -9161,6 +9813,9 @@ impl SimWorld {
         self.mountain_trials.hash_into(&mut h);
         self.maritime_voyage.hash_into(&mut h);
         self.festivals.hash_into(&mut h);
+        self.empire_transit.hash_into(&mut h);
+        self.wuxia_gauntlet.hash_into(&mut h);
+        self.squads_lairs.hash_into(&mut h);
         for pool in &self.substance_pools {
             h.u32(pool.id)
                 .u8(pool.kind as u8)

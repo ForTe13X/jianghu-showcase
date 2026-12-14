@@ -1,0 +1,48 @@
+{
+  "milestone": "M77",
+  "wall_s": 1.81,
+  "assets": {
+    "m77_floating_lotus_bloom": {
+      "bytes": 274564,
+      "tris": 820,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        0.974,
+        0.268,
+        0.849
+      ],
+      "y_min": -0.001,
+      "y_max": 0.267,
+      "span_max_m": 0.974,
+      "wall_s": 1.01
+    },
+    "m77_tianxia_earth_dragon": {
+      "bytes": 384640,
+      "tris": 4352,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        1.625,
+        1.323,
+        3.81
+      ],
+      "y_min": -0.613,
+      "y_max": 0.71,
+      "span_max_m": 3.81,
+      "wall_s": 1.02
+    },
+    "m77_beidou_mythic_guardian": {
+      "bytes": 321416,
+      "tris": 2320,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        4.814,
+        4.75,
+        6.159
+      ],
+      "y_min": -1.415,
+      "y_max": 3.335,
+      "span_max_m": 6.159,
+      "wall_s": 1.02
+    }
+  }
+}

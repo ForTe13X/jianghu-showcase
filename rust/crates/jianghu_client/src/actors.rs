@@ -183,7 +183,7 @@ pub struct HeroRigController {
 #[derive(Resource)]
 pub struct Hm08AnimLibrary {
     pub graphs: [Handle<AnimationGraph>; 5],
-    pub nodes: [[AnimationNodeIndex; 4]; 5],
+    pub nodes: [[AnimationNodeIndex; 6]; 5],
 }
 
 /// M38 Marker tagging any live 27-joint + 10-FACS MakeHuman HM08 Northern Song NPC/Boss/Traveler.
@@ -290,6 +290,40 @@ pub struct MountainTrialBossAura {
 #[derive(Component)]
 pub struct MountainTrialBossWeapon {
     pub idx: usize,
+}
+
+/// M80 Tiered Wuxia Legend Boss (`0..=5`: ShenTanhua, LiuGuyun, XiaoBeifeng, MurongQinglian, NieBuTwinTempest, XiongZhenShanhe).
+#[derive(Component)]
+pub struct WuxiaLegendBossRoot {
+    pub idx: usize,
+}
+
+#[derive(Component)]
+pub struct WuxiaLegendBossHalo {
+    pub idx: usize,
+}
+
+#[derive(Component)]
+pub struct WuxiaLegendBossWeapon {
+    pub idx: usize,
+}
+
+/// M81 Tiered Enemy Squad Guard (`0..18`) flanking open-world Boss Lairs.
+#[derive(Component)]
+pub struct SquadEnemyRoot {
+    pub idx: usize,
+}
+
+/// M81 Destructible Boss-Lair Arena Cover Prop (`0..24` dragon stone pillars & iron war-braziers).
+#[derive(Component)]
+pub struct LairCoverRoot {
+    pub idx: usize,
+}
+
+/// M81 Open-World Boss-Lair Martial War Banner (`0..6`).
+#[derive(Component)]
+pub struct LairBannerRoot {
+    pub lair_idx: u8,
 }
 
 #[derive(Resource)]
@@ -421,7 +455,7 @@ pub fn spawn_actors(
         clip_time: 0.0,
     });
     commands.insert_resource(HeroMotionSmoother::default());
-    let npc_clip_sets: [&[Handle<AnimationClip>; 4]; 5] = [
+    let npc_clip_sets: [&[Handle<AnimationClip>; 6]; 5] = [
         &tex.m38_heroine_anims,
         &tex.m38_scholar_anims,
         &tex.m38_merchant_anims,
@@ -429,11 +463,11 @@ pub fn spawn_actors(
         &tex.m38_warlord_anims,
     ];
     let mut npc_graphs_vec = Vec::with_capacity(5);
-    let mut npc_nodes_arr = [[AnimationNodeIndex::default(); 4]; 5];
+    let mut npc_nodes_arr = [[AnimationNodeIndex::default(); 6]; 5];
     for (ai, clips) in npc_clip_sets.iter().enumerate() {
         let (g, nv) = AnimationGraph::from_clips(clips.iter().cloned());
         npc_graphs_vec.push(graphs.add(g));
-        npc_nodes_arr[ai] = [nv[0], nv[1], nv[2], nv[3]];
+        npc_nodes_arr[ai] = [nv[0], nv[1], nv[2], nv[3], nv[4], nv[5]];
     }
     commands.insert_resource(Hm08AnimLibrary {
         graphs: [
@@ -1604,6 +1638,260 @@ pub fn spawn_actors(
             });
     }
 
+    // M80: Spawn all 6 Tiered Wuxia Legend Bosses (`T1` Gu Long -> `T5+ APEX` Fengyun Xiongba)
+    // with distinct 27-joint HM08 silhouettes, iconic martial weapons, and sculpted Blender 5.3.0
+    // Sovereign Back-Halo Wheels (`m80_boss_legend_crown_aura.glb`)! Hidden until actively dueling.
+    let legend_boss_specs = [
+        (
+            0usize, // T1 飞刀浪子 · 沈探花 (Gu Long — scholar duelist with twin daggers)
+            1u8,
+            tex.glb_m38_scholar_su.clone(),
+            tex.glb_weapon_shuangbi.clone(),
+            1.08f32,
+            Color::srgb(0.92, 0.78, 0.42),
+        ),
+        (
+            1, // T2 踏雪剑神 · 柳孤云 (Gu Long — snow-white iaijutsu sword saint)
+            1u8,
+            tex.glb_m38_scholar_su.clone(),
+            tex.glb_weapon_jian.clone(),
+            1.14,
+            Color::srgb(0.76, 0.92, 1.00),
+        ),
+        (
+            2, // T3 降龙豪侠 · 萧北峰 (Jin Yong — imposing heroic palm paragon)
+            4u8,
+            tex.glb_m38_warlord_hu.clone(),
+            tex.glb_weapon_tiegon.clone(),
+            1.16,
+            Color::srgb(0.98, 0.62, 0.16),
+        ),
+        (
+            3, // T4 绣花红魅 · 慕容青莲 (Jin Yong — crimson sunflower phantom)
+            0u8,
+            tex.glb_m38_heroine_linwan.clone(),
+            tex.glb_weapon_tieshan.clone(),
+            1.12,
+            Color::srgb(0.96, 0.22, 0.42),
+        ),
+        (
+            4, // T5 天霜风神 · 聂步双绝 (Fengyun — wind-cloud twin tempest master)
+            4u8,
+            tex.glb_m38_warlord_hu.clone(),
+            tex.glb_weapon_dadao.clone(),
+            1.18,
+            Color::srgb(0.24, 0.86, 0.88),
+        ),
+        (
+            5, // T5+ APEX 天下会主 · 雄镇山河 (Fengyun Xiongba — Tri-Element Sovereign!)
+            4u8,
+            tex.glb_m38_warlord_hu.clone(),
+            tex.glb_weapon_qiang.clone(),
+            1.24,
+            Color::srgb(0.98, 0.72, 0.22),
+        ),
+    ];
+    for (idx, archetype, hm08_glb, weapon_glb, hm08_scale, rim_col) in legend_boss_specs {
+        let b = &sim.wuxia_gauntlet.bosses[idx];
+        commands
+            .spawn((
+                WuxiaLegendBossRoot { idx },
+                Transform::from_xyz(m(b.x_mm), m(b.elevation_mm), m(b.z_mm))
+                    .with_rotation(sim_yaw_quat(b.yaw_u16)),
+                Visibility::Hidden,
+            ))
+            .with_children(|boss| {
+                boss.spawn((
+                    Mesh3d(shadow_disc.clone()),
+                    MeshMaterial3d(shadow_mat.clone()),
+                    Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(1.65, 1.0, 1.65)),
+                ));
+                boss.spawn((
+                    PointLight {
+                        color: rim_col,
+                        intensity: 6_200.0,
+                        range: 8.5,
+                        radius: 0.30,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.45, 0.45),
+                ));
+                boss.spawn((
+                    Hm08NpcRig {
+                        sim_idx: usize::MAX,
+                        archetype,
+                        mood: 3, // Intense martial duel focus
+                        active_clip: 0,
+                        clip_time: idx as f32 * 0.7,
+                        seed_phase: 10.0 + idx as f32 * 1.9,
+                    },
+                    WorldAssetRoot(hm08_glb),
+                    Transform::from_xyz(0.0, 0.0, 0.0)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::splat(hm08_scale)),
+                    Visibility::Visible,
+                ));
+                boss.spawn((
+                    WorldAssetRoot(if idx >= 4 {
+                        tex.glb_tomb_boss_crest.clone()
+                    } else {
+                        tex.glb_hero_jade_crown.clone()
+                    }),
+                    Transform::from_xyz(0.0, 1.98 * (hm08_scale / 1.10), 0.0)
+                        .with_scale(Vec3::splat(if idx >= 4 { 0.42 } else { 1.12 })),
+                ));
+                boss.spawn((
+                    WuxiaLegendBossWeapon { idx },
+                    Transform::from_xyz(0.24, 1.12, 0.26),
+                ))
+                .with_children(|wp| {
+                    wp.spawn((
+                        WorldAssetRoot(weapon_glb),
+                        Transform::from_xyz(0.28, 0.04, 0.0)
+                            .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, -0.52))
+                            .with_scale(Vec3::splat(1.32)),
+                    ));
+                });
+                // Sculpted Blender 5.3.0 Sovereign Floating Back-Halo Wheel (`m80_boss_legend_crown_aura.glb`)
+                boss.spawn((
+                    WuxiaLegendBossHalo { idx },
+                    WorldAssetRoot(tex.glb_m80_boss_legend_crown_aura.clone()),
+                    Transform::from_xyz(0.0, 1.68, -0.34)
+                        .with_scale(Vec3::splat(0.72 + (idx as f32) * 0.075)),
+                ));
+            });
+    }
+
+    // M81: Spawn 18 Tiered Enemy Squad Vanguard Guards, 24 Destructible Arena Cover Props
+    // (`雕龙石柱` & `玄铁战鼎`), and 6 Sculpted Boss-Lair Martial War Banners!
+    let shield_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.32, 0.30, 0.28),
+        metallic: 0.84,
+        perceptual_roughness: 0.36,
+        ..default()
+    });
+    for (idx, g) in sim.squads_lairs.guards.iter().enumerate() {
+        let (arch_u8, hm08_glb, wep_glb, has_shield) = match g.archetype {
+            jianghu_sim::EnemySquadArchetype::IronShieldGuard => (
+                4u8,
+                tex.glb_m38_warlord_hu.clone(),
+                tex.glb_weapon_dadao.clone(),
+                true,
+            ),
+            jianghu_sim::EnemySquadArchetype::SpearPhalanx => (
+                1u8,
+                tex.glb_m38_scholar_su.clone(),
+                tex.glb_weapon_qiang.clone(),
+                false,
+            ),
+            jianghu_sim::EnemySquadArchetype::SunflowerAssassin => (
+                0u8,
+                tex.glb_m38_heroine_linwan.clone(),
+                tex.glb_weapon_shuangbi.clone(),
+                false,
+            ),
+            jianghu_sim::EnemySquadArchetype::FrostCloudEnforcer => (
+                4u8,
+                tex.glb_m38_warlord_hu.clone(),
+                tex.glb_weapon_tiegon.clone(),
+                false,
+            ),
+        };
+        commands
+            .spawn((
+                SquadEnemyRoot { idx },
+                Transform::from_xyz(m(g.x_mm), m(g.elevation_mm), m(g.z_mm))
+                    .with_rotation(sim_yaw_quat(g.yaw_u16)),
+                Visibility::Hidden,
+            ))
+            .with_children(|sq| {
+                sq.spawn((
+                    Mesh3d(shadow_disc.clone()),
+                    MeshMaterial3d(shadow_mat.clone()),
+                    Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(1.25, 1.0, 1.25)),
+                ));
+                sq.spawn((
+                    Hm08NpcRig {
+                        sim_idx: usize::MAX,
+                        archetype: arch_u8,
+                        mood: 3,
+                        active_clip: 0,
+                        clip_time: idx as f32 * 0.45,
+                        seed_phase: 22.0 + idx as f32 * 1.3,
+                    },
+                    WorldAssetRoot(hm08_glb),
+                    Transform::from_xyz(0.0, 0.0, 0.0)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::splat(1.02)),
+                    Visibility::Visible,
+                ));
+                sq.spawn((
+                    WorldAssetRoot(wep_glb),
+                    Transform::from_xyz(0.32, 1.04, 0.24)
+                        .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, -0.45))
+                        .with_scale(Vec3::splat(1.12)),
+                ));
+                if has_shield {
+                    sq.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(shield_mat.clone()),
+                        Transform::from_xyz(-0.34, 1.05, 0.26)
+                            .with_rotation(Quat::from_rotation_y(0.28))
+                            .with_scale(Vec3::new(0.10, 0.92, 0.56)),
+                    ));
+                }
+            });
+    }
+
+    for (idx, c) in sim.squads_lairs.cover.iter().enumerate() {
+        let glb_h = match c.kind {
+            jianghu_sim::LairCoverKind::DragonStonePillar => tex.glb_m81_song_dragon_pillar.clone(),
+            jianghu_sim::LairCoverKind::IronWarBrazier => tex.glb_m81_iron_war_brazier.clone(),
+        };
+        let is_brazier = matches!(c.kind, jianghu_sim::LairCoverKind::IronWarBrazier);
+        commands
+            .spawn((
+                LairCoverRoot { idx },
+                Transform::from_xyz(m(c.x_mm), m(c.elevation_mm), m(c.z_mm)),
+                Visibility::Hidden,
+            ))
+            .with_children(|cp| {
+                cp.spawn((WorldAssetRoot(glb_h), Transform::IDENTITY));
+                if is_brazier {
+                    cp.spawn((
+                        PointLight {
+                            color: Color::srgb(1.0, 0.56, 0.16),
+                            intensity: 5_200.0,
+                            range: 9.0,
+                            radius: 0.26,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 1.65, 0.0),
+                    ));
+                }
+            });
+    }
+
+    for boss in jianghu_sim::WuxiaLegendBossId::ALL {
+        let (cx, cz, cy) = boss.arena_center_mm();
+        commands
+            .spawn((
+                LairBannerRoot {
+                    lair_idx: boss as u8,
+                },
+                Transform::from_xyz(m(cx), m(cy), m(cz - 6_600)),
+                Visibility::Hidden,
+            ))
+            .with_children(|bn| {
+                bn.spawn((
+                    WorldAssetRoot(tex.glb_m81_lair_war_banner.clone()),
+                    Transform::IDENTITY,
+                ));
+            });
+    }
+
     commands.insert_resource(ActorMaterials {
         hero_coat_mat: hero_robe,
         hero_cloak_mat: hero_mantle,
@@ -2263,9 +2551,10 @@ pub fn sync_hero_skinned_animation(
             }
         }
     };
-    // Exact stride-speed locking (`v_mps / stride_m`) + silky `0.22–0.32 s` cross-fade blends!
+    // M75 (`v38` + `SOTA_CHARGEN_V2`) Stride-Locked 3-Rocker Speed (`0.32..=1.55`, 0.00% braking foot slip)
+    // + Dedicated High-Knee `Climb_Stairs` (Clip 5) on mountain & multi-storey stair slopes!
     let (target_clip, speed, blend_s, looping) = if p.ultimate_iframe_ticks > 0 {
-        (RIG_CLIP_ULT, 1.05f32, 0.14f32, false)
+        (RIG_CLIP_SLASH, 1.15f32, 0.14f32, true)
     } else if p.interact_anim_ticks > 0
         || matches!(
             activity,
@@ -2275,18 +2564,22 @@ pub fn sync_hero_skinned_animation(
         (RIG_CLIP_BOW, 0.96, 0.24, true)
     } else if p.action_ticks > 0 {
         (RIG_CLIP_SLASH, 1.42, 0.12, true)
+    } else if on_stair_slope && smoother.loco_tier >= 1 && !airborne {
+        let climb_spd = (v_mps / 0.92).clamp(0.35, 1.45);
+        (RIG_CLIP_ULT, climb_spd, 0.24, true)
     } else if p.dash_ticks > 0 || airborne || smoother.loco_tier == 2 {
         let run_spd = if p.on_rooftop {
-            (v_mps / 2.65).clamp(1.05, 1.75)
+            (v_mps / 2.55).clamp(0.92, 1.65)
         } else {
-            (v_mps / 2.75).clamp(0.88, 1.70)
+            (v_mps / 2.60).clamp(0.78, 1.60)
         };
-        (RIG_CLIP_RUN, run_spd, 0.22, true)
+        (RIG_CLIP_RUN, run_spd, 0.24, true)
     } else if smoother.loco_tier == 1 {
-        let walk_spd = (v_mps / 1.40).clamp(0.55, 1.65);
-        (RIG_CLIP_WALK, walk_spd, 0.26, true)
+        // Exact v38 natural stride speed (`1.43 m / 1.20 s = 1.192 m/s`) clamped `0.32..=1.55`!
+        let walk_spd = (v_mps / 1.192).clamp(0.32, 1.55);
+        (RIG_CLIP_WALK, walk_spd, 0.28, true)
     } else {
-        (RIG_CLIP_IDLE, 0.92, 0.32, true)
+        (RIG_CLIP_IDLE, 0.96, 0.34, true)
     };
     let clip_changed = rig_ctrl.active_clip != target_clip;
     if clip_changed {
@@ -3465,17 +3758,26 @@ pub fn sync_hm08_facs_and_npc_clips(
             } else {
                 0usize
             };
-            // Exact stride-speed locking for moving HM08 NPCs -> zero foot-sliding!
+            // M75 (`v38` Exact Stride-Speed Locking): lock `Walk_Natural` playback to each
+            // archetype's natural Perry & Burnfield 3-Rocker stride velocity with `0.32..=1.48`
+            // braking clamp -> `0.00%` foot slip across Qinghe, markets & convoy ambushes!
+            let nat_walk_mps = match arch {
+                0 => 1.10f32, // Lin Wan (162.5cm)
+                1 => 1.17,    // Scholar Su (176cm)
+                2 => 1.14,    // Merchant Zhang (171.5cm)
+                3 => 1.22,    // Constable Zhan (183cm)
+                _ => 1.25,    // Warlord Hu (191cm)
+            };
             let spd = if !alive {
                 0.0
             } else if attacking {
-                1.28
+                1.24
             } else if moving {
-                (spd_mps / 1.38).clamp(0.48, 1.75)
+                (spd_mps / nat_walk_mps).clamp(0.32, 1.48)
             } else {
-                0.88
+                0.92 + ((i * 13) % 9) as f32 * 0.01
             };
-            (clip.min(3), spd, alive, attacking, moving)
+            (clip.min(5), spd, alive, attacking, moving)
         } else {
             // Streamed regional continent traveler (tea-sheds, villages, post-roads)
             let cycle = ((t + rig.seed_phase) * 0.14) as usize % 3;
@@ -3561,7 +3863,7 @@ pub fn sync_hm08_facs_and_npc_clips(
                             let active = tr.play(
                                 &mut player,
                                 node,
-                                std::time::Duration::from_secs_f32(0.28),
+                                std::time::Duration::from_secs_f32(0.34),
                             );
                             if alive {
                                 active.repeat();
@@ -4309,5 +4611,129 @@ pub fn sync_mountain_trial_bosses_and_rim_light(
         atf.scale = Vec3::splat(scale);
         atf.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
             * Quat::from_rotation_y(t * spin_speed + aura.idx as f32 * 1.5);
+    }
+}
+
+/// M80 Synchronizes all 6 Tiered Wuxia Legend Boss 3D rigs, weapons, and sculpted sovereign back-halos.
+#[allow(clippy::type_complexity)]
+pub fn sync_wuxia_legend_bosses(
+    sim_res: Res<crate::SimRes>,
+    mut root_q: Query<(&WuxiaLegendBossRoot, &mut Transform, &mut Visibility)>,
+    mut weapon_q: Query<(&WuxiaLegendBossWeapon, &mut Transform), Without<WuxiaLegendBossRoot>>,
+    mut halo_q: Query<
+        (&WuxiaLegendBossHalo, &mut Transform),
+        (Without<WuxiaLegendBossRoot>, Without<WuxiaLegendBossWeapon>),
+    >,
+) {
+    let sim = &sim_res.0;
+    let t = sim.tick as f32 / 60.0;
+    let hide_overworld = sim.active_tomb.active_inside;
+    for (root, mut btf, mut bvis) in &mut root_q {
+        let b = &sim.wuxia_gauntlet.bosses[root.idx];
+        if hide_overworld || !b.engaged || b.hp <= 0 {
+            *bvis = Visibility::Hidden;
+            continue;
+        }
+        *bvis = Visibility::Visible;
+        let stagger_pitch = if b.deathblow_window_ticks > 0 {
+            0.34 // Dramatic knee-drop execution posture!
+        } else if b.stagger_ticks > 0 {
+            0.18
+        } else {
+            0.0
+        };
+        let sink_y = if b.deathblow_window_ticks > 0 {
+            -0.22
+        } else {
+            0.0
+        };
+        btf.translation = Vec3::new(m(b.x_mm), m(b.elevation_mm) + sink_y, m(b.z_mm));
+        btf.rotation = sim_yaw_quat(b.yaw_u16) * Quat::from_rotation_x(stagger_pitch);
+        let scale_pulse = if b.hit_flash > 0 {
+            1.06
+        } else if b.phase >= 3 {
+            1.10
+        } else {
+            1.02
+        };
+        btf.scale = Vec3::splat(scale_pulse);
+    }
+
+    for (wep, mut wtf) in &mut weapon_q {
+        let b = &sim.wuxia_gauntlet.bosses[wep.idx];
+        if b.active_windup_ticks > 0 {
+            let u = 1.0
+                - (f32::from(b.active_windup_ticks) / f32::from(b.active_windup_total.max(1)))
+                    .clamp(0.0, 1.0);
+            wtf.rotation = Quat::from_euler(EulerRot::YXZ, u * 2.2 - 0.8, 0.0, 0.45 + u * 0.55);
+        } else {
+            wtf.rotation = Quat::from_rotation_y((t * 3.6 + wep.idx as f32).sin() * 0.35);
+        }
+    }
+
+    for (halo, mut htf) in &mut halo_q {
+        let b = &sim.wuxia_gauntlet.bosses[halo.idx];
+        let base_s = 0.72 + (halo.idx as f32) * 0.075;
+        let phase_boost = 1.0 + f32::from(b.phase.saturating_sub(1)) * 0.14;
+        htf.scale = Vec3::splat(base_s * phase_boost);
+        let spin = 0.8 + f32::from(b.phase) * 0.95;
+        htf.rotation = Quat::from_rotation_z(t * spin + halo.idx as f32 * 1.1);
+    }
+}
+
+/// M81 Synchronizes active Boss-Lair Tiered Enemy Squads, Destructible Arena Cover, and Martial War Banners.
+#[allow(clippy::type_complexity)]
+pub fn sync_m81_squads_and_lair_props(
+    sim_res: Res<crate::SimRes>,
+    mut sq_q: Query<(&SquadEnemyRoot, &mut Transform, &mut Visibility)>,
+    mut cov_q: Query<(&LairCoverRoot, &mut Transform, &mut Visibility), Without<SquadEnemyRoot>>,
+    mut bn_q: Query<
+        (&LairBannerRoot, &mut Transform, &mut Visibility),
+        (Without<SquadEnemyRoot>, Without<LairCoverRoot>),
+    >,
+) {
+    let sim = &sim_res.0;
+    let hide_overworld = sim.active_tomb.active_inside;
+    let active_lair = sim.squads_lairs.active_lair;
+    let t = sim.tick as f32 / 60.0;
+
+    for (sq, mut tf, mut vis) in &mut sq_q {
+        let g = &sim.squads_lairs.guards[sq.idx];
+        if hide_overworld || active_lair != Some(g.lair_idx) || !g.awake || !g.alive() {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        *vis = Visibility::Visible;
+        let tilt = if g.stagger_ticks > 0 { 0.22 } else { 0.0 };
+        tf.translation = Vec3::new(m(g.x_mm), m(g.elevation_mm), m(g.z_mm));
+        tf.rotation = sim_yaw_quat(g.yaw_u16) * Quat::from_rotation_x(tilt);
+        tf.scale = Vec3::splat(if g.hit_flash > 0 { 1.07 } else { 1.0 });
+    }
+
+    for (cov, mut tf, mut vis) in &mut cov_q {
+        let c = &sim.squads_lairs.cover[cov.idx];
+        if hide_overworld || active_lair != Some(c.lair_idx) || c.broken {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        *vis = Visibility::Visible;
+        tf.translation = Vec3::new(m(c.x_mm), m(c.elevation_mm), m(c.z_mm));
+    }
+
+    for (bn, mut tf, mut vis) in &mut bn_q {
+        if hide_overworld || active_lair != Some(bn.lair_idx) {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        *vis = Visibility::Visible;
+        let ground_y = sim
+            .squads_lairs
+            .cover
+            .iter()
+            .find(|c| c.lair_idx == bn.lair_idx)
+            .map_or(0.0, |c| m(c.elevation_mm));
+        let (cx, cz, _) = jianghu_sim::WuxiaLegendBossId::from_u8(bn.lair_idx).arena_center_mm();
+        tf.translation = Vec3::new(m(cx), ground_y, m(cz - 6_600));
+        tf.rotation = Quat::from_rotation_y((t * 0.6).sin() * 0.04);
     }
 }

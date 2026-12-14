@@ -1,0 +1,48 @@
+{
+  "milestone": "M81",
+  "wall_s": 5.24,
+  "assets": {
+    "m81_song_dragon_pillar": {
+      "bytes": 320524,
+      "tris": 1060,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        1.24,
+        3.85,
+        1.24
+      ],
+      "y_min": 0.0,
+      "y_max": 3.85,
+      "span_max_m": 3.85,
+      "wall_s": 3.85
+    },
+    "m81_lair_war_banner": {
+      "bytes": 49244,
+      "tris": 580,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        1.28,
+        4.2,
+        0.495
+      ],
+      "y_min": 0.0,
+      "y_max": 4.2,
+      "span_max_m": 4.2,
+      "wall_s": 3.89
+    },
+    "m81_iron_war_brazier": {
+      "bytes": 316544,
+      "tris": 716,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        1.424,
+        1.62,
+        1.24
+      ],
+      "y_min": 0.0,
+      "y_max": 1.62,
+      "span_max_m": 1.62,
+      "wall_s": 3.94
+    }
+  }
+}

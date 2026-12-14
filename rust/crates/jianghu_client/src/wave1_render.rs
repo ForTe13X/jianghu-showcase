@@ -45,6 +45,8 @@ pub struct Wave1RegionalCitizenVis {
     pub citizen_idx: usize,
     pub archetype: usize,
     pub base_y: f32,
+    pub last_x: f32,
+    pub last_z: f32,
     pub anim_bound: bool,
     pub last_walking: bool,
 }
@@ -1345,6 +1347,8 @@ pub fn spawn_wave1_single_region(
         let y = rc.y_mm as f32 * 0.001 + 0.02;
         let z = rc.z_mm as f32 * 0.001;
         let yaw = (f32::from(rc.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+        // M75 (`v39` Organic Stature Diversity): deterministic `0.955..=1.045` height scale (zero clone uniformity!)
+        let stature = 0.955 + ((idx * 37 + archetype * 13) % 10) as f32 * 0.01;
         commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(rc.region),
@@ -1352,11 +1356,15 @@ pub fn spawn_wave1_single_region(
                 citizen_idx: idx,
                 archetype,
                 base_y: y,
+                last_x: x,
+                last_z: z,
                 anim_bound: false,
                 last_walking: false,
             },
             WorldAssetRoot(glb_h),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(-yaw)),
+            Transform::from_xyz(x, y, z)
+                .with_rotation(Quat::from_rotation_y(-yaw))
+                .with_scale(Vec3::splat(stature)),
         ));
     }
 }
@@ -1365,18 +1373,23 @@ pub fn spawn_wave1_single_region(
 pub fn sync_wave1_regional_citizens(
     mut commands: Commands,
     sim: Res<SimRes>,
+    dt_step: Res<crate::FrameSimDelta>,
     hm08_lib: Option<Res<Hm08AnimLibrary>>,
     children_q: Query<&Children>,
     mut anim_q: Query<(&mut AnimationPlayer, Option<&mut AnimationTransitions>)>,
     mut q: Query<(Entity, &mut Wave1RegionalCitizenVis, &mut Transform)>,
 ) {
     let citizens = &sim.0.life_sim.regional_citizens;
+    let dt = dt_step.seconds.max(1.0 / 60.0);
     for (root_e, mut vis, mut tf) in &mut q {
         let Some(rc) = citizens.get(vis.citizen_idx) else {
             continue;
         };
         let x = rc.x_mm as f32 * 0.001;
         let z = rc.z_mm as f32 * 0.001;
+        let disp_mps = (x - vis.last_x).hypot(z - vis.last_z) / dt;
+        vis.last_x = x;
+        vis.last_z = z;
         let yaw = (f32::from(rc.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
         tf.translation = Vec3::new(x, vis.base_y, z);
         tf.rotation = Quat::from_rotation_y(-yaw);
@@ -1386,6 +1399,23 @@ pub fn sync_wave1_regional_citizens(
             continue;
         };
         let walking = rc.dwell_ticks == 0;
+        let nat_walk_mps = match vis.archetype {
+            0 => 1.10f32, // Lin Wan (162.5cm)
+            1 => 1.17,    // Scholar Su (176cm)
+            2 => 1.14,    // Merchant Zhang (171.5cm)
+            _ => 1.22,    // Constable Zhan (183cm)
+        };
+        let cadence_detune = 0.94 + ((vis.citizen_idx * 17) % 13) as f32 * 0.01;
+        let v_mps = if disp_mps > 0.05 && disp_mps < 6.0 {
+            disp_mps
+        } else {
+            nat_walk_mps * cadence_detune
+        };
+        let clip_speed = if walking {
+            (v_mps / nat_walk_mps).clamp(0.32, 1.48)
+        } else {
+            cadence_detune
+        };
         if !vis.anim_bound || walking != vis.last_walking {
             let clip_idx = if walking { 1 } else { 0 };
             let graph_h = &lib.graphs[vis.archetype];
@@ -1397,6 +1427,7 @@ pub fn sync_wave1_regional_citizens(
                             let mut tr = AnimationTransitions::new();
                             tr.play(&mut player, node, std::time::Duration::ZERO)
                                 .repeat()
+                                .set_speed(clip_speed)
                                 .seek_to((vis.citizen_idx as f32 * 0.37) % 1.8);
                             commands
                                 .entity(desc)
@@ -1404,8 +1435,9 @@ pub fn sync_wave1_regional_citizens(
                         }
                         Some(mut tr) => {
                             if !player.is_playing_animation(node) {
-                                tr.play(&mut player, node, std::time::Duration::from_millis(180))
-                                    .repeat();
+                                tr.play(&mut player, node, std::time::Duration::from_millis(340))
+                                    .repeat()
+                                    .set_speed(clip_speed);
                             }
                         }
                     }

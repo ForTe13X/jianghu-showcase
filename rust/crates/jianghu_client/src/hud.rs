@@ -2748,10 +2748,30 @@ pub fn update_boss_bar_hud(
     let target = if suppress {
         None
     } else if let Some(b) = sim.nearest_awake_boss(18_500) {
+        let act_suffix = if let Some(lb) = sim.wuxia_gauntlet.active_boss() {
+            let orbs = sim.wuxia_gauntlet.act.focus_orbs();
+            let dots = match orbs {
+                0 => "○○○",
+                1 => "●○○",
+                2 => "●●○",
+                _ => "●●●",
+            };
+            let phase_tag = format!("P{}/{}", lb.phase, lb.kind.max_phases());
+            let ctr = if sim.wuxia_gauntlet.act.last_counter_flash_ticks > 0
+                && !sim.wuxia_gauntlet.act.last_counter_zh.is_empty()
+            {
+                format!(" · {}", sim.wuxia_gauntlet.act.last_counter_zh)
+            } else {
+                String::new()
+            };
+            format!("  [{phase_tag} · 气势 {dots}{ctr}]")
+        } else {
+            String::new()
+        };
         Some(TargetInfo {
             id: b.idx,
             is_boss: true,
-            name: format!("{}  ·  {}", b.title_zh, b.role_zh),
+            name: format!("{}  ·  {}{act_suffix}", b.title_zh, b.role_zh),
             hp: b.hp,
             max_hp: b.max_hp,
             posture: b.posture,

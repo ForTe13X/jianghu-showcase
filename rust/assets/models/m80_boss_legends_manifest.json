@@ -1,0 +1,48 @@
+{
+  "milestone": "M80",
+  "wall_s": 2.65,
+  "assets": {
+    "m80_xiongba_sanfen_sphere": {
+      "bytes": 357860,
+      "tris": 2784,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        3.396,
+        2.845,
+        3.185
+      ],
+      "y_min": -1.422,
+      "y_max": 1.422,
+      "span_max_m": 3.396,
+      "wall_s": 2.16
+    },
+    "m80_perilous_kanji_seal": {
+      "bytes": 199392,
+      "tris": 924,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        1.64,
+        1.64,
+        0.09
+      ],
+      "y_min": -0.82,
+      "y_max": 0.82,
+      "span_max_m": 1.64,
+      "wall_s": 2.19
+    },
+    "m80_boss_legend_crown_aura": {
+      "bytes": 309680,
+      "tris": 1392,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        2.36,
+        2.36,
+        0.15
+      ],
+      "y_min": -1.18,
+      "y_max": 1.18,
+      "span_max_m": 2.36,
+      "wall_s": 2.2
+    }
+  }
+}

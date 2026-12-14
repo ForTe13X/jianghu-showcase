@@ -1,0 +1,49 @@
+{
+  "milestone": "M72",
+  "pipeline": "Parallel Blender 5.3.0 Imperial 21-Region Caravan, Grand Canal Barge & Logistics GLB Bakery",
+  "asset_count": 3,
+  "wall_seconds": 1.53,
+  "cumulative_worker_seconds": 2.74,
+  "parallel_speedup": 1.79,
+  "assets": [
+    {
+      "file": "m72_grand_canal_grain_barge.glb",
+      "size_kib": 822.3,
+      "triangles": 1544,
+      "packed_images": 11,
+      "bounds_y": [
+        0.0,
+        6.951
+      ],
+      "has_tangents": true,
+      "key": "m72_grand_canal_grain_barge",
+      "bake_s": 0.91
+    },
+    {
+      "file": "m72_silk_road_camel_caravan.glb",
+      "size_kib": 1031.3,
+      "triangles": 2300,
+      "packed_images": 12,
+      "bounds_y": [
+        0.0,
+        2.538
+      ],
+      "has_tangents": true,
+      "key": "m72_silk_road_camel_caravan",
+      "bake_s": 0.91
+    },
+    {
+      "file": "m72_imperial_ox_cart.glb",
+      "size_kib": 945.7,
+      "triangles": 1544,
+      "packed_images": 13,
+      "bounds_y": [
+        0.0,
+        2.434
+      ],
+      "has_tangents": true,
+      "key": "m72_imperial_ox_cart",
+      "bake_s": 0.92
+    }
+  ]
+}

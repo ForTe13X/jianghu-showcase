@@ -1,0 +1,48 @@
+{
+  "milestone": "M79",
+  "wall_s": 1.86,
+  "assets": {
+    "m79_frost_crystal_lotus": {
+      "bytes": 293600,
+      "tris": 2072,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        4.398,
+        2.678,
+        4.189
+      ],
+      "y_min": -0.028,
+      "y_max": 2.65,
+      "span_max_m": 4.398,
+      "wall_s": 0.96
+    },
+    "m79_jade_flying_sword": {
+      "bytes": 226088,
+      "tris": 248,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        0.37,
+        0.088,
+        2.36
+      ],
+      "y_min": -0.044,
+      "y_max": 0.044,
+      "span_max_m": 2.36,
+      "wall_s": 1.0
+    },
+    "m79_golden_buddha_bell": {
+      "bytes": 339412,
+      "tris": 5108,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        3.843,
+        4.663,
+        3.843
+      ],
+      "y_min": 0.005,
+      "y_max": 4.668,
+      "span_max_m": 4.663,
+      "wall_s": 1.06
+    }
+  }
+}

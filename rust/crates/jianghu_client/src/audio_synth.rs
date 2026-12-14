@@ -8,8 +8,8 @@ use bevy::{
     audio::{AudioSource, PlaybackSettings, Volume},
     prelude::*,
 };
-use jianghu_sim::{SimAudioEvent, SimAudioKind};
-use jianghu_world::PropMaterial;
+use jianghu_sim::{SimAudioEvent, SimAudioKind, SongSeason};
+use jianghu_world::{PropMaterial, WorldRegionId};
 use std::{
     collections::HashMap,
     f32::consts::TAU,
@@ -44,11 +44,71 @@ impl ZoneTheme {
     }
 }
 
+/// M78 Reactive Wildlife Spatial Audio Cue kinds (`鹤唳九皋` & `锦鲤跃波`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum M78AmbientCueKind {
+    /// Resonant red-crowned crane thermal alarm call (`鹤唳九皋`).
+    CraneCall,
+    /// Crisp pond koi darting water-plop splash (`锦鲤跃波`).
+    KoiSplash,
+}
+
+/// M78 Spatial wildlife audio cue emitted by reactive cranes & pond koi.
+#[derive(Clone, Copy, Debug)]
+pub struct M78WildlifeCue {
+    pub kind: M78AmbientCueKind,
+    pub pan: f32,
+    pub gain: f32,
+}
+
+/// M78 Multi-Biome & Four-Season ambient acoustic profile coupled to `(WorldRegionId, SongSeason)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct M78BiomeSoundscape {
+    pub season: SongSeason,
+    pub is_water: bool,
+    pub is_alpine: bool,
+    pub is_desert: bool,
+}
+
+impl M78BiomeSoundscape {
+    #[must_use]
+    pub const fn for_region(region: WorldRegionId, season: SongSeason) -> Self {
+        let is_water = matches!(
+            region,
+            WorldRegionId::QingheTown
+                | WorldRegionId::YangzhouCanal
+                | WorldRegionId::LinanWestLake
+                | WorldRegionId::ChengduBrocade
+                | WorldRegionId::GuangzhouFanfang
+                | WorldRegionId::LuoyangLongmen
+                | WorldRegionId::QuanzhouPort
+                | WorldRegionId::SuzhouPeachTerrace
+        );
+        let is_alpine = matches!(
+            region,
+            WorldRegionId::TaishanAscent
+                | WorldRegionId::YanyunPass
+                | WorldRegionId::WudangPeak
+                | WorldRegionId::HuashanPrecipice
+                | WorldRegionId::EmeiCloudSummit
+        );
+        let is_desert = matches!(region, WorldRegionId::DunhuangMogao);
+        Self {
+            season,
+            is_water,
+            is_alpine,
+            is_desert,
+        }
+    }
+}
+
 #[derive(Resource)]
 pub struct LiveAudioBank {
     pub theme_loops: [Handle<AudioSource>; 4],
     pub active_theme: ZoneTheme,
     clips: HashMap<u8, Handle<AudioSource>>,
+    crane_call_clip: Handle<AudioSource>,
+    koi_splash_clip: Handle<AudioSource>,
 }
 
 fn audio_kind_key(kind: SimAudioKind) -> u8 {
@@ -112,6 +172,10 @@ fn audio_kind_key(kind: SimAudioKind) -> u8 {
         SimAudioKind::HorseGallop => 51,
         SimAudioKind::HorseNeigh => 52,
         SimAudioKind::TigerRoar => 53,
+        SimAudioKind::PerilousWarningGong => 54,
+        SimAudioKind::SeeThroughBoom => 55,
+        SimAudioKind::ShadowCloneSnap => 56,
+        SimAudioKind::DeathblowFinish => 57,
     }
 }
 
@@ -198,6 +262,10 @@ impl LiveAudioBank {
             (SimAudioKind::HorseGallop, 0.24),
             (SimAudioKind::HorseNeigh, 0.84),
             (SimAudioKind::TigerRoar, 0.96),
+            (SimAudioKind::PerilousWarningGong, 0.78),
+            (SimAudioKind::SeeThroughBoom, 0.62),
+            (SimAudioKind::ShadowCloneSnap, 0.48),
+            (SimAudioKind::DeathblowFinish, 1.15),
         ];
         let mut clips = HashMap::with_capacity(variants.len());
         let mut seed = 0x517c_c1b7_2722_0a95u64;
@@ -211,10 +279,35 @@ impl LiveAudioBank {
             });
             clips.insert(audio_kind_key(kind), h);
         }
+        let make_wildlife_clip =
+            |sources: &mut Assets<AudioSource>, kind: M78AmbientCueKind, dur_s: f32| {
+                let len = (dur_s * SAMPLE_RATE as f32) as usize;
+                let mut l = vec![0.0f32; len];
+                let mut r = vec![0.0f32; len];
+                let mut seed = 0x78c4_9a2e_5512_3107u64;
+                mix_m78_wildlife_cue(
+                    &mut l,
+                    &mut r,
+                    0,
+                    M78WildlifeCue {
+                        kind,
+                        pan: 0.0,
+                        gain: 0.85,
+                    },
+                    &mut seed,
+                );
+                sources.add(AudioSource {
+                    bytes: encode_wav_bytes(&l, &r).into(),
+                })
+            };
+        let crane_call_clip = make_wildlife_clip(sources, M78AmbientCueKind::CraneCall, 0.95);
+        let koi_splash_clip = make_wildlife_clip(sources, M78AmbientCueKind::KoiSplash, 0.42);
         Self {
             theme_loops,
             active_theme: ZoneTheme::MarketDay,
             clips,
+            crane_call_clip,
+            koi_splash_clip,
         }
     }
 
@@ -226,6 +319,17 @@ impl LiveAudioBank {
             ));
         }
     }
+
+    pub fn spawn_wildlife_cue(&self, commands: &mut Commands, cue: M78WildlifeCue) {
+        let clip = match cue.kind {
+            M78AmbientCueKind::CraneCall => self.crane_call_clip.clone(),
+            M78AmbientCueKind::KoiSplash => self.koi_splash_clip.clone(),
+        };
+        commands.spawn((
+            AudioPlayer::new(clip),
+            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(cue.gain.clamp(0.08, 0.95))),
+        ));
+    }
 }
 
 pub const SAMPLE_RATE: u32 = 48_000;
@@ -234,6 +338,8 @@ const SAMPLES_PER_SIM_TICK: usize = (SAMPLE_RATE / 60) as usize; // 800 exact sa
 pub struct ShowcaseAudioRecorder {
     events: Vec<(u64, SimAudioEvent)>,
     themes: Vec<(u64, ZoneTheme)>,
+    soundscapes: Vec<(u64, M78BiomeSoundscape)>,
+    wildlife_cues: Vec<(u64, M78WildlifeCue)>,
     base_tick: Option<u64>,
     max_rel_tick: u64,
 }
@@ -243,6 +349,8 @@ impl ShowcaseAudioRecorder {
         Self {
             events: Vec::with_capacity(512),
             themes: Vec::with_capacity(64),
+            soundscapes: Vec::with_capacity(64),
+            wildlife_cues: Vec::with_capacity(128),
             base_tick: None,
             max_rel_tick: 0,
         }
@@ -253,6 +361,27 @@ impl ShowcaseAudioRecorder {
         let rel = current_tick.saturating_sub(base);
         if self.themes.last().map(|&(_, t)| t) != Some(theme) {
             self.themes.push((rel, theme));
+        }
+    }
+
+    pub fn record_soundscape(&mut self, current_tick: u64, scape: M78BiomeSoundscape) {
+        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let rel = current_tick.saturating_sub(base);
+        if self.soundscapes.last().map(|&(_, s)| s) != Some(scape) {
+            self.soundscapes.push((rel, scape));
+        }
+    }
+
+    pub fn record_wildlife_cues(
+        &mut self,
+        current_tick: u64,
+        cues: impl IntoIterator<Item = M78WildlifeCue>,
+    ) {
+        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let rel = current_tick.saturating_sub(base);
+        self.max_rel_tick = self.max_rel_tick.max(rel);
+        for cue in cues {
+            self.wildlife_cues.push((rel, cue));
         }
     }
 
@@ -283,6 +412,21 @@ impl ShowcaseAudioRecorder {
         }
         fill_dynamic_song_bgm(&mut buf_l, &mut buf_r, &timeline);
 
+        // 1b. M78 Multi-Biome & Four-Season Spatial Nature Bed (water-lap, Spring birdsong,
+        //     Summer Jiangnan cicada chorus, Autumn maple gusts, Winter alpine gale!)
+        let mut scape_timeline: Vec<(usize, M78BiomeSoundscape)> = self
+            .soundscapes
+            .iter()
+            .map(|&(rt, sc)| (rt as usize * SAMPLES_PER_SIM_TICK, sc))
+            .collect();
+        if scape_timeline.is_empty() {
+            scape_timeline.push((
+                0,
+                M78BiomeSoundscape::for_region(WorldRegionId::QingheTown, SongSeason::Spring),
+            ));
+        }
+        mix_m78_biome_season_bed(&mut buf_l, &mut buf_r, &scape_timeline);
+
         // 2. Mix every deterministic spatial combat/destruction SFX cue
         let mut sfx_seed = 0x517c_c1b7_2722_0a95u64;
         for &(rel_tick, ev) in &self.events {
@@ -302,14 +446,23 @@ impl ShowcaseAudioRecorder {
             );
         }
 
-        // 3. M18 subtle Northern Song courtyard stereo reflection shimmer + soft tanh limiter
+        // 2b. M78 Reactive Wildlife Spatial Cues (`鹤唳九皋` crane calls & `锦鲤跃波` koi splashes)
+        for &(rel_tick, cue) in &self.wildlife_cues {
+            let start = rel_tick as usize * SAMPLES_PER_SIM_TICK;
+            if start >= total_frames {
+                continue;
+            }
+            mix_m78_wildlife_cue(&mut buf_l, &mut buf_r, start, cue, &mut sfx_seed);
+        }
+
+        // 3. M18/M62 Studio Stereo Velvet-Noise Reverb + Analog tanh Limiter
         apply_stereo_shimmer(&mut buf_l, &mut buf_r);
         let wav = encode_wav_bytes(&buf_l, &buf_r);
         let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut w = BufWriter::new(file);
         w.write_all(&wav).map_err(|e| e.to_string())?;
         w.flush().map_err(|e| e.to_string())?;
-        Ok(self.events.len())
+        Ok(self.events.len() + self.wildlife_cues.len())
     }
 }
 
@@ -661,13 +814,26 @@ fn mix_sfx_event(
             }
         },
         SimAudioKind::UltimateRelease => {
-            // Deep ceremonial bronze gong + rising sword-wind crescendo + golden fifth chord
-            mix_bell(buf_l, buf_r, start, 110.0, 1.32, 0.58, gl, gr);
-            mix_bell(buf_l, buf_r, start + 1_200, 220.0, 1.05, 0.34, gl, gr);
-            mix_bell(buf_l, buf_r, start + 2_400, 330.0, 0.88, 0.26, gl, gr);
-            mix_sweep(buf_l, buf_r, start, 180.0, 880.0, 0.42, 0.26, gl, gr);
-            mix_sweep(buf_l, buf_r, start + 6_000, 460.0, 68.0, 0.65, 0.38, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.48, 0.24, 0.14, gl, gr, sfx_seed);
+            // M79: Deep ceremonial bronze gong + rising Longquan jade flying-sword harmonic choir
+            mix_bell(buf_l, buf_r, start, 110.0, 1.32, 0.56, gl, gr);
+            mix_bell(buf_l, buf_r, start + 1_100, 220.0, 1.05, 0.34, gl, gr);
+            mix_bell(buf_l, buf_r, start + 2_200, 330.0, 0.88, 0.26, gl, gr);
+            // Singing steel flying-sword cascade (`万剑归宗` shimmer overtones)
+            for (k, &hz) in [1_480.0f32, 1_975.0, 2_637.0, 3_136.0].iter().enumerate() {
+                mix_bell(
+                    buf_l,
+                    buf_r,
+                    start + 2_600 + k * 1_450,
+                    hz,
+                    0.42,
+                    0.14,
+                    gl,
+                    gr,
+                );
+            }
+            mix_sweep(buf_l, buf_r, start, 180.0, 920.0, 0.42, 0.26, gl, gr);
+            mix_sweep(buf_l, buf_r, start + 6_000, 480.0, 68.0, 0.65, 0.36, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.48, 0.22, 0.14, gl, gr, sfx_seed);
         }
         SimAudioKind::ElementalReaction => {
             // Crisp crystalline-thermal snap marking 冰+火 融爆 or 冰+玄 感电
@@ -902,24 +1068,31 @@ fn mix_sfx_event(
             );
         }
         SimAudioKind::GoldenBellChime => {
-            // Monumental Shaolin cast-bronze temple bell toll + golden shockwave palm thud
-            mix_bell(buf_l, buf_r, start, 146.83, 1.38, 0.56, gl, gr);
-            mix_bell(buf_l, buf_r, start, 293.66, 1.15, 0.38, gl, gr);
-            mix_bell(buf_l, buf_r, start + 600, 440.0, 0.92, 0.24, gl, gr);
-            mix_sweep(buf_l, buf_r, start, 180.0, 52.0, 0.42, 0.46, gl, gr);
+            // M79 Monumental Shaolin cast-bronze temple bell toll (authentic 1:2:2.756:4.07 bronze partials)
+            // + resonant Buddha-palm bass shockwave thud!
+            let f0 = 146.83f32;
+            mix_bell(buf_l, buf_r, start, f0, 1.44, 0.52, gl, gr);
+            mix_bell(buf_l, buf_r, start + 180, f0 * 2.0, 1.22, 0.34, gl, gr);
+            mix_bell(buf_l, buf_r, start + 420, f0 * 2.756, 0.96, 0.24, gl, gr);
+            mix_bell(buf_l, buf_r, start + 760, f0 * 4.07, 0.68, 0.15, gl, gr);
+            mix_sweep(buf_l, buf_r, start, 180.0, 48.0, 0.44, 0.46, gl, gr);
         }
         SimAudioKind::FrostLotusChime => {
-            // Crystalline Emei ice-lotus arpeggio + frosty shimmer
-            for (k, &hz) in [880.0f32, 1_174.66, 1_318.5, 1_760.0].iter().enumerate() {
-                mix_bell(buf_l, buf_r, start + k * 1_800, hz, 0.85, 0.22, gl, gr);
+            // M79 Crystalline Emei 24-petal ice-lotus pentatonic glass-harp shimmer + glacial crackle
+            for (k, &hz) in [880.0f32, 1_174.66, 1_318.5, 1_760.0, 2_349.3, 2_637.0]
+                .iter()
+                .enumerate()
+            {
+                mix_bell(buf_l, buf_r, start + k * 1_450, hz, 0.88, 0.19, gl, gr);
             }
+            mix_sweep(buf_l, buf_r, start, 2_400.0, 1_280.0, 0.34, 0.14, gl, gr);
             mix_noise_burst(
                 buf_l,
                 buf_r,
-                start + 1_200,
-                0.64,
-                0.16,
-                0.16,
+                start + 950,
+                0.62,
+                0.15,
+                0.18,
                 gl,
                 gr,
                 sfx_seed,
@@ -997,6 +1170,34 @@ fn mix_sfx_event(
         SimAudioKind::TigerRoar => {
             mix_sweep(buf_l, buf_r, start, 220.0, 62.0, 0.86, 0.52, gl, gr);
             mix_noise_burst(buf_l, buf_r, start, 0.76, 0.36, 0.22, gl, gr, sfx_seed);
+        }
+        SimAudioKind::PerilousWarningGong => {
+            // M80 Sekiro ominous `危` warning gong + sharp metallic biwa-pluck sting!
+            mix_bell(buf_l, buf_r, start, 207.65, 0.72, 0.44, gl, gr);
+            mix_bell(buf_l, buf_r, start + 350, 311.13, 0.58, 0.32, gl, gr);
+            mix_sweep(buf_l, buf_r, start, 1_960.0, 620.0, 0.22, 0.26, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.12, 0.18, 0.20, gl, gr, sfx_seed);
+        }
+        SimAudioKind::SeeThroughBoom => {
+            // M80 Black Myth: Wukong resonant `识破` crimson-gold counter boom + crisp steel ring!
+            mix_bell(buf_l, buf_r, start, 2_637.0, 0.32, 0.26, gl, gr);
+            mix_bell(buf_l, buf_r, start + 180, 3_951.0, 0.26, 0.20, gl, gr);
+            mix_sweep(buf_l, buf_r, start, 260.0, 54.0, 0.44, 0.52, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.22, 0.24, 0.16, gl, gr, sfx_seed);
+        }
+        SimAudioKind::ShadowCloneSnap => {
+            // M80 Black Myth: Wukong `聚形散气` golden mist-snap + wind whoosh!
+            mix_sweep(buf_l, buf_r, start, 1_480.0, 2_960.0, 0.16, 0.24, gl, gr);
+            mix_bell(buf_l, buf_r, start + 420, 1_760.0, 0.36, 0.18, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.32, 0.22, 0.24, gl, gr, sfx_seed);
+        }
+        SimAudioKind::DeathblowFinish => {
+            // M80 Sekiro/Wuxia `破防绝杀` visceral execution blade shear + solemn ceremonial gong!
+            mix_sweep(buf_l, buf_r, start, 3_400.0, 420.0, 0.24, 0.36, gl, gr);
+            mix_bell(buf_l, buf_r, start + 900, 130.81, 1.08, 0.56, gl, gr);
+            mix_bell(buf_l, buf_r, start + 1_300, 261.63, 0.88, 0.34, gl, gr);
+            mix_sweep(buf_l, buf_r, start + 600, 220.0, 46.0, 0.52, 0.48, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.34, 0.28, 0.18, gl, gr, sfx_seed);
         }
     }
 }
@@ -1117,5 +1318,215 @@ fn mix_noise_burst(
         let s = lp * env * amp;
         l[idx] += s * gl;
         r[idx] += s * gr;
+    }
+}
+
+/// M78 Multi-Biome & Four-Season Nature Soundscape Synthesizer (`万籁和鸣`):
+/// gently layers stereo water-lap brook murmur, Spring birdsong, Summer Jiangnan cicada shimmer,
+/// Autumn maple wind gusts, Winter alpine pass wind, and Silk Road desert breeze beneath BGM.
+pub fn mix_m78_biome_season_bed(
+    l: &mut [f32],
+    r: &mut [f32],
+    timeline: &[(usize, M78BiomeSoundscape)],
+) {
+    let n = l.len().min(r.len());
+    if n == 0 || timeline.is_empty() {
+        return;
+    }
+    let mut seed_l = 0x78a1_55c3_99d2_104bu64;
+    let mut seed_r = 0x31f8_e402_c771_88a9u64;
+    let mut lp_wl = 0.0f32;
+    let mut lp_wr = 0.0f32;
+    let mut lp_bl = 0.0f32;
+    let mut lp_br = 0.0f32;
+    let mut tl_idx = 0usize;
+
+    for i in 0..n {
+        while tl_idx + 1 < timeline.len() && timeline[tl_idx + 1].0 <= i {
+            tl_idx += 1;
+        }
+        let scape = timeline[tl_idx].1;
+        let t = i as f32 / SAMPLE_RATE as f32;
+        let nl = fast_noise(&mut seed_l);
+        let nr = fast_noise(&mut seed_r);
+
+        let mut add_l = 0.0f32;
+        let mut add_r = 0.0f32;
+        if scape.is_water {
+            lp_bl += (nl - lp_bl) * 0.045;
+            lp_br += (nr - lp_br) * 0.045;
+            let wave_l = 0.55 + 0.45 * (t * 0.42 * TAU).sin();
+            let wave_r = 0.55 + 0.45 * (t * 0.42 * TAU + 1.35).sin();
+            add_l += lp_bl * 0.052 * wave_l;
+            add_r += lp_br * 0.052 * wave_r;
+        }
+
+        let (wind_cut, wind_amp) = if scape.is_alpine || scape.season == SongSeason::Winter {
+            (0.068, 0.064)
+        } else if scape.is_desert {
+            (0.082, 0.052)
+        } else if scape.season == SongSeason::Autumn {
+            (0.095, 0.046)
+        } else {
+            (0.055, 0.028)
+        };
+        lp_wl += (nl - lp_wl) * wind_cut;
+        lp_wr += (nr - lp_wr) * wind_cut;
+        let gust = 0.55 + 0.45 * (t * 0.27 * TAU).sin() * (t * 0.11 * TAU + 0.7).cos();
+        add_l += lp_wl * wind_amp * gust;
+        add_r += lp_wr * wind_amp * (1.1 - 0.25 * gust);
+
+        match scape.season {
+            SongSeason::Spring => {
+                let cyc = t % 2.45;
+                if (0.20..0.42).contains(&cyc) {
+                    let u = (cyc - 0.20) / 0.22;
+                    let env = (u * std::f32::consts::PI).sin().powf(1.4);
+                    let f = 2_480.0 + 620.0 * (u * 3.0 * std::f32::consts::PI).sin();
+                    let chirp = (t * f * TAU).sin() * env * 0.024;
+                    add_l += chirp * 0.72;
+                    add_r += chirp * 0.42;
+                }
+            }
+            SongSeason::Summer => {
+                let pulse = 0.50 + 0.50 * (t * 14.5 * TAU).sin();
+                let swell = 0.35 + 0.65 * (t * 0.33 * TAU).sin().abs();
+                let cicada = ((t * 3_820.0 * TAU).sin() * 0.6 + (t * 4_390.0 * TAU).sin() * 0.4)
+                    * pulse
+                    * swell
+                    * 0.018;
+                let pan_s = 0.5 + 0.35 * (t * 0.19 * TAU).sin();
+                add_l += cicada * (1.0 - pan_s);
+                add_r += cicada * pan_s;
+            }
+            SongSeason::Winter => {
+                let whistle_env = (t * 0.18 * TAU).sin().max(0.0).powf(2.0);
+                let whistle =
+                    (t * (380.0 + 45.0 * (t * 0.31 * TAU).sin()) * TAU).sin() * whistle_env * 0.016;
+                add_l += whistle * 0.65;
+                add_r += whistle * 0.85;
+            }
+            SongSeason::Autumn => {}
+        }
+
+        l[i] += add_l;
+        r[i] += add_r;
+    }
+}
+
+/// M78 Reactive Wildlife Spatial SFX Synthesizer (`鹤唳九皋` crane call & `锦鲤跃波` koi splash).
+pub fn mix_m78_wildlife_cue(
+    l: &mut [f32],
+    r: &mut [f32],
+    start: usize,
+    cue: M78WildlifeCue,
+    seed: &mut u64,
+) {
+    let (gl, gr) = pan_gains(cue.pan, cue.gain);
+    match cue.kind {
+        M78AmbientCueKind::CraneCall => {
+            let dur_s = 0.78f32;
+            let len = (dur_s * SAMPLE_RATE as f32) as usize;
+            let mut phase = 0.0f32;
+            for k in 0..len {
+                let idx = start + k;
+                if idx >= l.len() {
+                    break;
+                }
+                let u = k as f32 / len.max(1) as f32;
+                let t = k as f32 / SAMPLE_RATE as f32;
+                let contour = if u < 0.28 {
+                    920.0 + (u / 0.28) * 410.0
+                } else {
+                    1_330.0 - ((u - 0.28) / 0.72) * 460.0
+                };
+                let freq = contour + 28.0 * (t * 26.0 * TAU).sin();
+                phase += freq * TAU / SAMPLE_RATE as f32;
+                let env = (u / 0.08).min(1.0) * (1.0 - u).powf(1.35);
+                let s =
+                    (phase.sin() * 0.62 + (phase * 2.0).sin() * 0.28 + (phase * 3.0).sin() * 0.12)
+                        * env
+                        * 0.24;
+                l[idx] += s * gl;
+                r[idx] += s * gr;
+            }
+        }
+        M78AmbientCueKind::KoiSplash => {
+            mix_sweep(l, r, start, 260.0, 820.0, 0.085, 0.20, gl, gr);
+            mix_noise_burst(l, r, start + 600, 0.19, 0.16, 0.34, gl, gr, seed);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m78_four_season_biome_soundscape_has_finite_nonzero_energy_and_zero_clipping() {
+        let regions = [
+            (WorldRegionId::QingheTown, SongSeason::Spring),
+            (WorldRegionId::GuangzhouFanfang, SongSeason::Summer),
+            (WorldRegionId::LuoyangLongmen, SongSeason::Autumn),
+            (WorldRegionId::TaishanAscent, SongSeason::Winter),
+            (WorldRegionId::DunhuangMogao, SongSeason::Autumn),
+        ];
+        for (reg, season) in regions {
+            let n = SAMPLE_RATE as usize;
+            let mut l = vec![0.0f32; n];
+            let mut r = vec![0.0f32; n];
+            let scape = M78BiomeSoundscape::for_region(reg, season);
+            mix_m78_biome_season_bed(&mut l, &mut r, &[(0, scape)]);
+            let rms = (l.iter().map(|&x| x * x).sum::<f32>() / n as f32).sqrt();
+            let peak = l
+                .iter()
+                .chain(r.iter())
+                .fold(0.0f32, |acc, &x| acc.max(x.abs()));
+            assert!(
+                rms.is_finite() && rms > 1e-4,
+                "silent bed for {reg:?}/{season:?}"
+            );
+            assert!(
+                peak <= 0.65,
+                "ambient bed too hot ({peak}) for {reg:?}/{season:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn m78_crane_call_and_koi_splash_synthesize_clean_bounded_waveforms() {
+        let n = SAMPLE_RATE as usize;
+        let mut l = vec![0.0f32; n];
+        let mut r = vec![0.0f32; n];
+        let mut seed = 0x1234_5678_9abc_def0u64;
+        mix_m78_wildlife_cue(
+            &mut l,
+            &mut r,
+            1_000,
+            M78WildlifeCue {
+                kind: M78AmbientCueKind::CraneCall,
+                pan: -0.35,
+                gain: 0.85,
+            },
+            &mut seed,
+        );
+        mix_m78_wildlife_cue(
+            &mut l,
+            &mut r,
+            16_000,
+            M78WildlifeCue {
+                kind: M78AmbientCueKind::KoiSplash,
+                pan: 0.45,
+                gain: 0.78,
+            },
+            &mut seed,
+        );
+        let peak = l
+            .iter()
+            .chain(r.iter())
+            .fold(0.0f32, |acc, &x| acc.max(x.abs()));
+        let energy: f32 = l.iter().map(|&x| x * x).sum();
+        assert!(peak.is_finite() && peak > 0.04 && peak <= 0.95);
+        assert!(energy > 1.0);
     }
 }

@@ -159,7 +159,6 @@ pub struct VfxAssets {
     pub crescent_ink: Handle<Mesh>,
     pub crescent_slim: Handle<Mesh>,
     pub crossed_card: Handle<Mesh>,
-    pub jian_blade: Handle<Mesh>,
     pub open_beam_tube: Handle<Mesh>,
     pub ring_thin: Handle<Mesh>,
     pub ring_razor: Handle<Mesh>,
@@ -186,8 +185,15 @@ pub struct VfxAssets {
     pub decal_mats: FxHashMap<u8, Handle<StandardMaterial>>,
     pub spawned_decals: FxHashMap<u32, Entity>,
     pub spawned_fields: FxHashMap<u32, Entity>,
-    /// M33 sculpted Blender 5.3 Mythic Azure Spirit Dragon (`盘云应龙`) + live volumetric substance pools.
+    /// M33 sculpted Blender 5.3 Mythic Azure Spirit Dragon (`盘云应龙`) + M77/M79 sculpted ultimates.
     pub glb_spirit_dragon: Handle<WorldAsset>,
+    pub glb_m77_tianxia_earth_dragon: Handle<WorldAsset>,
+    pub glb_m77_beidou_mythic_guardian: Handle<WorldAsset>,
+    pub glb_m79_golden_buddha_bell: Handle<WorldAsset>,
+    pub glb_m79_frost_crystal_lotus: Handle<WorldAsset>,
+    pub glb_m79_jade_flying_sword: Handle<WorldAsset>,
+    pub glb_m80_xiongba_sanfen_sphere: Handle<WorldAsset>,
+    pub glb_m80_perilous_kanji_seal: Handle<WorldAsset>,
     pub spawned_pools: FxHashMap<u32, SpawnedPoolEntry>,
 }
 
@@ -289,35 +295,6 @@ fn build_crossed_card_mesh() -> Mesh {
     mesh
 }
 
-/// Sculpted 4-faceted ridged diamond Northern Song double-edged *jian* (`长剑`) blade pointing `-Y`.
-fn build_jian_blade_mesh() -> Mesh {
-    let verts: [[f32; 3]; 10] = [
-        [0.145, 0.50, 0.0],
-        [0.0, 0.50, 0.056],
-        [-0.145, 0.50, 0.0],
-        [0.0, 0.50, -0.056],
-        [0.105, -0.26, 0.0],
-        [0.0, -0.26, 0.044],
-        [-0.105, -0.26, 0.0],
-        [0.0, -0.26, -0.044],
-        [0.0, -0.58, 0.0],
-        [0.0, 0.52, 0.0],
-    ];
-    let idx: &[u32] = &[
-        0, 5, 4, 0, 1, 5, 1, 6, 5, 1, 2, 6, 2, 7, 6, 2, 3, 7, 3, 4, 7, 3, 0, 4, 4, 5, 8, 5, 6, 8,
-        6, 7, 8, 7, 4, 8, 0, 9, 1, 1, 9, 2, 2, 9, 3, 3, 9, 0,
-    ];
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, verts.to_vec());
-    mesh.insert_indices(Indices::U32(idx.to_vec()));
-    mesh.duplicate_vertices();
-    mesh.compute_flat_normals();
-    mesh
-}
-
 /// Double-sided open-ended unit cylinder (`y ∈ [0, 1]`, `uv.y = y`) for soft-faded vertical silk
 /// aura pillars with zero flat top/bottom disk caps.
 fn build_open_beam_tube(segments: usize) -> Mesh {
@@ -367,7 +344,6 @@ pub fn init_vfx(
     let crescent_ink = meshes.add(build_crescent_ribbon(0.24, 1.15, 2.65, 28));
     let crescent_slim = meshes.add(build_crescent_ribbon(0.66, 1.05, 2.24, 28));
     let crossed_card = meshes.add(build_crossed_card_mesh());
-    let jian_blade = meshes.add(build_jian_blade_mesh());
     let open_beam_tube = meshes.add(build_open_beam_tube(24));
     let ring_thin = meshes.add(build_ring_mesh(0.84, 1.0, 36));
     let ring_razor = meshes.add(build_ring_mesh(0.935, 1.0, 44));
@@ -651,31 +627,17 @@ pub fn init_vfx(
         ));
     }
 
-    // M21 `丐帮 · 飞龙在天` persistent twin orbiting 3D golden-crimson Chinese dragon illusion sentries (`2 × 16` segments)
-    let fl_head_mat = hdr_mat(materials, [1.0, 0.78, 0.22], [4.2, 2.55, 0.42], 0.92, false);
-    let fl_body_mat = hdr_mat(
-        materials,
-        [0.94, 0.34, 0.10],
-        [3.4, 1.12, 0.18],
-        0.86,
-        false,
-    );
-    let fl_ink_mat = hdr_mat(
-        materials,
-        [0.18, 0.04, 0.02],
-        [0.52, 0.12, 0.04],
-        0.74,
-        false,
-    );
-    let fl_gold_mat = hdr_mat(materials, [1.0, 0.90, 0.36], [4.8, 3.3, 0.65], 0.95, false);
-    let fl_eye_mat = hdr_mat(materials, [0.45, 1.0, 0.92], [2.2, 6.8, 6.2], 1.0, true);
+    // M76 Upgraded `丐帮 · 飞龙在天`: twin sculpted Blender 5.3.0 Celestial Jade-Gold Chinese Dragon
+    // GLBs (`seg_idx == 0`) with warm golden-jade aura lights + 7 delicate trailing spirit-spark wisps!
+    let fl_jade_mat = hdr_mat(materials, [0.22, 0.96, 0.72], [0.65, 3.6, 2.5], 0.58, true);
+    let fl_gold_mat = hdr_mat(materials, [1.0, 0.90, 0.36], [3.8, 2.7, 0.52], 0.62, true);
     for dragon_idx in 0u8..2 {
-        for seg_idx in 0u8..16 {
-            let frac = f32::from(seg_idx) / 15.0;
+        for seg_idx in 0u8..8 {
+            let frac = f32::from(seg_idx) / 7.0;
             let base_scale = if seg_idx == 0 {
-                1.08
+                1.20
             } else {
-                (0.52 - frac * 0.36).max(0.14)
+                (0.13 - frac * 0.085).max(0.04)
             };
             let mut ec = commands.spawn((
                 FeilongOrbitSentry {
@@ -689,108 +651,33 @@ pub fn init_vfx(
             if seg_idx == 0 {
                 ec.with_children(|hd| {
                     hd.spawn((
-                        Mesh3d(cube.clone()),
-                        MeshMaterial3d(fl_ink_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, 0.06, -0.36)
-                            .with_scale(Vec3::new(0.46, 0.30, 1.06)),
+                        WorldAssetRoot(tex.glb_m76_celestial_jade_dragon.clone()),
+                        Transform::IDENTITY,
                     ));
                     hd.spawn((
-                        Mesh3d(cube.clone()),
-                        MeshMaterial3d(fl_head_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, 0.10, -0.38)
-                            .with_scale(Vec3::new(0.38, 0.24, 1.02)),
+                        PointLight {
+                            color: Color::srgb(0.45, 1.0, 0.78),
+                            intensity: 26_000.0,
+                            range: 11.5,
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.35, -0.45),
                     ));
-                    hd.spawn((
-                        Mesh3d(sphere.clone()),
-                        MeshMaterial3d(fl_head_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, 0.15, 0.08)
-                            .with_scale(Vec3::new(0.36, 0.30, 0.44)),
-                    ));
-                    hd.spawn((
-                        Mesh3d(cube.clone()),
-                        MeshMaterial3d(fl_body_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, -0.18, -0.28)
-                            .with_rotation(Quat::from_rotation_x(-0.42))
-                            .with_scale(Vec3::new(0.30, 0.14, 0.80)),
-                    ));
-                    for side in [-1.0f32, 1.0] {
-                        hd.spawn((
-                            Mesh3d(cone.clone()),
-                            MeshMaterial3d(fl_gold_mat.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(side * 0.22, 0.44, 0.46)
-                                .with_rotation(Quat::from_euler(
-                                    EulerRot::YXZ,
-                                    side * 0.24,
-                                    1.12,
-                                    side * -0.24,
-                                ))
-                                .with_scale(Vec3::new(0.08, 1.24, 0.08)),
-                        ));
-                        hd.spawn((
-                            Mesh3d(sphere.clone()),
-                            MeshMaterial3d(fl_eye_mat.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(side * 0.22, 0.19, -0.20)
-                                .with_scale(Vec3::splat(0.09)),
-                        ));
-                        hd.spawn((
-                            Mesh3d(cube.clone()),
-                            MeshMaterial3d(fl_gold_mat.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(side * 0.42, -0.02, -0.66)
-                                .with_rotation(Quat::from_euler(
-                                    EulerRot::YXZ,
-                                    side * -0.40,
-                                    0.12,
-                                    side * 0.16,
-                                ))
-                                .with_scale(Vec3::new(0.038, 0.038, 1.18)),
-                        ));
-                    }
                 });
             } else {
-                let bmat = if seg_idx % 2 == 0 {
-                    fl_head_mat.clone()
+                let wisp_mat = if seg_idx % 2 == 1 {
+                    fl_gold_mat.clone()
                 } else {
-                    fl_body_mat.clone()
+                    fl_jade_mat.clone()
                 };
                 ec.with_children(|seg| {
                     seg.spawn((
                         Mesh3d(sphere.clone()),
-                        MeshMaterial3d(fl_ink_mat.clone()),
+                        MeshMaterial3d(wisp_mat),
                         NotShadowCaster,
-                        Transform::from_xyz(0.0, -0.06, 0.0)
-                            .with_scale(Vec3::new(0.84, 0.74, 1.82)),
+                        Transform::from_scale(Vec3::new(0.85, 0.72, 1.85)),
                     ));
-                    seg.spawn((
-                        Mesh3d(sphere.clone()),
-                        MeshMaterial3d(bmat),
-                        NotShadowCaster,
-                        Transform::from_scale(Vec3::new(0.74, 0.66, 1.76)),
-                    ));
-                    seg.spawn((
-                        Mesh3d(cone.clone()),
-                        MeshMaterial3d(fl_gold_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, 0.80, 0.10)
-                            .with_rotation(Quat::from_rotation_x(0.48))
-                            .with_scale(Vec3::new(0.14, 0.98, 0.48)),
-                    ));
-                    if seg_idx == 15 {
-                        seg.spawn((
-                            Mesh3d(cone.clone()),
-                            MeshMaterial3d(fl_gold_mat.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(0.0, 0.16, 1.32)
-                                .with_rotation(Quat::from_rotation_x(1.42))
-                                .with_scale(Vec3::new(0.58, 2.45, 0.34)),
-                        ));
-                    }
                 });
             }
         }
@@ -800,7 +687,6 @@ pub fn init_vfx(
         crescent_ink,
         crescent_slim,
         crossed_card,
-        jian_blade,
         open_beam_tube,
         ring_thin,
         ring_razor,
@@ -828,6 +714,13 @@ pub fn init_vfx(
         spawned_decals: FxHashMap::default(),
         spawned_fields: FxHashMap::default(),
         glb_spirit_dragon: tex.glb_spirit_dragon.clone(),
+        glb_m77_tianxia_earth_dragon: tex.glb_m77_tianxia_earth_dragon.clone(),
+        glb_m77_beidou_mythic_guardian: tex.glb_m77_beidou_mythic_guardian.clone(),
+        glb_m79_golden_buddha_bell: tex.glb_m79_golden_buddha_bell.clone(),
+        glb_m79_frost_crystal_lotus: tex.glb_m79_frost_crystal_lotus.clone(),
+        glb_m79_jade_flying_sword: tex.glb_m79_jade_flying_sword.clone(),
+        glb_m80_xiongba_sanfen_sphere: tex.glb_m80_xiongba_sanfen_sphere.clone(),
+        glb_m80_perilous_kanji_seal: tex.glb_m80_perilous_kanji_seal.clone(),
         spawned_pools: FxHashMap::default(),
     });
 }
@@ -2360,39 +2253,18 @@ pub fn drain_and_spawn_vfx(
                     0.92,
                     true,
                 );
-                let dragon_head_mat = hdr_mat(
+                let dragon_wisp_mat = hdr_mat(
                     &mut materials,
                     [0.16, 0.98, 0.68],
-                    [0.44, 3.85, 2.35],
-                    0.90,
-                    false,
-                );
-                let dragon_body_mat = hdr_mat(
-                    &mut materials,
-                    [0.08, 0.78, 0.54],
-                    [0.20, 2.55, 1.58],
-                    0.84,
-                    false,
-                );
-                let dragon_ink_mat = hdr_mat(
-                    &mut materials,
-                    [0.02, 0.14, 0.13],
-                    [0.03, 0.36, 0.28],
-                    0.72,
-                    false,
+                    [0.44, 3.65, 2.25],
+                    0.62,
+                    true,
                 );
                 let dragon_gold_mat = hdr_mat(
                     &mut materials,
                     [1.0, 0.86, 0.30],
                     [3.95, 2.65, 0.42],
-                    0.94,
-                    false,
-                );
-                let dragon_eye_mat = hdr_mat(
-                    &mut materials,
-                    [1.0, 0.24, 0.10],
-                    [7.2, 1.35, 0.20],
-                    1.0,
+                    0.78,
                     true,
                 );
                 let earth_spike_mat = hdr_mat(
@@ -2495,8 +2367,8 @@ pub fn drain_and_spawn_vfx(
                         },
                     ));
                 }
-                // 3. THREE sweeping, sleek, gracefully long 26-segment 3D Emerald-Gold Imperial Spirit Dragons
-                //    evenly spaced 120° apart so all 3 dragons frame the entire `7 m` Bagua ring in unison!
+                // 3. M77 THREE sculpted Blender 5.3.0 Earth-Breaching Emerald-Gold Spirit Dragons
+                //    evenly spaced 120° apart framing the fractured Bagua array + delicate trailing qi wisps!
                 let dragon_specs: &[(f32, f32, f32, f32)] = &[
                     (0.35, (r * 0.92).max(5.9), 4.10, 0.00),
                     (
@@ -2514,12 +2386,12 @@ pub fn drain_and_spawn_vfx(
                 ];
                 for &(ang_off, radial_span, arch_height, start_delay) in dragon_specs {
                     let orbit_angle = yaw_rad + ang_off;
-                    for seg_idx in 0u8..26 {
-                        let frac = f32::from(seg_idx) / 25.0;
+                    for seg_idx in 0u8..6 {
+                        let frac = f32::from(seg_idx) / 5.0;
                         let base_scale = if seg_idx == 0 {
-                            1.62
+                            1.18
                         } else {
-                            (0.72 - frac * 0.56).max(0.16)
+                            (0.18 - frac * 0.12).max(0.05)
                         };
                         let init_p = dragon_surge_pos(
                             ground_center,
@@ -2551,98 +2423,25 @@ pub fn drain_and_spawn_vfx(
                                 ))
                                 .with_children(|hd| {
                                     hd.spawn((
-                                        Mesh3d(assets.cube.clone()),
-                                        MeshMaterial3d(dragon_ink_mat.clone()),
-                                        NotShadowCaster,
-                                        Transform::from_xyz(0.0, 0.08, -0.38)
-                                            .with_scale(Vec3::new(0.50, 0.34, 1.16)),
+                                        WorldAssetRoot(assets.glb_m77_tianxia_earth_dragon.clone()),
+                                        Transform::IDENTITY,
                                     ));
                                     hd.spawn((
-                                        Mesh3d(assets.cube.clone()),
-                                        MeshMaterial3d(dragon_head_mat.clone()),
-                                        NotShadowCaster,
-                                        Transform::from_xyz(0.0, 0.12, -0.40)
-                                            .with_scale(Vec3::new(0.42, 0.26, 1.12)),
+                                        PointLight {
+                                            color: Color::srgb(0.36, 1.0, 0.68),
+                                            intensity: 38_000.0,
+                                            range: 14.0,
+                                            shadow_maps_enabled: false,
+                                            ..default()
+                                        },
+                                        Transform::from_xyz(0.0, 0.4, -0.6),
                                     ));
-                                    hd.spawn((
-                                        Mesh3d(assets.sphere.clone()),
-                                        MeshMaterial3d(dragon_head_mat.clone()),
-                                        NotShadowCaster,
-                                        Transform::from_xyz(0.0, 0.18, 0.10)
-                                            .with_scale(Vec3::new(0.40, 0.34, 0.48)),
-                                    ));
-                                    hd.spawn((
-                                        Mesh3d(assets.cube.clone()),
-                                        MeshMaterial3d(dragon_body_mat.clone()),
-                                        NotShadowCaster,
-                                        Transform::from_xyz(0.0, -0.22, -0.32)
-                                            .with_rotation(Quat::from_rotation_x(-0.46))
-                                            .with_scale(Vec3::new(0.34, 0.15, 0.90)),
-                                    ));
-                                    hd.spawn((
-                                        Mesh3d(assets.sphere.clone()),
-                                        MeshMaterial3d(assets.white_hot_mat.clone()),
-                                        NotShadowCaster,
-                                        Transform::from_xyz(0.0, -0.04, -0.56)
-                                            .with_scale(Vec3::splat(0.16)),
-                                    ));
-                                    for side in [-1.0f32, 1.0] {
-                                        hd.spawn((
-                                            Mesh3d(assets.cone.clone()),
-                                            MeshMaterial3d(dragon_gold_mat.clone()),
-                                            NotShadowCaster,
-                                            Transform::from_xyz(side * 0.24, 0.48, 0.52)
-                                                .with_rotation(Quat::from_euler(
-                                                    EulerRot::YXZ,
-                                                    side * 0.26,
-                                                    1.16,
-                                                    side * -0.26,
-                                                ))
-                                                .with_scale(Vec3::new(0.085, 1.42, 0.085)),
-                                        ));
-                                        hd.spawn((
-                                            Mesh3d(assets.sphere.clone()),
-                                            MeshMaterial3d(dragon_eye_mat.clone()),
-                                            NotShadowCaster,
-                                            Transform::from_xyz(side * 0.24, 0.22, -0.22)
-                                                .with_scale(Vec3::splat(0.10)),
-                                        ));
-                                        hd.spawn((
-                                            Mesh3d(assets.cube.clone()),
-                                            MeshMaterial3d(dragon_gold_mat.clone()),
-                                            NotShadowCaster,
-                                            Transform::from_xyz(side * 0.46, -0.02, -0.74)
-                                                .with_rotation(Quat::from_euler(
-                                                    EulerRot::YXZ,
-                                                    side * -0.44,
-                                                    0.14,
-                                                    side * 0.18,
-                                                ))
-                                                .with_scale(Vec3::new(0.042, 0.042, 1.38)),
-                                        ));
-                                    }
-                                    for m_idx in 0..3 {
-                                        let ang = (m_idx as f32 - 1.0) * 0.46;
-                                        hd.spawn((
-                                            Mesh3d(assets.cone.clone()),
-                                            MeshMaterial3d(dragon_gold_mat.clone()),
-                                            NotShadowCaster,
-                                            Transform::from_xyz(ang * 0.40, 0.34, 0.52)
-                                                .with_rotation(Quat::from_euler(
-                                                    EulerRot::YXZ,
-                                                    ang,
-                                                    1.26,
-                                                    0.0,
-                                                ))
-                                                .with_scale(Vec3::new(0.11, 0.84, 0.11)),
-                                        ));
-                                    }
                                 });
                         } else {
-                            let body_mat = if seg_idx % 2 == 0 {
-                                dragon_head_mat.clone()
+                            let wisp_mat = if seg_idx % 2 == 1 {
+                                dragon_gold_mat.clone()
                             } else {
-                                dragon_body_mat.clone()
+                                dragon_wisp_mat.clone()
                             };
                             commands
                                 .spawn((
@@ -2658,49 +2457,10 @@ pub fn drain_and_spawn_vfx(
                                 .with_children(|seg| {
                                     seg.spawn((
                                         Mesh3d(assets.sphere.clone()),
-                                        MeshMaterial3d(dragon_ink_mat.clone()),
+                                        MeshMaterial3d(wisp_mat),
                                         NotShadowCaster,
-                                        Transform::from_xyz(0.0, -0.08, 0.0)
-                                            .with_scale(Vec3::new(0.86, 0.78, 1.92)),
+                                        Transform::from_scale(Vec3::new(0.85, 0.72, 1.95)),
                                     ));
-                                    seg.spawn((
-                                        Mesh3d(assets.sphere.clone()),
-                                        MeshMaterial3d(body_mat),
-                                        NotShadowCaster,
-                                        Transform::from_scale(Vec3::new(0.76, 0.70, 1.85)),
-                                    ));
-                                    seg.spawn((
-                                        Mesh3d(assets.cone.clone()),
-                                        MeshMaterial3d(dragon_gold_mat.clone()),
-                                        NotShadowCaster,
-                                        Transform::from_xyz(0.0, 0.88, 0.12)
-                                            .with_rotation(Quat::from_rotation_x(0.52))
-                                            .with_scale(Vec3::new(0.16, 1.12, 0.54)),
-                                    ));
-                                    if seg_idx == 5 || seg_idx == 15 {
-                                        for side in [-1.0f32, 1.0] {
-                                            seg.spawn((
-                                                Mesh3d(assets.cone.clone()),
-                                                MeshMaterial3d(dragon_gold_mat.clone()),
-                                                NotShadowCaster,
-                                                Transform::from_xyz(side * 0.92, -0.44, -0.15)
-                                                    .with_rotation(Quat::from_rotation_z(
-                                                        side * -0.95,
-                                                    ))
-                                                    .with_scale(Vec3::new(0.18, 1.05, 0.18)),
-                                            ));
-                                        }
-                                    }
-                                    if seg_idx == 25 {
-                                        seg.spawn((
-                                            Mesh3d(assets.cone.clone()),
-                                            MeshMaterial3d(dragon_gold_mat.clone()),
-                                            NotShadowCaster,
-                                            Transform::from_xyz(0.0, 0.18, 1.45)
-                                                .with_rotation(Quat::from_rotation_x(1.42))
-                                                .with_scale(Vec3::new(0.68, 2.85, 0.40)),
-                                        ));
-                                    }
                                 });
                         }
                     }
@@ -2966,13 +2726,6 @@ pub fn drain_and_spawn_vfx(
                 // 2) Towering 3D Translucent Celestial Mythic Spirit Guardian (`白虎 / 麒麟` Illusion)
                 // 3) Sky-Falling Celestial Starlight Swords!
                 let ground_center = Vec3::new(pos.x, pos.y.max(0.08), pos.z);
-                let star_gold = hdr_mat(
-                    &mut materials,
-                    [1.0, 0.88, 0.42],
-                    [5.2, 3.8, 0.95],
-                    0.96,
-                    true,
-                );
                 let star_azure = hdr_mat(
                     &mut materials,
                     [0.38, 0.72, 1.0],
@@ -2980,31 +2733,10 @@ pub fn drain_and_spawn_vfx(
                     0.90,
                     true,
                 );
-                let mythic_body = hdr_mat(
-                    &mut materials,
-                    [0.42, 0.78, 1.0],
-                    [1.35, 3.15, 5.45],
-                    0.74,
-                    false,
-                );
-                let mythic_mane = hdr_mat(
-                    &mut materials,
-                    [0.82, 0.92, 1.0],
-                    [2.6, 3.8, 6.4],
-                    0.82,
-                    true,
-                );
-                let mythic_gold = hdr_mat(
-                    &mut materials,
-                    [1.0, 0.86, 0.34],
-                    [4.6, 3.2, 0.65],
-                    0.92,
-                    false,
-                );
                 // 1. Expanding astral zodiac halo rings around Big Dipper chart
                 commands.spawn((
                     Mesh3d(assets.ring_thick.clone()),
-                    MeshMaterial3d(star_azure.clone()),
+                    MeshMaterial3d(star_azure),
                     NotShadowCaster,
                     Transform::from_translation(ground_center + Vec3::Y * 0.08)
                         .with_scale(Vec3::splat(1.2)),
@@ -3018,21 +2750,15 @@ pub fn drain_and_spawn_vfx(
                         },
                     },
                 ));
-                // 2. Towering 3D Translucent Celestial Mythic Spirit Guardian (`白虎 / 麒麟`) rising in heroic SE 3/4 view!
+                // 2. M77 Towering Sculpted Blender 5.3.0 Astral Star-Qilin / White-Tiger Guardian
+                //    with floating Seven-Star Big Dipper Crown (`武当星宿 · 北斗神兽天象阵`)!
                 let heroic_yaw = -0.68f32;
                 let heroic_rot = Quat::from_rotation_y(heroic_yaw);
-                let mythic_core = hdr_mat(
-                    &mut materials,
-                    [0.06, 0.18, 0.42],
-                    [0.14, 0.46, 1.25],
-                    0.82,
-                    false,
-                );
                 commands
                     .spawn((
-                        Transform::from_translation(ground_center + Vec3::Y * 1.4)
+                        Transform::from_translation(ground_center + Vec3::Y * 1.8)
                             .with_rotation(heroic_rot)
-                            .with_scale(Vec3::splat(0.5)),
+                            .with_scale(Vec3::splat(0.64)),
                         Visibility::Visible,
                         ActiveVfx {
                             age: 0.0,
@@ -3044,157 +2770,19 @@ pub fn drain_and_spawn_vfx(
                         },
                     ))
                     .with_children(|m_ent| {
-                        // Deep indigo inner spine core for razor-clear silhouette contrast against bright sky/floor
                         m_ent.spawn((
-                            Mesh3d(assets.sphere.clone()),
-                            MeshMaterial3d(mythic_core),
-                            NotShadowCaster,
-                            Transform::from_xyz(0.0, -0.05, 0.0)
-                                .with_scale(Vec3::new(1.38, 1.02, 0.88)),
-                        ));
-                        // Broad muscular celestial torso & arched luminous spine
-                        m_ent.spawn((
-                            Mesh3d(assets.sphere.clone()),
-                            MeshMaterial3d(mythic_body.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(0.0, 0.0, 0.0)
-                                .with_scale(Vec3::new(1.55, 1.18, 1.02)),
+                            WorldAssetRoot(assets.glb_m77_beidou_mythic_guardian.clone()),
+                            Transform::IDENTITY,
                         ));
                         m_ent.spawn((
-                            Mesh3d(assets.sphere.clone()),
-                            MeshMaterial3d(mythic_body.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(-1.15, -0.18, 0.0)
-                                .with_scale(Vec3::new(1.20, 0.92, 0.86)),
-                        ));
-                        // Majestic rising neck & roaring celestial White-Tiger / Qilin head facing `+X`
-                        m_ent.spawn((
-                            Mesh3d(assets.cyl.clone()),
-                            MeshMaterial3d(mythic_body.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(1.15, 0.72, 0.0)
-                                .with_rotation(Quat::from_rotation_z(-0.55))
-                                .with_scale(Vec3::new(0.52, 1.38, 0.52)),
-                        ));
-                        m_ent.spawn((
-                            Mesh3d(assets.sphere.clone()),
-                            MeshMaterial3d(mythic_body.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(1.78, 1.32, 0.0)
-                                .with_scale(Vec3::new(0.92, 0.72, 0.72)),
-                        ));
-                        // Snout & open roaring jaw
-                        m_ent.spawn((
-                            Mesh3d(assets.cube.clone()),
-                            MeshMaterial3d(mythic_body.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(2.38, 1.30, 0.0)
-                                .with_scale(Vec3::new(0.68, 0.34, 0.48)),
-                        ));
-                        m_ent.spawn((
-                            Mesh3d(assets.cube.clone()),
-                            MeshMaterial3d(mythic_mane.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(2.30, 1.02, 0.0)
-                                .with_rotation(Quat::from_rotation_z(-0.34))
-                                .with_scale(Vec3::new(0.56, 0.16, 0.38)),
-                        ));
-                        // Radiant golden brow crown (`王` celestial crest) + twin curved Qilin antlers + blazing eyes!
-                        m_ent.spawn((
-                            Mesh3d(assets.cone.clone()),
-                            MeshMaterial3d(mythic_gold.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(1.96, 1.84, 0.0)
-                                .with_rotation(Quat::from_rotation_z(-0.22))
-                                .with_scale(Vec3::new(0.24, 0.64, 0.24)),
-                        ));
-                        for side in [-1.0f32, 1.0] {
-                            m_ent.spawn((
-                                Mesh3d(assets.cone.clone()),
-                                MeshMaterial3d(mythic_gold.clone()),
-                                NotShadowCaster,
-                                Transform::from_xyz(1.42, 1.98, side * 0.34)
-                                    .with_rotation(Quat::from_euler(
-                                        EulerRot::YXZ,
-                                        side * 0.20,
-                                        side * 0.28,
-                                        0.72,
-                                    ))
-                                    .with_scale(Vec3::new(0.11, 1.42, 0.11)),
-                            ));
-                            // Blazing golden-white eyes
-                            m_ent.spawn((
-                                Mesh3d(assets.sphere.clone()),
-                                MeshMaterial3d(star_gold.clone()),
-                                NotShadowCaster,
-                                Transform::from_xyz(2.12, 1.44, side * 0.30)
-                                    .with_scale(Vec3::splat(0.13)),
-                            ));
-                            // Sweeping celestial spirit wing-blades flaring heroically behind shoulders!
-                            for feather in 0..4 {
-                                let ff = feather as f32;
-                                m_ent.spawn((
-                                    Mesh3d(assets.cone.clone()),
-                                    MeshMaterial3d(if feather % 2 == 0 {
-                                        mythic_mane.clone()
-                                    } else {
-                                        star_azure.clone()
-                                    }),
-                                    NotShadowCaster,
-                                    Transform::from_xyz(
-                                        0.25 - ff * 0.42,
-                                        0.75 + ff * 0.26,
-                                        side * (0.95 + ff * 0.46),
-                                    )
-                                    .with_rotation(Quat::from_euler(
-                                        EulerRot::YXZ,
-                                        side * -0.45,
-                                        side * (0.78 + ff * 0.12),
-                                        0.68,
-                                    ))
-                                    .with_scale(Vec3::new(
-                                        0.22,
-                                        2.35 - ff * 0.25,
-                                        0.12,
-                                    )),
-                                ));
-                            }
-                            // Raised celestial forepaws lunging forward
-                            m_ent.spawn((
-                                Mesh3d(assets.cyl.clone()),
-                                MeshMaterial3d(mythic_body.clone()),
-                                NotShadowCaster,
-                                Transform::from_xyz(1.15, -0.58, side * 0.72)
-                                    .with_rotation(Quat::from_rotation_z(0.62))
-                                    .with_scale(Vec3::new(0.32, 1.45, 0.32)),
-                            ));
-                            m_ent.spawn((
-                                Mesh3d(assets.sphere.clone()),
-                                MeshMaterial3d(mythic_gold.clone()),
-                                NotShadowCaster,
-                                Transform::from_xyz(1.62, -1.04, side * 0.78)
-                                    .with_scale(Vec3::splat(0.30)),
-                            ));
-                        }
-                        // Flowing radiant celestial mane spikes + arching star-spirit tail
-                        for k in 0..5 {
-                            let kf = k as f32;
-                            m_ent.spawn((
-                                Mesh3d(assets.cone.clone()),
-                                MeshMaterial3d(mythic_mane.clone()),
-                                NotShadowCaster,
-                                Transform::from_xyz(1.05 - kf * 0.44, 1.38 - kf * 0.18, 0.0)
-                                    .with_rotation(Quat::from_rotation_z(0.88))
-                                    .with_scale(Vec3::new(0.20, 1.25, 0.34)),
-                            ));
-                        }
-                        m_ent.spawn((
-                            Mesh3d(assets.cone.clone()),
-                            MeshMaterial3d(mythic_mane),
-                            NotShadowCaster,
-                            Transform::from_xyz(-2.25, 0.35, 0.0)
-                                .with_rotation(Quat::from_rotation_z(1.08))
-                                .with_scale(Vec3::new(0.28, 2.55, 0.28)),
+                            PointLight {
+                                color: Color::srgb(0.42, 0.78, 1.0),
+                                intensity: 64_000.0,
+                                range: 18.0,
+                                shadow_maps_enabled: false,
+                                ..default()
+                            },
+                            Transform::from_xyz(0.5, 1.8, 0.0),
                         ));
                     });
                 spawn_flash(
@@ -3287,19 +2875,21 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::GoldenPalmBellDome => {
-                // `少林寺 · 达摩金钟掌`: intricate hollow golden cast-bell rib lattice + rising shock rings + 5 Buddha palm pillars
+                // M79 `少林寺 · 达摩金钟掌`: Sculpted Blender 5.3.0 Song cast-bronze temple bell
+                // (`m79_golden_buddha_bell.glb`, 5,108 tris, scalloped lotus rim + dragon finial)
+                // + resonant bronze shockwave rings & lotus-seal floor aura!
                 let bell_bronze = hdr_mat(
                     &mut materials,
-                    [0.98, 0.74, 0.18],
-                    [4.2, 2.8, 0.45],
-                    0.88,
+                    [0.92, 0.68, 0.20],
+                    [1.6, 1.05, 0.18],
+                    0.82,
                     false,
                 );
                 let bell_rim = hdr_mat(
                     &mut materials,
-                    [1.0, 0.90, 0.44],
-                    [6.8, 4.8, 1.15],
-                    0.94,
+                    [1.0, 0.86, 0.38],
+                    [2.4, 1.75, 0.36],
+                    0.62,
                     true,
                 );
                 let ground = Vec3::new(
@@ -3311,121 +2901,76 @@ pub fn drain_and_spawn_vfx(
                     },
                     pos.z,
                 );
-                // Engraved golden lotus-seal floor ring + crown halo ring (hollow — never washes out terrain!)
+                // Engraved golden lotus-seal floor ring + sculpted Shaolin bronze temple bell
                 commands.spawn((
-                    Mesh3d(assets.ring_thick.clone()),
+                    Mesh3d(assets.ring_razor.clone()),
                     MeshMaterial3d(bell_bronze.clone()),
                     NotShadowCaster,
-                    Transform::from_translation(ground + Vec3::Y * 0.12)
-                        .with_scale(Vec3::splat(r * 0.88)),
+                    Transform::from_translation(ground + Vec3::Y * 0.10)
+                        .with_scale(Vec3::splat(r * 0.68)),
                     ActiveVfx {
                         age: 0.0,
-                        lifetime: 1.35,
+                        lifetime: 1.45,
                         motion: VfxMotion::WhirlSpin {
-                            spin_speed: 1.4,
-                            start_s: r * 0.72,
-                            end_s: r * 0.98,
+                            spin_speed: 1.2,
+                            start_s: r * 0.56,
+                            end_s: r * 0.74,
                         },
                     },
                 ));
+                let bell_scale = (r / 5.4).clamp(0.86, 1.22);
                 commands.spawn((
-                    Mesh3d(assets.ring_thick.clone()),
-                    MeshMaterial3d(bell_rim.clone()),
-                    NotShadowCaster,
-                    Transform::from_translation(ground + Vec3::Y * 4.45)
-                        .with_scale(Vec3::splat(r * 0.36)),
+                    WorldAssetRoot(assets.glb_m79_golden_buddha_bell.clone()),
+                    Transform::from_translation(ground + Vec3::Y * 0.04)
+                        .with_scale(Vec3::splat(bell_scale * 0.90)),
                     ActiveVfx {
                         age: 0.0,
-                        lifetime: 1.30,
+                        lifetime: 1.55,
                         motion: VfxMotion::WhirlSpin {
-                            spin_speed: -2.6,
-                            start_s: r * 0.28,
-                            end_s: r * 0.44,
+                            spin_speed: 0.55,
+                            start_s: bell_scale * 0.92,
+                            end_s: bell_scale * 1.06,
                         },
                     },
                 ));
-                // 8 arched bronze-gold temple-bell ribs forming a filigree hollow pagoda-bell cage
-                for rib_i in 0..8 {
-                    let ang = rib_i as f32 * (std::f32::consts::TAU / 8.0);
-                    let rp =
-                        ground + Vec3::new(ang.cos() * (r * 0.62), 2.25, ang.sin() * (r * 0.62));
-                    let tilt = Quat::from_rotation_y(-ang + std::f32::consts::FRAC_PI_2)
-                        * Quat::from_rotation_x(-0.26);
+                // 3 crisp razor-thin resonant bronze shock rings (bounded inside bell aura — zero screen washout!)
+                for ring_i in 0..3 {
                     commands.spawn((
-                        Mesh3d(assets.cyl.clone()),
-                        MeshMaterial3d(bell_bronze.clone()),
-                        NotShadowCaster,
-                        Transform::from_translation(rp)
-                            .with_rotation(tilt)
-                            .with_scale(Vec3::new(0.16, 4.65, 0.16)),
-                        ActiveVfx {
-                            age: 0.0,
-                            lifetime: 1.25,
-                            motion: VfxMotion::ThunderColumn { base_r: 0.18 },
-                        },
-                    ));
-                }
-                // 4 concentric resonant temple-bell shock rings rising skyward
-                for ring_i in 0..4 {
-                    commands.spawn((
-                        Mesh3d(assets.ring_thick.clone()),
+                        Mesh3d(assets.ring_razor.clone()),
                         MeshMaterial3d(bell_rim.clone()),
                         NotShadowCaster,
                         Transform::from_translation(
-                            ground + Vec3::Y * (0.14 + ring_i as f32 * 0.85),
+                            ground + Vec3::Y * (0.16 + ring_i as f32 * 0.82),
                         )
-                        .with_scale(Vec3::splat(1.4)),
+                        .with_scale(Vec3::splat(1.2)),
                         ActiveVfx {
                             age: 0.0,
-                            lifetime: 0.95 + ring_i as f32 * 0.16,
+                            lifetime: 0.85 + ring_i as f32 * 0.16,
                             motion: VfxMotion::BurstExpand {
-                                start_s: 1.2 + ring_i as f32 * 0.35,
-                                end_s: r * (1.06 + ring_i as f32 * 0.10),
-                                rise_speed: 1.35,
+                                start_s: 1.5 + ring_i as f32 * 0.30,
+                                end_s: r * (0.58 + ring_i as f32 * 0.08),
+                                rise_speed: 1.15,
                             },
-                        },
-                    ));
-                }
-                // 5 descending golden Buddha palm-finger light pillars
-                for f_i in 0..5 {
-                    let ang = f_i as f32 * (std::f32::consts::TAU / 5.0);
-                    let fp =
-                        ground + Vec3::new(ang.cos() * (r * 0.44), 3.4, ang.sin() * (r * 0.44));
-                    commands.spawn((
-                        Mesh3d(assets.cyl.clone()),
-                        MeshMaterial3d(bell_rim.clone()),
-                        NotShadowCaster,
-                        Transform::from_translation(fp).with_scale(Vec3::new(0.32, 6.8, 0.32)),
-                        ActiveVfx {
-                            age: 0.0,
-                            lifetime: 0.90,
-                            motion: VfxMotion::ThunderColumn { base_r: 0.34 },
                         },
                     ));
                 }
                 spawn_flash(
                     &mut commands,
-                    ground + Vec3::Y * 3.8,
-                    [1.0, 0.84, 0.30],
-                    780_000.0,
-                    26.0,
+                    ground + Vec3::Y * 3.2,
+                    [1.0, 0.82, 0.28],
+                    185_000.0,
+                    18.0,
                     1.25,
                 );
             }
             SimVfxKind::FrostLotusEruption => {
-                // `峨眉派 · 冰魄广寒莲`: sculpted 2-tier 12-petal crystalline frost lotus blooming upward
-                let ice_petal = hdr_mat(
-                    &mut materials,
-                    [0.52, 0.90, 1.0],
-                    [1.8, 4.6, 6.8],
-                    0.84,
-                    false,
-                );
+                // M79 `峨眉派 · 冰魄广寒莲`: Sculpted Blender 5.3.0 3-tier 24-petal glacial frost lotus
+                // (`m79_frost_crystal_lotus.glb`, 2,072 tris, hexagonal crystal dais + glacial spurs)!
                 let ice_core = hdr_mat(
                     &mut materials,
-                    [0.88, 0.98, 1.0],
-                    [3.6, 6.2, 8.2],
-                    0.95,
+                    [0.82, 0.96, 1.0],
+                    [3.0, 5.4, 7.4],
+                    0.92,
                     true,
                 );
                 let ground = Vec3::new(
@@ -3445,48 +2990,37 @@ pub fn drain_and_spawn_vfx(
                         .with_scale(Vec3::splat(1.0)),
                     ActiveVfx {
                         age: 0.0,
-                        lifetime: 1.05,
+                        lifetime: 1.15,
                         motion: VfxMotion::BurstExpand {
                             start_s: 1.0,
                             end_s: r * 1.10,
-                            rise_speed: 0.35,
+                            rise_speed: 0.32,
                         },
                     },
                 ));
-                for k in 0..12 {
-                    let ang = k as f32 * (std::f32::consts::TAU / 12.0);
-                    let outer = k % 2 == 0;
-                    let dist = if outer { r * 0.56 } else { r * 0.30 };
-                    let tilt = if outer { 0.68 } else { 0.36 };
-                    let p_pos = ground + Vec3::new(ang.cos() * dist, 1.35, ang.sin() * dist);
-                    commands.spawn((
-                        Mesh3d(assets.cone.clone()),
-                        MeshMaterial3d(if outer {
-                            ice_petal.clone()
-                        } else {
-                            ice_core.clone()
-                        }),
-                        NotShadowCaster,
-                        Transform::from_translation(p_pos)
-                            .with_rotation(
-                                Quat::from_rotation_y(-ang + std::f32::consts::FRAC_PI_2)
-                                    * Quat::from_rotation_x(tilt),
-                            )
-                            .with_scale(Vec3::new(0.58, if outer { 3.2 } else { 2.5 }, 0.24)),
-                        ActiveVfx {
-                            age: 0.0,
-                            lifetime: 1.45,
-                            motion: VfxMotion::FrostErupt { final_scale: 1.0 },
+                let lotus_scale = (r / 3.8).clamp(0.95, 1.55);
+                commands.spawn((
+                    WorldAssetRoot(assets.glb_m79_frost_crystal_lotus.clone()),
+                    Transform::from_translation(ground + Vec3::Y * 0.04).with_scale(Vec3::new(
+                        lotus_scale,
+                        lotus_scale * 0.12,
+                        lotus_scale,
+                    )),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 1.60,
+                        motion: VfxMotion::FrostErupt {
+                            final_scale: lotus_scale,
                         },
-                    ));
-                }
+                    },
+                ));
                 spawn_flash(
                     &mut commands,
-                    ground + Vec3::Y * 2.8,
+                    ground + Vec3::Y * 2.6,
                     [0.56, 0.92, 1.0],
-                    780_000.0,
+                    720_000.0,
                     24.0,
-                    1.25,
+                    1.35,
                 );
             }
             SimVfxKind::PeachBlossomDance => {
@@ -3793,6 +3327,241 @@ pub fn drain_and_spawn_vfx(
                     },
                 ));
             }
+            SimVfxKind::PerilousWarningSeal => {
+                // M80 Sekiro crimson-gold sculpted 3D `危` Perilous attack crest flaring overhead!
+                let warn_ring = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.16, 0.12],
+                    [4.2, 0.42, 0.24],
+                    0.85,
+                    true,
+                );
+                commands.spawn((
+                    WorldAssetRoot(assets.glb_m80_perilous_kanji_seal.clone()),
+                    Transform::from_translation(pos + Vec3::Y * 0.45).with_scale(Vec3::splat(0.95)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.92,
+                        motion: VfxMotion::WhirlSpin {
+                            spin_speed: 0.35,
+                            start_s: 0.85,
+                            end_s: 1.28,
+                        },
+                    },
+                ));
+                commands.spawn((
+                    Mesh3d(assets.ring_razor.clone()),
+                    MeshMaterial3d(warn_ring),
+                    NotShadowCaster,
+                    Transform::from_translation(pos).with_scale(Vec3::splat(0.8)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.58,
+                        motion: VfxMotion::BurstExpand {
+                            start_s: 0.75,
+                            end_s: 2.35,
+                            rise_speed: 0.35,
+                        },
+                    },
+                ));
+                spawn_flash(
+                    &mut commands,
+                    pos + Vec3::Y * 0.5,
+                    [1.0, 0.18, 0.12],
+                    140_000.0,
+                    12.0,
+                    0.48,
+                );
+            }
+            SimVfxKind::SanfenTriElementSphere => {
+                // M80 Fengyun Xiongba Phase-3 `三分归元气`: sculpted 3-ring Frost/Cloud/Wind Singularity Sphere!
+                let tri_gold = hdr_mat(
+                    &mut materials,
+                    [0.98, 0.76, 0.24],
+                    [2.8, 1.95, 0.44],
+                    0.78,
+                    true,
+                );
+                let tri_jade = hdr_mat(
+                    &mut materials,
+                    [0.24, 0.88, 0.82],
+                    [0.45, 2.2, 2.1],
+                    0.74,
+                    true,
+                );
+                let orb_scale = (r / 5.2).clamp(0.95, 1.42);
+                commands.spawn((
+                    WorldAssetRoot(assets.glb_m80_xiongba_sanfen_sphere.clone()),
+                    Transform::from_translation(pos + Vec3::Y * 0.85)
+                        .with_scale(Vec3::splat(orb_scale * 0.88)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 1.85,
+                        motion: VfxMotion::WhirlSpin {
+                            spin_speed: 2.4,
+                            start_s: orb_scale * 0.85,
+                            end_s: orb_scale * 1.18,
+                        },
+                    },
+                ));
+                for (i, mat_h) in [(0, tri_gold), (1, tri_jade)] {
+                    commands.spawn((
+                        Mesh3d(assets.ring_razor.clone()),
+                        MeshMaterial3d(mat_h),
+                        NotShadowCaster,
+                        Transform::from_translation(pos + Vec3::Y * (0.25 + i as f32 * 0.85))
+                            .with_scale(Vec3::splat(1.4)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 1.10 + i as f32 * 0.22,
+                            motion: VfxMotion::BurstExpand {
+                                start_s: 1.5,
+                                end_s: r * (0.64 + i as f32 * 0.12),
+                                rise_speed: 0.85,
+                            },
+                        },
+                    ));
+                }
+                spawn_flash(
+                    &mut commands,
+                    pos + Vec3::Y * 1.4,
+                    [0.92, 0.84, 0.42],
+                    195_000.0,
+                    18.0,
+                    1.35,
+                );
+            }
+            SimVfxKind::SeeThroughCounterFlash => {
+                // M80 Black Myth: Wukong `识破重击` / Mikiri Crimson-Gold Counter Shockwave!
+                let see_gold = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.72, 0.20],
+                    [4.2, 2.6, 0.45],
+                    0.88,
+                    true,
+                );
+                let see_crimson = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.26, 0.16],
+                    [4.6, 0.85, 0.32],
+                    0.86,
+                    true,
+                );
+                for (k, mat_h) in [(0, see_gold), (1, see_crimson)] {
+                    commands.spawn((
+                        Mesh3d(assets.crescent_slim.clone()),
+                        MeshMaterial3d(mat_h),
+                        NotShadowCaster,
+                        Transform::from_translation(pos)
+                            .with_rotation(
+                                Quat::from_rotation_y(yaw_rad + k as f32 * 0.85)
+                                    * Quat::from_rotation_z(0.32 - k as f32 * 0.64),
+                            )
+                            .with_scale(Vec3::splat(1.4)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 0.56,
+                            motion: VfxMotion::BurstExpand {
+                                start_s: 1.2,
+                                end_s: (r * 0.68).clamp(2.2, 3.8),
+                                rise_speed: 0.4,
+                            },
+                        },
+                    ));
+                }
+                spawn_flash(&mut commands, pos, [1.0, 0.62, 0.18], 165_000.0, 14.0, 0.42);
+            }
+            SimVfxKind::ShadowCloneDecoy => {
+                // M80 Black Myth: Wukong `聚形散气` Golden Phantom Decoy Burst!
+                let ghost_gold = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.86, 0.34],
+                    [3.6, 2.8, 0.65],
+                    0.82,
+                    true,
+                );
+                commands.spawn((
+                    Mesh3d(assets.ring_razor.clone()),
+                    MeshMaterial3d(ghost_gold.clone()),
+                    NotShadowCaster,
+                    Transform::from_translation(pos).with_scale(Vec3::splat(0.9)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.72,
+                        motion: VfxMotion::BurstExpand {
+                            start_s: 0.9,
+                            end_s: 2.9,
+                            rise_speed: 1.05,
+                        },
+                    },
+                ));
+                commands.spawn((
+                    Mesh3d(assets.open_beam_tube.clone()),
+                    MeshMaterial3d(ghost_gold),
+                    NotShadowCaster,
+                    Transform::from_translation(pos - Vec3::Y * 0.85)
+                        .with_scale(Vec3::new(0.46, 1.85, 0.46)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.68,
+                        motion: VfxMotion::FadeGhost,
+                    },
+                ));
+            }
+            SimVfxKind::DeathblowExecution => {
+                // M80 Sekiro/Wuxia `破防绝杀` Cinematic Crimson-Gold Deathblow Finisher Cross!
+                let db_crimson = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.14, 0.12],
+                    [5.4, 0.62, 0.32],
+                    0.92,
+                    true,
+                );
+                let db_gold = hdr_mat(
+                    &mut materials,
+                    [1.0, 0.84, 0.28],
+                    [4.4, 3.2, 0.55],
+                    0.88,
+                    true,
+                );
+                for (ang_z, mat_h) in [(0.52f32, db_crimson.clone()), (-0.52, db_gold.clone())] {
+                    commands.spawn((
+                        Mesh3d(assets.crescent_slim.clone()),
+                        MeshMaterial3d(mat_h),
+                        NotShadowCaster,
+                        Transform::from_translation(pos)
+                            .with_rotation(
+                                Quat::from_rotation_y(yaw_rad) * Quat::from_rotation_z(ang_z),
+                            )
+                            .with_scale(Vec3::splat(1.6)),
+                        ActiveVfx {
+                            age: 0.0,
+                            lifetime: 0.78,
+                            motion: VfxMotion::BurstExpand {
+                                start_s: 1.5,
+                                end_s: (r * 0.74).clamp(2.8, 4.4),
+                                rise_speed: 0.3,
+                            },
+                        },
+                    ));
+                }
+                commands.spawn((
+                    Mesh3d(assets.ring_razor.clone()),
+                    MeshMaterial3d(db_crimson),
+                    NotShadowCaster,
+                    Transform::from_translation(pos).with_scale(Vec3::splat(1.2)),
+                    ActiveVfx {
+                        age: 0.0,
+                        lifetime: 0.85,
+                        motion: VfxMotion::BurstExpand {
+                            start_s: 1.1,
+                            end_s: (r * 0.80).clamp(3.0, 4.8),
+                            rise_speed: 0.45,
+                        },
+                    },
+                ));
+                spawn_flash(&mut commands, pos, [1.0, 0.24, 0.14], 210_000.0, 18.0, 0.62);
+            }
         }
     }
 }
@@ -3967,7 +3736,11 @@ pub fn tick_vfx_and_pools(
                     base_scale,
                     start_delay,
                 } => {
-                    let lag = start_delay + f32::from(seg_idx) * 0.025;
+                    let lag = if seg_idx == 0 {
+                        start_delay
+                    } else {
+                        start_delay + 0.16 + f32::from(seg_idx - 1) * 0.036
+                    };
                     let phase = (vfx.age - lag) / (vfx.lifetime * 0.74);
                     if phase <= 0.0 || phase >= 1.02 {
                         tf.scale = Vec3::splat(0.001);
@@ -4004,9 +3777,9 @@ pub fn tick_vfx_and_pools(
                         1.0
                     };
                     let bob = (u * 10.5).sin() * 0.24;
-                    tf.translation = base_pos + Vec3::Y * (1.65 + smooth_rise * 2.55 + bob);
+                    tf.translation = base_pos + Vec3::Y * (1.85 + smooth_rise * 1.95 + bob);
                     tf.rotation = Quat::from_rotation_y(yaw_rad + (u * 2.2).sin() * 0.14);
-                    tf.scale = Vec3::splat((0.68 + smooth_rise * 0.62) * fade_out);
+                    tf.scale = Vec3::splat((0.64 + smooth_rise * 0.42) * fade_out);
                 }
                 VfxMotion::BazookaHold => {
                     let punch = (u / 0.12).min(1.0);
@@ -4321,7 +4094,8 @@ pub fn tick_vfx_and_pools(
                             r * 0.64,
                         )),
                     ));
-                    // 18 sculpted 4-faceted ridged diamond `jian` celestial spirit blades plunging straight down
+                    // M79: 18 sculpted Blender 5.3.0 Song Longquan Jade-Gold Flying Jian (`m79_jade_flying_sword.glb`)
+                    // plunging tip-down (-Y via -PI/2 X-rotation from -Z forward!) across the Bagua sword array!
                     for k in 0..18 {
                         let ring_idx = k % 3;
                         let rad = r * match ring_idx {
@@ -4331,66 +4105,27 @@ pub fn tick_vfx_and_pools(
                         };
                         let a = (k as f32 / 18.0) * std::f32::consts::TAU + ring_idx as f32 * 0.42;
                         let height_y = 2.05 + ((k * 37) % 10) as f32 * 0.38;
-                        let blade_len = if ring_idx == 2 { 3.55 } else { 2.70 };
+                        let sw_scale = if ring_idx == 2 { 1.48 } else { 1.15 };
                         let sx = a.cos() * rad;
                         let sz = a.sin() * rad;
                         p.spawn((
+                            WorldAssetRoot(assets.glb_m79_jade_flying_sword.clone()),
                             Transform::from_xyz(sx, height_y, sz)
-                                .with_rotation(Quat::from_rotation_y(-a)),
-                            Visibility::Visible,
-                        ))
-                        .with_children(|sw| {
-                            sw.spawn((
-                                Mesh3d(assets.jian_blade.clone()),
-                                MeshMaterial3d(blade_ink.clone()),
-                                NotShadowCaster,
-                                Transform::from_scale(Vec3::new(1.55, blade_len * 1.03, 1.25)),
-                            ));
-                            sw.spawn((
-                                Mesh3d(assets.jian_blade.clone()),
-                                MeshMaterial3d(blade_steel.clone()),
-                                NotShadowCaster,
-                                Transform::from_scale(Vec3::new(1.05, blade_len, 1.48)),
-                            ));
-                            sw.spawn((
-                                Mesh3d(assets.cube.clone()),
-                                MeshMaterial3d(guard_gold.clone()),
-                                NotShadowCaster,
-                                Transform::from_xyz(0.0, blade_len * 0.50, 0.0)
-                                    .with_scale(Vec3::new(0.58, 0.11, 0.13)),
-                            ));
-                            sw.spawn((
-                                Mesh3d(assets.cyl.clone()),
-                                MeshMaterial3d(blade_ink.clone()),
-                                NotShadowCaster,
-                                Transform::from_xyz(0.0, blade_len * 0.50 + 0.34, 0.0)
-                                    .with_scale(Vec3::new(0.052, 0.56, 0.052)),
-                            ));
-                        });
+                                .with_rotation(
+                                    Quat::from_rotation_y(-a)
+                                        * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                                )
+                                .with_scale(Vec3::splat(sw_scale)),
+                        ));
                     }
-                    // Towering central sculpted sovereign imperial-gold *jian* greatsword
-                    p.spawn((Transform::from_xyz(0.0, 3.85, 0.0), Visibility::Visible))
-                        .with_children(|king| {
-                            king.spawn((
-                                Mesh3d(assets.jian_blade.clone()),
-                                MeshMaterial3d(blade_ink),
-                                NotShadowCaster,
-                                Transform::from_scale(Vec3::new(3.2, 5.7, 2.2)),
-                            ));
-                            king.spawn((
-                                Mesh3d(assets.jian_blade.clone()),
-                                MeshMaterial3d(guard_gold.clone()),
-                                NotShadowCaster,
-                                Transform::from_scale(Vec3::new(2.15, 5.55, 2.75)),
-                            ));
-                            king.spawn((
-                                Mesh3d(assets.cube.clone()),
-                                MeshMaterial3d(guard_gold),
-                                NotShadowCaster,
-                                Transform::from_xyz(0.0, 2.75, 0.0)
-                                    .with_scale(Vec3::new(1.42, 0.22, 0.24)),
-                            ));
-                        });
+                    // Towering central sculpted sovereign Song Longquan Jade Greatsword
+                    p.spawn((
+                        WorldAssetRoot(assets.glb_m79_jade_flying_sword.clone()),
+                        Transform::from_xyz(0.0, 3.85, 0.0)
+                            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::splat(2.45)),
+                    ));
+                    let _ = (blade_steel, blade_ink, guard_gold);
                 }
                 SkillFieldKind::MagmaDomainUlt => {
                     let rim_gold = hdr_mat(
@@ -4629,32 +4364,22 @@ pub fn tick_vfx_and_pools(
                                 .with_scale(Vec3::new(0.075, len, 0.075)),
                         ));
                     }
-                    // 14 Sky-Falling Starlight Celestial `jian` Swords plunging down across the chart!
+                    // M79: 14 sculpted Blender 5.3.0 Starlight Celestial `jian` Swords plunging across the Big Dipper chart!
                     for k in 0..14 {
                         let a = (k as f32 / 14.0) * std::f32::consts::TAU + 0.25;
                         let rad = r * if k % 2 == 0 { 0.82 } else { 0.44 };
                         let hy = 2.4 + ((k * 31) % 7) as f32 * 0.55;
                         p.spawn((
+                            WorldAssetRoot(assets.glb_m79_jade_flying_sword.clone()),
                             Transform::from_xyz(a.cos() * rad, hy, a.sin() * rad)
-                                .with_rotation(Quat::from_rotation_y(-a)),
-                            Visibility::Visible,
-                        ))
-                        .with_children(|sw| {
-                            sw.spawn((
-                                Mesh3d(assets.jian_blade.clone()),
-                                MeshMaterial3d(star_blade.clone()),
-                                NotShadowCaster,
-                                Transform::from_scale(Vec3::new(1.18, 3.15, 1.42)),
-                            ));
-                            sw.spawn((
-                                Mesh3d(assets.cube.clone()),
-                                MeshMaterial3d(star_gold.clone()),
-                                NotShadowCaster,
-                                Transform::from_xyz(0.0, 1.56, 0.0)
-                                    .with_scale(Vec3::new(0.62, 0.11, 0.14)),
-                            ));
-                        });
+                                .with_rotation(
+                                    Quat::from_rotation_y(-a)
+                                        * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                                )
+                                .with_scale(Vec3::splat(1.25)),
+                        ));
                     }
+                    let _ = star_blade;
                 }
                 SkillFieldKind::FrostLotusField => {
                     let ice_rim = hdr_mat(
@@ -4664,33 +4389,18 @@ pub fn tick_vfx_and_pools(
                         0.88,
                         true,
                     );
-                    let ice_petal = hdr_mat(
-                        &mut materials,
-                        [0.64, 0.94, 1.0],
-                        [1.6, 3.8, 6.0],
-                        0.78,
-                        false,
-                    );
                     p.spawn((
                         Mesh3d(assets.ring_razor.clone()),
                         MeshMaterial3d(ice_rim.clone()),
                         NotShadowCaster,
                         Transform::from_scale(Vec3::new(r, 1.0, r)),
                     ));
-                    for k in 0..8 {
-                        let a = k as f32 * (std::f32::consts::TAU / 8.0);
-                        p.spawn((
-                            Mesh3d(assets.cone.clone()),
-                            MeshMaterial3d(ice_petal.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(a.cos() * (r * 0.64), 0.72, a.sin() * (r * 0.64))
-                                .with_rotation(
-                                    Quat::from_rotation_y(-a + std::f32::consts::FRAC_PI_2)
-                                        * Quat::from_rotation_x(0.55),
-                                )
-                                .with_scale(Vec3::new(0.42, 1.85, 0.22)),
-                        ));
-                    }
+                    // M79 sculpted 24-petal Frost Crystal Lotus crowning the persistent freezing domain!
+                    let f_scale = (r / 4.0).clamp(0.85, 1.35);
+                    p.spawn((
+                        WorldAssetRoot(assets.glb_m79_frost_crystal_lotus.clone()),
+                        Transform::from_xyz(0.0, 0.04, 0.0).with_scale(Vec3::splat(f_scale)),
+                    ));
                 }
                 SkillFieldKind::PeachBlossomCyclone => {
                     let pink_rim = hdr_mat(
@@ -4974,22 +4684,30 @@ pub fn sync_feilong_orbit_sentries(
         m(sim.player.elevation_mm) + 1.48,
         m(sim.player.z_mm),
     );
-    let orbit_r = 2.95f32;
-    let omega = 3.25f32;
+    let orbit_r = 3.25f32;
+    let omega = 2.85f32;
     for (seg, mut tf, mut vis) in &mut q {
         *vis = Visibility::Visible;
         let phase_off = f32::from(seg.dragon_idx) * std::f32::consts::PI;
-        let lag = f32::from(seg.seg_idx) * 0.19;
+        let lag = if seg.seg_idx == 0 {
+            0.0
+        } else {
+            0.66 + f32::from(seg.seg_idx - 1) * 0.14
+        };
         let a = t * omega + phase_off - lag;
         let a_next = a + 0.16;
-        let y_wave = (t * 6.2 + phase_off - f32::from(seg.seg_idx) * 0.42).sin() * 0.56;
-        let y_next = (t * 6.2 + phase_off - (f32::from(seg.seg_idx) - 0.8) * 0.42).sin() * 0.56;
-        let r_mod = orbit_r + (t * 4.4 - f32::from(seg.seg_idx) * 0.30).cos() * 0.24;
+        let y_wave = (t * 5.2 + phase_off - f32::from(seg.seg_idx) * 0.38).sin() * 0.48;
+        let y_next = (t * 5.2 + phase_off - (f32::from(seg.seg_idx) - 0.8) * 0.38).sin() * 0.48;
+        let r_mod = orbit_r + (t * 3.8 - f32::from(seg.seg_idx) * 0.25).cos() * 0.24;
         let p_now = center + Vec3::new(a.cos() * r_mod, y_wave, a.sin() * r_mod);
         let p_next = center + Vec3::new(a_next.cos() * r_mod, y_next, a_next.sin() * r_mod);
         tf.translation = p_now;
         if p_now.distance_squared(p_next) > 1e-5 {
             tf.look_at(p_next, Vec3::Y);
+            if seg.seg_idx == 0 {
+                // Majestic serpentine bank-roll as the sculpted jade-gold dragon sweeps around the Hero!
+                tf.rotate_local_z((t * 3.6 + phase_off).cos() * 0.24);
+            }
         }
         tf.scale = Vec3::splat(seg.base_scale * fade);
     }

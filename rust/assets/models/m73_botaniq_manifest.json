@@ -1,0 +1,94 @@
+{
+  "milestone": "M73",
+  "pipeline": "Parallel Blender 5.3.0 Botaniq-Grade Northern Song Vegetation & Flora GLB Bakery",
+  "asset_count": 6,
+  "wall_seconds": 2.54,
+  "cumulative_worker_seconds": 6.57,
+  "parallel_speedup": 2.59,
+  "assets": [
+    {
+      "file": "m73_botaniq_weeping_willow.glb",
+      "size_kib": 424.3,
+      "triangles": 893,
+      "packed_images": 4,
+      "mask_materials": 1,
+      "bounds_y": [
+        0.0,
+        7.794
+      ],
+      "has_tangents": true,
+      "key": "m73_botaniq_weeping_willow",
+      "bake_s": 0.89
+    },
+    {
+      "file": "m73_botaniq_taishan_pine.glb",
+      "size_kib": 368.7,
+      "triangles": 713,
+      "packed_images": 4,
+      "mask_materials": 1,
+      "bounds_y": [
+        0.0,
+        8.085
+      ],
+      "has_tangents": true,
+      "key": "m73_botaniq_taishan_pine",
+      "bake_s": 0.99
+    },
+    {
+      "file": "m73_botaniq_lingnan_banyan.glb",
+      "size_kib": 364.3,
+      "triangles": 1058,
+      "packed_images": 4,
+      "mask_materials": 1,
+      "bounds_y": [
+        0.0,
+        8.933
+      ],
+      "has_tangents": true,
+      "key": "m73_botaniq_lingnan_banyan",
+      "bake_s": 0.88
+    },
+    {
+      "file": "m73_botaniq_bamboo_grove.glb",
+      "size_kib": 284.5,
+      "triangles": 880,
+      "packed_images": 4,
+      "mask_materials": 1,
+      "bounds_y": [
+        0.0,
+        6.935
+      ],
+      "has_tangents": true,
+      "key": "m73_botaniq_bamboo_grove",
+      "bake_s": 0.88
+    },
+    {
+      "file": "m73_botaniq_peony_shrub.glb",
+      "size_kib": 1253.5,
+      "triangles": 6179,
+      "packed_images": 10,
+      "mask_materials": 1,
+      "bounds_y": [
+        0.0,
+        1.564
+      ],
+      "has_tangents": true,
+      "key": "m73_botaniq_peony_shrub",
+      "bake_s": 1.67
+    },
+    {
+      "file": "m73_botaniq_lotus_reed_cluster.glb",
+      "size_kib": 1158.8,
+      "triangles": 4054,
+      "packed_images": 12,
+      "mask_materials": 1,
+      "bounds_y": [
+        0.0,
+        1.809
+      ],
+      "has_tangents": true,
+      "key": "m73_botaniq_lotus_reed_cluster",
+      "bake_s": 1.26
+    }
+  ]
+}

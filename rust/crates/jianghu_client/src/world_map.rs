@@ -450,6 +450,8 @@ pub struct WorldMapLandmarkPin(pub usize);
 #[derive(Component)]
 pub struct WorldMapCircuitPin(pub usize);
 #[derive(Component)]
+pub struct WorldMapConvoyPin(pub usize);
+#[derive(Component)]
 pub struct WorldMapRouteDot(pub usize);
 #[derive(Component)]
 pub struct WorldMapCardRoot;
@@ -1182,6 +1184,39 @@ pub fn spawn_world_map_ui(
                                 });
                             }
 
+                            // M72: 12 Live Moving Imperial Song Convoy Seals (`舟`/`驼`/`车`/`舶`) on Empire Atlas!
+                            for cid in 0..jianghu_sim::EMPIRE_CONVOY_COUNT {
+                                let (glyph, col) = match cid {
+                                    0..=3 => ("舟", Color::srgb(0.18, 0.76, 0.68)),
+                                    4..=6 => ("驼", Color::srgb(0.92, 0.56, 0.20)),
+                                    7..=9 => ("车", Color::srgb(0.84, 0.72, 0.34)),
+                                    _ => ("舶", Color::srgb(0.32, 0.72, 0.94)),
+                                };
+                                vp.spawn((
+                                    WorldMapConvoyPin(cid),
+                                    Visibility::Hidden,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: Val::Px(17.0),
+                                        height: Val::Px(17.0),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        border: UiRect::all(Val::Px(1.2)),
+                                        border_radius: BorderRadius::all(Val::Px(8.5)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(col),
+                                    BorderColor::all(Color::srgb(0.98, 0.94, 0.80)),
+                                ))
+                                .with_children(|cp| {
+                                    cp.spawn((
+                                        Text::new(glyph),
+                                        font_px(&ui_font, 9.5),
+                                        TextColor(Color::srgb(0.08, 0.06, 0.05)),
+                                    ));
+                                });
+                            }
+
                             // Live Hero Position Seal (`君`)
                             vp.spawn((
                                 WorldMapHeroPin,
@@ -1654,6 +1689,7 @@ pub fn update_world_map_ui(
             Without<WorldMapHeroPin>,
             Without<WorldMapCircuitPin>,
             Without<WorldMapRouteDot>,
+            Without<WorldMapConvoyPin>,
         ),
     >,
     mut cir_q: Query<
@@ -1669,6 +1705,7 @@ pub fn update_world_map_ui(
             Without<WorldMapHeroPin>,
             Without<WorldMapLandmarkPin>,
             Without<WorldMapRouteDot>,
+            Without<WorldMapConvoyPin>,
         ),
     >,
     mut dot_q: Query<
@@ -1679,6 +1716,18 @@ pub fn update_world_map_ui(
             Without<WorldMapHeroPin>,
             Without<WorldMapLandmarkPin>,
             Without<WorldMapCircuitPin>,
+            Without<WorldMapConvoyPin>,
+        ),
+    >,
+    mut convoy_q: Query<
+        (&WorldMapConvoyPin, &mut Node, &mut Visibility),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapLandmarkPin>,
+            Without<WorldMapCircuitPin>,
+            Without<WorldMapRouteDot>,
         ),
     >,
     mut texts_q: Query<(
@@ -1717,6 +1766,9 @@ pub fn update_world_map_ui(
             *vis = Visibility::Hidden;
         }
         for (_, _, mut vis) in &mut dot_q {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis) in &mut convoy_q {
             *vis = Visibility::Hidden;
         }
         return;
@@ -1851,6 +1903,57 @@ pub fn update_world_map_ui(
         }
     }
 
+    // M72: Update 12 Live Moving Imperial Song Convoy Seals (`舟`/`驼`/`车`/`舶`) along real CHGIS routes!
+    let region_to_circuit = |reg: WorldRegionId| -> usize {
+        match reg {
+            WorldRegionId::BianjingMetro => 0,
+            WorldRegionId::QingheTown | WorldRegionId::TaishanAscent => 1,
+            WorldRegionId::LuoyangLongmen => 3,
+            WorldRegionId::YanyunPass => 6,
+            WorldRegionId::HuashanPrecipice | WorldRegionId::QilianWilds => 9,
+            WorldRegionId::DunhuangMogao => 10,
+            WorldRegionId::YangzhouCanal => 11,
+            WorldRegionId::LinanWestLake | WorldRegionId::SuzhouPeachTerrace => 13,
+            WorldRegionId::QuanzhouPort => 16,
+            WorldRegionId::ChengduBrocade => 17,
+            WorldRegionId::GuangzhouFanfang => 21,
+            _ => 1,
+        }
+    };
+    for (cp, mut node, mut vis) in &mut convoy_q {
+        if !empire_mode {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let Some(c) = sim.empire_transit.convoys.get(cp.0) else {
+            *vis = Visibility::Hidden;
+            continue;
+        };
+        let c0 = region_to_circuit(c.origin_region);
+        let c1 = region_to_circuit(c.dest_region);
+        let a0 = survey_pack
+            .circuit(c0 as u8)
+            .map_or(SONG_CIRCUITS[c0].anchor_km, |sc| sc.anchor_km);
+        let a1 = survey_pack
+            .circuit(c1 as u8)
+            .map_or(SONG_CIRCUITS[c1].anchor_km, |sc| sc.anchor_km);
+        let (p0, p1) = if c.macro_outbound { (a0, a1) } else { (a1, a0) };
+        let t = (f32::from(c.macro_progress_bps) / 10_000.0).clamp(0.0, 1.0);
+        let km_x = p0[0] as f32 + (p1[0] as f32 - p0[0] as f32) * t;
+        let km_y = p0[1] as f32 + (p1[1] as f32 - p0[1] as f32) * t;
+        let (vx, vy) = project_empire(km_x, km_y);
+        let bow = (t * std::f32::consts::PI).sin() * (if cp.0 % 2 == 0 { -10.0 } else { 10.0 });
+        let px = vx;
+        let py = vy + bow;
+        if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
+            *vis = Visibility::Inherited;
+            node.left = Val::Px(px - 8.5);
+            node.top = Val::Px(py - 8.5);
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
     // Update Vermilion Dashed Courier Route Line (`驿路导航`)
     let route_endpoints = if !empire_mode && let Some(pin_idx) = map.pinned_landmark {
         let lm = REGIONAL_LANDMARKS[pin_idx.min(REGIONAL_LANDMARKS.len() - 1)];
@@ -1938,12 +2041,14 @@ pub fn update_world_map_ui(
         } else if scale_bar.is_some() {
             text.0 = if empire_mode {
                 let li = (380.0 / (map.zoom / 0.54)).round() as i32;
+                let deliv = sim.empire_transit.total_deliveries;
+                let tax = sim.empire_transit.total_tariffs_collected_wen;
                 match locale.0 {
                     jianghu_core::UiLocale::En => format!(
-                        "N ↑  |  Real SRTM z6 DEM · ~{li} Li / Grid  |  Scroll to Zoom Regions · [F11] Lang"
+                        "N ↑ | SRTM z6 · ~{li} Li/Grid | 12 Imperial Convoys ({deliv} Trips · {tax}w Tax) | [F11] Lang"
                     ),
                     _ => format!(
-                        "北 ↑  |  SRTM z6 实测高程 · 计里画方约 {li} 里/格  |  滚轮下潜至十三域实景"
+                        "北 ↑ | SRTM实测 · 约{li}里/格 | 12支大宋水陆商队运转 ({deliv}趟 · 官税{tax}文) | 舟/驼/车/舶"
                     ),
                 }
             } else {

@@ -1192,6 +1192,90 @@ impl ParticlePool {
                     self.emit(slot);
                 }
             }
+            SimVfxKind::PerilousWarningSeal => {
+                for _ in 0..22 {
+                    let a = self.range(0.0, TAU);
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::CrimsonPhoenixPlume,
+                        pos: pos + Vec3::new(a.cos() * 0.55, self.range(-0.2, 0.5), a.sin() * 0.55),
+                        vel: Vec3::new(a.cos() * 4.2, self.range(1.2, 3.8), a.sin() * 4.2),
+                        drag: 0.91,
+                        lifetime: self.range(0.32, 0.62),
+                        size_start: Vec2::new(0.14, 0.42),
+                        size_end: Vec2::splat(0.04),
+                        spin: self.range(-6.0, 6.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SimVfxKind::SanfenTriElementSphere => {
+                for i in 0..36 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.5, 2.8);
+                    let pkind = match i % 3 {
+                        0 => ParticleKind::FrostCrystal,
+                        1 => ParticleKind::GoldFlare,
+                        _ => ParticleKind::JadeSlashSpark,
+                    };
+                    let slot = ParticleSlot {
+                        kind: pkind,
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.1, 2.6), a.sin() * rad),
+                        vel: Vec3::new(-a.sin() * 4.4, self.range(0.8, 3.6), a.cos() * 4.4),
+                        drag: 0.94,
+                        lifetime: self.range(0.55, 1.15),
+                        size_start: Vec2::splat(self.range(0.24, 0.46)),
+                        size_end: Vec2::splat(0.05),
+                        spin: self.range(-5.0, 5.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SimVfxKind::SeeThroughCounterFlash | SimVfxKind::DeathblowExecution => {
+                let count = if matches!(kind, SimVfxKind::DeathblowExecution) {
+                    42
+                } else {
+                    26
+                };
+                for i in 0..count {
+                    let a = self.range(0.0, TAU);
+                    let spd = self.range(3.5, 8.6);
+                    let slot = ParticleSlot {
+                        kind: if i % 2 == 0 {
+                            ParticleKind::GoldFlare
+                        } else {
+                            ParticleKind::CrimsonPhoenixPlume
+                        },
+                        pos: pos + Vec3::new(a.cos() * 0.4, self.range(-0.3, 0.8), a.sin() * 0.4),
+                        vel: Vec3::new(a.cos() * spd, self.range(1.4, 5.2), a.sin() * spd),
+                        drag: 0.90,
+                        lifetime: self.range(0.32, 0.72),
+                        size_start: Vec2::new(0.16, 0.52),
+                        size_end: Vec2::splat(0.04),
+                        spin: self.range(-7.0, 7.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SimVfxKind::ShadowCloneDecoy => {
+                for _ in 0..24 {
+                    let a = self.range(0.0, TAU);
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::GoldFlare,
+                        pos: pos + Vec3::new(a.cos() * 0.6, self.range(-0.6, 1.1), a.sin() * 0.6),
+                        vel: Vec3::new(a.cos() * 2.4, self.range(1.5, 3.8), a.sin() * 2.4),
+                        drag: 0.93,
+                        lifetime: self.range(0.42, 0.85),
+                        size_start: Vec2::splat(self.range(0.20, 0.38)),
+                        size_end: Vec2::splat(0.04),
+                        spin: self.range(-4.0, 4.0),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
         }
     }
 

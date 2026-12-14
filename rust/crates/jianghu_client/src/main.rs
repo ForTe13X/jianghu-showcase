@@ -5,13 +5,16 @@
 
 mod actors;
 mod audio_synth;
+mod botaniq_flora;
 mod capture;
 mod character_ui;
 mod chunk_stream;
 mod crowd_vat;
 mod distant_lod;
+mod empire_transit_render;
 mod foliage_arch;
 mod hud;
+mod m76_atmosphere_wildlife;
 mod macro_streaming;
 mod open_road_render;
 mod particles;
@@ -35,8 +38,9 @@ mod wuxia_overlay;
 use actors::{
     m, spawn_actors, sync_articulated_npc_and_creature_limbs, sync_boss_skinned_animations,
     sync_hero_activity_bones_and_weapons, sync_hero_skinned_animation, sync_hero_uniform_and_aura,
-    sync_hm08_facs_and_npc_clips, sync_horse_mounts, sync_mountain_trial_bosses_and_rim_light,
-    sync_npcs_and_projectiles, sync_player_and_telegraph,
+    sync_hm08_facs_and_npc_clips, sync_horse_mounts, sync_m81_squads_and_lair_props,
+    sync_mountain_trial_bosses_and_rim_light, sync_npcs_and_projectiles, sync_player_and_telegraph,
+    sync_wuxia_legend_bosses,
 };
 use audio_synth::{LiveAudioBank, ZoneTheme};
 use bevy::{
@@ -71,6 +75,7 @@ use bevy::{
     window::{PrimaryWindow, WindowResolution},
     winit::WinitPlugin,
 };
+use botaniq_flora::{spawn_core_hub_botaniq_enrichment, sync_botaniq_wind_and_seasons};
 use capture::{CAPTURE_HEIGHT, CAPTURE_WIDTH, OffscreenCapture, request_capture_frame};
 use character_ui::{
     CharacterDrawerState, DrawerTab, PendingUiIntent, handle_character_drawer_clicks,
@@ -80,6 +85,9 @@ use character_ui::{
 use chunk_stream::{init_continent_chunk_streamer, sync_continent_chunk_streamer};
 use crowd_vat::{SongCrowdVatPlugin, sync_song_crowd_vat};
 use distant_lod::{init_distant_lod, sync_distant_lod};
+use empire_transit_render::{
+    spawn_convoy_ambush_raiders, sync_convoy_ambush_raiders, sync_empire_transit_convoys,
+};
 use hud::{
     ActiveUiLocale, EldenCrossState, HudDebugState, spawn_hud, update_boss_bar_hud,
     update_elden_cross_hud, update_hud_caption_and_combo, update_hud_deck, update_hud_mmorpg_icons,
@@ -87,6 +95,9 @@ use hud::{
 };
 use jianghu_core::{ContentRegistry, SaveSnapshot};
 use jianghu_sim::{DEFAULT_POPULATION, PlayerIntent, RAGE_MAX_BPS, SimWorld};
+use m76_atmosphere_wildlife::{
+    spawn_m76_atmosphere_and_core_wildlife, sync_m76_atmosphere_and_wildlife,
+};
 use macro_streaming::{MacroRegionStreamer, sync_dynamic_macro_region_streaming};
 use open_road_render::{spawn_open_road_world, sync_open_road_world_and_hud};
 use particles::{init_particle_pool, tick_particle_pool};
@@ -100,8 +111,9 @@ use std::{
     time::{Duration, Instant},
 };
 use textures::{
-    GeoTerrainMaterial, ProceduralTextures, SongLatticeWindowMaterial, SongWaterMaterial,
-    SongWeatheredFacadeMaterial, SongWetPavementMaterial,
+    BotaniqWindMaterial, GeoTerrainMaterial, ProceduralTextures, SongLatticeWindowMaterial,
+    SongMacroTerrainMaterial, SongWaterMaterial, SongWeatheredFacadeMaterial,
+    SongWetPavementMaterial,
 };
 use tomb_render::{spawn_overworld_tomb_entrances, sync_tomb_dungeon_scene};
 use track_qa::LifetimeTrackRecorder;
@@ -238,6 +250,30 @@ impl LaunchConfig {
                     cfg.showcase = Some(ShowcaseKind::Wave2ContinentExpansionM70)
                 }
                 "--m71-wave3-capstone" => cfg.showcase = Some(ShowcaseKind::Wave3CapstoneM71),
+                "--m72-empire-transit" => {
+                    cfg.showcase = Some(ShowcaseKind::EmpireTransitChiaroscuroM72)
+                }
+                "--m73-botaniq-convoy" => {
+                    cfg.showcase = Some(ShowcaseKind::BotaniqEcosystemConvoyM73)
+                }
+                "--m74-wind-terrain-escort" => {
+                    cfg.showcase = Some(ShowcaseKind::WindTerrainAmbushM74)
+                }
+                "--m75-horizon-biomech" => {
+                    cfg.showcase = Some(ShowcaseKind::SeamlessHorizonBiomechM75)
+                }
+                "--m76-celestial-wildlife" => {
+                    cfg.showcase = Some(ShowcaseKind::CelestialWildlifeM76)
+                }
+                "--m77-wuxia-ultimates-lotus" => {
+                    cfg.showcase = Some(ShowcaseKind::WuxiaUltimatesLotusM77)
+                }
+                "--m78-reactive-wildlife-soundscape" => {
+                    cfg.showcase = Some(ShowcaseKind::ReactiveWildlifeSoundscapeM78)
+                }
+                "--m79-wuxia-wave2" => cfg.showcase = Some(ShowcaseKind::WuxiaWave2M79),
+                "--m80-boss-legends" => cfg.showcase = Some(ShowcaseKind::BossLegendsM80),
+                "--m81-squads-lairs" => cfg.showcase = Some(ShowcaseKind::SquadsLairsM81),
                 "--cinematic" => {
                     cfg.cinematic_start = true;
                 }
@@ -397,6 +433,8 @@ fn main() {
         MaterialPlugin::<SongLatticeWindowMaterial>::default(),
         MaterialPlugin::<SongWetPavementMaterial>::default(),
         MaterialPlugin::<SongWeatheredFacadeMaterial>::default(),
+        MaterialPlugin::<SongMacroTerrainMaterial>::default(),
+        MaterialPlugin::<BotaniqWindMaterial>::default(),
         SongCrowdVatPlugin,
         SongClothPlugin,
     ))
@@ -471,9 +509,13 @@ fn main() {
                     sync_dynamic_macro_region_streaming,
                     sync_active_region_residency,
                     sync_wave1_regional_citizens,
+                    sync_empire_transit_convoys,
+                    sync_convoy_ambush_raiders,
                     sync_festival_sky_lanterns,
                     sync_player_and_telegraph,
                     sync_mountain_trial_bosses_and_rim_light,
+                    sync_wuxia_legend_bosses,
+                    sync_m81_squads_and_lair_props,
                     sync_hero_uniform_and_aura,
                     sync_hero_skinned_animation,
                     sync_hero_activity_bones_and_weapons,
@@ -491,6 +533,8 @@ fn main() {
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
                     sync_distant_lod,
+                    sync_botaniq_wind_and_seasons,
+                    sync_m76_atmosphere_and_wildlife,
                     sync_song_crowd_vat,
                     sync_character_preview_studio,
                 )
@@ -555,12 +599,16 @@ fn main() {
                     sync_dynamic_macro_region_streaming,
                     sync_active_region_residency,
                     sync_wave1_regional_citizens,
+                    sync_empire_transit_convoys,
+                    sync_convoy_ambush_raiders,
                     sync_festival_sky_lanterns,
                 )
                     .chain(),
                 (
                     sync_player_and_telegraph,
                     sync_mountain_trial_bosses_and_rim_light,
+                    sync_wuxia_legend_bosses,
+                    sync_m81_squads_and_lair_props,
                     sync_hero_uniform_and_aura,
                     sync_hero_skinned_animation,
                     sync_hero_activity_bones_and_weapons,
@@ -583,6 +631,8 @@ fn main() {
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
                     sync_distant_lod,
+                    sync_botaniq_wind_and_seasons,
+                    sync_m76_atmosphere_and_wildlife,
                     sync_song_crowd_vat,
                     sync_character_preview_studio,
                 )
@@ -631,6 +681,8 @@ struct SetupMaterialAssets<'w> {
     window_materials: ResMut<'w, Assets<SongLatticeWindowMaterial>>,
     wet_materials: ResMut<'w, Assets<SongWetPavementMaterial>>,
     facade_materials: ResMut<'w, Assets<SongWeatheredFacadeMaterial>>,
+    macro_terrain_materials: ResMut<'w, Assets<SongMacroTerrainMaterial>>,
+    wind_materials: ResMut<'w, Assets<BotaniqWindMaterial>>,
     wuxia_materials: ResMut<'w, Assets<WuxiaVfxMaterial>>,
 }
 
@@ -674,13 +726,22 @@ fn setup_scene(
         &tex,
         &sim.scene,
     );
+    // M73 Core Hub Botaniq Vegetation Enrichment (dense meadow carpets, canal lotus-reeds, willows, bamboo & peonies)
+    spawn_core_hub_botaniq_enrichment(
+        &mut commands,
+        &mut meshes,
+        &mut ext_mats.wind_materials,
+        &tex,
+    );
+    // M76 Four-Season Atmospheric Flora Particles + Core Hub Soaring Song Cranes & Qixia Pond Koi!
+    spawn_m76_atmosphere_and_core_wildlife(&mut commands, &mut meshes, &mut materials, &tex);
     // M71 True Dynamic GPU Macro-Region Residency Streaming:
     // Continent macro-regions (`R14–R21`) are NO LONGER statically spawned at startup;
     // `sync_dynamic_macro_region_streaming` spawns on demand & evicts LRU strictly at `<= 3` macros!
     init_distant_lod(
         &mut commands,
         &mut meshes,
-        &mut materials,
+        &mut ext_mats.macro_terrain_materials,
         &tex,
         cfg.seed,
         IVec2::new(sim.player.x_mm / 1000, sim.player.z_mm / 1000),
@@ -720,6 +781,7 @@ fn setup_scene(
         &tex,
         sim,
     );
+    spawn_convoy_ambush_raiders(&mut commands, &mut meshes, &mut materials, &tex);
     init_vfx(
         &mut commands,
         &mut meshes,
@@ -756,20 +818,21 @@ fn setup_scene(
     } else {
         1.24
     };
-    // M62/M64/M69 Filmic AgX — Song *Qinglü* Mineral-Pigment Color Grading:
-    // Net ~1.06x vibrance lifts AgX's subtle shoulder desaturation cleanly for rich Song foliage,
-    // emerald water & warm lacquer without ever pushing desert terracotta into neon (<0.6% sat!).
+    // M72 Vision3 Filmic AgX + Calibrated Cool Shadow-Toe Desaturation:
+    // Gently rolls off shadow chroma (`0.78`) to land right in the natural photographic sky-bounce zone
+    // (`sh_sat ~ 0.26-0.34`) while keeping crisp dark-to-bright dynamic range (`dr ~ 160+`, `crush < 1.5%`)
+    // and rich Song *Qinglü* midtone & highlight vibrance!
     let mut grading = ColorGrading::default();
     grading.global.post_saturation = 1.03;
-    grading.global.temperature = 0.010;
+    grading.global.temperature = 0.006;
     grading.global.tint = -0.005;
-    grading.shadows.contrast = 1.02;
-    grading.shadows.gain = 1.045;
-    grading.shadows.saturation = 1.04;
+    grading.shadows.contrast = 1.005;
+    grading.shadows.gain = 1.070;
+    grading.shadows.saturation = 0.69;
     grading.midtones.contrast = 1.08;
     grading.midtones.gamma = 0.970;
-    grading.midtones.saturation = 1.03;
-    grading.highlights.gain = 1.09;
+    grading.midtones.saturation = 1.04;
+    grading.highlights.gain = 1.13;
     grading.highlights.saturation = 0.93;
     let medium = scattering_mediums.add(ScatteringMedium::default());
 
@@ -842,13 +905,13 @@ fn setup_scene(
         },
         ScreenSpaceAmbientOcclusion {
             quality_level: ScreenSpaceAmbientOcclusionQualityLevel::Ultra,
-            radius: 0.76,
-            constant_object_thickness: 0.24,
+            radius: 0.68,
+            constant_object_thickness: 0.22,
         },
         ContactShadows {
             linear_steps: 24,
-            thickness: 0.075,
-            length: 0.42,
+            thickness: 0.070,
+            length: 0.36,
         },
         ShadowFilteringMethod::Gaussian,
         DistanceFog {
@@ -1292,6 +1355,13 @@ fn step_showcase_offscreen(
             sim.player.combo_timer > 0,
         );
         cap.audio.record_theme(tick, theme);
+        cap.audio.record_soundscape(
+            tick,
+            audio_synth::M78BiomeSoundscape::for_region(
+                sim.active_region,
+                jianghu_sim::SongSeason::from_day(sim.day_count),
+            ),
+        );
         cap.audio.record(tick, sim.audio_queue.drain(..));
     }
     dt_step.seconds = substeps as f32 / 60.0;
@@ -1836,6 +1906,8 @@ fn step_interactive_live(
         launch_voyage: None,
         cycle_festival,
         set_festival: None,
+        convoy_action: None,
+        start_legend_duel: None,
     };
 
     rig.accum_sec += dt;
@@ -2032,8 +2104,8 @@ fn update_camera(
                 }
             } else {
                 FogFalloff::Linear {
-                    start: 280.0,
-                    end: 2_600.0,
+                    start: 340.0,
+                    end: 3_400.0,
                 }
             };
             return;

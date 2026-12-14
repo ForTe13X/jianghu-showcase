@@ -149,6 +149,63 @@ impl MaterialExtension for SongWeatheredFacadeExt {
 
 pub type SongWeatheredFacadeMaterial = ExtendedMaterial<StandardMaterial, SongWeatheredFacadeExt>;
 
+/// M74 Stochastic World-Space Song Macro-Terrain Material (`千里江山 · 远黛重峦`):
+/// Eliminates elevation contour-line banding on Ring 2/3 clipmaps with domain-warped
+/// woodland canopy grain, organic steep crag rock, four-season ridges & Rayleigh aerial haze.
+#[derive(ShaderType, Clone, Debug)]
+pub struct SongMacroTerrainParams {
+    /// `x = season_f (0..3), y = wetness (0..1), z = mist_density (0..1), w = time_sec`
+    pub season_weather: Vec4,
+    /// `rgb = linear Rayleigh aerial scatter horizon tint, w = haze_strength`
+    pub haze_tint: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct SongMacroTerrainExt {
+    #[uniform(100)]
+    pub macro_cfg: SongMacroTerrainParams,
+}
+
+impl MaterialExtension for SongMacroTerrainExt {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/song_macro_terrain.wesl".into()
+    }
+}
+
+pub type SongMacroTerrainMaterial = ExtendedMaterial<StandardMaterial, SongMacroTerrainExt>;
+
+/// M74 Dynamic Wind-Driven Botaniq 5-Stratum Vegetation Sway & Four-Season Foliage Material:
+/// Root-locked dual-octave world-space wind gusts + seasonal hue/frost palette coupling.
+#[derive(ShaderType, Clone, Debug)]
+pub struct BotaniqWindParams {
+    /// `x = time_sec, y = wind_strength (0.2..1.35), z = wind_dir_x, w = wind_dir_z`
+    pub wind_params: Vec4,
+    /// `x = season_f (0..3), y = wetness (0..1), z = bend_scale, w = flower_preserve (0..1)`
+    pub season_params: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct BotaniqWindExt {
+    #[uniform(100)]
+    pub wind_cfg: BotaniqWindParams,
+}
+
+impl MaterialExtension for BotaniqWindExt {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/botaniq_wind.wesl".into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        "shaders/botaniq_wind.wesl".into()
+    }
+
+    fn prepass_vertex_shader() -> ShaderRef {
+        "shaders/botaniq_wind.wesl".into()
+    }
+}
+
+pub type BotaniqWindMaterial = ExtendedMaterial<StandardMaterial, BotaniqWindExt>;
+
 #[derive(Clone)]
 pub struct PbrTriple {
     pub diffuse: Handle<Image>,
@@ -512,19 +569,19 @@ pub struct ProceduralTextures {
     pub glb_tomb_portal_arch: Handle<WorldAsset>,
     pub glb_tomb_sarcophagus: Handle<WorldAsset>,
     pub glb_tomb_boss_crest: Handle<WorldAsset>,
-    // M38 CC0 MakeHuman HM08 27-Joint + 10-FACS Northern Song Dynasty Character Suite (6 Somatotypes)
+    // M38/M75 CC0 MakeHuman HM08 27-Joint + 10-FACS Northern Song Dynasty Character Suite (6 Somatotypes, 6 v38 Clips!)
     pub glb_m38_hero_xingzhe: Handle<WorldAsset>,
     pub m38_hero_anims: [Handle<AnimationClip>; 6],
     pub glb_m38_heroine_linwan: Handle<WorldAsset>,
-    pub m38_heroine_anims: [Handle<AnimationClip>; 4],
+    pub m38_heroine_anims: [Handle<AnimationClip>; 6],
     pub glb_m38_scholar_su: Handle<WorldAsset>,
-    pub m38_scholar_anims: [Handle<AnimationClip>; 4],
+    pub m38_scholar_anims: [Handle<AnimationClip>; 6],
     pub glb_m38_merchant_zhang: Handle<WorldAsset>,
-    pub m38_merchant_anims: [Handle<AnimationClip>; 4],
+    pub m38_merchant_anims: [Handle<AnimationClip>; 6],
     pub glb_m38_constable_zhan: Handle<WorldAsset>,
-    pub m38_constable_anims: [Handle<AnimationClip>; 4],
+    pub m38_constable_anims: [Handle<AnimationClip>; 6],
     pub glb_m38_warlord_hu: Handle<WorldAsset>,
-    pub m38_warlord_anims: [Handle<AnimationClip>; 4],
+    pub m38_warlord_anims: [Handle<AnimationClip>; 6],
     // M39 Northern Song Photorealistic Culinary & Gastronomy 3D Hero Assets (Blender 5.3)
     pub glb_m39_banquet_feast: Handle<WorldAsset>,
     pub glb_m39_diancha_tea: Handle<WorldAsset>,
@@ -588,6 +645,37 @@ pub struct ProceduralTextures {
     pub glb_m71_arab_dhow_ship: Handle<WorldAsset>,
     pub glb_m71_taishan_nantianmen: Handle<WorldAsset>,
     pub glb_m71_taishan_fengshan_altar: Handle<WorldAsset>,
+    // M72 Imperial 21-Region Caravan, Grand Canal Barge & Logistics Hero PBR GLBs (Blender 5.3)
+    pub glb_m72_grand_canal_grain_barge: Handle<WorldAsset>,
+    pub glb_m72_silk_road_camel_caravan: Handle<WorldAsset>,
+    pub glb_m72_imperial_ox_cart: Handle<WorldAsset>,
+    // M73 Botaniq-Grade Multi-Stratum Northern Song Vegetation & Flora Hero GLBs (Blender 5.3)
+    pub glb_m73_botaniq_weeping_willow: Handle<WorldAsset>,
+    pub glb_m73_botaniq_taishan_pine: Handle<WorldAsset>,
+    pub glb_m73_botaniq_lingnan_banyan: Handle<WorldAsset>,
+    pub glb_m73_botaniq_bamboo_grove: Handle<WorldAsset>,
+    pub glb_m73_botaniq_peony_shrub: Handle<WorldAsset>,
+    pub glb_m73_botaniq_lotus_reed_cluster: Handle<WorldAsset>,
+    // M76 Sculpted Celestial Jade-Gold Dragon VFX + Ambient Song Red-Crowned Crane & Pond Koi GLBs
+    pub glb_m76_celestial_jade_dragon: Handle<WorldAsset>,
+    pub glb_m76_jiangnan_white_crane: Handle<WorldAsset>,
+    pub glb_m76_pond_koi_carp: Handle<WorldAsset>,
+    // M77 Sculpted Wuxia Ultimates (`天下无狗` Earth Dragon & `北斗神兽` Astral Guardian) + Floating Song Lotus
+    pub glb_m77_tianxia_earth_dragon: Handle<WorldAsset>,
+    pub glb_m77_beidou_mythic_guardian: Handle<WorldAsset>,
+    pub glb_m77_floating_lotus_bloom: Handle<WorldAsset>,
+    // M79 Sculpted Wuxia Ultimates Wave 2 (`达摩金钟掌` Buddha Bell, `冰魄广寒莲` Frost Lotus, `万剑归宗` Jade Sword)
+    pub glb_m79_golden_buddha_bell: Handle<WorldAsset>,
+    pub glb_m79_frost_crystal_lotus: Handle<WorldAsset>,
+    pub glb_m79_jade_flying_sword: Handle<WorldAsset>,
+    // M80 Tiered Wuxia Boss Legends & Sekiro/Wukong ACT VFX (`三分归元气` Sphere, `危` Perilous Seal, Sovereign Back Halo)
+    pub glb_m80_xiongba_sanfen_sphere: Handle<WorldAsset>,
+    pub glb_m80_perilous_kanji_seal: Handle<WorldAsset>,
+    pub glb_m80_boss_legend_crown_aura: Handle<WorldAsset>,
+    // M81 Open-World Boss Lair Destructible Cover & War-Banner GLBs (`雕龙石柱 / 玄铁战鼎 / 秘境战旗`)
+    pub glb_m81_song_dragon_pillar: Handle<WorldAsset>,
+    pub glb_m81_iron_war_brazier: Handle<WorldAsset>,
+    pub glb_m81_lair_war_banner: Handle<WorldAsset>,
     // M39 Northern Song Indoor & Outdoor Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂立轴`)
     pub m39_signage: [Handle<Image>; 14],
     // Single-primitive meshes for GPU-instanced 1,600+ crowd citizens
@@ -892,6 +980,30 @@ impl ProceduralTextures {
             glb_m71_arab_dhow_ship: glb("m71_wave3/m71_arab_dhow_ship"),
             glb_m71_taishan_nantianmen: glb("m71_wave3/m71_taishan_nantianmen"),
             glb_m71_taishan_fengshan_altar: glb("m71_wave3/m71_taishan_fengshan_altar"),
+            glb_m72_grand_canal_grain_barge: glb("m72_transit/m72_grand_canal_grain_barge"),
+            glb_m72_silk_road_camel_caravan: glb("m72_transit/m72_silk_road_camel_caravan"),
+            glb_m72_imperial_ox_cart: glb("m72_transit/m72_imperial_ox_cart"),
+            glb_m73_botaniq_weeping_willow: glb("m73_botaniq/m73_botaniq_weeping_willow"),
+            glb_m73_botaniq_taishan_pine: glb("m73_botaniq/m73_botaniq_taishan_pine"),
+            glb_m73_botaniq_lingnan_banyan: glb("m73_botaniq/m73_botaniq_lingnan_banyan"),
+            glb_m73_botaniq_bamboo_grove: glb("m73_botaniq/m73_botaniq_bamboo_grove"),
+            glb_m73_botaniq_peony_shrub: glb("m73_botaniq/m73_botaniq_peony_shrub"),
+            glb_m73_botaniq_lotus_reed_cluster: glb("m73_botaniq/m73_botaniq_lotus_reed_cluster"),
+            glb_m76_celestial_jade_dragon: glb("m76_celestial_wildlife/m76_celestial_jade_dragon"),
+            glb_m76_jiangnan_white_crane: glb("m76_celestial_wildlife/m76_jiangnan_white_crane"),
+            glb_m76_pond_koi_carp: glb("m76_celestial_wildlife/m76_pond_koi_carp"),
+            glb_m77_tianxia_earth_dragon: glb("m77_wuxia_lotus/m77_tianxia_earth_dragon"),
+            glb_m77_beidou_mythic_guardian: glb("m77_wuxia_lotus/m77_beidou_mythic_guardian"),
+            glb_m77_floating_lotus_bloom: glb("m77_wuxia_lotus/m77_floating_lotus_bloom"),
+            glb_m79_golden_buddha_bell: glb("m79_wuxia_wave2/m79_golden_buddha_bell"),
+            glb_m79_frost_crystal_lotus: glb("m79_wuxia_wave2/m79_frost_crystal_lotus"),
+            glb_m79_jade_flying_sword: glb("m79_wuxia_wave2/m79_jade_flying_sword"),
+            glb_m80_xiongba_sanfen_sphere: glb("m80_boss_legends/m80_xiongba_sanfen_sphere"),
+            glb_m80_perilous_kanji_seal: glb("m80_boss_legends/m80_perilous_kanji_seal"),
+            glb_m80_boss_legend_crown_aura: glb("m80_boss_legends/m80_boss_legend_crown_aura"),
+            glb_m81_song_dragon_pillar: glb("m81_boss_lairs/m81_song_dragon_pillar"),
+            glb_m81_iron_war_brazier: glb("m81_boss_lairs/m81_iron_war_brazier"),
+            glb_m81_lair_war_banner: glb("m81_boss_lairs/m81_lair_war_banner"),
             m39_signage: [
                 asset_server.load("textures/m39_signage/plaque_qinghe_winehouse.png"),
                 asset_server.load("textures/m39_signage/plaque_jianzhan_teahouse.png"),
@@ -1143,6 +1255,30 @@ impl ProceduralTextures {
             &self.glb_m71_arab_dhow_ship,
             &self.glb_m71_taishan_nantianmen,
             &self.glb_m71_taishan_fengshan_altar,
+            &self.glb_m72_grand_canal_grain_barge,
+            &self.glb_m72_silk_road_camel_caravan,
+            &self.glb_m72_imperial_ox_cart,
+            &self.glb_m73_botaniq_weeping_willow,
+            &self.glb_m73_botaniq_taishan_pine,
+            &self.glb_m73_botaniq_lingnan_banyan,
+            &self.glb_m73_botaniq_bamboo_grove,
+            &self.glb_m73_botaniq_peony_shrub,
+            &self.glb_m73_botaniq_lotus_reed_cluster,
+            &self.glb_m76_celestial_jade_dragon,
+            &self.glb_m76_jiangnan_white_crane,
+            &self.glb_m76_pond_koi_carp,
+            &self.glb_m77_tianxia_earth_dragon,
+            &self.glb_m77_beidou_mythic_guardian,
+            &self.glb_m77_floating_lotus_bloom,
+            &self.glb_m79_golden_buddha_bell,
+            &self.glb_m79_frost_crystal_lotus,
+            &self.glb_m79_jade_flying_sword,
+            &self.glb_m80_xiongba_sanfen_sphere,
+            &self.glb_m80_perilous_kanji_seal,
+            &self.glb_m80_boss_legend_crown_aura,
+            &self.glb_m81_song_dragon_pillar,
+            &self.glb_m81_iron_war_brazier,
+            &self.glb_m81_lair_war_banner,
             &self.prop_market_crates,
             &self.prop_stoneware,
             &self.prop_marsh_rug,

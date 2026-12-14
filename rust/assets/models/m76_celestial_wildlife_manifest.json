@@ -1,0 +1,48 @@
+{
+  "milestone": "M76",
+  "wall_s": 2.84,
+  "assets": {
+    "m76_pond_koi_carp": {
+      "bytes": 95388,
+      "tris": 646,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        0.284,
+        0.195,
+        0.657
+      ],
+      "y_min": -0.068,
+      "y_max": 0.127,
+      "span_max_m": 0.657,
+      "wall_s": 1.88
+    },
+    "m76_jiangnan_white_crane": {
+      "bytes": 106292,
+      "tris": 860,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        2.189,
+        0.307,
+        1.58
+      ],
+      "y_min": -0.095,
+      "y_max": 0.212,
+      "span_max_m": 2.189,
+      "wall_s": 1.98
+    },
+    "m76_celestial_jade_dragon": {
+      "bytes": 456120,
+      "tris": 4264,
+      "has_tangents": true,
+      "extent_xyz_m": [
+        1.282,
+        1.054,
+        2.835
+      ],
+      "y_min": -0.388,
+      "y_max": 0.666,
+      "span_max_m": 2.835,
+      "wall_s": 2.0
+    }
+  }
+}

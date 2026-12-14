@@ -24,14 +24,20 @@ use rustc_hash::FxHashMap;
 
 use crate::{
     SimRes,
-    textures::ProceduralTextures,
+    textures::{
+        ProceduralTextures, SongMacroTerrainExt, SongMacroTerrainMaterial, SongMacroTerrainParams,
+    },
     world_render::{CameraMode, OverworldGroundSlab},
 };
 
 pub const RING2_CELL_M: i32 = 96;
 pub const RING3_CELL_M: i32 = RING2_CELL_M * 4; // 384 m
-pub const MAX_INFLIGHT_LOD_TASKS: usize = 8;
-pub const MAX_LOD_COMMITS_PER_FRAME: usize = 6;
+/// M75 (`survival-lab v39` Seamless Open-World Horizon):
+/// Ring 3 sweeps `c3 - 8 .. c3 + 8` (`16 × 384 m = 6,144 m` = **`6.14 km` seamless horizon diameter**!)
+pub const RING3_HALF_CELLS: i32 = 8;
+pub const RING3_HORIZON_DIAMETER_M: i32 = RING3_CELL_M * (RING3_HALF_CELLS * 2); // 6,144 m (6.14 km)
+pub const MAX_INFLIGHT_LOD_TASKS: usize = 12;
+pub const MAX_LOD_COMMITS_PER_FRAME: usize = 10;
 pub const LOD_COMMIT_BUDGET: Duration = Duration::from_micros(600);
 
 const RING2_SUBDIV: usize = 8; // 12 m step
@@ -99,7 +105,7 @@ pub struct DistantLodState {
     spawned: FxHashMap<(LodRing, IVec2), (DistantCellKey, Entity)>,
     inflight: FxHashMap<DistantCellKey, Task<BuiltDistantCell>>,
     ready: VecDeque<BuiltDistantCell>,
-    material: Option<Handle<StandardMaterial>>,
+    material: Option<Handle<SongMacroTerrainMaterial>>,
     pub total_committed_cells: u64,
     pub total_triangles: usize,
 }
@@ -118,8 +124,9 @@ impl DistantLodState {
     }
 }
 
-/// Computes the deterministic Ring 2 (`96 m`, `>= 576 m` radius) + Ring 3 (`384 m`, `>= 1.92 km`
-/// radius) macro-cell grid aligned to `RING3_CELL_M` boundaries so Ring 2 ↔ Ring 3 edges snap cleanly.
+/// Computes the deterministic Ring 2 (`96 m`, `>= 576 m` radius) + Ring 3 (`384 m`, `>= 2.88 km`
+/// radius / **`6.14 km` diameter** per `survival-lab v39`!) macro-cell grid aligned to `RING3_CELL_M`
+/// boundaries so Ring 2 ↔ Ring 3 shared edges snap watertight with zero T-junction cracks.
 pub fn desired_ring_cells(player_m: IVec2) -> Vec<(LodRing, IVec2, u8)> {
     let half3 = RING3_CELL_M / 2;
     let c3x = (player_m.x + half3).div_euclid(RING3_CELL_M);
@@ -130,17 +137,17 @@ pub fn desired_ring_cells(player_m: IVec2) -> Vec<(LodRing, IVec2, u8)> {
     let r2_min_z3 = c3z - 2;
     let r2_max_z3 = c3z + 2;
 
-    let r3_min_x3 = c3x - 5;
-    let r3_max_x3 = c3x + 5;
-    let r3_min_z3 = c3z - 5;
-    let r3_max_z3 = c3z + 5;
+    let r3_min_x3 = c3x - RING3_HALF_CELLS;
+    let r3_max_x3 = c3x + RING3_HALF_CELLS;
+    let r3_min_z3 = c3z - RING3_HALF_CELLS;
+    let r3_max_z3 = c3z + RING3_HALF_CELLS;
 
     let r2_min_x = r2_min_x3 * 4;
     let r2_max_x = r2_max_x3 * 4;
     let r2_min_z = r2_min_z3 * 4;
     let r2_max_z = r2_max_z3 * 4;
 
-    let mut out = Vec::with_capacity(256 + 84);
+    let mut out = Vec::with_capacity(256 + 240);
     for mz in r2_min_z..r2_max_z {
         for mx in r2_min_x..r2_max_x {
             let min_x = mx * RING2_CELL_M;
@@ -309,7 +316,7 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
             normals.push(normal.to_array());
             uvs.push([
                 (origin.x as f32 + lx) * uv_scale,
-                (origin.y as f32 + lz) * uv_scale + h * 0.055,
+                (origin.y as f32 + lz) * uv_scale,
             ]);
             colors.push(biome_vertex_color(biomes[idx], h, slope, snows[idx]));
         }
@@ -386,26 +393,31 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
     }
 }
 
-/// Initializes the shared KTX2 PBR distant clipmap material and synchronously primes the initial
-/// Ring 2 (`96 m`) & Ring 3 (`384 m`) horizon around `(0, 0)` so frame 0 has zero horizon pop-in.
+/// Initializes the shared M74 stochastic world-space Song macro-terrain material and synchronously
+/// primes the initial Ring 2 (`96 m`) & Ring 3 (`384 m`) horizon around `(0, 0)` with zero pop-in.
 pub fn init_distant_lod(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    tex: &ProceduralTextures,
+    macro_materials: &mut Assets<SongMacroTerrainMaterial>,
+    _tex: &ProceduralTextures,
     seed: u64,
     player_m: IVec2,
 ) {
-    let mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        base_color_texture: Some(tex.cliff_strata.diffuse.clone()),
-        normal_map_texture: Some(tex.cliff_strata.normal.clone()),
-        occlusion_texture: Some(tex.cliff_strata.arm.clone()),
-        metallic_roughness_texture: Some(tex.cliff_strata.arm.clone()),
-        perceptual_roughness: 0.90,
-        metallic: 0.0,
-        reflectance: 0.24,
-        ..default()
+    let mat = macro_materials.add(SongMacroTerrainMaterial {
+        base: StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: 0.92,
+            metallic: 0.0,
+            reflectance: 0.20,
+            ..default()
+        },
+        extension: SongMacroTerrainExt {
+            macro_cfg: SongMacroTerrainParams {
+                season_weather: Vec4::new(0.0, 0.0, 0.22, 0.0),
+                // Cool mineral-azure *Qinglv Shanshui* Rayleigh sky scatter tint (linear)
+                haze_tint: Vec4::new(0.24, 0.36, 0.48, 0.62),
+            },
+        },
     });
     let mut state = DistantLodState {
         seed,
@@ -445,8 +457,8 @@ pub fn init_distant_lod(
     }
     let (r2, r3) = state.ring_counts();
     println!(
-        "[jianghu_distant_lod] primed Ring2={r2} (96m) + Ring3={r3} (384m) clipmap cells ({} tris, watertight borders)",
-        state.total_triangles
+        "[jianghu_distant_lod] primed v39 6.14km horizon: Ring2={r2} (96m) + Ring3={r3} (384m, {}m dia) ({} tris, watertight borders)",
+        RING3_HORIZON_DIAMETER_M, state.total_triangles
     );
     commands.insert_resource(state);
 }
@@ -458,6 +470,7 @@ pub fn sync_distant_lod(
     sim_res: Res<SimRes>,
     _cam_mode: Res<CameraMode>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut macro_materials: ResMut<Assets<SongMacroTerrainMaterial>>,
     mut state: ResMut<DistantLodState>,
 ) {
     let sim = &sim_res.0;
@@ -468,13 +481,42 @@ pub fn sync_distant_lod(
         return;
     };
 
+    // M74: Drive Four-Season mountain ridge palette & Rayleigh aerial perspective mist from live sim!
+    if let Some(mut m) = macro_materials.get_mut(&mat) {
+        let season_u8 = if sim.festivals.manual_override_ticks > 0 {
+            sim.festivals.active as u8
+        } else {
+            jianghu_sim::weather::SongSeason::from_day(sim.day_count) as u8
+        };
+        let season_f = f32::from(season_u8);
+        let (wetness, mist) = match sim.weather.regime {
+            jianghu_sim::WeatherRegime::ClearSunlit => (0.0, 0.24),
+            jianghu_sim::WeatherRegime::GoldenAfterglow => (0.0, 0.30),
+            jianghu_sim::WeatherRegime::MountainMist => (0.28, 0.72),
+            jianghu_sim::WeatherRegime::JiangnanRain => (0.82, 0.62),
+            jianghu_sim::WeatherRegime::AlpineSnow => (0.20, 0.52),
+            jianghu_sim::WeatherRegime::MonsoonSquall => (0.95, 0.76),
+        };
+        m.extension.macro_cfg.season_weather =
+            Vec4::new(season_f, wetness, mist, sim.tick as f32 / 60.0);
+        m.extension.macro_cfg.haze_tint = match sim.weather.regime {
+            jianghu_sim::WeatherRegime::GoldenAfterglow => Vec4::new(0.42, 0.34, 0.28, 0.62),
+            jianghu_sim::WeatherRegime::AlpineSnow => Vec4::new(0.36, 0.43, 0.52, 0.68),
+            _ => Vec4::new(0.24, 0.36, 0.48, 0.62),
+        };
+    }
+
     let px_m = sim.player.x_mm / 1000;
     let pz_m = sim.player.z_mm / 1000;
     let p_cell = IVec2::new(px_m.div_euclid(RING2_CELL_M), pz_m.div_euclid(RING2_CELL_M));
     if state.last_player_cell != Some(p_cell) {
+        let jumped_macro = state
+            .last_player_cell
+            .is_some_and(|prev| (prev.x - p_cell.x).abs() >= 6 || (prev.y - p_cell.y).abs() >= 6);
         state.last_player_cell = Some(p_cell);
         state.desired.clear();
-        for (ring, cell, mask) in desired_ring_cells(IVec2::new(px_m, pz_m)) {
+        let desired_list = desired_ring_cells(IVec2::new(px_m, pz_m));
+        for &(ring, cell, mask) in &desired_list {
             state.desired.insert((ring, cell), mask);
         }
         // Evict cells no longer desired or whose border mask changed.
@@ -489,6 +531,43 @@ pub fn sync_distant_lod(
         for k in evict_keys {
             if let Some((_, ent)) = state.spawned.remove(&k) {
                 commands.entity(ent).despawn();
+            }
+        }
+        // M75 Zero-Pop-In Macro-Region Travel Priming:
+        // When fast-traveling across Song circuits (> 576 m), synchronously prime the full 6.14 km
+        // Ring 2 + Ring 3 horizon around the destination so Frame 0 has zero sky slivers!
+        if jumped_macro {
+            state.inflight.clear();
+            state.ready.clear();
+            let seed = state.seed;
+            for (ring, cell, border_mask) in desired_list {
+                if state.spawned.contains_key(&(ring, cell)) {
+                    continue;
+                }
+                let key = DistantCellKey {
+                    ring,
+                    cell,
+                    border_mask,
+                };
+                let built = build_distant_cell_cpu(seed, key);
+                let tri = built.triangle_count;
+                let ent = commands
+                    .spawn((
+                        DistantLodCellEntity,
+                        OverworldGroundSlab,
+                        Mesh3d(meshes.add(built.mesh)),
+                        MeshMaterial3d(mat.clone()),
+                        Transform::from_xyz(
+                            built.world_origin.x as f32,
+                            0.0,
+                            built.world_origin.y as f32,
+                        ),
+                        NotShadowCaster,
+                    ))
+                    .id();
+                state.spawned.insert((ring, cell), (key, ent));
+                state.total_committed_cells += 1;
+                state.total_triangles += tri;
             }
         }
     }
@@ -578,5 +657,49 @@ pub fn sync_distant_lod(
         state.total_committed_cells += 1;
         state.total_triangles += tri;
         committed += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m75_v39_seamless_horizon_exceeds_6km_diameter_with_watertight_ring_borders() {
+        assert_eq!(RING3_HORIZON_DIAMETER_M, 6_144);
+        const {
+            assert!(RING3_HORIZON_DIAMETER_M >= 5_000);
+        }
+        let cells = desired_ring_cells(IVec2::new(2_100, 650)); // Yangzhou Canal macro-region
+        let r2_count = cells.iter().filter(|c| c.0 == LodRing::Ring2).count();
+        let r3_count = cells.iter().filter(|c| c.0 == LodRing::Ring3).count();
+        assert_eq!(r2_count, 256, "full 16x16 Ring-2 macro grid outside hub");
+        assert_eq!(
+            r3_count, 240,
+            "16x16 Ring-3 minus 4x4 Ring-2 center = 240 Ring-3 cells (6.14 km diameter)"
+        );
+
+        let mut min_x = i32::MAX;
+        let mut max_x = i32::MIN;
+        let mut min_z = i32::MAX;
+        let mut max_z = i32::MIN;
+        for &(ring, cell, _) in &cells {
+            if ring == LodRing::Ring3 {
+                let x0 = cell.x * RING3_CELL_M;
+                let z0 = cell.y * RING3_CELL_M;
+                min_x = min_x.min(x0);
+                max_x = max_x.max(x0 + RING3_CELL_M);
+                min_z = min_z.min(z0);
+                max_z = max_z.max(z0 + RING3_CELL_M);
+            }
+        }
+        assert_eq!(max_x - min_x, 6_144);
+        assert_eq!(max_z - min_z, 6_144);
+        // Verify watertight border masks exist on outer Ring-2 perimeter (16*4 - 4 corners = 60 border cells)
+        let bordered = cells
+            .iter()
+            .filter(|c| c.0 == LodRing::Ring2 && c.2 != 0)
+            .count();
+        assert_eq!(bordered, 60);
     }
 }

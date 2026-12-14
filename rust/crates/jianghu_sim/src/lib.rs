@@ -8,6 +8,8 @@ pub mod biopic_legend;
 pub mod deck;
 pub mod desiring_living;
 pub mod domain_reality;
+pub mod empire_transit;
+pub mod enemy_squads_lairs;
 pub mod festivals;
 pub mod gastronomy;
 pub mod hyper_scale;
@@ -27,6 +29,7 @@ pub mod survey_calibration;
 pub mod timing_wheel;
 pub mod trade_supply;
 pub mod weather;
+pub mod wuxia_boss_gauntlet;
 
 pub use agents::{
     AI_ATTACK, AI_CHASE, AI_DEAD, AI_FLEE, AI_GUARD, AI_IDLE, AI_PATROL, AI_STUNNED, ANIM_ATTACK,
@@ -50,6 +53,15 @@ pub use desiring_living::{
 };
 pub use domain_reality::{
     DomainCheckResult, DomainDiscipline, DomainRealityReport, run_domain_reality_audit,
+};
+pub use empire_transit::{
+    ActiveConvoyAmbush, ConvoyAmbushRaider, ConvoyInteractOutcome, ConvoyStatus,
+    EMPIRE_CONVOY_COUNT, EmpireTransitNetwork, ImperialConvoy, TransitMode, TransitVisualKind,
+};
+pub use enemy_squads_lairs::{
+    COVER_PER_LAIR, EnemySquadArchetype, EnemySquadsLairsState, GUARDS_PER_LAIR, LairCoverKind,
+    LairCoverProp, M81SquadLairAudit, SquadCoverHitOutcome, SquadLairStepOutcome, TOTAL_LAIR_COVER,
+    TOTAL_LAIR_GUARDS, TieredSquadEnemy, evaluate_m81_squad_lair_audit,
 };
 pub use festivals::{SongFestivalId, SongFestivalState};
 pub use gastronomy::{
@@ -113,3 +125,9 @@ pub use trade_supply::{
     MacroCommodity, TRADE_CORRIDOR_COUNT, TradeCorridor,
 };
 pub use weather::{SongSeason, WeatherRegime, WeatherSeasonState};
+pub use wuxia_boss_gauntlet::{
+    ActCombatState, BossDuelTelemetry, LEGEND_BOSS_CASTER_BASE, LEGEND_BOSS_COUNT,
+    LegendBossHitOutcome, LegendBossStepOutcome, M80CombatCriticReport, PerilousKind,
+    WuxiaBossGauntletState, WuxiaLegendBossId, WuxiaLegendBossLive, WuxiaLineage,
+    evaluate_m80_boss_gauntlet_critic,
+};
