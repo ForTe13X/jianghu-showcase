@@ -19,11 +19,175 @@
 use crate::aegis_crowd::{
     AegisCrowdMetrics, AegisCrowdShield, NeighborPedestrian, SolidBox2dMm, isqrt_u64,
 };
+use crate::life_sim::lake_walkers::Walkers;
 use jianghu_core::{
     hash::StateHasher,
     rng::{RngService, RngStreamId},
 };
-use jianghu_world::WorldRegionId;
+use jianghu_world::{WorldRegionId, linan as lake};
+
+// A bounded route in simulation coordinates. Only the leader's supported
+// steps enter it. Followers cannot inherit an actor's open-water XZ merely
+// because a boat moved more than the usual catch-up distance.
+#[derive(Clone, Debug, Default)]
+struct WalkingTrail {
+    // Newest first. Samples are at least 22 cm apart.
+    points: std::collections::VecDeque<(i32, i32)>,
+}
+
+fn distance(a: (i32, i32), b: (i32, i32)) -> i32 {
+    (i64::from(a.0 - b.0).pow(2) + i64::from(a.1 - b.1).pow(2)).isqrt() as i32
+}
+impl WalkingTrail {
+    fn observe(&mut self, leader: (i32, i32)) {
+        if let Some(&last) = self.points.front() {
+            let travel = distance(last, leader);
+            if travel < 220 {
+                return;
+            }
+            if travel > 8_000 {
+                self.points.clear();
+            }
+        }
+        if self.points.len() == 160 {
+            self.points.pop_back();
+        }
+        self.points.push_front(leader);
+    }
+    fn follow(&self, leader: (i32, i32), p: (i32, i32), gap: i32) -> Option<(i32, i32)> {
+        // Select a point behind the leader by arc length, then look forward
+        // from the closest part of that route if the follower has fallen back.
+        let mut prev = leader;
+        let mut travelled = 0;
+        let mut goal = None;
+        let mut best = i32::MAX;
+        for &point in &self.points {
+            let step = distance(prev, point);
+            if travelled + step >= gap {
+                if goal.is_none() {
+                    let remain = gap - travelled;
+                    goal = Some((
+                        prev.0 + (point.0 - prev.0) * remain / step,
+                        prev.1 + (point.1 - prev.1) * remain / step,
+                    ));
+                }
+                let d = distance(p, point);
+                if d < best {
+                    best = d;
+                } else if best < 900 {
+                    break;
+                }
+                if d < 1_250 {
+                    break;
+                }
+                // A direct shortcut could cut the corner off a landing.
+                if d == best {
+                    goal = Some(prev);
+                }
+            }
+            travelled += step;
+            prev = point;
+        }
+        goal
+    }
+}
+
+/// Make room before a faster leader reaches a slower companion. Keep
+/// the current side of the path through the pass. All candidates still
+/// need a legal route, including in the narrow mouth of the bridge.
+fn make_room(
+    slot: usize,
+    p: (i32, i32),
+    leader: (i32, i32),
+    velocity: (i32, i32),
+) -> Option<(i32, i32)> {
+    let (vx, vz) = (i64::from(velocity.0), i64::from(velocity.1));
+    let speed = (vx * vx + vz * vz).isqrt();
+    if speed < 480 {
+        return None;
+    }
+    let (x, z) = (i64::from(p.0 - leader.0), i64::from(p.1 - leader.1));
+    let ahead = (x * vx + z * vz) / speed;
+    if !(-350..=(410 + speed * 2 / 5).min(3550)).contains(&ahead) {
+        return None;
+    }
+    let side = (z * vx - x * vz) / speed;
+    if side.abs() > 1050 {
+        return None;
+    }
+    let sign = if side == 0 {
+        if slot.is_multiple_of(2) { -1 } else { 1 }
+    } else {
+        side.signum()
+    };
+    let shift = sign * (960 - side.abs()).clamp(0, 70);
+    Some((
+        p.0 - (vz * shift / speed) as i32,
+        p.1 + (vx * shift / speed) as i32,
+    ))
+}
+
+/// Leave a gap to both the alignment step and the return route. Only a
+/// companion obstructing a lane moves. The party waits on land thereafter.
+fn clear_pier(slot: usize, p: (i32, i32), passenger: (i32, i32)) -> (i32, i32) {
+    let (x, z) = p;
+    let mid = lake::PIER_X;
+    let nearest_z = z.clamp(lake::BERTH_Z, lake::RETURN_Z.max(passenger.1));
+    let blocks_lane = !jianghu_world::people_clear(p, p, (mid, nearest_z), (mid, nearest_z), 820);
+    let projection = (
+        x.clamp(mid.min(passenger.0), mid.max(passenger.0)),
+        passenger.1,
+    );
+    let blocks_alignment =
+        passenger.0 != mid && !jianghu_world::people_clear(p, p, projection, projection, 820);
+    if blocks_alignment && (x - mid) * (passenger.0 - mid) > 0 {
+        let sign = if z < passenger.1 { -1 } else { 1 };
+        return (x, z + sign * 48);
+    }
+    if !blocks_lane && !blocks_alignment {
+        return p;
+    }
+    let side = match x.cmp(&mid) {
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Greater => 1,
+        _ if passenger.0 > mid || passenger.0 == mid && slot.is_multiple_of(2) => -1,
+        _ => 1,
+    };
+    (x + side * 48, z)
+}
+
+pub(crate) fn formation_site(id: CompanionId, order: SquadOrder, hx: i32, hz: i32) -> (i32, i32) {
+    let (ox, oz) = id.formation_offset_mm(order);
+    let normal = (hx + ox, hz + oz);
+    if !lake::SITE.contains(hx, hz) {
+        return normal;
+    }
+    if lake::support(hx, hz).is_none() {
+        return (lake::PIER_X + (id as i32 - 1) * 1200, lake::RETURN_Z);
+    }
+    // While waiting on the causeway keep the landing and both traffic
+    // lanes open. Only the starting formation uses this shoulder.
+    if order == SquadOrder::Follow
+        && lake::CAUSEWAY.rect.contains(hx, hz)
+        && hz < lake::RETURN_Z + 500
+    {
+        let shoulder = (hx + [-1850, 1900, 0][id as usize], lake::RETURN_Z + 2220);
+        if lake::walkable(shoulder.0, shoulder.1, lake::BODY) {
+            return shoulder;
+        }
+    }
+    if lake::walkable(normal.0, normal.1, lake::BODY) {
+        return normal;
+    }
+    // E.g. recruiting while already on the crown.
+    let d = (id as i32 + 1) * 1_300;
+    for candidate in [(hx, hz + d), (hx, hz - d), (hx - d, hz), (hx + d, hz)] {
+        if lake::walkable(candidate.0, candidate.1, lake::BODY) {
+            return candidate;
+        }
+    }
+    (hx, hz)
+}
 
 pub const COMPANION_COUNT: usize = 3;
 
@@ -140,6 +304,35 @@ pub struct CompanionMember {
     pub region: WorldRegionId,
 }
 
+impl CompanionMember {
+    pub(crate) fn update_gait(&mut self, hero_x_mm: i32, hero_z_mm: i32) {
+        let move_spd = isqrt_u64(
+            (i64::from(self.vx_mm) * i64::from(self.vx_mm)
+                + i64::from(self.vz_mm) * i64::from(self.vz_mm)) as u64,
+        ) as u32;
+        if move_spd > 180 {
+            self.stride_phase_u16 = self
+                .stride_phase_u16
+                .wrapping_add(((move_spd / 28).min(900)) as u16);
+            self.yaw_u16 = jianghu_core::fixed::atan2_u16(self.vz_mm, self.vx_mm);
+        } else {
+            // Face gently toward hero when idle
+            let hx = hero_x_mm - self.x_mm;
+            let hz = hero_z_mm - self.z_mm;
+            if hx.abs() + hz.abs() > 200 {
+                self.yaw_u16 = jianghu_core::fixed::atan2_u16(hz, hx);
+            }
+        }
+    }
+
+    // AEGIS proposes velocity. In town the same resolver as for the
+    // residents has to accept it before we can advance pose or root.
+    pub(crate) fn market_step(&self) -> Option<(i32, i32)> {
+        let to = (self.x_mm + self.vx_mm / 60, self.z_mm + self.vz_mm / 60);
+        (self.recruited && crate::sim::market_reservation((self.x_mm, self.z_mm), to)).then_some(to)
+    }
+}
+
 /// Outcome of a deterministic co-op martial combo execution (`双剑合璧` / `琴音破阵` / `铁锁擒龙`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ComboExecResult {
@@ -164,19 +357,60 @@ pub struct CompanionSquadState {
     pub active_combo_kind: Option<CompanionId>,
     pub active_combo_timer: u16,
     pub last_banter_zh: String,
+    trail: WalkingTrail,
 }
 
 impl CompanionSquadState {
+    pub(crate) fn wait_at_pier(&mut self, tick: u64, leader: (i32, i32), visitors: &mut Walkers) {
+        self.advance_timers(tick);
+        visitors.reserve(self, false);
+        for (i, m) in self.members.iter_mut().enumerate() {
+            m.vx_mm = 0;
+            m.vz_mm = 0;
+            if !m.recruited || !lake::SITE.contains(m.x_mm, m.z_mm) {
+                continue;
+            }
+            let p = (m.x_mm, m.z_mm);
+            let goal = clear_pier(i, p, leader);
+            if p != goal {
+                visitors.escort(i, m, leader, goal);
+                m.update_gait(leader.0, leader.1);
+            }
+        }
+    }
+
+    fn advance_timers(&mut self, tick: u64) {
+        if self.active_combo_timer > 0 {
+            self.active_combo_timer -= 1;
+            if self.active_combo_timer == 0 {
+                self.active_combo_kind = None;
+            }
+        }
+        for m in self.members.iter_mut().filter(|m| m.recruited) {
+            if m.combo_cooldown_ticks > 0 {
+                m.combo_cooldown_ticks -= 1;
+            }
+            if m.active_combo_ticks > 0 {
+                m.active_combo_ticks -= 1;
+            }
+            if m.qi < m.max_qi && tick.is_multiple_of(4) {
+                m.qi = (m.qi + 6).min(m.max_qi);
+            }
+            if m.hp < m.max_hp && tick.is_multiple_of(12) {
+                m.hp = (m.hp + 2).min(m.max_hp);
+            }
+        }
+    }
     /// Seeds all 3 companions standing cleanly around the hero's Qinghe origin (`recruited = true`
     /// so the squad is alive immediately, while players can dismiss/re-recruit each companion).
     pub fn new(hero_x_mm: i32, hero_z_mm: i32, region: WorldRegionId) -> Self {
         let make = |id: CompanionId, max_hp: i32, max_qi: i32, affinity_bps: u16| {
-            let (ox, oz) = id.formation_offset_mm(SquadOrder::Follow);
+            let (x_mm, z_mm) = formation_site(id, SquadOrder::Follow, hero_x_mm, hero_z_mm);
             CompanionMember {
                 id,
                 recruited: true,
-                x_mm: hero_x_mm + ox,
-                z_mm: hero_z_mm + oz,
+                x_mm,
+                z_mm,
                 vx_mm: 0,
                 vz_mm: 0,
                 yaw_u16: 0,
@@ -202,6 +436,7 @@ impl CompanionSquadState {
             total_combo_damage: 0,
             region_syncs_total: 0,
             banter_count: 0,
+            trail: WalkingTrail::default(),
             aegis_safe_steps: 0,
             active_combo_kind: None,
             active_combo_timer: 0,
@@ -235,9 +470,7 @@ impl CompanionSquadState {
         let m = &mut self.members[id as usize];
         m.recruited = !m.recruited;
         if m.recruited {
-            let (ox, oz) = id.formation_offset_mm(self.order);
-            m.x_mm = hero_x_mm + ox;
-            m.z_mm = hero_z_mm + oz;
+            (m.x_mm, m.z_mm) = formation_site(id, self.order, hero_x_mm, hero_z_mm);
             m.vx_mm = 0;
             m.vz_mm = 0;
             m.region = region;
@@ -257,10 +490,8 @@ impl CompanionSquadState {
         for id in CompanionId::ALL {
             let m = &mut self.members[id as usize];
             if !m.recruited {
-                let (ox, oz) = id.formation_offset_mm(self.order);
                 m.recruited = true;
-                m.x_mm = hero_x_mm + ox;
-                m.z_mm = hero_z_mm + oz;
+                (m.x_mm, m.z_mm) = formation_site(id, self.order, hero_x_mm, hero_z_mm);
                 m.vx_mm = 0;
                 m.vz_mm = 0;
                 m.region = region;
@@ -284,13 +515,12 @@ impl CompanionSquadState {
         rng: &mut RngService,
     ) {
         self.region_syncs_total = self.region_syncs_total.saturating_add(1);
+        self.trail.points.clear();
         for m in &mut self.members {
             if !m.recruited {
                 continue;
             }
-            let (ox, oz) = m.id.formation_offset_mm(self.order);
-            m.x_mm = hero_x_mm + ox;
-            m.z_mm = hero_z_mm + oz;
+            (m.x_mm, m.z_mm) = formation_site(m.id, self.order, hero_x_mm, hero_z_mm);
             m.vx_mm = 0;
             m.vz_mm = 0;
             m.region = target_region;
@@ -374,12 +604,35 @@ impl CompanionSquadState {
         aegis_metrics: &mut AegisCrowdMetrics,
         rng: &mut RngService,
     ) {
-        if self.active_combo_timer > 0 {
-            self.active_combo_timer -= 1;
-            if self.active_combo_timer == 0 {
-                self.active_combo_kind = None;
-            }
-        }
+        self.step_in_crowd(
+            tick,
+            hero_x_mm,
+            hero_z_mm,
+            hero_vx_mm,
+            hero_vz_mm,
+            walls,
+            aegis_metrics,
+            rng,
+            &mut Walkers::default(),
+            false,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn step_in_crowd(
+        &mut self,
+        tick: u64,
+        hero_x_mm: i32,
+        hero_z_mm: i32,
+        hero_vx_mm: i32,
+        hero_vz_mm: i32,
+        walls: &[SolidBox2dMm],
+        aegis_metrics: &mut AegisCrowdMetrics,
+        rng: &mut RngService,
+        visitors: &mut Walkers,
+        reserve_market: bool,
+    ) {
+        self.advance_timers(tick);
 
         // Snapshot current positions before stepping so sibling AEGIS checks are order-symmetric
         let snap_pos: [(i32, i32, i32, i32, bool); COMPANION_COUNT] = [
@@ -406,41 +659,67 @@ impl CompanionSquadState {
             ),
         ];
 
+        let leader = (hero_x_mm, hero_z_mm);
+        let in_lake = lake::SITE.contains(leader.0, leader.1);
+        let on_water = in_lake && lake::support(leader.0, leader.1).is_none();
+        if in_lake {
+            visitors.reserve(self, false);
+        }
+        if in_lake && !on_water {
+            self.trail.observe(leader);
+        } else if !in_lake {
+            self.trail.points.clear();
+        }
         let max_speed_mm_s: i32 = 4_200; // brisk wuxia formation pace
         for idx in 0..COMPANION_COUNT {
             let m = &mut self.members[idx];
             if !m.recruited {
                 continue;
             }
-            if m.combo_cooldown_ticks > 0 {
-                m.combo_cooldown_ticks -= 1;
-            }
-            if m.active_combo_ticks > 0 {
-                m.active_combo_ticks -= 1;
-            }
-            if m.qi < m.max_qi && tick.is_multiple_of(4) {
-                m.qi = (m.qi + 6).min(m.max_qi);
-            }
-            if m.hp < m.max_hp && tick.is_multiple_of(12) {
-                m.hp = (m.hp + 2).min(m.max_hp);
-            }
 
-            let (ox, oz) = m.id.formation_offset_mm(self.order);
-            let goal_x = hero_x_mm + ox;
-            let goal_z = hero_z_mm + oz;
-            let dx = goal_x - m.x_mm;
-            let dz = goal_z - m.z_mm;
-            let dist_sq = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-            let dist_mm = isqrt_u64(dist_sq as u64) as i32;
-
-            // Snap cleanly if hero teleported across a massive macro jump (> 24 m)
-            if dist_mm > 24_000 {
-                m.x_mm = goal_x;
-                m.z_mm = goal_z;
+            if on_water {
                 m.vx_mm = 0;
                 m.vz_mm = 0;
                 continue;
             }
+            let goal = if in_lake {
+                self.trail
+                    .follow(leader, (m.x_mm, m.z_mm), (idx as i32 + 1) * 2_100)
+            } else {
+                None
+            };
+            let (goal_x, mut goal_z) =
+                goal.unwrap_or_else(|| formation_site(m.id, self.order, hero_x_mm, hero_z_mm));
+            // An escort waits outside the staff entrance when the customer
+            // is at the counter. Keep a shoulder clear for other shoppers.
+            if jianghu_world::qinghe::approaches_counter(hero_x_mm, hero_z_mm)
+                && goal_x >= jianghu_world::qinghe::EXIT_X - 900
+                && goal_z <= 7_300
+            {
+                goal_z = 9_060;
+            }
+            let local = |x, z| reserve_market && jianghu_world::qinghe::traffic_area(x, z);
+            let mut dx = goal_x - m.x_mm;
+            let mut dz = goal_z - m.z_mm;
+            // Approach a distant formation slot by the clear through lane.
+            // A direct diagonal runs into the sellers and the awnings. Look
+            // a short distance ahead, then fan out again near the leader.
+            if local(m.x_mm, m.z_mm)
+                && local(hero_x_mm, hero_z_mm)
+                && (5_250..=10_200).contains(&m.z_mm)
+                && (5_250..=10_200).contains(&hero_z_mm)
+                && dx.abs() > 3_350
+            {
+                let lane = jianghu_world::qinghe::STREET_Z + [1_610, 805, 0][idx];
+                dx = dx.clamp(-2150, 2150);
+                dz = lane - m.z_mm;
+            }
+            let dist_sq = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+            let dist_mm = isqrt_u64(dist_sq as u64) as i32;
+
+            // Only explicit travel and recruitment place companions at
+            // a new origin. Losing a lane target as the leader turns is
+            // still ordinary movement, however far behind this actor is.
 
             let (des_vx, des_vz) = if dist_mm > 280 {
                 let spd = (dist_mm * 3).min(max_speed_mm_s);
@@ -452,8 +731,8 @@ impl CompanionSquadState {
                 (0, 0)
             };
 
-            // Build AEGIS neighbor array: hero + other recruited companions
-            let mut nbs = [NeighborPedestrian::default(); 4];
+            // The player, two siblings and all eight possible resident slots.
+            let mut nbs = [NeighborPedestrian::default(); COMPANION_COUNT + 8];
             let mut nb_len = 0usize;
             nbs[nb_len] = NeighborPedestrian {
                 x_mm: hero_x_mm,
@@ -474,6 +753,12 @@ impl CompanionSquadState {
                 }
             }
 
+            if in_lake {
+                for visitor in visitors.neighbours() {
+                    nbs[nb_len] = visitor;
+                    nb_len += 1;
+                }
+            }
             // Collect up to 4 nearest solid walls within 4 m
             let mut near_walls = [SolidBox2dMm {
                 min_x_mm: 0,
@@ -508,27 +793,20 @@ impl CompanionSquadState {
             );
             m.vx_mm = safe_v.vx_mm();
             m.vz_mm = safe_v.vz_mm();
-            m.x_mm += m.vx_mm / 60;
-            m.z_mm += m.vz_mm / 60;
+            let from = (m.x_mm, m.z_mm);
+            let to = (m.x_mm + m.vx_mm / 60, m.z_mm + m.vz_mm / 60);
+            if in_lake || lake::SITE.contains(from.0, from.1) {
+                let target = make_room(idx, from, leader, (hero_vx_mm, hero_vz_mm)).unwrap_or(to);
+                visitors.escort(idx, m, leader, target);
+            } else if reserve_market && m.market_step().is_some() {
+                self.aegis_safe_steps = self.aegis_safe_steps.saturating_add(1);
+                continue;
+            } else {
+                (m.x_mm, m.z_mm) = to;
+            }
             self.aegis_safe_steps = self.aegis_safe_steps.saturating_add(1);
 
-            let move_spd = isqrt_u64(
-                (i64::from(m.vx_mm) * i64::from(m.vx_mm) + i64::from(m.vz_mm) * i64::from(m.vz_mm))
-                    as u64,
-            ) as u32;
-            if move_spd > 180 {
-                m.stride_phase_u16 = m
-                    .stride_phase_u16
-                    .wrapping_add(((move_spd / 28).min(900)) as u16);
-                m.yaw_u16 = jianghu_core::fixed::atan2_u16(m.vz_mm, m.vx_mm);
-            } else {
-                // Face gently toward hero when idle
-                let hx = hero_x_mm - m.x_mm;
-                let hz = hero_z_mm - m.z_mm;
-                if hx.abs() + hz.abs() > 200 {
-                    m.yaw_u16 = jianghu_core::fixed::atan2_u16(hz, hx);
-                }
-            }
+            m.update_gait(hero_x_mm, hero_z_mm);
         }
 
         // Occasional Song townsfolk social banter every ~600 ticks (10s) via named RngService stream
@@ -552,6 +830,12 @@ impl CompanionSquadState {
             .u32(self.banter_count)
             .u64(self.aegis_safe_steps)
             .u32(u32::from(self.active_combo_timer));
+        if !self.trail.points.is_empty() {
+            h.u32(self.trail.points.len() as u32);
+            for &(x, z) in &self.trail.points {
+                h.i32(x).i32(z);
+            }
+        }
         for m in &self.members {
             h.u8(u8::from(m.recruited))
                 .i32(m.x_mm)

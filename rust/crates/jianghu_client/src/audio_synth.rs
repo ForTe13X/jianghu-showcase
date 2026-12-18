@@ -84,6 +84,10 @@ impl M78BiomeSoundscape {
                 | WorldRegionId::QuanzhouPort
                 | WorldRegionId::SuzhouPeachTerrace
                 | WorldRegionId::BaidiThreeGorges
+                | WorldRegionId::JingdezhenKiln
+                | WorldRegionId::WuchangYellowCrane
+                | WorldRegionId::BianheCanalLock
+                | WorldRegionId::CangzhouSaltGranary
         );
         let is_alpine = matches!(
             region,
@@ -94,6 +98,7 @@ impl M78BiomeSoundscape {
                 | WorldRegionId::EmeiCloudSummit
                 | WorldRegionId::HengshanYuelu
                 | WorldRegionId::JianmenPass
+                | WorldRegionId::LushanWhiteDeer
         );
         let is_desert = matches!(region, WorldRegionId::DunhuangMogao);
         Self {
@@ -179,6 +184,8 @@ fn audio_kind_key(kind: SimAudioKind) -> u8 {
         SimAudioKind::SeeThroughBoom => 55,
         SimAudioKind::ShadowCloneSnap => 56,
         SimAudioKind::DeathblowFinish => 57,
+        SimAudioKind::PorcelainSlide => 58,
+        SimAudioKind::PastryBite => 59,
     }
 }
 
@@ -269,6 +276,8 @@ impl LiveAudioBank {
             (SimAudioKind::SeeThroughBoom, 0.62),
             (SimAudioKind::ShadowCloneSnap, 0.48),
             (SimAudioKind::DeathblowFinish, 1.15),
+            (SimAudioKind::PorcelainSlide, 0.91),
+            (SimAudioKind::PastryBite, 0.34),
         ];
         let mut clips = HashMap::with_capacity(variants.len());
         let mut seed = 0x517c_c1b7_2722_0a95u64;
@@ -707,6 +716,58 @@ fn encode_wav_bytes(buf_l: &[f32], buf_r: &[f32]) -> Vec<u8> {
     out
 }
 
+// Small contact sounds for the rendered counter and the live audio bank.
+// The sliding foot ring excites a low wood resonance and higher modes
+// of the saucer. Pastry flakes break in an uneven, fast-decaying train.
+// Closed-form excitations use no randomness or per-sample allocations.
+fn counter_foley(left: &mut [f32], right: &mut [f32], start: usize, slide: bool, l: f32, r: f32) {
+    use std::f32::consts::TAU;
+    let sr = SAMPLE_RATE as f32;
+    let duration = if slide { 0.91 } else { 0.34 };
+    let stop = start
+        .saturating_add((duration * sr) as usize)
+        .min(left.len())
+        .min(right.len());
+    for i in start..stop {
+        let t = (i - start) as f32 / sr;
+        let pulse = |offset: f32, base: f32, decay: f32| {
+            let a = t - offset;
+            if a < 0. || a * decay > 9. {
+                return 0.;
+            }
+            let phase = TAU * a * base;
+            let energy = (1. - (-1800. * a).exp()) * (-decay * a).exp();
+            energy * (phase.sin() + 0.47 * (phase * 1.76).sin() + 0.31 * (phase * 2.93).sin())
+        };
+        let q = if slide {
+            let speed = (t * (60. / 50.)).clamp(0., 1.);
+            let envelope = 4. * speed * (1. - speed);
+            let path = speed * speed * (3. - 2. * speed);
+            let fine = TAU * (121. * t + 32. * path);
+            let resonant = (fine + (fine * 2.33).sin() * 1.6 + (fine * 4.19).sin() * 0.41).sin();
+            let rub = (fine * 3.77 + (fine * 7.11).sin() * 2.2 + (fine * 5.93).cos() * 1.2).sin();
+            0.069 * envelope * (resonant * 0.78 + rub * 0.55)
+                + 0.156 * pulse(0., 1273., 37.)
+                + 0.10 * pulse(0.009, 352., 27.)
+                + 0.073 * pulse(0.674, 1425., 54.)
+                + 0.122 * pulse(0.804, 1102., 58.)
+        } else {
+            0.152 * pulse(0., 1086., 119.)
+                + 0.23 * pulse(0.006, 2828., 184.)
+                + 0.154 * pulse(0.013, 711., 62.)
+                + 0.188 * pulse(0.029, 3861., 243.)
+                + 0.11 * pulse(0.042, 1984., 108.)
+                + 0.122 * pulse(0.067, 1622., 83.)
+                + 0.089 * pulse(0.083, 851., 79.)
+                + 0.071 * pulse(0.104, 2352., 163.)
+                + 0.052 * pulse(0.154, 1215., 86.)
+                + 0.044 * pulse(0.179, 2112., 128.)
+        };
+        left[i] += l * q;
+        right[i] += r * q;
+    }
+}
+
 fn mix_sfx_event(
     buf_l: &mut [f32],
     buf_r: &mut [f32],
@@ -717,6 +778,16 @@ fn mix_sfx_event(
     sfx_seed: &mut u64,
 ) {
     match kind {
+        SimAudioKind::PorcelainSlide | SimAudioKind::PastryBite => {
+            counter_foley(
+                buf_l,
+                buf_r,
+                start,
+                kind == SimAudioKind::PorcelainSlide,
+                gl,
+                gr,
+            );
+        }
         SimAudioKind::PageFlip => {
             mix_noise_burst(buf_l, buf_r, start, 0.075, 0.28, 0.22, gl, gr, sfx_seed);
             mix_sweep(buf_l, buf_r, start, 620.0, 1_120.0, 0.065, 0.14, gl, gr);
@@ -1531,6 +1602,34 @@ pub fn mix_m82_festival_drum_flute_bed(l: &mut [f32], r: &mut [f32], gain: f32) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qinghe_contact_foley_is_bounded_panned_and_repeatable() {
+        let n = SAMPLE_RATE as usize;
+        let take = |kind| {
+            let mut left = vec![0.; n];
+            let mut right = vec![0.; n + 3];
+            let mut seed = 75;
+            mix_sfx_event(&mut left, &mut right, 9, kind, 1., 0.5, &mut seed);
+            assert_eq!(seed, 75);
+            assert!(left[..9].iter().all(|v| *v == 0.));
+            assert!(left[n - 12..].iter().all(|v| *v == 0.));
+            assert!(left.iter().all(|v| v.is_finite() && v.abs() < 0.8));
+            assert!(left.iter().any(|v| v.abs() > 0.1));
+            assert!(left.iter().zip(&right).all(|(l, r)| *r == *l * 0.5));
+            assert_eq!(&right[n..], &[0.; 3]);
+            let mut short = [0.; 16];
+            let mut other = [0.; 10];
+            mix_sfx_event(&mut short, &mut other, 9, kind, 1., 0.5, &mut seed);
+            mix_sfx_event(&mut short, &mut other, usize::MAX, kind, 1., 0.5, &mut seed);
+            assert_eq!(&short[10..], &[0.; 6]);
+            left
+        };
+        let slide = take(SimAudioKind::PorcelainSlide);
+        let bite = take(SimAudioKind::PastryBite);
+        assert_eq!(slide, take(SimAudioKind::PorcelainSlide));
+        assert_ne!(slide, bite);
+    }
 
     #[test]
     fn m78_four_season_biome_soundscape_has_finite_nonzero_energy_and_zero_clipping() {

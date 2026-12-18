@@ -190,7 +190,7 @@ pub struct PendingUiIntent {
     pub cycle_menpai: bool,
     pub reforge_slot: Option<u8>,
     pub fuse_jades: bool,
-    pub salvage_oldest_stash: bool,
+    pub salvage_focused_stash: bool,
     pub equip_stash_idx: Option<u8>,
     pub swap_inlay: Option<(u8, u8, u8)>,
     pub reset_raids: bool,
@@ -721,7 +721,7 @@ pub fn spawn_character_drawer(
                                     (11u8, "中"),
                                     (7, "档一"),
                                     (5, "F5存"),
-                                    (6, "F9读"),
+                                    (6, "读档"),
                                     (4, "重置"),
                                 ] {
                                     acts.spawn((
@@ -1421,11 +1421,11 @@ pub fn spawn_character_drawer(
                                                 })
                                                 .with_children(|btns| {
                                                     for (code, lbl) in [
-                                                        (0u8, "Y · 易装换袍"),
+                                                        (0u8, "U · 易装换袍"),
                                                         (1, "B · 经脉调息"),
-                                                        (2, "X · 匠心重铸"),
-                                                        (3, "H · 三合升玉"),
-                                                        (10, "O · 精矿锻兵"),
+                                                        (2, "装备 G · 重铸"),
+                                                        (3, "灵玉 H · 合玉"),
+                                                        (10, "装备 O · 锻兵"),
                                                         (9, "P · 切换门派"),
                                                     ] {
                                                         btns.spawn((
@@ -1629,7 +1629,7 @@ pub fn handle_character_drawer_clicks(
     pd_q: Query<(&ComputedNode, &UiGlobalTransform, &DrawerPaperdollCard)>,
     row_q: Query<(&ComputedNode, &UiGlobalTransform, &DrawerRowBtn)>,
 ) {
-    if !drawer.open {
+    if !drawer.open || pending.map_open {
         drawer.hovered_slot = None;
         drawer.hovered_row = None;
         return;
@@ -1688,7 +1688,7 @@ pub fn handle_character_drawer_clicks(
                 5 => pending.save_snapshot = true,
                 6 => pending.load_snapshot = true,
                 7 => pending.cycle_save_slot = true,
-                8 => pending.salvage_oldest_stash = true,
+                8 => pending.salvage_focused_stash = true,
                 9 => pending.cycle_menpai = true,
                 10 => pending.ore_forge_slot = Some(drawer.selected_slot as u8),
                 11 => pending.cycle_locale = true,
@@ -2918,12 +2918,14 @@ pub fn update_character_drawer_right(
             };
         } else if is_hs.is_some() {
             txt.0 = match locale.0 {
-                jianghu_core::UiLocale::Zh => "双层宋刻·现代无衬线字体 · F11 中/EN 切换".to_owned(),
+                jianghu_core::UiLocale::Zh => {
+                    "F5 存 · F6 换档 · Ctrl+L 读角色与秘境 · 世界继续".to_owned()
+                }
                 jianghu_core::UiLocale::Bilingual => {
-                    "Songti Display × Modern Sans · [F11] 中/EN · RS Rotate".to_owned()
+                    "F5 存 · F6 档 · Ctrl+L 读 · Hero & raids only".to_owned()
                 }
                 jianghu_core::UiLocale::En => {
-                    "Song Dynasty Wuxia Codex · [LB/RB] Tabs · [F11] Language".to_owned()
+                    "Hero & raids only · F5 Save · F6 Slot · Ctrl+L Load".to_owned()
                 }
             };
         }

@@ -7,6 +7,7 @@ pub mod agents;
 pub mod anthro_ethic_critic;
 pub mod banquet_tournament;
 pub mod biopic_legend;
+pub mod bounty_board;
 pub mod citadel_raid;
 pub mod companion_squad;
 pub mod culinary_mastery;
@@ -21,6 +22,7 @@ pub mod hyper_scale;
 pub mod kernels;
 pub mod life_sim;
 pub mod lisp_rules;
+pub mod living_campaign;
 pub mod maritime_voyage;
 pub mod mountain_ordeal;
 pub mod mountain_trials;
@@ -56,6 +58,10 @@ pub use banquet_tournament::{
     BanquetVerdictOutcome,
 };
 pub use biopic_legend::{CulinaryBiopicState, PowerWebLiveNode};
+pub use bounty_board::{
+    BOUNTY_SLOT_COUNT, BountyActionOutcome, BountyBoardState, BountyContract, BountyKind,
+    BountyRank, BountyStatus,
+};
 pub use citadel_raid::{
     CITADEL_BALCONY_COUNT, CITADEL_SET_CHEST_COUNT, CITADEL_SHORTCUT_COUNT, CitadelRaidStepEvents,
     CitadelSetChestLive, DestructibleBalconyLive, IronPagodaBossLive, QinggongShortcutNode,
@@ -116,6 +122,27 @@ pub use lisp_rules::{
     CompiledMaskRule, SONG_HARD_AXIOMS, SONG_SOFT_BYTECODE, SONG_SOFT_CLAUSES, SongRuleContext,
     eval_song_hard_axioms_aot, eval_song_soft_batch_aot, eval_song_soft_batch_vm,
     eval_song_soft_score_aot,
+};
+pub use living_campaign::{
+    ACOUSTIC_REF_DIST_MM, ACOUSTIC_SOURCE_COUNT, ALL_8_CHAPTERS_MASK, ALL_31_REGIONS_MASK,
+    AcousticListenerMm, AcousticOcclusionRouter, AcousticRejectReason, AcousticSourceMm,
+    AcousticSourceOutput, AcousticWallPanelMm, ApprovedSocialIntent, BiopicCampaignState,
+    CAMPAIGN_CHAPTER_COUNT, CAMPAIGN_CHAPTERS, CRISIS_PRICE_BASE_BPS,
+    CRISIS_PROPAGATION_THRESHOLD_BPS, CampaignAction, CampaignActionReceipt, CampaignChapter,
+    CampaignRejectReason, ChapterObjectiveSpec, ChapterProgress, ChapterRewardSpec,
+    CircuitCrisisNode, CircuitCrisisSimReport, CircuitCrisisState, CircuitReliefContract,
+    ConservationSnapshot, CrisisKind, CrisisRejectReason, CrisisReliefAction, CrisisReliefReceipt,
+    M105NegativeControlSummary, MAX_ABS_MOOD_DELTA_BPS, MAX_ABS_TENSION_DELTA_BPS,
+    MAX_ACOUSTIC_DIST_MM, MAX_DIFFRACTION_OCCLUSION_CB, MAX_PANEL_OCCLUSION_CB,
+    MAX_SLM_COPPER_OFFER_WEN, MAX_SOCIAL_UTTERANCE_BYTES, MAX_TOTAL_ATTEN_CB, MIN_OCCLUDED_LPF_HZ,
+    OPEN_AIR_LPF_HZ, ObjectiveKind, SONG_CIRCUIT_TOTAL, SONG_REGION_TOTAL, SlmSocialProposal,
+    SocialDirectorFirewall, SocialFirewallProbeSummary, SocialFirewallRule,
+    SocialFirewallRuleProbe, SocialIntent, SocialWitnessLedger, SocialWitnessRecord,
+    SocialWorldContext, SongAcousticMaterial, WitnessEventKind, apply_campaign_action,
+    canonical_32_song_sources, chapter_owning_region, circuit_neighbors,
+    compute_crisis_supply_shock, deterministic_song_fallback, inverse_square_atten_cb,
+    run_canonical_23_circuit_crisis_sim, run_canonical_biopic_playthrough,
+    run_m105_negative_controls, run_social_firewall_probe,
 };
 pub use maritime_voyage::{ActiveVoyage, MaritimeRouteId, MaritimeVoyageState, VoyageStepOutcome};
 pub use mountain_ordeal::{MountainOrdealState, SacredMountainKind};

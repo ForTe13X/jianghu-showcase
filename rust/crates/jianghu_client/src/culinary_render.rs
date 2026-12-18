@@ -25,11 +25,9 @@ pub fn spawn_m90_culinary_stations(
     tex: &ProceduralTextures,
     scene: &SettlementScene,
 ) {
-    let wok_sites: [(f32, f32, f32); 2] = [
-        (0.6, 9.4, -0.25),  // Qinghe Winehouse Open Sunlit Cobblestone Plaza
-        (18.2, 25.8, 0.25), // Qixia Academy North Moon-Gate Gravel Forecourt
-    ];
-    for &(wx, wz, yaw) in &wok_sites {
+    // The Qinghe stands have dedicated trestles in world_render::market.
+    {
+        let (wx, wz, yaw) = (18.2, 25.8, 0.25);
         let wy = m(scene
             .terrain_height_at((wx * 1000.0) as i32, (wz * 1000.0) as i32, 30_000)
             .0);
@@ -50,9 +48,8 @@ pub fn spawn_m90_culinary_stations(
         ));
     }
 
-    let tureen_sites: [(f32, f32, f32); 3] = [
-        (2.1, 9.8, 0.30),    // Qinghe Winehouse Imperial Tasting Stand (clear of fruit cart)
-        (20.6, 25.8, -0.28), // Qixia Academy Moon-Gate Lotus Banquet Stand
+    let tureen_sites: [(f32, f32, f32); 2] = [
+        (20.6, 25.8, -0.28),      // Qixia Academy Moon-Gate Lotus Banquet Stand
         (-649.0, -3_901.5, 0.22), // Yanyun Pass Vanguard Feast Stand
     ];
     for &(tx, tz, yaw) in &tureen_sites {

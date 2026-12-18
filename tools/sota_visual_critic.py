@@ -577,6 +577,15 @@ def evaluate_sota_suite(
     video_info = probe_video_stream(video) if video is not None else None
 
     mean_frame = float(np.mean([r.composite_sota for r in results]))
+    # M97 Report-70 Law 1: Tail-Risk Aggregation (`0.20*p50 + 0.45*p90_worst + 0.35*p95_worst`)
+    # Prevents high mean scores from masking a weak single frame ("Proxy-Critic Illusion"!).
+    frame_scores_asc = np.sort(np.array([r.composite_sota for r in results], dtype=np.float64))
+    p50_score = float(np.percentile(frame_scores_asc, 50))
+    p90_worst_score = float(np.percentile(frame_scores_asc, 10))
+    p95_worst_score = float(np.percentile(frame_scores_asc, 5))
+    min_frame_score = float(frame_scores_asc[0])
+    tail_risk_sota = 0.20 * p50_score + 0.45 * p90_worst_score + 0.35 * p95_worst_score
+    tail_gap_pts = max(0.0, mean_frame - p95_worst_score)
     mean_depth = float(np.mean([r.depth_grandeur for r in results]))
     mean_pbr = float(np.mean([r.pbr_coherence for r in results]))
     mean_m3_grain = float(np.mean([r.m3_grain_score for r in world_frames])) if world_frames else 94.0
@@ -613,6 +622,12 @@ def evaluate_sota_suite(
         "cinema_count": cinema_count,
         "overall_sota": overall_sota,
         "overall_grade": overall_grade,
+        "tail_risk_sota": tail_risk_sota,
+        "p50_score": p50_score,
+        "p90_worst_score": p90_worst_score,
+        "p95_worst_score": p95_worst_score,
+        "min_frame_score": min_frame_score,
+        "tail_gap_pts": tail_gap_pts,
         "s_or_a": s_or_a,
         "total_issues": total_issues,
         "f0_flat_delta": f0_flat_delta,
@@ -698,7 +713,8 @@ def main() -> int:
         f"# SOTA-Frontier 9-Axis Visual Critic & 5-Axis Pareto Audit — {args.label}",
         "",
         f"- **Frames Audited**: `{len(results)}` (`{fdir}`: `{suite['world_count']}` 3D World [`{cinema_count}` 2.39:1 CinemaScope], `{suite['modal_count']}` Modal UI, `{suite['title_count']}` Title Cards)",
-        f"- **Overall SOTA-Frontier Score**: **`{overall_sota:.1f} / 100` (Grade `{overall_grade}`)** | `S/A` Frames: **`{s_or_a} / {len(results)}`** | Non-Silhouette Interior Grain (M3): **`{mean_m3_grain:.1f} / 100`** | Flagged Issues: `{total_issues}`",
+        f"- **Overall SOTA-Frontier Score**: **`{overall_sota:.1f} / 100` (Grade `{overall_grade}`)** | **Report-70 Tail-Risk SOTA (`0.20*p50+0.45*p90w+0.35*p95w`)**: **`{suite['tail_risk_sota']:.1f} / 100`** (`p50={suite['p50_score']:.1f}`, `p90w={suite['p90_worst_score']:.1f}`, `p95w={suite['p95_worst_score']:.1f}`, `min={suite['min_frame_score']:.1f}`, `mean-p95w={suite['tail_gap_pts']:.1f}`)",
+        f"- **Frame Grades & Grain**: `S/A` Frames: **`{s_or_a} / {len(results)}`** | Non-Silhouette Interior Grain (M3): **`{mean_m3_grain:.1f} / 100`** | Flagged Issues: `{total_issues}`",
         f"- **5-Axis Pareto Track Telemetry**: `{total_track_frames}` frames, `{anomaly_frames}` anomalies, `{regions_count}` regions, peak elevation `{elev_max:.1f} m`, mean GPU `{mean_fps:.1f} fps`, Frame-0 flat delta `+{f0_flat_delta:.1f}%`",
     ]
     if video_line:
@@ -750,6 +766,12 @@ def main() -> int:
         summary = {
             "label": args.label,
             "overall_sota": round(overall_sota, 2),
+            "tail_risk_sota": round(suite["tail_risk_sota"], 2),
+            "p50_score": round(suite["p50_score"], 2),
+            "p90_worst_score": round(suite["p90_worst_score"], 2),
+            "p95_worst_score": round(suite["p95_worst_score"], 2),
+            "min_frame_score": round(suite["min_frame_score"], 2),
+            "tail_gap_pts": round(suite["tail_gap_pts"], 2),
             "grade": overall_grade,
             "s_or_a_frames": s_or_a,
             "total_frames": len(results),
@@ -773,6 +795,7 @@ def main() -> int:
     v_str = f" | Video={video_info['video_bitrate_mbps']:.2f}Mbps" if video_info else ""
     print(
         f"[sota_visual_critic] {args.label}: SOTA={overall_sota:.1f}/100 ({overall_grade}) | "
+        f"TailRisk={suite['tail_risk_sota']:.1f} (p50={suite['p50_score']:.1f} p90w={suite['p90_worst_score']:.1f} p95w={suite['p95_worst_score']:.1f} min={suite['min_frame_score']:.1f}) | "
         f"S/A={s_or_a}/{len(results)} | Depth={mean_depth:.1f} PBR={mean_pbr:.1f} Grain={mean_m3_grain:.1f} "
         f"Light={mean_light:.1f} Read={mean_read:.1f} Craft={mean_struct:.1f} HUD={mean_hud:.1f} "
         f"Temp={temporal_stability:.1f} Pareto={efficiency_pareto:.1f}{v_str} | issues={total_issues} -> {out_md}"

@@ -4,33 +4,18 @@
 //! 3. Woodland Creek & Carved Stone Arch Post-Road Bridge (`翠溪石桥`) + Grazing Sika Deer & Cranes
 //! 4. 3 Animated Northern Song Trading Coaches (rotating spoked wheels, arched canopy, cargo, harnessed horse)
 //! 5. 18 Articulated Song Road Travelers (farmers, weavers, tourists, pilgrims, peddlers, escorts, highwaymen)
-//! 6. Stoneshard Tracker Sense Ring (`望气寻踪`) + Compact Travel Survival & Discovery HUD Strip
+//! 6. Scouting ring. Travel and discovery text lives in hud::journey.
 
-use bevy::{
-    light::NotShadowCaster,
-    prelude::*,
-    text::{FontSize, FontSource},
-};
+use bevy::{light::NotShadowCaster, prelude::*};
 use jianghu_sim::{RoadRole, SimWorld};
 use jianghu_world::SettlementScene;
 
 use crate::{
     actors::{build_ring_mesh, m},
-    character_ui::CharacterDrawerState,
     foliage_arch::spawn_curved_song_roof,
     textures::ProceduralTextures,
-    world_map::WorldMapState,
     world_render::OverworldGroundSlab,
-    wuxia_mythos::M35OverlayState,
 };
-
-fn font_px(font: &Handle<Font>, px: f32) -> TextFont {
-    TextFont {
-        font: FontSource::Handle(font.clone()),
-        font_size: FontSize::Px(px),
-        ..default()
-    }
-}
 
 #[derive(Component)]
 pub struct TradeCoachVis {
@@ -51,24 +36,10 @@ pub struct RoadTravelerVis {
 #[derive(Component)]
 pub struct ScoutPulseRingVis;
 
-#[derive(Component)]
-pub struct OpenRoadHudRoot;
-#[derive(Component)]
-pub struct OpenRoadVitalsText;
-#[derive(Component)]
-pub struct OpenRoadExploreText;
-
-#[derive(Component)]
-pub struct DiscoveryBannerRoot;
-#[derive(Component)]
-pub struct DiscoveryBannerTitle;
-#[derive(Component)]
-pub struct DiscoveryBannerSub;
-
 #[allow(clippy::too_many_lines)]
 pub fn spawn_open_road_world(
     commands: &mut Commands,
-    asset_server: &AssetServer,
+
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     tex: &ProceduralTextures,
@@ -675,90 +646,11 @@ pub fn spawn_open_road_world(
         Transform::from_xyz(0.0, 0.14, 0.0).with_scale(Vec3::splat(0.1)),
         Visibility::Hidden,
     ));
-
-    // 8. Minimalist Stoneshard Travel Survival & Site Discovery HUD Strip (stacked cleanly BELOW top-left chop + status chip!)
-    let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
-    let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
-    commands
-        .spawn((
-            OpenRoadHudRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(120.0),
-                left: Val::Px(24.0),
-                width: Val::Px(322.0),
-                flex_direction: FlexDirection::Column,
-                border: UiRect::left(Val::Px(2.0)),
-                border_radius: BorderRadius::right(Val::Px(3.0)),
-                padding: UiRect::axes(Val::Px(9.0), Val::Px(5.5)),
-                row_gap: Val::Px(2.5),
-                display: Display::None,
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.025, 0.036, 0.048, 0.78)),
-            BorderColor::all(Color::srgba(0.86, 0.74, 0.42, 0.78)),
-            GlobalZIndex(42),
-        ))
-        .with_children(|p| {
-            p.spawn((
-                OpenRoadVitalsText,
-                Text::new(""),
-                font_px(&ui_font, 10.2),
-                TextColor(Color::srgb(0.96, 0.89, 0.66)),
-            ));
-            p.spawn((
-                OpenRoadExploreText,
-                Text::new(""),
-                font_px(&ui_font, 9.5),
-                TextColor(Color::srgb(0.80, 0.92, 0.86)),
-            ));
-        });
-
-    // Centered Stoneshard Site Discovery / Encounter Banner (just below top showcase caption!)
-    commands
-        .spawn((
-            DiscoveryBannerRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(80.0),
-                left: Val::Percent(30.0),
-                width: Val::Percent(40.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                row_gap: Val::Px(2.0),
-                border: UiRect::all(Val::Px(1.2)),
-                border_radius: BorderRadius::all(Val::Px(4.0)),
-                display: Display::None,
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.04, 0.05, 0.065, 0.86)),
-            BorderColor::all(Color::srgba(0.92, 0.78, 0.44, 0.85)),
-            GlobalZIndex(46),
-        ))
-        .with_children(|p| {
-            p.spawn((
-                DiscoveryBannerTitle,
-                Text::new(""),
-                font_px(&font, 13.5),
-                TextColor(Color::srgb(0.98, 0.88, 0.54)),
-            ));
-            p.spawn((
-                DiscoveryBannerSub,
-                Text::new(""),
-                font_px(&font, 10.5),
-                TextColor(Color::srgb(0.88, 0.92, 0.88)),
-            ));
-        });
 }
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
-pub fn sync_open_road_world_and_hud(
+pub fn sync_open_road_world(
     sim_res: Res<crate::SimRes>,
-    m35_overlay: Res<M35OverlayState>,
-    drawer: Res<CharacterDrawerState>,
-    world_map: Res<WorldMapState>,
-    cinema: Res<crate::world_render::CinemaScopeState>,
     mut coach_q: Query<
         (&TradeCoachVis, &mut Transform),
         (
@@ -790,44 +682,6 @@ pub fn sync_open_road_world_and_hud(
             Without<TradeCoachVis>,
             Without<CoachWheelVis>,
             Without<RoadTravelerVis>,
-        ),
-    >,
-    mut hud_root_q: Query<&mut Node, (With<OpenRoadHudRoot>, Without<DiscoveryBannerRoot>)>,
-    mut vitals_q: Query<
-        &mut Text,
-        (
-            With<OpenRoadVitalsText>,
-            Without<OpenRoadExploreText>,
-            Without<DiscoveryBannerTitle>,
-            Without<DiscoveryBannerSub>,
-        ),
-    >,
-    mut explore_q: Query<
-        &mut Text,
-        (
-            With<OpenRoadExploreText>,
-            Without<OpenRoadVitalsText>,
-            Without<DiscoveryBannerTitle>,
-            Without<DiscoveryBannerSub>,
-        ),
-    >,
-    mut ban_root_q: Query<&mut Node, (With<DiscoveryBannerRoot>, Without<OpenRoadHudRoot>)>,
-    mut ban_title_q: Query<
-        &mut Text,
-        (
-            With<DiscoveryBannerTitle>,
-            Without<DiscoveryBannerSub>,
-            Without<OpenRoadVitalsText>,
-            Without<OpenRoadExploreText>,
-        ),
-    >,
-    mut ban_sub_q: Query<
-        &mut Text,
-        (
-            With<DiscoveryBannerSub>,
-            Without<DiscoveryBannerTitle>,
-            Without<OpenRoadVitalsText>,
-            Without<OpenRoadExploreText>,
         ),
     >,
 ) {
@@ -877,66 +731,6 @@ pub fn sync_open_road_world_and_hud(
             tf.scale = Vec3::new(rad, 1.0, rad);
         } else {
             *vis = Visibility::Hidden;
-        }
-    }
-
-    // 4. Sync Stoneshard Travel Survival & Exploration HUD (strictly hidden when Art-Scroll/Map/Archviz/Tomb active!)
-    let modal_open = drawer.open || world_map.open || cinema.hud_clean;
-    let show_survival = !modal_open && !m35_overlay.archviz_mode && !in_tomb;
-    if let Ok(mut node) = hud_root_q.single_mut() {
-        node.display = if show_survival {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        // M66: In playable `[F9]` CinemaScope mode, drop travel survival pill cleanly below top-left location & festival badges!
-        let want_top = if cinema.active {
-            Val::Percent(27.5)
-        } else {
-            Val::Px(120.0)
-        };
-        if node.top != want_top {
-            node.top = want_top;
-        }
-    }
-    if show_survival {
-        let s = &orw.survival;
-        if let Ok(mut vt) = vitals_q.single_mut() {
-            **vt = format!(
-                "行旅生存 · 饱食 {}% · 解渴 {}% · 精力 {}% · 心神 {}%",
-                s.hunger_bps / 100,
-                s.thirst_bps / 100,
-                (10_000u16.saturating_sub(s.fatigue_bps)) / 100,
-                s.morale_bps / 100
-            );
-        }
-        if let Ok(mut et) = explore_q.single_mut() {
-            **et = format!(
-                "水囊 {}/4 · 干粮 {} · 探索发现 {}/{} · 驿路传闻 {} · F8 望气寻踪",
-                s.waterskin_charges,
-                s.dry_rations,
-                orw.discovered_count(),
-                orw.pois.len(),
-                s.rumors_heard
-            );
-        }
-    }
-
-    // 5. Sync Discovery / Roadside Encounter Banner
-    if let Ok(mut node) = ban_root_q.single_mut() {
-        if !modal_open
-            && let Some(title) = orw.active_banner_zh
-            && orw.banner_ticks > 0
-        {
-            node.display = Display::Flex;
-            if let Ok(mut t) = ban_title_q.single_mut() {
-                **t = title.to_owned();
-            }
-            if let Ok(mut sub) = ban_sub_q.single_mut() {
-                **sub = orw.active_sub_zh.unwrap_or("").to_owned();
-            }
-        } else {
-            node.display = Display::None;
         }
     }
 }

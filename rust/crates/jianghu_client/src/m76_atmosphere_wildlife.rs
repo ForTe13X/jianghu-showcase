@@ -25,7 +25,7 @@ use bevy::{light::NotShadowCaster, prelude::*};
 use jianghu_sim::{
     LanternBoatLive, RiverLanternLive, SongSeason, WISHING_LANTERN_POOL, WishingLanternLive,
 };
-use jianghu_world::WorldRegionId;
+use jianghu_world::{WorldRegionId, linan as lake};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::{
@@ -180,7 +180,7 @@ pub fn eval_m84_wishing_lantern_pose(
             let rx = (9.8 + lat_m * 0.65).clamp(6.8, 12.8);
             let rz = (2.8 + lat_m * 0.25).clamp(1.8, 3.6);
             Vec3::new(
-                1_856.5 + ang.cos() * rx,
+                lake::EAST_BOAT_X as f32 * 0.001 + ang.cos() * rx,
                 1.452 + (t * 2.0 + phase).sin() * 0.018,
                 2_201.5 + ang.sin() * rz,
             )
@@ -223,12 +223,12 @@ pub fn eval_m82_river_lantern_pose(
         }
         1 => {
             // Linan West Lake open emerald water corridor between Su Causeway & Santan stone lanterns
-            let rx = (13.4 + lat_m * 0.55).clamp(10.0, 16.5);
+            let rx = (11.4 + lat_m * 0.55).clamp(10.0, 13.0);
             let rz = (3.35 + lat_m * 0.22).clamp(2.2, 4.2);
             let bob = (t * 1.9 + phase).sin() * 0.016;
             (
                 Vec3::new(
-                    1_851.0 + ang.cos() * rx,
+                    lake::EAST_BOAT_X as f32 * 0.001 + ang.cos() * rx,
                     1.448 + bob,
                     2_201.8 + ang.sin() * rz,
                 ),
@@ -253,6 +253,18 @@ pub fn eval_m82_river_lantern_pose(
     (pos, yaw)
 }
 
+pub(crate) fn lake_skiff_transform(b: &LanternBoatLive, t: f32) -> Transform {
+    let (p0, p1, roll) = eval_m82_lantern_boat_pose(b, t);
+    let mut tf = Transform::from_translation(p0);
+    if p0.distance_squared(p1) > 1e-6 {
+        tf.look_at(p1, Vec3::Y);
+        tf.rotate_local_z(roll);
+        let up = tf.rotation * Vec3::Y;
+        tf.translation += (Vec3::Y - up) * (lake::SKIFF_FLOOR as f32 * 0.001);
+    }
+    tf
+}
+
 /// Deterministic evaluation of an M82 painted Song festival lantern boat's `(pos_now, pos_next, roll_rad)`.
 #[must_use]
 pub fn eval_m82_lantern_boat_pose(boat: &LanternBoatLive, t: f32) -> (Vec3, Vec3, f32) {
@@ -262,13 +274,33 @@ pub fn eval_m82_lantern_boat_pose(boat: &LanternBoatLive, t: f32) -> (Vec3, Vec3
     let bob0 = (t * 1.45 + phase).sin() * 0.022;
     let bob1 = ((t + 0.12) * 1.45 + phase).sin() * 0.022;
     let roll = (t * 1.65 + phase).sin() * 0.042;
-    let (center, rx, rz) = if boat.route_idx <= 1 {
-        // Linan West Lake East emerald lagoon oval (clear of West Pier, Grain Barge, Santan Lanterns & Causeway!)
-        (Vec3::new(1_858.0, 1.41, 2_201.5), 7.6, 2.6)
-    } else {
-        // Yangzhou Grand Canal EAST parade lane (5.4 m clear of West-lane grain barge, facing 24-Bridge!)
-        (Vec3::new(2_104.2, 1.11, 673.0), 1.6, 7.6)
-    };
+    if boat.route_idx <= 1 {
+        if boat.route_idx == 0 {
+            let (x, y, z) = jianghu_sim::festivals::eval_lantern_boat_deck_mm(boat);
+            let p = Vec3::new(x as f32, (y - lake::SKIFF_FLOOR) as f32, z as f32) * 0.001;
+            let atten = (f32::from(
+                boat.progress_bps
+                    .min(10_000u16.saturating_sub(boat.progress_bps)),
+            ) / 450.)
+                .min(1.);
+            return (
+                p,
+                p + Vec3::new(a0.cos(), 0., -a0.sin()),
+                roll * atten * 0.65,
+            );
+        }
+        let keel = |state: &LanternBoatLive| {
+            let (x, y, z) = jianghu_sim::festivals::eval_lantern_boat_deck_mm(state);
+            Vec3::new(x as f32, (y - lake::SKIFF_FLOOR) as f32, z as f32) * 0.001
+        };
+        let ahead = LanternBoatLive {
+            progress_bps: (boat.progress_bps + 96) % 10_000,
+            ..*boat
+        };
+        return (keel(boat), keel(&ahead), roll);
+    }
+    // Yangzhou remains on the Grand Canal's east parade lane.
+    let (center, rx, rz) = (Vec3::new(2_104.2, 1.11, 673.0), 1.6, 7.6);
     let p0 = Vec3::new(
         center.x + a0.cos() * rx,
         center.y + bob0,
@@ -933,6 +965,125 @@ pub fn spawn_macro_region_wildlife(
                 1.00,
             ),
         ],
+        WorldRegionId::JingdezhenKiln => &[
+            (
+                Vec3::new(3_600.0, 17.5, 2_412.0),
+                22.0,
+                18.0,
+                0.27,
+                0.5,
+                1.04,
+            ),
+            (
+                Vec3::new(3_604.0, 19.8, 2_418.0),
+                26.0,
+                20.0,
+                -0.24,
+                3.4,
+                1.00,
+            ),
+        ],
+        WorldRegionId::WuchangYellowCrane => &[
+            (
+                Vec3::new(-400.0, 22.0, 1_762.0),
+                24.0,
+                18.0,
+                0.29,
+                0.8,
+                1.08,
+            ),
+            (
+                Vec3::new(-396.0, 24.4, 1_768.0),
+                28.0,
+                22.0,
+                -0.26,
+                3.7,
+                1.04,
+            ),
+        ],
+        WorldRegionId::LushanWhiteDeer => &[
+            (
+                Vec3::new(3_400.0, 26.5, 4_196.0),
+                22.0,
+                18.0,
+                0.26,
+                1.1,
+                1.05,
+            ),
+            (
+                Vec3::new(3_404.0, 28.8, 4_192.0),
+                26.0,
+                20.0,
+                -0.23,
+                4.0,
+                1.00,
+            ),
+        ],
+        WorldRegionId::BianheCanalLock => &[
+            (
+                Vec3::new(1_450.0, 15.8, -1_614.0),
+                24.0,
+                18.0,
+                0.27,
+                0.6,
+                1.05,
+            ),
+            (
+                Vec3::new(1_454.0, 18.2, -1_620.0),
+                28.0,
+                20.0,
+                -0.24,
+                3.5,
+                1.02,
+            ),
+        ],
+        WorldRegionId::CangzhouSaltGranary => &[
+            (
+                Vec3::new(1_550.0, 16.8, -3_764.0),
+                24.0,
+                18.0,
+                0.28,
+                0.9,
+                1.06,
+            ),
+            (
+                Vec3::new(1_554.0, 19.0, -3_770.0),
+                28.0,
+                22.0,
+                -0.25,
+                3.8,
+                1.02,
+            ),
+        ],
+        WorldRegionId::LuzhouTeaPost => &[
+            (Vec3::new(4_100.0, 19.2, 496.0), 22.0, 18.0, 0.26, 1.2, 1.04),
+            (
+                Vec3::new(4_104.0, 21.4, 492.0),
+                26.0,
+                20.0,
+                -0.23,
+                4.1,
+                1.00,
+            ),
+        ],
+        WorldRegionId::ZigongSaltWell => &[
+            (
+                Vec3::new(-3_400.0, 21.5, 3_596.0),
+                22.0,
+                18.0,
+                0.27,
+                1.5,
+                1.05,
+            ),
+            (
+                Vec3::new(-3_396.0, 23.8, 3_592.0),
+                26.0,
+                20.0,
+                -0.24,
+                4.4,
+                1.01,
+            ),
+        ],
         WorldRegionId::YanyunPass => &[
             (
                 Vec3::new(-650.0, 23.5, -3_905.0),
@@ -1058,7 +1209,7 @@ pub fn spawn_macro_region_wildlife(
                 0.98,
             ),
             (
-                Vec3::new(1_839.0, 1.445, 2_196.0),
+                Vec3::new(1_827.0, 1.445, 2_195.3),
                 2.8,
                 2.4,
                 0.45,
@@ -1127,7 +1278,7 @@ pub fn spawn_macro_region_wildlife(
                 RegionEntityScope(target),
                 M82RiverLanternVis { sim_idx },
                 WorldAssetRoot(tex.glb_m82_song_river_lotus_lantern.clone()),
-                Transform::from_xyz(1_851.0, 1.448, 2_201.8).with_scale(Vec3::splat(1.12)),
+                Transform::from_xyz(1_868.0, 1.448, 2_201.8).with_scale(Vec3::splat(1.12)),
             ));
             if sim_idx.is_multiple_of(3) {
                 ent.with_children(|parent| {
@@ -1144,72 +1295,22 @@ pub fn spawn_macro_region_wildlife(
                 });
             }
         }
-        for sim_idx in 0..2usize {
-            commands
-                .spawn((
-                    OverworldGroundSlab,
-                    RegionEntityScope(target),
-                    M82LanternBoatVis { sim_idx },
-                    WorldAssetRoot(tex.glb_m82_festival_lantern_boat.clone()),
-                    Transform::from_xyz(1_851.5, 1.41, 2_202.2),
-                ))
-                .with_children(|parent| {
-                    parent.spawn((
-                        PointLight {
-                            color: Color::srgb(1.0, 0.68, 0.28),
-                            intensity: 26_000.0,
-                            range: 20.0,
-                            shadow_maps_enabled: false,
-                            ..default()
-                        },
-                        Transform::from_xyz(0.0, 1.85, 0.0),
-                    ));
-                });
-        }
-        // Linan West Lake Su Causeway East Tea Terrace `茶百戏` Contest Pavilion + 3 HM08 Song Tea Masters
-        let wl_stall = Vec3::new(1_856.2, 1.53, 2_212.5);
-        commands
-            .spawn((
-                OverworldGroundSlab,
-                RegionEntityScope(target),
-                WorldAssetRoot(tex.glb_m82_diancha_tea_contest_stall.clone()),
-                Transform::from_translation(wl_stall).with_rotation(Quat::from_rotation_y(PI)),
-            ))
-            .with_children(|parent| {
-                parent.spawn((
-                    PointLight {
-                        color: Color::srgb(1.0, 0.76, 0.36),
-                        intensity: 20_000.0,
-                        range: 15.0,
-                        shadow_maps_enabled: false,
-                        ..default()
-                    },
-                    Transform::from_xyz(0.0, 2.45, 0.35),
-                ));
-            });
-        for &(pos, yaw, slot, arch, ref glb) in &[
-            (
-                Vec3::new(1_854.1, 1.53, 2_213.6),
-                0.78,
-                0u8,
-                1u8,
-                tex.glb_m38_scholar_su.clone(),
-            ),
-            (
-                Vec3::new(1_858.3, 1.53, 2_213.4),
-                -0.82,
-                1u8,
-                0u8,
-                tex.glb_m38_heroine_linwan.clone(),
-            ),
-            (
-                Vec3::new(1_856.0, 1.53, 2_214.8),
-                0.08,
-                2u8,
-                2u8,
-                tex.glb_m38_merchant_zhang.clone(),
-            ),
-        ] {
+
+        // The three masters share their standing places with the walk solver.
+        let (judge_x, judge_z) = lake::fittings::JUDGING_CENTRE;
+        for (slot, ((x, z), (arch, glb))) in lake::fittings::PERFORMERS
+            .into_iter()
+            .zip([
+                (1u8, &tex.glb_m38_scholar_su),
+                (0u8, &tex.glb_m38_heroine_linwan),
+                (2u8, &tex.glb_m38_merchant_zhang),
+            ])
+            .enumerate()
+        {
+            let slot = slot as u8;
+            let floor = lake::support(x, z).expect("tea performers have a surveyed stance");
+            let pos = Vec3::new(x as f32, floor.y_mm as f32, z as f32) / 1000.;
+            let yaw = ((judge_x - x) as f32).atan2((judge_z - z) as f32);
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(target),
@@ -1230,19 +1331,19 @@ pub fn spawn_macro_region_wildlife(
                 Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
             ));
         }
-        // M84 West Lake carved rosewood `茶百戏` judging table & vermilion Lantern-Boat Boarding Pier Arch!
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(target),
-            WorldAssetRoot(tex.glb_m84_diancha_whisk_table.clone()),
-            Transform::from_xyz(1_856.2, 1.53, 2_214.1).with_rotation(Quat::from_rotation_y(PI)),
-        ));
+        // The two solid arch jambs flank the open boarding lanes.
         commands
             .spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(target),
+                crate::wave1_render::west_lake::skiff::BoardingArch { cut: 0 },
                 WorldAssetRoot(tex.glb_m84_lantern_pier_boarding_arch.clone()),
-                Transform::from_xyz(1_852.4, 1.53, 2_208.2),
+                Transform::from_xyz(
+                    lake::PIER_X as f32 * 0.001,
+                    lake::PIER.top as f32 * 0.001,
+                    lake::PIER_GATE_Z as f32 * 0.001,
+                )
+                .with_scale(Vec3::new(1.32, 1., 1.)),
             ))
             .with_children(|p| {
                 p.spawn((
@@ -1457,7 +1558,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
     >,
 ) {
     let sim = &sim_res.0;
-    let dt = dt_step.seconds.clamp(1.0 / 120.0, 0.1);
+    let dt = dt_step.seconds.clamp(0.0, 0.1);
     let t = sim.tick as f32 / 60.0;
     let season = SongSeason::from_day(sim.day_count);
     let season_changed = season != atmo.active_season;
@@ -1655,6 +1756,10 @@ pub fn sync_m82_song_festivals(
 
     for (vis, mut tf) in &mut boat_q {
         if let Some(b) = sim.festivals.lantern_boats.get(vis.sim_idx) {
+            if b.route_idx <= 1 {
+                *tf = lake_skiff_transform(b, t);
+                continue;
+            }
             let (p0, p1, roll) = eval_m82_lantern_boat_pose(b, t);
             tf.translation = p0;
             if p0.distance_squared(p1) > 1e-6 {
@@ -1850,9 +1955,18 @@ mod tests {
         };
         let (b0, b1, roll) = eval_m82_lantern_boat_pose(&wl_boat, 6.0);
         assert!(b0.distance(b1) > 0.15);
-        assert!(b0.x > 1_849.0 && b0.x < 1_867.0 && b0.z > 2_198.0 && b0.z < 2_205.5);
-        assert!((b0.y - 1.41).abs() <= 0.03);
+        let (x, y, z) = jianghu_sim::festivals::eval_lantern_boat_deck_mm(&wl_boat);
+        let expected = Vec3::new(x as f32, (y - lake::SKIFF_FLOOR) as f32, z as f32) * 0.001;
+        assert!(b0.distance(expected) < 0.0005);
+        assert!(b0.x > 1832. && b0.x < 1840. && b0.z > 2190. && b0.z < 2198.);
+        let moored = LanternBoatLive {
+            progress_bps: 0,
+            ..wl_boat
+        };
         assert!(roll.abs() <= 0.05);
+        let (dock, aim, dock_roll) = eval_m82_lantern_boat_pose(&moored, 12.);
+        assert!((dock.z - lake::BERTH_Z as f32 * 0.001).abs() < 0.0005);
+        assert_eq!((aim - dock, dock_roll), (Vec3::X, 0.));
 
         let yz_boat = LanternBoatLive {
             route_idx: 2,

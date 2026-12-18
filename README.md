@@ -5,6 +5,7 @@
 </p>
 
 <p align="center">
+  <a href="#whats-new-in-m94m110">M110 Highlights</a> ·
   <a href="#showcase">Showcase</a> ·
   <a href="#telemetry">Telemetry</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -17,21 +18,32 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu M93 key metrics: 12-Discipline Critic Grade S (95.39/100), 24/24 playable regions with AR7 77/77, 96.4/100 photorealism and 93.6 SOTA Grade S, 0.081 ms 20M-resident empire step" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu M110 key metrics: 31/31 playable regions across 23/23 circuits (100% Full 3D, AR7 86/86), 87.4% honest Report-70 completion, 12-Discipline Critic Grade S (95.18) and 94.0 SOTA S, 0.073 ms 20M Empire step and 558 Rust tests" width="100%" />
   </picture>
 </p>
 
 <p align="center">
-  <img src="docs/media/showcase-hero.gif" alt="Jianghu M81-M89 highlight reel: Stormveil Citadel Raid twin sculpted emerald dragons, Underground Tomb-City 3-mirror optical beam GI, Qinghe Winehouse Tyndall shafts, Lin'an West Lake lantern-boats, Companion Squad crimson bridge crossing, and Mount Tai sword-array ultimate" width="880" />
+  <img src="docs/media/showcase-hero.gif" alt="Jianghu highlight reel: Stormveil Citadel Raid twin sculpted emerald dragons, Underground Tomb-City 3-mirror optical beam GI, Qinghe Winehouse Tyndall shafts, Lin'an West Lake lantern-boats, Companion Squad crimson bridge crossing, and Mount Tai sword-array ultimate" width="880" />
 </p>
 
-> **Repository model:** Active engine development lives in private `ForTe13X/Jianghu` and publishes here on `main` as clean squashed snapshots. Full-resolution contact sheet packs &amp; `1080p` reels live on [**GitHub Releases (`showcase-2026-12-14-m93`)**](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m93).
+> **Repository model:** Active engine development lives in private `ForTe13X/Jianghu` and publishes here on `main` as clean squashed snapshots. Full-resolution `M94–M110` contact sheets, `1080p` dual-view capture &amp; `100%` Empire Atlas live on [**GitHub Releases (`showcase-2026-12-18-m110`)**](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-18-m110).
+
+---
+
+## What's New in `M94–M110`
+
+`M94–M110` completes **`100.0%` (`23 / 23`) Northern Song circuits in Full 3D** across **`31 / 31` playable regions** (`AR7 86/86`), lifts the **Report-70 Honest Full-Game Completion Ledger** to **`87.4%`** (`0 Critical · 0 High`, hash `e69f10fafda7adbe`), and ships **4 major production & presentation milestones**:
+
+- **Guoman Huijuan (`国漫绘卷`) Dual Art-Style Mode &amp; ZH-Default UI (`M110`):** Defaults all player-facing HUD/Options/Atlas/ArchViz/`[F12]` surfaces to idiomatic Chinese (`UiLocale::Zh`, live `[F11]` switch), adds zero-recompile **`Guoman Huijuan` ↔ `Song Photoreal`** toggle (`[F8]`/`[O]`), `5` hand-painted ink-wash cutscene plates &amp; RGBA portraits, Heluo-style teal-cyan branching choice UI (`[G]`), and a minimalist top `12`-Shichen compass strip.
+- **Live `60 Hz` Skinned-Vertex ZeroClip BVH + Whole-Scene `FurnAffordanceSDF` (`M99` / `M109`):** Wires `ZeroClipRuntimePlugin` (exact Möller `TriangleBvh` + `4×` swept-capsule CCD + single-sided OGC cloth + `21`-obstacle dining SDF) live at `60 Hz`, reducing `64`-actor Qinghe penetration `97.55 mm → 0.000 mm` in **`260 µs`** while keeping `SimWorld::state_hash()` bit-exact.
+- **Wave 1–4 *Yingzao Fashi* GLB Upgrade (`11.05×`) &amp; Khronos Wave-5 `BC7`/`BC5` `KTX2` (`M107`):** Upgrades `15 / 15` (`100%`) signage PNGs to PoT Songti calligraphy, ships `45` Khronos-verified Zstd-18 `KTX2` files (`5.31 MiB`, `141`-entry manifest + live `ktx2_runtime.rs` loader), and boosts all `16 / 16` Wave 1–4 hero landmarks from `20.4k → 225.8k` tris (`AR7 max 2.48%`).
+- **`100%` Song Empire, `8`-Chapter Campaign, `23`-Circuit Crises, `32`-Src Acoustics &amp; Playtest Recorder (`M94–M108`):** Closes Wave 5A/5B (`Jingdezhen`, `Wuchang`, `Lushan`, `Bianhe`, `Cangzhou`, `Luzhou`, `Zigong`), adds Imperial Bounty Boards (`M95`), Dual ISO/ArchViz `[F10]` (`M97`), `8`-chapter `31`-region campaign + `23`-circuit conserved crises + `32`-source spatial acoustics (`< 0.02 ms`) + `8/8` SLM firewall (`M105`), `10` outer bosses &amp; secret crypts (`M106`), and live human playtest telemetry recording (`--record-playtest` / `[Shift+F12]`, `M108`) — verified by **`558` Rust tests** (`0` warnings), **`346` Python tests**, and **`21 / 21`** auto-ratcheting critic gates.
 
 ---
 
 ## Showcase
 
-Direct `2.39:1` CinemaScope Vulkan captures from the playable Rust/Bevy client (`0` runtime/shader errors, `0 / 900` track anomalies, **`96.4 / 100`** photorealism, **`93.6 / 100` SOTA Grade `S` (`16 / 16 S/A`)**, **`12 / 12` Production &amp; Combat Critic `95.39 / 100` Grade `S`**).
+Direct `2.39:1` CinemaScope Vulkan captures from the playable Rust/Bevy client (`0` runtime/shader errors, `0 / 900` track anomalies, **`96.0 / 100`** photorealism on `M96` `100%` Empire, **`94.0 / 100` SOTA Grade `S` (`16 / 16 S/A`)**, **`12 / 12` Production &amp; Combat Critic `95.18 / 100` Grade `S`**).
 
 <table>
   <tr>
@@ -56,10 +68,10 @@ Direct `2.39:1` CinemaScope Vulkan captures from the playable Rust/Bevy client (
       Interactive West Lake lantern-boat boarding, playable <em>Chabaixi</em> tea-art &amp; wishing lanterns, paired with the live <code>F12</code> 4-tab Resident Anatomy HUD and AEGIS fixed-point CBF.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/media/showcase-continent-regions.gif" alt="21 of 21 playable Northern Song regions: Yangzhou Twenty-Four Bridge, Guangzhou Fanfang Maritime Spice Quarter, Yanyun Frontier Fortress, Lin'an West Lake Leifeng Pagoda, and Luoyang Longmen Buddha" width="100%" />
+      <img src="docs/media/showcase-m97-empire100-dualview.gif" alt="M96-M97 100% Song Empire 23/23 circuits and 31/31 regions: Dual ISO Cutaway to ArchViz Dev F10 switch, Zigong Zhuotong bamboo salt well, Dunhuang Mogao camel bazaar, and Su Causeway lantern boats" width="100%" />
       <br />
-      <strong><code>24 / 24</code> Playable Continent &amp; Interactive <code>[M]</code> Atlas (<code>M91</code> / <code>M93</code>)</strong><br />
-      Seamless <code>6.14 km</code> horizon &amp; <code>24 km</code> real-SRTM continent with interactive coverage-tier filter pills, <code>12</code> live quest pins, direct 24-region fast-travel, <code>&lt;= 3</code> GPU LRU streaming, and <code>AR7 77/77</code> parity.
+      <strong><code>100%</code> Empire (<code>31 / 31</code> Regions) &amp; Dual ISO / ArchViz <code>[F10]</code></strong><br />
+      All <code>23 / 23</code> Northern Song circuits in Full 3D (<code>AR7 86/86</code>), seamless Project Zomboid ISO cutaway ↔ ArchViz Dev <code>[F10]</code>, <code>&lt;= 3</code> GPU LRU streaming, and live <code>[M]</code> SRTM Atlas with <code>19</code> quest pins.
     </td>
   </tr>
 </table>
@@ -72,14 +84,14 @@ Direct `2.39:1` CinemaScope Vulkan captures from the playable Rust/Bevy client (
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/critics-benchmarks-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/critics-benchmarks-light.svg">
-    <img src="docs/charts/critics-benchmarks-light.svg" alt="Jianghu M89 12-Discipline Critic scores, 9/9 Domain Reality Check, Zen 5 kernel speedups, and 60 Hz runtime telemetry" width="100%" />
+    <img src="docs/charts/critics-benchmarks-light.svg" alt="Jianghu M110 12-Discipline Critic scores, 9/9 Domain Reality Check, Zen 5 kernel speedups, and 60 Hz runtime telemetry" width="100%" />
   </picture>
 </p>
 
-- **Interactive `[M]` Worldview Atlas, Banquets &amp; Companion AI (`M89–M93`):** Coverage-tier filter pills (`All 23` / `Handcrafted3D 16` / `StreamedCorridor 7`), `12` clickable quest/activity pins &amp; direct 24-region fast-travel (`M93`), 3-course Song Banquet Tournament (`M92`), 4-stage wok/tea mastery (`M90`), and fixed-point AEGIS companion squads (`M89`, **`12 / 12 PASS` `95.39` Grade `S`**).
-- **Wave 4 Continent, AFTERLIGHT GI &amp; Sculpted Packs (`M85–M91`):** **`24 / 24` playable regions** (`89.3%` Empire Atlas, `M91` `96.8/100` photoreal / `93.8 S`), `15 / 15` Blender `5.3.0` sculpted packs (**`AR7 77 / 77`**), `0.00%`-slip 3-rocker HM08 biomechanics, and `5`-bounce `6`-lobe interior/tomb GI with Jimenez IGN volumetric shafts.
+- **Report-70 Honest Ledger &amp; Dual-View / Guoman (`M97–M110`):** **`87.4%` Honest Completion** (`97.4%` breadth vs `85.6%` depth · `0` Crit / `0` High · hash `e69f10fafda7adbe`), live `60 Hz` skinned-vertex `TriangleBvh` + `FurnAffordanceSDF` (`64` actors `97.55 → 0.000 mm` in **`260 µs`**), `45` Khronos Wave-5 `BC7`/`BC5` `KTX2` textures + `16/16` upgraded Wave 1–4 hero GLBs (`20.4k → 225.8k` tris, **`11.05×`**), and zero-recompile `Guoman Huijuan` ↔ `Song Photoreal` (`[F8]`/`[O]`) + ZH-default UI.
+- **`100%` Empire Atlas, `8`-Chapter Campaign &amp; Outer Bosses (`M94–M106`):** **`23 / 23` circuits (`100.0%` Full 3D)** · **`31 / 31` playable regions** (`AR7 86/86`, `M96` `96.0/100` photoreal / `94.0 S`), `8`-chapter biopic campaign + `23`-circuit conserved crises + `32`-source spatial acoustics (`< 0.02 ms`) + `8/8` SLM firewall (`M105`), and `10` outer bosses + `10` secret crypts (`M106`).
 - **Empirical Song World &amp; Dual-Critic QA (`9 / 9 PASS`, `98.13%`):** Real SRTM/ETOPO terrain (`max 5,530 m`), 1080 CE `15.89M`-household census, *Yingzao Fashi* DSM truss FEM (`min_FoS = 9.24`) + `SceneBvh`, 6-pillar anthro/ethic forensics, and zero-bullwhip 6-layer DAG.
-- **Deterministic Zen 5 Frontier Scale:** `20M`-resident Song Empire CSR in **`0.081 ms/tick`** (`99.5%` 60 Hz headroom), `100K` `SimWorld` in **`0.286 ms/tick`**, **`55–67M rd/s`** bit-exact parallel living, **`138 / 138`** Rust unit tests (`0` clippy warnings), and `144K`-tick 9-persona playtester (`0` defects).
+- **Deterministic Zen 5 Frontier Scale:** `20M`-resident Song Empire / `100K` SoA in **`0.073 ms/tick`** (`99.6%` 60 Hz headroom), **`55–67M rd/s`** bit-exact parallel living, **`558` Rust unit tests** (`0` warnings) + **`346` Python tests**, **`21 / 21`** auto-ratcheting critic gates, and `144K`-tick 9-persona playtester (`0` defects).
 
 ---
 
@@ -100,9 +112,9 @@ Direct `2.39:1` CinemaScope Vulkan captures from the playable Rust/Bevy client (
 | Dimension | **Jianghu (行者江湖)** | AAA Wuxia RPGs | Indie Wuxia Sandboxes | Soulslike RPGs | Retro Wuxia MMOs |
 | --- | --- | --- | --- | --- | --- |
 | **Critics & History** | **12-Disc (`Grade S`) + `9/9` Domain (`98.1%`)**: DSM FEM, SRTM DEM, 1080 CE census | Stylized historical | Fictionalized stats | Dark fantasy | Stylized MMO zones |
-| **World Scale** | **`24/24` playable regions (`<=3` GPU LRU)** + 6 Boss Lairs + 5 PCG tombs | Curated hubs | Node overworlds | Handcrafted map | Sharded zones |
-| **Combat & Physics** | **Posture-first ACT + Companion AEGIS squads + AFTERLIGHT GI + 24 XPBD banners** | UE5 melee; static hubs | Turn-based / 2D | Stamina melee | Tab-target hotbars |
-| **Determinism & Perf** | **Pure Rust/Bevy (`138/138` tests), `0.081 ms` 20M CSR, `55–67M rd/s`, `AVX-512`** | Closed UE5/C++ | Unity/C# | Closed C++ | Closed server MMO |
+| **World Scale** | **`23/23` circuits (`100%` 3D) · `31/31` playable regions (`<=3` GPU LRU)** + 16 Bosses + 16 Crypts | Curated hubs | Node overworlds | Handcrafted map | Sharded zones |
+| **Combat & Physics** | **Posture-first ACT + `60 Hz` ZeroClip BVH (`260 µs`) + AFTERLIGHT GI + Guoman ↔ Photoreal** | UE5 melee; static hubs | Turn-based / 2D | Stamina melee | Tab-target hotbars |
+| **Determinism & Perf** | **Pure Rust/Bevy (`558` Rust + `346` Py tests), `0.073 ms` SoA, `55–67M rd/s`, `AVX-512`** | Closed UE5/C++ | Unity/C# | Closed C++ | Closed server MMO |
 | **Runtime & Model** | **100% local offline native binary, `$0` cloud / zero P2W** | Commercial / F2P | Commercial | Commercial | F2P / subscription |
 
 ---
@@ -112,45 +124,49 @@ Direct `2.39:1` CinemaScope Vulkan captures from the playable Rust/Bevy client (
 Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C++ Build Tools / Windows SDK, and a Vulkan GPU.
 
 ```powershell
-# Build and launch the interactive Bevy 0.20 3D client (release mode)
+# Build and launch the interactive Bevy 0.20 3D client (ZH-default ISO + Guoman Huijuan)
 ./tools/bevy_dev.ps1 -Action Play -Release
 
-# Run full workspace verification (fmt + 138/138 release tests + clippy -D warnings)
+# Run full workspace verification (fmt + 558 release tests + clippy -D warnings)
 ./tools/bevy_dev.ps1 -Action Verify -Release
 
-# Run 9-Discipline Domain Reality, Combat Critic & 144K-Tick 9-Persona Playtester
+# Run Honest Gap Ledger, ZeroClip v15 Audit, Domain Reality & Combat Critic
+./tools/bevy_dev.ps1 -Action GapAuditM97
+./tools/bevy_dev.ps1 -Action ZeroClipAuditM99
 ./tools/bevy_dev.ps1 -Action DomainAuditM53
 ./tools/bevy_dev.ps1 -Action CombatCriticM80
-./tools/bevy_dev.ps1 -Action PlaytestM50
 ```
 
-**Controls:** `WASD` move · `LMB`/`RMB` strike & deflect · `G` / `Alt+1..3` companion squad & combos · `B` Song Banquet Tournament · `F4` 4-season weather · `F5` festivals · `F8` Tracker Sense · `F9` `2.39:1` CinemaScope · `F11` live `中 / 中·EN / EN` · `F12` 4-tab Resident Anatomy HUD · `M` Worldview Map.
+**Controls:** `WASD` move · `LMB`/`RMB` strike &amp; deflect · `G` Heluo branching story / companion squad (`Alt+1..3` combos) · `B` Song Banquet Tournament · `F4` 4-season weather · `F5` festivals · `F8`/`O` `Guoman Huijuan` ↔ `Song Photoreal` · `F9` `2.39:1` CinemaScope · `F10` ISO Play ↔ ArchViz Dev · `F11` live `中 / 中·EN / EN` · `F12` Resident Anatomy &amp; R70 HUD (`Shift+F12` record playtest) · `M` Worldview Map.
 
 ---
 
 ## Archive
 
 <details>
-<summary><strong><code>M93</code> Contact Sheet, Flagship Plates (<code>M92</code> / <code>M91</code> / <code>M90</code> / <code>M89</code>) &amp; Release Archive</strong></summary>
+<summary><strong><code>M110</code> Guoman Plate, <code>100%</code> Empire Map, Contact Sheets (<code>M97</code> → <code>M94</code>) &amp; Release Archive</strong></summary>
 
 <br />
 
-![M93 Interactive Worldview Map Coverage-Tier Filters, 12 Live Quest Pins and Direct 24-Region Fast-Travel — 16 CinemaScope 2.39:1 keyframes (96.4/100 Photorealism, 93.6 SOTA Grade S, 16/16 S/A, 12/12 Critic 95.39 Grade S)](reports/bevy_showcase/m93_contact_sheet.jpg)
+![M110 Guoman Huijuan hand-painted ink-wash cutscene plate: Qinghe Village Hearth Oath](rust/assets/ui/guoman/cutscene_qinghe_hearth_oath.png)
 
-![M92 Seasonal Song Banquet Tournament, Companion Synergy and Heirloom Spice Chest — 16 CinemaScope 2.39:1 keyframes (96.0/100 Photorealism, 16/16 S/A, 12/12 Critic 94.62 Grade S, AR7 77/77)](reports/bevy_showcase/m92_contact_sheet.jpg)
+![M110 100% Song Empire SRTM Worldview Atlas: 23/23 circuits Full 3D, 31/31 playable regions, 87.4% honest completion, ZH-default UI](reports/bevy_showcase/world_map_coverage.png)
 
-![M91 Wave 4 Frontier Expansion: Hengshan Yuelu Academy, Jianmen Pass and Baidi Three Gorges — 24/24 Playable Regions (96.8/100 Photorealism, 93.8 SOTA Grade S, 16/16 S/A)](reports/bevy_showcase/m91_contact_sheet.jpg)
+![M97 Dual View Modes (Project Zomboid ISO Play vs ArchViz Dev F10) and Report-70 Gap Ledger — 16 CinemaScope keyframes (95.18 12-Discipline Critic Grade S, 93.7 SOTA Grade S)](reports/bevy_showcase/m97_contact_sheet.jpg)
 
-![M90 Song Culinary Mastery 4-Stage Wok-Cooking and Tea-Whisking Loop (96.3/100 Photorealism, 93.6 SOTA Grade S, 16/16 S/A)](reports/bevy_showcase/m90_contact_sheet.jpg)
+![M96 Wave 5B Final Graduation: 100.0% Song Empire 23/23 Circuits Full 3D and 31/31 Playable Regions (96.0/100 Photorealism, 94.0 SOTA Grade S, 16/16 S/A, AR7 86/86)](reports/bevy_showcase/m96_contact_sheet.jpg)
 
-![M89 Expanded Wuxia Menpai and Companion Squad Co-op AI with AEGIS Formation and 3 Combos](reports/bevy_showcase/m89_contact_sheet.jpg)
+![M95 Dynamic Imperial Bounty and Merchant Guild Commission Board (AR7 82/82)](reports/bevy_showcase/m95_contact_sheet.jpg)
 
-- **Latest Sheet Pack (`M93`, [`showcase-2026-12-14-m93`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m93)):** Clean &amp; annotated `1080p` CinemaScope `M93` sheets (Interactive `[M]` Worldview Map Filters, 12 Quest Pins &amp; Direct 24-Region Fast-Travel) + updated `world_map_coverage.png` + `SHA256SUMS.txt`
+![M94 Wave 5A Corridor Cities: Jingdezhen Porcelain Kilns, Wuchang Yellow Crane Tower and Lushan White Deer Grotto (AR7 80/80)](reports/bevy_showcase/m94_contact_sheet.jpg)
+
+- **Latest Release Pack (`M94–M110`, [`showcase-2026-12-18-m110`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-18-m110)):** `1080p` `M97` Dual-View &amp; `100%` Empire showcase reel + clean &amp; annotated `M94–M97` CinemaScope sheets + `M110` `world_map_coverage.png` + `SHA256SUMS.txt`
 - **Archived Releases:**
+  [`showcase-2026-12-14-m93`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m93) (`M93` Atlas) ·
   [`showcase-2026-12-14-m92`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m92) (`M90–M92` sheets) ·
   [`showcase-2026-12-14-m89`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m89) (`M82–M89` sheets) ·
   [`showcase-2026-12-14-m81`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m81) (`M72–M81` sheets) ·
-  [`showcase-2026-12-13-m71`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-13-m71) (`M69–M71` 21/21 Continent) ·
+  [`showcase-2026-12-13-m71`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-13-m71) (`M69–M71` Continent) ·
   [`showcase-2026-12-13-m68`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-13-m68) (`M58–M68`) ·
   [`showcase-2026-12-13`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-13) (`M41–M44` 1080p reels) ·
   [`showcase-2026-12-12-m40`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-12-m40) (`M39–M40` 1080p) ·
@@ -160,11 +176,11 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 </details>
 
 <details>
-<summary><strong>Latest QA Reports, Workspace Crates &amp; Direct Cargo Launch</strong></summary>
+<summary><strong>Latest QA Audits (<code>M94–M110</code>), Workspace Crates &amp; Direct Cargo Launch</strong></summary>
 
 <br />
 
-- **QA Reports:** [`M93_WORLD_MAP_QUESTS_QA.md`](reports/bevy_showcase/M93_WORLD_MAP_QUESTS_QA.md) · [`M93_TWELVE_DISCIPLINE_CRITIC.md`](reports/bevy_showcase/M93_TWELVE_DISCIPLINE_CRITIC.md) · [`M92_BANQUET_TOURNAMENT_QA.md`](reports/bevy_showcase/M92_BANQUET_TOURNAMENT_QA.md) · [`M91_WAVE4_FRONTIERS_QA.md`](reports/bevy_showcase/M91_WAVE4_FRONTIERS_QA.md) · [`M90_CULINARY_MASTERY_QA.md`](reports/bevy_showcase/M90_CULINARY_MASTERY_QA.md) · [`M89_COMPANION_SQUAD_QA.md`](reports/bevy_showcase/M89_COMPANION_SQUAD_QA.md)
+- **QA &amp; Engineering Audits:** [`M97_GAP_COMPLETION_LEDGER.md`](reports/bevy_showcase/M97_GAP_COMPLETION_LEDGER.md) · [`M107_ASSET_PBR_UPGRADE_AUDIT.md`](reports/bevy_showcase/M107_ASSET_PBR_UPGRADE_AUDIT.md) · [`M106_OUTER_BOSSES_CRYPTS_AUDIT.md`](reports/bevy_showcase/M106_OUTER_BOSSES_CRYPTS_AUDIT.md) · [`M105_LIVING_CAMPAIGN_AUDIT.md`](reports/bevy_showcase/M105_LIVING_CAMPAIGN_AUDIT.md) · [`M99_ZEROCLIP_SDF_AUDIT.md`](reports/bevy_showcase/M99_ZEROCLIP_SDF_AUDIT.md) · [`M97_DUAL_VIEW_GAPS_QA.md`](reports/bevy_showcase/M97_DUAL_VIEW_GAPS_QA.md) · [`M96_WAVE5B_EMPIRE100_QA.md`](reports/bevy_showcase/M96_WAVE5B_EMPIRE100_QA.md)
 - **Workspace Crates:** `rust/crates/jianghu_core` · `rust/crates/jianghu_world` · `rust/crates/jianghu_sim` · `rust/crates/jianghu_client` · `rust/crates/jianghu_bench`
 - **Direct Cargo Launch:** `cd rust; cargo run --release -p jianghu_client -- --repo-root .. --seed 42 --population 100000`
 

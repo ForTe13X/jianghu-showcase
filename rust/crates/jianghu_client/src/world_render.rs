@@ -30,6 +30,7 @@ use bevy::{
     },
     prelude::*,
 };
+use jianghu_world::qinghe::layout;
 use jianghu_world::{
     BuildingId, CropStyle, FloorStyle, GEO_MAX_X_M, GEO_MAX_Z_M, GEO_MIN_X_M, GEO_MIN_Z_M,
     GEO_OASIS_CX_M, GEO_OASIS_CZ_M, GEO_OASIS_WATER_Y_M, GEO_RIVER_WATER_Y_M, GeoBiome,
@@ -37,6 +38,8 @@ use jianghu_world::{
     river_center_z, river_half_width,
 };
 use std::f32::consts::TAU;
+mod cart;
+mod market;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CutawayRule {
@@ -307,11 +310,47 @@ pub struct ArchVizPose {
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CameraMode {
+    /// Default Gameplay Mode: Original Project Zomboid / `survival-lab-audit` Isometric Orthographic
+    /// Cutaway View (`等距实战模式`, crisp roof/wall cutaway, gameplay-clean HUD).
     #[default]
     IsometricOrtho,
-    /// M37 Real-Estate / Housing-Agency Eye-Level Two-Point Perspective (`26 mm`, `1.55 m` eye height, `0°` pitch)
-    /// adapted from `bevy-survival-lab` `v16` (`CameraMode::ArchVizPerspective`).
+    /// Dev / Maintenance / Showcase Mode: Real-Estate & Cinematic ArchViz Perspective View
+    /// (`建筑检视与运维模式`, full enclosed ceilings, interactive elevation/pitch/FOV inspection,
+    /// live housing-agency & Report-70 gap telemetry).
     ArchVizPerspective,
+}
+
+impl CameraMode {
+    #[inline]
+    pub const fn is_archviz(self) -> bool {
+        matches!(self, Self::ArchVizPerspective)
+    }
+
+    #[inline]
+    pub const fn toggle(self) -> Self {
+        match self {
+            Self::IsometricOrtho => Self::ArchVizPerspective,
+            Self::ArchVizPerspective => Self::IsometricOrtho,
+        }
+    }
+
+    /// Compact top-right camera mode pill label (`[F10]` live synced across `Zh -> Bilingual -> En`).
+    #[inline]
+    pub const fn pill_label(self, locale: jianghu_core::UiLocale) -> &'static str {
+        match (self, locale) {
+            (Self::IsometricOrtho, jianghu_core::UiLocale::Zh) => "等距实战 [F10]",
+            (Self::ArchVizPerspective, jianghu_core::UiLocale::Zh) => "建筑检视 [F10]",
+            (Self::IsometricOrtho, jianghu_core::UiLocale::Bilingual) => "ISO·等距 [F10]",
+            (Self::ArchVizPerspective, jianghu_core::UiLocale::Bilingual) => "ArchViz·检视 [F10]",
+            (Self::IsometricOrtho, jianghu_core::UiLocale::En) => "ISO Play [F10]",
+            (Self::ArchVizPerspective, jianghu_core::UiLocale::En) => "ArchViz Dev [F10]",
+        }
+    }
+
+    #[inline]
+    pub const fn switch_label(self, locale: jianghu_core::UiLocale) -> &'static str {
+        self.pill_label(locale)
+    }
 }
 
 #[derive(Component)]
@@ -367,6 +406,7 @@ pub fn spawn_settlement(
     window_materials: &mut Assets<SongLatticeWindowMaterial>,
     wet_materials: &mut Assets<SongWetPavementMaterial>,
     facade_materials: &mut Assets<SongWeatheredFacadeMaterial>,
+    leaf_materials: &mut Assets<crate::willow::Leaves>,
     tex: &ProceduralTextures,
     scene: &SettlementScene,
 ) {
@@ -481,6 +521,7 @@ pub fn spawn_settlement(
                 shallow_color: Vec4::new(0.062, 0.245, 0.235, 0.88),
                 flow_params: Vec4::new(0.96, 0.24, 0.36, 0.16),
                 bounds_z: Vec4::new(canal_n, canal_s, 0.72, 0.0),
+                ..default()
             },
             water_normal_map: tex.water_normal.clone(),
         },
@@ -574,6 +615,7 @@ pub fn spawn_settlement(
                 shallow_color: Vec4::new(0.10, 0.39, 0.31, 0.92),
                 flow_params: Vec4::new(0.45, 0.35, 0.16, 0.22),
                 bounds_z: Vec4::new(-999.0, 999.0, 0.04, 0.0),
+                ..default()
             },
             water_normal_map: tex.water_normal.clone(),
         },
@@ -2086,15 +2128,8 @@ pub fn spawn_settlement(
         }
     }
 
-    // --- 10c. M39 Photorealistic Northern Song Culinary & Gastronomy Venues (`晓市炊饼摊`, `州桥夜市`, `建盏茶坊`, `樊楼珍馐`) ---
-    // Placed strictly at our live `TownVenue` anchors where the 32 living residents dine, cook, whisk tea & pick up takeout!
-    // 1. Dawn Biscuit & Soup-Noodle Stall (`晓市炊饼摊` on Qinghe Main Street north curb)
-    commands.spawn((
-        OverworldGroundSlab,
-        WorldAssetRoot(tex.glb_m39_night_market_stall.clone()),
-        Transform::from_xyz(8.2, 0.0, 4.6)
-            .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
-    ));
+    // The two curbs, bridge entrance and arcade share the world plan.
+    market::spawn(commands, meshes, materials, tex, &dark_timber_mat);
     // 2. Zhouqiao Night Market Twin Gastronomy Stalls (`州桥夜市小食摊` on unobstructed Hongqiao South Plaza — wok, steamers, braised geese, ice tub!)
     commands.spawn((
         OverworldGroundSlab,
@@ -2121,9 +2156,9 @@ pub fn spawn_settlement(
             phase: 2.3,
         },
     ));
-    // 3. `清河酒楼` Outdoor & Takeout Tasting Banquet Table (`蟹酿橙`, `东坡焖肉`, `宋嫂鱼羹`, wine ewer + stacked `朱漆食盒`!)
-    let feast_table_positions = [(-7.2f32, 5.2f32, 0.0f32), (-4.2, 24.4, 0.06)];
-    for (fx, fz, fyaw) in feast_table_positions {
+    // Zhouqiao's outdoor tasting table on the far bank.
+    {
+        let (fx, fz, fyaw) = (-4.2, 24.4, 0.06);
         commands
             .spawn((
                 OverworldGroundSlab,
@@ -2145,26 +2180,7 @@ pub fn spawn_settlement(
                 ));
             });
     }
-    // 4. `建盏茶坊 · 点茶亭` & `糖酪茶果铺` Tables (`建盏七汤点茶`, bamboo `茶筅`, silver `汤瓶`, blooming `荷花酥`, `桂花酥酪`!)
-    let tea_table_positions = [(14.6f32, 5.4f32, -0.15f32), (18.6, 5.4, 0.12)];
-    for (tx, tz, tyaw) in tea_table_positions {
-        commands
-            .spawn((
-                OverworldGroundSlab,
-                Transform::from_xyz(tx, 0.0, tz).with_rotation(Quat::from_rotation_y(tyaw)),
-                Visibility::Visible,
-            ))
-            .with_children(|t| {
-                t.spawn((
-                    WorldAssetRoot(tex.glb_tea_table.clone()),
-                    Transform::from_scale(Vec3::new(1.24, 1.0, 1.12)),
-                ));
-                t.spawn((
-                    WorldAssetRoot(tex.glb_m39_diancha_tea.clone()),
-                    Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::splat(1.28)),
-                ));
-            });
-    }
+    crate::confectionery::spawn(commands, meshes, materials, tex);
 
     // --- 10c-m44. M44 Continuous High-Fidelity Blender 5.3 Hero PBR Assets across Northern Song Regions ---
     // Note: Blender +Y front maps to Bevy -Z under glTF export, so `+PI` faces south (+Z) into rooms/plazas!
@@ -2203,8 +2219,6 @@ pub fn spawn_settlement(
     }
     // 3. `北宋翘檐宫灯柱` Carved Street Archway Palace Lantern Standards (`清河长街`, `汴京御街`, `州桥夜市`)
     for (lx, ly, lz, lyaw) in [
-        (-0.6f32, 0.0f32, 5.1f32, 0.0f32),
-        (-8.4, 0.0, 5.1, 0.0),
         (106.4, 0.0, 112.5, std::f32::consts::FRAC_PI_2),
         (115.6, 0.0, 112.5, -std::f32::consts::FRAC_PI_2),
         (106.4, 0.0, 99.5, std::f32::consts::FRAC_PI_2),
@@ -2219,11 +2233,7 @@ pub fn spawn_settlement(
         ));
     }
     // 4. `清明市集菜果手推车` Spoked-Wheel Song Produce Handcarts (`清河长街`, `汴京御街`, `州桥夜市`)
-    for (cx, cy, cz, cyaw) in [
-        (3.6f32, 0.0f32, 9.2f32, -0.35f32),
-        (107.0, 0.0, 107.6, 0.28),
-        (-2.0, 0.0, 21.8, -0.55),
-    ] {
+    for (cx, cy, cz, cyaw) in [(107.0, 0.0, 107.6, 0.28), (-2.0, 0.0, 21.8, -0.55)] {
         commands.spawn((
             OverworldGroundSlab,
             WorldAssetRoot(tex.glb_m44_produce_cart.clone()),
@@ -2233,9 +2243,6 @@ pub fn spawn_settlement(
     // 5. `石狮抱鼓石座` Sculpted Granite Guardian Lions (`清河酒楼`, `汴京 · 樊楼`, `听风悬城`, `姑苏桃花坞`)
     //    (Blender `+Y` front -> Bevy `-Z` front @ yaw=0, `+Z` south @ yaw=PI, `+X` east @ -PI/2, `-X` west @ +PI/2)
     for (sx, sy, sz, syaw, use_cub) in [
-        // Qinghe flagship `清河酒楼` grand entrance pair (male brocade-ball west + female cub east, facing south!)
-        (-6.6f32, 0.0f32, 1.85f32, std::f32::consts::PI - 0.14, false),
-        (-2.2, 0.0, 1.85, std::f32::consts::PI + 0.14, true),
         // Bianjing Imperial Boulevard flanking Fanlou pair (facing inward across 御街!)
         (105.8, 0.0, 104.2, -std::f32::consts::FRAC_PI_2, false),
         (116.2, 0.0, 104.2, std::f32::consts::FRAC_PI_2, true),
@@ -2259,7 +2266,6 @@ pub fn spawn_settlement(
     }
     // 6. `鎏金博山铜鼎香炉` Pierced Patinated-Bronze *Boshan* Tripod Braziers (`清河`, `汴京`, `武当云台`, `听风悬城`)
     for (bx, by, bz, bsc) in [
-        (-1.4f32, 0.0f32, 8.6f32, 0.92f32),
         (115.4, 0.0, 102.6, 1.0),
         (-111.5, 7.4, 84.5, 1.08),
         (-118.5, 7.4, 84.5, 1.08),
@@ -2278,14 +2284,6 @@ pub fn spawn_settlement(
     // dignity guardrails (front faces Blender +Y -> Bevy -Z, so `+PI` faces south `+Z`).
     // 1. `流霞披帛锦衣架` Carved Rosewood Song Brocade Garment Racks (M66: sheltered cleanly under gallery eaves & parlors!)
     for (px, py, pz, pyaw, psc) in [
-        // Sheltered under `清河酒楼` west south-gallery eave (relocated out of open rainy plaza!)
-        (
-            -9.4f32,
-            0.0f32,
-            1.55f32,
-            std::f32::consts::PI + 0.10,
-            0.98f32,
-        ),
         // Inside `听竹雅间` tea parlor
         (2.4, 0.055, -5.8, std::f32::consts::PI - 0.35, 0.92),
         // Sheltered under Bianjing west shopfront veranda arcade
@@ -2303,14 +2301,6 @@ pub fn spawn_settlement(
     }
     // 2. `幽兰香粉阁` Northern Song Cosmetics, Flower-Dew Perfume & Jade-Comb Atelier Stalls (M66: eave-sheltered or canopy-shaded!)
     for (rx, ry, rz, ryaw, rsc) in [
-        // Sheltered cleanly under `清河酒楼` east veranda eave (out of rain-slick open plaza!)
-        (
-            3.2f32,
-            0.0f32,
-            1.65f32,
-            std::f32::consts::PI - 0.12,
-            0.98f32,
-        ),
         // Zhouqiao artisan bazaar (paired with dedicated 16-rib oiled-silk canopy immediately beside!)
         (-0.2, 0.0, 26.2, std::f32::consts::PI - 0.65, 1.0),
         // Bianjing east arcade alcove
@@ -2362,13 +2352,6 @@ pub fn spawn_settlement(
     }
     // 4. `西湖油纸伞架` Painted Peach-Blossom & Celadon Oil-Paper Parasol Stands
     for (ux, uy, uz, uyaw, usc) in [
-        (
-            -7.4f32,
-            0.0f32,
-            10.2f32,
-            std::f32::consts::PI + 0.72,
-            1.04f32,
-        ),
         (-5.8, 0.0, 156.8, std::f32::consts::PI + 0.50, 1.06),
         (107.2, 0.0, 111.0, -std::f32::consts::FRAC_PI_2, 1.04),
     ] {
@@ -2382,7 +2365,6 @@ pub fn spawn_settlement(
     }
     // 5. `流光锦绣彩幡` Embroidered Brocade Crane-Finial Silk Street Banners
     for (fx, fy, fz, fyaw) in [
-        (-0.8f32, 0.0f32, 10.6f32, std::f32::consts::PI),
         (-8.2, 0.0, 12.2, 0.0),
         (106.4, 0.0, 109.2, -std::f32::consts::FRAC_PI_2),
         (115.6, 0.0, 109.2, std::f32::consts::FRAC_PI_2),
@@ -2397,7 +2379,6 @@ pub fn spawn_settlement(
     }
     // 6. `花朝宫灯彩楼` Song Festive Street Archways (`盛世太平` Calligraphy, 4.7 m clear span — M66 adds Bianjing Imperial Boulevard!)
     for (ax, ay, az, ayaw, asc) in [
-        (-4.4f32, 0.0f32, 11.4f32, std::f32::consts::PI, 1.0f32),
         (-4.2, 0.0, 20.6, std::f32::consts::PI, 1.0),
         (0.0, 0.0, 162.8, std::f32::consts::PI, 1.0),
         (111.0, 0.0, 95.8, std::f32::consts::PI, 1.16),
@@ -2411,72 +2392,20 @@ pub fn spawn_settlement(
         ));
     }
 
-    // --- 10c-m48. M48 Ontology Network Artisan Craft-Station Hero PBR GLBs (Parallel Pipeline) ---
-    // Deployed across Qinghe Artisan Quarter, Bianjing Boulevard, Zhouqiao & Suzhou Terrace!
-    // 1. `宋锦织机坊` Silk Brocade Drawloom
-    for (x, y, z, yaw) in [
-        (4.8f32, 0.0f32, 4.4f32, std::f32::consts::PI - 0.55),
-        (-7.4, 0.0, 159.0, std::f32::consts::PI + 0.50),
+    // Companion workshops in other districts.
+    use std::f32::consts::{FRAC_PI_2, PI};
+    for (model, x, z, yaw) in [
+        (&tex.glb_m48_silk_loom, -7.4, 159., PI + 0.50),
+        (&tex.glb_m48_dragon_kiln_rack, 106.6, 114.2, -FRAC_PI_2),
+        (&tex.glb_m48_jade_lathe, 115.2, 114.2, -FRAC_PI_2),
+        (&tex.glb_m48_tea_roaster, 1.6, 24.4, PI - 0.85),
+        (&tex.glb_m48_herb_cabinet, 106.4, 98.4, -FRAC_PI_2),
+        (&tex.glb_m48_dye_vats, 7.4, 159.8, PI - 0.55),
     ] {
         commands.spawn((
             OverworldGroundSlab,
-            WorldAssetRoot(tex.glb_m48_silk_loom.clone()),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
-        ));
-    }
-    // 2. `龙泉青瓷晾坯架` Longquan Celadon Dragon-Kiln Drying Rack
-    for (x, y, z, yaw) in [
-        (5.2f32, 0.0f32, 8.2f32, std::f32::consts::PI - 0.72),
-        (106.6, 0.0, 114.2, -std::f32::consts::FRAC_PI_2),
-    ] {
-        commands.spawn((
-            OverworldGroundSlab,
-            WorldAssetRoot(tex.glb_m48_dragon_kiln_rack.clone()),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
-        ));
-    }
-    // 3. `琢玉旋车坊` Hetian Jade Carving Treadle Lathe
-    for (x, y, z, yaw) in [
-        (5.2f32, 0.0f32, 11.4f32, std::f32::consts::PI - 0.78),
-        (115.2, 0.0, 114.2, std::f32::consts::FRAC_PI_2),
-    ] {
-        commands.spawn((
-            OverworldGroundSlab,
-            WorldAssetRoot(tex.glb_m48_jade_lathe.clone()),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
-        ));
-    }
-    // 4. `西湖焙茶铁锅灶` West-Lake Tea Roasting Hearth
-    for (x, y, z, yaw) in [
-        (-11.4f32, 0.0f32, 9.4f32, std::f32::consts::PI + 1.15),
-        (1.6, 0.0, 24.4, std::f32::consts::PI - 0.85),
-    ] {
-        commands.spawn((
-            OverworldGroundSlab,
-            WorldAssetRoot(tex.glb_m48_tea_roaster.clone()),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
-        ));
-    }
-    // 5. `回春百草药柜` 24-Drawer Apothecary Medicine Cabinet
-    for (x, y, z, yaw) in [
-        (-11.4f32, 0.0f32, 6.2f32, std::f32::consts::PI + 1.10),
-        (106.4, 0.0, 98.4, -std::f32::consts::FRAC_PI_2),
-    ] {
-        commands.spawn((
-            OverworldGroundSlab,
-            WorldAssetRoot(tex.glb_m48_herb_cabinet.clone()),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
-        ));
-    }
-    // 6. `生漆茜草染缸坊` Triplet Indigo/Madder/Saffron Lacquer & Silk Dye Vats
-    for (x, y, z, yaw) in [
-        (-11.4f32, 0.0f32, 12.6f32, std::f32::consts::PI + 1.25),
-        (7.4, 0.0, 159.8, std::f32::consts::PI - 0.55),
-    ] {
-        commands.spawn((
-            OverworldGroundSlab,
-            WorldAssetRoot(tex.glb_m48_dye_vats.clone()),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+            WorldAssetRoot(model.clone()),
+            Transform::from_xyz(x, 0., z).with_rotation(Quat::from_rotation_y(yaw)),
         ));
     }
 
@@ -2923,6 +2852,7 @@ pub fn spawn_settlement(
                 // Low foam coefficient (`0.04`) & deep-sea bias (`0.03`) so the 0.08m slab reads as deep South China Sea!
                 flow_params: Vec4::new(0.45, 0.36, 0.04, 0.28),
                 bounds_z: Vec4::new(-999.0, 999.0, 0.03, 0.0),
+                ..default()
             },
             water_normal_map: tex.water_normal.clone(),
         },
@@ -3313,7 +3243,7 @@ pub fn spawn_settlement(
                 }
             } else {
                 // Vertical shop flag / wine banner (`酒旗`): timber mast set cleanly 0.08 m behind cloth!
-                let p_xz = pos + back * 0.08;
+                let p_xz = pos + back * m(layout::FLAG_OFFSET);
                 commands.spawn((
                     OverworldGroundSlab,
                     Mesh3d(cyl_m.clone()),
@@ -3365,40 +3295,43 @@ pub fn spawn_settlement(
         1.44,
         false,
     );
+    let sign_pos = |(x, z), h| Vec3::new(m(x), h, m(z));
     spawn_sign(
         commands,
         7,
-        Vec3::new(-0.95, 2.35, 3.20),
-        0.16,
+        sign_pos(layout::WINE_FLAG, 2.35),
+        0.,
         0.72,
         1.72,
         true,
-    ); // `樊楼流霞` wine flag!
-    // 2. `晓市炊饼摊` Banner (`武大炊饼 · 羊肉汤饼`) beside Dawn Stall
+    );
     spawn_sign(
         commands,
         6,
-        Vec3::new(10.05, 2.05, 4.95),
-        -0.14,
+        sign_pos(layout::BREAKFAST_FLAG, 2.05),
+        0.,
         0.68,
         1.64,
         true,
     );
-    // 3. `建盏茶坊` Plaque (clear below tea shed eaves!) + Silk Tea Banner (`七汤点茶 · 荷花酥`)
+    let plaque = layout::TEA_SIGN;
     spawn_sign(
         commands,
         1,
-        Vec3::new(14.6, 2.52, 4.82),
-        0.0,
-        2.15,
-        0.74,
-        true,
+        sign_pos(
+            (plaque.centre.0, plaque.centre.1 + plaque.half.1 + 1),
+            m(layout::PLAQUE_BOTTOM + layout::PLAQUE_TOP) * 0.5,
+        ),
+        0.,
+        m(plaque.half.0 * 2 - 86),
+        m(layout::PLAQUE_TOP - layout::PLAQUE_BOTTOM - 86),
+        false,
     );
     spawn_sign(
         commands,
         8,
-        Vec3::new(16.65, 2.05, 5.20),
-        -0.18,
+        sign_pos(layout::TEA_FLAG, 2.05),
+        0.,
         0.68,
         1.64,
         true,
@@ -3841,16 +3774,15 @@ pub fn spawn_settlement(
         );
         // M75 Headroom Fix: keep bazaar stall front clearance >= 2.26 m so tall armored
         // guards (`WarlordHu` 191 cm + helmet crest) never clip through cloth awnings!
-        for dx in [-sx * 0.46, sx * 0.46] {
-            for dz in [-sz * 0.44, sz * 0.44] {
-                let h = if dz < 0.0 { 2.86 } else { 2.48 };
-                commands.spawn((
-                    Mesh3d(cyl_m.clone()),
-                    MeshMaterial3d(dark_timber_mat.clone()),
-                    Transform::from_xyz(cx + dx, h * 0.5, cz + dz)
-                        .with_scale(Vec3::new(0.065, h, 0.065)),
-                ));
-            }
+        for post in layout::stall_posts(st) {
+            let (x, z) = post.centre;
+            let h = if z < st.z_mm { 2.86 } else { 2.48 };
+            let r = m(post.half.0);
+            commands.spawn((
+                Mesh3d(cyl_m.clone()),
+                MeshMaterial3d(dark_timber_mat.clone()),
+                Transform::from_xyz(m(x), h * 0.5, m(z)).with_scale(Vec3::new(r, h, r)),
+            ));
         }
         let awning_mesh = meshes.add(tiled_box_mesh(sx + 0.50, 0.09, sz + 0.56, 0.85));
         let stripe_mesh = meshes.add(tiled_box_mesh(sx * 0.28, 0.04, sz + 0.58, 0.85));
@@ -3930,6 +3862,11 @@ pub fn spawn_settlement(
     let bamboo_card_mesh = meshes.add(build_bamboo_spray_card());
 
     let (willow_tr, willow_ca) = build_botanical_tree_meshes(TreeKind::Willow);
+    let leaves = leaf_materials.add(crate::willow::Leaves {
+        base: materials.get(&willow_mat).unwrap().clone(),
+        extension: default(),
+    });
+    let mut bank = crate::willow::Canopies::new(leaves, &willow_ca);
     let (pine_tr, pine_ca) = build_botanical_tree_meshes(TreeKind::Pine);
     let (maple_tr, maple_ca) = build_botanical_tree_meshes(TreeKind::Maple);
     let (ginkgo_tr, ginkgo_ca) = build_botanical_tree_meshes(TreeKind::Ginkgo);
@@ -3981,9 +3918,16 @@ pub fn spawn_settlement(
                         trunk_mat.clone()
                     }),
                 ));
-                p.spawn((Mesh3d(tree_meshes[slot].1.clone()), MeshMaterial3d(cmat)));
+                let foliage = Mesh3d(tree_meshes[slot].1.clone());
+                if tree.kind == TreeKind::Willow {
+                    bank.include(Vec3::new(m(tree.x_mm), ty, m(tree.z_mm)), s);
+                    p.spawn((foliage, MeshMaterial3d(bank.material.clone())));
+                } else {
+                    p.spawn((foliage, MeshMaterial3d(cmat)));
+                }
             });
     }
+    commands.insert_resource(bank);
 
     // --- 16. Groundcover: Alpha-Masked Botanical Understory Cards, Lotus Pads/Blooms & Wildflowers ---
     let understory_mesh = meshes.add(build_understory_tuft_mesh());
@@ -4515,6 +4459,14 @@ pub fn spawn_settlement(
                         Transform::from_xyz(0.0, 1.02, 0.0).with_scale(Vec3::new(0.11, 0.24, 0.11)),
                     ));
                 }
+                PropKind::MerchantCart
+                    if (prop.x_mm, prop.z_mm) == jianghu_world::qinghe::CART
+                        && prop.yaw_u16 == 0 =>
+                {
+                    for (batch, finish) in cart::cart(materials, tex) {
+                        p.spawn((Mesh3d(meshes.add(batch.mesh())), MeshMaterial3d(finish)));
+                    }
+                }
                 PropKind::MerchantCart => {
                     p.spawn(WorldAssetRoot(tex.glb_oxcart.clone()));
                 }
@@ -4888,8 +4840,27 @@ pub fn spawn_settlement(
     });
     let ring_mesh = meshes.add(Annulus::new(1.15, 1.42));
     for (w_idx, wp) in scene.wayposts.iter().enumerate() {
+        // The Qinghe lantern arch is the waypost. Putting a second
+        // roof, plinth and marker on the travel point blocks the exit.
+        if wp.region == WorldRegionId::QingheTown {
+            continue;
+        }
         let wx = m(wp.x_mm);
         let wz = m(wp.z_mm);
+        if let Some(s) = jianghu_world::linan::support(wp.x_mm, wp.z_mm) {
+            // The travel target is a through-lane. A generic kiosk placed at
+            // world zero buries its roof at the arriving rider's eye height.
+            let y = m(s.y_mm);
+            commands.spawn((
+                OverworldGroundSlab,
+                Mesh3d(meshes.add(Annulus::new(1.25, 1.30))),
+                MeshMaterial3d(ridge_gold_mat.clone()),
+                bevy::light::NotShadowCaster,
+                Transform::from_xyz(wx, y + 0.006, wz)
+                    .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+            ));
+            continue;
+        }
         commands
             .spawn((Transform::from_xyz(wx, 0.02, wz), Visibility::Visible))
             .with_children(|p| {
@@ -6123,6 +6094,9 @@ pub fn sync_settlement_state(
     for h in &water_handles.0 {
         if let Some(mut wm) = water_mats.get_mut(h) {
             wm.extension.water.bounds_z.w = t;
+            if wm.extension.water.speed_mps.w > 0. {
+                crate::wave1_render::west_lake::skiff::update_wakes(&mut wm.extension.water, sim);
+            }
         }
     }
 
@@ -6516,21 +6490,48 @@ pub fn sync_m3_atmosphere_and_traffic(
         } else {
             0.12 + dusk_sq * 0.06
         };
-        // M62/M64 Cinema `DepthOfField`: optical f/8.0 deep-cinematic focus keeping architectural & hero micro-grain razor-sharp!
+        // Under the shop's blind only part of the sky is visible.
+        // Leave the street camera and its weather adaptation alone.
+        let under_blind = sim.active_region == WorldRegionId::QingheTown
+            && sim.counter.phase != jianghu_sim::sim::confection::Sale::Ready
+            && cam_mode.is_archviz()
+            && cinema.active
+            && cinema.dof_focal_override.is_some();
+        if under_blind {
+            ambient.brightness *= 0.68;
+            env_ibl.intensity *= 0.57;
+            bloom.intensity *= 0.41;
+            vig.intensity = 0.235;
+        }
+        // Only a directed focus pull may enter portrait range. Let the
+        // interactive view retain its previous deep focus and safety floor.
         if cinema.active && *cam_mode == CameraMode::ArchVizPerspective {
             let hero_p = Vec3::new(
                 m(sim.player.x_mm),
                 m(sim.player.elevation_mm) + 1.25,
                 m(sim.player.z_mm),
             );
-            let dist = cinema
-                .dof_focal_override
-                .unwrap_or_else(|| cam_tf.translation.distance(hero_p))
-                .clamp(4.0, 65.0);
+            let dist = if let Some(d) = cinema.dof_focal_override {
+                d.clamp(0.65, 65.0)
+            } else {
+                cam_tf.translation.distance(hero_p).clamp(4., 65.)
+            };
             dof.mode = DepthOfFieldMode::Bokeh;
             dof.focal_distance = dist;
-            dof.aperture_f_stops = 8.0;
-            dof.max_circle_of_confusion_diameter = 4.5;
+            dof.aperture_f_stops = if under_blind && dist > 1.2 {
+                2.5
+            } else if dist < 3.5 {
+                3.2
+            } else {
+                8.0
+            };
+            dof.max_circle_of_confusion_diameter = if under_blind {
+                12.
+            } else if dist < 3.5 {
+                9.0
+            } else {
+                4.5
+            };
             dof.max_depth = 140.0;
         } else {
             dof.aperture_f_stops = 64.0;
@@ -6548,6 +6549,20 @@ pub fn sync_m3_atmosphere_and_traffic(
             (0.78 - sunset * 0.36 + dusk_sq * 0.14) * w_fog_tint[2],
             (0.35 + fog_fac * 0.25) * (1.0 - dusk_sq * 0.55),
         );
+        if jianghu_world::linan::SITE.contains(sim.player.x_mm, sim.player.z_mm) {
+            // Keep the warm key on the masonry. A cooler, less luminous
+            // distance veil separates the far bank in the lower lake views.
+            let daylight = 1. - dusk_sq;
+            exposure.ev100 += 0.25 * daylight;
+            bloom.intensity *= 0.62;
+            fog.color = Color::srgba(
+                0.08 + 0.48 * daylight,
+                0.11 + 0.54 * daylight,
+                0.17 + 0.51 * daylight,
+                1.,
+            );
+            fog.directional_light_color = Color::srgba(0.89, 0.84, 0.70, 0.16 * daylight);
+        }
     }
 
     // M62 Report-48 Bimodal Patchy Rain-Puddle Live Weather Coupling (`SongWetPavementMaterial` + `GeoTerrainMaterial`)
@@ -7211,6 +7226,7 @@ fn spawn_m24_geological_terrain(
                 shallow_color: Vec4::new(0.055, 0.275, 0.295, 0.95),
                 flow_params: Vec4::new(0.95, 0.18, 0.62, 0.24),
                 bounds_z: Vec4::new(-999.0, 999.0, 0.72, 0.0),
+                ..default()
             },
             water_normal_map: tex.water_normal.clone(),
         },
@@ -7237,6 +7253,7 @@ fn spawn_m24_geological_terrain(
                 shallow_color: Vec4::new(0.085, 0.345, 0.285, 0.88),
                 flow_params: Vec4::new(0.32, 0.48, 0.14, 0.28),
                 bounds_z: Vec4::new(-999.0, 999.0, 0.04, 0.0),
+                ..default()
             },
             water_normal_map: tex.water_normal.clone(),
         },

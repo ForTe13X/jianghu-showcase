@@ -24,6 +24,8 @@ use crate::{
     wave2_render::spawn_wave2_single_region,
     wave3_render::spawn_wave3_single_region,
     wave4_render::spawn_wave4_single_region,
+    wave5a_render::spawn_wave5a_single_region,
+    wave5b_render::spawn_wave5b_single_region,
     world_render::{ActiveRegionResidency, RegionEntityScope, WaterHandles},
 };
 
@@ -188,6 +190,35 @@ pub fn sync_dynamic_macro_region_streaming(
                     &sim.0,
                 );
             }
+            WorldRegionId::JingdezhenKiln
+            | WorldRegionId::WuchangYellowCrane
+            | WorldRegionId::LushanWhiteDeer => {
+                spawn_wave5a_single_region(
+                    spawn_reg,
+                    &mut commands,
+                    &mut meshes,
+                    &mut materials,
+                    &mut water_materials,
+                    &mut new_waters,
+                    &tex,
+                    &sim.0,
+                );
+            }
+            WorldRegionId::BianheCanalLock
+            | WorldRegionId::CangzhouSaltGranary
+            | WorldRegionId::LuzhouTeaPost
+            | WorldRegionId::ZigongSaltWell => {
+                spawn_wave5b_single_region(
+                    spawn_reg,
+                    &mut commands,
+                    &mut meshes,
+                    &mut materials,
+                    &mut water_materials,
+                    &mut new_waters,
+                    &tex,
+                    &sim.0,
+                );
+            }
             _ => {}
         }
         spawn_macro_region_cloth_banners(spawn_reg, &mut commands, &mut meshes, &mut materials);
@@ -236,7 +267,7 @@ mod tests {
         assert_eq!(lru.ensure_region(WorldRegionId::QuanzhouPort), (None, None));
         assert_eq!(lru.resident_count(), 0);
 
-        let all_11_macros = [
+        let all_18_macros = [
             WorldRegionId::LinanWestLake,
             WorldRegionId::ChengduBrocade,
             WorldRegionId::DunhuangMogao,
@@ -248,14 +279,21 @@ mod tests {
             WorldRegionId::HengshanYuelu,
             WorldRegionId::JianmenPass,
             WorldRegionId::BaidiThreeGorges,
+            WorldRegionId::JingdezhenKiln,
+            WorldRegionId::WuchangYellowCrane,
+            WorldRegionId::LushanWhiteDeer,
+            WorldRegionId::BianheCanalLock,
+            WorldRegionId::CangzhouSaltGranary,
+            WorldRegionId::LuzhouTeaPost,
+            WorldRegionId::ZigongSaltWell,
         ];
-        for (i, &reg) in all_11_macros.iter().enumerate() {
+        for (i, &reg) in all_18_macros.iter().enumerate() {
             let (spawned, evicted) = lru.ensure_region(reg);
             assert_eq!(spawned, Some(reg));
             if i < MAX_RESIDENT_MACROS {
                 assert_eq!(evicted, None);
             } else {
-                assert_eq!(evicted, Some(all_11_macros[i - MAX_RESIDENT_MACROS]));
+                assert_eq!(evicted, Some(all_18_macros[i - MAX_RESIDENT_MACROS]));
             }
             assert!(
                 lru.resident_count() <= MAX_RESIDENT_MACROS,
@@ -265,25 +303,28 @@ mod tests {
         }
         assert_eq!(lru.resident_count(), 3);
         assert_eq!(lru.peak_resident_macros, 3);
-        assert_eq!(lru.spawns_total, 11);
-        assert_eq!(lru.evictions_total, 8);
+        assert_eq!(lru.spawns_total, 18);
+        assert_eq!(lru.evictions_total, 15);
 
-        // Cache hit on JianmenPass promotes it to MRU (zero spawn, zero evict!)
-        assert_eq!(lru.ensure_region(WorldRegionId::JianmenPass), (None, None));
-        assert_eq!(lru.spawns_total, 11);
-        assert_eq!(lru.evictions_total, 8);
+        // Cache hit on LuzhouTeaPost promotes it to MRU (zero spawn, zero evict!)
+        assert_eq!(
+            lru.ensure_region(WorldRegionId::LuzhouTeaPost),
+            (None, None)
+        );
+        assert_eq!(lru.spawns_total, 18);
+        assert_eq!(lru.evictions_total, 15);
 
-        // Revisiting previously evicted Lin'an cleanly spawns Lin'an and evicts HengshanYuelu (the LRU)!
+        // Revisiting previously evicted Lin'an cleanly spawns Lin'an and evicts CangzhouSaltGranary (the LRU)!
         assert_eq!(
             lru.ensure_region(WorldRegionId::LinanWestLake),
             (
                 Some(WorldRegionId::LinanWestLake),
-                Some(WorldRegionId::HengshanYuelu)
+                Some(WorldRegionId::CangzhouSaltGranary)
             )
         );
         assert_eq!(lru.resident_count(), 3);
         assert_eq!(lru.peak_resident_macros, 3);
-        assert_eq!(lru.spawns_total, 12);
-        assert_eq!(lru.evictions_total, 9);
+        assert_eq!(lru.spawns_total, 19);
+        assert_eq!(lru.evictions_total, 16);
     }
 }

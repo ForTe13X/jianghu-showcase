@@ -128,6 +128,15 @@ pub struct TravelSurvivalState {
     pub scouts_performed: u16,
 }
 
+impl TravelSurvivalState {
+    // The traveller's meters are reserves (full = 10,000). Living residents'
+    // similarly named fields are deficits and never come through this path.
+    pub(crate) fn replenish(&mut self, food: u16, water: u16) {
+        self.hunger_bps = self.hunger_bps.saturating_add(food).min(10_000);
+        self.thirst_bps = self.thirst_bps.saturating_add(water).min(10_000);
+    }
+}
+
 impl Default for TravelSurvivalState {
     fn default() -> Self {
         Self {
@@ -164,6 +173,34 @@ pub struct OpenRoadWorldState {
 impl Default for OpenRoadWorldState {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// One resolved stop supplies the label, price and effect of a visit.
+/// The payer belongs to SimWorld and is checked before the visit begins.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub(crate) enum RoadStop {
+    TeaShed,
+    VillageWell,
+}
+
+impl RoadStop {
+    pub(crate) fn at(px: i32, pz: i32) -> Option<Self> {
+        let range = |x: i64, z: i64| (i64::from(px) - x).pow(2) + (i64::from(pz) - z).pow(2);
+        if range(12_400, 78_600) <= 9_500_i64.pow(2) {
+            Some(Self::TeaShed)
+        } else if range(-15_800, 62_400) <= 5_500_i64.pow(2) {
+            Some(Self::VillageWell)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) const fn price(self) -> u32 {
+        match self {
+            Self::TeaShed => 12,
+            Self::VillageWell => 0,
+        }
     }
 }
 
@@ -898,59 +935,55 @@ impl OpenRoadWorldState {
         (msg, newly_spotted)
     }
 
-    /// Handles contextual open-road interactions (`KeyV`):
-    /// - Ten-Li Tea-Shed (`十里长亭 · 官道茶棚`): drink hot tea, recover thirst/hunger/fatigue/morale, learn hidden dungeon rumor!
-    /// - Apricot Village Well (`杏花村古井`): refill waterskin & drink fresh well water!
-    /// - Dry rations / waterskin fallback if thirsty/hungry on the open road.
+    /// Returns the cost delta for callers maintaining their own purse.
     pub fn try_road_interact(&mut self, px: i32, pz: i32) -> Option<(String, [f32; 3], i32)> {
-        // 1. Ten-Li Tea-Shed rest & rumor (`12_400, 78_600`, within 9.5 m)
-        let td = i64::from(px - 12_400) * i64::from(px - 12_400)
-            + i64::from(pz - 78_600) * i64::from(pz - 78_600);
-        if td <= 9_500i64 * 9_500i64 {
-            self.tea_shed_visited = true;
-            self.survival.thirst_bps = 10_000;
-            self.survival.hunger_bps = self.survival.hunger_bps.saturating_add(3_200).min(10_000);
-            self.survival.fatigue_bps = self.survival.fatigue_bps.saturating_sub(4_500);
-            self.survival.morale_bps = self.survival.morale_bps.saturating_add(1_800).min(10_000);
-            self.survival.waterskin_charges = 4;
-            self.survival.tea_vigor_ticks = 900;
-            self.survival.tea_stops_taken += 1;
-            self.survival.rumors_heard += 1;
-            if let Some(p) = self.pois.get_mut(8) {
-                p.rumored = true;
+        let stop = RoadStop::at(px, pz)?;
+        let (message, color) = self.visit(stop);
+        Some((message, color, -(stop.price() as i32)))
+    }
+
+    pub(crate) fn visit(&mut self, stop: RoadStop) -> (String, [f32; 3]) {
+        match stop {
+            RoadStop::TeaShed => {
+                self.tea_shed_visited = true;
+                self.survival.replenish(3_200, 10_000);
+                self.survival.fatigue_bps = self.survival.fatigue_bps.saturating_sub(4_500);
+                self.survival.morale_bps =
+                    self.survival.morale_bps.saturating_add(1_800).min(10_000);
+                self.survival.waterskin_charges = 4;
+                self.survival.tea_vigor_ticks = 900;
+                self.survival.tea_stops_taken += 1;
+                self.survival.rumors_heard += 1;
+                if let Some(p) = self.pois.get_mut(8) {
+                    p.rumored = true;
+                }
+                self.set_banner(
+                    "【十里茶棚歇脚 · 驿路传闻】",
+                    "热茶炊饼解乏生津（解渴/精力恢复），获闻【姑苏寒渊水墓】秘闻！",
+                );
+                (
+                    format!(
+                        "【十里茶棚】饮热茶食炊饼（-{}文）· 精力心神大复，获闻姑苏古柏水下地宫传闻！",
+                        stop.price()
+                    ),
+                    [0.92, 0.86, 0.54],
+                )
             }
-            self.set_banner(
-                "【十里茶棚歇脚 · 驿路传闻】",
-                "热茶炊饼解乏生津（解渴/精力恢复），获闻【姑苏寒渊水墓】秘闻！",
-            );
-            return Some((
-                "【十里茶棚】饮热茶食炊饼（-12文）· 精力心神大复，获闻姑苏古柏水下地宫传闻！"
-                    .to_owned(),
-                [0.92, 0.86, 0.54],
-                -12,
-            ));
+            RoadStop::VillageWell => {
+                self.village_well_used = true;
+                self.survival.thirst_bps = 10_000;
+                self.survival.waterskin_charges = 4;
+                self.survival.morale_bps = self.survival.morale_bps.saturating_add(600).min(10_000);
+                self.set_banner(
+                    "【杏花村古井 · 汲水充囊】",
+                    "清冽井水润喉解渴，随身水囊已灌满（4/4）",
+                );
+                (
+                    "【杏花桑麻村】于古井汲水充囊（4/4），与赵老农寒暄农桑收成。".to_owned(),
+                    [0.52, 0.88, 0.94],
+                )
+            }
         }
-
-        // 2. Apricot Village Communal Well (`-15_800, 62_400`, within 5.5 m)
-        let wd = i64::from(px + 15_800) * i64::from(px + 15_800)
-            + i64::from(pz - 62_400) * i64::from(pz - 62_400);
-        if wd <= 5_500i64 * 5_500i64 {
-            self.village_well_used = true;
-            self.survival.thirst_bps = 10_000;
-            self.survival.waterskin_charges = 4;
-            self.survival.morale_bps = self.survival.morale_bps.saturating_add(600).min(10_000);
-            self.set_banner(
-                "【杏花村古井 · 汲水充囊】",
-                "清冽井水润喉解渴，随身水囊已灌满（4/4）",
-            );
-            return Some((
-                "【杏花桑麻村】于古井汲水充囊（4/4），与赵老农寒暄农桑收成。".to_owned(),
-                [0.52, 0.88, 0.94],
-                0,
-            ));
-        }
-
-        None
     }
 
     pub fn set_banner(&mut self, title: &'static str, sub: &'static str) {

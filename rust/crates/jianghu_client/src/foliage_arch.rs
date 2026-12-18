@@ -1363,8 +1363,8 @@ pub fn spawn_distant_karst_mountains(
     }
 }
 
-/// Dark charcoal-slate radial concentric carved stone medallion plazas anchored at focal Song
-/// crossings and sanctuary courts so actors, torchlight, VFX, and overhead titles pop cleanly.
+/// Keep the gilt medallion in the shrine court. The former plaza
+/// points on Long Street now fall under two occupied stalls.
 pub fn spawn_ceremonial_medallions(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -1384,18 +1384,12 @@ pub fn spawn_ceremonial_medallions(
         depth_bias: 2.0,
         ..default()
     });
-    for &(x, z, diam) in &[
-        (-3.2f32, 5.5f32, 7.2f32), // Qinghe Long Street central Hongqiao crossing plaza
-        (10.6, 4.9, 6.0),          // East martial courtyard & Six Doors approach
-        (-30.5, 27.5, 6.8),        // Youhuang Shrine solemn lantern forecourt
-    ] {
-        commands.spawn((
-            Mesh3d(quad.clone()),
-            MeshMaterial3d(mat.clone()),
-            NotShadowCaster,
-            Transform::from_xyz(x, 0.062, z).with_scale(Vec3::new(diam, 1.0, diam)),
-        ));
-    }
+    commands.spawn((
+        Mesh3d(quad),
+        MeshMaterial3d(mat),
+        NotShadowCaster,
+        Transform::from_xyz(-30.5, 0.062, 27.5).with_scale(Vec3::new(6.8, 1.0, 6.8)),
+    ));
 }
 
 /// Scatters ~240 tangent-mapped scanned PBR weathering decals (curb gutter dirt, tinted autumn

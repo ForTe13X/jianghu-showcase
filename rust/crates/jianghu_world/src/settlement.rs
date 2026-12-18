@@ -969,10 +969,38 @@ pub enum WorldRegionId {
     /// Yangtze Three Gorges river-promontory fortress (`白帝城`), twin Qutang Gorge stone portals
     /// (`夔门`), cast-iron river-blockade chain capstan (`锁江铁柱`) & buoyant Shu gorge river barges.
     BaidiThreeGorges = 23,
+    /// Region 25 (M94 Wave 5A City): `景德镇御窑 · 青白瓷坊` (`江南东路`, `+3,600 m, +2,400 m`) —
+    /// Northern Song Imperial Porcelain Capital, vaulted brick dragon-kiln (`龙窑`), Qingbai glaze
+    /// sagger drying racks & Chang River porcelain wharf.
+    JingdezhenKiln = 24,
+    /// Region 26 (M94 Wave 5A City): `武昌黄鹤楼 · 江汉诗渡` (`荆湖北路`, `-400 m, +1,750 m`) —
+    /// Yellow Crane Yangtze Bluff Pavilion, patinated Chu bronze bell tower, river overlook terrace
+    /// & nine-province Jingchu grain ferry dock.
+    WuchangYellowCrane = 25,
+    /// Region 27 (M94 Wave 5A City): `庐山白鹿洞 · 书院溪桥` (`江南西路`, `+3,400 m, +4,200 m`) —
+    /// White Deer Grotto Mountain Academy, Lushan granite memorial archway, pine-framed scholar halls
+    /// & mountain spring bridge.
+    LushanWhiteDeer = 26,
+    /// Region 28 (M96 Wave 5B Final Graduation): `汴河运河大闸 · 漕运水关` (`京东西路`, `+1,450 m, -1,600 m`) —
+    /// Northern Song Bianhe Grand Canal double pound-lock sluice, heavy timber winch gate,
+    /// stone quay bollards & imperial grain barges.
+    BianheCanalLock = 27,
+    /// Region 29 (M96 Wave 5B Final Graduation): `沧州御河盐仓 · 铁狮官署` (`河北东路`, `+1,550 m, -3,750 m`) —
+    /// Cangzhou Imperial River maritime salt granary watchtower, salt-tax customs plaza,
+    /// sea-salt drying yards & canal timber wharf.
+    CangzhouSaltGranary = 28,
+    /// Region 30 (M96 Wave 5B Final Graduation): `庐州茶马驿城 · 徽商官道` (`淮南西路`, `+4,100 m, +500 m`) —
+    /// Luzhou Tea-Horse Imperial Relay Arch, Jianghuai brick-tea trading market,
+    /// courier stables & pine-framed Huainan courtyard halls.
+    LuzhouTeaPost = 29,
+    /// Region 31 (M96 Wave 5B Final Graduation): `自贡卓筒盐井 · 蜀南竹涧` (`梓州路`, `-3,400 m, +3,600 m`) —
+    /// Northern Song *Zhuotong* deep-drilled bamboo salt-well derrick (earliest deep-bore engineering),
+    /// brine evaporation pans & Shu bamboo-grove terraced salt village.
+    ZigongSaltWell = 30,
 }
 
 impl WorldRegionId {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 31] = [
         Self::QingheTown,
         Self::HerbValley,
         Self::SouthFishery,
@@ -997,6 +1025,13 @@ impl WorldRegionId {
         Self::HengshanYuelu,
         Self::JianmenPass,
         Self::BaidiThreeGorges,
+        Self::JingdezhenKiln,
+        Self::WuchangYellowCrane,
+        Self::LushanWhiteDeer,
+        Self::BianheCanalLock,
+        Self::CangzhouSaltGranary,
+        Self::LuzhouTeaPost,
+        Self::ZigongSaltWell,
     ];
 
     #[inline]
@@ -1025,16 +1060,23 @@ impl WorldRegionId {
             21 => Self::HengshanYuelu,
             22 => Self::JianmenPass,
             23 => Self::BaidiThreeGorges,
+            24 => Self::JingdezhenKiln,
+            25 => Self::WuchangYellowCrane,
+            26 => Self::LushanWhiteDeer,
+            27 => Self::BianheCanalLock,
+            28 => Self::CangzhouSaltGranary,
+            29 => Self::LuzhouTeaPost,
+            30 => Self::ZigongSaltWell,
             _ => Self::QingheTown,
         }
     }
 
     #[inline]
     pub const fn next(self) -> Self {
-        Self::from_u8(((self as u8) + 1) % 24)
+        Self::from_u8(((self as u8) + 1) % 31)
     }
 
-    /// Returns `true` for the 11 outer `24 km × 24 km` continent expansion macro-regions (`R14–R24`)
+    /// Returns `true` for the 18 outer `24 km × 24 km` continent expansion macro-regions (`R14–R31`)
     /// managed by M71's dynamic GPU residency streamer (`<= 3` active macro-regions in VRAM).
     #[inline]
     pub const fn is_continent_macro(self) -> bool {
@@ -1051,7 +1093,51 @@ impl WorldRegionId {
                 | Self::HengshanYuelu
                 | Self::JianmenPass
                 | Self::BaidiThreeGorges
+                | Self::JingdezhenKiln
+                | Self::WuchangYellowCrane
+                | Self::LushanWhiteDeer
+                | Self::BianheCanalLock
+                | Self::CangzhouSaltGranary
+                | Self::LuzhouTeaPost
+                | Self::ZigongSaltWell
         )
+    }
+
+    #[inline]
+    pub const fn name_en(self) -> &'static str {
+        match self {
+            Self::QingheTown => "Qinghe Town",
+            Self::HerbValley => "Herb Valley",
+            Self::SouthFishery => "South Fishery",
+            Self::NorthernFrontier => "Northern Frontier",
+            Self::WudangPeak => "Mount Wudang",
+            Self::BianjingMetro => "Bianjing Capital",
+            Self::WindcliffCitadel => "Windcliff Citadel",
+            Self::QilianWilds => "Qilian Desert",
+            Self::SuzhouPeachTerrace => "Suzhou Terrace",
+            Self::HuashanPrecipice => "Mount Hua",
+            Self::EmeiCloudSummit => "Mount Emei",
+            Self::QuanzhouPort => "Quanzhou Port",
+            Self::SongshanShaolin => "Shaolin Temple",
+            Self::LinanWestLake => "Lin'an West Lake",
+            Self::ChengduBrocade => "Chengdu Brocade",
+            Self::DunhuangMogao => "Dunhuang Mogao",
+            Self::LuoyangLongmen => "Luoyang Longmen",
+            Self::YangzhouCanal => "Yangzhou Canal",
+            Self::YanyunPass => "Yanyun Pass",
+            Self::GuangzhouFanfang => "Guangzhou Fanfang",
+            Self::TaishanAscent => "Mount Tai",
+            Self::HengshanYuelu => "Yuelu Academy",
+            Self::JianmenPass => "Jianmen Pass",
+            Self::BaidiThreeGorges => "Baidi Three Gorges",
+            Self::JingdezhenKiln => "Jingdezhen Kilns",
+            Self::WuchangYellowCrane => "Yellow Crane Tower",
+            Self::LushanWhiteDeer => "Lushan White Deer",
+            Self::BianheCanalLock => "Bianhe Canal Lock",
+            Self::CangzhouSaltGranary => "Cangzhou Salt Granary",
+            Self::LuzhouTeaPost => "Luzhou Tea Post",
+            Self::ZigongSaltWell => "Zigong Salt Well",
+        }
     }
 
     #[inline]
@@ -1081,6 +1167,13 @@ impl WorldRegionId {
             Self::HengshanYuelu => "南岳岳麓",
             Self::JianmenPass => "剑门雄关",
             Self::BaidiThreeGorges => "白帝夔门",
+            Self::JingdezhenKiln => "景德御窑",
+            Self::WuchangYellowCrane => "武昌黄鹤楼",
+            Self::LushanWhiteDeer => "庐山白鹿洞",
+            Self::BianheCanalLock => "汴河运河大闸",
+            Self::CangzhouSaltGranary => "沧州御河盐仓",
+            Self::LuzhouTeaPost => "庐州茶马驿城",
+            Self::ZigongSaltWell => "自贡卓筒盐井",
         }
     }
 
@@ -1111,6 +1204,13 @@ impl WorldRegionId {
             Self::HengshanYuelu => "荆湖南路 · 岳麓衡山",
             Self::JianmenPass => "利州路 · 剑门蜀道",
             Self::BaidiThreeGorges => "夔州路 · 瞿塘白帝",
+            Self::JingdezhenKiln => "江南东路 · 景德镇御窑",
+            Self::WuchangYellowCrane => "荆湖北路 · 武昌黄鹤楼",
+            Self::LushanWhiteDeer => "江南西路 · 庐山白鹿洞",
+            Self::BianheCanalLock => "京东西路 · 汴河运河大闸",
+            Self::CangzhouSaltGranary => "河北东路 · 沧州御河盐仓",
+            Self::LuzhouTeaPost => "淮南西路 · 庐州茶马驿城",
+            Self::ZigongSaltWell => "梓州路 · 自贡卓筒盐井",
         }
     }
 
@@ -1141,6 +1241,13 @@ impl WorldRegionId {
             Self::HengshanYuelu => [1.04, 0.98, 0.93],
             Self::JianmenPass => [0.95, 0.99, 1.04],
             Self::BaidiThreeGorges => [0.96, 1.02, 1.04],
+            Self::JingdezhenKiln => [1.02, 1.01, 0.98],
+            Self::WuchangYellowCrane => [1.04, 1.00, 0.93],
+            Self::LushanWhiteDeer => [0.95, 1.02, 1.01],
+            Self::BianheCanalLock => [1.01, 1.00, 0.96],
+            Self::CangzhouSaltGranary => [0.97, 1.00, 1.03],
+            Self::LuzhouTeaPost => [1.02, 1.01, 0.95],
+            Self::ZigongSaltWell => [0.98, 1.02, 0.99],
         }
     }
 }
@@ -1379,6 +1486,7 @@ pub struct SettlementScene {
     pub walls: Vec<WallDef>,
     pub columns: Vec<ColumnDef>,
     pub stalls: Vec<StallDef>,
+    pub(crate) market: crate::qinghe::StreetGeometry,
     pub trees: Vec<TreeDef>,
     pub ground_cover: Vec<GroundCoverDef>,
     pub mounds: Vec<TerrainMoundDef>,
@@ -1420,6 +1528,9 @@ pub struct SettlementScene {
 }
 
 impl SettlementScene {
+    /// Extent shared by water exclusion and the street atlas.
+    pub const CANAL_HALF_LENGTH_MM: i32 = 248_000;
+
     pub fn build_qinghe(rng: &mut RngService) -> Self {
         let mut s = Self {
             buildings: Vec::new(),
@@ -1442,6 +1553,7 @@ impl SettlementScene {
             walls: Vec::new(),
             columns: Vec::new(),
             stalls: Vec::new(),
+            market: Default::default(),
             trees: Vec::new(),
             ground_cover: Vec::new(),
             mounds: Vec::new(),
@@ -2983,28 +3095,32 @@ impl SettlementScene {
             });
         }
         for &(px, pz, kind) in &[
-            (800, 4_200, PropKind::WineVat),
-            (1_550, 4_700, PropKind::WineJar),
-            (2_200, 4_750, PropKind::WineJar),
-            (1_900, 5_350, PropKind::WineJar),
+            (907, 4_302, PropKind::WineVat),
+            (1_600, 5_390, PropKind::WineJar),
+            (2_405, 5_390, PropKind::WineJar),
+            (3_210, 5_390, PropKind::WineJar),
             (2_600, 4_050, PropKind::StallTable),
-            (3_800, 4_550, PropKind::WineJar),
-            (4_400, 4_200, PropKind::WineVat),
-            (5_050, 4_850, PropKind::TimberCrate),
-            (5_750, 5_100, PropKind::TimberCrate),
-            (5_400, 4_150, PropKind::CargoBale),
+            (2_450, 2_986, PropKind::WineJar),
+            (4_283, 4_125, PropKind::WineVat),
+            (5_425, 4_503, PropKind::TimberCrate),
+            (5_425, 5_358, PropKind::TimberCrate),
+            (5_425, 3_615, PropKind::CargoBale),
             (-10_400, 4_150, PropKind::StallTable),
-            (-11_400, 5_300, PropKind::WoodBench),
-            (-9_400, 5_300, PropKind::WoodBench),
-            (-8_100, 4_450, PropKind::WineJar),
-            (-8_650, 4_950, PropKind::WineJar),
-            (-7_600, 5_100, PropKind::TimberCrate),
+            (-11_155, 5_420, PropKind::WoodBench),
+            (-9_655, 5_420, PropKind::WoodBench),
+            (-8_825, 4_057, PropKind::WineJar),
+            (-8_825, 4_785, PropKind::WineJar),
+            (-7_702, 5_057, PropKind::TimberCrate),
             (13_400, 4_350, PropKind::StallTable),
-            (11_400, 4_750, PropKind::TimberCrate),
-            (12_150, 5_200, PropKind::WineJar),
-            (15_200, 4_650, PropKind::CargoBale),
-            (15_950, 4_250, PropKind::WineVat),
-            (19_200, 4_600, PropKind::MerchantCart),
+            (10_688, 5_117, PropKind::TimberCrate),
+            (11_983, 5_306, PropKind::WineJar),
+            (11_658, 4_245, PropKind::CargoBale),
+            (15_050, 4_096, PropKind::WineVat),
+            (
+                crate::qinghe::CART.0,
+                crate::qinghe::CART.1,
+                PropKind::MerchantCart,
+            ),
             (27_800, 4_150, PropKind::StallTable),
             (25_800, 4_800, PropKind::WineJar),
             (29_700, 4_750, PropKind::TimberCrate),
@@ -3037,10 +3153,10 @@ impl SettlementScene {
         // Street crimson pole lanterns & braziers along the grand avenue
         for &(lx, lz) in &[
             (-29_000i32, 9_600i32),
-            (-13_600, 9_600),
-            (-400, 9_600),
-            (8_400, 9_600),
-            (19_600, 9_600),
+            (-14_650, 5_820),
+            (-400, 5_800),
+            (8_400, 5_800),
+            crate::qinghe::LANTERN,
             (31_800, 9_600),
             (43_200, 9_600),
         ] {
@@ -3074,7 +3190,7 @@ impl SettlementScene {
         s.prop_with_light(
             None,
             PropKind::BronzeBrazier,
-            -12_600,
+            -11_650,
             1_800,
             14,
             0,
@@ -3559,7 +3675,7 @@ impl SettlementScene {
             (-42_500, 10_900, 12_200, TreeKind::Willow),
             (-27_500, 11_000, 12_000, TreeKind::Willow),
             (-16_500, 10_900, 11_200, TreeKind::Willow),
-            (10_800, 11_000, 11_400, TreeKind::Willow),
+            (10_820, 11_465, 11_400, TreeKind::Willow),
             (18_400, 10_950, 11_800, TreeKind::Willow),
             (29_200, 11_000, 12_400, TreeKind::Willow),
             (40_600, 10_900, 11_800, TreeKind::Willow),
@@ -3775,6 +3891,7 @@ impl SettlementScene {
         s.apply_m54_huashan_and_emei();
         s.apply_m56_quanzhou_maritime_port();
         s.apply_m59_songshan_shaolin();
+        s.market = crate::qinghe::StreetGeometry::compile(&s);
         s
     }
 
@@ -3815,6 +3932,29 @@ impl SettlementScene {
         }
         if (x_mm - (-1_850_000)).abs() <= 145_000 && (z_mm - 2_650_000).abs() <= 145_000 {
             return WorldRegionId::BaidiThreeGorges;
+        }
+        // M94 Wave 5A Corridor City Graduations (24 -> 27 Playable Regions!)
+        if (x_mm - 3_600_000).abs() <= 145_000 && (z_mm - 2_400_000).abs() <= 145_000 {
+            return WorldRegionId::JingdezhenKiln;
+        }
+        if (x_mm - (-400_000)).abs() <= 145_000 && (z_mm - 1_750_000).abs() <= 145_000 {
+            return WorldRegionId::WuchangYellowCrane;
+        }
+        if (x_mm - 3_400_000).abs() <= 145_000 && (z_mm - 4_200_000).abs() <= 145_000 {
+            return WorldRegionId::LushanWhiteDeer;
+        }
+        // M96 Wave 5B Final Graduation (27 -> 31 Playable Regions — 100.0% 23/23 Song Empire!)
+        if (x_mm - 1_450_000).abs() <= 145_000 && (z_mm - (-1_600_000)).abs() <= 145_000 {
+            return WorldRegionId::BianheCanalLock;
+        }
+        if (x_mm - 1_550_000).abs() <= 145_000 && (z_mm - (-3_750_000)).abs() <= 145_000 {
+            return WorldRegionId::CangzhouSaltGranary;
+        }
+        if (x_mm - 4_100_000).abs() <= 145_000 && (z_mm - 500_000).abs() <= 145_000 {
+            return WorldRegionId::LuzhouTeaPost;
+        }
+        if (x_mm - (-3_400_000)).abs() <= 145_000 && (z_mm - 3_600_000).abs() <= 145_000 {
+            return WorldRegionId::ZigongSaltWell;
         }
         if (-242_000..=-174_000).contains(&x_mm) && (-224_000..=-136_000).contains(&z_mm) {
             return WorldRegionId::SongshanShaolin;
@@ -3879,6 +4019,9 @@ impl SettlementScene {
         z_mm: i32,
         cur_elev_mm: i32,
     ) -> (i32, Option<&'static str>) {
+        if let Some(floor) = crate::linan::support(x_mm, z_mm) {
+            return (floor.y_mm, Some(floor.surface.label()));
+        }
         let mut best_y = self.ground_height_mm(x_mm, z_mm);
         let mut best_lbl: Option<&'static str> = None;
         for r in &self.terrain_ramps {
@@ -4017,6 +4160,7 @@ impl SettlementScene {
             push_circle_out_of_aabb(x_mm, z_mm, radius_mm, w.min_x, w.max_x, w.min_z, w.max_z);
         }
         self.resolve_cliff_wall_collision(x_mm, z_mm, radius_mm, cur_elev_mm);
+        self.recover_market_position(x_mm, z_mm, radius_mm, cur_elev_mm);
     }
 
     /// Number of walkable storeys (`1`, `2`, or `3`) inside `building_id`.
@@ -4146,6 +4290,9 @@ impl SettlementScene {
             );
         }
         // M69 Wave 1 Continent Macro-Regions (`临安西湖`, `成都锦官`, `河西敦煌`)
+        if let Some(s) = crate::linan::support(x_mm, z_mm) {
+            return (s.surface.label(), false);
+        }
         if (1_750_000..=1_950_000).contains(&x_mm) && (2_100_000..=2_300_000).contains(&z_mm) {
             return (
                 if z_mm < 2_190_000 {
@@ -4243,6 +4390,16 @@ impl SettlementScene {
                 },
                 false,
             );
+        }
+        // M94 Wave 5A Continent Macro-Regions (`景德镇御窑`, `武昌黄鹤楼`, `庐山白鹿洞`)
+        if (3_500_000..=3_700_000).contains(&x_mm) && (2_300_000..=2_500_000).contains(&z_mm) {
+            return ("景德镇御窑 · 龙窑青白瓷坪", false);
+        }
+        if (-500_000..=-300_000).contains(&x_mm) && (1_650_000..=1_850_000).contains(&z_mm) {
+            return ("武昌黄鹤楼 · 楚钟江汉台", false);
+        }
+        if (3_300_000..=3_500_000).contains(&x_mm) && (4_100_000..=4_300_000).contains(&z_mm) {
+            return ("庐山白鹿洞 · 书院溪桥坪", false);
         }
         if (16_000..=94_000).contains(&x_mm) && (-218_000..=-138_000).contains(&z_mm) {
             return (
@@ -4401,7 +4558,7 @@ impl SettlementScene {
                     && *z_mm >= p.min_z - radius_mm
                     && *z_mm <= p.max_z - radius_mm
             });
-            if !on_bridge && !on_pier && (*x_mm).abs() <= 248_000 {
+            if !on_bridge && !on_pier && (*x_mm).abs() <= Self::CANAL_HALF_LENGTH_MM {
                 let water_top = self.canal_min_z - radius_mm;
                 let water_bot = self.canal_max_z + radius_mm;
                 if *z_mm > water_top && *z_mm < water_bot {
@@ -4484,7 +4641,11 @@ impl SettlementScene {
 
         let mut bumped_door = None;
         for (idx, p) in self.props.iter().enumerate() {
-            if p.is_destroyed || !p.kind.is_solid() || p.floor_level != floor_level {
+            if p.is_destroyed
+                || !p.kind.is_solid()
+                || p.floor_level != floor_level
+                || crate::qinghe::StreetGeometry::owns(p)
+            {
                 continue;
             }
             if p.kind == PropKind::DoorLeaf {
@@ -4521,7 +4682,7 @@ impl SettlementScene {
             let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
             let min_d2 = i64::from(min_d) * i64::from(min_d);
             if d2 < min_d2 {
-                let d = jianghu_core::isqrt_u64(d2.max(1) as u64) as i32;
+                let d = jianghu_core::isqrt_u64(d2 as u64) as i32;
                 let push = min_d - d;
                 if d > 0 {
                     *x_mm += (dx * push) / d;
@@ -4530,6 +4691,9 @@ impl SettlementScene {
                     *x_mm += push;
                 }
             }
+        }
+        if floor_level == 0 {
+            self.recover_market_position(x_mm, z_mm, radius_mm, 0);
         }
         bumped_door
     }
@@ -5092,6 +5256,9 @@ impl SettlementScene {
     /// and the continuous Region 8 (`祁连大漠 · 沧浪雪峰`) geomorphological heightfield.
     #[inline]
     pub fn ground_height_mm(&self, x_mm: i32, z_mm: i32) -> i32 {
+        if crate::linan::SITE.contains(x_mm, z_mm) {
+            return crate::linan::support(x_mm, z_mm).map_or(crate::linan::BED_Y, |s| s.y_mm);
+        }
         if let Some(gy) = self.geo_field.sample_height_mm(x_mm, z_mm) {
             return gy;
         }
@@ -5568,14 +5735,18 @@ impl SettlementScene {
 
         // 4. Integrated quay/promenade lantern posts (`promenade_lamp.glb`) — video's night-lit path look
         let lamp_xs = [
-            -52_000, -41_200, -28_000, -19_400, -10_200, 1_400, 10_600, 18_200, 29_200, 38_400,
+            -52_000, -41_200, -28_000, -19_400, -7_575, 1_400, 10_149, 17_150, 29_200, 38_400,
             49_200,
         ];
         for (i, &lx) in lamp_xs.iter().enumerate() {
             let hero_zone = (-22_000..=32_000).contains(&lx);
             self.promenade_lamps.push(PromenadeLampDef {
                 x_mm: lx,
-                z_mm: 10_920,
+                z_mm: if [-7_575, 1_400, 10_149].contains(&lx) {
+                    11_440
+                } else {
+                    10_920
+                },
                 y_mm: 28,
                 emit_point_light: hero_zone && i.is_multiple_of(2),
             });
@@ -5664,7 +5835,7 @@ impl SettlementScene {
         for &(cx, cz, yaw) in &[
             (25_200, 2_100, 2_200u16),
             (47_800, 2_300, 31_400),
-            (6_200, 10_950, 64_400),
+            (25_500, 10_820, 0),
             (-11_800, 46_200, 15_800),
         ] {
             if self.district_at(cx, cz).policy.allow_heavy_carts {
@@ -8179,8 +8350,8 @@ impl SettlementScene {
             WaypostDef {
                 region: WorldRegionId::QingheTown,
                 name_zh: "清河驿站",
-                x_mm: 5_200,
-                z_mm: 10_200,
+                x_mm: crate::qinghe::layout::WAYPOST.0,
+                z_mm: crate::qinghe::layout::WAYPOST.1,
             },
             WaypostDef {
                 region: WorldRegionId::HerbValley,
@@ -12855,8 +13026,8 @@ impl SettlementScene {
         self.prop(None, PropKind::TeaKettleStove, 18_400, 167_800, 24, 32_768);
 
         // 3. Qinghe Town, Wudang & Qilian substance-object enrichment
-        self.prop(None, PropKind::StoneWell, 8_200, 4_800, 20, 0);
-        self.prop(None, PropKind::WaterCistern, -2_800, 7_200, 20, 0);
+        self.prop(None, PropKind::StoneWell, 10_235, 2_180, 20, 0);
+        self.prop(None, PropKind::WaterCistern, -2_525, 4_945, 20, 0);
         self.prop(None, PropKind::OilPressVat, 28_600, -1_600, 20, 0);
         self.prop(None, PropKind::FirewoodStack, 30_400, -1_400, 20, 16_384);
         self.prop(None, PropKind::IncenseCenser, -112_000, 16_000, 7_420, 0);
@@ -12970,10 +13141,13 @@ impl SettlementScene {
         self.prop(None, PropKind::TeaKettleStove, -5_600, 78_000, 20, 0);
         self.prop(None, PropKind::HorseHitchingPost, 5_800, 78_600, 20, 0);
 
-        // 3. Generic spatial de-overlap guard: nudge any outdoor prop that overlaps a StallDef awning!
+        // Outside the surveyed arcade, keep the legacy procedural setback.
+        // In the market, it used to pack three jars into each other and put
+        // crates through the awning posts.
         let stalls = self.stalls.clone();
         for p in &mut self.props {
             if p.building_id.is_some()
+                || crate::qinghe::StreetGeometry::owns(p)
                 || matches!(
                     p.kind,
                     PropKind::StallTable | PropKind::HangingLantern | PropKind::DoorLeaf
@@ -12999,7 +13173,7 @@ impl SettlementScene {
 
         // 4. M35 Archviz Staging & CS2 Arterial Carriageway Hygiene:
         //    - Furnish `回春堂 · 煎药静室`, light `黑风暗窟 · 北廊箭道`, stage `听风主堡 · 北廊暗梯间`
-        //    - Enforce a 100% unobstructed 3.2 m equestrian/oxcart arterial lane (`z: 6.5..9.9 m`) on Qinghe Long Street!
+        //    - Reserve the 3.4 m central lane (z=6.5..9.9 m) on Qinghe Long Street.
         if let Some(apoth_id) = self
             .buildings
             .iter()
@@ -13073,6 +13247,7 @@ impl SettlementScene {
         for p in &mut self.props {
             if p.building_id.is_none()
                 && p.kind.is_solid()
+                && !crate::qinghe::StreetGeometry::owns(p)
                 && !matches!(p.kind, PropKind::MerchantCart)
                 && p.x_mm >= -34_000
                 && p.x_mm <= 34_000
@@ -14171,6 +14346,50 @@ impl SettlementScene {
             name_zh: "白帝夔门驿",
             x_mm: -1_850_000,
             z_mm: 2_656_000,
+        });
+        // M94 Wave 5A Corridor City Post-Stations (27/27 Playable Regions — 93.9% Empire Coverage!)
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::JingdezhenKiln,
+            name_zh: "景德御窑驿",
+            x_mm: 3_600_000,
+            z_mm: 2_412_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::WuchangYellowCrane,
+            name_zh: "武昌黄鹤驿",
+            x_mm: -400_000,
+            z_mm: 1_758_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::LushanWhiteDeer,
+            name_zh: "庐山白鹿驿",
+            x_mm: 3_400_000,
+            z_mm: 4_212_000,
+        });
+        // M96 Wave 5B Final Graduation Post-Stations (31/31 Playable Regions — 100.0% 23/23 Empire!)
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::BianheCanalLock,
+            name_zh: "汴河闸驿",
+            x_mm: 1_450_000,
+            z_mm: -1_588_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::CangzhouSaltGranary,
+            name_zh: "沧州盐驿",
+            x_mm: 1_550_000,
+            z_mm: -3_738_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::LuzhouTeaPost,
+            name_zh: "庐州茶马驿",
+            x_mm: 4_100_000,
+            z_mm: 512_000,
+        });
+        self.wayposts.push(WaypostDef {
+            region: WorldRegionId::ZigongSaltWell,
+            name_zh: "自贡盐井驿",
+            x_mm: -3_400_000,
+            z_mm: 3_612_000,
         });
         self.gates.push(LandmarkGateDef {
             x_mm: -208_000,

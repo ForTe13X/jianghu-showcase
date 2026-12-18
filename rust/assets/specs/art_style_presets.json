@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "doc_id": "song_art_style_presets_v1",
+  "default_style_id": "guoman_huijuan",
+  "styles": [
+    {
+      "id": "guoman_huijuan",
+      "display_name_zh": "国漫绘卷",
+      "display_name_en": "Guoman Wuxia Scroll",
+      "tagline_zh": "半写实国漫光影 · 暖阳青黛 · 侠影流风",
+      "lighting": {
+        "sun_color_rgb": [255, 224, 184],
+        "sun_illuminance_lux": 62500,
+        "sun_elevation_deg_x10": 285,
+        "sunset_sun_color_rgb": [255, 166, 114],
+        "sunset_elevation_deg_x10": 180,
+        "ambient_sky_color_rgb": [138, 134, 212],
+        "ambient_brightness": 168,
+        "env_map_intensity_bps": 11800,
+        "lantern_warmth_bps": 13200,
+        "lantern_emissive_boost_bps": 14500,
+        "lantern_color_rgb": [255, 112, 68]
+      },
+      "atmosphere": {
+        "fog_color_rgb": [184, 178, 224],
+        "fog_directional_rgba": [255, 198, 148, 138],
+        "fog_start_m": 155,
+        "fog_end_m": 540,
+        "fog_density_bps": 6400,
+        "volumetric_ambient_rgb": [228, 196, 214],
+        "volumetric_intensity_bps": 720
+      },
+      "color_grading": {
+        "tonemapping": "AgX",
+        "exposure_ev100_x1000": 11950,
+        "bloom_intensity_bps": 2250,
+        "bloom_low_freq_boost_bps": 7800,
+        "post_saturation_bps": 11850,
+        "contrast_bps": 11350,
+        "temperature_bps": 380,
+        "tint_bps": 120,
+        "shadows_gain_bps": 11250,
+        "shadows_saturation_bps": 10600,
+        "highlights_gain_bps": 11250,
+        "highlights_saturation_bps": 10600,
+        "midtones_gamma_bps": 9550,
+        "midtones_saturation_bps": 11600,
+        "vignette_intensity_bps": 1150,
+        "cas_sharpening_bps": 5400
+      },
+      "stylized_shader": {
+        "rim_light_strength_bps": 4600,
+        "rim_light_power_x100": 320,
+        "rim_light_color_rgb": [255, 214, 166],
+        "foliage_vibrancy_bps": 12500,
+        "foliage_backlit_translucency_bps": 6200,
+        "glazed_tile_vibrance_bps": 12600,
+        "hero_sash_chroma_bps": 12800,
+        "crowd_chroma_cap_bps": 7600,
+        "masonry_chroma_cap_bps": 6200
+      },
+      "ui_theme": {
+        "dialogue_bg_rgba": [15, 16, 20, 216],
+        "gold_accent_rgba": [202, 169, 110, 235],
+        "choice_idle_rgba": [16, 18, 22, 190],
+        "choice_highlight_rgba": [28, 118, 128, 220],
+        "choice_highlight_edge_rgba": [78, 208, 218, 245],
+        "text_primary_rgba": [244, 241, 234, 255],
+        "text_speaker_rgba": [232, 207, 160, 255],
+        "compass_bg_top_rgba": [10, 12, 16, 152],
+        "compass_accent_rgba": [230, 223, 208, 220],
+        "continue_key_label_zh": "继续",
+        "continue_key_cap": "F",
+        "use_minimalist_compass": true,
+        "use_ink_cutscene_frame": true
+      }
+    },
+    {
+      "id": "song_photoreal",
+      "display_name_zh": "写实古韵",
+      "display_name_en": "Song Photoreal",
+      "tagline_zh": "大宋写实古韵 · 物理天光 · 器物真质",
+      "lighting": {
+        "sun_color_rgb": [255, 240, 209],
+        "sun_illuminance_lux": 54000,
+        "sun_elevation_deg_x10": 365,
+        "sunset_sun_color_rgb": [255, 205, 160],
+        "sunset_elevation_deg_x10": 215,
+        "ambient_sky_color_rgb": [163, 201, 247],
+        "ambient_brightness": 128,
+        "env_map_intensity_bps": 10500,
+        "lantern_warmth_bps": 10000,
+        "lantern_emissive_boost_bps": 10000,
+        "lantern_color_rgb": [248, 152, 92]
+      },
+      "atmosphere": {
+        "fog_color_rgb": [173, 196, 217],
+        "fog_directional_rgba": [255, 235, 199, 89],
+        "fog_start_m": 128,
+        "fog_end_m": 465,
+        "fog_density_bps": 8200,
+        "volumetric_ambient_rgb": [214, 224, 240],
+        "volumetric_intensity_bps": 550
+      },
+      "color_grading": {
+        "tonemapping": "AgX",
+        "exposure_ev100_x1000": 12150,
+        "bloom_intensity_bps": 1400,
+        "bloom_low_freq_boost_bps": 6800,
+        "post_saturation_bps": 10300,
+        "contrast_bps": 10800,
+        "temperature_bps": 60,
+        "tint_bps": -50,
+        "shadows_gain_bps": 10850,
+        "shadows_saturation_bps": 9250,
+        "highlights_gain_bps": 10850,
+        "highlights_saturation_bps": 9250,
+        "midtones_gamma_bps": 9700,
+        "midtones_saturation_bps": 10400,
+        "vignette_intensity_bps": 1600,
+        "cas_sharpening_bps": 4200
+      },
+      "stylized_shader": {
+        "rim_light_strength_bps": 1200,
+        "rim_light_power_x100": 480,
+        "rim_light_color_rgb": [244, 236, 220],
+        "foliage_vibrancy_bps": 10000,
+        "foliage_backlit_translucency_bps": 3200,
+        "glazed_tile_vibrance_bps": 10000,
+        "hero_sash_chroma_bps": 10000,
+        "crowd_chroma_cap_bps": 9200,
+        "masonry_chroma_cap_bps": 8800
+      },
+      "ui_theme": {
+        "dialogue_bg_rgba": [22, 20, 18, 226],
+        "gold_accent_rgba": [186, 152, 98, 220],
+        "choice_idle_rgba": [26, 24, 21, 204],
+        "choice_highlight_rgba": [96, 74, 48, 228],
+        "choice_highlight_edge_rgba": [214, 178, 114, 240],
+        "text_primary_rgba": [238, 232, 220, 255],
+        "text_speaker_rgba": [218, 186, 128, 255],
+        "compass_bg_top_rgba": [18, 16, 14, 172],
+        "compass_accent_rgba": [216, 206, 188, 210],
+        "continue_key_label_zh": "继续",
+        "continue_key_cap": "F",
+        "use_minimalist_compass": false,
+        "use_ink_cutscene_frame": false
+      }
+    }
+  ],
+  "compass_config": {
+    "shichen_labels_zh": [
+      "子时",
+      "丑时",
+      "寅时",
+      "卯时",
+      "辰时",
+      "巳时",
+      "午时",
+      "未时",
+      "申时",
+      "酉时",
+      "戌时",
+      "亥时"
+    ],
+    "cardinals_zh": ["西", "北", "东", "南"],
+    "sample_display_zh": "辰时 08:29 | 西 · 北 · 东 · 南"
+  },
+  "story_encounters": [
+    {
+      "id": "enc_qinghe_hearth_oath",
+      "title_zh": "清河杏林论道 · 古铜掌勺之约",
+      "source_milestone": "M105",
+      "linked_code": "campaign.song.ch1_qinghe_hearth",
+      "region_id": 0,
+      "cutscene_plate": "ui/guoman/cutscene_qinghe_hearth_oath.png",
+      "speaker_id": "npc.qinghe.lin_wan",
+      "speaker_name_zh": "林晚",
+      "portrait_asset": "ui/guoman/portrait_linwan_halfbody.png",
+      "prompt_zh": "清河村头银杏叶落如金，林晚执折扇轻挡来路：“今日既受乡老所托，这口清河古铜掌勺与汴河粮盐簿籍，你打算凭哪一门本事接下？”",
+      "choices": [
+        {
+          "id": "choice_cook_broth",
+          "skill_tag_zh": "庖厨",
+          "check_skill": "culinary",
+          "check_threshold": 20,
+          "label_zh": "[庖厨][20] 当众起灶烹一碗山药青鲤汤，以真味服众。",
+          "result_speaker_zh": "林晚",
+          "result_narration_zh": "鱼汤鲜香散入杏林，林晚收扇含笑，亲手奉上清河古铜掌勺与灶谱密笺。",
+          "outcome_tag": "m105_ch1_culinary_oath",
+          "reputation_delta": 35
+        },
+        {
+          "id": "choice_sword_spar",
+          "skill_tag_zh": "武学",
+          "check_skill": "martial",
+          "check_threshold": 25,
+          "label_zh": "[武学][25] 拔剑接下林晚三招青霜扇影，以剑气明志。",
+          "result_speaker_zh": "行者",
+          "result_narration_zh": "剑风掠起漫天金杏，三合点到为止，两人击掌定下南岸除恶之约。",
+          "outcome_tag": "m105_ch1_martial_oath",
+          "reputation_delta": 30
+        },
+        {
+          "id": "choice_ledger_trade",
+          "skill_tag_zh": "商道",
+          "check_skill": "trade",
+          "check_threshold": 15,
+          "label_zh": "[商道][15] 细核汴河大闸盐引账目，直指水匪克扣蹊跷。",
+          "result_speaker_zh": "林晚",
+          "result_narration_zh": "林晚颔首称妙，当即取出汴河关防令牌，托付两批官盐暗线文书。",
+          "outcome_tag": "m105_ch1_trade_oath",
+          "reputation_delta": 25
+        },
+        {
+          "id": "choice_leave",
+          "skill_tag_zh": "",
+          "check_skill": "none",
+          "check_threshold": 0,
+          "label_zh": "暂且告退，容我再筹备一番。",
+          "result_speaker_zh": "旁白",
+          "result_narration_zh": "你拱手作别，金黄银杏叶在肩头缓缓飘落。",
+          "outcome_tag": "deferred",
+          "reputation_delta": 0
+        }
+      ]
+    },
+    {
+      "id": "enc_jianmen_crypt_boulder",
+      "title_zh": "金牛栈道玄械窟 · 封窟巨石",
+      "source_milestone": "M106",
+      "linked_code": "crypt.jianmen.golden_ox_arsenal_catacomb",
+      "region_id": 22,
+      "cutscene_plate": "ui/guoman/cutscene_jianmen_crypt_boulder.png",
+      "speaker_id": "hero.xingzhe",
+      "speaker_name_zh": "旁白",
+      "portrait_asset": "ui/guoman/portrait_xingzhe_halfbody.png",
+      "prompt_zh": "烽燧残垣之下，数块千斤青岩死死封住了金牛栈道玄械窟的暗门。但无论如何，这巨石都必须被除去……",
+      "choices": [
+        {
+          "id": "choice_blackpowder",
+          "skill_tag_zh": "火药",
+          "check_skill": "alchemy_powder",
+          "check_threshold": 1,
+          "label_zh": "[火药][1] 用硝石火药引线炸开石缝。",
+          "result_speaker_zh": "旁白",
+          "result_narration_zh": "轰然一声雷鸣震彻绝壁，乱石崩裂，露出深达十余丈的悬栈暗门前厅！",
+          "outcome_tag": "m106_jianmen_blast_open",
+          "reputation_delta": 20
+        },
+        {
+          "id": "choice_strength_pickaxe",
+          "skill_tag_zh": "体魄",
+          "check_skill": "strength",
+          "check_threshold": 40,
+          "label_zh": "[体魄][40] 运足内劲，以铁镐沿石纹硬凿破岩。",
+          "result_speaker_zh": "行者",
+          "result_narration_zh": "铁镐火星四溅，你借巧劲震碎岩芯，硬生生辟出一条通往玄械廊的狭径。",
+          "outcome_tag": "m106_jianmen_strength_open",
+          "reputation_delta": 25
+        },
+        {
+          "id": "choice_beast_taming",
+          "skill_tag_zh": "驭兽",
+          "check_skill": "beast_taming",
+          "check_threshold": 1,
+          "label_zh": "[驭兽][1] 吹响山林哨音，呼叫山岭大黑熊帮忙推岩。",
+          "result_speaker_zh": "旁白",
+          "result_narration_zh": "大黑熊在你的请求下扬掌怒拍，轻松地将封窟巨石打成碎片，尘烟散尽，暗窟洞开！",
+          "outcome_tag": "m106_jianmen_bear_open",
+          "reputation_delta": 40
+        },
+        {
+          "id": "choice_leave",
+          "skill_tag_zh": "",
+          "check_skill": "none",
+          "check_threshold": 0,
+          "label_zh": "离开。",
+          "result_speaker_zh": "旁白",
+          "result_narration_zh": "你记下绝壁铁掣的方位，转身折返蜀道栈桥。",
+          "outcome_tag": "deferred",
+          "reputation_delta": 0
+        }
+      ]
+    },
+    {
+      "id": "enc_yuelu_stele_bell",
+      "title_zh": "祝融火碑秘窟 · 暮钟鸣阵",
+      "source_milestone": "M106",
+      "linked_code": "crypt.hengshan.zhurong_ember_vault",
+      "region_id": 21,
+      "cutscene_plate": "ui/guoman/cutscene_yuelu_stele_duel.png",
+      "speaker_id": "hero.xingzhe",
+      "speaker_name_zh": "行者",
+      "portrait_asset": "ui/guoman/portrait_xingzhe_halfbody.png",
+      "prompt_zh": "暮色漫过岳麓书院赤枫碑坊，爱晚亭古铜钟余韵未绝，石阶下的祝融火碑密阵隐隐泛起青白流光。",
+      "choices": [
+        {
+          "id": "choice_bell_resonance",
+          "skill_tag_zh": "音律",
+          "check_skill": "music_resonance",
+          "check_threshold": 30,
+          "label_zh": "[音律][30] 依五峰宫商之序三击古铜钟，以声律解阵。",
+          "result_speaker_zh": "旁白",
+          "result_narration_zh": "三声钟鸣穿云裂雾，白鹤惊起，青石暗板应声滑开，现出赤枫灰烬前室。",
+          "outcome_tag": "m106_yuelu_bell_open",
+          "reputation_delta": 40
+        },
+        {
+          "id": "choice_mechanism_lever",
+          "skill_tag_zh": "机括",
+          "check_skill": "mechanism",
+          "check_threshold": 35,
+          "label_zh": "[机括][35] 拆解碑座暗藏的铜镜聚光机括，强启石锁。",
+          "result_speaker_zh": "行者",
+          "result_narration_zh": "青铜镜面折出最后一缕残阳，石锁咔嗒松脱，密道青灯逐一燃亮。",
+          "outcome_tag": "m106_yuelu_mirror_open",
+          "reputation_delta": 35
+        },
+        {
+          "id": "choice_qinggong_vault",
+          "skill_tag_zh": "轻功",
+          "check_skill": "qinggong",
+          "check_threshold": 30,
+          "label_zh": "[轻功][30] 踏枫枝凌空跃入古井风道，抄捷径潜入圣殿。",
+          "result_speaker_zh": "旁白",
+          "result_narration_zh": "青帛随风一卷，你悄无声息掠过碑坊飞檐，借岳麓古井铁梯直入暗窟深处。",
+          "outcome_tag": "m106_yuelu_shortcut_open",
+          "reputation_delta": 30
+        },
+        {
+          "id": "choice_leave",
+          "skill_tag_zh": "",
+          "check_skill": "none",
+          "check_threshold": 0,
+          "label_zh": "暂不惊动山长，留待他日再来。",
+          "result_speaker_zh": "旁白",
+          "result_narration_zh": "残阳隐入衡岳群峰，赤枫随风婆娑作响。",
+          "outcome_tag": "deferred",
+          "reputation_delta": 0
+        }
+      ]
+    }
+  ]
+}

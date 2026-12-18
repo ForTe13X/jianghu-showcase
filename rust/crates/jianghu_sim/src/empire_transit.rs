@@ -14,7 +14,7 @@
 use jianghu_core::fixed::atan2_u16;
 use jianghu_core::hash::{StateHash, StateHasher};
 use jianghu_core::{RngService, RngStreamId};
-use jianghu_world::WorldRegionId;
+use jianghu_world::{WorldRegionId, linan};
 
 use crate::weather::WeatherRegime;
 
@@ -172,6 +172,13 @@ fn region_macro_anchor_mm(reg: WorldRegionId) -> (i32, i32) {
         WorldRegionId::HengshanYuelu => (-400_000, 3_500_000),
         WorldRegionId::JianmenPass => (-3_600_000, -200_000),
         WorldRegionId::BaidiThreeGorges => (-1_850_000, 2_650_000),
+        WorldRegionId::JingdezhenKiln => (3_600_000, 2_400_000),
+        WorldRegionId::WuchangYellowCrane => (-400_000, 1_750_000),
+        WorldRegionId::LushanWhiteDeer => (3_400_000, 4_200_000),
+        WorldRegionId::BianheCanalLock => (1_450_000, -1_600_000),
+        WorldRegionId::CangzhouSaltGranary => (1_550_000, -3_750_000),
+        WorldRegionId::LuzhouTeaPost => (4_100_000, 500_000),
+        WorldRegionId::ZigongSaltWell => (-3_400_000, 3_600_000),
         WorldRegionId::BianjingMetro => (112_000, 82_000),
         WorldRegionId::SuzhouPeachTerrace => (-12_000, 146_000),
         WorldRegionId::QuanzhouPort => (96_000, 232_000),
@@ -298,9 +305,9 @@ impl EmpireTransitNetwork {
                 WorldRegionId::YangzhouCanal,
                 WorldRegionId::LinanWestLake,
                 WorldRegionId::LinanWestLake,
-                (1_820_000, 2_196_500),
-                (1_880_000, 2_196_500),
-                1_450,
+                (linan::FREIGHT_WEST, linan::FREIGHT_NORTH),
+                (linan::FREIGHT_WEST, linan::FREIGHT_SOUTH),
+                linan::WATER_Y,
                 1_950,
                 1_450,
                 4_600,
@@ -316,9 +323,9 @@ impl EmpireTransitNetwork {
                 WorldRegionId::LinanWestLake,
                 WorldRegionId::SuzhouPeachTerrace,
                 WorldRegionId::LinanWestLake,
-                (1_876_000, 2_203_000),
-                (1_824_000, 2_203_000),
-                1_450,
+                (linan::FREIGHT_EAST, linan::FREIGHT_SOUTH),
+                (linan::FREIGHT_EAST, linan::FREIGHT_NORTH),
+                linan::WATER_Y,
                 1_750,
                 1_300,
                 7_100,
@@ -564,6 +571,16 @@ impl EmpireTransitNetwork {
             // 2. Advance unobstructed local 3D canal / post-road / harbor showcase lane
             let ldx = i64::from(c.lane_end_mm.0 - c.lane_start_mm.0);
             let ldz = i64::from(c.lane_end_mm.1 - c.lane_start_mm.1);
+            // Keep the local hull still until the heading has reversed.
+            // Local manoeuvres must not slow interregional tariff accounting.
+            if c.anchor_region == WorldRegionId::LinanWestLake && c.local_progress_bps == 0 {
+                let sign = if c.local_forward { 1 } else { -1 };
+                let yaw = atan2_u16(ldz as i32 * sign, ldx as i32 * sign);
+                if c.local_yaw_u16 != yaw {
+                    c.local_yaw_u16 = crate::life_sim::turn_towards_u16(c.local_yaw_u16, yaw, 160);
+                    continue;
+                }
+            }
             let lane_len_mm = isqrt_u64((ldx * ldx + ldz * ldz) as u64).max(1_000) as i64;
             let step_mm = i64::from(eff_speed_mm_s) / 60;
             let local_step_bps = ((step_mm * 10_000) / lane_len_mm).max(2) as u16;
@@ -594,7 +611,9 @@ impl EmpireTransitNetwork {
             let lp = i64::from(c.local_progress_bps);
             c.local_x_mm = (i64::from(sx) + ((i64::from(ex) - i64::from(sx)) * lp) / 10_000) as i32;
             c.local_z_mm = (i64::from(sz) + ((i64::from(ez) - i64::from(sz)) * lp) / 10_000) as i32;
-            c.local_yaw_u16 = atan2_u16(ez - sz, ex - sx);
+            if c.anchor_region != WorldRegionId::LinanWestLake || c.local_progress_bps > 0 {
+                c.local_yaw_u16 = atan2_u16(ez - sz, ex - sx);
+            }
         }
         self.active_weather_holds = holds;
     }
@@ -969,6 +988,42 @@ fn isqrt_u64(n: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linan_freight_turns_in_open_water_within_reach_of_the_bank() {
+        let mut net = EmpireTransitNetwork::new();
+        let mut turns = [0, 0];
+        for _ in 0..4200 {
+            let previous = [net.convoys[2].local_yaw_u16, net.convoys[3].local_yaw_u16];
+            net.step_tick(WeatherRegime::ClearSunlit);
+            for (i, c) in net.convoys[2..4].iter().enumerate() {
+                let (x, z) = (c.local_x_mm, c.local_z_mm);
+                assert_eq!(c.anchor_region, WorldRegionId::LinanWestLake);
+                let yaw_step = (previous[i].wrapping_sub(c.local_yaw_u16) as i16).unsigned_abs();
+                assert!(yaw_step <= 160);
+                if yaw_step != 0 {
+                    turns[i] += 1;
+                }
+                assert!(z - 8_500 > linan::WATER.north && z + 8_500 < linan::ARCH_SOUTH);
+                assert!(x - 8_500 > linan::WATER.left && x + 8_500 < linan::WATER.right);
+                assert!((x - linan::X).abs() > 34_500);
+                for (hx, _) in linan::HOUSEBOATS {
+                    assert!((x - hx).abs() > 15_000);
+                }
+                let shore = if i == 0 {
+                    linan::WATER.left - 410
+                } else {
+                    linan::WATER.right + 410
+                };
+                assert!(linan::walkable(shore, z, 400));
+                assert_eq!(
+                    net.nearest_convoy_in_region(c.anchor_region, shore, z, 9500),
+                    Some(c.id)
+                );
+            }
+        }
+        assert!(turns.into_iter().all(|n| n >= 410));
+    }
 
     #[test]
     fn m72_empire_transit_12_convoys_cover_all_modes_and_conserve_tariffs_deterministically() {

@@ -27,6 +27,9 @@ struct SongWaterParams {
     flow_params: vec4<f32>,
     // x = min_z (or < -500 for freeform river/oasis/creek), y = max_z, z = foam_width_m (< 0.08 => calm pool), w = deterministic time_override (>= 0)
     bounds_z: vec4<f32>,
+    hull_a: vec4<f32>,
+    hull_b: vec4<f32>,
+    speed_mps: vec4<f32>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> water: SongWaterParams;
@@ -64,6 +67,49 @@ fn value_noise(p: vec2<f32>) -> f32 {
     );
 }
 
+// Per-fragment response close to a moving hull. The vector stores the
+// centre and forward unit direction. The contact line persists at berth,
+// while the bow wash and trailing ripples follow speed through the water.
+// Returns horizontal normal perturbation, broken foam and contact shadow.
+fn hull_water(xz: vec2<f32>, boat: vec4<f32>, motion: f32, t: f32, chop: vec2<f32>) -> vec4<f32> {
+    let delta = xz - boat.xy;
+    if dot(delta, delta) > 64.0 {
+        return vec4(0.0);
+    }
+    let side_axis = vec2(-boat.w, boat.z);
+    let lateral = dot(delta, side_axis);
+    let side = abs(lateral);
+    let along = dot(delta, boat.zw);
+    let tail = -along;
+    if side > 4.7 || along > 3.1 || tail > 7.3 {
+        return vec4(0.0);
+    }
+
+    let speed = clamp(motion * 0.38, 0.0, 1.0);
+    // Softly rounded waterline with a fine entry and broad transom.
+    let width = 0.818 - 0.18 * smoothstep(0.64, 2.1, abs(along))
+        - 0.57 * smoothstep(1.94, 2.69, along)
+        - 0.26 * smoothstep(1.98, 2.70, tail);
+    let grain = dot(chop, vec2(0.62, 0.38));
+    let edge = max(side - width, abs(along) - 2.64) + grain * 0.10;
+    let dark = (1.0 - smoothstep(-0.05, 0.24, edge)) * 0.52;
+    let contact_band = (1.0 - smoothstep(0.03, 0.19, abs(edge - 0.045)));
+    let ridge = side - 0.40 - 0.34 * (2.20 + tail) + 0.09 * grain;
+    let wash = smoothstep(-2.72, -1.85, tail) * (1.0 - smoothstep(0.0, 6.0, tail));
+    let phi = ridge * 20.0 - t * 1.70;
+    let bands = cos(phi) * (1.0 - smoothstep(0.20, 0.91, abs(ridge)));
+    let bow = (1.0 - smoothstep(0.015, 0.135, abs(ridge))) * wash;
+    let stern = smoothstep(2.18, 2.78, tail) * (1.0 - smoothstep(2.82, 7.25, tail))
+        * (1.0 - smoothstep(0.10, 0.92, side));
+    let swirl = sin(tail * 17.0 - t * 6.0 + lateral * 3.2 + grain * 9.0);
+    let perturb = side_axis * sign(lateral) * (bands * wash * speed * 0.13 + contact_band * 0.07)
+        + boat.zw * (swirl * speed * stern * 0.105);
+    let flecks = clamp(0.52 + 2.1 * grain + 0.24 * swirl, 0.0, 1.0);
+    let white = contact_band * (0.052 + speed * 0.28) +
+        speed * (0.27 * bow + 0.075 * max(bands, 0.0) * wash + 0.10 * stern);
+    return vec4(perturb, white * flecks, dark);
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, is_front);
@@ -87,8 +133,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let n_c = unpack_normal_rg(textureSample(water_normal_map, water_normal_sampler, uv_c).rg);
     let n_ts = normalize(vec3((n_a.xy * 0.56 + n_b.xy * 0.46 + n_c.xy * 0.28) * 0.68, max(n_a.z * n_b.z, 1e-3)));
 
+    var wash = vec4(0.0);
+    if water.speed_mps.w > 0.0 {
+        wash = hull_water(xz, water.hull_a, water.speed_mps.x, t, n_c.xy)
+            + hull_water(xz, water.hull_b, water.speed_mps.y, t, n_c.xy);
+    }
     let base_n = normalize(pbr.world_normal);
-    let world_n = normalize(vec3(base_n.x + n_ts.x, max(base_n.y * n_ts.z, 0.28), base_n.z - n_ts.y));
+    let world_n = normalize(vec3(base_n.x + n_ts.x + wash.x, max(base_n.y * n_ts.z, 0.28), base_n.z - n_ts.y + wash.y));
     pbr.N = world_n;
 
     // Straight quay distance fallback + true DepthPrepass water column thickness over real submerged bed
@@ -177,7 +228,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let foam_albedo = vec3(0.84, 0.88, 0.87);
     let pool_albedo = mix(water_body, mix(water.shallow_color.rgb, water.deep_color.rgb, clamp(water_depth * 0.85, 0.18, 0.72)), 0.42)
         + vec3(0.04, 0.16, 0.15) * caustic;
-    let final_albedo = select(mix(water_body, foam_albedo, foam * 0.76), pool_albedo, is_pool);
+    let lake_body = select(mix(water_body, foam_albedo, foam * 0.76), pool_albedo, is_pool);
+    let final_albedo = mix(lake_body * (1.0 - min(wash.w, 0.62)), foam_albedo, min(wash.z, 0.56));
 
     let base_alpha = clamp(
         mix(0.56 + 0.38 * (1.0 - transmittance.r), 0.97, fresnel * 0.62 + foam * 0.72),
@@ -193,7 +245,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         final_albedo * 0.08 + vec3(0.86, 0.95, 0.92) * (spec_spark + caustic * 0.28),
         1.0,
     );
-    pbr.material.perceptual_roughness = select(mix(0.055, 0.68, foam), 0.065, is_pool);
+    pbr.material.perceptual_roughness = select(mix(0.055, 0.68, foam), 0.065, is_pool) + min(wash.z, 0.42);
     pbr.material.metallic = 0.04;
     pbr.material.reflectance = vec3<f32>(clamp(0.46 + fresnel * 0.52, 0.25, 1.0));
 

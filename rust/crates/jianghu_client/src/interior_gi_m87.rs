@@ -482,8 +482,9 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
     //    Qinghe Winehouse 1F: min_x=-11.0..+1.0, z=-12.0..0.0 (aisle at x=-5.4, z=-5.6)
     //    Qinghe Winehouse 2F: floor y=3.50 m (Linjiang Pavilion around x=-2.25, z=-6.2)
     //    Qixia Scholar Academy: open plaza around (19.6, 0.0, 33.4)
-    //    West Lake Su Causeway Tea Terrace: (1856.2, 1.98, 2213.6)
+    //    West Lake Su Causeway uses the same survey as the pedestrian solver.
     //    Yanyun Frontier Citadel Courtyard/Gallery: (-650.0, 9.80, -3900.0)
+    use jianghu_world::linan::{CAUSEWAY, fittings::CENSER};
     let censers: [(Vec3, f32, SongGiZone, bool); 6] = [
         (
             Vec3::new(-3.75, 0.0, -3.85),
@@ -510,7 +511,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             true,
         ),
         (
-            Vec3::new(1_854.1, 1.98, 2_214.2),
+            Vec3::new(CENSER.0 as f32, CAUSEWAY.top as f32, CENSER.1 as f32) / 1000.,
             0.50,
             SongGiZone::QixiaAcademyCourtyard,
             true,

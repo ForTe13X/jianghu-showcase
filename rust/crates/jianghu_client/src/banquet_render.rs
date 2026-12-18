@@ -26,15 +26,9 @@ pub fn spawn_m92_banquet_venues(
     tex: &ProceduralTextures,
     scene: &SettlementScene,
 ) {
-    let venue_sites: [(f32, f32, f32, f32, f32, f32); 2] = [
-        // (dais_x, dais_z, dais_yaw, chest_x, chest_z, chest_yaw)
-        // Qinghe Grand Avenue East — facing east (+X) down open sunlit cobblestone promenade, zero willow/canal occlusion!
-        (8.6, 7.6, 1.48, 9.0, 9.5, 1.24),
-        // Bianjing Fanlou Imperial Boulevard — framed by twin boulevard lions (105.8/116.2, 104.2), archway & 3F Fanlou behind
-        (109.7, 103.4, 0.08, 112.1, 103.6, -0.22),
-    ];
-
-    for &(dx, dz, dyaw, cx, cz, cyaw) in &venue_sites {
+    // The Qinghe venue follows the same street plan as its collision.
+    {
+        let (dx, dz, dyaw, cx, cz, cyaw) = (109.7, 103.4, 0.08, 112.1, 103.6, -0.22);
         let dy = m(scene
             .terrain_height_at((dx * 1000.0) as i32, (dz * 1000.0) as i32, 30_000)
             .0);

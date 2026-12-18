@@ -91,9 +91,33 @@ IGNORE_MARK = "check_docs: ignore"
 
 GUT_TEST_FUNC = re.compile(r"^\s*func test_", re.MULTILINE)
 
+# Bevy/Unified governance gates (`tools/check_*.py`) governing the Bevy/Rust 3D +
+# M97-M104 unified progress/critic plane rather than the Godot 9-gate baseline
+# documented in DOC_TARGETS (README/ROADMAP/RUN_TESTS/CLAUDE/EXEC_PLAN).
+# Follows the repo's explicit boundary-constant discipline (check_lab_boundary.py
+# WHITELIST / check_status_freshness.py LAB_EXTRA_CODE_PATHS). Any NEW `tools/check_*.py`
+# not listed here (and without an explicit `GATE_SCOPE = "bevy"` header marker)
+# automatically joins `list_gate_names()` and turns Godot docs RED until documented —
+# preserving D-22's zero-hand-maintained Godot roster discipline.
+BEVY_UNIFIED_GATES = frozenset({
+    "check_critic_ratchet",
+    "check_progress_sync",
+})
+_BEVY_SCOPE_MARKER = re.compile(r'^\s*GATE_SCOPE\s*=\s*["\']bevy["\']', re.MULTILINE)
+
 
 def _read(path):
     return path.read_text(encoding="utf-8", errors="replace")
+
+
+def _is_bevy_gate_file(path):
+    """Return True if `tools/check_*.py` belongs to the Bevy/Unified governance scope."""
+    if path.stem in BEVY_UNIFIED_GATES:
+        return True
+    try:
+        return bool(_BEVY_SCOPE_MARKER.search(_read(path)))
+    except OSError:
+        return False
 
 
 def count_gut_tests(repo=REPO):
@@ -121,24 +145,51 @@ def count_refcounted_files(repo=REPO):
     return sum(1 for p in unit.rglob("test_*.gd") if "test_is_refcounted_not_node" in _read(p))
 
 
+def list_all_python_gate_names(repo=REPO):
+    """All `tools/check_*.py` stems on disk across both Godot and Bevy/Unified scopes."""
+    tools_dir = repo / "tools"
+    if not tools_dir.is_dir():
+        return []
+    return sorted(p.stem for p in tools_dir.glob("check_*.py"))
+
+
+def list_bevy_gate_names(repo=REPO):
+    """Bevy/Unified `tools/check_*.py` stems (separate from the Godot 9-gate baseline)."""
+    tools_dir = repo / "tools"
+    if not tools_dir.is_dir():
+        return []
+    return sorted(p.stem for p in tools_dir.glob("check_*.py") if _is_bevy_gate_file(p))
+
+
 def list_gate_names(repo=REPO):
-    """tools/check_*.py 的文件名 stem（`check_rng` / `check_status_freshness` …），排序后返回。
+    """Godot 基线 `tools/check_*.py` 的文件名 stem（`check_rng` / `check_status_freshness` …），排序后返回。
 
     这是 `gate_python` 数的**同一组文件**，只是保留了名字而不只是个数——集合覆盖断言
     （scan_roster）就建在它上面，所以「有几道门」和「有哪几道门」永远同源，不会各自漂移。
+    Bevy/Unified 治理门由 `list_bevy_gate_names()` 独立计数并随 `--facts` 一并汇报，
+    未登记且无 `GATE_SCOPE = "bevy"` 标记的任何新增 `tools/check_*.py` 仍自动落入本清单。
     """
-    return sorted(p.stem for p in (repo / "tools").glob("check_*.py"))
+    tools_dir = repo / "tools"
+    if not tools_dir.is_dir():
+        return []
+    return sorted(p.stem for p in tools_dir.glob("check_*.py") if not _is_bevy_gate_file(p))
 
 
 def count_python_gates(repo=REPO):
-    """tools/check_*.py 的份数（**含本文件自己**——它自己也是一道 Python 门；刻意不写序号，
+    """Godot 基线 `tools/check_*.py` 的份数（**含本文件自己**——它自己也是一道 Python 门；刻意不写序号，
     序号会随新增门腐烂，而这里正是干这个的地方）。"""
     return len(list_gate_names(repo))
+
+
+def count_bevy_python_gates(repo=REPO):
+    """Bevy/Unified 治理面 `tools/check_*.py` 的份数。"""
+    return len(list_bevy_gate_names(repo))
 
 
 def measure(repo=REPO):
     """把所有「仓库里能数出来的数」一次数完，返回 fact 名 → int。"""
     py_gates = count_python_gates(repo)
+    bevy_py_gates = count_bevy_python_gates(repo)
     adr_dir = repo / "docs" / "adr"
     reports_dir = repo / "reports"
     return {
@@ -148,6 +199,7 @@ def measure(repo=REPO):
         "gate_python": py_gates,
         # 非 Python 的两道：`--import` 类/资源注册 + GUT 单测。
         "gate_total": py_gates + 2,
+        "bevy_python_gates": bevy_py_gates,
         "adr": len(list(adr_dir.glob("*.md"))) if adr_dir.is_dir() else 0,
         "reports": len(list(reports_dir.glob("*.md"))) if reports_dir.is_dir() else 0,
     }
@@ -157,8 +209,9 @@ FACT_SOURCE = {
     "test_total": "godot/tests/unit/ 的 `func test_` 计数",
     "test_files": "godot/tests/unit/test_*.gd 份数",
     "refcounted_files": "含 test_is_refcounted_not_node 的测试文件份数",
-    "gate_python": "tools/check_*.py 份数",
-    "gate_total": "tools/check_*.py 份数 + `--import` + GUT",
+    "gate_python": "tools/check_*.py 中 Godot 基线 Python 门份数（不含 Bevy/Unified 门）",
+    "gate_total": "Godot Python 门份数 + `--import` + GUT",
+    "bevy_python_gates": "tools/check_*.py 中 Bevy/Unified 治理 Python 门份数",
     "adr": "docs/adr/*.md 份数",
     "reports": "reports/*.md 份数",
 }
@@ -548,23 +601,34 @@ def format_gap(g):
 
 
 def facts_line(facts):
-    return (f"实测：GUT {facts['test_total']} 条 · 门 {facts['gate_total']} 道"
-            f"（{facts['gate_python']} 道 Python + --import + GUT）· 测试文件 {facts['test_files']} 个"
+    bevy_n = facts.get("bevy_python_gates", 0)
+    return (f"实测：GUT {facts['test_total']} 条 · Godot 门 {facts['gate_total']} 道"
+            f"（{facts['gate_python']} 道 Python + --import + GUT）"
+            f" · Bevy/Unified Python 门 {bevy_n} 道"
+            f" · 测试文件 {facts['test_files']} 个"
             f"（其中 {facts['refcounted_files']} 个带 refcounted 约定测试）"
             f" · ADR {facts['adr']} 份 · 聚合报告 {facts['reports']} 份")
 
 
 def roster_line(gate_names):
-    return f"Python 门清单（声称了门数的文档必须逐个点名）：{' · '.join(gate_names)}"
+    return f"Godot Python 门清单（声称了门数的文档必须逐个点名）：{' · '.join(gate_names)}"
+
+
+def bevy_roster_line(bevy_gate_names):
+    listed = " · ".join(bevy_gate_names) if bevy_gate_names else "(none)"
+    return (f"Bevy/Unified Python gates (独立于 Godot 九道门基线的 Bevy/统一治理 Python 门清单): "
+            f"{listed}")
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     facts = measure()
     gate_names = list_gate_names()
+    bevy_gate_names = list_bevy_gate_names()
     if "--facts" in argv:
         print(facts_line(facts))
         print(roster_line(gate_names))
+        print(bevy_roster_line(bevy_gate_names))
         return 0
     targets = argv if argv else DOC_TARGETS
     findings, scanned = scan_paths(targets, facts)

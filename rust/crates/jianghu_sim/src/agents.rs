@@ -248,13 +248,15 @@ impl AgentStore {
         };
 
         // --- Curated tactical Tier 0 anchors in Qinghe Town (bandits, constables, diners, citizens) ---
-        // 1. Outdoor Blackwind bandits near wine jar stall, street plaza, bamboo woods & smithy fringe
+        // Market guards keep the public street clear. Preserve the original
+        // actor order so indices, palettes and authored roles remain stable.
+        let posts = jianghu_world::qinghe::WINE_POSTS;
         let outdoor_bandits: &[(i32, i32, bool)] = &[
-            (950, 6_150, false),
-            (2_550, 6_650, false),
-            (4_150, 6_250, true), // Iron-Mask Bandit Captain!
-            (5_600, 7_150, false),
-            (-8_600, 6_650, false),
+            (posts[0].0, posts[0].1, false),
+            (posts[1].0, posts[1].1, false),
+            (posts[2].0, posts[2].1, true),
+            (posts[3].0, posts[3].1, false),
+            (posts[4].0, posts[4].1, false),
             // Bamboo grove ambushers
             (-16_200, -4_800, false),
             (-18_400, -7_200, false),
@@ -862,6 +864,10 @@ impl AgentStore {
 
     /// Steps 1/8th of Tier 1 district agents each tick using the AVX2/inline-asm integrator.
     pub fn step_tier1_staggered(&mut self, tick: u64) {
+        self.step_district(tick, None);
+    }
+
+    pub(crate) fn step_district(&mut self, tick: u64, scene: Option<&SettlementScene>) {
         let count = self.tier1_count();
         if count == 0 {
             return;
@@ -883,6 +889,24 @@ impl AgentStore {
         );
         // Gentle orbital tether back toward home parcel when drifting > 18 m away.
         for i in lo..hi {
+            // Sparse far-field buckets normally miss Qinghe entirely.
+            // Keep the original Q16 integration and only sweep near the street.
+            if let Some(scene) = scene
+                && jianghu_world::qinghe::on_market(self.rel_x_mm[i], self.rel_z_mm[i])
+            {
+                let dt = DT_60HZ_Q16 * buckets as i32;
+                let to = (self.rel_x_mm[i], self.rel_z_mm[i]);
+                let from = (
+                    to.0 - (self.vel_x_mm[i].wrapping_mul(dt) >> 16),
+                    to.1 - (self.vel_z_mm[i].wrapping_mul(dt) >> 16),
+                );
+                let at = scene.market_step(from, to, 360, 0);
+                if at != to {
+                    (self.rel_x_mm[i], self.rel_z_mm[i]) = at;
+                    (self.vel_x_mm[i], self.vel_z_mm[i]) = (-self.vel_x_mm[i], -self.vel_z_mm[i]);
+                    self.yaw_u16[i] = atan2_u16(self.vel_z_mm[i], self.vel_x_mm[i]);
+                }
+            }
             let dx = self.home_x_mm[i] - self.rel_x_mm[i];
             let dz = self.home_z_mm[i] - self.rel_z_mm[i];
             if dx.abs() > 18_000 || dz.abs() > 18_000 {

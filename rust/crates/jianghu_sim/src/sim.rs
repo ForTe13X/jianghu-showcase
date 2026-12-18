@@ -2,6 +2,14 @@
 //! props, flying fracture debris, persistent aftermath decals, witness/crime escalation, and
 //! 100,000+ inhabitant tiered simulation.
 
+pub mod confection;
+mod interaction;
+pub use interaction::StreetCue;
+mod arrival;
+#[cfg(test)]
+mod interaction_tests;
+mod market;
+
 use crate::{
     agents::{
         AI_ATTACK, AI_CHASE, AI_DEAD, AI_FLEE, AI_IDLE, AI_PATROL, AI_STUNNED, ANIM_ATTACK,
@@ -31,6 +39,10 @@ pub const RAGE_MAX_BPS: u16 = 10_000;
 const MAX_SKILL_FIELDS: usize = 16;
 const PLAYER_RADIUS_MM: i32 = 400;
 const AGENT_RADIUS_MM: i32 = 360;
+
+pub(crate) fn market_reservation(from: (i32, i32), to: (i32, i32)) -> bool {
+    jianghu_world::qinghe::in_traffic_corridor(from, to, PLAYER_RADIUS_MM + AGENT_RADIUS_MM)
+}
 const MAX_DEBRIS: usize = 560;
 const MAX_DECALS: usize = 220;
 const MAX_LOG: usize = 7;
@@ -169,7 +181,7 @@ impl ActiveTombState {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlayerIntent {
     /// Quantized planar left-stick input in `[-1000, 1000]`.
     pub move_x: i16,
@@ -185,6 +197,8 @@ pub struct PlayerIntent {
     pub select_page_and_slot: Option<(u8, u8)>,
     /// `RT` / Left Mouse hold to charge telegraph, release to unleash armed offering.
     pub trigger_held: bool,
+    /// UI took control during a charge. Cancel without treating focus loss as a cast.
+    pub cancel_charge: bool,
     /// `LT` / Right Mouse hold for Qi Guard & opening deflect window.
     pub guard_held: bool,
     /// `A` / Space tap for Qinggong dash with evade frames & ink ghost trail.
@@ -193,9 +207,9 @@ pub struct PlayerIntent {
     pub trigger_ultimate: bool,
     /// `U` tap to cycle equipped Song sect uniform visually & cosmetically.
     pub cycle_uniform: bool,
-    /// `M` tap to switch respec-free `经脉` meridian stance.
+    /// Switch respec-free `经脉` meridian stance from the drawer or D-pad.
     pub cycle_meridian: bool,
-    /// `G` tap (optional slot index) to artisan-reforge a `2★–6★` item via `RngStreamId::Loot`.
+    /// Explicit equipment-drawer reforge via `RngStreamId::Loot`.
     pub reforge_slot: Option<u8>,
     /// Lossless `灵玉` inlay swap `(equip_slot, socket_idx, spare_bag_idx)`.
     pub swap_inlay: Option<(u8, u8, u8)>,
@@ -207,7 +221,7 @@ pub struct PlayerIntent {
     pub equip_stash_idx: Option<u8>,
     /// Tap `X` (or click `熔炼` in `KeyC`) to smelt a surplus stashed piece into copper & a `灵玉`.
     pub salvage_stash_idx: Option<u8>,
-    /// Tap `R` (or click `重置秘境` in `KeyC`) to deterministically reset all raid strongholds,
+    /// Click `重置秘境` in the character drawer to reset all raid strongholds,
     /// respawn raid bosses/guards at escalated `raid_tier`, and re-arm all treasure chests.
     pub reset_raids: bool,
     /// M14: Regional post-station / ferry travel destination (`0..4` -> `WorldRegionId`).
@@ -220,14 +234,14 @@ pub struct PlayerIntent {
     pub sell_material: Option<u8>,
     /// M15: Ore-enhanced master forging on `slot_idx` (`4★–6★` guaranteed, consumes 1 ore + 260文).
     pub ore_forge_slot: Option<u8>,
-    /// M20: `轻功` vertical leap / mid-air cloud-step (`Space` / `J`) for rooftop parkour,
+    /// M20: `轻功` vertical leap / mid-air cloud-step (`Space`) for rooftop parkour,
     /// mountain cliff vaults, and breaking straight through high-rise building windows!
     pub jump_pressed: bool,
     /// M20–M21: Classic Menpai (`门派`) signature art (`Key4`–`Key9` -> `0..=5 = MenpaiSkillId`).
     pub cast_menpai_skill: Option<u8>,
     /// M23: Cycle active Menpai sect identity (`KeyP` -> 丐帮 / 大理天龙 / 武当派 / 逍遥派).
     pub cycle_menpai: bool,
-    /// M32: Cycle equipped martial weapon archetype (`KeyB` -> 长剑/大刀/长枪/盘龙棍/铁扇/双匕).
+    /// M32: Cycle equipped martial weapon archetype (`KeyI` -> 长剑/大刀/长枪/盘龙棍/铁扇/双匕).
     pub cycle_weapon: bool,
     /// M32: Attune equipped gear into a 6-piece martial suit preset (`1..=6` -> `EquipSetId`).
     pub attune_suit: Option<u8>,
@@ -246,7 +260,7 @@ pub struct PlayerIntent {
     /// Bergson Creative Evolution dish synthesis (`0`=Brigade, `1..=8`=Extreme Frontier, `10..=13`=Vault Heist,
     /// `20`=Romance & Power Web, `21`=Banquet Trial, `22`=Creative Evolution Dish, `255`=Auto Next Chapter).
     pub biopic_action: Option<u8>,
-    /// M56: Cycle dynamic Northern Song weather regime (`F7` live weather preview: Clear/Mist/Rain/Snow/Monsoon/Afterglow).
+    /// M56: Cycle dynamic Northern Song weather regime (`F4` live weather preview).
     pub cycle_weather: bool,
     /// M56: Pin a specific `WeatherRegime` (`0..=5`) deterministically for showcases & testing.
     pub set_weather: Option<u8>,
@@ -254,7 +268,7 @@ pub struct PlayerIntent {
     pub start_mountain_trial: Option<u8>,
     /// M60: Charter a Northern Song *Fuchuan* ocean junk along a Maritime Silk Road route (`0..=3`).
     pub launch_voyage: Option<u8>,
-    /// M60: Cycle Northern Song seasonal festival preview (`F5`).
+    /// M60: Cycle Northern Song seasonal festival preview (backquote).
     pub cycle_festival: bool,
     /// M60: Pin a specific Northern Song seasonal festival (`0..=3`) deterministically for showcases & testing.
     pub set_festival: Option<u8>,
@@ -284,6 +298,39 @@ pub struct PlayerIntent {
     /// (`0..=2=Open Tournament at Qinghe/Bianjing/Linan`, `10..=15=Serve Specialty Dish 0..=5 for active course`,
     /// `20=Auto-Advance Banquet Tournament`).
     pub banquet_action: Option<u8>,
+    /// M95: Dynamic Imperial Bounty & Merchant Guild Commission Board action
+    /// (`0..=3=Accept Slot`, `10..=13=Progress Slot`, `20..=23=Claim Purse & Rotate`,
+    /// `30=Refresh Open Slots`, `40=Smart Next Interactive Step`).
+    pub bounty_action: Option<u8>,
+}
+
+impl PlayerIntent {
+    /// This also tells the client whether the simulation can accept a queued edge now.
+    pub fn breaks_hitstop(&self) -> bool {
+        self.travel_region.is_some()
+            || self.start_legend_duel.is_some()
+            || self.citadel_action.is_some()
+            || self.festival_action.is_some()
+            || self.tomb_mirror_action.is_some()
+            || self.companion_action.is_some()
+            || self.culinary_action.is_some()
+            || self.banquet_action.is_some()
+            || self.bounty_action.is_some()
+    }
+
+    /// Level inputs may span fixed ticks. Everything else is an edge, including
+    /// new commands added later, so a catch-up tick must explicitly opt in here.
+    pub fn held_only(self) -> Self {
+        Self {
+            move_x: self.move_x,
+            move_z: self.move_z,
+            aim_x: self.aim_x,
+            aim_z: self.aim_z,
+            trigger_held: self.trigger_held,
+            guard_held: self.guard_held,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -725,6 +772,9 @@ pub enum SimAudioKind {
     ShadowCloneSnap,
     /// M80 Cinematic `破防绝杀` Deathblow finisher chord & steel shear.
     DeathblowFinish,
+    /// Saucer moving on lacquer, then a bite after payment.
+    PorcelainSlide,
+    PastryBite,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -740,6 +790,9 @@ pub struct SimAudioEvent {
 pub struct CombatLogEntry {
     pub tick: u64,
     pub text: String,
+    /// Ambient news and changes already shown by a dedicated panel.
+    /// The history is complete even while the street stays quiet.
+    pub journal_only: bool,
     pub accent_rgb: [f32; 3],
 }
 
@@ -822,7 +875,7 @@ const SUPPLY_LOOP: &[(i32, i32)] = &[
     (-4_400, 22_000),
     (-4_400, 15_700),
     (-4_400, 9_600),
-    (6_400, 10_800),
+    (6_400, 8_680),
     (27_800, 6_800),
     (16_200, 7_600),
     (-4_400, 8_200),
@@ -919,6 +972,12 @@ pub struct SimWorld {
     pub gastronomy: crate::gastronomy::GastronomyState,
     /// M39 Real-world living-character life routine engine coupled 1-to-1 onto 32 live Tier-0 citizens.
     pub life_sim: crate::life_sim::LivingWorldRoutineState,
+    pub counter: confection::Counter,
+    // Last receipt issued by this live world. Character imports cannot
+    // rewind the shop's ledger or set this floor in a fresh world.
+    last_local_receipt: u16,
+    // The empty saucer belongs to the counter, not a travelling character.
+    counter_plated: bool,
     /// M39 Realistic 4-corridor Northern Song Import/Export & `67M+` Item Supply Chain Dynamics.
     pub trade_supply: crate::trade_supply::EmpireTradeSupplyState,
     /// M40 Unified 6-Pillar Real-World Survey Runtime Calibration (1080 CE census/tax, SRTM DEM,
@@ -964,7 +1023,10 @@ pub struct SimWorld {
     pub culinary_mastery: crate::culinary_mastery::CulinaryMasteryState,
     /// M92 Seasonal Song Tavern Banquet & Imperial Culinary Tournament (`御宴食神大会`).
     pub banquet_tournament: crate::banquet_tournament::BanquetTournamentState,
+    /// M95 Dynamic Imperial Bounty, Merchant Guild & Maritime Commission Board (`御榜悬赏 · 行商海舶委任榜`).
+    pub bounty_board: crate::bounty_board::BountyBoardState,
     aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm>,
+    market_walks: Vec<market::Walk>,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
     prev_charge_stage: u8,
@@ -1007,7 +1069,10 @@ impl SimWorld {
 
         let mut supply_porters = Vec::new();
         for i in 0..agents.tier0_count {
-            if agents.faction[i] == Faction::Merchant as u8 && supply_porters.len() < 6 {
+            if agents.faction[i] == Faction::Merchant as u8
+                && supply_porters.len() < 6
+                && life_sim.resident_for_agent(i).is_none()
+            {
                 let wp = (supply_porters.len() * 8 / 6) as u8 % SUPPLY_LOOP.len() as u8;
                 supply_porters.push((i, wp));
             }
@@ -1084,6 +1149,7 @@ impl SimWorld {
         let desiring_decisions = std::array::from_fn(|idx| {
             desiring_residents[idx].evaluate_desiring_grounded(&init_ctx)
         });
+        let bounty_board = crate::bounty_board::BountyBoardState::new(&mut rng);
         let mut world = Self {
             tick: 0,
             rng,
@@ -1197,6 +1263,9 @@ impl SimWorld {
             open_road: crate::open_road::OpenRoadWorldState::new(),
             gastronomy,
             life_sim,
+            counter: confection::Counter::default(),
+            last_local_receipt: 0,
+            counter_plated: true,
             trade_supply: crate::trade_supply::EmpireTradeSupplyState::new(),
             survey_runtime: crate::survey_calibration::SurveyRuntimeState::default(),
             biopic: crate::biopic_legend::CulinaryBiopicState::new(),
@@ -1222,7 +1291,9 @@ impl SimWorld {
             ),
             culinary_mastery: crate::culinary_mastery::CulinaryMasteryState::new(),
             banquet_tournament: crate::banquet_tournament::BanquetTournamentState::new(),
+            bounty_board,
             aegis_wall_boxes,
+            market_walks: Vec::with_capacity(48),
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
@@ -1230,8 +1301,9 @@ impl SimWorld {
             tiles_loaded_count: content.tiles.len(),
             items_loaded_count: content.items.len(),
         };
-        world.push_log(MACRO_RUMORS[1].0, MACRO_RUMORS[1].1);
-        world.push_log(MACRO_RUMORS[0].0, MACRO_RUMORS[0].1);
+        world.place_market_residents();
+        world.push_journal(MACRO_RUMORS[1].0, MACRO_RUMORS[1].1);
+        world.push_journal(MACRO_RUMORS[0].0, MACRO_RUMORS[0].1);
         world
     }
 
@@ -1331,7 +1403,29 @@ impl SimWorld {
         best.map(|(_, x, z, l)| (x, z, l))
     }
 
-    /// Returns the nearest living named boss within `max_dist_mm` of the player (matching indoor
+    // A sentry in the inn yard cannot acquire a passer-by through the
+    // frontage. The street is no sanctuary from a pursuit or a live cast.
+    // The threat indicator and the AI use exactly the same boundary.
+    fn guards_court(&self, i: usize, faction: Faction) -> bool {
+        faction == Faction::BlackwindBandit
+            && jianghu_world::qinghe::wine_court(self.agents.home_x_mm[i], self.agents.home_z_mm[i])
+    }
+
+    fn alerted(&self, i: usize) -> bool {
+        matches!(self.agents.ai_state[i], AI_CHASE | AI_ATTACK) || self.agents.hit_flash[i] > 0
+    }
+
+    fn may_engage_from_home(&self, i: usize, faction: Faction) -> bool {
+        !self.guards_court(i, faction)
+            || self.alerted(i)
+            || jianghu_world::qinghe::wine_court(self.player.x_mm, self.player.z_mm)
+            || self
+                .boss_telegraphs
+                .iter()
+                .any(|t| t.caster_idx == i as u32)
+    }
+
+    /// Returns the nearest engaged or eligible named boss within `max_dist_mm` (matching indoor
     /// parity) for the minimalist top-center raid boss bar.
     pub fn nearest_awake_boss(&self, max_dist_mm: i32) -> Option<ActiveBossInfo> {
         // M34: When fighting inside an Underground Tomb-City, surface the unique Tomb Boss with its
@@ -1450,7 +1544,10 @@ impl SimWorld {
                 continue;
             }
             let i = idx_u32 as usize;
-            if i >= self.agents.tier0_count || self.agents.ai_state[i] == AI_DEAD {
+            if i >= self.agents.tier0_count
+                || self.agents.ai_state[i] == AI_DEAD
+                || !self.may_engage_from_home(i, Faction::from_u8(self.agents.faction[i]))
+            {
                 continue;
             }
             let bx = self.agents.rel_x_mm[i];
@@ -1524,6 +1621,12 @@ impl SimWorld {
 
     /// Retro wuxia two-line overhead `(epithet_zh, name_zh)` with zero extra dense SoA memory.
     pub fn npc_display_title(&self, idx: usize) -> Option<(&'static str, &'static str)> {
+        if let Some(r) = self.life_sim.resident_for_agent(idx)
+            && r.is_confectioner()
+            && r.agent_idx == idx
+        {
+            return Some((r.role_zh, r.name_zh));
+        }
         let fac = Faction::from_u8(*self.agents.faction.get(idx)?);
         if fac.is_wildling() {
             return None;
@@ -1640,12 +1743,21 @@ impl SimWorld {
     }
 
     pub fn push_log(&mut self, text: impl Into<String>, accent_rgb: [f32; 3]) {
+        self.append_log(text.into(), accent_rgb, false);
+    }
+
+    fn push_journal(&mut self, text: impl Into<String>, accent_rgb: [f32; 3]) {
+        self.append_log(text.into(), accent_rgb, true);
+    }
+
+    fn append_log(&mut self, text: String, accent_rgb: [f32; 3], journal_only: bool) {
         if self.log.len() >= MAX_LOG {
             self.log.pop_front();
         }
         self.log.push_back(CombatLogEntry {
             tick: self.tick,
-            text: text.into(),
+            text,
+            journal_only,
             accent_rgb,
         });
     }
@@ -1661,24 +1773,38 @@ impl SimWorld {
     }
 
     /// Deterministic fixed-tick step (`1 / 60 s`).
-    pub fn step(&mut self, intent: PlayerIntent) {
+    pub fn step(&mut self, mut intent: PlayerIntent) {
         let t0 = Instant::now();
         self.tick += 1;
         self.screen_shake_bps = (self.screen_shake_bps * 84) / 100;
+        // During a crossing the reducer owns motion. An explicit waypost
+        // transfer can still abort the trip without awarding a completed ride.
+        if self.festivals.west_pier.engaged() && intent.travel_region.is_none() {
+            intent = PlayerIntent {
+                interact_pressed: intent.interact_pressed,
+                festival_action: intent.festival_action.filter(|&a| matches!(a, 1 | 2)),
+                cancel_charge: true,
+                ..Default::default()
+            };
+        }
 
-        if intent.travel_region.is_some()
-            || intent.start_legend_duel.is_some()
-            || intent.citadel_action.is_some()
-            || intent.festival_action.is_some()
-            || intent.tomb_mirror_action.is_some()
-            || intent.companion_action.is_some()
-            || intent.culinary_action.is_some()
-            || intent.banquet_action.is_some()
-        {
+        let order = self.take_order(&mut intent);
+
+        // Losing input focus must also cancel a held cast during hitstop.
+        if intent.cancel_charge {
+            self.deck.charging = false;
+            self.deck.charge_ticks = 0;
+            self.prev_charge_stage = 0;
+            self.prev_trigger_held = false;
+            intent.trigger_held = false;
+        }
+
+        if intent.breaks_hitstop() {
             // Fast-travel, duel initiation, or citadel/festival interactive action breaks prior hitstop cleanly.
             self.hitstop_ticks = 0;
         }
         if self.hitstop_ticks > 0 {
+            self.counter = confection::Counter::default();
             self.hitstop_ticks -= 1;
             self.step_debris();
             self.last_step_us = t0.elapsed().as_micros() as u32;
@@ -1750,7 +1876,9 @@ impl SimWorld {
                 [0.54, 0.90, 0.84],
             );
         }
-        if let Some(slot_idx) = intent.reforge_slot {
+        if let Some(slot_idx) = intent.reforge_slot
+            && usize::from(slot_idx) < self.hero_build.gear.len()
+        {
             let loot = self.rng.stream(RngStreamId::Loot);
             let forged = self.hero_build.reforge_slot(slot_idx as usize, loot);
             let dna = forged.dna;
@@ -1764,7 +1892,11 @@ impl SimWorld {
             self.emit_audio(SimAudioKind::ForgeChime, 0.0, 0.72);
             self.push_log(msg, [0.98, 0.82, 0.42]);
         }
-        if let Some((slot_idx, sock_idx, bag_idx)) = intent.swap_inlay {
+        if let Some((slot_idx, sock_idx, bag_idx)) = intent.swap_inlay
+            && let Some(gear) = self.hero_build.gear.get(usize::from(slot_idx))
+            && usize::from(sock_idx) < gear.sockets.len()
+            && usize::from(bag_idx) < self.hero_build.spare_jades.len()
+        {
             self.hero_build
                 .swap_inlay(slot_idx as usize, sock_idx as usize, bag_idx as usize);
             self.recompute_hero_stats();
@@ -1823,85 +1955,9 @@ impl SimWorld {
             );
             self.push_log(msg, [0.44, 0.96, 0.80]);
         }
-        if intent.interact_pressed {
-            let mut handled = self.try_interact_tomb_dungeon()
-                || self.try_open_nearby_chest(self.player.x_mm, self.player.z_mm, 3_600)
-                || self.try_pull_nearby_maze_lever(self.player.x_mm, self.player.z_mm, 3_200)
-                || self.try_trigger_nearby_beacon(self.player.x_mm, self.player.z_mm, 3_600)
-                || self.try_inspect_nearby_clue(self.player.x_mm, self.player.z_mm, 3_400)
-                || self.try_gather_nearby_node(self.player.x_mm, self.player.z_mm, 3_400)
-                || self.try_rest_at_nearby_inn_bed();
-            if !handled
-                && let Some((msg, col, coin_delta)) = self
-                    .open_road
-                    .try_road_interact(self.player.x_mm, self.player.z_mm)
-            {
-                if coin_delta < 0 {
-                    self.hero_build.copper_wen = self
-                        .hero_build
-                        .copper_wen
-                        .saturating_sub(coin_delta.unsigned_abs());
-                } else if coin_delta > 0 {
-                    self.hero_build.copper_wen =
-                        self.hero_build.copper_wen.saturating_add(coin_delta as u32);
-                }
-                self.emit_audio(SimAudioKind::InnRestChime, 0.0, 0.78);
-                self.push_log(msg, col);
-                handled = true;
-            }
-            if !handled
-                && let Some((kind, msg, rgb)) = self.mountain_trials.try_challenge_nearby(
-                    self.player.x_mm,
-                    self.player.z_mm,
-                    self.player.elevation_mm,
-                )
-            {
-                let (bx, bz, by) = kind.home_mm();
-                self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.90);
-                self.emit_vfx(
-                    SimVfxKind::QiEmpowerDome,
-                    bx,
-                    by + 200,
-                    bz,
-                    0,
-                    4_600,
-                    2,
-                    true,
-                    rgb,
-                    [rgb[0] * 4.2, rgb[1] * 4.2, rgb[2] * 4.2],
-                );
-                self.push_log(msg, rgb);
-                handled = true;
-            }
-            if !handled
-                && self.active_region == WorldRegionId::QuanzhouPort
-                && self.player.z_mm <= -168_000
-                && self.maritime_voyage.active.is_none()
-            {
-                let route = crate::maritime_voyage::MaritimeRouteId::from_u8(
-                    self.maritime_voyage.next_route_cursor,
-                );
-                match self
-                    .maritime_voyage
-                    .launch_voyage(route, self.hero_build.copper_wen)
-                {
-                    Ok((cost, msg, rgb)) => {
-                        self.hero_build.copper_wen =
-                            self.hero_build.copper_wen.saturating_sub(cost);
-                        self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.85);
-                        self.push_log(msg, rgb);
-                        handled = true;
-                    }
-                    Err((msg, rgb)) => {
-                        self.push_log(msg, rgb);
-                        handled = true;
-                    }
-                }
-            }
-            if !handled {
-                self.try_travel_nearby_waypost();
-            }
-        }
+        // The counter has first refusal. Every other press is resolved
+        // against this step's starting positions before anyone moves.
+        self.interact_once(&mut intent);
         self.step_fortress_mechanisms();
         if let Some(rec_u8) = intent.cook_recipe {
             self.cook_recipe(RecipeId::from_u8(rec_u8));
@@ -1934,16 +1990,9 @@ impl SimWorld {
                     .min(self.player.max_qi_x10);
                 self.player.hp =
                     (self.player.hp + i32::from(spec.satiety_bps) / 140).min(self.player.max_hp);
-                self.open_road.survival.hunger_bps = self
-                    .open_road
+                self.open_road
                     .survival
-                    .hunger_bps
-                    .saturating_sub(spec.satiety_bps);
-                self.open_road.survival.thirst_bps = self
-                    .open_road
-                    .survival
-                    .thirst_bps
-                    .saturating_sub(spec.hydration_bps);
+                    .replenish(spec.satiety_bps, spec.hydration_bps);
                 self.emit_audio(SimAudioKind::CookSizzle, 0.0, 0.84);
                 self.push_log(self.gastronomy.last_cook_log_zh.clone(), [0.98, 0.80, 0.42]);
             }
@@ -2193,7 +2242,14 @@ impl SimWorld {
                 }
             }
         }
-        if let Some(fact) = intent.festival_action {
+        let passenger_start = (self.player.x_mm, self.player.z_mm);
+        let mut visitors = self.lake_walkers();
+        if let Some(fact) = intent.festival_action
+            && (fact != 1
+                || (intent.travel_region.is_none()
+                    && (self.active_region != WorldRegionId::LinanWestLake
+                        || self.lake_boat_available())))
+        {
             let ww = match self.active_region {
                 WorldRegionId::LinanWestLake => 1u8,
                 WorldRegionId::YangzhouCanal => 2u8,
@@ -2262,32 +2318,47 @@ impl SimWorld {
             self.apply_banquet_action(b_act);
         }
         self.banquet_tournament.step_tick();
-        self.companion_squad.step_tick(
-            self.tick,
-            self.player.x_mm,
-            self.player.z_mm,
-            self.player.vel_x_mm,
-            self.player.vel_z_mm,
-            &self.aegis_wall_boxes,
-            &mut self.aegis_metrics,
-            &mut self.rng,
-        );
+        if let Some(bo_act) = intent.bounty_action {
+            self.apply_bounty_action(bo_act);
+        }
+        self.bounty_board.step_tick();
+        if self.festivals.west_pier.engaged() {
+            self.companion_squad
+                .wait_at_pier(self.tick, passenger_start, &mut visitors);
+            intent.move_x = 0;
+            intent.move_z = 0;
+            intent.jump_pressed = false;
+            intent.dash_pressed = false;
+            intent.toggle_mount = false;
+            intent.cast_menpai_skill = None;
+            intent.trigger_ultimate = false;
+            intent.trigger_held = false;
+        } else {
+            let mut advance = (self.player.vel_x_mm, self.player.vel_z_mm);
+            if self.active_region == WorldRegionId::LinanWestLake && advance == (0, 0) {
+                // A stop against a companion sets velocity to zero. The
+                // next held movement must still request room to pass.
+                advance = (i32::from(intent.move_x) * 6, i32::from(intent.move_z) * 6);
+            }
+            self.companion_squad.step_in_crowd(
+                self.tick,
+                self.player.x_mm,
+                self.player.z_mm,
+                advance.0,
+                advance.1,
+                &self.aegis_wall_boxes,
+                &mut self.aegis_metrics,
+                &mut self.rng,
+                &mut visitors,
+                true,
+            );
+        }
         // Keep boarded lantern-boat passenger glued smoothly to the cruising painted skiff deck!
         if let Some(b_idx) = self.festivals.boat_ride.boarded_boat_idx {
             let valid_region = (b_idx <= 1 && self.active_region == WorldRegionId::LinanWestLake)
                 || (b_idx >= 2 && self.active_region == WorldRegionId::YangzhouCanal);
-            if valid_region {
-                let (dx, dy, dz) = crate::festivals::eval_lantern_boat_deck_mm(
-                    &self.festivals.lantern_boats[b_idx as usize],
-                );
-                self.player.x_mm = dx;
-                self.player.z_mm = dz;
-                self.player.elevation_mm = dy;
-                self.player.vel_x_mm = 0;
-                self.player.vel_z_mm = 0;
-                self.player.vel_y_mm = 0;
-            } else {
-                self.festivals.boat_ride.boarded_boat_idx = None;
+            if !valid_region {
+                self.festivals.leave_region();
             }
         }
         if let Some(route_u8) = intent.launch_voyage {
@@ -2451,7 +2522,7 @@ impl SimWorld {
                 self.society
                     .step_shichen(self.day_count, cur_shichen, &mut self.rng)
             {
-                self.push_log(headline, [0.84, 0.90, 0.72]);
+                self.push_journal(headline, [0.84, 0.90, 0.72]);
             }
             self.gastronomy
                 .step_shichen_supply_chain(cur_shichen, self.day_count, &mut self.rng);
@@ -2477,6 +2548,13 @@ impl SimWorld {
                 WorldRegionId::HengshanYuelu => 16,      // 荆湖南路 (南岳衡山 · 岳麓书院)
                 WorldRegionId::JianmenPass => 20,        // 利州路 (剑门雄关 · 蜀道天梯)
                 WorldRegionId::BaidiThreeGorges => 21,   // 夔州路 (白帝孤城 · 瞿塘夔门)
+                WorldRegionId::JingdezhenKiln => 13,     // 江南东路 (景德镇御窑 · 青白瓷坊)
+                WorldRegionId::WuchangYellowCrane => 15, // 荆湖北路 (武昌黄鹤楼 · 江汉诗渡)
+                WorldRegionId::LushanWhiteDeer => 14,    // 江南西路 (庐山白鹿洞 · 书院溪桥)
+                WorldRegionId::BianheCanalLock => 2,     // 京东西路 (汴河运河大闸 · 漕运水关)
+                WorldRegionId::CangzhouSaltGranary => 5, // 河北东路 (沧州御河盐仓 · 铁狮官署)
+                WorldRegionId::LuzhouTeaPost => 11,      // 淮南西路 (庐州茶马驿城 · 徽商官道)
+                WorldRegionId::ZigongSaltWell => 19,     // 梓州路 (自贡卓筒盐井 · 蜀南竹涧)
                 _ => 0,                                  // 京东东路 (清河镇)
             };
             self.survey_runtime.sync_circuit_and_economy(
@@ -2801,8 +2879,11 @@ impl SimWorld {
             self.player.anim_state = ANIM_GUARD;
         }
 
-        let prev_x_mm = self.player.x_mm;
-        let prev_z_mm = self.player.z_mm;
+        self.approach_counter(&order);
+        let mut prev_x_mm = self.player.x_mm;
+        let mut prev_z_mm = self.player.z_mm;
+        // Yield to intended motion even on the tick the hero has to stop.
+        let mut approach_velocity = (self.player.vel_x_mm, self.player.vel_z_mm);
         self.player.x_mm += (self.player.vel_x_mm * DT_60HZ_Q16) >> 16;
         self.player.z_mm += (self.player.vel_z_mm * DT_60HZ_Q16) >> 16;
         let prev_elev_mm = self.player.elevation_mm;
@@ -2862,13 +2943,33 @@ impl SimWorld {
                 .layout
                 .room_name_at(self.player.x_mm, self.player.z_mm);
             self.step_tomb_dungeon();
+        } else if self.festivals.west_pier.engaged()
+            || self.festivals.boat_ride.boarded_boat_idx.is_some()
+        {
+            // Ride the vessel after its step below, without borrowing a
+            // shoreline, lake-bed or bridge elevation at the same X/Z.
+            self.player.on_rooftop = false;
+            self.player.active_building = None;
+            self.player.floor_level = 0;
+            self.player.is_indoors = false;
+            self.player.room_name_zh = "画舫甲板";
+            self.player.air_jumps_used = 0;
+            self.player.dash_ticks = 0;
+            if self.player.action_ticks == 0 {
+                self.player.anim_state = ANIM_IDLE;
+            }
         } else if !breached_window {
+            let recovered = self.constrain_market_player(prev_x_mm, prev_z_mm, prev_elev_mm);
             let crashing_door = self.player.dash_ticks > 0 || self.player.action_ticks > 0;
             let is_elevated_flight = self.player.on_rooftop
                 || self.player.vel_y_mm != 0
                 || airborne_now
                 || (self.player.active_building.is_none() && self.player.elevation_mm >= 1_200);
-            if is_elevated_flight {
+            if recovered {
+                // No player stride or impulse along an invalid rescue segment.
+                (prev_x_mm, prev_z_mm) = (self.player.x_mm, self.player.z_mm);
+                approach_velocity = (0, 0);
+            } else if is_elevated_flight {
                 self.scene.resolve_airborne_collision(
                     &mut self.player.x_mm,
                     &mut self.player.z_mm,
@@ -2921,6 +3022,7 @@ impl SimWorld {
             }
 
             // --- Vertical Surface & Rooftop Landing Resolution ---
+            self.constrain_lake_motion(prev_x_mm, prev_z_mm);
             let (terr_y, terr_lbl) = self.scene.terrain_height_at(
                 self.player.x_mm,
                 self.player.z_mm,
@@ -3081,7 +3183,7 @@ impl SimWorld {
                 } else {
                     "缓步下楼"
                 };
-                self.push_log(format!("{dir_zh} → {room_zh}"), [0.92, 0.86, 0.62]);
+                self.push_journal(format!("{dir_zh} → {room_zh}"), [0.92, 0.86, 0.62]);
             } else if on_stair
                 && (self.player.vel_x_mm.abs() + self.player.vel_z_mm.abs()) > 350
                 && self.tick.is_multiple_of(14)
@@ -3097,12 +3199,12 @@ impl SimWorld {
                         .find(|b| b.id == bid)
                         .map(|b| b.name_zh)
                         .unwrap_or("室内");
-                    self.push_log(
+                    self.push_journal(
                         format!("无缝切入室内 → {bname} · {room_zh}"),
                         [0.95, 0.84, 0.56],
                     );
                 } else if !self.player.on_rooftop {
-                    self.push_log(format!("跃出室外 → {room_zh}"), [0.68, 0.88, 0.96]);
+                    self.push_journal(format!("跃出室外 → {room_zh}"), [0.68, 0.88, 0.96]);
                 }
             }
         }
@@ -3126,11 +3228,41 @@ impl SimWorld {
             self.player.elevation_mm,
             &mut self.rng,
         ) {
-            self.push_log(w_msg, w_rgb);
+            self.push_journal(w_msg, w_rgb);
         }
         // M60: Step Northern Song Four-Season Living Festivals & Maritime Silk Road Voyages!
         if let Some((f_msg, f_rgb)) = self.festivals.step_tick(self.weather.season) {
-            self.push_log(f_msg, f_rgb);
+            self.push_journal(f_msg, f_rgb);
+        }
+        if let Some(motion) =
+            self.festivals
+                .advance_west_pier(passenger_start.0, passenger_start.1, &visitors)
+        {
+            let p = &mut self.player;
+            (p.x_mm, p.elevation_mm, p.z_mm) = motion.position;
+            (p.vel_x_mm, p.vel_z_mm) = motion.relative;
+            p.vel_y_mm = 0;
+            p.yaw_u16 = motion.facing;
+            p.anim_state = if motion.relative == (0, 0) {
+                ANIM_IDLE
+            } else {
+                ANIM_WALK
+            };
+            p.room_name_zh = if self.festivals.west_pier.walking() {
+                "苏堤西渡栈桥"
+            } else if self.festivals.west_pier.engaged() {
+                "画舫甲板"
+            } else {
+                "苏堤"
+            };
+        } else if let Some(idx) = self.festivals.boat_ride.boarded_boat_idx {
+            let (x, y, z) = crate::festivals::eval_lantern_boat_deck_mm(
+                &self.festivals.lantern_boats[idx as usize],
+            );
+            (self.player.x_mm, self.player.elevation_mm, self.player.z_mm) = (x, y, z);
+            self.player.vel_x_mm = 0;
+            self.player.vel_z_mm = 0;
+            self.player.vel_y_mm = 0;
         }
         // M72/M74: Step 21-Region Imperial Caravan/Barge/Fleet Network & live convoy ambush raiders!
         self.empire_transit.step_tick(self.weather.regime);
@@ -3154,20 +3286,7 @@ impl SimWorld {
         }
         let martial_rating =
             (self.player.max_hp as u32 / 8).saturating_add(u32::from(self.player.rage_bps) / 100);
-        // M73: Interactive Convoy Escort, Cross-Region Arbitrage & Boarding Passage!
-        let mut pending_convoy_act = intent.convoy_action;
-        if pending_convoy_act.is_none()
-            && intent.interact_pressed
-            && let Some(cid) = self.empire_transit.nearest_convoy_in_region(
-                cur_region,
-                self.player.x_mm,
-                self.player.z_mm,
-                9_500,
-            )
-        {
-            pending_convoy_act = Some((cid, 0));
-        }
-        if let Some((cid, mode)) = pending_convoy_act {
+        if let Some((cid, mode)) = intent.convoy_action {
             let out = self.empire_transit.execute_convoy_interaction(
                 cid,
                 mode,
@@ -3550,7 +3669,7 @@ impl SimWorld {
         let new_region = self.scene.region_at(self.player.x_mm, self.player.z_mm);
         if new_region != self.active_region {
             self.active_region = new_region;
-            self.push_log(
+            self.push_journal(
                 format!(
                     "踏入新境 → {}（{}）",
                     new_region.name_zh(),
@@ -3569,8 +3688,9 @@ impl SimWorld {
 
         // --- Tier 0 / Tier 1 / Tier 2 100k Agent Simulation ---
         let tk = Instant::now();
-        self.step_tier0_agents();
-        self.agents.step_tier1_staggered(self.tick);
+        self.step_tier0_agents((prev_x_mm, prev_z_mm), approach_velocity);
+        self.service_step(order);
+        self.agents.step_district(self.tick, Some(&self.scene));
         self.agents.step_tier2_events(self.tick);
         self.last_energy_checksum = sum_kinetic_energy(
             &self.agents.vel_x_mm[..self.agents.tier0_count],
@@ -3586,7 +3706,7 @@ impl SimWorld {
             let slot = ((self.tick / 260) as usize) % MACRO_RUMORS.len();
             let (line, rgb) = MACRO_RUMORS[slot];
             self.current_rumor_zh = line;
-            self.push_log(line, rgb);
+            self.push_journal(line, rgb);
         }
 
         self.last_step_us = t0.elapsed().as_micros() as u32;
@@ -3627,37 +3747,6 @@ impl SimWorld {
     /// True while an imperial stronghold chest is locked by a living guardian raid boss's seal ward.
     pub fn is_chest_vault_sealed(&self, chest_idx: usize) -> bool {
         self.chest_guardian_boss(chest_idx).is_some()
-    }
-
-    /// Returns `(is_sealed, label_zh)` for the closest unopened treasure chest within `4.2 m`
-    /// matching current indoor/outdoor building parity (used by the minimalist HUD context prompt).
-    pub fn nearby_chest_prompt(&self) -> Option<(bool, &'static str)> {
-        if self.player.floor_level > 0 {
-            return None;
-        }
-        let px = self.player.x_mm;
-        let pz = self.player.z_mm;
-        let r2 = 4_200i64 * 4_200i64;
-        let mut best: Option<(i64, usize, &'static str)> = None;
-        for (idx, ch) in self.scene.chests.iter().enumerate() {
-            if self.chest_opened.get(idx).copied().unwrap_or(true) {
-                continue;
-            }
-            let ch_b = self
-                .scene
-                .building_containing(ch.x_mm, ch.z_mm)
-                .map(|b| b.id);
-            if ch_b != self.player.active_building {
-                continue;
-            }
-            let dx = i64::from(ch.x_mm - px);
-            let dz = i64::from(ch.z_mm - pz);
-            let d2 = dx * dx + dz * dz;
-            if d2 <= r2 && best.is_none_or(|(bd, _, _)| d2 < bd) {
-                best = Some((d2, idx, ch.label_zh));
-            }
-        }
-        best.map(|(_, idx, lbl)| (self.is_chest_vault_sealed(idx), lbl))
     }
 
     /// True once both Heifeng Labyrinth mechanical levers have been pulled (`2/2`).
@@ -3714,197 +3803,39 @@ impl SimWorld {
             .count() as u32
     }
 
-    /// Unified M15/M16 contextual interaction prompt `(is_warning, caption)` for HUD `HudInteractWrap`.
-    pub fn nearby_interact_prompt(&self) -> Option<(bool, String)> {
-        if let Some(p) = self.nearby_tomb_prompt() {
-            return Some(p);
-        }
-        if let Some((sealed, label)) = self.nearby_chest_prompt() {
-            let txt = if sealed {
-                format!("封印未破 · 须斩首领方可启【{label}】")
-            } else {
-                format!("［V］开启 · {label}")
-            };
-            return Some((sealed, txt));
-        }
-        let px = self.player.x_mm;
-        let pz = self.player.z_mm;
-        if self.player.floor_level == 0 {
-            let lr2 = 3_400i64 * 3_400i64;
-            for lv in &self.scene.maze_levers {
-                if (self.maze_levers_pulled & (1u8 << lv.id)) != 0 {
-                    continue;
-                }
-                let b_ok = if lv.building_id == 250 {
-                    self.player.active_building.is_none()
-                        && (self.player.elevation_mm - lv.y_mm).abs() <= 2_400
-                } else {
-                    self.player.active_building == Some(lv.building_id)
-                };
-                if !b_ok {
-                    continue;
-                }
-                let dx = i64::from(lv.x_mm - px);
-                let dz = i64::from(lv.z_mm - pz);
-                if dx * dx + dz * dz <= lr2 {
-                    return Some((false, format!("［V］扳动机关 · {}", lv.label_zh)));
-                }
-            }
-            let mask = self.unlocked_gate_mask();
-            let gr2 = 3_200i64 * 3_200i64;
-            for g in &self.scene.maze_gates {
-                if (mask & (1u8 << (g.id & 7))) != 0 {
-                    continue;
-                }
-                let b_ok = if g.building_id == 250 {
-                    self.player.active_building.is_none() && self.player.elevation_mm < 2_200
-                } else {
-                    self.player.active_building == Some(g.building_id)
-                };
-                if !b_ok {
-                    continue;
-                }
-                let gx = (g.min_x + g.max_x) / 2;
-                let gz = (g.min_z + g.max_z) / 2;
-                let dx = i64::from(gx - px);
-                let dz = i64::from(gz - pz);
-                if dx * dx + dz * dz <= gr2 {
-                    if g.id == 2 {
-                        return Some((
-                            true,
-                            "玄铁城门紧锁 · 绕西崖登城扳动「瓮城绞盘掣」或踩「镇关踏石掣」开启捷径"
-                                .to_owned(),
-                        ));
-                    }
-                    if g.id == 3 {
-                        return Some((
-                            true,
-                            "天堡秘库紧锁 · 踏「玉阶龙纹踏板」或扳「东崖机括掣」开启铁闸"
-                                .to_owned(),
-                        ));
-                    }
-                    let n = (self.maze_levers_pulled & 0b11).count_ones();
-                    return Some((true, format!("玄铁闸门紧锁 · 须扳动南北双掣（{n}/2）")));
-                }
-            }
-        }
-        // Interactive fortress warning bells & frontier wolf-smoke signal beacons
-        {
-            let br2 = 3_600i64 * 3_600i64;
-            for b in &self.scene.signal_beacons {
-                if (self.signal_beacons_lit & (1u8 << (b.id & 7))) != 0 {
-                    continue;
-                }
-                if (self.player.elevation_mm - b.y_mm).abs() > 2_600 {
-                    continue;
-                }
-                let dx = i64::from(b.x_mm - px);
-                let dz = i64::from(b.z_mm - pz);
-                if dx * dx + dz * dz <= br2 {
-                    let verb = if b.is_bell {
-                        "敲响古钟"
-                    } else {
-                        "点燃狼烟"
-                    };
-                    return Some((false, format!("［V］{verb} · {}", b.label_zh)));
-                }
-            }
-        }
-        // Site investigation clues match the player's current storey (`floor_level`)
-        {
-            let cr2 = 3_600i64 * 3_600i64;
-            for c in &self.scene.clue_nodes {
-                if (self.hero_build.pantry.clues_found & (1u8 << c.id)) != 0 {
-                    continue;
-                }
-                if c.floor_level != self.player.floor_level {
-                    continue;
-                }
-                let dx = i64::from(c.x_mm - px);
-                let dz = i64::from(c.z_mm - pz);
-                if dx * dx + dz * dz <= cr2 {
-                    return Some((false, format!("［V］勘察证物 · {}", c.title_zh)));
-                }
-            }
-        }
-        if self.player.floor_level == 0 {
-            let r2 = 3_600i64 * 3_600i64;
-            let mut best_node: Option<(i64, MaterialKind)> = None;
-            for (idx, nd) in self.scene.resource_nodes.iter().enumerate() {
-                if self.node_harvested.get(idx).copied().unwrap_or(true) {
-                    continue;
-                }
-                let dx = i64::from(nd.x_mm - px);
-                let dz = i64::from(nd.z_mm - pz);
-                let d2 = dx * dx + dz * dz;
-                if d2 <= r2 && best_node.is_none_or(|(bd, _)| d2 < bd) {
-                    best_node = Some((d2, MaterialKind::from_u8(nd.material_u8)));
-                }
-            }
-            if let Some((_, mat)) = best_node {
-                return Some((
-                    false,
-                    format!("［V］采集 · {}（{}）", mat.label_zh(), mat.category_zh()),
-                ));
-            }
-        }
-        if self.has_nearby_inn_bed() {
-            return Some((false, "［V］客栈投宿 · 安枕养神（60文）".to_owned()));
-        }
-        if self.player.floor_level == 0 {
-            let r2 = 3_400i64 * 3_400i64;
-            for wp in &self.scene.wayposts {
-                let dx = i64::from(wp.x_mm - px);
-                let dz = i64::from(wp.z_mm - pz);
-                if dx * dx + dz * dz <= r2 {
-                    let next = wp.region.next();
-                    return Some((
-                        false,
-                        format!("［V/N］{} · 启程前往【{}】", wp.name_zh, next.name_zh()),
-                    ));
-                }
-            }
-        }
-        None
+    fn lake_boat_available(&self) -> bool {
+        use jianghu_world::linan;
+        let p = &self.player;
+        self.active_region == WorldRegionId::LinanWestLake
+            && !self.active_tomb.active_inside
+            && (self.festivals.west_pier.engaged()
+                || (p.mounted_horse_idx.is_none()
+                    && p.action_ticks == 0
+                    && p.dash_ticks == 0
+                    && p.vel_y_mm == 0
+                    && p.elevation_mm == linan::PIER.top
+                    && linan::BOARDING.contains(p.x_mm, p.z_mm)))
     }
 
-    fn has_nearby_inn_bed(&self) -> bool {
+    fn has_nearby_inn_bed(&self, room: Option<BuildingId>) -> bool {
         let px = self.player.x_mm;
         let pz = self.player.z_mm;
         let r2 = 3_400i64 * 3_400i64;
         self.scene.props.iter().any(|p| {
             !p.is_destroyed
                 && p.kind == PropKind::InnBed
+                && p.building_id == room
                 && p.floor_level == self.player.floor_level
                 && {
                     let dx = i64::from(p.x_mm - px);
                     let dz = i64::from(p.z_mm - pz);
-                    dx * dx + dz * dz <= r2
+                    dx * dx + dz * dz <= r2 && self.clear_reach(p.x_mm, p.z_mm)
                 }
         })
     }
 
-    fn try_pull_nearby_maze_lever(&mut self, ox: i32, oz: i32, radius_mm: i32) -> bool {
-        if self.player.floor_level > 0 {
-            return false;
-        }
-        let r2 = i64::from(radius_mm) * i64::from(radius_mm);
-        let picked = self.scene.maze_levers.iter().copied().find(|lv| {
-            let b_ok = if lv.building_id == 250 {
-                self.player.active_building.is_none()
-                    && (self.player.elevation_mm - lv.y_mm).abs() <= 2_400
-            } else {
-                self.player.active_building == Some(lv.building_id)
-            };
-            (self.maze_levers_pulled & (1u8 << lv.id)) == 0 && b_ok && {
-                let dx = i64::from(lv.x_mm - ox);
-                let dz = i64::from(lv.z_mm - oz);
-                dx * dx + dz * dz <= r2
-            }
-        });
-        let Some(lv) = picked else {
-            return false;
-        };
+    fn pull_lever(&mut self, i: usize) {
+        let lv = self.scene.maze_levers[i];
         self.maze_levers_pulled |= 1u8 << lv.id;
         self.player.interact_anim_ticks = 22;
         self.emit_audio(SimAudioKind::GateSwitch, 0.0, 0.92);
@@ -3930,7 +3861,7 @@ impl SimWorld {
                 ),
                 [0.98, 0.84, 0.36],
             );
-            return true;
+            return;
         }
         if lv.id == 3 {
             self.screen_shake_bps = self.screen_shake_bps.max(5_600);
@@ -3942,7 +3873,7 @@ impl SimWorld {
                 ),
                 [0.34, 0.96, 0.78],
             );
-            return true;
+            return;
         }
         let pulled = (self.maze_levers_pulled & 0b11).count_ones();
         self.screen_shake_bps = self
@@ -3966,24 +3897,19 @@ impl SimWorld {
                 [0.96, 0.82, 0.42],
             );
         }
-        true
     }
 
     /// M29/M30 Interactive fortress warning bells (`镇关古钟`) & frontier signal beacons (`烽火狼烟台`).
     pub fn try_trigger_nearby_beacon(&mut self, ox: i32, oz: i32, radius_mm: i32) -> bool {
-        let r2 = i64::from(radius_mm) * i64::from(radius_mm);
-        let picked = self.scene.signal_beacons.iter().copied().find(|b| {
-            (self.signal_beacons_lit & (1u8 << (b.id & 7))) == 0
-                && (self.player.elevation_mm - b.y_mm).abs() <= 2_600
-                && {
-                    let dx = i64::from(b.x_mm - ox);
-                    let dz = i64::from(b.z_mm - oz);
-                    dx * dx + dz * dz <= r2
-                }
-        });
-        let Some(b) = picked else {
+        let Some(i) = self.beacon_in_reach((ox, oz), radius_mm) else {
             return false;
         };
+        self.light_beacon(i);
+        true
+    }
+
+    fn light_beacon(&mut self, i: usize) {
+        let b = self.scene.signal_beacons[i];
         self.signal_beacons_lit |= 1u8 << (b.id & 7);
         self.player.interact_anim_ticks = 26;
         self.screen_shake_bps = self.screen_shake_bps.max(5_200);
@@ -4001,11 +3927,11 @@ impl SimWorld {
                 [1.0, 0.84, 0.34],
                 [5.5, 4.2, 1.2],
             );
-            let _ = self.apply_arc_damage(
+            let _ = self.apply_area_effect(
                 b.x_mm,
                 b.z_mm,
                 self.player.yaw_u16,
-                7_500,
+                self.arc_radius(7_500),
                 32_767,
                 42,
                 3_600,
@@ -4043,7 +3969,6 @@ impl SimWorld {
                 [1.0, 0.56, 0.20],
             );
         }
-        true
     }
 
     /// M29/M30 Deterministic per-tick fortress mechanisms: counterweight pressure plates & cyclical wall turrets.
@@ -4123,20 +4048,8 @@ impl SimWorld {
         }
     }
 
-    fn try_inspect_nearby_clue(&mut self, ox: i32, oz: i32, radius_mm: i32) -> bool {
-        let r2 = i64::from(radius_mm) * i64::from(radius_mm);
-        let picked = self.scene.clue_nodes.iter().copied().find(|c| {
-            (self.hero_build.pantry.clues_found & (1u8 << c.id)) == 0
-                && c.floor_level == self.player.floor_level
-                && {
-                    let dx = i64::from(c.x_mm - ox);
-                    let dz = i64::from(c.z_mm - oz);
-                    dx * dx + dz * dz <= r2
-                }
-        });
-        let Some(clue) = picked else {
-            return false;
-        };
+    fn inspect_clue(&mut self, i: usize) {
+        let clue = self.scene.clue_nodes[i];
         self.hero_build.pantry.clues_found |= 1u8 << clue.id;
         self.player.interact_anim_ticks = 22;
         let found_in_case = self.case_clues_count(clue.case_id);
@@ -4183,29 +4096,9 @@ impl SimWorld {
                 [1.0, 0.86, 0.34],
             );
         }
-        true
     }
 
-    fn try_gather_nearby_node(&mut self, ox: i32, oz: i32, radius_mm: i32) -> bool {
-        if self.player.floor_level > 0 {
-            return false;
-        }
-        let r2 = i64::from(radius_mm) * i64::from(radius_mm);
-        let mut picked: Option<(i64, usize)> = None;
-        for (idx, nd) in self.scene.resource_nodes.iter().enumerate() {
-            if self.node_harvested.get(idx).copied().unwrap_or(true) {
-                continue;
-            }
-            let dx = i64::from(nd.x_mm - ox);
-            let dz = i64::from(nd.z_mm - oz);
-            let d2 = dx * dx + dz * dz;
-            if d2 <= r2 && picked.is_none_or(|(bd, _)| d2 < bd) {
-                picked = Some((d2, idx));
-            }
-        }
-        let Some((_, idx)) = picked else {
-            return false;
-        };
+    fn gather(&mut self, idx: usize) {
         let nd = self.scene.resource_nodes[idx];
         let mat = MaterialKind::from_u8(nd.material_u8);
         self.node_harvested[idx] = true;
@@ -4239,34 +4132,35 @@ impl SimWorld {
             ),
             c,
         );
-        true
     }
 
-    fn try_rest_at_nearby_inn_bed(&mut self) -> bool {
-        if !self.has_nearby_inn_bed() {
-            return false;
+    fn lake_walkers(&self) -> crate::life_sim::lake_walkers::Walkers {
+        if self.active_region == WorldRegionId::LinanWestLake {
+            crate::life_sim::lake_walkers::Walkers::residents(&self.life_sim.regional_citizens)
+        } else {
+            Default::default()
         }
-        self.rest_at_inn();
-        true
     }
 
-    fn try_travel_nearby_waypost(&mut self) -> bool {
-        if self.player.floor_level > 0 {
-            return false;
+    fn constrain_lake_motion(&mut self, x: i32, z: i32) {
+        use jianghu_world::linan;
+        if !linan::SITE.contains(x, z)
+            || self.festivals.west_pier.engaged()
+            || self.festivals.boat_ride.boarded_boat_idx.is_some()
+        {
+            return;
         }
-        let px = self.player.x_mm;
-        let pz = self.player.z_mm;
-        let r2 = 3_400i64 * 3_400i64;
-        if let Some(wp) = self.scene.wayposts.iter().find(|wp| {
-            let dx = i64::from(wp.x_mm - px);
-            let dz = i64::from(wp.z_mm - pz);
-            dx * dx + dz * dz <= r2
-        }) {
-            let dest = wp.region.next();
-            self.travel_to_region(dest);
-            return true;
+        let end = (self.player.x_mm, self.player.z_mm);
+        let mut visitors = self.lake_walkers();
+        visitors.reserve(&self.companion_squad, true);
+        let p = visitors.step((x, z), end, PLAYER_RADIUS_MM);
+        if p.0 != end.0 {
+            self.player.vel_x_mm = 0;
         }
-        false
+        if p.1 != end.1 {
+            self.player.vel_z_mm = 0;
+        }
+        (self.player.x_mm, self.player.z_mm) = p;
     }
 
     /// M15 Cooking & Herbal Alchemy Hearth: consumes deterministic ingredients, heals vitals & grants buff.
@@ -4305,10 +4199,10 @@ impl SimWorld {
     /// M15 Inn Lodging: pays `60 文`, advances solar calendar to dawn, restores full vitals,
     /// grants `安枕养神` buff, respawns wild gather nodes & refreshes regional market prices.
     pub fn rest_at_inn(&mut self) -> bool {
-        if self.hero_build.copper_wen < 60 {
+        if self.hero_build.copper_wen < interaction::LODGING {
             return false;
         }
-        self.hero_build.copper_wen -= 60;
+        self.hero_build.copper_wen -= interaction::LODGING;
         self.hero_build.pantry.lodging_nights =
             self.hero_build.pantry.lodging_nights.saturating_add(1);
         self.hero_build.pantry.rest_buff_ticks = 4_800;
@@ -4337,8 +4231,9 @@ impl SimWorld {
         );
         self.push_log(
             format!(
-                "【客栈投宿】第{}日晨曦 · 宿资60文 · 获【安枕养神】 · 山野物产重萌",
-                self.day_count
+                "【客栈投宿】第{}日晨曦 · 宿资{}文 · 获【安枕养神】 · 山野物产重萌",
+                self.day_count,
+                interaction::LODGING
             ),
             [0.96, 0.86, 0.56],
         );
@@ -4419,12 +4314,29 @@ impl SimWorld {
         }
     }
 
-    /// Deterministically travels via post-station carriage / canal ferry to one of the 4 regions.
+    /// Reserve the landing for a regional transfer before advancing the travel clock.
     pub fn travel_to_region(&mut self, target: WorldRegionId) {
         let Some(wp) = self.scene.wayposts.iter().find(|w| w.region == target) else {
             return;
         };
         let (tx, tz, wp_name) = (wp.x_mm, wp.z_mm, wp.name_zh);
+        let arrival = if target == WorldRegionId::QingheTown {
+            let Some(party) = self.market_arrivals((tx, tz)) else {
+                self.push_log("虹桥驿口拥挤，请稍后再行。".to_owned(), [0.88, 0.84, 0.56]);
+                return;
+            };
+            Some(party)
+        } else if target == WorldRegionId::LinanWestLake {
+            let Some(party) = self.lake_arrivals((tx, tz), None) else {
+                self.push_log("苏堤驿口拥挤，请稍后再行。".to_owned(), [0.88, 0.84, 0.56]);
+                return;
+            };
+            Some(party)
+        } else {
+            None
+        };
+        let (tx, tz) = arrival.as_ref().map_or((tx, tz), |p| p[0]);
+        self.festivals.leave_region();
         self.player.x_mm = tx;
         self.player.z_mm = tz;
         self.player.floor_level = 0;
@@ -4441,6 +4353,9 @@ impl SimWorld {
         self.active_region = target;
         self.companion_squad
             .sync_region_travel(tx, tz, target, &mut self.rng);
+        if let Some(party) = arrival {
+            self.place_arrivals(party);
+        }
         // Scenic travel consumes ~1 shichen of solar time
         let next_solar = u32::from(self.solar_hour_bps) + 750;
         if next_solar >= 10_000 {
@@ -4657,25 +4572,11 @@ impl SimWorld {
     }
 
     pub fn try_open_nearby_chest(&mut self, ox: i32, oz: i32, radius_mm: i32) -> bool {
-        if self.player.floor_level > 0 {
-            return false;
-        }
-        let r2 = i64::from(radius_mm) * i64::from(radius_mm);
-        let mut target_idx = None;
-        for (idx, ch) in self.scene.chests.iter().enumerate() {
-            if self.chest_opened.get(idx).copied().unwrap_or(true) {
-                continue;
-            }
-            let dx = i64::from(ch.x_mm - ox);
-            let dz = i64::from(ch.z_mm - oz);
-            if dx * dx + dz * dz <= r2 {
-                target_idx = Some(idx);
-                break;
-            }
-        }
-        let Some(idx) = target_idx else {
-            return false;
-        };
+        self.chest_near((ox, oz), radius_mm)
+            .is_some_and(|idx| self.open_chest(idx))
+    }
+
+    fn open_chest(&mut self, idx: usize) -> bool {
         if let Some(boss_idx) = self.chest_guardian_boss(idx) {
             let boss_name = self
                 .agents
@@ -4780,10 +4681,10 @@ impl SimWorld {
     }
 
     /// Exports deterministic player cultivation, raid progression, and chest state as a JSON snapshot.
-    pub fn export_save_snapshot(&self, world_seed: u64) -> SaveSnapshot {
+    pub fn export_save_snapshot(&self) -> SaveSnapshot {
         SaveSnapshot {
             format_version: SAVE_FORMAT_VERSION,
-            world_seed,
+            world_seed: self.rng.root_seed(),
             tick: self.tick,
             player_kills: self.player.kills,
             raid_tier: self.raid_tier,
@@ -4793,20 +4694,61 @@ impl SimWorld {
         }
     }
 
-    /// Restores cultivation, hoard, raid progression, and opened chests from a validated `SaveSnapshot`.
-    pub fn apply_save_snapshot(&mut self, snap: &SaveSnapshot) {
+    /// Structural compatibility for both reading and replacing a V1 slot.
+    /// A still-readable older slot can be saved over even after a purchase.
+    pub fn validate_save_snapshot(&self, snap: &SaveSnapshot) -> Result<(), &'static str> {
+        if snap.format_version != SAVE_FORMAT_VERSION {
+            return Err("存档版本不兼容");
+        }
+        if snap.world_seed != self.rng.root_seed() {
+            return Err("世界种子不一致");
+        }
+        if snap.chest_opened.len() != self.chest_opened.len() || !(1..=99).contains(&snap.raid_tier)
+        {
+            return Err("劫数或宝箱记录不兼容");
+        }
+        let saved = &snap.hero_build;
+        if saved.stash_gear.len() > jianghu_core::MAX_STASH_GEAR
+            || saved.spare_jades.len() > jianghu_core::MAX_SPARE_JADES
+        {
+            return Err("存档超出当前行囊容量");
+        }
+        if saved.gear.len() != self.hero_build.gear.len()
+            || !self
+                .hero_build
+                .gear
+                .iter()
+                .all(|item| saved.gear.iter().any(|g| g.slot == item.slot))
+            || saved.manuals.len() != self.hero_build.manuals.len()
+            || !self
+                .hero_build
+                .manuals
+                .iter()
+                .all(|manual| saved.manuals.iter().any(|m| m.id == manual.id))
+        {
+            return Err("装备或心法记录残缺");
+        }
+        Ok(())
+    }
+
+    /// Import the character, raids and opened chests into the running world.
+    /// The source tick is metadata. This operation does not rewind the simulation.
+    pub fn apply_save_snapshot(&mut self, snap: &SaveSnapshot) -> Result<(), &'static str> {
+        self.validate_save_snapshot(snap)?;
+        if snap.hero_build.pantry.lotus_receipts < self.last_local_receipt {
+            return Err("铺印早于本局结账，请在新旅程读入旧角色档");
+        }
+        self.counter = confection::Counter::default();
         self.hero_build = HeroBuild::from_saved(&snap.hero_build);
-        self.raid_tier = snap.raid_tier.clamp(1, 99);
+        self.raid_tier = snap.raid_tier;
         self.raid_clears = snap.raid_clears;
         self.player.kills = snap.player_kills;
-        for (idx, dst) in self.chest_opened.iter_mut().enumerate() {
-            *dst = snap.chest_opened.get(idx).copied().unwrap_or(false);
-        }
+        self.chest_opened.clone_from_slice(&snap.chest_opened);
         self.recompute_hero_stats();
         self.emit_audio(SimAudioKind::ForgeChime, 0.0, 0.82);
         self.push_log(
             format!(
-                "【载入存档】第{}重劫数 · 破关 {} · 藏器 {} 件 · 奇珍 {} 件",
+                "【已读入角色与秘境 · 世界继续】第{}重劫数 · 破关 {} · 藏器 {} 件 · 奇珍 {} 件",
                 self.raid_tier,
                 self.raid_clears,
                 self.hero_build.stash_gear.len(),
@@ -4814,6 +4756,7 @@ impl SimWorld {
             ),
             [0.64, 0.90, 0.82],
         );
+        Ok(())
     }
 
     pub fn grant_rage_bps(&mut self, delta: u16) {
@@ -5741,91 +5684,6 @@ impl SimWorld {
     //       Unique Multi-Phase Weak-Point Bosses & Repeatable Tiered Farm Loot
     // =========================================================================
 
-    /// Contextual prompt for Overworld Secret Tomb Entrances OR Subterranean Puzzles/Chests/Loot/Reset.
-    pub fn nearby_tomb_prompt(&self) -> Option<(bool, String)> {
-        let px = self.player.x_mm;
-        let pz = self.player.z_mm;
-        if !self.active_tomb.active_inside {
-            for site in TombSiteId::ALL {
-                let meta = site.meta();
-                let dx = i64::from(meta.entrance_x_mm - px);
-                let dz = i64::from(meta.entrance_z_mm - pz);
-                if dx * dx + dz * dz <= 3_800i64 * 3_800i64 {
-                    return Some((
-                        false,
-                        format!(
-                            "［V］潜入隐秘古墓 · {}（{}）",
-                            meta.name_zh, meta.subtitle_zh
-                        ),
-                    ));
-                }
-            }
-            return None;
-        }
-        // Inside subterranean Tomb-City: check loot pillars, chests, puzzles, reset shrine, exit stair
-        for drop in &self.active_tomb.loot_drops {
-            if !drop.collected {
-                let dx = i64::from(drop.x_mm - px);
-                let dz = i64::from(drop.z_mm - pz);
-                if dx * dx + dz * dz <= 2_800i64 * 2_800i64 {
-                    return Some((
-                        false,
-                        format!(
-                            "［V］拾取 T{} 秘宝 · {}（爆率 {:.1}%）",
-                            drop.tier,
-                            drop.label_zh,
-                            f32::from(drop.drop_rate_bps) * 0.01
-                        ),
-                    ));
-                }
-            }
-        }
-        for ch in &self.active_tomb.layout.chests {
-            if !ch.opened {
-                let dx = i64::from(ch.x_mm - px);
-                let dz = i64::from(ch.z_mm - pz);
-                if dx * dx + dz * dz <= 2_800i64 * 2_800i64 {
-                    return Some((false, format!("［V］开启古墓宝箱 · {}", ch.label_zh)));
-                }
-            }
-        }
-        for pz_node in &self.active_tomb.layout.puzzles {
-            if !pz_node.solved {
-                let dx = i64::from(pz_node.x_mm - px);
-                let dz = i64::from(pz_node.z_mm - pz);
-                if dx * dx + dz * dz <= 3_200i64 * 3_200i64 {
-                    let hint = match pz_node.kind {
-                        TombPuzzleKind::CrackedSecretWall => {
-                            format!("挥刃击碎 · {}", pz_node.label_zh)
-                        }
-                        TombPuzzleKind::OilBrazier => {
-                            format!("［V / 火雷］点燃 · {}", pz_node.label_zh)
-                        }
-                        _ => format!("［V］触发机关 · {}", pz_node.label_zh),
-                    };
-                    return Some((false, hint));
-                }
-            }
-        }
-        let rdx = i64::from(self.active_tomb.layout.reset_shrine_x_mm - px);
-        let rdz = i64::from(self.active_tomb.layout.reset_shrine_z_mm - pz);
-        if rdx * rdx + rdz * rdz <= 2_600i64 * 2_600i64 {
-            return Some((
-                false,
-                format!(
-                    "［V / G］归墟石龛重置地宫（第 {} 轮随机迷宫 · 重复刷宝）",
-                    self.active_tomb.layout.run_index + 2
-                ),
-            ));
-        }
-        let edx = i64::from(self.active_tomb.layout.entry_spawn_x_mm - px);
-        let edz = i64::from((self.active_tomb.layout.origin_z_mm - 1_800) - pz);
-        if edx * edx + edz * edz <= 2_600i64 * 2_600i64 {
-            return Some((false, "［V］沿石阶返回地面大世界".to_owned()));
-        }
-        None
-    }
-
     /// Seamlessly enters one of the 5 world-wide PCG Underground Tomb-Cities (zero loading screen!).
     pub fn enter_tomb_site(&mut self, site: TombSiteId) -> bool {
         let meta = site.meta();
@@ -5897,6 +5755,9 @@ impl SimWorld {
 
     /// Deterministically increments `run_index` & regenerates a fresh PCG Tomb-City for repeatable farming!
     pub fn reset_active_tomb_dungeon(&mut self) -> bool {
+        if !self.active_tomb.active_inside {
+            return false;
+        }
         let site = self.active_tomb.layout.site;
         let site_i = site as usize;
         self.active_tomb.run_counts[site_i] = self.active_tomb.run_counts[site_i].saturating_add(1);
@@ -5916,151 +5777,45 @@ impl SimWorld {
         ok
     }
 
-    /// Unified `KeyV` interaction handler for Secret Entrances, Tomb Puzzles, Chests, Loot Pillars & Reset Shrine.
-    pub fn try_interact_tomb_dungeon(&mut self) -> bool {
-        let px = self.player.x_mm;
-        let pz = self.player.z_mm;
-        if !self.active_tomb.active_inside {
-            for site in TombSiteId::ALL {
-                let meta = site.meta();
-                let dx = i64::from(meta.entrance_x_mm - px);
-                let dz = i64::from(meta.entrance_z_mm - pz);
-                if dx * dx + dz * dz <= 3_800i64 * 3_800i64 {
-                    return self.enter_tomb_site(site);
-                }
-            }
-            return false;
+    fn open_tomb_cache(&mut self, ci: usize) {
+        self.active_tomb.layout.chests[ci].opened = true;
+        let is_epic = self.active_tomb.layout.chests[ci].is_secret_epic;
+        let lbl = self.active_tomb.layout.chests[ci].label_zh;
+        let (cx, cz) = (
+            self.active_tomb.layout.chests[ci].x_mm,
+            self.active_tomb.layout.chests[ci].z_mm,
+        );
+        let rng_stream = self.rng.stream(RngStreamId::Loot);
+        let item = CraftedItem::drop_with_rng(is_epic, rng_stream, "地宫秘藏");
+        let iname = item.name_zh.clone();
+        if self.hero_build.stash_gear.len() >= 18 {
+            self.hero_build.stash_gear.remove(0);
         }
-        // 1. Collect physical boss loot drop pillars
-        let mut picked_idx: Option<usize> = None;
-        for (i, d) in self.active_tomb.loot_drops.iter().enumerate() {
-            if !d.collected {
-                let dx = i64::from(d.x_mm - px);
-                let dz = i64::from(d.z_mm - pz);
-                if dx * dx + dz * dz <= 3_200i64 * 3_200i64 {
-                    picked_idx = Some(i);
-                    break;
-                }
-            }
+        self.hero_build.stash_gear.push(item);
+        self.hero_build.copper_wen =
+            self.hero_build
+                .copper_wen
+                .saturating_add(if is_epic { 880 } else { 360 });
+        if is_epic {
+            self.active_tomb.secret_luck_bps = self.active_tomb.secret_luck_bps.saturating_add(250);
         }
-        if let Some(di) = picked_idx {
-            self.collect_tomb_loot_drop(di);
-            return true;
-        }
-        // 2. Open Tomb Chests (including Secret Epic Reliquary granting +2.5% Mythic boss drop rate!)
-        let mut chest_idx: Option<usize> = None;
-        for (i, ch) in self.active_tomb.layout.chests.iter().enumerate() {
-            if !ch.opened {
-                let dx = i64::from(ch.x_mm - px);
-                let dz = i64::from(ch.z_mm - pz);
-                if dx * dx + dz * dz <= 3_000i64 * 3_000i64 {
-                    chest_idx = Some(i);
-                    break;
-                }
-            }
-        }
-        if let Some(ci) = chest_idx {
-            self.active_tomb.layout.chests[ci].opened = true;
-            let is_epic = self.active_tomb.layout.chests[ci].is_secret_epic;
-            let lbl = self.active_tomb.layout.chests[ci].label_zh;
-            let (cx, cz) = (
-                self.active_tomb.layout.chests[ci].x_mm,
-                self.active_tomb.layout.chests[ci].z_mm,
-            );
-            let rng_stream = self.rng.stream(RngStreamId::Loot);
-            let item = CraftedItem::drop_with_rng(is_epic, rng_stream, "地宫秘藏");
-            let iname = item.name_zh.clone();
-            if self.hero_build.stash_gear.len() >= 18 {
-                self.hero_build.stash_gear.remove(0);
-            }
-            self.hero_build.stash_gear.push(item);
-            self.hero_build.copper_wen =
-                self.hero_build
-                    .copper_wen
-                    .saturating_add(if is_epic { 880 } else { 360 });
-            if is_epic {
-                self.active_tomb.secret_luck_bps =
-                    self.active_tomb.secret_luck_bps.saturating_add(250);
-            }
-            self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.88);
-            self.emit_vfx(
-                SimVfxKind::SubstanceReactionBurst,
-                cx,
-                TOMB_FLOOR_Y_MM + 420,
-                cz,
-                0,
-                1_600,
-                2,
-                true,
-                [0.98, 0.82, 0.30],
-                [4.6, 3.4, 0.85],
-            );
-            self.push_log(
-                format!("【启封地宫秘匣 · {lbl}】获【{iname}】！"),
-                [0.98, 0.84, 0.38],
-            );
-            return true;
-        }
-        // 3. Interact with OilBrazier / ShortcutWinch / BaguaPlate puzzles
-        let mut solved_pid: Option<(usize, TombPuzzleKind, &'static str, i32, i32)> = None;
-        for (i, pz_node) in self.active_tomb.layout.puzzles.iter().enumerate() {
-            if pz_node.solved || pz_node.kind == TombPuzzleKind::CrackedSecretWall {
-                continue;
-            }
-            let dx = i64::from(pz_node.x_mm - px);
-            let dz = i64::from(pz_node.z_mm - pz);
-            if dx * dx + dz * dz <= 3_200i64 * 3_200i64 {
-                solved_pid = Some((
-                    i,
-                    pz_node.kind,
-                    pz_node.label_zh,
-                    pz_node.x_mm,
-                    pz_node.z_mm,
-                ));
-                break;
-            }
-        }
-        if let Some((pi, pkind, plbl, pnx, pnz)) = solved_pid {
-            self.solve_tomb_puzzle(pi, pkind, plbl, pnx, pnz);
-            return true;
-        }
-        // 3b. M88 Bronze-Mirror Light-Beam Optical Puzzle (`青铜聚光镜` & `日晷玄玉印台`)
-        if self.active_tomb.layout.light_puzzle.seal_unlocked
-            && !self.active_tomb.layout.light_puzzle.relic_vault_claimed
-        {
-            let sdx = i64::from(self.active_tomb.layout.light_puzzle.seal_x_mm - px);
-            let sdz = i64::from(self.active_tomb.layout.light_puzzle.seal_z_mm - pz);
-            if sdx * sdx + sdz * sdz <= 3_200i64 * 3_200i64 {
-                self.apply_tomb_mirror_action(11);
-                return true;
-            }
-        }
-        let mut near_mirror: Option<u8> = None;
-        for mir in &self.active_tomb.layout.light_puzzle.mirrors {
-            let mdx = i64::from(mir.x_mm - px);
-            let mdz = i64::from(mir.z_mm - pz);
-            if mdx * mdx + mdz * mdz <= 2_200i64 * 2_200i64 {
-                near_mirror = Some(mir.id);
-                break;
-            }
-        }
-        if let Some(mid) = near_mirror {
-            self.apply_tomb_mirror_action(mid);
-            return true;
-        }
-        // 4. Reset Shrine (`归墟石龛`) for repeatable farming
-        let rdx = i64::from(self.active_tomb.layout.reset_shrine_x_mm - px);
-        let rdz = i64::from(self.active_tomb.layout.reset_shrine_z_mm - pz);
-        if rdx * rdx + rdz * rdz <= 2_800i64 * 2_800i64 {
-            return self.reset_active_tomb_dungeon();
-        }
-        // 5. Return stair to overworld
-        let edx = i64::from(self.active_tomb.layout.entry_spawn_x_mm - px);
-        let edz = i64::from((self.active_tomb.layout.origin_z_mm - 1_800) - pz);
-        if edx * edx + edz * edz <= 2_800i64 * 2_800i64 {
-            return self.exit_tomb_dungeon();
-        }
-        false
+        self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.88);
+        self.emit_vfx(
+            SimVfxKind::SubstanceReactionBurst,
+            cx,
+            TOMB_FLOOR_Y_MM + 420,
+            cz,
+            0,
+            1_600,
+            2,
+            true,
+            [0.98, 0.82, 0.30],
+            [4.6, 3.4, 0.85],
+        );
+        self.push_log(
+            format!("【启封地宫秘匣 · {lbl}】获【{iname}】！"),
+            [0.98, 0.84, 0.38],
+        );
     }
 
     /// M92 — Deterministic Seasonal Song Tavern Banquet & Culinary Tournament Reducer.
@@ -6113,9 +5868,106 @@ impl SimWorld {
                             self.player.qi_x10 = self.player.max_qi_x10;
                             self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.92);
                             self.push_log(out.log_zh, [1.0, 0.90, 0.42]);
+                            self.bounty_board.note_matching_activity(
+                                crate::bounty_board::BountyKind::ImperialBanquetOrder,
+                            );
                         }
                     }
                     Err(err) => self.push_log(err, [0.94, 0.48, 0.36]),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// M95 — Deterministic Imperial Bounty & Merchant Guild Commission Board Reducer.
+    pub fn apply_bounty_action(&mut self, action: u8) {
+        let resolved = if action == 40 {
+            if let Some(i) = self
+                .bounty_board
+                .contracts
+                .iter()
+                .position(|c| c.status == crate::bounty_board::BountyStatus::ReadyToClaim)
+            {
+                20 + i as u8
+            } else if let Some(i) = self
+                .bounty_board
+                .contracts
+                .iter()
+                .position(|c| c.status == crate::bounty_board::BountyStatus::Active)
+            {
+                10 + i as u8
+            } else {
+                0
+            }
+        } else {
+            action
+        };
+        match resolved {
+            0..=3 => {
+                let out = self.bounty_board.accept_slot(usize::from(resolved));
+                if out.changed {
+                    let c = self.bounty_board.contracts[usize::from(resolved)];
+                    self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.72);
+                    self.push_log(
+                        format!(
+                            "[Bounty · 御榜] Accepted {} ({}) -> {} ({}w)",
+                            c.kind.name_en(),
+                            c.kind.name_zh(),
+                            c.target_region.name_en(),
+                            c.reward_wen
+                        ),
+                        [0.95, 0.84, 0.46],
+                    );
+                }
+            }
+            10..=13 => {
+                let slot = usize::from(resolved - 10);
+                let out = self.bounty_board.record_progress(slot, 1);
+                if out.changed {
+                    let c = self.bounty_board.contracts[slot];
+                    self.emit_audio(SimAudioKind::ClueInspect, 0.0, 0.70);
+                    self.push_log(
+                        format!(
+                            "[Bounty · 御榜] {} ({}/{}) - {}",
+                            c.kind.name_en(),
+                            c.progress_cur,
+                            c.progress_req,
+                            out.status_msg_en
+                        ),
+                        [0.62, 0.88, 0.74],
+                    );
+                }
+            }
+            20..=23 => {
+                let slot = usize::from(resolved - 20);
+                let out = self.bounty_board.claim_slot(slot, &mut self.rng);
+                if out.changed {
+                    self.hero_build.copper_wen =
+                        self.hero_build.copper_wen.saturating_add(out.credited_wen);
+                    self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.92);
+                    self.push_log(
+                        format!(
+                            "[Bounty Claimed · 领赏] +{} Wen · +{}% Guild Rep (Total {} Completed)",
+                            out.credited_wen,
+                            out.credited_rep_bps / 100,
+                            self.bounty_board.completed_total
+                        ),
+                        [1.0, 0.88, 0.40],
+                    );
+                }
+            }
+            30 => {
+                let refreshed = self.bounty_board.refresh_open_slots(&mut self.rng);
+                if refreshed > 0 {
+                    self.emit_audio(SimAudioKind::PageFlip, 0.0, 0.75);
+                    self.push_log(
+                        format!(
+                            "[Bounty Board · 换榜] Refreshed {refreshed} open warrants (Epoch #{})",
+                            self.bounty_board.board_refresh_epoch
+                        ),
+                        [0.86, 0.80, 0.62],
+                    );
                 }
             }
             _ => {}
@@ -6212,13 +6064,9 @@ impl SimWorld {
     pub fn apply_companion_action(&mut self, action: u8) {
         match action {
             0..=2 => {
-                let id = crate::companion_squad::CompanionId::from_u8(action);
-                self.companion_squad.toggle_recruit(
-                    id,
-                    self.player.x_mm,
-                    self.player.z_mm,
-                    self.active_region,
-                );
+                if !self.change_party(action) {
+                    return;
+                }
                 let msg = self.companion_squad.last_banter_zh.clone();
                 self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.55);
                 self.push_log(msg, [0.56, 0.92, 0.78]);
@@ -6319,11 +6167,9 @@ impl SimWorld {
                 }
             }
             30 => {
-                self.companion_squad.recruit_all(
-                    self.player.x_mm,
-                    self.player.z_mm,
-                    self.active_region,
-                );
+                if !self.change_party(action) {
+                    return;
+                }
                 let msg = self.companion_squad.last_banter_zh.clone();
                 self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.76);
                 self.push_log(msg, [0.46, 0.96, 0.82]);
@@ -6595,7 +6441,7 @@ impl SimWorld {
             }
             2 => {
                 let gem = JadeGem::new(JadeInlay::random_kind(rng_stream.next_u32()), 3);
-                if self.hero_build.spare_jades.len() < 48 {
+                if self.hero_build.spare_jades.len() < jianghu_core::MAX_SPARE_JADES {
                     self.hero_build.spare_jades.push(gem);
                 }
             }
@@ -7679,7 +7525,7 @@ impl SimWorld {
                     self.hero_build.pantry.add(MaterialKind::LongjingTea, 1);
                     let loot_rng = self.rng.stream(RngStreamId::Loot);
                     let gem = JadeGem::new(JadeInlay::random_kind(loot_rng.next_u32()), 2);
-                    if self.hero_build.spare_jades.len() < 48 {
+                    if self.hero_build.spare_jades.len() < jianghu_core::MAX_SPARE_JADES {
                         self.hero_build.spare_jades.push(gem);
                     }
                     self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.85);
@@ -7995,6 +7841,7 @@ impl SimWorld {
                 let pz0 = self.player.z_mm;
                 self.player.x_mm += (fx * 680) / 10_000;
                 self.player.z_mm += (fz * 680) / 10_000;
+                let recovered = self.constrain_market_player(px0, pz0, self.player.elevation_mm);
                 if self.active_tomb.active_inside {
                     if !self
                         .active_tomb
@@ -8004,7 +7851,7 @@ impl SimWorld {
                         self.player.x_mm = px0;
                         self.player.z_mm = pz0;
                     }
-                } else {
+                } else if !recovered {
                     self.scene.resolve_circle_collision(
                         &mut self.player.x_mm,
                         &mut self.player.z_mm,
@@ -8012,6 +7859,7 @@ impl SimWorld {
                         true,
                     );
                 }
+                self.constrain_lake_motion(px0, pz0);
                 let cx = self.player.x_mm + (fx * 1_050) / 10_000;
                 let cz = self.player.z_mm + (fz * 1_050) / 10_000;
                 self.emit_vfx(
@@ -8255,6 +8103,8 @@ impl SimWorld {
                     let pz0 = self.player.z_mm;
                     self.player.x_mm += (fx * step_len) / 10_000;
                     self.player.z_mm += (fz * step_len) / 10_000;
+                    let recovered =
+                        self.constrain_market_player(px0, pz0, self.player.elevation_mm);
                     if self.active_tomb.active_inside {
                         if !self
                             .active_tomb
@@ -8264,15 +8114,18 @@ impl SimWorld {
                             self.player.x_mm = px0;
                             self.player.z_mm = pz0;
                         }
-                    } else if let Some(door_idx) = self.scene.resolve_circle_collision(
-                        &mut self.player.x_mm,
-                        &mut self.player.z_mm,
-                        PLAYER_RADIUS_MM,
-                        true,
-                    ) {
+                    } else if !recovered
+                        && let Some(door_idx) = self.scene.resolve_circle_collision(
+                            &mut self.player.x_mm,
+                            &mut self.player.z_mm,
+                            PLAYER_RADIUS_MM,
+                            true,
+                        )
+                    {
                         self.damage_prop(door_idx, damage * 2, yaw, false);
                         smashed += 1;
                     }
+                    self.constrain_lake_motion(px0, pz0);
                     if s_idx == steps - 1 {
                         self.emit_vfx(
                             SimVfxKind::MeridianPierceCone,
@@ -8367,6 +8220,10 @@ impl SimWorld {
         );
     }
 
+    fn arc_radius(&self, radius_mm: i32) -> i32 {
+        (i64::from(radius_mm) * i64::from(self.hero_build.weapon_class.reach_bps()) / 10_000) as i32
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn apply_arc_damage(
         &mut self,
@@ -8383,8 +8240,43 @@ impl SimWorld {
         fiery: bool,
         axis: ElemAxis,
     ) -> (usize, usize) {
-        let radius_mm = (i64::from(radius_mm) * i64::from(self.hero_build.weapon_class.reach_bps())
-            / 10_000) as i32;
+        let radius_mm = self.arc_radius(radius_mm);
+        let result = self.apply_area_effect(
+            ox,
+            oz,
+            aim_yaw,
+            radius_mm,
+            arc_half_u16,
+            damage,
+            knock_speed,
+            stun,
+            chill,
+            burn,
+            fiery,
+            axis,
+        );
+        // Only a direct strike can open a chest. Ringing the town bell
+        // already consumed a press and confers no claim on nearby loot.
+        self.try_open_nearby_chest(ox, oz, (radius_mm + 900).min(5_200));
+        result
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_area_effect(
+        &mut self,
+        ox: i32,
+        oz: i32,
+        aim_yaw: u16,
+        radius_mm: i32,
+        arc_half_u16: u16,
+        damage: i32,
+        knock_speed: i32,
+        stun: u16,
+        chill: u16,
+        burn: u16,
+        fiery: bool,
+        axis: ElemAxis,
+    ) -> (usize, usize) {
         let damage = (i64::from(damage) * i64::from(self.hero_build.weapon_class.damage_bps())
             / 10_000) as i32;
         if self.active_tomb.active_inside {
@@ -8730,7 +8622,7 @@ impl SimWorld {
             }
         }
         self.react_substance_pools(ox, oz, radius_mm, axis, fiery);
-        self.try_open_nearby_chest(ox, oz, (radius_mm + 900).min(5_200));
+
         (hits, smashed)
     }
 
@@ -9590,7 +9482,7 @@ impl SimWorld {
         self.query_scratch = caught;
     }
 
-    fn step_tier0_agents(&mut self) {
+    fn step_tier0_agents(&mut self, player_start: (i32, i32), approach_velocity: (i32, i32)) {
         let t0 = self.agents.tier0_count;
         let px = self.player.x_mm;
         let pz = self.player.z_mm;
@@ -9669,7 +9561,7 @@ impl SimWorld {
                     _ if is_boss => 15_000,
                     _ => 11_800,
                 };
-                if d2p < aggro_r * aggro_r {
+                if d2p < aggro_r * aggro_r && self.may_engage_from_home(i, fac) {
                     let yaw_to_p = atan2_u16(dzp, dxp);
                     let casting_tg = is_boss
                         && self
@@ -9829,6 +9721,10 @@ impl SimWorld {
                         self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(1_100);
                     }
                 } else {
+                    if self.guards_court(i, fac) && self.alerted(i) {
+                        self.agents.ai_state[i] = AI_IDLE;
+                        self.agents.attack_windup[i] = 0;
+                    }
                     self.agents.anim_state[i] = ANIM_IDLE;
                     self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(360);
                 }
@@ -9963,18 +9859,30 @@ impl SimWorld {
         // M39 Step all 32 live real-world Northern Song living residents right before batch integration!
         let cur_shichen =
             crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
-        self.life_sim.step_tick(
+        let party = if self.active_region == WorldRegionId::LinanWestLake {
+            crate::life_sim::lake_walkers::Party::snapshot(
+                (self.player.x_mm, self.player.z_mm),
+                &self.companion_squad,
+                self.festivals.west_pier.walking(),
+            )
+        } else {
+            Default::default()
+        };
+        let customer = self.approaching_shop();
+        self.life_sim.step_with_visitors(
             self.tick,
             self.day_count,
             cur_shichen,
             &mut self.agents,
             &mut self.gastronomy,
             &mut self.rng,
+            &party,
+            customer,
         );
         // M45 Step 1 live town citizen's 13-thinker Desiring-Function every 90 ticks (1.5 s)
         // coupling live weather, grain price flux & circadian shichen into emergent Song whispers!
-        if self.tick.is_multiple_of(90) && self.tick > 0 {
-            let slot = ((self.tick / 90) as usize) % crate::life_sim::LIVING_RESIDENT_COUNT;
+        let slot = ((self.tick / 90) as usize) % crate::life_sim::LIVING_RESIDENT_COUNT;
+        if self.tick.is_multiple_of(90) && self.tick > 0 && slot < self.life_sim.residents.len() {
             let temp_c_tenths = match self.life_sim.weather {
                 crate::life_sim::AmbientWeather::ClearMild => 210,
                 crate::life_sim::AmbientWeather::SummerHeat => 315,
@@ -9995,7 +9903,7 @@ impl SimWorld {
             let res_name = self.life_sim.residents[slot].name_zh;
             let con_pct = self.desiring_residents[slot].conatus_bps / 100;
             let dig_pct = self.desiring_residents[slot].couture_dignity_bps / 100;
-            self.push_log(
+            self.push_journal(
                 format!(
                     "【自驱民生·{}】{}择【{}】（自存{}% · 雅韵{}%）",
                     dec.driver.name_zh(),
@@ -10014,6 +9922,7 @@ impl SimWorld {
         }
 
         // Batch AVX2 + inline-asm velocity integration across all active Tier 0 agents.
+        self.propose_market_steps();
         integrate_positions_q16(
             &mut self.agents.rel_x_mm[..t0],
             &mut self.agents.rel_z_mm[..t0],
@@ -10021,8 +9930,13 @@ impl SimWorld {
             &self.agents.vel_z_mm[..t0],
             DT_60HZ_Q16,
         );
-
+        self.finish_market_steps(player_start, approach_velocity);
+        let mut walkers = self.market_walks.iter().peekable();
         for i in 0..t0 {
+            if walkers.peek().is_some_and(|w| w.slot == i) {
+                walkers.next();
+                continue;
+            }
             if self.agents.ai_state[i] != AI_DEAD {
                 let mut x = self.agents.rel_x_mm[i];
                 let mut z = self.agents.rel_z_mm[i];
@@ -10593,6 +10507,11 @@ impl SimWorld {
         self.open_road.hash_into(&mut h);
         self.gastronomy.write_hash(&mut h);
         self.life_sim.write_hash(&mut h);
+        self.counter.hash(&mut h);
+        if self.last_local_receipt > 0 || !self.counter_plated {
+            h.u32(u32::from(self.last_local_receipt));
+            h.u8(u8::from(self.counter_plated));
+        }
         self.trade_supply.write_hash(&mut h);
         self.survey_runtime.write_hash(&mut h);
         self.biopic.write_hash(&mut h);
@@ -10613,6 +10532,7 @@ impl SimWorld {
         self.companion_squad.hash_into(&mut h);
         self.culinary_mastery.hash_into(&mut h);
         self.banquet_tournament.hash_into(&mut h);
+        self.bounty_board.hash_into(&mut h);
         h.u64(self.aegis_metrics.cbf_interventions_total)
             .u32(self.aegis_metrics.los_verified_sightings)
             .u32(self.aegis_metrics.los_blocked_false_reports);
@@ -10662,6 +10582,343 @@ fn fac_is_human(raw: u8) -> bool {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    fn pier_pair() -> SimWorld {
+        use jianghu_world::linan;
+        let mut w = SimWorld::new(42, 1200, 96, &ContentRegistry::default());
+        w.travel_to_region(WorldRegionId::LinanWestLake);
+        w.life_sim.regional_citizens.clear();
+        let (x, z) = (linan::PIER_X, linan::RETURN_Z);
+        (w.player.x_mm, w.player.z_mm) = (x, z);
+        let [lin, b, c] = &mut w.companion_squad.members;
+        b.recruited = false;
+        c.recruited = false;
+        lin.recruited = true;
+        lin.x_mm = x + 745;
+        lin.z_mm = z - 348;
+        lin.vx_mm = 0;
+        lin.vz_mm = 0;
+        w
+    }
+
+    #[test]
+    fn linan_sprinting_back_from_the_quay_cannot_cut_through_lin() {
+        // Approach from the west, as in the return from the first sailing.
+        let mut w = pier_pair();
+        let (x, z) = (w.player.x_mm, w.player.z_mm);
+        for (recruited, advance) in [(true, 0), (false, 113)] {
+            w.companion_squad.members[0].recruited = recruited;
+            w.player.x_mm = x + 113;
+            w.player.vel_x_mm = 6_800;
+            w.constrain_lake_motion(x, z);
+            assert_eq!((w.player.x_mm, w.player.z_mm), (x + advance, z));
+            assert_eq!(w.player.vel_x_mm, if recruited { 0 } else { 6800 });
+        }
+    }
+
+    #[test]
+    fn linan_companion_in_the_boarding_lane_steps_aside_for_both_passes() {
+        use jianghu_world::linan;
+        let mut w = pier_pair();
+        let (x, z) = (w.player.x_mm, w.player.z_mm);
+        let mut last = (x, z - 910);
+        (
+            w.companion_squad.members[0].x_mm,
+            w.companion_squad.members[0].z_mm,
+        ) = last;
+        let mut sailed = false;
+        for t in 0..1800 {
+            let board = w.festivals.boat_ride.boarded_boat_idx.is_some();
+            w.step(PlayerIntent {
+                interact_pressed: t == 0 || board && !sailed,
+                ..Default::default()
+            });
+            sailed |= board;
+            let m = &w.companion_squad.members[0];
+            let p = &w.player;
+            assert!(linan::walkable(m.x_mm, m.z_mm, linan::BODY));
+            assert!(
+                (m.x_mm - last.0).pow(2) + (m.z_mm - last.1).pow(2) <= 70 * 70,
+                "tick {t}"
+            );
+            assert!(
+                i64::from(m.x_mm - p.x_mm).pow(2) + i64::from(m.z_mm - p.z_mm).pow(2) >= 765 * 765,
+                "boarding tick {t} {:?} {:?}",
+                (m.x_mm, m.z_mm),
+                (p.x_mm, p.z_mm)
+            );
+            last = (m.x_mm, m.z_mm);
+            if !w.festivals.west_pier.engaged() {
+                break;
+            }
+        }
+        assert!(sailed && w.festivals.boat_ride.rides_completed == 1);
+        assert_eq!((w.player.x_mm, w.player.z_mm), (x, z));
+    }
+
+    #[test]
+    fn linan_room_to_pass_from_eight_directions_at_walk_and_run_speeds() {
+        use jianghu_world::{linan, people_clear};
+        // Level, open pavement. The first few steps may have to wait for
+        // the shoulder. Keeping movement held must eventually get through.
+        for (dx, dz) in [
+            (0, 1),
+            (0, -1),
+            (1, 0),
+            (-1, 0),
+            (1, 1),
+            (-1, 1),
+            (1, -1),
+            (-1, -1),
+        ] {
+            for (input, spacing, dash) in
+                [(320, 824, false), (1000, 1550, false), (1000, 840, true)]
+            {
+                let mut w = pier_pair();
+                let (x, z) = (w.player.x_mm, w.player.z_mm);
+                let gap = if dx * dz == 0 {
+                    spacing
+                } else {
+                    spacing * 707 / 1000
+                };
+                let mut other = (x + dx * gap, z + dz * gap);
+                let mut actor = (x, z);
+                let m = &mut w.companion_squad.members[0];
+                (m.x_mm, m.z_mm) = other;
+                let mut passed = false;
+                for t in 0..135 {
+                    w.step(PlayerIntent {
+                        move_x: (dx * input) as i16,
+                        move_z: (dz * input) as i16,
+                        dash_pressed: dash && t == 1,
+                        ..Default::default()
+                    });
+                    let m = &w.companion_squad.members[0];
+                    let q = (m.x_mm, m.z_mm);
+                    let p = (w.player.x_mm, w.player.z_mm);
+                    assert!(
+                        people_clear(actor, p, other, q, 765),
+                        "dir {dx},{dz} {input} at {t}: {actor:?} → {p:?}, {other:?} → {q:?}"
+                    );
+                    assert!(
+                        linan::walkable(q.0, q.1, linan::BODY) && linan::walkable(p.0, p.1, 400)
+                    );
+                    assert!((q.0 - other.0).pow(2) + (q.1 - other.1).pow(2) <= 71 * 71);
+                    actor = p;
+                    other = q;
+                    if (p.0 - x) * dx + (p.1 - z) * dz >= 2280 {
+                        passed = true;
+                        break;
+                    }
+                }
+                assert!(
+                    passed,
+                    "blocked from {dx},{dz} input {input} dash {dash}: {actor:?} {other:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn linan_board_from_both_edges_and_cancel_among_three_companions() {
+        use jianghu_world::{linan, people_clear};
+        for side in [-1, 1] {
+            let mut w = pier_pair();
+            let (x, z) = (linan::PIER_X, linan::RETURN_Z);
+            let mut p = (x + side * 1160, z);
+            (w.player.x_mm, w.player.z_mm) = p;
+            let mut prior = [
+                (x + side * 200, z),
+                (x, z - 1250),
+                (x - side * 1070, z - 3000),
+            ];
+            for (m, q) in w.companion_squad.members.iter_mut().zip(prior) {
+                m.recruited = true;
+                (m.x_mm, m.z_mm) = q;
+                (m.vx_mm, m.vz_mm) = (0, 0);
+            }
+            let mut reached = false;
+            for tick in 0..420 {
+                w.step(PlayerIntent {
+                    interact_pressed: tick == 0 || tick == 148,
+                    ..Default::default()
+                });
+                let q = (w.player.x_mm, w.player.z_mm);
+                let group = w
+                    .companion_squad
+                    .members
+                    .each_ref()
+                    .map(|m| (m.x_mm, m.z_mm));
+                for (i, &pos) in group.iter().enumerate() {
+                    assert!(
+                        people_clear(p, q, prior[i], pos, 765),
+                        "tick {tick} {i} {p:?} {pos:?}"
+                    );
+                    assert!(linan::walkable(pos.0, pos.1, linan::BODY));
+                    for j in 0..i {
+                        assert!(people_clear(prior[i], pos, prior[j], group[j], 730));
+                    }
+                }
+                reached |= q.1 < z - 2400;
+                p = q;
+                prior = group;
+                if !w.festivals.west_pier.engaged() {
+                    break;
+                }
+            }
+            assert!(reached && !w.festivals.west_pier.engaged());
+            assert_eq!(p, (x, z));
+            assert_eq!(w.festivals.boat_ride.rides_completed, 0);
+        }
+    }
+
+    #[test]
+    fn linan_court_remains_accessible_and_the_entire_arena_is_dry() {
+        use jianghu_world::linan;
+        let mut sim = SimWorld::new(42, 1200, 96, &ContentRegistry::default());
+        let kind = crate::WuxiaLegendBossId::MurongQinglian;
+        let (x0, x1, z0, z1) = kind.arena_bounds_mm();
+        for x in (x0..=x1).step_by(500) {
+            for z in (z0..=z1).step_by(500) {
+                assert_eq!(linan::support(x, z).unwrap().surface, linan::Surface::Bank);
+            }
+        }
+        sim.step(PlayerIntent {
+            start_legend_duel: Some(kind as u8),
+            ..Default::default()
+        });
+        assert_eq!(sim.squads_lairs.active_lair, Some(kind as u8));
+        assert_eq!(sim.active_region, WorldRegionId::LinanWestLake);
+        assert!(linan::walkable(sim.player.x_mm, sim.player.z_mm, 400));
+    }
+
+    #[test]
+    fn linan_player_walks_both_ways_and_rides_a_different_support() {
+        use jianghu_world::linan;
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let content = ContentRegistry::load_or_empty(&repo);
+        for seed in [42, 1082, 9217] {
+            let mut w = SimWorld::new(seed, 1_200, 96, &content);
+            w.step(PlayerIntent {
+                travel_region: Some(WorldRegionId::LinanWestLake as u8),
+                ..Default::default()
+            });
+            assert_eq!(w.player.elevation_mm, linan::CAUSEWAY.top);
+            for dir in [-1, 1] {
+                let mut crown = 0;
+                let mut reached = false;
+                for _ in 0..720 {
+                    w.step(PlayerIntent {
+                        move_z: dir * 1000,
+                        ..Default::default()
+                    });
+                    let p = &w.player;
+                    let floor = linan::support(p.x_mm, p.z_mm).expect("walking on water");
+                    assert_eq!(floor.y_mm, p.elevation_mm, "{seed} at {}", p.z_mm);
+                    crown = crown.max(p.elevation_mm);
+                    if (dir < 0 && p.z_mm < linan::ARCH_NORTH - 1_300)
+                        || (dir > 0 && p.z_mm > linan::ARCH_SOUTH + 2_800)
+                    {
+                        reached = true;
+                        break;
+                    }
+                }
+                assert!(
+                    reached && crown > 3_210,
+                    "seed={seed}, x={}, z={}, crown={crown}",
+                    w.player.x_mm,
+                    w.player.z_mm
+                );
+            }
+            for t in 0..80 {
+                w.step(PlayerIntent {
+                    move_x: 1000,
+                    dash_pressed: t == 5,
+                    ..Default::default()
+                });
+            }
+            for t in 0..90 {
+                w.step(PlayerIntent {
+                    move_z: -1000,
+                    dash_pressed: t == 3,
+                    ..Default::default()
+                });
+                assert!(linan::walkable(w.player.x_mm, w.player.z_mm, 400));
+            }
+            w.step(PlayerIntent {
+                festival_action: Some(1),
+                ..Default::default()
+            });
+            assert!(w.festivals.boat_ride.boarded_boat_idx.is_none());
+            w.travel_to_region(WorldRegionId::LinanWestLake);
+            for _ in 0..124 {
+                w.step(PlayerIntent {
+                    move_x: -1000,
+                    ..Default::default()
+                });
+            }
+            assert!(w.nearby_interact_prompt().unwrap().1.contains("登船"));
+            let mut board_steps = 0;
+            let mut last = (w.player.x_mm, w.player.z_mm);
+            let mut requested = false;
+            for t in 0..1800 {
+                let sailing = w.festivals.boat_ride.boarded_boat_idx.is_some();
+                let request = sailing && board_steps >= 130 && !requested;
+                requested |= request;
+                w.step(PlayerIntent {
+                    interact_pressed: t == 0 || request,
+                    move_x: 1000,
+                    dash_pressed: t == 25,
+                    jump_pressed: t == 38,
+                    ..Default::default()
+                });
+                let p = &w.player;
+                assert!(
+                    (p.x_mm - last.0).pow(2) + (p.z_mm - last.1).pow(2) <= 60 * 60,
+                    "jump at {t}"
+                );
+                for r in w
+                    .life_sim
+                    .regional_citizens
+                    .iter()
+                    .filter(|r| r.region == WorldRegionId::LinanWestLake)
+                {
+                    let d = i64::from(p.x_mm - r.x_mm).pow(2) + i64::from(p.z_mm - r.z_mm).pow(2);
+                    assert!(
+                        d >= 765 * 765,
+                        "{seed} {t} interpenetration with {} at {last:?}",
+                        r.id
+                    );
+                }
+                last = (p.x_mm, p.z_mm);
+                if w.festivals.boat_ride.boarded_boat_idx.is_some() {
+                    let expected =
+                        crate::festivals::eval_lantern_boat_deck_mm(&w.festivals.lantern_boats[0]);
+                    assert_eq!((p.x_mm, p.elevation_mm, p.z_mm), expected);
+                    assert_eq!((p.vel_x_mm, p.vel_z_mm), (0, 0));
+                    board_steps += 1;
+                } else {
+                    assert_eq!(p.elevation_mm, linan::passage_y(p.z_mm));
+                }
+                if !w.festivals.west_pier.engaged() {
+                    break;
+                }
+            }
+            assert_eq!(board_steps, linan::PASSAGE_TICKS);
+            assert!(requested);
+            assert!(w.festivals.boat_ride.boarded_boat_idx.is_none());
+            assert_eq!(w.festivals.boat_ride.rides_completed, 1);
+            assert_eq!(last, (linan::PIER_X, linan::RETURN_Z));
+            assert_eq!(w.player.elevation_mm, linan::CAUSEWAY.top);
+            w.travel_to_region(WorldRegionId::QingheTown);
+            w.step(PlayerIntent {
+                festival_action: Some(1),
+                ..Default::default()
+            });
+            assert_eq!(w.active_region, WorldRegionId::QingheTown);
+            assert!(w.festivals.boat_ride.boarded_boat_idx.is_none());
+        }
+    }
 
     #[test]
     fn deterministic_100k_world_and_offering_combat_destroy_props() {
@@ -10990,6 +11247,126 @@ mod tests {
     }
 
     #[test]
+    fn overworld_reset_and_invalid_inventory_indices_are_noops_before_loot_draws() {
+        let new = || SimWorld::new(42, 512, 24, &ContentRegistry::default());
+        let mut invalid = new();
+        let mut idle = new();
+        assert!(!invalid.reset_active_tomb_dungeon());
+        invalid.step(PlayerIntent {
+            reset_tomb_dungeon: true,
+            reforge_slot: Some(u8::MAX),
+            swap_inlay: Some((0, 0, u8::MAX)),
+            ore_forge_slot: Some(u8::MAX),
+            ..Default::default()
+        });
+        idle.step(PlayerIntent::default());
+        assert!(!invalid.active_tomb.active_inside);
+        assert_eq!(invalid.active_tomb.run_counts, idle.active_tomb.run_counts);
+        assert_eq!(invalid.rng.all_states(), idle.rng.all_states());
+        assert_eq!(invalid.export_save_snapshot(), idle.export_save_snapshot());
+        assert_eq!(invalid.state_hash(), idle.state_hash());
+    }
+
+    #[test]
+    fn held_only_drops_every_discrete_command_even_for_showcase_substeps() {
+        let levels = PlayerIntent {
+            move_x: 800,
+            move_z: -250,
+            aim_x: -75,
+            aim_z: 1000,
+            guard_held: true,
+            trigger_held: true,
+            ..Default::default()
+        };
+        let first = PlayerIntent {
+            cycle_menpai: true,
+            toggle_mount: true,
+            reset_tomb_dungeon: true,
+            swap_inlay: Some((0, 1, 2)),
+            select_page_and_slot: Some((1, 2)),
+            select_slot: Some(0),
+            page_delta: 1,
+            tomb_mirror_action: Some(10),
+            companion_action: Some(11),
+            culinary_action: Some(20),
+            banquet_action: Some(20),
+            bounty_action: Some(40),
+            start_legend_duel: Some(0),
+            convoy_action: Some((1, 1)),
+            ..levels
+        };
+        assert_eq!(first.held_only(), levels);
+        assert_eq!(levels.held_only(), levels);
+    }
+
+    #[test]
+    fn imported_raid_rewards_preserve_mythic_rarity_and_treasures_beyond_36() {
+        let content = ContentRegistry::default();
+        let mut source = SimWorld::new(42, 512, 24, &content);
+        let first = source.hero_build.treasures[0].clone();
+        source.hero_build.treasures.resize(36, first);
+        for site in TombSiteId::ALL {
+            assert!(source.enter_tomb_site(site));
+            source.active_tomb.secret_luck_bps = 10_000;
+            source.roll_tomb_boss_drops(0, 0);
+            let i = source
+                .active_tomb
+                .loot_drops
+                .iter()
+                .position(|d| d.tier == 5)
+                .unwrap();
+            source.collect_tomb_loot_drop(i);
+        }
+        assert_eq!(
+            source.hero_build.treasures.len(),
+            36 + TombSiteId::ALL.len()
+        );
+        assert!(
+            source
+                .hero_build
+                .stash_gear
+                .iter()
+                .any(|it| it.rarity == ItemRarity::Mythic && it.stars < 6)
+        );
+        let saved = source.export_save_snapshot();
+        let slot = SaveSnapshot::from_json(&saved.to_json_pretty().unwrap()).unwrap();
+        let mut restored = SimWorld::new(42, 512, 24, &content);
+        restored.apply_save_snapshot(&slot).unwrap();
+        assert_eq!(restored.hero_build, source.hero_build);
+        assert_eq!(restored.export_save_snapshot(), saved);
+    }
+
+    #[test]
+    fn invalid_character_imports_are_rejected_before_any_mutation() {
+        let mut live = SimWorld::new(42, 512, 24, &ContentRegistry::default());
+        let before = live.export_save_snapshot();
+        let hash = live.state_hash();
+        let log_len = live.log.len();
+        let audio_len = live.audio_queue.len();
+        for case in 0..7 {
+            let mut snap = before.clone();
+            snap.player_kills = 321;
+            match case {
+                0 => snap.world_seed += 1,
+                1 => snap.format_version += 1,
+                2 => snap.chest_opened.clear(),
+                3 => snap.hero_build.gear[0] = snap.hero_build.gear[1].clone(),
+                4 => snap.hero_build.manuals.clear(),
+                5 => {
+                    snap.hero_build.stash_gear =
+                        vec![snap.hero_build.gear[0].clone(); jianghu_core::MAX_STASH_GEAR + 1]
+                }
+                _ => snap.raid_tier = 0,
+            }
+            assert!(live.apply_save_snapshot(&snap).is_err());
+            assert_eq!(live.export_save_snapshot(), before);
+            assert_eq!(live.state_hash(), hash);
+            assert_eq!(live.log.len(), log_len);
+            assert_eq!(live.audio_queue.len(), audio_len);
+        }
+    }
+
+    #[test]
     fn subterranean_tomb_cutaway_curio_bonus_and_save_roundtrip_are_deterministic() {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let content = ContentRegistry::load_or_empty(&repo);
@@ -11031,11 +11408,11 @@ mod tests {
         assert!(w.computed_stats.max_hp > hp_before);
 
         // Export JSON snapshot, round-trip through serde_json, apply to fresh world, verify exact parity.
-        let snap = w.export_save_snapshot(88);
+        let snap = w.export_save_snapshot();
         let json = snap.to_json_pretty().expect("serialize sim save snapshot");
         let parsed = SaveSnapshot::from_json(&json).expect("deserialize sim save snapshot");
         let mut w2 = SimWorld::new(88, 2_000, 96, &content);
-        w2.apply_save_snapshot(&parsed);
+        w2.apply_save_snapshot(&parsed).expect("same world");
         assert_eq!(w2.hero_build, w.hero_build);
         assert_eq!(w2.computed_stats, w.computed_stats);
         assert_eq!(w2.chest_opened, w.chest_opened);
@@ -11243,6 +11620,40 @@ mod tests {
             w.state_hash()
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn qinghe_party_returns_through_the_arch_without_landing_on_people() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let content = ContentRegistry::load_or_empty(&repo);
+        let mut w = SimWorld::new(42, 2_000, 96, &content);
+        for m in &mut w.companion_squad.members {
+            m.recruited = true;
+        }
+        w.travel_to_region(WorldRegionId::LinanWestLake);
+        let entrance = jianghu_world::qinghe::layout::WAYPOST;
+        let a = &mut w.agents;
+        let i = (0..a.tier0_count)
+            .find(|&i| a.ai_state[i] != AI_DEAD)
+            .unwrap();
+        (a.rel_x_mm[i], a.rel_z_mm[i]) = entrance;
+        a.rebuild_tier0_spatial();
+        w.travel_to_region(WorldRegionId::QingheTown);
+        assert_eq!(w.active_region, WorldRegionId::QingheTown);
+        let mut points = vec![entrance];
+        for p in std::iter::once((w.player.x_mm, w.player.z_mm))
+            .chain(w.companion_squad.members.iter().map(|m| (m.x_mm, m.z_mm)))
+        {
+            assert!(w.scene.market_clear(p, p, PLAYER_RADIUS_MM, 0));
+            assert!(
+                points
+                    .iter()
+                    .all(|&(x, z)| (x - p.0).pow(2) + (z - p.1).pow(2) >= 760 * 760)
+            );
+            assert!((entrance.0 - p.0).pow(2) + (entrance.1 - p.1).pow(2) <= 3400 * 3400);
+            points.push(p);
+        }
+        assert_eq!(points.len(), 5);
     }
 
     #[test]
@@ -11940,7 +12351,7 @@ mod tests {
                     .any(|p| p.kind == SubstancePoolKind::IceSheet)
             );
 
-            // 11th Menpai skill (`F5` AzureDragonDescent)
+            // 11th Menpai skill (`0` AzureDragonDescent)
             w.menpai_cd_ticks = 0;
             assert!(w.try_cast_menpai_skill(MenpaiSkillId::AzureDragonDescent as u8));
             w.step(PlayerIntent::default());

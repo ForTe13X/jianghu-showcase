@@ -67,8 +67,15 @@ pub struct RegionVenueAnchor {
 }
 
 impl RegionVenueAnchor {
-    /// Deterministic 8-slot personal-space apron (`r = 1.4..2.7 m`) preventing citizen stacking.
+    /// Authored waiting rows for the constrained lake landings, radial aprons elsewhere.
     pub fn slot_pos_mm(self, slot_idx: u8) -> (i32, i32) {
+        if crate::linan::SITE.contains(self.x_mm, self.z_mm)
+            && let Some(index) = LINAN_VENUE_ANCHORS.iter().position(|v| {
+                (v.x_mm, v.z_mm, v.archetype) == (self.x_mm, self.z_mm, self.archetype)
+            })
+        {
+            return crate::linan::station(index as u8, slot_idx);
+        }
         let idx = slot_idx % 8;
         let ring = idx / 4;
         let spoke = u32::from(idx % 4);
@@ -313,9 +320,9 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
     },
 ];
 
-/// Reserved `24 km × 24 km` continent macro-regions (`R14–R24`) spaced `>= 1,570 m` apart for
-/// zero visual horizon bleed (Wave 1: M69; Wave 2: M70; Wave 3: M71; Wave 4: M91).
-pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 11] = [
+/// Reserved `24 km × 24 km` continent macro-regions (`R14–R31`) spaced `>= 1,570 m` apart for
+/// zero visual horizon bleed (Wave 1: M69; Wave 2: M70; Wave 3: M71; Wave 4: M91; Wave 5A: M94; Wave 5B: M96).
+pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 18] = [
     RegionPackDescriptor {
         id_code: 13,
         world_region: Some(WorldRegionId::LinanWestLake),
@@ -493,6 +500,120 @@ pub const EXPANSION_MACRO_DESCRIPTORS: [RegionPackDescriptor; 11] = [
         is_playable_now: true,
         wave: 4,
     },
+    // M94 Wave 5A Corridor City Graduations (`24 -> 27` Playable Regions — 19/23 Circuits 93.9%!)
+    RegionPackDescriptor {
+        id_code: 24,
+        world_region: Some(WorldRegionId::JingdezhenKiln),
+        code: "region.jiangnandong.jingdezhen_kiln",
+        name_zh: "景德镇御窑 · 青白瓷坊",
+        name_en: "Jingdezhen Imperial Kilns",
+        circuit_id: 13,
+        anchor_mm: (3_600_000, 2_400_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 4_600,
+        climate: RegionalClimate::JiangnanHumid,
+        cultural_archetype: CulturalArchetype::UrbanMercantile,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 5,
+    },
+    RegionPackDescriptor {
+        id_code: 25,
+        world_region: Some(WorldRegionId::WuchangYellowCrane),
+        code: "region.jinghubei.wuchang_yellow_crane",
+        name_zh: "武昌黄鹤楼 · 江汉诗渡",
+        name_en: "Wuchang Yellow Crane Tower",
+        circuit_id: 15,
+        anchor_mm: (-400_000, 1_750_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 8_400,
+        climate: RegionalClimate::JiangnanHumid,
+        cultural_archetype: CulturalArchetype::ScholarGarden,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 5,
+    },
+    RegionPackDescriptor {
+        id_code: 26,
+        world_region: Some(WorldRegionId::LushanWhiteDeer),
+        code: "region.jiangnanxi.lushan_white_deer",
+        name_zh: "庐山白鹿洞 · 书院溪桥",
+        name_en: "Lushan White Deer Academy",
+        circuit_id: 14,
+        anchor_mm: (3_400_000, 4_200_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 12_600,
+        climate: RegionalClimate::AlpineHighland,
+        cultural_archetype: CulturalArchetype::ScholarGarden,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 5,
+    },
+    // M96 Wave 5B Final Graduation (`27 -> 31` Playable Regions — 100.0% 23/23 Song Empire!)
+    RegionPackDescriptor {
+        id_code: 27,
+        world_region: Some(WorldRegionId::BianheCanalLock),
+        code: "region.jingdongxi.bianhe_canal_lock",
+        name_zh: "汴河运河大闸 · 漕运水关",
+        name_en: "Bianhe Grand Canal Lock",
+        circuit_id: 2,
+        anchor_mm: (1_450_000, -1_600_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 2_400,
+        climate: RegionalClimate::CentralPlainsMild,
+        cultural_archetype: CulturalArchetype::UrbanMercantile,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 5,
+    },
+    RegionPackDescriptor {
+        id_code: 28,
+        world_region: Some(WorldRegionId::CangzhouSaltGranary),
+        code: "region.hebeidong.cangzhou_salt_granary",
+        name_zh: "沧州御河盐仓 · 铁狮官署",
+        name_en: "Cangzhou Imperial Salt Granary",
+        circuit_id: 5,
+        anchor_mm: (1_550_000, -3_750_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 3_200,
+        climate: RegionalClimate::CentralPlainsMild,
+        cultural_archetype: CulturalArchetype::UrbanMercantile,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 5,
+    },
+    RegionPackDescriptor {
+        id_code: 29,
+        world_region: Some(WorldRegionId::LuzhouTeaPost),
+        code: "region.huainanxi.luzhou_tea_post",
+        name_zh: "庐州茶马驿城 · 徽商官道",
+        name_en: "Luzhou Tea-Horse Imperial Post",
+        circuit_id: 11,
+        anchor_mm: (4_100_000, 500_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 5_400,
+        climate: RegionalClimate::JiangnanHumid,
+        cultural_archetype: CulturalArchetype::UrbanMercantile,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 5,
+    },
+    RegionPackDescriptor {
+        id_code: 30,
+        world_region: Some(WorldRegionId::ZigongSaltWell),
+        code: "region.zizhou.zigong_salt_well",
+        name_zh: "自贡卓筒盐井 · 蜀南竹涧",
+        name_en: "Zigong Zhuotong Bamboo Salt Well",
+        circuit_id: 19,
+        anchor_mm: (-3_400_000, 3_600_000),
+        bounds_half_mm: (95_000, 95_000),
+        base_elev_mm: 7_600,
+        climate: RegionalClimate::ShuBasinMist,
+        cultural_archetype: CulturalArchetype::UrbanMercantile,
+        is_continent_macro: true,
+        is_playable_now: true,
+        wave: 5,
+    },
 ];
 
 /// Regional venue anchors for the 4 major outer-hub hubs populated with live M68 `RegionalLifeCohort`s.
@@ -646,30 +767,30 @@ pub const LINAN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
     RegionVenueAnchor {
         archetype: VenueArchetype::BridgeGate,
         name_zh: "苏堤跨虹桥",
-        x_mm: 1_850_000,
-        z_mm: 2_206_000,
-        y_mm: 1_500,
+        x_mm: crate::linan::X - 6_270,
+        z_mm: crate::linan::station(0, 0).1,
+        y_mm: crate::linan::CAUSEWAY.top,
     },
     RegionVenueAnchor {
         archetype: VenueArchetype::MonasticHall,
         name_zh: "南屏雷峰塔",
-        x_mm: 1_850_000,
-        z_mm: 2_176_000,
-        y_mm: 1_500,
+        x_mm: crate::linan::X,
+        z_mm: crate::linan::station(1, 0).1,
+        y_mm: crate::linan::FORECOURT.top,
     },
     RegionVenueAnchor {
         archetype: VenueArchetype::TeaHouse,
         name_zh: "龙井品茗阁",
-        x_mm: 1_866_000,
-        z_mm: 2_214_000,
-        y_mm: 1_500,
+        x_mm: crate::linan::X + 15_640,
+        z_mm: crate::linan::station(2, 0).1,
+        y_mm: crate::linan::TERRACE.top,
     },
     RegionVenueAnchor {
         archetype: VenueArchetype::HarborPier,
         name_zh: "西湖画舫渡",
-        x_mm: 1_836_000,
-        z_mm: 2_208_000,
-        y_mm: 1_500,
+        x_mm: crate::linan::X - 14_000,
+        z_mm: crate::linan::Z + 4_220,
+        y_mm: crate::linan::PIER.top,
     },
 ];
 
@@ -990,7 +1111,224 @@ pub const BAIDI_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
     },
 ];
 
-/// Unified catalog of all 24 Song Empire regions (`24/24` playable: `13` core + `11` Waves 1–4 continent macros!).
+pub const JINGDEZHEN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::CraftWorkshop,
+        name_zh: "景德镇御窑龙窑",
+        x_mm: 3_600_000,
+        z_mm: 2_394_000,
+        y_mm: 4_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "饶州青白瓷市",
+        x_mm: 3_612_000,
+        z_mm: 2_406_000,
+        y_mm: 4_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "昌江瓷运石埠",
+        x_mm: 3_588_000,
+        z_mm: 2_408_000,
+        y_mm: 4_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "窑火品瓷茶阁",
+        x_mm: 3_600_000,
+        z_mm: 2_412_000,
+        y_mm: 4_600,
+    },
+];
+
+pub const WUCHANG_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Academy,
+        name_zh: "黄鹤楼鸣钟诗台",
+        x_mm: -400_000,
+        z_mm: 1_742_000,
+        y_mm: 8_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "武昌江汉粮渡",
+        x_mm: -388_000,
+        z_mm: 1_756_000,
+        y_mm: 8_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Winehouse,
+        name_zh: "鹦鹉洲江楼酒肆",
+        x_mm: -412_000,
+        z_mm: 1_752_000,
+        y_mm: 8_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "荆楚九省通衢市",
+        x_mm: -400_000,
+        z_mm: 1_758_000,
+        y_mm: 8_400,
+    },
+];
+
+pub const LUSHAN_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Academy,
+        name_zh: "白鹿洞礼圣讲堂",
+        x_mm: 3_400_000,
+        z_mm: 4_194_000,
+        y_mm: 12_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "贯道溪石牌坊",
+        x_mm: 3_400_000,
+        z_mm: 4_204_000,
+        y_mm: 12_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "云雾庐山茶庐",
+        x_mm: 3_412_000,
+        z_mm: 4_206_000,
+        y_mm: 12_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::ApothecaryClinic,
+        name_zh: "五老峰采药舍",
+        x_mm: 3_388_000,
+        z_mm: 4_208_000,
+        y_mm: 12_600,
+    },
+];
+
+pub const BIANHE_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "汴河复闸绞盘台",
+        x_mm: 1_450_000,
+        z_mm: -1_606_000,
+        y_mm: 2_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "广济渠漕粮石埠",
+        x_mm: 1_462_000,
+        z_mm: -1_594_000,
+        y_mm: 2_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::ExchangeBank,
+        name_zh: "发运司核仓署",
+        x_mm: 1_438_000,
+        z_mm: -1_592_000,
+        y_mm: 2_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "闸口纤夫茶棚",
+        x_mm: 1_450_000,
+        z_mm: -1_588_000,
+        y_mm: 2_400,
+    },
+];
+
+pub const CANGZHOU_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::ExchangeBank,
+        name_zh: "沧州御河盐仓楼",
+        x_mm: 1_550_000,
+        z_mm: -3_756_000,
+        y_mm: 3_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::HarborPier,
+        name_zh: "长芦海盐官埠",
+        x_mm: 1_562_000,
+        z_mm: -3_744_000,
+        y_mm: 3_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::GuardPost,
+        name_zh: "河北东路巡盐亭",
+        x_mm: 1_538_000,
+        z_mm: -3_744_000,
+        y_mm: 3_200,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "铁狮盐引商市",
+        x_mm: 1_550_000,
+        z_mm: -3_738_000,
+        y_mm: 3_200,
+    },
+];
+
+pub const LUZHOU_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::BridgeGate,
+        name_zh: "庐州茶马驿牌坊",
+        x_mm: 4_100_000,
+        z_mm: 494_000,
+        y_mm: 5_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::Caravanserai,
+        name_zh: "江淮茶商官驿",
+        x_mm: 4_112_000,
+        z_mm: 506_000,
+        y_mm: 5_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "六安瓜片茗阁",
+        x_mm: 4_088_000,
+        z_mm: 506_000,
+        y_mm: 5_400,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "淮南西路茶马市",
+        x_mm: 4_100_000,
+        z_mm: 512_000,
+        y_mm: 5_400,
+    },
+];
+
+pub const ZIGONG_VENUE_ANCHORS: [RegionVenueAnchor; 4] = [
+    RegionVenueAnchor {
+        archetype: VenueArchetype::CraftWorkshop,
+        name_zh: "自贡卓筒天车盐井",
+        x_mm: -3_400_000,
+        z_mm: 3_594_000,
+        y_mm: 7_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::MorningMarket,
+        name_zh: "梓州井盐官市",
+        x_mm: -3_388_000,
+        z_mm: 3_606_000,
+        y_mm: 7_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::CraftWorkshop,
+        name_zh: "釜溪熬盐煎灶坊",
+        x_mm: -3_412_000,
+        z_mm: 3_606_000,
+        y_mm: 7_600,
+    },
+    RegionVenueAnchor {
+        archetype: VenueArchetype::TeaHouse,
+        name_zh: "蜀南竹涧茶寮",
+        x_mm: -3_400_000,
+        z_mm: 3_612_000,
+        y_mm: 7_600,
+    },
+];
+
+/// Unified catalog of all 31 Song Empire regions (`31/31` playable: `13` core + `18` Waves 1–5B continent macros — 100.0% 23/23 circuits!).
 #[derive(Clone, Debug)]
 pub struct RegionRegistry {
     pub descriptors: Vec<RegionPackDescriptor>,
@@ -1033,6 +1371,13 @@ impl RegionRegistry {
             WorldRegionId::HengshanYuelu => &HENGSHAN_VENUE_ANCHORS,
             WorldRegionId::JianmenPass => &JIANMEN_VENUE_ANCHORS,
             WorldRegionId::BaidiThreeGorges => &BAIDI_VENUE_ANCHORS,
+            WorldRegionId::JingdezhenKiln => &JINGDEZHEN_VENUE_ANCHORS,
+            WorldRegionId::WuchangYellowCrane => &WUCHANG_VENUE_ANCHORS,
+            WorldRegionId::LushanWhiteDeer => &LUSHAN_VENUE_ANCHORS,
+            WorldRegionId::BianheCanalLock => &BIANHE_VENUE_ANCHORS,
+            WorldRegionId::CangzhouSaltGranary => &CANGZHOU_VENUE_ANCHORS,
+            WorldRegionId::LuzhouTeaPost => &LUZHOU_VENUE_ANCHORS,
+            WorldRegionId::ZigongSaltWell => &ZIGONG_VENUE_ANCHORS,
             _ => &[],
         }
     }
@@ -1045,11 +1390,11 @@ mod tests {
     #[test]
     fn m68_region_registry_enforces_zero_horizon_bleed_for_all_continent_expansions() {
         let reg = RegionRegistry::canonical();
-        assert_eq!(reg.descriptors.len(), 24);
-        assert_eq!(reg.playable_count(), 24);
+        assert_eq!(reg.descriptors.len(), 31);
+        assert_eq!(reg.playable_count(), 31);
 
         let macros: Vec<&RegionPackDescriptor> = reg.continent_macro_regions().collect();
-        assert_eq!(macros.len(), 11);
+        assert_eq!(macros.len(), 18);
         for d in &macros {
             let dist_hub = (f64::from(d.anchor_mm.0).hypot(f64::from(d.anchor_mm.1))) * 0.001;
             assert!(

@@ -1,0 +1,1257 @@
+//! Late pose correction for the measured Lin'an bridge. This system changes
+//! only local skeletal rotations and the pelvis, never the actor or simulation.
+use crate::SimRes;
+pub(crate) mod contact;
+pub(crate) mod sole;
+mod stop;
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
+use bevy::{prelude::*, transform::helper::TransformHelper};
+use jianghu_world::{WorldRegionId, linan as lake};
+
+#[derive(Clone, Copy)]
+struct Joints {
+    hips: Entity,
+    legs: [[Entity; 4]; 2],
+}
+
+impl Joints {
+    fn bind(root: Entity, kids: &Query<&Children>, names: &Query<&Name>) -> Option<Self> {
+        let labels = [
+            "Hips", "L_Thigh", "L_Shin", "L_Foot", "L_Toe", "R_Thigh", "R_Shin", "R_Foot", "R_Toe",
+        ];
+        let mut found = [None; 9];
+        for e in kids.iter_descendants(root) {
+            if let Ok(name) = names.get(e)
+                && let Some(i) = labels.iter().position(|&s| s == name.as_str())
+            {
+                found[i] = Some(e);
+            }
+        }
+        let [
+            Some(hips),
+            Some(a),
+            Some(b),
+            Some(c),
+            Some(d),
+            Some(e),
+            Some(f),
+            Some(g),
+            Some(h),
+        ] = found
+        else {
+            return None;
+        };
+        Some(Self {
+            hips,
+            legs: [[a, b, c, d], [e, f, g, h]],
+        })
+    }
+}
+
+#[derive(Component)]
+pub(crate) struct LakeFeet {
+    root: Entity,
+    // Model index four in the resident library is Hu. It cannot select
+    // the passenger's support or be mistaken for the player in a trace.
+    hero: bool,
+    soles: Option<[sole::Sole; 2]>,
+    joints: Option<Joints>,
+    pub(crate) before: Option<f32>,
+    plants: [Plant; 2],
+    travel: Travel,
+    landing: stop::Landing,
+    floor: Floor,
+}
+
+impl LakeFeet {
+    pub fn hero(root: Entity) -> Self {
+        Self {
+            hero: true,
+            ..Self::actor(root)
+        }
+    }
+    pub fn actor(root: Entity) -> Self {
+        Self {
+            root,
+            hero: false,
+            soles: None,
+            joints: None,
+            plants: [Plant::default(); 2],
+            travel: Travel::default(),
+            landing: stop::Landing::default(),
+            floor: Floor::Ground,
+            before: None,
+        }
+    }
+    pub(crate) fn clearance(&self, p: Vec3) -> Option<f32> {
+        self.floor.gap(p)
+    }
+    pub fn planted(&self) -> [Option<usize>; 2] {
+        self.plants.map(|p| p.sample)
+    }
+
+    pub fn root(&self) -> Entity {
+        self.root
+    }
+
+    pub fn is_hero(&self) -> bool {
+        self.hero
+    }
+
+    /// Measure again after propagation, independently of the IK solution.
+    pub fn endpoints(&self, world: &Query<&GlobalTransform>) -> Option<[[Vec3; 2]; 2]> {
+        let legs = self.joints?.legs;
+        let soles = self.soles.as_ref()?;
+        let mut points = [[Vec3::ZERO; 2]; 2];
+        for side in 0..2 {
+            let [_, _, foot, toe] = legs[side];
+            points[side] = soles[side]
+                .posed([
+                    world.get(foot).ok()?.to_matrix(),
+                    world.get(toe).ok()?.to_matrix(),
+                ])
+                .ends();
+        }
+        Some(points)
+    }
+}
+
+// Surface selection belongs to the actor. Another character on shore
+// must never acquire the player's gangway or the boat below their feet.
+#[derive(Clone, Copy, Default)]
+enum Floor {
+    #[default]
+    Ground,
+    Gangway,
+    Sailing {
+        centre: Vec3,
+        orientation: Quat,
+    },
+}
+
+impl Floor {
+    fn hero(sim: &jianghu_sim::SimWorld) -> Self {
+        let pier = sim.festivals.west_pier;
+        if pier.walking() {
+            Self::Gangway
+        } else if pier.engaged() {
+            let tf = crate::m76_atmosphere_wildlife::lake_skiff_transform(
+                &sim.festivals.lantern_boats[0],
+                sim.tick as f32 / 60.,
+            );
+            Self::Sailing {
+                centre: tf.transform_point(Vec3::Y * super::m(lake::SKIFF_FLOOR)),
+                orientation: tf.rotation,
+            }
+        } else {
+            Self::Ground
+        }
+    }
+
+    fn gap(self, p: Vec3) -> Option<f32> {
+        match self {
+            Self::Ground => gap(p),
+            Self::Gangway => {
+                let (x, z) = ((p.x * 1000.).round() as i32, (p.z * 1000.).round() as i32);
+                if z >= lake::PLANK[3].0 {
+                    return gap(p);
+                }
+                let (half, min_z) = if z <= lake::PLANK[0].0 {
+                    (lake::DECK_FLAT_HALF, lake::BERTH_Z - lake::OPENING_HALF)
+                } else {
+                    (lake::GANGWAY_HALF, lake::PLANK[0].0)
+                };
+                (z >= min_z && (x - lake::PIER_X).abs() <= half)
+                    .then(|| p.y - super::m(lake::passage_y(z)))
+            }
+            Self::Sailing {
+                centre,
+                orientation,
+            } => {
+                let local = orientation.inverse() * (p - centre);
+                (local.x.abs() <= super::m(lake::DECK_FLAT_HALF)
+                    && local.z.abs() <= super::m(lake::OPENING_HALF))
+                .then(|| local.y / (orientation * Vec3::Y).y)
+            }
+        }
+    }
+
+    fn tilt(self, x: f32, z: i32) -> Quat {
+        let rise = match self {
+            Self::Ground if (x - super::m(lake::X)).abs() > super::m(lake::DECK_HALF) => 0,
+            Self::Ground => lake::deck_y(z + 180) - lake::deck_y(z - 180),
+            Self::Gangway => lake::passage_y(z + 180) - lake::passage_y(z - 180),
+            Self::Sailing { orientation, .. } => {
+                return Quat::from_rotation_arc(Vec3::Y, orientation * Vec3::Y);
+            }
+        };
+        Quat::from_rotation_x(-(rise as f32 / 360.).atan())
+    }
+}
+
+fn gap(point: Vec3) -> Option<f32> {
+    let floor = lake::support(
+        (point.x * 1000.).round() as i32,
+        (point.z * 1000.).round() as i32,
+    )?;
+    Some(point.y - super::m(floor.y_mm))
+}
+
+/// Planar distance is measured at the visual root. A render without a
+/// simulation step must keep the previous speed. A region warp is no stride.
+#[derive(Default)]
+struct Travel {
+    last: Option<Vec2>,
+    speed: f32,
+    heading: Vec2,
+    dt: f32,
+    warped: bool,
+}
+
+impl Travel {
+    fn moving(&self) -> bool {
+        self.speed > 0.6
+    }
+
+    fn advance(&mut self, point: Vec2, seconds: f32) {
+        self.dt = seconds.max(0.);
+        if seconds <= 0. {
+            return;
+        }
+        let motion = self
+            .last
+            .replace(point)
+            .map_or(Vec2::ZERO, |prev| point - prev);
+        let speed = motion.length() / seconds;
+        self.warped = speed > 12.;
+        self.speed = if self.warped { 0. } else { speed };
+        self.heading = if self.speed >= 1. {
+            motion.normalize_or_zero()
+        } else {
+            Vec2::ZERO
+        };
+    }
+
+    fn forward(&self, facing: Vec3) -> Vec3 {
+        if self.heading == Vec2::ZERO {
+            return facing;
+        }
+        // Anticipate the heading of the next step while the torso
+        // catches up. At a reversal pivot with the body before crossing
+        // the legs. A running turn can anticipate more than a walk.
+        let face = facing.xz().normalize_or(self.heading);
+        let yaw = face.angle_to(self.heading);
+        let limit = (0.20 + self.speed * 0.14).min(1.2);
+        let r = Vec2::from_angle(yaw.clamp(-limit, limit)).rotate(face);
+        Vec3::new(r.x, 0., r.y)
+    }
+
+    fn sprint(&self, rate: f32) -> f32 {
+        let pitch = self.speed / (30. * rate.max(0.78));
+        ((pitch - 0.070) / 0.036).clamp(0., 1.)
+    }
+}
+
+// HM08 stride phase is measured in the source's 30 Hz samples. Use the
+// *actual* dominant clip clock, including the 3-sample export cut. The right
+// limb is delayed by half of the original 36 / 32 sample motion cycle.
+#[derive(Clone, Copy, Debug)]
+struct Stride {
+    run: bool,
+    sprint: f32,
+    frame: f32,
+}
+
+impl Stride {
+    fn active(nodes: &super::Hm08Gait, player: &AnimationPlayer, travel: &Travel) -> Option<Self> {
+        // During a standing start the root already travels the full
+        // distance before the clip gets a majority of the blend. A leg
+        // must carry that weight from the first step. At rest, let a
+        // fading walk finish, then settle into idle.
+        let want_run = travel.speed > 2.75;
+        let mut dominant: Option<(bool, f32, Stride)> = None;
+        for (i, node) in nodes.iter().enumerate() {
+            let Some(a) = player.animation(node) else {
+                continue;
+            };
+            let run = i == 1;
+            let moving = travel.moving();
+            if a.weight() <= 0. || (!moving && a.weight() <= 0.70) {
+                continue;
+            }
+            let preferred = moving && run == want_run;
+            if dominant
+                .as_ref()
+                .is_none_or(|(earlier, weight, _)| (preferred, a.weight()) > (*earlier, *weight))
+            {
+                dominant = Some((
+                    preferred,
+                    a.weight(),
+                    Self {
+                        run,
+                        sprint: if run { travel.sprint(a.speed()) } else { 0. },
+                        frame: 30.0 * a.seek_time(),
+                    },
+                ));
+            }
+        }
+        dominant.map(|(_, _, stride)| stride)
+    }
+
+    fn for_side(self, side: usize) -> Phase {
+        // Above the source stride length, increase the flight fraction.
+        // The fast loop retains samples 3..33, so the two footfalls are
+        // fifteen samples apart. The forefoot bears the short, fast stance.
+        let s = self.sprint;
+        let (period, start, duration, roll, length, pitch) = if self.run {
+            (
+                32. - 2. * s,
+                1. + 3.7 * s,
+                14.5 - 7. * s,
+                2.,
+                0.168 - 0.094 * s,
+                0.065 + 0.045 * s,
+            )
+        } else {
+            (36., -1., 21., 4., 0.14, 0.040)
+        };
+        let age = (self.frame - start - period * 0.5 * side as f32).rem_euclid(period);
+        let air = (age - duration).max(0.);
+        let approach = age - period;
+        let next = if air > 0. { approach } else { age };
+        let transfer = if air > 0. {
+            0.
+        } else {
+            s + (1. - s) * ease((age - roll) / 1.6)
+        };
+        let extra = if air > 0. {
+            ease(air / 4.) * ease(-approach / 4.) * if self.run { 0.062 + 0.030 * s } else { 0.042 }
+        } else {
+            0.
+        };
+        Phase {
+            on_ground: air == 0.,
+            transfer,
+            advance: length - pitch * next,
+            approach: ease(1. + approach / 4.),
+            release: 1. - ease(air / 4.),
+            clearance: extra,
+            width: if self.run { 0.17 - 0.025 * s } else { 0.144 },
+            reach: 0.235 + 0.14 * s,
+        }
+    }
+
+    fn load(self) -> f32 {
+        let air = self.for_side(0).clearance.min(self.for_side(1).clearance);
+        self.sprint * (0.022 - 0.074 * ease(air / 0.082))
+    }
+}
+
+fn ease(t: f32) -> f32 {
+    let x = t.clamp(0., 1.);
+    x * x * (3. - 2. * x)
+}
+
+struct Phase {
+    on_ground: bool,
+    transfer: f32,
+    advance: f32,
+    approach: f32,
+    release: f32,
+    clearance: f32,
+    width: f32,
+    reach: f32,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Plant {
+    // World-space heel and forefoot. Don't rotate them with the body mid-step.
+    anchor: Option<[Vec2; 2]>,
+    sample: Option<usize>,
+    deck_sole: Option<[Vec2; 2]>,
+    last: Option<stop::Contact>,
+    settle: Option<stop::Contact>,
+    swing: Option<stop::Swing>,
+}
+
+impl Plant {
+    // Preserve the actual direction of the boot across the roll from
+    // heel to toe. A toe-out at heel strike should not be forcibly
+    // straightened as soon as the ball of the foot takes the weight.
+    fn footprint(&self, foot: [Vec3; 2], heel: Vec2, dir: Vec2, load: f32) -> [Vec2; 2] {
+        let sole = foot[0].distance(foot[1]).clamp(0.23, 0.315);
+        let axis = (foot[1] - foot[0]).xz().normalize_or(dir);
+        let bearing = if load < 1. && axis.dot(dir) > 0.9 {
+            axis
+        } else {
+            dir
+        };
+        let mut pair = [heel, heel + bearing * sole];
+        // At high speed a near-touch can occur just before the clip
+        // rolls into stance. Inherit a real contact near the predicted
+        // step, never a point a whole stride or a warp away.
+        if let Some(last) = self.last
+            && last.lift <= 0.009
+            && last.axis.xz().dot(dir) > 0.80
+        {
+            let i = last.end;
+            let off = last.pivot - pair[i];
+            if off.length_squared() <= 0.110_f32.powi(2) {
+                pair = pair.map(|p| p + off);
+            }
+        }
+        pair
+    }
+
+    fn align(
+        &mut self,
+        foot: [Vec3; 2],
+        origin: Vec3,
+        forward: Vec3,
+        side: usize,
+        phase: &Phase,
+    ) -> Vec3 {
+        let dir = forward.xz().normalize_or(Vec2::Y);
+        let across = Vec2::new(dir.y, -dir.x) * if side == 0 { 1. } else { -1. };
+        let heel = origin.xz() + across * phase.width + dir * phase.advance;
+        let raw = foot[0].lerp(foot[1], phase.transfer).xz();
+        let mut reach = phase.reach;
+        let shift = if phase.on_ground {
+            let pair = self
+                .anchor
+                .unwrap_or_else(|| self.footprint(foot, heel, dir, phase.transfer));
+            self.anchor = Some(pair);
+            let wanted = pair[0].lerp(pair[1], phase.transfer);
+            self.sample = if phase.transfer == 0. {
+                Some(0)
+            } else if phase.transfer == 1. {
+                Some(1)
+            } else {
+                None
+            };
+            // When braking, the authored toe-off can travel far behind
+            // the hips. Limit by the distance to the requested support,
+            // which may still be safely within reach of the leg.
+            if wanted.distance_squared(origin.xz()) < 0.45_f32.powi(2) {
+                reach = reach.max(0.372);
+            }
+            wanted - raw
+        } else {
+            self.sample = None;
+            // The exported loop omits two frames just as the trailing toe
+            // releases. Fade from its fixed position, not from a stale offset.
+            let toe_shift = self
+                .anchor
+                .map_or(Vec2::ZERO, |pair| pair[1] - foot[1].xz());
+            if phase.release == 0. {
+                self.anchor = None;
+            }
+            toe_shift * phase.release + (heel - raw) * phase.approach
+        }
+        .clamp_length_max(reach);
+        Vec3::new(shift.x, 0., shift.y)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Leg<'a> {
+    hip: Vec3,
+    knee: Vec3,
+    ankle: Vec3,
+    rotations: [Quat; 3],
+    skin: sole::Posed<'a>,
+}
+
+impl<'a> Leg<'a> {
+    fn read(helper: &TransformHelper, ids: [Entity; 4], shoe: &'a sole::Sole) -> Option<Self> {
+        let [Ok(hip), Ok(knee), Ok(ankle), Ok(toe)] =
+            ids.map(|id| helper.compute_global_transform(id))
+        else {
+            return None;
+        };
+        Some(Self {
+            hip: hip.translation(),
+            knee: knee.translation(),
+            ankle: ankle.translation(),
+            rotations: [hip.rotation(), knee.rotation(), ankle.rotation()],
+            skin: shoe.posed([ankle.to_matrix(), toe.to_matrix()]),
+        })
+    }
+
+    /// Roll around the boot's own long axis. Align its width with the
+    /// local plane but keep the authored heel strike and toe-off pitch.
+    fn level(self, turn: Quat, up: Vec3, weight: f32) -> Quat {
+        let [back, front] = self.skin.ends();
+        let Some(axis) = (turn * (front - back)).try_normalize() else {
+            return turn;
+        };
+        let side = turn * self.skin.lateral();
+        let (Some(across), Some(want)) = (
+            (side - axis * side.dot(axis)).try_normalize(),
+            up.cross(axis).try_normalize(),
+        ) else {
+            return turn;
+        };
+        let angle = axis.dot(across.cross(want)).atan2(across.dot(want));
+        Quat::from_axis_angle(axis, weight * angle.clamp(-0.24, 0.24)) * turn
+    }
+
+    /// Roll an ankle onto the local deck plane during support. Keep a
+    /// swinging foot airborne unless the shoe actually intersects the deck.
+    fn target(
+        self,
+        origin: Vec3,
+        forward: Vec3,
+        stride: Option<Stride>,
+        side: usize,
+        plant: &mut Plant,
+        floor: Floor,
+    ) -> Option<(Vec3, Quat)> {
+        let [a, b] = self.skin.ends();
+        let lift = (a.y.min(b.y) - origin.y).max(0.);
+        let phase = stride.map(|s| s.for_side(side));
+        let z = ((a.z + b.z) * 500.).round() as i32;
+        let tilt = floor.tilt((a.x + b.x) * 0.5, z);
+        let mut turn = tilt;
+        if let Floor::Sailing {
+            centre,
+            orientation,
+        } = floor
+            && plant.settle.is_none()
+            && phase.is_none()
+            && lift <= 0.045
+        {
+            // Plant the sole, including the toe. Anchoring the heel alone
+            // lets the forefoot skate when the idle pose changes yaw.
+            let local = *plant
+                .deck_sole
+                .get_or_insert_with(|| [a, b].map(|p| (orientation.inverse() * (p - centre)).xz()));
+            let tangent = local[1] - local[0];
+            let along = orientation * Vec3::new(tangent.x, 0., tangent.y);
+            if let (Some(source), Some(flat)) = ((b - a).try_normalize(), along.try_normalize()) {
+                turn = Quat::from_rotation_arc(source, flat);
+            }
+        } else {
+            plant.deck_sole = None;
+        }
+        let support = if phase.as_ref().is_some_and(|p| p.on_ground) {
+            1.
+        } else {
+            1. - ease((lift - 0.016) / 0.042)
+        };
+        turn = self.level(turn, tilt * Vec3::Y, support);
+        let rotated = [a, b].map(|p| self.ankle + turn * (p - self.ankle));
+        let (mut shift, mut clearance) = if let Floor::Sailing {
+            centre,
+            orientation,
+        } = floor
+        {
+            // The only long-lived anchors on the boat are ship-local.
+            plant.anchor = None;
+            plant.sample = None;
+            if let Some([heel, _]) = plant.deck_sole {
+                let local = orientation.inverse() * (rotated[0] - centre);
+                let v = heel - local.xz();
+                let shift = orientation * Vec3::new(v.x, 0., v.y);
+                plant.sample = Some(0);
+                (Vec3::new(shift.x, 0., shift.z).clamp_length_max(0.155), 0.)
+            } else {
+                (Vec3::ZERO, lift)
+            }
+        } else if let Some(p) = phase {
+            let shift = plant.align(rotated, origin, forward, side, &p);
+            (
+                shift,
+                if p.on_ground {
+                    0.
+                } else {
+                    lift.max(p.clearance)
+                },
+            )
+        } else {
+            plant.anchor = None;
+            plant.sample = None;
+            (Vec3::ZERO, (lift - 0.015).max(0.))
+        };
+        let correction = if let Some(swing) = plant.swing {
+            let next = stop::Contact::at(rotated.map(|p| p + shift), floor, clearance)?;
+            Some(swing.sample(next, a.distance(b)))
+        } else {
+            plant.settle
+        };
+        if let Some(c) = correction {
+            // Yaw first so a reversal cannot invert the sole.
+            let axis = (b - a).try_normalize()?;
+            let yaw = Quat::from_rotation_y(c.axis.x.atan2(c.axis.z) - axis.x.atan2(axis.z));
+            turn = self.level(
+                Quat::from_rotation_arc(yaw * axis, c.axis) * yaw,
+                tilt * Vec3::Y,
+                1.,
+            );
+            let end = [a, b][c.end];
+            let pivot = self.ankle + turn * (end - self.ankle);
+            let off = c.pivot - pivot.xz();
+            shift = Vec3::new(off.x, 0., off.y).clamp_length_max(0.49);
+            clearance = c.lift;
+            plant.anchor = None;
+            plant.sample = (c.lift == 0.).then_some(c.end);
+        }
+        if correction.is_none() && plant.sample == Some(1) && clearance == 0. {
+            let toe = turn * (b - self.ankle);
+            let sole = turn * (b - a).try_normalize()?;
+            let pivot = self.ankle + toe + shift;
+            if let Some(gap) = floor.gap(pivot) {
+                let support = pivot + Vec3::Y * (0.004 - gap);
+                let roll = self.release_heel(toe, sole, support, tilt * Vec3::Y);
+                let delta = toe - roll * toe;
+                shift = (shift + Vec3::new(delta.x, 0., delta.z)).clamp_length_max(0.375);
+                turn = roll * turn;
+            }
+        }
+        let rotate = |p: Vec3| self.ankle + turn * (p - self.ankle);
+        // The two anchors constrain slip. Use every weighted sole point
+        // for height, including the outside edge on turns and rolled decks.
+        let lowest = self
+            .skin
+            .vertices()
+            .filter_map(|p| floor.gap(rotate(p) + shift))
+            .reduce(f32::min)?;
+        plant.last = stop::Contact::at([a, b].map(|p| rotate(p) + shift), floor, clearance);
+        let dy = 0.004 + clearance - lowest;
+        Some((
+            self.ankle + shift + Vec3::Y * dy.clamp(-0.27, 0.27),
+            turn * self.rotations[2],
+        ))
+    }
+
+    // A trailing heel can rise further than the source loop on an
+    // uphill toe-off. Pivot around the loaded toe before the shin reaches
+    // its limit, keeping the knee articulated without elongating it.
+    fn release_heel(self, toe: Vec3, sole: Vec3, support: Vec3, up: Vec3) -> Quat {
+        let rotated = |r: Quat| self.drop_needed(support - r * toe);
+        let current = rotated(Quat::IDENTITY);
+        if current <= 0.148 {
+            return Quat::IDENTITY;
+        }
+        let Some(axis) = up.cross(sole).try_normalize() else {
+            return Quat::IDENTITY;
+        };
+        let mut hi = (1.035 + up.dot(sole).clamp(-1., 1.).asin()).clamp(0., 0.245);
+        let mut result = Quat::from_axis_angle(axis, hi);
+        if rotated(result) >= current {
+            return Quat::IDENTITY;
+        }
+        let mut lo = 0.;
+        for _ in 0..5 {
+            let a = (lo + hi) * 0.5;
+            let next = Quat::from_axis_angle(axis, a);
+            if rotated(next) > 0.148 {
+                lo = a;
+            } else {
+                result = next;
+                hi = a;
+            }
+        }
+        result
+    }
+
+    fn drop_needed(self, goal: Vec3) -> f32 {
+        let reach = (self.knee - self.hip).length() + (self.ankle - self.knee).length() - 0.001;
+        let v = self.hip - goal;
+        v.y - (reach * reach - v.xz().length_squared()).max(0.).sqrt()
+    }
+
+    // Preserve upper/lower leg lengths and bend toward the original knee.
+    // The forward fallback handles a fully straight source knee.
+    fn solve(self, down: Vec3, goal: (Vec3, Quat), hips: Quat, forward: Vec3) -> Option<[Quat; 3]> {
+        let a = self.knee - self.hip;
+        let b = self.ankle - self.knee;
+        let ray = goal.0 - (self.hip + down);
+        let dir = ray.try_normalize()?;
+        let h = a.length();
+        let l = b.length();
+        if h.min(l) < 0.05 {
+            return None;
+        }
+        let d = ray.length().clamp((h - l).abs() + 0.0001, h + l - 0.0001);
+        let along = (h * h - l * l + d * d) / (2. * d);
+        let ortho = |v: Vec3| v - dir * v.dot(dir);
+        let plane = ortho(a);
+        let fallback = ortho(forward).try_normalize()?;
+        let bend = if plane.length_squared() < 0.0004 || plane.dot(fallback) < 0.0 {
+            fallback
+        } else {
+            plane.normalize()
+        };
+        let thigh = dir * along + bend * (h * h - along * along).max(0.).sqrt();
+        let shin = dir * d - thigh;
+        let up = Quat::from_rotation_arc(a / h, thigh.normalize()) * self.rotations[0];
+        let low = Quat::from_rotation_arc(b / l, shin.normalize()) * self.rotations[1];
+        Some([
+            hips.inverse() * up,
+            up.inverse() * low,
+            low.inverse() * goal.1,
+        ])
+    }
+}
+
+struct Pose {
+    offset: Vec3,
+    rotations: [[Quat; 3]; 2],
+    before: f32,
+}
+
+fn fit(
+    helper: &TransformHelper,
+    parents: &Query<&ChildOf>,
+    feet: &mut LakeFeet,
+    stride: Option<Stride>,
+    joints: Joints,
+) -> Option<Pose> {
+    let body = helper.compute_global_transform(feet.root).ok()?;
+    let origin = body.translation();
+    // The shore, pier and forecourt also need a landing during gait blends.
+    // Leave an elevated (e.g. mounted or airborne) body alone.
+    let floor = feet.floor;
+    if floor.gap(origin)?.abs() > 0.03 {
+        return None;
+    }
+    let hips = helper.compute_global_transform(joints.hips).ok()?;
+    let parent = helper
+        .compute_global_transform(parents.get(joints.hips).ok()?.parent())
+        .ok()?;
+    let soles = feet.soles.as_ref()?;
+    let [Some(left), Some(right)] =
+        [0, 1].map(|side| Leg::read(helper, joints.legs[side], &soles[side]))
+    else {
+        return None;
+    };
+    let legs = [left, right];
+    let before = legs
+        .iter()
+        .flat_map(|leg| leg.skin.ends())
+        .filter_map(|p| floor.gap(p))
+        .reduce(f32::min)?;
+    let forward = body.rotation() * Vec3::Z;
+    let lengths = legs.map(|leg| {
+        let [a, b] = leg.skin.ends();
+        a.distance(b)
+    });
+    let stopped = feet.landing.prepare(
+        &feet.travel,
+        floor,
+        forward,
+        origin,
+        lengths,
+        &mut feet.plants,
+    );
+    let stride = if stopped { None } else { stride };
+    let step = feet.travel.forward(forward);
+    let a = left.target(origin, step, stride, 0, &mut feet.plants[0], floor)?;
+    let b = right.target(origin, step, stride, 1, &mut feet.plants[1], floor)?;
+    let down = Vec3::NEG_Y
+        * left
+            .drop_needed(a.0)
+            .max(right.drop_needed(b.0))
+            .max(stride.map_or(0., Stride::load))
+            .min(0.16);
+    Some(Pose {
+        offset: parent.affine().inverse().transform_vector3(down),
+        rotations: [
+            left.solve(down, a, hips.rotation(), forward)?,
+            right.solve(down, b, hips.rotation(), forward)?,
+        ],
+        before,
+    })
+}
+
+pub(crate) fn plant_lake_feet(
+    sim: Res<SimRes>,
+    dt: Res<crate::FrameSimDelta>,
+    mut rigs: Query<(&mut LakeFeet, &super::Hm08Gait, &AnimationPlayer)>,
+    (kids, parents, names): (Query<&Children>, Query<&ChildOf>, Query<&Name>),
+    (skins, meshes, poses): (
+        sole::Skin,
+        Res<Assets<Mesh>>,
+        Res<Assets<SkinnedMeshInverseBindposes>>,
+    ),
+    mut transforms: ParamSet<(TransformHelper, Query<&mut Transform>)>,
+) {
+    let lake = sim.0.active_region == WorldRegionId::LinanWestLake;
+    for (mut rig, nodes, player) in &mut rigs {
+        if !lake && !rig.is_hero() {
+            continue;
+        }
+        rig.before = None;
+        rig.floor = if lake && rig.is_hero() {
+            Floor::hero(&sim.0)
+        } else {
+            Floor::Ground
+        };
+        if rig.joints.is_none() {
+            rig.joints = Joints::bind(rig.root, &kids, &names);
+        }
+        if rig.soles.is_none() {
+            rig.soles = rig.joints.and_then(|j| {
+                sole::Sole::bind(rig.root, j.legs, &kids, &names, &skins, &meshes, &poses)
+            });
+        }
+        if !lake {
+            // Only read the current soles for local hero occlusion elsewhere.
+            // A later visit must acquire fresh bridge or boat contacts.
+            rig.plants = [Plant::default(); 2];
+            rig.travel = Travel::default();
+            rig.landing = stop::Landing::default();
+            continue;
+        }
+        let Some(joints) = rig.joints else { continue };
+        if let Ok(body) = transforms.p0().compute_global_transform(rig.root) {
+            let point = body.translation().xz();
+            // The first pass may begin after a simulation step (e.g. a
+            // streamed region). Preserve its real initial velocity when
+            // no previous visual root was available for differencing.
+            if rig.travel.last.is_none() && rig.is_hero() && dt.seconds > 0. {
+                let p = &sim.0.player;
+                let v = Vec2::new(super::m(p.vel_x_mm), super::m(p.vel_z_mm));
+                rig.travel.last = Some(point - v * dt.seconds);
+            }
+            rig.travel.advance(point, dt.seconds);
+        }
+        let stride = Stride::active(nodes, player, &rig.travel);
+        let Some(pose) = fit(&transforms.p0(), &parents, &mut rig, stride, joints) else {
+            rig.plants = [Plant::default(); 2];
+            rig.landing = stop::Landing::default();
+            continue;
+        };
+        let mut world = transforms.p1();
+        let [l, r] = joints.legs;
+        let Ok([mut hips, mut a, mut b, mut c, mut d, mut e, mut f]) =
+            world.get_many_mut([joints.hips, l[0], l[1], l[2], r[0], r[1], r[2]])
+        else {
+            rig.joints = None;
+            rig.soles = None;
+            continue;
+        };
+        hips.translation += pose.offset;
+        [
+            [a.rotation, b.rotation, c.rotation],
+            [d.rotation, e.rotation, f.rotation],
+        ] = pose.rotations;
+        rig.before = Some(pose.before);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn linan_hu_is_not_the_hero_or_a_passenger() {
+        let mut w = World::new();
+        let hu = LakeFeet::actor(w.spawn_empty().id());
+        assert!(!hu.is_hero());
+        let hero = LakeFeet::hero(w.spawn_empty().id());
+        assert!(hero.is_hero());
+    }
+
+    #[test]
+    fn linan_edge_limits_drop_on_a_flat_landing_beside_the_bridge() {
+        let floor = Floor::Ground;
+        let origin = Vec3::new(1836., super::super::m(lake::PIER.top), 2206.);
+        assert_eq!(floor.tilt(origin.x, 2206000), Quat::IDENTITY);
+        let boot = sole::Sole::fixture(&[
+            Vec3::new(0., 0., -0.1),
+            Vec3::new(0., 0., 0.2),
+            Vec3::new(0.062, -0.012, 0.02),
+        ]);
+        let leg = Leg {
+            hip: origin + 0.9 * Vec3::Y,
+            knee: origin + 0.5 * Vec3::Y,
+            ankle: origin + 0.08 * Vec3::Y,
+            rotations: [Quat::IDENTITY; 3],
+            skin: boot.posed([Mat4::from_translation(origin); 2]),
+        };
+        let (a, turn) = leg
+            .target(origin, Vec3::Z, None, 0, &mut Plant::default(), floor)
+            .unwrap();
+        let h = |p| floor.gap(a + turn * (p - leg.ankle)).unwrap();
+        assert!((h(leg.skin.ends()[0]) - 0.016).abs() < 0.0002);
+        let low = leg.skin.vertices().map(h).reduce(f32::min).unwrap();
+        assert!((low - 0.004).abs() < 0.0002, "{low}");
+    }
+
+    #[test]
+    fn linan_limited_trailing_foot_rotates_over_its_toe_instead_of_losing_ground() {
+        let sole = sole::Sole::fixture(&[Vec3::ZERO, Vec3::Z * 0.3]);
+        let leg = Leg {
+            hip: Vec3::Y * 0.986,
+            knee: Vec3::Y * 0.526,
+            ankle: Vec3::Y * 0.066,
+            rotations: [Quat::IDENTITY; 3],
+            skin: sole.posed([Mat4::IDENTITY; 2]),
+        };
+        let sole_axis = Vec3::Z;
+        let toe = Vec3::new(0., -0.077, 0.205);
+        let support = Vec3::new(0., 0.004, -0.35);
+        let d = leg.drop_needed(support - toe);
+        assert!(d > 0.16);
+        let roll = leg.release_heel(toe, sole_axis, support, Vec3::Y);
+        let ankle = support - roll * toe;
+        assert!(leg.drop_needed(ankle) < 0.15);
+        assert!((ankle + roll * toe).abs_diff_eq(support, 0.00001));
+        assert!(roll.angle_between(Quat::IDENTITY) < 0.25);
+        let easy = Vec3::Y * 0.004;
+        let flat = leg.release_heel(toe, sole_axis, easy, Vec3::Y);
+        assert_eq!(flat, Quat::IDENTITY);
+    }
+
+    #[test]
+    fn linan_idle_shoe_flattens_across_heel_and_toe_on_the_rolling_skiff() {
+        let boot = sole::Sole::fixture(&[
+            Vec3::new(0., 0., -0.1),
+            Vec3::new(0., 0., 0.2),
+            Vec3::new(-0.068, 0., 0.),
+            Vec3::new(0.068, 0., 0.),
+        ]);
+        let centre = Vec3::new(1836., 1.8, 2197.82);
+        for s in [-1., 1.] {
+            let orientation = Quat::from_rotation_y(0.71)
+                * Quat::from_rotation_z(s * 0.03)
+                * Quat::from_rotation_x(s * 0.02);
+            let floor = Floor::Sailing {
+                centre,
+                orientation,
+            };
+            let shoe = Quat::from_rotation_y(0.71) * Quat::from_rotation_z(-s * 0.10);
+            let tf = Mat4::from_rotation_translation(shoe, centre);
+            let leg = Leg {
+                hip: centre + Vec3::Y,
+                knee: centre + Vec3::Y * 0.47,
+                ankle: centre + Vec3::Y * 0.08,
+                rotations: [shoe; 3],
+                skin: boot.posed([tf; 2]),
+            };
+            let (a, r) = leg
+                .target(centre, Vec3::Z, None, 1, &mut Plant::default(), floor)
+                .unwrap();
+            for p in leg.skin.vertices() {
+                let h = floor.gap(a + r * shoe.inverse() * (p - leg.ankle)).unwrap();
+                assert!((h - 0.004).abs() < 0.00035, "{h}");
+            }
+        }
+    }
+
+    #[test]
+    fn linan_heel_anchor_follows_translation_yaw_and_roll() {
+        let centre = Vec3::new(1836., 1.52, 2197.82);
+        let mut plant = Plant::default();
+        let mut local = None;
+        for i in 0..=60 {
+            let t = i as f32 / 60.;
+            let yaw = Quat::from_rotation_y(4.89 * t);
+            let roll = Quat::from_rotation_z(0.028 * (t * 7.).sin());
+            let orientation = yaw * roll;
+            let origin = centre + Vec3::new(2. * t, 0., -6. * t);
+            let floor = Floor::Sailing {
+                centre: origin,
+                orientation,
+            };
+            let ankle = origin + yaw * Vec3::new(0.13 + 0.136 * t, 0.08, -0.11);
+            let pitch = Quat::from_rotation_x(0.10 * (t * 6.).sin());
+            let sway = Quat::from_rotation_y(0.08 * (t * 4.).cos());
+            let shoe = yaw * sway * pitch;
+            let toe = ankle + shoe * Vec3::new(0., -0.08, 0.14);
+            let heel = ankle + shoe * Vec3::new(0., -0.08, -0.10);
+            let skin = sole::Sole::fixture(&[heel, toe]);
+            let leg = Leg {
+                hip: origin + Vec3::Y,
+                knee: origin + Vec3::Y * 0.47,
+                ankle,
+                rotations: [Quat::IDENTITY; 3],
+                skin: skin.posed([Mat4::IDENTITY; 2]),
+            };
+            let (pos, rot) = leg
+                .target(origin, yaw * Vec3::Z, None, 0, &mut plant, floor)
+                .unwrap();
+            let fixed = orientation.inverse() * (pos + rot * (heel - ankle) - origin);
+            let start = *local.get_or_insert(fixed);
+            assert_eq!(plant.sample, Some(0));
+            assert!((fixed.y - 0.004).abs() < 0.001);
+            let front = orientation.inverse() * (pos + rot * (toe - ankle) - origin);
+            assert!((front.y - 0.004).abs() < 0.001, "toe lift {front:?}");
+            assert!(fixed.distance(start) < 0.001, "heel drift {fixed:?}");
+        }
+    }
+    #[test]
+    fn linan_running_foot_accepts_load_during_the_first_blend() {
+        let walk = AnimationNodeIndex::new(0);
+        let run = AnimationNodeIndex::new(1);
+        let gait = super::super::Hm08Gait(walk, Some(run));
+        let mut player = AnimationPlayer::default();
+        player.play(walk).set_weight(0.26);
+        player
+            .play(run)
+            .set_weight(0.12)
+            .set_speed(2.05)
+            .set_seek_time(0.17);
+        let mut t = Travel::default();
+        assert!(Stride::active(&gait, &player, &t).is_none());
+        t.advance(Vec2::ZERO, 1. / 30.);
+        t.advance(Vec2::X * 0.23, 1. / 30.);
+        let s = Stride::active(&gait, &player, &t).unwrap();
+        assert!(s.run && s.sprint == 1. && s.for_side(0).on_ground);
+        assert!(!s.for_side(1).on_ground);
+        let f = t.forward(Vec3::Z);
+        assert!(f.dot(Vec3::X) > 0.9 && f.dot(Vec3::Z) > 0.);
+        assert!(t.forward(Vec3::NEG_X).dot(Vec3::NEG_X) > 0.);
+    }
+
+    #[test]
+    fn linan_speed_is_stable_on_duplicates_and_resets_after_a_warp() {
+        let mut travel = Travel::default();
+        travel.advance(Vec2::ZERO, 1. / 30.);
+        travel.advance(Vec2::new(0.1, 0.), 1. / 30.);
+        assert_eq!(travel.sprint(3. / 2.06), 0.);
+        travel.advance(Vec2::new(0.32, 0.), 1. / 30.);
+        assert_eq!(travel.sprint(2.05), 1.);
+        travel.advance(Vec2::new(0.32, 0.), 0.);
+        assert_eq!(travel.sprint(2.05), 1.);
+        travel.advance(Vec2::new(20., 0.), 1. / 30.);
+        assert_eq!(travel.sprint(2.05), 0.);
+    }
+
+    #[test]
+    fn linan_sprint_carries_the_toe_through_a_short_stance_then_flies() {
+        let mut count = [0; 2];
+        let mut airborne = 0;
+        for i in 0..300 {
+            let s = Stride {
+                run: true,
+                sprint: 1.,
+                frame: 3. + i as f32 / 10.,
+            };
+            let support = [0, 1].map(|side| s.for_side(side).on_ground);
+            assert_ne!(support, [true, true]);
+            for side in 0..2 {
+                if support[side] {
+                    count[side] += 1;
+                    assert_eq!(s.for_side(side).transfer, 1.);
+                    assert!(s.load() > 0.);
+                }
+            }
+            if support == [false, false] {
+                airborne += 1;
+            }
+        }
+        assert!(count.iter().all(|n| (74..=76).contains(n)));
+        assert!((148..=152).contains(&airborne));
+        assert!(
+            Stride {
+                run: true,
+                sprint: 1.,
+                frame: 16.
+            }
+            .load()
+                < 0.
+        );
+        let mut plant = Plant::default();
+        let mut start = None;
+        for i in 0..=7 {
+            let t = i as f32;
+            let phase = Stride {
+                run: true,
+                sprint: 1.,
+                frame: 4.8 + t,
+            }
+            .for_side(0);
+            let root = Vec3::Z * (0.11 * t);
+            let toe = root + Vec3::new(0.19, 0., 0.18 - 0.055 * t);
+            let off = plant.align([toe - Vec3::Z * 0.31, toe], root, Vec3::Z, 0, &phase);
+            let point = toe + off;
+            assert_eq!(plant.sample, Some(1));
+            assert!(point.distance(*start.get_or_insert(point)) < 0.0001);
+        }
+    }
+
+    #[test]
+    fn linan_gait_support_rolls_to_the_toe_and_releases_before_swing() {
+        for (run, half, begin, lift) in [(false, 18., 35., 26.), (true, 16., 1., 24.)] {
+            let pose = |frame, side| {
+                Stride {
+                    run,
+                    frame,
+                    sprint: 0.,
+                }
+                .for_side(side)
+            };
+            assert!(pose(begin, 0).on_ground);
+            assert!(pose(half + begin, 1).on_ground);
+            assert_eq!(pose(9., 0).transfer, 1.);
+            assert!(pose(lift, 0).clearance > 0.040);
+            assert!(!pose(lift, 0).on_ground);
+            assert!(pose(lift, 1).on_ground);
+        }
+    }
+
+    #[test]
+    fn linan_trailing_toe_releases_from_its_world_anchor_at_the_cut() {
+        let mut plant = Plant::default();
+        let mut last = Vec3::ZERO;
+        for frame in [36.8, 3.2] {
+            let phase = Stride {
+                run: false,
+                frame,
+                sprint: 0.,
+            }
+            .for_side(1);
+            let shift = if frame > 30. { 0. } else { 0.12 };
+            let toe = Vec3::new(-0.144, 0., -0.34 + shift);
+            let off = plant.align([toe - Vec3::Z * 0.30, toe], Vec3::ZERO, Vec3::Z, 1, &phase);
+            if frame < 4. {
+                assert!((toe + off).distance(last) < 0.032);
+            }
+            last = toe + off;
+        }
+    }
+
+    #[test]
+    fn linan_keep_the_measured_toe_during_roll_and_a_sudden_brake() {
+        let at = |toe: Vec3| [toe - Vec3::Z * 0.31, toe];
+        let right = Vec3::X * 0.17;
+        let mut plant = Plant::default();
+        let step = |f| {
+            Stride {
+                frame: f,
+                run: true,
+                sprint: 0.,
+            }
+            .for_side(0)
+        };
+        let roll = step(3.);
+        let shoe = Vec3::new(0.038, 0., 0.307);
+        let heel = right + Vec3::Z * roll.advance;
+        let off = plant.align([heel, heel + shoe], Vec3::ZERO, Vec3::Z, 0, &roll);
+        let target = heel + shoe + off;
+        let change = plant.align(at(heel + Vec3::Z * 0.31), Vec3::ZERO, Vec3::Z, 0, &step(5.));
+        assert!((heel + Vec3::Z * 0.31 + change - target).length() < 0.001);
+        let probe = target - Vec3::Z * 0.310;
+        let shift = plant.align(
+            at(probe),
+            target + Vec3::Z * 0.18 - right,
+            Vec3::Z,
+            0,
+            &step(14.),
+        );
+        assert!((probe + shift - target).length() < 0.001);
+        // The same animation must not pull the whole leg over a long gap.
+        let shift = plant.align(
+            at(probe),
+            target + Vec3::Z * 0.84 - right,
+            Vec3::Z,
+            0,
+            &step(15.),
+        );
+        assert!(shift.length() < 0.24);
+    }
+
+    #[test]
+    fn linan_landing_reuses_close_contact_but_never_a_passing_foot() {
+        let mut plant = Plant::default();
+        let step = Stride {
+            frame: 5.,
+            run: true,
+            sprint: 1.,
+        }
+        .for_side(0);
+        let toe = Vec3::new(step.width, 0., step.advance + 0.31);
+        let old = toe + Vec3::Z * 0.065;
+        let shoe = [toe - Vec3::Z * 0.31, toe];
+        for (lift, dz, expected) in [(0.003, 0., old), (0.046, 0., toe), (0.003, 0.2, toe)] {
+            plant.last = Some(stop::Contact {
+                pivot: old.xz() + Vec2::Y * dz,
+                axis: Vec3::Z,
+                lift,
+                end: 1,
+            });
+            plant.anchor = None;
+            let d = plant.align(shoe, Vec3::ZERO, Vec3::Z, 0, &step);
+            assert!((toe + d - expected).length() < 0.001);
+        }
+    }
+
+    #[test]
+    fn linan_same_boot_stays_put_across_contact_and_duplicate_samples() {
+        let mut plant = Plant::default();
+        let mut first = None;
+        for f in [8., 9., 10., 11., 11., 12., 13., 14., 15., 16.] {
+            let body = Vec3::new(1850., 2., 2200. + f * 0.04);
+            let heel = body + Vec3::new(0.185, 0., 0.07 - 0.029 * f);
+            let toe = heel + Vec3::Z * 0.29;
+            let phase = Stride {
+                run: false,
+                sprint: 0.,
+                frame: f,
+            }
+            .for_side(0);
+            let shift = plant.align([heel, toe], body, Vec3::Z, 0, &phase);
+            assert_eq!(plant.sample, Some(1));
+            let point = toe + shift;
+            assert!(point.distance(*first.get_or_insert(point)) < 0.0005);
+        }
+        let phase = Stride {
+            run: false,
+            sprint: 0.,
+            frame: 26.,
+        }
+        .for_side(0);
+        let released = plant.align([Vec3::ZERO, Vec3::Z], Vec3::ZERO, Vec3::Z, 0, &phase);
+        assert_eq!(released, Vec3::ZERO);
+        assert!(plant.anchor.is_none());
+        assert!(plant.sample.is_none());
+    }
+
+    #[test]
+    fn linan_two_bone_solution_preserves_lengths_and_reaches_both_grades() {
+        for k in [0, 4, 11, 17, 21] {
+            let (z0, y0) = lake::section(k);
+            let (z1, y1) = lake::section(k + 1);
+            let y = super::super::m((y0 + y1) / 2);
+            let center = Vec3::new(super::super::m(lake::X), y, super::super::m((z0 + z1) / 2));
+            for dir in [-1., 1.] {
+                let ankle = center + Vec3::new(0., 0.08, 0.22 * dir);
+                let boot = sole::Sole::fixture(&[
+                    ankle + Vec3::new(0., -0.08, -0.11),
+                    ankle + Vec3::new(0., -0.08, 0.16),
+                ]);
+                let leg = Leg {
+                    hip: center + Vec3::Y * 0.91,
+                    knee: center + Vec3::new(0., 0.55, 0.26 * dir),
+                    ankle,
+                    rotations: [Quat::IDENTITY; 3],
+                    skin: boot.posed([Mat4::IDENTITY; 2]),
+                };
+                let goal = leg
+                    .target(
+                        center,
+                        Vec3::Z * dir,
+                        None,
+                        0,
+                        &mut Plant::default(),
+                        Floor::Ground,
+                    )
+                    .unwrap();
+                let down = Vec3::NEG_Y * leg.drop_needed(goal.0).max(0.);
+                let [a, b, c] = leg
+                    .solve(down, goal, Quat::IDENTITY, Vec3::Z * dir)
+                    .unwrap();
+                let knee = leg.hip + down + a * (leg.knee - leg.hip);
+                let actual = knee + a * b * (ankle - leg.knee);
+                assert!(actual.distance(goal.0) < 0.001);
+                for sample in leg.skin.ends() {
+                    let g = gap(actual + (a * b * c) * (sample - ankle)).unwrap();
+                    assert!((-0.001..0.009).contains(&g), "{dir} / {k} gap {g}");
+                }
+            }
+        }
+    }
+}

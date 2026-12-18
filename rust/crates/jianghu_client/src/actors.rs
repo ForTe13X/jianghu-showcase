@@ -3,6 +3,14 @@
 //! (18 Song mineral dyes, zero per-NPC mesh allocation!), quadruped wildlings (`梅花鹿` sika deer,
 //! `苍狼` mountain wolves, `山猪` wild boars), focus aim telegraph, and airborne projectiles.
 
+pub(crate) mod fabric;
+pub(crate) mod footing;
+pub(crate) mod headwear;
+pub(crate) mod presence;
+pub(crate) mod skin;
+pub(crate) mod sleeves;
+pub(crate) mod wicker;
+
 use crate::textures::ProceduralTextures;
 use bevy::{
     asset::RenderAssetUsages,
@@ -65,6 +73,58 @@ pub struct NpcMotionSmoother {
     pub smoothed_yaw: f32,
     pub smoothed_speed_mps: f32,
     pub has_hm08_rig: bool,
+}
+
+impl NpcMotionSmoother {
+    fn response(seconds: f32) -> f32 {
+        // A held render has no elapsed simulation time. Inventing even
+        // four milliseconds here makes a turn depend on GPU readback.
+        let dt = seconds.clamp(0.0, 0.05);
+        1.0 - (-10.5 * dt).exp()
+    }
+
+    fn sample(&mut self, yaw: f32, speed: f32, alpha: f32) {
+        if !self.initialized {
+            self.initialized = true;
+            self.smoothed_yaw = yaw;
+            self.smoothed_speed_mps = speed;
+        } else if alpha > 0.0 {
+            self.smoothed_yaw += wrap_angle_diff(yaw, self.smoothed_yaw) * alpha;
+            self.smoothed_speed_mps += (speed - self.smoothed_speed_mps) * alpha;
+        }
+    }
+}
+
+#[test]
+fn qinghe_readback_waits_cannot_relax_an_actor_between_ticks() {
+    let walk = |holds: usize| {
+        let mut sm = NpcMotionSmoother {
+            initialized: false,
+            smoothed_yaw: 0.,
+            smoothed_speed_mps: 0.,
+            has_hm08_rig: true,
+        };
+        sm.sample(3.12, 0., NpcMotionSmoother::response(0.));
+        assert_eq!(sm.smoothed_yaw, 3.12);
+        let mut poses = vec![];
+        for i in 0..40 {
+            let yaw = if i < 18 { -3.0 } else { 0.8 };
+            sm.sample(yaw, 1.25, NpcMotionSmoother::response(1. / 60.));
+            for _ in 0..holds {
+                sm.sample(yaw, 1.25, NpcMotionSmoother::response(0.));
+            }
+            poses.push((sm.smoothed_yaw, sm.smoothed_speed_mps));
+        }
+        poses
+    };
+    let timed = walk(0);
+    assert!(timed[0].0 > 3.12 && timed[0].0 < 3.16);
+    assert!(timed[0].1 > 0. && timed[0].1 < 0.4);
+    for holds in [1, 5, 13] {
+        for (step, (a, b)) in timed.iter().zip(walk(holds)).enumerate() {
+            assert_eq!(*a, b, "{holds} extra redraws at step {step}");
+        }
+    }
 }
 
 /// M39 Live carried 3D Northern Song `朱漆食盒` lacquer food-box swinging gently in a takeout runner's hand.
@@ -148,15 +208,17 @@ pub struct CreatureLimbPivot {
 #[derive(Component)]
 pub struct BossCrestBound;
 
-/// GPU-skinned 15-bone skeletal rig shared onto named Tier-0 raid bosses (`style`:
-/// `0 = Fortress Warlord`, `1 = Underground Palace Sentinel`, `2 = Bandit Captain`).
+/// Named captains share the same skinned animation graph as the other
+/// characters. The encounter system only owns the extra prop.
 #[derive(Component)]
 pub struct BossSkinnedRig {
     pub idx: usize,
     pub style: u8,
-    pub active_clip: usize,
-    pub clip_time: f32,
+    hand: Option<Entity>,
 }
+
+#[derive(Component)]
+pub(crate) struct EncounterProp(usize);
 
 const RIG_CLIP_IDLE: usize = 0;
 const RIG_CLIP_WALK: usize = 1;
@@ -184,6 +246,46 @@ pub struct HeroRigController {
 pub struct Hm08AnimLibrary {
     pub graphs: [Handle<AnimationGraph>; 5],
     pub nodes: [[AnimationNodeIndex; 6]; 5],
+    // Lin and Su export conversation in slot 2. Their graph includes a
+    // separate, retargeted run. Zhang only has a walking gait.
+    pub runs: [Option<AnimationNodeIndex>; 5],
+}
+
+/// The first three 30 Hz samples of Walk_Natural and Run_Strut_Fluid
+/// contain export setup poses. Skip that lead-in at the *sampling* boundary,
+/// including outgoing fades. Never rescale wall time or edit source clips.
+#[derive(Component)]
+pub(crate) struct Hm08Gait(AnimationNodeIndex, Option<AnimationNodeIndex>);
+
+impl Hm08Gait {
+    pub fn new(nodes: &[AnimationNodeIndex; 6]) -> Self {
+        Self(nodes[RIG_CLIP_WALK], Some(nodes[RIG_CLIP_RUN]))
+    }
+    pub fn for_actor(lib: &Hm08AnimLibrary, index: usize) -> Self {
+        Self(lib.nodes[index][RIG_CLIP_WALK], lib.runs[index])
+    }
+    fn iter(&self) -> impl Iterator<Item = AnimationNodeIndex> {
+        std::iter::once(self.0).chain(self.1)
+    }
+}
+
+pub(crate) fn trim_hm08_gait(mut actors: Query<(&Hm08Gait, &mut AnimationPlayer)>) {
+    for (gait, mut player) in &mut actors {
+        for node in gait.iter() {
+            if let Some(a) = player.animation_mut(node) {
+                let t = a.seek_time();
+                if t < 0.10 || a.just_completed() {
+                    a.set_seek_time(t + 0.10);
+                }
+            }
+        }
+    }
+}
+
+fn use_stair_gait(x_mm: i32, z_mm: i32, elevation_mm: i32) -> bool {
+    !jianghu_world::linan::SITE.contains(x_mm, z_mm)
+        && elevation_mm > 150
+        && (221..3_250).contains(&(elevation_mm % 3_450))
 }
 
 /// M38 Marker tagging any live 27-joint + 10-FACS MakeHuman HM08 Northern Song NPC/Boss/Traveler.
@@ -287,7 +389,10 @@ pub struct MountainTrialBossAura {
     pub idx: usize,
 }
 
+// A transform-only pivot breaks inherited visibility between the actor
+// and its scene or mesh children, even when the actor starts hidden.
 #[derive(Component)]
+#[require(Visibility)]
 pub struct MountainTrialBossWeapon {
     pub idx: usize,
 }
@@ -304,6 +409,7 @@ pub struct WuxiaLegendBossHalo {
 }
 
 #[derive(Component)]
+#[require(Visibility)]
 pub struct WuxiaLegendBossWeapon {
     pub idx: usize,
 }
@@ -350,7 +456,6 @@ pub struct ActorMaterials {
     pub boss_fire_edge: Handle<StandardMaterial>,
     pub boss_jade_edge: Handle<StandardMaterial>,
     /// Per-boss-archetype `[coat, cloak, sash, trim]` PBR materials (`0=Fortress, 1=Palace, 2=Captain`).
-    pub boss_palettes: [[Handle<StandardMaterial>; 4]; 3],
     pub telegraph_fill: Handle<StandardMaterial>,
     pub telegraph_ring: Handle<StandardMaterial>,
     pub telegraph_arrow: Handle<StandardMaterial>,
@@ -464,8 +569,15 @@ pub fn spawn_actors(
     ];
     let mut npc_graphs_vec = Vec::with_capacity(5);
     let mut npc_nodes_arr = [[AnimationNodeIndex::default(); 6]; 5];
+    let mut runs = [None; 5];
     for (ai, clips) in npc_clip_sets.iter().enumerate() {
-        let (g, nv) = AnimationGraph::from_clips(clips.iter().cloned());
+        let (g, nv) =
+            AnimationGraph::from_clips(clips.iter().chain(tex.m38_companion_runs.get(ai)).cloned());
+        runs[ai] = match ai {
+            0 | 1 => Some(nv[6]),
+            3 | 4 => Some(nv[RIG_CLIP_RUN]),
+            _ => None,
+        };
         npc_graphs_vec.push(graphs.add(g));
         npc_nodes_arr[ai] = [nv[0], nv[1], nv[2], nv[3], nv[4], nv[5]];
     }
@@ -478,20 +590,15 @@ pub fn spawn_actors(
             npc_graphs_vec[4].clone(),
         ],
         nodes: npc_nodes_arr,
+        runs,
     });
     let cube = meshes.add(Cuboid::from_length(1.0));
     let cyl = meshes.add(Cylinder::new(1.0, 1.0));
     let sphere = meshes.add(Sphere::new(1.0).mesh().ico(2).unwrap());
     let cone = meshes.add(Cone::new(1.0, 1.0));
-    let shadow_disc = meshes.add(build_sector_mesh(0.46, std::f32::consts::PI, 14));
-
-    let shadow_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.02, 0.03, 0.04, 0.44),
-        alpha_mode: AlphaMode::Blend,
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    });
+    let shadow_disc = meshes.add(footing::contact::disc());
+    let shadow_mat = materials.add(footing::contact::material(0.38));
+    commands.insert_resource(footing::contact::Palette::new(materials));
     let skin_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.87, 0.71, 0.57),
         perceptual_roughness: 0.76,
@@ -584,14 +691,21 @@ pub fn spawn_actors(
             Visibility::Visible,
         ))
         .with_children(|p| {
-            p.spawn((
-                Mesh3d(shadow_disc.clone()),
-                MeshMaterial3d(shadow_mat.clone()),
-                Transform::from_xyz(0.0, 0.05, 0.0).with_scale(Vec3::splat(1.26)),
-            ));
+            for part in 0..4 {
+                p.spawn((
+                    footing::contact::Mark(part),
+                    Mesh3d(shadow_disc.clone()),
+                    MeshMaterial3d(shadow_mat.clone()),
+                    Transform::default(),
+                    Visibility::Hidden,
+                    NotShadowCaster,
+                ));
+            }
             // M38 CC0 MakeHuman HM08 27-joint + 10-FACS Northern Song Hero (*Xingzhe*, 179 cm, 6 C2 clips)
             p.spawn((
                 PlayerSkinnedRig,
+                presence::Presence::default(),
+                crate::confectionery::performance::Performer::new(false),
                 WorldAssetRoot(tex.glb_m38_hero_xingzhe.clone()),
                 Transform::from_xyz(0.0, 0.0, 0.0)
                     .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
@@ -913,18 +1027,26 @@ pub fn spawn_actors(
         let fac = Faction::from_u8(sim.agents.faction[i]);
         let is_boss = sim.agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss);
         let is_wildling = fac.is_wildling();
-        let scale = if is_boss {
+        let bound_resident = sim.life_sim.resident_for_agent(i);
+        let seller = bound_resident.is_some_and(|r| r.is_confectioner());
+        // A patrol assigned to the arcade can share a close shot with
+        // the customer, even when its simulation slot follows the crowd.
+        let stationed =
+            jianghu_world::qinghe::on_market(sim.agents.home_x_mm[i], sim.agents.home_z_mm[i]);
+        let scale = if seller || (is_boss && stationed) {
+            1.
+        } else if is_boss {
             1.28
         } else {
             0.94 + ((sim.agents.seed_id[i] & 0xF) as f32 * 0.008)
         };
         let has_hat = sim.agents.has_hat[i] != 0;
-        let bound_resident = sim.life_sim.resident_for_agent(i);
         let use_hm08_boss = is_boss && !dense_crowd;
         let use_hm08_citizen = !is_boss
-            && !dense_crowd
-            && (i < 64 || bound_resident.is_some())
-            && fac != Faction::Monk;
+            && (seller
+                || (!dense_crowd
+                    && (i < 64 || bound_resident.is_some() || stationed)
+                    && fac != Faction::Monk));
         let has_hm08_rig = !is_wildling && (use_hm08_boss || use_hm08_citizen);
 
         commands
@@ -950,7 +1072,8 @@ pub fn spawn_actors(
                     p.spawn((
                         Mesh3d(shadow_disc.clone()),
                         MeshMaterial3d(shadow_mat.clone()),
-                        Transform::from_xyz(0.0, 0.04, 0.0).with_scale(Vec3::new(1.38, 1.0, 0.94)),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.013, 0.0).with_scale(Vec3::new(1.38, 1.0, 0.94)),
                     ));
                     match fac {
                         Faction::WildlingDeer => {
@@ -1022,8 +1145,7 @@ pub fn spawn_actors(
                         BossSkinnedRig {
                             idx: i,
                             style,
-                            active_clip: 0,
-                            clip_time: 0.0,
+                            hand: None,
                         },
                         Hm08NpcRig {
                             sim_idx: i,
@@ -1040,30 +1162,34 @@ pub fn spawn_actors(
                         Visibility::Visible,
                     ));
                 } else if use_hm08_citizen {
-                    let (archetype, glb_handle, mood, scale_adj) = match fac {
-                        Faction::Scholar => (1u8, tex.glb_m38_scholar_su.clone(), 0u8, 1.0),
-                        Faction::SixDoorsConstable => {
-                            (3u8, tex.glb_m38_constable_zhan.clone(), 2u8, 1.0)
-                        }
-                        Faction::BlackwindBandit => {
-                            // Reserve full 191cm Shanwenjia Warlord armor for elite captains (1 in 3);
-                            // other ruffians wear varied Song merchant/patrol attire so street crowds stay natural!
-                            match i % 3 {
-                                0 => (4u8, tex.glb_m38_warlord_hu.clone(), 3u8, 0.94),
-                                1 => (2u8, tex.glb_m38_merchant_zhang.clone(), 3u8, 1.02),
-                                _ => (3u8, tex.glb_m38_constable_zhan.clone(), 3u8, 0.97),
+                    let (archetype, glb_handle, mood, scale_adj) = if seller {
+                        (2u8, tex.glb_m38_merchant_zhang.clone(), 1u8, 1.)
+                    } else {
+                        match fac {
+                            Faction::Scholar => (1u8, tex.glb_m38_scholar_su.clone(), 0u8, 1.0),
+                            Faction::SixDoorsConstable => {
+                                (3u8, tex.glb_m38_constable_zhan.clone(), 2u8, 1.0)
                             }
-                        }
-                        _ => {
-                            // Alternate authentic Song maiden (`Lin Wan`, 162.5cm) & merchant (`Zhang`, 171.5cm)
-                            if (i % 2) == 0 {
-                                (0u8, tex.glb_m38_heroine_linwan.clone(), 0u8, 1.0)
-                            } else {
-                                (2u8, tex.glb_m38_merchant_zhang.clone(), 1u8, 1.0)
+                            Faction::BlackwindBandit => {
+                                // Reserve full 191cm Shanwenjia Warlord armor for elite captains (1 in 3);
+                                // other ruffians wear varied Song merchant/patrol attire so street crowds stay natural!
+                                match i % 3 {
+                                    0 => (4u8, tex.glb_m38_warlord_hu.clone(), 3u8, 0.94),
+                                    1 => (2u8, tex.glb_m38_merchant_zhang.clone(), 3u8, 1.02),
+                                    _ => (3u8, tex.glb_m38_constable_zhan.clone(), 3u8, 0.97),
+                                }
+                            }
+                            _ => {
+                                // Alternate authentic Song maiden (`Lin Wan`, 162.5cm) & merchant (`Zhang`, 171.5cm)
+                                if (i % 2) == 0 {
+                                    (0u8, tex.glb_m38_heroine_linwan.clone(), 0u8, 1.0)
+                                } else {
+                                    (2u8, tex.glb_m38_merchant_zhang.clone(), 1u8, 1.0)
+                                }
                             }
                         }
                     };
-                    p.spawn((
+                    let mut model = p.spawn((
                         Hm08NpcRig {
                             sim_idx: i,
                             archetype,
@@ -1078,6 +1204,9 @@ pub fn spawn_actors(
                             .with_scale(Vec3::splat(scale_adj)),
                         Visibility::Visible,
                     ));
+                    if seller {
+                        model.insert(crate::confectionery::performance::Performer::new(true));
+                    }
                     // M39: If bound to a live Northern Song Takeout Runner (`食盒外卖跑堂`), attach
                     // the 3-tier cinnabar-and-gold `朱漆食盒` lacquer food-box swinging in hand!
                     if bound_resident.is_some_and(|r| r.is_takeout_runner) {
@@ -1251,7 +1380,8 @@ pub fn spawn_actors(
                         NpcLodDetail { idx: i },
                         Mesh3d(shadow_disc.clone()),
                         MeshMaterial3d(shadow_mat.clone()),
-                        Transform::from_xyz(0.0, 0.04, 0.0),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.013, 0.0),
                     ));
                     if is_combatant {
                         let sash_m = if fac == Faction::SixDoorsConstable {
@@ -1341,47 +1471,6 @@ pub fn spawn_actors(
         ..default()
     });
 
-    // Bespoke GPU-skinned boss armor palettes: [coat, cloak, sash, trim]
-    let boss_palettes: [[Handle<StandardMaterial>; 4]; 3] = [
-        [
-            // 0: Fortress Warlord (`伏牛堡主·镇山虎`) — charred bronze-iron + crimson war cloak + gold trim
-            tex.bare_steel
-                .to_material(materials, Color::srgb(0.24, 0.18, 0.14), 0.44, 0.72),
-            tex.linen_fabric
-                .to_material(materials, Color::srgb(0.58, 0.10, 0.08), 0.78, 0.0),
-            tex.linen_fabric
-                .to_material(materials, Color::srgb(0.82, 0.34, 0.10), 0.62, 0.08),
-            tex.brass
-                .to_material(materials, Color::srgb(0.94, 0.74, 0.28), 0.26, 0.90),
-        ],
-        [
-            // 1: Palace Sentinel (`玄宫镇陵·玄甲煞`) — obsidian tomb plate + shadow teal cloak + jade trim
-            tex.bare_steel
-                .to_material(materials, Color::srgb(0.11, 0.14, 0.16), 0.38, 0.80),
-            tex.linen_fabric
-                .to_material(materials, Color::srgb(0.08, 0.26, 0.25), 0.76, 0.0),
-            tex.linen_fabric
-                .to_material(materials, Color::srgb(0.62, 0.12, 0.18), 0.60, 0.06),
-            materials.add(StandardMaterial {
-                base_color: Color::srgb(0.26, 0.88, 0.74),
-                emissive: LinearRgba::new(0.16, 0.72, 0.58, 1.0),
-                perceptual_roughness: 0.30,
-                metallic: 0.55,
-                ..default()
-            }),
-        ],
-        [
-            // 2: Bandit Captain (`黑风哨长·独眼狼` / `黑风铁面头目`) — scorched charcoal + blood mantle + iron trim
-            tex.linen_fabric
-                .to_material(materials, Color::srgb(0.20, 0.17, 0.16), 0.82, 0.0),
-            tex.linen_fabric
-                .to_material(materials, Color::srgb(0.46, 0.10, 0.10), 0.80, 0.0),
-            tex.linen_fabric
-                .to_material(materials, Color::srgb(0.68, 0.18, 0.14), 0.68, 0.0),
-            tex.bare_steel
-                .to_material(materials, Color::srgb(0.56, 0.58, 0.62), 0.34, 0.84),
-        ],
-    ];
     let boss_fire_edge = materials.add(StandardMaterial {
         base_color: Color::linear_rgba(3.4, 1.15, 0.22, 1.0),
         unlit: true,
@@ -1467,7 +1556,8 @@ pub fn spawn_actors(
                 p.spawn((
                     Mesh3d(shadow_disc.clone()),
                     MeshMaterial3d(shadow_mat.clone()),
-                    Transform::from_xyz(0.0, 0.04, 0.0).with_scale(Vec3::new(2.35, 1.0, 1.25)),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.013, 0.0).with_scale(Vec3::new(2.35, 1.0, 1.25)),
                 ));
                 p.spawn((
                     WorldAssetRoot(tex.glb_song_warhorse.clone()),
@@ -1550,7 +1640,8 @@ pub fn spawn_actors(
                 boss.spawn((
                     Mesh3d(shadow_disc.clone()),
                     MeshMaterial3d(shadow_mat.clone()),
-                    Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(1.55, 1.0, 1.55)),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.013, 0.0).with_scale(Vec3::new(1.55, 1.0, 1.55)),
                 ));
                 // Subtle dramatic summit rim PointLight on the grandmaster
                 boss.spawn((
@@ -1704,7 +1795,8 @@ pub fn spawn_actors(
                 boss.spawn((
                     Mesh3d(shadow_disc.clone()),
                     MeshMaterial3d(shadow_mat.clone()),
-                    Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(1.65, 1.0, 1.65)),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.013, 0.0).with_scale(Vec3::new(1.65, 1.0, 1.65)),
                 ));
                 boss.spawn((
                     PointLight {
@@ -1809,7 +1901,8 @@ pub fn spawn_actors(
                 sq.spawn((
                     Mesh3d(shadow_disc.clone()),
                     MeshMaterial3d(shadow_mat.clone()),
-                    Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(1.25, 1.0, 1.25)),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.013, 0.0).with_scale(Vec3::new(1.25, 1.0, 1.25)),
                 ));
                 sq.spawn((
                     Hm08NpcRig {
@@ -1914,7 +2007,7 @@ pub fn spawn_actors(
         brass_mat,
         boss_fire_edge,
         boss_jade_edge,
-        boss_palettes,
+
         telegraph_fill,
         telegraph_ring,
         telegraph_arrow,
@@ -2055,13 +2148,9 @@ pub fn sync_player_and_telegraph(
     }
 
     if let Ok(mut ptf) = player_q.single_mut() {
-        let dt = dt_step.seconds.clamp(0.004, 0.05);
+        let dt = dt_step.seconds.clamp(0.0, 0.05);
         let raw_yaw = sim_yaw_rad(p.yaw_u16);
-        let speed_mps =
-            ((f32::from(p.vel_x_mm as i16)).hypot(f32::from(p.vel_z_mm as i16)) * 0.001).max(
-                ((i64::from(p.vel_x_mm).pow(2) + i64::from(p.vel_z_mm).pow(2)) as f32).sqrt()
-                    * 0.001,
-            );
+        let speed_mps = m(p.vel_x_mm).hypot(m(p.vel_z_mm));
         if !smoother.initialized {
             smoother.initialized = true;
             smoother.smoothed_yaw = raw_yaw;
@@ -2072,7 +2161,9 @@ pub fn sync_player_and_telegraph(
         let yaw_err = wrap_angle_diff(raw_yaw, smoother.smoothed_yaw);
         let yaw_delta = yaw_err * yaw_alpha;
         smoother.smoothed_yaw += yaw_delta;
-        smoother.yaw_rate = (yaw_delta / dt).clamp(-8.0, 8.0);
+        if dt > 0.0 {
+            smoother.yaw_rate = (yaw_delta / dt).clamp(-8.0, 8.0);
+        }
         let spd_alpha = 1.0 - (-11.0 * dt).exp();
         smoother.smoothed_speed_mps += (speed_mps - smoother.smoothed_speed_mps) * spd_alpha;
 
@@ -2082,9 +2173,7 @@ pub fn sync_player_and_telegraph(
         } else {
             0.0
         };
-        let on_stair_slope = p.elevation_mm > 150
-            && (p.elevation_mm % 3_450) > 220
-            && (p.elevation_mm % 3_450) < 3_250;
+        let on_stair_slope = use_stair_gait(p.x_mm, p.z_mm, p.elevation_mm);
         // M39 ROOT-CAUSE FIX: When the 27-joint foot-pinned HM08 skeleton is linked, ZERO rigid
         // pogo-stick vertical `bob` or `crouch` offset on `PlayerRoot`! Feet stay glued to the ground.
         let (bob, crouch, ground_pad) = if rig_ctrl.linked {
@@ -2437,8 +2526,7 @@ pub fn sync_hero_skinned_animation(
     } else {
         0.0
     };
-    let on_stair_slope =
-        p.elevation_mm > 150 && (p.elevation_mm % 3_450) > 220 && (p.elevation_mm % 3_450) < 3_250;
+    let on_stair_slope = use_stair_gait(p.x_mm, p.z_mm, p.elevation_mm);
     let airborne = p.vel_y_mm.abs() > 180;
     let extra_spin =
         if p.action_ticks > 0 && p.action_total > 0 && p.last_delivery == DeliveryKind::Whirlwind {
@@ -2472,7 +2560,7 @@ pub fn sync_hero_skinned_animation(
         (-smoother.yaw_rate * 0.032 * (smoother.smoothed_speed_mps / 2.2).clamp(0.0, 1.0))
             .clamp(-0.11, 0.11)
     };
-    let lean_alpha = 1.0 - (-9.5 * dt_step.seconds.clamp(0.004, 0.05)).exp();
+    let lean_alpha = 1.0 - (-9.5 * dt_step.seconds.clamp(0.0, 0.05)).exp();
     smoother.smoothed_pitch += (target_pitch - smoother.smoothed_pitch) * lean_alpha;
     smoother.smoothed_bank += (target_bank - smoother.smoothed_bank) * lean_alpha;
     let forward_pitch = smoother.smoothed_pitch;
@@ -2521,7 +2609,15 @@ pub fn sync_hero_skinned_animation(
     rig_tf.scale = Vec3::ONE;
 
     // Velocity-hysteresis locomotion tier (eliminates Walk/Idle/Run chatter around start/stop!)
-    let v_mps = smoother.smoothed_speed_mps;
+    // A full-speed first step must already use the matching clip and
+    // cadence. Keep the existing yaw, bank and braking envelopes.
+    let v_mps = if jianghu_world::linan::SITE.contains(p.x_mm, p.z_mm) {
+        smoother
+            .smoothed_speed_mps
+            .max(m(p.vel_x_mm).hypot(m(p.vel_z_mm)))
+    } else {
+        smoother.smoothed_speed_mps
+    };
     smoother.loco_tier = match smoother.loco_tier {
         0 => {
             if v_mps > 2.95 {
@@ -2551,8 +2647,7 @@ pub fn sync_hero_skinned_animation(
             }
         }
     };
-    // M75 (`v38` + `SOTA_CHARGEN_V2`) Stride-Locked 3-Rocker Speed (`0.32..=1.55`, 0.00% braking foot slip)
-    // + Dedicated High-Knee `Climb_Stairs` (Clip 5) on mountain & multi-storey stair slopes!
+    // Selection and cadence are separate from contact correction.
     let (target_clip, speed, blend_s, looping) = if p.ultimate_iframe_ticks > 0 {
         (RIG_CLIP_SLASH, 1.15f32, 0.14f32, true)
     } else if p.interact_anim_ticks > 0
@@ -2568,15 +2663,18 @@ pub fn sync_hero_skinned_animation(
         let climb_spd = (v_mps / 0.92).clamp(0.35, 1.45);
         (RIG_CLIP_ULT, climb_spd, 0.24, true)
     } else if p.dash_ticks > 0 || airborne || smoother.loco_tier == 2 {
-        let run_spd = if p.on_rooftop {
+        let run_spd = if jianghu_world::linan::SITE.contains(p.x_mm, p.z_mm) {
+            // About 0.96 m between run samples 3 and 17.
+            (v_mps / 2.06).clamp(0.78, 2.05)
+        } else if p.on_rooftop {
             (v_mps / 2.55).clamp(0.92, 1.65)
         } else {
-            (v_mps / 2.60).clamp(0.78, 1.60)
+            (v_mps / 2.85).clamp(0.78, 1.60)
         };
         (RIG_CLIP_RUN, run_spd, 0.24, true)
     } else if smoother.loco_tier == 1 {
-        // Exact v38 natural stride speed (`1.43 m / 1.20 s = 1.192 m/s`) clamped `0.32..=1.55`!
-        let walk_spd = (v_mps / 1.192).clamp(0.32, 1.55);
+        // 1.43 m over 34 retained frames at 30 Hz.
+        let walk_spd = (v_mps / 1.262).clamp(0.32, 1.65);
         (RIG_CLIP_WALK, walk_spd, 0.28, true)
     } else {
         (RIG_CLIP_IDLE, 0.96, 0.34, true)
@@ -2816,9 +2914,12 @@ pub fn sync_hero_skinned_animation(
                     }
                     active.set_speed(speed);
                     active.seek_to(rig_ctrl.clip_time);
-                    commands
-                        .entity(pe)
-                        .insert((AnimationGraphHandle(rig_ctrl.graph.clone()), tr));
+                    commands.entity(pe).insert((
+                        AnimationGraphHandle(rig_ctrl.graph.clone()),
+                        tr,
+                        Hm08Gait::new(&rig_ctrl.nodes),
+                        footing::LakeFeet::hero(rig_root),
+                    ));
                 }
                 Some(mut tr) => {
                     if clip_changed || !player.is_playing_animation(node) {
@@ -2906,7 +3007,13 @@ pub fn sync_hero_activity_bones_and_weapons(
     let m85_peaceful_prop = sim.festivals.chabaixi_player.whisk_stage > 0
         || sim.festivals.boat_ride.boarded_boat_idx.is_some()
         || sim.weather.wetness_bps >= 4_200;
-    let show_weapon = !m85_peaceful_prop
+    let stroll = (jianghu_world::linan::SITE.contains(sim.player.x_mm, sim.player.z_mm)
+        || on_long_street(sim))
+        && sim.squads_lairs.active_lair.is_none()
+        && sim.player.action_ticks == 0
+        && act == ActivityKind::None;
+    let show_weapon = !stroll
+        && !m85_peaceful_prop
         && matches!(
             act,
             ActivityKind::None | ActivityKind::Hostile | ActivityKind::Robbery
@@ -2938,7 +3045,7 @@ pub fn sync_hero_activity_bones_and_weapons(
         };
     }
 
-    let dt = dt_step.seconds.clamp(1.0 / 120.0, 0.08);
+    let dt = dt_step.seconds.clamp(0.0, 0.08);
     let t_world = sim.tick as f32 / 60.0;
     let speed_mm = ((i64::from(p.vel_x_mm).pow(2) + i64::from(p.vel_z_mm).pow(2)) as f32).sqrt();
     let run_blend = ((speed_mm - 260.0) / 3_600.0).clamp(0.0, 1.0);
@@ -3454,66 +3561,57 @@ pub fn sync_hero_activity_bones_and_weapons(
         let target_pos = jb.rest_pos + d_pos;
         let target_rot =
             jb.rest_rot * Quat::from_euler(EulerRot::XYZ, d_euler.x, d_euler.y, d_euler.z);
-        jb.cur_pos = jb.cur_pos.lerp(target_pos, alpha);
-        jb.cur_rot = jb.cur_rot.slerp(target_rot, alpha);
+        if alpha > 0.0 {
+            jb.cur_pos = jb.cur_pos.lerp(target_pos, alpha);
+            jb.cur_rot = jb.cur_rot.slerp(target_rot, alpha);
+        }
         tf.translation = jb.cur_pos;
         tf.rotation = jb.cur_rot;
     }
 }
 
-/// Shares the 15-bone GPU-skinned `rig_humanoid_song.glb` `AnimationGraph` across named Tier-0
-/// raid bosses (`镇山虎`, `玄甲煞`, `独眼狼`, `黑风铁面头目`), remapping each archetype's PBR armor
-/// palette and socketing a bespoke warblade / tomb halberd straight onto `forearm_r`.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+/// HM08 owns playback. Bind the encounter prop once per loaded hierarchy
+/// and keep its visibility independent of how often this rig is streamed.
 pub fn sync_boss_skinned_animations(
     mut commands: Commands,
     sim_res: Res<crate::SimRes>,
-    dt_step: Res<crate::FrameSimDelta>,
     actor_res: Res<ActorMaterials>,
-    rig_ctrl: Res<HeroRigController>,
-    mats: Res<Assets<StandardMaterial>>,
-    children_q: Query<&Children>,
-    name_q: Query<&Name>,
+    hierarchy: (Query<&Children>, Query<&Name>),
     socketed_q: Query<(Has<WeaponSocketBound>, Has<BossCrestBound>)>,
     mut boss_q: Query<(Entity, &mut BossSkinnedRig)>,
-    mut anim_q: Query<(
-        Entity,
-        &mut AnimationPlayer,
-        Option<&mut AnimationTransitions>,
-    )>,
-    mut mat_q: Query<&mut MeshMaterial3d<StandardMaterial>, Without<HeroRigMatBound>>,
+    mut prop_q: Query<(&EncounterProp, &mut Visibility)>,
 ) {
+    let (children_q, name_q) = hierarchy;
     let sim = &sim_res.0;
+    let gear = |i: usize| {
+        let a = &sim.agents;
+        let trading = jianghu_world::qinghe::on_market(a.rel_x_mm[i], a.rel_z_mm[i]);
+        if a.ai_state[i] != AI_DEAD
+            && (!trading
+                || a.anim_state[i] == ANIM_ATTACK
+                || matches!(
+                    a.ai_state[i],
+                    jianghu_sim::AI_ATTACK | jianghu_sim::AI_CHASE
+                )
+                || sim.boss_telegraphs.iter().any(|t| t.caster_idx == i as u32))
+        {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        }
+    };
+    for (prop, mut visibility) in &mut prop_q {
+        visibility.set_if_neq(gear(prop.0));
+    }
     for (root_ent, mut boss) in &mut boss_q {
         let idx = boss.idx;
-        if idx >= sim.agents.tier0_count {
+        if idx >= sim.agents.tier0_count
+            || boss
+                .hand
+                .is_some_and(|hand| socketed_q.get(hand).is_ok_and(|(ready, _)| ready))
+        {
             continue;
         }
-        let alive = sim.agents.ai_state[idx] != AI_DEAD;
-        let casting_tg = sim
-            .boss_telegraphs
-            .iter()
-            .any(|t| t.caster_idx == idx as u32);
-        let (target_clip, speed, blend_s, looping) = if !alive {
-            (RIG_CLIP_IDLE, 0.0f32, 0.12f32, false)
-        } else if casting_tg {
-            (RIG_CLIP_ULT, 0.95, 0.10, true)
-        } else if sim.agents.anim_state[idx] == ANIM_ATTACK {
-            (RIG_CLIP_SLASH, 1.55, 0.08, true)
-        } else if sim.agents.anim_state[idx] == ANIM_RUN {
-            (RIG_CLIP_RUN, 1.18, 0.10, true)
-        } else {
-            (RIG_CLIP_IDLE, 0.85, 0.14, true)
-        };
-        let clip_changed = boss.active_clip != target_clip;
-        if clip_changed {
-            boss.active_clip = target_clip;
-            boss.clip_time = 0.0;
-        } else if speed > 0.0 {
-            boss.clip_time += dt_step.seconds * speed;
-        }
-
-        let pal = &actor_res.boss_palettes[(boss.style as usize).min(2)];
         let style = boss.style;
         let mut stack = vec![root_ent];
         while let Some(ent) = stack.pop() {
@@ -3531,6 +3629,7 @@ pub fn sync_boss_skinned_animations(
                         });
                 }
                 if (name.as_str() == "R_Hand" || name.as_str() == "forearm_r") && !has_wep {
+                    boss.hand = Some(ent);
                     let wep_off = if name.as_str() == "R_Hand" {
                         Vec3::new(0.0, 0.06, 0.02)
                     } else {
@@ -3544,7 +3643,8 @@ pub fn sync_boss_skinned_animations(
                                 Transform::from_translation(wep_off).with_rotation(
                                     Quat::from_euler(EulerRot::XYZ, 0.78, 0.0, -0.08),
                                 ),
-                                Visibility::Visible,
+                                EncounterProp(idx),
+                                gear(idx),
                             ))
                             .with_children(|w| {
                                 if style == 1 {
@@ -3601,20 +3701,7 @@ pub fn sync_boss_skinned_animations(
                         });
                 }
             }
-            if let Ok(_mat_h) = mat_q.get_mut(ent) {
-                let _ = (&mats, pal);
-                commands.entity(ent).insert(HeroRigMatBound);
-            }
-            let _ = (
-                &rig_ctrl,
-                &mut anim_q,
-                target_clip,
-                speed,
-                blend_s,
-                looping,
-                clip_changed,
-                &dt_step,
-            );
+
             if let Ok(kids) = children_q.get(ent) {
                 stack.extend(kids.iter());
             }
@@ -3645,28 +3732,36 @@ pub fn sync_hm08_facs_and_npc_clips(
         Option<&mut AnimationTransitions>,
     )>,
     mut morph_q: Query<&mut MorphWeights>,
+    mut family: Local<Vec<Entity>>,
 ) {
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
 
-    // Helper: write 10-FACS weights onto every synced facial mesh (Body, LashesAndBrows, Teeth, Tongue)
-    let apply_facs_tree = |root: Entity,
-                           weights: [f32; 10],
-                           children_q: &Query<&Children>,
-                           morph_q: &mut Query<&mut MorphWeights>| {
-        let mut stack = vec![root];
-        while let Some(e) = stack.pop() {
-            if let Ok(mut mw) = morph_q.get_mut(e) {
-                let slice = mw.weights_mut();
-                if slice.len() >= 10 {
-                    slice[..10].copy_from_slice(&weights);
+    // Scenes load incrementally. Walk each current tree once, reusing
+    // the same storage across actors and frames. The animation player
+    // and the morph targets need not be siblings.
+    let mut apply_facs_tree =
+        |root: Entity, weights: [f32; 10], grip: f32, nodes: &mut Vec<Entity>| {
+            nodes.clear();
+            nodes.push(root);
+            let mut i = 0;
+            while i < nodes.len() {
+                let e = nodes[i];
+                i += 1;
+                if let Ok(mut mw) = morph_q.get_mut(e) {
+                    let slice = mw.weights_mut();
+                    if slice.len() >= 10 {
+                        slice[..10].copy_from_slice(&weights);
+                        if slice.len() == 11 {
+                            slice[10] = grip;
+                        }
+                    }
+                }
+                if let Ok(kids) = children_q.get(e) {
+                    nodes.extend(kids.iter());
                 }
             }
-            if let Ok(kids) = children_q.get(e) {
-                stack.extend(kids.iter());
-            }
-        }
-    };
+        };
 
     // 1. Hero (*Xingzhe*) Live 10-FACS facial expression driven by real combat/vital/social state!
     if let Ok(hero_root) = hero_rig_q.single() {
@@ -3701,15 +3796,30 @@ pub fn sync_hm08_facs_and_npc_clips(
         } else if p.guard_ticks > 0 || p.dash_ticks > 0 {
             w[4] = 0.60; // Focused BrowFurrow
             w[8] = 0.32; // Confident SmirkAsym
+        } else if sim.active_region == jianghu_world::WorldRegionId::LinanWestLake {
+            w[1] = 0.055 + 0.025 * (t * 0.7).sin();
+            w[3] = 0.04;
         } else {
             // Calm poised wuxia hero expression with subtle breathing & warmth
             w[1] = 0.22 + 0.08 * (t * 0.7).sin();
             w[8] = 0.14;
             w[3] = 0.08;
         }
-        apply_facs_tree(hero_root, w, &children_q, &mut morph_q);
+        if sim.counter.phase != jianghu_sim::sim::confection::Sale::Ready {
+            w = crate::confectionery::expression(sim, false);
+        }
+        apply_facs_tree(
+            hero_root,
+            w,
+            crate::confectionery::grip(sim, false),
+            &mut family,
+        );
     }
 
+    let seller = sim
+        .counter_server()
+        .filter(|_| sim.active_region == jianghu_world::WorldRegionId::QingheTown);
+    let baker = sim.confectioner().map(|r| r.agent_idx);
     // 2. All HM08 27-Joint Northern Song NPCs, Bosses & Streamed Regional Travelers!
     for (root_ent, mut rig) in &mut npc_rig_q {
         let arch = (rig.archetype as usize).min(4);
@@ -3735,6 +3845,13 @@ pub fn sync_hm08_facs_and_npc_clips(
                 }
             } else if moving {
                 1usize // Walk_Personality or Warlord Swagger_Strut (velocity-locked!)
+            } else if seller == Some(i) {
+                use jianghu_sim::sim::confection::Sale;
+                match sim.counter.phase {
+                    Sale::Ready => 0,
+                    Sale::Quote | Sale::SoldOut | Sale::Unable | Sale::ShortOfCash => 2,
+                    _ => 0,
+                }
             } else if let Some(res) = live_res {
                 // M39 Drive expressive HM08 life-routine animations directly from `LivingResident::goal`!
                 use jianghu_sim::LiveActivityGoal as G;
@@ -3757,14 +3874,11 @@ pub fn sync_hm08_facs_and_npc_clips(
                     }
                     _ => 0usize,
                 }
-            } else if ((sim.tick / 360) as usize + i).is_multiple_of(5) {
-                3usize
             } else {
+                // No reason to throw a full-arm greeting into the next stall.
                 0usize
             };
-            // M75 (`v38` Exact Stride-Speed Locking): lock `Walk_Natural` playback to each
-            // archetype's natural Perry & Burnfield 3-Rocker stride velocity with `0.32..=1.48`
-            // braking clamp -> `0.00%` foot slip across Qinghe, markets & convoy ambushes!
+            // Match approximate walk cadence by rig. The rate is not a measure of foot contact.
             let nat_walk_mps = match arch {
                 0 => 1.10f32, // Lin Wan (162.5cm)
                 1 => 1.17,    // Scholar Su (176cm)
@@ -3817,6 +3931,18 @@ pub fn sync_hm08_facs_and_npc_clips(
                 fw[4] = 0.88; // BrowFurrow
                 fw[7] = 0.76; // SneerAngry
                 fw[2] = if attacking { 0.36 } else { 0.08 };
+            } else if baker == Some(rig.sim_idx) {
+                // Check the shelf in silence. Reserve the greeting for an
+                // actual customer, even when the merchant clip is playing.
+                if sim.agents.ai_state[rig.sim_idx] == jianghu_sim::agents::AI_FLEE
+                    || sim.agents.hit_flash[rig.sim_idx] > 0
+                {
+                    fw[4] = 0.68;
+                    fw[2] = 0.21;
+                } else {
+                    fw[1] = 0.075;
+                    fw[3] = 0.04;
+                }
             } else if rig.mood == 1 {
                 // Joyful merchant / tea-shed host
                 fw[1] = 0.86; // Smile
@@ -3841,13 +3967,20 @@ pub fn sync_hm08_facs_and_npc_clips(
                 };
             }
         }
-        apply_facs_tree(root_ent, fw, &children_q, &mut morph_q);
+        if seller == Some(rig.sim_idx) {
+            fw = crate::confectionery::expression(sim, true);
+        }
+        let grip = if seller == Some(rig.sim_idx) {
+            crate::confectionery::grip(sim, true)
+        } else {
+            0.
+        };
+        apply_facs_tree(root_ent, fw, grip, &mut family);
 
         // Bind & drive C2 foot-pinned NLA `AnimationPlayer`
         let graph_h = &hm08_lib.graphs[arch];
         let node = hm08_lib.nodes[arch][target_clip];
-        let mut stack = vec![root_ent];
-        while let Some(ent) = stack.pop() {
+        for &ent in family.iter() {
             if let Ok((pe, mut player, maybe_tr)) = anim_q.get_mut(ent) {
                 match maybe_tr {
                     None => {
@@ -3858,9 +3991,11 @@ pub fn sync_hm08_facs_and_npc_clips(
                         }
                         active.set_speed(speed);
                         active.seek_to(rig.clip_time);
-                        commands
-                            .entity(pe)
-                            .insert((AnimationGraphHandle(graph_h.clone()), tr));
+                        commands.entity(pe).insert((
+                            AnimationGraphHandle(graph_h.clone()),
+                            tr,
+                            Hm08Gait::for_actor(&hm08_lib, arch),
+                        ));
                     }
                     Some(mut tr) => {
                         if clip_changed || !player.is_playing_animation(node) {
@@ -3878,9 +4013,6 @@ pub fn sync_hm08_facs_and_npc_clips(
                         }
                     }
                 }
-            }
-            if let Ok(kids) = children_q.get(ent) {
-                stack.extend(kids.iter());
             }
         }
     }
@@ -3980,8 +4112,7 @@ pub fn sync_npcs_and_projectiles(
         })
         .unwrap_or(1.0);
 
-    let dt = dt_step.seconds.clamp(0.004, 0.05);
-    let yaw_alpha = 1.0 - (-10.5 * dt).exp();
+    let yaw_alpha = NpcMotionSmoother::response(dt_step.seconds);
     let mut lod_counts = [0usize; 3];
     for (tag, mut sm, mut tf) in &mut npc_q {
         let i = tag.idx;
@@ -4001,13 +4132,7 @@ pub fn sync_npcs_and_projectiles(
             + i64::from(sim.agents.vel_z_mm[i]).pow(2)) as f32)
             .sqrt()
             * 0.001;
-        if !sm.initialized {
-            sm.initialized = true;
-            sm.smoothed_yaw = raw_yaw;
-            sm.smoothed_speed_mps = raw_spd;
-        }
-        sm.smoothed_yaw += wrap_angle_diff(raw_yaw, sm.smoothed_yaw) * yaw_alpha;
-        sm.smoothed_speed_mps += (raw_spd - sm.smoothed_speed_mps) * yaw_alpha;
+        sm.sample(raw_yaw, raw_spd, yaw_alpha);
 
         let phase_n = (f32::from(sim.agents.anim_phase[i]) / 65_536.0) * std::f32::consts::TAU;
         let ground_y = m(sim
@@ -4742,6 +4867,77 @@ pub fn sync_m81_squads_and_lair_props(
     }
 }
 
+fn on_long_street(s: &jianghu_sim::SimWorld) -> bool {
+    s.active_region == jianghu_world::WorldRegionId::QingheTown
+        && s.player.floor_level == 0
+        && !s.player.on_rooftop
+        && s.player.active_building.is_none()
+        && jianghu_world::qinghe::long_street(s.player.x_mm, s.player.z_mm)
+}
+
+// A loaded hand is stable. Revisit the hierarchy only if a streamed
+// scene has replaced it. Do not walk every child of every actor every tick.
+#[derive(Component)]
+pub(crate) struct BoundHand(
+    Entity,
+    Option<(crate::biomech_v11::SongHandPropKind, Entity)>,
+);
+
+// A scheduled meal is a destination. Only use a work pose on arrival.
+// Give a carried delivery precedence over an entertainment prop. No
+// substitute for a basket, tray or group of medicines at the hand socket.
+fn resident_item(
+    goal: jianghu_sim::LiveActivityGoal,
+    carried: jianghu_sim::CarriedPropKind,
+    working: bool,
+    arch: u8,
+) -> Option<crate::biomech_v11::SongHandPropKind> {
+    use crate::biomech_v11::SongHandPropKind as Item;
+    use jianghu_sim::{CarriedPropKind as Carry, LiveActivityGoal as Goal};
+    if !working {
+        return None;
+    }
+    match (goal, carried) {
+        (_, Carry::LacquerFoodBox | Carry::HerbSatchel | Carry::MarketBasket) => None,
+        (_, Carry::WineFlagon) => Some(Item::LacquerWineGourd),
+        (Goal::WhiskingTea | Goal::TeaContestSocial, _) => Some(Item::BambooTeaWhisk),
+        (Goal::MonasticSutra, _) => Some(Item::CalligraphyScroll),
+        (Goal::GreetingNeighbor, Carry::None) if arch == 1 => Some(Item::FoldingSilkFan),
+        (Goal::CookingWok, Carry::None) => Some(Item::SongIronCleaver),
+        _ => None,
+    }
+}
+
+#[test]
+fn qinghe_hands_agree_with_work_and_release_props_in_transit() {
+    use crate::biomech_v11::SongHandPropKind as Item;
+    use jianghu_sim::{CarriedPropKind as Carry, LiveActivityGoal as Goal};
+    assert_eq!(
+        resident_item(Goal::WhiskingTea, Carry::TeaTray, true, 2),
+        Some(Item::BambooTeaWhisk)
+    );
+    assert_eq!(
+        resident_item(Goal::WhiskingTea, Carry::TeaTray, false, 2),
+        None
+    );
+    assert_eq!(
+        resident_item(Goal::WhiskingTea, Carry::LacquerFoodBox, true, 2),
+        None
+    );
+    assert_eq!(
+        resident_item(Goal::MiddayDining, Carry::None, true, 2),
+        None
+    );
+    assert_eq!(
+        resident_item(Goal::MiddayDining, Carry::WineFlagon, true, 2),
+        Some(Item::LacquerWineGourd)
+    );
+    assert_eq!(
+        resident_item(Goal::MarketShopping, Carry::MarketBasket, true, 3),
+        None
+    );
+}
+
 /// M85 — Live `v11 / v12` Song Character Biomechanics, 1-DOF Gravity Prop Pendulum, `0.24 Hz`
 /// Thoracic Breathing & 8 Action-Grounded Sculpted Song Hand-Prop Sockets (`AR7 64/64`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -4752,6 +4948,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
     tod: Res<crate::TimeOfDay>,
     tex: Res<crate::textures::ProceduralTextures>,
     mut telemetry: ResMut<crate::biomech_v11::SongBiomechV11Telemetry>,
+    mut npc_pendulum_by_idx: Local<Vec<(f32, Option<crate::biomech_v11::SongHandPropKind>)>>,
     mut hero_q: Query<
         (Entity, Option<&mut crate::biomech_v11::SongBiomechV11State>),
         With<PlayerSkinnedRig>,
@@ -4766,7 +4963,10 @@ pub fn sync_m85_biomech_v11_and_hand_props(
     >,
     children_q: Query<&Children>,
     name_q: Query<&Name>,
-    bound_q: Query<Has<crate::biomech_v11::NpcHandPropsBound>>,
+    bound_q: Query<(
+        Has<crate::biomech_v11::NpcHandPropsBound>,
+        Option<&BoundHand>,
+    )>,
     mut prop_q: Query<(
         &crate::biomech_v11::SongHandPropVisual,
         &mut Transform,
@@ -4781,7 +4981,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
     use jianghu_sim::{AI_DEAD, ANIM_ATTACK};
 
     let sim = &sim_res.0;
-    let dt = dt_step.seconds.clamp(1.0 / 120.0, 0.05);
+    let dt = dt_step.seconds.clamp(0.0, 0.05);
     let t = sim.tick as f32 / 60.0;
     let rain_wet = sim.weather.wetness_bps as f32 / 10_000.0;
     let wind_gust = (sim.weather.wind_x_bps as f32 / 10_000.0) * (t * 1.4).sin() * 0.45;
@@ -4801,7 +5001,16 @@ pub fn sync_m85_biomech_v11_and_hand_props(
     let p_speed_mps =
         ((p.vel_x_mm as f32 * p.vel_x_mm as f32 + p.vel_z_mm as f32 * p.vel_z_mm as f32).sqrt())
             * 0.001;
-    let hero_active_prop: Option<SongHandPropKind> = if p.action_ticks > 0
+    let bound = |e| bound_q.get(e).is_ok_and(|(b, _)| b);
+    let attached = |root| {
+        bound_q
+            .get(root)
+            .is_ok_and(|(_, q)| q.is_some_and(|hand| bound(hand.0)))
+    };
+    let merchant = sim.confectioner().map(|r| r.agent_idx);
+    let hero_active_prop: Option<SongHandPropKind> = if sim.festivals.west_pier.engaged()
+        || sim.in_shop_front()
+        || p.action_ticks > 0
         || p.combo_timer > 0
         || matches!(
             p.active_activity,
@@ -4823,7 +5032,17 @@ pub fn sync_m85_biomech_v11_and_hand_props(
                 Some(SongHandPropKind::FoldingSilkFan)
             }
             ActivityKind::Relax => Some(SongHandPropKind::CalligraphyScroll),
-            ActivityKind::None if is_night_or_fest => Some(SongHandPropKind::SilkLotusLantern),
+            // The imported lantern pose is a stationary hold. With a
+            // swinging arm the handle can cross the face or a bridge post.
+            ActivityKind::None
+                if is_night_or_fest
+                    && !on_long_street(sim)
+                    && (sim.active_region != jianghu_world::WorldRegionId::LinanWestLake
+                        || (p_speed_mps < 0.10
+                            && (tod.phase >= 0.79 || sim.festivals.manual_override_ticks > 0))) =>
+            {
+                Some(SongHandPropKind::SilkLotusLantern)
+            }
             _ => None,
         }
     };
@@ -4848,51 +5067,59 @@ pub fn sync_m85_biomech_v11_and_hand_props(
         }
 
         // Socket all 8 sculpted M85 hand props onto Hero's `R_Hand` bone once
-        let mut stack = vec![hero_root];
-        while let Some(ent) = stack.pop() {
-            if let Ok(name) = name_q.get(ent)
-                && name.as_str() == "R_Hand"
-                && !bound_q.get(ent).unwrap_or(false)
-            {
-                commands
-                    .entity(ent)
-                    .insert(NpcHandPropsBound)
-                    .with_children(|hand| {
-                        for kind in SongHandPropKind::ALL {
-                            let tf = kind.hand_socket_transform();
-                            hand.spawn((
-                                SongHandPropVisual {
-                                    kind,
-                                    is_hero: true,
-                                    owner_sim_idx: usize::MAX,
-                                    base_rot: tf.rotation,
-                                },
-                                WorldAssetRoot(tex.glb_m85_hand_props[kind as usize].clone()),
-                                tf,
-                                Visibility::Hidden,
-                            ));
-                        }
-                    });
-                break;
-            }
-            if let Ok(kids) = children_q.get(ent) {
-                stack.extend(kids.iter());
+        if !attached(hero_root) {
+            let mut stack = vec![hero_root];
+            while let Some(ent) = stack.pop() {
+                if let Ok(name) = name_q.get(ent)
+                    && name.as_str() == "R_Hand"
+                    && !bound(ent)
+                {
+                    commands.entity(hero_root).insert(BoundHand(ent, None));
+                    commands
+                        .entity(ent)
+                        .insert(NpcHandPropsBound)
+                        .with_children(|hand| {
+                            for kind in SongHandPropKind::ALL {
+                                let tf = kind.hand_socket_transform();
+                                hand.spawn((
+                                    SongHandPropVisual {
+                                        kind,
+                                        is_hero: true,
+                                        owner_sim_idx: usize::MAX,
+                                        base_rot: tf.rotation,
+                                    },
+                                    WorldAssetRoot(tex.glb_m85_hand_props[kind as usize].clone()),
+                                    tf,
+                                    Visibility::Hidden,
+                                ));
+                            }
+                        });
+                    break;
+                }
+                if let Ok(kids) = children_q.get(ent) {
+                    stack.extend(kids.iter());
+                }
             }
         }
     }
 
     // 2. All live HM08 Northern Song NPCs (`v11/v12` solver + action-grounded single hand prop)
-    let mut npc_pendulum_by_idx: Vec<(usize, f32, bool)> = Vec::new();
+    npc_pendulum_by_idx.clear();
+    npc_pendulum_by_idx.resize(sim.agents.tier0_count, (0.0, None));
     for (root_ent, rig, maybe_bio) in &mut npc_q {
-        let (alive, attacking, spd_mps, goal) = if rig.sim_idx < sim.agents.tier0_count {
+        let (alive, attacking, spd_mps, resident) = if rig.sim_idx < sim.agents.tier0_count {
             let i = rig.sim_idx;
             let alive = sim.agents.ai_state[i] != AI_DEAD;
             let attacking = sim.agents.anim_state[i] == ANIM_ATTACK;
             let spd_sq =
                 i64::from(sim.agents.vel_x_mm[i]).pow(2) + i64::from(sim.agents.vel_z_mm[i]).pow(2);
             let spd_mps = (spd_sq as f32).sqrt() * 0.001;
-            let goal = sim.life_sim.resident_for_agent(i).map(|r| r.goal);
-            (alive, attacking, spd_mps, goal)
+            (
+                alive,
+                attacking,
+                spd_mps,
+                sim.life_sim.resident_for_agent(i),
+            )
         } else {
             (true, false, 0.0, None)
         };
@@ -4917,53 +5144,101 @@ pub fn sync_m85_biomech_v11_and_hand_props(
                 0.0
             }
         };
-        if rig.sim_idx != usize::MAX {
-            npc_pendulum_by_idx.push((rig.sim_idx, pend, alive && !attacking));
-        }
-
-        // Socket one deterministic role-matched sculpted Song hand prop onto each HM08 NPC `R_Hand`
-        if let Some(prop_kind) = resolve_npc_hand_prop(
-            goal,
-            rig.archetype,
-            if rig.sim_idx == usize::MAX {
-                (rig.seed_phase * 100.0) as usize
+        let current = bound_q
+            .get(root_ent)
+            .ok()
+            .and_then(|(_, hand)| hand)
+            .filter(|hand| bound(hand.0));
+        // Live residents own their carried item. Streamed festival extras
+        // have no simulation goal and use the authored regional fallback.
+        let desired = if merchant == Some(rig.sim_idx)
+            || sim
+                .agents
+                .cold
+                .get(&(rig.sim_idx as u32))
+                .is_some_and(|a| a.is_boss)
+            || !alive
+            || attacking
+        {
+            None
+        } else if let Some(r) = resident {
+            resident_item(
+                r.goal,
+                r.carried_prop,
+                r.wp_idx >= r.wp_len && r.dwell_ticks > 0,
+                rig.archetype,
+            )
+        } else if rig.sim_idx < sim.agents.tier0_count
+            && jianghu_world::qinghe::on_market(
+                sim.agents.rel_x_mm[rig.sim_idx],
+                sim.agents.rel_z_mm[rig.sim_idx],
+            )
+        {
+            // No role or weather prop has a carry animation in this lane.
+            None
+        } else {
+            let index = if rig.sim_idx == usize::MAX {
+                (rig.seed_phase * 100.) as usize
             } else {
                 rig.sim_idx
-            },
-            is_night_or_fest,
-            rain_wet,
-            false,
-        ) {
+            };
+            resolve_npc_hand_prop(
+                None,
+                rig.archetype,
+                index,
+                is_night_or_fest,
+                rain_wet,
+                false,
+            )
+        };
+        if let Some(slot) = npc_pendulum_by_idx.get_mut(rig.sim_idx) {
+            *slot = (pend, desired);
+        }
+        if current.and_then(|h| h.1.map(|(kind, _)| kind)) == desired {
+            continue;
+        }
+        let hand = if let Some(old) = current {
+            if let Some((_, child)) = old.1 {
+                commands.entity(child).try_despawn();
+            }
+            old.0
+        } else {
             let mut stack = vec![root_ent];
+            let mut found = None;
             while let Some(ent) = stack.pop() {
-                if let Ok(name) = name_q.get(ent)
-                    && name.as_str() == "R_Hand"
-                    && !bound_q.get(ent).unwrap_or(false)
-                {
-                    let tf = prop_kind.hand_socket_transform();
-                    commands
-                        .entity(ent)
-                        .insert(NpcHandPropsBound)
-                        .with_children(|hand| {
-                            hand.spawn((
-                                SongHandPropVisual {
-                                    kind: prop_kind,
-                                    is_hero: false,
-                                    owner_sim_idx: rig.sim_idx,
-                                    base_rot: tf.rotation,
-                                },
-                                WorldAssetRoot(tex.glb_m85_hand_props[prop_kind as usize].clone()),
-                                tf,
-                                Visibility::Visible,
-                            ));
-                        });
+                if name_q.get(ent).is_ok_and(|name| name.as_str() == "R_Hand") && !bound(ent) {
+                    found = Some(ent);
                     break;
                 }
                 if let Ok(kids) = children_q.get(ent) {
                     stack.extend(kids.iter());
                 }
             }
-        }
+            let Some(ent) = found else {
+                continue;
+            };
+            commands.entity(ent).insert(NpcHandPropsBound);
+            ent
+        };
+        let item = desired.map(|kind| {
+            let tf = kind.hand_socket_transform();
+            let child = commands
+                .spawn((
+                    SongHandPropVisual {
+                        kind,
+                        is_hero: false,
+                        owner_sim_idx: rig.sim_idx,
+                        base_rot: tf.rotation,
+                    },
+                    WorldAssetRoot(tex.glb_m85_hand_props[kind as usize].clone()),
+                    tf,
+                    Visibility::Inherited,
+                    ChildOf(hand),
+                ))
+                .id();
+            (kind, child)
+        });
+        commands.entity(root_ent).insert(BoundHand(hand, item));
     }
 
     // 3. Drive live visibility & 1-DOF damped gravity pendulum sway on all M85 bone-socketed props
@@ -4973,7 +5248,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
             let show = hero_active_prop == Some(hp.kind);
             *vis = if show {
                 active_hand_props += 1;
-                Visibility::Visible
+                Visibility::Inherited
             } else {
                 Visibility::Hidden
             };
@@ -4983,13 +5258,11 @@ pub fn sync_m85_biomech_v11_and_hand_props(
                 tf.rotation = hp.base_rot;
             }
         } else if hp.owner_sim_idx != usize::MAX {
-            if let Some(&(_, pend, show)) = npc_pendulum_by_idx
-                .iter()
-                .find(|&&(idx, _, _)| idx == hp.owner_sim_idx)
-            {
+            if let Some(&(pend, desired)) = npc_pendulum_by_idx.get(hp.owner_sim_idx) {
+                let show = desired == Some(hp.kind);
                 *vis = if show {
                     active_hand_props += 1;
-                    Visibility::Visible
+                    Visibility::Inherited
                 } else {
                     Visibility::Hidden
                 };
@@ -5002,7 +5275,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
         } else {
             // Streamed regional / festival HM08 Song citizen prop (`is_hero == false, sim_idx == usize::MAX`)
             active_hand_props += 1;
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             if hp.kind.uses_gravity_pendulum() {
                 let sway = (t * 1.9 + (hp.kind as u8 as f32) * 0.7).sin() * 0.11;
                 tf.rotation = hp.base_rot * Quat::from_rotation_x(sway);
@@ -5018,4 +5291,55 @@ pub fn sync_m85_biomech_v11_and_hand_props(
     telemetry.peak_codman_deg = peak_codman;
     telemetry.hero_breath_deg = hero_breath_deg;
     telemetry.active_hand_props = active_hand_props;
+}
+
+#[cfg(test)]
+#[test]
+fn attachment_visibility_tracks_the_actor_across_hide_and_show() {
+    use bevy::{app::TaskPoolPlugin, camera::visibility::VisibilityPlugin, mesh::MeshPlugin};
+
+    let mut app = App::new();
+    app.add_plugins((
+        TaskPoolPlugin::default(),
+        AssetPlugin::default(),
+        MeshPlugin,
+        TransformPlugin,
+        VisibilityPlugin,
+    ));
+    let world = app.world_mut();
+    let actor = world.spawn((Transform::default(), Visibility::Hidden)).id();
+    let mut children = Vec::new();
+    for pivot in [
+        world.spawn(MountainTrialBossWeapon { idx: 0 }).id(),
+        world.spawn(WuxiaLegendBossWeapon { idx: 0 }).id(),
+    ] {
+        world
+            .entity_mut(pivot)
+            .insert((Transform::default(), ChildOf(actor)));
+        assert_eq!(world.get::<Visibility>(pivot), Some(&Visibility::Inherited));
+        children.push(pivot);
+        children.push(
+            world
+                .spawn((WorldAssetRoot(default()), ChildOf(pivot)))
+                .id(),
+        );
+        children.push(world.spawn((Mesh3d::default(), ChildOf(pivot))).id());
+    }
+    for visible in [false, true, false] {
+        *app.world_mut().get_mut::<Visibility>(actor).unwrap() = if visible {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        app.update();
+        for &entity in &children {
+            assert_eq!(
+                app.world()
+                    .get::<InheritedVisibility>(entity)
+                    .unwrap()
+                    .get(),
+                visible
+            );
+        }
+    }
 }

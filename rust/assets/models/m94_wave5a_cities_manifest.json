@@ -1,0 +1,46 @@
+{
+  "milestone": "M94",
+  "pack_name": "m94_wave5a_cities",
+  "blender_version": "5.3.0",
+  "assets": [
+    {
+      "file": "m94_jingdezhen_dragon_kiln_chimney.glb",
+      "bytes": 2473672,
+      "tris": 1496,
+      "bounds_m": [
+        3.6,
+        5.05,
+        2.7
+      ],
+      "y_min_m": 0,
+      "tangents": true,
+      "elapsed_s": 62.76
+    },
+    {
+      "file": "m94_lushan_white_deer_stone_gate.glb",
+      "bytes": 1628328,
+      "tris": 436,
+      "bounds_m": [
+        4.86,
+        4.86,
+        1.464
+      ],
+      "y_min_m": 0,
+      "tangents": true,
+      "elapsed_s": 62.55
+    },
+    {
+      "file": "m94_yellow_crane_bronze_bell_tower.glb",
+      "bytes": 2080412,
+      "tris": 932,
+      "bounds_m": [
+        3.414,
+        5.02,
+        3.417
+      ],
+      "y_min_m": 0,
+      "tangents": true,
+      "elapsed_s": 61.92
+    }
+  ]
+}

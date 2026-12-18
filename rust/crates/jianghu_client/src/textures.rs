@@ -13,12 +13,17 @@ use bevy::{
     shader::ShaderRef,
 };
 
-#[derive(ShaderType, Clone, Debug)]
+#[derive(ShaderType, Clone, Debug, Default)]
 pub struct SongWaterParams {
     pub deep_color: Vec4,
     pub shallow_color: Vec4,
     pub flow_params: Vec4,
     pub bounds_z: Vec4,
+    /// World centre XZ, unit heading XZ for the passenger and eastern skiffs.
+    pub hull_a: Vec4,
+    pub hull_b: Vec4,
+    /// XY are metres per second, W enables the two West Lake wakes.
+    pub speed_mps: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -575,6 +580,7 @@ pub struct ProceduralTextures {
     // M38/M75 CC0 MakeHuman HM08 27-Joint + 10-FACS Northern Song Dynasty Character Suite (6 Somatotypes, 6 v38 Clips!)
     pub glb_m38_hero_xingzhe: Handle<WorldAsset>,
     pub m38_hero_anims: [Handle<AnimationClip>; 6],
+    pub m38_companion_runs: [Handle<AnimationClip>; 2],
     pub glb_m38_heroine_linwan: Handle<WorldAsset>,
     pub m38_heroine_anims: [Handle<AnimationClip>; 6],
     pub glb_m38_scholar_su: Handle<WorldAsset>,
@@ -710,6 +716,18 @@ pub struct ProceduralTextures {
     // M92 Seasonal Song Banquet Tournament Hero GLBs (2 GLBs — AR7 77/77!)
     pub glb_m92_imperial_banquet_judge_dais: Handle<WorldAsset>,
     pub glb_m92_heirloom_spice_treasure_chest: Handle<WorldAsset>,
+    // M94 Wave 5A Corridor City Graduation Hero GLBs (3 GLBs — AR7 80/80!)
+    pub glb_m94_jingdezhen_dragon_kiln_chimney: Handle<WorldAsset>,
+    pub glb_m94_yellow_crane_bronze_bell_tower: Handle<WorldAsset>,
+    pub glb_m94_lushan_white_deer_stone_gate: Handle<WorldAsset>,
+    // M95 Dynamic Imperial Bounty & Merchant Guild Commission Board Hero GLBs (2 GLBs — AR7 82/82!)
+    pub glb_m95_imperial_bounty_notice_board: Handle<WorldAsset>,
+    pub glb_m95_guild_commission_scale_desk: Handle<WorldAsset>,
+    // M96 Wave 5B Final Graduation Hero GLBs (4 GLBs — AR7 86/86, 18/18 Sculpted Packs, 100.0% 23/23 Empire!)
+    pub glb_m96_bianhe_double_sluice_winch: Handle<WorldAsset>,
+    pub glb_m96_cangzhou_salt_granary_tower: Handle<WorldAsset>,
+    pub glb_m96_luzhou_tea_horse_relay_arch: Handle<WorldAsset>,
+    pub glb_m96_zigong_zhuotong_salt_derrick: Handle<WorldAsset>,
     // M39 Northern Song Indoor & Outdoor Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂立轴`)
     pub m39_signage: [Handle<Image>; 14],
     // Single-primitive meshes for GPU-instanced 1,600+ crowd citizens
@@ -722,15 +740,22 @@ pub struct ProceduralTextures {
     pub prop_river_print: Handle<WorldAsset>,
 }
 
+mod loading;
+
 impl ProceduralTextures {
-    pub fn build(asset_server: &AssetServer, images: &mut Assets<Image>) -> Self {
+    pub fn build(
+        asset_server: &AssetServer,
+        images: &mut Assets<Image>,
+        offscreen: bool,
+    ) -> (Self, Result<(), String>) {
+        let models = loading::Models::new(asset_server, offscreen);
         let glb = |name: &str| {
-            asset_server.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{name}.glb")))
+            models.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{name}.glb")))
         };
         let prop_glb = |name: &str| {
-            asset_server.load(GltfAssetLabel::Scene(0).from_asset(format!("pbr/props/{name}.glb")))
+            models.load(GltfAssetLabel::Scene(0).from_asset(format!("pbr/props/{name}.glb")))
         };
-        Self {
+        let textures = Self {
             grass: PbrTriple::load(asset_server, "grass_ground", "Diffuse"),
             pasture: PbrTriple::load(asset_server, "regional-pasture", "Diffuse"),
             lawn: PbrTriple::load(asset_server, "regional-cut-turf", "Diffuse"),
@@ -919,44 +944,49 @@ impl ProceduralTextures {
             glb_tomb_portal_arch: glb("tomb_portal_arch"),
             glb_tomb_sarcophagus: glb("tomb_sarcophagus"),
             glb_tomb_boss_crest: glb("tomb_boss_crest"),
-            glb_m38_hero_xingzhe: glb("m38_chars/song_hero_xingzhe_27j"),
+            glb_m38_hero_xingzhe: glb("m38_chars/song_hero_xingzhe_27j_fit"),
             m38_hero_anims: std::array::from_fn(|i| {
-                asset_server.load(
+                models.load(
                     GltfAssetLabel::Animation(i)
-                        .from_asset("models/m38_chars/song_hero_xingzhe_27j.glb"),
+                        .from_asset("models/m38_chars/song_hero_xingzhe_27j_fit.glb"),
+                )
+            }),
+            m38_companion_runs: std::array::from_fn(|i| {
+                models.load(
+                    GltfAssetLabel::Animation(i).from_asset("models/m38_chars/companion_runs.glb"),
                 )
             }),
             glb_m38_heroine_linwan: glb("m38_chars/song_heroine_linwan_27j"),
             m38_heroine_anims: std::array::from_fn(|i| {
-                asset_server.load(
+                models.load(
                     GltfAssetLabel::Animation(i)
                         .from_asset("models/m38_chars/song_heroine_linwan_27j.glb"),
                 )
             }),
-            glb_m38_scholar_su: glb("m38_chars/song_scholar_su_27j"),
+            glb_m38_scholar_su: glb("m38_chars/song_scholar_su_27j_fit"),
             m38_scholar_anims: std::array::from_fn(|i| {
-                asset_server.load(
+                models.load(
                     GltfAssetLabel::Animation(i)
-                        .from_asset("models/m38_chars/song_scholar_su_27j.glb"),
+                        .from_asset("models/m38_chars/song_scholar_su_27j_fit.glb"),
                 )
             }),
-            glb_m38_merchant_zhang: glb("m38_chars/song_merchant_zhang_27j"),
+            glb_m38_merchant_zhang: glb("m38_chars/song_merchant_zhang_27j_fit"),
             m38_merchant_anims: std::array::from_fn(|i| {
-                asset_server.load(
+                models.load(
                     GltfAssetLabel::Animation(i)
-                        .from_asset("models/m38_chars/song_merchant_zhang_27j.glb"),
+                        .from_asset("models/m38_chars/song_merchant_zhang_27j_fit.glb"),
                 )
             }),
-            glb_m38_constable_zhan: glb("m38_chars/song_constable_zhan_27j"),
+            glb_m38_constable_zhan: glb("m38_chars/song_constable_zhan_27j_fit"),
             m38_constable_anims: std::array::from_fn(|i| {
-                asset_server.load(
+                models.load(
                     GltfAssetLabel::Animation(i)
-                        .from_asset("models/m38_chars/song_constable_zhan_27j.glb"),
+                        .from_asset("models/m38_chars/song_constable_zhan_27j_fit.glb"),
                 )
             }),
             glb_m38_warlord_hu: glb("m38_chars/song_warlord_hu_27j"),
             m38_warlord_anims: std::array::from_fn(|i| {
-                asset_server.load(
+                models.load(
                     GltfAssetLabel::Animation(i)
                         .from_asset("models/m38_chars/song_warlord_hu_27j.glb"),
                 )
@@ -1090,6 +1120,33 @@ impl ProceduralTextures {
             glb_m92_heirloom_spice_treasure_chest: glb(
                 "m92_banquet_tournament/m92_heirloom_spice_treasure_chest",
             ),
+            glb_m94_jingdezhen_dragon_kiln_chimney: glb(
+                "m94_wave5a_cities/m94_jingdezhen_dragon_kiln_chimney",
+            ),
+            glb_m94_yellow_crane_bronze_bell_tower: glb(
+                "m94_wave5a_cities/m94_yellow_crane_bronze_bell_tower",
+            ),
+            glb_m94_lushan_white_deer_stone_gate: glb(
+                "m94_wave5a_cities/m94_lushan_white_deer_stone_gate",
+            ),
+            glb_m95_imperial_bounty_notice_board: glb(
+                "m95_bounty_board/m95_imperial_bounty_notice_board",
+            ),
+            glb_m95_guild_commission_scale_desk: glb(
+                "m95_bounty_board/m95_guild_commission_scale_desk",
+            ),
+            glb_m96_bianhe_double_sluice_winch: glb(
+                "m96_wave5b_empire/m96_bianhe_double_sluice_winch",
+            ),
+            glb_m96_cangzhou_salt_granary_tower: glb(
+                "m96_wave5b_empire/m96_cangzhou_salt_granary_tower",
+            ),
+            glb_m96_luzhou_tea_horse_relay_arch: glb(
+                "m96_wave5b_empire/m96_luzhou_tea_horse_relay_arch",
+            ),
+            glb_m96_zigong_zhuotong_salt_derrick: glb(
+                "m96_wave5b_empire/m96_zigong_zhuotong_salt_derrick",
+            ),
             m39_signage: [
                 asset_server.load("textures/m39_signage/plaque_qinghe_winehouse.png"),
                 asset_server.load("textures/m39_signage/plaque_jianzhan_teahouse.png"),
@@ -1106,14 +1163,14 @@ impl ProceduralTextures {
                 asset_server.load("textures/m39_signage/indoor_tavern_menu_board.png"),
                 asset_server.load("textures/m39_signage/indoor_scholar_scroll.png"),
             ],
-            mesh_song_robe: asset_server.load(
+            mesh_song_robe: models.load(
                 GltfAssetLabel::Primitive {
                     mesh: 0,
                     primitive: 0,
                 }
                 .from_asset("models/song_robe_male.glb"),
             ),
-            mesh_song_head: asset_server.load(
+            mesh_song_head: models.load(
                 GltfAssetLabel::Primitive {
                     mesh: 0,
                     primitive: 0,
@@ -1124,7 +1181,8 @@ impl ProceduralTextures {
             prop_stoneware: prop_glb("gallery-stoneware"),
             prop_marsh_rug: prop_glb("marsh-rug"),
             prop_river_print: prop_glb("river-print"),
-        }
+        };
+        (textures, models.finish())
     }
 
     pub fn all_critical_loaded(&self, asset_server: &AssetServer) -> bool {
@@ -1393,6 +1451,15 @@ impl ProceduralTextures {
             &self.glb_m91_baidi_river_iron_chain_capstan,
             &self.glb_m92_imperial_banquet_judge_dais,
             &self.glb_m92_heirloom_spice_treasure_chest,
+            &self.glb_m94_jingdezhen_dragon_kiln_chimney,
+            &self.glb_m94_yellow_crane_bronze_bell_tower,
+            &self.glb_m94_lushan_white_deer_stone_gate,
+            &self.glb_m95_imperial_bounty_notice_board,
+            &self.glb_m95_guild_commission_scale_desk,
+            &self.glb_m96_bianhe_double_sluice_winch,
+            &self.glb_m96_cangzhou_salt_granary_tower,
+            &self.glb_m96_luzhou_tea_horse_relay_arch,
+            &self.glb_m96_zigong_zhuotong_salt_derrick,
             &self.prop_market_crates,
             &self.prop_stoneware,
             &self.prop_marsh_rug,
@@ -1408,6 +1475,7 @@ impl ProceduralTextures {
             && self
                 .m38_hero_anims
                 .iter()
+                .chain(&self.m38_companion_runs)
                 .all(|h| asset_server.is_loaded_with_dependencies(h.id()))
     }
 }

@@ -472,6 +472,9 @@ def main() -> int:
         repo / "rust" / "assets" / "models" / "m90_culinary_mastery_manifest.json",
         repo / "rust" / "assets" / "models" / "m91_wave4_frontiers_manifest.json",
         repo / "rust" / "assets" / "models" / "m92_banquet_tournament_manifest.json",
+        repo / "rust" / "assets" / "models" / "m94_wave5a_cities_manifest.json",
+        repo / "rust" / "assets" / "models" / "m95_bounty_board_manifest.json",
+        repo / "rust" / "assets" / "models" / "m96_wave5b_empire_manifest.json",
     ]
     manifests_ok = sum(1 for m in manifests if m.exists())
 

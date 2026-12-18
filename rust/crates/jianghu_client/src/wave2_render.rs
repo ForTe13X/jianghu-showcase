@@ -327,6 +327,7 @@ pub fn spawn_wave2_single_region(
                     shallow_color: Vec4::new(0.055, 0.255, 0.245, 0.88),
                     flow_params: Vec4::new(0.82, 0.18, 0.26, 0.14),
                     bounds_z: Vec4::new(cz - 5.0, cz + 5.0, 0.65, 0.0),
+                    ..default()
                 },
                 water_normal_map: tex.water_normal.clone(),
             },
@@ -617,6 +618,7 @@ pub fn spawn_wave2_single_region(
                     shallow_color: Vec4::new(0.048, 0.275, 0.260, 0.88),
                     flow_params: Vec4::new(0.88, 0.16, 0.26, 0.14),
                     bounds_z: Vec4::new(cz - 39.0, cz + 39.0, 0.65, 0.0),
+                    ..default()
                 },
                 water_normal_map: tex.water_normal.clone(),
             },

@@ -284,8 +284,7 @@ impl WuxiaLegendBossId {
             Self::LiuGuyun => (-1_450_000, -1_586_000, 2_800),
             // Guangzhou Fanfang Pearl-River Harbor Plaza (wide open sunlit coastal trade square)
             Self::XiaoBeifeng => (1_600_000, 4_606_000, 800),
-            // Linan West Lake Su Causeway West Paved Plaza (dry flagstone, zero water standing!)
-            Self::MurongQinglian => (1_828_000, 2_212_000, 1_500),
+            Self::MurongQinglian => jianghu_world::linan::WEST_COURT,
             // Chengdu Brocade Courtyard Arena
             Self::NieBuTwinTempest => (-3_200_000, 1_652_000, 3_200),
             // Mount Tai `南天门` Grand Summit Arena (APEX Xiongba duel!)

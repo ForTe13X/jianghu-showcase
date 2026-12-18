@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','CriticM53','Play','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','GapAuditM97','ZeroClipAuditM99','AssetPbrM107','PlaytestHuman','CriticM53','Play','PlayArchViz','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','ShowcaseM94','ShowcaseM95','ShowcaseM96','ShowcaseM97','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -468,6 +468,36 @@ try {
         }
         'ShowcaseM93' {
             Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m93_world_map_quests.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m93_frames' -DefaultSheet 'reports\bevy_showcase\m93_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m93_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M93_WORLD_MAP_QUESTS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m92_frames' -Flag '--m93-world-map-quests' -FramePrefix 'm93' -Label 'M93 Interactive Worldview Map & 24-Region Fast-Travel 2.39:1' -PassResolution
+        }
+        'ShowcaseM94' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m94_wave5a_cities.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m94_frames' -DefaultSheet 'reports\bevy_showcase\m94_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m94_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M94_WAVE5A_CITIES_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m93_frames' -Flag '--m94-wave5a-cities' -FramePrefix 'm94' -Label 'M94 Wave 5A Corridor Cities (Jingdezhen/Wuchang/Lushan) 2.39:1' -PassResolution
+        }
+        'ShowcaseM95' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m95_bounty_board.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m95_frames' -DefaultSheet 'reports\bevy_showcase\m95_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m95_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M95_BOUNTY_BOARD_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m94_frames' -Flag '--m95-bounty-board' -FramePrefix 'm95' -Label 'M95 Dynamic Imperial Bounty & Merchant Guild Board 2.39:1' -PassResolution
+        }
+        'ShowcaseM96' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m96_wave5b_empire_100.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m96_frames' -DefaultSheet 'reports\bevy_showcase\m96_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m96_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M96_WAVE5B_EMPIRE100_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m95_frames' -Flag '--m96-wave5b-empire' -FramePrefix 'm96' -Label 'M96 Wave 5B 100% Song Empire 23/23 Circuits & 31/31 Regions 2.39:1' -PassResolution
+        }
+        'ShowcaseM97' {
+            Invoke-QaShowcase -DefaultMp4 'reports\bevy_showcase\jianghu_m97_dual_view_gaps.mp4' -DefaultFrames 'reports\raw\bevy_showcase\m97_frames' -DefaultSheet 'reports\bevy_showcase\m97_contact_sheet.jpg' -AnnSheet 'reports\bevy_showcase\m97_annotated_sheet.jpg' -QaMd 'reports\bevy_showcase\M97_DUAL_VIEW_GAPS_QA.md' -BaseFrames 'reports\raw\bevy_showcase\m96_frames' -Flag '--m97-dual-view-gaps' -FramePrefix 'm97' -Label 'M97 Dual View-Mode (ISO Play vs ArchViz Dev [F10]) + R70 Ledger' -PassResolution
+        }
+        'PlayArchViz' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population", '--view-mode', 'archviz')
+        }
+        'GapAuditM97' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--m97-gap-audit')
+        }
+        'ZeroClipAuditM99' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--m99-zeroclip-audit')
+        }
+        'AssetPbrM107' {
+            if (-not $pythonExe) { throw 'python was not found on PATH.' }
+            & $pythonExe (Join-Path $repoRoot 'tools\audit_m100_asset_pbr.py') --repo-root $repoRoot
+            if ($LASTEXITCODE -ne 0) { throw "audit_m100_asset_pbr.py failed with exit code $LASTEXITCODE" }
+        }
+        'PlaytestHuman' {
+            if (-not $pythonExe) { throw 'python was not found on PATH.' }
+            & $pythonExe (Join-Path $repoRoot 'tools\record_human_playtest.py') --help
         }
         'WorldMapShot' {
             $tmpDir = Join-Path $repoRoot 'reports\raw\map_shot_frames'

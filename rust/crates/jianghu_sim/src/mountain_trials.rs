@@ -344,6 +344,17 @@ impl MountainTrialState {
         pz_mm: i32,
         p_elev_mm: i32,
     ) -> Option<(MountainBossKind, String, [f32; 3])> {
+        let kind = self.challenge_at(px_mm, pz_mm, p_elev_mm)?;
+        let (msg, rgb) = self.start_trial(kind);
+        Some((kind, msg, rgb))
+    }
+
+    pub(crate) fn challenge_at(
+        &self,
+        px_mm: i32,
+        pz_mm: i32,
+        p_elev_mm: i32,
+    ) -> Option<MountainBossKind> {
         for kind in MountainBossKind::ALL {
             let b = self.bosses[kind.index()];
             if b.sparring_active {
@@ -355,8 +366,7 @@ impl MountainTrialState {
             let dx = i64::from(px_mm - b.x_mm);
             let dz = i64::from(pz_mm - b.z_mm);
             if dx * dx + dz * dz <= 6_500i64 * 6_500i64 {
-                let (msg, rgb) = self.start_trial(kind);
-                return Some((kind, msg, rgb));
+                return Some(kind);
             }
         }
         None

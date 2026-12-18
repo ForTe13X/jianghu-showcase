@@ -1,16 +1,11 @@
-//! Modern Song-ink minimalist spatial overlays:
-//! - Circular antique bronze-mirror compass minimap (`铜镜`, `98×98 px`, top-right open sky)
-//!   with muted mineral water ribbon, vermilion *Hongqiao* accent, hall footprints, cruising barges,
-//!   round faction dots, and a quiet centered coordinate subtitle beneath.
-//! - Borderless ink-shadowed projected overhead titles strictly culled by indoor/outdoor building
-//!   parity (`npc_building == sim.player.active_building`), suppressed at frame 0, in dense crowd
-//!   stress mode, and while the `KeyC` cultivation drawer is open.
-//! - Borderless rising floating combat damage callouts including `融爆` (Melt) and `感电`
-//!   (Superconduct) elemental reaction labels.
-
+//! World-space names and feedback. Only the focused neighbour gets
+//! a calm street label. Combat and the guide allow more detail.
 use crate::{
-    FrameSimDelta, SimRes, actors::m, character_ui::CharacterDrawerState, hud::ActiveUiLocale,
-    ui_icons::WuxiaIconAtlas, world_map::WorldMapState, world_render::CinemaScopeState,
+    FrameSimDelta, SimRes,
+    actors::m,
+    hud::{ActiveUiLocale, Presentation, set_text_if_changed},
+    ui_icons::WuxiaIconAtlas,
+    world_render::CinemaScopeState,
 };
 use bevy::{
     prelude::*,
@@ -18,13 +13,6 @@ use bevy::{
 };
 use jianghu_core::Faction;
 use jianghu_sim::{AI_DEAD, DamagePopupKind};
-use jianghu_world::SettlementScene;
-use std::f32::consts::TAU;
-
-const MAP_PX: f32 = 104.0;
-const MAP_HALF_SPAN_M: f32 = 44.0;
-const MAX_MINIMAP_NPCS: usize = 18;
-const MAX_MINIMAP_BOATS: usize = 5;
 const MAX_NAMEPLATES: usize = 6;
 const MAX_POPUPS: usize = 18;
 const MAX_BUFF_SLOTS: usize = 5;
@@ -46,36 +34,16 @@ fn ink_shadow() -> TextShadow {
 }
 
 #[derive(Component)]
-pub struct MinimapRoot;
-#[derive(Component)]
-pub struct MinimapCoordText;
-#[derive(Component)]
-pub struct MinimapHotkeyText;
-#[derive(Component)]
 pub struct HudBuffSlot(pub usize);
 #[derive(Component)]
 pub struct HudBuffIcon(pub usize);
 #[derive(Component)]
 pub struct HudBuffTag(pub usize);
 #[derive(Component)]
-pub struct MinimapStaticRect {
-    pub cx: f32,
-    pub cz: f32,
-    pub w: f32,
-    pub d: f32,
+pub(crate) enum HeroPlateRoot {
+    Name,
+    Pendant,
 }
-#[derive(Component)]
-pub struct MinimapAimPip;
-#[derive(Component)]
-pub struct MinimapBoatPip(pub usize);
-#[derive(Component)]
-pub struct MinimapNpcPip(pub usize);
-#[derive(Component)]
-pub struct MinimapNodePip(pub usize);
-#[derive(Component)]
-pub struct MinimapCluePip(pub usize);
-#[derive(Component)]
-pub struct HeroPlateRoot;
 #[derive(Component)]
 pub struct HeroPlateTitle;
 #[derive(Component)]
@@ -135,28 +103,15 @@ impl Default for PopupPool {
     }
 }
 
-#[inline]
-fn world_to_map(wx: f32, wz: f32, px: f32, pz: f32) -> (f32, f32) {
-    let scale = (MAP_PX * 0.5) / MAP_HALF_SPAN_M;
-    (
-        MAP_PX * 0.5 + (wx - px) * scale,
-        MAP_PX * 0.5 + (wz - pz) * scale,
-    )
-}
-
 pub fn spawn_wuxia_overlay(
     commands: &mut Commands,
     asset_server: &AssetServer,
-    scene: &SettlementScene,
-    icons: &WuxiaIconAtlas,
+    images: &mut Assets<Image>,
 ) {
     commands.insert_resource(PopupPool::default());
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
     let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
-    let gold_rim = Color::srgba(0.86, 0.75, 0.52, 0.56);
     let shadow = ink_shadow();
-    let scale = (MAP_PX * 0.5) / MAP_HALF_SPAN_M;
-
     commands
         .spawn((
             Node {
@@ -168,10 +123,20 @@ pub fn spawn_wuxia_overlay(
             GlobalZIndex(-1),
         ))
         .with_children(|layer| {
-            // 1. Translucent Song-ink pill Hero two-line overhead mark (crisp on bright sky & plaster!)
+            layer.spawn((
+                HeroPlateRoot::Pendant,
+                ImageNode::new(crate::hud::pendant(images)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: px(22),
+                    height: px(16),
+                    ..default()
+                },
+                Visibility::Hidden,
+            ));
             layer
                 .spawn((
-                    HeroPlateRoot,
+                    HeroPlateRoot::Name,
                     Node {
                         position_type: PositionType::Absolute,
                         width: Val::Px(PLATE_HALF_W * 2.0),
@@ -252,397 +217,6 @@ pub fn spawn_wuxia_overlay(
             }
         });
 
-    // 4. Sculptural circular bronze-mirror (`铜镜`) compass minimap floating in upper-right corner
-    commands
-        .spawn((
-            MinimapRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(20.0),
-                right: Val::Px(26.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(5.0),
-                ..default()
-            },
-        ))
-        .with_children(|wrap| {
-            // Outer double antique-brass bronze-mirror bezel ring
-            wrap.spawn((
-                Node {
-                    width: Val::Px(MAP_PX + 6.0),
-                    height: Val::Px(MAP_PX + 6.0),
-                    border: UiRect::all(Val::Px(1.2)),
-                    border_radius: BorderRadius::all(Val::Px((MAP_PX + 6.0) * 0.5)),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.032, 0.038, 0.044, 0.52)),
-                BorderColor::all(Color::srgba(0.92, 0.80, 0.54, 0.68)),
-            ))
-            .with_children(|bezel| {
-                bezel
-                    .spawn((
-                        Node {
-                            width: Val::Px(MAP_PX),
-                            height: Val::Px(MAP_PX),
-                            border: UiRect::all(Val::Px(1.0)),
-                            border_radius: BorderRadius::all(Val::Px(MAP_PX * 0.5)),
-                            overflow: Overflow::clip(),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.048, 0.066, 0.068, 0.72)),
-                        BorderColor::all(gold_rim),
-                    ))
-                    .with_children(|map| {
-                        let canal_n = m(scene.canal_min_z);
-                        let canal_s = m(scene.canal_max_z);
-                        let mut add_rect = |cx: f32, cz: f32, w: f32, d: f32, color: Color| {
-                            map.spawn((
-                                MinimapStaticRect { cx, cz, w, d },
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    width: Val::Px((w * scale).max(2.0)),
-                                    height: Val::Px((d * scale).max(2.0)),
-                                    ..default()
-                                },
-                                BackgroundColor(color),
-                            ));
-                        };
-                        add_rect(0.0, 5.4, 116.0, 8.0, Color::srgba(0.56, 0.52, 0.44, 0.28));
-                        add_rect(
-                            0.0,
-                            (canal_n + canal_s) * 0.5,
-                            180.0,
-                            canal_s - canal_n,
-                            Color::srgba(0.18, 0.46, 0.46, 0.72),
-                        );
-                        let p_cx = m(scene.pond.min_x + scene.pond.max_x) * 0.5;
-                        let p_cz = m(scene.pond.min_z + scene.pond.max_z) * 0.5;
-                        add_rect(
-                            p_cx,
-                            p_cz,
-                            m(scene.pond.max_x - scene.pond.min_x),
-                            m(scene.pond.max_z - scene.pond.min_z),
-                            Color::srgba(0.18, 0.48, 0.39, 0.68),
-                        );
-                        for br in &scene.bridges {
-                            let bx = m(br.min_x + br.max_x) * 0.5;
-                            let bw = m(br.max_x - br.min_x);
-                            let col = if br.is_timber {
-                                Color::srgba(0.72, 0.62, 0.46, 0.76)
-                            } else {
-                                Color::srgba(0.84, 0.30, 0.22, 0.90)
-                            };
-                            add_rect(
-                                bx,
-                                (canal_n + canal_s) * 0.5,
-                                bw,
-                                canal_s - canal_n + 1.2,
-                                col,
-                            );
-                        }
-                        for plat in &scene.terrain_platforms {
-                            let px = m(plat.min_x + plat.max_x) * 0.5;
-                            let pz = m(plat.min_z + plat.max_z) * 0.5;
-                            let col = if plat.is_mountain_cliff {
-                                Color::srgba(0.42, 0.64, 0.66, 0.44)
-                            } else {
-                                Color::srgba(0.88, 0.38, 0.24, 0.68)
-                            };
-                            add_rect(
-                                px,
-                                pz,
-                                m(plat.max_x - plat.min_x),
-                                m(plat.max_z - plat.min_z),
-                                col,
-                            );
-                        }
-                        for b in &scene.buildings {
-                            let bx = m(b.min_x + b.max_x) * 0.5;
-                            let bz = m(b.min_z + b.max_z) * 0.5;
-                            let col = if b.is_background_shell {
-                                Color::srgba(0.52, 0.52, 0.50, 0.26)
-                            } else {
-                                Color::srgba(0.82, 0.75, 0.62, 0.48)
-                            };
-                            add_rect(bx, bz, m(b.max_x - b.min_x), m(b.max_z - b.min_z), col);
-                        }
-                        for site in &scene.raid_sites {
-                            let sx = m(site.min_x + site.max_x) * 0.5;
-                            let sz = m(site.min_z + site.max_z) * 0.5;
-                            add_rect(
-                                sx,
-                                sz,
-                                m(site.max_x - site.min_x),
-                                m(site.max_z - site.min_z),
-                                Color::srgba(0.76, 0.28, 0.22, 0.34),
-                            );
-                        }
-                        for ch in &scene.chests {
-                            let col = if ch.min_stars >= 6 {
-                                Color::srgb(1.0, 0.82, 0.30)
-                            } else if ch.min_stars >= 5 {
-                                Color::srgb(0.80, 0.56, 1.0)
-                            } else {
-                                Color::srgb(0.42, 0.78, 1.0)
-                            };
-                            add_rect(m(ch.x_mm), m(ch.z_mm), 2.8, 2.8, col);
-                        }
-                        for wp in &scene.wayposts {
-                            add_rect(
-                                m(wp.x_mm),
-                                m(wp.z_mm),
-                                3.2,
-                                3.2,
-                                Color::srgb(0.24, 0.90, 0.84),
-                            );
-                        }
-                        // Subtle bronze-mirror cardinal hairlines
-                        map.spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                top: Val::Px(MAP_PX * 0.5),
-                                left: Val::Px(8.0),
-                                width: Val::Px(MAP_PX - 16.0),
-                                height: Val::Px(1.0),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.90, 0.80, 0.56, 0.12)),
-                        ));
-                        map.spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                left: Val::Px(MAP_PX * 0.5),
-                                top: Val::Px(12.0),
-                                width: Val::Px(1.0),
-                                height: Val::Px(MAP_PX - 24.0),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.90, 0.80, 0.56, 0.12)),
-                        ));
-                        for idx in 0..scene.resource_nodes.len() {
-                            map.spawn((
-                                MinimapNodePip(idx),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    width: Val::Px(3.0),
-                                    height: Val::Px(3.0),
-                                    border_radius: BorderRadius::all(Val::Px(1.5)),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgb(0.32, 0.92, 0.52)),
-                                Visibility::Hidden,
-                            ));
-                        }
-                        for idx in 0..scene.clue_nodes.len() {
-                            map.spawn((
-                                MinimapCluePip(idx),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    width: Val::Px(4.2),
-                                    height: Val::Px(4.2),
-                                    border_radius: BorderRadius::all(Val::Px(2.1)),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgb(1.0, 0.88, 0.34)),
-                                Visibility::Hidden,
-                            ));
-                        }
-                        for i in 0..MAX_MINIMAP_BOATS {
-                            map.spawn((
-                                MinimapBoatPip(i),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    width: Val::Px(4.5),
-                                    height: Val::Px(2.0),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgba(0.95, 0.76, 0.38, 0.85)),
-                                Visibility::Hidden,
-                            ));
-                        }
-                        for i in 0..MAX_MINIMAP_NPCS {
-                            map.spawn((
-                                MinimapNpcPip(i),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    width: Val::Px(3.5),
-                                    height: Val::Px(3.5),
-                                    border_radius: BorderRadius::all(Val::Px(3.0)),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgb(0.48, 0.88, 0.78)),
-                                Visibility::Hidden,
-                            ));
-                        }
-                        // Delicate heading spark & crisp centered ivory player pip
-                        map.spawn((
-                            MinimapAimPip,
-                            Node {
-                                position_type: PositionType::Absolute,
-                                width: Val::Px(3.0),
-                                height: Val::Px(3.0),
-                                border_radius: BorderRadius::all(Val::Px(1.5)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgb(0.98, 0.85, 0.42)),
-                        ));
-                        map.spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                left: Val::Px(MAP_PX * 0.5 - 2.6),
-                                top: Val::Px(MAP_PX * 0.5 - 2.6),
-                                width: Val::Px(5.2),
-                                height: Val::Px(5.2),
-                                border_radius: BorderRadius::all(Val::Px(2.6)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgb(0.97, 0.96, 0.92)),
-                        ));
-                        // Cardinal bronze-mirror compass stamps (`北` champagne gold + quiet `东/南/西`)
-                        for &(lbl, lx, ty, col) in &[
-                            (
-                                "北",
-                                MAP_PX * 0.5 - 4.2,
-                                2.0,
-                                Color::srgba(0.96, 0.86, 0.56, 0.90),
-                            ),
-                            (
-                                "南",
-                                MAP_PX * 0.5 - 4.2,
-                                MAP_PX - 11.5,
-                                Color::srgba(0.84, 0.78, 0.64, 0.52),
-                            ),
-                            (
-                                "西",
-                                3.5,
-                                MAP_PX * 0.5 - 4.5,
-                                Color::srgba(0.84, 0.78, 0.64, 0.52),
-                            ),
-                            (
-                                "东",
-                                MAP_PX - 11.5,
-                                MAP_PX * 0.5 - 4.5,
-                                Color::srgba(0.84, 0.78, 0.64, 0.52),
-                            ),
-                        ] {
-                            map.spawn((
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    top: Val::Px(ty),
-                                    left: Val::Px(lx),
-                                    ..default()
-                                },
-                                Text::new(lbl),
-                                font_px(&font, 7.6),
-                                TextColor(col),
-                            ));
-                        }
-                    });
-            });
-
-            // Crisp Song-ink coordinate pill beneath bronze mirror
-            wrap.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
-                    border: UiRect::all(Val::Px(0.8)),
-                    border_radius: BorderRadius::all(Val::Px(3.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.025, 0.032, 0.042, 0.62)),
-                BorderColor::all(Color::srgba(0.88, 0.76, 0.50, 0.36)),
-            ))
-            .with_children(|cp| {
-                cp.spawn((
-                    MinimapCoordText,
-                    Text::new("-4, 6"),
-                    font_px(&ui_font, 9.8),
-                    TextColor(Color::srgba(0.95, 0.91, 0.82, 0.94)),
-                    shadow,
-                ));
-            });
-
-            // Quick-hotkey micro-strip (`[M] 舆图 · [C] 行卷 · [F11]`)
-            wrap.spawn((
-                MinimapHotkeyText,
-                Text::new("[M] 舆图 · [C] 行卷 · [F11]"),
-                font_px(&ui_font, 9.0),
-                TextColor(Color::srgba(0.92, 0.85, 0.68, 0.84)),
-                shadow,
-            ));
-
-            // M43 5-Slot MMORPG Active Buff & Culinary Aura Icon Tray (Justice Online / FFXIV style)
-            wrap.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                justify_content: JustifyContent::FlexEnd,
-                align_items: AlignItems::FlexStart,
-                column_gap: Val::Px(4.5),
-                margin: UiRect::top(Val::Px(3.0)),
-                ..default()
-            })
-            .with_children(|tray| {
-                for slot in 0..MAX_BUFF_SLOTS {
-                    tray.spawn((
-                        HudBuffSlot(slot),
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            row_gap: Val::Px(1.5),
-                            ..default()
-                        },
-                        Visibility::Hidden,
-                    ))
-                    .with_children(|b| {
-                        b.spawn((
-                            Node {
-                                width: Val::Px(26.0),
-                                height: Val::Px(26.0),
-                                padding: UiRect::all(Val::Px(2.0)),
-                                border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::all(Val::Px(4.0)),
-                                justify_content: JustifyContent::Center,
-                                align_items: AlignItems::Center,
-                                overflow: Overflow::clip(),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.04, 0.048, 0.058, 0.84)),
-                            BorderColor::all(Color::srgba(0.92, 0.78, 0.44, 0.78)),
-                        ))
-                        .with_children(|ic| {
-                            ic.spawn((
-                                HudBuffIcon(slot),
-                                ImageNode::new(icons.gastro[0].clone()),
-                                Node {
-                                    width: Val::Px(21.0),
-                                    height: Val::Px(21.0),
-                                    ..default()
-                                },
-                            ));
-                        });
-                        b.spawn((
-                            Node {
-                                padding: UiRect::axes(Val::Px(3.5), Val::Px(0.5)),
-                                border_radius: BorderRadius::all(Val::Px(2.0)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.025, 0.032, 0.042, 0.68)),
-                        ))
-                        .with_children(|tg| {
-                            tg.spawn((
-                                HudBuffTag(slot),
-                                Text::new(""),
-                                font_px(&ui_font, 8.2),
-                                TextColor(Color::srgb(0.96, 0.90, 0.72)),
-                                shadow,
-                            ));
-                        });
-                    });
-                }
-            });
-        });
-
     // M62 Report-49 Authentic `2.39:1` CinemaScope Anamorphic Letterbox Mattes (12.78% top & bottom = 138 px @ 1080p)
     // + Full-Screen Song-Calligraphy Theatrical Intertitle Card (toggled via `[F9]` or ShowcaseM64)
     for is_top in [true, false] {
@@ -717,20 +291,12 @@ pub fn spawn_wuxia_overlay(
         });
 }
 
-/// M62/M66 Updates the `2.39:1` CinemaScope letterbox mattes, dynamic minimap safe-frame inset, and intertitle cards.
+/// Cinematic bars and intertitles.
 #[allow(clippy::type_complexity)]
 pub fn update_cinemascope_overlay(
     cinema: Res<CinemaScopeState>,
     mut bar_q: Query<&mut Visibility, (With<CinemaScopeBar>, Without<CinemaTitleCardRoot>)>,
     mut card_q: Query<&mut Visibility, (With<CinemaTitleCardRoot>, Without<CinemaScopeBar>)>,
-    mut minimap_node_q: Query<
-        &mut Node,
-        (
-            With<MinimapRoot>,
-            Without<CinemaScopeBar>,
-            Without<CinemaTitleCardRoot>,
-        ),
-    >,
     mut main_txt_q: Query<&mut Text, (With<CinemaTitleCardMain>, Without<CinemaTitleCardSub>)>,
     mut sub_txt_q: Query<&mut Text, (With<CinemaTitleCardSub>, Without<CinemaTitleCardMain>)>,
 ) {
@@ -742,17 +308,6 @@ pub fn update_cinemascope_overlay(
     for mut v in &mut bar_q {
         if *v != bar_vis {
             *v = bar_vis;
-        }
-    }
-    // M66: Shift top-right bronze-mirror minimap + buff tray cleanly below the `12.78%` CinemaScope matte!
-    if let Ok(mut mn) = minimap_node_q.single_mut() {
-        let want_top = if cinema.active {
-            Val::Percent(14.1)
-        } else {
-            Val::Px(20.0)
-        };
-        if mn.top != want_top {
-            mn.top = want_top;
         }
     }
     if let Ok(mut cv) = card_q.single_mut() {
@@ -776,23 +331,99 @@ pub fn update_cinemascope_overlay(
     }
 }
 
-/// M43 Updates the Top-Right MMORPG Quick-Hotkey Strip & 5-Slot Active Buff / Culinary Aura Tray
-/// directly beneath the bronze-mirror minimap (`饱腹 / 安枕 / 套装共鸣 / 蓄劲怒火 / 味圣天启`).
+pub(crate) fn spawn_buff_tray(
+    wrap: &mut ChildSpawnerCommands,
+    ui_font: &Handle<Font>,
+    icons: &WuxiaIconAtlas,
+) {
+    let shadow = ink_shadow();
+    wrap.spawn((
+        crate::hud::Panel::Deck,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(196),
+            right: px(20),
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::FlexEnd,
+            align_items: AlignItems::FlexStart,
+            column_gap: Val::Px(4.5),
+            margin: UiRect::top(Val::Px(3.0)),
+            ..default()
+        },
+    ))
+    .with_children(|tray| {
+        for slot in 0..MAX_BUFF_SLOTS {
+            tray.spawn((
+                HudBuffSlot(slot),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(1.5),
+                    ..default()
+                },
+                Visibility::Hidden,
+            ))
+            .with_children(|b| {
+                b.spawn((
+                    Node {
+                        width: Val::Px(26.0),
+                        height: Val::Px(26.0),
+                        padding: UiRect::all(Val::Px(2.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.04, 0.048, 0.058, 0.84)),
+                    BorderColor::all(Color::srgba(0.92, 0.78, 0.44, 0.78)),
+                ))
+                .with_children(|ic| {
+                    ic.spawn((
+                        HudBuffIcon(slot),
+                        ImageNode::new(icons.gastro[0].clone()),
+                        Node {
+                            width: Val::Px(21.0),
+                            height: Val::Px(21.0),
+                            ..default()
+                        },
+                    ));
+                });
+                b.spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(3.5), Val::Px(0.5)),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.025, 0.032, 0.042, 0.68)),
+                ))
+                .with_children(|tg| {
+                    tg.spawn((
+                        HudBuffTag(slot),
+                        Text::new(""),
+                        font_px(ui_font, 10.0),
+                        TextColor(Color::srgb(0.96, 0.90, 0.72)),
+                        shadow,
+                    ));
+                });
+            });
+        }
+    });
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_minimap_buff_tray(
+pub fn update_buff_tray(
     sim_res: Res<SimRes>,
     locale: Res<ActiveUiLocale>,
-    drawer: Res<CharacterDrawerState>,
-    world_map: Res<WorldMapState>,
-    cinema: Res<CinemaScopeState>,
+    ui: Res<Presentation>,
     icons: Res<WuxiaIconAtlas>,
-    mut hotkey_q: Query<&mut Text, (With<MinimapHotkeyText>, Without<HudBuffTag>)>,
     mut slot_q: Query<(&HudBuffSlot, &mut Visibility)>,
     mut icon_q: Query<(&HudBuffIcon, &mut ImageNode)>,
-    mut tag_q: Query<(&HudBuffTag, &mut Text, &mut TextColor), Without<MinimapHotkeyText>>,
+    mut tag_q: Query<(&HudBuffTag, &mut Text, &mut TextColor)>,
     mut tray_cache: Local<Option<(bool, usize, u16, bool, u8, u32, bool)>>,
 ) {
-    if drawer.open || world_map.open || cinema.hud_clean {
+    if !ui.deck {
         return;
     }
     let sim = &sim_res.0;
@@ -825,18 +456,6 @@ pub fn update_minimap_buff_tray(
         return;
     }
     *tray_cache = Some(key);
-
-    if let Ok(mut hk) = hotkey_q.single_mut() {
-        let next = if en {
-            "[M] Atlas · [C] Scroll · [F11]"
-        } else {
-            "[M] 舆图 · [C] 行卷 · [F11]"
-        };
-        if hk.as_ref().0 != next {
-            hk.0.clear();
-            hk.0.push_str(next);
-        }
-    }
 
     let mut active: Vec<(Handle<Image>, String, Color)> = Vec::with_capacity(MAX_BUFF_SLOTS);
     // 1. Suit Set Synergy Aura (active whenever wearing >= 2 matched Song set pieces)
@@ -937,236 +556,17 @@ pub fn update_minimap_buff_tray(
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_minimap_overlay(
-    sim_res: Res<SimRes>,
-    drawer: Res<CharacterDrawerState>,
-    world_map: Res<WorldMapState>,
-    cinema: Res<CinemaScopeState>,
-    mut root_q: Query<
-        &mut Visibility,
-        (
-            With<MinimapRoot>,
-            Without<MinimapBoatPip>,
-            Without<MinimapNpcPip>,
-            Without<MinimapNodePip>,
-            Without<MinimapCluePip>,
-        ),
-    >,
-    mut coord_q: Query<&mut Text, With<MinimapCoordText>>,
-    mut static_q: Query<
-        (&MinimapStaticRect, &mut Node),
-        (
-            Without<MinimapBoatPip>,
-            Without<MinimapNpcPip>,
-            Without<MinimapAimPip>,
-            Without<MinimapNodePip>,
-            Without<MinimapCluePip>,
-        ),
-    >,
-    mut boat_q: Query<
-        (&MinimapBoatPip, &mut Node, &mut Visibility),
-        (
-            Without<MinimapRoot>,
-            Without<MinimapStaticRect>,
-            Without<MinimapNpcPip>,
-            Without<MinimapAimPip>,
-            Without<MinimapNodePip>,
-            Without<MinimapCluePip>,
-        ),
-    >,
-    mut npc_q: Query<
-        (
-            &MinimapNpcPip,
-            &mut Node,
-            &mut BackgroundColor,
-            &mut Visibility,
-        ),
-        (
-            Without<MinimapRoot>,
-            Without<MinimapStaticRect>,
-            Without<MinimapBoatPip>,
-            Without<MinimapAimPip>,
-            Without<MinimapNodePip>,
-            Without<MinimapCluePip>,
-        ),
-    >,
-    mut aim_q: Query<
-        &mut Node,
-        (
-            With<MinimapAimPip>,
-            Without<MinimapStaticRect>,
-            Without<MinimapBoatPip>,
-            Without<MinimapNpcPip>,
-            Without<MinimapNodePip>,
-            Without<MinimapCluePip>,
-        ),
-    >,
-    mut coord_cache: Local<Option<(i32, i32)>>,
-    mut picked_buf: Local<Vec<(i32, f32, f32, Color, f32)>>,
-) {
-    if let Ok(mut rv) = root_q.single_mut() {
-        let want = if drawer.open || world_map.open || cinema.hud_clean {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
-        if *rv != want {
-            *rv = want;
-        }
-    }
-    if drawer.open || world_map.open || cinema.hud_clean {
-        return;
-    }
-    let sim = &sim_res.0;
-    let px = m(sim.player.x_mm);
-    let pz = m(sim.player.z_mm);
-    let scale = (MAP_PX * 0.5) / MAP_HALF_SPAN_M;
-
-    let coord_now = (px.round() as i32, pz.round() as i32);
-    if *coord_cache != Some(coord_now) {
-        *coord_cache = Some(coord_now);
-        if let Ok(mut txt) = coord_q.single_mut() {
-            txt.0 = format!("{}, {}", coord_now.0, coord_now.1);
-        }
-    }
-    for (rect, mut node) in &mut static_q {
-        let (mx, my) = world_to_map(rect.cx, rect.cz, px, pz);
-        let rw = (rect.w * scale).max(2.0);
-        let rd = (rect.d * scale).max(2.0);
-        node.left = Val::Px(mx - rw * 0.5);
-        node.top = Val::Px(my - rd * 0.5);
-    }
-    let clip_r_sq = (MAP_HALF_SPAN_M - 4.0).powi(2);
-    for (bp, mut node, mut vis) in &mut boat_q {
-        if let Some(b) = sim.cruising_boats.get(bp.0) {
-            let bx = m(b.x_mm);
-            let bz = m(b.z_mm);
-            if (bx - px).powi(2) + (bz - pz).powi(2) <= clip_r_sq {
-                let (mx, my) = world_to_map(bx, bz, px, pz);
-                node.left = Val::Px(mx - 2.25);
-                node.top = Val::Px(my - 1.0);
-                *vis = Visibility::Inherited;
-                continue;
-            }
-        }
-        *vis = Visibility::Hidden;
-    }
-    if let Ok(mut anode) = aim_q.single_mut() {
-        let yaw = (f32::from(sim.player.yaw_u16) / 65_536.0) * TAU;
-        anode.left = Val::Px(MAP_PX * 0.5 + yaw.cos() * 6.2 - 1.5);
-        anode.top = Val::Px(MAP_PX * 0.5 + yaw.sin() * 6.2 - 1.5);
-    }
-
-    picked_buf.clear();
-    let picked = &mut *picked_buf;
-    for i in 0..sim.agents.tier0_count {
-        if sim.agents.ai_state[i] == AI_DEAD {
-            continue;
-        }
-        let nx = m(sim.agents.rel_x_mm[i]);
-        let nz = m(sim.agents.rel_z_mm[i]);
-        let d2 = (nx - px).powi(2) + (nz - pz).powi(2);
-        if d2 > clip_r_sq {
-            continue;
-        }
-        let fac = Faction::from_u8(sim.agents.faction[i]);
-        if fac.is_wildling() {
-            continue;
-        }
-        let is_boss = sim.agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss);
-        let (prio, col, sz) = match fac {
-            Faction::BlackwindBandit if is_boss => (0, Color::srgb(0.98, 0.24, 0.18), 5.0),
-            Faction::BlackwindBandit => (1, Color::srgb(0.92, 0.34, 0.26), 3.4),
-            Faction::SixDoorsConstable => (2, Color::srgb(0.48, 0.76, 0.96), 3.2),
-            _ => (3, Color::srgba(0.68, 0.88, 0.80, 0.72), 2.5),
-        };
-        picked.push((prio * 10_000 + d2 as i32, nx, nz, col, sz));
-    }
-    picked.sort_by_key(|e| e.0);
-    for (pip, mut node, mut bg, mut vis) in &mut npc_q {
-        if let Some(&(_, nx, nz, col, sz)) = picked.get(pip.0) {
-            let (mx, my) = world_to_map(nx, nz, px, pz);
-            node.left = Val::Px(mx - sz * 0.5);
-            node.top = Val::Px(my - sz * 0.5);
-            node.width = Val::Px(sz);
-            node.height = Val::Px(sz);
-            bg.0 = col;
-            *vis = Visibility::Inherited;
-        } else {
-            *vis = Visibility::Hidden;
-        }
-    }
-}
-
-/// Synchronizes M17 emerald resource-node pins and gold site-investigation clue pins on the
-/// circular bronze-mirror minimap (separate lightweight system keeps Bevy query tuples compact).
-#[allow(clippy::type_complexity)]
-pub fn sync_minimap_poi_pips(
-    sim_res: Res<SimRes>,
-    drawer: Res<CharacterDrawerState>,
-    mut node_q: Query<(&MinimapNodePip, &mut Node, &mut Visibility), Without<MinimapCluePip>>,
-    mut clue_q: Query<(&MinimapCluePip, &mut Node, &mut Visibility), Without<MinimapNodePip>>,
-) {
-    if drawer.open {
-        return;
-    }
-    let sim = &sim_res.0;
-    let px = m(sim.player.x_mm);
-    let pz = m(sim.player.z_mm);
-    let clip_r_sq = (MAP_HALF_SPAN_M - 4.0).powi(2);
-
-    for (np, mut node, mut vis) in &mut node_q {
-        let harvested = sim.node_harvested.get(np.0).copied().unwrap_or(true);
-        if !harvested && let Some(rn) = sim.scene.resource_nodes.get(np.0) {
-            let nx = m(rn.x_mm);
-            let nz = m(rn.z_mm);
-            if (nx - px).powi(2) + (nz - pz).powi(2) <= clip_r_sq {
-                let (mx, my) = world_to_map(nx, nz, px, pz);
-                node.left = Val::Px(mx - 1.5);
-                node.top = Val::Px(my - 1.5);
-                *vis = Visibility::Inherited;
-                continue;
-            }
-        }
-        *vis = Visibility::Hidden;
-    }
-
-    for (cp, mut node, mut vis) in &mut clue_q {
-        if let Some(cl) = sim.scene.clue_nodes.get(cp.0) {
-            let found = (sim.hero_build.pantry.clues_found & (1u8 << cl.id)) != 0;
-            if !found {
-                let cx = m(cl.x_mm);
-                let cz = m(cl.z_mm);
-                if (cx - px).powi(2) + (cz - pz).powi(2) <= clip_r_sq {
-                    let (mx, my) = world_to_map(cx, cz, px, pz);
-                    node.left = Val::Px(mx - 2.1);
-                    node.top = Val::Px(my - 2.1);
-                    *vis = Visibility::Inherited;
-                    continue;
-                }
-            }
-        }
-        *vis = Visibility::Hidden;
-    }
-}
-
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_world_nameplates_and_popups(
     mut sim_res: ResMut<SimRes>,
     dt_step: Res<FrameSimDelta>,
-    drawer: Res<CharacterDrawerState>,
-    world_map: Res<WorldMapState>,
-    cinema: Res<CinemaScopeState>,
+    ui: Res<Presentation>,
     ui_scale: Res<UiScale>,
     mut pool: ResMut<PopupPool>,
     cam_q: Query<(&Camera, &GlobalTransform), (With<Camera3d>, With<IsDefaultUiCamera>)>,
+    camera: Res<crate::world_render::CameraMode>,
     mut hero_root_q: Query<
-        (&mut Node, &mut Visibility),
-        (
-            With<HeroPlateRoot>,
-            Without<NpcPlateRoot>,
-            Without<DamagePopupNode>,
-        ),
+        (&HeroPlateRoot, &mut Node, &mut Visibility),
+        (Without<NpcPlateRoot>, Without<DamagePopupNode>),
     >,
     mut hero_title_q: Query<
         &mut Text,
@@ -1254,59 +654,72 @@ pub fn update_world_nameplates_and_popups(
         * inv_ui;
     let ui_w = vp_size.x;
     let ui_h = vp_size.y;
-    let suppress_plates = drawer.open
-        || world_map.open
-        || cinema.hud_clean
-        || sim.agents.tier0_count > 300
-        || sim.tick == 0;
-    let in_safe_frame = |vp: Vec2| {
-        if !(54.0..=(ui_w - 64.0)).contains(&vp.x) || !(58.0..=(ui_h - 124.0)).contains(&vp.y) {
-            return false;
-        }
-        // Keep clear of minimalist top-left chop header & top-right circular bronze mirror
-        if vp.x < 290.0 && vp.y < 92.0 {
-            return false;
-        }
-        if vp.x > ui_w - 176.0 && vp.y < 156.0 {
-            return false;
-        }
-        // Keep clear of bottom-left vital ribbon & bottom-right Offering deck
-        if vp.x < 310.0 && vp.y > ui_h - 150.0 {
-            return false;
-        }
-        if vp.x > ui_w - 440.0 && vp.y > ui_h - 150.0 {
-            return false;
-        }
-        true
+    let merchant = if sim.approaching_shop() {
+        sim.counter_server()
+    } else {
+        None
     };
-
-    if let Ok((mut node, mut vis)) = hero_root_q.single_mut() {
-        let px = m(sim.player.x_mm);
-        let pz = m(sim.player.z_mm);
-        let py = m(sim
-            .player
-            .elevation_mm
-            .max(sim.scene.ground_height_mm(sim.player.x_mm, sim.player.z_mm)))
-            + 2.38;
-        if !suppress_plates
-            && sim.player.ultimate_iframe_ticks == 0
-            && let Ok(vp_raw) = cam.world_to_viewport(cam_tf, Vec3::new(px, py, pz))
-            && let vp = vp_raw * inv_ui
-            && in_safe_frame(vp)
-        {
-            node.left = Val::Px(vp.x - PLATE_HALF_W);
-            node.top = Val::Px(vp.y - 24.0);
-            *vis = Visibility::Visible;
+    let labels = ui.nameplates(camera.is_archviz());
+    let suppress_plates =
+        !labels || (sim.agents.tier0_count > 300 && merchant.is_none()) || sim.tick == 0;
+    let inset = if ui.cinema { 0.1278 * ui_h } else { 0. };
+    let in_safe_frame = |vp: Vec2| {
+        let left = vp.x;
+        let top = vp.y - inset;
+        let bottom = ui_h - inset - vp.y;
+        (62.0..=(ui_w - 64.)).contains(&left)
+            && top > 42.
+            && bottom > 100.
+            && !(left < 440. && top < if ui.guide { 253. } else { 110. })
+            && !(left > ui_w - 220. && top < 205.)
+            && !(left < 335. && bottom < 150.)
+            && !(ui.deck && bottom < 216.)
+    };
+    // The player's mark is independent of the number of nearby agents.
+    // Reserve the full name for the guide. A portrait or a conversation
+    // never needs a locator on the face.
+    let hero_at = (ui.street() && sim.player.ultimate_iframe_ticks == 0 && sim.tick > 0)
+        .then(|| {
+            let p = &sim.player;
+            let base = p
+                .elevation_mm
+                .max(sim.scene.ground_height_mm(p.x_mm, p.z_mm));
+            let head = Vec3::new(m(p.x_mm), m(base) + 2.38, m(p.z_mm));
+            cam.world_to_viewport(cam_tf, head)
+                .ok()
+                .map(|vp| vp * inv_ui)
+        })
+        .flatten()
+        .filter(|vp| in_safe_frame(*vp));
+    for (kind, mut node, mut vis) in &mut hero_root_q {
+        let (show, anchor) = match kind {
+            HeroPlateRoot::Name => (
+                labels && ui.guide && merchant.is_none(),
+                Vec2::new(PLATE_HALF_W, 24.),
+            ),
+            HeroPlateRoot::Pendant => (
+                !ui.guide && !ui.cinema && !camera.is_archviz(),
+                Vec2::new(11., 15.),
+            ),
+        };
+        if let Some(top_left) = hero_at.filter(|_| show).map(|vp| vp - anchor) {
+            node.left = Val::Px(top_left.x);
+            node.top = Val::Px(top_left.y);
+            vis.set_if_neq(Visibility::Inherited);
         } else {
-            *vis = Visibility::Hidden;
+            vis.set_if_neq(Visibility::Hidden);
         }
     }
-    if let Ok(mut ht) = hero_title_q.single_mut() {
-        ht.0 = if sim.player.combo_hits >= 15 {
-            "江湖无双".to_owned()
+    if labels
+        && ui.guide
+        && let Ok(mut ht) = hero_title_q.single_mut()
+    {
+        let title = if sim.player.combo_hits >= 15 {
+            "江湖无双"
         } else {
-            sim.hero_build.uniform.epithet_zh().to_owned()
+            sim.hero_build.uniform.epithet_zh()
         };
+        set_text_if_changed(&mut ht, title);
     }
 
     struct PlateEntry {
@@ -1316,17 +729,34 @@ pub fn update_world_nameplates_and_popups(
         title_col: Color,
         name_col: Color,
     }
-    let mut entries: Vec<PlateEntry> = Vec::with_capacity(MAX_NAMEPLATES);
+    let mut entries: Vec<PlateEntry> =
+        Vec::with_capacity(if suppress_plates { 0 } else { MAX_NAMEPLATES });
     if !suppress_plates {
         let mut cands: Vec<(i32, usize, Vec2, &'static str, &'static str)> = Vec::new();
         let px = m(sim.player.x_mm);
         let pz = m(sim.player.z_mm);
         let hero_vp = cam
-            .world_to_viewport(cam_tf, Vec3::new(px, 2.38, pz))
+            .world_to_viewport(cam_tf, Vec3::new(px, m(sim.player.elevation_mm) + 2.38, pz))
             .ok()
             .map(|v| v * inv_ui);
+        let boss_bar = sim.nearest_awake_boss(15_500).is_some();
+        let merchant_only = sim.agents.tier0_count > 300;
+        let cap = if ui.guide {
+            MAX_NAMEPLATES
+        } else if ui.deck {
+            3
+        } else {
+            1
+        };
         for i in 0..sim.agents.tier0_count {
-            if sim.agents.ai_state[i] == AI_DEAD {
+            let speaker = merchant == Some(i);
+            if (merchant_only && !speaker) || sim.agents.ai_state[i] == AI_DEAD {
+                continue;
+            }
+            let dx = m(sim.agents.rel_x_mm[i]) - px;
+            let dz = m(sim.agents.rel_z_mm[i]) - pz;
+            let distance = dx * dx + dz * dz;
+            if !speaker && !ui.deck && distance > 5.5 * 5.5 {
                 continue;
             }
             // Cull indoor occupants' titles whenever viewing outside intact roofs (and vice versa).
@@ -1352,30 +782,39 @@ pub fn update_world_nameplates_and_popups(
             let Ok(vp_raw) = cam.world_to_viewport(cam_tf, Vec3::new(nx, ny, nz)) else {
                 continue;
             };
-            let vp = vp_raw * inv_ui;
+            let vp = vp_raw * inv_ui - if speaker { Vec2::Y * 12. } else { Vec2::ZERO };
             if !in_safe_frame(vp) {
                 continue;
             }
-            if sim.nearest_awake_boss(15_500).is_some()
-                && ((ui_w * 0.32)..=(ui_w * 0.68)).contains(&vp.x)
-                && vp.y < 108.0
-            {
+            if boss_bar && ((ui_w * 0.32)..=(ui_w * 0.68)).contains(&vp.x) && vp.y < 108.0 {
                 continue;
             }
-            if let Some(hvp) = hero_vp
+            if !speaker
+                && let Some(hvp) = hero_vp
                 && (vp.x - hvp.x).abs() < 92.0
                 && (vp.y - hvp.y).abs() < 36.0
             {
                 continue;
             }
             let is_boss = sim.agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss);
-            let screen_d = ((vp.x - 640.0).powi(2) + (vp.y - 340.0).powi(2)) as i32;
-            let prio = if is_boss { 0 } else { 1_000_000 + screen_d };
+            let screen_d = ((vp.x - ui_w * 0.5).powi(2) + (vp.y - ui_h * 0.5).powi(2)) as i32;
+            let prio = if speaker {
+                -1
+            } else if is_boss {
+                0
+            } else {
+                1_000_000
+                    + if ui.deck {
+                        screen_d
+                    } else {
+                        (distance * 1000.) as i32
+                    }
+            };
             cands.push((prio, i, vp, title, name));
         }
         cands.sort_by_key(|c| c.0);
         for (_, idx, vp, title, name) in cands {
-            if entries.len() >= MAX_NAMEPLATES {
+            if entries.len() >= cap {
                 break;
             }
             if entries.iter().any(|e| {
@@ -1411,27 +850,27 @@ pub fn update_world_nameplates_and_popups(
         if let Some(e) = entries.get(tag.0) {
             node.left = Val::Px(e.vp.x - PLATE_HALF_W);
             node.top = Val::Px(e.vp.y - 22.0);
-            *vis = Visibility::Visible;
+            vis.set_if_neq(Visibility::Visible);
         } else {
-            *vis = Visibility::Hidden;
+            vis.set_if_neq(Visibility::Hidden);
         }
     }
     for (tag, mut txt, mut col) in &mut npc_title_q {
         if let Some(e) = entries.get(tag.0) {
-            txt.0 = e.title.to_owned();
-            col.0 = e.title_col;
+            set_text_if_changed(&mut txt, e.title);
+            col.set_if_neq(TextColor(e.title_col));
         }
     }
     for (tag, mut txt, mut col) in &mut npc_name_q {
         if let Some(e) = entries.get(tag.0) {
-            txt.0 = e.name.to_owned();
-            col.0 = e.name_col;
+            set_text_if_changed(&mut txt, e.name);
+            col.set_if_neq(TextColor(e.name_col));
         }
     }
 
     for (tag, mut node, mut txt, mut col, mut vis) in &mut popup_q {
         let s = pool.slots[tag.0];
-        if !s.active || drawer.open || world_map.open || cinema.hud_clean {
+        if !s.active || !ui.street() {
             *vis = Visibility::Hidden;
             continue;
         }
@@ -1441,7 +880,7 @@ pub fn update_world_nameplates_and_popups(
         if let Ok(vp_raw) = cam.world_to_viewport(cam_tf, wp)
             && let vp = vp_raw * inv_ui
             && (44.0..=(ui_w - 70.0)).contains(&vp.x)
-            && (54.0..=(ui_h - 130.0)).contains(&vp.y)
+            && ((54. + inset)..=(ui_h - inset - 130.0)).contains(&vp.y)
         {
             node.left = Val::Px(vp.x - 28.0);
             node.top = Val::Px(vp.y);
@@ -1454,7 +893,7 @@ pub fn update_world_nameplates_and_popups(
                 DamagePopupKind::Deflect => ("弹反".to_owned(), [1.0, 0.88, 0.42]),
                 DamagePopupKind::Normal => (format!("-{}", s.amount), [0.98, 0.96, 0.90]),
             };
-            txt.0 = label;
+            set_text_if_changed(&mut txt, &label);
             col.0 = Color::srgba(rgb[0], rgb[1], rgb[2], alpha);
             *vis = Visibility::Visible;
         } else {

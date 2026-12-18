@@ -7,7 +7,9 @@ use bevy::{
     text::{FontSize, FontSource},
 };
 use jianghu_sim::SimVfxKind;
-use jianghu_world::{ArchvizReport, SettlementScene, audit_interior_archviz};
+use jianghu_world::{
+    ArchvizReport, ArchvizRoomInspection, SettlementScene, audit_interior_archviz,
+};
 
 fn font_px(font: &Handle<Font>, px: f32) -> TextFont {
     TextFont {
@@ -175,6 +177,8 @@ pub fn spawn_m35_overlays(
     commands: &mut Commands,
     asset_server: &AssetServer,
     scene: &SettlementScene,
+    initial_archviz_mode: bool,
+    showcase: bool,
 ) {
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
     let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
@@ -190,7 +194,7 @@ pub fn spawn_m35_overlays(
     commands.insert_resource(M35OverlayState {
         active_plate: None,
         cg_alpha: 0.0,
-        archviz_mode: false,
+        archviz_mode: initial_archviz_mode,
         controller_badge: None,
         archviz_report,
     });
@@ -276,16 +280,29 @@ pub fn spawn_m35_overlays(
             ));
         });
 
-    // 3. Minimalist Dual-Stick Controller & Uncut Time-Lapse Telemetry Pill (tucked cleanly below top caption, zero bottom-HUD collision!)
+    // Showcases share the caption's clear column. Live controls stay centered.
+    let (pill_left, pill_margin, pill_width) = if showcase {
+        (
+            Val::Percent(crate::hud::SHOWCASE_COLUMN_LEFT),
+            UiRect::default(),
+            Val::Percent(crate::hud::SHOWCASE_COLUMN_WIDTH),
+        )
+    } else {
+        (
+            Val::Percent(50.0),
+            UiRect::left(Val::Px(-230.0)),
+            Val::Px(460.0),
+        )
+    };
     commands
         .spawn((
             ControllerPillRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(50.0),
-                left: Val::Percent(50.0),
-                margin: UiRect::left(Val::Px(-230.0)),
-                width: Val::Px(460.0),
+                top: Val::Px(64.0),
+                left: pill_left,
+                margin: pill_margin,
+                width: pill_width,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 padding: UiRect::axes(Val::Px(12.0), Val::Px(3.0)),
@@ -308,9 +325,168 @@ pub fn spawn_m35_overlays(
         });
 }
 
+/// Formats the Housing-Agency ArchViz inspection card header and body cleanly for `locale`,
+/// pulling all progress metrics dynamically from `UnifiedProgressSnapshot` (zero hardcoded `%`).
+pub fn format_archviz_card(
+    locale: jianghu_core::UiLocale,
+    report: &ArchvizReport,
+    room: Option<&ArchvizRoomInspection>,
+    sim: &jianghu_sim::SimWorld,
+    progress_snap: &jianghu_core::UnifiedProgressSnapshot,
+) -> (String, String) {
+    let gap_tail = progress_snap.format_archviz_gap_tail_localized(locale);
+    if let Some(room) = room {
+        match locale {
+            jianghu_core::UiLocale::Zh => (
+                format!(
+                    "建筑检视 · {}级 ({}/100) · {} {}层",
+                    room.grade,
+                    room.score,
+                    room.building_zh,
+                    room.floor_level + 1
+                ),
+                format!(
+                    "{} · 面积 {:.1} m² · 最小跨度 {:.2} m · 净高 {:.2} m\n陈设 {} · 窗/灯 {}/{} · 穿墙 {} · 重叠 {} · 通行 {}{}",
+                    room.room_zh,
+                    room.area_m2,
+                    room.min_span_m,
+                    room.ceiling_m,
+                    room.prop_count,
+                    room.window_walls,
+                    room.light_sources,
+                    room.wall_clips,
+                    room.prop_overlaps,
+                    if room.stair_blocks == 0 {
+                        "通畅"
+                    } else {
+                        "受阻"
+                    },
+                    gap_tail,
+                ),
+            ),
+            jianghu_core::UiLocale::En => (
+                format!(
+                    "ARCHVIZ Dev Inspection · Grade {} ({}/100) · {} {}F",
+                    room.grade,
+                    room.score,
+                    room.building_zh,
+                    room.floor_level + 1
+                ),
+                format!(
+                    "{} · Area {:.1} m² · MinSpan {:.2} m · Ceil {:.2} m\nProps {} · Win/Lit {}/{} · WallClip {} · Overlap {} · Flow {}{}",
+                    room.room_zh,
+                    room.area_m2,
+                    room.min_span_m,
+                    room.ceiling_m,
+                    room.prop_count,
+                    room.window_walls,
+                    room.light_sources,
+                    room.wall_clips,
+                    room.prop_overlaps,
+                    if room.stair_blocks == 0 {
+                        "Clear"
+                    } else {
+                        "Blocked"
+                    },
+                    gap_tail,
+                ),
+            ),
+            jianghu_core::UiLocale::Bilingual => (
+                format!(
+                    "ARCHVIZ Dev Inspection · Grade {} ({}/100) · {} {}F (验房巡检)",
+                    room.grade,
+                    room.score,
+                    room.building_zh,
+                    room.floor_level + 1
+                ),
+                format!(
+                    "{} · Area {:.1} m² · MinSpan {:.2} m · Ceil {:.2} m\nProps {} · Win/Lit {}/{} · WallClip {} · Overlap {} · Flow {}{}",
+                    room.room_zh,
+                    room.area_m2,
+                    room.min_span_m,
+                    room.ceiling_m,
+                    room.prop_count,
+                    room.window_walls,
+                    room.light_sources,
+                    room.wall_clips,
+                    room.prop_overlaps,
+                    if room.stair_blocks == 0 {
+                        "Clear · 通畅"
+                    } else {
+                        "Blocked · 受阻"
+                    },
+                    gap_tail,
+                ),
+            ),
+        }
+    } else {
+        let soc = &sim.society;
+        match locale {
+            jianghu_core::UiLocale::Zh => (
+                format!(
+                    "建筑检视与城规运维 · {}室均分 {:.1}/100",
+                    report.rooms.len(),
+                    report.overall_score
+                ),
+                format!(
+                    "元丰{}年 · {}/{}域实景 · 闭环账务 {}笔\n庖厨 {} · 铸兵 {} · 丹药 {} · 织造 {} · 铜钱零漂移{}",
+                    soc.year,
+                    progress_snap.geo_regions_playable,
+                    progress_snap.geo_regions_total,
+                    soc.ledger.closed_loop_transfers,
+                    soc.ledger.cooked_meals,
+                    soc.ledger.forged_blades,
+                    soc.ledger.healing_elixirs,
+                    soc.ledger.seasonal_robes,
+                    gap_tail,
+                ),
+            ),
+            jianghu_core::UiLocale::En => (
+                format!(
+                    "ARCHVIZ Dev & Maintenance · {} Rooms Avg {:.1}/100",
+                    report.rooms.len(),
+                    report.overall_score
+                ),
+                format!(
+                    "Yuanfeng {} · {}/{} Regions · Closed-Loop Transfers {}\nMeals {} · Blades {} · Elixirs {} · Robes {} · Zero Coin Drift{}",
+                    soc.year,
+                    progress_snap.geo_regions_playable,
+                    progress_snap.geo_regions_total,
+                    soc.ledger.closed_loop_transfers,
+                    soc.ledger.cooked_meals,
+                    soc.ledger.forged_blades,
+                    soc.ledger.healing_elixirs,
+                    soc.ledger.seasonal_robes,
+                    gap_tail,
+                ),
+            ),
+            jianghu_core::UiLocale::Bilingual => (
+                format!(
+                    "ARCHVIZ Dev & Maintenance · {} Rooms Avg {:.1}/100 (城规运维)",
+                    report.rooms.len(),
+                    report.overall_score
+                ),
+                format!(
+                    "Yuanfeng {} · {}/{} Regions · Closed-Loop Transfers {}\nMeals {} · Blades {} · Elixirs {} · Robes {} · Zero Coin Drift{}",
+                    soc.year,
+                    progress_snap.geo_regions_playable,
+                    progress_snap.geo_regions_total,
+                    soc.ledger.closed_loop_transfers,
+                    soc.ledger.cooked_meals,
+                    soc.ledger.forged_blades,
+                    soc.ledger.healing_elixirs,
+                    soc.ledger.seasonal_robes,
+                    gap_tail,
+                ),
+            ),
+        }
+    }
+}
+
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn sync_m35_overlays(
     sim_res: Res<crate::SimRes>,
+    locale: Res<crate::hud::ActiveUiLocale>,
     state: Res<M35OverlayState>,
     drawer: Res<CharacterDrawerState>,
     world_map: Res<WorldMapState>,
@@ -417,66 +593,26 @@ pub fn sync_m35_overlays(
         }
     }
 
-    // 2. Sync Housing-Agency Archviz Inspection Card
+    // 2. Sync Housing-Agency Archviz Inspection Card (Default Chinese + Live `[F11]` Switching + SSOT Gap Snapshot)
     if let Ok(mut node) = arch_root_q.single_mut() {
         let sim = &sim_res.0;
         if !modal_open && state.archviz_mode {
             node.display = Display::Flex;
-            if let Some(bid) = sim.player.active_building
-                && let Some(room) = state.archviz_report.lookup_room(
+            let progress_snap = jianghu_core::UnifiedProgressSnapshot::canonical();
+            let room = sim.player.active_building.and_then(|bid| {
+                state.archviz_report.lookup_room(
                     bid,
                     sim.player.floor_level,
                     sim.player.room_name_zh,
                 )
-            {
-                if let Ok(mut hdr) = arch_hdr_q.single_mut() {
-                    **hdr = format!(
-                        "房产验房巡检 · 评级 {} ({}/100) · {} {}F",
-                        room.grade,
-                        room.score,
-                        room.building_zh,
-                        room.floor_level + 1
-                    );
-                }
-                if let Ok(mut body) = arch_body_q.single_mut() {
-                    **body = format!(
-                        "{} · 套内 {:.1} m² · 净宽 {:.2} m · 层高 {:.2} m\n陈设 {} 件 · 窗/灯 {}/{} · 穿墙 {} · 重叠 {} · 动线{}",
-                        room.room_zh,
-                        room.area_m2,
-                        room.min_span_m,
-                        room.ceiling_m,
-                        room.prop_count,
-                        room.window_walls,
-                        room.light_sources,
-                        room.wall_clips,
-                        room.prop_overlaps,
-                        if room.stair_blocks == 0 {
-                            "通畅"
-                        } else {
-                            "受阻"
-                        }
-                    );
-                }
-            } else {
-                if let Ok(mut hdr) = arch_hdr_q.single_mut() {
-                    **hdr = format!(
-                        "房产与城规巡检 · 全城 {} 室均分 {:.1}/100",
-                        state.archviz_report.rooms.len(),
-                        state.archviz_report.overall_score
-                    );
-                }
-                if let Ok(mut body) = arch_body_q.single_mut() {
-                    let soc = &sim.society;
-                    **body = format!(
-                        "北宋元丰 {} 年 · 24名在册宋民 · 五产闭环流转 {} 次\n熟食 {} · 精铁刀 {} · 丹药 {} · 锦衣 {} · 铜钱守恒零误差",
-                        soc.year,
-                        soc.ledger.closed_loop_transfers,
-                        soc.ledger.cooked_meals,
-                        soc.ledger.forged_blades,
-                        soc.ledger.healing_elixirs,
-                        soc.ledger.seasonal_robes
-                    );
-                }
+            });
+            let (hdr_text, body_text) =
+                format_archviz_card(locale.0, &state.archviz_report, room, sim, &progress_snap);
+            if let Ok(mut hdr) = arch_hdr_q.single_mut() {
+                **hdr = hdr_text;
+            }
+            if let Ok(mut body) = arch_body_q.single_mut() {
+                **body = body_text;
             }
         } else {
             node.display = Display::None;
@@ -498,5 +634,45 @@ pub fn sync_m35_overlays(
         } else {
             node.display = Display::None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archviz_card_defaults_to_chinese_and_uses_ssot_without_hardcoded_percent() {
+        let sim =
+            jianghu_sim::SimWorld::new(42, 512, 96, &jianghu_core::ContentRegistry::default());
+        let report = audit_interior_archviz(&sim.scene);
+        let snap = jianghu_core::UnifiedProgressSnapshot::canonical();
+        let expected_prod =
+            jianghu_core::CompletionRollup::fmt_pct_x10(snap.rollup.honest_overall_bps);
+        let expected_geo = jianghu_core::CompletionRollup::fmt_pct_x10(snap.geo_coverage_bps);
+
+        let (hdr_zh, body_zh) = format_archviz_card(
+            jianghu_core::UiLocale::default(),
+            &report,
+            None,
+            &sim,
+            &snap,
+        );
+        assert!(hdr_zh.starts_with("建筑检视与城规运维"));
+        assert!(body_zh.contains("元丰"));
+        assert!(body_zh.contains(&expected_prod));
+        assert!(body_zh.contains(&expected_geo));
+        assert!(body_zh.contains("缺口总账"));
+
+        let first_room = report.rooms.first();
+        let (rhdr_zh, rbody_zh) =
+            format_archviz_card(jianghu_core::UiLocale::Zh, &report, first_room, &sim, &snap);
+        assert!(rhdr_zh.starts_with("建筑检视 · "));
+        assert!(rbody_zh.contains(&expected_prod));
+
+        let (hdr_en, body_en) =
+            format_archviz_card(jianghu_core::UiLocale::En, &report, None, &sim, &snap);
+        assert!(hdr_en.starts_with("ARCHVIZ Dev"));
+        assert!(body_en.contains(&expected_prod));
     }
 }

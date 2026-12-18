@@ -374,7 +374,13 @@ impl WeatherSeasonState {
                         WeatherRegime::ClearSunlit
                     }
                 }
-                WorldRegionId::HengshanYuelu | WorldRegionId::BaidiThreeGorges => {
+                WorldRegionId::HengshanYuelu
+                | WorldRegionId::BaidiThreeGorges
+                | WorldRegionId::JingdezhenKiln
+                | WorldRegionId::WuchangYellowCrane
+                | WorldRegionId::LushanWhiteDeer
+                | WorldRegionId::LuzhouTeaPost
+                | WorldRegionId::ZigongSaltWell => {
                     if roll < 32 {
                         WeatherRegime::MountainMist
                     } else if roll < 54 {
@@ -479,6 +485,13 @@ impl WeatherSeasonState {
             WorldRegionId::HengshanYuelu => 10,    // Misty Mount Heng & Yuelu Academy (+1.0°C)
             WorldRegionId::JianmenPass => -25,     // Crisp Qin-Shu mountain fortress pass (-2.5°C)
             WorldRegionId::BaidiThreeGorges => 20, // Yangtze Qutang Gorge canyon mist (+2.0°C)
+            WorldRegionId::JingdezhenKiln => 15,   // Warm Jiangnan Chang River kiln basin (+1.5°C)
+            WorldRegionId::WuchangYellowCrane => 22, // Humid Yangtze-Han confluence bluff (+2.2°C)
+            WorldRegionId::LushanWhiteDeer => -15, // Cool Lushan mountain academy breeze (-1.5°C)
+            WorldRegionId::BianheCanalLock => 5,   // Mild Bianhe Central Plains canal (+0.5°C)
+            WorldRegionId::CangzhouSaltGranary => -10, // Crisp Bohai coastal salt breeze (-1.0°C)
+            WorldRegionId::LuzhouTeaPost => 12,    // Gentle Huainan tea-hills warmth (+1.2°C)
+            WorldRegionId::ZigongSaltWell => 18, // Warm misty southern Sichuan salt valley (+1.8°C)
             WorldRegionId::QilianWilds => -45,
             WorldRegionId::HuashanPrecipice
             | WorldRegionId::EmeiCloudSummit

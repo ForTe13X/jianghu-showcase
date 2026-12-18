@@ -26,7 +26,9 @@ use bevy::{
     prelude::*,
 };
 use jianghu_sim::SimWorld;
-use jianghu_world::{TreeKind, WorldRegionId};
+use jianghu_world::{TreeKind, WorldRegionId, linan as lake};
+pub(crate) mod west_lake;
+use west_lake::m;
 
 use crate::{
     SimRes,
@@ -38,6 +40,26 @@ use crate::{
     textures::{ProceduralTextures, SongWaterExt, SongWaterMaterial, SongWaterParams},
     world_render::{HarborJunkVis, OverworldGroundSlab, RegionEntityScope},
 };
+
+#[derive(Component)]
+pub(crate) struct LakeResident(pub u8, pub Option<Handle<WorldAsset>>, Option<Entity>);
+
+impl LakeResident {
+    pub(crate) fn new(id: u8, hat: Option<Handle<WorldAsset>>) -> Self {
+        Self(id, hat, None)
+    }
+}
+
+// Role assignment is keyed to simulation identity, independent of spawn
+// order. Gu wears a work coat and a woven sun hat instead of a uniform.
+pub(crate) fn lake_role(id: u8) -> Option<usize> {
+    match id {
+        24 | 28 => Some(1), // poet and bell keeper
+        25 | 26 => Some(0), // Song and Qian
+        27 | 29 => Some(2), // boatman and silk merchant
+        _ => None,
+    }
+}
 
 /// Live HM08 skinned regional citizen bound 1-to-1 to `SimWorld::life_sim.regional_citizens`.
 #[derive(Component)]
@@ -188,10 +210,10 @@ pub fn spawn_wave1_single_region(
         ..default()
     });
     let flagstone_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.84, 0.80, 0.73),
-        base_color_texture: Some(tex.park_setts.diffuse.clone()),
-        normal_map_texture: Some(tex.park_setts.normal.clone()),
-        occlusion_texture: Some(tex.park_setts.arm.clone()),
+        base_color: Color::srgb(0.63, 0.65, 0.66),
+        base_color_texture: Some(tex.slate_yard.diffuse.clone()),
+        normal_map_texture: Some(tex.slate_yard.normal.clone()),
+        occlusion_texture: Some(tex.slate_yard.arm.clone()),
         perceptual_roughness: 0.82,
         ..default()
     });
@@ -376,39 +398,22 @@ pub fn spawn_wave1_single_region(
     // =========================================================================
     if target == WorldRegionId::LinanWestLake {
         let reg = WorldRegionId::LinanWestLake;
-        let cx = 1_850.0f32;
-        let cy = 1.50f32;
-        let cz = 2_200.0f32;
+        let (cx, cy, cz) = (m(lake::X), m(lake::SHORE_Y), m(lake::Z));
+        west_lake::spawn(
+            commands,
+            meshes,
+            materials,
+            west_lake::Finishes {
+                grass: &grass_mat,
+                paving: &flagstone_mat,
+                limestone: &curb_stone_mat,
+                stone: &mossy_stone_mat,
+                timber: &timber_pier_mat,
+                silt: &silt_bed_mat,
+            },
+        );
 
-        // 1. Lush textured woodland West Lake surrounding shore ring (`±96 m`, crisp 3.4m tiling)
-        let shore_n = meshes.add(tiled_box_mesh(192.0, 0.50, 56.0, 3.4));
-        let shore_s = meshes.add(tiled_box_mesh(192.0, 0.50, 74.0, 3.4));
-        let shore_w = meshes.add(tiled_box_mesh(44.0, 0.50, 64.0, 3.4));
-        let shore_e = meshes.add(tiled_box_mesh(44.0, 0.50, 64.0, 3.4));
-        for (msh, px, pz) in [
-            (shore_n, cx, cz - 68.0),
-            (shore_s, cx, cz + 59.0),
-            (shore_w, cx - 74.0, cz - 8.0),
-            (shore_e, cx + 74.0, cz - 8.0),
-        ] {
-            commands.spawn((
-                OverworldGroundSlab,
-                RegionEntityScope(reg),
-                Mesh3d(msh),
-                MeshMaterial3d(grass_mat.clone()),
-                Transform::from_xyz(px, cy - 0.25, pz),
-            ));
-        }
-
-        // 2. Emerald West Lake deep silt bed (`y = 1.36`) & UV-tiled sparkling SongWaterMaterial (`y = 1.45`)
-        let lake_bed = meshes.add(tiled_box_mesh(112.0, 0.08, 74.0, 10.0));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            Mesh3d(lake_bed),
-            MeshMaterial3d(silt_bed_mat.clone()),
-            Transform::from_xyz(cx, cy - 0.14, cz - 6.0),
-        ));
+        let basin = lake::WATER;
         let westlake_water_mat = water_materials.add(SongWaterMaterial {
             base: StandardMaterial {
                 base_color: Color::srgba(0.04, 0.27, 0.25, 0.88),
@@ -419,118 +424,54 @@ pub fn spawn_wave1_single_region(
             },
             extension: SongWaterExt {
                 water: SongWaterParams {
-                    deep_color: Vec4::new(0.010, 0.115, 0.125, 1.05),
-                    shallow_color: Vec4::new(0.042, 0.260, 0.235, 0.88),
-                    flow_params: Vec4::new(0.75, 0.18, 0.28, 0.14),
-                    bounds_z: Vec4::new(cz - 42.0, cz + 30.0, 0.65, 0.0),
+                    deep_color: Vec4::new(0.007, 0.035, 0.049, 1.36),
+                    shallow_color: Vec4::new(0.024, 0.092, 0.086, 0.32),
+                    flow_params: Vec4::new(0.19, 0.065, 0.045, 0.167),
+                    bounds_z: Vec4::new(m(basin.north), m(basin.south), 0.05, 0.0),
+                    speed_mps: Vec4::W,
+                    ..default()
                 },
                 water_normal_map: tex.water_normal.clone(),
             },
         });
         water_handles.push(westlake_water_mat.clone());
-        let lake_surf = meshes.add(build_tiled_water_plane(110.0, 72.0, 2.8));
+        let lake_surf = meshes.add(build_tiled_water_plane(
+            m(basin.right - basin.left) + 0.12,
+            m(basin.south - basin.north) + 0.12,
+            2.8,
+        ));
         commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(reg),
             Mesh3d(lake_surf),
             MeshMaterial3d(westlake_water_mat),
-            Transform::from_xyz(cx, cy - 0.05, cz - 6.0),
+            Transform::from_xyz(
+                m(basin.left + basin.right) * 0.5,
+                m(lake::WATER_Y),
+                m(basin.north + basin.south) * 0.5,
+            ),
             NotShadowCaster,
         ));
 
-        // 3. Paved Stone Su Causeway (`苏堤`), Leifeng South Promontory & East Tea Terrace (crisp 2.0m stone setts!)
-        let causeway_ew = meshes.add(tiled_box_mesh(142.0, 0.28, 8.2, 2.0));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            Mesh3d(causeway_ew),
-            MeshMaterial3d(flagstone_mat.clone()),
-            Transform::from_xyz(cx, cy - 0.12, cz + 12.0),
-        ));
-        let curb_ew = meshes.add(tiled_box_mesh(142.0, 0.34, 0.42, 2.0));
-        for z_off in [8.05f32, 15.95f32] {
-            commands.spawn((
-                OverworldGroundSlab,
-                RegionEntityScope(reg),
-                Mesh3d(curb_ew.clone()),
-                MeshMaterial3d(curb_stone_mat.clone()),
-                Transform::from_xyz(cx, cy + 0.03, cz + z_off),
-            ));
-        }
-        // Central dressed-stone promontory for Leifeng Pagoda (`南屏雷峰台`)
-        let pagoda_pad = meshes.add(tiled_box_mesh(24.0, 0.34, 22.0, 2.2));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            Mesh3d(pagoda_pad),
-            MeshMaterial3d(mossy_stone_mat.clone()),
-            Transform::from_xyz(cx, cy - 0.14, cz - 24.0),
-        ));
-        // West Timber Boat Pier (`画舫渡口`)
-        let west_pier = meshes.add(tiled_box_mesh(7.0, 0.24, 7.5, 1.8));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            Mesh3d(west_pier),
-            MeshMaterial3d(timber_pier_mat.clone()),
-            Transform::from_xyz(cx - 14.0, cy - 0.10, cz + 4.8),
-        ));
-        let east_terrace = meshes.add(tiled_box_mesh(16.0, 0.28, 13.0, 2.0));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            Mesh3d(east_terrace),
-            MeshMaterial3d(mossy_stone_mat.clone()),
-            Transform::from_xyz(cx + 16.0, cy - 0.11, cz + 15.0),
-        ));
-        for &(px, pz, yaw) in &[
-            (cx + 8.6f32, cz + 15.2f32, 0.4f32),
-            (cx - 16.5, cz + 14.8, -0.3),
-        ] {
-            commands.spawn((
-                OverworldGroundSlab,
-                RegionEntityScope(reg),
-                WorldAssetRoot(tex.prop_market_crates.clone()),
-                Transform::from_xyz(px, cy + 0.02, pz)
-                    .with_rotation(Quat::from_rotation_y(yaw))
-                    .with_scale(Vec3::splat(1.05)),
-            ));
-        }
-
-        // 4. Monumental `雷峰夕照` Five-Storey Pagoda (24.3 m real-scale landmark!) + Civic Lions (1.75 m) + Lanterns
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            WorldAssetRoot(tex.glb_m69_leifeng_pagoda.clone()),
-            Transform::from_xyz(cx, cy + 0.02, cz - 24.0).with_scale(Vec3::splat(1.18)),
-        ));
-        for sx in [-5.8f32, 5.8f32] {
-            commands.spawn((
-                OverworldGroundSlab,
-                RegionEntityScope(reg),
-                WorldAssetRoot(tex.glb_m44_stone_lion.clone()),
-                Transform::from_xyz(cx + sx, cy + 0.02, cz - 16.2).with_scale(Vec3::splat(0.94)),
-            ));
-            commands.spawn((
-                OverworldGroundSlab,
-                RegionEntityScope(reg),
-                WorldAssetRoot(tex.glb_m44_archway_lantern.clone()),
-                Transform::from_xyz(cx + sx * 1.45, cy + 0.02, cz - 14.8)
-                    .with_scale(Vec3::splat(1.00)),
-            ));
-        }
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            WorldAssetRoot(tex.glb_m44_incense_brazier.clone()),
-            Transform::from_xyz(cx, cy + 0.02, cz - 15.6).with_scale(Vec3::splat(0.95)),
-        ));
+        west_lake::fittings(commands, tex);
 
         // 5. Three Real-Scale `三潭印月` Stone Lake Lanterns (~2.55 m above West Lake surface!)
         for &(lx, lz, lyaw) in &[
-            (cx - 12.8f32, cz - 2.6f32, 0.25f32),
-            (cx + 12.8, cz - 2.6, -0.35),
-            (cx - 5.4, cz - 10.6, 0.10),
+            (
+                m(lake::WEST_STONE_LANTERNS[0].0),
+                m(lake::WEST_STONE_LANTERNS[0].1),
+                0.25f32,
+            ),
+            (
+                m(lake::EAST_STONE_LANTERN.0),
+                m(lake::EAST_STONE_LANTERN.1),
+                -0.35,
+            ),
+            (
+                m(lake::WEST_STONE_LANTERNS[1].0),
+                m(lake::WEST_STONE_LANTERNS[1].1),
+                0.10,
+            ),
         ] {
             commands.spawn((
                 OverworldGroundSlab,
@@ -555,13 +496,8 @@ pub fn spawn_wave1_single_region(
         }
 
         // 6. Two 4-Pontoon Archimedean Buoyant `西湖画舫` floating cleanly out on open West Lake!
-        for (bi, &(bx, bz, byaw)) in [
-            (cx - 21.5f32, cz - 7.8f32, 0.62f32),
-            (cx + 21.5, cz - 8.5, -0.58),
-        ]
-        .iter()
-        .enumerate()
-        {
+        for (bi, ((x, z), byaw)) in lake::HOUSEBOATS.into_iter().zip([0.62, -0.58]).enumerate() {
+            let (bx, bz) = (m(x), m(z));
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
@@ -578,96 +514,35 @@ pub fn spawn_wave1_single_region(
             ));
         }
 
-        // 7. Longjing Tea Pavilion (`龙井品茗阁`) & Lakeside Market Stalls
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            WorldAssetRoot(tex.glb_m54_rest_pavilion.clone()),
-            Transform::from_xyz(cx + 17.5, cy + 0.02, cz + 17.0)
-                .with_rotation(Quat::from_rotation_y(-0.35))
-                .with_scale(Vec3::splat(1.08)),
-        ));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            WorldAssetRoot(tex.glb_m48_tea_roaster.clone()),
-            Transform::from_xyz(cx + 12.2, cy + 0.02, cz + 15.8)
-                .with_rotation(Quat::from_rotation_y(0.28))
-                .with_scale(Vec3::splat(1.05)),
-        ));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            WorldAssetRoot(tex.glb_m39_diancha_tea.clone()),
-            Transform::from_xyz(cx + 17.5, cy + 0.88, cz + 17.0).with_scale(Vec3::splat(1.10)),
-        ));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            WorldAssetRoot(tex.glb_m47_parasol_stand.clone()),
-            Transform::from_xyz(cx - 9.8, cy + 0.02, cz + 15.4).with_scale(Vec3::splat(1.05)),
-        ));
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            WorldAssetRoot(tex.glb_m39_night_market_stall.clone()),
-            Transform::from_xyz(cx - 21.5, cy + 0.02, cz + 15.8)
-                .with_rotation(Quat::from_rotation_y(0.12))
-                .with_scale(Vec3::splat(1.02)),
-        ));
-
-        // 8. Rich Jiangnan Shoreline Forest: Mature 9-11m Willows/Pines/Maples + 5m Peach Blossoms (`苏堤烟柳·南屏红枫`)
-        // Note: foreground camera corridor around `(cx+5, cz+19)` kept strictly unobstructed for Beat 3!
-        for &(tx, tz, sp, sc, yaw) in &[
-            (cx - 32.0f32, cz + 17.8f32, 0u8, 1.44f32, 0.4f32),
-            (cx - 24.5, cz + 18.2, 1, 1.04, 1.2),
-            (cx - 14.5, cz + 18.5, 0, 1.42, 2.1),
-            (cx - 4.0, cz + 19.5, 1, 1.04, 0.9),
-            (cx + 26.5, cz + 18.0, 0, 1.48, 0.8),
-            (cx + 33.5, cz + 17.2, 1, 1.06, 1.9),
-            (cx - 28.0, cz - 24.0, 0, 1.50, 0.6),
-            (cx - 18.5, cz - 29.0, 1, 1.12, 2.5),
-            (cx + 18.5, cz - 29.0, 1, 1.12, 1.1),
-            (cx + 28.0, cz - 24.0, 0, 1.52, 2.9),
-            (cx - 36.0, cz - 6.0, 0, 1.56, 0.3),
-            (cx + 36.0, cz - 6.0, 0, 1.54, 1.7),
-            // Lush Nanping woodland grove framing the north shore behind Leifeng Pagoda!
-            (cx - 42.0, cz - 42.0, 2, 1.62, 0.5),
-            (cx - 28.0, cz - 46.0, 3, 1.52, 1.3),
-            (cx - 15.0, cz - 48.0, 2, 1.64, 2.2),
-            (cx + 15.0, cz - 48.0, 2, 1.60, 0.8),
-            (cx + 28.0, cz - 46.0, 3, 1.54, 1.9),
-            (cx + 42.0, cz - 42.0, 2, 1.64, 2.7),
-            (cx - 50.0, cz - 28.0, 3, 1.48, 1.1),
-            (cx + 50.0, cz - 28.0, 3, 1.50, 2.4),
-            (cx - 56.0, cz + 4.0, 2, 1.54, 0.2),
-            (cx + 56.0, cz + 4.0, 2, 1.52, 1.5),
-        ] {
-            let (bm, lm, lmat) = match sp {
-                1 => (
+        // The same planting list supplies bank collision and both kinds of tree.
+        use lake::grove::{BANK, Growth};
+        for tree in BANK {
+            let (bm, lm, lmat) = match tree.growth {
+                Growth::WeepingWillow | Growth::Bamboo => continue,
+                Growth::Peach => (
                     peach_bark_h.clone(),
                     peach_leaf_h.clone(),
                     peach_leaf_mat.clone(),
                 ),
-                2 => (
+                Growth::Pine => (
                     pine_bark_h.clone(),
                     pine_leaf_h.clone(),
                     pine_leaf_mat.clone(),
                 ),
-                3 => (
+                Growth::Maple => (
                     maple_bark_h.clone(),
                     maple_leaf_h.clone(),
                     maple_leaf_mat.clone(),
                 ),
-                _ => (
+                Growth::Willow => (
                     willow_bark_h.clone(),
                     willow_leaf_h.clone(),
                     willow_leaf_mat.clone(),
                 ),
             };
-            let tf = Transform::from_xyz(tx, cy, tz)
-                .with_rotation(Quat::from_rotation_y(yaw))
-                .with_scale(Vec3::splat(sc));
+            let tf = Transform::from_xyz(m(tree.centre.0), cy, m(tree.centre.1))
+                .with_rotation(Quat::from_rotation_y(m(tree.yaw_mrad)))
+                .with_scale(Vec3::splat(m(tree.scale_permille)));
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
@@ -684,7 +559,7 @@ pub fn spawn_wave1_single_region(
             ));
         }
         for ti in 0..36usize {
-            let side = if ti < 18 { -42.0f32 } else { 19.5f32 };
+            let side = if ti < 18 { -45.0f32 } else { 26.0f32 };
             let ox = ((ti % 18) as f32 - 8.5) * 5.8 + (ti as f32 * 1.7).sin() * 1.4;
             let oz = side + (ti as f32 * 2.3).cos() * 3.5;
             commands.spawn((
@@ -825,6 +700,7 @@ pub fn spawn_wave1_single_region(
                     shallow_color: Vec4::new(0.045, 0.245, 0.275, 0.88),
                     flow_params: Vec4::new(1.10, 0.22, 0.32, 0.16),
                     bounds_z: Vec4::new(cz + 22.5, cz + 47.5, 0.65, 0.0),
+                    ..default()
                 },
                 water_normal_map: tex.water_normal.clone(),
             },
@@ -1179,6 +1055,7 @@ pub fn spawn_wave1_single_region(
                     shallow_color: Vec4::new(0.070, 0.365, 0.340, 0.88),
                     flow_params: Vec4::new(0.42, 0.12, 0.22, 0.12),
                     bounds_z: Vec4::new(cz - 5.0, cz + 13.0, 0.55, 0.0),
+                    ..default()
                 },
                 water_normal_map: tex.water_normal.clone(),
             },
@@ -1341,15 +1218,15 @@ pub fn spawn_wave1_single_region(
         if rc.region != target {
             continue;
         }
-        let archetype = idx % hm08_pool.len();
+        let archetype = lake_role(rc.id).unwrap_or(idx % hm08_pool.len());
         let glb_h = hm08_pool[archetype].clone();
         let x = rc.x_mm as f32 * 0.001;
-        let y = rc.y_mm as f32 * 0.001 + 0.02;
+        let y = regional_height(rc.region, rc.y_mm);
         let z = rc.z_mm as f32 * 0.001;
         let yaw = (f32::from(rc.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
         // M75 (`v39` Organic Stature Diversity): deterministic `0.955..=1.045` height scale (zero clone uniformity!)
-        let stature = 0.955 + ((idx * 37 + archetype * 13) % 10) as f32 * 0.01;
-        commands.spawn((
+        let stature = 0.955 + ((usize::from(rc.id) * 37 + archetype * 13) % 10) as f32 * 0.01;
+        let mut root = commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(rc.region),
             Wave1RegionalCitizenVis {
@@ -1363,25 +1240,67 @@ pub fn spawn_wave1_single_region(
             },
             WorldAssetRoot(glb_h),
             Transform::from_xyz(x, y, z)
-                .with_rotation(Quat::from_rotation_y(-yaw))
+                .with_rotation(regional_rotation(rc.region, yaw))
                 .with_scale(Vec3::splat(stature)),
         ));
+        if rc.region == WorldRegionId::LinanWestLake {
+            root.insert((
+                crate::actors::presence::Presence::default(),
+                LakeResident::new(rc.id, (rc.id == 27).then(|| tex.glb_gourd_douli.clone())),
+            ));
+        }
     }
 }
 
-/// Syncs the 18 live HM08 Wave-1 regional citizens' positions, facing & real skeletal Idle/Walk clips!
+pub(crate) fn regional_height(region: WorldRegionId, y: i32) -> f32 {
+    m(y) + if region == WorldRegionId::LinanWestLake {
+        0.
+    } else {
+        0.02
+    }
+}
+
+fn regional_rotation(region: WorldRegionId, yaw: f32) -> Quat {
+    // HM08's forward vector is +Z, while simulation yaw zero is +X.
+    let offset = if region == WorldRegionId::LinanWestLake {
+        std::f32::consts::FRAC_PI_2
+    } else {
+        0.
+    };
+    Quat::from_rotation_y(offset - yaw)
+}
+
+/// Regional HM08 actors share this projection across the streamed waves.
 pub fn sync_wave1_regional_citizens(
     mut commands: Commands,
     sim: Res<SimRes>,
     dt_step: Res<crate::FrameSimDelta>,
     hm08_lib: Option<Res<Hm08AnimLibrary>>,
-    children_q: Query<&Children>,
+    (names, children_q): (Query<&Name>, Query<&Children>),
     mut anim_q: Query<(&mut AnimationPlayer, Option<&mut AnimationTransitions>)>,
-    mut q: Query<(Entity, &mut Wave1RegionalCitizenVis, &mut Transform)>,
+    mut q: Query<(
+        Entity,
+        &mut Wave1RegionalCitizenVis,
+        &mut Transform,
+        Option<&mut LakeResident>,
+    )>,
 ) {
+    // No new simulation sample during readback or between real-time ticks.
+    // A duplicate transform is not an instruction to blend back to idle.
+    if dt_step.seconds <= 0.0 {
+        return;
+    }
     let citizens = &sim.0.life_sim.regional_citizens;
     let dt = dt_step.seconds.max(1.0 / 60.0);
-    for (root_e, mut vis, mut tf) in &mut q {
+    for (root_e, mut vis, mut tf, mut identity) in &mut q {
+        if let Some(stable) = identity.as_deref()
+            && citizens.get(vis.citizen_idx).map(|c| c.id) != Some(stable.0)
+        {
+            let Some(idx) = citizens.iter().position(|c| c.id == stable.0) else {
+                continue;
+            };
+            vis.citizen_idx = idx;
+        }
         let Some(rc) = citizens.get(vis.citizen_idx) else {
             continue;
         };
@@ -1391,31 +1310,49 @@ pub fn sync_wave1_regional_citizens(
         vis.last_x = x;
         vis.last_z = z;
         let yaw = (f32::from(rc.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+        vis.base_y = regional_height(rc.region, rc.y_mm);
         tf.translation = Vec3::new(x, vis.base_y, z);
-        tf.rotation = Quat::from_rotation_y(-yaw);
+        tf.rotation = regional_rotation(rc.region, yaw);
 
         // Bind & play real HM08 skeletal Idle(0) / Walk(1) clips once glTF scene descendants spawn!
         let Some(lib) = hm08_lib.as_ref() else {
             continue;
         };
-        let walking = rc.dwell_ticks == 0;
+        // The reducer sets dwell_ticks on departure, before reaching the
+        // destination. Only physical travel should drive the gait. Exclude
+        // discontinuous placements and sub-millimetre quantization noise.
+        let walking = disp_mps > 0.05 && disp_mps < 6.0;
         let nat_walk_mps = match vis.archetype {
             0 => 1.10f32, // Lin Wan (162.5cm)
             1 => 1.17,    // Scholar Su (176cm)
             2 => 1.14,    // Merchant Zhang (171.5cm)
             _ => 1.22,    // Constable Zhan (183cm)
         };
-        let cadence_detune = 0.94 + ((vis.citizen_idx * 17) % 13) as f32 * 0.01;
-        let v_mps = if disp_mps > 0.05 && disp_mps < 6.0 {
-            disp_mps
-        } else {
-            nat_walk_mps * cadence_detune
-        };
+        let cadence_detune = 0.94 + ((usize::from(rc.id) * 17) % 13) as f32 * 0.01;
         let clip_speed = if walking {
-            (v_mps / nat_walk_mps).clamp(0.32, 1.48)
+            (disp_mps / (nat_walk_mps * 1.06)).clamp(0.32, 1.54)
         } else {
             cadence_detune
         };
+        // Residents can accelerate after setting out. Retiming the current
+        // clip avoids both a repeated tree walk and a phase reset on every
+        // frame of the approach. Losing the bound player triggers a rebind.
+        if let Some(resident) = identity.as_deref()
+            && vis.anim_bound
+            && walking
+            && vis.last_walking
+        {
+            let walk = lib.nodes[vis.archetype][1];
+            if let Some(actor) = resident.2
+                && let Ok((mut player, Some(transitions))) = anim_q.get_mut(actor)
+                && transitions.get_main_animation() == Some(walk)
+                && let Some(active) = player.animation_mut(walk)
+            {
+                active.set_speed(clip_speed);
+                continue;
+            }
+            vis.anim_bound = false;
+        }
         if !vis.anim_bound || walking != vis.last_walking {
             let clip_idx = if walking { 1 } else { 0 };
             let graph_h = &lib.graphs[vis.archetype];
@@ -1428,18 +1365,49 @@ pub fn sync_wave1_regional_citizens(
                             tr.play(&mut player, node, std::time::Duration::ZERO)
                                 .repeat()
                                 .set_speed(clip_speed)
-                                .seek_to((vis.citizen_idx as f32 * 0.37) % 1.8);
-                            commands
-                                .entity(desc)
-                                .insert((AnimationGraphHandle(graph_h.clone()), tr));
+                                .seek_to((rc.id as f32 * 0.37) % if walking { 1.10 } else { 1.8 });
+                            commands.entity(desc).insert((
+                                AnimationGraphHandle(graph_h.clone()),
+                                tr,
+                                crate::actors::Hm08Gait::for_actor(lib, vis.archetype),
+                                crate::actors::footing::LakeFeet::actor(root_e),
+                            ));
+                            if let Some(hat) =
+                                identity.as_deref().and_then(|stable| stable.1.as_ref())
+                            {
+                                for piece in children_q.iter_descendants(root_e) {
+                                    let Ok(name) = names.get(piece) else { continue };
+                                    if name.as_str().ends_with("_RuanjiaoFutou")
+                                        || name.as_str().ends_with("_SongFacialHair")
+                                    {
+                                        commands.entity(piece).insert(Visibility::Hidden);
+                                    } else if name.as_str() == "Head" {
+                                        commands.spawn((
+                                            ChildOf(piece),
+                                            WorldAssetRoot(hat.clone()),
+                                            Transform::from_xyz(0., 0.087, 0.035)
+                                                .with_rotation(Quat::from_rotation_x(-0.052))
+                                                .with_scale(Vec3::splat(0.67)),
+                                            Visibility::Inherited,
+                                        ));
+                                    }
+                                }
+                            }
                         }
                         Some(mut tr) => {
-                            if !player.is_playing_animation(node) {
+                            // A fading node may still be playing when the
+                            // resident reverses the transition.
+                            if tr.get_main_animation() != Some(node)
+                                || !player.is_playing_animation(node)
+                            {
                                 tr.play(&mut player, node, std::time::Duration::from_millis(340))
                                     .repeat()
                                     .set_speed(clip_speed);
                             }
                         }
+                    }
+                    if let Some(stable) = &mut identity {
+                        stable.2 = Some(desc);
                     }
                     vis.anim_bound = true;
                     vis.last_walking = walking;

@@ -192,7 +192,7 @@ impl BanquetTournamentState {
             imperial_titles_won: 0,
             heirloom_bitmask: 0,
             visual_celebration_ticks: 0,
-            last_verdict_zh: "御宴食神大会筹备就绪 · 按 [B] 开席迎宾并携侠侣斗味".to_owned(),
+            last_verdict_zh: "御宴食神大会筹备就绪 · 按 [Ctrl+B] 开席迎宾并携侠侣斗味".to_owned(),
         }
     }
 

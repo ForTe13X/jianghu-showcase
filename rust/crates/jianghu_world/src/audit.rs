@@ -773,15 +773,17 @@ pub fn audit_urban_planning_cs2(
 
     // 2. Arterial Carriageway Clearance Hygiene (Qinghe Long Street central equestrian/oxcart lane z: 6.5..9.9 m, x: -34..34 m)
     let mut carriageway_obstructions = 0usize;
-    for p in &scene.props {
-        if p.building_id.is_none()
+    const LOW: i32 = 6500;
+    const HIGH: i32 = 9900;
+    let counted = |p: &crate::settlement::PropDef| {
+        p.building_id.is_none()
             && p.kind.is_solid()
             && !matches!(p.kind, PropKind::MerchantCart)
-            && p.x_mm >= -34_000
-            && p.x_mm <= 34_000
-            && p.z_mm >= 6_500
-            && p.z_mm <= 9_900
-        {
+            && (-34_000..=34_000).contains(&p.x_mm)
+            && (LOW..=HIGH).contains(&p.z_mm)
+    };
+    for p in &scene.props {
+        if counted(p) {
             carriageway_obstructions += 1;
             issues.push(format!(
                 "主干道侵占：{:?} @ ({:.1}, {:.1}) 侵入清河长街车马净宽带",
@@ -791,13 +793,23 @@ pub fn audit_urban_planning_cs2(
             ));
         }
     }
+    // Preserve the entire arterial centre audit. In the market also test
+    // the edge of each footprint and count a prop at most once.
+    for ((x, z), prop) in scene.market.crossing_strip(LOW, HIGH) {
+        if !prop.is_some_and(|i| scene.props.get(i).is_some_and(counted)) {
+            carriageway_obstructions += 1;
+            issues.push(format!(
+                "主干道侵占：陈设边缘压入车马带，中心 ({x}, {z}) 毫米"
+            ));
+        }
+    }
     let road_score = 100u8.saturating_sub((carriageway_obstructions as u8).saturating_mul(12));
     metrics.push(UrbanMetric {
         code: "CS2_ARTERIAL_WIDTH",
         label_zh: "主干道车马净宽与摊贩退线",
         score: road_score,
         detail: format!(
-            "清河长街 3.4 m 中央车马带阻塞 {} 处，虹桥与姑苏花街摊伞全部退线",
+            "清河长街 3.4 m 中央车马带阻塞 {} 处，含市集陈设边缘",
             carriageway_obstructions
         ),
         passed: carriageway_obstructions == 0,

@@ -9,25 +9,36 @@ mod audio_synth;
 mod banquet_render;
 mod biomech_v11;
 mod botaniq_flora;
+mod bounty_render;
 mod capture;
 mod character_ui;
+mod chargen_v2;
 mod chunk_stream;
 mod companion_render;
+mod confectionery;
 mod crowd_vat;
 mod culinary_render;
 mod distant_lod;
 mod empire_transit_render;
 mod foliage_arch;
+mod guoman_story_ui;
+mod guoman_style;
 mod hud;
 mod interior_gi_m87;
+mod joinery;
+mod ktx2_runtime;
+mod live_input;
 mod m76_atmosphere_wildlife;
 mod macro_streaming;
 mod open_road_render;
+mod options_menu;
 mod particles;
+mod playtest_recorder;
 mod raid_render;
 mod showcase;
 mod sky_clouds;
 mod song_cloth;
+mod spec_playback;
 mod textures;
 mod tomb_render;
 mod track_qa;
@@ -37,10 +48,14 @@ mod wave1_render;
 mod wave2_render;
 mod wave3_render;
 mod wave4_render;
+mod wave5a_render;
+mod wave5b_render;
+mod willow;
 mod world_map;
 mod world_render;
 mod wuxia_mythos;
 mod wuxia_overlay;
+mod zeroclip_runtime;
 
 use actors::{
     m, spawn_actors, sync_articulated_npc_and_creature_limbs, sync_boss_skinned_animations,
@@ -56,7 +71,7 @@ use bevy::{
         smaa::{Smaa, SmaaPreset},
     },
     app::ScheduleRunnerPlugin,
-    audio::{AudioPlugin, AudioSource, PlaybackSettings, Volume},
+    audio::{AudioPlugin, AudioSource, GlobalVolume, PlaybackSettings, Volume},
     camera::{Exposure, Hdr, Projection, RenderTarget, ScalingMode},
     core_pipeline::{
         prepass::{DepthPrepass, NormalPrepass},
@@ -95,19 +110,15 @@ use distant_lod::{init_distant_lod, sync_distant_lod};
 use empire_transit_render::{
     spawn_convoy_ambush_raiders, sync_convoy_ambush_raiders, sync_empire_transit_convoys,
 };
-use hud::{
-    ActiveUiLocale, EldenCrossState, HudDebugState, spawn_hud, update_boss_bar_hud,
-    update_elden_cross_hud, update_hud_caption_and_combo, update_hud_deck, update_hud_mmorpg_icons,
-    update_hud_panels, update_hud_rage_seal, update_hud_vitals_and_context,
-};
-use jianghu_core::{ContentRegistry, SaveSnapshot};
-use jianghu_sim::{DEFAULT_POPULATION, PlayerIntent, RAGE_MAX_BPS, SimWorld};
+use hud::{ActiveUiLocale, HudDebugState, QuickBar, spawn_hud};
+use jianghu_core::ContentRegistry;
+use jianghu_sim::{DEFAULT_POPULATION, RAGE_MAX_BPS, SimWorld};
 use m76_atmosphere_wildlife::{
     spawn_m76_atmosphere_and_core_wildlife, sync_m76_atmosphere_and_wildlife,
     sync_m82_song_festivals,
 };
 use macro_streaming::{MacroRegionStreamer, sync_dynamic_macro_region_streaming};
-use open_road_render::{spawn_open_road_world, sync_open_road_world_and_hud};
+use open_road_render::{spawn_open_road_world, sync_open_road_world};
 use particles::{init_particle_pool, tick_particle_pool};
 use raid_render::{spawn_raid_zones_and_chests, sync_maze_mechanisms, sync_raid_zones_and_chests};
 use showcase::{ShowcaseDirector, ShowcaseKind};
@@ -140,15 +151,15 @@ use world_render::{
 };
 use wuxia_mythos::{M35OverlayState, spawn_m35_overlays, sync_m35_overlays};
 use wuxia_overlay::{
-    spawn_wuxia_overlay, sync_minimap_poi_pips, update_cinemascope_overlay,
-    update_minimap_buff_tray, update_minimap_overlay, update_world_nameplates_and_popups,
+    spawn_wuxia_overlay, update_buff_tray, update_cinemascope_overlay,
+    update_world_nameplates_and_popups,
 };
 
 #[derive(Component)]
 struct BgmTrackPlayer;
 
 /// Exact isometric-oblique octant angle inherited from sibling `E:\Dev\Bevy\survival-lab-audit`.
-const CAMERA_OFFSET: Vec3 = Vec3::new(36.0, 43.0, 40.0);
+pub(crate) const CAMERA_OFFSET: Vec3 = Vec3::new(36.0, 43.0, 40.0);
 const VIEW_HEIGHT: f32 = 22.0;
 
 #[derive(Resource)]
@@ -168,7 +179,19 @@ pub struct LaunchConfig {
     frames_dir: PathBuf,
     track_log: Option<PathBuf>,
     initial_camera_mode: CameraMode,
+    cli_view_mode_override: Option<CameraMode>,
+    cli_art_style_override: Option<jianghu_core::user_options::ArtStyleOption>,
+    story_encounter_id: Option<String>,
+    guoman_story_shot: Option<PathBuf>,
+    guoman_world_shot: Option<PathBuf>,
+    options_file: PathBuf,
+    options_file_explicit: bool,
+    spec_file: Option<PathBuf>,
+    spec_play: bool,
+    record_playtest: Option<PathBuf>,
     cinematic_start: bool,
+    show_hud: bool,
+    review_controls: bool,
     life_hud_tab: Option<usize>,
 }
 
@@ -187,7 +210,19 @@ impl LaunchConfig {
             frames_dir: PathBuf::from("../reports/raw/bevy_showcase/frames"),
             track_log: None,
             initial_camera_mode: CameraMode::IsometricOrtho,
+            cli_view_mode_override: None,
+            cli_art_style_override: None,
+            story_encounter_id: None,
+            guoman_story_shot: None,
+            guoman_world_shot: None,
+            options_file: PathBuf::from(jianghu_core::DEFAULT_OPTIONS_FILE_PATH),
+            options_file_explicit: false,
+            spec_file: None,
+            spec_play: false,
+            record_playtest: None,
             cinematic_start: false,
+            show_hud: false,
+            review_controls: false,
             life_hud_tab: None,
         };
         let mut args = env::args().skip(1);
@@ -305,6 +340,21 @@ impl LaunchConfig {
                     cfg.showcase = Some(ShowcaseKind::BanquetTournamentM92)
                 }
                 "--m93-world-map-quests" => cfg.showcase = Some(ShowcaseKind::WorldMapQuestM93),
+                "--m94-wave5a-cities" => cfg.showcase = Some(ShowcaseKind::Wave5ACitiesM94),
+                "--m95-bounty-board" => cfg.showcase = Some(ShowcaseKind::BountyBoardM95),
+                "--m96-wave5b-empire" => cfg.showcase = Some(ShowcaseKind::Wave5BEmpire100M96),
+                "--m97-dual-view-gaps" => cfg.showcase = Some(ShowcaseKind::DualViewGapEvalM97),
+                "--west-lake-review" => cfg.showcase = Some(ShowcaseKind::WestLakePassage),
+                "--west-lake-resident" => cfg.showcase = Some(ShowcaseKind::WestLakeResident),
+                "--qinghe-shop-play" => cfg.showcase = Some(ShowcaseKind::QinghePlay),
+                "--qinghe-shop-review" => cfg.showcase = Some(ShowcaseKind::QingheReview),
+                "--qinghe-shop-study" => cfg.showcase = Some(ShowcaseKind::QingheStudy),
+                "--qinghe-shop-return" => cfg.showcase = Some(ShowcaseKind::QingheReturn),
+                "--show-hud" => cfg.show_hud = true,
+                "--review-controls" => {
+                    cfg.show_hud = true;
+                    cfg.review_controls = true;
+                }
                 "--world-map-coverage-shot" => {
                     cfg.showcase = Some(ShowcaseKind::WorldMapCoverageAtlas)
                 }
@@ -355,41 +405,133 @@ impl LaunchConfig {
                         cfg.frames_dir = PathBuf::from(v);
                     }
                 }
-                "--camera-mode" => {
+                "--camera-mode" | "--view-mode" => {
                     if let Some(v) = args.next() {
-                        cfg.initial_camera_mode = match v.to_ascii_lowercase().as_str() {
-                            "archviz" | "perspective" | "realestate" => {
+                        let parsed = match v.to_ascii_lowercase().as_str() {
+                            "archviz" | "perspective" | "realestate" | "dev" | "showcase" => {
                                 CameraMode::ArchVizPerspective
                             }
                             _ => CameraMode::IsometricOrtho,
                         };
+                        cfg.initial_camera_mode = parsed;
+                        cfg.cli_view_mode_override = Some(parsed);
+                    }
+                }
+                "--options-file" => {
+                    if let Some(v) = args.next() {
+                        cfg.options_file = PathBuf::from(v);
+                        cfg.options_file_explicit = true;
+                    }
+                }
+                "--spec-file" => {
+                    if let Some(v) = args.next() {
+                        cfg.spec_file = Some(PathBuf::from(v));
+                    }
+                }
+                "--spec-play" => {
+                    cfg.spec_play = true;
+                }
+                "--record-playtest" => {
+                    if let Some(v) = args.next() {
+                        cfg.record_playtest = Some(PathBuf::from(v));
+                    }
+                }
+                "--art-style" => {
+                    if let Some(v) = args.next() {
+                        let norm = v.trim().to_ascii_lowercase();
+                        let parsed = match norm.as_str() {
+                            "guoman_huijuan" | "guoman" => {
+                                Some(jianghu_core::user_options::ArtStyleOption::GuomanHuijuan)
+                            }
+                            "song_photoreal" | "photoreal" => {
+                                Some(jianghu_core::user_options::ArtStyleOption::SongPhotoreal)
+                            }
+                            _ => jianghu_core::user_options::ArtStyleOption::from_id(&norm).ok(),
+                        };
+                        if let Some(style) = parsed {
+                            cfg.cli_art_style_override = Some(style);
+                        } else {
+                            eprintln!(
+                                "[jianghu_client] warning: ignoring unknown --art-style `{v}` (expected guoman_huijuan or song_photoreal)"
+                            );
+                        }
+                    }
+                }
+                "--story-encounter" => {
+                    if let Some(v) = args.next() {
+                        cfg.story_encounter_id = Some(v);
+                    }
+                }
+                "--guoman-story-shot" => {
+                    if let Some(v) = args.next() {
+                        cfg.guoman_story_shot = Some(PathBuf::from(v));
+                    }
+                }
+                "--guoman-world-shot" => {
+                    if let Some(v) = args.next() {
+                        cfg.guoman_world_shot = Some(PathBuf::from(v));
                     }
                 }
                 _ => {}
             }
         }
+        if cfg.showcase.is_some_and(ShowcaseKind::tick_by_tick) {
+            cfg.record_fps = 60;
+        }
         cfg
     }
 
+    fn is_guoman_shot(&self) -> bool {
+        self.guoman_story_shot.is_some() || self.guoman_world_shot.is_some()
+    }
+
     fn offscreen(&self) -> bool {
-        self.showcase.is_some() && self.record_mp4.is_some()
+        (self.showcase.is_some() && self.record_mp4.is_some()) || self.is_guoman_shot()
     }
 }
 
 #[derive(Resource)]
-struct CameraRig {
+pub(crate) struct CameraRig {
     focus: Vec3,
-    focus_override: Option<Vec2>,
-    archviz_pose: Option<ArchVizPose>,
-    snap_camera: bool,
-    zoom: f32,
-    target_zoom: f32,
-    orbit_rad: f32,
-    target_orbit_rad: f32,
+    counter_view: confectionery::lens::StreetView,
+    pub(crate) focus_override: Option<Vec2>,
+    pub(crate) archviz_pose: Option<ArchVizPose>,
+    pub(crate) snap_camera: bool,
+    pub(crate) zoom: f32,
+    pub(crate) target_zoom: f32,
+    pub(crate) orbit_rad: f32,
+    pub(crate) target_orbit_rad: f32,
+    pub(crate) archviz_eye_offset_y: f32,
+    archviz_pitch_deg: f32,
+    pub(crate) archviz_fov_deg: f32,
     aim_world_dir: Vec2,
     look_ahead_xz: Vec2,
     lock_on_active: bool,
-    accum_sec: f32,
+    // Accumulate 60 times the elapsed nanoseconds. One full tick costs 1e9 units.
+    tick_units: u64,
+}
+
+impl CameraRig {
+    pub(crate) fn new(focus: Vec3) -> Self {
+        Self {
+            focus,
+            counter_view: default(),
+            focus_override: None,
+            archviz_pose: None,
+            snap_camera: false,
+            zoom: 1.15,
+            target_zoom: 1.0,
+            orbit_rad: 0.0,
+            target_orbit_rad: 0.0,
+            archviz_eye_offset_y: 0.0,
+            archviz_pitch_deg: 0.0,
+            archviz_fov_deg: f32::from(jianghu_core::ARCHVIZ_FOV_DEFAULT_DEG),
+            aim_world_dir: Vec2::X,
+            look_ahead_xz: Vec2::ZERO,
+            lock_on_active: false,
+            tick_units: 0,
+        }
+    }
 }
 
 #[derive(Resource, Default)]
@@ -413,12 +555,20 @@ impl Default for PerfCounter {
     }
 }
 
-fn main() {
+fn main() -> AppExit {
     let cfg = LaunchConfig::parse();
     let content = ContentRegistry::load_or_empty(&cfg.repo_root);
-    let sim = SimWorld::new(cfg.seed, cfg.population, cfg.visible_crowd, &content);
+    let mut sim = SimWorld::new(cfg.seed, cfg.population, cfg.visible_crowd, &content);
+    if cfg.showcase == Some(ShowcaseKind::WestLakePassage) {
+        showcase::review::arrive_west_lake(&mut sim);
+    } else if cfg.showcase == Some(ShowcaseKind::WestLakeResident) {
+        showcase::review::arrive_for_resident(&mut sim);
+    } else if cfg.showcase == Some(ShowcaseKind::InteractiveFestivalsM84) {
+        showcase::review::prepare_festival_trip(&mut sim, cfg.record_fps);
+    }
+    let (dna_bytes, rig_joints, facs_ch) = chargen_v2::chargen_v2_spec_summary();
     println!(
-        "[jianghu_client] Seed={} | Pop={} (T0={} T1={} T2={}) | JSON skills={} tiles={} items={} | Backend={}",
+        "[jianghu_client] Seed={} | Pop={} (T0={} T1={} T2={}) | JSON skills={} tiles={} items={} | Backend={} | CharGenV2={}B/{}J/{}FACS",
         cfg.seed,
         sim.agents.len(),
         sim.agents.tier0_count,
@@ -427,12 +577,18 @@ fn main() {
         sim.skills_loaded_count,
         sim.tiles_loaded_count,
         sim.items_loaded_count,
-        jianghu_sim::active_backend().label()
+        jianghu_sim::active_backend().label(),
+        dna_bytes,
+        rig_joints,
+        facs_ch
     );
 
     let asset_dir = cfg.repo_root.join("rust/assets");
     let asset_path = if asset_dir.is_dir() {
-        asset_dir.to_string_lossy().into_owned()
+        std::path::absolute(&asset_dir)
+            .unwrap_or(asset_dir)
+            .to_string_lossy()
+            .into_owned()
     } else {
         "assets".to_owned()
     };
@@ -446,6 +602,13 @@ fn main() {
     if offscreen {
         app.add_plugins(
             plugins
+                // Offscreen playback has no gamepad event source. Size Bevy's
+                // compute, async and I/O pools for the single-CPU job even on
+                // hosts where available_parallelism sees the whole machine.
+                .disable::<bevy::gilrs::GilrsPlugin>()
+                .set(bevy::app::TaskPoolPlugin {
+                    task_pool_options: bevy::app::TaskPoolOptions::with_num_threads(1),
+                })
                 .set(WindowPlugin {
                     primary_window: None,
                     exit_condition: bevy::window::ExitCondition::DontExit,
@@ -455,6 +618,12 @@ fn main() {
                 .disable::<WinitPlugin>(),
         )
         .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_millis(1)));
+        eprintln!(
+            "[capture] Bevy workers I/O={} compute={} async={}",
+            bevy::tasks::IoTaskPool::get().thread_num(),
+            bevy::tasks::ComputeTaskPool::get().thread_num(),
+            bevy::tasks::AsyncComputeTaskPool::get().thread_num()
+        );
     } else {
         app.add_plugins(plugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -468,6 +637,54 @@ fn main() {
     }
 
     let start_focus = Vec3::new(m(sim.player.x_mm), 0.9, m(sim.player.z_mm));
+    let art_style_library =
+        guoman_style::GuomanArtStyleLibrary::load_from_repo_or_embedded(&cfg.repo_root);
+    let startup_options =
+        if (cfg.showcase.is_some() || cfg.is_guoman_shot()) && !cfg.options_file_explicit {
+            let mut opts = jianghu_core::UserOptions::default();
+            if let Some(cli_cam) = cfg.cli_view_mode_override {
+                opts.view_mode = options_menu::camera_to_view_mode(cli_cam);
+            }
+            if cfg.showcase.is_some() && !cfg.is_guoman_shot() {
+                // Preserve archival Northern Song photoreal baseline for legacy regression showcases
+                // unless `--art-style` is explicitly requested.
+                opts.art_style = cfg
+                    .cli_art_style_override
+                    .unwrap_or(jianghu_core::user_options::ArtStyleOption::SongPhotoreal);
+            } else if let Some(cli_style) = cfg.cli_art_style_override {
+                opts.art_style = cli_style;
+            }
+            if cfg.cinematic_start {
+                opts.cinemascope_239 = true;
+            }
+            options_menu::UserOptionsState::from_options(opts, cfg.options_file.clone())
+        } else {
+            options_menu::load_startup_options(
+                &cfg.options_file,
+                cfg.cli_view_mode_override,
+                cfg.cli_art_style_override,
+                cfg.cinematic_start,
+            )
+        };
+    let initial_art_style = guoman_style::ActiveArtStyle::new(startup_options.options.art_style);
+    let initial_camera_mode = options_menu::view_mode_to_camera(startup_options.options.view_mode);
+    let initial_cinema_active = startup_options.options.cinemascope_239;
+    let mut initial_rig = CameraRig::new(start_focus);
+    if cfg.showcase.is_none() {
+        let init_z = f32::from(startup_options.options.iso_zoom_bps) / 10_000.0;
+        initial_rig.zoom = init_z;
+        initial_rig.target_zoom = init_z;
+        initial_rig.archviz_fov_deg = f32::from(startup_options.options.archviz_fov_deg);
+        initial_rig.archviz_eye_offset_y =
+            startup_options.options.archviz_eye_preset.eye_offset_mm() as f32 * 0.001;
+    }
+    let initial_audio_gain = startup_options.effective_audio_gain();
+    let playtest_recorder_state = playtest_recorder::PlaytestRecorderState::from_launch(
+        &cfg.repo_root,
+        cfg.record_playtest.as_deref(),
+        offscreen,
+        startup_options.options.locale,
+    );
     app.add_plugins((
         MaterialPlugin::<SongWaterMaterial>::default(),
         MaterialPlugin::<WuxiaVfxMaterial>::default(),
@@ -477,15 +694,23 @@ fn main() {
         MaterialPlugin::<SongWeatheredFacadeMaterial>::default(),
         MaterialPlugin::<SongMacroTerrainMaterial>::default(),
         MaterialPlugin::<BotaniqWindMaterial>::default(),
+        MaterialPlugin::<willow::Leaves>::default(),
+        MaterialPlugin::<actors::skin::Skin>::default(),
         MaterialPlugin::<interior_gi_m87::SongVolumetricShaftMaterial>::default(),
         SongCrowdVatPlugin,
         SongClothPlugin,
     ))
+    .add_plugins(zeroclip_runtime::ZeroClipRuntimePlugin)
     .init_resource::<ActiveRegionResidency>()
     .insert_resource(SimRes(sim))
-    .insert_resource(cfg.initial_camera_mode)
+    .insert_resource(GlobalVolume::new(Volume::Linear(initial_audio_gain)))
+    .insert_resource(art_style_library)
+    .insert_resource(initial_art_style)
+    .insert_resource(guoman_style::ArtStyleMaterialBaselines::default())
+    .insert_resource(startup_options)
+    .insert_resource(initial_camera_mode)
     .insert_resource(CinemaScopeState {
-        active: cfg.cinematic_start,
+        active: initial_cinema_active,
         hud_clean: false,
         dof_focal_override: None,
         title_card: None,
@@ -499,20 +724,7 @@ fn main() {
         brightness: 128.0,
         ..default()
     })
-    .insert_resource(CameraRig {
-        focus: start_focus,
-        focus_override: None,
-        archviz_pose: None,
-        snap_camera: false,
-        zoom: 1.15,
-        target_zoom: 1.0,
-        orbit_rad: 0.0,
-        target_orbit_rad: 0.0,
-        aim_world_dir: Vec2::X,
-        look_ahead_xz: Vec2::ZERO,
-        lock_on_active: false,
-        accum_sec: 0.0,
-    })
+    .insert_resource(initial_rig)
     .insert_resource(FrameSimDelta::default())
     .insert_resource(TimeOfDay::default())
     .insert_resource(PerfCounter::default());
@@ -520,10 +732,16 @@ fn main() {
     if let Some(kind) = cfg.showcase {
         app.insert_resource(ShowcaseDirector::new(kind));
     }
-    let auto_track = cfg
-        .track_log
-        .clone()
-        .or_else(|| offscreen.then(|| cfg.frames_dir.join("track_log.jsonl")));
+    let spec_playback_state = spec_playback::SpecPlaybackState::from_launch(
+        &cfg.repo_root,
+        cfg.spec_file.as_deref(),
+        cfg.spec_play && cfg.showcase.is_none(),
+    );
+    app.insert_resource(spec_playback_state);
+    let auto_track = cfg.track_log.clone().or_else(|| {
+        (cfg.showcase.is_some() && cfg.record_mp4.is_some())
+            .then(|| cfg.frames_dir.join("track_log.jsonl"))
+    });
     if let Some(track_path) = auto_track {
         match LifetimeTrackRecorder::open(
             track_path,
@@ -531,6 +749,10 @@ fn main() {
         ) {
             Ok(rec) => {
                 app.insert_resource(rec);
+            }
+            Err(err) if offscreen => {
+                eprintln!("[jianghu_track_qa] cannot open required track: {err}");
+                return AppExit::error();
             }
             Err(err) => eprintln!("[jianghu_track_qa] warning: failed opening track log: {err}"),
         }
@@ -541,14 +763,208 @@ fn main() {
         resident_idx: 0,
         showcase_force: false,
     };
+    let is_guoman_shot = cfg.is_guoman_shot();
     app.insert_resource(cfg);
     app.insert_resource(init_anatomy);
+    app.insert_resource(playtest_recorder_state);
+    app.init_resource::<ktx2_runtime::Ktx2PbrRegistry>();
+    app.init_resource::<ktx2_runtime::Ktx2PbrTelemetry>();
     app.init_resource::<MacroRegionStreamer>();
     app.init_resource::<biomech_v11::SongBiomechV11Telemetry>();
+    app.init_resource::<chargen_v2::CharGenV2Telemetry>();
     app.init_resource::<interior_gi_m87::AfterlightGiState>();
 
     app.add_systems(Startup, setup_scene);
-    if offscreen {
+
+    app.add_systems(
+        Update,
+        (
+            confectionery::lens::scale_shadows.after(update_camera),
+            willow::follow.after(update_camera),
+            confectionery::reflected_light.after(sync_m3_atmosphere_and_traffic),
+        ),
+    );
+    app.add_systems(Update, actors::fabric::filter_costumes);
+    app.add_systems(
+        Update,
+        (
+            actors::skin::attach.after(actors::headwear::fit_headwear),
+            actors::skin::refresh.after(actors::fabric::filter_costumes),
+        ),
+    );
+    app.add_systems(
+        Update,
+        actors::headwear::fit_headwear.before(chargen_v2::sync_chargen_v2_residents),
+    );
+    app.add_systems(
+        Update,
+        actors::presence::lake_faces.after(sync_wave1_regional_citizens),
+    );
+    app.add_systems(
+        Update,
+        actors::presence::lake_hero.after(sync_player_and_telegraph),
+    );
+    app.add_systems(PostUpdate, wave1_render::west_lake::update_water_fill);
+    app.add_systems(
+        PostUpdate,
+        wave1_render::west_lake::skiff::reveal_gate
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+    );
+    app.add_systems(
+        PostUpdate,
+        wave1_render::west_lake::skiff::reveal_passenger
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+    );
+    app.add_systems(
+        PostUpdate,
+        actors::presence::pose_gaze
+            .after(actors::footing::plant_lake_feet)
+            .before(bevy::transform::TransformSystems::Propagate),
+    );
+    app.add_systems(
+        PostUpdate,
+        confectionery::lens::focus_portrait.after(bevy::transform::TransformSystems::Propagate),
+    );
+    app.add_systems(PreUpdate, actors::sleeves::restore);
+    app.add_systems(
+        PostUpdate,
+        (
+            actors::sleeves::bind,
+            confectionery::performance::perform,
+            actors::sleeves::fit,
+            confectionery::show_serving,
+        )
+            .chain()
+            .after(actors::presence::pose_gaze)
+            .before(bevy::transform::TransformSystems::Propagate)
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+    );
+    app.add_systems(
+        PostUpdate,
+        actors::trim_hm08_gait
+            .after(bevy::animation::advance_animations)
+            .before(bevy::animation::animate_targets),
+    );
+    app.add_systems(
+        PostUpdate,
+        actors::footing::plant_lake_feet
+            .after(bevy::app::AnimationSystems)
+            .before(bevy::transform::TransformSystems::Propagate),
+    );
+    app.add_systems(
+        PostUpdate,
+        actors::footing::contact::place
+            .after(confectionery::show_serving)
+            .before(bevy::transform::TransformSystems::Propagate)
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+    );
+    app.add_systems(
+        PostUpdate,
+        wave1_render::west_lake::update_gangway
+            .before(bevy::transform::TransformSystems::Propagate),
+    );
+    if offscreen && is_guoman_shot {
+        app.add_systems(
+            Update,
+            (
+                (
+                    guoman_story_ui::step_guoman_shot_offscreen,
+                    drain_and_spawn_vfx,
+                    sync_settlement_state,
+                    sync_raid_zones_and_chests,
+                    sync_m3_atmosphere_and_traffic,
+                    sync_dynamic_macro_region_streaming,
+                    sync_active_region_residency,
+                    sync_wave1_regional_citizens,
+                    sync_empire_transit_convoys,
+                    sync_convoy_ambush_raiders,
+                    sync_player_and_telegraph,
+                    sync_mountain_trial_bosses_and_rim_light,
+                    sync_wuxia_legend_bosses,
+                    sync_m81_squads_and_lair_props,
+                    sync_hero_uniform_and_aura,
+                    sync_hero_skinned_animation,
+                    sync_hero_activity_bones_and_weapons,
+                    sync_boss_skinned_animations,
+                    sync_hm08_facs_and_npc_clips,
+                )
+                    .chain(),
+                (
+                    (
+                        sync_m85_biomech_v11_and_hand_props,
+                        chargen_v2::sync_chargen_v2_residents,
+                    )
+                        .chain(),
+                    interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
+                    companion_render::sync_m89_companions_and_auras,
+                    culinary_render::sync_m90_culinary_aroma,
+                    (
+                        banquet_render::sync_m92_banquet_celebration,
+                        bounty_render::sync_m95_bounty_seal_halo,
+                    ),
+                    sync_npcs_and_projectiles,
+                    sync_boss_telegraphs,
+                    sync_hero_sword_trail,
+                    (tick_vfx_and_pools, tick_particle_pool).chain(),
+                    update_camera,
+                    guoman_style::apply_art_style_preset.after(confectionery::reflected_light),
+                    sync_sky_cloud_dome,
+                    sync_continent_chunk_streamer,
+                    sync_distant_lod,
+                    sync_botaniq_wind_and_seasons,
+                    sync_m76_atmosphere_and_wildlife,
+                    sync_m82_song_festivals,
+                    sync_m83_citadel_raid,
+                    sync_song_crowd_vat,
+                    sync_character_preview_studio,
+                )
+                    .chain(),
+                (
+                    hud::systems(),
+                    guoman_story_ui::update_guoman_compass_strip,
+                    guoman_story_ui::update_story_overlay_ui,
+                    sync_resource_nodes,
+                    sync_maze_mechanisms,
+                    sync_clue_nodes,
+                    sync_m18_ambient_vfx,
+                )
+                    .chain(),
+                (
+                    update_buff_tray,
+                    update_world_nameplates_and_popups,
+                    update_character_paperdoll,
+                    update_character_drawer_left,
+                    update_character_drawer_right,
+                    update_world_map_ui,
+                    sync_m35_overlays,
+                    sync_open_road_world,
+                    update_cinemascope_overlay,
+                    anatomy_hud::sync_song_anatomy_hud,
+                    options_menu::update_options_menu_ui,
+                    ktx2_runtime::bind_wave5_ktx2_materials,
+                    playtest_recorder::sync_playtest_recorder,
+                )
+                    .chain(),
+                (
+                    sync_m20_world_dynamics,
+                    sync_feilong_orbit_sentries,
+                    sync_substance_pools,
+                    sync_horse_mounts,
+                    sync_articulated_npc_and_creature_limbs,
+                    sync_tomb_dungeon_scene,
+                )
+                    .chain(),
+            )
+                .chain(),
+        );
+        app.add_systems(
+            PostUpdate,
+            (
+                capture::sync_animation_time.before(bevy::app::AnimationSystems),
+                guoman_story_ui::request_guoman_shot_frame,
+            ),
+        );
+    } else if offscreen {
         app.add_systems(
             Update,
             (
@@ -576,17 +992,24 @@ fn main() {
                 )
                     .chain(),
                 (
-                    sync_m85_biomech_v11_and_hand_props,
+                    (
+                        sync_m85_biomech_v11_and_hand_props,
+                        chargen_v2::sync_chargen_v2_residents,
+                    )
+                        .chain(),
                     interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
                     companion_render::sync_m89_companions_and_auras,
                     culinary_render::sync_m90_culinary_aroma,
-                    banquet_render::sync_m92_banquet_celebration,
+                    (
+                        banquet_render::sync_m92_banquet_celebration,
+                        bounty_render::sync_m95_bounty_seal_halo,
+                    ),
                     sync_npcs_and_projectiles,
                     sync_boss_telegraphs,
                     sync_hero_sword_trail,
-                    tick_vfx_and_pools,
-                    tick_particle_pool,
+                    (tick_vfx_and_pools, tick_particle_pool).chain(),
                     update_camera,
+                    guoman_style::apply_art_style_preset.after(confectionery::reflected_light),
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
                     sync_distant_lod,
@@ -599,33 +1022,29 @@ fn main() {
                 )
                     .chain(),
                 (
-                    update_hud_panels,
+                    hud::systems(),
+                    guoman_story_ui::update_guoman_compass_strip,
+                    guoman_story_ui::update_story_overlay_ui,
                     sync_resource_nodes,
                     sync_maze_mechanisms,
                     sync_clue_nodes,
                     sync_m18_ambient_vfx,
-                    update_hud_caption_and_combo,
-                    update_boss_bar_hud,
-                    update_hud_deck,
-                    update_hud_vitals_and_context,
-                    update_hud_rage_seal,
-                    update_hud_mmorpg_icons,
-                    update_elden_cross_hud,
                 )
                     .chain(),
                 (
-                    update_minimap_overlay,
-                    update_minimap_buff_tray,
-                    sync_minimap_poi_pips,
+                    update_buff_tray,
                     update_world_nameplates_and_popups,
                     update_character_paperdoll,
                     update_character_drawer_left,
                     update_character_drawer_right,
                     update_world_map_ui,
                     sync_m35_overlays,
-                    sync_open_road_world_and_hud,
+                    sync_open_road_world,
                     update_cinemascope_overlay,
                     anatomy_hud::sync_song_anatomy_hud,
+                    options_menu::update_options_menu_ui,
+                    ktx2_runtime::bind_wave5_ktx2_materials,
+                    playtest_recorder::sync_playtest_recorder,
                 )
                     .chain(),
                 (
@@ -635,21 +1054,42 @@ fn main() {
                     sync_horse_mounts,
                     sync_articulated_npc_and_creature_limbs,
                     sync_tomb_dungeon_scene,
-                    record_lifetime_track_frame,
                 )
                     .chain(),
             )
                 .chain(),
         );
-        app.add_systems(PostUpdate, request_capture_frame);
+        app.add_systems(
+            PostUpdate,
+            (
+                capture::sync_animation_time.before(bevy::app::AnimationSystems),
+                (
+                    track_qa::sample_regional_animation
+                        .after(bevy::camera::visibility::VisibilitySystems::CheckVisibility)
+                        .after(bevy::transform::TransformSystems::Propagate),
+                    track_qa::sample_counter.after(confectionery::lens::focus_portrait),
+                    record_lifetime_track_frame,
+                    request_capture_frame,
+                )
+                    .chain(),
+            ),
+        );
     } else {
         app.add_systems(
             Update,
             (
                 (
-                    handle_character_drawer_clicks,
                     handle_world_map_input,
+                    handle_character_drawer_clicks,
+                    options_menu::handle_options_menu_input,
+                    guoman_story_ui::handle_story_overlay_input,
+                    options_menu::sync_options_to_live_systems,
                     step_interactive_live,
+                    (
+                        options_menu::sync_live_hotkeys_to_options,
+                        spec_playback::sync_spec_hot_reload_and_playback,
+                    )
+                        .chain(),
                     play_live_audio_queue,
                     drain_and_spawn_vfx,
                     sync_settlement_state,
@@ -674,11 +1114,18 @@ fn main() {
                     sync_hero_activity_bones_and_weapons,
                     sync_boss_skinned_animations,
                     sync_hm08_facs_and_npc_clips,
-                    sync_m85_biomech_v11_and_hand_props,
+                    (
+                        sync_m85_biomech_v11_and_hand_props,
+                        chargen_v2::sync_chargen_v2_residents,
+                    )
+                        .chain(),
                     interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
                     companion_render::sync_m89_companions_and_auras,
                     culinary_render::sync_m90_culinary_aroma,
-                    banquet_render::sync_m92_banquet_celebration,
+                    (
+                        banquet_render::sync_m92_banquet_celebration,
+                        bounty_render::sync_m95_bounty_seal_halo,
+                    ),
                     sync_npcs_and_projectiles,
                     sync_boss_telegraphs,
                     sync_hero_sword_trail,
@@ -690,9 +1137,9 @@ fn main() {
                     sync_horse_mounts,
                     sync_articulated_npc_and_creature_limbs,
                     sync_tomb_dungeon_scene,
-                    tick_vfx_and_pools,
-                    tick_particle_pool,
+                    (tick_vfx_and_pools, tick_particle_pool).chain(),
                     update_camera,
+                    guoman_style::apply_art_style_preset.after(confectionery::reflected_light),
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
                     sync_distant_lod,
@@ -701,37 +1148,34 @@ fn main() {
                     sync_m82_song_festivals,
                     sync_m83_citadel_raid,
                     sync_song_crowd_vat,
+                    options_menu::apply_crowd_budget_visibility,
                     sync_character_preview_studio,
                 )
                     .chain(),
                 (
-                    update_hud_panels,
+                    hud::systems(),
+                    guoman_story_ui::update_guoman_compass_strip,
+                    guoman_story_ui::update_story_overlay_ui,
                     sync_resource_nodes,
                     sync_maze_mechanisms,
                     sync_clue_nodes,
                     sync_m18_ambient_vfx,
-                    update_hud_caption_and_combo,
-                    update_boss_bar_hud,
-                    update_hud_deck,
-                    update_hud_vitals_and_context,
-                    update_hud_rage_seal,
-                    update_hud_mmorpg_icons,
-                    update_elden_cross_hud,
                 )
                     .chain(),
                 (
-                    update_minimap_overlay,
-                    update_minimap_buff_tray,
-                    sync_minimap_poi_pips,
+                    update_buff_tray,
                     update_world_nameplates_and_popups,
                     update_character_paperdoll,
                     update_character_drawer_left,
                     update_character_drawer_right,
                     update_world_map_ui,
                     sync_m35_overlays,
-                    sync_open_road_world_and_hud,
+                    sync_open_road_world,
                     update_cinemascope_overlay,
                     anatomy_hud::sync_song_anatomy_hud,
+                    options_menu::update_options_menu_ui,
+                    ktx2_runtime::bind_wave5_ktx2_materials,
+                    playtest_recorder::sync_playtest_recorder,
                 )
                     .chain(),
             )
@@ -739,7 +1183,7 @@ fn main() {
         );
     }
 
-    app.run();
+    app.run()
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -751,14 +1195,45 @@ struct SetupMaterialAssets<'w> {
     facade_materials: ResMut<'w, Assets<SongWeatheredFacadeMaterial>>,
     macro_terrain_materials: ResMut<'w, Assets<SongMacroTerrainMaterial>>,
     wind_materials: ResMut<'w, Assets<BotaniqWindMaterial>>,
+    willow_materials: ResMut<'w, Assets<willow::Leaves>>,
     wuxia_materials: ResMut<'w, Assets<WuxiaVfxMaterial>>,
     shaft_materials: ResMut<'w, Assets<interior_gi_m87::SongVolumetricShaftMaterial>>,
+}
+
+// In the pinned 0.20.1 sectional colour shader the lower transition
+// starts on the highlights vector, although the interval immediately
+// below it uses shadows. Different endpoints make a step at linear 0.1
+// in the default range. Keep those endpoints equal for a continuous
+// grade through the cheeks, painted timber, clothing and water.
+fn outdoor_grade() -> ColorGrading {
+    let mut grade = ColorGrading::default();
+    grade.global.post_saturation = 1.03;
+    grade.global.temperature = 0.006;
+    grade.global.tint = -0.005;
+    grade.shadows.contrast = 1.005;
+    grade.shadows.gain = 1.085;
+    grade.shadows.saturation = 0.925;
+    grade.highlights = grade.shadows;
+    grade.midtones.contrast = 1.08;
+    grade.midtones.gamma = 0.970;
+    grade.midtones.saturation = 1.04;
+    grade
+}
+
+#[test]
+fn qinghe_dusk_grade_is_continuous_at_the_lower_transition() {
+    let grade = outdoor_grade();
+    assert_eq!(grade.shadows, grade.highlights);
+    assert!(grade.shadows.saturation < grade.midtones.saturation);
 }
 
 #[allow(clippy::too_many_arguments)]
 fn setup_scene(
     mut commands: Commands,
     cfg: Res<LaunchConfig>,
+    options_state: Res<options_menu::UserOptionsState>,
+    art_style_lib: Res<guoman_style::GuomanArtStyleLibrary>,
+    adapter: Res<bevy::render::renderer::RenderAdapterInfo>,
     director: Option<Res<ShowcaseDirector>>,
     sim_res: Res<SimRes>,
     asset_server: Res<AssetServer>,
@@ -769,7 +1244,17 @@ fn setup_scene(
     mut anim_graphs: ResMut<Assets<AnimationGraph>>,
     mut scattering_mediums: ResMut<Assets<ScatteringMedium>>,
     audio_sources: Option<ResMut<Assets<AudioSource>>>,
+    mut exit: MessageWriter<AppExit>,
 ) {
+    if cfg.offscreen() {
+        let requested = std::env::var("WGPU_ADAPTER_NAME").ok();
+        capture::verify_adapter(&adapter.name, requested.as_deref())
+            .expect("offscreen adapter check failed before scene setup");
+        println!(
+            "[capture] Renderer {} ({:?})",
+            adapter.name, adapter.backend
+        );
+    }
     if !cfg.offscreen()
         && let Some(mut sources) = audio_sources
     {
@@ -782,7 +1267,8 @@ fn setup_scene(
         commands.insert_resource(bank);
     }
     let sim = &sim_res.0;
-    let tex = ProceduralTextures::build(&asset_server, &mut images);
+    ktx2_runtime::init_ktx2_pbr_registry(&mut commands, &cfg.repo_root, &asset_server);
+    let (tex, model_loads) = ProceduralTextures::build(&asset_server, &mut images, cfg.offscreen());
     spawn_settlement(
         &mut commands,
         &mut meshes,
@@ -792,6 +1278,7 @@ fn setup_scene(
         &mut ext_mats.window_materials,
         &mut ext_mats.wet_materials,
         &mut ext_mats.facade_materials,
+        &mut ext_mats.willow_materials,
         &tex,
         &sim.scene,
     );
@@ -829,6 +1316,13 @@ fn setup_scene(
         &sim.scene,
     );
     banquet_render::spawn_m92_banquet_venues(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &tex,
+        &sim.scene,
+    );
+    bounty_render::spawn_m95_bounty_plazas(
         &mut commands,
         &mut meshes,
         &mut materials,
@@ -873,7 +1367,6 @@ fn setup_scene(
     );
     spawn_open_road_world(
         &mut commands,
-        &asset_server,
         &mut meshes,
         &mut materials,
         &tex,
@@ -901,8 +1394,24 @@ fn setup_scene(
     let preview_hero_glb = tex.glb_m38_hero_xingzhe.clone();
     commands.insert_resource(tex);
 
-    let render_target = if let (Some(mp4), Some(dir)) = (&cfg.record_mp4, &director) {
-        let cap = OffscreenCapture::start(
+    let render_target = if let Some(shot_path) = cfg
+        .guoman_story_shot
+        .as_ref()
+        .or(cfg.guoman_world_shot.as_ref())
+    {
+        let shot = guoman_story_ui::GuomanShotCapture::start(
+            &mut images,
+            shot_path.clone(),
+            cfg.width,
+            cfg.height,
+            cfg.guoman_story_shot.is_some(),
+        )
+        .expect("initialize Guoman offscreen PNG capture");
+        let handle = shot.target.clone();
+        commands.insert_resource(shot);
+        RenderTarget::Image(handle.into())
+    } else if let (Some(mp4), Some(dir)) = (&cfg.record_mp4, &director) {
+        let mut cap = OffscreenCapture::start(
             &mut images,
             mp4.clone(),
             cfg.frames_dir.clone(),
@@ -912,6 +1421,9 @@ fn setup_scene(
             dir.total_frames,
         )
         .expect("initialize offscreen FFmpeg capture");
+        if let Err(error) = model_loads {
+            exit.write(cap.abort(&error));
+        }
         let handle = cap.target.clone();
         commands.insert_resource(cap);
         RenderTarget::Image(handle.into())
@@ -925,22 +1437,7 @@ fn setup_scene(
     } else {
         1.24
     };
-    // M72 Vision3 Filmic AgX + Calibrated Cool Shadow-Toe Desaturation:
-    // Gently rolls off shadow chroma (`0.78`) to land right in the natural photographic sky-bounce zone
-    // (`sh_sat ~ 0.26-0.34`) while keeping crisp dark-to-bright dynamic range (`dr ~ 160+`, `crush < 1.5%`)
-    // and rich Song *Qinglü* midtone & highlight vibrance!
-    let mut grading = ColorGrading::default();
-    grading.global.post_saturation = 1.03;
-    grading.global.temperature = 0.006;
-    grading.global.tint = -0.005;
-    grading.shadows.contrast = 1.005;
-    grading.shadows.gain = 1.070;
-    grading.shadows.saturation = 0.69;
-    grading.midtones.contrast = 1.08;
-    grading.midtones.gamma = 0.970;
-    grading.midtones.saturation = 1.04;
-    grading.highlights.gain = 1.13;
-    grading.highlights.saturation = 0.93;
+    let grading = outdoor_grade();
     let medium = scattering_mediums.add(ScatteringMedium::default());
 
     let cam_ent = commands
@@ -1056,8 +1553,23 @@ fn setup_scene(
     ));
 
     let icons = ui_icons::WuxiaIconAtlas::build(&mut images);
-    spawn_hud(&mut commands, &asset_server, &icons, director.is_some());
-    spawn_wuxia_overlay(&mut commands, &asset_server, &sim.scene, &icons);
+    spawn_hud(
+        &mut commands,
+        &asset_server,
+        &mut images,
+        &sim.scene,
+        &icons,
+        director
+            .as_ref()
+            .is_some_and(|d| !d.kind.at_counter() && !cfg.show_hud),
+    );
+    if director.is_none() {
+        commands.insert_resource(ActiveUiLocale(options_state.options.locale));
+        commands.insert_resource(HudDebugState {
+            visible: options_state.options.show_debug_hud,
+        });
+    }
+    spawn_wuxia_overlay(&mut commands, &asset_server, &mut images);
     spawn_character_drawer(
         &mut commands,
         &asset_server,
@@ -1069,12 +1581,43 @@ fn setup_scene(
     );
     commands.insert_resource(icons);
     spawn_world_map_ui(&mut commands, &asset_server, &mut images, &sim.scene);
-    spawn_m35_overlays(&mut commands, &asset_server, &sim.scene);
+    spawn_m35_overlays(
+        &mut commands,
+        &asset_server,
+        &sim.scene,
+        if director.is_some() {
+            cfg.initial_camera_mode.is_archviz()
+        } else {
+            options_state.options.should_show_archviz_card()
+        },
+        director.is_some(),
+    );
     anatomy_hud::spawn_song_anatomy_hud(&mut commands, &asset_server);
+    options_menu::spawn_options_menu(&mut commands, &asset_server, &options_state);
+    let mut initial_story = guoman_story_ui::StoryOverlayState::default();
+    if cfg.guoman_story_shot.is_some() {
+        let enc_id = cfg
+            .story_encounter_id
+            .as_deref()
+            .unwrap_or("enc_qinghe_hearth_oath");
+        if !initial_story.open_by_id(&art_style_lib, enc_id) {
+            initial_story.open_encounter(0, art_style_lib.encounters().len());
+        }
+        initial_story.force_shot_open = true;
+    } else if let Some(ref enc_id) = cfg.story_encounter_id {
+        let _ = initial_story.open_by_id(&art_style_lib, enc_id);
+    }
+    guoman_story_ui::spawn_guoman_story_and_compass_ui(
+        &mut commands,
+        &asset_server,
+        &art_style_lib,
+        initial_story,
+    );
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
 struct ShowcaseUiAux<'w> {
+    bar: ResMut<'w, QuickBar>,
     m35_overlay: ResMut<'w, M35OverlayState>,
     locale: ResMut<'w, ActiveUiLocale>,
     cinema: ResMut<'w, CinemaScopeState>,
@@ -1107,7 +1650,7 @@ fn step_showcase_offscreen(
     fps_res.last_instant = now;
     fps_res.fps = fps_res.fps * 0.88 + (1.0 / wall).min(240.0) * 0.12;
 
-    if cap.in_flight || cap.finished || !cap.scene_ready {
+    if cap.in_flight.is_some() || cap.finished || !cap.scene_ready || cap.waiting_for_view() {
         dt_step.seconds = 0.0;
         return;
     }
@@ -1205,6 +1748,15 @@ fn step_showcase_offscreen(
             vat_batches
         );
     }
+    if frame == 0
+        && (director.kind.at_counter()
+            || matches!(
+                director.kind,
+                ShowcaseKind::WestLakePassage | ShowcaseKind::WestLakeResident
+            ))
+    {
+        cap.start_review_view();
+    }
     let step = director.evaluate(frame, sim);
     if let Some(loc) = director.locale_override {
         ui_aux.locale.0 = loc;
@@ -1213,6 +1765,23 @@ fn step_showcase_offscreen(
         *ui_aux.cinema = cin.clone();
     } else if !cfg.cinematic_start {
         *ui_aux.cinema = CinemaScopeState::default();
+    }
+    if cfg.show_hud {
+        ui_aux.cinema.hud_clean = false;
+    }
+    // Opt-in presentation rehearsal. The director's intent and the
+    // simulation are untouched. This does not test physical hardware.
+    if cfg.review_controls {
+        let seconds = frame / cap.fps.max(1);
+        ui_aux.bar.guide = seconds < 2 || seconds == 4;
+        ui_aux.bar.pad = (2..11).contains(&seconds);
+        ui_aux.bar.pouch_held = seconds == 2;
+        ui_aux.bar.shoulder_mod = if seconds == 3 { 2 } else { 0 };
+        ui_aux.locale.0 = if (4..11).contains(&seconds) {
+            jianghu_core::UiLocale::En
+        } else {
+            jianghu_core::UiLocale::Bilingual
+        };
     }
     if let Some((plate, alpha)) = step.cg_plate {
         ui_aux.m35_overlay.active_plate = Some(plate);
@@ -1226,7 +1795,9 @@ fn step_showcase_offscreen(
     rig.lock_on_active = step.lock_on_target;
     tod.phase = step.time_of_day;
     tod.target_phase = step.time_of_day;
-    sim.set_solar_clock(step.day_number, step.time_of_day);
+    if !director.kind.at_counter() {
+        sim.set_solar_clock(step.day_number, step.time_of_day);
+    }
     drawer.open = step.drawer_open;
     if let Some((mz, mpan, msel)) = step.world_map_view {
         world_map.open = true;
@@ -1434,42 +2005,7 @@ fn step_showcase_offscreen(
                     .normalize_or_zero();
         }
         if sub > 0 {
-            sub_intent.page_delta = 0;
-            sub_intent.dash_pressed = false;
-            sub_intent.jump_pressed = false;
-            sub_intent.cast_menpai_skill = None;
-            sub_intent.cycle_menpai = false;
-            sub_intent.cycle_weapon = false;
-            sub_intent.attune_suit = None;
-            sub_intent.trigger_activity = None;
-            sub_intent.toggle_mount = false;
-            sub_intent.reset_tomb_dungeon = false;
-            sub_intent.scout_pressed = false;
-            sub_intent.trigger_ultimate = false;
-            sub_intent.cycle_uniform = false;
-            sub_intent.cycle_meridian = false;
-            sub_intent.reforge_slot = None;
-            sub_intent.swap_inlay = None;
-            sub_intent.fuse_jades = false;
-            sub_intent.interact_pressed = false;
-            sub_intent.equip_stash_idx = None;
-            sub_intent.salvage_stash_idx = None;
-            sub_intent.reset_raids = false;
-            sub_intent.travel_region = None;
-            sub_intent.cook_recipe = None;
-            sub_intent.rest_at_inn = false;
-            sub_intent.sell_material = None;
-            sub_intent.ore_forge_slot = None;
-            sub_intent.cook_song_dish = None;
-            sub_intent.biopic_action = None;
-            sub_intent.cycle_weather = false;
-            sub_intent.set_weather = None;
-            sub_intent.start_mountain_trial = None;
-            sub_intent.citadel_action = None;
-            sub_intent.festival_action = None;
-            sub_intent.launch_voyage = None;
-            sub_intent.cycle_festival = false;
-            sub_intent.set_festival = None;
+            sub_intent = sub_intent.held_only();
         }
         sim.step(sub_intent);
         let tick = sim.tick;
@@ -1498,6 +2034,15 @@ fn step_showcase_offscreen(
         }
         cap.audio.record(tick, sim.audio_queue.drain(..));
     }
+    if matches!(
+        director.kind,
+        ShowcaseKind::QingheReview | ShowcaseKind::QingheReturn
+    ) && let Some(lens) = confectionery::lens::counter_pose(sim)
+    {
+        rig.archviz_pose = Some(lens);
+        ui_aux.cinema.dof_focal_override =
+            Some(Vec3::from_array(lens.eye_pos).distance(Vec3::from_array(lens.look_target)));
+    }
     dt_step.seconds = substeps as f32 / 60.0;
     dt_step.move_requested =
         (i32::from(step.intent.move_x).abs() + i32::from(step.intent.move_z).abs()) > 400;
@@ -1507,16 +2052,32 @@ fn step_showcase_offscreen(
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
-struct LiveAuxParams<'w> {
+struct LiveAuxParams<'w, 's> {
+    input: Local<'s, live_input::InputBuffer>,
+    feedback: ResMut<'w, hud::Feedback>,
+    conversation: Local<'s, confectionery::lens::Conversation>,
     dbg_state: ResMut<'w, HudDebugState>,
     m35_overlay: ResMut<'w, M35OverlayState>,
     cam_mode: ResMut<'w, CameraMode>,
     cinema: ResMut<'w, CinemaScopeState>,
     dt_step: ResMut<'w, FrameSimDelta>,
     fps_res: ResMut<'w, PerfCounter>,
-    cross: ResMut<'w, EldenCrossState>,
+    cross: ResMut<'w, QuickBar>,
     locale: ResMut<'w, ActiveUiLocale>,
     anatomy_hud: ResMut<'w, anatomy_hud::SongAnatomyHudState>,
+    active_art_style: Option<ResMut<'w, guoman_style::ActiveArtStyle>>,
+    story_overlay: Option<Res<'w, guoman_story_ui::StoryOverlayState>>,
+    options_state: Option<Res<'w, options_menu::UserOptionsState>>,
+    view_mode_btn_q: Query<
+        'w,
+        's,
+        (
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+            &'static InheritedVisibility,
+        ),
+        With<hud::HudViewModeBtn>,
+    >,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -1528,7 +2089,7 @@ fn step_interactive_live(
     mut wheel: MessageReader<MouseWheel>,
     gamepads: Query<&Gamepad>,
     window_q: Query<&Window, With<PrimaryWindow>>,
-    cam_q: Query<(&Camera, &GlobalTransform), (With<Camera3d>, With<IsDefaultUiCamera>)>,
+    cam_q: Query<(&Camera, &GlobalTransform), PlayCamera>,
     mut rig: ResMut<CameraRig>,
     mut tod: ResMut<TimeOfDay>,
     mut drawer: ResMut<CharacterDrawerState>,
@@ -1536,17 +2097,39 @@ fn step_interactive_live(
     mut sim_res: ResMut<SimRes>,
     mut aux: LiveAuxParams,
 ) {
-    if keys.just_pressed(KeyCode::KeyC) {
-        drawer.open = !drawer.open;
-    }
-    if let Some(gp) = gamepads.iter().next() {
-        if gp.just_pressed(GamepadButton::Start) {
+    use live_input::Context;
+    let focused = window_q.single().is_ok_and(|win| win.focused);
+    let pad = gamepads.iter().next();
+    let plain = live_input::unmodified(&keys);
+    let options_modal = aux
+        .options_state
+        .as_deref()
+        .is_some_and(options_menu::UserOptionsState::is_modal_blocking);
+    let story_modal = aux
+        .story_overlay
+        .as_deref()
+        .is_some_and(guoman_story_ui::StoryOverlayState::is_modal_blocking);
+    let was_open = drawer.open;
+    if focused && !pending_ui.map_open && !options_modal && !story_modal {
+        if plain && keys.just_pressed(KeyCode::KeyC)
+            || pad.is_some_and(|gp| gp.just_pressed(GamepadButton::Start))
+        {
             drawer.open = !drawer.open;
+        } else if keys.just_pressed(KeyCode::Escape)
+            || pad.is_some_and(|gp| gp.just_pressed(GamepadButton::East))
+        {
+            drawer.open = false;
         }
-        if drawer.open {
-            if gp.just_pressed(GamepadButton::East) {
-                drawer.open = false;
-            }
+    }
+    let context = if options_modal || story_modal {
+        Context::Blocked
+    } else {
+        Context::resolve(focused, pending_ui.map_open, was_open, drawer.open)
+    };
+    let ui_modal = context != Context::Play;
+    aux.cross.observe(pad, &keys, &mouse, !ui_modal);
+    if context == Context::Drawer {
+        if let Some(gp) = pad {
             if gp.just_pressed(GamepadButton::LeftTrigger) {
                 drawer.tab = drawer.tab.prev_visual();
                 drawer.focused_row = 0;
@@ -1585,8 +2168,11 @@ fn step_interactive_live(
             if gp.just_pressed(GamepadButton::West) {
                 match drawer.tab {
                     DrawerTab::Gems => pending_ui.fuse_jades = true,
-                    DrawerTab::Stash => pending_ui.salvage_oldest_stash = true,
-                    _ => pending_ui.reforge_slot = Some(drawer.selected_slot as u8),
+                    DrawerTab::Stash => pending_ui.salvage_focused_stash = true,
+                    DrawerTab::Equipped => {
+                        pending_ui.reforge_slot = u8::try_from(drawer.selected_slot).ok()
+                    }
+                    _ => {}
                 }
             }
             if gp.just_pressed(GamepadButton::North) {
@@ -1597,22 +2183,19 @@ fn step_interactive_live(
                 }
             }
         }
-    }
-    if drawer.open && keys.just_pressed(KeyCode::Tab) {
-        drawer.tab = drawer.tab.next_visual();
-        drawer.focused_row = 0;
-    }
-    if drawer.open && keys.just_pressed(KeyCode::Escape) {
-        drawer.open = false;
+        if keys.just_pressed(KeyCode::Tab) {
+            drawer.tab = drawer.tab.next_visual();
+            drawer.focused_row = 0;
+        }
     }
     if keys.just_pressed(KeyCode::F3) {
         aux.dbg_state.visible = !aux.dbg_state.visible;
     }
-    if keys.just_pressed(KeyCode::F12) {
+    if plain && keys.just_pressed(KeyCode::F12) {
         aux.anatomy_hud.open = !aux.anatomy_hud.open;
         aux.anatomy_hud.showcase_force = false;
     }
-    if aux.anatomy_hud.open {
+    if !ui_modal && aux.anatomy_hud.open {
         if keys.just_pressed(KeyCode::BracketRight) {
             aux.anatomy_hud.next_tab();
         } else if keys.just_pressed(KeyCode::BracketLeft) {
@@ -1627,6 +2210,27 @@ fn step_interactive_live(
     if keys.just_pressed(KeyCode::F7) {
         aux.m35_overlay.archviz_mode = !aux.m35_overlay.archviz_mode;
     }
+    if focused
+        && plain
+        && !options_modal
+        && !story_modal
+        && keys.just_pressed(KeyCode::F8)
+        && let Some(ref mut style_res) = aux.active_art_style
+    {
+        let next_style = style_res.toggle();
+        let msg = match aux.locale.0 {
+            jianghu_core::UiLocale::En => {
+                format!("Art Style · {}", next_style.label(aux.locale.0))
+            }
+            jianghu_core::UiLocale::Bilingual => {
+                format!("画风切换 · {}", next_style.label(aux.locale.0))
+            }
+            jianghu_core::UiLocale::Zh => {
+                format!("画风已切换 · {}", next_style.label(aux.locale.0))
+            }
+        };
+        aux.feedback.post((msg, false));
+    }
     if keys.just_pressed(KeyCode::F9) {
         // M62 Live CinemaScope 2.39:1 cycle: Off -> CinemaScope + HUD -> Pure Theatrical CinemaScope -> Off
         if !aux.cinema.active {
@@ -1639,39 +2243,104 @@ fn step_interactive_live(
             aux.cinema.hud_clean = false;
         }
     }
-    if keys.just_pressed(KeyCode::F10) {
-        *aux.cam_mode = match *aux.cam_mode {
-            CameraMode::IsometricOrtho => CameraMode::ArchVizPerspective,
-            CameraMode::ArchVizPerspective => CameraMode::IsometricOrtho,
-        };
+    let mut consumed_hud_click = false;
+    let mut toggle_view_mode = keys.just_pressed(KeyCode::F10);
+    if !ui_modal
+        && !aux.cinema.hud_clean
+        && !aux.anatomy_hud.open
+        && sim_res.0.counter.phase == jianghu_sim::sim::confection::Sale::Ready
+        && mouse.just_pressed(MouseButton::Left)
+        && let Ok(win) = window_q.single()
+        && let Some(c) = win.cursor_position()
+    {
+        let pc = c * win.scale_factor();
+        for (node, tf, visible) in &aux.view_mode_btn_q {
+            if visible.get() && node.contains_point(*tf, pc) {
+                toggle_view_mode = true;
+                consumed_hud_click = true;
+                break;
+            }
+        }
+    }
+    if toggle_view_mode {
+        rig.counter_view.dismiss();
+        *aux.cam_mode = aux.cam_mode.toggle();
         rig.archviz_pose = None;
+        // Coordinated M97/M104A Dual-Mode preset honoring `UserOptions::archviz_card_policy`:
+        // - Default `AutoInArchViz`: clean ISO gameplay cutaway, ArchViz inspection card in Dev view.
+        // - `AlwaysOn` / `Hidden`: strictly persists user policy across mode switches!
+        let next_view = options_menu::camera_to_view_mode(*aux.cam_mode);
+        let card_policy = aux
+            .options_state
+            .as_deref()
+            .map_or(jianghu_core::ArchVizCardPolicy::AutoInArchViz, |s| {
+                s.options.archviz_card_policy
+            });
+        aux.m35_overlay.archviz_mode = card_policy.should_show_card(next_view);
+    }
+    if aux.cam_mode.is_archviz() && !ui_modal {
+        let dt_cam = time.delta_secs().min(0.05);
+        if keys.pressed(KeyCode::PageUp) {
+            rig.archviz_eye_offset_y = (rig.archviz_eye_offset_y + dt_cam * 6.5).clamp(-0.8, 32.0);
+        }
+        if keys.pressed(KeyCode::PageDown) {
+            rig.archviz_eye_offset_y = (rig.archviz_eye_offset_y - dt_cam * 6.5).clamp(-0.8, 32.0);
+        }
+        if keys.pressed(KeyCode::ArrowUp) {
+            rig.archviz_pitch_deg = (rig.archviz_pitch_deg + dt_cam * 38.0).clamp(-42.0, 32.0);
+        }
+        if keys.pressed(KeyCode::ArrowDown) {
+            rig.archviz_pitch_deg = (rig.archviz_pitch_deg - dt_cam * 38.0).clamp(-42.0, 32.0);
+        }
+        if keys.just_pressed(KeyCode::Home) {
+            let (eye_mm, fov_deg) = aux.options_state.as_deref().map_or(
+                (0, jianghu_core::ARCHVIZ_FOV_DEFAULT_DEG),
+                |s| {
+                    (
+                        s.options.archviz_eye_preset.eye_offset_mm(),
+                        s.options.archviz_fov_deg,
+                    )
+                },
+            );
+            rig.archviz_eye_offset_y = eye_mm as f32 * 0.001;
+            rig.archviz_pitch_deg = 0.0;
+            rig.archviz_fov_deg = f32::from(fov_deg);
+        }
     }
     if keys.just_pressed(KeyCode::F11) {
         aux.locale.0 = aux.locale.0.next();
     }
-    if !drawer.open && keys.just_pressed(KeyCode::Tab) {
+    if !ui_modal && plain && keys.just_pressed(KeyCode::Tab) {
         rig.lock_on_active = !rig.lock_on_active;
     }
     let sim = &mut sim_res.0;
     let dt = time.delta_secs().min(0.05);
-    if dt > 0.0001 {
-        aux.fps_res.fps = aux.fps_res.fps * 0.90 + (1.0 / dt) * 0.10;
+    if time.delta_secs() > 0.0001 {
+        aux.fps_res.fps = aux.fps_res.fps * 0.90 + (1.0 / time.delta_secs()) * 0.10;
     }
-    if !pending_ui.map_open {
+    if !ui_modal {
         for ev in wheel.read() {
-            rig.target_zoom = (rig.target_zoom - ev.y * 0.12).clamp(0.55, 3.8);
+            aux.cross.pad = false;
+            rig.counter_view.dismiss();
+            if aux.cam_mode.is_archviz() {
+                rig.archviz_fov_deg = (rig.archviz_fov_deg - ev.y * 2.5).clamp(28.0, 72.0);
+            } else {
+                rig.target_zoom = (rig.target_zoom - ev.y * 0.12).clamp(0.55, 3.8);
+            }
         }
-        let alt_now = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
-        if !drawer.open && !alt_now && keys.just_pressed(KeyCode::BracketLeft) {
+        let can_orbit = plain && !aux.anatomy_hud.open;
+        if can_orbit && keys.just_pressed(KeyCode::BracketLeft) {
+            rig.counter_view.dismiss();
             rig.target_orbit_rad -= std::f32::consts::FRAC_PI_4;
         }
-        if !drawer.open && !alt_now && keys.just_pressed(KeyCode::BracketRight) {
+        if can_orbit && keys.just_pressed(KeyCode::BracketRight) {
+            rig.counter_view.dismiss();
             rig.target_orbit_rad += std::f32::consts::FRAC_PI_4;
         }
     } else {
         wheel.clear();
     }
-    if keys.just_pressed(KeyCode::KeyT) {
+    if !ui_modal && plain && keys.just_pressed(KeyCode::KeyT) {
         tod.target_phase = if tod.target_phase < 0.25 {
             0.55
         } else if tod.target_phase < 0.75 {
@@ -1683,12 +2352,12 @@ fn step_interactive_live(
     tod.phase += (tod.target_phase - tod.phase) * (dt * 2.8).min(1.0);
 
     // Build screen-relative planar basis from current isometric-oblique camera orbit
-    let offset = Quat::from_rotation_y(rig.orbit_rad) * CAMERA_OFFSET;
+    let offset = Quat::from_rotation_y(rig.counter_view.bearing(rig.orbit_rad)) * CAMERA_OFFSET;
     let forward = Vec2::new(-offset.x, -offset.z).normalize_or_zero();
     let right = Vec2::new(-forward.y, forward.x);
 
     let mut raw_move = Vec2::ZERO;
-    if !pending_ui.map_open {
+    if !ui_modal {
         if keys.pressed(KeyCode::KeyW) {
             raw_move += forward;
         }
@@ -1704,7 +2373,8 @@ fn step_interactive_live(
     }
 
     let mut aim = rig.aim_world_dir;
-    if let (Ok(win), Ok((cam, cam_tf))) = (window_q.single(), cam_q.single())
+    if !ui_modal
+        && let (Ok(win), Ok((cam, cam_tf))) = (window_q.single(), cam_q.single())
         && let Some(cursor) = win.cursor_position()
         && let Ok(ray) = cam.viewport_to_world(cam_tf, cursor)
         && ray.direction.y.abs() > 1e-4
@@ -1717,177 +2387,53 @@ fn step_interactive_live(
         }
     }
 
-    let mut page_delta: i8 = 0;
-    if keys.just_pressed(KeyCode::KeyQ) {
-        page_delta -= 1;
-    }
-    if keys.just_pressed(KeyCode::KeyE) {
-        page_delta += 1;
-    }
-
-    let mut select_slot = None;
-    if keys.just_pressed(KeyCode::Digit1) || keys.just_pressed(KeyCode::KeyJ) {
-        select_slot = Some(0);
-    }
-    if keys.just_pressed(KeyCode::Digit2) || keys.just_pressed(KeyCode::KeyK) {
-        select_slot = Some(1);
-    }
-    if keys.just_pressed(KeyCode::Digit3) || keys.just_pressed(KeyCode::KeyL) {
-        select_slot = Some(2);
-    }
-
     let ui_act = std::mem::take(&mut *pending_ui);
-    if ui_act.cycle_locale {
+    if context == Context::Drawer && ui_act.cycle_locale {
         aux.locale.0 = aux.locale.0.next();
     }
-    let ui_modal = drawer.open || ui_act.map_open;
-    let mut trigger_held = mouse.pressed(MouseButton::Left) && !ui_modal;
-    let mut guard_held = mouse.pressed(MouseButton::Right) && !ui_modal;
-    let mut jump_pressed = keys.just_pressed(KeyCode::Space) && !ui_modal;
-    let mut dash_pressed = keys.just_pressed(KeyCode::ShiftLeft) && !ui_modal;
-    let mut cast_menpai_skill = if ui_modal {
-        None
-    } else if keys.just_pressed(KeyCode::Digit4) || keys.just_pressed(KeyCode::KeyZ) {
-        Some(0u8) // 丐帮 · 天下无狗
-    } else if keys.just_pressed(KeyCode::Digit5) {
-        Some(1u8) // 丐帮 · 飞龙在天 (twin orbiting 3D dragon sentries)
-    } else if keys.just_pressed(KeyCode::Digit6) {
-        Some(2u8) // 大理天龙 · 六脉神剑 (move-and-fire wave shooter)
-    } else if keys.just_pressed(KeyCode::Digit7) {
-        Some(3u8) // 大理天龙 · 中冲剑 (16 m Qi bazooka cannon)
-    } else if keys.just_pressed(KeyCode::Digit8) {
-        Some(4u8) // 大理天龙 · 少商剑 (low-profile control pulse)
-    } else if keys.just_pressed(KeyCode::Digit9) {
-        Some(5u8) // 武当星宿 · 北斗神兽天象阵 (Big Dipper + mythic beast + sky swords)
-    } else if keys.just_pressed(KeyCode::F1) {
-        Some(6u8) // 逍遥派 · 凌波洛神阵
-    } else if keys.just_pressed(KeyCode::F2) {
-        Some(7u8) // 少林寺 · 达摩金钟掌
-    } else if keys.just_pressed(KeyCode::F3) {
-        Some(8u8) // 峨眉派 · 冰魄广寒莲
-    } else if keys.just_pressed(KeyCode::F4) {
-        Some(9u8) // 姑苏醉仙 · 落英醉仙舞
-    } else if keys.just_pressed(KeyCode::Digit0)
-        && !keys.pressed(KeyCode::AltLeft)
-        && !keys.pressed(KeyCode::AltRight)
-    {
-        Some(10u8) // 武当神兽 · 苍龙破九霄
-    } else {
-        None
-    };
-    let toggle_mount = !ui_modal && keys.just_pressed(KeyCode::KeyR);
-    let reset_tomb_dungeon = !ui_modal && keys.just_pressed(KeyCode::KeyG);
-    let scout_pressed = !ui_modal && keys.just_pressed(KeyCode::F8);
-    let cycle_weather = !ui_modal && keys.just_pressed(KeyCode::F4);
-    let cycle_festival = !ui_modal && keys.just_pressed(KeyCode::F5);
-    let cycle_menpai = (!ui_modal && keys.just_pressed(KeyCode::KeyP)) || ui_act.cycle_menpai;
-    let mut cycle_weapon = !ui_modal && keys.just_pressed(KeyCode::KeyI);
-    let alt_held = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
-    let trigger_activity = if ui_modal {
-        None
-    } else if alt_held && keys.just_pressed(KeyCode::Digit1) {
-        Some(1u8) // Eat
-    } else if alt_held && keys.just_pressed(KeyCode::Digit2) {
-        Some(2u8) // Drink
-    } else if alt_held && keys.just_pressed(KeyCode::Digit3) {
-        Some(3u8) // Sleep
-    } else if alt_held && keys.just_pressed(KeyCode::Digit4) {
-        Some(4u8) // Purchased
-    } else if alt_held && keys.just_pressed(KeyCode::Digit5) {
-        Some(5u8) // Greeting
-    } else if alt_held && keys.just_pressed(KeyCode::Digit6) {
-        Some(6u8) // Chatting
-    } else if alt_held && keys.just_pressed(KeyCode::Digit7) {
-        Some(7u8) // Hostile
-    } else if alt_held && keys.just_pressed(KeyCode::Digit8) {
-        Some(8u8) // Humor
-    } else if alt_held && keys.just_pressed(KeyCode::Digit9) {
-        Some(9u8) // Steal
-    } else if alt_held && keys.just_pressed(KeyCode::Digit0) {
-        Some(10u8) // PickFruit
-    } else if alt_held && keys.just_pressed(KeyCode::Minus) {
-        Some(11u8) // Robbery
-    } else if alt_held && keys.just_pressed(KeyCode::Equal) {
-        Some(12u8) // Relax
-    } else if alt_held && keys.just_pressed(KeyCode::BracketLeft) {
-        Some(13u8) // Entertainment
-    } else if keys.just_pressed(KeyCode::KeyY) {
-        let cur = sim.player.active_activity as u8;
-        Some((cur % 13) + 1)
-    } else {
-        None
-    };
-    let mut trigger_ultimate = keys.just_pressed(KeyCode::KeyF) && !ui_modal;
-    let cycle_uniform =
-        (!ui_act.map_open && keys.just_pressed(KeyCode::KeyU)) || ui_act.cycle_uniform;
-    let mut cycle_meridian =
-        (!ui_act.map_open && keys.just_pressed(KeyCode::KeyB)) || ui_act.cycle_meridian;
-    let reforge_slot = ui_act.reforge_slot.or_else(|| {
-        keys.just_pressed(KeyCode::KeyG)
-            .then_some(drawer.selected_slot as u8)
+    let mut sample = live_input::keyboard(
+        &keys,
+        context,
+        &mut drawer,
+        ui_act,
+        aux.anatomy_hud.open,
+        &sim.hero_build.stash_gear,
+    );
+    let intent = &mut sample.intent;
+    sample.trigger_pressed = mouse.just_pressed(MouseButton::Left)
+        || pad.is_some_and(|gp| gp.just_pressed(GamepadButton::RightTrigger2));
+    sample.guard_pressed = mouse.just_pressed(MouseButton::Right)
+        || pad.is_some_and(|gp| gp.just_pressed(GamepadButton::LeftTrigger2));
+    // Read physical holds through the closing frame, so a button held over the UI
+    // cannot start a cast on the first frame back in play.
+    intent.trigger_held = mouse.pressed(MouseButton::Left)
+        || pad.is_some_and(|gp| {
+            gp.get(GamepadButton::RightTrigger2).unwrap_or_default() > 0.25
+                || gp.pressed(GamepadButton::RightTrigger2)
+        });
+    let lt_held = pad.is_some_and(|gp| {
+        gp.get(GamepadButton::LeftTrigger2).unwrap_or_default() > 0.25
+            || gp.pressed(GamepadButton::LeftTrigger2)
     });
-    let fuse_jades = keys.just_pressed(KeyCode::KeyH) || ui_act.fuse_jades;
-    let salvage_stash_idx = if ((drawer.open && keys.just_pressed(KeyCode::KeyX))
-        || ui_act.salvage_oldest_stash)
-        && !sim.hero_build.stash_gear.is_empty()
-    {
-        Some(0)
-    } else {
-        None
-    };
-    let interact_pressed = keys.just_pressed(KeyCode::KeyV) && !drawer.open;
-    let reset_raids = (drawer.open && keys.just_pressed(KeyCode::KeyR)) || ui_act.reset_raids;
-    let travel_region = ui_act.travel_region.or_else(|| {
-        (!drawer.open && keys.just_pressed(KeyCode::KeyN)).then_some(sim.active_region.next() as u8)
-    });
-    let mut cook_recipe = ui_act.cook_recipe.or_else(|| {
-        if !drawer.open && keys.just_pressed(KeyCode::KeyB) {
-            jianghu_core::RecipeId::ALL
-                .iter()
-                .position(|&r| sim.hero_build.pantry.can_cook(r))
-                .map(|i| i as u8)
-        } else {
-            None
-        }
-    });
-    let ore_forge_slot = ui_act.ore_forge_slot.or_else(|| {
-        (!drawer.open && keys.just_pressed(KeyCode::KeyO)).then_some(drawer.selected_slot as u8)
-    });
-    if keys.just_pressed(KeyCode::F6) || ui_act.cycle_save_slot {
-        drawer.save_slot = (drawer.save_slot % 3) + 1;
-        sim.push_log(
-            format!("【切换档位】当前存档槽：档{}", drawer.save_slot),
-            [0.88, 0.80, 0.56],
-        );
-    }
-    let slot_num = drawer.save_slot.clamp(1, 3);
-    let save_rel = format!("rust/saves/slot_{slot_num}.json");
-    let save_path = cfg.repo_root.join(&save_rel);
-    if keys.just_pressed(KeyCode::F5) || ui_act.save_snapshot {
-        let snap = sim.export_save_snapshot(cfg.seed);
-        match snap.write_to_path(&save_path) {
-            Ok(()) => sim.push_log(
-                format!("【已存盘 · 档{slot_num}】{save_rel}"),
-                [0.96, 0.84, 0.44],
-            ),
-            Err(err) => sim.push_log(format!("【存盘失败】{err}"), [0.98, 0.44, 0.34]),
-        }
-    }
-    if keys.just_pressed(KeyCode::F9) || ui_act.load_snapshot {
-        match SaveSnapshot::read_from_path(&save_path) {
-            Ok(snap) => sim.apply_save_snapshot(&snap),
-            Err(_) => sim.push_log(
-                format!("【档{slot_num} 暂无存档】请先按 F5 存盘"),
-                [0.92, 0.72, 0.46],
-            ),
-        }
-    }
-    let mut select_page_and_slot = None;
+    intent.guard_held = mouse.pressed(MouseButton::Right) || lt_held;
 
-    // Dual-stick gamepad + Soul Sacrifice Delta (PSV) Offering Switcher + Elden Ring 4-Slot Cross-HUD!
-    aux.cross.pouch_held = false;
-    aux.cross.shoulder_mod = 0;
-    if !ui_modal && let Some(gp) = gamepads.iter().next() {
+    // Presses go through the same fixed-step buffer as keyboard actions.
+    let play_pad = if ui_modal { None } else { pad };
+    aux.input
+        .deck_buttons(play_pad, &mut aux.cross, intent, lt_held);
+    if let Some(gp) = play_pad {
+        intent.interact_pressed |= gp.just_pressed(GamepadButton::Select);
+        if [
+            GamepadButton::DPadRight,
+            GamepadButton::DPadUp,
+            GamepadButton::DPadLeft,
+            GamepadButton::DPadDown,
+        ]
+        .into_iter()
+        .any(|b| gp.just_pressed(b))
+        {
+            aux.cross.show_tools_until = sim.tick.saturating_add(120);
+        }
         let lx = gp.get(GamepadAxis::LeftStickX).unwrap_or(0.0);
         let ly = gp.get(GamepadAxis::LeftStickY).unwrap_or(0.0);
         if lx * lx + ly * ly > 0.04 {
@@ -1898,98 +2444,43 @@ fn step_interactive_live(
         if rx * rx + ry * ry > 0.05 {
             aim = (right * rx + forward * ry).normalize_or_zero();
         }
-        let lb_held = gp.pressed(GamepadButton::LeftTrigger);
-        let rb_held = gp.pressed(GamepadButton::RightTrigger);
-        if rb_held {
-            aux.cross.shoulder_mod = 2;
-        } else if lb_held {
-            aux.cross.shoulder_mod = 1;
-        }
-        let face_slot = if gp.just_pressed(GamepadButton::West) {
-            Some(0u8) // X / Square
-        } else if gp.just_pressed(GamepadButton::North) {
-            Some(1u8) // Y / Triangle
-        } else if gp.just_pressed(GamepadButton::East) {
-            Some(2u8) // B / Circle
-        } else {
-            None
-        };
-        if let Some(slot) = face_slot {
-            if rb_held {
-                select_page_and_slot = Some((1, slot)); // Soul Sacrifice Delta: Hold RB + face -> direct Page II slot
-            } else if lb_held {
-                select_page_and_slot = Some((2, slot)); // Soul Sacrifice Delta: Hold LB + face -> direct Page III slot
-            } else {
-                select_slot = Some(slot);
-            }
-        } else {
-            if gp.just_pressed(GamepadButton::LeftTrigger) {
-                page_delta -= 1;
-            }
-            if gp.just_pressed(GamepadButton::RightTrigger) {
-                page_delta += 1;
-            }
-        }
-        let rt_val = gp.get(GamepadButton::RightTrigger2).unwrap_or(0.0);
-        let lt_val = gp.get(GamepadButton::LeftTrigger2).unwrap_or(0.0);
-        if rt_val > 0.25 || gp.pressed(GamepadButton::RightTrigger2) {
-            trigger_held = true;
-        }
-        let lt_held = lt_val > 0.25 || gp.pressed(GamepadButton::LeftTrigger2);
-        if lt_held {
-            guard_held = true;
-        }
-        let pouch_mod = lt_held || gp.pressed(GamepadButton::North);
-        aux.cross.pouch_held = pouch_mod;
+        let pouch_mod = aux.cross.pouch_held;
 
-        // Elden Ring 4-Slot Cross-HUD Switching (`↑ 绝学 / ← 经脉 / → 兵刃 / ↓ 丹食`)
         if gp.just_pressed(GamepadButton::DPadUp) {
-            if pouch_mod {
-                // Hold LT or Y + D-Pad Up -> immediately cast active Menpai Ultimate!
-                cast_menpai_skill = Some(aux.cross.active_menpai_slot % 6);
-            } else {
-                // Tap D-Pad Up -> cycle Elden Ring top spell/Menpai Art slot & cast if ready!
-                aux.cross.active_menpai_slot = (aux.cross.active_menpai_slot + 1) % 6;
-                cast_menpai_skill = Some(aux.cross.active_menpai_slot);
-            }
+            let skill = aux.cross.offered_skill();
+            aux.cross.active_menpai_slot = skill as u8;
+            intent.cast_menpai_skill = Some(skill as u8);
         }
         if gp.just_pressed(GamepadButton::DPadRight) {
-            cycle_weapon = true; // Elden Ring Right-Hand Armament swap (`长剑/雁翎刀/打狗棒/铁扇...`)
+            intent.cycle_weapon = true;
         }
         if gp.just_pressed(GamepadButton::DPadLeft) {
-            cycle_meridian = true; // Elden Ring Left-Hand Stance/Meridian swap (`衡脉/阳脉/阴脉`)
+            intent.cycle_meridian = true;
         }
         if gp.just_pressed(GamepadButton::DPadDown) {
             if pouch_mod {
-                // Elden Ring Pouch (`Y/LT + ↓`): consume/cook active quick elixir/dish!
-                let idx = (aux.cross.active_elixir_slot as usize) % 3;
-                let rec = jianghu_core::RecipeId::ALL[idx];
+                // Labels and actions both come from the selected recipe.
+                let rec = aux.cross.recipe();
                 if sim.hero_build.pantry.can_cook(rec) {
-                    cook_recipe = Some(idx as u8);
+                    intent.cook_recipe = Some(rec as u8);
                 }
             } else {
-                aux.cross.active_elixir_slot = (aux.cross.active_elixir_slot + 1) % 4;
+                aux.cross.active_recipe_slot = aux.cross.offered_recipe() as u8;
             }
         }
 
         if gp.just_pressed(GamepadButton::South) {
-            jump_pressed = true;
+            intent.jump_pressed = true;
         }
         if gp.just_pressed(GamepadButton::LeftThumb) {
-            dash_pressed = true;
+            intent.dash_pressed = true;
         }
         if gp.just_pressed(GamepadButton::RightThumb) {
             rig.lock_on_active = !rig.lock_on_active;
         }
-        if (lb_held && gp.just_pressed(GamepadButton::RightTrigger))
-            || (rb_held && gp.just_pressed(GamepadButton::LeftTrigger))
-        {
-            trigger_ultimate = true;
-            page_delta = 0;
-        }
     }
 
-    if rig.lock_on_active {
+    if !ui_modal && rig.lock_on_active {
         if let Some((tx, tz, _)) = sim.nearest_combat_target_mm(22_000) {
             let delta = Vec2::new(m(tx - sim.player.x_mm), m(tz - sim.player.z_mm));
             if delta.length_squared() > 0.04 {
@@ -1999,153 +2490,48 @@ fn step_interactive_live(
             rig.lock_on_active = false;
         }
     }
-    aux.m35_overlay.controller_badge = if rig.lock_on_active || gamepads.iter().next().is_some() {
-        Some(if rig.lock_on_active {
-            "手柄锁定 [R3/Tab] · LB/RB 翻页 · X/Y/B 择技 · RT 蓄力释放 · F7 验房模式".to_owned()
-        } else {
-            "手柄模式 [稳态定轴] · LS 移动 · RS 瞄准 · R3 锁敌 · RT 蓄力 · F7 验房".to_owned()
-        })
-    } else {
-        None
-    };
+    // The HUD owns prompt source and target-lock feedback.
+    aux.m35_overlay.controller_badge = None;
 
     if raw_move.length_squared() > 1.0 {
         raw_move = raw_move.normalize();
     }
     rig.aim_world_dir = aim;
-
-    let intent = PlayerIntent {
-        move_x: (raw_move.x * 1000.0) as i16,
-        move_z: (raw_move.y * 1000.0) as i16,
-        aim_x: (aim.x * 1000.0) as i16,
-        aim_z: (aim.y * 1000.0) as i16,
-        select_slot,
-        page_delta,
-        select_page_and_slot,
-        trigger_held,
-        guard_held,
-        dash_pressed,
-        jump_pressed,
-        cast_menpai_skill,
-        cycle_menpai,
-        cycle_weapon,
-        attune_suit: None,
-        trigger_activity,
-        toggle_mount,
-        reset_tomb_dungeon,
-        scout_pressed,
-        trigger_ultimate,
-        cycle_uniform,
-        cycle_meridian,
-        reforge_slot,
-        swap_inlay: ui_act.swap_inlay,
-        fuse_jades,
-        interact_pressed,
-        equip_stash_idx: ui_act.equip_stash_idx,
-        salvage_stash_idx,
-        reset_raids,
-        travel_region,
-        cook_recipe,
-        rest_at_inn: false,
-        sell_material: ui_act.sell_material,
-        ore_forge_slot,
-        cook_song_dish: ui_act.cook_song_dish,
-        biopic_action: ui_act.biopic_action,
-        cycle_weather,
-        set_weather: None,
-        start_mountain_trial: None,
-        launch_voyage: None,
-        cycle_festival,
-        set_festival: None,
-        convoy_action: None,
-        start_legend_duel: None,
-        citadel_action: None,
-        festival_action: None,
-        tomb_mirror_action: None,
-        companion_action: if !ui_modal && keys.just_pressed(KeyCode::KeyG) {
-            Some(10 + ((sim.companion_squad.order as u8 + 1) % 4))
-        } else if !ui_modal
-            && (keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight))
-            && keys.just_pressed(KeyCode::Digit1)
-        {
-            Some(20)
-        } else if !ui_modal
-            && (keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight))
-            && keys.just_pressed(KeyCode::Digit2)
-        {
-            Some(21)
-        } else if !ui_modal
-            && (keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight))
-            && keys.just_pressed(KeyCode::Digit3)
-        {
-            Some(22)
-        } else {
-            None
-        },
-        culinary_action: if !ui_modal && keys.just_pressed(KeyCode::KeyC) {
-            Some(20) // Auto-advance 4-stage live Song wok-cooking / tasting loop!
-        } else {
-            None
-        },
-        banquet_action: if !ui_modal && keys.just_pressed(KeyCode::KeyB) {
-            Some(20) // Auto-advance 3-course seasonal Song Banquet Tournament!
-        } else {
-            None
-        },
-    };
-
-    rig.accum_sec += dt;
-    let fixed = 1.0 / 60.0;
-    let mut ran = 0u32;
-    let mut first = true;
-    while rig.accum_sec >= fixed && ran < 4 {
-        let mut step_intent = intent;
-        if !first {
-            step_intent.page_delta = 0;
-            step_intent.dash_pressed = false;
-            step_intent.jump_pressed = false;
-            step_intent.cast_menpai_skill = None;
-            step_intent.cycle_weapon = false;
-            step_intent.attune_suit = None;
-            step_intent.trigger_activity = None;
-            step_intent.scout_pressed = false;
-            step_intent.select_slot = None;
-            step_intent.select_page_and_slot = None;
-            step_intent.trigger_ultimate = false;
-            step_intent.cycle_uniform = false;
-            step_intent.cycle_meridian = false;
-            step_intent.reforge_slot = None;
-            step_intent.fuse_jades = false;
-            step_intent.interact_pressed = false;
-            step_intent.tomb_mirror_action = None;
-            step_intent.companion_action = None;
-            step_intent.culinary_action = None;
-            step_intent.banquet_action = None;
-            step_intent.equip_stash_idx = None;
-            step_intent.salvage_stash_idx = None;
-            step_intent.reset_raids = false;
-            step_intent.travel_region = None;
-            step_intent.cook_recipe = None;
-            step_intent.rest_at_inn = false;
-            step_intent.sell_material = None;
-            step_intent.ore_forge_slot = None;
-            step_intent.cook_song_dish = None;
-            step_intent.biopic_action = None;
-            step_intent.citadel_action = None;
-            step_intent.festival_action = None;
-            step_intent.cycle_weather = false;
-            step_intent.set_weather = None;
-            step_intent.start_mountain_trial = None;
-            step_intent.launch_voyage = None;
-            step_intent.cycle_festival = false;
-            step_intent.set_festival = None;
-        }
-        sim.step(step_intent);
-        rig.accum_sec -= fixed;
-        ran += 1;
-        first = false;
+    if !ui_modal {
+        intent.move_x = (raw_move.x * 1000.0) as i16;
+        intent.move_z = (raw_move.y * 1000.0) as i16;
+        intent.aim_x = (aim.x * 1000.0) as i16;
+        intent.aim_z = (aim.y * 1000.0) as i16;
     }
-    aux.dt_step.seconds = ran as f32 * fixed;
+    if !aux.input.sample(sample, context, consumed_hud_click) {
+        sim.push_log("【输入繁忙】本次操作未执行", [0.98, 0.44, 0.34]);
+    }
+
+    // Cap backlog at 50 ms, including stalls. Never spin to repay an arbitrarily long pause.
+    rig.tick_units += time.delta().as_nanos().min(50_000_000) as u64 * 60;
+    let mut ran = 0u32;
+    while rig.tick_units >= 1_000_000_000 {
+        aux.input.step(sim, &cfg.repo_root);
+        if let Some(reply) = aux.input.reply.take() {
+            aux.feedback.post(reply);
+        }
+        rig.tick_units -= 1_000_000_000;
+        ran += 1;
+    }
+    aux.dt_step.seconds = ran as f32 / 60.0;
+    aux.dt_step.move_requested = raw_move.length_squared() > 0.16;
+    let shot = if ui_modal {
+        None
+    } else {
+        confectionery::lens::counter_pose(sim)
+    };
+    aux.conversation.update(
+        &mut rig.archviz_pose,
+        &mut aux.cam_mode,
+        &mut aux.cinema,
+        shot,
+        toggle_view_mode,
+    );
 }
 
 fn play_live_audio_queue(
@@ -2181,19 +2567,51 @@ fn play_live_audio_queue(
     }
 }
 
-#[allow(clippy::type_complexity)]
+type PlayCamera = (With<Camera3d>, With<IsDefaultUiCamera>);
+
+#[test]
+fn qinghe_readback_does_not_chase_the_player_or_consume_camera_input() {
+    let mut world = World::new();
+    let sim = jianghu_sim::SimWorld::new(42, 512, 96, &ContentRegistry::default());
+    let p = &sim.player;
+    let focus = Vec3::new(m(p.x_mm) - 1., 0.9 + m(p.elevation_mm), m(p.z_mm));
+    let mut rig = CameraRig::new(focus);
+    rig.target_orbit_rad = 0.8;
+    world.insert_resource(rig);
+    world.insert_resource(SimRes(sim));
+    world.insert_resource(FrameSimDelta {
+        seconds: 1. / 60.,
+        move_requested: true,
+    });
+    world.init_resource::<CameraMode>();
+    let pose = |w: &World| {
+        let cam = w.resource::<CameraRig>();
+        (cam.focus, cam.look_ahead_xz, cam.zoom, cam.orbit_rad)
+    };
+    let initial = pose(&world);
+    world.run_system_cached(update_camera).unwrap();
+    let in_motion = pose(&world);
+    assert_ne!(initial.0, in_motion.0);
+    assert_ne!(initial.1, in_motion.1);
+    assert_ne!(initial.2, in_motion.2);
+    assert_ne!(initial.3, in_motion.3);
+    world.resource_mut::<FrameSimDelta>().seconds = 0.;
+    for _ in 0..13 {
+        world.run_system_cached(update_camera).unwrap();
+        assert_eq!(pose(&world), in_motion);
+    }
+}
+
 fn update_camera(
     sim_res: Res<SimRes>,
     cam_mode: Res<CameraMode>,
     mut rig: ResMut<CameraRig>,
     dt_step: Res<FrameSimDelta>,
-    mut cam_q: Query<
-        (&mut Transform, &mut Projection, &mut DistanceFog),
-        (With<Camera3d>, With<IsDefaultUiCamera>),
-    >,
+    mut cam_q: Query<(&mut Transform, &mut Projection, &mut DistanceFog), PlayCamera>,
 ) {
     let sim = &sim_res.0;
-    let alpha = (dt_step.seconds * 8.5).clamp(0.08, 0.35);
+    // Re-rendering a held tick must not advance the chase camera.
+    let alpha = (dt_step.seconds * 8.5).clamp(0.0, 0.35);
     let focus_y = 0.9 + m(sim.player.elevation_mm);
     let desired_look_ahead = if rig.focus_override.is_some() {
         Vec2::ZERO
@@ -2224,8 +2642,14 @@ fn update_camera(
             m(sim.player.z_mm) + rig.look_ahead_xz.y,
         ),
     };
-    if rig.snap_camera || (rig.focus.y - target_focus.y).abs() > 6.0 {
+    // Reacquire the focus at a discrete change of support. Never sweep
+    // through the lake, or across the whole continent after travel.
+    if rig.snap_camera
+        || (rig.focus.y - target_focus.y).abs() > 6.0
+        || (rig.focus.xz() - target_focus.xz()).length_squared() > 12. * 12.
+    {
         rig.focus = target_focus;
+        rig.counter_view = default();
         rig.zoom = rig.target_zoom;
         rig.orbit_rad = rig.target_orbit_rad;
         rig.snap_camera = false;
@@ -2244,15 +2668,30 @@ fn update_camera(
     );
 
     if let Ok((mut tf, mut proj, mut fog)) = cam_q.single_mut() {
+        let phase = sim.counter.phase;
+        let focus = rig.focus;
+        let zoom = rig.zoom;
+        let (focus, zoom) = if rig.focus_override.is_none() && !cam_mode.is_archviz() {
+            rig.counter_view.frame(phase, dt_step.seconds, focus, zoom)
+        } else {
+            rig.counter_view = default();
+            (focus, zoom)
+        };
         if *cam_mode == CameraMode::ArchVizPerspective {
+            let minimum = if phase == jianghu_sim::sim::confection::Sale::Ready {
+                24.
+            } else {
+                20.
+            };
             let (eye, look, fov_deg) = if let Some(pose) = rig.archviz_pose {
                 (
                     Vec3::from_array(pose.eye_pos),
                     Vec3::from_array(pose.look_target),
-                    pose.fov_deg.clamp(24.0, 82.0),
+                    pose.fov_deg.clamp(minimum, 82.0),
                 )
             } else {
-                // Interactive 26 mm Real-Estate ArchViz two-point eye-level camera (`1.55 m` eye height, `0°` pitch!)
+                // Interactive ArchViz Dev / Maintenance Perspective Camera (default 26 mm / 46° eye-level 0° pitch,
+                // interactively adjustable via PageUp/PageDown elevation, ArrowUp/Down pitch, Wheel FOV, Home reset!)
                 let dir = if rig.aim_world_dir.length_squared() > 0.01 {
                     rig.aim_world_dir.normalize()
                 } else {
@@ -2260,14 +2699,21 @@ fn update_camera(
                 };
                 let yaw_dir = (Quat::from_rotation_y(rig.orbit_rad) * Vec3::new(dir.x, 0.0, dir.y))
                     .normalize_or_zero();
-                let eye_y = m(sim.player.elevation_mm) + 1.55;
+                let eye_y = m(sim.player.elevation_mm) + 1.55 + rig.archviz_eye_offset_y;
                 let eye = Vec3::new(
                     m(sim.player.x_mm) - yaw_dir.x * 2.1,
                     eye_y,
                     m(sim.player.z_mm) - yaw_dir.z * 2.1,
                 );
-                let look = Vec3::new(eye.x + yaw_dir.x * 12.0, eye_y, eye.z + yaw_dir.z * 12.0);
-                (eye, look, 46.0)
+                let pitch_rad = rig.archviz_pitch_deg.to_radians();
+                let look_horiz = 12.0 * pitch_rad.cos();
+                let look_dy = 12.0 * pitch_rad.sin();
+                let look = Vec3::new(
+                    eye.x + yaw_dir.x * look_horiz,
+                    eye_y + look_dy,
+                    eye.z + yaw_dir.z * look_horiz,
+                );
+                (eye, look, rig.archviz_fov_deg)
             };
             tf.translation = eye;
             tf.look_at(look, Vec3::Y);
@@ -2292,6 +2738,11 @@ fn update_camera(
                     start: 800.0,
                     end: 4_800.0,
                 }
+            } else if jianghu_world::linan::SITE.contains(sim.player.x_mm, sim.player.z_mm) {
+                FogFalloff::Linear {
+                    start: 10.0,
+                    end: 127.0,
+                }
             } else {
                 FogFalloff::Linear {
                     start: 340.0,
@@ -2301,8 +2752,8 @@ fn update_camera(
             return;
         }
 
-        let offset = Quat::from_rotation_y(rig.orbit_rad) * CAMERA_OFFSET;
-        let focus = rig.focus + shake;
+        let offset = Quat::from_rotation_y(rig.counter_view.bearing(rig.orbit_rad)) * CAMERA_OFFSET;
+        let focus = focus + shake;
         tf.translation = focus + offset;
         tf.look_at(focus, Vec3::Y);
         let charge_tighten = 1.0 - sim.deck.charge_ratio() * 0.045;
@@ -2312,7 +2763,7 @@ fn update_camera(
         } else {
             1.0
         };
-        let scale = rig.zoom * charge_tighten * ult_pulse;
+        let scale = zoom * charge_tighten * ult_pulse;
         match proj.as_mut() {
             Projection::Orthographic(ortho) => {
                 ortho.scale = scale;
@@ -2344,17 +2795,15 @@ fn record_lifetime_track_frame(
     rig: Res<CameraRig>,
     fps_res: Res<PerfCounter>,
     world_map: Res<WorldMapState>,
-    cap: Option<Res<OffscreenCapture>>,
-    cam_q: Query<&Transform, (With<Camera3d>, With<IsDefaultUiCamera>)>,
+    mut cap: Option<ResMut<OffscreenCapture>>,
+    cam_q: Query<(&Transform, &Projection), PlayCamera>,
     mut recorder: Option<ResMut<LifetimeTrackRecorder>>,
+    mut exit: MessageWriter<AppExit>,
 ) {
     let Some(ref mut rec) = recorder else {
         return;
     };
-    if let Some(ref c) = cap
-        && c.finished
-    {
-        rec.finalize();
+    if cap.as_ref().is_some_and(|c| c.finished) {
         return;
     }
     if dt_step.seconds <= 0.0 {
@@ -2367,17 +2816,31 @@ fn record_lifetime_track_frame(
         .as_ref()
         .and_then(|c| c.pending_keyframe.as_ref())
         .map(|(name, _)| name.strip_suffix(".png").unwrap_or(name.as_str()));
-    let cam_pos = cam_q.single().map_or(Vec3::ZERO, |tf| tf.translation);
-    rec.record_frame(
+    let (cam_pos, view_scale) = cam_q.single().map_or((Vec3::ZERO, rig.zoom), |(tf, proj)| {
+        (
+            tf.translation,
+            match proj {
+                Projection::Orthographic(view) => view.scale,
+                _ => rig.zoom,
+            },
+        )
+    });
+    if let Err(error) = rec.record_frame(
         frame,
         &sim_res.0,
         tod.phase,
         cam_pos,
-        rig.zoom,
-        rig.orbit_rad,
+        view_scale,
+        rig.counter_view.bearing(rig.orbit_rad),
         fps_res.fps,
         dt_step.move_requested,
         world_map.open,
         kf_stem,
-    );
+    ) {
+        if let Some(capture) = cap.as_mut() {
+            exit.write(capture.abort(&error));
+        } else {
+            eprintln!("[jianghu_track_qa] {error}");
+        }
+    }
 }

@@ -25,7 +25,7 @@ use crate::{
     world_map::WorldMapState, world_render::CinemaScopeState,
 };
 
-pub const ANATOMY_TAB_COUNT: usize = 4;
+pub const ANATOMY_TAB_COUNT: usize = 5;
 
 /// Live toggle, tab index (`0..4`), and inspected Song resident index (`0..32`) for the M86 HUD.
 #[derive(Resource, Default, Clone, Copy, Debug)]
@@ -101,9 +101,9 @@ pub fn spawn_song_anatomy_hud(commands: &mut Commands, asset_server: &AssetServe
             SongAnatomyHudRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(158.0),
+                top: Val::Px(148.0),
                 left: Val::Px(24.0),
-                width: Val::Px(468.0),
+                width: Val::Px(564.0),
                 padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(5.0),
@@ -118,52 +118,84 @@ pub fn spawn_song_anatomy_hud(commands: &mut Commands, asset_server: &AssetServe
         .with_children(|root| {
             root.spawn((
                 SongAnatomyHudTitle,
-                Text::new("大宋活态民生剖析 · Editorial Anatomy [F12]"),
+                Text::new("江湖实态遥测与缺口总账 [F12]"),
                 tf_title(15.0),
                 TextColor(Color::srgb(0.95, 0.84, 0.56)),
                 shadow,
             ));
             root.spawn((
                 SongAnatomyHudTabs,
-                Text::new("[1 十三哲自驱] | 2 宋宴供应 | 3 十二时辰 | 4 盾卫溯源"),
-                tf_body(12.0),
+                Text::new("[1 十三哲] | 2 宋宴御榜 | 3 十二时辰 | 4 盾卫溯源 | 5 进度缺口"),
+                tf_body(11.6),
                 TextColor(Color::srgb(0.68, 0.88, 0.82)),
                 shadow,
             ));
             root.spawn((
                 SongAnatomyHudBody,
                 Text::new("..."),
-                tf_body(12.0),
+                tf_body(11.6),
                 TextColor(Color::srgb(0.92, 0.93, 0.91)),
                 shadow,
             ));
             root.spawn((
                 SongAnatomyHudFooter,
-                Text::new("[F12] 关闭  ·  [/] 切页  ·  [,/.] 切换宋民  ·  100% 实机内核驱动"),
-                tf_body(10.5),
+                Text::new(anatomy_hud_footer(jianghu_core::UiLocale::default())),
+                tf_body(10.2),
                 TextColor(Color::srgb(0.72, 0.74, 0.72)),
                 shadow,
             ));
         });
 }
 
-/// Formats deterministic live editorial text for all 4 tabs directly from `SimWorld` & `SongBiomechV11Telemetry`.
+/// Localized `[F12]` Anatomy HUD footer hint line.
+pub const fn anatomy_hud_footer(locale: jianghu_core::UiLocale) -> &'static str {
+    match locale {
+        jianghu_core::UiLocale::Zh => {
+            "[F12] 关闭 · [/] 切页签 (1-5) · [,/.] 切宋民 · [F10] 视角 · 确定性内核"
+        }
+        jianghu_core::UiLocale::En => {
+            "[F12] Close · [/] Switch Tab (1-5) · [,/.] Citizen · [F10] View · Deterministic Kernel"
+        }
+        jianghu_core::UiLocale::Bilingual => {
+            "[F12] Close/关闭 · [/] Tab (1-5) · [,/.] Citizen · [F10] ISO/ArchViz · 确定性内核"
+        }
+    }
+}
+
+/// Locale-aware formatter for all 5 `[F12]` editorial telemetry tabs (zero hardcoded completion `%`).
 pub fn format_song_anatomy_tab(
     sim: &jianghu_sim::SimWorld,
     bio: &SongBiomechV11Telemetry,
     tab: usize,
     resident_idx: usize,
+    locale: jianghu_core::UiLocale,
 ) -> (String, String, String) {
     let idx = resident_idx % LIVING_RESIDENT_COUNT;
     let res = &sim.life_sim.residents[idx];
     let des = &sim.desiring_residents[idx];
     let dec = &sim.desiring_decisions[idx];
 
-    let tab_labels = ["1 十三哲自驱", "2 宋宴供应", "3 十二时辰", "4 盾卫溯源"];
+    let tab_labels = match locale {
+        jianghu_core::UiLocale::Zh => [
+            "1 十三哲",
+            "2 宋宴御榜",
+            "3 十二时辰",
+            "4 盾卫溯源",
+            "5 进度缺口",
+        ],
+        jianghu_core::UiLocale::En => ["1 Life", "2 Economy", "3 Shichen", "4 AEGIS", "5 Gaps & %"],
+        jianghu_core::UiLocale::Bilingual => [
+            "1 十三哲",
+            "2 宋宴御榜",
+            "3 十二时辰",
+            "4 盾卫溯源",
+            "5 Gaps & % · 缺口",
+        ],
+    };
     let mut tabs_line = String::new();
     for (ti, lbl) in tab_labels.iter().enumerate() {
         if ti > 0 {
-            tabs_line.push_str("  |  ");
+            tabs_line.push_str(" | ");
         }
         if ti == tab % ANATOMY_TAB_COUNT {
             tabs_line.push('[');
@@ -174,14 +206,28 @@ pub fn format_song_anatomy_tab(
         }
     }
 
-    let title = format!(
-        "宋民 #{:02}/32  {} ({})  -  {}  -  Day {}",
-        idx + 1,
-        res.name_zh,
-        res.role_zh,
-        res.status_zh,
-        sim.day_count
-    );
+    let title = if tab % ANATOMY_TAB_COUNT == 4 {
+        jianghu_core::UnifiedProgressSnapshot::canonical()
+            .format_anatomy_tab5_title_localized(locale)
+    } else if locale == jianghu_core::UiLocale::Zh {
+        format!(
+            "宋民 #{:02}/32  {} ({})  ·  {}  ·  第{}日",
+            idx + 1,
+            res.name_zh,
+            res.role_zh,
+            res.status_zh,
+            sim.day_count
+        )
+    } else {
+        format!(
+            "宋民 #{:02}/32  {} ({})  -  {}  -  Day {}",
+            idx + 1,
+            res.name_zh,
+            res.role_zh,
+            res.status_zh,
+            sim.day_count
+        )
+    };
 
     let body = match tab % ANATOMY_TAB_COUNT {
         0 => {
@@ -244,45 +290,112 @@ pub fn format_song_anatomy_tab(
             let ice_pct = ((stocked_dishes * 100) / sim.gastronomy.dish_stock.len().max(1)) as u16;
             let cm = &sim.culinary_mastery;
             let bt = &sim.banquet_tournament;
+            let bb = &sim.bounty_board;
             let heat_pct = cm.heat_cursor_bps / 100;
             let rep_pct = cm.tavern_reputation_bps / 100;
+            let guild_rep_pct = bb.guild_reputation_bps / 100;
+            let (guild_en, guild_zh) = bb.standing_title();
+            let b_lead = bb.contracts[usize::from(bb.active_slot.unwrap_or(0)).min(3)];
             let active_dish =
                 jianghu_sim::REGIONAL_SPECIALTY_DISHES[cm.active_specialty_id as usize % 6].name_zh;
-            format!(
-                "宋宴冷链总库: {} 份成品 ({}/{} 谱系) · {} 份鲜材 (均鲜度 {}%)\n\
-                 神级庖厨 M90: {} · 主打「{}」 · 火候 {} {:3}%\n\
-                 御宴大会 M92: {} ({}) · 均分 {}.{} · 奇香宝匣 {}/3 · 侠侣加成 +{}分\n\
-                 酒楼声望: {} {:3}% ({}) · 名菜精研 {}/6 · 粮价 {}% · 覆盖 {} {:3}%\n\
-                 实录: {}",
-                total_stock,
-                stocked_dishes,
-                sim.gastronomy.dish_stock.len(),
-                total_ing,
-                mean_fresh_pct,
-                cm.stage.label_zh(),
-                active_dish,
-                ascii_gauge(heat_pct),
-                heat_pct,
-                bt.venue.name_zh(),
-                bt.last_rank.title_zh(),
-                bt.last_avg_score_bps / 100,
-                (bt.last_avg_score_bps % 100) / 10,
-                bt.heirlooms_collected(),
-                bt.last_companion_bonus_bps / 100,
-                ascii_gauge(rep_pct),
-                rep_pct,
-                cm.reputation_title_zh(),
-                cm.mastered_count(),
-                flux_pct,
-                ascii_gauge(ice_pct),
-                ice_pct,
-                if bt.tournaments_completed > 0 || bt.phase != jianghu_sim::BanquetMatchPhase::Idle
-                {
-                    bt.last_verdict_zh.as_str()
-                } else {
-                    cm.last_tasting_log_zh.as_str()
-                },
-            )
+            if locale == jianghu_core::UiLocale::Zh {
+                format!(
+                    "宋宴冷链库存: {} 份 ({}/{}) · 原料 {} 件 (鲜度 {}%)\n\
+                     神级庖厨: {} · 「{}」 · 火候 {} {:3}%\n\
+                     御宴大会: {} ({}) · 均分 {}.{} · 御赐珍香 {}/3 · 侠侣加成 +{}\n\
+                     御榜悬赏: {} {:3}% | 接取 {}/4 | 完成 {} (+{}文) | #{} [{}] {} ({}/{})\n\
+                     酒楼声望: {} {:3}% ({}) · 精通 {}/6 · 粮价 {}% · 菜谱覆盖 {} {:3}%\n\
+                     实录: {}",
+                    total_stock,
+                    stocked_dishes,
+                    sim.gastronomy.dish_stock.len(),
+                    total_ing,
+                    mean_fresh_pct,
+                    cm.stage.label_zh(),
+                    active_dish,
+                    ascii_gauge(heat_pct),
+                    heat_pct,
+                    bt.venue.name_zh(),
+                    bt.last_rank.title_zh(),
+                    bt.last_avg_score_bps / 100,
+                    (bt.last_avg_score_bps % 100) / 10,
+                    bt.heirlooms_collected(),
+                    bt.last_companion_bonus_bps / 100,
+                    guild_zh,
+                    guild_rep_pct,
+                    bb.active_count(),
+                    bb.completed_total,
+                    bb.total_bounty_wen,
+                    bb.board_refresh_epoch,
+                    b_lead.kind.glyph(),
+                    b_lead.kind.name_zh(),
+                    b_lead.progress_cur,
+                    b_lead.progress_req,
+                    ascii_gauge(rep_pct),
+                    rep_pct,
+                    cm.reputation_title_zh(),
+                    cm.mastered_count(),
+                    flux_pct,
+                    ascii_gauge(ice_pct),
+                    ice_pct,
+                    if bt.tournaments_completed > 0
+                        || bt.phase != jianghu_sim::BanquetMatchPhase::Idle
+                    {
+                        bt.last_verdict_zh.as_str()
+                    } else {
+                        cm.last_tasting_log_zh.as_str()
+                    },
+                )
+            } else {
+                format!(
+                    "Cold-Chain Stock · 宋宴冷链: {} dishes ({}/{}) · {} raw (fresh {}%)\n\
+                     Culinary M90 · 庖厨: {} · 「{}」 · Heat {} {:3}%\n\
+                     Banquet M92 · 御宴: {} ({}) · Avg {}.{} · Spices {}/3 · Squad +{}\n\
+                     Bounty M95 · 御榜: {} ({}) {:3}% | Active {}/4 | Done {} (+{}w) | #{} [{}] {} ({}/{})\n\
+                     Guild Rep: {} {:3}% ({}) · Dishes {}/6 · Grain {}% · Cov {} {:3}%\n\
+                     Log: {}",
+                    total_stock,
+                    stocked_dishes,
+                    sim.gastronomy.dish_stock.len(),
+                    total_ing,
+                    mean_fresh_pct,
+                    cm.stage.label_zh(),
+                    active_dish,
+                    ascii_gauge(heat_pct),
+                    heat_pct,
+                    bt.venue.name_zh(),
+                    bt.last_rank.title_zh(),
+                    bt.last_avg_score_bps / 100,
+                    (bt.last_avg_score_bps % 100) / 10,
+                    bt.heirlooms_collected(),
+                    bt.last_companion_bonus_bps / 100,
+                    guild_en,
+                    guild_zh,
+                    guild_rep_pct,
+                    bb.active_count(),
+                    bb.completed_total,
+                    bb.total_bounty_wen,
+                    bb.board_refresh_epoch,
+                    b_lead.kind.glyph(),
+                    b_lead.kind.name_en(),
+                    b_lead.progress_cur,
+                    b_lead.progress_req,
+                    ascii_gauge(rep_pct),
+                    rep_pct,
+                    cm.reputation_title_zh(),
+                    cm.mastered_count(),
+                    flux_pct,
+                    ascii_gauge(ice_pct),
+                    ice_pct,
+                    if bt.tournaments_completed > 0
+                        || bt.phase != jianghu_sim::BanquetMatchPhase::Idle
+                    {
+                        bt.last_verdict_zh.as_str()
+                    } else {
+                        cm.last_tasting_log_zh.as_str()
+                    },
+                )
+            }
         }
         2 => {
             let bud = SongShichenBudget::from_resident(
@@ -316,7 +429,7 @@ pub fn format_song_anatomy_tab(
                 bio.active_hand_props,
             )
         }
-        _ => {
+        3 => {
             let m = &sim.aegis_metrics;
             let latest_line = if let Some(rec) = sim.sighting_ledger.latest() {
                 format!(
@@ -337,7 +450,7 @@ pub fn format_song_anatomy_tab(
                  累计避让干预: {} 次 · 行人SSM礼让: {} 次 · 墙体防穿拦截: {} 次\n\
                  物理最小肩距净空: {} mm  ·  视线实证目击: {} 条 (隔墙误报拦截 {} 条)\n\
                  {}\n\
-                 溯源总录: {} 条 · 100% 确定性 StateHash 锚定",
+                 溯源总录: {} 条 · 全量确定性 StateHash 锚定",
                 m.cbf_interventions_total,
                 m.ssm_yields_total,
                 m.wall_vetoes_total,
@@ -348,6 +461,8 @@ pub fn format_song_anatomy_tab(
                 sim.sighting_ledger.total_recorded(),
             )
         }
+        _ => jianghu_core::UnifiedProgressSnapshot::canonical()
+            .format_anatomy_tab5_body_localized(locale),
     };
 
     (title, tabs_line, body)
@@ -357,6 +472,7 @@ pub fn format_song_anatomy_tab(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_song_anatomy_hud(
     sim_res: Res<SimRes>,
+    locale: Res<crate::hud::ActiveUiLocale>,
     bio: Res<SongBiomechV11Telemetry>,
     state: Res<SongAnatomyHudState>,
     drawer: Res<CharacterDrawerState>,
@@ -369,6 +485,7 @@ pub fn sync_song_anatomy_hud(
             With<SongAnatomyHudTitle>,
             Without<SongAnatomyHudTabs>,
             Without<SongAnatomyHudBody>,
+            Without<SongAnatomyHudFooter>,
         ),
     >,
     mut tabs_q: Query<
@@ -377,6 +494,7 @@ pub fn sync_song_anatomy_hud(
             With<SongAnatomyHudTabs>,
             Without<SongAnatomyHudTitle>,
             Without<SongAnatomyHudBody>,
+            Without<SongAnatomyHudFooter>,
         ),
     >,
     mut body_q: Query<
@@ -385,6 +503,16 @@ pub fn sync_song_anatomy_hud(
             With<SongAnatomyHudBody>,
             Without<SongAnatomyHudTitle>,
             Without<SongAnatomyHudTabs>,
+            Without<SongAnatomyHudFooter>,
+        ),
+    >,
+    mut footer_q: Query<
+        &mut Text,
+        (
+            With<SongAnatomyHudFooter>,
+            Without<SongAnatomyHudTitle>,
+            Without<SongAnatomyHudTabs>,
+            Without<SongAnatomyHudBody>,
         ),
     >,
 ) {
@@ -404,7 +532,7 @@ pub fn sync_song_anatomy_hud(
     }
 
     let (title, tabs, body) =
-        format_song_anatomy_tab(&sim_res.0, &bio, state.tab, state.resident_idx);
+        format_song_anatomy_tab(&sim_res.0, &bio, state.tab, state.resident_idx, locale.0);
     for mut t in &mut title_q {
         t.0 = title.clone();
     }
@@ -413,6 +541,12 @@ pub fn sync_song_anatomy_hud(
     }
     for mut t in &mut body_q {
         t.0 = body.clone();
+    }
+    let footer = anatomy_hud_footer(locale.0);
+    for mut t in &mut footer_q {
+        if t.0 != footer {
+            t.0 = footer.to_owned();
+        }
     }
 }
 
@@ -434,8 +568,15 @@ mod tests {
             hero_breath_deg: 0.42,
             active_hand_props: 28,
         };
+        let snap = jianghu_core::UnifiedProgressSnapshot::canonical();
         for tab in 0..ANATOMY_TAB_COUNT {
-            let (title, tabs, body) = format_song_anatomy_tab(&sim, &bio, tab, tab * 3);
+            let (title, tabs, body) = format_song_anatomy_tab(
+                &sim,
+                &bio,
+                tab,
+                tab * 3,
+                jianghu_core::UiLocale::default(),
+            );
             assert!(!title.is_empty());
             assert!(tabs.contains('['));
             assert!(!body.is_empty());
@@ -443,6 +584,32 @@ mod tests {
                 !title.contains('\u{2014}') && !body.contains('\u{2014}'),
                 "em-dash tofu must not appear in tab {tab}"
             );
+            if tab == 4 {
+                assert_eq!(
+                    title,
+                    snap.format_anatomy_tab5_title_localized(jianghu_core::UiLocale::Zh)
+                );
+                assert_eq!(
+                    body,
+                    snap.format_anatomy_tab5_body_localized(jianghu_core::UiLocale::Zh)
+                );
+                assert!(tabs.contains("[5 进度缺口]"));
+                assert!(body.contains("待闭环中度缺口"));
+                assert!(body.contains("防虚高"));
+                for line in body.lines() {
+                    assert!(
+                        line.chars().count() <= 54,
+                        "Tab 5 ZH line exceeds 564px budget: `{line}`"
+                    );
+                }
+            }
         }
+        // Verify Bilingual & En live switching on Tab 5 stays intact.
+        let (title_bi, tabs_bi, body_bi) =
+            format_song_anatomy_tab(&sim, &bio, 4, 0, jianghu_core::UiLocale::Bilingual);
+        assert_eq!(title_bi, snap.format_anatomy_tab5_title());
+        assert_eq!(body_bi, snap.format_anatomy_tab5_body());
+        assert!(tabs_bi.contains("[5 Gaps & % · 缺口]"));
+        assert!(body_bi.contains("Proxy Overstate"));
     }
 }

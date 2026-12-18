@@ -10,6 +10,8 @@
 use jianghu_core::{RngService, RngStreamId, StateHash, StateHasher, cos_bps, sin_bps};
 
 use crate::weather::SongSeason;
+mod west_pier;
+pub use west_pier::WestPier;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -214,16 +216,24 @@ pub struct FestivalActionEvents {
 /// Pure fixed-point boat deck world coordinates `(x_mm, y_mm, z_mm)` matching `eval_m82_lantern_boat_pose`.
 #[must_use]
 pub fn eval_lantern_boat_deck_mm(boat: &LanternBoatLive) -> (i32, i32, i32) {
-    // Convert `progress_bps` (`0..10_000`) to `u16` angle (`0..65_536`) deterministically!
-    let ang_u16 = (((u32::from(boat.progress_bps)) * 65_536) / 10_000) as u16;
-    let c_bps = cos_bps(ang_u16);
-    let s_bps = sin_bps(ang_u16);
-    if boat.route_idx <= 1 {
-        // Linan West Lake East Lagoon (`center = (1858.0, 1.50, 2201.5)`, `rx = 7.6 m`, `rz = 2.6 m`)
-        let x = 1_858_000 + (c_bps * 7_600) / 10_000;
-        let z = 2_201_500 + (s_bps * 2_600) / 10_000;
-        (x, 1_550, z)
+    if boat.route_idx == 0 {
+        let (x, y, z) = jianghu_world::linan::passenger_skiff(boat.progress_bps);
+        let edge = boat
+            .progress_bps
+            .min(10000u16.saturating_sub(boat.progress_bps))
+            .min(450);
+        (
+            x,
+            y + sin_bps(boat.sway_phase_u16) * 22 * i32::from(edge) / 4_500_000,
+            z,
+        )
+    } else if boat.route_idx == 1 {
+        let (x, y, z) = jianghu_world::linan::skiff(boat.progress_bps);
+        (x, y + sin_bps(boat.sway_phase_u16) * 22 / 10_000, z)
     } else {
+        let ang_u16 = (((u32::from(boat.progress_bps)) * 65_536) / 10_000) as u16;
+        let c_bps = cos_bps(ang_u16);
+        let s_bps = sin_bps(ang_u16);
         // Yangzhou Grand Canal East Parade Lane (`center = (2104.2, 1.25, 673.0)`, `rx = 1.6 m`, `rz = 7.6 m`)
         let x = 2_104_200 + (c_bps * 1_600) / 10_000;
         let z = 673_000 + (s_bps * 7_600) / 10_000;
@@ -350,6 +360,7 @@ pub struct SongFestivalState {
     pub tea_contest: ChabaixiContestState,
     /// M84 Interactive Lantern-Boat Passenger Ride state (`画舫登船夜游`).
     pub boat_ride: LanternBoatRideState,
+    pub west_pier: WestPier,
     /// M84 Playable 3-stage `茶百戏` Diancha Tea-Whisking Mini-Game session.
     pub chabaixi_player: ChabaixiPlayerSession,
     /// M84 Custom player-launched gilded Wishing Lotus Lanterns (`8`-slot deterministic pool).
@@ -405,7 +416,7 @@ impl SongFestivalState {
         let lantern_boats = [
             LanternBoatLive {
                 route_idx: 0,
-                progress_bps: 1_200,
+                progress_bps: 0,
                 sway_phase_u16: 0,
             },
             LanternBoatLive {
@@ -434,6 +445,7 @@ impl SongFestivalState {
             river_lanterns,
             lantern_boats,
             tea_contest: ChabaixiContestState::new(),
+            west_pier: WestPier::Ashore,
             boat_ride: LanternBoatRideState {
                 boarded_boat_idx: None,
                 ride_ticks: 0,
@@ -474,19 +486,24 @@ impl SongFestivalState {
     ) -> (FestivalActionEvents, Option<(String, [f32; 3])>) {
         let mut ev = FestivalActionEvents::default();
         match action {
+            1 if waterway_idx == 1 => {
+                let line = self
+                    .west_pier
+                    .press()
+                    .map(|s| (s.to_owned(), [1.0, 0.80, 0.42]));
+                (ev, line)
+            }
             1 => {
-                if self.boat_ride.boarded_boat_idx.is_some() {
-                    // Disembark smoothly onto nearest dry lakeside / canal promenade!
-                    let b_idx = self.boat_ride.boarded_boat_idx.unwrap_or(0);
+                // Yangzhou still uses the canal transfer.
+                if waterway_idx != 2 || self.west_pier.engaged() {
+                    return (ev, None);
+                }
+                if self.boat_ride.boarded_boat_idx == Some(2) {
                     self.boat_ride.boarded_boat_idx = None;
                     self.boat_ride.rides_completed =
                         self.boat_ride.rides_completed.saturating_add(1);
                     ev.boarded_changed = Some(false);
-                    ev.deck_teleport_mm = Some(if b_idx <= 1 {
-                        (1_852_000, 2_211_500, 1_500) // West Lake Su Causeway dry stone
-                    } else {
-                        (2_089_500, 668_000, 1_200) // Yangzhou West Promenade dry stone
-                    });
+                    ev.deck_teleport_mm = Some((2_089_500, 668_000, 1_200));
                     return (
                         ev,
                         Some((
@@ -499,23 +516,17 @@ impl SongFestivalState {
                         )),
                     );
                 }
-                let target_boat = if waterway_idx == 2 { 2u8 } else { 0u8 };
-                self.boat_ride.boarded_boat_idx = Some(target_boat);
+                self.boat_ride.boarded_boat_idx = Some(2);
                 self.boat_ride.scenic_inspiration_bps =
                     (self.boat_ride.scenic_inspiration_bps + 600).min(3_000);
-                let (dx, dy, dz) =
-                    eval_lantern_boat_deck_mm(&self.lantern_boats[target_boat as usize]);
+                let (dx, dy, dz) = eval_lantern_boat_deck_mm(&self.lantern_boats[2]);
                 ev.boarded_changed = Some(true);
                 ev.deck_teleport_mm = Some((dx, dz, dy));
                 (
                     ev,
                     Some((
-                        if target_boat <= 1 {
-                            "【西湖画舫登船】踏上朱漆灯船，轻舟破碧波赏雷峰夕照！".to_owned()
-                        } else {
-                            "【扬州灯船夜游】登临二十四桥画舫，管弦灯影共浮运河！".to_owned()
-                        },
-                        [1.0, 0.78, 0.34],
+                        "【扬州灯船夜游】登临二十四桥画舫，管弦灯影共浮运河！".to_owned(),
+                        [1., 0.78, 0.34],
                     )),
                 )
             }
@@ -682,7 +693,9 @@ impl SongFestivalState {
             rl.bob_phase_u16 = rl.bob_phase_u16.wrapping_add(480);
         }
         for lb in &mut self.lantern_boats {
-            lb.progress_bps = (lb.progress_bps + 5) % 10_000;
+            if lb.route_idx != 0 {
+                lb.progress_bps = (lb.progress_bps + 5) % 10_000;
+            }
             lb.sway_phase_u16 = lb.sway_phase_u16.wrapping_add(340);
         }
         if self.boat_ride.boarded_boat_idx.is_some() {
@@ -749,6 +762,7 @@ impl SongFestivalState {
                 .u32(u32::from(lb.sway_phase_u16));
         }
         self.tea_contest.hash_into(h);
+        self.west_pier.hash_into(h);
         h.u8(self.boat_ride.boarded_boat_idx.unwrap_or(255))
             .u32(self.boat_ride.ride_ticks)
             .u32(self.boat_ride.rides_completed)
@@ -802,7 +816,7 @@ mod tests {
             let mut st = SongFestivalState::new();
             let _ = st.set_festival(SongFestivalId::YuanxiaoLanterns, 600);
             let p0 = st.river_lanterns[0].progress_bps;
-            let b0 = st.lantern_boats[0].progress_bps;
+            let positions = st.lantern_boats.map(|b| b.progress_bps);
             let mut cheers = 0u32;
             for _ in 0..520 {
                 if st.step_tick(SongSeason::Winter).is_some() {
@@ -810,7 +824,10 @@ mod tests {
                 }
             }
             assert_ne!(st.river_lanterns[0].progress_bps, p0);
-            assert_ne!(st.lantern_boats[0].progress_bps, b0);
+            assert_eq!(st.lantern_boats[0].progress_bps, positions[0]);
+            for (boat, start) in st.lantern_boats[1..].iter().zip(&positions[1..]) {
+                assert_eq!(boat.progress_bps, (start + 520 * 5) % 10_000);
+            }
             assert!(st.tea_contest.rounds_completed >= 2);
             assert!(cheers >= 2);
             st.state_hash()
@@ -824,13 +841,31 @@ mod tests {
             let mut st = SongFestivalState::new();
             let mut rng = RngService::new(8401);
 
-            // 1. Board West Lake lantern boat, cruise 60 ticks, disembark cleanly
+            use jianghu_world::linan;
+            // Begin on the pier. The button reserves a walkway. Only a
+            // completed walk may put the player on deck.
             let (e_board, _) = st.apply_interactive_action(1, 1, &mut rng);
-            assert_eq!(e_board.boarded_changed, Some(true));
-            assert!(st.boat_ride.boarded_boat_idx == Some(0));
+            assert_eq!(e_board.deck_teleport_mm, None);
+            assert_eq!(st.west_pier, WestPier::Approach);
+            let mut p = (linan::PIER_X, linan::PIER.top, linan::RETURN_Z);
+            let advance = |st: &mut SongFestivalState, p: &mut (i32, i32, i32)| {
+                let _ = st.step_tick(SongSeason::Autumn);
+                *p = st
+                    .advance_west_pier(p.0, p.2, &Default::default())
+                    .unwrap()
+                    .position;
+            };
+            let approach = linan::RETURN_Z
+                .abs_diff(linan::BERTH_Z)
+                .div_ceil(linan::PIER_STEP_MM as u32);
+            for _ in 0..approach {
+                assert_eq!(st.boat_ride.boarded_boat_idx, None);
+                advance(&mut st, &mut p);
+            }
+            assert_eq!(st.boat_ride.boarded_boat_idx, Some(0));
             let d0 = eval_lantern_boat_deck_mm(&st.lantern_boats[0]);
             for _ in 0..60 {
-                let _ = st.step_tick(SongSeason::Autumn);
+                advance(&mut st, &mut p);
             }
             let d1 = eval_lantern_boat_deck_mm(&st.lantern_boats[0]);
             assert_ne!(d0, d1);
@@ -841,7 +876,14 @@ mod tests {
             assert!(w0.wish_launched.is_some());
             assert!(st.wishing_lanterns[0].active);
             let (e_off, _) = st.apply_interactive_action(1, 1, &mut rng);
-            assert_eq!(e_off.boarded_changed, Some(false));
+            assert_eq!(e_off.deck_teleport_mm, None);
+            assert_eq!(st.boat_ride.boarded_boat_idx, Some(0));
+            for _ in 0..(u32::from(linan::PASSAGE_TICKS) - 60 + approach) {
+                assert!(st.west_pier.engaged());
+                advance(&mut st, &mut p);
+            }
+            assert!(!st.west_pier.engaged());
+            assert_eq!(p, (linan::PIER_X, linan::PIER.top, linan::RETURN_Z));
             assert_eq!(st.boat_ride.rides_completed, 1);
             let (w1, _) = st.apply_interactive_action(2, 2, &mut rng);
             assert!(w1.wish_launched.is_some());

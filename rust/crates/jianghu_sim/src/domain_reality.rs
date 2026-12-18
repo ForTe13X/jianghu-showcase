@@ -106,15 +106,20 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         == jianghu_world::WorldRegionId::SongshanShaolin
         && shaolin_top_mm >= 33_000;
     // M69 Wave 1 Continent Macro-Region weld verification (`Lin'an`, `Chengdu`, `Dunhuang`)
+    // The region datum now falls on the arch. Keep independent survey
+    // points for the original shore as well as the travel post and lake.
     let linan_ok = world.scene.region_at(1_850_000, 2_200_000)
         == jianghu_world::WorldRegionId::LinanWestLake
-        && (world
-            .scene
-            .terrain_height_at(1_850_000, 2_200_000, 45_000)
-            .0
-            - 1_500)
-            .abs()
-            <= 20;
+        && [
+            (1_850_000, 2_200_000, 3_139),
+            (1_850_000, 2_197_450, 3_245),
+            (1_850_000, 2_212_000, 1_520),
+            (1_850_000, 2_184_000, 1_530),
+            (1_910_000, 2_200_000, 1_500),
+            (1_844_000, 2_200_000, -350),
+        ]
+        .into_iter()
+        .all(|(x, z, y)| world.scene.terrain_height_at(x, z, 45_000).0 == y);
     let chengdu_ok = world.scene.region_at(-3_200_000, 1_650_000)
         == jianghu_world::WorldRegionId::ChengduBrocade
         && (world
@@ -200,6 +205,61 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
             .abs()
             <= 20;
     let wave4_ok = hengshan_ok && jianmen_ok && baidi_ok;
+    // M94 Wave 5A Corridor City Macro-Region weld verification (`Jingdezhen`, `Wuchang Yellow Crane`, `Lushan White Deer` — 27/27!)
+    let jingdezhen_ok = world.scene.region_at(3_600_000, 2_400_000)
+        == jianghu_world::WorldRegionId::JingdezhenKiln
+        && (world
+            .scene
+            .terrain_height_at(3_600_000, 2_400_000, 45_000)
+            .0
+            - 4_600)
+            .abs()
+            <= 20;
+    let wuchang_ok = world.scene.region_at(-400_000, 1_750_000)
+        == jianghu_world::WorldRegionId::WuchangYellowCrane
+        && (world.scene.terrain_height_at(-400_000, 1_750_000, 45_000).0 - 8_400).abs() <= 20;
+    let lushan_ok = world.scene.region_at(3_400_000, 4_200_000)
+        == jianghu_world::WorldRegionId::LushanWhiteDeer
+        && (world
+            .scene
+            .terrain_height_at(3_400_000, 4_200_000, 45_000)
+            .0
+            - 12_600)
+            .abs()
+            <= 20;
+    let wave5a_ok = jingdezhen_ok && wuchang_ok && lushan_ok;
+    // M96 Wave 5B Final Graduation Macro-Region weld verification (`Bianhe Canal Lock`, `Cangzhou Salt Granary`, `Luzhou Tea Post`, `Zigong Salt Well` — 31/31!)
+    let bianhe_ok = world.scene.region_at(1_450_000, -1_600_000)
+        == jianghu_world::WorldRegionId::BianheCanalLock
+        && (world
+            .scene
+            .terrain_height_at(1_450_000, -1_600_000, 45_000)
+            .0
+            - 2_400)
+            .abs()
+            <= 20;
+    let cangzhou_ok = world.scene.region_at(1_550_000, -3_750_000)
+        == jianghu_world::WorldRegionId::CangzhouSaltGranary
+        && (world
+            .scene
+            .terrain_height_at(1_550_000, -3_750_000, 45_000)
+            .0
+            - 3_200)
+            .abs()
+            <= 20;
+    let luzhou_ok = world.scene.region_at(4_100_000, 500_000)
+        == jianghu_world::WorldRegionId::LuzhouTeaPost
+        && (world.scene.terrain_height_at(4_100_000, 500_000, 45_000).0 - 5_400).abs() <= 20;
+    let zigong_ok = world.scene.region_at(-3_400_000, 3_600_000)
+        == jianghu_world::WorldRegionId::ZigongSaltWell
+        && (world
+            .scene
+            .terrain_height_at(-3_400_000, 3_600_000, 45_000)
+            .0
+            - 7_600)
+            .abs()
+            <= 20;
+    let wave5b_ok = bianhe_ok && cangzhou_ok && luzhou_ok && zigong_ok;
     let geo_ok = dem_max_m >= 5_000
         && dem_rivers >= 2_000
         && qilian_m.shannon_biome_diversity >= 1.50
@@ -212,7 +272,9 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         && wave1_ok
         && wave2_ok
         && wave3_ok
-        && wave4_ok;
+        && wave4_ok
+        && wave5a_ok
+        && wave5b_ok;
     let geo_score = if geo_ok {
         (9_200 + (((huashan_top_mm + emei_top_mm).clamp(0, 80_000) as u32) / 110).min(720)) as u16
     } else {
@@ -223,7 +285,7 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         passed: geo_ok,
         score_bps: geo_score,
         observation: format!(
-            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m Shaolin={:.1}m | QuanzhouPort={} | Waves(1={} 2={} 3={} 4={})",
+            "SRTM_max={}m rivers={} | Qilian H'_b={:.2} H'_t={:.2} | Huashan={:.1}m Emei={:.1}m Shaolin={:.1}m | QuanzhouPort={} | Waves(1={} 2={} 3={} 4={} 5A={} 5B={})",
             dem_max_m,
             dem_rivers,
             qilian_m.shannon_biome_diversity,
@@ -235,7 +297,9 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
             wave1_ok,
             wave2_ok,
             wave3_ok,
-            wave4_ok
+            wave4_ok,
+            wave5a_ok,
+            wave5b_ok
         ),
         trade_off_note: "Compressed vertical exaggeration preserves panoramic mountain majesty within playable 30-60s climbs".to_owned(),
     });

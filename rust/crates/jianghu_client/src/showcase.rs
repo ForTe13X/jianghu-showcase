@@ -1,13 +1,105 @@
 //! Deterministic gameplay input choreography driving the 30-second M7 showcase video &
 //! 16 keyframe visual-QA captures through `SimWorld::step(PlayerIntent)`.
 
+use std::sync::OnceLock;
+
+pub(crate) mod review;
+
 use bevy::prelude::Resource;
+use jianghu_core::UnifiedProgressSnapshot;
 use jianghu_sim::{AutonomousPlayerBot, PlayerIntent, PlaytestPersona, SimWorld};
+use jianghu_world::qinghe::layout::{Furnishing, PITCHES};
 
 use crate::{
     world_render::{ArchVizPose, CinemaScopeState},
     wuxia_mythos::MythicCgPlate,
 };
+
+// The older art reels can still be used to inspect the individual pieces.
+// Resolve the focus from the same survey as the props and body checks.
+fn stall_portrait(
+    piece: Furnishing,
+    eye: [f32; 3],
+    aim: [f32; 2],
+    fov_deg: f32,
+) -> Option<ArchVizPose> {
+    let (x, z) = PITCHES.iter().find(|p| p.piece == piece)?.feet.centre;
+    let (x, z) = (x as f32 * 0.001, z as f32 * 0.001);
+    Some(ArchVizPose {
+        eye_pos: [x + eye[0], eye[1], z + eye[2]],
+        look_target: [x + aim[0], aim[1], z],
+        fov_deg,
+    })
+}
+
+fn m97_finale_subtitle() -> &'static str {
+    static CACHE: OnceLock<String> = OnceLock::new();
+    CACHE
+        .get_or_init(|| UnifiedProgressSnapshot::canonical().format_showcase_finale_subtitle())
+        .as_str()
+}
+
+fn m97_beat3_caption() -> &'static str {
+    static CACHE: OnceLock<String> = OnceLock::new();
+    CACHE
+        .get_or_init(|| UnifiedProgressSnapshot::canonical().format_showcase_beat3_caption())
+        .as_str()
+}
+
+fn m97_beat4_caption() -> &'static str {
+    static CACHE: OnceLock<String> = OnceLock::new();
+    CACHE
+        .get_or_init(|| UnifiedProgressSnapshot::canonical().format_showcase_beat4_caption())
+        .as_str()
+}
+
+fn m97_beat14_badge() -> &'static str {
+    static CACHE: OnceLock<String> = OnceLock::new();
+    CACHE
+        .get_or_init(|| UnifiedProgressSnapshot::canonical().format_showcase_beat14_badge())
+        .as_str()
+}
+
+fn world_map_shot_caption() -> &'static str {
+    static CACHE: OnceLock<String> = OnceLock::new();
+    CACHE
+        .get_or_init(|| UnifiedProgressSnapshot::canonical().format_world_map_shot_caption())
+        .as_str()
+}
+
+// M84 and the M88–M97 tours share one edit. Inherited layers use the
+// active director's cuts, including the HUD hold through frame 855.
+fn tour_shot(frame: u32) -> (usize, f32) {
+    const CUTS: [u32; 17] = [
+        0, 38, 94, 152, 210, 268, 326, 384, 442, 500, 558, 616, 674, 732, 790, 856, 900,
+    ];
+    let f = frame.min(CUTS[CUTS.len() - 1] - 1);
+    let beat = CUTS.partition_point(|&cut| cut <= f) - 1;
+    let start = CUTS[beat];
+    let last = CUTS[beat + 1] - 1;
+    (beat, (f - start) as f32 / (last - start) as f32)
+}
+
+// Activity, travel and solar clock inputs keep their authored 56-frame timing.
+// Their titles and closing camera follow the active edit.
+fn legacy_shot(frame: u32) -> (usize, f32) {
+    let beat = ((frame / 56) as usize).min(15);
+    let offset = frame - beat as u32 * 56;
+    (beat, (offset as f32 / 56.0).min(1.0))
+}
+
+fn overlay_shot(kind: ShowcaseKind, frame: u32) -> (usize, f32) {
+    if matches!(
+        kind,
+        ShowcaseKind::BiomechPropsFoliageM85
+            | ShowcaseKind::AnatomyAegisHudM86
+            | ShowcaseKind::InteriorGiShaftsM87
+    ) {
+        legacy_shot(frame)
+    } else {
+        tour_shot(frame)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShowcaseKind {
@@ -68,7 +160,27 @@ pub enum ShowcaseKind {
     Wave4FrontiersM91,
     BanquetTournamentM92,
     WorldMapQuestM93,
+    Wave5ACitiesM94,
+    BountyBoardM95,
+    Wave5BEmpire100M96,
+    DualViewGapEvalM97,
+    WestLakePassage,
+    WestLakeResident,
+    QinghePlay,
+    QingheReview,
+    QingheStudy,
+    QingheReturn,
     WorldMapCoverageAtlas,
+}
+
+impl ShowcaseKind {
+    pub(crate) fn at_counter(self) -> bool {
+        matches!(self, Self::QinghePlay | Self::QingheReview) || self.tick_by_tick()
+    }
+
+    pub(crate) fn tick_by_tick(self) -> bool {
+        matches!(self, Self::QingheStudy | Self::QingheReturn)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -106,6 +218,7 @@ pub struct ShowcaseStep {
 pub struct ShowcaseDirector {
     pub kind: ShowcaseKind,
     pub total_frames: u32,
+    shop_hold: PlayerIntent,
     pub current_caption: &'static str,
     pub target_zoom: f32,
     pub target_orbit_rad: f32,
@@ -187,6 +300,14 @@ impl ShowcaseDirector {
             ShowcaseKind::Wave4FrontiersM91 => 900, // 30.0 s @ 30 fps 1080p (M91 Wave 4 三路实装 · 荆湖南岳麓书院 + 利州剑门雄关 + 夔州白帝瞿塘 · 24/24域 89.3%覆盖 75/75)
             ShowcaseKind::BanquetTournamentM92 => 900, // 30.0 s @ 30 fps 1080p (M92 御宴食神大会 · 侠侣协同三道斗味 + 御宴品评主案 + 奇香宝匣 + F12 御宴实测 77/77)
             ShowcaseKind::WorldMapQuestM93 => 900, // 30.0 s @ 30 fps 1080p (M93 舆图大观交互筛查 + 12九州活动标信 + 动态君印 + 24域驿马直达)
+            ShowcaseKind::Wave5ACitiesM94 => 900, // 30.0 s @ 30 fps 1080p (M94 Wave 5A · Jingdezhen/Wuchang/Lushan + EN-first/ZH-aux + 93.9% Atlas + AR7 80/80)
+            ShowcaseKind::BountyBoardM95 => 900, // 30.0 s @ 30 fps 1080p (M95 Dynamic Imperial Bounty & Merchant Guild Commission Board + F12 Telemetry + AR7 82/82)
+            ShowcaseKind::Wave5BEmpire100M96 => 900, // 30.0 s @ 30 fps 1080p (M96 Wave 5B Final Graduation · Bianhe/Cangzhou/Luzhou/Zigong · 100.0% 23/23 Full 3D · 31/31 Regions · AR7 86/86)
+            ShowcaseKind::DualViewGapEvalM97 => 900, // 30.0 s @ 30 fps 1080p (M97 Dual View-Mode: Default Project Zomboid Isometric Cutaway vs ArchViz Dev/Maintenance + Report-70 Gap-Aware Ledger)
+            ShowcaseKind::WestLakePassage => review::WEST_FRAMES,
+            ShowcaseKind::WestLakeResident => review::RESIDENT_FRAMES,
+            ShowcaseKind::QinghePlay | ShowcaseKind::QingheReview => review::SHOP_FRAMES,
+            ShowcaseKind::QingheStudy | ShowcaseKind::QingheReturn => 2 * review::SHOP_FRAMES,
             ShowcaseKind::WorldMapCoverageAtlas => 10, // Quick 1080p `[M]` Song Empire Atlas Coverage Snapshot (23 circuits marked on map)
         };
         let initial_caption = match kind {
@@ -335,13 +456,30 @@ impl ShowcaseDirector {
             ShowcaseKind::WorldMapQuestM93 => {
                 "M93 舆图大观交互筛查 · 覆盖等级一键筛选、12九州活动标信、动态君印与24域驿马直达"
             }
-            ShowcaseKind::WorldMapCoverageAtlas => {
-                "舆图大观 · M93 大宋二十三路交互覆盖图谱（16精雕实装 · 7流式商道 · 0待扩 · 24/24域100% · 89.3%）"
+            ShowcaseKind::Wave5ACitiesM94 => {
+                "M94 Wave 5A Corridor Cities · Jingdezhen Kilns, Wuchang Yellow Crane & Lushan White Deer · 93.9% Empire · 景德御窑·黄鹤楼·白鹿洞"
             }
+            ShowcaseKind::BountyBoardM95 => {
+                "M95 Imperial Bounty & Merchant Guild Commission Board · 4 Contract Archetypes, Live Purse & Guild Rep · AR7 82/82 · 御榜悬赏"
+            }
+            ShowcaseKind::Wave5BEmpire100M96 => {
+                "M96 Wave 5B Final Graduation · 100.0% 23/23 Circuits Full 3D · 31/31 Regions · Bianhe, Cangzhou, Luzhou & Zigong · AR7 86/86 · 万里大宋全境实装"
+            }
+            ShowcaseKind::DualViewGapEvalM97 => {
+                "M97 Dual View-Mode (Default Isometric Play vs ArchViz Dev [F10]) + Report-70 Gap-Aware Progress Ledger · 双视角模式与缺口评估总账"
+            }
+            ShowcaseKind::WestLakePassage => "临安西湖 · 苏堤过桥",
+            ShowcaseKind::WestLakeResident => "苏堤 · 顾画舫",
+            ShowcaseKind::QinghePlay
+            | ShowcaseKind::QingheReview
+            | ShowcaseKind::QingheStudy
+            | ShowcaseKind::QingheReturn => "清河 · 张掌柜的荷花酥",
+            ShowcaseKind::WorldMapCoverageAtlas => world_map_shot_caption(),
         };
         Self {
             kind,
             total_frames,
+            shop_hold: PlayerIntent::default(),
             current_caption: initial_caption,
             target_zoom: 1.24,
             target_orbit_rad: 0.0,
@@ -487,6 +625,18 @@ impl ShowcaseDirector {
                 self.eval_banquet_tournament_m92_showcase(frame, world)
             }
             ShowcaseKind::WorldMapQuestM93 => self.eval_world_map_quest_m93_showcase(frame, world),
+            ShowcaseKind::Wave5ACitiesM94 => self.eval_wave5a_cities_m94_showcase(frame, world),
+            ShowcaseKind::BountyBoardM95 => self.eval_bounty_board_m95_showcase(frame, world),
+            ShowcaseKind::Wave5BEmpire100M96 => self.eval_wave5b_empire_m96_showcase(frame, world),
+            ShowcaseKind::DualViewGapEvalM97 => {
+                self.eval_dual_view_gap_eval_m97_showcase(frame, world)
+            }
+            ShowcaseKind::WestLakePassage => self.west_lake(frame, world),
+            ShowcaseKind::WestLakeResident => self.lake_resident(frame, world),
+            ShowcaseKind::QinghePlay => self.qinghe_shop(frame, world, false),
+            ShowcaseKind::QingheReview => self.qinghe_shop(frame, world, true),
+            ShowcaseKind::QingheStudy => self.qinghe_study(frame, world),
+            ShowcaseKind::QingheReturn => self.qinghe_return(frame, world),
             ShowcaseKind::WorldMapCoverageAtlas => self.eval_world_map_coverage_shot(frame),
         };
         self.current_caption = step.caption;
@@ -6657,11 +6807,12 @@ impl ShowcaseDirector {
                     "M44 队列 1B · 清明菜果手推车与博山铜鼎 · 12辐木轮、鲜果青鲤与古青铜炉";
                 step.controller_badge =
                     Some("M44 Hero GLBs · Market Produce Cart + Patinated Bronze Boshan Brazier");
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [-0.8 + t * 2.4, 2.05, 13.0 - t * 1.4],
-                    look_target: [1.2, 1.05, 8.8],
-                    fov_deg: 46.0,
-                });
+                step.archviz_pose = stall_portrait(
+                    Furnishing::Produce,
+                    [-3.4 + t * 1.9, 2.61, -4.10],
+                    [-2.27, 0.87],
+                    48.,
+                );
             }
             2 => {
                 step.caption = "M44 队列 2A · 酒楼1F御膳双灶铁釜与总督秘库珍器柜 · 室内高精PBR实装";
@@ -6821,11 +6972,8 @@ impl ShowcaseDirector {
                 if cf == 1 {
                     step.teleport_mm = Some((-1_800, 8_400));
                 }
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [-0.2, 2.0, 9.4],
-                    look_target: [2.4, 1.3, 5.2],
-                    fov_deg: 44.0,
-                });
+                step.archviz_pose =
+                    stall_portrait(Furnishing::Cosmetics, [-0.86, 1.92, 1.88], [0., 1.28], 50.);
                 step.caption = "M47 二 · 幽兰香粉阁 · 宋代花露青瓷瓶 · 菱花铜镜与胭脂玉梳";
                 step.controller_badge =
                     Some("M47 Beauty & Fragrance Atelier · 70% Song Craft + 30% Guofeng Radiance");
@@ -6902,49 +7050,39 @@ impl ShowcaseDirector {
         step.keyframe_name = (cf == 32).then(|| format!("m48_{beat:02}.png"));
         match beat {
             0 => {
-                // Qinghe East Artisan Row: `宋锦织机坊` + `龙泉青瓷晾坯架` + `琢玉旋车坊`
+                // The loom is inside the north arcade. The pottery faces the lane.
                 if cf == 1 {
                     step.teleport_mm = Some((1_200, 9_000));
                 }
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [2.2, 2.1, 13.4],
-                    look_target: [5.0, 1.2, 7.8],
-                    fov_deg: 46.0,
-                });
-                step.caption = "M48 一 · 清河百工坊 · 宋锦织机 · 龙泉青瓷晾坯架与琢玉旋车";
-                step.controller_badge =
-                    Some("M48 Ontology Stations · Silk Drawloom, Dragon Kiln Rack & Jade Lathe");
+                step.archviz_pose =
+                    stall_portrait(Furnishing::Loom, [1.47, 2.02, 2.81], [0., 1.17], 46.);
+                step.caption = "M48 一 · 清河百工坊 · 北廊宋锦织机";
+                step.controller_badge = Some("M48 Artisan Row · Silk drawloom");
             }
             1 => {
-                // Close-up `龙泉青瓷晾坯架` + `琢玉旋车坊`
+                // Canal-side pottery rack.
                 if cf == 1 {
-                    step.teleport_mm = Some((1_800, 10_600));
+                    step.teleport_mm = Some((4_343, 8_908));
                 }
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [1.6, 1.9, 13.6],
-                    look_target: [5.2, 1.1, 9.8],
-                    fov_deg: 44.0,
-                });
-                step.caption = "M48 二 · 龙泉青瓷与和田琢玉 · 质量守恒BoM与32位无混叠SKU";
-                step.controller_badge = Some(
-                    "M48 Provenance DAG · 12 Corridors -> 24 Raws -> 24 Inters -> 48 Supplies",
-                );
+                step.archviz_pose =
+                    stall_portrait(Furnishing::KilnRack, [-1.51, 2.08, -2.98], [0., 1.01], 44.);
+                step.caption = "M48 二 · 清河百工坊 · 龙泉青瓷晾坯架";
+                step.controller_badge = Some("M48 Artisan Row · Celadon drying rack");
             }
             3 => {
-                // Qinghe West Artisan Row: `回春百草药柜` + `西湖焙茶铁锅灶` + `生漆茜草染缸坊`
+                // Lacquer vats alongside the tea station.
                 if cf == 1 {
                     step.teleport_mm = Some((-6_200, 9_800));
                     step.teleport_floor = Some(0);
                 }
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [-7.2, 2.2, 10.6],
-                    look_target: [-11.4, 1.2, 9.2],
-                    fov_deg: 48.0,
-                });
-                step.caption = "M48 四 · 回春百草药柜 · 西湖焙茶灶与生漆茜草染缸坊";
-                step.controller_badge = Some(
-                    "M48 Parallel Bakery · Apothecary Cabinet, Tea Roaster & Lacquer Dye Vats",
+                step.archviz_pose = stall_portrait(
+                    Furnishing::Roaster,
+                    [-2.38, 2.32, -3.40],
+                    [-1.09, 1.19],
+                    48.,
                 );
+                step.caption = "M48 四 · 西湖焙茶灶与生漆茜草染缸坊";
+                step.controller_badge = Some("M48 Artisan Row · Tea roaster and dye vats");
             }
             4 => {
                 // Bianjing Artisan Boulevard showing Kiln Rack, Jade Lathe & Apothecary Cabinet
@@ -6995,33 +7133,25 @@ impl ShowcaseDirector {
                     Some("M49 Final Odyssey · M45 Living + M47 Guofeng Arch + M48 Stations");
             }
             1 => {
-                // East Artisan & Rouge Quarter: `幽兰香粉阁` + `龙泉青瓷晾坯架` + `琢玉旋车坊`
+                // Canal pottery, approached from the opposite end of the lane.
                 if cf == 1 {
-                    step.teleport_mm = Some((1_600, 10_200));
+                    step.teleport_mm = Some((4_343, 8_908));
                 }
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [1.6, 1.9, 13.6],
-                    look_target: [5.2, 1.1, 9.8],
-                    fov_deg: 44.0,
-                });
-                step.caption = "M49 二 · 清河百工本体 · 龙泉青瓷 · 和田琢玉与零牛鞭供需";
-                step.controller_badge =
-                    Some("M49 M48 Ontology Proof · 12 Corridors -> 48 Supplies -> 0 Bullwhip");
+                step.archviz_pose =
+                    stall_portrait(Furnishing::KilnRack, [1.19, 1.83, -3.15], [0., 0.93], 44.);
+                step.caption = "M49 二 · 清河百工坊 · 龙泉青瓷";
+                step.controller_badge = Some("M49 Artisan Row · Longquan celadon");
             }
             3 => {
-                // West Artisan Courtyard + West-Lake Parasols & Pibo Couture
+                // The parasols sit on the same edge of the canal.
                 if cf == 1 {
                     step.teleport_mm = Some((-5_200, 9_400));
                     step.teleport_floor = Some(0);
                 }
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [-2.8, 2.0, 12.0],
-                    look_target: [-7.5, 1.3, 8.8],
-                    fov_deg: 44.0,
-                });
-                step.caption = "M49 四 · 西湖油纸伞 · 流霞披帛锦衣与回春百草药柜";
-                step.controller_badge =
-                    Some("M49 Tasteful Guofeng · 70% Song Craft + 30% Viral Pop Elegance");
+                step.archviz_pose =
+                    stall_portrait(Furnishing::Parasols, [1.90, 2.07, -3.76], [0., 1.30], 44.);
+                step.caption = "M49 四 · 河街伞铺 · 西湖油纸伞";
+                step.controller_badge = Some("M49 Canal street · Oiled-paper parasols");
             }
             4 => {
                 // Bianjing Imperial Boulevard full synthesis
@@ -13273,44 +13403,7 @@ impl ShowcaseDirector {
     ) -> ShowcaseStep {
         let f = frame.min(899);
         let mut step = self.eval_song_festivals_m82_showcase(f, w);
-        let beat: usize = match f {
-            0..=37 => 0,
-            38..=93 => 1,
-            94..=151 => 2,
-            152..=209 => 3,
-            210..=267 => 4,
-            268..=325 => 5,
-            326..=383 => 6,
-            384..=441 => 7,
-            442..=499 => 8,
-            500..=557 => 9,
-            558..=615 => 10,
-            616..=673 => 11,
-            674..=731 => 12,
-            732..=789 => 13,
-            790..=855 => 14,
-            _ => 15,
-        };
-        let (b0, b1): (u32, u32) = match beat {
-            0 => (0, 37),
-            1 => (38, 93),
-            2 => (94, 151),
-            3 => (152, 209),
-            4 => (210, 267),
-            5 => (268, 325),
-            6 => (326, 383),
-            7 => (384, 441),
-            8 => (442, 499),
-            9 => (500, 557),
-            10 => (558, 615),
-            11 => (616, 673),
-            12 => (674, 731),
-            13 => (732, 789),
-            14 => (790, 855),
-            _ => (856, 899),
-        };
-        let s =
-            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let (beat, s) = tour_shot(f);
 
         if let Some(ref mut name) = step.keyframe_name {
             *name = name.replace("m82_", "m84_");
@@ -13329,6 +13422,31 @@ impl ShowcaseDirector {
             }
         }
 
+        // Only the standalone montage compresses the pier trip. Later tours
+        // inherit the edit, but own other regions and interaction commands.
+        if self.kind == ShowcaseKind::InteractiveFestivalsM84 && f < 152 {
+            step.intent = PlayerIntent {
+                interact_pressed: f == 66,
+                festival_action: matches!(f, 40 | 55 | 78).then_some(2),
+                ..Default::default()
+            };
+            step.sim_speed_mult = 5;
+            step.teleport_mm = None;
+            step.teleport_floor = None;
+            step.time_of_day = 0.51;
+            step.caption = "M84 · 苏堤西渡与放灯祈福 · 行程加速";
+            let p = &w.player;
+            step.archviz_pose = Some(ArchVizPose {
+                eye_pos: [1826.0 + 2.5 * s, 7., 2194. + 4. * beat as f32],
+                look_target: [
+                    crate::actors::m(p.x_mm),
+                    crate::actors::m(p.elevation_mm) + 0.7,
+                    crate::actors::m(p.z_mm),
+                ],
+                fov_deg: 42.,
+            });
+            return step;
+        }
         let (bx_m, by_m, bz_m) = if let Some(b_idx) = w.festivals.boat_ride.boarded_boat_idx {
             let (dx, dy, dz) =
                 jianghu_sim::eval_lantern_boat_deck_mm(&w.festivals.lantern_boats[b_idx as usize]);
@@ -13362,21 +13480,13 @@ impl ShowcaseDirector {
                 step.intent.travel_region = None;
                 step.intent.start_legend_duel = None;
                 step.intent.cast_menpai_skill = None;
-                if f == 44 {
-                    step.intent.festival_action = Some(1); // Board West Lake Festival Lantern Boat #0!
-                } else if f == 58 {
-                    step.intent.festival_action = Some(2); // Release 1st Custom Imperial Wishing Lantern!
-                }
+
                 step.teleport_mm = None;
                 step.time_of_day = 0.51;
                 step.caption = "M84 一 · [画舫登船 · 轻舟破波] 步过苏堤登船牌坊亲乘西湖灯船 · 燃放首盏皇家祈福莲灯";
                 step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [1_856.8 + 2.2 * s, 4.9, 2_212.2 - 0.6 * s],
-                    look_target: [
-                        bx_m * 0.55 + 1_852.4 * 0.45,
-                        2.7,
-                        bz_m * 0.55 + 2_204.5 * 0.45,
-                    ],
+                    eye_pos: [bx_m + 6.8 - 1.6 * s, 4.9, bz_m + 7.2 - 0.6 * s],
+                    look_target: [bx_m, 2.7, bz_m - 1.4],
                     fov_deg: 46.0,
                 });
             }
@@ -13498,22 +13608,21 @@ impl ShowcaseDirector {
         if let Some(ref mut name) = step.keyframe_name {
             *name = name.replace("m84_", "m85_");
         }
-        let beat = ((frame / 56) as usize).min(15);
+        let (beat, u) = legacy_shot(frame);
+        let (shot, phase) = overlay_shot(self.kind, frame);
         if let Some(ref mut c) = self.cinema_override {
-            if beat == 0 {
+            if shot == 0 {
                 c.title_card = Some((
                     "宋 人 仿 生 · 八 器 透 叶 · 跨 卡 一 致",
                     "M85 V11/V12 BIOMECHANICS · 8 SONG HAND PROPS · 0.42 BACKLIT FOLIAGE · 64/64 AR7",
                 ));
-            } else if beat == 15 {
+            } else if shot == 15 {
                 c.title_card = Some((
                     "万 民 灵 步 · 器 物 生 辉 · 逆 光 山 河",
                     "V11/V12 ZERO-CLIP GAIT · 1-DOF PENDULUM PROPS · U32 PCG PARITY · 64/64 AR7 · M85",
                 ));
             }
         }
-        let lf = frame.saturating_sub(beat as u32 * 56);
-        let u = (lf as f32 / 56.0).clamp(0.0, 1.0);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
         let f = frame;
 
@@ -13643,6 +13752,9 @@ impl ShowcaseDirector {
             }
             14 => {
                 // `[F9]` Safe-Frame HUD Finale over West Lake Sunlit Afternoon (`AR7 64/64`, crisp < 0.4% sat!)
+                // set_solar_clock consumes this input. A camera edit must not
+                // move a resident to a different simulated hour.
+                step.time_of_day = 0.41;
                 if f == 790 {
                     step.intent.travel_region =
                         Some(jianghu_world::WorldRegionId::LinanWestLake as u8);
@@ -13651,7 +13763,13 @@ impl ShowcaseDirector {
                 } else {
                     step.teleport_mm = None;
                 }
-                step.time_of_day = 0.41;
+            }
+            15 => step.time_of_day = 0.44,
+            _ => {}
+        }
+        let s = 0.25 * phase + 0.75 * (phase * phase * (3.0 - 2.0 * phase));
+        match shot {
+            14 => {
                 step.caption = "M85 十四 · [F9 全境评审] v11/v12 宋人仿生 × 八大手执器物 × 0.42 逆光透叶 × 跨卡 PCG · 64/64";
                 step.controller_badge = Some(
                     "[F9] Safe-Frame HUD · v11/v12 Biomech · 8 Hand Props · 0.42 Backlit Foliage · u32 PCG · AR7 64/64",
@@ -13663,7 +13781,6 @@ impl ShowcaseDirector {
                 });
             }
             15 => {
-                step.time_of_day = 0.44;
                 step.caption =
                     "M85 终章 · 万民灵步器物生辉 · 八大宋制骨绑手执器物、逆光林苑与确定性山河";
                 step.archviz_pose = Some(ArchVizPose {
@@ -13688,9 +13805,7 @@ impl ShowcaseDirector {
         if let Some(ref mut name) = step.keyframe_name {
             *name = name.replace("m85_", "m86_");
         }
-        let beat = ((frame / 56) as usize).min(15);
-        let lf = frame.saturating_sub(beat as u32 * 56);
-        let u = (lf as f32 / 56.0).clamp(0.0, 1.0);
+        let (beat, u) = overlay_shot(self.kind, frame);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
         let f = frame;
 
@@ -13792,20 +13907,19 @@ impl ShowcaseDirector {
         if let Some(ref mut name) = step.keyframe_name {
             *name = name.replace("m85_", "m87_");
         }
-        let beat = ((frame / 56) as usize).min(15);
-        let lf = frame.saturating_sub(beat as u32 * 56);
-        let u = (lf as f32 / 56.0).clamp(0.0, 1.0);
+        let (beat, u) = legacy_shot(frame);
+        let (shot, _) = overlay_shot(self.kind, frame);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
         let f = frame;
 
         self.anatomy_hud_override = None;
         if let Some(ref mut c) = self.cinema_override {
-            if beat == 0 {
+            if shot == 0 {
                 c.title_card = Some((
                     "光 影 宋 韵 · 五 弹 间 光 · 丁 达 尔 烟 岚",
                     "M87 AFTERLIGHT 5-BOUNCE 6-LOBE GI · JIMENEZ IGN SHAFTS · 2K WEATHERED PBR · 66/66 AR7",
                 ));
-            } else if beat == 15 {
+            } else if shot == 15 {
                 c.title_card = Some((
                     "烛 影 斑 驳 · 檀 香 浮 动 · 盛 宋 写 实",
                     "LIVE AMBIENT CUBE GI · BAND-FREE IGN SHAFTS · BRONZE CENSER & BRAZIER · 66/66 AR7 · M87",
@@ -13829,17 +13943,16 @@ impl ShowcaseDirector {
                 step.intent.move_x = 0;
                 step.intent.move_z = 0;
                 step.time_of_day = 0.30;
-                step.caption = "M87 序幕 · [清河酒楼外廊 · 2K风化微粒与博山香炉] 0.85m台基接触AO、双尺度风化微粒与青烟袅袅";
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [-9.2 + 2.0 * s, 2.75, 10.6 - 0.6 * s],
-                    look_target: [-5.4, 1.65, 2.4],
-                    fov_deg: 46.0,
-                });
+                step.caption = "M87 序幕 · 清河酒楼外廊 · 临街茶席";
+                step.archviz_pose = stall_portrait(
+                    Furnishing::Feast,
+                    [-2.00 + 1.37 * s, 2.68, 4.64],
+                    [0.42, 1.25],
+                    46.,
+                );
             }
             1 => {
-                // Qinghe Winehouse South Courtyard & Lattice Facade (`清河酒楼外廊`) — Crisp Frame-0 3D benchmark!
-                // Showcases 2K weathered brick/timber micro-grain, 0.85m plinth contact AO, sculpted gilded Boshan censer
-                // (`-6.60, 0.0, 4.90`) + palace charcoal brazier (`-4.35, 0.0, 5.15`), rising IGN incense wisp & backlit willows!
+                // The incense now stands near the bridge approach.
                 step.intent.travel_region = None;
                 step.intent.set_weather = Some(0);
                 step.intent.trigger_activity = if f == 64 {
@@ -13857,12 +13970,13 @@ impl ShowcaseDirector {
                 step.intent.move_x = 0;
                 step.intent.move_z = 0;
                 step.time_of_day = 0.30;
-                step.caption = "M87 一 · [清河酒楼南廊 · 2K风化微粒与博山铜炉] 0.85m台基接触AO × 鎏金香炉青烟 × 宣和炭盆";
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [-8.65 + 1.65 * s, 2.55, 9.55 - 0.55 * s],
-                    look_target: [-5.35, 1.38, 4.15],
-                    fov_deg: 45.0,
-                });
+                step.caption = "M87 一 · 虹桥北岸 · 博山铜炉与水边灯影";
+                step.archviz_pose = stall_portrait(
+                    Furnishing::Censer,
+                    [-1.85 + 1.28 * s, 2.17, -3.03],
+                    [0., 1.03],
+                    43.,
+                );
             }
             2 => {
                 // Qinghe Winehouse 2F Linjiang Pavilion (`临江雅阁`) Candlelit Chiaroscuro EV100 + Sunbeam Shafts + Bronze Censer!
@@ -13940,6 +14054,9 @@ impl ShowcaseDirector {
                     fov_deg: 47.0,
                 });
             }
+            _ => {}
+        }
+        match shot {
             14 => {
                 // West Lake Su Causeway `[F9]` Safe-Frame HUD Finale with Sculpted Boshan Censer + 2K PBR + AR7 66/66!
                 step.caption = "M87 十四 · [F9 全境评审] AFTERLIGHT 五弹六瓣GI × IGN丁达尔光柱 × 2K风化PBR × 66/66 尺度终验";
@@ -13968,44 +14085,7 @@ impl ShowcaseDirector {
             *name = name.replace("m87_", "m88_");
         }
         let f = frame.min(899);
-        let beat: usize = match f {
-            0..=37 => 0,
-            38..=93 => 1,
-            94..=151 => 2,
-            152..=209 => 3,
-            210..=267 => 4,
-            268..=325 => 5,
-            326..=383 => 6,
-            384..=441 => 7,
-            442..=499 => 8,
-            500..=557 => 9,
-            558..=615 => 10,
-            616..=673 => 11,
-            674..=731 => 12,
-            732..=789 => 13,
-            790..=855 => 14,
-            _ => 15,
-        };
-        let (b0, b1): (u32, u32) = match beat {
-            0 => (0, 37),
-            1 => (38, 93),
-            2 => (94, 151),
-            3 => (152, 209),
-            4 => (210, 267),
-            5 => (268, 325),
-            6 => (326, 383),
-            7 => (384, 441),
-            8 => (442, 499),
-            9 => (500, 557),
-            10 => (558, 615),
-            11 => (616, 673),
-            12 => (674, 731),
-            13 => (732, 789),
-            14 => (790, 855),
-            _ => (856, 899),
-        };
-        let u =
-            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let (beat, u) = tour_shot(f);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
 
         if let Some(ref mut c) = self.cinema_override {
@@ -14175,44 +14255,7 @@ impl ShowcaseDirector {
             *name = name.replace("m87_", "m89_");
         }
         let f = frame.min(899);
-        let beat: usize = match f {
-            0..=37 => 0,
-            38..=93 => 1,
-            94..=151 => 2,
-            152..=209 => 3,
-            210..=267 => 4,
-            268..=325 => 5,
-            326..=383 => 6,
-            384..=441 => 7,
-            442..=499 => 8,
-            500..=557 => 9,
-            558..=615 => 10,
-            616..=673 => 11,
-            674..=731 => 12,
-            732..=789 => 13,
-            790..=855 => 14,
-            _ => 15,
-        };
-        let (b0, b1): (u32, u32) = match beat {
-            0 => (0, 37),
-            1 => (38, 93),
-            2 => (94, 151),
-            3 => (152, 209),
-            4 => (210, 267),
-            5 => (268, 325),
-            6 => (326, 383),
-            7 => (384, 441),
-            8 => (442, 499),
-            9 => (500, 557),
-            10 => (558, 615),
-            11 => (616, 673),
-            12 => (674, 731),
-            13 => (732, 789),
-            14 => (790, 855),
-            _ => (856, 899),
-        };
-        let u =
-            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let (beat, u) = tour_shot(f);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
 
         if let Some(ref mut c) = self.cinema_override {
@@ -14360,44 +14403,7 @@ impl ShowcaseDirector {
             *name = name.replace("m89_", "m90_");
         }
         let f = frame.min(899);
-        let beat: usize = match f {
-            0..=37 => 0,
-            38..=93 => 1,
-            94..=151 => 2,
-            152..=209 => 3,
-            210..=267 => 4,
-            268..=325 => 5,
-            326..=383 => 6,
-            384..=441 => 7,
-            442..=499 => 8,
-            500..=557 => 9,
-            558..=615 => 10,
-            616..=673 => 11,
-            674..=731 => 12,
-            732..=789 => 13,
-            790..=855 => 14,
-            _ => 15,
-        };
-        let (b0, b1): (u32, u32) = match beat {
-            0 => (0, 37),
-            1 => (38, 93),
-            2 => (94, 151),
-            3 => (152, 209),
-            4 => (210, 267),
-            5 => (268, 325),
-            6 => (326, 383),
-            7 => (384, 441),
-            8 => (442, 499),
-            9 => (500, 557),
-            10 => (558, 615),
-            11 => (616, 673),
-            12 => (674, 731),
-            13 => (732, 789),
-            14 => (790, 855),
-            _ => (856, 899),
-        };
-        let u =
-            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let (beat, u) = tour_shot(f);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
 
         if let Some(ref mut c) = self.cinema_override {
@@ -14427,7 +14433,7 @@ impl ShowcaseDirector {
                 step.intent.set_weather = Some(0);
                 step.intent.companion_action = None;
                 if f == 38 {
-                    step.teleport_mm = Some((1_350, 9_900));
+                    step.teleport_mm = Some((1_350, 9_015));
                     step.teleport_floor = Some(0);
                     step.intent.culinary_action = Some(0); // Stage 1: 蟹酿橙 备料切配!
                 } else if f == 64 {
@@ -14441,11 +14447,12 @@ impl ShowcaseDirector {
                 step.intent.move_z = 0;
                 step.time_of_day = 0.28;
                 step.caption = "M90 一 · [清河酒楼外灶 · 备料控火] 青砖熟铁大锅灶 × 汝窑天青莲瓣御膳盅 × 蟹酿橙颠勺凝香";
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [4.6 - 0.8 * s, 2.75, 13.8 - 0.4 * s],
-                    look_target: [1.30, 1.05, 9.2],
-                    fov_deg: 46.0,
-                });
+                step.archviz_pose = stall_portrait(
+                    Furnishing::Wok,
+                    [2.72 - 0.8 * s, 2.75, -3.19],
+                    [0.61, 0.94],
+                    46.,
+                );
             }
             2 => {
                 // Beat 2 (`m90_02.png` @ f=128): Stage 3 Glaze & Plate -> Stage 4 Patron Tasting + Live `F12` Tab 2 Telemetry!
@@ -14461,11 +14468,12 @@ impl ShowcaseDirector {
                 };
                 step.time_of_day = 0.30;
                 step.caption = "M90 二 · [F12 宋宴冷链实测 · 客座品鉴] 勾芡装盘盛入汝窑天青盅 · 客座评定御膳神品与酒楼声望跃升";
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [3.8 - 0.5 * s, 2.60, 13.4 - 0.3 * s],
-                    look_target: [1.20, 1.05, 9.2],
-                    fov_deg: 46.0,
-                });
+                step.archviz_pose = stall_portrait(
+                    Furnishing::Tureen,
+                    [1.84 - 0.6 * s, 2.38, -3.31],
+                    [-0.45, 1.015],
+                    44.,
+                );
             }
             3 => {
                 // Beat 3 (`m90_03.png` @ f=186): Qixia Academy Open Moon-Gate Gravel Forecourt — `建盏七汤点茶` Feast!
@@ -14554,44 +14562,7 @@ impl ShowcaseDirector {
         }
         self.anatomy_hud_override = None;
         let f = frame.min(899);
-        let beat: usize = match f {
-            0..=37 => 0,
-            38..=93 => 1,
-            94..=151 => 2,
-            152..=209 => 3,
-            210..=267 => 4,
-            268..=325 => 5,
-            326..=383 => 6,
-            384..=441 => 7,
-            442..=499 => 8,
-            500..=557 => 9,
-            558..=615 => 10,
-            616..=673 => 11,
-            674..=731 => 12,
-            732..=789 => 13,
-            790..=855 => 14,
-            _ => 15,
-        };
-        let (b0, b1): (u32, u32) = match beat {
-            0 => (0, 37),
-            1 => (38, 93),
-            2 => (94, 151),
-            3 => (152, 209),
-            4 => (210, 267),
-            5 => (268, 325),
-            6 => (326, 383),
-            7 => (384, 441),
-            8 => (442, 499),
-            9 => (500, 557),
-            10 => (558, 615),
-            11 => (616, 673),
-            12 => (674, 731),
-            13 => (732, 789),
-            14 => (790, 855),
-            _ => (856, 899),
-        };
-        let u =
-            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let (beat, u) = tour_shot(f);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
 
         if let Some(ref mut c) = self.cinema_override {
@@ -14721,44 +14692,7 @@ impl ShowcaseDirector {
             *name = name.replace("m91_", "m92_");
         }
         let f = frame.min(899);
-        let beat: usize = match f {
-            0..=37 => 0,
-            38..=93 => 1,
-            94..=151 => 2,
-            152..=209 => 3,
-            210..=267 => 4,
-            268..=325 => 5,
-            326..=383 => 6,
-            384..=441 => 7,
-            442..=499 => 8,
-            500..=557 => 9,
-            558..=615 => 10,
-            616..=673 => 11,
-            674..=731 => 12,
-            732..=789 => 13,
-            790..=855 => 14,
-            _ => 15,
-        };
-        let (b0, b1): (u32, u32) = match beat {
-            0 => (0, 37),
-            1 => (38, 93),
-            2 => (94, 151),
-            3 => (152, 209),
-            4 => (210, 267),
-            5 => (268, 325),
-            6 => (326, 383),
-            7 => (384, 441),
-            8 => (442, 499),
-            9 => (500, 557),
-            10 => (558, 615),
-            11 => (616, 673),
-            12 => (674, 731),
-            13 => (732, 789),
-            14 => (790, 855),
-            _ => (856, 899),
-        };
-        let u =
-            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let (beat, u) = tour_shot(f);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
 
         if let Some(ref mut c) = self.cinema_override {
@@ -14783,7 +14717,7 @@ impl ShowcaseDirector {
                     "M92 序幕 · [御宴食神大会] 御宴朱漆品评主案 × 奇香宝匣 × 侠侣三杰协同斗味";
             }
             1 => {
-                // Beat 1 (`m92_01.png` @ f=71): Qinghe Grand Avenue East Sunlit Banquet Promenade — shooting west along clear street!
+                // The judge's table and chest now face the road from the canal side.
                 step.intent = PlayerIntent::default();
                 step.intent.set_weather = Some(0);
                 if f == 38 {
@@ -14805,11 +14739,12 @@ impl ShowcaseDirector {
                 }
                 step.time_of_day = 0.28;
                 step.caption = "M92 一 · [清河酒楼 · 春茗乡宴] 御宴朱漆品评主案 × 奇香宝匣 × 钱学士登座品评头道蟹酿橙";
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [13.8 - 1.0 * s, 2.75, 7.6 - 0.1 * s],
-                    look_target: [8.6, 1.05, 8.2],
-                    fov_deg: 48.0,
-                });
+                step.archviz_pose = stall_portrait(
+                    Furnishing::Judges,
+                    [2.65 - 1.0 * s, 2.55, -3.81],
+                    [0.51, 1.05],
+                    47.,
+                );
             }
             2 => {
                 // Beat 2 (`m92_02.png` @ f=128): Course 2 & 3 -> ImperialChef Award + Live `F12` Tab 2 Telemetry!
@@ -14824,11 +14759,12 @@ impl ShowcaseDirector {
                 };
                 step.time_of_day = 0.29;
                 step.caption = "M92 二 · [F12 御宴实测 · 揭榜赐珍] 三道品评荣膺御宴食神 · 侠侣协同加成 +16 分并获赐奇香宝匣";
-                step.archviz_pose = Some(ArchVizPose {
-                    eye_pos: [13.5 - 0.9 * s, 2.75, 7.2 + 0.1 * s],
-                    look_target: [8.4, 1.05, 8.5],
-                    fov_deg: 48.0,
-                });
+                step.archviz_pose = stall_portrait(
+                    Furnishing::SpiceChest,
+                    [1.38 - 0.81 * s, 2.33, -3.0],
+                    [-0.81, 0.94],
+                    46.,
+                );
             }
             3 => {
                 // Beat 3 (`m92_03.png` @ f=186): Bianjing Fanlou Imperial Boulevard Autumn Grand Banquet Cup!
@@ -14891,44 +14827,7 @@ impl ShowcaseDirector {
         }
         self.anatomy_hud_override = None;
         let f = frame.min(899);
-        let beat: usize = match f {
-            0..=37 => 0,
-            38..=93 => 1,
-            94..=151 => 2,
-            152..=209 => 3,
-            210..=267 => 4,
-            268..=325 => 5,
-            326..=383 => 6,
-            384..=441 => 7,
-            442..=499 => 8,
-            500..=557 => 9,
-            558..=615 => 10,
-            616..=673 => 11,
-            674..=731 => 12,
-            732..=789 => 13,
-            790..=855 => 14,
-            _ => 15,
-        };
-        let (b0, b1): (u32, u32) = match beat {
-            0 => (0, 37),
-            1 => (38, 93),
-            2 => (94, 151),
-            3 => (152, 209),
-            4 => (210, 267),
-            5 => (268, 325),
-            6 => (326, 383),
-            7 => (384, 441),
-            8 => (442, 499),
-            9 => (500, 557),
-            10 => (558, 615),
-            11 => (616, 673),
-            12 => (674, 731),
-            13 => (732, 789),
-            14 => (790, 855),
-            _ => (856, 899),
-        };
-        let u =
-            ((f.saturating_sub(b0)) as f32 / (b1.saturating_sub(b0).max(1)) as f32).clamp(0.0, 1.0);
+        let (beat, u) = tour_shot(f);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
 
         if let Some(ref mut c) = self.cinema_override {
@@ -15026,14 +14925,672 @@ impl ShowcaseDirector {
         step
     }
 
-    /// Dedicated 1080p snapshot of the `[M]` Song Empire Worldview Map with all 23 circuits marked
-    /// by live work-coverage tiers (`★ 100% 精雕实装` / `● 65% 流式商道` / `○ 35% 宏观待扩`)
-    /// plus M93 interactive tier-filter pills, 12 Quest/Activity jewel pins & direct 24-region fast-travel!
+    /// M94 — Wave 5A Corridor City Graduations (`24 -> 27` Playable 3D Regions, `93.9%` Empire Coverage,
+    /// `19/23` Full 3D Circuits, `AR7 80/80`) + Global EN-First / ZH-Auxiliary UI Localization Default!
+    fn eval_wave5a_cities_m94_showcase(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        let mut step = self.eval_world_map_quest_m93_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m93_", "m94_");
+        }
+        self.anatomy_hud_override = None;
+        let f = frame.min(899);
+        let (beat, u) = tour_shot(f);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "JINGDEZHEN · YELLOW CRANE · WHITE DEER",
+                    "M94 WAVE 5A · 19/23 FULL 3D · 27/27 REGIONS · 93.9% EMPIRE · AR7 80/80 · 景德御窑·黄鹤楼·白鹿洞",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "93.9% SONG EMPIRE · 27/27 REGIONS",
+                    "19/23 FULL 3D CIRCUITS · EN-FIRST BILINGUAL UI · 15 QUEST PINS · AR7 80/80 · M94 · 万里大宋",
+                ));
+            }
+        }
+
+        match beat {
+            0 => {
+                step.caption = "M94 Opening · Wave 5A Cities (Jingdezhen Kilns · Wuchang Yellow Crane · Lushan White Deer) · 93.9% Empire · 二十七域实装";
+            }
+            1 => {
+                // Beat 1 (`m94_01.png` @ f=71): R25 `Jingdezhen Imperial Kilns · 景德镇御窑` (`+3600, 4.6, +2400`)!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = None;
+                step.intent.travel_region = if f == 38 {
+                    Some(jianghu_world::WorldRegionId::JingdezhenKiln as u8)
+                } else {
+                    None
+                };
+                step.time_of_day = 0.28;
+                step.caption = "M94 Beat 1 · Jingdezhen Imperial Kilns (景德镇御窑) · Vaulted Brick Dragon-Kiln, Qingbai Celadon Rack & Chang River Wharf";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_593.5 + 7.5 * s, 9.2, 2_411.5 - 2.0 * s],
+                    look_target: [3_600.5, 6.4, 2_397.0],
+                    fov_deg: 48.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m94_02.png` @ f=128): R26 `Wuchang Yellow Crane Tower · 武昌黄鹤楼` (`-400, 8.4, +1750`)!
+                // Restore clean 2.39:1 CinemaScope (base M93 beat 2 had `cinema_override = None` for modal atlas!)
+                self.cinema_override = Some(CinemaScopeState {
+                    active: true,
+                    hud_clean: true,
+                    dof_focal_override: None,
+                    title_card: None,
+                });
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                if f == 94 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::WuchangYellowCrane as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 95 {
+                    step.teleport_mm = Some((-396_500, 1_753_500));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.27;
+                step.caption = "M94 Beat 2 · Wuchang Yellow Crane Tower (武昌黄鹤楼) · Chu Bronze Bell Pavilion, Pagoda Bluff & Yangtze-Han Confluence";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-407.5 + 8.0 * s, 13.0, 1_762.5 - 1.5 * s],
+                    look_target: [-400.0, 10.6, 1_745.5],
+                    fov_deg: 48.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m94_03.png` @ f=186): R27 `Lushan White Deer Academy · 庐山白鹿洞` (`+3400, 12.6, +4200`)!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = None;
+                step.intent.travel_region = if f == 152 {
+                    Some(jianghu_world::WorldRegionId::LushanWhiteDeer as u8)
+                } else {
+                    None
+                };
+                step.time_of_day = 0.29;
+                step.caption = "M94 Beat 3 · Lushan White Deer Academy (庐山白鹿洞书院) · Granite Gate, Lisheng Lecture Hall & Five-Old-Peaks Sanctuary";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_393.5 + 7.5 * s, 16.8, 4_215.5 - 2.0 * s],
+                    look_target: [3_400.0, 14.8, 4_199.0],
+                    fov_deg: 48.0,
+                });
+            }
+            4 => {
+                // Beat 4 (`m94_04.png` @ f=244): Live EN-First / ZH-Aux `[M]` Song Empire Atlas showing `93.9%` & `19/23` Full 3D!
+                self.cinema_override = None;
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = Some((0.39, [-148.0, 2.0], 13));
+                self.world_map_extras = Some((0, true, Some(12))); // All 23 circuits + 15 Quests + Jingdezhen Kilns selected!
+                step.time_of_day = 0.29;
+                step.caption = "M94 Beat 4 · Song SRTM Atlas (EN-First / 中文辅) · 93.9% Coverage · 19/23 Full 3D · 27/27 Regions · 15 Quest Pins";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [3_398.0, 16.8, 4_213.0],
+                    look_target: [3_400.0, 14.8, 4_199.0],
+                    fov_deg: 48.0,
+                });
+            }
+            14 => {
+                step.caption = "M94 Beat 14 · [F9] Safe-Frame HUD (EN-First / 中文辅) · 19/23 Full 3D (93.9%) · 27/27 Regions · AR7 80/80";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · Wave 5A (Jingdezhen/Wuchang/Lushan) · 27/27 Regions · 93.9% Atlas · AR7 80/80 · M94",
+                );
+            }
+            15 => {
+                step.caption = "M94 Finale · Jingdezhen, Wuchang & Lushan Graduated · 93.9% Song Empire Coverage · 景德黄鹤白鹿全量实装";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M95 — Dynamic Imperial Bounty, Merchant Guild & Maritime Commission Board (`御榜悬赏 · 行商海舶委任榜`):
+    /// Showcases sculpted Imperial Bounty Notice Boards & Merchant Guild Scale Desks (`AR7 82/82`),
+    /// live deterministic contract accept -> field progress -> purse claim -> warrant rotation,
+    /// live `F12` Tab 2 Bounty Telemetry, Bianjing Imperial Avenue Outpost & EN-first `[M]` Atlas!
+    fn eval_bounty_board_m95_showcase(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        let mut step = self.eval_wave5a_cities_m94_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m94_", "m95_");
+        }
+        let f = frame.min(899);
+        let (beat, u) = tour_shot(f);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "IMPERIAL BOUNTY · MERCHANT GUILD BOARD",
+                    "M95 · 4 CONTRACT ARCHETYPES · DETERMINISTIC ROTATION · F12 TELEMETRY · AR7 82/82 · 御榜悬赏",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "GUILD CHARTERS · PURSE & STANDING LIVE",
+                    "QINGHE & BIANJING BOUNTY PLAZAS · 27/27 REGIONS · 93.9% EMPIRE · AR7 82/82 · M95 · 行商委任",
+                ));
+            }
+        }
+
+        self.anatomy_hud_override = if beat == 2 { Some((1, 0)) } else { None };
+
+        match beat {
+            0 => {
+                step.caption = "M95 Opening · Imperial Bounty & Merchant Guild Commission Board (御榜悬赏 · 行商海舶委任榜) · AR7 82/82";
+            }
+            1 => {
+                // Beat 1 (`m95_01.png` @ f=71): Qinghe East Promenade Imperial Bounty Notice Board & Guild Scale Desk!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                if f == 38 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::QingheTown as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 39 {
+                    step.teleport_mm = Some((15_830, 9_515));
+                    step.teleport_floor = Some(0);
+                    step.intent.bounty_action = Some(0); // Accept Grand Canal Escort!
+                } else if f == 56 {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                    step.intent.bounty_action = Some(10); // Progress 1/2
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.28;
+                step.caption = "M95 Beat 1 · Qinghe Imperial Bounty Plaza (清河皇榜坊) · Roofed Proclamation Board, Brass Balance Scale Desk & Live Warrant Seal";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [10.86 + 0.72 * s, 2.51, 6.85 - 0.18 * s],
+                    look_target: [13.57, 1.33, 10.55],
+                    fov_deg: 47.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m95_02.png` @ f=128): Complete & Claim Contract #0 + Rotate Fresh Warrant + Live `F12` Tab 2 HUD!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = None;
+                step.intent.bounty_action = match f {
+                    102 => Some(10), // Progress 2/2 -> ReadyToClaim
+                    112 => Some(20), // Claim Purse Wen & Guild Reputation + Rotate Warrant!
+                    120 => Some(3),  // Accept Maritime Silk Charter!
+                    _ => None,
+                };
+                step.time_of_day = 0.29;
+                step.caption = "M95 Beat 2 · [F12] Live Bounty Telemetry (御榜实测) · Purse Claimed, Guild Standing Raised & Fresh Imperial Warrant Rotated";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [21.8 - 0.6 * s, 2.60, 8.4 + 0.15 * s],
+                    look_target: [16.5, 1.38, 7.6],
+                    fov_deg: 47.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m95_03.png` @ f=186): Bianjing Imperial Boulevard South Commission Outpost framing Fanlou behind!
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                if f == 152 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::BianjingMetro as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 153 {
+                    step.teleport_mm = Some((110_400, 112_200));
+                    step.teleport_floor = Some(0);
+                    step.intent.bounty_action = Some(13); // Progress Maritime Charter 1/2
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.30;
+                step.caption = "M95 Beat 3 · Bianjing Imperial Avenue Commission Outpost (汴京市舶委任案) · Framing Fanlou Pavilion & Imperial Archway";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [110.0 + 1.2 * s, 2.55, 115.6 - 0.4 * s],
+                    look_target: [110.4, 1.45, 109.2],
+                    fov_deg: 46.0,
+                });
+            }
+            4 => {
+                // Beat 4 (`m95_04.png` @ f=244): Live EN-First `[M]` Song SRTM Atlas showing `AR7 82/82` + `Bounties 1`!
+                self.cinema_override = None;
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = Some((0.39, [-148.0, 2.0], 1));
+                self.world_map_extras = Some((0, true, Some(12)));
+                step.time_of_day = 0.30;
+                step.caption = "M95 Beat 4 · Song SRTM Atlas (舆图大观) · Live Completed Bounties Counter, AR7 82/82 & 93.9% Coverage Across 27 Regions";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [110.0, 2.50, 115.0],
+                    look_target: [109.7, 1.45, 109.2],
+                    fov_deg: 46.0,
+                });
+            }
+            14 => {
+                step.caption = "M95 Beat 14 · [F9] Safe-Frame HUD · Imperial Bounty Board × Merchant Guild Scale Desk × F12 Telemetry × AR7 82/82";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · M95 Imperial Bounty Board · 4 Contract Archetypes · F12 Tab 2 · AR7 82/82",
+                );
+            }
+            15 => {
+                step.caption = "M95 Finale · Imperial Bounty & Merchant Guild Commission Board Live Across Song Empire · 御榜悬赏全量实装";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M96 — Wave 5B Final Graduation (`100.0%` 23/23 Song Circuits Handcrafted 3D · `31/31` Playable Regions · `AR7 86/86` · `19` Quest Pins!):
+    /// Showcases the final 4 graduated Song cities — **Bianhe Grand Canal Lock**, **Cangzhou Imperial Salt Granary**,
+    /// **Luzhou Tea-Horse Imperial Post**, and **Zigong Zhuotong Bamboo Salt Well** — under strict `<= 3/3` GPU LRU
+    /// residency streaming, culminating in the historic `100.0%` EN-First `[M]` Song SRTM Worldview Atlas!
+    fn eval_wave5b_empire_m96_showcase(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        let mut step = self.eval_bounty_board_m95_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m95_", "m96_");
+        }
+        let f = frame.min(899);
+        let (beat, u) = tour_shot(f);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "100.0% SONG EMPIRE · ALL 23 CIRCUITS 3D",
+                    "M96 WAVE 5B · BIANHE · CANGZHOU · LUZHOU · ZIGONG · 31/31 REGIONS · AR7 86/86 · 万里大宋全境实装",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "23/23 FULL 3D · 31/31 PLAYABLE REGIONS",
+                    "100.0% NORTHERN SONG EMPIRE · 18/18 SCULPTED PACKS · 19 QUEST PINS · AR7 86/86 · M96 · 锦绣大宋",
+                ));
+            }
+        }
+
+        // Clear inherited M95 F12 Tab 2 override across all M96 beats
+        self.anatomy_hud_override = None;
+
+        match beat {
+            0 => {
+                step.caption = "M96 Opening · Wave 5B Final Graduation (Bianhe Canal Lock · Cangzhou Salt Granary · Luzhou Tea Post · Zigong Salt Well) · 100.0% Empire";
+            }
+            1 => {
+                // Beat 1 (`m96_01.png` @ f=71): R28 `Bianhe Grand Canal Lock · 汴河运河大闸` (`+1450, 2.4, -1600`)!
+                self.cinema_override = Some(CinemaScopeState {
+                    active: true,
+                    hud_clean: true,
+                    dof_focal_override: None,
+                    title_card: None,
+                });
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                self.world_map_extras = None;
+                if f == 38 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::BianheCanalLock as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 39 {
+                    step.teleport_mm = Some((1_454_000, -1_594_000));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.28;
+                step.caption = "M96 Beat 1 · Bianhe Grand Canal Lock (汴河运河大闸 · 京东西路) · Double Pound-Lock Sluice, Timber Winch & Imperial Grain Barges";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_443.5 + 7.5 * s, 6.8, -1_587.0 - 1.5 * s],
+                    look_target: [1_450.0, 4.4, -1_605.0],
+                    fov_deg: 48.0,
+                });
+            }
+            2 => {
+                // Beat 2 (`m96_02.png` @ f=128): R29 `Cangzhou Imperial Salt Granary · 沧州御河盐仓` (`+1550, 3.2, -3750`)!
+                self.cinema_override = Some(CinemaScopeState {
+                    active: true,
+                    hud_clean: true,
+                    dof_focal_override: None,
+                    title_card: None,
+                });
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                self.world_map_extras = None;
+                if f == 94 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::CangzhouSaltGranary as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 95 {
+                    step.teleport_mm = Some((1_553_500, -3_744_500));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.28;
+                step.caption = "M96 Beat 2 · Cangzhou Imperial Salt Granary (沧州御河盐仓 · 河北东路) · Salt Watchtower, Customs Scale Desk & Imperial River Wharf";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_543.5 + 7.5 * s, 7.6, -3_737.0 - 1.5 * s],
+                    look_target: [1_550.2, 5.2, -3_755.0],
+                    fov_deg: 48.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m96_03.png` @ f=186): R30 `Luzhou Tea-Horse Imperial Post · 庐州茶马驿城` (`+4100, 5.4, +500`)!
+                self.cinema_override = Some(CinemaScopeState {
+                    active: true,
+                    hud_clean: true,
+                    dof_focal_override: None,
+                    title_card: None,
+                });
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                self.world_map_extras = None;
+                if f == 152 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::LuzhouTeaPost as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 153 {
+                    step.teleport_mm = Some((4_104_000, 507_500));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.29;
+                step.caption = "M96 Beat 3 · Luzhou Tea-Horse Imperial Post (庐州茶马驿城 · 淮南西路) · Imperial Relay Archway, Lu'an Tea Pavilion & Courier Hall";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [4_093.5 + 7.5 * s, 9.6, 515.0 - 2.0 * s],
+                    look_target: [4_100.0, 7.5, 498.0],
+                    fov_deg: 48.0,
+                });
+            }
+            4 => {
+                // Beat 4 (`m96_04.png` @ f=244): R31 `Zigong Zhuotong Bamboo Salt Well · 自贡卓筒盐井` (`-3400, 7.6, +3600`)!
+                self.cinema_override = Some(CinemaScopeState {
+                    active: true,
+                    hud_clean: true,
+                    dof_focal_override: None,
+                    title_card: None,
+                });
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                self.world_map_extras = None;
+                if f == 210 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::ZigongSaltWell as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 211 {
+                    step.teleport_mm = Some((-3_396_000, 3_606_000));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.29;
+                step.caption = "M96 Beat 4 · Zigong Zhuotong Bamboo Salt Well (自贡卓筒盐井 · 梓州路) · Deep-Drilled Bamboo Derrick, Brine Kilns & Shu Karst Valley";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_407.0 + 7.5 * s, 11.8, 3_613.5 - 2.0 * s],
+                    look_target: [-3_400.5, 9.7, 3_596.5],
+                    fov_deg: 48.0,
+                });
+            }
+            5 => {
+                // Beat 5 (`m96_05.png` @ f=301): Live EN-First `[M]` Song SRTM Empire Atlas — HISTORIC `100.0%` 23/23 FULL 3D!
+                self.cinema_override = None;
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.world_map_view = Some((0.39, [-148.0, 2.0], 19));
+                self.world_map_extras = Some((0, true, Some(18))); // All 23 Full 3D + 19 Quests + Zigong Salt Well selected!
+                step.time_of_day = 0.29;
+                step.caption = "M96 Beat 5 · Song SRTM Atlas (100.0% · 舆图大观) · All 23/23 Circuits Handcrafted 3D · 31/31 Regions · 19 Quest Pins · AR7 86/86";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_402.0, 11.8, 3_611.5],
+                    look_target: [-3_400.5, 9.7, 3_596.5],
+                    fov_deg: 48.0,
+                });
+            }
+            14 => {
+                step.caption = "M96 Beat 14 · [F9] Safe-Frame HUD · 100.0% Song Empire (23/23 Full 3D · 31/31 Regions · AR7 86/86 · 19 Quests)";
+                step.controller_badge = Some(
+                    "[F9] Safe-Frame HUD · M96 100.0% Song Empire · 23/23 Full 3D · 31/31 Regions · AR7 86/86",
+                );
+            }
+            15 => {
+                step.caption = "M96 Finale · 100.0% Northern Song Empire Graduated — All 23 Circuits & 31 Playable Regions Live · 万里大宋全境实装";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// M97 — Unified Dual View-Mode Setting (`Default Project Zomboid Isometric Cutaway` vs.
+    /// `ArchViz Dev / Maintenance / Showcase Perspective [F10]`) + Report-70 Gap-Aware Completion Ledger:
+    ///   - Beat 1 (`m97_01.png`): Default `PlayIsometric` inside Qinghe Winehouse (seamless cutaway + `ISO Play [F10]` pill).
+    ///   - Beat 2 (`m97_02.png`): Instant `[F10]` switch to `ArchVizDev` at the EXACT same interior (enclosed ceilings + ArchViz inspection card + `ARCHVIZ Dev [F10]` pill).
+    ///   - Beat 3 (`m97_03.png`): `ArchVizDev` + `[F12]` Tab 5 (`Progress & Gaps · 进度与缺口`) displaying the live 8-pillar Report-70 completion & gap ledger!
+    ///   - Beat 4 (`m97_04.png`): Honest Dual-% `[M]` Song SRTM Worldview Atlas (driven by `UnifiedProgressSnapshot` SSOT)!
+    fn eval_dual_view_gap_eval_m97_showcase(
+        &mut self,
+        frame: u32,
+        world: &SimWorld,
+    ) -> ShowcaseStep {
+        let mut step = self.eval_wave5b_empire_m96_showcase(frame, world);
+        if let Some(ref mut name) = step.keyframe_name {
+            *name = name.replace("m96_", "m97_");
+        }
+        let f = frame.min(899);
+        let (beat, u) = tour_shot(f);
+        let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+
+        if let Some(ref mut c) = self.cinema_override {
+            if beat == 0 {
+                c.title_card = Some((
+                    "DUAL VIEW MODES · REPORT-70 GAP LEDGER",
+                    "M97 · DEFAULT ISO CUTAWAY vs ARCHVIZ DEV [F10] · HONEST COMPLETION % & GAP AUDIT · 双视角与缺口评估",
+                ));
+            } else if beat == 15 {
+                c.title_card = Some((
+                    "ISO PLAY · ARCHVIZ DEV · HONEST METRICS",
+                    m97_finale_subtitle(),
+                ));
+            }
+        }
+
+        self.anatomy_hud_override = if beat == 3 { Some((4, 0)) } else { None };
+
+        match beat {
+            0 => {
+                step.caption = "M97 Opening · Unified Dual View-Mode (Project Zomboid Isometric Default vs ArchViz Dev [F10]) + Report-70 Gap-Aware Ledger";
+            }
+            1 => {
+                // Beat 1 (`m97_01.png` @ f=71): DEFAULT Mode 1 — Original Project Zomboid Isometric Cutaway View!
+                // Full 16:9 gameplay HUD inside peaceful `六扇门巡亭` (Six Doors Patrol Hall, 20.5 m clear of bandit aggro) showing 3-zone cutaway + `ISO Play [F10]` pill!
+                self.cinema_override = None;
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                self.world_map_extras = None;
+                step.archviz_mode = false;
+                step.archviz_pose = None; // Strictly `CameraMode::IsometricOrtho`!
+                step.target_zoom = 1.02;
+                step.target_orbit_rad = 0.0;
+                if f == 38 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::QingheTown as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 39 {
+                    step.teleport_mm = Some((15_800, -5_600));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.28;
+                step.caption = "M97 Beat 1 · Mode 1 (Default): Project Zomboid ISO Cutaway [ISO Play · 等距实战]";
+            }
+            2 => {
+                // Beat 2 (`m97_02.png` @ f=128): Mode 2 — `[F10]` ArchViz Dev / Maintenance / Showcase View at the EXACT same Six Doors Patrol Hall!
+                // Full enclosed ceilings (`ArchVizCeiling`), live ArchViz Inspection + Report-70 Gap card, and cyan `ARCHVIZ Dev [F10]` pill!
+                self.cinema_override = None;
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                self.world_map_extras = None;
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.archviz_mode = true;
+                step.time_of_day = 0.28;
+                step.caption =
+                    "M97 Beat 2 · Mode 2 [F10]: ArchViz Dev View [ARCHVIZ Dev · 建筑检视]";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [11.55 + 0.45 * s, 1.92, -5.55],
+                    look_target: [15.8, 1.38, -3.2],
+                    fov_deg: 58.0,
+                });
+            }
+            3 => {
+                // Beat 3 (`m97_03.png` @ f=186): ArchViz Dev + `[F12]` Tab 5 (`5 Gaps & % · 进度与缺口`) over sunlit Qinghe Plaza!
+                self.cinema_override = Some(CinemaScopeState {
+                    active: true,
+                    hud_clean: true,
+                    dof_focal_override: None,
+                    title_card: None,
+                });
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                self.world_map_extras = None;
+                step.archviz_mode = false;
+                if f == 152 {
+                    step.teleport_mm = Some((18_600, 8_600));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.28;
+                step.caption = m97_beat3_caption();
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [22.0 - 0.8 * s, 2.55, 8.2],
+                    look_target: [16.5, 1.38, 7.8],
+                    fov_deg: 47.0,
+                });
+            }
+            4 => {
+                // Beat 4 (`m97_04.png` @ f=244): Honest Dual-% `[M]` Song SRTM Worldview Atlas (UnifiedProgressSnapshot SSOT)!
+                self.cinema_override = None;
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.teleport_mm = None;
+                step.teleport_floor = None;
+                step.archviz_mode = false;
+                step.world_map_view = Some((0.39, [-148.0, 2.0], 19));
+                self.world_map_extras = Some((0, true, Some(18)));
+                step.time_of_day = 0.28;
+                step.caption = m97_beat4_caption();
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [21.5, 2.55, 8.2],
+                    look_target: [16.5, 1.38, 7.8],
+                    fov_deg: 47.0,
+                });
+            }
+            5 => {
+                // Beat 5 (`m97_05.png` @ f=301): Return to sunlit 2.39:1 CinemaScope in Zigong Salt Well so M96's Beat 5 modal doesn't double-show the Atlas!
+                self.cinema_override = Some(CinemaScopeState {
+                    active: true,
+                    hud_clean: true,
+                    dof_focal_override: None,
+                    title_card: None,
+                });
+                step.intent = PlayerIntent::default();
+                step.intent.set_weather = Some(0);
+                step.world_map_view = None;
+                self.world_map_extras = None;
+                step.archviz_mode = false;
+                if f == 268 {
+                    step.intent.travel_region =
+                        Some(jianghu_world::WorldRegionId::ZigongSaltWell as u8);
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                } else if f == 269 {
+                    step.teleport_mm = Some((-3_396_000, 3_606_000));
+                    step.teleport_floor = Some(0);
+                } else {
+                    step.teleport_mm = None;
+                    step.teleport_floor = None;
+                }
+                step.time_of_day = 0.29;
+                step.caption = "M97 Beat 5 · ArchViz Showcase Tour · Zigong Zhuotong Bamboo Salt Well (自贡卓筒盐井) · Clean 2.39:1 CinemaScope Inspection";
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [-3_407.0 + 7.5 * s, 11.8, 3_613.5 - 2.0 * s],
+                    look_target: [-3_400.5, 9.7, 3_596.5],
+                    fov_deg: 48.0,
+                });
+            }
+            13 => {
+                // Close-midground golden-dusk framing over Su Causeway, TeaBooth lanterns,
+                // Chabaixi performers, Stone Arch Bridge & lotus skiffs (clear of banner poles & horizon fog).
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_859.0 - 1.8 * s, 4.75, 2_216.8 - 0.5 * s],
+                    look_target: [1_851.8, 1.55, 2_206.8],
+                    fov_deg: 45.0,
+                });
+            }
+            14 => {
+                step.caption =
+                    "M97 Beat 14 · [F9] Safe-Frame HUD · Dual View [F10] & Report-70 Ledger";
+                step.controller_badge = Some(m97_beat14_badge());
+                step.archviz_pose = Some(ArchVizPose {
+                    eye_pos: [1_860.4 - 2.4 * s, 6.05, 2_217.6 - 0.5 * s],
+                    look_target: [1_852.4, 1.50, 2_206.8],
+                    fov_deg: 45.0,
+                });
+            }
+            15 => {
+                step.caption = "M97 Finale · Default Isometric Play vs ArchViz Dev [F10] + Report-70 Honest Gap Metrics Live · 双视角与诚实缺口评估";
+            }
+            _ => {}
+        }
+        step
+    }
+
+    /// Dedicated 1080p snapshot of the `[M]` Song Empire Worldview Map with dual honest metrics
+    /// sourced directly from `UnifiedProgressSnapshot::canonical()` (SSOT, zero hardcoded percentages).
     fn eval_world_map_coverage_shot(&mut self, frame: u32) -> ShowcaseStep {
-        self.world_map_extras = Some((0, true, Some(9))); // All 23 circuits + 12 Quest Pins + Wave 4 `岳麓书院讲学` selected
+        self.world_map_extras = Some((0, true, Some(18))); // All 23 Full 3D circuits + 19 Quest Pins + Wave 5B Zigong Salt Well selected
         let mut step = ShowcaseStep {
             intent: PlayerIntent::default(),
-            caption: "舆图大观 · M93 大宋二十三路交互覆盖图谱（16精雕实装 · 7流式商道 · 0待扩 · 24/24域100% · 89.3% · 12九州活动）",
+            caption: world_map_shot_caption(),
             target_zoom: 1.24,
             target_orbit_rad: 0.0,
             time_of_day: 0.28,
@@ -15044,7 +15601,7 @@ impl ShowcaseDirector {
             drawer_open: false,
             drawer_tab: None,
             ensure_full_rage: false,
-            world_map_view: Some((0.39, [-148.0, 2.0], 16)),
+            world_map_view: Some((0.39, [-148.0, 2.0], 19)),
             keyframe_name: if frame == 8 {
                 Some("world_map_coverage.png".to_owned())
             } else {
@@ -15059,5 +15616,146 @@ impl ShowcaseDirector {
         };
         step.intent.set_weather = Some(0);
         step
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_m97_title_hud_pose_and_keyframe_boundaries() {
+        let world = SimWorld::new(42, 256, 32, &jianghu_core::ContentRegistry::default());
+        let mut director = ShowcaseDirector::new(ShowcaseKind::DualViewGapEvalM97);
+        let mut keys = Vec::new();
+        let mut wrong_titles = Vec::new();
+        let mut jumps = Vec::new();
+        let mut previous: Option<[f32; 3]> = None;
+        for frame in 0..director.total_frames {
+            let step = director.evaluate(frame, &world);
+            let title = director
+                .cinema_override
+                .as_ref()
+                .and_then(|c| c.title_card)
+                .map(|c| c.0);
+            let expected = match frame {
+                0..=37 => Some("DUAL VIEW MODES · REPORT-70 GAP LEDGER"),
+                38..=855 => None,
+                _ => Some("ISO PLAY · ARCHVIZ DEV · HONEST METRICS"),
+            };
+            if title != expected {
+                wrong_titles.push(frame);
+            }
+            // Solar phase is also a simulation input. The older scene cues
+            // at 784 and 840 must not follow a change to the camera edit.
+            match frame {
+                783 => assert_eq!(step.time_of_day, 0.52),
+                784..=839 => assert_eq!(step.time_of_day, 0.41),
+                840..=899 => assert_eq!(step.time_of_day, 0.44),
+                _ => {}
+            }
+            if (790..=855).contains(&frame) {
+                assert_eq!(step.controller_badge, Some(m97_beat14_badge()));
+                let eye = step.archviz_pose.expect("West Lake HUD shot").eye_pos;
+                if let Some(last) = previous {
+                    let distance2: f32 = eye.iter().zip(last).map(|(a, b)| (a - b) * (a - b)).sum();
+                    if distance2 > 0.2 * 0.2 {
+                        jumps.push(frame);
+                    }
+                }
+                previous = Some(eye);
+            }
+            if let Some(key) = step.keyframe_name {
+                assert_eq!(key, format!("m97_{:02}.png", keys.len()));
+                keys.push(frame);
+            }
+        }
+        assert_eq!(director.total_frames, 900);
+        assert_eq!(
+            keys,
+            [
+                22, 71, 128, 186, 244, 302, 360, 418, 476, 534, 592, 650, 708, 766, 829, 882
+            ]
+        );
+        assert!(
+            wrong_titles.is_empty(),
+            "unexpected title frames: {wrong_titles:?}"
+        );
+        assert!(jumps.is_empty(), "unexpected camera cut: {jumps:?}");
+    }
+
+    #[test]
+    fn capture_tour_titles_follow_the_active_edit() {
+        use ShowcaseKind::*;
+        let world = SimWorld::new(42, 256, 32, &jianghu_core::ContentRegistry::default());
+        for kind in [
+            InteractiveFestivalsM84,
+            BiomechPropsFoliageM85,
+            AnatomyAegisHudM86,
+            InteriorGiShaftsM87,
+            TombGiMirrorPuzzleM88,
+            CompanionSquadM89,
+            CulinaryMasteryM90,
+            Wave4FrontiersM91,
+            BanquetTournamentM92,
+            WorldMapQuestM93,
+            Wave5ACitiesM94,
+            BountyBoardM95,
+            Wave5BEmpire100M96,
+        ] {
+            let mut director = ShowcaseDirector::new(kind);
+            let live = match kind {
+                BiomechPropsFoliageM85 | AnatomyAegisHudM86 | InteriorGiShaftsM87 => 56..840,
+                _ => 38..856,
+            };
+            for frame in 0..director.total_frames {
+                director.evaluate(frame, &world);
+                let card = director.cinema_override.as_ref().and_then(|c| c.title_card);
+                assert_eq!(
+                    card.is_none(),
+                    live.contains(&frame),
+                    "{kind:?} frame {frame}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn m101_showcase_m97_and_world_map_shot_pull_dynamically_from_unified_progress_ssot() {
+        let snap = UnifiedProgressSnapshot::canonical();
+        let content = jianghu_core::ContentRegistry::default();
+        let world = SimWorld::new(42, 256, 32, &content);
+
+        let mut dir_atlas = ShowcaseDirector::new(ShowcaseKind::WorldMapCoverageAtlas);
+        assert_eq!(
+            dir_atlas.current_caption,
+            snap.format_world_map_shot_caption()
+        );
+        let step_atlas = dir_atlas.evaluate(8, &world);
+        assert_eq!(step_atlas.caption, snap.format_world_map_shot_caption());
+
+        let mut dir_m97 = ShowcaseDirector::new(ShowcaseKind::DualViewGapEvalM97);
+        let beat3 = dir_m97.evaluate(180, &world);
+        assert_eq!(beat3.caption, snap.format_showcase_beat3_caption());
+
+        let beat4 = dir_m97.evaluate(244, &world);
+        assert_eq!(beat4.caption, snap.format_showcase_beat4_caption());
+
+        let beat14 = dir_m97.evaluate(810, &world);
+        assert_eq!(
+            beat14.controller_badge,
+            Some(snap.format_showcase_beat14_badge().as_str())
+        );
+
+        let _beat15 = dir_m97.evaluate(880, &world);
+        let subtitle = dir_m97
+            .cinema_override
+            .as_ref()
+            .and_then(|c| c.title_card)
+            .map(|(_, sub)| sub);
+        assert_eq!(
+            subtitle,
+            Some(snap.format_showcase_finale_subtitle().as_str())
+        );
     }
 }

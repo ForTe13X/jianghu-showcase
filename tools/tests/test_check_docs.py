@@ -607,5 +607,87 @@ class TestDocstringContract(unittest.TestCase):
                 self.assertTrue((REPO / rel).is_file(), f"扫描面里的 {rel} 不存在")
 
 
+class TestGateScopeReconciliation(unittest.TestCase):
+    """M104-Progress: Godot 9-gate baseline vs Bevy/Unified governance gate separation.
+
+    Ensures Bevy/Unified Python gates (`check_progress_sync`, `check_critic_ratchet`) are
+    reported cleanly under `bevy_python_gates` without inflating Godot's 9-gate baseline
+    OR weakening D-20 / D-22 regression nails for unclassified new `tools/check_*.py` scripts.
+    """
+
+    SCRATCH_ROOT = Path(r"E:\tmp\jianghu\check_docs_test_scratch")
+
+    def _scratch_dir(self):
+        self.SCRATCH_ROOT.mkdir(parents=True, exist_ok=True)
+        return tempfile.TemporaryDirectory(dir=str(self.SCRATCH_ROOT))
+
+    def test_godot_and_bevy_gates_partition_all_check_scripts(self):
+        godot_gates = cd.list_gate_names(REPO)
+        bevy_gates = cd.list_bevy_gate_names(REPO)
+        all_gates = cd.list_all_python_gate_names(REPO)
+
+        self.assertEqual(set(godot_gates) & set(bevy_gates), set(),
+                         "Godot and Bevy/Unified gate sets must be strictly disjoint")
+        self.assertEqual(sorted(godot_gates + bevy_gates), all_gates,
+                         "Partition must cover every tools/check_*.py on disk with zero silent drops")
+        self.assertEqual(len(godot_gates), 7)
+        self.assertEqual(cd.measure(REPO)["gate_total"], 9)
+        self.assertEqual(bevy_gates, ["check_critic_ratchet", "check_progress_sync"])
+        self.assertEqual(cd.measure(REPO)["bevy_python_gates"], 2)
+
+    def test_unclassified_new_check_script_still_joins_godot_roster(self):
+        """Anti-weakening negative control: any new unclassified `check_*.py` still joins Godot's roster."""
+        with self._scratch_dir() as td:
+            tools = Path(td) / "tools"
+            tools.mkdir()
+            for name in ["check_alpha.py", "check_progress_sync.py", "check_brand_new.py"]:
+                (tools / name).write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+            self.assertEqual(cd.list_gate_names(Path(td)), ["check_alpha", "check_brand_new"])
+            self.assertEqual(cd.list_bevy_gate_names(Path(td)), ["check_progress_sync"])
+            self.assertEqual(cd.count_python_gates(Path(td)), 2)
+            self.assertEqual(cd.count_bevy_python_gates(Path(td)), 1)
+
+    def test_bevy_scope_marker_routes_future_bevy_gate_cleanly(self):
+        """A future Bevy gate declaring `GATE_SCOPE = "bevy"` routes to Bevy without editing check_docs.py."""
+        with self._scratch_dir() as td:
+            tools = Path(td) / "tools"
+            tools.mkdir()
+            (tools / "check_godot_only.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+            (tools / "check_future_bevy.py").write_text(
+                '#!/usr/bin/env python3\nGATE_SCOPE = "bevy"\n', encoding="utf-8"
+            )
+            self.assertEqual(cd.list_gate_names(Path(td)), ["check_godot_only"])
+            self.assertEqual(cd.list_bevy_gate_names(Path(td)), ["check_future_bevy"])
+
+    def test_facts_prints_both_godot_and_bevy_rosters(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = cd.main(["--facts"])
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("Bevy/Unified Python", out)
+        for gate in cd.list_gate_names(REPO):
+            self.assertIn(gate, out)
+        for gate in cd.list_bevy_gate_names(REPO):
+            self.assertIn(gate, out)
+
+    def test_non_readme_godot_docs_are_zero_drift_and_readme_has_zero_gate_or_roster_drift(self):
+        """All 5 non-README DOC_TARGETS pass with 0 findings & 0 gaps; README has 0 gate/roster errors."""
+        facts = cd.measure(REPO)
+        roster = cd.list_gate_names(REPO)
+        non_readme = [d for d in cd.DOC_TARGETS if d != "README.md"]
+        findings, scanned = cd.scan_paths(non_readme, facts, repo=REPO)
+        gaps = cd.scan_roster_paths(non_readme, roster, repo=REPO)
+        self.assertEqual(scanned, len(non_readme))
+        self.assertEqual(findings, [], f"Unexpected findings in non-README docs: {findings}")
+        self.assertEqual(gaps, [], f"Unexpected roster gaps in non-README docs: {gaps}")
+
+        readme_findings, _ = cd.scan_paths(["README.md"], facts, repo=REPO)
+        readme_gaps = cd.scan_roster_paths(["README.md"], roster, repo=REPO)
+        readme_gate_findings = [f for f in readme_findings if f.fact in cd.GATE_COUNT_FACTS]
+        self.assertEqual(readme_gate_findings, [], f"Unexpected README gate findings: {readme_gate_findings}")
+        self.assertEqual(readme_gaps, [], f"Unexpected README roster gaps: {readme_gaps}")
+
+
 if __name__ == "__main__":
     unittest.main()

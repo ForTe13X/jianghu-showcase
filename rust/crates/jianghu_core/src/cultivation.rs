@@ -28,6 +28,8 @@ pub const MAX_JADE_SOCKETS: usize = 3;
 pub const EQUIP_SLOT_COUNT: usize = 8;
 /// Hoarding satchel capacity for raided/forged spare gear.
 pub const MAX_STASH_GEAR: usize = 48;
+/// Spare gems that can be carried outside equipment sockets.
+pub const MAX_SPARE_JADES: usize = 48;
 
 /// Classic five-tier zero-P2W loot rarity earned exclusively through raids, hunting, and forging.
 #[derive(
@@ -561,6 +563,9 @@ pub struct HeroPantry {
     pub clues_found: u8,
     #[serde(default)]
     pub cases_solved: u8,
+    /// Paid visits at Zhang’s Qinghe counter. Old character saves start at zero.
+    #[serde(default)]
+    pub lotus_receipts: u16,
 }
 
 impl HeroPantry {
@@ -574,6 +579,7 @@ impl HeroPantry {
             rest_buff_ticks: 0,
             clues_found: 0,
             cases_solved: 0,
+            lotus_receipts: 0,
         }
     }
 
@@ -641,6 +647,9 @@ pub struct SaveSnapshot {
 }
 
 impl SaveSnapshot {
+    // Character and raid data are bounded. Refuse oversized or growing slot files.
+    const MAX_BYTES: u64 = 1 << 20;
+
     pub fn to_json_pretty(&self) -> Result<String, String> {
         serde_json::to_string_pretty(self).map_err(|e| format!("serialize save failed: {e}"))
     }
@@ -658,15 +667,38 @@ impl SaveSnapshot {
     }
 
     pub fn write_to_path(&self, path: &std::path::Path) -> Result<(), String> {
+        use std::io::Write;
+        let json = self.to_json_pretty()?;
+        if json.len() as u64 > Self::MAX_BYTES {
+            return Err("save exceeds slot size limit".to_owned());
+        }
+        let mut sibling = path.file_name().ok_or("invalid slot path")?.to_owned();
+        sibling.push(".pending");
+        let staging = path.with_file_name(sibling);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("create save dir failed: {e}"))?;
         }
-        let json = self.to_json_pretty()?;
-        std::fs::write(path, json.as_bytes()).map_err(|e| format!("write save failed: {e}"))
+        // Never truncate a valid slot or take over another writer's staging file.
+        let mut out = std::fs::File::create_new(&staging)
+            .map_err(|e| format!("create staging file failed: {e}"))?;
+        let written = out.write_all(json.as_bytes()).and_then(|()| out.sync_all());
+        drop(out);
+        if let Err(e) = written.and_then(|()| std::fs::rename(&staging, path)) {
+            let _ = std::fs::remove_file(&staging);
+            return Err(format!("replace save failed: {e}"));
+        }
+        Ok(())
     }
 
     pub fn read_from_path(path: &std::path::Path) -> Result<Self, String> {
-        let raw = std::fs::read_to_string(path).map_err(|e| format!("read save failed: {e}"))?;
+        use std::io::Read;
+        let mut raw = String::new();
+        std::fs::File::open(path)
+            .and_then(|f| f.take(Self::MAX_BYTES + 1).read_to_string(&mut raw))
+            .map_err(|e| format!("read save failed: {e}"))?;
+        if raw.len() as u64 > Self::MAX_BYTES {
+            return Err("save exceeds slot size limit".to_owned());
+        }
         Self::from_json(&raw)
     }
 }
@@ -684,6 +716,13 @@ fn intern_maker_or_provenance_zh(raw: &str) -> &'static str {
         "行者亲铸" => "行者亲铸",
         "清河酒楼" => "清河酒楼",
         "悬案告破" => "悬案告破",
+        "玄铁打铁铺" => "玄铁打铁铺",
+        "姑苏桃花坞" => "姑苏桃花坞",
+        "地宫秘藏" => "地宫秘藏",
+        "地宫主陵" => "地宫主陵",
+        "日晷玄玉秘库" => "日晷玄玉秘库",
+        "传世地宫遗珍" => "传世地宫遗珍",
+        "地宫主陵遗珍" => "地宫主陵遗珍",
         _ => "江湖旧藏",
     }
 }
@@ -710,6 +749,10 @@ fn intern_treasure_name_zh(raw: &str) -> &'static str {
         "汴京清明长卷摹本" => "汴京清明长卷摹本",
         "天山寒玉如意" => "天山寒玉如意",
         "赤铜八卦炼丹鼎" => "赤铜八卦炼丹鼎",
+        "玄甲镇陵枪" => "玄甲镇陵枪",
+        "玄冥冰魄扇" => "玄冥冰魄扇",
+        "赤焰苍龙剑" => "赤焰苍龙剑",
+        "镇岳方天画戟" => "镇岳方天画戟",
         _ => "前朝古器",
     }
 }
@@ -2718,7 +2761,8 @@ impl HeroBuild {
             };
             CraftedItem {
                 slot: si.slot,
-                rarity: ItemRarity::from_stars(stars),
+                // Tomb relics can have a higher rarity than their base star roll.
+                rarity: si.rarity,
                 name_zh: si.name_zh.clone(),
                 maker_zh: intern_maker_or_provenance_zh(&si.maker_zh),
                 stars,
@@ -2735,7 +2779,7 @@ impl HeroBuild {
         build.spare_jades = saved
             .spare_jades
             .iter()
-            .take(48)
+            .take(MAX_SPARE_JADES)
             .map(|g| JadeGem::new(g.kind, g.tier))
             .filter(|g| !g.is_empty())
             .collect();
@@ -2745,10 +2789,11 @@ impl HeroBuild {
             .take(MAX_STASH_GEAR)
             .map(load_item)
             .collect();
+        // The common drop table stops at 36, but a tomb boss can grant a relic
+        // beyond that number. Preserve every entry from the size-bounded slot.
         build.treasures = saved
             .treasures
             .iter()
-            .take(36)
             .map(|t| TreasureRelic {
                 name_zh: intern_treasure_name_zh(&t.name_zh),
                 provenance_zh: intern_maker_or_provenance_zh(&t.provenance_zh),
@@ -2873,7 +2918,7 @@ impl HeroBuild {
         };
         let tier = item.stars.div_ceil(2).clamp(1, 3);
         let gem = JadeGem::new(kind, tier);
-        if self.spare_jades.len() < 48 {
+        if self.spare_jades.len() < MAX_SPARE_JADES {
             self.spare_jades.push(gem);
         }
         Some((item.name_zh, coins, gem))
@@ -2968,7 +3013,7 @@ impl HeroBuild {
             let kind = JadeInlay::random_kind(rng.next_u32());
             let tier = (gem_floor + u8::from(rng.chance_bps(3_200))).min(MAX_JADE_TIER);
             let gem = JadeGem::new(kind, tier);
-            if self.spare_jades.len() < 48 {
+            if self.spare_jades.len() < MAX_SPARE_JADES {
                 self.spare_jades.push(gem);
             }
             out.push(LootDrop::Gem(gem));
@@ -3027,7 +3072,7 @@ impl HeroBuild {
                 rng.range_i32(1, 2) as u8
             };
             let gem = JadeGem::new(kind, tier);
-            if self.spare_jades.len() < 48 {
+            if self.spare_jades.len() < MAX_SPARE_JADES {
                 self.spare_jades.push(gem);
             }
             Some(LootDrop::Gem(gem))
@@ -3095,6 +3140,9 @@ impl HeroBuild {
             .u32(self.stash_gear.len() as u32)
             .u32(self.spare_jades.len() as u32)
             .u32(self.treasures.len() as u32);
+        if self.pantry.lotus_receipts > 0 {
+            h.u32(u32::from(self.pantry.lotus_receipts));
+        }
         for c in self.pantry.counts {
             h.u32(u32::from(c));
         }

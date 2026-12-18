@@ -1179,7 +1179,7 @@ pub struct MetricScaleSpec {
 
 /// Canonical Northern Song world metric parity manifest (`1.72 m` human anchor, `[0.80x, 1.25x]` parity,
 /// covering Core Hub + Waves 1–3 complete 21-region Song Empire signature structures, vessels & fauna).
-pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 77] = [
+pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 86] = [
     MetricScaleSpec {
         asset: "HM08_Citizen",
         rendered_m: 1.72,
@@ -1731,6 +1731,72 @@ pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 77] = [
         asset: "M92_HeirloomSpiceTreasureChest",
         rendered_m: 1.020,
         real_target_m: 0.96,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M94 Wave 5A Corridor City Monument GLBs (`AR7 77 -> 80`, `16/16` Blender 5.3 sculpted packs)
+    MetricScaleSpec {
+        asset: "M94_JingdezhenDragonKilnChimney",
+        rendered_m: 5.050,
+        real_target_m: 5.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M94_YellowCraneBronzeBellTower",
+        rendered_m: 5.020,
+        real_target_m: 4.95,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M94_LushanWhiteDeerStoneGate",
+        rendered_m: 4.860,
+        real_target_m: 4.80,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M95 Imperial Bounty & Merchant Guild Commission Board GLBs (`AR7 80 -> 82`, `17/17` Blender 5.3 packs)
+    MetricScaleSpec {
+        asset: "M95_ImperialBountyNoticeBoard",
+        rendered_m: 2.930,
+        real_target_m: 2.85,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M95_GuildCommissionScaleDesk",
+        rendered_m: 1.380,
+        real_target_m: 1.35,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    // M96 Wave 5B Final Graduation Monument GLBs (`AR7 82 -> 86`, `18/18` Blender 5.3 sculpted packs — 100.0% 23/23 Empire!)
+    MetricScaleSpec {
+        asset: "M96_BianheDoubleSluiceWinch",
+        rendered_m: 5.060,
+        real_target_m: 5.00,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M96_CangzhouSaltGranaryTower",
+        rendered_m: 5.220,
+        real_target_m: 5.10,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M96_LuzhouTeaHorseRelayArch",
+        rendered_m: 5.000,
+        real_target_m: 4.95,
+        min_ratio: 0.80,
+        max_ratio: 1.25,
+    },
+    MetricScaleSpec {
+        asset: "M96_ZigongZhuotongSaltDerrick",
+        rendered_m: 5.220,
+        real_target_m: 5.20,
         min_ratio: 0.80,
         max_ratio: 1.25,
     },

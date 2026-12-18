@@ -1383,7 +1383,7 @@ pub fn run_persona_playtest(
             && step.is_multiple_of(2_500)
         {
             save_roundtrips_checked += 1;
-            let snap = world.export_save_snapshot(seed);
+            let snap = world.export_save_snapshot();
             match snap
                 .to_json_pretty()
                 .ok()
@@ -1394,8 +1394,8 @@ pub fn run_persona_playtest(
                     let pre_tier = world.raid_tier;
                     let pre_stash = world.hero_build.stash_gear.len();
                     let pre_chests = world.chest_opened.clone();
-                    world.apply_save_snapshot(&parsed);
-                    if world.hero_build.copper_wen != pre_copper
+                    if world.apply_save_snapshot(&parsed).is_err()
+                        || world.hero_build.copper_wen != pre_copper
                         || world.raid_tier != pre_tier
                         || world.hero_build.stash_gear.len() != pre_stash
                         || world.chest_opened != pre_chests

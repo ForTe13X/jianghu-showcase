@@ -1,6 +1,14 @@
 //! Standalone performance & determinism verifier for the 100,000+ Song Dynasty simulation.
 
-use jianghu_core::{ContentRegistry, RngService, RngStreamId, rng::mix_u64};
+mod m102_macro_interiors_audit;
+mod m104_spec_plane_audit;
+mod m105_living_campaign_audit;
+mod m99_zeroclip_audit;
+
+use jianghu_core::{
+    CompletionRollup, ContentRegistry, RngService, RngStreamId, UnifiedProgressSnapshot,
+    rng::mix_u64,
+};
 use jianghu_sim::{
     CompactSongEmpireSoa, DEFAULT_POPULATION, DT_60HZ_Q16, HashedTimingWheel, PlayerIntent,
     SimWorld, active_backend, eval_song_soft_batch_aot, eval_song_soft_batch_vm,
@@ -14,7 +22,8 @@ use jianghu_sim::{
     run_domain_reality_audit, run_m49_narrative_life_exam, run_m50_autonomous_playtest_suite,
 };
 use jianghu_world::{
-    REGION_AREA_KM2, REGION_SPAN_KM, SettlementScene, SongRegionAtlas, run_city_arch_critic,
+    REGION_AREA_KM2, REGION_SPAN_KM, SettlementScene, SongRegionAtlas,
+    outer_bosses_crypts::run_m106_outer_bosses_crypts_audit, run_city_arch_critic,
 };
 use std::{
     cmp::Reverse, collections::BinaryHeap, env, hint::black_box, path::PathBuf, time::Instant,
@@ -32,6 +41,12 @@ fn main() {
     let mut run_m67_anthro_critic = false;
     let mut run_m68_city_arch_critic = false;
     let mut run_m80_combat_critic = false;
+    let mut run_m97_gap_audit = false;
+    let mut run_m99_zeroclip_audit = false;
+    let mut run_m102_macro_interiors_audit = false;
+    let mut run_m104_spec_plane_audit = false;
+    let mut run_m105_living_campaign_audit = false;
+    let mut run_m106_outer_bosses_crypts_audit = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -74,6 +89,24 @@ fn main() {
             }
             "--m80-combat-critic" => {
                 run_m80_combat_critic = true;
+            }
+            "--m97-gap-audit" | "--unified-progress" => {
+                run_m97_gap_audit = true;
+            }
+            "--m99-zeroclip-audit" => {
+                run_m99_zeroclip_audit = true;
+            }
+            "--m102-macro-interiors-audit" => {
+                run_m102_macro_interiors_audit = true;
+            }
+            "--m104-spec-plane-audit" => {
+                run_m104_spec_plane_audit = true;
+            }
+            "--m105-living-campaign-audit" => {
+                run_m105_living_campaign_audit = true;
+            }
+            "--m106-outer-bosses-crypts-audit" => {
+                run_m106_outer_bosses_crypts_audit = true;
             }
             _ => {}
         }
@@ -228,6 +261,158 @@ fn main() {
     if run_m80_combat_critic {
         run_m80_combat_critic_suite();
     }
+    if run_m97_gap_audit {
+        run_m97_gap_audit_suite(&repo_root);
+    }
+    if run_m99_zeroclip_audit {
+        m99_zeroclip_audit::run_m99_zeroclip_audit_suite(&repo_root);
+    }
+    if run_m102_macro_interiors_audit {
+        m102_macro_interiors_audit::run_m102_macro_interiors_audit_suite(&repo_root);
+    }
+    if run_m104_spec_plane_audit {
+        m104_spec_plane_audit::run_m104_spec_plane_audit_suite(&repo_root);
+    }
+    if run_m105_living_campaign_audit {
+        m105_living_campaign_audit::run_m105_living_campaign_audit_suite(&repo_root);
+    }
+    if run_m106_outer_bosses_crypts_audit {
+        run_m106_outer_bosses_crypts_audit_suite(&repo_root);
+    }
+}
+
+fn run_m106_outer_bosses_crypts_audit_suite(repo_root: &std::path::Path) {
+    println!(
+        "\n=== M106 Outer Wave 4-5B Bespoke Boss Encounters & Secret Underground Crypts Audit (外域十城首领战与地下暗窟审计) ==="
+    );
+    let t0 = Instant::now();
+    let rep1 = run_m106_outer_bosses_crypts_audit();
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1_000.0;
+    let rep2 = run_m106_outer_bosses_crypts_audit();
+    let determinism_ok = rep1 == rep2 && rep1.state_hash == rep2.state_hash;
+
+    for e in &rep1.entries {
+        let b = &e.pair.boss;
+        let c = &e.pair.crypt;
+        let dc = &e.boss_validation.difficulty_curve;
+        println!(
+            "  [R{:02} W{}] {:<34} | ph={} R={:.2}m sk={:>5} nov={:>5} | crypt={:<28} ({:<14}) d={:.2}m rm={}/{} prp={} sep={:.2}m | [{}]",
+            e.pair.region_index,
+            e.pair.wave,
+            b.title_en,
+            b.phases.len(),
+            b.arena_clearance_radius_mm as f64 * 0.001,
+            CompletionRollup::fmt_pct_x10(dc.skilled_win_rate_bps),
+            CompletionRollup::fmt_pct_x10(dc.novice_win_rate_bps),
+            c.name_en,
+            c.trigger.label_en(),
+            c.underground_depth_mm as f64 * 0.001,
+            e.crypt_validation.reachable_room_count,
+            e.crypt_validation.room_count,
+            e.crypt_validation.destructible_prop_count,
+            e.crypt_validation.min_doorway_separation_mm as f64 * 0.001,
+            if e.passed { "PASS" } else { "FAIL" },
+        );
+    }
+
+    let md1 = rep1.render_markdown();
+    let md2 = rep2.render_markdown();
+    let md_byte_exact = md1 == md2;
+
+    println!(
+        "M106_OUTER_BOSSES_CRYPTS_SUMMARY : all_passed={} | det_2x2={} | md_byte_exact={} | cities={}/{} | bosses={}/{} (phases={}) | crypts={}/{} (rooms={}, props={}) | skilled={} vs novice={} | min_arena_r={:.2}m | min_depth={:.2}m | min_door_sep={:.2}m | neg_6of6={} | elapsed={elapsed_ms:.2} ms | hash={}",
+        rep1.all_passed,
+        determinism_ok,
+        md_byte_exact,
+        rep1.cities_passed,
+        rep1.cities_total,
+        rep1.bosses_passed,
+        rep1.cities_total,
+        rep1.total_boss_phases,
+        rep1.crypts_passed,
+        rep1.cities_total,
+        rep1.total_subterranean_rooms,
+        rep1.total_destructible_props,
+        CompletionRollup::fmt_pct_x10(rep1.skilled_win_rate_mean_bps),
+        CompletionRollup::fmt_pct_x10(rep1.novice_win_rate_mean_bps),
+        rep1.min_arena_radius_mm as f64 * 0.001,
+        rep1.min_crypt_depth_mm as f64 * 0.001,
+        rep1.min_doorway_separation_mm as f64 * 0.001,
+        rep1.negative_controls.all_passed,
+        rep1.state_hash.short_hex(),
+    );
+
+    let out_dir = repo_root.join("reports/bevy_showcase");
+    std::fs::create_dir_all(&out_dir).expect("failed to create reports/bevy_showcase directory");
+    let md_path = out_dir.join("M106_OUTER_BOSSES_CRYPTS_AUDIT.md");
+    std::fs::write(&md_path, &md1)
+        .expect("failed to write reports/bevy_showcase/M106_OUTER_BOSSES_CRYPTS_AUDIT.md");
+    println!(
+        "[m106_outer_bosses_crypts_audit] Report written: {}",
+        md_path.display()
+    );
+
+    assert!(
+        rep1.all_passed && determinism_ok && md_byte_exact,
+        "M106 outer bosses & secret crypts audit failed invariants (all_passed={}, det_2x2={}, md_byte_exact={})!",
+        rep1.all_passed,
+        determinism_ok,
+        md_byte_exact,
+    );
+}
+
+fn run_m97_gap_audit_suite(repo_root: &std::path::Path) {
+    println!("\n=== M97-M101 Report-70 Unified Progress & Gap-Aware Completion Ledger (SSOT) ===");
+    let snap = UnifiedProgressSnapshot::canonical();
+    let roll = &snap.rollup;
+    for p in snap.pillars {
+        println!(
+            "  [{:<8}] {:<24} | Breadth={:>5} | Depth={:>5} | Eff={:>5} | Gap=-{:>5} | {}",
+            p.severity.label_en(),
+            p.code,
+            CompletionRollup::fmt_pct_x10(p.breadth_bps),
+            CompletionRollup::fmt_pct_x10(p.depth_bps),
+            CompletionRollup::fmt_pct_x10(p.effective_bps()),
+            CompletionRollup::fmt_pct_x10(p.depth_gap_bps()),
+            p.open_gaps_en,
+        );
+    }
+    println!(
+        "M97_GAP_SUMMARY : milestone={} | geo={} ({}/{}) | honest_overall={} ({}bps) | unclosed_gap={} | breadth_mean={} | depth_mean={} | worst3_tail={} | proxy_inflation=+{} | crit={} high={} mod={} | hash={}",
+        snap.milestone_tag,
+        CompletionRollup::fmt_pct_x10(snap.geo_coverage_bps),
+        snap.geo_circuits_full,
+        snap.geo_circuits_total,
+        CompletionRollup::fmt_pct_x10(roll.honest_overall_bps),
+        roll.honest_overall_bps,
+        CompletionRollup::fmt_pct_x10(roll.unclosed_gap_bps),
+        CompletionRollup::fmt_pct_x10(roll.breadth_mean_bps),
+        CompletionRollup::fmt_pct_x10(roll.depth_mean_bps),
+        CompletionRollup::fmt_pct_x10(roll.worst3_depth_bps),
+        CompletionRollup::fmt_pct_x10(roll.proxy_inflation_bps),
+        roll.critical_gap_count,
+        roll.high_gap_count,
+        roll.moderate_gap_count,
+        snap.state_hash_hex(),
+    );
+    let out_dir = repo_root.join("reports/bevy_showcase");
+    std::fs::create_dir_all(&out_dir).expect("failed to create reports/bevy_showcase directory");
+
+    let md_path = out_dir.join("M97_GAP_COMPLETION_LEDGER.md");
+    std::fs::write(&md_path, snap.to_markdown())
+        .expect("failed to write M97_GAP_COMPLETION_LEDGER.md");
+    println!(
+        "[unified_progress] Markdown written : {}",
+        md_path.display()
+    );
+
+    let json_path = out_dir.join("UNIFIED_PROGRESS_SNAPSHOT.json");
+    std::fs::write(&json_path, snap.to_json())
+        .expect("failed to write UNIFIED_PROGRESS_SNAPSHOT.json");
+    println!(
+        "[unified_progress] JSON written     : {}",
+        json_path.display()
+    );
 }
 
 fn run_m80_combat_critic_suite() {

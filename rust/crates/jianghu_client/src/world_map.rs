@@ -91,8 +91,8 @@ impl MapCategory {
 
     const fn label_for(self, locale: jianghu_core::UiLocale) -> &'static str {
         match locale {
-            jianghu_core::UiLocale::En => self.label_en(),
-            _ => self.label_zh(),
+            jianghu_core::UiLocale::Zh => self.label_zh(),
+            _ => self.label_en(),
         }
     }
 }
@@ -134,6 +134,22 @@ impl CircuitCoverageTier {
             Self::Handcrafted3D => "精雕实装",
             Self::StreamedCorridor => "流式商道",
             Self::MacroPlanned => "宏观待扩",
+        }
+    }
+
+    pub const fn label_en(self) -> &'static str {
+        match self {
+            Self::Handcrafted3D => "Full 3D",
+            Self::StreamedCorridor => "Corridor",
+            Self::MacroPlanned => "Macro",
+        }
+    }
+
+    pub const fn weight_pct(self) -> u8 {
+        match self {
+            Self::Handcrafted3D => 100,
+            Self::StreamedCorridor => 65,
+            Self::MacroPlanned => 35,
         }
     }
 
@@ -232,7 +248,17 @@ impl EmpireQuestCategory {
             Self::Culinary => "神级庖厨灶台",
             Self::Tomb => "地宫铜镜秘窟",
             Self::Companion => "侠侣三杰营地",
-            Self::Frontier => "第四波边疆名胜",
+            Self::Frontier => "边疆名胜实景",
+        }
+    }
+
+    pub const fn label_en(self) -> &'static str {
+        match self {
+            Self::Banquet => "Imperial Banquet",
+            Self::Culinary => "Culinary Hearth",
+            Self::Tomb => "Mirror Crypt",
+            Self::Companion => "Companion Camp",
+            Self::Frontier => "Frontier Landmark",
         }
     }
 
@@ -262,9 +288,9 @@ pub struct EmpireQuestPin {
     pub activity_idx: u8,
 }
 
-/// 12 live Song Empire Quest & Activity pins covering Banquets (M92), Culinary Hearths (M90),
-/// Optical Mirror Crypts (M88), Companion Squad Camp (M89), and Wave 4 Frontiers (M91).
-pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 12] = [
+/// 19 live Song Empire Quest & Activity pins covering Banquets (M92), Culinary Hearths (M90),
+/// Optical Mirror Crypts (M88), Companion Squad Camp (M89), Wave 4 (M91), Wave 5A (M94) & Wave 5B Final Graduation (M96 — 100.0%!).
+pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     EmpireQuestPin {
         title_zh: "清河春茗御宴",
         subtitle_zh: "京东东路 · 御宴食神大会 (春)",
@@ -385,6 +411,76 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 12] = [
         offset_px: [16.0, -15.0],
         activity_idx: 2,
     },
+    EmpireQuestPin {
+        title_zh: "Jingdezhen Kilns · 景德镇御窑",
+        subtitle_zh: "Jiangnan East · 江南东路 · Wave 5A (M94)",
+        desc_zh: "Imperial vaulted brick dragon-kiln, Qingbai porcelain drying racks & Chang River barge wharf (昌江龙窑与青白瓷运).",
+        category: EmpireQuestCategory::Frontier,
+        circuit_id: 13,
+        region: WorldRegionId::JingdezhenKiln,
+        offset_px: [16.0, -15.0],
+        activity_idx: 3,
+    },
+    EmpireQuestPin {
+        title_zh: "Yellow Crane Bell · 武昌黄鹤楼",
+        subtitle_zh: "Jinghu North · 荆湖北路 · Wave 5A (M94)",
+        desc_zh: "Chu bronze bell pavilion on Snake Hill bluff overlooking the Yangtze-Han confluence & painted Huafang (黄鹤鸣钟与江汉画舫).",
+        category: EmpireQuestCategory::Frontier,
+        circuit_id: 15,
+        region: WorldRegionId::WuchangYellowCrane,
+        offset_px: [-16.0, -15.0],
+        activity_idx: 4,
+    },
+    EmpireQuestPin {
+        title_zh: "White Deer Academy · 庐山白鹿洞",
+        subtitle_zh: "Jiangnan West · 江南西路 · Wave 5A (M94)",
+        desc_zh: "Moss-weathered Lushan granite academy gate, Lisheng lecture hall & Five-Old-Peaks sanctuary pines (白鹿书院与五老云松).",
+        category: EmpireQuestCategory::Frontier,
+        circuit_id: 14,
+        region: WorldRegionId::LushanWhiteDeer,
+        offset_px: [16.0, -15.0],
+        activity_idx: 5,
+    },
+    EmpireQuestPin {
+        title_zh: "Bianhe Canal Lock · 汴河运河大闸",
+        subtitle_zh: "Jingdong West · 京东西路 · Wave 5B (M96)",
+        desc_zh: "Double pound-lock sluice & timber winch gate regulating Northern Song imperial grain barges on the Bianhe Canal (汴河复闸漕运).",
+        category: EmpireQuestCategory::Frontier,
+        circuit_id: 2,
+        region: WorldRegionId::BianheCanalLock,
+        offset_px: [-16.0, -15.0],
+        activity_idx: 6,
+    },
+    EmpireQuestPin {
+        title_zh: "Cangzhou Salt Granary · 沧州御河盐仓",
+        subtitle_zh: "Hebei East · 河北东路 · Wave 5B (M96)",
+        desc_zh: "Imperial River maritime salt granary watchtower, customs scale desk & Changlu sea-salt barges (长芦御河盐仓).",
+        category: EmpireQuestCategory::Frontier,
+        circuit_id: 5,
+        region: WorldRegionId::CangzhouSaltGranary,
+        offset_px: [16.0, -15.0],
+        activity_idx: 7,
+    },
+    EmpireQuestPin {
+        title_zh: "Luzhou Tea-Horse Post · 庐州茶马驿城",
+        subtitle_zh: "Huainan West · 淮南西路 · Wave 5B (M96)",
+        desc_zh: "Brick-and-cedar imperial courier relay archway, Lu'an tea tasting pavilion & Huainan dispatch board (江淮茶马官驿).",
+        category: EmpireQuestCategory::Frontier,
+        circuit_id: 11,
+        region: WorldRegionId::LuzhouTeaPost,
+        offset_px: [-16.0, -15.0],
+        activity_idx: 8,
+    },
+    EmpireQuestPin {
+        title_zh: "Zigong Salt Well · 自贡卓筒盐井",
+        subtitle_zh: "Zizhou · 梓州路 · Wave 5B (M96)",
+        desc_zh: "Northern Song deep-drilled Zhuotong bamboo salt-well derricks, brine boiling kilns & Shu bamboo valley (自贡卓筒天车盐井).",
+        category: EmpireQuestCategory::Frontier,
+        circuit_id: 19,
+        region: WorldRegionId::ZigongSaltWell,
+        offset_px: [16.0, -15.0],
+        activity_idx: 9,
+    },
 ];
 
 /// Authoritative per-circuit work coverage & completion specification across all 23 Northern Song circuits.
@@ -426,12 +522,12 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
     CircuitWorkCoverage {
         circuit_id: 2,
         short_zh: "京东西",
-        tier: CircuitCoverageTier::StreamedCorridor,
-        coverage_pct: 65,
-        playable_regions: 0,
-        landmarks_zh: "汴河漕运干道·12商队走廊",
-        milestone_tag: "M72 24km流式商道",
-        pillars_mask: 0b00_0111,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "Bianhe Grand Canal Lock · 汴河运河大闸·漕运粮埠",
+        milestone_tag: "M96 Wave5B Bianhe Canal Lock · 汴河大闸",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 3,
@@ -456,12 +552,12 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
     CircuitWorkCoverage {
         circuit_id: 5,
         short_zh: "河北东",
-        tier: CircuitCoverageTier::StreamedCorridor,
-        coverage_pct: 65,
-        playable_regions: 0,
-        landmarks_zh: "御河粮道·边塞驿网",
-        milestone_tag: "M72 24km流式商道",
-        pillars_mask: 0b00_0111,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "Cangzhou Salt Granary · 沧州御河盐仓·长芦官埠",
+        milestone_tag: "M96 Wave5B Cangzhou Salt Granary · 沧州盐仓",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 6,
@@ -516,12 +612,12 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
     CircuitWorkCoverage {
         circuit_id: 11,
         short_zh: "淮南西",
-        tier: CircuitCoverageTier::StreamedCorridor,
-        coverage_pct: 65,
-        playable_regions: 0,
-        landmarks_zh: "江淮米茶转运干道",
-        milestone_tag: "M72 24km流式商道",
-        pillars_mask: 0b00_0111,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "Luzhou Tea-Horse Post · 庐州茶马驿城·六安茗阁",
+        milestone_tag: "M96 Wave5B Luzhou Tea-Horse Post · 庐州茶马",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 12,
@@ -536,32 +632,32 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
     CircuitWorkCoverage {
         circuit_id: 13,
         short_zh: "江南东",
-        tier: CircuitCoverageTier::StreamedCorridor,
-        coverage_pct: 65,
-        playable_regions: 0,
-        landmarks_zh: "饶州景德窑·长江丝瓷航道",
-        milestone_tag: "M72 24km流式商道",
-        pillars_mask: 0b00_0111,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "Jingdezhen Imperial Kilns · 景德镇御窑龙窑·昌江瓷埠",
+        milestone_tag: "M94 Wave5A Jingdezhen Kilns · 景德御窑",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 14,
         short_zh: "江南西",
-        tier: CircuitCoverageTier::StreamedCorridor,
-        coverage_pct: 65,
-        playable_regions: 0,
-        landmarks_zh: "赣江茶盐商道·大庾岭驿",
-        milestone_tag: "M72 24km流式商道",
-        pillars_mask: 0b00_0111,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "Lushan White Deer Academy · 庐山白鹿洞石牌坊·礼圣殿",
+        milestone_tag: "M94 Wave5A White Deer Academy · 庐山白鹿",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 15,
         short_zh: "荆湖北",
-        tier: CircuitCoverageTier::StreamedCorridor,
-        coverage_pct: 65,
-        playable_regions: 0,
-        landmarks_zh: "江汉九省通衢粮船枢纽",
-        milestone_tag: "M72 24km流式商道",
-        pillars_mask: 0b00_0111,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "Wuchang Yellow Crane Tower · 武昌黄鹤楼·楚韵鸣钟亭",
+        milestone_tag: "M94 Wave5A Yellow Crane Tower · 武昌黄鹤",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 16,
@@ -596,12 +692,12 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
     CircuitWorkCoverage {
         circuit_id: 19,
         short_zh: "梓州路",
-        tier: CircuitCoverageTier::StreamedCorridor,
-        coverage_pct: 65,
-        playable_regions: 0,
-        landmarks_zh: "川东盐井与蜀锦转运道",
-        milestone_tag: "M72 24km流式商道",
-        pillars_mask: 0b00_0111,
+        tier: CircuitCoverageTier::Handcrafted3D,
+        coverage_pct: 100,
+        playable_regions: 1,
+        landmarks_zh: "Zigong Zhuotong Salt Well · 自贡卓筒盐井·釜溪灶坊",
+        milestone_tag: "M96 Wave5B Zigong Salt Well · 自贡盐井",
+        pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
         circuit_id: 20,
@@ -643,50 +739,55 @@ pub const fn region_to_circuit_idx(reg: WorldRegionId) -> usize {
         | WorldRegionId::SouthFishery
         | WorldRegionId::NorthernFrontier
         | WorldRegionId::TaishanAscent => 0, // 京东东路
-        WorldRegionId::BianjingMetro => 1, // 开封府界
+        WorldRegionId::BianjingMetro => 1,   // 开封府界
+        WorldRegionId::BianheCanalLock => 2, // 京东西路
         WorldRegionId::LuoyangLongmen | WorldRegionId::SongshanShaolin => 3, // 京西北路
-        WorldRegionId::WudangPeak => 4,    // 京西南路
-        WorldRegionId::YanyunPass => 6,    // 河北西路
+        WorldRegionId::WudangPeak => 4,      // 京西南路
+        WorldRegionId::CangzhouSaltGranary => 5, // 河北东路
+        WorldRegionId::YanyunPass => 6,      // 河北西路
         WorldRegionId::WindcliffCitadel => 7, // 河东路
         WorldRegionId::HuashanPrecipice | WorldRegionId::QilianWilds => 8, // 永兴军路
-        WorldRegionId::DunhuangMogao => 9, // 秦凤路
-        WorldRegionId::YangzhouCanal => 10, // 淮南东路
+        WorldRegionId::DunhuangMogao => 9,   // 秦凤路
+        WorldRegionId::YangzhouCanal => 10,  // 淮南东路
+        WorldRegionId::LuzhouTeaPost => 11,  // 淮南西路
         WorldRegionId::LinanWestLake | WorldRegionId::SuzhouPeachTerrace => 12, // 两浙路
-        WorldRegionId::HengshanYuelu => 16, // 荆湖南路
-        WorldRegionId::QuanzhouPort => 17, // 福建路
+        WorldRegionId::JingdezhenKiln => 13, // 江南东路
+        WorldRegionId::LushanWhiteDeer => 14, // 江南西路
+        WorldRegionId::WuchangYellowCrane => 15, // 荆湖北路
+        WorldRegionId::HengshanYuelu => 16,  // 荆湖南路
+        WorldRegionId::QuanzhouPort => 17,   // 福建路
         WorldRegionId::ChengduBrocade | WorldRegionId::EmeiCloudSummit => 18, // 成都府路
-        WorldRegionId::JianmenPass => 20,  // 利州路
+        WorldRegionId::ZigongSaltWell => 19, // 梓州路
+        WorldRegionId::JianmenPass => 20,    // 利州路
         WorldRegionId::BaidiThreeGorges => 21, // 夔州路
         WorldRegionId::GuangzhouFanfang => 22, // 广南东路
     }
 }
 
-/// M93 Direct Fast-Travel Resolver for ALL 23 Northern Song circuits:
+/// M96 Direct Fast-Travel Resolver for ALL 23 Northern Song circuits (`23/23` direct handcrafted 3D!):
 /// returns `(target_region, is_direct_handcrafted_circuit)`.
-/// All 16 `Handcrafted3D` circuits jump directly into their flagship 3D region (`true`),
-/// while the 7 `StreamedCorridor` circuits jump cleanly to their nearest connected imperial hub (`false`).
 pub const fn circuit_fast_travel_target(circuit_id: u8) -> (WorldRegionId, bool) {
     match circuit_id {
         0 => (WorldRegionId::QingheTown, true),
         1 => (WorldRegionId::BianjingMetro, true),
-        2 => (WorldRegionId::BianjingMetro, false), // 京东西路 -> 开封汴河枢纽
+        2 => (WorldRegionId::BianheCanalLock, true),
         3 => (WorldRegionId::LuoyangLongmen, true),
         4 => (WorldRegionId::WudangPeak, true),
-        5 => (WorldRegionId::YanyunPass, false), // 河北东路 -> 燕云雄关驿
+        5 => (WorldRegionId::CangzhouSaltGranary, true),
         6 => (WorldRegionId::YanyunPass, true),
         7 => (WorldRegionId::WindcliffCitadel, true),
         8 => (WorldRegionId::HuashanPrecipice, true),
         9 => (WorldRegionId::DunhuangMogao, true),
         10 => (WorldRegionId::YangzhouCanal, true),
-        11 => (WorldRegionId::YangzhouCanal, false), // 淮南西路 -> 扬州运河枢纽
+        11 => (WorldRegionId::LuzhouTeaPost, true),
         12 => (WorldRegionId::LinanWestLake, true),
-        13 => (WorldRegionId::LinanWestLake, false), // 江南东路 -> 临安西湖驿
-        14 => (WorldRegionId::HengshanYuelu, false), // 江南西路 -> 湘楚岳麓驿
-        15 => (WorldRegionId::WudangPeak, false),    // 荆湖北路 -> 武当江汉枢纽
+        13 => (WorldRegionId::JingdezhenKiln, true),
+        14 => (WorldRegionId::LushanWhiteDeer, true),
+        15 => (WorldRegionId::WuchangYellowCrane, true),
         16 => (WorldRegionId::HengshanYuelu, true),
         17 => (WorldRegionId::QuanzhouPort, true),
         18 => (WorldRegionId::ChengduBrocade, true),
-        19 => (WorldRegionId::ChengduBrocade, false), // 梓州路 -> 成都锦官枢纽
+        19 => (WorldRegionId::ZigongSaltWell, true),
         20 => (WorldRegionId::JianmenPass, true),
         21 => (WorldRegionId::BaidiThreeGorges, true),
         22 => (WorldRegionId::GuangzhouFanfang, true),
@@ -736,7 +837,7 @@ fn format_pillars_line(mask: u8) -> String {
     )
 }
 
-pub const REGIONAL_LANDMARKS: [MapLandmark; 36] = [
+pub const REGIONAL_LANDMARKS: [MapLandmark; 43] = [
     MapLandmark {
         name_zh: "清河虹桥",
         subtitle_zh: "京东东路 · 漕运坊市",
@@ -1061,6 +1162,69 @@ pub const REGIONAL_LANDMARKS: [MapLandmark; 36] = [
         x_m: -1_850.0,
         z_m: 2_650.0,
     },
+    MapLandmark {
+        name_zh: "Jingdezhen Kilns · 景德镇御窑",
+        subtitle_zh: "Jiangnan East · 江南东路 · 龙窑瓷坊与昌江埠",
+        desc_zh: "Imperial vaulted brick dragon-kilns & Qingbai celadon porcelain racks lining the Chang River wharf (御窑青白瓷坊).",
+        category: MapCategory::Market,
+        region: WorldRegionId::JingdezhenKiln,
+        x_m: 3_600.0,
+        z_m: 2_400.0,
+    },
+    MapLandmark {
+        name_zh: "Yellow Crane Tower · 武昌黄鹤楼",
+        subtitle_zh: "Jinghu North · 荆湖北路 · 蛇山鸣钟亭与江汉舟楫",
+        desc_zh: "Elevated Chu bronze bell pavilion and Yellow Crane pagoda overlooking the Yangtze-Han confluence (楚韵鸣钟与大江画舫).",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::WuchangYellowCrane,
+        x_m: -400.0,
+        z_m: 1_750.0,
+    },
+    MapLandmark {
+        name_zh: "White Deer Academy · 庐山白鹿洞",
+        subtitle_zh: "Jiangnan West · 江南西路 · 花岗石牌坊与五老峰松",
+        desc_zh: "Moss-weathered Lushan granite academy gate, Lisheng lecture hall & cloud-mist pine groves (白鹿洞书院与云雾松涛).",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::LushanWhiteDeer,
+        x_m: 3_400.0,
+        z_m: 4_200.0,
+    },
+    MapLandmark {
+        name_zh: "Bianhe Canal Lock · 汴河运河大闸",
+        subtitle_zh: "Jingdong West · 京东西路 · 复闸绞盘与漕运粮埠",
+        desc_zh: "Double pound-lock sluice & timber winch gate managing imperial grain barges along the Bianhe Canal (汴河复闸漕运).",
+        category: MapCategory::Market,
+        region: WorldRegionId::BianheCanalLock,
+        x_m: 1_450.0,
+        z_m: -1_600.0,
+    },
+    MapLandmark {
+        name_zh: "Cangzhou Salt Granary · 沧州御河盐仓",
+        subtitle_zh: "Hebei East · 河北东路 · 御河盐仓楼与长芦海盐埠",
+        desc_zh: "Imperial River maritime salt granary watchtower, customs scale desk & Changlu salt barges (长芦御河盐仓).",
+        category: MapCategory::Market,
+        region: WorldRegionId::CangzhouSaltGranary,
+        x_m: 1_550.0,
+        z_m: -3_750.0,
+    },
+    MapLandmark {
+        name_zh: "Luzhou Tea-Horse Post · 庐州茶马驿城",
+        subtitle_zh: "Huainan West · 淮南西路 · 茶马驿牌坊与六安茗阁",
+        desc_zh: "Imperial courier relay archway, Lu'an tea tasting pavilion & Huainan trade plaza (江淮茶马官驿).",
+        category: MapCategory::Waypost,
+        region: WorldRegionId::LuzhouTeaPost,
+        x_m: 4_100.0,
+        z_m: 500.0,
+    },
+    MapLandmark {
+        name_zh: "Zigong Salt Well · 自贡卓筒盐井",
+        subtitle_zh: "Zizhou · 梓州路 · 卓筒天车盐井与釜溪灶坊",
+        desc_zh: "Northern Song deep-drilled bamboo salt-well derricks, brine boiling kilns & Shu bamboo valley (自贡卓筒天车盐井).",
+        category: MapCategory::Wonder,
+        region: WorldRegionId::ZigongSaltWell,
+        x_m: -3_400.0,
+        z_m: 3_600.0,
+    },
 ];
 
 #[derive(Resource)]
@@ -1089,6 +1253,34 @@ pub struct WorldMapState {
     pub regional_relief_tex: Handle<Image>,
     pub regional_ink_tex: Handle<Image>,
     pub empire_tex: Handle<Image>,
+}
+
+impl Default for WorldMapState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            zoom: 1.0,
+            target_zoom: 1.0,
+            pan_m: Vec2::ZERO,
+            target_pan_m: Vec2::ZERO,
+            show_topography: true,
+            show_wayposts: true,
+            show_ecology: true,
+            show_strongholds: true,
+            show_quests: true,
+            filter: MapCategory::All,
+            tier_filter: CoverageTierFilter::All,
+            selected_landmark: Some(11), // Default showcase focus: Desert Crescent Oasis (`瀚海月牙泉`)
+            pinned_landmark: Some(11),
+            selected_circuit: Some(0),
+            selected_quest: None,
+            dragging: false,
+            last_cursor: None,
+            regional_relief_tex: default(),
+            regional_ink_tex: default(),
+            empire_tex: default(),
+        }
+    }
 }
 
 #[derive(Component)]
@@ -1135,6 +1327,14 @@ pub struct WorldMapCardTravelBtn;
 pub struct WorldMapCardTravelLabel;
 #[derive(Component)]
 pub struct WorldMapFilterBtn(pub MapCategory);
+#[derive(Component, Clone, Copy)]
+pub enum WorldMapChromeLabel {
+    Close,
+    Recenter,
+    Footer,
+    Layer(u8),
+    TierFilter(CoverageTierFilter),
+}
 #[derive(Component)]
 pub struct WorldMapFilterLabel(pub MapCategory);
 #[derive(Component)]
@@ -1255,6 +1455,13 @@ fn paint_regional_scroll(scene: &SettlementScene, color_relief: bool) -> Image {
                         WorldRegionId::HengshanYuelu => [0.74, 0.48, 0.36],
                         WorldRegionId::JianmenPass => [0.54, 0.57, 0.52],
                         WorldRegionId::BaidiThreeGorges => [0.38, 0.62, 0.62],
+                        WorldRegionId::JingdezhenKiln => [0.56, 0.70, 0.72],
+                        WorldRegionId::WuchangYellowCrane => [0.68, 0.64, 0.44],
+                        WorldRegionId::LushanWhiteDeer => [0.46, 0.62, 0.48],
+                        WorldRegionId::BianheCanalLock => [0.54, 0.68, 0.64],
+                        WorldRegionId::CangzhouSaltGranary => [0.56, 0.64, 0.68],
+                        WorldRegionId::LuzhouTeaPost => [0.64, 0.68, 0.48],
+                        WorldRegionId::ZigongSaltWell => [0.44, 0.66, 0.50],
                         _ => [0.79, 0.76, 0.64],
                     };
                     let mut c0 = mix3(silk, base, 0.56);
@@ -1526,30 +1733,12 @@ pub fn spawn_world_map_ui(
     let empire_tex: Handle<Image> =
         asset_server.load("textures/m40_surveys/song_real_dem_relief.png");
 
-    let state = WorldMapState {
-        open: false,
-        zoom: 1.0,
-        target_zoom: 1.0,
-        pan_m: Vec2::ZERO,
-        target_pan_m: Vec2::ZERO,
-        show_topography: true,
-        show_wayposts: true,
-        show_ecology: true,
-        show_strongholds: true,
-        show_quests: true,
-        filter: MapCategory::All,
-        tier_filter: CoverageTierFilter::All,
-        selected_landmark: Some(11), // Default showcase focus: Desert Crescent Oasis (`瀚海月牙泉`)
-        pinned_landmark: Some(11),
-        selected_circuit: Some(0),
-        selected_quest: None,
-        dragging: false,
-        last_cursor: None,
+    commands.insert_resource(WorldMapState {
         regional_relief_tex: regional_relief_tex.clone(),
         regional_ink_tex,
         empire_tex,
-    };
-    commands.insert_resource(state);
+        ..default()
+    });
 
     let bg_dim = Color::srgba(0.04, 0.04, 0.05, 0.62);
     let scroll_frame_bg = Color::srgba(0.11, 0.095, 0.08, 0.96);
@@ -1632,10 +1821,14 @@ pub fn spawn_world_map_ui(
                                             TextColor(silk_ink),
                                         ));
                                     });
+                                    let snap_hdr =
+                                        jianghu_core::UnifiedProgressSnapshot::canonical();
                                     left.spawn((
                                         WorldMapScaleTitle,
-                                        Text::new("舆图大观 · 实测SRTM宋境 (282万km² · 23路)"),
-                                        font_px(&font, 14.0),
+                                        Text::new(
+                                            snap_hdr.format_atlas_title_zh(REGION_AREA_KM2 / 10_000),
+                                        ),
+                                        font_px(&font, 13.0),
                                         TextColor(silk_ink),
                                         TextLayout::new(Justify::Left, LineBreak::NoWrap),
                                         soft_shadow(),
@@ -1681,7 +1874,7 @@ pub fn spawn_world_map_ui(
                                 ..default()
                             },))
                                 .with_children(|right| {
-                                    for (idx, lbl) in [(0u8, "宋境"), (1, "二十四域"), (2, "详图")] {
+                                    for (idx, lbl) in [(0u8, "宋境"), (1, "三十一域"), (2, "详图")] {
                                         right
                                             .spawn((
                                                 WorldMapPresetBtn(idx),
@@ -1698,8 +1891,9 @@ pub fn spawn_world_map_ui(
                                                 b.spawn((
                                                     WorldMapPresetLabel(idx),
                                                     Text::new(lbl),
-                                                    font_px(&ui_font, 11.5),
+                                                    font_px(&ui_font, 11.2),
                                                     TextColor(muted_gold),
+                                                    TextLayout::new(Justify::Center, LineBreak::NoWrap),
                                                 ));
                                             });
                                     }
@@ -1717,7 +1911,8 @@ pub fn spawn_world_map_ui(
                                         ))
                                         .with_children(|b| {
                                             b.spawn((
-                                                Text::new("收卷 [M]"),
+                                                WorldMapChromeLabel::Close,
+                                                Text::new("关闭 [M]"),
                                                 font_px(&ui_font, 11.0),
                                                 TextColor(silk_ink),
                                                 TextLayout::new(Justify::Center, LineBreak::NoWrap),
@@ -1884,16 +2079,16 @@ pub fn spawn_world_map_ui(
                                 BorderColor::all(gold_border),
                             ))
                             .with_children(|leg| {
-                                let (_hc_init, _st_init, _mp_init, reg_init, cov_init) =
-                                    empire_coverage_summary();
+                                let snap_init = jianghu_core::UnifiedProgressSnapshot::canonical();
                                 leg.spawn((
                                     WorldMapCoverageSummaryText,
-                                    Text::new(format!(
-                                        "工程覆盖进度 · M93 | 23路总覆盖 {}.{}% · {reg_init}/24域 100% · AR7 77/77 · 12九州活动",
-                                        cov_init / 10,
-                                        cov_init % 10
+                                    Text::new(snap_init.format_atlas_banner_localized(
+                                        jianghu_core::UiLocale::default(),
+                                        "全23路",
+                                        0,
+                                        0,
                                     )),
-                                    font_px(&ui_font, 11.2),
+                                    font_px(&ui_font, 11.0),
                                     TextColor(Color::srgb(0.98, 0.90, 0.62)),
                                     soft_shadow(),
                                 ));
@@ -1909,7 +2104,7 @@ pub fn spawn_world_map_ui(
                                                 CoverageTierFilter::All,
                                                 Color::srgb(0.96, 0.84, 0.44),
                                                 format!(
-                                                    "全{}路",
+                                                    "全路 {}",
                                                     CoverageTierFilter::All
                                                         .matching_circuit_count()
                                                 ),
@@ -1918,27 +2113,27 @@ pub fn spawn_world_map_ui(
                                                 CoverageTierFilter::Handcrafted3D,
                                                 CircuitCoverageTier::Handcrafted3D.dot_color(),
                                                 format!(
-                                                    "★精雕 {}路(100%)",
+                                                    "★精雕 {}路",
                                                     CoverageTierFilter::Handcrafted3D
-                                                        .matching_circuit_count()
+                                                        .matching_circuit_count(),
                                                 ),
                                             ),
                                             (
                                                 CoverageTierFilter::StreamedCorridor,
                                                 CircuitCoverageTier::StreamedCorridor.dot_color(),
                                                 format!(
-                                                    "●商道 {}路(65%)",
+                                                    "●商道 {}路",
                                                     CoverageTierFilter::StreamedCorridor
-                                                        .matching_circuit_count()
+                                                        .matching_circuit_count(),
                                                 ),
                                             ),
                                             (
                                                 CoverageTierFilter::MacroPlanned,
                                                 CircuitCoverageTier::MacroPlanned.dot_color(),
                                                 format!(
-                                                    "○待扩 {}路(35%)",
+                                                    "○待扩 {}路",
                                                     CoverageTierFilter::MacroPlanned
-                                                        .matching_circuit_count()
+                                                        .matching_circuit_count(),
                                                 ),
                                             ),
                                         ] {
@@ -1967,6 +2162,7 @@ pub fn spawn_world_map_ui(
                                                     BackgroundColor(dot_col),
                                                 ));
                                                 it.spawn((
+                                                    WorldMapChromeLabel::TierFilter(tf_mode),
                                                     Text::new(cnt_lbl),
                                                     font_px(&ui_font, 10.0),
                                                     TextColor(silk_ink),
@@ -2072,16 +2268,16 @@ pub fn spawn_world_map_ui(
                             },))
                                 .with_children(|ctrl| {
                                     for (id, lbl) in [
-                                        (0u8, "山水"),
-                                        (1, "驿路"),
+                                        (0u8, "山川"),
+                                        (1, "驿道"),
                                         (2, "生态"),
                                         (3, "险关"),
-                                        (4, "活动"),
+                                        (4, "奇遇"),
                                     ] {
                                         ctrl.spawn((
                                             WorldMapLayerBtn(id),
                                             Node {
-                                                width: Val::Px(48.0),
+                                                width: Val::Px(54.0),
                                                 height: Val::Px(24.0),
                                                 justify_content: JustifyContent::Center,
                                                 align_items: AlignItems::Center,
@@ -2094,8 +2290,9 @@ pub fn spawn_world_map_ui(
                                         ))
                                         .with_children(|b| {
                                             b.spawn((
+                                                WorldMapChromeLabel::Layer(id),
                                                 Text::new(lbl),
-                                                font_px(&ui_font, 11.5),
+                                                font_px(&ui_font, 11.0),
                                                 TextColor(silk_ink),
                                             ));
                                         });
@@ -2105,7 +2302,7 @@ pub fn spawn_world_map_ui(
                                         ctrl.spawn((
                                             WorldMapZoomBtn(delta),
                                             Node {
-                                                width: Val::Px(48.0),
+                                                width: Val::Px(54.0),
                                                 height: Val::Px(26.0),
                                                 justify_content: JustifyContent::Center,
                                                 align_items: AlignItems::Center,
@@ -2127,7 +2324,7 @@ pub fn spawn_world_map_ui(
                                     ctrl.spawn((
                                         WorldMapRecenterBtn,
                                         Node {
-                                            width: Val::Px(48.0),
+                                            width: Val::Px(54.0),
                                             height: Val::Px(24.0),
                                             justify_content: JustifyContent::Center,
                                             align_items: AlignItems::Center,
@@ -2140,8 +2337,9 @@ pub fn spawn_world_map_ui(
                                     ))
                                     .with_children(|b| {
                                         b.spawn((
-                                            Text::new("归位"),
-                                            font_px(&ui_font, 11.5),
+                                            WorldMapChromeLabel::Recenter,
+                                            Text::new("居中"),
+                                            font_px(&ui_font, 11.0),
                                             TextColor(silk_ink),
                                         ));
                                     });
@@ -2155,7 +2353,7 @@ pub fn spawn_world_map_ui(
                                     position_type: PositionType::Absolute,
                                     left: Val::Px(12.0),
                                     bottom: Val::Px(10.0),
-                                    width: Val::Px(308.0),
+                                    width: Val::Px(342.0),
                                     flex_direction: FlexDirection::Column,
                                     padding: UiRect::all(Val::Px(8.0)),
                                     row_gap: Val::Px(3.5),
@@ -2206,9 +2404,10 @@ pub fn spawn_world_map_ui(
                                         .with_children(|b| {
                                             b.spawn((
                                                 WorldMapCardNavLabel,
-                                                Text::new("驿路导航"),
-                                                font_px(&ui_font, 11.5),
+                                                Text::new("导航"),
+                                                font_px(&ui_font, 11.0),
                                                 TextColor(silk_ink),
+                                                TextLayout::new(Justify::Center, LineBreak::NoWrap),
                                             ));
                                         });
                                         acts.spawn((
@@ -2225,9 +2424,10 @@ pub fn spawn_world_map_ui(
                                         .with_children(|b| {
                                             b.spawn((
                                                 WorldMapCardTravelLabel,
-                                                Text::new("驿马速达"),
-                                                font_px(&ui_font, 11.5),
+                                                Text::new("驿马直达"),
+                                                font_px(&ui_font, 11.0),
                                                 TextColor(silk_ink),
+                                                TextLayout::new(Justify::Center, LineBreak::NoWrap),
                                             ));
                                         });
                                     });
@@ -2259,8 +2459,11 @@ pub fn spawn_world_map_ui(
 
                     // --- Bottom Footer Hint Strip ---
                     frame.spawn((
-                        Text::new("操作: [M] 开合舆图 · [F11] 中/EN切换 · 点击覆盖图例按等级筛查 · 点击九州活动徽记(宴/厨/镜/侠/疆)或二十三路印信一键驿马直达24域"),
-                        font_px(&ui_font, 11.2),
+                        WorldMapChromeLabel::Footer,
+                        Text::new(
+                            "操作: [M] 舆图大观 · [F11] 切换语言 · 点击筛选徽标查看二十三路 · 点击19枚奇遇徽记或23路印信驿马直达31域",
+                        ),
+                        font_px(&ui_font, 10.6),
                         TextColor(Color::srgb(0.80, 0.74, 0.60)),
                     ));
                 });
@@ -2314,7 +2517,14 @@ pub fn handle_world_map_input(
         Option<&WorldMapCardTravelBtn>,
     )>,
 ) {
-    if keys.just_pressed(KeyCode::KeyM) {
+    if !window_q.single().is_ok_and(|win| win.focused) {
+        map.dragging = false;
+        map.last_cursor = None;
+        wheel.clear();
+        return;
+    }
+    let was_open = map.open;
+    if crate::live_input::unmodified(&keys) && keys.just_pressed(KeyCode::KeyM) {
         map.open = !map.open;
         if map.open {
             drawer.open = false;
@@ -2324,7 +2534,8 @@ pub fn handle_world_map_input(
     if map.open && keys.just_pressed(KeyCode::Escape) {
         map.open = false;
     }
-    pending.map_open = map.open;
+    // The map owns the whole closing frame, including Escape, map clicks and travel.
+    pending.map_open = was_open || map.open;
     if !map.open {
         map.dragging = false;
         map.last_cursor = None;
@@ -2624,6 +2835,7 @@ pub fn update_world_map_ui(
         Option<&WorldMapCardTravelLabel>,
         Option<&WorldMapFilterLabel>,
         Option<&WorldMapPresetLabel>,
+        Option<&WorldMapChromeLabel>,
     )>,
     mut btn_style_q: Query<
         (
@@ -2904,7 +3116,8 @@ pub fn update_world_map_ui(
     }
 
     // Update Dynamic Header, Coverage Banner, Scale Bar & Place Card Copy
-    let (hc_cnt, st_cnt, mp_cnt, reg_cnt, cov_x10) = empire_coverage_summary();
+    let (hc_cnt, st_cnt, mp_cnt, _reg_cnt, _cov_x10) = empire_coverage_summary();
+    let progress_snap = jianghu_core::UnifiedProgressSnapshot::canonical();
     let mirror_ok = sim.active_tomb.layout.light_puzzle.seal_unlocked;
     let mirror_tag = if mirror_ok {
         "地宫三镜✓"
@@ -2914,11 +3127,17 @@ pub fn update_world_map_ui(
     let squad_cnt = sim.companion_squad.recruited_count();
     let squad_ord = sim.companion_squad.order.label_zh();
     let dish_mastered = sim.culinary_mastery.mastered_count();
+    let filter_tag_en = match map.tier_filter {
+        CoverageTierFilter::All => "All 23".to_owned(),
+        CoverageTierFilter::Handcrafted3D => format!("Full 3D ({hc_cnt})"),
+        CoverageTierFilter::StreamedCorridor => format!("Corridor ({st_cnt})"),
+        CoverageTierFilter::MacroPlanned => format!("Macro ({mp_cnt})"),
+    };
     let filter_tag_zh = match map.tier_filter {
-        CoverageTierFilter::All => "全23路",
-        CoverageTierFilter::Handcrafted3D => "仅看精雕16路",
-        CoverageTierFilter::StreamedCorridor => "仅看商道7路",
-        CoverageTierFilter::MacroPlanned => "仅看待扩0路",
+        CoverageTierFilter::All => "全23路".to_owned(),
+        CoverageTierFilter::Handcrafted3D => format!("精雕{hc_cnt}路"),
+        CoverageTierFilter::StreamedCorridor => format!("商道{st_cnt}路"),
+        CoverageTierFilter::MacroPlanned => format!("待扩{mp_cnt}路"),
     };
     for (
         mut text,
@@ -2932,64 +3151,159 @@ pub fn update_world_map_ui(
         c_travel,
         f_lbl,
         p_lbl,
+        chrome_lbl,
     ) in &mut texts_q
     {
+        if let Some(cl) = chrome_lbl {
+            text.0 = match (*cl, locale.0) {
+                (WorldMapChromeLabel::Close, jianghu_core::UiLocale::Zh) => "关闭 [M]".to_owned(),
+                (WorldMapChromeLabel::Close, jianghu_core::UiLocale::Bilingual) => {
+                    "Close · 关闭".to_owned()
+                }
+                (WorldMapChromeLabel::Close, jianghu_core::UiLocale::En) => "Close [M]".to_owned(),
+                (WorldMapChromeLabel::Recenter, jianghu_core::UiLocale::Zh) => "居中".to_owned(),
+                (WorldMapChromeLabel::Recenter, _) => "Center".to_owned(),
+                (WorldMapChromeLabel::Footer, jianghu_core::UiLocale::Zh) => {
+                    "操作: [M] 舆图大观 · [F11] 切换语言 · 点击筛选徽标查看二十三路 · 点击19枚奇遇徽记或23路印信驿马直达31域"
+                        .to_owned()
+                }
+                (WorldMapChromeLabel::Footer, jianghu_core::UiLocale::En) => {
+                    "Controls: [M] Atlas · [F11] Language · Click tier pills to filter · Click 19 Quest pins or 23 Circuits for Fast Travel across 31 Regions"
+                        .to_owned()
+                }
+                (WorldMapChromeLabel::Footer, jianghu_core::UiLocale::Bilingual) => {
+                    "Controls: [M] Map · [F11] 中/EN · Click tier pills · Click 19 Quest pins or 23 Circuits for Fast Travel (点击奇遇徽记或23路印信直达31域)"
+                        .to_owned()
+                }
+                (WorldMapChromeLabel::Layer(id), jianghu_core::UiLocale::Zh) => match id {
+                    0 => "山川",
+                    1 => "驿道",
+                    2 => "生态",
+                    3 => "险关",
+                    _ => "奇遇",
+                }
+                .to_owned(),
+                (WorldMapChromeLabel::Layer(id), _) => match id {
+                    0 => "Relief",
+                    1 => "Roads",
+                    2 => "Eco",
+                    3 => "Forts",
+                    _ => "Quests",
+                }
+                .to_owned(),
+                (WorldMapChromeLabel::TierFilter(tf), jianghu_core::UiLocale::Zh) => match tf {
+                    CoverageTierFilter::All => format!("全路 {}", tf.matching_circuit_count()),
+                    CoverageTierFilter::Handcrafted3D => {
+                        format!("★精雕 {}路", tf.matching_circuit_count())
+                    }
+                    CoverageTierFilter::StreamedCorridor => {
+                        format!("●商道 {}路", tf.matching_circuit_count())
+                    }
+                    CoverageTierFilter::MacroPlanned => {
+                        format!("○待扩 {}路", tf.matching_circuit_count())
+                    }
+                },
+                (WorldMapChromeLabel::TierFilter(tf), jianghu_core::UiLocale::En) => match tf {
+                    CoverageTierFilter::All => format!("All {}", tf.matching_circuit_count()),
+                    CoverageTierFilter::Handcrafted3D => format!(
+                        "★Full {} ({}%)",
+                        tf.matching_circuit_count(),
+                        CircuitCoverageTier::Handcrafted3D.weight_pct()
+                    ),
+                    CoverageTierFilter::StreamedCorridor => format!(
+                        "●Corridor {} ({}%)",
+                        tf.matching_circuit_count(),
+                        CircuitCoverageTier::StreamedCorridor.weight_pct()
+                    ),
+                    CoverageTierFilter::MacroPlanned => format!(
+                        "○Macro {} ({}%)",
+                        tf.matching_circuit_count(),
+                        CircuitCoverageTier::MacroPlanned.weight_pct()
+                    ),
+                },
+                (WorldMapChromeLabel::TierFilter(tf), jianghu_core::UiLocale::Bilingual) => {
+                    match tf {
+                        CoverageTierFilter::All => {
+                            format!("All {} · 全路", tf.matching_circuit_count())
+                        }
+                        CoverageTierFilter::Handcrafted3D => format!(
+                            "★Full {} ({}%) · 精雕",
+                            tf.matching_circuit_count(),
+                            CircuitCoverageTier::Handcrafted3D.weight_pct()
+                        ),
+                        CoverageTierFilter::StreamedCorridor => format!(
+                            "●Corridor {} ({}%) · 商道",
+                            tf.matching_circuit_count(),
+                            CircuitCoverageTier::StreamedCorridor.weight_pct()
+                        ),
+                        CoverageTierFilter::MacroPlanned => format!(
+                            "○Macro {} ({}%) · 待扩",
+                            tf.matching_circuit_count(),
+                            CircuitCoverageTier::MacroPlanned.weight_pct()
+                        ),
+                    }
+                }
+            };
+            continue;
+        }
         if let Some(fl) = f_lbl {
             text.0 = fl.0.label_for(locale.0).to_owned();
             continue;
         }
         if let Some(pl) = p_lbl {
             text.0 = match (pl.0, locale.0) {
-                (0, jianghu_core::UiLocale::En) => "Empire".to_owned(),
-                (1, jianghu_core::UiLocale::En) => "24 Regions".to_owned(),
-                (2, jianghu_core::UiLocale::En) => "Detail".to_owned(),
-                (0, _) => "宋境".to_owned(),
-                (1, _) => "二十四域".to_owned(),
-                _ => "详图".to_owned(),
+                (0, jianghu_core::UiLocale::Zh) => "宋境".to_owned(),
+                (1, jianghu_core::UiLocale::Zh) => "三十一域".to_owned(),
+                (2, jianghu_core::UiLocale::Zh) => "详图".to_owned(),
+                (0, _) => "Empire".to_owned(),
+                (1, _) => "Regions".to_owned(),
+                _ => "Detail".to_owned(),
             };
             continue;
         }
         if cov_sum.is_some() {
-            text.0 = match locale.0 {
-                jianghu_core::UiLocale::En => format!(
-                    "Work Coverage M93 | 23 Circuits {}.{}% ({hc_cnt} Full/{st_cnt} Stream/{mp_cnt} Macro) | {reg_cnt}/24 Regions | AR7 77/77 | 12 Quests | Banquets {}/3",
-                    cov_x10 / 10,
-                    cov_x10 % 10,
-                    sim.banquet_tournament.heirlooms_collected()
-                ),
-                _ => format!(
-                    "工程覆盖进度 · M93 | 23路总覆盖 {}.{}% · {reg_cnt}/24域 100% · AR7 77/77 · 12九州活动 · 御宴{}/3 · 筛选:{filter_tag_zh}",
-                    cov_x10 / 10,
-                    cov_x10 % 10,
-                    sim.banquet_tournament.heirlooms_collected()
-                ),
+            let banq = sim.banquet_tournament.heirlooms_collected();
+            let b_done = sim.bounty_board.completed_total;
+            let filter_lbl = match locale.0 {
+                jianghu_core::UiLocale::Zh => filter_tag_zh.as_str(),
+                _ => filter_tag_en.as_str(),
             };
+            text.0 =
+                progress_snap.format_atlas_banner_localized(locale.0, filter_lbl, banq, b_done);
             continue;
         }
         if title.is_some() {
             text.0 = if empire_mode {
                 match locale.0 {
-                    jianghu_core::UiLocale::Zh => format!(
-                        "舆图大观 · 实测SRTM宋境 ({}万km² · 23路覆盖标注)",
-                        REGION_AREA_KM2 / 10_000
+                    jianghu_core::UiLocale::Zh => {
+                        progress_snap.format_atlas_title_zh(REGION_AREA_KM2 / 10_000)
+                    }
+                    jianghu_core::UiLocale::Bilingual => format!(
+                        "Song SRTM Atlas · 舆图大观 ({}/{} Full 3D)",
+                        progress_snap.geo_circuits_full, progress_snap.geo_circuits_total
                     ),
-                    jianghu_core::UiLocale::Bilingual => {
-                        "舆图大观 · Song SRTM Coverage Atlas (2.82M km² · 23路)".to_owned()
-                    }
-                    jianghu_core::UiLocale::En => {
-                        "Song SRTM Coverage Atlas (2.82M km² · 23 Circuits)".to_owned()
-                    }
+                    jianghu_core::UiLocale::En => format!(
+                        "Song SRTM Coverage Atlas (2.82M km² · {}/{} Full 3D)",
+                        progress_snap.geo_circuits_full, progress_snap.geo_circuits_total
+                    ),
                 }
             } else {
                 match locale.0 {
-                    jianghu_core::UiLocale::En => format!(
-                        "24-Region Atlas · {} ({:.0}m, {:.0}m)",
+                    jianghu_core::UiLocale::Zh => format!(
+                        "舆图大观 · 三十一域实景 · {} ({:.0}m, {:.0}m)",
                         sim.active_region.name_zh(),
                         hero_x,
                         hero_z
                     ),
-                    _ => format!(
-                        "舆图大观 · 二十四域实景 · {} ({:.0}m, {:.0}m)",
+                    jianghu_core::UiLocale::En => format!(
+                        "31-Region Atlas · {} ({:.0}m, {:.0}m)",
+                        sim.active_region.name_en(),
+                        hero_x,
+                        hero_z
+                    ),
+                    jianghu_core::UiLocale::Bilingual => format!(
+                        "31-Region Atlas · {} · {} ({:.0}m, {:.0}m)",
+                        sim.active_region.name_en(),
                         sim.active_region.name_zh(),
                         hero_x,
                         hero_z
@@ -3002,20 +3316,25 @@ pub fn update_world_map_ui(
                 let deliv = sim.empire_transit.total_deliveries;
                 let tax = sim.empire_transit.total_tariffs_collected_wen;
                 match locale.0 {
+                    jianghu_core::UiLocale::Zh => format!(
+                        "北 ↑ | SRTM实测 · 约{li}里/格 | 12支大宋水陆商队运转 ({deliv}趟 · 官税{tax}文) | 舟/驼/车/舶"
+                    ),
                     jianghu_core::UiLocale::En => format!(
                         "N ↑ | SRTM z6 · ~{li} Li/Grid | 12 Imperial Convoys ({deliv} Trips · {tax}w Tax) | [F11] Lang"
                     ),
-                    _ => format!(
-                        "北 ↑ | SRTM实测 · 约{li}里/格 | 12支大宋水陆商队运转 ({deliv}趟 · 官税{tax}文) | 舟/驼/车/舶"
+                    jianghu_core::UiLocale::Bilingual => format!(
+                        "N ↑ | SRTM ~{li} Li | 12 Convoys ({deliv} Trips · {tax}w Tax) · 商队 [F11]"
                     ),
                 }
             } else {
                 let zhang = (64.0 / map.zoom).round().max(6.0) as i32;
                 match locale.0 {
-                    jianghu_core::UiLocale::En => format!(
-                        "N ↑  |  Scale: {zhang} Zhang  |  Scroll to Empire Atlas · Drag Pan"
+                    jianghu_core::UiLocale::Zh => {
+                        format!("北 ↑  |  比例尺: {zhang} 丈  |  滚轮缩至宋境总图 · 拖拽漫游")
+                    }
+                    _ => format!(
+                        "N ↑ | Scale: {zhang} Zhang ({zhang}丈) | Scroll to Empire Atlas · Drag Pan"
                     ),
-                    _ => format!("北 ↑  |  比例尺: {zhang} 丈  |  滚轮缩至宋境总图 · 拖拽漫游"),
                 }
             };
         } else if c_title.is_some() {
@@ -3102,7 +3421,7 @@ pub fn update_world_map_ui(
                     ont.total_bullwhip_overshoots,
                 ),
                 jianghu_core::UiLocale::Bilingual => format!(
-                    "\n【本体补给 M48】12道→48品 · 造器{} · 在途{} · 牛鞭{}\n【自驱民生 M45】{valid_res}/{n_res}合常理 · 努力{mean_con}% · 雅韵{mean_dig}%",
+                    "\n[Supply M48 · 物产] 12->48 DAG · Craft {} · Transit {} · Bullwhip {}\n[Living M45 · 民生] {valid_res}/{n_res} grounded · Conatus {mean_con}% · Dignity {mean_dig}%",
                     ont.total_crafted_finished,
                     ont.in_transit.len(),
                     ont.total_bullwhip_overshoots,
@@ -3127,49 +3446,54 @@ pub fn update_world_map_ui(
                                 != 0;
                             if won {
                                 format!(
-                                    "已完成御宴赐珍 ✓ · 奇香宝匣 {}/3",
+                                    "Heirloom Awarded ✓ · {}/3 Spices (已赐珍)",
                                     sim.banquet_tournament.heirlooms_collected()
                                 )
                             } else {
                                 format!(
-                                    "可即刻赴宴斗味 ◆ · 侠侣{squad_cnt}/3协同 · 奇香 {}/3",
+                                    "Ready to Compete ◆ · Squad {squad_cnt}/3 · {}/3 Spices (可赴宴)",
                                     sim.banquet_tournament.heirlooms_collected()
                                 )
                             }
                         }
                         EmpireQuestCategory::Culinary => {
                             format!(
-                                "名菜精研 {dish_mastered}/6 · 酒楼声望 {}%",
+                                "Dishes {dish_mastered}/6 · Tavern Rep {}% (名菜精研)",
                                 sim.culinary_mastery.tavern_reputation_bps / 100
                             )
                         }
                         EmpireQuestCategory::Tomb => {
-                            format!("{mirror_tag} · 六大地宫可反复挑战刷宝")
+                            format!("Optical Mirrors: {mirror_tag} · 6 Repeatable Crypts")
                         }
                         EmpireQuestCategory::Companion => {
-                            format!("侠侣已集结 {squad_cnt}/3 · 当前阵令「{squad_ord}」")
+                            format!("Recruited {squad_cnt}/3 · Order: {squad_ord}")
                         }
                         EmpireQuestCategory::Frontier => {
-                            "第四波边疆 100% 精雕实装 · 随时驿马直达".to_owned()
+                            format!(
+                                "{}% Handcrafted 3D · Instant Fast-Travel Ready (精雕实装 · 驿马直达)",
+                                cov.coverage_pct
+                            )
                         }
                     };
                     format!(
-                        "【{}】{}\n{}\n【所属路线】第{:02}/23路 {}{} {}% ({})\n【六维完备】{}{live_tail}",
+                        "[{} · {}] {}\n{}\n[Circuit {:02}/23] {} {} {}% ({})\n[6 Pillars] {}{live_tail}",
+                        qp.category.label_en(),
                         qp.category.label_zh(),
                         quest_live,
                         qp.desc_zh,
                         cov.circuit_id + 1,
                         cov.tier.glyph(),
-                        cov.tier.label_zh(),
+                        cov.tier.label_en(),
                         cov.coverage_pct,
                         cov.milestone_tag,
                         pil
                     )
                 } else {
                     let cov_head = format!(
-                        "【工程进度 · 第{:02}/23路】{}{} {}% · {} ({})\n【六维完备】{}\n",
+                        "[Circuit {:02}/23 · 进度] {} {} ({}) {}% · {} ({})\n[6 Pillars] {}\n",
                         cov.circuit_id + 1,
                         cov.tier.glyph(),
+                        cov.tier.label_en(),
                         cov.tier.label_zh(),
                         cov.coverage_pct,
                         cov.milestone_tag,
@@ -3178,17 +3502,18 @@ pub fn update_world_map_ui(
                     );
                     if let Some(sc) = survey_pack.circuit(c_idx as u8) {
                         match locale.0 {
-                            jianghu_core::UiLocale::En => format!(
-                                "{cov_head}Yuanfeng 1080: {} Pref / {} Counties · {} Li from Kaifeng · {:.1}C / {}mm ({}).{live_tail}",
+                            jianghu_core::UiLocale::Zh => format!(
+                                "{cov_head}《元丰九域志》辖{}州{}县，距汴京{}里；年均{:.1}°C/{}mm({})；土贡：{}。{live_tail}",
                                 sc.prefectures,
                                 sc.counties,
                                 sc.post_li_from_kaifeng,
                                 f32::from(sc.mean_temp_c10) * 0.1,
                                 sc.annual_precip_mm,
                                 sc.soil_class,
+                                sc.monopoly_goods_zh,
                             ),
                             _ => format!(
-                                "{cov_head}《元丰九域志》辖{}州{}县，距汴京{}里；年均{:.1}°C/{}mm({})；土贡：{}。{live_tail}",
+                                "{cov_head}Yuanfeng 1080: {} Pref / {} Counties · {} Li from Kaifeng · {:.1}°C / {}mm ({}) · 土贡:{}.{live_tail}",
                                 sc.prefectures,
                                 sc.counties,
                                 sc.post_li_from_kaifeng,
@@ -3200,7 +3525,7 @@ pub fn update_world_map_ui(
                         }
                     } else {
                         format!(
-                            "{cov_head}点击宋境二十三路印信查览实测高程、户籍商税与工程进度。{live_tail}"
+                            "{cov_head}Click any of the 23 Song circuits for SRTM elevation, census, tariff & work coverage.{live_tail}"
                         )
                     }
                 }
@@ -3212,38 +3537,54 @@ pub fn update_world_map_ui(
                 let dist_m = (lm.x_m - hero_x).hypot(lm.z_m - hero_z);
                 let cov = CIRCUIT_WORK_COVERAGE[region_to_circuit_idx(lm.region)];
                 format!(
-                    "【实装状态】★{} 100% ({}) · {}\n{}\n距君 {:.0}m（约 {:.0} 丈） · 所属: {}{live_tail}",
-                    cov.tier.label_zh(),
+                    "[Coverage] ★{} {}% ({}) · {}\n{}\nDist {:.0}m (~{:.0} Zhang) · Region: {} ({}){live_tail}",
+                    cov.tier.label_en(),
+                    cov.coverage_pct,
                     cov.milestone_tag,
                     mirror_tag,
                     lm.desc_zh,
                     dist_m,
                     dist_m / 3.1,
+                    lm.region.name_en(),
                     lm.region.name_zh()
                 )
             };
         } else if c_nav.is_some() {
             text.0 = if map.pinned_landmark == map.selected_landmark && !empire_mode {
-                locale.0.pick("取消导航", "Clear Route")
+                locale.0.pick("取消", "Clear")
             } else {
-                locale.0.pick("驿路导航", "Set Route")
+                locale.0.pick("导航", "Route")
             };
         } else if c_travel.is_some() {
             text.0 = if empire_mode {
                 if let Some(q_idx) = map.selected_quest {
                     let qp = EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)];
-                    format!("驿马直赴 · {}", qp.region.name_zh())
+                    match locale.0 {
+                        jianghu_core::UiLocale::Zh => format!("驿马直赴 · {}", qp.region.name_zh()),
+                        _ => format!("Go: {} · 直赴", qp.region.name_en()),
+                    }
                 } else {
                     let c_idx = map.selected_circuit.unwrap_or(0).min(22);
                     let (reg, direct) = circuit_fast_travel_target(c_idx as u8);
-                    if direct {
-                        format!("驿马直达 · {}", reg.name_zh())
-                    } else {
-                        format!("商道驿达 · {}", reg.name_zh())
+                    match locale.0 {
+                        jianghu_core::UiLocale::Zh => {
+                            if direct {
+                                format!("驿马直达 · {}", reg.name_zh())
+                            } else {
+                                format!("商道驿达 · {}", reg.name_zh())
+                            }
+                        }
+                        _ => {
+                            if direct {
+                                format!("Go: {} · 直达", reg.name_en())
+                            } else {
+                                format!("Hub: {} · 商道", reg.name_en())
+                            }
+                        }
                     }
                 }
             } else {
-                locale.0.pick("驿马速达", "Fast Travel")
+                locale.0.pick("速达", "Travel")
             };
         }
     }
@@ -3300,18 +3641,24 @@ mod tests {
             assert!(!cov.milestone_tag.is_empty());
         }
         let (hc, st, mp, reg_total, pct_x10) = empire_coverage_summary();
-        assert_eq!(hc, 16, "expected 16 handcrafted 3D circuits after Wave 4");
-        assert_eq!(st, 7, "expected 7 streamed convoy corridor circuits");
         assert_eq!(
-            mp, 0,
-            "all 3 Wave 4 macro-planned frontiers must be graduated"
+            hc, 23,
+            "expected all 23 handcrafted 3D circuits after Wave 5B"
         );
+        assert_eq!(
+            st, 0,
+            "expected 0 remaining streamed corridor circuits after 100.0% Wave 5B graduation"
+        );
+        assert_eq!(mp, 0, "all macro-planned frontiers must be graduated");
         assert_eq!(hc + st + mp, 23);
         assert_eq!(
-            reg_total, 24,
-            "all 24 playable regions must be accounted for"
+            reg_total, 31,
+            "all 31 playable regions must be accounted for"
         );
-        assert_eq!(pct_x10, 893, "expected 89.3% weighted 23-circuit coverage");
+        assert_eq!(
+            pct_x10, 1000,
+            "expected 100.0% weighted 23-circuit coverage"
+        );
         for reg in WorldRegionId::ALL {
             let cid = region_to_circuit_idx(reg);
             assert_eq!(
@@ -3329,8 +3676,8 @@ mod tests {
         let st_n = CoverageTierFilter::StreamedCorridor.matching_circuit_count();
         let mp_n = CoverageTierFilter::MacroPlanned.matching_circuit_count();
         assert_eq!(all_n, 23);
-        assert_eq!(hc_n, 16);
-        assert_eq!(st_n, 7);
+        assert_eq!(hc_n, 23);
+        assert_eq!(st_n, 0);
         assert_eq!(mp_n, 0);
         assert_eq!(hc_n + st_n + mp_n, all_n);
         assert_eq!(
@@ -3350,7 +3697,7 @@ mod tests {
 
     #[test]
     fn m93_empire_quest_pins_cover_all_five_categories_and_handcrafted_regions() {
-        assert_eq!(EMPIRE_QUEST_PINS.len(), 12);
+        assert_eq!(EMPIRE_QUEST_PINS.len(), 19);
         let mut cat_mask = 0u8;
         for pin in EMPIRE_QUEST_PINS {
             cat_mask |= 1u8 << (pin.category as u8);
@@ -3405,8 +3752,8 @@ mod tests {
                 corridor_cnt += 1;
             }
         }
-        assert_eq!(direct_cnt, 16);
-        assert_eq!(corridor_cnt, 7);
+        assert_eq!(direct_cnt, 23);
+        assert_eq!(corridor_cnt, 0);
     }
 
     #[test]
@@ -3420,5 +3767,20 @@ mod tests {
                 "region {reg:?} -> circuit {cid} must have canonical Yuanfeng survey coordinates"
             );
         }
+    }
+
+    #[test]
+    fn m101_world_map_coverage_matches_unified_progress_ssot() {
+        let (hc, _st, _mp, reg_total, pct_x10) = empire_coverage_summary();
+        let snap = jianghu_core::UnifiedProgressSnapshot::canonical();
+        assert_eq!(usize::from(snap.geo_circuits_full), hc);
+        assert_eq!(usize::from(snap.geo_circuits_total), SONG_CIRCUITS.len());
+        assert_eq!(usize::from(snap.geo_regions_playable), reg_total);
+        assert_eq!(
+            usize::from(snap.geo_regions_total),
+            WorldRegionId::ALL.len()
+        );
+        assert_eq!(usize::from(snap.quest_pins), EMPIRE_QUEST_PINS.len());
+        assert_eq!(u32::from(snap.geo_coverage_bps), pct_x10 * 10);
     }
 }

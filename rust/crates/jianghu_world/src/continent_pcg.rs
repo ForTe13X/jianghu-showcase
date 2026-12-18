@@ -276,9 +276,74 @@ pub const SONG_HERO_STAMPS: &[HeroStampDef] = &[
         center_z_m: 2_650.0,
         plateau_radius_m: 96.0,
     },
+    // M94 Wave 5A Corridor City Graduations (`24 -> 27` Playable Regions, 93.9% Empire Coverage!)
+    HeroStampDef {
+        id: "stamp.wave5a_jingdezhen_kiln",
+        name_zh: "景德镇御窑 · 青白瓷坊",
+        circuit_zh: "江南东路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 3_600.0,
+        center_z_m: 2_400.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave5a_wuchang_yellow_crane",
+        name_zh: "武昌黄鹤楼 · 江汉诗渡",
+        circuit_zh: "荆湖北路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -400.0,
+        center_z_m: 1_750.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave5a_lushan_white_deer",
+        name_zh: "庐山白鹿洞 · 书院溪桥",
+        circuit_zh: "江南西路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 3_400.0,
+        center_z_m: 4_200.0,
+        plateau_radius_m: 96.0,
+    },
+    // M96 Wave 5B Final Graduation (`27 -> 31` Playable Regions — 100.0% 23/23 Song Empire!)
+    HeroStampDef {
+        id: "stamp.wave5b_bianhe_canal_lock",
+        name_zh: "汴河运河大闸 · 漕运水关",
+        circuit_zh: "京东西路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 1_450.0,
+        center_z_m: -1_600.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave5b_cangzhou_salt_granary",
+        name_zh: "沧州御河盐仓 · 铁狮官署",
+        circuit_zh: "河北东路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 1_550.0,
+        center_z_m: -3_750.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave5b_luzhou_tea_post",
+        name_zh: "庐州茶马驿城 · 徽商官道",
+        circuit_zh: "淮南西路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: 4_100.0,
+        center_z_m: 500.0,
+        plateau_radius_m: 96.0,
+    },
+    HeroStampDef {
+        id: "stamp.wave5b_zigong_salt_well",
+        name_zh: "自贡卓筒盐井 · 蜀南竹涧",
+        circuit_zh: "梓州路",
+        kind: StampKind::MacroExpansionRegion,
+        center_x_m: -3_400.0,
+        center_z_m: 3_600.0,
+        plateau_radius_m: 96.0,
+    },
 ];
 
-/// Returns `Some(target_elev_m)` when `(x_m, z_m)` lies inside a Wave 1–4 handcrafted macro-region pad.
+/// Returns `Some(target_elev_m)` when `(x_m, z_m)` lies inside a Wave 1–5B handcrafted macro-region pad.
 #[inline]
 pub fn macro_expansion_pad_elev(x_m: f32, z_m: f32) -> Option<f32> {
     for stamp in SONG_HERO_STAMPS {
@@ -297,6 +362,13 @@ pub fn macro_expansion_pad_elev(x_m: f32, z_m: f32) -> Option<f32> {
                 "stamp.wave4_hengshan_yuelu" => 11.4,
                 "stamp.wave4_jianmen_pass" => 14.8,
                 "stamp.wave4_baidi_gorges" => 6.2,
+                "stamp.wave5a_jingdezhen_kiln" => 4.6,
+                "stamp.wave5a_wuchang_yellow_crane" => 8.4,
+                "stamp.wave5a_lushan_white_deer" => 12.6,
+                "stamp.wave5b_bianhe_canal_lock" => 2.4,
+                "stamp.wave5b_cangzhou_salt_granary" => 3.2,
+                "stamp.wave5b_luzhou_tea_post" => 5.4,
+                "stamp.wave5b_zigong_salt_well" => 7.6,
                 _ => 2.0,
             });
         }
@@ -428,6 +500,13 @@ pub fn sample_continent_ground_height_m(seed: u64, x_m: f32, z_m: f32) -> f32 {
                     "stamp.wave4_hengshan_yuelu" => 11.4,
                     "stamp.wave4_jianmen_pass" => 14.8,
                     "stamp.wave4_baidi_gorges" => 6.2,
+                    "stamp.wave5a_jingdezhen_kiln" => 4.6,
+                    "stamp.wave5a_wuchang_yellow_crane" => 8.4,
+                    "stamp.wave5a_lushan_white_deer" => 12.6,
+                    "stamp.wave5b_bianhe_canal_lock" => 2.4,
+                    "stamp.wave5b_cangzhou_salt_granary" => 3.2,
+                    "stamp.wave5b_luzhou_tea_post" => 5.4,
+                    "stamp.wave5b_zigong_salt_well" => 7.6,
                     _ => 2.0,
                 };
                 if d <= stamp.plateau_radius_m {
@@ -968,6 +1047,11 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
         if rd < 5.6 {
             continue;
         }
+        let tx_mm = (tx * 1_000.0).round() as i32;
+        let tz_mm = (tz * 1_000.0).round() as i32;
+        if crate::macro_interiors::suppresses_continent_pebble(tx_mm, tz_mm) {
+            continue;
+        }
         if structures
             .iter()
             .any(|s| (tx - s.x_m).hypot(tz - s.z_m) < 7.8)
@@ -1042,6 +1126,13 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
         if rd < 5.0 {
             continue;
         }
+        // M102: Suppress any continent-PCG pebble/boulder inside all 18 outer macro architectural pads
+        // and cutaway flagship building footprints.
+        let rx_mm = (rx * 1_000.0).round() as i32;
+        let rz_mm = (rz * 1_000.0).round() as i32;
+        if crate::macro_interiors::suppresses_continent_pebble(rx_mm, rz_mm) {
+            continue;
+        }
         if structures
             .iter()
             .any(|s| (rx - s.x_m).hypot(rz - s.z_m) < 6.5)
@@ -1075,6 +1166,52 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
         rocks,
         travelers,
     }
+}
+
+/// Samples the exact raw unsuppressed continent-PCG pebble/boulder coordinates `(x_mm, z_mm)`
+/// generated for Ring 0/1 chunk `(cx, cz)` prior to M102 macro-pad exclusion filtering.
+/// Used by `macro_interiors` audits to prove real pre-suppression pad intrusions drop to `0`.
+pub fn sample_unsuppressed_continent_pebbles_mm(
+    seed: u64,
+    cx: i32,
+    cz: i32,
+) -> Vec<crate::macro_interiors::PebbleCandidateMm> {
+    if is_chunk_inside_hero_hub(cx, cz) {
+        return Vec::new();
+    }
+    let origin_x_m = (cx * CONTINENT_CHUNK_M) as f32;
+    let origin_z_m = (cz * CONTINENT_CHUNK_M) as f32;
+    let chunk_seed =
+        mix_u64(seed ^ (u64::from(cx as u32) << 32) ^ u64::from(cz as u32) ^ 0x504E_67C0_u64);
+    let center_x = origin_x_m + CONTINENT_CHUNK_M as f32 * 0.5;
+    let center_z = origin_z_m + CONTINENT_CHUNK_M as f32 * 0.5;
+    let center_geo =
+        sample_song_macro_geology(seed, center_x.round() as i32, center_z.round() as i32);
+    let rock_budget: usize = match center_geo.biome {
+        SongMacroBiome::RedrockBadlands
+        | SongMacroBiome::AlpineSnowPeak
+        | SongMacroBiome::RiverGorge => 4,
+        _ => 2,
+    };
+    let mut out = Vec::with_capacity(rock_budget);
+    for ri in 0..rock_budget {
+        let salt = 0x90CC_0000 + ri as u64 * 13;
+        let rx = origin_x_m + 2.0 + hash_f32(chunk_seed, salt) * (CONTINENT_CHUNK_M as f32 - 4.0);
+        let rz =
+            origin_z_m + 2.0 + hash_f32(chunk_seed, salt + 1) * (CONTINENT_CHUNK_M as f32 - 4.0);
+        if rx.abs().max(rz.abs()) <= HERO_HUB_HALF_M as f32 + 4.0 {
+            continue;
+        }
+        let (rd, _) = sample_imperial_road(rx, rz);
+        if rd < 5.0 {
+            continue;
+        }
+        out.push(crate::macro_interiors::PebbleCandidateMm {
+            x_mm: (rx * 1_000.0).round() as i32,
+            z_mm: (rz * 1_000.0).round() as i32,
+        });
+    }
+    out
 }
 
 #[cfg(test)]

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "policy_id": "jianghu_m101_monotonic_critic_policy",
+  "milestone_anchor": "M110",
+  "description_en": "Report-70 Law 1 monotonic non-regression critic policy locking Visual SOTA, ZeroClip v15, Asset PBR M100, and Unified Progress Ledger floors.",
+  "description_zh": "基于第70号报告第一铁律的单调棘轮质检策略：锁定前沿视觉SOTA、ZeroClip v15精确零穿模、M100资产PBR与统一进度总账底线。",
+  "monotonic_law": {
+    "min_axes_never_decrease": true,
+    "max_axes_never_increase": true,
+    "exact_count_axes_never_decrease": true
+  },
+  "ratchet_defaults": {
+    "visual_score_margin": 1.5,
+    "asset_drift_margin_pct": 0.5,
+    "asset_tris_margin": 5000,
+    "progress_bps_margin": 0
+  },
+  "visual_sota": {
+    "sota_mean_min": 92.6,
+    "tail_risk_min": 88.4,
+    "worst_frame_min": 86.4,
+    "photorealism_min": 94.5,
+    "twelve_discipline_min": 93.95,
+    "domain_pct_min": 96.63,
+    "max_visual_defects": 0,
+    "max_sota_issues": 0
+  },
+  "zeroclip_v15": {
+    "max_midsit_tris": 0,
+    "max_seated_tris": 0,
+    "max_cumulative_tris": 0,
+    "max_ccd_tunnels": 0,
+    "slope_pass_min": 5,
+    "slope_total": 5
+  },
+  "asset_pbr_m100": {
+    "wave5_min_total_tris": 110348,
+    "wave5_max_ar7_drift_pct": 3.68,
+    "wave5_grounded_count": 7
+  },
+  "unified_progress_ledger": {
+    "honest_overall_bps_min": 8742,
+    "worst3_depth_bps_min": 8233,
+    "depth_mean_bps_min": 8562,
+    "max_critical_gaps": 0
+  },
+  "verified_baselines": {
+    "notes_en": "Verified M110 live measurements after M107 Asset PBR (15/15 PoT signage, 45 Khronos BC7/BC5 Wave-5 KTX2 + 141-entry manifest + live ktx2_runtime.rs, 16/16 Wave 1-4 Yingzao Fashi hero GLBs 11.05x) + M108 Live Playtest Telemetry Recorder & Intake CLI (0 external human sessions honestly explicit) + M109 Live 60Hz Bevy ECS ZeroClipRuntimePlugin (64-actor 97.55mm->0.000mm in 260us) + M110 ZH-default UI & Guoman Huijuan dual art-style/ink-wash cutscene/portrait/compass UI. Exact integer completion_ledger.rs bps are honest_overall_bps=8742 (87.4%), depth_mean_bps=8562 (85.6%), worst3_depth_bps=8233 (82.3%), 0 Crit / 0 High / 7 Mod / 1 Low.",
+    "notes_zh": "M110 整合实测基准值（含M107资产PBR全15张二次幂宋体招牌/45张Wave-5 KTX2与实机加载/16座Wave1-4营造法式精雕升级11.05x、M108实机遥测录制与真人盲测接入CLI[外部真人仍为0场]、M109实机60Hz人群零穿物理插件[清河64人97.55mm->0.000mm耗时260us]、M110中文默认UI与国漫绘卷双画风/水墨过场立绘分支UI/十二时辰罗盘）。completion_ledger.rs 精确整数万分比为 honest_overall_bps=8742 (87.4%)、depth_mean_bps=8562 (85.6%)、worst3_depth_bps=8233 (82.3%)，0 关键 / 0 高优 / 7 中度 / 1 轻度缺口。",
+    "visual_sota": {
+      "sota_mean": 93.7,
+      "tail_risk": 89.5,
+      "worst_frame": 86.6,
+      "sota_issues": 0,
+      "photorealism": 94.7,
+      "visual_defects": 0,
+      "domain_pct": 98.12,
+      "twelve_discipline": 95.18
+    },
+    "zeroclip_v15": {
+      "midsit_tris": 0,
+      "seated_tris": 0,
+      "cumulative_tris": 0,
+      "ccd_tunnels": 0,
+      "slope_total": 5,
+      "slope_pass": 5
+    },
+    "asset_pbr_m100": {
+      "wave5_total_tris": 115348,
+      "wave5_max_ar7_drift_pct": 3.18,
+      "wave5_grounded_count": 7
+    },
+    "unified_progress_ledger": {
+      "honest_overall_bps": 8742,
+      "worst3_depth_bps": 8233,
+      "depth_mean_bps": 8562,
+      "critical_gaps": 0
+    }
+  }
+}

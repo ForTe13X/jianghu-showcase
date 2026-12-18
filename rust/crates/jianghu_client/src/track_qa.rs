@@ -5,10 +5,17 @@
 //! can cross-check visual pixels against exact 3D coordinates, footing contact, biome coverage,
 //! camera safety, and simulation determinism hashes across an entire lifetime journey.
 
+use crate::{SimRes, actors::Hm08AnimLibrary, wave1_render::Wave1RegionalCitizenVis};
+use crate::{
+    actors::{HeroRigController, footing::LakeFeet},
+    companion_render::CompanionActorVis,
+};
 use bevy::prelude::*;
 use jianghu_sim::SimWorld;
 use jianghu_world::{GeoBiome, GeoEcologyMetrics};
 use serde::Serialize;
+mod shop;
+pub(crate) use shop::sample_counter;
 use std::{
     collections::BTreeSet,
     fs::{self, File},
@@ -21,6 +28,377 @@ struct EcologyMetricsExport {
     region_zh: &'static str,
     metrics: GeoEcologyMetrics,
     biome_names: [(&'static str, &'static str, f32); GeoBiome::COUNT],
+}
+
+type SoleSamples = [[[f32; 3]; 2]; 2];
+type SoleCoverage = [crate::actors::footing::sole::FootprintSample; 2];
+/// The counter rigs append a hand pose after the ten face targets.
+/// Reject an unknown layout instead of silently reporting a wrong face.
+fn crossing_face(weights: &[f32]) -> Option<[f32; 10]> {
+    match weights.len() {
+        10 | 11 => weights[..10].try_into().ok(),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn linan_trace_keeps_ten_face_channels_with_or_without_a_grip() {
+    let mut values = [0.25; 12];
+    values[10] = 0.9;
+    assert_eq!(crossing_face(&values[..10]), Some([0.25; 10]));
+    assert_eq!(crossing_face(&values[..11]), Some([0.25; 10]));
+    assert_eq!(crossing_face(&values[..9]), None);
+    assert_eq!(crossing_face(&values), None);
+}
+
+#[derive(Serialize)]
+struct CrossingPose {
+    archetype: usize,
+    meshes: usize,
+    visible_in_any_view: usize,
+    skin_joints: usize,
+    mipmapped_normals: usize,
+    normal_slots: usize,
+    head_dir: Option<[f32; 3]>,
+    eye_dir: Option<[f32; 3]>,
+    face: Option<[f32; 10]>,
+    raw_gap_m: Option<f32>,
+    sole_m: Option<SoleSamples>,
+    planted: [Option<usize>; 2],
+    surface: Option<SoleCoverage>,
+}
+
+fn sample_shoes(f: &LakeFeet, globals: &Query<&GlobalTransform>) -> Option<SoleSamples> {
+    let points = f.endpoints(globals)?;
+    let mut soles = [[[0.; 3]; 2]; 2];
+    for (side, pair) in points.into_iter().enumerate() {
+        for (j, p) in pair.into_iter().enumerate() {
+            soles[side][j] = [
+                p.x - crate::actors::m(jianghu_world::linan::X),
+                f.clearance(p)?,
+                p.z - crate::actors::m(jianghu_world::linan::Z),
+            ];
+        }
+    }
+    Some(soles)
+}
+
+#[derive(Serialize)]
+struct RegionalAnimation {
+    id: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pose: Option<CrossingPose>,
+    x_mm: i32,
+    z_mm: i32,
+    root_y_m: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    floor_mm: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    crossing: Option<bool>,
+    venue_idx: u8,
+    walk: Option<bool>,
+    seek_s: Option<f32>,
+    weight: Option<f32>,
+}
+
+#[derive(Serialize)]
+struct CompanionSample {
+    id: usize,
+    x_mm: i32,
+    z_mm: i32,
+    root_y_m: f32,
+    floor_mm: Option<i32>,
+    clip: Option<usize>,
+    seek_s: Option<f32>,
+    weight: Option<f32>,
+    // Measure actual boot separation independently of clip selection.
+    boot_span_m: Option<f32>,
+    surface: Option<SoleCoverage>,
+}
+
+#[derive(Serialize)]
+struct LakeSample {
+    x_mm: i32,
+    z_mm: i32,
+    hero_clip: Option<usize>,
+    hero_seek_s: Option<f32>,
+    raw_gap_m: Option<f32>,
+    // Heel and toe in local lake x,z, with signed support clearance as y.
+    sole_m: Option<SoleSamples>,
+    deck_sole_m: Option<SoleSamples>,
+    surface: Option<SoleCoverage>,
+    deck_surface: Option<SoleCoverage>,
+    arch_cut: u8,
+    planted: [Option<usize>; 2],
+    companions: Vec<CompanionSample>,
+}
+
+type CrossingViews<'w, 's> = (
+    Query<'w, 's, &'static GlobalTransform>,
+    Query<
+        'w,
+        's,
+        (
+            &'static crate::m76_atmosphere_wildlife::M82LanternBoatVis,
+            &'static GlobalTransform,
+        ),
+    >,
+    Query<'w, 's, &'static crate::wave1_render::west_lake::skiff::BoardingArch>,
+    Query<'w, 's, (), With<crate::actors::PlayerSkinnedRig>>,
+);
+
+// Read the bound graph and main playing node after Bevy advances the pose.
+// Missing descendants are explicitly unknown. This does not prove visibility,
+// deformation or contact. Use the actor ID to compare against the actual shot.
+#[allow(clippy::too_many_arguments)]
+pub fn sample_regional_animation(
+    sim: Res<SimRes>,
+    time: Res<Time>,
+    library: Option<Res<Hm08AnimLibrary>>,
+    mut recorder: Option<ResMut<LifetimeTrackRecorder>>,
+    roots: Query<(Entity, &Wave1RegionalCitizenVis, &Transform)>,
+    children: Query<&Children>,
+    party: Query<(&CompanionActorVis, &Transform)>,
+    hero: Res<HeroRigController>,
+    feet: Query<(Entity, &LakeFeet)>,
+    (globals, boats, gates, hero_roots): CrossingViews,
+    skins: Query<(
+        &bevy::mesh::skinning::SkinnedMesh,
+        &ViewVisibility,
+        Option<&MeshMaterial3d<StandardMaterial>>,
+    )>,
+    materials: Res<Assets<StandardMaterial>>,
+    images: Res<Assets<Image>>,
+    names: Query<(&Name, Option<&MorphWeights>)>,
+    players: Query<(
+        &AnimationGraphHandle,
+        &AnimationPlayer,
+        &AnimationTransitions,
+    )>,
+) {
+    let Some(track) = recorder.as_mut() else {
+        return;
+    };
+    if time.delta().is_zero() || track.finalized {
+        return;
+    }
+    track.animation_dt_s = Some(time.delta_secs());
+    track.regional_animation.clear();
+    for (entity, vis, transform) in &roots {
+        let Some(citizen) = sim.0.life_sim.regional_citizens.get(vis.citizen_idx) else {
+            continue;
+        };
+        if citizen.region != sim.0.active_region {
+            continue;
+        }
+        let mut controller = None;
+        let sample = children.iter_descendants(entity).find_map(|child| {
+            let lib = library.as_ref()?;
+            let (graph, player, transitions) = players.get(child).ok()?;
+            if graph.0 != *lib.graphs.get(vis.archetype)? {
+                return None;
+            }
+            let node = transitions.get_main_animation()?;
+            let clips = lib.nodes.get(vis.archetype)?;
+            if node != clips[0] && node != clips[1] {
+                return None;
+            }
+            let active = player.animation(node)?;
+            controller = Some(child);
+            Some((node == clips[1], active))
+        });
+        let support = jianghu_world::linan::support(citizen.x_mm, citizen.z_mm);
+        let pose = if citizen.id == 27 {
+            let mut pose = CrossingPose {
+                archetype: vis.archetype,
+                meshes: 0,
+                visible_in_any_view: 0,
+                skin_joints: 0,
+                mipmapped_normals: 0,
+                normal_slots: 0,
+                head_dir: None,
+                eye_dir: None,
+                face: None,
+                raw_gap_m: None,
+                sole_m: None,
+                surface: None,
+                planted: [None; 2],
+            };
+            for desc in children.iter_descendants(entity) {
+                if let Ok((skin, visibility, material)) = skins.get(desc) {
+                    pose.meshes += 1;
+                    pose.visible_in_any_view += usize::from(visibility.get());
+                    pose.skin_joints = pose.skin_joints.max(skin.joints.len());
+                    if let Some(map) = material
+                        .and_then(|m| materials.get(m.id()))
+                        .and_then(|m| m.normal_map_texture.as_ref())
+                    {
+                        pose.normal_slots += 1;
+                        pose.mipmapped_normals += usize::from(
+                            images
+                                .get(map.id())
+                                .is_some_and(|img| img.texture_descriptor.mip_level_count > 1),
+                        );
+                    }
+                }
+                if let Ok((name, weights)) = names.get(desc) {
+                    let direction = |axis: Vec3| {
+                        globals.get(desc).ok().map(|tf| {
+                            (transform.rotation.inverse() * (tf.rotation() * axis)).to_array()
+                        })
+                    };
+                    match name.as_str() {
+                        "Head" => pose.head_dir = direction(Vec3::Z),
+                        "Eye.L" => pose.eye_dir = direction(Vec3::Y),
+                        "song_merchant_zhang_27j_BodyMesh" => {
+                            pose.face = weights.and_then(|w| crossing_face(w.weights()));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let Some((_, f)) = controller.and_then(|e| feet.get(e).ok())
+                && f.root() == entity
+                && !f.is_hero()
+            {
+                pose.raw_gap_m = f.before;
+                pose.sole_m = sample_shoes(f, &globals);
+                pose.surface = f.surfaces(&globals, |p| f.clearance(p));
+                pose.planted = f.planted();
+            }
+            Some(pose)
+        } else {
+            None
+        };
+        track.regional_animation.push(RegionalAnimation {
+            pose,
+            floor_mm: support.map(|s| s.y_mm),
+            crossing: support.map(|s| s.surface == jianghu_world::linan::Surface::Crossing),
+            venue_idx: citizen.venue_idx,
+            id: citizen.id,
+            x_mm: citizen.x_mm,
+            z_mm: citizen.z_mm,
+            root_y_m: transform.translation.y,
+            walk: sample.map(|(walking, _)| walking),
+            seek_s: sample.map(|(_, clip)| clip.seek_time()),
+            weight: sample.map(|(_, clip)| clip.weight()),
+        });
+    }
+    track.regional_animation.sort_unstable_by_key(|s| s.id);
+    track.lake = None;
+    if sim.0.active_region == jianghu_world::WorldRegionId::LinanWestLake {
+        let mut companions = Vec::with_capacity(3);
+        for (vis, tf) in &party {
+            let Some(member) = sim
+                .0
+                .companion_squad
+                .members
+                .get(vis.idx)
+                .filter(|m| m.recruited)
+            else {
+                continue;
+            };
+            let sample = vis.player.and_then(|e| {
+                let lib = library.as_ref()?;
+                let (graph, player, tr) = players.get(e).ok()?;
+                if graph.0 != lib.graphs[vis.archetype] {
+                    return None;
+                }
+                let node = tr.get_main_animation()?;
+                let clip = if lib.runs[vis.archetype] == Some(node) {
+                    2
+                } else {
+                    lib.nodes[vis.archetype]
+                        .iter()
+                        .take(2)
+                        .position(|&n| n == node)?
+                };
+                let a = player.animation(node)?;
+                Some((clip, a.seek_time(), a.weight()))
+            });
+            let (x_mm, z_mm) = (member.x_mm, member.z_mm);
+            companions.push(CompanionSample {
+                id: vis.idx,
+                x_mm,
+                z_mm,
+                root_y_m: tf.translation.y,
+                floor_mm: jianghu_world::linan::support(x_mm, z_mm).map(|s| s.y_mm),
+                clip: sample.map(|s| s.0),
+                seek_s: sample.map(|s| s.1),
+                weight: sample.map(|s| s.2),
+                surface: sample
+                    .and(vis.player)
+                    .and_then(|e| feet.get(e).ok())
+                    .and_then(|(_, f)| f.surfaces(&globals, |p| f.clearance(p))),
+                boot_span_m: sample
+                    .and(vis.player)
+                    .and_then(|e| feet.get(e).ok())
+                    .and_then(|(_, f)| f.endpoints(&globals))
+                    .map(|p| (p[0][0].midpoint(p[0][1])).distance(p[1][0].midpoint(p[1][1]))),
+            });
+        }
+        companions.sort_unstable_by_key(|s| s.id);
+        // Model slots are local to a library. Only the actual hero's
+        // player and graph can authorize measurements of this passenger.
+        let player = feet.iter().find_map(|(e, f)| {
+            if !f.is_hero() || !hero_roots.contains(f.root()) {
+                return None;
+            }
+            let (graph, player, tr) = players.get(e).ok()?;
+            if graph.0 != hero.graph {
+                return None;
+            }
+            let node = tr.get_main_animation()?;
+            Some((
+                f,
+                hero.nodes.iter().position(|&n| n == node)?,
+                player.animation(node)?.seek_time(),
+            ))
+        });
+        let rig = player.map(|(f, _, _)| f);
+        let raw_gap_m = rig.and_then(|f| f.before);
+        let sole_m = rig.and_then(|f| sample_shoes(f, &globals));
+        let surface = rig.and_then(|f| f.surfaces(&globals, |p| f.clearance(p)));
+        // Recompute in deck space using the propagated boat instead of
+        // the floor used by IK. Limit both probes to the walkable bay.
+        let deck = rig.and_then(|f| {
+            use jianghu_world::linan as lake;
+            let pier = sim.0.festivals.west_pier;
+            if !pier.engaged() || pier.walking() {
+                return None;
+            }
+            let (_, tf) = boats.iter().find(|(b, _)| b.sim_idx == 0)?;
+            let local = tf.affine().inverse();
+            let floor = Vec3::Y * crate::actors::m(lake::SKIFF_FLOOR);
+            let in_bay = |p: Vec3| {
+                let v = local.transform_point3(p) - floor;
+                (v.x.abs() <= crate::actors::m(lake::DECK_FLAT_HALF)
+                    && v.z.abs() <= crate::actors::m(lake::OPENING_HALF))
+                .then_some(v)
+            };
+            let mut points = f.endpoints(&globals)?;
+            for p in points.iter_mut().flatten() {
+                *p = in_bay(*p)?;
+            }
+            let surface = f.surfaces(&globals, |p| in_bay(p).map(|q| q.y));
+            Some((points.map(|pair| pair.map(|p| p.to_array())), surface))
+        });
+        track.lake = Some(LakeSample {
+            x_mm: sim.0.player.x_mm,
+            z_mm: sim.0.player.z_mm,
+            hero_clip: player.map(|a| a.1),
+            hero_seek_s: player.map(|a| a.2),
+            raw_gap_m,
+            sole_m,
+            surface,
+            deck_surface: deck.and_then(|a| a.1),
+            deck_sole_m: deck.map(|a| a.0),
+            arch_cut: gates.iter().map(|g| g.cut).max().unwrap_or(0),
+            planted: rig.map_or([None; 2], |f| f.planted()),
+            companions,
+        });
+    }
 }
 
 #[derive(Serialize)]
@@ -55,7 +433,21 @@ struct TrackFrameRecord<'a> {
     world_map_open: bool,
     state_hash_hex: String,
     keyframe: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    animation_dt_s: Option<f32>,
+    #[serde(skip_serializing_if = "slice_empty")]
+    regional_animation: &'a [RegionalAnimation],
+    hp: i32,
+    max_hp: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lake: Option<&'a LakeSample>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shop: Option<&'a shop::CounterFrame>,
     anomalies: Vec<String>,
+}
+
+fn slice_empty<T>(values: &[T]) -> bool {
+    values.is_empty()
 }
 
 #[derive(Resource)]
@@ -72,6 +464,10 @@ pub struct LifetimeTrackRecorder {
     prev_pos_mm: (i32, i32),
     stuck_streak: u32,
     finalized: bool,
+    animation_dt_s: Option<f32>,
+    regional_animation: Vec<RegionalAnimation>,
+    lake: Option<LakeSample>,
+    shop: Option<shop::CounterFrame>,
 }
 
 impl LifetimeTrackRecorder {
@@ -104,9 +500,8 @@ impl LifetimeTrackRecorder {
             metrics: metrics.clone(),
             biome_names,
         };
-        if let Ok(json) = serde_json::to_string_pretty(&eco_export) {
-            let _ = fs::write(&ecology_path, json);
-        }
+        let json = serde_json::to_string_pretty(&eco_export).map_err(|e| e.to_string())?;
+        fs::write(&ecology_path, json).map_err(|e| format!("{}: {e}", ecology_path.display()))?;
 
         let file =
             File::create(&log_path).map_err(|e| format!("create {}: {e}", log_path.display()))?;
@@ -123,6 +518,10 @@ impl LifetimeTrackRecorder {
             prev_pos_mm: (0, 0),
             stuck_streak: 0,
             finalized: false,
+            animation_dt_s: None,
+            regional_animation: Vec::new(),
+            lake: None,
+            shop: None,
         })
     }
 
@@ -139,16 +538,29 @@ impl LifetimeTrackRecorder {
         move_requested: bool,
         world_map_open: bool,
         keyframe: Option<&str>,
-    ) {
-        let Some(writer) = self.writer.as_mut() else {
-            return;
-        };
+    ) -> Result<(), String> {
+        if frame != self.frames_logged {
+            return Err(format!(
+                "expected track frame {}, got {frame}",
+                self.frames_logged
+            ));
+        }
+        let writer = self.writer.as_mut().ok_or("track already closed")?;
         let px_m = sim.player.x_mm as f32 * 0.001;
         let py_m = sim.player.elevation_mm as f32 * 0.001;
         let pz_m = sim.player.z_mm as f32 * 0.001;
         let in_tomb = sim.active_tomb.active_inside;
         let terrain_mm = if in_tomb {
             jianghu_world::TOMB_FLOOR_Y_MM
+        } else if sim.festivals.west_pier.walking() {
+            jianghu_world::linan::passage_y(sim.player.z_mm)
+        } else if let Some(boat) = sim
+            .festivals
+            .boat_ride
+            .boarded_boat_idx
+            .and_then(|i| sim.festivals.lantern_boats.get(i as usize))
+        {
+            jianghu_sim::festivals::eval_lantern_boat_deck_mm(boat).1
         } else {
             sim.scene
                 .terrain_height_at(
@@ -234,7 +646,6 @@ impl LifetimeTrackRecorder {
         if !anomalies.is_empty() {
             self.anomaly_frames += 1;
         }
-        self.frames_logged += 1;
         self.regions_visited.insert(sim.active_region.name_zh());
         self.biomes_visited.insert(biome_code);
         self.min_elev_m = self.min_elev_m.min(py_m);
@@ -271,21 +682,37 @@ impl LifetimeTrackRecorder {
             world_map_open,
             state_hash_hex: sim.state_hash().short_hex(),
             keyframe,
+            animation_dt_s: self.animation_dt_s,
+            regional_animation: &self.regional_animation,
+            hp: sim.player.hp,
+            max_hp: sim.player.max_hp,
+            lake: self.lake.as_ref(),
+            shop: self.shop.as_ref(),
             anomalies,
         };
-        if let Ok(line) = serde_json::to_string(&rec) {
-            let _ = writeln!(writer, "{line}");
-        }
+        let line = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
+        writeln!(writer, "{line}").map_err(|e| format!("write track frame {frame}: {e}"))?;
+        self.frames_logged += 1;
+        Ok(())
     }
 
-    pub fn finalize(&mut self) {
+    pub fn finish_capture(&mut self, expected: u32) -> Result<(), String> {
+        if expected == 0 || self.frames_logged != expected {
+            return Err(format!(
+                "expected {expected} track frames, got {}",
+                self.frames_logged
+            ));
+        }
+        self.finalize()
+    }
+
+    fn finalize(&mut self) -> Result<(), String> {
         if self.finalized {
-            return;
+            return Ok(());
         }
+        let mut w = self.writer.take().ok_or("track failed to finalize")?;
+        w.flush().map_err(|e| format!("flush track: {e}"))?;
         self.finalized = true;
-        if let Some(mut w) = self.writer.take() {
-            let _ = w.flush();
-        }
         println!(
             "[jianghu_track_qa] logged {} frames -> {} (ecology -> {}) | regions={} | biomes={} | elev={:.1}..{:.1}m | anomaly_frames={}",
             self.frames_logged,
@@ -305,11 +732,17 @@ impl LifetimeTrackRecorder {
             },
             self.anomaly_frames
         );
+        Ok(())
     }
 }
 
 impl Drop for LifetimeTrackRecorder {
     fn drop(&mut self) {
-        self.finalize();
+        if !self.finalized
+            && self.writer.is_some()
+            && let Err(e) = self.finalize()
+        {
+            eprintln!("[jianghu_track_qa] {e}");
+        }
     }
 }
