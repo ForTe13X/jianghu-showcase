@@ -222,6 +222,15 @@ run(sys.argv[1:], 7, 256)
             guard.command("cargo", args)
             self.assertEqual(os.environ["WGPU_BACKEND"], "dx12")
 
+    def test_direct_cargo_defaults_are_serial_and_overridable(self):
+        import tomllib
+
+        config = guard.REPO / ".cargo" / "config.toml"
+        with config.open("rb") as stream:
+            settings = tomllib.load(stream)
+        self.assertEqual(settings["build"]["jobs"], 1)
+        self.assertEqual(settings["env"]["RUST_TEST_THREADS"], "1")
+
     def test_environment_is_bounded_and_no_system_fallback(self):
         with mock.patch.dict(os.environ, {"RUSTC_WRAPPER": r"C:\injected", "RAYON_NUM_THREADS": "64"}):
             guard.configure("adapter from test")

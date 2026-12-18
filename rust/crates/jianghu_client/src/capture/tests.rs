@@ -209,6 +209,29 @@ fn readiness_rejects_detail_confined_to_a_single_panel() {
 }
 
 #[test]
+fn each_projection_requires_consecutive_views_and_has_a_local_deadline() {
+    let start = Instant::now();
+    let mut view = ReviewView::new(start);
+    assert!(!view.select(false, start));
+    for i in 1..=OffscreenCapture::LENS_SAMPLES {
+        assert_eq!(
+            view.accept(true, start).unwrap(),
+            i == OffscreenCapture::LENS_SAMPLES
+        );
+    }
+    let cut = start + READY_LIMIT * 5;
+    assert!(view.select(true, cut));
+    for _ in 0..2 {
+        for _ in 1..OffscreenCapture::LENS_SAMPLES {
+            assert!(!view.accept(true, cut).unwrap());
+        }
+        assert!(!view.accept(false, cut).unwrap());
+    }
+    assert!(!view.select(true, cut + READY_LIMIT));
+    assert!(view.accept(true, cut + READY_LIMIT).is_err());
+}
+
+#[test]
 fn readiness_requires_scene_detail_and_bounded_time() {
     let flat = vec![0; 64 * 48 * 4];
     assert!(!scene_has_detail(&flat, 64, 48));
@@ -262,7 +285,7 @@ fn bad_keyframe_and_readback_abort_before_spawning_an_encoder() {
         assets_loaded_logged: true,
         probes: 0,
         scene_ready: true,
-        first_view_samples: 0,
+        view: None,
         in_flight: None,
         finished: false,
         pending_keyframe: None,
@@ -319,6 +342,7 @@ fn synthetic_frames_use_the_production_audio_and_capture_path() {
     cap.accept(data.clone(), &mut track).unwrap();
     assert!(cap.scene_ready && cap.encoder.is_none());
     cap.start_review_view();
+    cap.observe_projection(false);
     cap.pending_keyframe = Some(("first.png".into(), 0));
     for _ in 0..2 {
         cap.in_flight = Some(Instant::now());
@@ -335,11 +359,33 @@ fn synthetic_frames_use_the_production_audio_and_capture_path() {
     assert!(!scratch.0.join("first.png").exists());
     for frame in 0..6 {
         assert_eq!(fs::read(scratch.output()).unwrap(), b"previous");
+        record(&mut track, &sim, frame).unwrap();
         if frame == 2 {
             cap.pending_keyframe = Some(("frame.png".into(), frame));
         }
+        let perspective = (2..5).contains(&frame);
+        cap.observe_projection(perspective);
+        if frame == 2 || frame == 5 {
+            for probe in 0..(13 + OffscreenCapture::LENS_SAMPLES - 1) {
+                cap.observe_projection(perspective);
+                cap.in_flight = Some(Instant::now());
+                let test = if probe < 13 {
+                    vec![141; data.len()]
+                } else {
+                    data.clone()
+                };
+                cap.accept(test, &mut track).unwrap();
+                assert!(cap.waiting_for_view() && cap.encoder.is_some());
+                assert_eq!(cap.captured_frames, frame);
+                if frame == 2 {
+                    assert!(!scratch.0.join("frame.png").exists());
+                    assert!(cap.pending_keyframe.is_some());
+                }
+            }
+        } else if frame > 0 {
+            assert!(!cap.waiting_for_view())
+        }
         cap.in_flight = Some(Instant::now());
-        record(&mut track, &sim, frame).unwrap();
         cap.accept(data.clone(), &mut track).unwrap();
     }
     assert_eq!(cap.captured_frames, 6);

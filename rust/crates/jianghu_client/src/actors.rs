@@ -3718,7 +3718,7 @@ pub fn sync_boss_skinned_animations(
 ///      distinct Northern Song NPC archetypes (`Lin Wan`, `Scholar Su`, `Merchant Zhang`,
 ///      `Constable Zhan`, `Warlord Hu`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn sync_hm08_facs_and_npc_clips(
+pub(crate) fn sync_hm08_facs_and_npc_clips(
     mut commands: Commands,
     sim_res: Res<crate::SimRes>,
     dt_step: Res<crate::FrameSimDelta>,
@@ -3732,7 +3732,9 @@ pub fn sync_hm08_facs_and_npc_clips(
         Option<&mut AnimationTransitions>,
     )>,
     mut morph_q: Query<&mut MorphWeights>,
+    names: Query<&Name>,
     mut family: Local<Vec<Entity>>,
+    mut actors: Query<&mut crate::confectionery::performance::Performer>,
 ) {
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
@@ -3749,13 +3751,8 @@ pub fn sync_hm08_facs_and_npc_clips(
                 let e = nodes[i];
                 i += 1;
                 if let Ok(mut mw) = morph_q.get_mut(e) {
-                    let slice = mw.weights_mut();
-                    if slice.len() >= 10 {
-                        slice[..10].copy_from_slice(&weights);
-                        if slice.len() == 11 {
-                            slice[10] = grip;
-                        }
-                    }
+                    let node = names.get(e).ok().map(Name::as_str);
+                    presence::apply_face(&mut mw, node, weights, grip, false);
                 }
                 if let Ok(kids) = children_q.get(e) {
                     nodes.extend(kids.iter());
@@ -3797,23 +3794,25 @@ pub fn sync_hm08_facs_and_npc_clips(
             w[4] = 0.60; // Focused BrowFurrow
             w[8] = 0.32; // Confident SmirkAsym
         } else if sim.active_region == jianghu_world::WorldRegionId::LinanWestLake {
-            w[1] = 0.055 + 0.025 * (t * 0.7).sin();
-            w[3] = 0.04;
+            // The imported smile includes a jaw opening. At rest use
+            // only the asymmetric corner for warmth, leaving the jaw
+            // closed until the traveller speaks.
+            w[0] = presence::blink(sim.tick, 0);
+            w[4] = 0.074;
+            w[8] = 0.071 + 0.022 * (t * 0.7).sin();
         } else {
             // Calm poised wuxia hero expression with subtle breathing & warmth
             w[1] = 0.22 + 0.08 * (t * 0.7).sin();
             w[8] = 0.14;
             w[3] = 0.08;
         }
-        if sim.counter.phase != jianghu_sim::sim::confection::Sale::Ready {
-            w = crate::confectionery::expression(sim, false);
+        let mut grip = 0.;
+        if sim.counter.phase != jianghu_sim::sim::confection::Sale::Ready
+            && let Ok(mut actor) = actors.get_mut(hero_root)
+        {
+            (w, grip) = actor.face(sim);
         }
-        apply_facs_tree(
-            hero_root,
-            w,
-            crate::confectionery::grip(sim, false),
-            &mut family,
-        );
+        apply_facs_tree(hero_root, w, grip, &mut family);
     }
 
     let seller = sim
@@ -3967,14 +3966,12 @@ pub fn sync_hm08_facs_and_npc_clips(
                 };
             }
         }
-        if seller == Some(rig.sim_idx) {
-            fw = crate::confectionery::expression(sim, true);
+        let mut grip = 0.;
+        if seller == Some(rig.sim_idx)
+            && let Ok(mut actor) = actors.get_mut(root_ent)
+        {
+            (fw, grip) = actor.face(sim);
         }
-        let grip = if seller == Some(rig.sim_idx) {
-            crate::confectionery::grip(sim, true)
-        } else {
-            0.
-        };
         apply_facs_tree(root_ent, fw, grip, &mut family);
 
         // Bind & drive C2 foot-pinned NLA `AnimationPlayer`

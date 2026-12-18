@@ -6,7 +6,7 @@ between. No per-frame cloth solver or extra joint palette.
 """
 import numpy as np
 from .cloth import Cloth
-from .glb import ease, require
+from .glb import ease, require, unit
 
 
 # Waist, lower edge, centre depth and ease over the hips in mm.
@@ -50,6 +50,52 @@ def section(ch, height, center, angles):
     return dist[i, j], bind[:, 0]+beta*(bind[:, 1]-bind[:, 0])
 
 
+def travelling_coat(p, u, front):
+    """Two narrow front skirts with an off-centre opening below the hip.
+
+    Keep the wrapped waistband, its first five rows and the two rear ties
+    in place. Below the hand, let the two folds fan out into unequal
+    points. Position each edge on the same side as the leg it follows.
+    """
+    x, y, z = p.transpose(2, 0, 1)
+    out = ease(.45, .96, u)
+    f = ease(-.48, .34, front)*out
+    side = np.where(np.arange(x.shape[1]) >= 36, 1., -1.)[None,:]
+    s = np.arange(73)[None,:]-35.5
+    corner = ease(12., 2., abs(s))
+    y -= f*(36.+42.*corner+20.*side*corner)
+    # Keep a folded edge over the trouser leg as the knee comes up.
+    x += out*.137*x*(.48+.52*ease(-1., .05, front))
+    x += side*46.*corner*f
+    z += 18.*f + 7.*corner*f*np.cos(.73*s+2.6*u)
+    z -= out*ease(.0,-.83,front)*9.
+    rear = ease(.26, .66, u)*ease(-.55, -.986, front)
+    x += side*39.*rear
+    # Give the hand clearance where the cuff turns past this fold.
+    dart = 21.*ease(.35, .68, u) + 37.*ease(.59, .78, u)*ease(-.093, .168, front)
+    x -= side*dart*ease(1.03, .85, u)*ease(168., 235., abs(x))
+    x += side*17.*ease(.14, .51, u)*corner
+
+
+def turn_back(strip, p):
+    tri = strip.triangles[0]
+    row, j = tri.min(1)//73, (tri%73).min(1)
+    between = (row >= 5) & (j == 35)
+    require(np.count_nonzero(between) == 44, "wrong skirt slit")
+    strip.triangles[0] = tri[~between]
+
+    # Rebuild the normal and tangent on each open edge. The central
+    # difference across the other panel no longer describes this cloth.
+    _, n, _, _, _, tangent = strip.grids[0]
+    down = np.gradient(p, axis=0)
+    for edge, a, b in ((35, 34, 35), (36, 36, 37)):
+        # Follow the local panel past the first released edge.
+        over = p[6:, b] - p[6:, a]
+        normals = unit(np.cross(down[6:, edge], over))
+        n.reshape(28, 73, 3)[6:, edge] = normals
+        tangent.reshape(28, 73, 4)[6:, edge, :3] = unit(over)
+
+
 def volume(ch):
     waist, hem, z0, rx, rz = PATTERN[ch.role]
     ang = np.linspace(-np.pi, np.pi, 73)
@@ -87,6 +133,10 @@ def volume(ch):
     lap = 12.*ease(.16, .86, z) + 8.*pump
     pz += lap*ease(.025, .176, u)*ease(.69, .435, u)
     p = np.stack((px, py, pz+z0), 2)
+    traveller = ch.role == "hero_xingzhe"
+    if traveller:
+        travelling_coat(p, u, z)
+        px, py = p[:, :, 0], p[:, :, 1]
     # Near the middle line share both leg influences. Keep the belt
     # independent of the walk and the vent above the knee.
     thigh = -ch.inv[ch.bones.index("L_Thigh"), :3, :3].T @ ch.inv[ch.bones.index("L_Thigh"), :3, 3]
@@ -105,6 +155,13 @@ def volume(ch):
         # longer fall from the waistband, keeping the rear vent mobile.
         f += front * (np.maximum(g, ease(.006, .71, u)) - f)
     left = ease(-69., 69., px)
+    if traveller:
+        # Hold the seam closed above the slit. Let each tip follow
+        # one thigh instead of keeping both on the midline.
+        edge = ease(.09, .3, u)*ease(.5, .96, z)
+        left += (np.where(np.arange(73) >= 36, 1., 0.) - left)*edge
+        book = ease(.26, .45, u)*ease(-.45, -.91, z)
+        left += (np.where(np.arange(73) >= 36, 1., 0.) - left)*book
     w = bind * (1.-f)[:, :, None]
     if ch.seller:
         # These panels share a four-joint palette. As the legs take over,
@@ -115,6 +172,11 @@ def volume(ch):
         lower = w[:, :, chest] * ease(.055, .17, u)
         w[:, :, ch.bones.index("Spine")] += lower
         w[:, :, chest] -= lower
+    if ch.seller:
+        # The unbroken apron cannot rotate about two separate thigh
+        # axes. Give the pleat to the pelvis and open it with the four
+        # fitted folds in stride.py, keeping the top on the shirt.
+        g = np.zeros_like(g)
     w[:, :, ch.bones.index("Hips")] += f-g
     for side, factor in [("L", left), ("R", 1.-left)]:
         w[:, :, ch.bones.index(side+"_Thigh")] += factor*g
@@ -122,10 +184,17 @@ def volume(ch):
     shade[-11:] *= np.array([1., .76, .51, .97, .61, .52, .66, .84, .61, .30, .26])[:, None]
     col = shade[:, :, None] * [.96, .97, .99]
     col[-8] *= [1.17, 1.05, .81]
+    if traveller:
+        # Midnight binding with a quiet jade stripe down each front.
+        end = ease(.415, .52, u)
+        col[:, [35, 36]] *= (1.-end[:, :, None]*[.71, .68, .52])
+        col[:, [34, 37]] *= (1.-end[:, :, None]*[.23, -.06, .11])
     # The material already supplies the weave. Continue its world scale.
     uv = np.stack((np.broadcast_to(5.*a/(2*np.pi), px.shape), (waist-py)/276.), 2)
     strip = Cloth()
-    strip.add(p, w, uv, col, seam=True, flip=True)
+    strip.add(p, w, uv, col, seam=not traveller, flip=True)
+    if traveller:
+        turn_back(strip, p)
     return strip
 
 

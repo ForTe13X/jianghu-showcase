@@ -789,10 +789,26 @@ impl SongSocietyState {
         Self::compute_total_copper(&self.citizens, &self.ledger)
     }
 
-    /// Maps `solar_hour_bps` (`0..10_000`) cleanly to 12 Northern Song shichen (`0 = 卯时 .. 11 = 寅时`).
-    #[inline]
-    pub fn shichen_index_from_solar(solar_hour_bps: u16) -> u8 {
-        ((u32::from(solar_hour_bps) * 12) / 10_000).min(11) as u8
+    /// Whole minutes since the start of 卯时 at 05:00. Out-of-range
+    /// observations saturate at the last minute of the same day.
+    const fn minutes_after_dawn(solar_hour_bps: u16) -> u16 {
+        let bps = if solar_hour_bps < 10_000 {
+            solar_hour_bps
+        } else {
+            9_999
+        };
+        (bps as u32 * 1_440 / 10_000) as u16
+    }
+
+    /// Local civil time on the same day clock as duty and shopping hours.
+    pub const fn clock_from_solar(solar_hour_bps: u16) -> (u8, u8) {
+        let minute = (5 * 60 + Self::minutes_after_dawn(solar_hour_bps)) % 1_440;
+        ((minute / 60) as u8, (minute % 60) as u8)
+    }
+
+    /// Index from the beginning of the town day, 0 = 卯时 .. 11 = 寅时.
+    pub const fn shichen_index_from_solar(solar_hour_bps: u16) -> u8 {
+        (Self::minutes_after_dawn(solar_hour_bps) / 120) as u8
     }
 
     /// Advances living society by one Northern Song shichen (2 real-world hours):

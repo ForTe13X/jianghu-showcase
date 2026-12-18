@@ -14,7 +14,9 @@
 //! Strictly pure simulation/world code (zero Bevy / SceneTree dependencies; deterministic `mix_u64` only).
 
 use crate::{
-    geology::{SONG_CONTINENT_HALF_M, SongMacroBiome, sample_song_macro_geology},
+    geology::{
+        SONG_CONTINENT_HALF_M, SongMacroBiome, SongMacroGeologySample, sample_song_macro_geology,
+    },
     settlement::TreeKind,
 };
 use jianghu_core::rng::mix_u64;
@@ -343,6 +345,30 @@ pub const SONG_HERO_STAMPS: &[HeroStampDef] = &[
     },
 ];
 
+fn macro_pad_height(id: &str) -> f32 {
+    match id {
+        "stamp.wave1_linan_westlake" => 1.5,
+        "stamp.wave1_chengdu_brocade" => 3.2,
+        "stamp.wave1_dunhuang_mogao" => 6.4,
+        "stamp.wave2_luoyang_longmen" => 2.8,
+        "stamp.wave2_yangzhou_canal" => 1.2,
+        "stamp.wave2_yanyun_pass" => 9.8,
+        "stamp.wave3_guangzhou_fanfang" => 0.8,
+        "stamp.wave3_taishan_ascent" => 18.5,
+        "stamp.wave4_hengshan_yuelu" => 11.4,
+        "stamp.wave4_jianmen_pass" => 14.8,
+        "stamp.wave4_baidi_gorges" => 6.2,
+        "stamp.wave5a_jingdezhen_kiln" => 4.6,
+        "stamp.wave5a_wuchang_yellow_crane" => 8.4,
+        "stamp.wave5a_lushan_white_deer" => 12.6,
+        "stamp.wave5b_bianhe_canal_lock" => 2.4,
+        "stamp.wave5b_cangzhou_salt_granary" => 3.2,
+        "stamp.wave5b_luzhou_tea_post" => 5.4,
+        "stamp.wave5b_zigong_salt_well" => 7.6,
+        _ => 2.0,
+    }
+}
+
 /// Returns `Some(target_elev_m)` when `(x_m, z_m)` lies inside a Wave 1–5B handcrafted macro-region pad.
 #[inline]
 pub fn macro_expansion_pad_elev(x_m: f32, z_m: f32) -> Option<f32> {
@@ -350,27 +376,7 @@ pub fn macro_expansion_pad_elev(x_m: f32, z_m: f32) -> Option<f32> {
         if stamp.kind == StampKind::MacroExpansionRegion
             && (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m) <= stamp.plateau_radius_m
         {
-            return Some(match stamp.id {
-                "stamp.wave1_linan_westlake" => 1.5,
-                "stamp.wave1_chengdu_brocade" => 3.2,
-                "stamp.wave1_dunhuang_mogao" => 6.4,
-                "stamp.wave2_luoyang_longmen" => 2.8,
-                "stamp.wave2_yangzhou_canal" => 1.2,
-                "stamp.wave2_yanyun_pass" => 9.8,
-                "stamp.wave3_guangzhou_fanfang" => 0.8,
-                "stamp.wave3_taishan_ascent" => 18.5,
-                "stamp.wave4_hengshan_yuelu" => 11.4,
-                "stamp.wave4_jianmen_pass" => 14.8,
-                "stamp.wave4_baidi_gorges" => 6.2,
-                "stamp.wave5a_jingdezhen_kiln" => 4.6,
-                "stamp.wave5a_wuchang_yellow_crane" => 8.4,
-                "stamp.wave5a_lushan_white_deer" => 12.6,
-                "stamp.wave5b_bianhe_canal_lock" => 2.4,
-                "stamp.wave5b_cangzhou_salt_granary" => 3.2,
-                "stamp.wave5b_luzhou_tea_post" => 5.4,
-                "stamp.wave5b_zigong_salt_well" => 7.6,
-                _ => 2.0,
-            });
+            return Some(macro_pad_height(stamp.id));
         }
     }
     None
@@ -443,35 +449,58 @@ pub fn sample_continent_ground_height_m(seed: u64, x_m: f32, z_m: f32) -> f32 {
     if max_abs <= HERO_HUB_HALF_M as f32 {
         return 0.0;
     }
+    let elev = interpolated_height(x_m, z_m, |x, z| {
+        sample_song_macro_geology(seed, x, z).elevation_m
+    });
+    finish_height(seed, x_m, z_m, elev)
+}
+
+/// The terrain colouring and support height of one integer vertex.
+/// The geology is ungraded. The height uses the same road, pad and
+/// hub transitions as continuous sampling, even off the 4 m grid.
+pub fn sample_continent_vertex(seed: u64, x_m: i32, z_m: i32) -> (SongMacroGeologySample, f32) {
+    let sample = sample_song_macro_geology(seed, x_m, z_m);
+    let h = if x_m % 4 == 0 && z_m % 4 == 0 {
+        finish_height(seed, x_m as f32, z_m as f32, sample.elevation_m.max(0.))
+    } else {
+        sample_continent_ground_height_m(seed, x_m as f32, z_m as f32)
+    };
+    (sample, h)
+}
+
+// Use the original interpolation order between corners. At a vertex
+// only one sample has any weight. On a grid line only two do.
+fn interpolated_height(x_m: f32, z_m: f32, mut sample: impl FnMut(i32, i32) -> f32) -> f32 {
+    let gx0 = (x_m / 4.0).floor() as i32 * 4;
+    let gz0 = (z_m / 4.0).floor() as i32 * 4;
+    let fx = ((x_m - gx0 as f32) / 4.0).clamp(0.0, 1.0);
+    let fz = ((z_m - gz0 as f32) / 4.0).clamp(0.0, 1.0);
+    let mut row = |z| {
+        let h = sample(gx0, z).max(0.);
+        if fx == 0. {
+            h
+        } else {
+            h + (sample(gx0 + 4, z).max(0.) - h) * fx
+        }
+    };
+    let near = row(gz0);
+    if fz == 0. {
+        near.max(0.)
+    } else {
+        (near + (row(gz0 + 4) - near) * fz).max(0.)
+    }
+}
+
+fn finish_height(seed: u64, x_m: f32, z_m: f32, mut elev: f32) -> f32 {
+    let max_abs = x_m.abs().max(z_m.abs());
+    if max_abs <= HERO_HUB_HALF_M as f32 {
+        return 0.0;
+    }
     let seam_t = smoothstep(
         HERO_HUB_HALF_M as f32,
         HERO_HUB_HALF_M as f32 + 44.0,
         max_abs,
     );
-    let raw = sample_song_macro_geology(seed, x_m.round() as i32, z_m.round() as i32)
-        .elevation_m
-        .max(0.0);
-
-    // Smooth bilinear filtering over 4 m macro samples eliminates staircase quantization on Ring 0/1 walks!
-    let gx0 = (x_m / 4.0).floor() as i32 * 4;
-    let gz0 = (z_m / 4.0).floor() as i32 * 4;
-    let fx = ((x_m - gx0 as f32) / 4.0).clamp(0.0, 1.0);
-    let fz = ((z_m - gz0 as f32) / 4.0).clamp(0.0, 1.0);
-    let h00 = sample_song_macro_geology(seed, gx0, gz0)
-        .elevation_m
-        .max(0.0);
-    let h10 = sample_song_macro_geology(seed, gx0 + 4, gz0)
-        .elevation_m
-        .max(0.0);
-    let h01 = sample_song_macro_geology(seed, gx0, gz0 + 4)
-        .elevation_m
-        .max(0.0);
-    let h11 = sample_song_macro_geology(seed, gx0 + 4, gz0 + 4)
-        .elevation_m
-        .max(0.0);
-    let hx0 = h00 + (h10 - h00) * fx;
-    let hx1 = h01 + (h11 - h01) * fx;
-    let mut elev = (hx0 + (hx1 - hx0) * fz).max(raw * 0.0);
 
     // Gentle Imperial Post-Road grade smoothing so roads stay rideable on horseback
     let (road_d, _) = sample_imperial_road(x_m, z_m);
@@ -488,27 +517,7 @@ pub fn sample_continent_ground_height_m(seed: u64, x_m: f32, z_m: f32) -> f32 {
         if stamp.kind == StampKind::MacroExpansionRegion {
             let outer = stamp.plateau_radius_m + 280.0;
             if d < outer {
-                let target_h = match stamp.id {
-                    "stamp.wave1_linan_westlake" => 1.5,
-                    "stamp.wave1_chengdu_brocade" => 3.2,
-                    "stamp.wave1_dunhuang_mogao" => 6.4,
-                    "stamp.wave2_luoyang_longmen" => 2.8,
-                    "stamp.wave2_yangzhou_canal" => 1.2,
-                    "stamp.wave2_yanyun_pass" => 9.8,
-                    "stamp.wave3_guangzhou_fanfang" => 0.8,
-                    "stamp.wave3_taishan_ascent" => 18.5,
-                    "stamp.wave4_hengshan_yuelu" => 11.4,
-                    "stamp.wave4_jianmen_pass" => 14.8,
-                    "stamp.wave4_baidi_gorges" => 6.2,
-                    "stamp.wave5a_jingdezhen_kiln" => 4.6,
-                    "stamp.wave5a_wuchang_yellow_crane" => 8.4,
-                    "stamp.wave5a_lushan_white_deer" => 12.6,
-                    "stamp.wave5b_bianhe_canal_lock" => 2.4,
-                    "stamp.wave5b_cangzhou_salt_granary" => 3.2,
-                    "stamp.wave5b_luzhou_tea_post" => 5.4,
-                    "stamp.wave5b_zigong_salt_well" => 7.6,
-                    _ => 2.0,
-                };
+                let target_h = macro_pad_height(stamp.id);
                 if d <= stamp.plateau_radius_m {
                     return target_h;
                 }
@@ -681,8 +690,7 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
             let wx = origin_x_m + gx as f32 * step_m;
             let wz = origin_z_m + gz as f32 * step_m;
             let idx = gz * CONTINENT_CHUNK_GRID + gx;
-            let h = sample_continent_ground_height_m(seed, wx, wz);
-            let geo = sample_song_macro_geology(seed, wx.round() as i32, wz.round() as i32);
+            let (geo, h) = sample_continent_vertex(seed, wx as i32, wz as i32);
             let (road_d, _) = sample_imperial_road(wx, wz);
             elev_m[idx] = h;
             vertex_colors[idx] = biome_ground_color(geo.biome, h, road_d < 3.8);
@@ -1217,6 +1225,107 @@ pub fn sample_unsuppressed_continent_pebbles_mm(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Keep the previous unconditional four-corner interpolation as an
+    // independent numerical reference for the sampling optimisation.
+    fn reference_ground(seed: u64, x_m: f32, z_m: f32) -> f32 {
+        let raw = sample_song_macro_geology(seed, x_m.round() as i32, z_m.round() as i32)
+            .elevation_m
+            .max(0.0);
+
+        // Smooth bilinear filtering over 4 m macro samples eliminates staircase quantization on Ring 0/1 walks!
+        let gx0 = (x_m / 4.0).floor() as i32 * 4;
+        let gz0 = (z_m / 4.0).floor() as i32 * 4;
+        let fx = ((x_m - gx0 as f32) / 4.0).clamp(0.0, 1.0);
+        let fz = ((z_m - gz0 as f32) / 4.0).clamp(0.0, 1.0);
+        let h00 = sample_song_macro_geology(seed, gx0, gz0)
+            .elevation_m
+            .max(0.0);
+        let h10 = sample_song_macro_geology(seed, gx0 + 4, gz0)
+            .elevation_m
+            .max(0.0);
+        let h01 = sample_song_macro_geology(seed, gx0, gz0 + 4)
+            .elevation_m
+            .max(0.0);
+        let h11 = sample_song_macro_geology(seed, gx0 + 4, gz0 + 4)
+            .elevation_m
+            .max(0.0);
+        let hx0 = h00 + (h10 - h00) * fx;
+        let hx1 = h01 + (h11 - h01) * fx;
+        let elev = (hx0 + (hx1 - hx0) * fz).max(raw * 0.0);
+        finish_height(seed, x_m, z_m, elev)
+    }
+
+    #[test]
+    fn terrain_grid_and_walk_keep_the_same_height_bits_over_roads_pads_and_seams() {
+        for seed in [0, 42, 0x28a4_9b61_91fd_0031] {
+            let compare = |x: f32, z: f32| {
+                let reference = reference_ground(seed, x, z).to_bits();
+                let walk = sample_continent_ground_height_m(seed, x, z);
+                assert_eq!(walk.to_bits(), reference, "{seed} at {x}, {z}");
+                if x.fract() == 0. && z.fract() == 0. {
+                    let (geo, h) = sample_continent_vertex(seed, x as i32, z as i32);
+                    assert_eq!(h.to_bits(), reference, "vertex {seed} at {x}, {z}");
+                    let raw = sample_song_macro_geology(seed, x as i32, z as i32);
+                    assert_eq!(geo.biome, raw.biome);
+                    assert_eq!(geo.snow_01.to_bits(), raw.snow_01.to_bits());
+                }
+            };
+            for k in -40..=40 {
+                let d = (k * 288) as f32;
+                for t in [0., 1., 3.875, 4., 4.2, 7.5, 14.] {
+                    compare(d, d * 0.5 + t);
+                    compare(d + t, -d);
+                    compare(north_south_imperial_road_x(d) - t, d);
+                    compare(d, east_west_imperial_road_z(d) + t);
+                }
+            }
+            for pad in SONG_HERO_STAMPS {
+                let r = pad.plateau_radius_m;
+                for d in [
+                    0.,
+                    r - 0.25,
+                    r,
+                    r + 0.25,
+                    r + 18.,
+                    r + 44.,
+                    r + 128.,
+                    r + 280.,
+                ] {
+                    compare(pad.center_x_m - d, pad.center_z_m);
+                    compare(pad.center_x_m + d, pad.center_z_m + d * 0.125);
+                }
+                if pad.kind == StampKind::MacroExpansionRegion {
+                    assert_eq!(
+                        macro_expansion_pad_elev(pad.center_x_m, pad.center_z_m),
+                        Some(sample_continent_ground_height_m(
+                            seed,
+                            pad.center_x_m,
+                            pad.center_z_m
+                        ))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn terrain_grid_skips_only_taps_with_zero_weight() {
+        for (x, z, expected) in [
+            (-192., 48., 1),
+            (-191., 48., 2),
+            (192., -3.75, 2),
+            (0.125, -7., 4),
+        ] {
+            let mut taps = 0;
+            let h = interpolated_height(x, z, |a, b| {
+                taps += 1;
+                128. + 0.5 * a as f32 + b as f32
+            });
+            assert_eq!(h, 128. + x * 0.5 + z);
+            assert_eq!(taps, expected);
+        }
+    }
 
     #[test]
     fn continent_pcg_welds_smoothly_at_hero_hub_and_generates_deterministic_song_countryside() {

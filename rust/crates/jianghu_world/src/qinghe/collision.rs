@@ -20,12 +20,12 @@ fn cross(a: Point, b: Point) -> i64 {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Body {
-    feet: Footprint,
-    round: i32,
-    bottom: i32,
-    top: i32,
-    prop: Option<usize>,
+pub(crate) struct Body {
+    pub(crate) feet: Footprint,
+    pub(crate) round: i32,
+    pub(crate) bottom: i32,
+    pub(crate) top: i32,
+    pub(crate) prop: Option<usize>,
 }
 
 impl Body {
@@ -59,6 +59,12 @@ impl Body {
         (x - x.clamp(-w, w), z - z.clamp(-d, d))
     }
     fn overlaps(&self, p: Point, r: i32) -> bool {
+        // Distance to a closed box is zero in its interior as well as
+        // on its edge. A point probe distinguishes those two cases.
+        if self.round == 0 && r == 0 {
+            let (x, z) = difference(p, self.feet.centre);
+            return x.abs() < self.feet.half.0 && z.abs() < self.feet.half.1;
+        }
         let n = self.normal(p);
         dot(n, n) < i64::from(r + self.round).pow(2)
     }
@@ -83,14 +89,20 @@ impl Body {
         let v = difference(b, a);
         let len2 = dot(v, v);
         let c = difference((x, z), a);
+        let projected_half =
+            i64::from(v.0.abs()) * i64::from(d) + i64::from(v.1.abs()) * i64::from(w);
+        // The axis tests above already rejected edge tangents. A point
+        // grazing a single corner is also outside the open rectangle.
+        if reach == 0 {
+            return w > 0 && d > 0 && cross(v, c).abs() < projected_half;
+        }
         // The undilated box intersects the segment iff none of the two
         // world axes or the chord normal separates their projections.
         if a.0.max(b.0) >= x - w
             && a.0.min(b.0) <= x + w
             && a.1.max(b.1) >= z - d
             && a.1.min(b.1) <= z + d
-            && cross(v, c).abs()
-                <= i64::from(v.0.abs()) * i64::from(d) + i64::from(v.1.abs()) * i64::from(w)
+            && cross(v, c).abs() <= projected_half
         {
             return true;
         }
@@ -206,6 +218,33 @@ impl StreetGeometry {
         for foot in ARCH_FEET {
             bodies.push(Body::slab(foot, 5160));
         }
+        // Partition each rigid assembly vertically. No overlapping bodies
+        // at the joint, no shadow of a high crossbar on the footway.
+        for mast in CLOTH_MASTS {
+            let (x, z) = mast.foot;
+            let low = ClothMast::BAR_Y - ClothMast::BAR_RADIUS;
+            let high = ClothMast::BAR_Y + ClothMast::BAR_RADIUS;
+            let left = (mast.bar_x() - ClothMast::BAR_HALF).min(-ClothMast::RADIUS);
+            let right = mast.bar_x() + ClothMast::BAR_HALF;
+            bodies.push(Body::post(mast.foot, ClothMast::RADIUS, low));
+            bodies.push(Body {
+                bottom: low,
+                ..Body::box_at(
+                    (x + (left + right) / 2, z),
+                    (right - left + 1) / 2,
+                    ClothMast::RADIUS,
+                    high,
+                )
+            });
+            bodies.push(Body {
+                bottom: high,
+                ..Body::post(
+                    mast.foot,
+                    ClothMast::FINIAL_RADIUS,
+                    ClothMast::FINIAL_Y + ClothMast::FINIAL_RADIUS,
+                )
+            });
+        }
         for (x, z) in [WINE_FLAG, BREAKFAST_FLAG, TEA_FLAG] {
             bodies.push(Body::post((x, z - FLAG_OFFSET), 42, 3000));
         }
@@ -213,16 +252,24 @@ impl StreetGeometry {
             bottom: PLAQUE_BOTTOM,
             ..Body::slab(TEA_SIGN, PLAQUE_TOP)
         });
+        for bracket in tea_brackets() {
+            bodies.push(Body {
+                bottom: TEA_ARM_BOTTOM,
+                ..Body::slab(bracket, TEA_BRACE_TOP)
+            });
+        }
         for s in &scene.stalls {
-            if !on_market(s.x_mm, s.z_mm) || s.x_mm > 26_000 {
+            if !SettlementScene::has_market_posts(s.x_mm, s.z_mm) {
                 continue;
             }
-            for foot in stall_posts(s) {
-                bodies.push(Body::post(
-                    foot.centre,
-                    foot.half.0,
-                    if foot.centre.1 < s.z_mm { 2860 } else { 2480 },
-                ));
+            for (foot, height) in stall_supports(s) {
+                bodies.push(Body::post(foot.centre, foot.half.0, height));
+            }
+            for span in stall_awning(s) {
+                bodies.push(Body {
+                    bottom: span.bottom,
+                    ..Body::slab(span.feet, span.north.max(span.south))
+                });
             }
         }
         for t in &scene.trees {
@@ -292,8 +339,22 @@ fn clip(a: Point, b: Point, mut blocked: impl FnMut(Point) -> bool) -> Point {
 }
 
 impl SettlementScene {
+    pub(crate) fn has_market_posts(x: i32, z: i32) -> bool {
+        on_market(x, z) && x <= 26_000
+    }
+
+    /// Immutable sections of the same street used for navigation. Keep the
+    /// offset wheels, shaft, lintel and pole heights even outside walking reach.
+    pub(crate) fn standing_market_bodies(&self) -> impl Iterator<Item = &Body> {
+        self.market
+            .bodies
+            .iter()
+            .filter(|b| !b.prop.is_some_and(|i| self.props[i].is_destroyed))
+    }
+
     fn market_hit(&self, a: Point, b: Point, r: i32, feet: i32) -> Option<&Body> {
-        if !(-1_900..=5_160).contains(&feet)
+        let ceiling = 5160.max(ClothMast::FINIAL_Y + ClothMast::FINIAL_RADIUS);
+        if !(-1_900..=ceiling).contains(&feet)
             || a.0.max(b.0) < -17_500 - r
             || a.0.min(b.0) > 28_500 + r
             || a.1.max(b.1) < 400 - r
@@ -608,6 +669,60 @@ mod tests {
     }
 
     #[test]
+    fn qinghe_awnings_stop_a_rising_head_without_blocking_the_street() {
+        let s = town();
+        let mut checked = 0;
+        for st in &s.stalls {
+            if !SettlementScene::has_market_posts(st.x_mm, st.z_mm) {
+                continue;
+            }
+            checked += 1;
+            let spans = stall_awning(st);
+            for (i, row) in spans.iter().enumerate() {
+                assert!(row.bottom >= 2260 && row.bottom < row.south && row.south < row.north);
+                if i > 0 {
+                    let prev = spans[i - 1];
+                    assert_eq!(prev.south, row.north);
+                    assert_eq!(
+                        prev.feet.centre.1 + prev.feet.half.1,
+                        row.feet.centre.1 - row.feet.half.1
+                    );
+                }
+                // Test the ceiling even when someone has removed the
+                // counter or the start lies over a destructible prop.
+                let p = row.feet.centre;
+                let room = row.bottom - 1840;
+                assert_eq!(s.market_headroom(p, p, 0, 0, 1550), room);
+                assert_eq!(s.market_landing(p, 0, 3220, 2050), Some(row.north));
+            }
+            let lip = spans.last().unwrap();
+            // A straight approach to the wine jars and the tea benches
+            // must still stop. Use the open side of each stall to test
+            // headroom independently of those obstructions.
+            let z = lip.feet.centre.1 + lip.feet.half.1 + 205;
+            let x = match st.x_mm {
+                2_600 => 4_000,
+                -10_400 => -12_165,
+                x => x,
+            };
+            if x != st.x_mm {
+                assert!(!s.market_clear((st.x_mm, STREET_Z), (st.x_mm, z), 400, 0));
+            }
+            let p = (x, z);
+            let street = (x, STREET_Z);
+            let room = lip.bottom - 1840;
+            for (a, b) in [(p, street), (street, p)] {
+                assert!(s.market_clear(a, b, 400, 0), "{p:?}");
+                assert_eq!(s.market_headroom(a, b, 400, 0, 940), room);
+                assert!(s.market_clear(a, b, 400, room));
+                assert!(!s.market_clear(a, b, 400, room + 1));
+            }
+            assert_eq!(s.market_headroom(street, street, 400, 0, 940), 940);
+        }
+        assert_eq!(checked, 3);
+    }
+
+    #[test]
     fn qinghe_hung_plaque_clears_shoppers_and_stops_a_jump() {
         let s = town();
         let a = TEA_SIGN.centre;
@@ -683,6 +798,63 @@ mod tests {
         assert!(s.market_clear(from, end, 400, 0));
         for p in [first, second] {
             assert!(people_clear(from, end, p, p, 760));
+        }
+    }
+
+    #[test]
+    fn qinghe_point_probes_stop_inside_a_box_and_pass_its_exact_edge() {
+        let b = Body::box_at((400, 200), 100, 100, 2400);
+        assert!(b.overlaps((400, 200), 0));
+        assert!(!b.overlaps((300, 200), 0));
+        assert!(b.blocks((400, 200), (400, 200), 0));
+        assert!(b.blocks((200, 200), (600, 200), 0));
+        assert!(!b.blocks((200, 300), (600, 300), 0));
+        // x+z=400 touches only the top-left corner.
+        assert!(!b.blocks((200, 200), (400, 0), 0));
+        assert!(b.blocks((201, 200), (401, 0), 0));
+        assert!(b.blocks((200, 200), (400, 0), 1));
+    }
+
+    #[test]
+    fn qinghe_cloth_masts_block_chords_without_blocking_the_tea_lane() {
+        let s = town();
+        for mast in CLOTH_MASTS {
+            let (x, z) = mast.foot;
+            for r in [0, 360, 400] {
+                let reach = ClothMast::RADIUS + r;
+                let west = (x - reach - 420, z);
+                let east = (x + reach + 420, z);
+                assert!(!s.market_clear(mast.foot, mast.foot, r, 0));
+                let post = s
+                    .market
+                    .bodies
+                    .iter()
+                    .find(|b| b.feet.centre == mast.foot && b.bottom == 0)
+                    .expect("unregistered cloth mast");
+                assert_eq!(post.round, ClothMast::RADIUS);
+                for (a, b) in [(west, east), (east, west)] {
+                    assert!(post.blocks(a, b, r));
+                    assert!(!post.blocks((a.0, z + reach), (b.0, z + reach), r));
+                    assert!(post.blocks((a.0, z + reach - 1), (b.0, z + reach - 1), r));
+                }
+            }
+            let out = (x + mast.bar_x() + 400, z);
+            let cap = ClothMast::BAR_Y - ClothMast::BAR_RADIUS;
+            assert_eq!(
+                s.market_headroom(out, out, 0, cap - 1840 - 20, cap - 1840 + 20),
+                cap - 1840
+            );
+            let crown = ClothMast::FINIAL_Y + ClothMast::FINIAL_RADIUS;
+            assert!(!s.market_clear(mast.foot, mast.foot, 0, crown - 1));
+            assert!(s.market_clear(mast.foot, mast.foot, 0, crown));
+        }
+        // The old third mast (12.730, 7.071) cut directly across
+        // frames 171–177. Both walking directions and the sprint from
+        // the recorded study stay in the same clear street.
+        for z in [7071, 7310, 7343] {
+            for (a, b) in [(11100, 17100), (17100, 11100)] {
+                assert!(s.market_clear((a, z), (b, z), 400, 0));
+            }
         }
     }
 

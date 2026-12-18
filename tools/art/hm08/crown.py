@@ -76,7 +76,7 @@ def locks(ch, cloth, p, joint):
     across[:, 0] = across[:, -1] = (p[:, 1]-p[:, -2])*.5
     normal = unit(np.cross(across, np.gradient(p, axis=0)))
     stride = p.shape[1]-1
-    count = 41 if ch.seller else 62
+    count = 41 if ch.seller else 28
     side = np.array([-.97, -.32, .35, .97])[None, :]
     for i in range(count):
         start = (i+.33*np.sin(i*42.))*stride/count
@@ -93,8 +93,12 @@ def locks(ch, cloth, p, joint):
         b = unit(at(across))
         fade = ease(0.,.21,u)*ease(1.,.73,u)
         r = (1.+.77*np.sin(8.4*i)**2)*(.23+1.19*fade)
+        if not ch.seller:
+            r *= 2.08
         delta = .67*side**2
         rise = (1.64-delta)*fade - 1.44*(1.-fade)
+        if not ch.seller:
+            rise += (1.8-.8*side**2)*fade
         q = spine[:, None] + n[:, None]*rise[:, :, None]+b[:, None]*(r*side)[:, :, None]
         f = .44 + .39*np.sin(i*5.43)**2
         if ch.seller and 1.07 < abs(angle) < 1.86:
@@ -111,7 +115,7 @@ def feather(ch, cloth, p, joint, h):
     No transparent planes or extra draws. Use an angular sample of the
     actual fitted cap to keep the little arcs attached at the temples.
     """
-    n = 27 if ch.seller else 83
+    n = 27 if ch.seller else 41
     side = np.repeat([-1., 1.], n)
     i = np.arange(2*n)
     w = (i % n + .45 + .33*np.sin(i * 3.17 + .71))/n
@@ -160,6 +164,64 @@ def feather(ch, cloth, p, joint, h):
         cloth.add(pts,joint,uv,tint*hue[:,:,None]*[.98,.90,.88])
 
 
+def temples(ch, cloth, joint, h):
+    """Broad strokes drawn down from the parting to the cheek.
+
+    The outermost surface of the actual skull sets a minimum radius at
+    every sample. Preserve a small root under the comb, then free the tip.
+    Each stroke has an ink edge, two planes and a narrow, cool return.
+    """
+    # Height endpoints, arc of the centre from the brow (radians),
+    # half-width on the skull and the lift of the folded ridge, mm.
+    strokes = [
+        (94., -44., [-.84, -.98, -1.20, -1.13, -1.17], 10., 14.5),
+        (93., -33., [ .98, 1.07, 1.19, 1.12, 1.22], 9., 13.4),
+        (86., -12., [-.26, -.61, -.94, -1.06, -.94], 13.2, 12.8),
+        (92.,  -2., [ .56, .78, .95, 1.03, .94], 12., 13.8),
+        (96.,  10., [ .21, -.02, -.48, -.81, -.855], 13.2, 16.8),
+        (95.,  22., [ .17, .37, .67, .83, .80], 10.5, 17.7),
+        (86.,  29., [ .135, -.048, -.24, -.332, -.485], 7.8, 18.9),
+        (80.,  42., [ .08, .16, .35, .47, .49], 6.7, 13.6),
+    ]
+    along = np.linspace(0., 1., 29)[:, None]
+    side = np.array([-1., -.89, -.62, -.39, -.22, -.14, .02, .34, .75, .94, 1.])[None, :]
+    for i, (start, end, bends, width, high) in enumerate(strokes):
+        y = start + (end - start) * along
+        # Cubic interpolation through the guide. Height is monotone, so
+        # a fine point cannot double back through the preceding section.
+        a = np.asarray(bends)
+        m = np.gradient(a)
+        span = along * (len(a) - 1.)
+        j = np.minimum(span.astype(int), len(a)-2)
+        v = span-j
+        arc = (a[j] + (a[j+1]-a[j])*v*v*(3.-2.*v)
+               + v*(1.-v)*((1.-v)*m[j]-v*m[j+1]))
+        taper = .019 + np.sin(np.pi * (.11+.89*along))**.69
+        theta = arc + side * (width/89.) * taper
+        radial = np.stack([np.sin(theta), 0.*theta, np.cos(theta)], 2)
+        origin = np.stack([0.*y, h+y, 0.*y-64.], 2)
+        _, bound = head_radius(ch, origin+radial*80., h)
+        require(np.isfinite(bound).all(), "temple overhang left skull")
+        # Keep the planar glints continuous as a lock approaches the ear.
+        smooth = bound
+        for _ in range(3):
+            b = np.pad(smooth, ((1, 1), (1, 1)), mode="edge")
+            smooth = np.maximum(bound, .25*(b[:-2,1:-1]+b[2:,1:-1]+b[1:-1,:-2]+b[1:-1,2:]))
+        fade = ease(0., .295, along)
+        lift = high * (.72+.28*np.sin(3.7*along)) + 3.*ease(.79, 1., along)
+        ramp = (1. - np.abs(side+.07)*.90)*taper
+        thickness = lift*(.64+.36*ramp)
+        radius = smooth - .7 + fade*(thickness+.7)
+        p = origin + radial * radius[:, :, None]
+        require(np.max(np.abs(p[:,:,0]))<108., "wild temple lock")
+        gleam = np.array([.15, .23, .53, .66, .98, .81, .56, .42, .37, .19, .11])
+        shine = .79 + .17*np.cos(8.*along+.38*i)
+        hue = np.array([.69, .85, 1.])
+        col = (gleam*shine)[:, :, None]*hue
+        uv = np.stack(np.broadcast_arrays(.5+.5*side, along),2)
+        cloth.add(p, joint, uv, col, flip=True)
+
+
 def scalp(ch, joint, h):
     # The hairline clears the ears, narrowing into the temples. Slight
     # variation across combed locks, continuous through the rear seam.
@@ -186,6 +248,9 @@ def scalp(ch, joint, h):
     # Sink the edge, then turn it out over the forehead. Do not draw
     # a dark horizontal plane above the skin.
     border = (1.-ease(0., .08, row))
+    # Fade the comb into the knot. At the crown, a single groove
+    # used to cross most of the remaining ring, reversing triangles.
+    groove *= ease(1., .97, row)
     depth = 2.7 - 9.3*border + .94*groove
     warm = ease(1.0, 1.46, a)*ease(2.3, 1.8, a)*ease(75, 5, y)
     shade = .51 + .18*groove + (.16*warm if ch.seller else .03*warm)
@@ -196,10 +261,15 @@ def scalp(ch, joint, h):
     c.add(p, joint, uv, color, seam=True)
     locks(ch, c, p, joint)
     feather(ch, c, p, joint, h)
+    if not ch.seller:
+        temples(ch, c, joint, h)
+        material = ch.doc["materials"][ch.prim("SongHairCap")["material"]]
+        material["pbrMetallicRoughness"].update(
+            baseColorFactor=[.026, .028, .043, 1.], metallicFactor=0., roughnessFactor=.68)
     c.put(ch, "SongHairCap")
 
 
-def silk(ch):
+def silk(ch, name="RuanjiaoFutou"):
     """One repeating width of fine gauze, including the turned ribbon.
 
     The v coordinate of the wrapped section follows its pattern pieces.
@@ -208,7 +278,6 @@ def silk(ch):
     """
     from .complexion import png
 
-    name = "RuanjiaoFutou"
     doc = ch.doc
     mat = doc["materials"][ch.prim(name)["material"]]
     surface = mat["pbrMetallicRoughness"]
@@ -302,6 +371,96 @@ def futou(ch, joint, h):
     silk(ch)
 
 
+def tied_locks(knot, joint, h):
+    """Two folded locks sweep out of the high knot and past the nape.
+
+    Keep them on the head and away from the collar. The longer tip
+    breaks toward the free shoulder. Each lock has its own closed
+    section, dark underside and one continuous, narrow highlight.
+    """
+    paths = (
+        [[4, 151, -84], [8, 161, -123], [11, 149, -153],
+         [19, 106, -185], [43, 42, -204], [57, -33, -211], [83, -84, -219]],
+        [[-16, 151, -83], [-20, 155, -129], [-24, 129, -162],
+         [-19, 89, -189], [-1, 35, -209], [10, -21, -214], [31, -63, -204]],
+    )
+    t = np.linspace(0., 1., 35)[:, None]
+    a = np.linspace(-np.pi, np.pi, 15)[None, :]
+    for i, nodes in enumerate(paths):
+        controls = np.array(nodes, float)
+        slope = np.gradient(controls, axis=0)
+        s = t*(len(nodes)-1)
+        k = np.minimum(s[:, 0].astype(int), len(nodes)-2)
+        f = s-k[:, None]
+        guide = (controls[k] + (controls[k+1]-controls[k])*(3.-2.*f)*f*f
+                 + f*(1.-f)*((1.-f)*slope[k]-f*slope[k+1]))
+        guide[:, 1] += h
+        tangent = unit(np.gradient(guide, axis=0))
+        x = unit(np.array([1., 0., 0.]) - tangent*tangent[:, :1])
+        y = np.cross(tangent, x)
+        angle = a + .31*np.sin(3.6*t-.39*i) - .21
+        ridge = .048*np.cos(4.*a+.39*i)+.017*np.sin(7.*a)
+        curve = np.linspace(0., 1., 7)
+        radii = [9., 14., 17., 19., 21., 14., .32] if i == 0 else [7., 10., 12., 13., 14., 8., .21]
+        width = np.interp(t, curve, radii)
+        radius = width*(1.+ridge)
+        across = np.cos(angle)*radius
+        under = np.sin(angle)*radius*(.70-.24*t)
+        p = (guide[:, None, :] + x[:, None, :]*across[:, :, None]
+             + y[:, None, :]*under[:, :, None])
+        uv = np.stack(np.broadcast_arrays(.5+.5*a/np.pi, t), axis=2)
+        light = .47 - .24*np.sin(a) + .14*np.cos(4.*a+.39*i)
+        face = np.exp(-((a+1.04)/.32)**2)
+        light = (.85+.18*np.sin(9.*t+.59*i))*(light+.50*face)
+        tint = np.clip(light, .13, .99)[:, :, None]*[.62, .81, 1.]
+        knot.add(p, joint, uv, tint, seam=True)
+
+
+def trailing(ch):
+    """Bend each free length by rotating the strand segments in order."""
+    name = "Topknot"
+    p, n = ch.attr(name), ch.attr(name, "NORMAL")
+    mesh = ch.parts[name]
+    fixed = 12*65
+    hair = p[fixed:].reshape(2, 35, 15, 3)
+    normal = n[fixed:].reshape(hair.shape)
+    guide = hair[:, :, :-1].mean(2)
+    segments = np.diff(guide, axis=1)
+    t = np.linspace(0., 1., 35)[None, :]
+    arch = ease(.25, 1., t)*np.array([1., .78])[:, None]
+    keys = ("LockLeft", "LockRight", "LockLift")
+    targets = []
+    for axis, angle in ((2, -.265), (2, .265), (0, .18)):
+        # A fixed crown and nape keep the pin and the knot in place.
+        # Rotate each ring's normal with the section to keep the ridges.
+        def turn(v, weight):
+            result = v.copy()
+            i, j = (axis+1)%3, (axis+2)%3
+            s = np.sin(angle*weight)
+            c = np.cos(angle*weight)
+            result[..., i] = c*v[..., i] - s*v[..., j]
+            result[..., j] = s*v[..., i] + c*v[..., j]
+            return result
+        tangent = turn(segments, (arch[:, :-1]+arch[:, 1:])*.5)
+        offset = np.cumsum(tangent-segments, axis=1)
+        centre = guide.copy()
+        centre[:, 1:] += offset
+        local = hair-guide[:, :, None]
+        moved = turn(local, arch[:, :, None]) + centre[:, :, None]
+        dn = turn(normal, arch[:, :, None])-normal
+        dp = moved-hair
+        dp[:, :9] = 0.
+        dn[:, :9] = 0.
+        def keyed(value):
+            out = np.zeros_like(p)
+            out[fixed:] = value.reshape(-1, 3)
+            return ch.morph(out)
+        targets.append(dict(POSITION=keyed(.001*dp), NORMAL=keyed(dn)))
+    ch.prim(name)["targets"] = targets
+    mesh["weights"] = [0.]*len(keys)
+    mesh.setdefault("extras", {})["targetNames"] = list(keys)
+
+
 def bun(ch, joint, h):
     # Hide the sculpted ends inside the existing brocade band. The jade
     # pin crosses the same axis. No transform offsets at runtime.
@@ -317,7 +476,9 @@ def bun(ch, joint, h):
                         -61. - 6.*ease(144, 174, y), (.68+.19*fold)[:, :, None]*[.91, .88, .9])
     knot = Cloth()
     knot.add(p, joint, uv, color, seam=True)
+    tied_locks(knot, joint, h)
     knot.put(ch, "Topknot")
+    trailing(ch)
     # A chased rim holds the gathered coil above the scalp. Match the
     # head-space axis of the pin and bury its central section in hair.
     strip = Cloth()
@@ -335,6 +496,56 @@ def bun(ch, joint, h):
     strip.put(ch,"CrownBand")
     pin = ch.attr("JadePin")+[0., 11., -41.]
     ch.set_attr("JadePin", "POSITION", pin*.001)
+
+
+def scholar(ch):
+    """Tailor a folded scholar's cloth on the actual Su armature.
+
+    The high rear panel slopes toward the brow. Two shallow seams draw
+    the fabric over the knot. Keep the bound edge outside the coiffure,
+    with the dark return tucked into it. No rigid slab across the nape.
+    """
+    require(ch.role == "scholar_su", "wrong head for this pattern")
+    joint = np.eye(27)[ch.bones.index("Head")]
+    h = 1643.5  # halfway between the extrema of Su's two eyes
+    scalp(ch, joint, h)
+    a = np.linspace(-np.pi, np.pi, 73)[None, :]
+    y, rx, rz, value = np.array([
+        (47, 69, 91, .34), (44, 83, 115, .37),
+        (43, 88, 121, .46), (45, 90, 124, .92),
+        (47, 90, 124, .98), (49, 89, 123, .64),
+        (53, 90, 124, .69), (65, 90, 122, .89),
+        (70, 89, 121, .54), (73, 89, 122, .66),
+        (76, 90, 123, .97), (79, 89, 121, .69),
+        (81, 87, 118, .37), (83, 86, 117, .28),
+        (87, 87, 118, .64), (98, 88, 115, .81),
+        (116, 86, 106, .91), (142, 80, 98, .89),
+        (159, 74, 89, .85), (170, 65, 78, .76),
+        (178, 52, 65, .85), (182, 37, 48, .82),
+        (184, 19, 25, .94), (185, 8, 11, .93),
+        (185, 1, 1, .89)
+    ]).T[:, :, None]
+    x, z = np.sin(a), np.cos(a)
+    tight = ease(20., 61., rx)
+    rise = ease(82., 164., y)
+    edge = 11.6*z + 2.7*np.sin(a*3. + .5)
+    fold = (1. + .44*np.sin(y*.064+2.*a)) * np.sin(7.*a-.006*y)
+    cross = np.exp(-((np.abs(x)-.59)/.088)**2)
+    gather = 1.3*np.sin(17.*a+.018*y) + .84*np.sin(28.*a-.040*y)
+    warp = (2.6*fold - 3.1*cross + gather*ease(157., 105., y))*ease(83., 112., y)
+    roll = (.52+1.36*rise)*np.cos(2.*a+.019*y)
+    lift = edge*(1.-rise) + rise*(-10.*z+3.6*x+roll)
+    p, uv, colors = ring(a, h+y+lift*tight, rx+warp*tight, rz+warp*tight,
+                          -65.-17.*rise, (value-.11*cross+.049*fold)[:, :, None]*[.90, .91, .98])
+    p[:, :, 0] -= 6.*rise
+    uv[:, :, 0] = a*(2./np.pi)
+    uv[:14, :, 1] = np.array([0., .012, .031, .050, .069, .083, .103,
+                                .16, .192, .211, .225, .239, .25, .268])[:, None]
+    uv[14:, :, 1] = np.linspace(.278, .99, len(y)-14)[:, None]
+    cap = Cloth()
+    cap.add(p, joint, uv, colors, seam=True)
+    cap.put(ch, "DongpoJin")
+    silk(ch, "DongpoJin")
 
 
 def crown(ch):

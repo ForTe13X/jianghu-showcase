@@ -47,7 +47,7 @@ pub use continent_pcg::{
     SONG_HERO_STAMPS, StampKind, east_west_imperial_road_z, generate_song_continent_chunk,
     is_chunk_inside_hero_hub, macro_expansion_pad_elev, nearest_regional_stamp,
     north_south_imperial_road_x, sample_continent_ground_height_m,
-    sample_continent_ground_height_mm, sample_imperial_road,
+    sample_continent_ground_height_mm, sample_continent_vertex, sample_imperial_road,
     sample_unsuppressed_continent_pebbles_mm,
 };
 pub use dungeon::{
@@ -129,8 +129,9 @@ pub use zeroclip_crowd::{
     CROWD_CLOTH_MIN_CLEARANCE_MM, CROWD_LIMB_MIN_CLEARANCE_MM, CROWD_SOLE_MIN_CLEARANCE_MM,
     CROWD_ZEROCLIP_BUDGET_US, CrowdActorInput, CrowdActorPosture, CrowdActorResolution,
     CrowdNegControlAudit, CrowdZeroClipConfig, CrowdZeroClipFrameMetrics, CrowdZeroClipScene,
-    CrowdZeroClipSceneBuilder, CrowdZeroClipSolver, MAX_STREAM_VERTICES, SkinnedVertexKind,
-    SkinnedVertexSample, SkinnedVertexStream, WorldDiningSet, run_crowd_zeroclip_negative_control,
+    CrowdZeroClipSceneBuilder, CrowdZeroClipSolver, MAX_STREAM_VERTICES, ProbeOverlap,
+    SkinnedVertexKind, SkinnedVertexSample, SkinnedVertexStream, WorldDiningSet,
+    run_crowd_zeroclip_negative_control,
 };
 pub use zeroclip_v15::{
     Aabb3, BvhSignedQueryHit, DinerPoseFrame, FurnAffordanceSDF, LegacyProxyAuditResult,

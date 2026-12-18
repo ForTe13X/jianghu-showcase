@@ -103,6 +103,29 @@ pub(super) fn spawn(root: &mut ChildSpawnerCommands, paint: &Palette) {
         notes.spawn((Field::Controls, Panel::Journal, paint.label(13., CREAM)));
     });
 
+    // A single letter on the bronze rim marks the corner. Moving
+    // toward it expands the map into exactly the same footprint as
+    // at arrival, including the camera and settings hit targets.
+    root.spawn((
+        Panel::Pocket,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(22),
+            right: px(31),
+            width: px(38),
+            height: px(38),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.052, 0.093, 0.102, 0.53)),
+        ImageNode::new(paint.ink.rim.clone()),
+    ))
+    .with_children(|h| {
+        h.spawn(paint.serif("H", 17., CREAM));
+    });
+
     root.spawn((
         HudViewModeBtn,
         Panel::ViewButton,
@@ -326,6 +349,7 @@ struct Almanac {
     tier: Option<u16>,
     floor: Option<u8>,
     hour: &'static str,
+    clock: (u8, u8),
     season: &'static str,
     weather: &'static str,
     celsius: i16,
@@ -375,6 +399,7 @@ impl Almanac {
             region: region.name_zh(),
             floor: p.active_building.map(|_| p.floor_level.saturating_add(1)),
             hour: w.solar_shichen_zh(),
+            clock: jianghu_sim::society::SongSocietyState::clock_from_solar(w.solar_hour_bps),
             celsius: w.weather.ambient_temp_c_tenths / 10,
             season: if en {
                 w.weather.season.name_en()
@@ -412,26 +437,31 @@ impl Almanac {
                 let _ = write!(title, "  ·  {n}层");
             }
         }
-        // The calendar records a local double hour. The adjective that
-        // precedes it can contradict actual weather (e.g. sun in rain).
-        let hour = self.hour.rsplit('·').next().unwrap_or(self.hour).trim();
+        let hour = self.hour;
+        let (h, m) = self.clock;
         let sub = if en {
             let time = match hour {
                 "卯时" => "Dawn",
                 "辰时" => "Morning",
+                "巳时" => "Late morning",
                 "午时" => "Noon",
+                "未时" => "Early afternoon",
                 "申时" => "Afternoon",
                 "酉时" => "Dusk",
                 "戌时" => "Evening",
+                "亥时" => "Night",
+                "子时" => "Midnight",
+                "丑时" => "Late night",
+                "寅时" => "Before dawn",
                 _ => hour,
             };
             format!(
-                "Day {}   {time}   ·   {}   {}   {}°C",
+                "Day {}  {time}  {h:02}:{m:02}   ·   {}  {}  {}°C",
                 self.day, self.season, self.weather, self.celsius
             )
         } else {
             format!(
-                "第{}日   {hour}    ·    {}   {}   {}°C",
+                "第{}日   {hour}  {h:02}:{m:02}    ·   {}  {}  {}°C",
                 self.day, self.season, self.weather, self.celsius
             )
         };
@@ -529,9 +559,9 @@ fn controls(ui: Presentation) -> &'static str {
         };
     }
     if ui.english {
-        "V  Interact      R  Ride      F8  Scout      N  Travel\nM  Map      C  Character      Tab  Lock      I  Weapon\nF9  Cinema      F10  View      F11  Language\nF6  Slot      F5  Save      C then Ctrl+L  Load character"
+        "V  Interact      R  Ride      F8  Scout      N  Travel\nM  Map      C  Character      Tab  Lock      I  Weapon\nF9  Cinema   F10  View   F11  Language    O  Options\nF6  Slot      F5  Save      C then Ctrl+L  Load character"
     } else {
-        "V  交谈拾取       R  骑乘       F8  望气       N  换境\nM  舆图       C  行卷       Tab  锁定       I  换兵\nF9  观景       F10  视角       F11  语言\nF6  换档       F5  存盘       行卷内 Ctrl+L  读角色档"
+        "V  交谈拾取       R  骑乘       F8  望气       N  换境\nM  舆图       C  行卷       Tab  锁定       I  换兵\nF9  观景      F10  视角      F11  语言     O  设置\nF6  换档       F5  存盘       行卷内 Ctrl+L  读角色档"
     }
 }
 
@@ -665,6 +695,7 @@ pub(super) fn update(
         let (line, tint): (&str, Color) = match field {
             Place => (&date.text.0, CREAM),
             Region => (date.text.2, AMBER),
+            Almanac if ui.quiet => ("", MIST),
             Almanac => (&date.text.1, MIST),
             Danger => (&danger, LOTUS),
             Travel => tip
@@ -825,13 +856,31 @@ mod tests {
         let read = |loc, small| Almanac::read(&w, loc, small).text();
         let (_, sub, region) = read(UiLocale::Bilingual, false);
         assert!(!sub.contains("晴昼"));
-        assert!(sub.contains("辰时"));
+        assert!(sub.contains("巳时") && sub.contains("09:48"));
         assert_eq!(region, "Qinghe Town");
         assert_eq!(read(UiLocale::Bilingual, true).2, "");
         let (title, sub, region) = read(UiLocale::En, false);
         assert_eq!(title, "Qinghe Town");
-        assert!(sub.contains("Morning"));
-        assert!(!sub.contains("辰时"));
+        assert!(sub.contains("Late morning") && sub.contains("09:48"));
+        assert!(!sub.contains("巳时"));
         assert!(region.is_empty());
+
+        w.solar_hour_bps = 1_500;
+        let morning = Almanac::read(&w, UiLocale::En, false).text().1;
+        assert!(morning.contains("Morning") && morning.contains("08:36"));
+        assert!(
+            Almanac::read(&w, UiLocale::Zh, false)
+                .text()
+                .1
+                .contains("辰时")
+        );
+
+        let mut times = std::collections::HashSet::new();
+        for i in 0..12 {
+            w.solar_hour_bps = (10_000u32 * i).div_ceil(12) as u16;
+            let line = Almanac::read(&w, UiLocale::En, false).text().1;
+            assert!(!line.contains('时'));
+            assert!(times.insert(line));
+        }
     }
 }

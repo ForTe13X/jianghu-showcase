@@ -5,6 +5,9 @@ use super::{Beat, Sale, SimWorld, WorldRegionId, ease, point, shop};
 use crate::{FrameSimDelta, SimRes};
 use bevy::{prelude::*, transform::helper::TransformHelper};
 
+mod service;
+use service::{Reply, ServiceArm};
+
 const HIPS: usize = 0;
 const SPINE: usize = 1;
 const CHEST: usize = 2;
@@ -58,8 +61,8 @@ pub(crate) struct Performer {
     last: Option<([Quat; N], [Quat; N])>,
     look: Option<(Vec2, Vec2)>,
     incline: f32,
-    invitation: f32,
-    turn: f32,
+    arm: ServiceArm,
+    reply: Reply,
 }
 
 impl Performer {
@@ -70,8 +73,8 @@ impl Performer {
             last: None,
             look: None,
             incline: 0.,
-            invitation: 0.,
-            turn: 0.,
+            arm: ServiceArm::default(),
+            reply: Reply::default(),
         }
     }
 
@@ -161,7 +164,9 @@ struct Carry {
     hand: Quat,
     offset: Vec3,
     reach: f32,
+    tray: f32,
 }
+
 impl Carry {
     // Wrist-space centre after fitting the two fluted surfaces. The
     // earlier centre left the index just inside the fold at pickup.
@@ -179,6 +184,7 @@ impl Carry {
                 hand: r.portion.rotation * super::reserve::Replate::grip(),
                 offset: Vec3::new(-0.051_757_8, 0.122_526_5, 0.046_610_4),
                 reach: r.reach,
+                tray: 1.,
             };
         }
         let hand = Self::palm_down();
@@ -194,6 +200,7 @@ impl Carry {
             hand,
             offset,
             reach: b.chef,
+            tray: 0.,
         }
     }
     fn buy(b: Beat, mouth: Vec3) -> Self {
@@ -242,6 +249,7 @@ impl Carry {
             hand,
             offset,
             reach: b.buyer,
+            tray: 0.,
         }
     }
     // The body leads the invitation. Turn the palm up towards the cake
@@ -269,6 +277,7 @@ impl Carry {
             hand: open.slerp(Self::palm_down().slerp(self.hand, take), turn.max(take)),
             offset: Vec3::ZERO,
             reach,
+            tray: self.tray,
         }
     }
     fn wrist(self) -> Vec3 {
@@ -308,11 +317,10 @@ fn arm(body: &mut Body, carry: Carry, seller: bool, b: Beat) {
     let a = body.pos(UPPER);
     let mid = body.pos(FOREARM);
     let wrist = body.pos(HAND);
-    let pole = if seller && b.replate.is_some() {
-        // Bring the elbow away from the apron to share the turn.
-        Vec3::new(-0.94, -0.62, -0.73)
-    } else if seller {
-        Vec3::new(-0.56, -1., -0.54)
+    let pole = if seller {
+        // Abduct the elbow when working over the tray. Keep its
+        // bend direction continuous when the reach is interrupted.
+        Vec3::new(-0.56, -1., -0.54).lerp(Vec3::new(-0.94, -0.62, -0.73), carry.tray)
     } else {
         buyer_pole(b)
     };
@@ -491,13 +499,14 @@ fn attend(
     } else {
         point(shop::X, eye_height, shop::WORK_Z)
     };
-    let peer = last.partner(seller, peer, s.counter);
+    let cue = super::cue(s);
+    let peer = last.partner(seller, peer, cue);
     let work = last
         .food
         .filter(|p| p.distance(b.pastry()) < 1.50)
         .map_or(b.pastry(), |x| b.pastry().lerp(x, ease(b.tick, 108., 122.)));
     let work = b.replate.map_or(work, |r| r.portion.translation);
-    let engage = s.counter.phase != Sale::Ready;
+    let engage = cue.phase != Sale::Ready;
     let follow = if seller {
         let delta = peer - point(shop::X, eye_height, shop::WORK_Z);
         let p = 1. - ease(delta.xz().length(), 2., 3.75);
@@ -530,12 +539,16 @@ fn attend(
         (-local.y).atan2(local.xz().length().max(0.22)),
     );
     let (head, eyes) = driver.look.get_or_insert((aim * 0.66, aim));
-    let t = f32::from(s.counter.elapsed);
-    let greet = seller && s.counter.phase == Sale::Quote;
-    let recognize = greet && s.hero_build.pantry.lotus_receipts > 0;
+    let t = f32::from(cue.elapsed);
+    let greet = seller && cue.phase == Sale::Quote;
+    let known = s.hero_build.pantry.lotus_receipts > 0;
+    let recognize = greet && known;
+    let regular = cue.phase == Sale::Thanks && s.hero_build.pantry.lotus_receipts > 1;
     let incline = if recognize {
         (ease(t, 5., 31.) - ease(t, 42., 76.)) * 0.094
-    } else if seller && s.counter.phase == Sale::Thanks {
+    } else if seller && regular {
+        -0.054 * (ease(t, 73., 102.) - ease(t, 108., 129.))
+    } else if seller && cue.phase == Sale::Thanks {
         -0.041 * (ease(t, 64., 91.) - ease(t, 96., 119.))
     } else {
         0.
@@ -546,9 +559,15 @@ fn attend(
             - 0.054 * (ease(t, 27., 37.) - ease(t, 43., 60.))
     } else if greet {
         0.078 * (ease(t, 9., 18.) - ease(t, 18., 33.))
-    } else if seller && s.counter.phase == Sale::Thanks {
+    } else if !seller && driver.reply.nod > 0. {
+        driver.reply.nod
+    } else if seller && regular {
+        0.128 * (ease(t, 98., 108.) - ease(t, 110., 128.))
+    } else if regular {
+        0.097 * (ease(t, 74., 84.) - ease(t, 85., 100.))
+    } else if seller && cue.phase == Sale::Thanks {
         0.131 * (ease(t, 84., 99.) - ease(t, 99., 119.))
-    } else if s.counter.phase == Sale::Thanks && !seller {
+    } else if cue.phase == Sale::Thanks && !seller {
         0.082 * (ease(t, 83., 96.) - ease(t, 96., 112.))
     } else {
         0.
@@ -587,14 +606,14 @@ fn attend(
     }
 }
 
-fn is_present(s: &SimWorld, performer: &Performer) -> bool {
+fn is_present(s: &SimWorld, performer: &Performer, slot: Option<usize>) -> bool {
     if s.active_region != WorldRegionId::QingheTown || s.counter_server().is_none() {
         return false;
     }
     if performer.seller {
-        return true;
+        return slot == s.counter_server();
     }
-    s.counter.phase != Sale::Ready && s.in_shop_front()
+    s.counter_report().is_some()
 }
 
 // Run after animation sampling and before hierarchy propagation. The raw
@@ -602,7 +621,7 @@ fn is_present(s: &SimWorld, performer: &Performer) -> bool {
 pub(crate) fn perform(
     sim: Res<SimRes>,
     dt: Res<FrameSimDelta>,
-    mut performers: Query<(Entity, &mut Performer)>,
+    mut performers: Query<(Entity, &mut Performer, Option<&crate::actors::Hm08NpcRig>)>,
     mut sleeves: Query<&mut crate::actors::sleeves::Sleeves>,
     hierarchy: (Query<&Children>, Query<&Name>),
     previous: Query<&GlobalTransform>,
@@ -612,14 +631,22 @@ pub(crate) fn perform(
     let beat = Beat::new(s.counter);
     let mut last = Attention::default();
     if s.counter.phase != Sale::Ready {
-        for (_, p) in performers.iter() {
-            last.remember(p, &previous);
+        for (_, p, a) in performers.iter() {
+            if is_present(s, p, a.map(|n| n.sim_idx)) {
+                last.remember(p, &previous);
+            }
         }
     }
-    for (root, mut driver) in &mut performers {
-        let active = is_present(s, &driver);
-        if !active && driver.last.is_none() {
-            continue;
+    for (root, mut driver, actor) in &mut performers {
+        let active = is_present(s, &driver, actor.map(|n| n.sim_idx));
+        if !active {
+            driver.arm = ServiceArm::default();
+            driver.reply = Reply::default();
+            driver.look = None;
+            driver.incline = 0.;
+            if driver.last.is_none() {
+                continue;
+            }
         }
         if driver.nodes.is_none() {
             driver.bind(root, &hierarchy.0, &hierarchy.1);
@@ -644,10 +671,6 @@ pub(crate) fn perform(
             }
         }
         if !active {
-            driver.look = None;
-            driver.incline = 0.;
-            driver.invitation = 0.;
-            driver.turn = 0.;
             continue;
         }
         let local = std::array::from_fn(|i| *live[i]);
@@ -659,44 +682,32 @@ pub(crate) fn perform(
             body.refresh(i);
         }
         let seller = driver.seller;
-        torso(&mut body, seller, beat);
-        attend(s, &mut body, &mut driver, beat, dt.seconds, &last);
-        let mouth = body.world[HEAD].transform_point(MOUTH);
-        let carry = if seller {
-            let invite = match s.counter.phase {
-                Sale::Quote => ease(f32::from(s.counter.elapsed), 6., 28.),
-                // The second order returns to the open palm, never to
-                // the low idle swing while the case is under the hand.
-                Sale::Align | Sale::Replate => 1.,
-                Sale::Handover if s.counter.elapsed < 30 => driver.invitation,
-                _ => 0.,
-            };
-            let serving = matches!(
-                s.counter.phase,
-                Sale::Align | Sale::Replate | Sale::Handover
-            );
-            driver.turn =
-                (driver.turn + dt.seconds * if serving { 2.5 } else { -2.5 }).clamp(0., 1.);
-            let turn = ease(driver.turn, 0., 1.);
-            let amount = &mut driver.invitation;
-            // Hold the invitation through the confirmation cut. Fade on
-            // walking away as well as when the service arm takes over.
-            *amount += (invite - *amount) * (1. - (-11. * dt.seconds).exp());
-            if *amount < 0.0001 {
-                *amount = 0.;
-            }
-            Carry::sell(beat).present(*amount, s.pastry_plated(), turn)
-        } else {
-            Carry::buy(beat, mouth)
-        };
+        let service = seller.then(|| {
+            driver
+                .arm
+                .sample(super::cue(s), beat, s.pastry_plated(), s.tick, dt.seconds)
+        });
+        let arm_beat = service.map_or(beat, |(pose, _)| pose);
+        torso(&mut body, seller, arm_beat);
+        // Follow the piece until it has settled, even if the offer ended.
+        let look = driver
+            .setting_down(s.tick)
+            .filter(|b| b.replate.is_some_and(|r| r.progress > 0.))
+            .unwrap_or(beat);
+        attend(s, &mut body, &mut driver, look, dt.seconds, &last);
+        let carry = service.map_or_else(
+            || Carry::buy(beat, body.world[HEAD].transform_point(MOUTH)),
+            |(_, hand)| hand,
+        );
         if seller {
-            body.local[OFF_FINGERS].rotation = crate::actors::presence::finger_rotation(true, 0.30);
+            body.local[OFF_FINGERS].rotation =
+                crate::actors::presence::finger_rotation(true, 0.44 - 0.10 * arm_beat.chef);
             body.local[PADS[0]].rotation = crate::actors::presence::finger_rotation(false, 0.26);
         }
         if let Ok(mut fit) = sleeves.get_mut(ids[HIPS]) {
             fit.reserve(seller, carry.reach);
         }
-        arm(&mut body, carry, seller, beat);
+        arm(&mut body, carry, seller, arm_beat);
         let raw = local.map(|x| x.rotation);
         let solved = body.local.map(|x| x.rotation);
         if solved.iter().all(|q| q.is_finite()) {
@@ -847,9 +858,13 @@ mod tests {
             let acc = &g["accessors"][a.as_u64().unwrap() as usize];
             assert_eq!(acc["componentType"], component);
             assert!(acc["count"].as_u64().unwrap() > index as u64);
-            let mut view = &g["bufferViews"][acc["bufferView"].as_u64().unwrap() as usize];
-            let mut off = acc["byteOffset"].as_u64().unwrap_or(0)
-                + view["byteStride"].as_u64().unwrap_or(elem as u64) * index as u64;
+            let mut view = acc["bufferView"]
+                .as_u64()
+                .map(|id| &g["bufferViews"][id as usize]);
+            let stride = view
+                .and_then(|v| v["byteStride"].as_u64())
+                .unwrap_or(elem as u64);
+            let mut off = acc["byteOffset"].as_u64().unwrap_or(0) + stride * index as u64;
             // The fitted wrist overlays a small subset of the original skin.
             // Resolve it here too, so a change to a pad cannot go undetected.
             if let Some(count) = acc["sparse"]["count"].as_u64() {
@@ -871,12 +886,22 @@ mod tests {
                     .position(|key| usize::from(u16::from_le_bytes([key[0], key[1]])) == index)
                 {
                     let values = &s["values"];
-                    view = &g["bufferViews"][values["bufferView"].as_u64().unwrap() as usize];
+                    view = Some(&g["bufferViews"][values["bufferView"].as_u64().unwrap() as usize]);
                     off = values["byteOffset"].as_u64().unwrap_or(0) + (row * elem) as u64;
                 }
             }
-            off += view["byteOffset"].as_u64().unwrap_or(0);
             let mut out = [0u8; 64];
+            let Some(view) = view else {
+                // A purely sparse morph has a zero base. Only rows not
+                // found in its index table can take this branch.
+                assert!(
+                    acc["bufferView"].is_null()
+                        && acc["sparse"]["count"].as_u64().is_some_and(|n| n > 0)
+                );
+                assert!(acc["byteOffset"].is_null());
+                return out;
+            };
+            off += view["byteOffset"].as_u64().unwrap_or(0);
             let (data, start) = match view["buffer"].as_u64() {
                 Some(0) => (&mut file, size as u64 + 28),
                 Some(1) => (&mut source, 0),
@@ -1003,9 +1028,7 @@ mod tests {
     // Measured parent-space joint spans on the packed seller. Rebuild
     // this part of the chain to exercise the *real* torso and arm solvers.
     // Testing the requested grip alone misses a clamped elbow.
-    #[test]
-    fn qinghe_zhang_can_pick_from_every_paper_cup_without_overextension() {
-        use jianghu_sim::sim::confection::Counter;
+    fn counter_chain() -> Body {
         let mut mannequin = Body {
             local: [Transform::IDENTITY; N],
             world: [Transform::IDENTITY; N],
@@ -1017,6 +1040,75 @@ mod tests {
         mannequin.local[UPPER].translation = Vec3::new(-0.158184, -0.037579, -0.001090);
         mannequin.local[FOREARM].translation = Vec3::Y * 0.243113;
         mannequin.local[HAND].translation = Vec3::Y * 0.241491;
+        mannequin
+    }
+
+    #[test]
+    fn qinghe_interrupted_refill_follows_the_actual_pinch_back_to_each_paper() {
+        use jianghu_sim::sim::confection::Counter;
+        let hand = counter_chain();
+        let reset = Counter::default();
+        for stock_at_pickup in 1..=9 {
+            for elapsed in [42, 55, 71] {
+                let c = Counter {
+                    phase: Sale::Replate,
+                    elapsed,
+                    stock_at_pickup,
+                    ..default()
+                };
+                for hz in [20, 30, 60, 120] {
+                    let mut driver = ServiceArm::default();
+                    driver.sample(c, Beat::new(c), false, 100, 0.);
+                    let mut prior = 0;
+                    let mut returned = false;
+                    for i in 1..=hz {
+                        let age = i * 60 / hz;
+                        let (b, carry) = driver.sample(
+                            reset,
+                            Beat::new(reset),
+                            false,
+                            100 + age,
+                            (age - prior) as f32 / 60.,
+                        );
+                        prior = age;
+                        let portion = b.replate.expect("put down before release");
+                        if portion.progress == 0. {
+                            let cup = super::super::reserve::cup(portion.slot);
+                            assert!(
+                                portion.portion.translation.distance(cup.translation) < 0.00001
+                            );
+                            returned = true;
+                            break;
+                        }
+                        let mut pose = Body {
+                            local: hand.local,
+                            world: hand.world,
+                        };
+                        for j in SPINE..N {
+                            pose.refresh(j);
+                        }
+                        torso(&mut pose, true, b);
+                        arm(&mut pose, carry, true, b);
+                        let contact = pose.world[HAND].transform_point(Carry::sell(b).offset);
+                        let gap = contact.distance(portion.portion.translation);
+                        assert!(
+                            gap < 0.0001,
+                            "stock {stock_at_pickup} stop {elapsed} {hz} Hz gap {gap}"
+                        );
+                        let flex = (pose.pos(HAND) - pose.pos(FOREARM))
+                            .angle_between(pose.rot(HAND) * Vec3::Y);
+                        assert!(flex.to_degrees() < 43.);
+                    }
+                    assert!(returned)
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn qinghe_zhang_can_pick_from_every_paper_cup_without_overextension() {
+        use jianghu_sim::sim::confection::Counter;
+        let mannequin = counter_chain();
         for stock_at_pickup in 1..=9 {
             let mut previous = None;
             for elapsed in 17..=90 {

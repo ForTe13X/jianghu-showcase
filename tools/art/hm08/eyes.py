@@ -5,7 +5,7 @@ from .cloth import normals, refit
 
 
 def iris_map(ch):
-    """Two eye surfaces in mm. Pigment only, reflections come from the dome."""
+    """Two eye fields in mm. A drawn accent sits below the physical glint."""
     from .complexion import png
 
     size = 192
@@ -13,8 +13,8 @@ def iris_map(ch):
     x, y = np.meshgrid(step, -step)
     a = np.arctan2(y, x)
     r = np.hypot(x, y)
-    radius = 5.59 if ch.seller else 5.69
-    pupil = 1.98 if ch.seller else 2.14
+    radius = 6.30 if ch.seller else 6.83
+    pupil = 2.64 if ch.seller else 3.06
     halves = []
     for side in (-1., 1.):
         phase = .49*side + (1.34 if ch.seller else .14)
@@ -25,27 +25,41 @@ def iris_map(ch):
         streak = np.cos(18*f - .28*r + phase)*.56 + np.sin(29*f+.57*r + phase)
         ridge = r - pupil - .76 - .14*np.sin(15*f + phase) - .11*streak
         fleck = np.exp(-(ridge/.22)**2)
-        body = (51. if ch.seller else 43.) + 5.4*folds + 6.9*streak + 14.*fleck
+        # A dark upper lid and a broad amber return low in the iris
+        # leave a luminous shape even with only a few pixels to spare.
+        body = (56. if ch.seller else 45.) + folds + 3.1*streak + 7.*fleck
+        # A low crescent catches the light as the eye finds the other
+        # actor. Use the same axis across both eyes, including in profile.
+        arc = y + .078*x - .067*x*x
+        body += ease(-.81, -3.42, arc)*(80. if ch.seller else 101.)
+        body *= 1.-.51*ease(-.13, 1.26, y)
         body *= 1. - .24*np.exp(-((r-pupil-.35)/.38)**2)
-        pigment = body[:, :, None] * [1., .61, .366] + [0., 1., 3.]
+        hue = [1., .617, .32] if ch.seller else [1., .705, .425]
+        pigment = body[:, :, None] * hue + [0., 1., 4.]
         def lay(background, mask, surface):
             return background + (surface-background)*mask[:, :, None]
 
         iris = lay(pigment, ease(radius-1.02, radius-.18, r), np.array([17., 13., 12.]))
         iris = lay(iris, ease(pupil+.14, pupil-.05, r), np.array([4., 3., 4.]))
-        # Slight warmth towards the canthi. No painted window or catchlight.
-        whites = np.broadcast_to([184., 174., 161.], pigment.shape).copy()
+        # The small drawn accent turns with the pupil. A separate
+        # reflection still follows the angle of the corneal surface.
+        light = np.hypot((x+2.46-.29*y)/1.31, (y-.92)/.89)
+        iris = lay(iris, ease(1.16, .74, light), np.array([255., 248., 222.]))
+        second = np.hypot((x-2.68-.15*y)/.87, (y+2.55-.22*x)/.37)
+        iris = lay(iris, ease(1.28, .61, second), np.array([223., 178., 111.]))
+        whites = np.broadcast_to([196., 185., 169.], pigment.shape).copy()
+        whites -= ease(-1.2, 3., y)[:, :, None]*[49., 42., 31.]
         whites += ease(7., 13., r)[:, :, None]*[2., -25., -26.]
-        for i in range(7):
+        for i in range(4):
             path = np.sin(a + phase*1.6 + i*1.207 + .039*np.sin(r*1.35 + i))
             vein = np.exp(-(r*path/.096)**2)*ease(7.+.29*i, 13., r)
-            whites += vein[:, :, None]*[2., -19., -18.]
+            whites += vein[:, :, None]*[1., -8., -8.]
         halves.append(lay(iris, ease(radius-.11, radius+.26, r), whites))
 
     data = png(np.concatenate(halves, axis=1))
     g = ch.doc
     surface = g["materials"][ch.prim("Eyes")["material"]]["pbrMetallicRoughness"]
-    surface.update(roughnessFactor=.093, metallicFactor=0.)
+    surface.update(roughnessFactor=.129, metallicFactor=0.)
     texture = g["textures"][surface["baseColorTexture"]["index"]]
     image = g["images"][texture["source"]]
     image["bufferView"] = ch.view(np.frombuffer(data, dtype=np.uint8))
@@ -122,9 +136,108 @@ def eyes(ch):
     iris_map(ch)
 
 
+def silhouette(ch):
+    """Narrow the cheek return and the nose of the traveller.
+
+    Keep the lip seam, the upper socket and the silhouette of the ear.
+    The same deformation is evaluated at every expression endpoint.
+    """
+    name = "BodyMesh"
+    p = ch.attr(name)
+    t = ch.tri(name)
+
+    def shape(q):
+        x, y, z = q.T
+        a = abs(x)
+        down = 1673.-y
+        cheek = ease(23., 48., a)*ease(88., 66., a)
+        cheek *= ease(21., 89., down)*ease(149., 113., down)*ease(-68., -12., z)
+        bridge = ease(25., 11., a)*ease(9., 32., down)
+        bridge *= ease(54., 41., down)*ease(23., 42., z)
+        delta = np.zeros_like(q)
+        delta[:, 0] = -x*(.067*cheek+.132*bridge)
+        delta[:, 2] = -2.21*bridge
+        return delta
+
+    change = shape(p)
+    keep = (abs(p[:, 0]) < 22.) & (p[:, 1] < 1617.)
+    require(np.max(abs(change[keep])) == 0., "moved bite")
+    require(2.4 < np.max(abs(change)) < 5., "lost profile")
+    base = normals(p, t)
+    fitted = normals(p+change, t)
+    area = np.linalg.norm(change, axis=1)
+    refit(ch, name, p+change, np.minimum(1., area*2.8))
+    rest = ch.attr(name, "NORMAL")
+    for target in ch.prim(name)["targets"][:10]:
+        d = 1000.*ch.read(target["POSITION"])
+        shift = shape(p+d)
+        difference = (d+shift)-change
+        if np.max(abs(difference-d)) < .00001:
+            continue
+        start = cross(p+d, t)
+        finish = cross(p+d+shift, t)
+        check_pose(start, finish)
+        target["POSITION"] = ch.morph(difference*.001)
+        after = normals(p+d+shift, t) - normals(p+d, t)
+        dn = ch.read(target["NORMAL"])
+        extra = after - (fitted-base)
+        active = np.linalg.norm(extra, axis=1) > .0001
+        dn[active] = unit((rest+dn+extra)[active])-rest[active]
+        target["NORMAL"] = ch.morph(dn)
+
+
+def boatman_profile(ch):
+    """Gu is a different man on the seller's rig.
+
+    A square angle below a hollow cheek. Let light break along the
+    cheekbone and the bridge of the nose. Keep the socket, brow, bite,
+    fingers and hairline in place. The profile is additive to expression.
+    """
+    name = "BodyMesh"
+    p, tri = ch.attr(name), ch.tri(name)
+    x, y, z = p.T
+    down = 1600.-y
+    a = abs(x)
+    outer = ease(26., 48., a)*ease(86., 67., a)
+    outer *= ease(-66., -6., z)*ease(18., 32., down)*ease(144., 110., down)
+    # Keep the mobile pad beside the mouth with the mouth. Speech and
+    # the broad cheek expression compress this tissue in different
+    # directions. Transfer Gu's stronger angle behind the pad first,
+    # then blend the full jaw back below it.
+    moving = ease(24., 48., down)*ease(112., 93., down)
+    outer *= 1.-moving*ease(55., 38.5, a)
+    hollow = ease(29., 54., down)*ease(81., 61., down)
+    arch = ease(62., 90., down)*ease(139., 104., down)
+    cheek = ease(60., 31., down)
+    chin = ease(90., 107., down)*ease(135., 115., down)*ease(53., 22., a)
+    chin *= ease(-8., 32., z)
+    nose = ease(19., 8., a)*ease(7., 26., down)*ease(52., 38., down)
+    nose *= ease(26., 40., z)
+    d = np.zeros_like(p)
+    d[:, 0] = np.sign(x)*outer*(2.5*cheek-3.8*hollow+6.8*arch)-.114*x*nose
+    d[:, 1] = -1.8*outer*arch-2.4*chin
+    d[:, 2] = outer*(3.8*cheek-3.3*hollow)+4.6*chin+3.6*nose
+    extent = np.linalg.norm(d, axis=1)
+    require(5.1 < extent.max() < 8.1 and np.count_nonzero(extent > 1.) > 160, "short jaw")
+    fixed = (a>90.) | ((down<18.) & (a>19.)) | ((a<26.) & (down>52.) & (down<90.))
+    require(np.max(extent[fixed]) == 0., "profile moved contacts")
+    target = ch.prim(name)["targets"]
+    for t in target[:10]:
+        q = p + ch.read(t["POSITION"])*1000.
+        check_pose(cross(q, tri), cross(q+d, tri))
+    check_pose(cross(p, tri), cross(p+d, tri))
+    check_greeting(ch, p+d, tri)
+    n = ch.attr(name, "NORMAL")
+    change = normals(p+d, tri)-normals(p, tri)
+    delta = np.zeros_like(n)
+    use = (np.linalg.norm(change, axis=1) > .0001) & ~fixed
+    delta[use] = unit((n+change)[use])-n[use]
+    ch.body_pose("boatman_profile", ch.morph(d*.001), ch.morph(delta))
+
+
 def lids(ch):
-    # Move the open pose up less than two millimetres, with an equal
-    # opposite correction to Blink. Its endpoint is exactly preserved.
+    # Draw a quieter upper lid and let the outer corner turn upwards.
+    # Keep the measured closed endpoint of Blink.
     name = "BodyMesh"
     p = ch.attr(name)
     x, y, z = p.T
@@ -134,7 +247,9 @@ def lids(ch):
     target = ch.prim(name)["targets"][0]
     d = ch.read(target["POSITION"])*1000.
     full = p+d
-    shift = mask*ease(-4., 1., y-top)*ease(12., 5., y-top) * (1.72 if ch.seller else 1.05)
+    slope = (abs(x) - (31. if ch.seller else 32.))*.074
+    lift = (.91 + .44*slope) if ch.seller else (-.54 + .64*slope)
+    shift = mask*ease(-4., 1., y-top)*ease(12., 5., y-top)*lift
     p[:, 1] += shift
     d[:, 1] -= shift
     require(np.max(abs(p+d-full)) < 1e-6, "blink")

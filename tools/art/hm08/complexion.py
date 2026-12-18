@@ -165,18 +165,31 @@ def artwork(seller):
     # direct and specular light out of the painted surface.
     tone(spot(8., 42., 62., 30.), (10, 10, 6))
     tone(spot(45., -33.-x*.06, 25., 24.), (19, -18, -14) if seller else (16, -10, -10))
-    tone(spot(33., -26., 26., 9.), (5, 6, 5))
+    # The planes read across a conversation. Keep their borders soft
+    # enough to survive downsampling on the street. Break the hard
+    # horizontal highlight under the eye into a warmer cheekbone.
+    plane = ease(-37., -28., y+.18*(a-34.))*ease(-7., -17., y)
+    plane *= ease(19., 32., a)*ease(65., 53., a)
+    tone(plane, (11, 6, 2) if seller else (14, 7, 4))
+    tone(spot(35., -33.+.16*x, 29., 18.), (9, -1, -1))
+    tone(spot(24., 31.+.18*x, 44., 15.), (6, 4, 4))
     tone(spot(62., 10., 16., 34.), (-14, -11, -7))
     # A cooler hollow under the cheekbone. Preserve an irregular edge
     # near the ear and a distinct plane over each side of the mouth.
     tone(spot(56., -57.+.26*(a-43.)+.031*x, 19., 13.), (-14, -10, -6))
     tone(spot(17., -57., 11., 9.), (6, 4, 2))
-    tone(spot(31., -73.+.06*x, 5., 13.), (-11, -9, -8))
+    # Keep the jaw as one shape. A firmer half-tone under the cheek
+    # separates it from the mouth without tracing a line around the nose.
+    cheek = y + 44. - .28*(a-34.) + .028*x
+    turn = ease(2., -3., cheek)*ease(-35., -13., cheek)
+    turn *= ease(19., 39., a)*ease(68., 54., a)
+    tone(turn, (-15, -11, -4))
+    tone(spot(31., -73.+.06*x, 5., 13.), (-6, -5, -4))
     tone(spot(8., -101., 56., 34.), (-24, -13, -6) if seller else (-14, -8, -4))
     tone(spot(2., -108., 18., 11.), (10, 9, 8))
-    tone(spot(0., -44., 21., 14.), (18, -10, -8))
+    tone(spot(0., -44., 21., 14.), (12, -5, -4))
     tone(spot(0., -21., 7., 21.), (7, 6, 5))
-    tone(spot(13., -47., 5., 2.4), (-58, -47, -31), -.31)
+    tone(spot(12.7, -47.+.22*(a-13.), 4.6, 1.65), (-46, -37, -25), -.18)
     tone(spot(3., -53., 15., 3.7), (-13, -14, -12))
 
     # Lower rim, inner canthus and folded upper lid. All distances
@@ -191,7 +204,17 @@ def artwork(seller):
     arc = 1. - (dx/12.6)**2
     top = 3.98*arc + tilt
     bottom = -3.35*arc + tilt - 1.73
-    tone(spot(eye, top, 12., 2.), (-58, -49, -36))
+    tone(spot(eye, top, 12., 2.), (-76, -67, -52))
+    # Give the upper lid a brush tip toward the temple. This mark is
+    # on the face itself and deforms with a squint, a smile or a blink.
+    flick = .42*(dx-11.) + tilt + .032*(dx-10.)**2
+    pen = ease(7., 11., dx)*ease(19., 13., dx)
+    width = 1.78-.84*ease(11., 18., dx)
+    tone(pen*np.exp(-((y-flick)/width)**2), (-84, -71, -53))
+    # An ink turn at the outside corner, separate from the fine lashes.
+    ink = (ease(4., 10., dx)*ease(19., 12., dx)
+           * np.exp(-((y - tilt - .35*(dx-10.))/1.6)**2))
+    tone(ink, (-69, -45, -35))
     tone(spot(eye-1., bottom, 11., 1.1), (-17, -26, -20))
     tone(spot(eye, bottom-1.56, 9.1, .92), (16, 13, 7), .11)
     tone(spot(eye, top+3.9, 12.1, .92), (-25, -19, -17), -.15)
@@ -200,9 +223,9 @@ def artwork(seller):
     # Compression at the smile fold and temple. Leave room for the
     # smile itself, which raises the corners several millimetres.
     line = 19. - .66*(y+48.) - .005*(y+48.)**2
-    wear = 1.23 if seller else .42
+    wear = .76 if seller else .21
     fold = np.exp(-((a-line)/2.1)**2 - ((y+64.)/19.)**2)
-    tone(wear*fold, (-31, -24, -18), -.41)
+    tone(wear*fold, (-22, -18, -12), -.19)
     cheek = np.exp(-((a-line-4.1)/4.8)**2 - ((y+55.+x*.076)/16.)**2)
     tone(wear*cheek, (4, 3, 2), .14)
     tone(wear*spot(26., -45., 13., 13.), (6, 5, 2))
@@ -233,8 +256,8 @@ def artwork(seller):
     mottle = .62*np.sin(.75*x+1.24*warp)*np.sin(.53*y+.37*x)
     mottle += .38*np.cos(.31*x-.66*y+1.37*np.sin(.28*y))*np.cos(.63*y+.36*warp)
     grain = np.cos(3.89*x+.97*y+1.21*np.sin(.78*x+1.64*y))*np.sin(3.63*y-2.17*x+warp)
-    tone(mottle, (3.7, 4.2, 3.3), .041)
-    tone(grain, (3.8, 3.4, 3.0), .050)
+    tone(mottle, (.86, .88, .66), .007)
+    tone(grain, (.41, .32, .29), .004)
     flush = spot(42., -32., 23., 22.) + .53*spot(6., -48., 14., 7.)
     tone(flush*(.68+.35*mottle+.19*warp), (6., -3., -2.))
     tone(spot(27., -12., 15., 6.)*(1.+.16*warp), (-4, -3, 1))
@@ -245,7 +268,7 @@ def artwork(seller):
     # The border stays neutral. The rest of the body and the back of
     # the skull sample it and receive pigment from the vertex field.
     fade = ease(92., 64., a)*ease(66., 51., y)*ease(-125., -116., y)
-    base = [184., 133., 103.] if seller else [193., 144., 118.]
+    base = [198., 143., 110.] if seller else [216., 167., 137.]
     albedo = base + pigment*fade[:, :, None]
     # Apply the same relief filter as the existing jacket and facing.
     # Leave headroom for its 0.21 slope attenuation on import.
@@ -253,15 +276,15 @@ def artwork(seller):
     n = unit(np.dstack([-du*3.4, -dv*3.4, np.ones_like(x)]))
     # The lacquer of the lip and the oily T-zone should turn with the
     # key. Occlusion is already carried by the skin's vertex field.
-    rough = .583 + .024*mottle + .026*grain
-    rough -= .214*spot(1., -31., 13., 28.) + .075*spot(0., 29., 38., 18.)
-    rough -= .134*spot(43., -26., 23., 13.) + .078*spot(22., -92., 20., 18.)
-    rough -= .243*spot(6., seam-5., 16., 5.)
+    rough = .661 + .008*mottle + .004*grain
+    rough -= .083*spot(1., -31., 13., 28.) + .042*spot(0., 29., 38., 18.)
+    rough -= .062*spot(43., -26., 23., 13.) + .046*spot(22., -92., 20., 18.)
+    rough -= .191*spot(6., seam-5., 16., 5.)
     rough -= .069*spot(eye, bottom-1.6, 13., 2.)
     rough -= .281*spot(eye-1., bottom-.44, 10.6, .63)
     rough -= .13*spot(eye-12., -2.4, 2.6, 2.2)
     rough += .057*wear*fold
-    rough = .525 + (np.clip(rough, .29, .69) - .525)*fade
+    rough = .59 + (np.clip(rough, .33, .72) - .59)*fade
     palm_atlas(albedo, n, rough, scale, seller)
     digits(albedo, n, rough, scale, seller)
     # glTF G = perceptual roughness, B = metallic. R remains neutral.
@@ -408,6 +431,56 @@ def tissue(ch, p, n, line, fingers):
     return np.clip(color, 0., 1.)
 
 
+def portrait_normals(ch, p, n, line):
+    """A broad bridge, two cheek planes and a turned-under jaw.
+
+    Work in the face's millimetre coordinates. These are shading normals,
+    not an edit to the eyelid, mouth, teeth or animation. Keep the source
+    normals where a lip rolls inside, a lash sits on the margin or the
+    closed blink uses the same surface.
+    """
+    x, y, z = p.T
+    a, h = abs(x), y-line
+    front = ease(4., 25., z)*ease(.14, .64, n[:, 2])
+    face = front*ease(73., 53., a)*ease(-119., -95., h)*ease(60., 32., h)
+    socket = ease(17., 8., abs(h-.1*(a-32.)))*ease(21., 12., abs(a-32.))
+    lip = ease(17., 8., abs(h+79.))*ease(33., 17., a)
+    # The side of the nose turns further than the flat of the cheek.
+    # The tip turns under. The nasal bridge itself carries one narrow
+    # stripe of light, with a flatter return along the temple.
+    nose = ease(20., 9., a)*ease(13., -11., h)*ease(-59., -42., h)
+    crest = ease(-47., -40., h+.28*(a-35.))*ease(-7., -20., h)
+    side = .11*ease(4., 29., a)+.25*ease(33., 52., a)+.34*ease(48., 67., a)
+    side = side*(1.-nose)+nose*(.39 if ch.seller else .32)*ease(2., 7., a)
+    slope = .048 + .14*crest-.22*ease(-38., -59., h)
+    slope -= .30*ease(-93., -114., h)
+    slope -= .55*nose*ease(-34., -46., h)
+    plane = unit(np.column_stack((np.sign(x)*side, slope, np.ones_like(a))))
+    mask = face*(1.-socket)*(1.-lip)
+    # Limit the angular change even where an imported crease is sharp.
+    # Retain the sculptor's expression deltas on this quieter rest shape.
+    da = plane-n
+    norm = np.linalg.norm(da, axis=1)
+    amount = (.49 if ch.seller else .55) * mask
+    amount = np.minimum(amount, .32/np.maximum(1.e-9, norm))
+    lit = n.copy()
+    change = amount > .0001
+    lit[change] = unit(n[change]+amount[change, None]*da[change])
+    require(np.count_nonzero(np.linalg.norm(lit-n, axis=1) > .055) > 60,
+            "missing cheek planes")
+    require(np.all(np.sum(lit[change]*unit(n[change]), axis=1) > .925), "turned face normal")
+    # A neutral face alone can hide a reversed highlight in speech.
+    for target in ch.prim("BodyMesh")["targets"][:10]:
+        if "NORMAL" not in target:
+            continue
+        delta = ch.read(target["NORMAL"])[change]
+        old = unit(n[change]+delta)
+        new = unit(lit[change]+delta)
+        require(np.all((old*new).sum(1) > .87), "lost expression normal")
+    ch.set_attr("BodyMesh", "NORMAL", lit)
+    return lit
+
+
 def complexion(ch, fingers):
     name = "BodyMesh"
     p, n = ch.attr(name), ch.attr(name, "NORMAL")
@@ -429,6 +502,10 @@ def complexion(ch, fingers):
     # A second patch covers the wrist and metacarpals up to the
     # digital web. Project in joint space, then match the sign of
     # the bitangent on each side of the hand.
+    # Keep measured thickness, curvature and local occlusion tied to
+    # the geometric surface. Fit the tangent frame to the drawn planes.
+    geometric = n
+    n = portrait_normals(ch, p, geometric, line)
     tangent = np.cross([0., 1., 0.], n)
     orientation = -np.ones(len(n))
     weights = ch.bind(name)
@@ -453,7 +530,7 @@ def complexion(ch, fingers):
     bad = np.linalg.norm(tangent, axis=1) < .06
     tangent[bad] = np.cross([0., 0., 1.], n[bad])
     ch.set_attr(name, "TANGENT", np.column_stack((unit(tangent), orientation)))
-    ch.set_attr(name, "COLOR_0", tissue(ch, p, n, line, detail))
+    ch.set_attr(name, "COLOR_0", tissue(ch, p, geometric, line, detail))
 
     doc = ch.doc
     mat = doc["materials"][ch.prim(name)["material"]]

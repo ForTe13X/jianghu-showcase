@@ -141,7 +141,7 @@ impl ShowcaseDirector {
             // Track far enough down the arcade to see the arrival. The
             // previous hard cut to the empty stall lost the runner for
             // more than half a second. Both film cameras ride this rail.
-            let street = camera([x - 3.41, 2.92, z + 1.03], [x + 0.48, 1.13, z - 0.14], 42.);
+            let street = street_camera(f, x, z);
             let pair = camera([at - 1.76, 2.72, 8.14], [at - 0.132, 1.228, 5.901], 41.3);
             let side = camera([at - 1.82, 2.78, 8.9], [at - 0.128, 1.177, 6.26], 42.5);
             let close = camera([at - 1.243, 2.072, 7.411], [at - 0.124, 1.312, 5.712], 40.8);
@@ -172,6 +172,24 @@ impl ShowcaseDirector {
     }
 }
 
+// Swing past the row of customers by the brazier before settling
+// behind the runner. Keep the radius constant to avoid a false push
+// into the crowd. The ordinary camera remains under player control.
+fn street_camera(f: u32, x: f32, z: f32) -> ArchVizPose {
+    let u = (f as f32 / 38.).min(1.);
+    let side = 1. - u * u * (3. - 2. * u);
+    let (sin, cos) = (0.72 * side).sin_cos();
+    camera(
+        [
+            x - 3.41 * cos + 1.03 * sin,
+            2.92 + 0.38 * side,
+            z + 1.03 * cos + 3.41 * sin,
+        ],
+        [x + 0.48, 1.13, z - 0.14],
+        42.,
+    )
+}
+
 fn advance(remaining: i32, limit: i32) -> i16 {
     if remaining <= 0 {
         0
@@ -198,6 +216,60 @@ fn camera(eye_pos: [f32; 3], look_target: [f32; 3], fov_deg: f32) -> ArchVizPose
         look_target,
         fov_deg,
     }
+}
+
+// Use openings in the real canopy. The camera never moves a lamp or
+// changes the roof. The heading comes from the same boat the passenger
+// is riding. The approach and the last two shots have different scales.
+fn through_canopy(frame: u32, world: &SimWorld) -> ArchVizPose {
+    use bevy::prelude::Vec3;
+    let boat = &world.festivals.lantern_boats[0];
+    let angle = f32::from(boat.progress_bps) * std::f32::consts::TAU / 10_000.;
+    let (s, c) = angle.sin_cos();
+    let bow = Vec3::new(c, 0., -s);
+    let water_side = Vec3::new(-s, 0., -c);
+    let (x, y, z) = jianghu_sim::festivals::eval_lantern_boat_deck_mm(boat);
+    let deck = Vec3::new(x as f32, y as f32, z as f32) / 1000.;
+    let p = &world.player;
+    let feet = Vec3::new(p.x_mm as f32, p.elevation_mm as f32, p.z_mm as f32) / 1000.;
+    let (eye, aim, fov) = if frame < 346 {
+        // Across the threshold. See the eyes before the turn to the bow.
+        let t = (frame - 257) as f32 / 89.;
+        // Keep the step in view, then narrow on the passenger as the
+        // gangway folds. The oblique angle clears its silhouette.
+        let u = ((frame as f32 - 286.) / 59.).clamp(0., 1.);
+        let turn = u * u * (3. - 2. * u);
+        (
+            deck + water_side * (4.72 - 1.18 * t)
+                + bow * (2.34 + 0.65 * t)
+                + Vec3::Y * (1.94 - 0.34 * t),
+            feet + Vec3::Y * (0.955 + 0.405 * turn) + bow * (0.09 + 0.18 * t),
+            33.0 - 9.0 * turn,
+        )
+    } else if frame < 435 {
+        // Ease across the open side, holding the far arch against the
+        // motion of the hull. Never align with a post in this interval.
+        let t = (frame - 346) as f32 / 89.;
+        let offset = (124.0_f32 - 63. * t).to_radians();
+        let bearing = bow * offset.cos() + water_side * offset.sin();
+        (
+            deck + bearing * (10.8 - 0.95 * t) + Vec3::Y * (2.83 - 0.55 * t),
+            feet + Vec3::Y * 0.95 + bow * (0.46 - 0.28 * t),
+            26.5,
+        )
+    } else {
+        // Look up slightly through the forward opening. Keep the
+        // procession on the arch below the passenger's hairline.
+        let t = (frame - 435) as f32 / 45.;
+        (
+            deck + bow * (1.79 - 0.32 * t)
+                + water_side * (0.23 - 0.25 * t)
+                + Vec3::Y * (1.455 - 0.016 * t),
+            feet + Vec3::Y * (1.555 + 0.035 * t) + water_side * 0.051,
+            31.0,
+        )
+    };
+    camera(eye.to_array(), aim.to_array(), fov)
 }
 
 fn review(frame: u32, keys: &[u32], caption: &'static str) -> ShowcaseStep {
@@ -280,7 +352,7 @@ impl ShowcaseDirector {
                 )
             }
             57..203 => return step,
-            203..346 => {
+            203..257 => {
                 let t = (f - 203) as f32 / 143.;
                 camera(
                     [x - 20.7 + t, 4.85 - 0.95 * t, 2198.3 - 2.4 * t],
@@ -288,22 +360,38 @@ impl ShowcaseDirector {
                     34.,
                 )
             }
-            346..480 => {
-                let bx = p.x_mm as f32 * 0.001;
-                let t = (f - 346) as f32 / 134.;
-                camera(
-                    [x - 22.4 - 0.85 * t, 4.5 - 0.5 * t, 2195.25 - 2.15 * t],
-                    [bx, y + 0.88, z],
-                    25.5,
-                )
-            }
+            257..480 => through_canopy(f, world),
             480..588 => return step,
-            588..715 => {
-                let t = (f - 588) as f32 / 127.;
+            588..647 => {
+                // Back alongside the wharf. Keep the hinge in the right
+                // half of the picture while the plank drops. Look from
+                // outside the bow through the real end of the canopy.
+                use bevy::prelude::Vec3;
+                let t = (f - 588) as f32 / 59.;
+                let boat = &world.festivals.lantern_boats[0];
+                let tf = crate::m76_atmosphere_wildlife::lake_skiff_transform(
+                    boat,
+                    world.tick as f32 / 60.,
+                );
+                let deck = tf.transform_point(Vec3::Y * (lake::SKIFF_FLOOR as f32 * 0.001));
+                let eye = deck + *tf.forward() * (7.8 - 1.1 * t) - *tf.right() * (0.34 + 0.40 * t)
+                    + Vec3::Y * (1.66 - 0.28 * t);
+                let aim = deck + Vec3::Y * 1.06 + *tf.right() * (1.23 - 0.53 * t);
+                camera(eye.to_array(), aim.to_array(), 35.)
+            }
+            647..715 => {
+                // Cut on the first step, once the passage is open.
+                // Retreat down the plank before turning out to the side.
+                let t = (f - 647) as f32 / 68.;
+                let turn = t * t * (3. - 2. * t);
                 camera(
-                    [x - 7.85, 8.45 - 1.35 * t, 2194.65 + t],
-                    [x - 14.1, 2.25, z + 0.95],
-                    42.,
+                    [
+                        x - 13.36 + 3.52 * turn,
+                        y + 1.51 + 1.52 * turn,
+                        z + 4.86 - 1.82 * turn,
+                    ],
+                    [x - 14., y + 0.95, z + 0.12],
+                    39. - 2. * turn,
                 )
             }
             715..993 => return step,
@@ -317,17 +405,46 @@ impl ShowcaseDirector {
                     38.,
                 )
             }
-            1085..1181 => camera(
-                [x - 1.36, y + 1.96, z + 2.78],
-                [x + 0.14, y + 1.26, z - 0.74],
-                41.,
+            // Start low enough to see the merchant on the far slope.
+            // Rise above the first companion as the two silhouettes pass.
+            1085..1181 => dolly(
+                camera(
+                    [x + 0.67, y + 2.15, z + 3.53],
+                    [x + 0.40, y + 0.81, z - 0.26],
+                    49.,
+                ),
+                camera(
+                    [x + 0.43, y + 2.78, z + 3.15],
+                    [x + 0.36, y + 0.705, z - 0.26],
+                    49.,
+                ),
+                f,
+                1085,
+                1146,
             ),
             _ => {
-                let t = (f - 1181) as f32 / 99.;
+                // Turn with the runner as the bridge falls away. The
+                // party still needs space on the left when the traveller
+                // stops on the terrace, about six metres past the cut.
+                let elapsed = (f - 1181) as f32;
+                let t = elapsed / 99.;
+                let fall = (elapsed / 33.).min(1.);
+                let drop = fall * fall * (3. - 2. * fall);
+                // Pan at walking speed until braking, then lose that
+                // speed over 32 frames. Finish the arc as the others arrive.
+                let brake = (elapsed - 46.).clamp(0., 32.);
+                let travel = elapsed.min(78.) - brake * brake / 64.;
+                // The last companion is still high on the bridge at
+                // the stop. Stay close to head height so all three
+                // followers share the frame with the traveller.
                 camera(
-                    [x + 3.4 + 1.5 * t, 3.25 + 1.75 * t, 2181.7 - 0.5 * t],
-                    [x - 0.75, 2.9, 2187.25 + 0.5 * t],
-                    38.,
+                    [x + 3.4 + 1.5 * t, 2.73 + 0.09 * t, 2181.7 - 0.5 * t],
+                    [
+                        x - 0.86 + 1.07 * t,
+                        2.85 - 0.35 * drop,
+                        2190.28 - 0.1 * travel,
+                    ],
+                    44.,
                 )
             }
         };
@@ -358,8 +475,10 @@ impl ShowcaseDirector {
             192..316 => {
                 let t = (f - 192) as f32 / 124.;
                 camera(
-                    [x + 0.95 + 0.38 * t, y + 1.50, z + dir * (2.68 - 0.25 * t)],
-                    [x, y + 1.43, z],
+                    // Track toward Gu's lane as he nears the crest. This
+                    // keeps the ochre flag to camera right of the brim.
+                    [x + 1.25 - 0.76 * t, y + 1.50, z + dir * (2.70 - 0.20 * t)],
+                    [x - 0.14, y + 1.455, z],
                     32.,
                 )
             }
@@ -631,6 +750,46 @@ mod tests {
         assert!(s.player.z_mm >= 9_020);
     }
 
+    // A well-framed runner can still disappear behind a closer pedestrian.
+    // Check the eye to both shoulders as well as the centre of the figure
+    // against every standing person, including the traveller's own party.
+    fn clear_opening(shot: &ArchVizPose, s: &SimWorld, frame: u32) {
+        use bevy::prelude::{Vec2, Vec3, Vec3Swizzles};
+        let eye = Vec3::from_array(shot.eye_pos);
+        let at = Vec3::from_array(shot.look_target);
+        let right = (at - eye).cross(Vec3::Y).normalize();
+        let ground = |x: i32, z: i32| Vec2::new(x as f32, z as f32) * 0.001;
+        let hero = ground(s.player.x_mm, s.player.z_mm);
+        for (h, side) in [
+            (0.2, 0.),
+            (0.985, 0.),
+            (1.77, 0.),
+            (1.16, -0.218),
+            (1.16, 0.218),
+        ] {
+            let ray = hero + right.xz() * side - eye.xz();
+            let first = (eye.y - 1.95) / (eye.y - h);
+            let check = |feet: Vec2| {
+                let t = ((feet - eye.xz()).dot(ray) / ray.length_squared()).clamp(first, 1.);
+                assert!(
+                    (eye.xz() + t * ray).distance(feet) > 0.33,
+                    "runner hidden at {frame}, height {h}, side {side} by {feet:?}"
+                );
+            };
+            let a = &s.agents;
+            for i in 0..a.tier0_count {
+                if a.hp[i] != 0 && a.ai_state[i] != jianghu_sim::AI_DEAD {
+                    check(ground(a.rel_x_mm[i], a.rel_z_mm[i]));
+                }
+            }
+            for member in &s.companion_squad.members {
+                if member.recruited {
+                    check(ground(member.x_mm, member.z_mm));
+                }
+            }
+        }
+    }
+
     #[test]
     fn qinghe_three_views_share_a_real_approach_walkaway_handover_and_revisit() {
         use jianghu_sim::sim::confection::Sale;
@@ -663,6 +822,11 @@ mod tests {
                 {
                     let start = (s.player.x_mm, s.player.z_mm);
                     s.step(intent);
+                    if f * (per_frame as u32) < 76
+                        && let Some(shot) = &frame.archviz_pose
+                    {
+                        clear_opening(shot, &s, f);
+                    }
                     let p = &s.player;
                     assert!(
                         i64::from(p.x_mm - start.0).pow(2) + i64::from(p.z_mm - start.1).pow(2)
@@ -738,6 +902,182 @@ mod tests {
         assert!(a == b && b == study);
     }
     #[test]
+    fn linan_sailing_keeps_the_face_between_the_lanterns_and_posts() {
+        use bevy::prelude::Vec3;
+        // Two-sided ray against the real door panels, roof, hooks and
+        // lanterns. Only intersections in front of the head count.
+        fn cuts(a: Vec3, ray: Vec3, [p, q, r]: [Vec3; 3]) -> bool {
+            let u = q - p;
+            let v = r - p;
+            let h = ray.cross(v);
+            let det = u.dot(h);
+            if det.abs() < 1e-8 {
+                return false;
+            }
+            let d = a - p;
+            let b1 = d.dot(h) / det;
+            if !(0.0..=1.).contains(&b1) {
+                return false;
+            }
+            let n = d.cross(u);
+            let b2 = ray.dot(n) / det;
+            if b2 < 0. || b1 + b2 > 1. {
+                return false;
+            }
+            (0.0..1.).contains(&(v.dot(n) / det))
+        }
+        let groups = crate::wave1_render::west_lake::skiff::passenger_obstructions();
+        assert!(groups.len() > 500);
+        let mut w = SimWorld::new(42, 1200, 96, &jianghu_core::ContentRegistry::default());
+        arrive_west_lake(&mut w);
+        let mut director = ShowcaseDirector::new(ShowcaseKind::WestLakePassage);
+        let mut occluded = Vec::new();
+        let mut cropped = Vec::new();
+        for f in 0..715 {
+            let step = director.evaluate(f, &w);
+            w.set_solar_clock(step.day_number, step.time_of_day);
+            w.step(step.intent);
+            w.step(step.intent.held_only());
+            if f < 257 || (480..588).contains(&f) {
+                continue;
+            }
+            let pose = step.archviz_pose.unwrap();
+            let eye = Vec3::from_array(pose.eye_pos);
+            let dir = (Vec3::from_array(pose.look_target) - eye).normalize();
+            let right = dir.cross(Vec3::Y).normalize();
+            let up = right.cross(dir);
+            let boat = crate::m76_atmosphere_wildlife::lake_skiff_transform(
+                &w.festivals.lantern_boats[0],
+                w.tick as f32 / 60.,
+            );
+            let local = boat.compute_affine().inverse();
+            let origin = local.transform_point3(eye);
+            let player = &w.player;
+            let feet = Vec3::new(
+                player.x_mm as f32,
+                player.elevation_mm as f32,
+                player.z_mm as f32,
+            ) / 1000.;
+            if f >= 588 {
+                // An overhead cutaway hid an obstructed return. Require
+                // the head, shoulders, sash and feet to pass through
+                // the actual opening at every camera sample.
+                assert!(dir.y > -0.50, "overhead return at {f}");
+                for (height, spread) in [(0.04, 0.19), (0.81, 0.25), (1.31, 0.32), (1.87, 0.12)] {
+                    for offset in [-spread, 0., spread] {
+                        let target = feet + Vec3::Y * height + right * offset;
+                        let ray = local.transform_point3(target) - origin;
+                        let v = target - eye;
+                        let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
+                        if up.dot(v).abs() > half * 0.71 || right.dot(v).abs() > half * 1.69 {
+                            cropped.push(f);
+                        }
+                        if groups.iter().any(|&tri| cuts(origin, ray, tri)) {
+                            occluded.push(f);
+                        }
+                    }
+                }
+                continue;
+            }
+            // Keep the contact in frame at the threshold. The full
+            // projected foot box accounts for the support step.
+            if f <= 286 {
+                for offset in [-0.36, 0.36] {
+                    let v = feet + Vec3::Z * offset - eye;
+                    let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
+                    if up.dot(v).abs() > half * 0.74 {
+                        cropped.push(f);
+                    }
+                }
+            }
+            // While the gangway is vertical, don't align it with
+            // the actor's profile, even though it is behind him.
+            if (306..346).contains(&f) {
+                let line = feet - eye;
+                let hinge = lake::PLANK[3].0 as f32 * 0.001;
+                let head_x = feet.x + (hinge - 1.1 - feet.z) * line.x / line.z;
+                assert!(
+                    (head_x - lake::PIER_X as f32 * 0.001).abs()
+                        > lake::GANGWAY_HALF as f32 * 0.001 + 0.24,
+                    "head aligned with the folded walk at {f}"
+                );
+            }
+            // A clear head alone can still leave a lantern filling
+            // a quarter of the portrait. Sample the middle three
+            // quarters of the image up to just before the passenger.
+            if f >= 435 {
+                // Test the silhouette too. A clear foreground ray can
+                // still leave the head of a distant person growing out
+                // of the passenger's topknot as the boat turns.
+                let p = feet + Vec3::Y * 1.72 - eye;
+                for r in w
+                    .life_sim
+                    .regional_citizens
+                    .iter()
+                    .filter(|r| r.region == w.active_region)
+                {
+                    let other = (Vec3::new(r.x_mm as f32, r.y_mm as f32 + 1860., r.z_mm as f32)
+                        * 0.001)
+                        - eye;
+                    if other.dot(dir) > p.dot(dir) + 1. {
+                        let diff = other * (p.dot(dir) / other.dot(dir)) - p;
+                        if right.dot(diff).abs() < 0.17 {
+                            assert!(up.dot(diff) < -0.022, "silhouette overlap at {f}");
+                        }
+                    }
+                }
+                // Look beyond the knot to the far crosshead as well.
+                // These rays leave a margin above the silhouetted hair.
+                for x in [-0.08, 0., 0.08] {
+                    let top = local.transform_point3(feet + Vec3::Y * 1.86 + right * x);
+                    let ray = (top - origin) * 2.25;
+                    assert!(
+                        !groups.iter().any(|&tri| cuts(origin, ray, tri)),
+                        "roof tangent at {f}"
+                    );
+                }
+                let distance = dir.dot(feet - eye + Vec3::Y * 1.6) - 0.22;
+                let half = distance * (pose.fov_deg.to_radians() * 0.5).tan();
+                for x in -4..=4 {
+                    for y in -2..=2 {
+                        let target = eye
+                            + dir * distance
+                            + right * (half * x as f32 / 3.)
+                            + up * (half * y as f32 / 3.);
+                        let ray = local.transform_point3(target) - origin;
+                        if groups.iter().any(|&triangle| cuts(origin, ray, triangle)) {
+                            occluded.push(f);
+                        }
+                    }
+                }
+            }
+            for height in [1.47, 1.62, 1.78] {
+                for delta in [-0.135, 0., 0.135] {
+                    let head = feet + Vec3::Y * height + right * delta;
+                    let ray = local.transform_point3(head) - origin;
+                    let v = head - eye;
+                    let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
+                    if half < 0.
+                        || up.dot(v).abs() > half * 0.74
+                        || right.dot(v).abs() > half * 1.75
+                    {
+                        cropped.push(f);
+                    }
+                    if groups.iter().any(|&triangle| cuts(origin, ray, triangle)) {
+                        occluded.push(f);
+                    }
+                }
+            }
+        }
+        occluded.dedup();
+        cropped.dedup();
+        assert!(
+            occluded.is_empty() && cropped.is_empty(),
+            "blocked {occluded:?}, cropped {cropped:?}"
+        );
+    }
+
+    #[test]
     fn linan_lens_tracks_gu_rather_than_the_player_at_the_ferry() {
         let mut sim = SimWorld::new(42, 1200, 96, &jianghu_core::ContentRegistry::default());
         arrive_for_resident(&mut sim);
@@ -788,6 +1128,29 @@ mod tests {
                         .find(|r| r.id == 27)
                         .unwrap();
                     assert_eq!(crate::wave1_render::lake_role(r.id), Some(2));
+                    if sub == 1 && paired && (192..316).contains(&f) {
+                        use crate::song_cloth::{GOLD_YAW, LINAN_GOLD};
+                        use bevy::prelude::{Quat, Vec3};
+                        let shot = step.archviz_pose.as_ref().unwrap();
+                        let eye = Vec3::from_array(shot.eye_pos);
+                        let dir = (Vec3::from_array(shot.look_target) - eye).normalize();
+                        let right = dir.cross(Vec3::Y).normalize();
+                        let project = |p: Vec3| {
+                            let v = p - eye;
+                            let d = v.dot(dir);
+                            assert!(d > 0.);
+                            v.dot(right) / d * 360. / (shot.fov_deg.to_radians() * 0.5).tan()
+                        };
+                        // The brim is 0.83 m across. Include lateral gait
+                        // and the nearest end of the pole's crossbar.
+                        let head =
+                            Vec3::new(r.x_mm as f32, r.y_mm as f32 + 1690., r.z_mm as f32) * 0.001;
+                        let peak = project(head + right * 0.45);
+                        let crossbar = Vec3::from_array(LINAN_GOLD)
+                            + Quat::from_rotation_y(GOLD_YAW) * Vec3::new(0.485, 0.03, 0.);
+                        let gap = project(crossbar) - peak;
+                        assert!(gap >= 12., "flag touches Gu's brim at {f}, {gap:.1} px");
+                    }
                     let support = lake::support(r.x_mm, r.z_mm).unwrap();
                     assert_eq!(support.y_mm, r.y_mm);
                     ends |= u8::from(r.z_mm < lake::ARCH_NORTH)
@@ -945,6 +1308,96 @@ mod tests {
         *prior = now;
     }
 
+    fn check_bridge_shot(shot: &ArchVizPose, world: &SimWorld, f: u32) {
+        use bevy::prelude::{Vec3, Vec3Swizzles};
+        // Project the post-step positions. In a 16:9 frame the cinema
+        // bars leave just over 74 percent of the height for the action.
+        let eye = Vec3::from_array(shot.eye_pos);
+        let dir = (Vec3::from_array(shot.look_target) - eye).normalize();
+        let right = dir.cross(Vec3::Y).normalize();
+        let up = right.cross(dir);
+        let focal = (shot.fov_deg.to_radians() * 0.5).tan().recip();
+        let point = |x: i32, y: i32, z: i32| Vec3::new(x as f32, y as f32, z as f32) * 0.001 - eye;
+        let p = &world.player;
+        let feet = point(p.x_mm, p.elevation_mm, p.z_mm);
+        let framed = |v: Vec3, radius: f32| {
+            let margin = 0.74 * v.dot(dir) - (v.dot(up).abs() + radius) * focal;
+            assert!(margin > 0., "cut silhouette at frame {f}, {margin}");
+        };
+        framed(feet + Vec3::Y * 1.94, 0.);
+        for z in [-0.4, 0.4] {
+            framed(feet + Vec3::new(0., -0.02, z), 0.);
+        }
+        if f >= 1181 {
+            for x in [-0.36, 0.36] {
+                for y in [-0.02, 1.94] {
+                    for z in [-0.4, 0.4] {
+                        let corner = feet + Vec3::new(x, y, z);
+                        framed(corner, 0.);
+                        assert!(
+                            1.47 * corner.dot(dir) > corner.dot(right).abs() * focal,
+                            "traveller off the side at {f}"
+                        );
+                    }
+                }
+            }
+            // Follow the terrain sample used by companion_render. The
+            // rear member can still be over a metre above the leader.
+            for actor in &world.companion_squad.members {
+                assert!(actor.recruited);
+                let h = world
+                    .scene
+                    .terrain_height_at(actor.x_mm, actor.z_mm, 45_000)
+                    .0;
+                let root = point(actor.x_mm, h, actor.z_mm);
+                for (height, radius) in [(0.12, 0.18), (1.18, 0.43), (1.81, 0.16)] {
+                    let center = root + Vec3::Y * height;
+                    framed(center, radius);
+                    assert!(
+                        1.68 * center.dot(dir) > (center.dot(right).abs() + radius) * focal,
+                        "companion off the side at {f}"
+                    );
+                }
+            }
+            return;
+        }
+        let silk = world
+            .life_sim
+            .regional_citizens
+            .iter()
+            .find(|r| r.id == 29)
+            .unwrap();
+        let face = point(silk.x_mm, silk.y_mm, silk.z_mm) + Vec3::Y * 1.53;
+        if face.z < feet.z {
+            framed(face, 0.193);
+        }
+        if (face.z - feet.z).abs() < 4. && face.dot(dir) > 1.2 {
+            let shoulder = feet + Vec3::Y * 1.225;
+            let near_edge = (face.dot(right) - 0.174) / face.dot(dir);
+            let far_edge = (shoulder.dot(right) + 0.379) / shoulder.dot(dir);
+            assert!(near_edge > far_edge, "merchant hidden behind runner at {f}");
+        }
+
+        // Check the foreground as the downhill turn brings companions
+        // above the runner. Only the ray below head height can be blocked.
+        for &(x, z) in &positions(world)[1..] {
+            let Some(floor) = lake::support(x, z) else {
+                continue;
+            };
+            let cap = point(x, floor.y_mm, z) + Vec3::Y * 1.91;
+            for (h, side) in [(0.12, 0.), (1., -0.216), (1., 0.216), (1.73, 0.)] {
+                let line = feet + Vec3::new(side, h, 0.);
+                let near = (cap.y / line.y).clamp(0., 1.);
+                let ray = line.xz();
+                let t = (cap.xz().dot(ray) / ray.length_squared()).clamp(near, 1.);
+                assert!(
+                    cap.xz().distance(t * ray) > 0.355,
+                    "foreground at {f}, {x} {z}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn linan_review_visits_a_boat_and_reaches_the_pagoda_by_live_inputs() {
         let mut world = SimWorld::new(42, 1200, 96, &jianghu_core::ContentRegistry::default());
@@ -954,6 +1407,22 @@ mod tests {
         let mut peak = 0;
         let mut passing = 0;
         let mut party_crossed = [false; 3];
+        // Turns on the main approach have room to brake. The swept
+        // resolver can still require a sudden stop beside a neighbour.
+        let mut movement = [(0, 0); 3];
+        let mut peaks = [(0, 0); 3];
+        let mut check_turn = |world: &SimWorld, f| {
+            for (i, m) in world.companion_squad.members.iter().enumerate() {
+                let current = (m.vx_mm, m.vz_mm);
+                let (x, z) = std::mem::replace(&mut movement[i], current);
+                let delta = ((current.0 - x).pow(2) + (current.1 - z).pow(2)).isqrt();
+                peaks[i] = peaks[i].max((delta, f));
+                assert!(
+                    x * current.0 + z * current.1 >= -1_000_000,
+                    "flip {i}, {f}, ({x},{z}) to {current:?}"
+                );
+            }
+        };
         let mut last_party = None;
         let mut afloat = 0;
         let mut prior = (world.player.x_mm, world.player.z_mm);
@@ -970,8 +1439,13 @@ mod tests {
             world.set_solar_clock(step.day_number, step.time_of_day);
             world.step(step.intent);
             check_clearance(&world, f, &mut prior_group, &mut nearest);
+            check_turn(&world, f);
             world.step(step.intent.held_only());
             check_clearance(&world, f, &mut prior_group, &mut nearest);
+            check_turn(&world, f);
+            if f >= 1085 {
+                check_bridge_shot(step.archviz_pose.as_ref().unwrap(), &world, f);
+            }
             let on_boat = world.festivals.boat_ride.boarded_boat_idx.is_some();
             if on_boat {
                 afloat += 1;
@@ -980,6 +1454,11 @@ mod tests {
             assert_eq!(p.hp, p.max_hp, "civilian route at {f}");
             let change = (p.x_mm - prior.0).pow(2) + (p.z_mm - prior.1).pow(2);
             assert!(change <= 275 * 275, "frame {f} movement {change}");
+            if step.intent.move_x == 1000 {
+                // Free passage on the full-stick leg. Preserve the
+                // easing into the turn and the resident's own route.
+                assert!(p.x_mm - prior.0 >= 220, "blocked departure at {f}");
+            }
             prior = (p.x_mm, p.z_mm);
             assert!(world.squads_lairs.active_lair.is_none());
             let group = world
@@ -1020,13 +1499,14 @@ mod tests {
             }
         }
         eprintln!(
-            "Nearest full-route clearance in mm {:?}",
+            "Nearest full-route clearance in mm {:?}, peak changes of velocity (mm/s, frame) {peaks:?}",
             nearest.map(i64::isqrt)
         );
         assert_eq!(keys, 16);
         assert_eq!(afloat, lake::PASSAGE_TICKS / 2);
         assert_eq!(world.festivals.boat_ride.rides_completed, 1);
         assert_eq!(party_crossed, [true; 3]);
+        assert!(peaks.iter().all(|&(d, _)| d < 2100), "{peaks:?}");
         assert!(
             peak > 3230 && passing > 90,
             "peak {peak}, shared frames {passing}"

@@ -25,7 +25,6 @@
 //! Pure deterministic Rust math (`Y`-up right-handed meters). Zero SceneTree / Bevy dependency,
 //! zero global RNG.
 
-use crate::qinghe as qinghe_layout;
 use crate::settlement::{PropDef, PropKind, SettlementScene};
 use crate::zeroclip_v15::{
     Aabb3, FurnAffordanceSDF, LegacyProxyAuditResult, LegacyThreeCapsuleProxy,
@@ -769,6 +768,68 @@ impl Default for CrowdZeroClipScene {
     }
 }
 
+/// One analytic overlap of the pose probes, before moving any individual
+/// vertices. Radius applies to limbs. The hanging hem is a surface.
+#[derive(Clone, Copy, Debug)]
+pub struct ProbeOverlap {
+    pub part: SkinnedVertexKind,
+    pub centre: Vec3,
+    pub obstacle_id: u32,
+    pub label: &'static str,
+    pub depth_mm: f32,
+}
+
+impl CrowdZeroClipScene {
+    /// Rebuild the body at the supplied root. This diagnostic tests placed
+    /// solids, including street sections. It does not sample a skinned mesh,
+    /// solve contacts, enforce a safety margin or move the character.
+    pub fn deepest_overlap(&self, actor: &CrowdActorInput) -> Option<ProbeOverlap> {
+        let body = SkinnedVertexStream::build_for_actor(actor);
+        let mut indices = [0; MAX_CANDIDATE_OBSTACLES];
+        let n = self.grid.query_aabb(body.aabb, &mut indices);
+        if n == 0 {
+            return None;
+        }
+        let seated = matches!(
+            actor.posture,
+            CrowdActorPosture::SeatedDining | CrowdActorPosture::ReachingTable
+        );
+        let mut deepest = None::<ProbeOverlap>;
+        let mut inspect = |i: usize| {
+            let solid = &self.obstacles[i];
+            if seated && solid.is_seat_top {
+                return;
+            }
+            for p in body.as_slice() {
+                let radius = if p.kind.is_cloth() { 0.0 } else { p.radius_m };
+                if self.obstacle_aabbs[i].dist_sq_to_point(p.world_pos) > radius * radius {
+                    continue;
+                }
+                let depth_mm = 1000.0 * (radius - solid.signed_dist_and_normal(p.world_pos).0);
+                if depth_mm > 0.0 && deepest.is_none_or(|hit| depth_mm > hit.depth_mm) {
+                    deepest = Some(ProbeOverlap {
+                        part: p.kind,
+                        centre: p.world_pos,
+                        obstacle_id: solid.id,
+                        label: solid.label,
+                        depth_mm,
+                    });
+                }
+            }
+        };
+        // The fixed buffer is an optimization for live movement. Never
+        // turn a truncated query into an all-clear in a measurement.
+        if n == indices.len() {
+            (0..self.obstacles.len()).for_each(inspect);
+        } else {
+            for &i in &indices[..n] {
+                inspect(i as usize);
+            }
+        }
+        deepest
+    }
+}
+
 impl CrowdZeroClipScene {
     pub fn empty() -> Self {
         Self {
@@ -841,51 +902,55 @@ impl CrowdZeroClipScene {
             b.add_pillar(mm_to_m(col.x_mm), mm_to_m(col.z_mm), y0, y1, r);
         }
 
-        // 3. Market stalls (wooden counter body + 4 canopy posts)
+        // 3. Stall extents size an overhead canopy. Only its four uprights
+        // meet the floor. The actual tables, jars and carts are separate
+        // props. A solid box here displaces people in both service aisles.
         for stall in &scene.stalls {
-            let cx = mm_to_m(stall.x_mm);
-            let cz = mm_to_m(stall.z_mm);
-            let hw = mm_to_m(stall.half_w_mm.max(400));
-            let hd = mm_to_m(stall.half_d_mm.max(300));
-            let gy = mm_to_m(scene.ground_height_mm(stall.x_mm, stall.z_mm));
-            b.add_box_aabb(
-                "market_stall_counter",
-                Vec3::new(cx - hw, gy, cz - hd),
-                Vec3::new(cx + hw, gy + 0.86, cz + hd),
-                false,
-            );
-            for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            if SettlementScene::has_market_posts(stall.x_mm, stall.z_mm) {
+                continue;
+            }
+            for (foot, height) in crate::qinghe::layout::stall_supports(stall) {
                 b.add_pillar(
-                    cx + sx * (hw - 0.06).max(0.1),
-                    cz + sz * (hd - 0.06).max(0.1),
-                    gy,
-                    gy + 2.35,
-                    0.045,
+                    mm_to_m(foot.centre.0),
+                    mm_to_m(foot.centre.1),
+                    0.,
+                    mm_to_m(height),
+                    mm_to_m(foot.half.0),
                 );
             }
         }
 
-        // 4. Solid furniture, dining tables, benches, counters, braziers, & Song props
-        for prop in &scene.props {
-            if !prop.kind.is_solid() || prop.is_destroyed {
-                continue;
+        // 4. Read the street as built. Navigation and presentation share
+        // sections, including clearance under shades and high crossbars.
+        // A prop already represented here must not leave a second box
+        // behind at its pivot. Build this mask once, never per actor.
+        let mut claimed = vec![false; scene.props.len()];
+        for section in scene.standing_market_bodies() {
+            if let Some(index) = section.prop {
+                claimed[index] = true;
             }
-            add_prop_to_builder(&mut b, prop);
+            let (x, z) = section.feet.centre;
+            let (hw, hd) = section.feet.half;
+            let low = mm_to_m(section.bottom);
+            let high = mm_to_m(section.top);
+            if section.round > 0 {
+                debug_assert_eq!((hw, hd), (0, 0));
+                b.add_pillar(mm_to_m(x), mm_to_m(z), low, high, mm_to_m(section.round));
+            } else {
+                b.add_box_aabb(
+                    "qinghe_street_counter",
+                    Vec3::new(mm_to_m(x - hw), low, mm_to_m(z - hd)),
+                    Vec3::new(mm_to_m(x + hw), high, mm_to_m(z + hd)),
+                    false,
+                );
+            }
         }
 
-        // 5. Qinghe Long Street confectionery counters & boards (authentic street furniture)
-        for solid in qinghe_layout::SOLIDS {
-            let cx = mm_to_m(solid.centre.0);
-            let cz = mm_to_m(solid.centre.1);
-            let hw = mm_to_m(solid.half.0);
-            let hd = mm_to_m(solid.half.1);
-            let gy = mm_to_m(scene.ground_height_mm(solid.centre.0, solid.centre.1));
-            b.add_box_aabb(
-                "qinghe_street_counter",
-                Vec3::new(cx - hw, gy, cz - hd),
-                Vec3::new(cx + hw, gy + 0.84, cz + hd),
-                false,
-            );
+        // 5. Seated dining, interior furnishing and other districts.
+        for (i, prop) in scene.props.iter().enumerate() {
+            if !claimed[i] && prop.kind.is_solid() && !prop.is_destroyed {
+                add_prop_to_builder(&mut b, prop);
+            }
         }
 
         b.build()
@@ -1365,7 +1430,8 @@ fn transform_sdf_obstacle(
 pub struct CrowdZeroClipConfig {
     /// Target frame budget in microseconds (`500 us = 0.50 ms` at 60 Hz).
     pub budget_us: u32,
-    /// Maximum smooth root displacement per 60 Hz frame in meters (prevents teleport spikes).
+    /// Maximum combined horizontal correction from the input root, in metres.
+    /// Sole support is evaluated separately.
     pub max_root_step_m: f32,
     /// Target OGC cloth-thickness clearance margin in meters (`>= 0.0030 m` = `+3.00 mm`).
     pub cloth_target_clearance_m: f32,
@@ -1863,7 +1929,11 @@ impl CrowdZeroClipSolver {
         //    so zero redundant BVH passes are spent!
         let limb_target = self.config.limb_target_clearance_m.max(0.0020);
         let cloth_target = self.config.cloth_target_clearance_m.max(0.0032);
-        let mut total_root_xz = Vec3::ZERO;
+        // The sweep has already consumed part of this frame's allowance.
+        // Bound the resulting horizontal displacement from the original
+        // sample. Restarting at zero could spend the entire budget twice
+        // and cause the renderer to reject the whole correction.
+        let mut total_root_xz = resolved_pos.sub(actor.position);
         for iter in 0..6 {
             let mut push_xz = Vec3::ZERO;
             let mut max_rigid_deficit = 0.0_f32;
@@ -2314,6 +2384,286 @@ pub fn run_crowd_zeroclip_negative_control() -> CrowdNegControlAudit {
 mod tests {
     use super::*;
     use jianghu_core::RngService;
+    #[test]
+    fn crowd_sweep_and_limb_contacts_share_one_displacement_limit() {
+        // The previous centre clears the jamb. The new walk sample is
+        // just inside it. The sweep and at least one solid limb probe
+        // have work to do on the very same update.
+        let mut builder = CrowdZeroClipScene::builder();
+        builder.add_box_aabb(
+            "jamb",
+            Vec3::new(0., -0.3, -1.),
+            Vec3::new(0.57, 2.20, 1.),
+            false,
+        );
+        let scene = builder.build();
+        let mut solver = CrowdZeroClipSolver::default();
+        let mut out = Vec::new();
+        let mut combined = 0;
+        let mut tight = 0;
+        let mut worst = 0.0_f32;
+        for i in 0..13 {
+            for j in 0..4 {
+                let walker = CrowdActorInput {
+                    actor_id: 1,
+                    position: Vec3::new(0.01 * i as f32 - 0.04, 0., 0.025 * j as f32),
+                    prev_position: Vec3::new(-0.21, 0., -0.035),
+                    yaw_rad: j as f32 * std::f32::consts::FRAC_PI_2,
+                    rig_scale: 1.,
+                    ground_y_m: 0.,
+                    sole_clearance_hint_mm: 0.50,
+                    speed_mps: 1.35,
+                    gait_phase_rad: 0.75,
+                    posture: CrowdActorPosture::Walking,
+                    has_wide_robe: true,
+                    carrying_tray: false,
+                };
+                solver.solve_frame(&scene, &[walker], &mut out);
+                let r = &out[0];
+                if r.ccd_tunnels_caught > 0 && r.sdf_pushes > 0 {
+                    combined += 1;
+                }
+                let delta = r.resolved_position.sub(walker.position);
+                let shift = delta.x.hypot(delta.z);
+                worst = worst.max(shift);
+                if r.clamped_step {
+                    tight += 1;
+                }
+                assert!(r.resolved_position.x < 0. && delta.x < -0.001);
+                assert!(r.min_sole_clearance_mm >= CROWD_SOLE_MIN_CLEARANCE_MM);
+                assert!(r.root_delta.sub(delta).len() < 1e-6);
+            }
+        }
+        assert!(
+            worst <= solver.config.max_root_step_m + 1e-6,
+            "combined horizontal displacement {worst:.6} m"
+        );
+        assert!(
+            combined >= 32 && tight >= 12,
+            "combined {combined}, tight {tight}"
+        );
+    }
+
+    #[test]
+    fn qinghe_review_checks_a_saturated_cell_and_excludes_an_occupied_seat() {
+        let mut builder = CrowdZeroClipScene::builder();
+        for _ in 0..MAX_CANDIDATE_OBSTACLES {
+            builder.add_box_aabb(
+                "overhead",
+                Vec3::new(-0.4, 5., -0.4),
+                Vec3::new(0.4, 6., 0.4),
+                false,
+            );
+        }
+        builder.add_box_aabb(
+            "seat",
+            Vec3::new(-1., -1., -1.),
+            Vec3::new(1., 2., 1.),
+            true,
+        );
+        let scene = builder.build();
+        let mut body = CrowdActorInput {
+            actor_id: 0,
+            position: Vec3::ZERO,
+            prev_position: Vec3::ZERO,
+            yaw_rad: 0.,
+            rig_scale: 1.,
+            ground_y_m: 0.,
+            sole_clearance_hint_mm: 0.55,
+            speed_mps: 0.,
+            gait_phase_rad: 0.,
+            posture: CrowdActorPosture::IdleStanding,
+            has_wide_robe: false,
+            carrying_tray: false,
+        };
+        let hit = scene.deepest_overlap(&body).unwrap();
+        assert_eq!(hit.label, "seat");
+        assert_eq!(hit.obstacle_id, scene.obstacles.last().unwrap().id);
+        assert!(hit.depth_mm > 500.);
+        body.posture = CrowdActorPosture::SeatedDining;
+        assert!(scene.deepest_overlap(&body).is_none());
+        body.posture = CrowdActorPosture::Walking;
+        body.position = Vec3::new(4., 0., 0.);
+        assert!(scene.deepest_overlap(&body).is_none());
+    }
+
+    #[test]
+    fn qinghe_wine_stall_floor_keeps_both_recorded_residents() {
+        let town = SettlementScene::build_qinghe(&mut RngService::new(42));
+        let scene = CrowdZeroClipScene::from_settlement_scene(&town);
+        // Two stationary agents on opposite sides of the wine table. The
+        // canvas extends over both. The real furniture leaves both clear.
+        let marks = [(1335, 3030), (4152, 5234)];
+        let clearance = |(x, z)| {
+            let at = Vec3::new(mm_to_m(x), 0.42, mm_to_m(z));
+            scene
+                .obstacles
+                .iter()
+                .map(|o| o.signed_dist_and_normal(at).0)
+                .fold(f32::INFINITY, f32::min)
+        };
+        for p in marks {
+            assert!(town.market_clear(p, p, 360, 0));
+        }
+        let room = marks.map(clearance);
+        assert!(
+            room.into_iter().all(|r| r >= 0.36),
+            "wine stall floor clearances {room:?}"
+        );
+        // Removing the false volume must leave the actual table, jar,
+        // vat and both sides of the frame in place.
+        for p in [
+            (2600, 4050),
+            (1600, 5390),
+            (4283, 4125),
+            (484, 3000),
+            (4716, 5200),
+        ] {
+            assert!(!town.market_clear(p, p, 360, 0));
+            assert!(clearance(p) < 0., "{p:?}");
+        }
+        let mut solver = CrowdZeroClipSolver::default();
+        let mut out = Vec::new();
+        for (x, z) in marks {
+            for step in 0..32 {
+                let position = Vec3::new(mm_to_m(x), 0., mm_to_m(z));
+                let actor = CrowdActorInput {
+                    position,
+                    prev_position: position,
+                    actor_id: 1,
+                    yaw_rad: step as f32 * std::f32::consts::TAU / 32.,
+                    rig_scale: 1.,
+                    ground_y_m: 0.,
+                    sole_clearance_hint_mm: 0.5,
+                    speed_mps: 0.,
+                    gait_phase_rad: step as f32 * 0.4,
+                    posture: CrowdActorPosture::IdleStanding,
+                    has_wide_robe: true,
+                    carrying_tray: false,
+                };
+                solver.solve_frame(&scene, &[actor], &mut out);
+                let r = &out[0];
+                assert_eq!(r.residual_penetration_mm, 0., "at {x}/{z} heading {step}");
+                assert!(
+                    r.root_delta.x.hypot(r.root_delta.z) < 1e-5,
+                    "at {x}/{z} heading {step} {:?}",
+                    r.root_delta
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn qinghe_awnings_have_four_real_posts_and_no_solid_apron() {
+        let town = SettlementScene::build_qinghe(&mut RngService::new(42));
+        let scene = CrowdZeroClipScene::from_settlement_scene(&town);
+        let mut covered = [0usize; 2];
+        for s in &town.stalls {
+            covered[usize::from(SettlementScene::has_market_posts(s.x_mm, s.z_mm))] += 1;
+            for side in [-1, 1] {
+                for face in [-1, 1] {
+                    let x = mm_to_m(s.x_mm + side * (s.half_w_mm * 92 / 100));
+                    let z = mm_to_m(s.z_mm + face * (s.half_d_mm * 88 / 100));
+                    let high = if face < 0 { 2.86 } else { 2.48 };
+                    let n = scene
+                        .obstacles
+                        .iter()
+                        .filter(|o| {
+                            if !matches!(o.kind, SdfObstacleKind::CylinderY { .. }) {
+                                return false;
+                            }
+                            let a = o.aabb();
+                            a.min.sub(Vec3::new(x - 0.065, 0., z - 0.065)).len() < 0.00008
+                                && a.max.sub(Vec3::new(x + 0.065, high, z + 0.065)).len() < 0.00008
+                        })
+                        .count();
+                    assert_eq!(n, 1, "post {x}/{z}");
+                }
+            }
+            assert!(!scene.obstacles.iter().any(|o| {
+                let a = o.aabb();
+                (a.min.x - mm_to_m(s.x_mm - s.half_w_mm)).abs() < 0.0001
+                    && (a.max.x - mm_to_m(s.x_mm + s.half_w_mm)).abs() < 0.0001
+                    && (a.min.z - mm_to_m(s.z_mm - s.half_d_mm)).abs() < 0.0001
+                    && (a.max.z - mm_to_m(s.z_mm + s.half_d_mm)).abs() < 0.0001
+                    && a.min.y < 1.85
+            }));
+        }
+        assert!(covered.into_iter().all(|n| n > 0));
+    }
+
+    #[test]
+    fn qinghe_every_street_section_reaches_the_crowd_once_at_its_own_height() {
+        let town = SettlementScene::build_qinghe(&mut RngService::new(42));
+        let scene = CrowdZeroClipScene::from_settlement_scene(&town);
+        let mut sections = 0;
+        let mut overhead = 0;
+        let mut props = 0;
+        for s in town.standing_market_bodies() {
+            let (x, z) = s.feet.centre;
+            let (w, d) = s.feet.half;
+            let (a, b) = (w + s.round, d + s.round);
+            let low = Vec3::new(mm_to_m(x - a), mm_to_m(s.bottom), mm_to_m(z - b));
+            let high = Vec3::new(mm_to_m(x + a), mm_to_m(s.top), mm_to_m(z + b));
+            let n = scene
+                .obstacles
+                .iter()
+                .filter(|o| {
+                    let right_kind = if s.round > 0 {
+                        matches!(o.kind, SdfObstacleKind::CylinderY { .. })
+                    } else {
+                        matches!(o.kind, SdfObstacleKind::BoxAabb { .. })
+                    };
+                    let bounds = o.aabb();
+                    right_kind
+                        && low.sub(bounds.min).len() < 0.000_01
+                        && high.sub(bounds.max).len() < 0.000_01
+                })
+                .count();
+            assert_eq!(n, 1, "missing or repeated section {s:?}");
+            sections += 1;
+            overhead += usize::from(s.bottom > 0);
+            props += usize::from(s.prop.is_some());
+        }
+        assert!(
+            sections > 75 && overhead >= 6 && props > 0,
+            "{sections}/{overhead}/{props}"
+        );
+    }
+
+    #[test]
+    fn qinghe_broken_market_jar_has_no_ghost_in_the_crowd_scene() {
+        let mut town = SettlementScene::build_qinghe(&mut RngService::new(42));
+        let before = CrowdZeroClipScene::from_settlement_scene(&town);
+        let jar = town
+            .props
+            .iter_mut()
+            .find(|p| (p.x_mm, p.z_mm) == (2405, 5390))
+            .unwrap();
+        assert_eq!(jar.kind, PropKind::WineJar);
+        jar.is_destroyed = true;
+        let after = CrowdZeroClipScene::from_settlement_scene(&town);
+        let contains = |s: &CrowdZeroClipScene, x: f32| {
+            s.obstacles
+                .iter()
+                .filter(|o| {
+                    let b = o.aabb();
+                    b.min.x < x
+                        && x < b.max.x
+                        && b.min.y < 0.31
+                        && 0.31 < b.max.y
+                        && b.min.z < 5.39
+                        && 5.39 < b.max.z
+                })
+                .count()
+        };
+        assert_eq!(before.obstacle_count(), after.obstacle_count() + 1);
+        assert_eq!(contains(&before, 2.405), 1);
+        assert_eq!(contains(&before, 2.691), 1);
+        assert_eq!(contains(&after, 2.405), 0);
+        assert_eq!(contains(&before, 3.210), contains(&after, 3.210));
+        assert!(contains(&after, 3.210) > 0);
+    }
 
     /// MANDATORY ANTI-TAUTOLOGY NEGATIVE CONTROL #1 (Seated/Reaching Diner):
     /// Proves a seated/reaching NPC whose coarse 3-capsule proxy reports `0` collisions IS caught

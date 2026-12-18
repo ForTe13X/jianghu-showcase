@@ -5,7 +5,7 @@
 //!   and watertight Ring 2 ↔ Ring 3 T-junction border snapping.
 //! - **Ring 3:** `384 m` macro-cells (`48 m` terrain step, `>= 1,920 m` radius = `3.84 km` across)
 //!   sampling Jianghu's deterministic `24 km × 24 km` Northern Song Macro-PCG Continent Spine
-//!   (`sample_song_macro_geology`) asynchronously on `AsyncComputeTaskPool` within strict frame commit budgets.
+//!   (`sample_continent_vertex`) asynchronously on `AsyncComputeTaskPool` within strict frame commit budgets.
 //! - Replaces the old static `spawn_distant_karst_mountains` cones with continuous real-geology mountain
 //!   chains, rain-shadow Hexi desert dunes, Jiangnan karst ridges, and snow-capped alpine horizons.
 
@@ -19,7 +19,7 @@ use bevy::{
     prelude::*,
     tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future},
 };
-use jianghu_world::{SongMacroBiome, sample_continent_ground_height_m, sample_song_macro_geology};
+use jianghu_world::{SongMacroBiome, sample_continent_vertex};
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -87,11 +87,14 @@ impl DistantCellKey {
     }
 }
 
+mod hillside;
+
 pub struct BuiltDistantCell {
     pub key: DistantCellKey,
     pub world_origin: IVec2,
     pub mesh: Mesh,
     pub triangle_count: usize,
+    woodland: Option<Mesh>,
 }
 
 #[derive(Component)]
@@ -239,9 +242,8 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
         let wz = origin.y + gz as i32 * step;
         for gx in 0..stride {
             let wx = origin.x + gx as i32 * step;
-            let s = sample_song_macro_geology(seed, wx, wz);
+            let (s, elev) = sample_continent_vertex(seed, wx, wz);
             let idx = gz * stride + gx;
-            let elev = sample_continent_ground_height_m(seed, wx as f32, wz as f32);
             heights[idx] = elev + TERRAIN_Y_BIAS;
             biomes[idx] = s.biome;
             snows[idx] = s.snow_01;
@@ -372,7 +374,12 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
         }
     }
 
-    let triangle_count = indices.len() / 3;
+    let woodland = if key.ring == LodRing::Ring2 {
+        hillside::stand(origin, &heights, &biomes)
+    } else {
+        None
+    };
+    let triangle_count = indices.len() / 3 + woodland.as_ref().map_or(0, |(_, n)| *n);
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
@@ -390,7 +397,42 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
         world_origin: origin,
         mesh,
         triangle_count,
+        woodland: woodland.map(|(mesh, _)| mesh),
     }
+}
+// Initialization and asynchronous commits own the same optional
+// child. Removing or replacing the tile reclaims both handles together.
+fn install(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    material: &Handle<SongMacroTerrainMaterial>,
+    cell: BuiltDistantCell,
+) -> Entity {
+    let origin = cell.world_origin.as_vec2();
+    let root = commands
+        .spawn((
+            DistantLodCellEntity,
+            OverworldGroundSlab,
+            Mesh3d(meshes.add(cell.mesh)),
+            MeshMaterial3d(material.clone()),
+            Transform::from_xyz(origin.x, 0., origin.y),
+            NotShadowCaster,
+        ))
+        .id();
+    if let Some(stand) = cell.woodland {
+        commands.spawn((
+            ChildOf(root),
+            Mesh3d(meshes.add(stand)),
+            MeshMaterial3d(material.clone()),
+            bevy::camera::visibility::VisibilityRange {
+                start_margin: 100.0..145.0,
+                end_margin: 390.0..480.0,
+                use_aabb: true,
+            },
+            NotShadowCaster,
+        ));
+    }
+    root
 }
 
 /// Initializes the shared M74 stochastic world-space Song macro-terrain material and synchronously
@@ -437,20 +479,7 @@ pub fn init_distant_lod(
         };
         let built = build_distant_cell_cpu(seed, key);
         let tri = built.triangle_count;
-        let ent = commands
-            .spawn((
-                DistantLodCellEntity,
-                OverworldGroundSlab,
-                Mesh3d(meshes.add(built.mesh)),
-                MeshMaterial3d(mat.clone()),
-                Transform::from_xyz(
-                    built.world_origin.x as f32,
-                    0.0,
-                    built.world_origin.y as f32,
-                ),
-                NotShadowCaster,
-            ))
-            .id();
+        let ent = install(commands, meshes, &mat, built);
         state.spawned.insert((ring, cell), (key, ent));
         state.total_committed_cells += 1;
         state.total_triangles += tri;
@@ -463,12 +492,51 @@ pub fn init_distant_lod(
     commands.insert_resource(state);
 }
 
-/// Streams Ring 2 & Ring 3 distant terrain cells asynchronously on `AsyncComputeTaskPool`
-/// within strict in-flight (`<= 8`) and per-frame commit (`600 µs`) budgets as the hero explores.
+// Preserve the bank's short fog on people and props. Only the distant
+// terrain can have a longer optical path. Fade that exception before
+// the camera returns to the open-road profile at the site boundary.
+fn lake_air(camera: CameraMode, indoors: bool, x: i32, z: i32) -> f32 {
+    let site = jianghu_world::linan::SITE;
+    if !camera.is_archviz() || indoors || !site.contains(x, z) {
+        return 0.;
+    }
+    let edge = (x - site.left)
+        .min(site.right - x)
+        .min(z - site.north)
+        .min(site.south - z);
+    let t = (edge as f32 / 24_000.).min(1.);
+    t * t * (3. - 2. * t)
+}
+
+// Avoid dirtying the shared material on every fixed tick. There is no
+// time-dependent shader input in this material.
+fn apply_climate(
+    materials: &mut Assets<SongMacroTerrainMaterial>,
+    handle: &Handle<SongMacroTerrainMaterial>,
+    season_weather: Vec4,
+    haze_tint: Vec4,
+) -> bool {
+    let Some(old) = materials.get(handle).map(|m| &m.extension.macro_cfg) else {
+        return false;
+    };
+    if old.season_weather == season_weather && old.haze_tint == haze_tint {
+        return false;
+    }
+    if let Some(mut m) = materials.get_mut(handle) {
+        m.extension.macro_cfg = SongMacroTerrainParams {
+            season_weather,
+            haze_tint,
+        };
+        return true;
+    }
+    false
+}
+
+/// Stream distant cells and limit how much work can reach the scene per frame.
 pub fn sync_distant_lod(
     mut commands: Commands,
     sim_res: Res<SimRes>,
-    _cam_mode: Res<CameraMode>,
+    cam_mode: Res<CameraMode>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut macro_materials: ResMut<Assets<SongMacroTerrainMaterial>>,
     mut state: ResMut<DistantLodState>,
@@ -481,30 +549,37 @@ pub fn sync_distant_lod(
         return;
     };
 
-    // M74: Drive Four-Season mountain ridge palette & Rayleigh aerial perspective mist from live sim!
-    if let Some(mut m) = macro_materials.get_mut(&mat) {
-        let season_u8 = if sim.festivals.manual_override_ticks > 0 {
-            sim.festivals.active as u8
-        } else {
-            jianghu_sim::weather::SongSeason::from_day(sim.day_count) as u8
-        };
-        let season_f = f32::from(season_u8);
-        let (wetness, mist) = match sim.weather.regime {
-            jianghu_sim::WeatherRegime::ClearSunlit => (0.0, 0.24),
-            jianghu_sim::WeatherRegime::GoldenAfterglow => (0.0, 0.30),
-            jianghu_sim::WeatherRegime::MountainMist => (0.28, 0.72),
-            jianghu_sim::WeatherRegime::JiangnanRain => (0.82, 0.62),
-            jianghu_sim::WeatherRegime::AlpineSnow => (0.20, 0.52),
-            jianghu_sim::WeatherRegime::MonsoonSquall => (0.95, 0.76),
-        };
-        m.extension.macro_cfg.season_weather =
-            Vec4::new(season_f, wetness, mist, sim.tick as f32 / 60.0);
-        m.extension.macro_cfg.haze_tint = match sim.weather.regime {
-            jianghu_sim::WeatherRegime::GoldenAfterglow => Vec4::new(0.42, 0.34, 0.28, 0.62),
-            jianghu_sim::WeatherRegime::AlpineSnow => Vec4::new(0.36, 0.43, 0.52, 0.68),
-            _ => Vec4::new(0.24, 0.36, 0.48, 0.62),
-        };
-    }
+    let season_u8 = if sim.festivals.manual_override_ticks > 0 {
+        sim.festivals.active as u8
+    } else {
+        jianghu_sim::weather::SongSeason::from_day(sim.day_count) as u8
+    };
+    let season_f = f32::from(season_u8);
+    let (wetness, mist) = match sim.weather.regime {
+        jianghu_sim::WeatherRegime::ClearSunlit => (0.0, 0.24),
+        jianghu_sim::WeatherRegime::GoldenAfterglow => (0.0, 0.30),
+        jianghu_sim::WeatherRegime::MountainMist => (0.28, 0.72),
+        jianghu_sim::WeatherRegime::JiangnanRain => (0.82, 0.62),
+        jianghu_sim::WeatherRegime::AlpineSnow => (0.20, 0.52),
+        jianghu_sim::WeatherRegime::MonsoonSquall => (0.95, 0.76),
+    };
+    let lake = lake_air(
+        *cam_mode,
+        sim.player.is_indoors,
+        sim.player.x_mm,
+        sim.player.z_mm,
+    );
+    let haze_tint = match sim.weather.regime {
+        jianghu_sim::WeatherRegime::GoldenAfterglow => Vec4::new(0.42, 0.34, 0.28, 0.62),
+        jianghu_sim::WeatherRegime::AlpineSnow => Vec4::new(0.36, 0.43, 0.52, 0.68),
+        _ => Vec4::new(0.24, 0.36, 0.48, 0.62),
+    };
+    apply_climate(
+        &mut macro_materials,
+        &mat,
+        Vec4::new(season_f, wetness, mist, lake),
+        haze_tint,
+    );
 
     let px_m = sim.player.x_mm / 1000;
     let pz_m = sim.player.z_mm / 1000;
@@ -639,21 +714,9 @@ pub fn sync_distant_lod(
             commands.entity(old).despawn();
         }
         let tri = built.triangle_count;
-        let ent = commands
-            .spawn((
-                DistantLodCellEntity,
-                OverworldGroundSlab,
-                Mesh3d(meshes.add(built.mesh)),
-                MeshMaterial3d(mat.clone()),
-                Transform::from_xyz(
-                    built.world_origin.x as f32,
-                    0.0,
-                    built.world_origin.y as f32,
-                ),
-                NotShadowCaster,
-            ))
-            .id();
-        state.spawned.insert(k, (built.key, ent));
+        let id = built.key;
+        let ent = install(&mut commands, &mut meshes, &mat, built);
+        state.spawned.insert(k, (id, ent));
         state.total_committed_cells += 1;
         state.total_triangles += tri;
         committed += 1;
@@ -663,6 +726,58 @@ pub fn sync_distant_lod(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linan_hills_fade_to_regular_fog_at_every_edge_and_leave_indoors_alone() {
+        use jianghu_world::linan::{SITE, X, Z};
+        let arch = CameraMode::ArchVizPerspective;
+        assert_eq!(lake_air(CameraMode::IsometricOrtho, false, X, Z), 0.);
+        assert_eq!(lake_air(arch, true, X, Z), 0.);
+        assert_eq!(lake_air(arch, false, 0, 0), 0.);
+        assert_eq!(lake_air(arch, false, X, Z), 1.);
+        for depth in [-1, 0, 1_000, 12_000, 24_000, 56_000] {
+            let left = lake_air(arch, false, SITE.left + depth, Z);
+            assert!((0.0..=1.0).contains(&left));
+            assert_eq!(left, lake_air(arch, false, SITE.right - depth, Z));
+            assert_eq!(left, lake_air(arch, false, X, SITE.north + depth));
+            assert_eq!(left, lake_air(arch, false, X, SITE.south - depth));
+            if depth <= 0 {
+                assert_eq!(left, 0.);
+            } else if depth == 12_000 {
+                assert_eq!(left, 0.5);
+            } else if depth >= 24_000 {
+                assert_eq!(left, 1.);
+            }
+        }
+    }
+
+    #[test]
+    fn linan_terrain_material_changes_only_on_new_climate_or_view() {
+        let mut materials = Assets::<SongMacroTerrainMaterial>::default();
+        let mut air = Vec4::new(1., 0., 0.24, 0.);
+        let dusk = Vec4::new(0.42, 0.34, 0.28, 0.62);
+        let handle = materials.add(SongMacroTerrainMaterial {
+            base: StandardMaterial::default(),
+            extension: SongMacroTerrainExt {
+                macro_cfg: SongMacroTerrainParams {
+                    season_weather: air,
+                    haze_tint: dusk,
+                },
+            },
+        });
+        assert!(!apply_climate(&mut materials, &handle, air, dusk));
+        air.w = 1.;
+        assert!(apply_climate(&mut materials, &handle, air, dusk));
+        assert!(!apply_climate(&mut materials, &handle, air, dusk));
+        air.z = 0.76;
+        assert!(apply_climate(&mut materials, &handle, air, dusk));
+        let snow = Vec4::new(0.36, 0.43, 0.52, 0.68);
+        assert!(apply_climate(&mut materials, &handle, air, snow));
+        assert!(!apply_climate(&mut materials, &handle, air, snow));
+        let result = &materials.get(&handle).unwrap().extension.macro_cfg;
+        assert_eq!(result.season_weather, air);
+        assert_eq!(result.haze_tint, snow);
+    }
 
     #[test]
     fn m75_v39_seamless_horizon_exceeds_6km_diameter_with_watertight_ring_borders() {

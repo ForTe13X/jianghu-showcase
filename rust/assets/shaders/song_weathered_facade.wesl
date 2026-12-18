@@ -62,6 +62,30 @@ fn fbm3(p: vec2<f32>) -> f32 {
     return sum / 0.875;
 }
 
+// UV1 on the pitched roof only. X measures distance across the courses in
+// metres. Y runs up the roof and down the end tiles. Keep the broad scan
+// underneath and let the rolled relief drop out below three pixels per tile.
+fn clay_rolls(p: vec3<f32>, n: vec3<f32>, normal_map: vec3<f32>, runs: vec2<f32>) -> vec4<f32> {
+    let tile = runs / vec2(0.278, 0.244);
+    let visible = vec2(1.0) - smoothstep(vec2(0.135), vec2(0.37), fwidth(tile));
+    let across = cross(dpdy(p), n) * dpdx(runs.x) + cross(n, dpdx(p)) * dpdy(runs.x);
+    let orientation = sign(dot(dpdx(p), cross(dpdy(p), n)));
+    let direction = orientation * across * inverseSqrt(max(1e-16, dot(across, across)));
+    let lane = fract(tile.x + 0.5) - 0.5;
+    let crest = 1.0 - smoothstep(0.04, 0.32, abs(lane));
+    let joint = 1.0 - smoothstep(0.0, 0.19, abs(fract(tile.y + 0.5) - 0.5));
+    let roof = smoothstep(0.25, 0.60, n.y) * step(0.0, runs.y);
+    let rim = 1.0 - smoothstep(-0.04, 0.0, runs.y);
+    let edge = 1.0 - smoothstep(0.24, 0.46, abs(lane));
+    let pitch = lane * (1.0 - smoothstep(0.16, 0.34, abs(lane)));
+    let side = normalize(normal_map + direction * (pitch * 2.05 * visible.x * roof));
+    let glow = ((crest - 0.34) * visible.x * 0.30 - (joint - 0.18) * visible.y * 0.19) * roof;
+    let ends = (edge - 0.68) * visible.x * 0.54 * rim;
+    // The cap and matching underside have no tile coordinates.
+    let enabled = step(1e-16, dot(across, across));
+    return vec4(side, 1.0 + enabled * (glow + ends));
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, is_front);
@@ -83,7 +107,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let wn = normalize(pbr.world_normal);
     let up_mask = smoothstep(0.42, 0.86, wn.y);
     let side_mask = 1.0 - smoothstep(0.55, 0.90, abs(wn.y));
-    let under_eave = smoothstep(-0.15, -0.75, wn.y);
+    let under_eave = 1.0 - smoothstep(-0.75, -0.15, wn.y);
 
     // Tri-planar-free world-space horizontal coordinate combining X & Z seamlessly across corners
     let h_coord = wp.x * 0.78 + wp.z * 0.62;
@@ -138,7 +162,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let luma = dot(base_rgb, vec3(0.299, 0.587, 0.114));
     let crevice = clamp(1.0 - smoothstep(0.08, 0.55, luma), 0.0, 1.0);
 
-    var col = base_rgb * age_darken * contact_ao;
+    @if(VERTEX_UVS_B)
+    let cover = clay_rolls(wp, wn, pbr.N, in.uv_b);
+    @else
+    let cover = vec4(pbr.N, 1.0);
+    pbr.N = cover.xyz;
+    var col = base_rgb * age_darken * contact_ao * cover.w;
     // Warm ochre rainwater & clay dust tint
     let stain_tint = mix(vec3(0.18, 0.17, 0.15), vec3(0.24, 0.19, 0.13), warmth);
     col = mix(col, col * 0.62 + stain_tint * 0.32, ochre_stain * (0.34 + 0.32 * crevice));

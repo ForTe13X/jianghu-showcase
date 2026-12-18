@@ -3,11 +3,12 @@
 //! - Concave *Yingzao Fashi* (*juzhe* 举折) sweeping hip roofs with upturned flying eaves
 //!   (*feiyan* 飞檐), integral curved diagonal hip ridges, main ridge finials, and rafter tails.
 //! - Concave 8-sided pagoda pavilion roofs (*八角亭*).
-//! - 5-species twisting multi-limb bark trees paired with arched, spherical-normal, radial-AO
-//!   alpha-cutout botanical leaf-spray bough cards (shared GPU-instanced meshes).
+//! - Shared, cutout leaf sprays on shaped riverbank forks and hillside crowns.
 //! - Crossed skyward-normal `prairie-understory` botanical groundcover tuft cards.
 //! - Gently curving outer spline canal S-bend ribbons + distant Northern Song ink-wash karst peaks.
 //! - Deterministic PBR weathering decal scatter (gutter dirt, fallen leaves, moss, damp, puddles).
+
+mod river;
 
 use crate::textures::{ProceduralTextures, SongWaterMaterial};
 use bevy::{
@@ -206,114 +207,8 @@ fn push_quad_normal(
     idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
-/// Concave curved 4-slope hipped *Yingzao Fashi* tile roof mesh with smooth per-face concave
-/// normals, crisp hip creases, upturned corner eaves, thick outer eave lip, and tangents.
-pub fn build_curved_song_roof_mesh(width: f32, depth: f32, height: f32, with_ridge: bool) -> Mesh {
-    let rings = 8usize;
-    let segs = 12usize;
-    let tile_m = 0.96f32;
-    let run_len = (width.min(depth) * 0.36).hypot(height);
-    let thick = 0.14f32;
-
-    let mut positions: Vec<[f32; 3]> = Vec::new();
-    let mut normals: Vec<[f32; 3]> = Vec::new();
-    let mut uvs: Vec<[f32; 2]> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
-
-    for face in 0..4usize {
-        let base_span = if face.is_multiple_of(2) { width } else { depth };
-        let grid_base = positions.len();
-        let stride = segs + 1;
-        let mut grid = Vec::with_capacity((rings + 1) * stride);
-        for r in 0..=rings {
-            let u = r as f32 / rings as f32;
-            for s in 0..=segs {
-                let v = s as f32 / segs as f32;
-                let pt = song_roof_ring_point(width, depth, height, with_ridge, face, u, v);
-                grid.push(pt);
-                positions.push(pt.into());
-                let cur_span = if face.is_multiple_of(2) {
-                    pt.x / tile_m
-                } else {
-                    pt.z / tile_m
-                };
-                uvs.push([cur_span, u * (run_len / tile_m).max(1.2)]);
-            }
-        }
-        // Finite-difference analytical smooth normal per curved hip plane (zero cross-hip smearing)
-        for r in 0..=rings {
-            for s in 0..=segs {
-                let p_l = grid[r * stride + s.saturating_sub(1)];
-                let p_r = grid[r * stride + (s + 1).min(segs)];
-                let p_d = grid[r.saturating_sub(1) * stride + s];
-                let p_u = grid[(r + 1).min(rings) * stride + s];
-                let n = (p_r - p_l).cross(p_u - p_d).normalize_or_zero();
-                normals.push(if n.length_squared() < 0.01 {
-                    [0.0, 1.0, 0.0]
-                } else {
-                    n.into()
-                });
-            }
-        }
-        for r in 0..rings {
-            for s in 0..segs {
-                let i00 = (grid_base + r * stride + s) as u32;
-                let i10 = i00 + 1;
-                let i01 = (grid_base + (r + 1) * stride + s) as u32;
-                let i11 = i01 + 1;
-                indices.extend_from_slice(&[i00, i10, i11, i00, i11, i01]);
-            }
-        }
-        // Vertical outer tile-end fascia lip (`dishui` drip edge) along u = 0 so edges look solid
-        for s in 0..segs {
-            let p_top0 = grid[s];
-            let p_top1 = grid[s + 1];
-            let p_bot0 = p_top0 - Vec3::Y * thick;
-            let p_bot1 = p_top1 - Vec3::Y * thick;
-            push_quad_normal(
-                &mut positions,
-                &mut normals,
-                &mut uvs,
-                &mut indices,
-                p_bot0,
-                p_bot1,
-                p_top1,
-                p_top0,
-                base_span / (segs as f32 * tile_m),
-                0.22,
-            );
-        }
-        // Solid downward-facing underside eave plane so low angles never peek through
-        for s in 0..segs {
-            let e0 = grid[s] - Vec3::Y * thick;
-            let e1 = grid[s + 1] - Vec3::Y * thick;
-            let t0 = grid[rings * stride + s] - Vec3::Y * thick;
-            let t1 = grid[rings * stride + s + 1] - Vec3::Y * thick;
-            push_quad_normal(
-                &mut positions,
-                &mut normals,
-                &mut uvs,
-                &mut indices,
-                e1,
-                e0,
-                t0,
-                t1,
-                0.5,
-                1.0,
-            );
-        }
-    }
-
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
-    mesh.insert_indices(Indices::U32(indices));
-    with_tangents(mesh)
-}
+mod tiles;
+pub use tiles::build_curved_song_roof_mesh;
 
 /// Companion sweeping curved diagonal hip ridges (*chuiji* 垂脊) hugging the exact *juzhe* corner seam.
 pub fn build_song_hip_ridges_mesh(width: f32, depth: f32, height: f32, with_ridge: bool) -> Mesh {
@@ -421,29 +316,12 @@ pub fn spawn_curved_song_roof<M: Material>(
             depth - 1.15,
         )),
     ));
-    // Projecting square dark-timber eave rafter strip along south & east camera-facing eaves
-    let rafter_count_x = ((width / 0.85).round() as i32).clamp(4, 18);
-    for i in 0..rafter_count_x {
-        let frac = (i as f32 + 0.5) / rafter_count_x as f32 - 0.5;
-        let rx = frac * (width - 0.72);
-        parent.spawn((
-            Mesh3d(cube_m.clone()),
-            MeshMaterial3d(dark_timber_mat.clone()),
-            Transform::from_xyz(rx, base_y + 0.03, depth * 0.43)
-                .with_scale(Vec3::new(0.11, 0.11, 0.92)),
-        ));
-    }
-    let rafter_count_z = ((depth / 0.85).round() as i32).clamp(4, 14);
-    for i in 0..rafter_count_z {
-        let frac = (i as f32 + 0.5) / rafter_count_z as f32 - 0.5;
-        let rz = frac * (depth - 0.72);
-        parent.spawn((
-            Mesh3d(cube_m.clone()),
-            MeshMaterial3d(dark_timber_mat.clone()),
-            Transform::from_xyz(width * 0.43, base_y + 0.03, rz)
-                .with_scale(Vec3::new(0.92, 0.11, 0.11)),
-        ));
-    }
+    // One timber mesh per roof, turned to the real drip edge on every side.
+    parent.spawn((
+        Mesh3d(meshes.add(tiles::rafter_mesh(width, depth, height, with_ridge))),
+        MeshMaterial3d(dark_timber_mat),
+        Transform::from_xyz(0., base_y + 0.10, 0.),
+    ));
     let roof_mesh = meshes.add(build_curved_song_roof_mesh(
         width, depth, height, with_ridge,
     ));
@@ -689,9 +567,8 @@ fn append_arched_spray_card(
 /// Builds a shared GPU-instanced `(trunk_mesh, canopy_mesh)` pair for one Northern Song tree species.
 pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
     let mut seed = match kind {
-        TreeKind::Willow => 0x101u32,
+        TreeKind::Willow | TreeKind::Ginkgo => 0u32,
         TreeKind::Maple => 0x202,
-        TreeKind::Ginkgo => 0x303,
         TreeKind::Birch => 0x404,
         TreeKind::Pine => 0x505,
         TreeKind::HuYangPoplar => 0x606,
@@ -711,99 +588,18 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
     let mut ci = Vec::new();
 
     match kind {
-        TreeKind::Willow => {
-            append_tapered_limb(
-                &mut tp,
-                &mut tn,
-                &mut tu,
-                &mut tc,
-                &mut ti,
-                &[
-                    (Vec3::new(0.0, -0.08, 0.0), 0.36),
-                    (Vec3::new(0.05, 0.65, 0.02), 0.25),
-                    (Vec3::new(0.14, 1.65, -0.05), 0.21),
-                    (Vec3::new(0.08, 2.75, 0.02), 0.16),
-                    (Vec3::new(0.0, 3.65, 0.05), 0.08),
-                ],
-                8,
-            );
-            for b in 0..5 {
-                let a = (b as f32 / 5.0) * TAU + 0.22;
-                let dir = Vec3::new(a.cos(), 0.0, a.sin());
-                append_tapered_limb(
-                    &mut tp,
-                    &mut tn,
-                    &mut tu,
-                    &mut tc,
-                    &mut ti,
-                    &[
-                        (Vec3::new(0.08, 2.25 + (b % 2) as f32 * 0.28, 0.0), 0.12),
-                        (dir * 0.92 + Vec3::Y * 3.18, 0.075),
-                        (dir * 1.68 + Vec3::Y * 3.46, 0.036),
-                    ],
-                    6,
-                );
-            }
-            let cc_pt = Vec3::new(0.0, 3.25, 0.0);
-            let cc_rad = Vec3::new(2.25, 1.55, 2.25);
-            // Rich layered arched dome canopy sprays
-            for i in 0..46 {
-                let golden = i as f32 * 2.399_963;
-                let u = (i as f32 + 0.5) / 46.0;
-                let r_xy = u.sqrt() * 1.98;
-                let y = 4.38 - u * 1.38 + hash_range(&mut seed, -0.24, 0.24);
-                let pos = Vec3::new(golden.cos() * r_xy, y, golden.sin() * r_xy);
-                let tilt = 0.28 + u * 0.72;
-                let rot = Quat::from_rotation_y(-golden + hash_range(&mut seed, -0.45, 0.45))
-                    * Quat::from_rotation_z(-tilt)
-                    * Quat::from_rotation_x(hash_range(&mut seed, -0.36, 0.36));
-                let sz = hash_range(&mut seed, 1.88, 2.48);
-                let g = hash_range(&mut seed, 0.92, 1.12);
+        TreeKind::Willow | TreeKind::Ginkgo => river::grow(
+            kind == TreeKind::Willow,
+            |path, sides| {
+                append_tapered_limb(&mut tp, &mut tn, &mut tu, &mut tc, &mut ti, path, sides)
+            },
+            |s| {
                 append_arched_spray_card(
-                    &mut cp,
-                    &mut cn,
-                    &mut cu,
-                    &mut cc,
-                    &mut ci,
-                    pos,
-                    rot,
-                    sz,
-                    sz,
-                    0.34,
-                    cc_pt,
-                    cc_rad,
-                    [g * 0.95, g * 1.04, g * 0.88],
-                    0.38,
-                );
-            }
-            // Cascading drooping weeping-willow fringe curtains framing riverbanks
-            for i in 0..22 {
-                let a = (i as f32 / 22.0) * TAU + hash_range(&mut seed, -0.09, 0.09);
-                let rad = hash_range(&mut seed, 1.35, 2.08);
-                let y = hash_range(&mut seed, 1.82, 2.48);
-                let pos = Vec3::new(a.cos() * rad, y, a.sin() * rad);
-                let rot = Quat::from_rotation_y(-a + FRAC_PI_2_F)
-                    * Quat::from_rotation_x(1.36 + hash_range(&mut seed, -0.14, 0.14))
-                    * Quat::from_rotation_z(hash_range(&mut seed, -0.18, 0.18));
-                let g = hash_range(&mut seed, 0.88, 1.08);
-                append_arched_spray_card(
-                    &mut cp,
-                    &mut cn,
-                    &mut cu,
-                    &mut cc,
-                    &mut ci,
-                    pos,
-                    rot,
-                    1.28,
-                    2.05,
-                    0.18,
-                    cc_pt,
-                    cc_rad,
-                    [g * 0.94, g * 1.03, g * 0.86],
-                    0.28,
-                );
-            }
-        }
+                    &mut cp, &mut cn, &mut cu, &mut cc, &mut ci, s.centre, s.rotation, s.size.x,
+                    s.size.y, s.bend, s.focus, s.radii, s.pigment, 0.39,
+                )
+            },
+        ),
         TreeKind::Pine | TreeKind::CliffCypress => {
             append_tapered_limb(
                 &mut tp,
@@ -948,7 +744,7 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                 );
             }
         }
-        TreeKind::Maple | TreeKind::Ginkgo | TreeKind::HuYangPoplar | TreeKind::PeachBlossom => {
+        TreeKind::Maple | TreeKind::HuYangPoplar | TreeKind::PeachBlossom => {
             // HuYang desert poplars twist dramatically; Peach blossoms arch gracefully
             let is_huyang = kind == TreeKind::HuYangPoplar;
             let is_peach = kind == TreeKind::PeachBlossom;
@@ -1031,17 +827,11 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                         0.84 + top_t * 0.24 + hash_range(&mut seed, -0.08, 0.08),
                         0.52 + hash_range(&mut seed, -0.08, 0.08),
                     ]
-                } else if is_peach {
+                } else {
                     [
                         hash_range(&mut seed, 0.98, 1.12),
                         0.82 + top_t * 0.18 + hash_range(&mut seed, -0.06, 0.06),
                         0.86 + hash_range(&mut seed, -0.06, 0.06),
-                    ]
-                } else {
-                    [
-                        hash_range(&mut seed, 0.95, 1.12),
-                        0.88 + top_t * 0.22 + hash_range(&mut seed, -0.06, 0.06),
-                        0.72 + top_t * 0.28,
                     ]
                 };
                 append_arched_spray_card(

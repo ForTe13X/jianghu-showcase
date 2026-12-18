@@ -53,6 +53,57 @@ impl Batch {
         b: (f32, f32, f32),
         close: bool,
     ) {
+        self.face(&[
+            Vec3::new(x - width * 0.5, a.2, a.0),
+            Vec3::new(x - width * 0.5, b.2, b.0),
+            Vec3::new(x + width * 0.5, b.2, b.0),
+            Vec3::new(x + width * 0.5, a.2, a.0),
+        ]);
+        self.open_course(x, width, a, b, close);
+    }
+
+    /// Four dressed edges and a continuous bearing plane. The seam
+    /// darkens over the last 13 mm instead of stacking a second
+    /// polygon above the paving. Input order is NW, SW, SE, NE.
+    pub(crate) fn flag(&mut self, outer: [Vec3; 4], course: usize) {
+        let mut inner = outer;
+        for (i, p) in inner.iter_mut().enumerate() {
+            let u = (outer[(i + 1) % 4] - outer[i]).normalize();
+            let v = (outer[(i + 3) % 4] - outer[i]).normalize();
+            *p += (u + v) * 0.013;
+        }
+        let start = self.points.len();
+        self.face(&inner);
+        let shade = 0.86 + 0.028 * ((course * 19 + course / 9) % 8) as f32;
+        let base = [shade, shade, shade, 1.];
+        self.tints.resize(start, [1.; 4]);
+        self.tints.extend([base; 4]);
+        let rim = [0.27, 0.25, 0.21, 1.];
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            self.face(&[outer[i], outer[j], inner[j], inner[i]]);
+            self.tints.extend([rim, rim, base, base]);
+        }
+        // Keep the brushing direction along X. Offset the stone
+        // source for the next slab without changing texture scale.
+        let u = ((course * 7) % 19) as f32 / 19.;
+        let v = ((course * 13) % 23) as f32 / 23.;
+        for uv in &mut self.uvs[start..] {
+            uv[0] = u + uv[0] * 0.78;
+            uv[1] = v + uv[1] * 0.78;
+        }
+    }
+
+    /// Structural faces below the paving. Use the same stations
+    /// for both to avoid cracks at the shoulder.
+    pub(crate) fn open_course(
+        &mut self,
+        x: f32,
+        width: f32,
+        a: (f32, f32, f32),
+        b: (f32, f32, f32),
+        close: bool,
+    ) {
         let edge = |dx, y, z| Vec3::new(x + dx * width, y, z);
         let [nw, ne, sw, se] = [
             edge(-0.5, a.2, a.0),
@@ -66,7 +117,7 @@ impl Batch {
             edge(-0.5, b.1, b.0),
             edge(0.5, b.1, b.0),
         ];
-        self.face(&[nw, sw, se, ne]);
+
         self.face(&[nw0, ne0, se0, sw0]);
         self.face(&[nw, nw0, sw0, sw]);
         self.face(&[ne, se, se0, ne0]);
@@ -174,6 +225,23 @@ impl Batch {
         }
     }
 
+    /// A paper shade has two open rims. Unwrap each panel
+    /// around its axis so the ribs and light pass over the shoulder.
+    pub(crate) fn lantern(&mut self, at: Vec3, profile: &[(f32, f32)], sides: usize) {
+        debug_assert!(profile.len() >= 2 && profile.iter().all(|p| p.1 > 0.));
+        let first = self.uvs.len();
+        self.turn(at, profile, sides);
+        let bottom = profile[0].0;
+        let span = profile.last().unwrap().0 - bottom;
+        for (i, uv) in self.uvs[first..].iter_mut().enumerate() {
+            let j = (i / 4) % sides + usize::from(i % 4 >= 2);
+            *uv = [
+                j as f32 / sides as f32,
+                (self.points[first + i][1] - at.y - bottom) / span,
+            ];
+        }
+    }
+
     pub(crate) fn facets(&self) -> impl Iterator<Item = [Vec3; 3]> + '_ {
         self.indices
             .chunks_exact(3)
@@ -236,6 +304,21 @@ impl Batch {
             let uv = offset + Vec2::new(u.dot(p) * 0.33, v.dot(p - center) * 0.22);
             self.uvs[i] = uv.to_array();
             self.tints.push([t, t, t, 1.]);
+        }
+    }
+
+    /// Modulate the new vertices of a batch in linear light. Geometry,
+    /// texture coordinates and prior stain variation stay in place.
+    pub(crate) fn glaze(&mut self, first: usize, color: impl Fn(Vec3, Vec3) -> Vec3) {
+        self.tints.resize(self.points.len(), [1.; 4]);
+        for i in first..self.points.len() {
+            let rgb = color(
+                Vec3::from_array(self.points[i]),
+                Vec3::from_array(self.normals[i]),
+            );
+            for (t, c) in self.tints[i][..3].iter_mut().zip(rgb.to_array()) {
+                *t *= c;
+            }
         }
     }
 

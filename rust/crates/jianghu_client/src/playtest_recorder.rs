@@ -557,7 +557,7 @@ pub fn sync_playtest_recorder(
 ) {
     if let Some(ref kb) = keys {
         let shift = kb.pressed(KeyCode::ShiftLeft) || kb.pressed(KeyCode::ShiftRight);
-        if shift && kb.just_pressed(KeyCode::F12) {
+        if shift && crate::live_input::unmodified(kb) && kb.just_pressed(KeyCode::F12) {
             match recorder.toggle_recording() {
                 Ok(true) => {
                     println!(

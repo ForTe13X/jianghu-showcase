@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "policy_id": "jianghu_m101_monotonic_critic_policy",
-  "milestone_anchor": "M110",
+  "milestone_anchor": "M111",
   "description_en": "Report-70 Law 1 monotonic non-regression critic policy locking Visual SOTA, ZeroClip v15, Asset PBR M100, and Unified Progress Ledger floors.",
   "description_zh": "基于第70号报告第一铁律的单调棘轮质检策略：锁定前沿视觉SOTA、ZeroClip v15精确零穿模、M100资产PBR与统一进度总账底线。",
   "monotonic_law": {
@@ -39,14 +39,14 @@
     "wave5_grounded_count": 7
   },
   "unified_progress_ledger": {
-    "honest_overall_bps_min": 8742,
-    "worst3_depth_bps_min": 8233,
-    "depth_mean_bps_min": 8562,
+    "honest_overall_bps_min": 8782,
+    "worst3_depth_bps_min": 8283,
+    "depth_mean_bps_min": 8612,
     "max_critical_gaps": 0
   },
   "verified_baselines": {
-    "notes_en": "Verified M110 live measurements after M107 Asset PBR (15/15 PoT signage, 45 Khronos BC7/BC5 Wave-5 KTX2 + 141-entry manifest + live ktx2_runtime.rs, 16/16 Wave 1-4 Yingzao Fashi hero GLBs 11.05x) + M108 Live Playtest Telemetry Recorder & Intake CLI (0 external human sessions honestly explicit) + M109 Live 60Hz Bevy ECS ZeroClipRuntimePlugin (64-actor 97.55mm->0.000mm in 260us) + M110 ZH-default UI & Guoman Huijuan dual art-style/ink-wash cutscene/portrait/compass UI. Exact integer completion_ledger.rs bps are honest_overall_bps=8742 (87.4%), depth_mean_bps=8562 (85.6%), worst3_depth_bps=8233 (82.3%), 0 Crit / 0 High / 7 Mod / 1 Low.",
-    "notes_zh": "M110 整合实测基准值（含M107资产PBR全15张二次幂宋体招牌/45张Wave-5 KTX2与实机加载/16座Wave1-4营造法式精雕升级11.05x、M108实机遥测录制与真人盲测接入CLI[外部真人仍为0场]、M109实机60Hz人群零穿物理插件[清河64人97.55mm->0.000mm耗时260us]、M110中文默认UI与国漫绘卷双画风/水墨过场立绘分支UI/十二时辰罗盘）。completion_ledger.rs 精确整数万分比为 honest_overall_bps=8742 (87.4%)、depth_mean_bps=8562 (85.6%)、worst3_depth_bps=8233 (82.3%)，0 关键 / 0 高优 / 7 中度 / 1 轻度缺口。",
+    "notes_en": "Verified M111 unified live measurements after harmonizing the Codex Bevy session (West Lake crossing/skiff/boarding sightline/passenger canopy/Su Causeway hillside planting/pagoda plinth, Qinghe 4-rafter closed tiled roofs/market linen awnings/river willow & ginkgo forks/tea-shop counter cutaway, fitted travelling coats/breeches/leg wraps/Gu face/iris/locks/2-band portrait light, walkable market contact probes & displayed-root ZeroClip harmony, single corner 12-Shichen clock + sliding ink compass bearings) with M107-M110 (KTX2 PBR, playtest recorder with 0 external human sessions explicit, 60Hz ZeroClip, ZH-default UI & Guoman Huijuan dual art-style). Exact integer completion_ledger.rs bps are honest_overall_bps=8782 (87.8%), depth_mean_bps=8612 (86.1%), worst3_depth_bps=8283 (82.8%), 0 Crit / 0 High / 7 Mod / 1 Low.",
+    "notes_zh": "M111 统一整合实测基准值（融合 Codex 实机交付：西湖画舫渡船/登船视线船篷剖切/苏堤山体植栽/十面塔座、清河四椽闭拢瓦顶/市集布篷净空/河岸柳杏分叉树冠/茶果铺柜台、贴合行衣袴裤绑腿/顾掌柜面容眉眼瞳孔束发/双段反射人像布光、可步集市接触探针与活跃域实显根零穿协同、统一地名十二时辰角标与滑动水墨罗盘，并与 M107-M110 资产KTX2/实机遥测[外部真人仍诚实记0场]/60Hz零穿/默认全中文国漫绘卷双画风完全对齐）。completion_ledger.rs 精确整数万分比为 honest_overall_bps=8782 (87.8%)、depth_mean_bps=8612 (86.1%)、worst3_depth_bps=8283 (82.8%)，0 关键 / 0 高优 / 7 中度 / 1 轻度缺口。",
     "visual_sota": {
       "sota_mean": 93.7,
       "tail_risk": 89.5,
@@ -71,9 +71,9 @@
       "wave5_grounded_count": 7
     },
     "unified_progress_ledger": {
-      "honest_overall_bps": 8742,
-      "worst3_depth_bps": 8233,
-      "depth_mean_bps": 8562,
+      "honest_overall_bps": 8782,
+      "worst3_depth_bps": 8283,
+      "depth_mean_bps": 8612,
       "critical_gaps": 0
     }
   }

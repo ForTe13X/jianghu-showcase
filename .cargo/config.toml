@@ -1,0 +1,9 @@
+# An IDE or direct Cargo invocation can bypass tools/bevy_dev.ps1.
+# Keep the default queue small, even on high core-count hosts. Cargo
+# flags and the caller's environment still take precedence. The launcher
+# also bounds CPU affinity, process lifetime, memory and output paths.
+[build]
+jobs = 1
+
+[env]
+RUST_TEST_THREADS = "1"

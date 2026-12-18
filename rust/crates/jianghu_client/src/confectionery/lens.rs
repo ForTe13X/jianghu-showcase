@@ -4,7 +4,6 @@
 use super::{Beat, Sale, SimWorld, ease, metres, shop};
 use crate::{ArchVizPose, CameraMode, CinemaScopeState};
 use bevy::prelude::*;
-use bevy::render::view::ColorGrading;
 
 fn shot(x: f32, z: f32, eye: [f32; 3], look: [f32; 3], fov: f32) -> ArchVizPose {
     let at = |p: [f32; 3]| [x + p[0], p[1], z + p[2]];
@@ -116,7 +115,11 @@ pub(crate) fn counter_pose(sim: &SimWorld) -> Option<ArchVizPose> {
                 32.5,
             )
         }
-        Sale::Thanks if t < 78. => taste(x, z, t, false),
+        // Stay for the regular's nod. The first receipt and the pinch
+        // in both performances keep their original timing.
+        Sale::Thanks if t < 78. || (sim.hero_build.pantry.lotus_receipts >= 2 && t < 100.) => {
+            taste(x, z, t, false)
+        }
         Sale::Thanks => shot(x, z, [0.492, 1.577, 0.577], [-0.034, 1.559, -0.666], 24.1),
         _ => portrait(x, z, guest, ease(t, 5., 133.)),
     };
@@ -231,12 +234,42 @@ fn iris_plane([left, right]: [f32; 2], mark: f32) -> Option<f32> {
     Some(2. * left * right / (left + right))
 }
 
+// The background blur gather can sample across the foreground silhouette.
+// Set the far blur in proportion to the image. Keep one continuous lens
+// response across a shallow nod instead of switching stops at 1.2 metres.
+fn limit_portrait_blur(dof: &mut crate::DepthOfField, fov: f32, height: u32) {
+    if height == 0
+        || !(0.1..=0.50).contains(&fov)
+        || !(0.001..=0.10).contains(&dof.sensor_height)
+        || !(0.65..=2.).contains(&dof.focal_distance)
+    {
+        return;
+    }
+    let f = 0.5 * dof.sensor_height / (0.5 * fov).tan();
+    let scale = f * f / (dof.sensor_height * (dof.focal_distance - f));
+    if !scale.is_finite() || scale <= 0. {
+        return;
+    }
+    let stop = (scale / 0.0185).clamp(3.6, 5.6);
+    let limit = (height as f32 * 0.0076).clamp(3.25, 9.5);
+    dof.aperture_f_stops = dof.aperture_f_stops.max(stop);
+    dof.max_circle_of_confusion_diameter = dof.max_circle_of_confusion_diameter.min(limit);
+}
+
 pub(crate) fn focus_portrait(
     sim: Res<crate::SimRes>,
     cinema: Res<CinemaScopeState>,
     actors: Query<&super::performance::Performer>,
     globals: Query<&GlobalTransform>,
-    mut camera: Query<(&GlobalTransform, &Projection, &mut crate::DepthOfField), crate::PlayCamera>,
+    mut camera: Query<
+        (
+            &GlobalTransform,
+            &Projection,
+            &Camera,
+            &mut crate::DepthOfField,
+        ),
+        crate::PlayCamera,
+    >,
 ) {
     let s = &sim.0;
     if !cinema.active
@@ -251,7 +284,7 @@ pub(crate) fn focus_portrait(
     let Some(mark) = cinema.dof_focal_override else {
         return;
     };
-    let Ok((tf, Projection::Perspective(lens), mut dof)) = camera.single_mut() else {
+    let Ok((tf, Projection::Perspective(lens), view, mut dof)) = camera.single_mut() else {
         return;
     };
     if lens.fov > 26_f32.to_radians() {
@@ -267,7 +300,28 @@ pub(crate) fn focus_portrait(
     let depths = pair.map(|eye| (eye - tf.translation()).dot(*tf.forward()));
     if let Some(focus) = iris_plane(depths, mark) {
         dof.focal_distance = focus;
+        if let Some(size) = view.physical_viewport_size() {
+            limit_portrait_blur(&mut dof, lens.fov, size.y);
+        }
     }
+}
+
+// The camera can be dismissed while a sale is still active. Check its
+// actual mark every frame, including when returning to a free perspective.
+pub(crate) fn at_counter_lens(
+    sim: &SimWorld,
+    rig: &crate::CameraRig,
+    mode: &CameraMode,
+    cin: &CinemaScopeState,
+) -> bool {
+    sim.active_region == jianghu_world::WorldRegionId::QingheTown
+        && sim.counter.phase != Sale::Ready
+        && mode.is_archviz()
+        && rig.archviz_pose.is_some()
+        && cin.active
+        && cin
+            .dof_focal_override
+            .is_some_and(|m| m.is_finite() && m > 0.)
 }
 
 // Lend one distant cascade to the shop's key light only for a close
@@ -281,8 +335,6 @@ pub(crate) struct ShadowScale {
     key_shadows: Option<bool>,
     thickness: f32,
     length: f32,
-    sharpness: f32,
-    grade: ColorGrading,
 }
 
 impl ShadowScale {
@@ -293,10 +345,6 @@ impl ShadowScale {
         (sun, bias): (&mut bevy::light::CascadeShadowConfig, &mut f32),
         ao: &mut bevy::pbr::ScreenSpaceAmbientOcclusion,
         shadow: &mut bevy::pbr::ContactShadows,
-        (sharpen, grade): (
-            &mut bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening,
-            &mut ColorGrading,
-        ),
     ) {
         if close == saved.is_some() {
             return;
@@ -312,17 +360,7 @@ impl ShadowScale {
                 ..default()
             }
             .build();
-            // Retain the common shadow and highlight endpoint. The lower
-            // transition in the renderer references both of those bands.
-            let mut portrait = grade.clone();
-            portrait.shadows.contrast = 1.025;
-            portrait.shadows.gain = 1.055;
-            portrait.shadows.saturation = 0.923;
-            portrait.highlights = portrait.shadows;
-            portrait.midtones.contrast = 1.095;
-            portrait.midtones.saturation = 1.035;
             *saved = Some(Self {
-                grade: std::mem::replace(grade, portrait),
                 sun: std::mem::replace(sun, near),
                 // This is an offset in world metres. An outdoor value of
                 // 8 cm is larger than the entire pastry at arm's length.
@@ -332,7 +370,6 @@ impl ShadowScale {
                 occluder: std::mem::replace(&mut ao.constant_object_thickness, 0.061),
                 thickness: std::mem::replace(&mut shadow.thickness, 0.008),
                 length: std::mem::replace(&mut shadow.length, 0.078),
-                sharpness: std::mem::replace(&mut sharpen.sharpening_strength, 0.25),
             });
             if borrow && let Some(key) = key {
                 key.shadow_maps_enabled = true;
@@ -347,16 +384,16 @@ impl ShadowScale {
             ao.constant_object_thickness = old.occluder;
             shadow.thickness = old.thickness;
             shadow.length = old.length;
-            sharpen.sharpening_strength = old.sharpness;
-            *grade = old.grade;
         }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn scale_shadows(
     sim: Res<crate::SimRes>,
     rig: Res<crate::CameraRig>,
     mode: Res<CameraMode>,
+    cinema: Res<CinemaScopeState>,
     mut saved: Local<Option<ShadowScale>>,
     mut key: Query<&mut SpotLight, With<super::fixture::Bounce>>,
     mut sun: Query<
@@ -367,19 +404,16 @@ pub(crate) fn scale_shadows(
         (
             &mut bevy::pbr::ScreenSpaceAmbientOcclusion,
             &mut bevy::pbr::ContactShadows,
-            &mut bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening,
-            &mut ColorGrading,
         ),
         With<IsDefaultUiCamera>,
     >,
 ) {
-    let close =
-        sim.0.counter.phase != Sale::Ready && mode.is_archviz() && rig.archviz_pose.is_some();
+    let close = at_counter_lens(&sim.0, &rig, &mode, &cinema);
     if close == saved.is_some() {
         return;
     }
     if let Ok((mut sun, mut light)) = sun.single_mut()
-        && let Ok((mut ao, mut shadow, mut sharpen, mut grade)) = effects.single_mut()
+        && let Ok((mut ao, mut shadow)) = effects.single_mut()
     {
         ShadowScale::switch(
             &mut saved,
@@ -388,7 +422,6 @@ pub(crate) fn scale_shadows(
             (&mut sun, &mut light.shadow_depth_bias),
             &mut ao,
             &mut shadow,
-            (&mut sharpen, &mut grade),
         );
     }
 }
@@ -396,6 +429,40 @@ pub(crate) fn scale_shadows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qinghe_portrait_blur_preserves_the_lash_edge_and_separates_the_shelves() {
+        // Frame 569 of the continuous review. Check representative offsets
+        // of the eye poles, ear and shelving using the shader formula.
+        let fov = 0.43109635_f32;
+        for height in [540, 720, 1080, 1440] {
+            let mut d = crate::DepthOfField {
+                sensor_height: 0.01866,
+                aperture_f_stops: 3.2,
+                focal_distance: 1.2259629,
+                max_circle_of_confusion_diameter: 12.,
+                ..default()
+            };
+            limit_portrait_blur(&mut d, fov, height);
+            let f = 0.5 * d.sensor_height / (0.5 * fov).tan();
+            let blur = |dz: f32| {
+                let scale = f * f / (d.sensor_height * d.aperture_f_stops);
+                let depth = d.focal_distance + dz;
+                let px = height as f32 * scale * dz.abs() / (depth * (d.focal_distance - f));
+                px.min(d.max_circle_of_confusion_diameter)
+            };
+            assert!(blur(-0.02) < 0.45 && blur(0.02) < 0.45);
+            assert!(blur(0.085) < 1.8);
+            assert!(blur(0.48) > 2.6);
+            assert!(blur(4.) <= 9.5);
+            // A deliberately sharper lens must not be relaxed.
+            d.aperture_f_stops = 8.;
+            d.max_circle_of_confusion_diameter = 0.;
+            limit_portrait_blur(&mut d, fov, height);
+            assert_eq!(d.aperture_f_stops, 8.);
+            assert_eq!(d.max_circle_of_confusion_diameter, 0.);
+        }
+    }
 
     #[test]
     fn qinghe_portrait_focus_follows_the_nod_without_moving_the_frame() {
@@ -410,6 +477,26 @@ mod tests {
         }
         for bad in [[-1., -1.], [1.22, 1.36], [f32::NAN, 1.2], [1.5, 1.54]] {
             assert!(iris_plane(bad, 1.25).is_none());
+        }
+    }
+
+    #[test]
+    fn qinghe_leave_time_for_the_regular_to_answer_before_returning_to_zhang() {
+        let mut s = SimWorld::new(42, 512, 96, &jianghu_core::ContentRegistry::default());
+        s.counter.phase = Sale::Thanks;
+        let (x, z) = (metres(shop::X), metres(shop::Z));
+        for (receipts, hold) in [(1, 78), (2, 100), (u16::MAX, 100)] {
+            s.hero_build.pantry.lotus_receipts = receipts;
+            for t in 18..=131 {
+                s.counter.elapsed = t;
+                let lens = counter_pose(&s).unwrap();
+                let buyer = taste(x, z, f32::from(t), false);
+                assert_eq!(
+                    lens.eye_pos == buyer.eye_pos,
+                    t < hold,
+                    "{receipts} orders at {t}"
+                );
+            }
         }
     }
 
@@ -611,12 +698,6 @@ mod tests {
             thickness: 0.08,
             length: 0.45,
         };
-        let mut cas = bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening {
-            sharpening_strength: 0.38,
-            ..default()
-        };
-        let mut grade = crate::outdoor_grade();
-        grade.shadows.gain = 0.83;
         for toggle in [true, true, false, false] {
             ShadowScale::switch(
                 &mut saved,
@@ -625,7 +706,6 @@ mod tests {
                 (&mut sun, &mut bias),
                 &mut ao,
                 &mut cs,
-                (&mut cas, &mut grade),
             );
             assert_eq!(
                 (
@@ -635,10 +715,6 @@ mod tests {
                 (4, 21)
             );
             assert_eq!(key.shadow_maps_enabled, toggle);
-            assert_eq!(grade.shadows.gain, if toggle { 1.055 } else { 0.83 });
-            if toggle {
-                assert_eq!(grade.highlights, grade.shadows);
-            }
             assert_eq!(bias, if toggle { 0.0028 } else { 0.052 });
             if toggle {
                 assert!(sun.minimum_distance < 0.13 && sun.bounds[0] < 3.5);
@@ -653,10 +729,7 @@ mod tests {
                     ),
                     (1., 0.73, 0.33)
                 );
-                assert_eq!(
-                    (cs.length, cs.thickness, cas.sharpening_strength),
-                    (0.45, 0.08, 0.38)
-                );
+                assert_eq!((cs.length, cs.thickness), (0.45, 0.08));
             }
         }
     }

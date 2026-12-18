@@ -160,34 +160,62 @@ impl WeaveQueue {
     }
 }
 
-// Each thread in the original linen is about eight texels wide. Retain
-// some thread contrast, local dye variation, alpha and the large folds.
-// Work in place, with no per-texel allocations and no neighboring tile seam.
+// A repeatable 16-texel filter. An independent average on every 8x8
+// square left ledges at block boundaries, even after the mips were ready.
+// Slide two adjacent 16-wide sums to centre the filter over each texel.
+// Retain 1/8 of the original weave. One temporary RGB16 plane (at most
+// 1.5 MiB) and one row of column sums, no work per instance.
 fn soften_weave(image: &mut Image) {
+    debug_assert!(eligible(image));
     let side = image.width() as usize;
     let Some(data) = image.data.as_mut() else {
         return;
     };
-    for band in data.chunks_exact_mut(4 * side * 8) {
-        for x in (0..side * 4).step_by(32) {
-            let mut sums = [0u32; 3];
-            for row in band.chunks_exact(4 * side) {
-                for texel in row[x..x + 32].chunks_exact(4) {
-                    for c in 0..3 {
-                        sums[c] += u32::from(texel[c]);
-                    }
-                }
+    let wrap = side - 1;
+    let mut plane = vec![[0u16; 3]; side * side];
+    for (row, dst) in data
+        .chunks_exact(side * 4)
+        .zip(plane.chunks_exact_mut(side))
+    {
+        let mut sum = [0u16; 3];
+        for x in (side - 8..side).chain(0..8) {
+            for c in 0..3 {
+                sum[c] += u16::from(row[x * 4 + c]);
             }
-            for row in band.chunks_exact_mut(4 * side) {
-                for texel in row[x..x + 32].chunks_exact_mut(4) {
-                    for c in 0..3 {
-                        texel[c] = ((3 * 64 * u32::from(texel[c]) + 5 * sums[c] + 256) / 512) as u8;
-                    }
-                }
+        }
+        for (x, px) in dst.iter_mut().enumerate() {
+            let add = ((x + 8) & wrap) * 4;
+            let sub = ((x + side - 8) & wrap) * 4;
+            for c in 0..3 {
+                let next = sum[c] + u16::from(row[add + c]) - u16::from(row[sub + c]);
+                px[c] = sum[c] + next;
+                sum[c] = next;
+            }
+        }
+    }
+    let mut columns = vec![[0u32; 3]; side];
+    for y in (side - 8..side).chain(0..8) {
+        for (sum, px) in columns.iter_mut().zip(&plane[y * side..]) {
+            for c in 0..3 {
+                sum[c] += u32::from(px[c]);
+            }
+        }
+    }
+    for (y, dst) in data.chunks_exact_mut(side * 4).enumerate() {
+        let add = ((y + 8) & wrap) * side;
+        let sub = ((y + side - 8) & wrap) * side;
+        for (x, out) in dst.chunks_exact_mut(4).enumerate() {
+            let sum = &mut columns[x];
+            for c in 0..3 {
+                let next = sum[c] + u32::from(plane[add + x][c]) - u32::from(plane[sub + x][c]);
+                let value = 1024 * u32::from(out[c]) + 7 * (sum[c] + next);
+                out[c] = ((value + 4096) >> 13) as u8;
+                sum[c] = next;
             }
         }
     }
 }
+
 #[derive(Default)]
 pub(crate) struct WeaveQueue {
     waiting: VecDeque<Swatch>,
@@ -289,6 +317,44 @@ mod tests {
     use super::*;
     use bevy::{asset::RenderAssetUsages, render::render_resource::Extent3d};
     #[test]
+    fn linan_softening_preserves_alpha_and_follows_the_cloth_over_every_repeat() {
+        let fabric = |u: usize, v: usize| {
+            let mut bytes = Vec::new();
+            for y in 0..32 {
+                for x in 0..32 {
+                    let a = (x + u) % 32;
+                    let b = (y + v) % 32;
+                    let q = if (a + 2 * b) % 32 < 9 { 208 } else { 48 };
+                    bytes.extend_from_slice(&[q, 255, 0, (a * 5 + b * 3) as u8]);
+                }
+            }
+            let mut img = Image::new(
+                Extent3d {
+                    width: 32,
+                    height: 32,
+                    depth_or_array_layers: 1,
+                },
+                TextureDimension::D2,
+                bytes,
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::all(),
+            );
+            soften_weave(&mut img);
+            img.data.unwrap()
+        };
+        let a = fabric(0, 0);
+        let b = fabric(3, 7);
+        for y in 0..32 {
+            for x in 0..32 {
+                let i = (y * 32 + x) * 4;
+                let j = (((y + 7) % 32) * 32 + ((x + 3) % 32)) * 4;
+                assert_eq!(&b[i..i + 4], &a[j..j + 4]);
+                assert_eq!(&a[i + 1..i + 4], &[255, 0, (x * 5 + y * 3) as u8]);
+            }
+        }
+    }
+
+    #[test]
     fn linan_rebinds_shared_textiles_and_preserves_dye_across_a_repeat() {
         let mut images = Assets::<Image>::default();
         let mut materials = Assets::<StandardMaterial>::default();
@@ -313,8 +379,8 @@ mod tests {
         );
         soften_weave(&mut im);
         let texels = im.data.as_ref().unwrap();
-        assert_eq!(&texels[..8], &[85, 114, 17, 0, 115, 114, 17, 0]);
-        assert_eq!(&texels[4092..], &[85, 114, 17, 31]);
+        assert_eq!(&texels[..8], &[95, 114, 17, 0, 105, 114, 17, 0]);
+        assert_eq!(&texels[4092..], &[95, 114, 17, 31]);
         let base = images.add(im);
         let coat = StandardMaterial {
             base_color_texture: Some(base.clone()),

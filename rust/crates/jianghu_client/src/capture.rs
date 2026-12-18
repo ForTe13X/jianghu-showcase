@@ -52,6 +52,49 @@ pub fn verify_adapter(actual: &str, requested: Option<&str>) -> Result<(), Strin
     Ok(())
 }
 
+/// Offscreen only. A change of lens opens its own deadline. The
+/// global stopwatch continues to measure the cost of the whole take.
+struct ReviewView {
+    perspective: Option<bool>,
+    remaining: u8,
+    since: Instant,
+}
+
+impl ReviewView {
+    fn new(now: Instant) -> Self {
+        Self {
+            perspective: None,
+            remaining: OffscreenCapture::LENS_SAMPLES,
+            since: now,
+        }
+    }
+
+    fn select(&mut self, perspective: bool, now: Instant) -> bool {
+        if self
+            .perspective
+            .replace(perspective)
+            .is_some_and(|old| old != perspective)
+        {
+            self.since = now;
+            self.remaining = OffscreenCapture::LENS_SAMPLES;
+            return true;
+        }
+        false
+    }
+
+    fn accept(&mut self, detailed: bool, now: Instant) -> Result<bool, String> {
+        if now.duration_since(self.since) >= READY_LIMIT {
+            return Err("film view did not become ready after projection change".into());
+        }
+        self.remaining = if detailed {
+            self.remaining.saturating_sub(1)
+        } else {
+            OffscreenCapture::LENS_SAMPLES
+        };
+        Ok(self.remaining == 0)
+    }
+}
+
 #[derive(Resource)]
 pub struct OffscreenCapture {
     pub target: Handle<Image>,
@@ -64,9 +107,9 @@ pub struct OffscreenCapture {
     assets_loaded_logged: bool,
     probes: u32,
     pub scene_ready: bool,
-    // Activating the first film camera can compile a different set of
-    // pipelines. Do not advance input/audio while those passes settle.
-    first_view_samples: u8,
+    // The same scene can require different opaque, skinned and
+    // atmospheric pipelines when a review changes projection.
+    view: Option<ReviewView>,
     pub in_flight: Option<Instant>,
     pub finished: bool,
     pub pending_keyframe: Option<(String, u32)>,
@@ -111,7 +154,7 @@ impl OffscreenCapture {
             assets_loaded_logged: false,
             probes: 0,
             scene_ready: false,
-            first_view_samples: 0,
+            view: None,
             in_flight: None,
             finished: false,
             pending_keyframe: None,
@@ -128,11 +171,23 @@ impl OffscreenCapture {
 
     pub fn start_review_view(&mut self) {
         self.probes = 0;
-        self.first_view_samples = Self::LENS_SAMPLES;
+        self.view = Some(ReviewView::new(Instant::now()));
     }
 
     pub fn waiting_for_view(&self) -> bool {
-        self.first_view_samples > 0
+        self.view.as_ref().is_some_and(|v| v.remaining > 0)
+    }
+
+    fn observe_projection(&mut self, perspective: bool) {
+        if let Some(view) = &mut self.view
+            && view.select(perspective, Instant::now())
+        {
+            self.probes = 0;
+            println!(
+                "[capture] projection change at frame {}, perspective={perspective}",
+                self.captured_frames
+            );
+        }
     }
 
     fn detail(&mut self, pixels: &[u8]) -> bool {
@@ -185,18 +240,19 @@ impl OffscreenCapture {
             return Ok(());
         }
         if self.waiting_for_view() {
-            if self.started_at.elapsed() >= READY_LIMIT {
-                return Err("first film view did not become ready".into());
-            }
-            self.first_view_samples = if self.detail(&data) {
-                self.first_view_samples - 1
-            } else {
-                Self::LENS_SAMPLES
-            };
-            if self.waiting_for_view() {
+            let detailed = self.detail(&data);
+            if !self
+                .view
+                .as_mut()
+                .unwrap()
+                .accept(detailed, Instant::now())?
+            {
                 return Ok(());
             }
-            println!("[capture] first film view ready, releasing frame zero");
+            println!(
+                "[capture] film view ready, releasing frame {}",
+                self.captured_frames
+            );
         }
         if self.captured_frames >= self.total_frames {
             return Err("unexpected extra frame".into());
@@ -277,6 +333,7 @@ fn check_deadlines(
 
 pub fn request_capture_frame(
     mut commands: Commands,
+    cameras: Query<&Projection, crate::PlayCamera>,
     mut cap: ResMut<OffscreenCapture>,
     textures: Res<ProceduralTextures>,
     asset_server: Res<AssetServer>,
@@ -314,6 +371,15 @@ pub fn request_capture_frame(
             cap.warmup_frames = cap.warmup_frames.saturating_sub(1);
             return;
         }
+    }
+    // This runs after recording the current step. During the hold
+    // dt=0 and the director, trace and soundtrack cannot advance.
+    if cap.scene_ready && cap.view.is_some() {
+        let Ok(projection) = cameras.single() else {
+            exit.write(cap.abort("review requires one active game projection"));
+            return;
+        };
+        cap.observe_projection(matches!(projection, Projection::Perspective(_)));
     }
     cap.in_flight = Some(Instant::now());
     commands

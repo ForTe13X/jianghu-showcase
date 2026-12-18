@@ -1,4 +1,4 @@
-"""Fit two pairs of hands on the original HM08 rigs.
+"""Fit four pairs of hands on the original HM08 rigs.
 
 Replace the folded fingertip geometry with closed, rounded sections.
 Each section uses vertices already on that digit. Sparse skin corrections
@@ -6,7 +6,7 @@ ease the wrist and the thumb without altering the facial shapes.
 CounterGrip adds one local flexion channel on the working hand only.
 """
 import numpy as np
-from .glb import ease, require
+from .glb import PRINCIPALS, ease, require, unit
 from .cloth import normals
 
 
@@ -204,7 +204,6 @@ def blend_hand(arm, weights, j):
 
 
 def add_shape(ch, rest, closed, influences):
-    prim = ch.prim("BodyMesh")
     mesh = ch.parts["BodyMesh"]
     require(mesh["extras"]["targetNames"][:3] == ["Blink", "Smile", "TalkOpen"], "face order")
     n0 = ch.attr("BodyMesh", "NORMAL")
@@ -213,22 +212,11 @@ def add_shape(ch, rest, closed, influences):
     n1[abs(n1-n0) < 1.e-6] = n0[abs(n1-n0) < 1.e-6]
     delta = closed - rest
     require(np.linalg.norm(delta[~influences]) < .001, "stray flex")
-    prim["targets"].append(dict(POSITION=ch.add(delta * .001), NORMAL=ch.morph(n1 - n0)))
-    mesh["extras"]["targetNames"].append("CounterGrip")
-    mesh["weights"] = [0.] * 11
-    # Keep the unused facial animation clips valid for editors as well.
-    g = ch.doc
-    for a in g["animations"]:
-        for c in a["channels"]:
-            node = g["nodes"][c["target"]["node"]]
-            if c["target"]["path"] != "weights" or node.get("mesh") != 0:
-                continue
-            s = a["samplers"][c["sampler"]].copy()
-            v = ch.read(s["output"]).reshape(-1, 10)
-            require(s["interpolation"] == "LINEAR" and len(v) == len(ch.read(s["input"])), "legacy clip")
-            s["output"] = ch.add(np.pad(v, ((0, 0), (0, 1))).reshape(-1, 1))
-            c["sampler"] = len(a["samplers"])
-            a["samplers"].append(s)
+    # Only the fingers change. Keep the inactive vertices implicit in both
+    # channels and check the packed positions before any face adjustment.
+    grip = ch.morph(delta * .001)
+    require(np.array_equal(ch.read(grip), np.asarray(delta * .001, dtype="<f4")), "grip precision")
+    ch.body_pose("CounterGrip", grip, ch.morph(n1 - n0))
 
 
 def sculpt(ch):
@@ -237,7 +225,13 @@ def sculpt(ch):
     closed = rest.copy()
     weights = ch.bind(name)
     active = np.zeros(len(rest), bool)
-    scale = 1. if ch.seller else 1.12
+    service = ch.role in PRINCIPALS
+    # Each export has a different palm length. Measure the skeleton
+    # instead of applying the hero's glove size to the entire cast.
+    scale = {"merchant_zhang": 1., "hero_xingzhe": 1.12,
+             "scholar_su": 1.06, "constable_zhan": 1.13}[ch.role]
+    uv = None if service else ch.attr(name, "TEXCOORD_0")
+    tangents = None if service else ch.attr(name, "TANGENT")
     detail = np.zeros_like(rest)
     coords = np.zeros((len(rest), 2))
     direction = np.zeros_like(rest)
@@ -247,6 +241,8 @@ def sculpt(ch):
     for side in ("R", "L"):
         j = ch.bones.index(side + "_Hand")
         m = ch.inv[j]
+        palm = (m @ np.linalg.inv(ch.inv[j+1]))[1, 3]
+        require(abs(palm/scale-101.82) < .4, "unmatched palm length")
         mirror = np.array([1. if side == "R" else -1., 1., 1.])
         mask = weights[:, j:j+2].sum(1) > .96
         arm = (rest @ m[:3, :3].T + m[:3, 3]) * mirror / scale
@@ -265,7 +261,15 @@ def sculpt(ch):
             replace |= old
             loop, origin = cut(arm, tri[old], weld, side, i)
             p, tint, sizes, pin, st, tangent = profile(i, ch.seller, 0., origin)
-            working = ch.seller == (side == "R")
+            working = service and ch.seller == (side == "R")
+            if not service:
+                # The original material is plain across the whole hand.
+                # Follow the cut edge across the reused vertices instead
+                # of leaving a different UV chart on each new section.
+                edge = uv[loop]
+                centre = edge.mean(0)
+                require(np.ptp(edge, axis=0).max() < .15, "hand UV seam")
+                uv[ids] = centre + .002*(st-.5)
             q = profile(i, ch.seller, 1., origin)[0] if working else p
             if pin is not None and working:
                 pad = 2311 if ch.seller else 10467
@@ -310,5 +314,18 @@ def sculpt(ch):
     ch.set_attr(name, "POSITION", rest*.001)
     ch.set_attr(name, "NORMAL", n)
     active[touch] = True
-    add_shape(ch, rest, closed, active)
+    if service:
+        add_shape(ch, rest, closed, active)
+    else:
+        # No counter animation on a bystander's hands.
+        axis = n[touch]
+        along = tangents[touch, :3]
+        along -= axis*(along*axis).sum(1)[:, None]
+        fallback = np.linalg.norm(along, axis=1) < .01
+        if fallback.any():
+            along[fallback] = np.cross(axis[fallback],
+                                       np.eye(3)[np.argmin(abs(axis[fallback]), axis=1)])
+        tangents[touch, :3] = unit(along)
+        ch.set_attr(name, "TANGENT", tangents)
+        ch.set_attr(name, "TEXCOORD_0", uv)
     return detail, coords, direction

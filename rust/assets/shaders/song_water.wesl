@@ -8,7 +8,7 @@ import bevy_pbr::{
         mesh_view_bindings::{globals, view},
         pbr_fragment::pbr_input_from_standard_material,
         pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
-        view_transformations::{frag_coord_to_ndc, position_ndc_to_world},
+        view_transformations::{frag_coord_to_ndc, position_ndc_to_world, depth_ndc_to_view_z},
     },
 };
 
@@ -30,6 +30,7 @@ struct SongWaterParams {
     hull_a: vec4<f32>,
     hull_b: vec4<f32>,
     speed_mps: vec4<f32>,
+    edges: array<vec4<f32>, 22>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> water: SongWaterParams;
@@ -67,11 +68,38 @@ fn value_noise(p: vec2<f32>) -> f32 {
     );
 }
 
+// Two oblique wave trains break up the long specular band. Different
+// wavelengths and directions keep the troughs from marching in lockstep.
+// Slopes come from a height field. Fade each train before the projected
+// spacing approaches a pixel. This adds no normal-map or scene reads.
+// The height of the same two wave trains selects a narrow band
+// in which to preserve small highlights. Everything is filtered in
+// screen space, including the height, before picking out the crests.
+fn wind_chop(xz: vec2<f32>, time: f32, wind: vec2<f32>) -> vec3<f32> {
+    let across = vec2(-wind.y, wind.x);
+    let long_dir = wind * 0.940 + across * 0.342;
+    let short_dir = wind * 0.819 - across * 0.574;
+    // Angular wavenumber k in radians/metre and frequency sqrt(g k).
+    let theta = vec2(13.8 * dot(long_dir, xz), 28.6 * dot(short_dir, xz));
+    let weight = 1.0 - smoothstep(vec2(0.48), vec2(1.54), fwidth(theta));
+    let phase = theta - vec2(11.635, 16.749) * time;
+    let slope = cos(phase) * weight;
+    let normal = long_dir * (0.036 * slope.x) + short_dir * (0.025 * slope.y);
+    // A slope amplitude of k*A gives about a 3:1 height ratio.
+    let crest = dot(vec2(0.75, 0.25), sin(phase) * weight);
+    return vec3(normal, crest);
+}
+
 // Per-fragment response close to a moving hull. The vector stores the
 // centre and forward unit direction. The contact line persists at berth,
 // while the bow wash and trailing ripples follow speed through the water.
 // Returns horizontal normal perturbation, broken foam and contact shadow.
-fn hull_water(xz: vec2<f32>, boat: vec4<f32>, motion: f32, t: f32, chop: vec2<f32>) -> vec4<f32> {
+fn wetted_side(idx: u32, starboard: bool) -> vec2<f32> {
+    let row = water.edges[idx];
+    return select(vec2(-row.x, row.y), row.zw, starboard);
+}
+
+fn hull_water(xz: vec2<f32>, boat: vec4<f32>, motion: f32, t: f32, chop: vec2<f32>, base: u32) -> vec4<f32> {
     let delta = xz - boat.xy;
     if dot(delta, delta) > 64.0 {
         return vec4(0.0);
@@ -86,15 +114,29 @@ fn hull_water(xz: vec2<f32>, boat: vec4<f32>, motion: f32, t: f32, chop: vec2<f3
     }
 
     let speed = clamp(motion * 0.38, 0.0, 1.0);
-    // Softly rounded waterline with a fine entry and broad transom.
-    let width = 0.818 - 0.18 * smoothstep(0.64, 2.1, abs(along))
-        - 0.57 * smoothstep(1.94, 2.69, along)
-        - 0.26 * smoothstep(1.98, 2.70, tail);
+    // Width differs on the two sides of a rolling skiff. Sample
+    // the same eleven sections used to build its wetted timber.
+    let outside = lateral >= 0.0;
+    let nose = wetted_side(base, outside);
+    let transom = wetted_side(base + 10u, outside);
+    var low = base;
+    var high = base + 10u;
+    for (var i = 0u; i < 4u; i += 1u) {
+        let mid = (low + high) / 2u;
+        if wetted_side(mid, outside).y <= tail {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    let a = wetted_side(low, outside);
+    let b = wetted_side(high, outside);
+    let width = mix(a.x, b.x, clamp((tail - a.y) / max(0.001, b.y - a.y), 0.0, 1.0));
     let grain = dot(chop, vec2(0.62, 0.38));
-    let edge = max(side - width, abs(along) - 2.64) + grain * 0.10;
+    let edge = max(side - width, max(nose.y - tail, tail - transom.y)) + grain * 0.065;
     let dark = (1.0 - smoothstep(-0.05, 0.24, edge)) * 0.52;
     let contact_band = (1.0 - smoothstep(0.03, 0.19, abs(edge - 0.045)));
-    let ridge = side - 0.40 - 0.34 * (2.20 + tail) + 0.09 * grain;
+    let ridge = side - 0.24 - nose.x - 0.34 * (tail - nose.y - 0.29) + 0.09 * grain;
     let wash = smoothstep(-2.72, -1.85, tail) * (1.0 - smoothstep(0.0, 6.0, tail));
     let phi = ridge * 20.0 - t * 1.70;
     let bands = cos(phi) * (1.0 - smoothstep(0.20, 0.91, abs(ridge)));
@@ -110,12 +152,78 @@ fn hull_water(xz: vec2<f32>, boat: vec4<f32>, motion: f32, t: f32, chop: vec2<f3
     return vec4(perturb, white * flecks, dark);
 }
 
+// West Lake only. Follow the reflected ray against the opaque scene the
+// camera has already drawn. No extra camera. Missing depth, silhouettes
+// without a close intersection and off-screen rays keep the sky response.
+@if(VIEW_TRANSMISSION_TEXTURE && DEPTH_PREPASS)
+fn reflect_near(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
+    if dir.y < 0.012 {
+        return vec4(0.);
+    }
+    let start = view.clip_from_world * vec4(origin + vec3(0.,0.014,0.),1.);
+    let ray = view.clip_from_world * vec4(dir,0.);
+    var lo = 0.;
+    var hi = 0.;
+    var hit = false;
+    var coord = vec2(0.);
+    var residual = 100.;
+    // The first twelve depths are concentrated near the skiff. On the
+    // first crossing, spend up to four further samples bracketing it.
+    var refinement = 0;
+    for (var i = 1; i <= 16; i += 1) {
+        if !hit && i > 12 { break; }
+        if hit {
+            if refinement >= 4 { break; }
+            refinement += 1;
+        }
+        let s = f32(i);
+        let t = select(s * (0.055 + s * 0.063), (lo + hi) * 0.5, hit);
+        let clip = start + ray * t;
+        if clip.w <= 0. { break; }
+        let ndc = clip.xyz / clip.w;
+        let uv = ndc.xy * vec2(0.5,-0.5) + 0.5;
+        if any(uv <= vec2(0.001)) || any(uv >= vec2(0.999)) || ndc.z < 0.000001 || ndc.z > 1. {
+            break;
+        }
+        let pixel = uv * view.viewport.zw + view.viewport.xy;
+        let depth = prepass_depth(vec4(pixel,0.,1.), 0u);
+        if depth <= ndc.z {
+            lo = t;
+        } else {
+            hi = t;
+            coord = pixel;
+            residual = depth_ndc_to_view_z(depth) - depth_ndc_to_view_z(ndc.z);
+            hit = true;
+        }
+    }
+    if !hit || residual > 0.28 { return vec4(0.); }
+    let at = coord / vec2<f32>(textureDimensions(view_transmission_texture));
+    let edge = min(at,vec2(1.)-at);
+    let confidence = smoothstep(0.,0.058,min(edge.x,edge.y))
+        * (1.-smoothstep(0.064,0.28,residual)) * (1.-smoothstep(6.3,9.8,hi));
+    let radiance = textureSampleLevel(view_transmission_texture,view_transmission_sampler,at,0.).rgb;
+    return vec4(min(radiance,vec3(3.5)),confidence);
+}
+
+// The sun reflection can cover an entire landing in the bright end
+// of the water BRDF. Keep the ripples and the bow's low response.
+// A scalar shoulder in exposed linear light preserves chromaticity,
+// with unit slope at the join. No texture or additional light sample.
+fn lake_return(incident: vec3<f32>, start: f32, span: f32) -> vec3<f32> {
+    let peak = max(incident.r, max(incident.g, incident.b));
+    let excess = max(peak - start, 0.);
+    let ratio = span / (span + excess);
+    let limited = start + excess * ratio;
+    return incident * min(1., limited / max(peak, start));
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, is_front);
 
     let t = select(globals.time, water.bounds_z.w, water.bounds_z.w >= 0.0);
     let xz = in.world_position.xz;
+    let lake = water.speed_mps.w > 0.;
     let flow_len = length(water.flow_params.xy);
     let flow_dir = select(vec2(0.92, 0.38), water.flow_params.xy / max(flow_len, 1e-5), flow_len > 1e-4);
     let spd = water.flow_params.z;
@@ -135,11 +243,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     var wash = vec4(0.0);
     if water.speed_mps.w > 0.0 {
-        wash = hull_water(xz, water.hull_a, water.speed_mps.x, t, n_c.xy)
-            + hull_water(xz, water.hull_b, water.speed_mps.y, t, n_c.xy);
+        wash = hull_water(xz, water.hull_a, water.speed_mps.x, t, n_c.xy, 0u)
+            + hull_water(xz, water.hull_b, water.speed_mps.y, t, n_c.xy, 11u);
     }
     let base_n = normalize(pbr.world_normal);
-    let world_n = normalize(vec3(base_n.x + n_ts.x + wash.x, max(base_n.y * n_ts.z, 0.28), base_n.z - n_ts.y + wash.y));
+    var surface_slope = vec2(n_ts.x, -n_ts.y);
+    var crest = 0.;
+    if lake {
+        // Short waves lose energy in a breaking wake. Preserve the
+        // bow and stern signal and leave the other water bodies alone.
+        let wind_ripple = wind_chop(xz, t, flow_dir);
+        let unbroken = 1.0 - clamp(2.0 * wash.z, 0.0, 0.87);
+        surface_slope -= wind_ripple.xy * unbroken;
+        crest = wind_ripple.z * unbroken;
+    }
+    let world_n = normalize(vec3(base_n.x + surface_slope.x + wash.x, max(base_n.y * n_ts.z, 0.28), base_n.z + surface_slope.y + wash.y));
     pbr.N = world_n;
 
     // Straight quay distance fallback + true DepthPrepass water column thickness over real submerged bed
@@ -182,15 +300,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         exp(-water_depth * 0.72),
     ) + vec3(0.08, 0.22, 0.20) * caustic * exp(-water_depth * 0.45);
 
+    // Preserve the canal and oasis treatment on views that already
+    // configured transmission. The lake transmits through the PBR path.
     @if(VIEW_TRANSMISSION_TEXTURE) {
-        let screen_uv = in.position.xy / view.viewport.zw;
-        let refract_uv = clamp(
-            screen_uv + world_n.xz * 0.036 * clamp(water_depth * 0.85, 0.05, 1.0),
-            vec2(0.001),
-            vec2(0.999),
-        );
-        refracted_bed = textureSample(view_transmission_texture, view_transmission_sampler, refract_uv).rgb
-            + vec3(0.05, 0.16, 0.15) * caustic * exp(-water_depth * 0.65);
+        if !lake {
+            let screen_uv = in.position.xy / view.viewport.zw;
+            let refract_uv = clamp(
+                screen_uv + world_n.xz * 0.036 * clamp(water_depth * 0.85, 0.05, 1.0),
+                vec2(0.001),
+                vec2(0.999),
+            );
+            refracted_bed = textureSample(view_transmission_texture, view_transmission_sampler, refract_uv).rgb
+                + vec3(0.05, 0.16, 0.15) * caustic * exp(-water_depth * 0.65);
+        }
     }
 
     let water_body = refracted_bed * transmittance + volume_scatter * (vec3(1.0) - transmittance);
@@ -206,12 +328,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         + (value_noise(xz * 3.10 + vec2(4.1, -2.7)) - 0.5) * 0.06;
     let organic_depth = max(select(water_depth, min(water_depth, edge_d * 0.42), use_z_bounds) + shore_warp, 0.0);
     let foam_limit = select(0.32, clamp(water.bounds_z.z * 0.52, 0.16, 0.58), water.bounds_z.z > 0.08);
-    let shore_factor = smoothstep(foam_limit, 0.02, organic_depth);
+    let shore_factor = 1.0 - smoothstep(0.02, foam_limit, organic_depth);
     let wave_lap = 0.5 + 0.5 * sin(organic_depth * 22.0 - t * 2.8 + n_ts.x * 3.6);
     let f_tex = value_noise(xz * 3.4 + flow_dir * (t * 0.58)) * 0.65
         + value_noise(xz * 8.6 - flow_dir * (t * 0.82)) * 0.35;
     let shore_foam = smoothstep(0.40, 0.78, f_tex + wave_lap * 0.36) * shore_factor;
-    let wet_splash = smoothstep(0.09, 0.0, organic_depth) * (0.26 + 0.24 * f_tex);
+    let wet_splash = (1.0 - smoothstep(0.0, 0.09, organic_depth)) * (0.26 + 0.24 * f_tex);
     // Natural alpine rapids whitewater streaks when flowing through curved mountain gorges
     let rapids_foam = select(
         smoothstep(0.70, 0.92, swirl * 0.55 + swirl_fine * 0.45) * clamp(water.bounds_z.z * 0.55, 0.0, 0.55),
@@ -241,15 +363,38 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let alpha = select(natural_alpha, clamp(mix(0.78, 0.94, fresnel * 0.55), 0.76, 0.95), is_pool);
 
     pbr.material.base_color = vec4(final_albedo, alpha);
-    pbr.material.emissive = vec4(
-        final_albedo * 0.08 + vec3(0.86, 0.95, 0.92) * (spec_spark + caustic * 0.28),
-        1.0,
-    );
-    pbr.material.perceptual_roughness = select(mix(0.055, 0.68, foam), 0.065, is_pool) + min(wash.z, 0.42);
+    let sparkle = final_albedo * 0.08 + vec3(0.86, 0.95, 0.92) * (spec_spark + caustic * 0.28);
+    pbr.material.emissive = vec4(select(sparkle, vec3(0.), lake), 1.0);
+    let usual = select(mix(0.055, 0.68, foam), 0.065, is_pool);
+    let wind = 0.128 + 0.049 * swirl_fine + 0.016 * swirl;
+    pbr.material.perceptual_roughness = select(usual,wind,lake) + min(wash.z, 0.42);
     pbr.material.metallic = 0.04;
-    pbr.material.reflectance = vec3<f32>(clamp(0.46 + fresnel * 0.52, 0.25, 1.0));
+    // The lake already gets a second (screen space) reflection at
+    // grazing incidence. Leave its dielectric reflectance near F0=0.022.
+    pbr.material.reflectance = vec3<f32>(select(clamp(0.46 + fresnel * 0.52, 0.25, 1.0), 0.37, lake));
 
     var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));
+    var lit = apply_pbr_lighting(pbr);
+    if lake {
+        // The background in the transmitted view already went through
+        // its own materials. Compress only the lake's return, before
+        // mixing near reflections, main fog, bloom and tonemapping.
+        // Retain the bright ridges of a reflection without adding any
+        // emitters. A shaded crest can never get brighter than its input.
+        let crest_mask = smoothstep(0.46, 1.0, crest);
+        let span = 0.68 + (1.22 + 0.88 * swirl_fine) * crest_mask * crest_mask;
+        lit = vec4(lake_return(lit.rgb, 0.32, span), lit.a);
+    }
+    @if(VIEW_TRANSMISSION_TEXTURE && DEPTH_PREPASS) {
+        if lake {
+            // The view texture is already exposed. Mix in this same
+            // linear HDR space before the scene-wide fog and tonemap.
+            let facet = normalize(mix(base_n,world_n,0.46));
+            let bounce = reflect_near(in.world_position.xyz,reflect(-pbr.V,facet));
+            let veil = min(0.62,0.11 + fresnel * 0.64) * (1. - 0.92 * wash.z);
+            lit = vec4(mix(lit.rgb,bounce.rgb * vec3(0.77,0.90,0.90),veil * bounce.a), lit.a);
+        }
+    }
+    out.color = main_pass_post_lighting_processing(pbr,lit);
     return out;
 }

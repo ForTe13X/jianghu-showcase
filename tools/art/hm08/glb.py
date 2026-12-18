@@ -132,6 +132,32 @@ class Character:
         views.append(view)
         return len(views)-1
 
+    def body_pose(self, label, position, normal):
+        """Add one local target without shifting the authored channels."""
+        mesh = self.parts["BodyMesh"]
+        targets = self.prim("BodyMesh")["targets"]
+        names = mesh["extras"]["targetNames"]
+        count = len(targets)
+        require(len(names) == count and label not in names, "body target order")
+        require(self.doc["meshes"][0] is mesh, "body mesh index")
+        targets.append(dict(POSITION=position, NORMAL=normal))
+        names.append(label)
+        mesh["weights"] = [0.] * (count+1)
+        # Keep legacy animation clips valid for editors as well. Shared
+        # samplers must retain their original arity for any other mesh.
+        for clip in self.doc["animations"]:
+            for c in clip["channels"]:
+                node = self.doc["nodes"][c["target"]["node"]]
+                if c["target"]["path"] != "weights" or node.get("mesh") != 0:
+                    continue
+                s = clip["samplers"][c["sampler"]].copy()
+                v = self.read(s["output"]).reshape(-1, count)
+                require(s["interpolation"] == "LINEAR" and len(v) == len(self.read(s["input"])),
+                        "legacy clip")
+                s["output"] = self.add(np.pad(v, ((0, 0), (0, 1))).reshape(-1, 1))
+                c["sampler"] = len(clip["samplers"])
+                clip["samplers"].append(s)
+
     def morph(self, data):
         """Store local correctives sparsely when most vertices are at rest."""
         v = np.asarray(data, dtype="<f4")
@@ -185,9 +211,18 @@ class Character:
                 self.payload[i:i+ary.nbytes] = ary.tobytes()
                 a["min"], a["max"] = ary.min(0).tolist(), ary.max(0).tolist()
                 return
+        # A rigid local attachment has one weight of exactly 1. glTF
+        # can store that row as four normalized bytes without loss.
+        # Keep articulated rows and imported/sparse skins untouched.
+        rigid = key == "WEIGHTS_0" and np.all((data == 0.) | (data == 1.))
+        if rigid:
+            require(np.all(data.sum(1) == 1.), "missing attachment joint")
+            kind, data = 5121, data*255.
         attrs[key] = self.add(data, kind, 34962)
-        if key == "COLOR_0":
+        if key == "COLOR_0" or rigid:
             self.doc["accessors"][attrs[key]]["normalized"] = True
+        if rigid:
+            require(np.array_equal(self.read(attrs[key]), data/255.), "changed rigid attachment")
 
     def patch_weights(self, name, w):
         """Retain the source skin everywhere outside the two wrist bends."""

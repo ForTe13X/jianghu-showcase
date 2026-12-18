@@ -412,9 +412,9 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
         activity_idx: 2,
     },
     EmpireQuestPin {
-        title_zh: "Jingdezhen Kilns · 景德镇御窑",
-        subtitle_zh: "Jiangnan East · 江南东路 · Wave 5A (M94)",
-        desc_zh: "Imperial vaulted brick dragon-kiln, Qingbai porcelain drying racks & Chang River barge wharf (昌江龙窑与青白瓷运).",
+        title_zh: "景德镇御窑",
+        subtitle_zh: "江南东路 · 第五波名邑名胜 (M94)",
+        desc_zh: "昌江岸畔拱券红砖龙窑连绵，青白影青瓷坯列架晾晒，瓷船云集漕埠。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 13,
         region: WorldRegionId::JingdezhenKiln,
@@ -422,9 +422,9 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
         activity_idx: 3,
     },
     EmpireQuestPin {
-        title_zh: "Yellow Crane Bell · 武昌黄鹤楼",
-        subtitle_zh: "Jinghu North · 荆湖北路 · Wave 5A (M94)",
-        desc_zh: "Chu bronze bell pavilion on Snake Hill bluff overlooking the Yangtze-Han confluence & painted Huafang (黄鹤鸣钟与江汉画舫).",
+        title_zh: "武昌黄鹤楼",
+        subtitle_zh: "荆湖北路 · 第五波名邑名胜 (M94)",
+        desc_zh: "蛇山矶头楚风铜钟飞檐亭高耸，俯瞰江汉交汇浩渺烟波与彩绘画舫。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 15,
         region: WorldRegionId::WuchangYellowCrane,
@@ -432,9 +432,9 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
         activity_idx: 4,
     },
     EmpireQuestPin {
-        title_zh: "White Deer Academy · 庐山白鹿洞",
-        subtitle_zh: "Jiangnan West · 江南西路 · Wave 5A (M94)",
-        desc_zh: "Moss-weathered Lushan granite academy gate, Lisheng lecture hall & Five-Old-Peaks sanctuary pines (白鹿书院与五老云松).",
+        title_zh: "庐山白鹿洞",
+        subtitle_zh: "江南西路 · 第五波名邑名胜 (M94)",
+        desc_zh: "五老峰下苍苔花岗石牌坊庄严，礼圣殿书声琅琅，古松云雾萦绕涧溪。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 14,
         region: WorldRegionId::LushanWhiteDeer,
@@ -442,9 +442,9 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
         activity_idx: 5,
     },
     EmpireQuestPin {
-        title_zh: "Bianhe Canal Lock · 汴河运河大闸",
-        subtitle_zh: "Jingdong West · 京东西路 · Wave 5B (M96)",
-        desc_zh: "Double pound-lock sluice & timber winch gate regulating Northern Song imperial grain barges on the Bianhe Canal (汴河复闸漕运).",
+        title_zh: "汴河运河大闸",
+        subtitle_zh: "京东西路 · 九州满贯名胜 (M96)",
+        desc_zh: "汴河复式石砌船闸与巨木绞盘启闭有序，节制纲运漕粮巨舫直通东京。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 2,
         region: WorldRegionId::BianheCanalLock,
@@ -452,9 +452,9 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
         activity_idx: 6,
     },
     EmpireQuestPin {
-        title_zh: "Cangzhou Salt Granary · 沧州御河盐仓",
-        subtitle_zh: "Hebei East · 河北东路 · Wave 5B (M96)",
-        desc_zh: "Imperial River maritime salt granary watchtower, customs scale desk & Changlu sea-salt barges (长芦御河盐仓).",
+        title_zh: "沧州御河盐仓",
+        subtitle_zh: "河北东路 · 九州满贯名胜 (M96)",
+        desc_zh: "御河官埠望楼巍立，盐课司掣验衡案严整，长芦海盐漕船帆樯林立。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 5,
         region: WorldRegionId::CangzhouSaltGranary,
@@ -462,9 +462,9 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
         activity_idx: 7,
     },
     EmpireQuestPin {
-        title_zh: "Luzhou Tea-Horse Post · 庐州茶马驿城",
-        subtitle_zh: "Huainan West · 淮南西路 · Wave 5B (M96)",
-        desc_zh: "Brick-and-cedar imperial courier relay archway, Lu'an tea tasting pavilion & Huainan dispatch board (江淮茶马官驿).",
+        title_zh: "庐州茶马驿城",
+        subtitle_zh: "淮南西路 · 九州满贯名胜 (M96)",
+        desc_zh: "青砖杉木官驿牌坊横跨古道，六安茗茶品鉴阁与淮南急递铺车马辐辏。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 11,
         region: WorldRegionId::LuzhouTeaPost,
@@ -472,9 +472,9 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
         activity_idx: 8,
     },
     EmpireQuestPin {
-        title_zh: "Zigong Salt Well · 自贡卓筒盐井",
-        subtitle_zh: "Zizhou · 梓州路 · Wave 5B (M96)",
-        desc_zh: "Northern Song deep-drilled Zhuotong bamboo salt-well derricks, brine boiling kilns & Shu bamboo valley (自贡卓筒天车盐井).",
+        title_zh: "自贡卓筒盐井",
+        subtitle_zh: "梓州路 · 九州满贯名胜 (M96)",
+        desc_zh: "川南翠竹溪谷高耸卓筒天车木架，深钻汲卤入釜溪煎盐灶坊白雾蒸腾。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 19,
         region: WorldRegionId::ZigongSaltWell,
@@ -525,8 +525,8 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         tier: CircuitCoverageTier::Handcrafted3D,
         coverage_pct: 100,
         playable_regions: 1,
-        landmarks_zh: "Bianhe Grand Canal Lock · 汴河运河大闸·漕运粮埠",
-        milestone_tag: "M96 Wave5B Bianhe Canal Lock · 汴河大闸",
+        landmarks_zh: "汴河运河大闸·复闸漕运粮埠",
+        milestone_tag: "M96 汴河大闸+复闸漕运",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -555,8 +555,8 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         tier: CircuitCoverageTier::Handcrafted3D,
         coverage_pct: 100,
         playable_regions: 1,
-        landmarks_zh: "Cangzhou Salt Granary · 沧州御河盐仓·长芦官埠",
-        milestone_tag: "M96 Wave5B Cangzhou Salt Granary · 沧州盐仓",
+        landmarks_zh: "沧州御河盐仓·长芦海盐官埠",
+        milestone_tag: "M96 沧州盐仓+长芦漕运",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -615,8 +615,8 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         tier: CircuitCoverageTier::Handcrafted3D,
         coverage_pct: 100,
         playable_regions: 1,
-        landmarks_zh: "Luzhou Tea-Horse Post · 庐州茶马驿城·六安茗阁",
-        milestone_tag: "M96 Wave5B Luzhou Tea-Horse Post · 庐州茶马",
+        landmarks_zh: "庐州茶马驿城·六安茗茶品阁",
+        milestone_tag: "M96 庐州茶马+江淮官驿",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -635,8 +635,8 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         tier: CircuitCoverageTier::Handcrafted3D,
         coverage_pct: 100,
         playable_regions: 1,
-        landmarks_zh: "Jingdezhen Imperial Kilns · 景德镇御窑龙窑·昌江瓷埠",
-        milestone_tag: "M94 Wave5A Jingdezhen Kilns · 景德御窑",
+        landmarks_zh: "景德镇御窑龙窑·昌江青白瓷埠",
+        milestone_tag: "M94 景德御窑+青白瓷运",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -645,8 +645,8 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         tier: CircuitCoverageTier::Handcrafted3D,
         coverage_pct: 100,
         playable_regions: 1,
-        landmarks_zh: "Lushan White Deer Academy · 庐山白鹿洞石牌坊·礼圣殿",
-        milestone_tag: "M94 Wave5A White Deer Academy · 庐山白鹿",
+        landmarks_zh: "庐山白鹿洞石牌坊·礼圣讲堂",
+        milestone_tag: "M94 庐山白鹿+书院松涛",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -655,8 +655,8 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         tier: CircuitCoverageTier::Handcrafted3D,
         coverage_pct: 100,
         playable_regions: 1,
-        landmarks_zh: "Wuchang Yellow Crane Tower · 武昌黄鹤楼·楚韵鸣钟亭",
-        milestone_tag: "M94 Wave5A Yellow Crane Tower · 武昌黄鹤",
+        landmarks_zh: "武昌黄鹤楼·蛇山楚韵鸣钟亭",
+        milestone_tag: "M94 武昌黄鹤+江汉画舫",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -695,8 +695,8 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         tier: CircuitCoverageTier::Handcrafted3D,
         coverage_pct: 100,
         playable_regions: 1,
-        landmarks_zh: "Zigong Zhuotong Salt Well · 自贡卓筒盐井·釜溪灶坊",
-        milestone_tag: "M96 Wave5B Zigong Salt Well · 自贡盐井",
+        landmarks_zh: "自贡卓筒盐井·釜溪煎盐灶坊",
+        milestone_tag: "M96 自贡盐井+卓筒天车",
         pillars_mask: 0b11_1111,
     },
     CircuitWorkCoverage {
@@ -1163,63 +1163,63 @@ pub const REGIONAL_LANDMARKS: [MapLandmark; 43] = [
         z_m: 2_650.0,
     },
     MapLandmark {
-        name_zh: "Jingdezhen Kilns · 景德镇御窑",
-        subtitle_zh: "Jiangnan East · 江南东路 · 龙窑瓷坊与昌江埠",
-        desc_zh: "Imperial vaulted brick dragon-kilns & Qingbai celadon porcelain racks lining the Chang River wharf (御窑青白瓷坊).",
+        name_zh: "景德镇御窑 · 昌江龙窑",
+        subtitle_zh: "江南东路 · 龙窑瓷坊与昌江埠",
+        desc_zh: "拱券红砖御窑依山而筑，青白影青瓷架列岸，昌江瓷船昼夜转运。",
         category: MapCategory::Market,
         region: WorldRegionId::JingdezhenKiln,
         x_m: 3_600.0,
         z_m: 2_400.0,
     },
     MapLandmark {
-        name_zh: "Yellow Crane Tower · 武昌黄鹤楼",
-        subtitle_zh: "Jinghu North · 荆湖北路 · 蛇山鸣钟亭与江汉舟楫",
-        desc_zh: "Elevated Chu bronze bell pavilion and Yellow Crane pagoda overlooking the Yangtze-Han confluence (楚韵鸣钟与大江画舫).",
+        name_zh: "武昌黄鹤楼 · 楚韵鸣钟",
+        subtitle_zh: "荆湖北路 · 蛇山鸣钟亭与江汉舟楫",
+        desc_zh: "蛇山高台黄鹤层楼与楚韵铜钟亭临江而立，俯瞰江汉合流千帆竞渡。",
         category: MapCategory::Wonder,
         region: WorldRegionId::WuchangYellowCrane,
         x_m: -400.0,
         z_m: 1_750.0,
     },
     MapLandmark {
-        name_zh: "White Deer Academy · 庐山白鹿洞",
-        subtitle_zh: "Jiangnan West · 江南西路 · 花岗石牌坊与五老峰松",
-        desc_zh: "Moss-weathered Lushan granite academy gate, Lisheng lecture hall & cloud-mist pine groves (白鹿洞书院与云雾松涛).",
+        name_zh: "庐山白鹿洞 · 五老云松",
+        subtitle_zh: "江南西路 · 花岗石牌坊与五老峰松",
+        desc_zh: "苍苔花岗石书院牌坊与礼圣讲堂隐于五老峰下，云雾松涛伴涧水潺湲。",
         category: MapCategory::Wonder,
         region: WorldRegionId::LushanWhiteDeer,
         x_m: 3_400.0,
         z_m: 4_200.0,
     },
     MapLandmark {
-        name_zh: "Bianhe Canal Lock · 汴河运河大闸",
-        subtitle_zh: "Jingdong West · 京东西路 · 复闸绞盘与漕运粮埠",
-        desc_zh: "Double pound-lock sluice & timber winch gate managing imperial grain barges along the Bianhe Canal (汴河复闸漕运).",
+        name_zh: "汴河运河大闸 · 复闸漕埠",
+        subtitle_zh: "京东西路 · 复闸绞盘与漕运粮埠",
+        desc_zh: "双门石砌复闸与巨木绞盘调控汴河水位，护送东南纲运粮船直达汴京。",
         category: MapCategory::Market,
         region: WorldRegionId::BianheCanalLock,
         x_m: 1_450.0,
         z_m: -1_600.0,
     },
     MapLandmark {
-        name_zh: "Cangzhou Salt Granary · 沧州御河盐仓",
-        subtitle_zh: "Hebei East · 河北东路 · 御河盐仓楼与长芦海盐埠",
-        desc_zh: "Imperial River maritime salt granary watchtower, customs scale desk & Changlu salt barges (长芦御河盐仓).",
+        name_zh: "沧州御河盐仓 · 长芦官埠",
+        subtitle_zh: "河北东路 · 御河盐仓楼与长芦海盐埠",
+        desc_zh: "御河盐仓望楼高耸，掣盐衡案校验严明，长芦海盐由此装船北运边关。",
         category: MapCategory::Market,
         region: WorldRegionId::CangzhouSaltGranary,
         x_m: 1_550.0,
         z_m: -3_750.0,
     },
     MapLandmark {
-        name_zh: "Luzhou Tea-Horse Post · 庐州茶马驿城",
-        subtitle_zh: "Huainan West · 淮南西路 · 茶马驿牌坊与六安茗阁",
-        desc_zh: "Imperial courier relay archway, Lu'an tea tasting pavilion & Huainan trade plaza (江淮茶马官驿).",
+        name_zh: "庐州茶马驿城 · 六安茗阁",
+        subtitle_zh: "淮南西路 · 茶马驿牌坊与六安茗阁",
+        desc_zh: "官驿飞檐牌坊横跨江淮通衢，六安茗茶品鉴阁与急递马驿商旅络绎。",
         category: MapCategory::Waypost,
         region: WorldRegionId::LuzhouTeaPost,
         x_m: 4_100.0,
         z_m: 500.0,
     },
     MapLandmark {
-        name_zh: "Zigong Salt Well · 自贡卓筒盐井",
-        subtitle_zh: "Zizhou · 梓州路 · 卓筒天车盐井与釜溪灶坊",
-        desc_zh: "Northern Song deep-drilled bamboo salt-well derricks, brine boiling kilns & Shu bamboo valley (自贡卓筒天车盐井).",
+        name_zh: "自贡卓筒盐井 · 釜溪天车",
+        subtitle_zh: "梓州路 · 卓筒天车盐井与釜溪灶坊",
+        desc_zh: "川南竹海间高耸杉木天车井架，楠竹汲筒深取地下浓卤入灶熬盐。",
         category: MapCategory::Wonder,
         region: WorldRegionId::ZigongSaltWell,
         x_m: -3_400.0,
@@ -2480,6 +2480,10 @@ pub fn handle_world_map_input(
     mut map: ResMut<WorldMapState>,
     mut drawer: ResMut<CharacterDrawerState>,
     mut pending: ResMut<PendingUiIntent>,
+    (options_state, story_state): (
+        Option<Res<crate::options_menu::UserOptionsState>>,
+        Option<Res<crate::guoman_story_ui::StoryOverlayState>>,
+    ),
     canvas_q: Query<(&ComputedNode, &UiGlobalTransform), With<WorldMapCanvas>>,
     ctrl_q: Query<(
         &ComputedNode,
@@ -2524,7 +2528,13 @@ pub fn handle_world_map_input(
         return;
     }
     let was_open = map.open;
-    if crate::live_input::unmodified(&keys) && keys.just_pressed(KeyCode::KeyM) {
+    let sibling_modal = options_state
+        .as_deref()
+        .is_some_and(crate::options_menu::UserOptionsState::is_modal_blocking)
+        || story_state
+            .as_deref()
+            .is_some_and(crate::guoman_story_ui::StoryOverlayState::is_modal_blocking);
+    if !sibling_modal && crate::live_input::unmodified(&keys) && keys.just_pressed(KeyCode::KeyM) {
         map.open = !map.open;
         if map.open {
             drawer.open = false;
@@ -3439,67 +3449,128 @@ pub fn update_world_map_ui(
                 let pil = format_pillars_line(cov.pillars_mask);
                 if let Some(q_idx) = map.selected_quest {
                     let qp = EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)];
-                    let quest_live = match qp.category {
-                        EmpireQuestCategory::Banquet => {
-                            let won = (sim.banquet_tournament.heirloom_bitmask
-                                & (1u8 << qp.activity_idx))
-                                != 0;
-                            if won {
+                    if locale.0 == jianghu_core::UiLocale::Zh {
+                        let quest_live_zh = match qp.category {
+                            EmpireQuestCategory::Banquet => {
+                                let won = (sim.banquet_tournament.heirloom_bitmask
+                                    & (1u8 << qp.activity_idx))
+                                    != 0;
+                                if won {
+                                    format!(
+                                        "御赐珍宝已获 ✓ · 御香 {}/3",
+                                        sim.banquet_tournament.heirlooms_collected()
+                                    )
+                                } else {
+                                    format!(
+                                        "可赴席斗味 ◆ · 侠侣 {squad_cnt}/3 · 御香 {}/3",
+                                        sim.banquet_tournament.heirlooms_collected()
+                                    )
+                                }
+                            }
+                            EmpireQuestCategory::Culinary => {
                                 format!(
-                                    "Heirloom Awarded ✓ · {}/3 Spices (已赐珍)",
-                                    sim.banquet_tournament.heirlooms_collected()
-                                )
-                            } else {
-                                format!(
-                                    "Ready to Compete ◆ · Squad {squad_cnt}/3 · {}/3 Spices (可赴宴)",
-                                    sim.banquet_tournament.heirlooms_collected()
+                                    "名菜精研 {dish_mastered}/6 · 酒楼声望 {}%",
+                                    sim.culinary_mastery.tavern_reputation_bps / 100
                                 )
                             }
-                        }
-                        EmpireQuestCategory::Culinary => {
-                            format!(
-                                "Dishes {dish_mastered}/6 · Tavern Rep {}% (名菜精研)",
-                                sim.culinary_mastery.tavern_reputation_bps / 100
-                            )
-                        }
-                        EmpireQuestCategory::Tomb => {
-                            format!("Optical Mirrors: {mirror_tag} · 6 Repeatable Crypts")
-                        }
-                        EmpireQuestCategory::Companion => {
-                            format!("Recruited {squad_cnt}/3 · Order: {squad_ord}")
-                        }
-                        EmpireQuestCategory::Frontier => {
-                            format!(
-                                "{}% Handcrafted 3D · Instant Fast-Travel Ready (精雕实装 · 驿马直达)",
-                                cov.coverage_pct
-                            )
-                        }
-                    };
-                    format!(
-                        "[{} · {}] {}\n{}\n[Circuit {:02}/23] {} {} {}% ({})\n[6 Pillars] {}{live_tail}",
-                        qp.category.label_en(),
-                        qp.category.label_zh(),
-                        quest_live,
-                        qp.desc_zh,
-                        cov.circuit_id + 1,
-                        cov.tier.glyph(),
-                        cov.tier.label_en(),
-                        cov.coverage_pct,
-                        cov.milestone_tag,
-                        pil
-                    )
+                            EmpireQuestCategory::Tomb => {
+                                format!("机关铜镜：{mirror_tag} · 六座秘窟可探")
+                            }
+                            EmpireQuestCategory::Companion => {
+                                format!("已结义 {squad_cnt}/3 · 阵令：{squad_ord}")
+                            }
+                            EmpireQuestCategory::Frontier => {
+                                format!("名胜覆率 {}% · 精雕实装 · 驿马直达", cov.coverage_pct)
+                            }
+                        };
+                        format!(
+                            "【{}】{}\n{}\n【第{:02}/23路】{} {} {}%（{}）\n【六维基建】{}{live_tail}",
+                            qp.category.label_zh(),
+                            quest_live_zh,
+                            qp.desc_zh,
+                            cov.circuit_id + 1,
+                            cov.tier.glyph(),
+                            cov.tier.label_zh(),
+                            cov.coverage_pct,
+                            cov.milestone_tag,
+                            pil
+                        )
+                    } else {
+                        let quest_live = match qp.category {
+                            EmpireQuestCategory::Banquet => {
+                                let won = (sim.banquet_tournament.heirloom_bitmask
+                                    & (1u8 << qp.activity_idx))
+                                    != 0;
+                                if won {
+                                    format!(
+                                        "Heirloom Awarded ✓ · {}/3 Spices (已赐珍)",
+                                        sim.banquet_tournament.heirlooms_collected()
+                                    )
+                                } else {
+                                    format!(
+                                        "Ready to Compete ◆ · Squad {squad_cnt}/3 · {}/3 Spices (可赴宴)",
+                                        sim.banquet_tournament.heirlooms_collected()
+                                    )
+                                }
+                            }
+                            EmpireQuestCategory::Culinary => {
+                                format!(
+                                    "Dishes {dish_mastered}/6 · Tavern Rep {}% (名菜精研)",
+                                    sim.culinary_mastery.tavern_reputation_bps / 100
+                                )
+                            }
+                            EmpireQuestCategory::Tomb => {
+                                format!("Optical Mirrors: {mirror_tag} · 6 Repeatable Crypts")
+                            }
+                            EmpireQuestCategory::Companion => {
+                                format!("Recruited {squad_cnt}/3 · Order: {squad_ord}")
+                            }
+                            EmpireQuestCategory::Frontier => {
+                                format!(
+                                    "{}% Handcrafted 3D · Instant Fast-Travel Ready (精雕实装 · 驿马直达)",
+                                    cov.coverage_pct
+                                )
+                            }
+                        };
+                        format!(
+                            "[{} · {}] {}\n{}\n[Circuit {:02}/23] {} {} {}% ({})\n[6 Pillars] {}{live_tail}",
+                            qp.category.label_en(),
+                            qp.category.label_zh(),
+                            quest_live,
+                            qp.desc_zh,
+                            cov.circuit_id + 1,
+                            cov.tier.glyph(),
+                            cov.tier.label_en(),
+                            cov.coverage_pct,
+                            cov.milestone_tag,
+                            pil
+                        )
+                    }
                 } else {
-                    let cov_head = format!(
-                        "[Circuit {:02}/23 · 进度] {} {} ({}) {}% · {} ({})\n[6 Pillars] {}\n",
-                        cov.circuit_id + 1,
-                        cov.tier.glyph(),
-                        cov.tier.label_en(),
-                        cov.tier.label_zh(),
-                        cov.coverage_pct,
-                        cov.milestone_tag,
-                        cov.landmarks_zh,
-                        pil
-                    );
+                    let cov_head = if locale.0 == jianghu_core::UiLocale::Zh {
+                        format!(
+                            "【第{:02}/23路】{} {} {}% · {}（{}）\n【六维基建】{}\n",
+                            cov.circuit_id + 1,
+                            cov.tier.glyph(),
+                            cov.tier.label_zh(),
+                            cov.coverage_pct,
+                            cov.milestone_tag,
+                            cov.landmarks_zh,
+                            pil
+                        )
+                    } else {
+                        format!(
+                            "[Circuit {:02}/23 · 进度] {} {} ({}) {}% · {} ({})\n[6 Pillars] {}\n",
+                            cov.circuit_id + 1,
+                            cov.tier.glyph(),
+                            cov.tier.label_en(),
+                            cov.tier.label_zh(),
+                            cov.coverage_pct,
+                            cov.milestone_tag,
+                            cov.landmarks_zh,
+                            pil
+                        )
+                    };
                     if let Some(sc) = survey_pack.circuit(c_idx as u8) {
                         match locale.0 {
                             jianghu_core::UiLocale::Zh => format!(
@@ -3523,6 +3594,10 @@ pub fn update_world_map_ui(
                                 sc.monopoly_goods_zh,
                             ),
                         }
+                    } else if locale.0 == jianghu_core::UiLocale::Zh {
+                        format!(
+                            "{cov_head}点击任一大宋诸路印信，可查阅海拔、户籍、商税与营造概况。{live_tail}"
+                        )
                     } else {
                         format!(
                             "{cov_head}Click any of the 23 Song circuits for SRTM elevation, census, tariff & work coverage.{live_tail}"
@@ -3536,18 +3611,32 @@ pub fn update_world_map_ui(
                     .min(REGIONAL_LANDMARKS.len() - 1)];
                 let dist_m = (lm.x_m - hero_x).hypot(lm.z_m - hero_z);
                 let cov = CIRCUIT_WORK_COVERAGE[region_to_circuit_idx(lm.region)];
-                format!(
-                    "[Coverage] ★{} {}% ({}) · {}\n{}\nDist {:.0}m (~{:.0} Zhang) · Region: {} ({}){live_tail}",
-                    cov.tier.label_en(),
-                    cov.coverage_pct,
-                    cov.milestone_tag,
-                    mirror_tag,
-                    lm.desc_zh,
-                    dist_m,
-                    dist_m / 3.1,
-                    lm.region.name_en(),
-                    lm.region.name_zh()
-                )
+                if locale.0 == jianghu_core::UiLocale::Zh {
+                    format!(
+                        "【营造】★{} {}%（{}） · {}\n{}\n相距 {:.0}米（约{:.0}丈） · 所属域：{}{live_tail}",
+                        cov.tier.label_zh(),
+                        cov.coverage_pct,
+                        cov.milestone_tag,
+                        mirror_tag,
+                        lm.desc_zh,
+                        dist_m,
+                        dist_m / 3.1,
+                        lm.region.name_zh()
+                    )
+                } else {
+                    format!(
+                        "[Coverage] ★{} {}% ({}) · {}\n{}\nDist {:.0}m (~{:.0} Zhang) · Region: {} ({}){live_tail}",
+                        cov.tier.label_en(),
+                        cov.coverage_pct,
+                        cov.milestone_tag,
+                        mirror_tag,
+                        lm.desc_zh,
+                        dist_m,
+                        dist_m / 3.1,
+                        lm.region.name_en(),
+                        lm.region.name_zh()
+                    )
+                }
             };
         } else if c_nav.is_some() {
             text.0 = if map.pinned_landmark == map.selected_landmark && !empire_mode {

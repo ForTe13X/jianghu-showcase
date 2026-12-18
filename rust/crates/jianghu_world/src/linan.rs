@@ -4,6 +4,9 @@ use jianghu_core::{cos_bps, sin_bps};
 
 pub mod fittings;
 pub mod grove;
+mod sweep;
+
+const SUBSTEP_MM: i32 = 140;
 
 pub const X: i32 = 1_850_000;
 pub const Z: i32 = 2_200_000;
@@ -160,6 +163,8 @@ pub const LANDINGS: [Slab; 4] = [CAUSEWAY, FORECOURT, PIER, TERRACE];
 pub const DECK_HALF: i32 = 2_400;
 pub const RAIL_INSET: i32 = 450;
 pub const WALK_HALF: i32 = DECK_HALF - RAIL_INSET;
+pub const RAIL_CENTRE: i32 = (DECK_HALF + WALK_HALF) / 2;
+pub const RAIL_FOOT_RADIUS: i32 = 206;
 pub const ARCH_NORTH: i32 = FORECOURT.rect.south;
 pub const ARCH_SOUTH: i32 = CAUSEWAY.rect.north;
 pub const SEGMENTS: i32 = 22;
@@ -171,6 +176,14 @@ pub const ARCH: Rect = Rect {
     north: ARCH_NORTH,
     south: ARCH_SOUTH,
 };
+// The intermediate shafts sit entirely within the reserved rail
+// strips. Only the two pairs at the ends project onto a landing.
+const END_POSTS: [(i32, i32); 4] = [
+    (X - RAIL_CENTRE, ARCH_NORTH),
+    (X + RAIL_CENTRE, ARCH_NORTH),
+    (X - RAIL_CENTRE, ARCH_SOUTH),
+    (X + RAIL_CENTRE, ARCH_SOUTH),
+];
 pub const CURBS: [Rect; 5] = [
     Rect::local(-71_000, -17_500, 7_840, 8_260),
     Rect::local(-10_500, -DECK_HALF, 7_840, 8_260),
@@ -360,15 +373,17 @@ fn clear_point(x: i32, z: i32) -> bool {
     support(x, z).is_some()
 }
 
-/// Check the union of level surfaces at the four corners, edge
-/// midpoints and centre. Test solid fixtures once along the entire
-/// substep, including corners between previous and next samples.
+/// The same nine body samples must stay over a continuous union of dry
+/// surfaces. The sweeps against solid fittings also include both ends.
 fn clear_substep(from: (i32, i32), to: (i32, i32), radius: i32) -> bool {
     let (x, z) = to;
     if !SITE.contains(x, z) {
         return true;
     }
-    let Some(gap) = radius.checked_add(PILE_RADIUS) else {
+    let (Some(gap), Some(foot_gap)) = (
+        radius.checked_add(PILE_RADIUS),
+        radius.checked_add(RAIL_FOOT_RADIUS),
+    ) else {
         return false;
     };
     if radius < 0
@@ -379,14 +394,13 @@ fn clear_substep(from: (i32, i32), to: (i32, i32), radius: i32) -> bool {
         || !fittings::clear(from, to, radius)
         || !grove::clear(from, to, radius)
         || !PIER_PILES.iter().all(|&c| clears_disc(from, to, c, gap))
+        || !END_POSTS
+            .iter()
+            .all(|&c| clears_disc(from, to, c, foot_gap))
     {
         return false;
     }
-    [0, -radius, radius].into_iter().all(|dx| {
-        [0, -radius, radius]
-            .into_iter()
-            .all(|dz| clear_point(x.saturating_add(dx), z.saturating_add(dz)))
-    })
+    sweep::supported(from, to, radius)
 }
 
 pub fn walkable(x: i32, z: i32, radius: i32) -> bool {
@@ -399,9 +413,9 @@ pub fn constrain_step(from: (i32, i32), to: (i32, i32), radius: i32) -> (i32, i3
     constrain_with(from, to, radius, |_, _| true)
 }
 
-/// Apply the same partition and collision tests to a step and its
-/// slide candidates. The caller supplies clearance against the people
-/// already committed for this tick, in simulation order.
+/// Check both the incremental slide and the chord actually published as
+/// this tick's displacement. The caller supplies clearance against the
+/// people already committed for this tick, in simulation order.
 pub fn constrain_with(
     from: (i32, i32),
     to: (i32, i32),
@@ -414,15 +428,17 @@ pub fn constrain_with(
     }
     let length = length as i32;
     let (dx, dz) = (to.0 - from.0, to.1 - from.1);
-    let count = (length + 139) / 140;
+    let count = (length + SUBSTEP_MM - 1) / SUBSTEP_MM;
     let mut p = from;
     for i in 1..=count {
         let x = p.0 + (dx * i / count - dx * (i - 1) / count);
         let z = p.1 + (dz * i / count - dz * (i - 1) / count);
-        if let Some(q) = [(x, z), (p.0, z), (x, p.1)]
-            .into_iter()
-            .find(|&q| q != p && clear_substep(p, q, radius) && clear(p, q))
-        {
+        if let Some(q) = [(x, z), (p.0, z), (x, p.1)].into_iter().find(|&q| {
+            q != p
+                && clear_substep(p, q, radius)
+                && clear(p, q)
+                && (p == from || (clear_substep(from, q, radius) && clear(from, q)))
+        }) {
             p = q;
         }
     }
@@ -495,6 +511,96 @@ pub fn waypoint(venue: u8, slot: u8, step: u8) -> Option<(i32, i32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linan_the_four_end_posts_extend_past_the_last_bridge_row() {
+        for edge in [-1, 1] {
+            for (end, outward) in [(ARCH.north, -1), (ARCH.south, 1)] {
+                let post = (X + edge * (DECK_HALF + WALK_HALF) / 2, end);
+                for r in [BODY, 400] {
+                    let x = X + edge * (DECK_HALF - r - 25);
+                    let near = (x, end + outward * (r + 12));
+                    let far = (x, end + outward * (r + 265));
+                    // All samples lie on the landing and clear the curb.
+                    // The corner of the stone base projects onto that landing.
+                    assert!(clear_point(near.0, near.1));
+                    assert!(walkable(far.0, far.1, r));
+                    assert!(!walkable(near.0, near.1, r));
+                    assert!(clears_disc(
+                        far,
+                        constrain_step(far, near, r),
+                        post,
+                        r + 206
+                    ));
+                    assert_eq!(constrain_step(near, far, r), far);
+                }
+                assert!(walkable(X + edge * (WALK_HALF - 400), end, 400));
+            }
+        }
+    }
+
+    #[test]
+    fn linan_sliding_past_a_pile_reserves_the_recorded_chord() {
+        // The three incremental moves all clear the same iron collar.
+        // The velocity exposed to the next actor, however, is the single
+        // vector from the start to the last point of the slide.
+        for (post, side) in [(PIER_PILES[0], 1), (PIER_PILES[1], -1)] {
+            let at = |x, z| (post.0 + side * x, post.1 + z);
+            for (radius, h) in [(400, 550), (BODY, 515)] {
+                let a = at(150, h);
+                let goal = at(510, h - 400);
+                let old = at(510, h - 267);
+                let pieces = [a, at(270, h), at(390, h - 133), old];
+                assert!(pieces.windows(2).all(|w| clear_substep(w[0], w[1], radius)));
+                assert!(!clears_disc(a, old, post, radius + PILE_RADIUS));
+                let end = constrain_step(a, goal, radius);
+                assert_ne!(end, a);
+                assert!(
+                    clears_disc(a, end, post, radius + PILE_RADIUS),
+                    "{post:?} {end:?}"
+                );
+                assert!(walkable(end.0, end.1, radius));
+            }
+        }
+    }
+
+    #[test]
+    fn linan_sliding_past_a_neighbour_keeps_the_same_fixed_step_separation() {
+        let at = |x, z| (X + x, Z + z);
+        let a = at(300, 720);
+        let goal = at(750, 240);
+        let neighbour = at(0, 0);
+        let clear = |p, q| clears_disc(p, q, neighbour, BODY + 400 + 12);
+        let old = [a, at(412, 720), at(525, 600), at(637, 480), at(750, 360)];
+        assert!(old.windows(2).all(|w| clear(w[0], w[1])));
+        assert!(!clear(a, old[4]));
+        let end = constrain_with(a, goal, 400, clear);
+        assert_ne!(end, a);
+        assert!(clear(a, end), "{end:?}");
+    }
+
+    #[test]
+    fn linan_one_stride_cannot_nick_the_inset_at_an_abutment() {
+        for side in [-1, 1] {
+            for (z, direction) in [(ARCH.north, 1), (ARCH.south, -1)] {
+                for r in [BODY, 400] {
+                    let at = |x, d| (X + side * (WALK_HALF - r + x), z + direction * (d - r));
+                    let a = at(-6, 12);
+                    let b = at(12, -6);
+                    let mid = at(3, 3);
+                    assert!(walkable(a.0, a.1, r) && walkable(b.0, b.1, r));
+                    assert!(!walkable(mid.0, mid.1, r));
+                    assert_ne!(constrain_step(a, b, r), b);
+                    assert_ne!(constrain_step(b, a, r), a);
+                    // Touching the inner edge at one instant is allowed.
+                    let tangent = at(6, -12);
+                    assert_eq!(constrain_step(a, tangent, r), tangent);
+                    assert_eq!(constrain_step(tangent, a, r), a);
+                }
+            }
+        }
+    }
+
     #[test]
     fn deck_has_no_unmodelled_step_or_supported_water() {
         assert_eq!(section(SEGMENTS), (CAUSEWAY.rect.north, CAUSEWAY.top));

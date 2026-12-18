@@ -602,6 +602,14 @@ fn main() -> AppExit {
     if offscreen {
         app.add_plugins(
             plugins
+                // A new projection specializes the material passes.
+                // Asynchronous compilation could leave actors headless
+                // despite a detailed background. Finish on the bounded
+                // render job before admitting any offscreen exposure.
+                .set(bevy::render::RenderPlugin {
+                    synchronous_pipeline_compilation: true,
+                    ..default()
+                })
                 // Offscreen playback has no gamepad event source. Size Bevy's
                 // compute, async and I/O pools for the single-CPU job even on
                 // hosts where available_parallelism sees the whole machine.
@@ -781,7 +789,7 @@ fn main() -> AppExit {
         (
             confectionery::lens::scale_shadows.after(update_camera),
             willow::follow.after(update_camera),
-            confectionery::reflected_light.after(sync_m3_atmosphere_and_traffic),
+            confectionery::reflected_light.after(guoman_style::apply_art_style_preset),
         ),
     );
     app.add_systems(Update, actors::fabric::filter_costumes);
@@ -805,6 +813,14 @@ fn main() -> AppExit {
         actors::presence::lake_hero.after(sync_player_and_telegraph),
     );
     app.add_systems(PostUpdate, wave1_render::west_lake::update_water_fill);
+    // Use this frame's lens at a cut. Submit flight transforms before
+    // visibility and hierarchy propagation in both review and live play.
+    app.add_systems(
+        PostUpdate,
+        sync_festival_sky_lanterns
+            .before(bevy::transform::TransformSystems::Propagate)
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+    );
     app.add_systems(
         PostUpdate,
         wave1_render::west_lake::skiff::reveal_gate
@@ -832,6 +848,7 @@ fn main() -> AppExit {
             actors::sleeves::bind,
             confectionery::performance::perform,
             actors::sleeves::fit,
+            actors::sleeves::flow::follow,
             confectionery::show_serving,
         )
             .chain()
@@ -907,7 +924,7 @@ fn main() -> AppExit {
                     sync_hero_sword_trail,
                     (tick_vfx_and_pools, tick_particle_pool).chain(),
                     update_camera,
-                    guoman_style::apply_art_style_preset.after(confectionery::reflected_light),
+                    guoman_style::apply_art_style_preset,
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
                     sync_distant_lod,
@@ -921,7 +938,6 @@ fn main() -> AppExit {
                     .chain(),
                 (
                     hud::systems(),
-                    guoman_story_ui::update_guoman_compass_strip,
                     guoman_story_ui::update_story_overlay_ui,
                     sync_resource_nodes,
                     sync_maze_mechanisms,
@@ -979,7 +995,6 @@ fn main() -> AppExit {
                     sync_wave1_regional_citizens,
                     sync_empire_transit_convoys,
                     sync_convoy_ambush_raiders,
-                    sync_festival_sky_lanterns,
                     sync_player_and_telegraph,
                     sync_mountain_trial_bosses_and_rim_light,
                     sync_wuxia_legend_bosses,
@@ -1009,7 +1024,7 @@ fn main() -> AppExit {
                     sync_hero_sword_trail,
                     (tick_vfx_and_pools, tick_particle_pool).chain(),
                     update_camera,
-                    guoman_style::apply_art_style_preset.after(confectionery::reflected_light),
+                    guoman_style::apply_art_style_preset,
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
                     sync_distant_lod,
@@ -1023,7 +1038,6 @@ fn main() -> AppExit {
                     .chain(),
                 (
                     hud::systems(),
-                    guoman_story_ui::update_guoman_compass_strip,
                     guoman_story_ui::update_story_overlay_ui,
                     sync_resource_nodes,
                     sync_maze_mechanisms,
@@ -1101,7 +1115,6 @@ fn main() -> AppExit {
                     sync_wave1_regional_citizens,
                     sync_empire_transit_convoys,
                     sync_convoy_ambush_raiders,
-                    sync_festival_sky_lanterns,
                 )
                     .chain(),
                 (
@@ -1139,7 +1152,7 @@ fn main() -> AppExit {
                     sync_tomb_dungeon_scene,
                     (tick_vfx_and_pools, tick_particle_pool).chain(),
                     update_camera,
-                    guoman_style::apply_art_style_preset.after(confectionery::reflected_light),
+                    guoman_style::apply_art_style_preset,
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
                     sync_distant_lod,
@@ -1154,7 +1167,6 @@ fn main() -> AppExit {
                     .chain(),
                 (
                     hud::systems(),
-                    guoman_story_ui::update_guoman_compass_strip,
                     guoman_story_ui::update_story_overlay_ui,
                     sync_resource_nodes,
                     sync_maze_mechanisms,
@@ -1607,12 +1619,7 @@ fn setup_scene(
     } else if let Some(ref enc_id) = cfg.story_encounter_id {
         let _ = initial_story.open_by_id(&art_style_lib, enc_id);
     }
-    guoman_story_ui::spawn_guoman_story_and_compass_ui(
-        &mut commands,
-        &asset_server,
-        &art_style_lib,
-        initial_story,
-    );
+    guoman_story_ui::spawn_story_ui(&mut commands, &asset_server, &art_style_lib, initial_story);
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -2054,6 +2061,7 @@ fn step_showcase_offscreen(
 #[derive(bevy::ecs::system::SystemParam)]
 struct LiveAuxParams<'w, 's> {
     input: Local<'s, live_input::InputBuffer>,
+    preview: Option<ResMut<'w, spec_playback::SpecPlaybackState>>,
     feedback: ResMut<'w, hud::Feedback>,
     conversation: Local<'s, confectionery::lens::Conversation>,
     dbg_state: ResMut<'w, HudDebugState>,
@@ -2191,7 +2199,7 @@ fn step_interactive_live(
     if keys.just_pressed(KeyCode::F3) {
         aux.dbg_state.visible = !aux.dbg_state.visible;
     }
-    if plain && keys.just_pressed(KeyCode::F12) {
+    if live_input::unmodified_no_shift(&keys) && keys.just_pressed(KeyCode::F12) {
         aux.anatomy_hud.open = !aux.anatomy_hud.open;
         aux.anatomy_hud.showcase_force = false;
     }
@@ -2211,7 +2219,7 @@ fn step_interactive_live(
         aux.m35_overlay.archviz_mode = !aux.m35_overlay.archviz_mode;
     }
     if focused
-        && plain
+        && live_input::ctrl_only(&keys)
         && !options_modal
         && !story_modal
         && keys.just_pressed(KeyCode::F8)
@@ -2505,6 +2513,17 @@ fn step_interactive_live(
     }
     if !aux.input.sample(sample, context, consumed_hud_click) {
         sim.push_log("【输入繁忙】本次操作未执行", [0.98, 0.44, 0.34]);
+    }
+
+    // A zero-tick press already belongs to this location. Release an old
+    // preview before the seller chooses a lens, including the first frame.
+    if let Some(preview) = aux.preview.as_deref_mut() {
+        preview.reserve_live_frame(
+            sim,
+            aux.input.has_route_request(),
+            &mut rig,
+            &mut aux.anatomy_hud,
+        );
     }
 
     // Cap backlog at 50 ms, including stalls. Never spin to repay an arbitrarily long pause.

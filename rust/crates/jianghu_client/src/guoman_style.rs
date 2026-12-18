@@ -633,6 +633,7 @@ pub struct ArtStyleWorldContext<'w> {
     tod: Option<Res<'w, TimeOfDay>>,
     sim_res: Option<Res<'w, SimRes>>,
     cam_mode: Option<Res<'w, CameraMode>>,
+    rig: Option<Res<'w, crate::CameraRig>>,
     cinema: Option<Res<'w, CinemaScopeState>>,
     gi_state: Option<Res<'w, AfterlightGiState>>,
 }
@@ -659,6 +660,7 @@ pub fn apply_art_style_preset(
             Option<&mut Exposure>,
             Option<&mut VolumetricFog>,
             Option<&mut AtmosphereEnvironmentMapLight>,
+            Has<IsDefaultUiCamera>,
         ),
         With<Camera3d>,
     >,
@@ -700,15 +702,17 @@ pub fn apply_art_style_preset(
         .as_deref()
         .is_some_and(|m| *m == CameraMode::ArchVizPerspective);
     let cinema_active = ctx.cinema.as_deref().is_some_and(|c| c.active);
-    let under_blind = sim_opt.is_some_and(|s| {
-        s.active_region == jianghu_world::WorldRegionId::QingheTown
-            && s.counter.phase != jianghu_sim::sim::confection::Sale::Ready
-    }) && cam_is_archviz
-        && cinema_active
-        && ctx
-            .cinema
-            .as_deref()
-            .is_some_and(|c| c.dof_focal_override.is_some());
+    let under_blind = match (
+        sim_opt,
+        ctx.rig.as_deref(),
+        ctx.cam_mode.as_deref(),
+        ctx.cinema.as_deref(),
+    ) {
+        (Some(sim), Some(rig), Some(mode), Some(cin)) => {
+            crate::confectionery::lens::at_counter_lens(sim, rig, mode, cin)
+        }
+        _ => false,
+    };
 
     let weather_regime = sim_opt
         .map(|s| s.weather.regime)
@@ -746,6 +750,26 @@ pub fn apply_art_style_preset(
     let reg_tint = sim_opt
         .map(|s| Vec3::from_array(s.active_region.atmosphere_tint_rgb()))
         .unwrap_or(Vec3::ONE);
+    let base_lux = lerp_f32(
+        photo.lighting.sun_illuminance_lux as f32,
+        guoman.lighting.sun_illuminance_lux as f32,
+        w,
+    );
+    let sun_lux = (base_lux * (1.0 - p).powf(1.24) + 3_800.0 * p) * w_sun_mul;
+    // In Qinghe the street and the awning share the same sky opening.
+    // Use the actual weather-adjusted sun on this frame. Fade the extra
+    // glow of the lamps as daylight takes over, keeping their flame and
+    // the cool fill on the shaded side of the silk.
+    let day = if !in_tomb
+        && !is_indoors
+        && !in_linan
+        && sim_opt.is_some_and(|s| s.active_region == jianghu_world::WorldRegionId::QingheTown)
+    {
+        let t = ((sun_lux - 7_000.) / 23_000.).clamp(0., 1.);
+        w * t * t * (3.0 - 2.0 * t)
+    } else {
+        0.
+    };
 
     // 1. Camera color grading (`AgX`), bloom, vignette, CAS, exposure, fog, IBL
     let blended_grade = build_blended_color_grading(&photo.color_grading, &guoman.color_grading, w);
@@ -753,11 +777,32 @@ pub fn apply_art_style_preset(
     let ev_guoman = f32::from(guoman.color_grading.exposure_ev100_x1000) * 0.001;
     let ev_delta = (ev_guoman - ev_photo) * w;
 
-    for (grade_opt, tone_opt, fog_opt, bloom_opt, vig_opt, cas_opt, exp_opt, vfog_opt, ibl_opt) in
-        &mut cam_q
+    for (
+        grade_opt,
+        tone_opt,
+        fog_opt,
+        bloom_opt,
+        vig_opt,
+        cas_opt,
+        exp_opt,
+        vfog_opt,
+        ibl_opt,
+        player_view,
+    ) in &mut cam_q
     {
+        let under_blind = under_blind && player_view;
         if let Some(mut grade) = grade_opt {
             *grade = blended_grade.clone();
+            if under_blind {
+                // Start from the current blend on every present. Never stack
+                // the close treatment or restore a stale style on release.
+                grade.shadows.contrast = 1.025;
+                grade.shadows.gain *= 0.938;
+                grade.shadows.saturation *= 0.94;
+                grade.highlights = grade.shadows;
+                grade.midtones.contrast *= 0.986;
+                grade.midtones.saturation *= 0.94;
+            }
         }
         if let Some(mut tone) = tone_opt {
             *tone = Tonemapping::AgX;
@@ -769,6 +814,9 @@ pub fn apply_art_style_preset(
                 bps_f32(guoman.color_grading.cas_sharpening_bps),
                 w,
             );
+            if under_blind {
+                cas.sharpening_strength = cas.sharpening_strength.min(0.25);
+            }
         }
         if let Some(mut vfog) = vfog_opt {
             let vrgb = lerp_vec3(
@@ -803,7 +851,7 @@ pub fn apply_art_style_preset(
             if in_linan {
                 intensity *= 0.68;
             }
-            bloom.intensity = intensity;
+            bloom.intensity = intensity * (1.0 - day * if under_blind { 0.39 } else { 0.53 });
             bloom.low_frequency_boost = lerp_f32(
                 bps_f32(photo.color_grading.bloom_low_freq_boost_bps),
                 bps_f32(guoman.color_grading.bloom_low_freq_boost_bps),
@@ -850,6 +898,7 @@ pub fn apply_art_style_preset(
             } else {
                 exp.ev100 = lerp_f32(ev_photo, ev_guoman, w) - p * 1.85;
             }
+            exp.ev100 += day * if under_blind { 0.11 } else { 0.24 };
         }
 
         if let Some(mut ibl) = ibl_opt {
@@ -956,7 +1005,7 @@ pub fn apply_art_style_preset(
     } else {
         Vec3::ZERO
     };
-    let sun_rgb = (day_sun_rgb.lerp(sunset_sun_rgb, sunset)
+    let sun_rgb = (day_sun_rgb.lerp(sunset_sun_rgb, sunset * (1.0 - 0.39 * day))
         * Vec3::new(
             1.0 - dusk_sq * 0.34,
             1.0 - dusk_sq * 0.22,
@@ -964,12 +1013,6 @@ pub fn apply_art_style_preset(
         )
         + ag_warm)
         .clamp(Vec3::new(0.28, 0.28, 0.36), Vec3::ONE);
-    let base_lux = lerp_f32(
-        photo.lighting.sun_illuminance_lux as f32,
-        guoman.lighting.sun_illuminance_lux as f32,
-        w,
-    );
-    let sun_lux = (base_lux * (1.0 - p).powf(1.24) + 3_800.0 * p) * w_sun_mul;
     let day_elev_deg = lerp_f32(
         f32::from(photo.lighting.sun_elevation_deg_x10) * 0.1,
         f32::from(guoman.lighting.sun_elevation_deg_x10) * 0.1,
@@ -1014,10 +1057,11 @@ pub fn apply_art_style_preset(
             rgb_u8_to_vec3(guoman.lighting.ambient_sky_color_rgb),
             w,
         );
+        let sky_warmth = sunset * (1.0 - 0.54 * day);
         let amb_mod = Vec3::new(
-            (amb_base.x + sunset * 0.14 - dusk_sq * 0.22) * reg_tint.x * w_amb_tint.x,
-            (amb_base.y - sunset * 0.04 - dusk_sq * 0.21) * reg_tint.y * w_amb_tint.y,
-            (amb_base.z - sunset * 0.12 - dusk_sq * 0.05) * reg_tint.z * w_amb_tint.z,
+            (amb_base.x + sky_warmth * 0.14 - dusk_sq * 0.22) * reg_tint.x * w_amb_tint.x,
+            (amb_base.y - sky_warmth * 0.04 - dusk_sq * 0.21) * reg_tint.y * w_amb_tint.y,
+            (amb_base.z - sky_warmth * 0.12 - dusk_sq * 0.05) * reg_tint.z * w_amb_tint.z,
         )
         .clamp(Vec3::new(0.16, 0.18, 0.25), Vec3::ONE);
         amb.color = Color::srgb(amb_mod.x, amb_mod.y, amb_mod.z);
@@ -1075,11 +1119,12 @@ pub fn apply_art_style_preset(
             pl.intensity = 0.0;
         } else {
             let flicker = 1.0 + (sim_t * 7.3 + lp.prop_idx as f32 * 1.9).sin() * 0.09;
-            pl.intensity = lp.base_intensity * flicker * lantern_warmth;
+            pl.intensity = lp.base_intensity * flicker * lantern_warmth * (1.0 - day * 0.46);
             pl.color = lantern_color;
         }
     }
-    let lamp_mul = (0.34 + sunset * 1.9 + dusk_sq * 4.4) * 2.75 * lantern_warmth;
+    let lamp_mul =
+        (0.34 + sunset * 1.9 + dusk_sq * 4.4) * 2.75 * lantern_warmth * (1.0 - day * 0.72);
     for (dl, mut pl) in &mut dusk_lights_q {
         let flicker = 1.0 + (sim_t * 6.1 + dl.phase).sin() * 0.08;
         pl.intensity = dl.base_intensity * lamp_mul * flicker;
@@ -1184,6 +1229,193 @@ pub fn apply_art_style_preset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qinghe_keeps_the_lamp_local_while_sunlight_reaches_the_street() {
+        use jianghu_sim::{SimWorld, WeatherRegime};
+
+        let mut world = World::new();
+        let mut sim = SimWorld::new(42, 512, 96, &jianghu_core::ContentRegistry::default());
+        sim.weather.regime = WeatherRegime::ClearSunlit;
+        assert!(!sim.player.is_indoors);
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(GuomanArtStyleLibrary::default());
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(TimeOfDay::default());
+        let sun = world
+            .spawn((SunLight, DirectionalLight::default(), Transform::default()))
+            .id();
+        let view = world
+            .spawn((Camera3d::default(), Bloom::NATURAL, Exposure { ev100: 12. }))
+            .id();
+        let lamp = world
+            .spawn((
+                DuskLampLight {
+                    base_intensity: 100.,
+                    phase: 0.,
+                },
+                PointLight::default(),
+            ))
+            .id();
+        let sample = |world: &mut World, p| {
+            world.resource_mut::<TimeOfDay>().phase = p;
+            world.run_system_cached(apply_art_style_preset).unwrap();
+            let key = world.get::<DirectionalLight>(sun).unwrap();
+            (
+                key.illuminance,
+                key.color.to_srgba().green,
+                world.get::<PointLight>(lamp).unwrap().intensity,
+                world.get::<Bloom>(view).unwrap().intensity,
+                world.get::<Exposure>(view).unwrap().ev100,
+            )
+        };
+        let street = sample(&mut world, 0.46);
+        assert!((30_000.0..32_000.).contains(&street.0));
+        assert!((0.76..0.82).contains(&street.1));
+        assert!((250.0..350.0).contains(&street.2));
+        assert!((0.10..0.14).contains(&street.3));
+        let night = sample(&mut world, 1.);
+        assert!((night.0 - 3800.).abs() < 1.);
+        assert!((night.3 - 0.305).abs() < 0.001);
+        assert!(night.2 > street.2 * 4.);
+        assert_eq!(sample(&mut world, 0.46), street);
+        world.resource_mut::<SimRes>().0.weather.regime = WeatherRegime::MonsoonSquall;
+        let rain = sample(&mut world, 0.46);
+        assert!(rain.0 < street.0 && rain.2 > street.2 && rain.2 < night.2);
+        world.resource_mut::<SimRes>().0.weather.regime = WeatherRegime::ClearSunlit;
+        world.resource_mut::<SimRes>().0.player.is_indoors = true;
+        let room = sample(&mut world, 0.46);
+        assert!(room.2 > street.2 * 3. && room.3 > street.3 * 2.);
+        assert!(room.4 < street.4);
+        world.resource_mut::<SimRes>().0.player.is_indoors = false;
+        world
+            .resource_mut::<ActiveArtStyle>()
+            .set_style(ArtStyleOption::SongPhotoreal, true);
+        let natural = sample(&mut world, 0.46);
+        assert!((natural.3 - 0.1768).abs() < 0.0001);
+        assert!(natural.2 > street.2 * 2.);
+    }
+
+    #[test]
+    fn qinghe_holds_the_grade_and_releases_to_the_current_style() {
+        use crate::confectionery::lens::{counter_pose, scale_shadows};
+        use jianghu_sim::{SimWorld, sim::confection::Sale};
+
+        let mut world = World::new();
+        let mut sim = SimWorld::new(42, 512, 96, &jianghu_core::ContentRegistry::default());
+        sim.counter.phase = Sale::Quote;
+        let mut rig = crate::CameraRig::new(Vec3::ZERO);
+        rig.archviz_pose = counter_pose(&sim);
+        assert!(rig.archviz_pose.is_some());
+        let library = GuomanArtStyleLibrary::default();
+        let street = |k| {
+            build_blended_color_grading(
+                &library.photoreal().color_grading,
+                &library.guoman().color_grading,
+                k,
+            )
+        };
+        let (scroll, natural) = (street(1.), street(0.));
+        world.insert_resource(library);
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(rig);
+        world.insert_resource(CameraMode::ArchVizPerspective);
+        world.insert_resource(CinemaScopeState {
+            active: true,
+            dof_focal_override: Some(1.25),
+            ..default()
+        });
+        world.spawn((
+            SunLight,
+            DirectionalLight::default(),
+            bevy::light::CascadeShadowConfigBuilder::default().build(),
+        ));
+        let view = world
+            .spawn((
+                Camera3d::default(),
+                IsDefaultUiCamera,
+                bevy::pbr::ScreenSpaceAmbientOcclusion::default(),
+                bevy::pbr::ContactShadows {
+                    linear_steps: 21,
+                    thickness: 0.08,
+                    length: 0.45,
+                },
+                ColorGrading::default(),
+                ContrastAdaptiveSharpening::default(),
+            ))
+            .id();
+        let other = world
+            .spawn((Camera3d::default(), ColorGrading::default()))
+            .id();
+        // Both systems run after the camera. Exercise both legal orders,
+        // repeated presents, a style change during the quote and a manual
+        // exit while the sale is still open.
+        for i in 0..10 {
+            if i == 4 {
+                world
+                    .resource_mut::<ActiveArtStyle>()
+                    .set_style(ArtStyleOption::SongPhotoreal, true);
+            }
+            if i == 7 {
+                world.resource_mut::<crate::CameraRig>().archviz_pose = None;
+            }
+            if i % 2 == 0 {
+                world.run_system_cached(scale_shadows).unwrap();
+                world.run_system_cached(apply_art_style_preset).unwrap();
+            } else {
+                world.run_system_cached(apply_art_style_preset).unwrap();
+                world.run_system_cached(scale_shadows).unwrap();
+            }
+            let g = world.get::<ColorGrading>(view).unwrap();
+            let cas = world
+                .get::<ContrastAdaptiveSharpening>(view)
+                .unwrap()
+                .sharpening_strength;
+            let expected = if i < 4 { &scroll } else { &natural };
+            let outside = world.get::<ColorGrading>(other).unwrap();
+            assert_eq!(outside.shadows, expected.shadows);
+            assert_eq!(g.shadows, g.highlights);
+            assert_eq!(g.midtones.gamma, expected.midtones.gamma);
+            assert!(g.shadows.saturation < g.midtones.saturation);
+            if i < 7 {
+                assert!(
+                    g.shadows.gain < expected.shadows.gain,
+                    "lost portrait at {i}"
+                );
+                assert!((cas - 0.25).abs() < 1e-6, "portrait sharpen at {i}");
+            } else {
+                assert_eq!(g.shadows, natural.shadows);
+                assert_eq!(g.midtones, natural.midtones);
+                assert!((cas - 0.42).abs() < 1e-6, "street sharpen at {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn scroll_blend_keeps_paper_neutral_and_the_jade_swatches_distinct() {
+        // The temperature/tint controls offset the CIE white point. Check the
+        // actual transform used by the view, before AgX and illumination.
+        let lib = GuomanArtStyleLibrary::default();
+        for step in 0..=32 {
+            let grade = build_blended_color_grading(
+                &lib.photoreal().color_grading,
+                &lib.guoman().color_grading,
+                step as f32 / 32.0,
+            );
+            let balance = bevy::render::view::ColorGradingUniform::from(grade).balance;
+            let paper = balance * Vec3::ONE;
+            assert!(
+                (paper - Vec3::ONE).abs().max_element() < 0.06,
+                "step {step}: {paper:?}"
+            );
+            let coat = balance * Vec3::new(0.052, 0.132, 0.121);
+            assert!(
+                coat.y > coat.z && coat.z > 1.7 * coat.x,
+                "step {step}: {coat:?}"
+            );
+        }
+    }
 
     #[test]
     fn embedded_presets_parse_validate_and_enforce_agx_continuity() {

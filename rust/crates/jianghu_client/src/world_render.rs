@@ -38,8 +38,11 @@ use jianghu_world::{
     river_center_z, river_half_width,
 };
 use std::f32::consts::TAU;
+mod awning;
 mod cart;
 mod market;
+mod sky;
+pub(crate) use sky::sync_festival_sky_lanterns;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CutawayRule {
@@ -290,9 +293,6 @@ pub struct FestivalLanternVis {
     pub seed_z: f32,
     pub seed_y: f32,
 }
-
-#[derive(Resource)]
-pub struct FestivalLanternMaterial(pub Handle<StandardMaterial>);
 
 #[derive(Resource, Default)]
 pub struct TimeOfDay {
@@ -3160,37 +3160,7 @@ pub fn spawn_settlement(
         ));
     }
 
-    // 9. M60 Zero-Allocation 48-Lantern 3D Floating *Kongming* Sky-Lantern Pool (`元宵鳌山 / 中秋拜月 / 清明`)
-    // Refined delicate lantern scale (`0.16 x 0.30 m`) distributed across an open `7.5..24 m` sky ring!
-    let sky_lantern_mesh = meshes.add(Cylinder::new(0.16, 0.30));
-    let sky_lantern_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 0.78, 0.34, 0.94),
-        emissive: LinearRgba::new(4.2, 2.2, 0.45, 1.0),
-        perceptual_roughness: 0.35,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
-    commands.insert_resource(FestivalLanternMaterial(sky_lantern_mat.clone()));
-    for i in 0..48u8 {
-        let fi = f32::from(i);
-        let ang = fi * 2.399_963_2; // Golden-angle sky distribution for even coverage!
-        let rad = 7.5 + ((fi * 7.13).sin() * 0.5 + 0.5) * 16.5;
-        let sx = ang.cos() * rad;
-        let sz = ang.sin() * rad;
-        let sy = ((fi * 5.29).sin() * 0.5 + 0.5) * 11.5;
-        commands.spawn((
-            FestivalLanternVis {
-                idx: i,
-                seed_x: sx,
-                seed_z: sz,
-                seed_y: sy,
-            },
-            Mesh3d(sky_lantern_mesh.clone()),
-            MeshMaterial3d(sky_lantern_mat.clone()),
-            Transform::from_xyz(0.0, -40.0, 0.0),
-            Visibility::Hidden,
-        ));
-    }
+    sky::lanterns(commands, meshes, materials, &tex.lantern_paper);
 
     // --- 10d. M39 Rich Northern Song Calligraphic Signage (`匾额 / 酒旗 / 楹联 / 水牌 / 中堂画轴`) BOTH Outdoors & Indoors! ---
     let sign_quad = meshes.add(Rectangle::new(1.0, 1.0));
@@ -3746,70 +3716,15 @@ pub fn spawn_settlement(
         }
     }
 
-    // --- 14. Two-Tone Bazaar Cloth-Awning Stalls ---
-    for (idx, st) in scene.stalls.iter().enumerate() {
-        let sx = m(st.half_w_mm) * 2.0;
-        let sz = m(st.half_d_mm) * 2.0;
-        let cx = m(st.x_mm);
-        let cz = m(st.z_mm);
-        let cloth = tex.linen_fabric.to_material(
-            materials,
-            Color::srgb(
-                st.canopy_rgb[0] * 0.70,
-                st.canopy_rgb[1] * 0.70,
-                st.canopy_rgb[2] * 0.70,
-            ),
-            0.88,
-            0.0,
-        );
-        let stripe = tex.linen_fabric.to_material(
-            materials,
-            Color::srgb(
-                st.stripe_rgb[0] * 0.70,
-                st.stripe_rgb[1] * 0.70,
-                st.stripe_rgb[2] * 0.70,
-            ),
-            0.88,
-            0.0,
-        );
-        // M75 Headroom Fix: keep bazaar stall front clearance >= 2.26 m so tall armored
-        // guards (`WarlordHu` 191 cm + helmet crest) never clip through cloth awnings!
-        for post in layout::stall_posts(st) {
-            let (x, z) = post.centre;
-            let h = if z < st.z_mm { 2.86 } else { 2.48 };
-            let r = m(post.half.0);
-            commands.spawn((
-                Mesh3d(cyl_m.clone()),
-                MeshMaterial3d(dark_timber_mat.clone()),
-                Transform::from_xyz(m(x), h * 0.5, m(z)).with_scale(Vec3::new(r, h, r)),
-            ));
-        }
-        let awning_mesh = meshes.add(tiled_box_mesh(sx + 0.50, 0.09, sz + 0.56, 0.85));
-        let stripe_mesh = meshes.add(tiled_box_mesh(sx * 0.28, 0.04, sz + 0.58, 0.85));
-        commands.spawn((
-            Mesh3d(awning_mesh),
-            MeshMaterial3d(cloth.clone()),
-            Transform::from_xyz(cx, 2.70, cz).with_rotation(Quat::from_rotation_x(0.14)),
-        ));
-        commands.spawn((
-            Mesh3d(stripe_mesh),
-            MeshMaterial3d(stripe.clone()),
-            Transform::from_xyz(cx, 2.75, cz).with_rotation(Quat::from_rotation_x(0.14)),
-        ));
-        commands.spawn((
-            Mesh3d(cube_m.clone()),
-            MeshMaterial3d(cloth),
-            Transform::from_xyz(cx, 2.40, cz + sz * 0.5 + 0.22).with_scale(Vec3::new(
-                sx + 0.50,
-                0.28,
-                0.08,
-            )),
-            BannerFlutter {
-                base_x: cx,
-                phase: idx as f32 * 1.4,
-            },
-        ));
-    }
+    // Linen and timber share the same bearing lines as the street survey.
+    awning::spawn(
+        commands,
+        meshes,
+        materials,
+        tex,
+        &dark_timber_mat,
+        &scene.stalls,
+    );
 
     // --- 15. Eight-Species Botanical Mixed Forest (multi-limb deep bark + spherical-normal alpha-cutout spray cards) ---
     let trunk_mat = tex
@@ -5805,16 +5720,17 @@ pub fn spawn_settlement(
     }
 
     // --- 19. Ambient soaring white canal egrets (*白鹭*, sculpted swept-wing silhouettes) & fireflies ---
-    let egret_mat = materials.add(StandardMaterial {
+    let egret = StandardMaterial {
         base_color: Color::srgb(0.92, 0.92, 0.89),
         perceptual_roughness: 0.72,
         cull_mode: None,
         ..default()
-    });
+    };
     let egret_body_m = meshes.add(build_egret_body_mesh());
     let egret_wing_l = meshes.add(build_egret_wing_mesh(-1.0));
     let egret_wing_r = meshes.add(build_egret_wing_mesh(1.0));
     for i in 0..12 {
+        let egret_mat = materials.add(egret.clone());
         let phase = i as f32 * 0.92;
         let center = match i % 3 {
             0 => Vec2::new(-2.0, 15.6),
@@ -5831,6 +5747,7 @@ pub fn spawn_settlement(
                     speed: 0.28 + (i % 3) as f32 * 0.06,
                     phase,
                 },
+                sky::Flight(egret_mat.clone()),
                 Transform::from_xyz(center.x, 9.0, center.y),
                 Visibility::Visible,
             ))
@@ -6704,78 +6621,6 @@ pub fn sync_m3_atmosphere_and_traffic(
             let s = 0.095 + (fi % 3.0) * 0.028;
             tf.scale = Vec3::splat(s);
         }
-    }
-}
-
-/// M60 Animates the 48 rising 3D *Kongming* festival sky-lanterns around the player during
-/// Northern Song seasonal festivals (`元宵鳌山 / 中秋拜月 / 端阳竞渡 / 清明踏青`).
-pub fn sync_festival_sky_lanterns(
-    sim_res: Res<crate::SimRes>,
-    tod: Res<TimeOfDay>,
-    lan_mat_res: Option<Res<FestivalLanternMaterial>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    cam_q: Query<&GlobalTransform, With<Camera3d>>,
-    mut lan_q: Query<(&FestivalLanternVis, &mut Transform, &mut Visibility)>,
-) {
-    let sim = &sim_res.0;
-    let t = sim.tick as f32 / 60.0;
-    let fest = sim.festivals.active;
-    let active_n = sim.festivals.lantern_count;
-    let dusk_boost = (0.35 + tod.phase * 1.15).clamp(0.35, 1.5);
-    let show_outdoor = !sim.active_tomb.active_inside
-        && !sim.player.is_indoors
-        && (sim.festivals.manual_override_ticks > 0 || tod.phase >= 0.45);
-    let cam_pos = cam_q.single().ok().map(|gt| gt.translation());
-
-    if let Some(lm) = lan_mat_res
-        && let Some(mut mat) = materials.get_mut(&lm.0)
-    {
-        let rgb = fest.lantern_rgb();
-        mat.base_color = Color::srgba(rgb[0], rgb[1], rgb[2], 0.92);
-        mat.emissive = LinearRgba::new(
-            rgb[0] * 4.4 * dusk_boost,
-            rgb[1] * 2.8 * dusk_boost,
-            rgb[2] * 1.1 * dusk_boost,
-            1.0,
-        );
-    }
-
-    let px = m(sim.player.x_mm);
-    let py = m(sim.player.elevation_mm);
-    let pz = m(sim.player.z_mm);
-    for (fl, mut tf, mut vis) in &mut lan_q {
-        if !show_outdoor || fl.idx >= active_n {
-            *vis = Visibility::Hidden;
-            continue;
-        }
-        let fi = f32::from(fl.idx);
-        let rise_h = (fl.seed_y + t * (0.68 + (fi % 4.0) * 0.12)).rem_euclid(12.0);
-        let sway_x = (t * 0.65 + fi * 0.9).sin() * 1.15;
-        let sway_z = (t * 0.55 + fi * 1.3).cos() * 1.15;
-        let pos = Vec3::new(
-            px + fl.seed_x + sway_x,
-            py + 4.8 + rise_h,
-            pz + fl.seed_z + sway_z,
-        );
-        // Camera lens clearance guard: never allow any sky-lantern within 6.2 m of the active camera!
-        if cam_pos.is_some_and(|cp| cp.distance_squared(pos) < 6.2 * 6.2) {
-            *vis = Visibility::Hidden;
-            continue;
-        }
-        *vis = Visibility::Visible;
-        tf.translation = pos;
-        tf.rotation = Quat::from_euler(
-            EulerRot::XYZ,
-            (t * 0.8 + fi).sin() * 0.08,
-            t * 0.4 + fi,
-            (t * 0.7 + fi).cos() * 0.08,
-        );
-        let sc = if fest == jianghu_sim::SongFestivalId::QingmingOuting {
-            0.62 // Delicate floating spring blossom lanterns
-        } else {
-            0.95 + (fi % 3.0) * 0.14
-        };
-        tf.scale = Vec3::splat(sc);
     }
 }
 

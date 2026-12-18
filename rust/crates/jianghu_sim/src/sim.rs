@@ -2025,7 +2025,8 @@ impl SimWorld {
             self.recompute_hero_stats();
         }
         if let Some(act_code) = intent.biopic_action {
-            let shichen = ((self.solar_hour_bps as usize * 12) / 10_000).min(11) as u8;
+            let shichen =
+                crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
             let (msg, rgb) = self.biopic.execute_action(
                 act_code,
                 u32::from(self.day_count),
@@ -2036,7 +2037,8 @@ impl SimWorld {
             self.push_log(msg, rgb);
         }
         if self.tick.is_multiple_of(180) {
-            let shichen = ((self.solar_hour_bps as usize * 12) / 10_000).min(11) as u8;
+            let shichen =
+                crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
             self.biopic.on_shichen_tick(
                 u32::from(self.day_count),
                 shichen,
@@ -4302,16 +4304,14 @@ impl SimWorld {
         self.solar_hour_bps = ((phase_01.clamp(0.0, 0.999) * 10_000.0) as u16).min(9_999);
     }
 
-    /// Northern Song traditional 12-shichen solar hour badge derived purely from `solar_hour_bps`.
+    /// Local double hour used in both the almanac and the recorded trace.
     pub const fn solar_shichen_zh(&self) -> &'static str {
-        match self.solar_hour_bps {
-            0..=1_499 => "晨曦 · 卯时",
-            1_500..=2_999 => "晴昼 · 辰时",
-            3_000..=4_499 => "日丽 · 午时",
-            4_500..=6_199 => "暮晖 · 申时",
-            6_200..=7_799 => "晚霞 · 酉时",
-            _ => "华灯 · 戌时",
-        }
+        const HOURS: [&str; 12] = [
+            "卯时", "辰时", "巳时", "午时", "未时", "申时", "酉时", "戌时", "亥时", "子时", "丑时",
+            "寅时",
+        ];
+        HOURS[crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps)
+            as usize]
     }
 
     /// Reserve the landing for a regional transfer before advancing the travel clock.

@@ -5,6 +5,12 @@
 //   2. Organic fractured Song granite/sandstone cliff rock exclusively on steep crags (zero zebra stripes)
 //   3. Four-Season botanical ridge palette coupling (Spring jade/blossom, Summer emerald, Autumn maple/ginkgo, Winter snowline)
 //   4. Balanced Rayleigh *Qinglv Shanshui* (`青绿山水`) atmospheric aerial perspective scatter
+@if(DISTANCE_FOG) import bevy_pbr::render::{
+    mesh_view_bindings::fog,
+    mesh_view_types,
+    pbr_functions::apply_fog,
+    pbr_types,
+};
 import bevy_pbr::render::{
     forward_io::{FragmentOutput, VertexOutput},
     mesh_view_bindings::view,
@@ -14,7 +20,7 @@ import bevy_pbr::render::{
 
 struct SongMacroTerrainParams {
     // x = season_idx (0=Spring, 1=Summer, 2=Autumn, 3=Winter),
-    // y = wetness (0..1 live weather), z = mist_density (0..1), w = time_sec
+    // y = wetness (0..1 live weather), z = mist_density (0..1), w = lake_air (0..1)
     season_weather: vec4<f32>,
     // rgb = linear Rayleigh aerial scatter horizon tint (Qinglv Shanshui cool mineral-azure),
     // w = haze_strength (default ~0.46)
@@ -60,6 +66,32 @@ fn fbm4(p: vec2<f32>) -> f32 {
     return sum / 0.9375;
 }
 
+// The paving, canopy and actors share one short, linear view fog.
+// At the waterline use it unchanged. In high ground beyond the bank,
+// separate the lower mist from the longer path of light between hills.
+// Join the near segment with matching value and first derivative.
+fn hillside_fog(distance_m: f32, start: f32, end: f32, height_m: f32, mist: f32) -> f32 {
+    let x = max((distance_m - start) / max(0.001, end - start), 0.0);
+    let near = 0.39;
+    let u = max(0.0, x - near);
+    let ridge = smoothstep(3.0, 96.0, height_m);
+    let clear = mix(0.32, 0.61, ridge) * (1.0 - 0.42 * mist);
+    let thin = 0.155 + 0.20 * mist;
+    let deep = (1.0 / (1.0 - near) - clear * thin) / (1.0 - clear);
+    let transmission = (1.0 - near) * mix(exp(-u * deep), exp(-u * thin), clear);
+    let falloff = 1.0 - transmission * (1.0 - smoothstep(1750.0, 2390.0, distance_m));
+    return select(falloff, x, x <= near);
+}
+
+// Bring the sun-tinted mist off the upper slopes. The foreshore
+// shares the view fog all the way across the mouth of the canal.
+// High ridges return the value of the local fog in cooler pigments.
+fn mountain_air(height_m: f32, path: f32, lake: f32) -> f32 {
+    let rise = smoothstep(4., 42., height_m);
+    let depth = smoothstep(0.39, 1.31, path);
+    return rise * depth * lake;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, is_front);
@@ -102,7 +134,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let rock_fissure = fbm4(rock_coord);
     let rock_crag = vnoise(vec2(wp.x * 0.28 - wp.z * 0.22, wp.y * 0.32));
     let rock_micro = vnoise(vec2(wp.x * 0.92 + wp.z * 0.74, wp.y * 0.86));
-    let cliff_mask = smoothstep(0.20, 0.52, slope + (rock_fissure - 0.5) * 0.22);
+    // Ground and skirts carry one in the alpha channel. The separate
+    // crown batch shares their weather but has no exposed rock.
+    let ground = in.color.a;
+    let cliff_mask = ground * smoothstep(0.20, 0.52, slope + (rock_fissure - 0.5) * 0.22);
 
     // Perturb world normal slightly with tree-crown / cliff-crag slope so sun casts crisp macro micro-relief!
     let eps = 0.65;
@@ -186,6 +221,39 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let aerial_t = clamp((1.0 - exp(-dist_km * haze_k)) * 0.54 + valley_mist * clamp(dist_km * 1.1, 0.0, 0.8), 0.0, 0.56);
     let haze_rgb = mix(macro_cfg.haze_tint.rgb, vec3(0.36, 0.44, 0.52), mist * 0.40 + winter_boost * 0.25);
     lit = vec4(mix(lit.rgb, haze_rgb, aerial_t), lit.a);
+
+    @if(DISTANCE_FOG) {
+        let flag = pbr_types::STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
+        if macro_cfg.season_weather.w > 0.0 && !pbr.is_orthographic
+            && (pbr.material.flags & flag) != 0u && fog.mode == mesh_view_types::FOG_MODE_LINEAR {
+            // Change only the fraction of light transmitted. Use the
+            // actual triangle, cascades, sun and camera for scatter.
+            var layer = fog;
+            let near = fog.be.x;
+            let far = fog.be.y;
+            let strength = hillside_fog(cam_dist, near, far, wp.y, mist);
+            let linear = clamp((cam_dist - near) / max(0.001, far - near), 0.0, 1.0);
+            if linear > 0.39 {
+                layer.base_color.a *= mix(1.0, strength / linear, macro_cfg.season_weather.w);
+                let path = (cam_dist - near) / max(0.001, far - near);
+                let lift = mountain_air(wp.y, path, macro_cfg.season_weather.w);
+                let value = dot(layer.base_color.rgb, vec3(0.2126, 0.7152, 0.0722));
+                let mineral = vec3(0.67, 1.045, 1.53) * value;
+                layer.base_color = vec4(mix(layer.base_color.rgb, mineral, 0.78 * lift), layer.base_color.a);
+                // Keep the real light direction and shadow, but soften
+                // the excess additive sun already present in the horizon.
+                layer.directional_light_color.a *= 1.0 - 0.87 * lift;
+                // The crowns stand proud of the mist pooled in the
+                // valleys. Keep their seasonal colour and depth cues.
+                let shelter = (1. - ground) * macro_cfg.season_weather.w
+                    * smoothstep(0.39, 1.03, path) * (1. - 0.56 * mist);
+                layer.base_color.a *= 1. - 0.22 * shelter;
+                layer.directional_light_color.a *= 1. - 0.55 * shelter;
+            }
+            lit = apply_fog(layer, lit, wp, view.world_position.xyz, pbr.frag_coord.xy);
+            pbr.material.flags = pbr.material.flags & (~flag);
+        }
+    }
 
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr, lit);

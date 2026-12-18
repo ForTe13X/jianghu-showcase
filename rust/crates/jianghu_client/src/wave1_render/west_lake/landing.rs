@@ -32,7 +32,21 @@ fn strip(b: &mut Batch, x: [f32; 2], a: Station, d: Station) {
         edge(lo, d.1, d.0),
         edge(hi, d.1, d.0),
     ];
-    b.face(&[nw, sw, se, ne]);
+    if a.1 == a.2 || d.1 == d.2 {
+        b.face(&[nw, sw, se, ne]);
+    } else {
+        // Cut two narrow shoulders for the caulking. All three strips
+        // are exactly on the surveyed plane, even when the ramp folds.
+        let rim = 0.015 / (hi - lo);
+        for [l, r] in [[0., rim], [rim, 1. - rim], [1. - rim, 1.]] {
+            b.face(&[
+                nw.lerp(ne, l),
+                sw.lerp(se, l),
+                sw.lerp(se, r),
+                nw.lerp(ne, r),
+            ]);
+        }
+    }
     b.face(&[nw0, ne0, se0, sw0]);
     // Taper to a real edge on the boat and on the pier. Both runs
     // end in a triangle. No coincident end caps at the inner seams.
@@ -77,10 +91,22 @@ pub(super) fn ramp() -> Work {
             lo + width - if i == 4 { 0. } else { 0.002 },
         ];
         strip(&mut s.metal, edges, stations[0], stations[1]);
+        let first = s.boards.points.len();
         s.boards.timber(Vec3::Z, 26 + i, 0.89, |b| {
             for pair in stations[1..6].windows(2) {
                 strip(b, edges, pair[0], pair[1]);
             }
+        });
+        s.boards.glaze(first, |p, n| {
+            if n.y < 0.5 {
+                return Vec3::new(0.30, 0.28, 0.25);
+            }
+            let distance = (p.x - edges[0]).min(edges[1] - p.x);
+            if distance < 0.001 {
+                return Vec3::new(0.23, 0.21, 0.20);
+            }
+            // Foot traffic wears the centre boards pale.
+            Vec3::splat([0.70, 0.91, 1.05, 0.95, 0.72][i])
         });
         strip(&mut s.metal, edges, stations[5], stations[6]);
     }
@@ -135,7 +161,7 @@ pub(super) fn platform() -> Work {
     );
     for sign in [-1., 1.] {
         let z = sign * (length - edge) * 0.5;
-        s.boards
+        s.wet
             .timber(Vec3::X, usize::from(sign > 0.) + 10, 0.68, |b| {
                 board(b, -w * 0.5, w * 0.5, z, edge)
             });
@@ -167,8 +193,13 @@ pub(super) fn platform() -> Work {
             if ab[0] == ab[1] {
                 continue;
             }
+            let first = s.boards.points.len();
             s.boards.timber(Vec3::X, 3 * i + j, 0.94, |b| {
                 board(b, ab[0] + 0.002, ab[1] - 0.002, z, pitch - 0.004)
+            });
+            s.boards.glaze(first, |_, n| {
+                // Dark end grain and the lower edge of each reveal.
+                Vec3::splat(if n.y > 0.94 { 1. } else { 0.36 })
             });
             for x in [ab[0] + 0.041, ab[1] - 0.041] {
                 let ring: [Vec3; 8] = std::array::from_fn(|n| {
@@ -300,6 +331,71 @@ mod tests {
         }
         let expected = m(z0 - lake::PLANK[0].0) * (2. * m(lake::GANGWAY_HALF) - 0.004 * 4.);
         assert!((area - expected).abs() < 0.0008);
+    }
+
+    #[test]
+    fn linan_caulk_and_wear_follow_the_five_moving_boards() {
+        let m = ramp().boards.mesh();
+        let Some(VertexAttributeValues::Float32x4(color)) = m.attribute(Mesh::ATTRIBUTE_COLOR)
+        else {
+            panic!("missing plank stains");
+        };
+        let Some(VertexAttributeValues::Float32x3(points)) = m.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("missing board positions");
+        };
+        let Some(VertexAttributeValues::Float32x3(normals)) = m.attribute(Mesh::ATTRIBUTE_NORMAL)
+        else {
+            panic!("missing board normals");
+        };
+        let w = lake::GANGWAY_HALF as f32 * 0.001;
+        let mut dark = [0; 5];
+        let mut worn = [0; 5];
+        for ((p, n), c) in points.iter().zip(normals).zip(color) {
+            assert_eq!(c[3], 1.);
+            assert!(c.iter().all(|v| v.is_finite() && *v > 0.));
+            if n[1] < 0.5 {
+                continue;
+            }
+            let pitch = (p[0] + w) * 2.5 / w;
+            let i = (pitch as usize).min(4);
+            if (pitch - pitch.round()).abs() < 0.012 {
+                assert!(c[0] < 0.3);
+                dark[i] += 1;
+            } else {
+                assert!(c[0] > 0.5);
+                worn[i] += 1;
+            }
+        }
+        assert!(dark.iter().all(|n| *n >= 8));
+        assert!(worn.iter().all(|n| *n >= 8));
+    }
+
+    #[test]
+    fn linan_wet_sill_frames_the_passage_without_a_second_floor() {
+        let fixed = platform();
+        let pier = lake::PIER;
+        let half = m(pier.rect.south - pier.rect.north) * 0.5;
+        // The weathered end board extends across the berth. There is a
+        // matching one at the foot of the shore gate. Neither changes
+        // the survey. Fasteners on the planks sit above this cut.
+        let area = |b: &Batch, side: f32| {
+            b.facets()
+                .filter_map(|[a, b, c]| {
+                    let normal = (b - a).cross(c - a);
+                    (normal.y > 0.
+                        && [a, b, c]
+                            .iter()
+                            .all(|v| v.y == 0. && v.z * side >= half - 0.185))
+                    .then_some(normal.y * 0.5)
+                })
+                .sum::<f32>()
+        };
+        for side in [-1., 1.] {
+            let top = m(pier.rect.right - pier.rect.left) * (0.185 - 0.008);
+            assert!((area(&fixed.wet, side) - top).abs() < 0.0001);
+            assert_eq!(area(&fixed.boards, side), 0.);
+        }
     }
 
     #[test]

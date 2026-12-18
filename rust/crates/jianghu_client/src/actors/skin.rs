@@ -1,7 +1,8 @@
-//! Use measured optical data only on a fitted performer. Every other
-//! mesh, including the same source model on a background resident, keeps
-//! its original material. The shared source images still get their mips.
-use crate::confectionery::performance::Performer;
+//! Bind actor-local finishes to the fitted traveller, Zhang and Gu.
+//! Other instances of the same GLB keep the shared source material.
+use crate::{
+    confectionery::performance::Performer, guoman_style::ActiveArtStyle, wave1_render::LakeResident,
+};
 use bevy::{
     mesh::skinning::SkinnedMesh,
     pbr::{ExtendedMaterial, MaterialExtension},
@@ -17,6 +18,11 @@ pub(crate) struct Tissue {
     // RGB weights of the neighbouring probes, followed by step in mm.
     #[uniform(100)]
     profile: Vec4,
+    // Same binding, independently reversible as the art preset changes.
+    #[uniform(100)]
+    wash: f32,
+    #[uniform(100)]
+    layer: u32,
 }
 
 impl MaterialExtension for Tissue {
@@ -25,7 +31,15 @@ impl MaterialExtension for Tissue {
     }
 }
 
-fn optical(mut base: StandardMaterial) -> Skin {
+fn wash_weight(style: Option<&ActiveArtStyle>) -> f32 {
+    style
+        .map(|s| s.guoman_blend)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.)
+        .clamp(0., 1.)
+}
+
+fn optical(mut base: StandardMaterial, wash: f32) -> Skin {
     // Select the PBR transmission path. Actual transport is per vertex.
     base.diffuse_transmission = 0.1;
     base.thickness = 0.028;
@@ -33,12 +47,67 @@ fn optical(mut base: StandardMaterial) -> Skin {
         base,
         extension: Tissue {
             profile: Vec4::new(0.48, 0.25, 0.13, 3.65),
+            wash,
+            layer: Layer::Skin as u32,
         },
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+enum Layer {
+    Skin = 0,
+    Cloth = 1,
+    Mantle = 2,
+    Hair = 3,
+}
+
+impl Layer {
+    // These are the glTF nodes actually drawn on a fitted actor. The
+    // fallback sash stays under the uniform system's own control.
+    fn for_node(node: &str) -> Option<Self> {
+        match node.rsplit_once("_27j_")?.1 {
+            "BodyMesh" => Some(Self::Skin),
+            "OuterGarment" | "InnerShirt" | "SongJiaolingLapel" | "SongInnerCollar" => {
+                Some(Self::Cloth)
+            }
+            "SongRiverMantle" => Some(Self::Mantle),
+            "SongHairCap" | "Topknot" => Some(Self::Hair),
+            _ => None,
+        }
+    }
+
+    fn bind(self, base: StandardMaterial, wash: f32) -> Skin {
+        if self == Self::Skin {
+            return optical(base, wash);
+        }
+        Skin {
+            base,
+            extension: Tissue {
+                profile: Vec4::ZERO,
+                wash,
+                layer: self as u32,
+            },
+        }
+    }
+}
+
 #[derive(Component)]
-pub(crate) struct Source(Handle<StandardMaterial>);
+pub(crate) struct Source(Handle<StandardMaterial>, Layer);
+
+impl Source {
+    pub(crate) fn is_skin(&self) -> bool {
+        self.1 == Layer::Skin
+    }
+
+    pub(crate) fn id(&self) -> AssetId<StandardMaterial> {
+        self.0.id()
+    }
+}
+
+fn portrait(performer: bool, resident: Option<&LakeResident>) -> bool {
+    performer || resident.is_some_and(|r| r.0 == LakeResident::BOATMAN)
+}
 
 type Loaded<'w, 's> = Query<
     'w,
@@ -52,47 +121,76 @@ type Loaded<'w, 's> = Query<
     (With<SkinnedMesh>, Added<Mesh3d>),
 >;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn attach(
     mut commands: Commands,
     loaded: Loaded,
     parents: Query<&ChildOf>,
     names: Query<&Name>,
-    cast: Query<&Performer>,
+    cast: Query<(Has<Performer>, Option<&LakeResident>)>,
     meshes: Res<Assets<Mesh>>,
     surfaces: (Res<Assets<StandardMaterial>>, ResMut<Assets<Skin>>),
+    style: Option<Res<ActiveArtStyle>>,
 ) {
     let (materials, mut skins) = surfaces;
     for (entity, mesh, surface, parent) in &loaded {
         let Ok(name) = names.get(parent.parent()) else {
             continue;
         };
-        if !name.ends_with("_27j_BodyMesh")
-            || !meshes
+        let Some(layer) = Layer::for_node(name.as_str()) else {
+            continue;
+        };
+        if (layer == Layer::Skin
+            && !meshes
                 .get(mesh.id())
-                .is_some_and(|m| m.contains_attribute(Mesh::ATTRIBUTE_UV_1))
-            || !parents.iter_ancestors(entity).any(|e| cast.contains(e))
+                .is_some_and(|m| m.contains_attribute(Mesh::ATTRIBUTE_UV_1)))
+            || !parents.iter_ancestors(entity).any(|e| {
+                cast.get(e)
+                    .is_ok_and(|(player, actor)| portrait(player, actor))
+            })
         {
             continue;
         }
         if let Some(base) = materials.get(surface.id()) {
-            let handle = skins.add(optical(base.clone()));
+            if layer != Layer::Skin && base.alpha_mode != AlphaMode::Opaque {
+                continue;
+            }
+            let handle = skins.add(layer.bind(base.clone(), wash_weight(style.as_deref())));
             commands
                 .entity(entity)
                 .remove::<MeshMaterial3d<StandardMaterial>>()
-                .insert((MeshMaterial3d(handle), Source(surface.0.clone())));
-            eprintln!("[hm08] skin transport on {}", name.as_str());
+                .insert((MeshMaterial3d(handle), Source(surface.0.clone(), layer)));
+            if layer == Layer::Skin {
+                eprintln!("[hm08] skin transport on {}", name.as_str());
+            } else {
+                eprintln!("[hm08] fitted {layer:?} on {}", name.as_str());
+            }
         }
     }
 }
 
 // The filter can finish after the actor has been attached. Follow only
-// the two original handles so the filtered image also reaches this binding.
+// the original handles so the filtered image also reaches this binding.
 pub(crate) fn refresh(
     mut events: MessageReader<AssetEvent<StandardMaterial>>,
     active: Query<(&Source, &MeshMaterial3d<Skin>)>,
     materials: Res<Assets<StandardMaterial>>,
     mut skins: ResMut<Assets<Skin>>,
+    style: Option<Res<ActiveArtStyle>>,
 ) {
+    // A transition can start before the source texture arrives. Update
+    // only live instances and keep the material handle throughout. An
+    // idle render must not queue a fresh material upload every frame.
+    let wash = wash_weight(style.as_deref());
+    for (_, handle) in &active {
+        if skins
+            .get(handle.id())
+            .is_some_and(|s| s.extension.wash != wash)
+            && let Some(mut target) = skins.get_mut(handle.id())
+        {
+            target.extension.wash = wash;
+        }
+    }
     for event in events.read() {
         let (AssetEvent::Modified { id } | AssetEvent::LoadedWithDependencies { id }) = event
         else {
@@ -103,7 +201,7 @@ pub(crate) fn refresh(
                 && let Some(base) = materials.get(*id)
                 && let Some(mut target) = skins.get_mut(handle.id())
             {
-                *target = optical(base.clone());
+                *target = original.1.bind(base.clone(), wash);
             }
         }
     }
@@ -113,6 +211,140 @@ pub(crate) fn refresh(
 mod tests {
     use super::*;
     #[test]
+    fn qinghe_weave_survives_a_return_without_borrowing_skin_transport() {
+        let map = |name: &str| Layer::for_node(&format!("song_hero_xingzhe_27j_{name}"));
+        assert_eq!(map("BodyMesh"), Some(Layer::Skin));
+        assert_eq!(map("OuterGarment"), Some(Layer::Cloth));
+        assert_eq!(map("SongRiverMantle"), Some(Layer::Mantle));
+        assert_eq!(map("SongHairCap"), Some(Layer::Hair));
+        assert_eq!(map("Topknot"), Some(Layer::Hair));
+        assert_eq!(map("Eye.L"), None);
+        assert_eq!(map("SongDiexieBelt"), None);
+        assert_eq!(map("Topknot.001"), None);
+        assert_eq!(Layer::for_node("other_OuterGarment"), None);
+
+        let mut app = App::new();
+        let mut bases = Assets::<StandardMaterial>::default();
+        let mut skins = Assets::<Skin>::default();
+        let base = StandardMaterial {
+            base_color: Color::srgb(0.17, 0.23, 0.45),
+            perceptual_roughness: 0.57,
+            ..default()
+        };
+        let src = bases.add(base.clone());
+        let other = bases.add(base.clone());
+        let layers = [Layer::Cloth, Layer::Hair, Layer::Mantle];
+        let handles = layers.map(|l| skins.add(l.bind(base.clone(), 0.)));
+        for (layer, h) in layers.into_iter().zip(&handles) {
+            let s = Source(src.clone(), layer);
+            assert!(!s.is_skin());
+            app.world_mut().spawn((s, MeshMaterial3d(h.clone())));
+        }
+        app.insert_resource(skins)
+            .insert_resource(bases)
+            .insert_resource(ActiveArtStyle::default())
+            .add_message::<AssetEvent<StandardMaterial>>()
+            .add_systems(Update, refresh);
+        for wash in [0.31, 1., 0.74, 0.] {
+            app.world_mut()
+                .resource_mut::<ActiveArtStyle>()
+                .guoman_blend = wash;
+            let rough = 0.5 + 0.2 * wash;
+            app.world_mut()
+                .resource_mut::<Assets<StandardMaterial>>()
+                .get_mut(src.id())
+                .unwrap()
+                .perceptual_roughness = rough;
+            app.world_mut()
+                .write_message(AssetEvent::<StandardMaterial>::Modified { id: src.id() });
+            app.update();
+            let instances = app.world().resource::<Assets<Skin>>();
+            assert_eq!(instances.len(), 3);
+            let standard = app.world().resource::<Assets<StandardMaterial>>();
+            assert_eq!(standard.get(other.id()).unwrap().perceptual_roughness, 0.57);
+            for (layer, h) in layers.into_iter().zip(&handles) {
+                let cloth = instances.get(h.id()).unwrap();
+                assert_eq!(cloth.base.base_color, base.base_color);
+                assert_eq!(cloth.base.perceptual_roughness, rough);
+                assert_eq!(cloth.base.diffuse_transmission, 0.);
+                assert_eq!(cloth.extension.layer, layer as u32);
+                assert_eq!(cloth.extension.profile, Vec4::ZERO);
+                assert_eq!(cloth.extension.wash, wash);
+            }
+        }
+    }
+
+    #[test]
+    fn qinghe_style_change_reuses_skin_through_a_late_texture_and_return() {
+        let mut app = App::new();
+        let mut bases = Assets::<StandardMaterial>::default();
+        let mut skins = Assets::<Skin>::default();
+        let source = bases.add(StandardMaterial::default());
+        let instance = skins.add(optical(bases.get(source.id()).unwrap().clone(), 0.));
+        let other = skins.add(optical(bases.get(source.id()).unwrap().clone(), 0.));
+        app.insert_resource(bases)
+            .insert_resource(skins)
+            .add_message::<AssetEvent<StandardMaterial>>()
+            .add_systems(Update, refresh);
+        app.world_mut().spawn((
+            Source(source.clone(), Layer::Skin),
+            MeshMaterial3d(instance.clone()),
+        ));
+        let sample = |app: &App| {
+            let skins = app.world().resource::<Assets<Skin>>();
+            assert_eq!(skins.get(other.id()).unwrap().extension.wash, 0.);
+            let skin = skins.get(instance.id()).unwrap();
+            assert_eq!(skin.extension.profile.w, 3.65);
+            assert_eq!(skin.base.diffuse_transmission, 0.1);
+            (skin.extension.wash, skin.base.metallic)
+        };
+        app.update();
+        assert_eq!(sample(&app), (0., 0.));
+        app.insert_resource(ActiveArtStyle::default());
+        for (amount, expected) in [(0.31, 0.31), (1., 1.), (1.1, 1.), (0.54, 0.54)] {
+            app.world_mut()
+                .resource_mut::<ActiveArtStyle>()
+                .guoman_blend = amount;
+            app.update();
+            assert_eq!(sample(&app), (expected, 0.));
+        }
+        let id = source.id();
+        app.world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .get_mut(id)
+            .unwrap()
+            .metallic = 0.125;
+        app.world_mut()
+            .write_message(AssetEvent::<StandardMaterial>::Modified { id });
+        app.update();
+        assert_eq!(sample(&app), (0.54, 0.125));
+        for amount in [0., f32::NAN, -1.] {
+            app.world_mut()
+                .resource_mut::<ActiveArtStyle>()
+                .guoman_blend = amount;
+            app.update();
+            assert_eq!(sample(&app), (0., 0.125));
+        }
+        app.world_mut().remove_resource::<ActiveArtStyle>();
+        app.update();
+        assert_eq!(sample(&app), (0., 0.125));
+    }
+
+    #[test]
+    fn linan_gu_and_the_silk_merchant_share_a_rig_but_keep_separate_skin_bindings() {
+        use crate::wave1_render::lake_role;
+        assert_eq!(lake_role(27), lake_role(29));
+        for id in 24..=29 {
+            assert_eq!(
+                portrait(false, Some(&LakeResident::new(id, None))),
+                id == 27
+            );
+        }
+        assert!(portrait(true, None));
+        assert!(!portrait(false, None));
+    }
+
+    #[test]
     fn qinghe_tissue_uses_the_source_maps_without_changing_a_crowd_instance() {
         let mut images = Assets::<Image>::default();
         let mat = StandardMaterial {
@@ -121,7 +353,7 @@ mod tests {
             metallic_roughness_texture: Some(images.add(Image::default())),
             ..default()
         };
-        let skin = optical(mat.clone());
+        let skin = optical(mat.clone(), 0.);
         assert_eq!(skin.base.base_color_texture, mat.base_color_texture);
         assert_eq!(skin.base.normal_map_texture, mat.normal_map_texture);
         assert_eq!(

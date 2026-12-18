@@ -85,6 +85,43 @@ pub(super) fn unmodified(keys: &ButtonInput<KeyCode>) -> bool {
     !alt(keys) && !ctrl(keys) && !keys.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight])
 }
 
+pub(crate) fn unmodified_no_shift(keys: &ButtonInput<KeyCode>) -> bool {
+    unmodified(keys) && !keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
+}
+
+pub(crate) fn ctrl_only(keys: &ButtonInput<KeyCode>) -> bool {
+    ctrl(keys)
+        && !alt(keys)
+        && !keys.any_pressed([
+            KeyCode::SuperLeft,
+            KeyCode::SuperRight,
+            KeyCode::ShiftLeft,
+            KeyCode::ShiftRight,
+        ])
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FunctionSix {
+    SelectSlot,
+    TogglePlayback,
+    NextPreset,
+}
+
+// Both consumers ask the same question. Holding Shift while running
+// cannot select a different slot or move the player to a review scene.
+pub(super) fn function_six(keys: &ButtonInput<KeyCode>) -> Option<FunctionSix> {
+    use KeyCode::*;
+    if !keys.just_pressed(F6) || alt(keys) || keys.any_pressed([SuperLeft, SuperRight]) {
+        return None;
+    }
+    match (ctrl(keys), keys.any_pressed([ShiftLeft, ShiftRight])) {
+        (false, false) => Some(FunctionSix::SelectSlot),
+        (true, false) => Some(FunctionSix::TogglePlayback),
+        (true, true) => Some(FunctionSix::NextPreset),
+        _ => None,
+    }
+}
+
 pub(super) fn keyboard(
     keys: &ButtonInput<KeyCode>,
     context: Context,
@@ -110,7 +147,9 @@ pub(super) fn keyboard(
     let control = ctrl(keys) && !alt(keys) && !keys.any_pressed([SuperLeft, SuperRight]);
     let load = is_drawer && (ui.load_snapshot || control && pressed(KeyL));
     let save = (plain || load) && pressed(F5) || is_drawer && ui.save_snapshot;
-    let cycle = (plain || load) && pressed(F6) || is_drawer && ui.cycle_save_slot;
+    let cycle = function_six(keys) == Some(FunctionSix::SelectSlot)
+        || load && pressed(F6)
+        || is_drawer && ui.cycle_save_slot;
     let slot = drawer.save_slot.clamp(1, 3);
     sample.slot = match (save, load, cycle) {
         (false, false, false) => None,
@@ -200,7 +239,7 @@ pub(super) fn keyboard(
             ])
             .or(pressed(KeyZ).then_some(0)),
             jump_pressed: pressed(Space),
-            dash_pressed: pressed(ShiftLeft) || pressed(ShiftRight),
+            dash_pressed: !pressed(F6) && (pressed(ShiftLeft) || pressed(ShiftRight)),
             trigger_ultimate: pressed(KeyF),
             toggle_mount: pressed(KeyR),
             interact_pressed: pressed(KeyV),
@@ -282,6 +321,15 @@ impl InputBuffer {
     // Beyond eight distinct input transitions a stalled client must not accumulate
     // a delayed sequence of attacks or file operations.
     const CAPACITY: usize = 8;
+
+    pub(super) fn has_route_request(&self) -> bool {
+        self.pending.iter().any(|sample| {
+            sample.intent.interact_pressed
+                || sample.intent.cycle_festival
+                || sample.intent.travel_region.is_some()
+                || sample.next_region
+        })
+    }
 
     /// A tap selects a slot or turns a page. A chord consumes the tap.
     /// Resolve the two ambiguous releases here, before the fixed-step queue,

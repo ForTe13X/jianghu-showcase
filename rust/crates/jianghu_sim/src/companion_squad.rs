@@ -92,14 +92,44 @@ impl WalkingTrail {
     }
 }
 
-/// Make room before a faster leader reaches a slower companion. Keep
-/// the current side of the path through the pass. All candidates still
-/// need a legal route, including in the narrow mouth of the bridge.
+/// Accelerate with the last accepted step as the initial velocity.
+/// Measure the turn in the plane, so diagonals have the same allowance.
+/// Braking is quicker than the initial push. This only selects the
+/// target of the independent ground, fixture and moving-body sweeps.
+fn lake_stride(previous: (i32, i32), wanted: (i32, i32)) -> (i32, i32) {
+    let (vx, vz) = previous;
+    let (dx, dz) = (wanted.0 - vx, wanted.1 - vz);
+    let delta = distance(wanted, previous);
+    // mm/s per 1/60 s step. Allow a running turn to bleed speed
+    // before committing to a new direction.
+    let budget = if vx * dx + vz * dz < 0 { 300 } else { 180 };
+    if delta <= budget {
+        return wanted;
+    }
+    // mm/s is converted back to whole millimetres per tick. A
+    // shallow diagonal against a rail must retain its tangent even
+    // from rest, or the rejected normal leaves both components zero.
+    let quantize = |prev: i32, aim: i32, step: i32| {
+        if step.abs() < 60 && aim.abs() >= 60 && prev.signum() != -aim.signum() {
+            60 * aim.signum()
+        } else {
+            step
+        }
+    };
+    (
+        quantize(vx, wanted.0, vx + dx * budget / delta),
+        quantize(vz, wanted.1, vz + dz * budget / delta),
+    )
+}
+
+/// Make room before a faster leader reaches a slower companion.
+/// Prefer the current side when its shoulder has a free approach.
 fn make_room(
     slot: usize,
     p: (i32, i32),
     leader: (i32, i32),
     velocity: (i32, i32),
+    others: &[NeighborPedestrian],
 ) -> Option<(i32, i32)> {
     let (vx, vz) = (i64::from(velocity.0), i64::from(velocity.1));
     let speed = (vx * vx + vz * vz).isqrt();
@@ -120,11 +150,35 @@ fn make_room(
     } else {
         side.signum()
     };
-    let shift = sign * (960 - side.abs()).clamp(0, 70);
-    Some((
-        p.0 - (vz * shift / speed) as i32,
-        p.1 + (vx * shift / speed) as i32,
-    ))
+    let offset = |shift| {
+        (
+            p.0 - (vz * shift / speed) as i32,
+            p.1 + (vx * shift / speed) as i32,
+        )
+    };
+    let open = |delta| {
+        let goal = offset(delta);
+        lake::constrain_step(p, goal, lake::BODY) == goal
+            && others.iter().all(|nb| {
+                let q = (nb.x_mm, nb.z_mm);
+                jianghu_world::people_clear(p, goal, q, q, lake::BODY * 2 + 12)
+            })
+    };
+    let near = sign * (960 - side.abs()).max(0);
+    // Prefer this shoulder, unless it would run the escort straight
+    // into a resident, a sibling, a railing or a display. Decide while
+    // there is room for a lateral step. Both options still need a sweep.
+    let far = -sign * 960 - side;
+    let shift = if ahead > i64::from(lake::BODY + 400 + 12) && !open(near) && open(far) {
+        far
+    } else {
+        near
+    };
+    // Start braking before meeting the curb on the chosen side.
+    // At five mm/tick of braking a step of n mm needs about n²/10
+    // mm to stop. Still take the final millimetre when within reach.
+    let step = (10 * shift.abs()).isqrt().min(70);
+    Some(offset(shift.clamp(-step, step)))
 }
 
 /// Leave a gap to both the alignment step and the return route. Only a
@@ -688,8 +742,28 @@ impl CompanionSquadState {
             } else {
                 None
             };
-            let (goal_x, mut goal_z) =
+            let (mut goal_x, mut goal_z) =
                 goal.unwrap_or_else(|| formation_site(m.id, self.order, hero_x_mm, hero_z_mm));
+            // At the west pier companions already on the causeway
+            // brake and draw abreast of the approach. Following the
+            // centre line here would obstruct both return lanes.
+            if goal.is_some()
+                && lake::BOARDING.contains(hero_x_mm, hero_z_mm)
+                && lake::CAUSEWAY.rect.contains(hero_x_mm, hero_z_mm)
+                && lake::CAUSEWAY.rect.contains(m.x_mm, m.z_mm)
+                && lake::CAUSEWAY.rect.contains(goal_x, goal_z)
+                && (goal_z - lake::RETURN_Z).abs() <= 720
+            {
+                // Leave a stopping interval between the waiting line
+                // and the nearest lane. Stay outside the pier approach.
+                let shoulder = lake::RETURN_Z - 2060;
+                if (m.x_mm - lake::PIER_X).abs() > 2400
+                    && lake::walkable(m.x_mm, shoulder, lake::BODY)
+                {
+                    goal_x = m.x_mm;
+                    goal_z = shoulder;
+                }
+            }
             // An escort waits outside the staff entrance when the customer
             // is at the counter. Keep a shoulder clear for other shoppers.
             if jianghu_world::qinghe::approaches_counter(hero_x_mm, hero_z_mm)
@@ -781,6 +855,7 @@ impl CompanionSquadState {
                 }
             }
 
+            let previous = (m.vx_mm, m.vz_mm);
             let safe_v = AegisCrowdShield::project_safe_velocity(
                 m.x_mm,
                 m.z_mm,
@@ -796,7 +871,21 @@ impl CompanionSquadState {
             let from = (m.x_mm, m.z_mm);
             let to = (m.x_mm + m.vx_mm / 60, m.z_mm + m.vz_mm / 60);
             if in_lake || lake::SITE.contains(from.0, from.1) {
-                let target = make_room(idx, from, leader, (hero_vx_mm, hero_vz_mm)).unwrap_or(to);
+                // Even the crowd proposal can reverse in one tick if a
+                // neighbour sprints round a bend. Budget the *combined*
+                // response, then sweep it against the occupied routes.
+                // Keep the original wall projection near legacy walls.
+                let target = if nw_len == 0 {
+                    let wanted =
+                        make_room(idx, from, leader, (hero_vx_mm, hero_vz_mm), &nbs[1..nb_len])
+                            .map_or((m.vx_mm, m.vz_mm), |q| {
+                                ((q.0 - from.0) * 60, (q.1 - from.1) * 60)
+                            });
+                    let v = lake_stride(previous, wanted);
+                    (from.0 + v.0 / 60, from.1 + v.1 / 60)
+                } else {
+                    to
+                };
                 visitors.escort(idx, m, leader, target);
             } else if reserve_market && m.market_step().is_some() {
                 self.aegis_safe_steps = self.aegis_safe_steps.saturating_add(1);
@@ -845,6 +934,9 @@ impl CompanionSquadState {
                 .u32(u32::from(m.affinity_bps))
                 .u32(u32::from(m.combo_cooldown_ticks))
                 .u8(m.region as u8);
+            if lake::SITE.contains(m.x_mm, m.z_mm) {
+                h.i32(m.vx_mm).i32(m.vz_mm);
+            }
         }
     }
 }
@@ -948,6 +1040,103 @@ mod tests {
         }
         assert_eq!(squad.region_syncs_total as usize, WorldRegionId::ALL.len());
         assert!(squad.banter_count as usize >= WorldRegionId::ALL.len());
+    }
+
+    #[test]
+    fn linan_escort_brakes_before_chasing_a_returning_leader() {
+        let (x, z) = (lake::X - 10_200, lake::Z + 12_210);
+        let mut group = CompanionSquadState::new(x, z, WorldRegionId::LinanWestLake);
+        for m in &mut group.members {
+            m.recruited = false;
+        }
+        let m = &mut group.members[2];
+        (m.recruited, m.x_mm, m.z_mm, m.vx_mm, m.vz_mm) = (true, x, z, -4200, 0);
+        let mut rng = RngService::new(42);
+        let mut metrics = AegisCrowdMetrics::default();
+        let mut last = (-4200, 0);
+        let mut stalled = false;
+        for tick in 1..=52 {
+            group.step_tick(tick, x + 6100, z, 0, 0, &[], &mut metrics, &mut rng);
+            let m = &group.members[2];
+            let v = (m.vx_mm, m.vz_mm);
+            assert!(lake::walkable(m.x_mm, m.z_mm, lake::BODY));
+            assert!(
+                distance(v, last) <= 400,
+                "impulse at {tick}: {last:?} → {v:?}"
+            );
+            if v.0 >= 2100 {
+                assert!(stalled && tick >= 15);
+                return;
+            }
+            stalled |= distance(v, (0, 0)) < 950;
+            last = v;
+        }
+        panic!("escort did not turn");
+    }
+
+    #[test]
+    fn linan_escort_can_leave_a_shallow_angle_at_either_rail() {
+        for side in [-1, 1] {
+            for along in [-1, 1] {
+                let start = (lake::X + side * (lake::WALK_HALF - lake::BODY), lake::Z);
+                let mut pos = start;
+                let mut v = (0, 0);
+                let wanted = (side * 1200, along * 120);
+                assert!(lake::walkable(pos.0, pos.1, lake::BODY));
+                for _ in 0..3 {
+                    let next = lake_stride(v, wanted);
+                    let q = lake::constrain_step(
+                        pos,
+                        (pos.0 + next.0 / 60, pos.1 + next.1 / 60),
+                        lake::BODY,
+                    );
+                    v = ((q.0 - pos.0) * 60, (q.1 - pos.1) * 60);
+                    assert!(lake::walkable(q.0, q.1, lake::BODY));
+                    assert_eq!(q.0, start.0);
+                    pos = q;
+                }
+                assert!(
+                    along * (pos.1 - start.1) >= 3,
+                    "stuck {side},{along} at {pos:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn linan_leave_the_occupied_shoulder_to_a_resident() {
+        let centre = (lake::X - 9770, lake::RETURN_Z);
+        let p = (centre.0, centre.1 - 150);
+        let leader = (centre.0 - 2250, centre.1);
+        let velocity = (6780, 0);
+        let shoulder = |z| NeighborPedestrian {
+            x_mm: centre.0 - 120,
+            z_mm: centre.1 + z,
+            ..Default::default()
+        };
+        let near = shoulder(-930);
+        let far = shoulder(960);
+        let choose =
+            |others: &[NeighborPedestrian]| make_room(1, p, leader, velocity, others).unwrap();
+        assert!(choose(&[]).1 < p.1);
+        assert!(choose(&[near]).1 > p.1);
+        assert_eq!(choose(&[near, far]), choose(&[far, near]));
+        // When already abreast, never ask to cross the leader's line.
+        let alongside = (centre.0 - 200, centre.1);
+        assert!(make_room(1, p, alongside, velocity, &[near]).unwrap().1 < p.1);
+    }
+
+    #[test]
+    fn linan_squad_hash_separates_opposing_momentum() {
+        let mut squad =
+            CompanionSquadState::new(lake::X, lake::Z + 12000, WorldRegionId::LinanWestLake);
+        let mut stamp = |vx| {
+            squad.members[1].vx_mm = vx;
+            let mut h = StateHash::builder();
+            squad.hash_into(&mut h);
+            h.finish()
+        };
+        assert_ne!(stamp(-2_700), stamp(2_700));
     }
 
     #[test]

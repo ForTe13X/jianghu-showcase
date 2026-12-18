@@ -406,27 +406,8 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             }
             spawn_batched_carpet(commands, meshes, reed_mat, &reeds, Some(target));
 
-            // Hero Botaniq Lotus-Reed clusters (`接天莲叶无穷碧`) along shoreline & Leifeng promontory!
-            for &(lx, lz, sc, yaw) in &[
-                (-16.0, -14.0, 1.15f32, 0.4f32),
-                (16.0, -14.0, 1.18, 1.8),
-                (-28.0, -24.0, 1.24, 2.5),
-                (28.0, -24.0, 1.22, 0.9),
-                (-33.0, 4.8, 1.12, 1.2),
-                (33.0, 4.7, 1.14, 2.8),
-                (-25.0, 5.4, 1.05, 0.6),
-                (28.7, 5.9, 1.08, 2.1),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy - 0.10,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
+            // The West Lake lotus share a batch with bed-level stems in
+            // west_lake::wetland. Reserve this layer for the moving sedges.
             use jianghu_world::linan::{
                 self as lake,
                 grove::{BANK, Growth},

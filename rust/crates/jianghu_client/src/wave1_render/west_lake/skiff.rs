@@ -1,5 +1,8 @@
 //! A matched pair of pleasure skiffs. The local origin is the keel, bow
 //! toward -Z. The west boarding opening is on +X when the skiff is moored.
+mod awning;
+mod lines;
+
 use super::{Batch, m};
 use crate::{
     m76_atmosphere_wildlife::M82LanternBoatVis,
@@ -84,38 +87,14 @@ fn hull(s: &mut Skiff, passenger: bool) {
                 );
             });
         }
-        quad(
-            &mut s.hull,
-            [
-                Vec3::new(-0.54 * w0, 0., z0),
-                Vec3::new(0.54 * w0, 0., z0),
-                Vec3::new(0.54 * w1, 0., z1),
-                Vec3::new(-0.54 * w1, 0., z1),
-            ],
-            Vec3::NEG_Y,
-        );
+        lines::plank(s, [(z0, w0), (z1, w1)]);
         for sign in [-1., 1.] {
             let outside = Vec3::X * sign;
             let side = |r: f32, h: f32, far: bool| {
                 let (z, w) = if far { (z1, w1) } else { (z0, w0) };
                 Vec3::new(sign * w * r, h, z)
             };
-            for [(a, b), (c, d)] in [
-                [(0.54, 0.), (0.83, 0.21)],
-                [(0.83, 0.21), (0.96, 0.38)],
-                [(0.96, 0.38), (1., y)],
-            ] {
-                quad(
-                    &mut s.hull,
-                    [
-                        side(a, b, false),
-                        side(a, b, true),
-                        side(c, d, true),
-                        side(c, d, false),
-                    ],
-                    outside,
-                );
-            }
+
             rail(
                 &mut s.gunwale,
                 side(0.98, y - 0.072, false),
@@ -160,23 +139,7 @@ fn hull(s: &mut Skiff, passenger: bool) {
         let (z, w, h) = (m(z), m(w), m(h));
         let a = Vec3::new(-w, h, z);
         let b = Vec3::new(w, h, z);
-        for [(a, r), (b, t)] in [
-            [(0., 0.54), (0.21, 0.83)],
-            [(0.21, 0.83), (0.38, 0.96)],
-            [(0.38, 0.96), (y, 1.)],
-            [(y, 1.), (h, 1.)],
-        ] {
-            quad(
-                &mut s.gunwale,
-                [
-                    Vec3::new(-w * r, a, z),
-                    Vec3::new(w * r, a, z),
-                    Vec3::new(w * t, b, z),
-                    Vec3::new(-w * t, b, z),
-                ],
-                face,
-            );
-        }
+        lines::close(s, z, w, h);
         quad(
             &mut s.hull,
             [a, b, Vec3::new(w, y, z), Vec3::new(-w, y, z)],
@@ -241,7 +204,7 @@ fn canopy(s: &mut Skiff) {
                     (2.466, 0.016),
                 ],
             );
-            s.paper.turn(
+            s.paper.lantern(
                 hook,
                 &[
                     (2.042, 0.061),
@@ -292,13 +255,7 @@ fn canopy(s: &mut Skiff) {
             0.11,
             0.115,
         );
-        rail(
-            &mut s.header,
-            Vec3::new(-0.91, 2.835, sign * 1.35),
-            Vec3::new(0.91, 2.835, sign * 1.35),
-            0.09,
-            0.095,
-        );
+        awning::crosshead(s, sign);
         // Low slatted benches leave the middle clear to step aboard.
         for i in 0..3 {
             let z = sign * (1.22 + i as f32 * 0.116);
@@ -321,46 +278,21 @@ fn canopy(s: &mut Skiff) {
         }
     }
 
-    // Twelve curved cloth panels. Side hems and high ribs define the profile
-    // even at the ordinary play distance. Keep the underside visible.
-    let top = |i: usize, z: f32| {
-        let t = i as f32 / 6. - 1.;
-        Vec3::new(t * 0.984, 2.815 + 0.385 * (1. - t * t) + 0.019 * z * z, z)
-    };
-    let stations = [-1.59, -1.41, -0.62, 0., 0.62, 1.41, 1.59];
-    for i in 0..12 {
-        for pair in stations.windows(2) {
-            let [z0, z1] = [pair[0], pair[1]];
-            let corners = [top(i, z0), top(i + 1, z0), top(i + 1, z1), top(i, z1)];
-            quad(&mut s.awning, corners, Vec3::Y);
-            quad(
-                &mut s.awning,
-                corners.map(|q| q - Vec3::Y * 0.012),
-                Vec3::NEG_Y,
-            );
-            if i == 0 || i == 11 {
-                let j = if i == 0 { 0 } else { 12 };
-                let a = top(j, z0) - Vec3::Y * 0.052;
-                let b = top(j, z1) - Vec3::Y * 0.052;
-                rail(&mut s.awning, a, b, 0.049, 0.155);
-                rail(
-                    &mut s.trim,
-                    a - Vec3::Y * 0.067,
-                    b - Vec3::Y * 0.067,
-                    0.054,
-                    0.015,
-                );
-            }
-        }
-        for z in stations {
-            let band = if z.abs() > 1.4 {
-                &mut s.trim
-            } else {
-                &mut s.awning
-            };
-            rail(band, top(i, z), top(i + 1, z), 0.045, 0.054);
-        }
-    }
+    awning::cover(s);
+}
+
+/// Read the render geometry once for the passage regression. A framing
+/// error can occur even when the character and camera both have support.
+#[cfg(test)]
+pub(crate) fn passenger_obstructions() -> Vec<[Vec3; 3]> {
+    let mut s = Skiff::default();
+    canopy(&mut s);
+    [
+        s.awning, s.framing, s.paper, s.gunwale, s.header, s.trim, s.brass,
+    ]
+    .iter()
+    .flat_map(Batch::facets)
+    .collect()
 }
 
 #[derive(Component)]
@@ -368,21 +300,74 @@ pub(crate) struct BoatRoof;
 
 type PlayerCamera = (With<Camera3d>, With<IsDefaultUiCamera>);
 
-// Only the west passenger skiff has a cutaway. Its arrival and departure
-// can be followed at the normal camera pitch without relying on the nameplate.
+// Interval of a parallel view ray that meets the support box. Test the
+// full standing column rather than only the feet or a single screen pin.
+fn crosses_column(origin: Vec3, ray: Vec3, half: Vec2, low: f32, high: f32) -> bool {
+    if ray.y <= 1.0e-6 {
+        return false;
+    }
+    let mut near = ((low - origin.y - 1.90) / ray.y).max(0.);
+    let mut far = (high - origin.y - 0.04) / ray.y;
+    for (start, delta, radius) in [(origin.x, ray.x, half.x), (origin.z, ray.z, half.y)] {
+        if delta.abs() < 1.0e-6 {
+            if start.abs() > radius {
+                return false;
+            }
+        } else {
+            let a = (-radius - start) / delta;
+            let b = (radius - start) / delta;
+            near = near.max(a.min(b));
+            far = far.min(a.max(b));
+        }
+    }
+    near <= far
+}
+
+const HOOD_HALF: Vec2 = Vec2::new(1.06, 1.65);
+const HOOD_LOW: f32 = 2.62;
+const HOOD_HIGH: f32 = 3.32;
+
+fn obscures_passenger(boat: &Transform, feet: Vec3, ray: Vec3, projection: &Projection) -> bool {
+    if !matches!(projection, Projection::Orthographic(_)) || ray.y <= 0.50 {
+        return false;
+    }
+    // Roll reaches 0.028 radians. Account for the change in the local
+    // vertical at the head, as well as the width of the shoulder.
+    let back = boat.rotation.inverse();
+    crosses_column(
+        back * (feet - boat.translation),
+        back * ray,
+        HOOD_HALF + Vec2::splat(0.36),
+        HOOD_LOW - 0.02,
+        HOOD_HIGH + 0.02,
+    )
+}
+
+// Only the passenger skiff opens for the overhead playing camera.
+// Perspective shots enter through an existing opening.
 pub(crate) fn reveal_passenger(
     sim: Res<crate::SimRes>,
-    cameras: Query<&Transform, PlayerCamera>,
+    cameras: Query<(&Transform, &Projection), PlayerCamera>,
     mut roof: Query<&mut Visibility, With<BoatRoof>>,
 ) {
-    let docked_or_aboard = sim.0.festivals.west_pier.engaged();
-    let overhead = cameras.iter().any(|cam| cam.forward().y < -0.50);
+    let w = &sim.0;
+    let hidden = w.active_region == WorldRegionId::LinanWestLake
+        && w.festivals.west_pier.engaged()
+        && w.festivals.lantern_boats.first().is_some_and(|boat| {
+            let p = &w.player;
+            let feet = Vec3::new(m(p.x_mm), m(p.elevation_mm), m(p.z_mm));
+            let tf =
+                crate::m76_atmosphere_wildlife::lake_skiff_transform(boat, w.tick as f32 / 60.);
+            cameras
+                .iter()
+                .any(|(cam, projection)| obscures_passenger(&tf, feet, *cam.back(), projection))
+        });
+    let target = if hidden {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
     for mut panel in &mut roof {
-        let target = if docked_or_aboard && overhead {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
         if *panel != target {
             *panel = target;
         }
@@ -394,6 +379,8 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     timber: &Handle<StandardMaterial>,
+    translucent: &Handle<Image>,
+    cloth: &crate::textures::PbrTriple,
 ) {
     let mut paint = |col: [f32; 3], rough: f32, metal: f32, glow: f32| {
         let [r, g, b] = col;
@@ -405,13 +392,25 @@ pub(super) fn spawn(
             ..default()
         })
     };
-    let stain = paint([0.215, 0.114, 0.080], 0.68, 0., 0.);
     let red = paint([0.49, 0.135, 0.080], 0.48, 0., 0.);
     let brass = paint([0.80, 0.56, 0.24], 0.39, 0.58, 0.);
     let spar = paint([0.28, 0.128, 0.070], 0.54, 0., 0.);
-    let canopy_mat = paint([0.105, 0.225, 0.269], 0.87, 0., 0.);
     let trim = paint([0.645, 0.411, 0.158], 0.65, 0.13, 0.);
-    let paper = paint([0.94, 0.58, 0.26], 0.81, 0., 0.68);
+    let canopy_mat = cloth.to_material(materials, Color::srgb(0.215, 0.375, 0.412), 0.95, 0.);
+    let stain = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.48, 0.29, 0.195),
+        perceptual_roughness: 0.61,
+        reflectance: 0.29,
+        ..materials.get(timber).cloned().unwrap_or_default()
+    });
+    let paper = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.96, 0.78, 0.57),
+        base_color_texture: Some(translucent.clone()),
+        emissive: LinearRgba::new(1.22, 0.67, 0.22, 1.),
+        emissive_texture: Some(translucent.clone()),
+        perceptual_roughness: 0.89,
+        ..default()
+    });
     for sim_idx in 0..2usize {
         let mut skiff = Skiff::default();
         hull(&mut skiff, sim_idx == 0);
@@ -478,9 +477,11 @@ pub(crate) fn update_wakes(
 ) {
     use jianghu_sim::festivals::WestPier;
     let boats = &sim.festivals.lantern_boats;
-    let direction = |i: usize| {
+    let mut direction = |i: usize| {
         let tf =
             crate::m76_atmosphere_wildlife::lake_skiff_transform(&boats[i], sim.tick as f32 / 60.);
+        let rows = lake::HULL.len();
+        lines::waterline(&mut water.edges[i * rows..(i + 1) * rows], &tf);
         let pos = tf.transform_point(Vec3::Y * m(lake::SKIFF_FLOOR));
         let bow = tf.forward();
         Vec4::new(pos.x, pos.z, bow.x, bow.z)
@@ -510,21 +511,24 @@ pub(crate) struct BoardingArch {
     pub cut: u8,
 }
 
-// Project the height of the player onto the real span of the roof and
-// plaque, along the isometric sightline. Keep the masonry, posts and
-// lanterns visible while the overhead panels obstruct the view.
-fn blocks_gate(gate: Vec3, feet: Vec3, ray: Vec3) -> bool {
-    if ray.y < 0.50 || gate.xz().distance_squared(feet.xz()) > 64. {
+// Sweep the height of the traveller along the isometric line of sight.
+// A ray can enter the upturned corner or the low plaque while missing a
+// horizontal slice at the middle of the span. The gate is placed without
+// yaw and scaled by 1.32 along X. Bounds below are in metres after scaling.
+#[allow(clippy::approx_constant)]
+pub(super) fn blocks_gate(gate: Vec3, feet: Vec3, ray: Vec3) -> bool {
+    if ray.y < 0.50 || gate.xz().distance_squared(feet.xz()) > 100. {
         return false;
     }
-    [0.3, 0.93, 1.55, 1.82].iter().any(|&h| {
-        let dy = gate.y + 3.24 - feet.y - h;
-        if dy < 0. {
-            return false;
-        }
-        let panel = feet.xz() + ray.xz() * (dy / ray.y) - gate.xz();
-        panel.x.abs() < 2.78 && panel.y.abs() < 1.05
-    })
+    let origin = feet - gate;
+    let covers = |x: f32, z: f32, low, high| {
+        crosses_column(origin, ray, Vec2::new(x + 0.18, z + 0.18), low, high)
+    };
+    // Eaves and rafters, lifted ridge and finials, cross beams, and
+    // the two-sided tablet. Posts and lamps remain visible under the cut roof.
+    covers(2.73, 0.87, 2.92, 3.74)
+        || covers(2.70, 0.13, 3.57, 4.03)
+        || covers(2.42, 0.35, 2.549, 3.141)
 }
 
 pub(crate) fn reveal_gate(
@@ -568,6 +572,40 @@ pub(crate) fn reveal_gate(
 mod tests {
     use super::*;
     #[test]
+    fn linan_canopy_opens_only_between_passenger_and_overhead_view() {
+        let mut s = Skiff::default();
+        canopy(&mut s);
+        for surface in [s.awning, s.trim, s.header] {
+            for [x, y, z] in surface.points {
+                assert!(x.abs() <= HOOD_HALF.x && z.abs() <= HOOD_HALF.y, "{x} {z}");
+                assert!((HOOD_LOW..=HOOD_HIGH).contains(&y), "{y}");
+            }
+        }
+        let playing = Projection::Orthographic(OrthographicProjection::default_3d());
+        let film = Projection::Perspective(PerspectiveProjection::default());
+        for i in 0..16 {
+            let boat = Transform::from_xyz(1836., 1.21, 2197.82).with_rotation(
+                Quat::from_rotation_y(std::f32::consts::TAU * i as f32 / 16.)
+                    * Quat::from_rotation_z(if i % 2 == 0 { 0.028 } else { -0.028 }),
+            );
+            let deck = boat.transform_point(Vec3::Y * 0.6);
+            let near = boat.transform_point(Vec3::new(1.8, 0.6, 0.));
+            let far = boat.transform_point(Vec3::new(6.4, 0.6, 0.));
+            let view = boat.rotation * Vec3::new(-1., 1., 0.).normalize();
+            assert!(obscures_passenger(&boat, deck, Vec3::Y, &playing));
+            assert!(!obscures_passenger(&boat, deck, Vec3::Y, &film));
+            assert!(obscures_passenger(&boat, near, view, &playing));
+            assert!(!obscures_passenger(
+                &boat,
+                near,
+                -view.reflect(Vec3::Y),
+                &playing
+            ));
+            assert!(!obscures_passenger(&boat, far, view, &playing));
+            assert!(!obscures_passenger(&boat, deck, Vec3::X, &playing));
+        }
+    }
+    #[test]
     fn linan_arch_opens_only_on_the_overhead_sightline() {
         let gate = Vec3::new(m(lake::PIER_X), m(lake::PIER.top), m(lake::PIER_GATE_Z));
         let sight = Vec3::new(0.69, 1., 0.69).normalize();
@@ -575,6 +613,21 @@ mod tests {
         assert!(!blocks_gate(gate, gate - Vec3::Z * 4.25, sight));
         assert!(!blocks_gate(gate, gate + Vec3::Z * 1.72, sight));
         assert!(!blocks_gate(gate, gate - Vec3::Z * 2.34, Vec3::Z));
+    }
+    #[test]
+    fn linan_raised_finials_and_lintels_hide_on_vertical_and_corner_rays() {
+        let gate = Vec3::new(10., 1.15, -8.);
+        let sight = Vec3::new(0., 1., 1.57).normalize();
+        // Top finial at (2.69,4.02,0). The old 3.24 m slice misses it.
+        assert!(blocks_gate(gate, gate + Vec3::new(2.68, 0., -6.21), sight));
+        // A ray just skims the crosspieces below the eaves.
+        assert!(blocks_gate(gate, gate - Vec3::Z * 0.51, sight));
+        assert!(!blocks_gate(gate, gate - Vec3::Z * 0.45, sight));
+        assert!(blocks_gate(gate, gate, Vec3::Y));
+        assert!(!blocks_gate(gate, gate + Vec3::X * 3., Vec3::Y));
+        assert!(!blocks_gate(gate, gate - Vec3::Z * 7.0, sight));
+        assert!(!blocks_gate(gate, gate + Vec3::Y * 4.1, Vec3::Y));
+        assert!(!blocks_gate(gate, gate + Vec3::Z * 2., sight));
     }
     #[test]
     fn linan_wash_tracks_the_rendered_heading_and_decays_at_berth() {

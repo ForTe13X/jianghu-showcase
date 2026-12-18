@@ -5,8 +5,8 @@
 //! (`SpecPlaneDoc`, 8-rule Report-70 Law 5 safety blocklist, `SpecHotReloadCache`, and
 //! last-known-good fallback) directly into `jianghu_client`:
 //!
-//! - **Zero-Hijack Default**: Inactive (`active == false`) unless toggled live via **`[F6]`**,
-//!   cycled via **`[Shift+F6]`**, or launched with **`--spec-play`**; completely yields whenever
+//! - **Zero-Hijack Default**: Inactive (`active == false`) unless toggled live via **`[Ctrl+F6]`**,
+//!   cycled via **`[Ctrl+Shift+F6]`**, or launched with **`--spec-play`**; completely yields whenever
 //!   `ShowcaseDirector` is active so deterministic showcase captures are never altered.
 //! - **Safe Path Guard**: Strictly validates `--spec-file <path>` and disk reads, rejecting `C:`/`D:`
 //!   drive targets (including Windows extended `\\?\` / `\\.\` prefixes), URL schemes, NUL bytes,
@@ -49,7 +49,7 @@ use crate::{
 
 /// Default relative path (from repo root) to the dual-view options showcase timeline spec.
 pub const DEFAULT_SPEC_REL_PATH: &str = "rust/assets/specs/m104_dual_view_options_spec.json";
-/// Default relative path (from repo root) to the curated camera presets spec (`[Shift+F6]`).
+/// Default relative path (from repo root) to the curated camera presets spec (`[Ctrl+Shift+F6]`).
 pub const DEFAULT_PRESETS_REL_PATH: &str = "rust/assets/specs/camera_presets.json";
 /// Live disk polling cadence in Bevy `Update` frames (~0.5 s at 60 Hz).
 pub const HOT_RELOAD_POLL_INTERVAL_FRAMES: u32 = 30;
@@ -62,7 +62,7 @@ pub enum SpecPlaybackMode {
     /// Plays monotonic timeline beats (`SpecShowcaseBeat`) from `spec_path`, advancing `current_frame`.
     #[default]
     TimelineBeats,
-    /// Holds a curated preset from `presets_path` (`camera_presets.json`), cycled via `[Shift+F6]`.
+    /// Holds a curated preset from `presets_path` (`camera_presets.json`), cycled via `[Ctrl+Shift+F6]`.
     CuratedPreset,
 }
 
@@ -230,6 +230,8 @@ pub struct SpecPlaybackState {
     pub active_caption_en: String,
     pub active_caption_zh: String,
     pub was_active: bool,
+    // Recomputed by live input before its fixed steps, including zero-step frames.
+    reserved_by_player: bool,
 }
 
 impl SpecPlaybackState {
@@ -256,6 +258,7 @@ impl SpecPlaybackState {
             active_caption_en: String::new(),
             active_caption_zh: String::new(),
             was_active: false,
+            reserved_by_player: false,
         };
         state.cold_load_initial();
         state
@@ -366,7 +369,37 @@ impl SpecPlaybackState {
         }
     }
 
-    /// Toggles `[F6]` live timeline playback ON/OFF.
+    fn route_busy(sim: &SimWorld) -> bool {
+        sim.festivals.west_pier.engaged()
+            || sim.counter.phase != jianghu_sim::sim::confection::Sale::Ready
+    }
+
+    fn release_camera(&mut self, rig: &mut CameraRig, hud: &mut SongAnatomyHudState) {
+        if self.was_active {
+            rig.archviz_pose = None;
+            rig.focus_override = None;
+            hud.showcase_force = false;
+            self.last_applied_preset_id = None;
+            self.last_applied_beat_idx = None;
+            self.was_active = false;
+        }
+    }
+
+    pub(super) fn reserve_live_frame(
+        &mut self,
+        sim: &SimWorld,
+        pending: bool,
+        rig: &mut CameraRig,
+        hud: &mut SongAnatomyHudState,
+    ) {
+        self.reserved_by_player = pending || Self::route_busy(sim);
+        if self.reserved_by_player {
+            self.active = false;
+            self.release_camera(rig, hud);
+        }
+    }
+
+    /// Toggles `[Ctrl+F6]` live timeline playback ON/OFF.
     pub fn toggle_active(&mut self) {
         self.active = !self.active;
         if self.active {
@@ -376,7 +409,7 @@ impl SpecPlaybackState {
         }
     }
 
-    /// Handles `[Shift+F6]`: enters or cycles curated presets from `camera_presets.json`.
+    /// Handles `[Ctrl+Shift+F6]`: enters or cycles curated presets from `camera_presets.json`.
     pub fn cycle_next_preset(&mut self) {
         let count = self.curated_preset_count();
         if count == 0 {
@@ -395,7 +428,7 @@ impl SpecPlaybackState {
         self.poll_frame_counter = HOT_RELOAD_POLL_INTERVAL_FRAMES;
     }
 
-    /// Returns the number of curated presets available for `[Shift+F6]` cycling.
+    /// Returns the number of curated presets available for `[Ctrl+Shift+F6]` cycling.
     #[inline]
     pub fn curated_preset_count(&self) -> usize {
         self.presets_cache
@@ -629,16 +662,13 @@ pub fn apply_spec_playback_step(
     anatomy_hud: &mut SongAnatomyHudState,
     m35_overlay: &mut M35OverlayState,
 ) -> bool {
+    // Recheck after simulation, also covering automatic cuts, reloads and
+    // callers that drive a playback step without the live keyboard system.
+    if state.reserved_by_player || SpecPlaybackState::route_busy(sim) {
+        state.active = false;
+    }
     if !state.active {
-        if state.was_active {
-            // Release spec overrides cleanly so interactive gameplay regains full camera control.
-            rig.archviz_pose = None;
-            rig.focus_override = None;
-            anatomy_hud.showcase_force = false;
-            state.last_applied_preset_id = None;
-            state.last_applied_beat_idx = None;
-            state.was_active = false;
-        }
+        state.release_camera(rig, anatomy_hud);
         return false;
     }
 
@@ -761,9 +791,11 @@ pub struct SpecPlaybackUiParams<'w> {
     world_map: ResMut<'w, WorldMapState>,
     anatomy_hud: ResMut<'w, SongAnatomyHudState>,
     m35_overlay: ResMut<'w, M35OverlayState>,
+    drawer: Option<Res<'w, crate::CharacterDrawerState>>,
+    pending: Option<Res<'w, crate::PendingUiIntent>>,
 }
 
-/// Live Bevy `Update` system integrating `[F6]` / `[Shift+F6]` toggles, `< 0.5 ms` FNV-1a
+/// Live Bevy `Update` system integrating `[Ctrl+F6]` / `[Ctrl+Shift+F6]` toggles, `< 0.5 ms` FNV-1a
 /// hot-reload polling (gated by `UserOptions.spec_hot_reload`), and declarative beat/preset playback.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_spec_hot_reload_and_playback(
@@ -783,23 +815,24 @@ pub fn sync_spec_hot_reload_and_playback(
         return;
     }
 
-    let window_focused = match window_q.single() {
-        Ok(win) => win.focused,
-        Err(_) => true,
-    };
-
-    // 1. Live `[F6]` (toggle beat playback) and `[Shift+F6]` (cycle curated `camera_presets.json`).
-    let alt = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
-    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    let super_key = keys.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    if window_focused && !alt && !ctrl && !super_key && keys.just_pressed(KeyCode::F6) {
-        if shift {
-            playback.cycle_next_preset();
-        } else {
-            playback.toggle_active();
+    use crate::live_input::{FunctionSix, function_six};
+    if !window_q.single().is_ok_and(|win| win.focused) {
+        return;
+    }
+    // Only start a preview from free play. A preview can show its
+    // own menu or map, so the stop command always remains available.
+    let free = !ui.options_state.is_modal_blocking()
+        && !ui.world_map.open
+        && !ui.drawer.as_deref().is_some_and(|d| d.open)
+        && !ui.pending.as_deref().is_some_and(|p| p.map_open)
+        && !ui.anatomy_hud.open;
+    let reserved = playback.reserved_by_player || SpecPlaybackState::route_busy(&sim_res.0);
+    if !reserved && (playback.active || free) {
+        match function_six(&keys) {
+            Some(FunctionSix::TogglePlayback) => playback.toggle_active(),
+            Some(FunctionSix::NextPreset) => playback.cycle_next_preset(),
+            Some(FunctionSix::SelectSlot) | None => {}
         }
-        println!("[jianghu_spec_playback] {}", playback.status_summary());
     }
 
     // 2. Live FNV-1a hot-reload polling gated by `UserOptions::spec_hot_reload`.
@@ -1253,7 +1286,10 @@ mod tests {
         sc_world.resource_mut::<CameraRig>().target_zoom = 1.77;
         sc_world.resource_mut::<TimeOfDay>().phase = 0.83;
 
-        run_frame_with_keys(&mut sc_world, &[KeyCode::ShiftLeft, KeyCode::F6]);
+        run_frame_with_keys(
+            &mut sc_world,
+            &[KeyCode::ControlLeft, KeyCode::ShiftLeft, KeyCode::F6],
+        );
         assert!((sc_world.resource::<CameraRig>().target_zoom - 1.77).abs() < 1e-5);
         assert!((sc_world.resource::<TimeOfDay>().phase - 0.83).abs() < 1e-5);
         assert_eq!(sc_world.resource::<SpecPlaybackState>().current_frame, 0);
@@ -1264,13 +1300,13 @@ mod tests {
     }
 
     #[test]
-    fn f6_toggle_shift_f6_preset_cycle_and_beat_ui_triggers_work_live() {
+    fn ctrl_f6_toggle_shift_f6_preset_cycle_and_beat_ui_triggers_work_live() {
         let repo = repo_root_dir();
         let playback = SpecPlaybackState::from_launch(&repo, None, false);
         let mut world = build_headless_world(playback, UserOptions::default());
 
-        // Press `[F6]` to activate timeline playback at Beat 0 (`IsoPlay`).
-        run_frame_with_keys(&mut world, &[KeyCode::F6]);
+        // Press `[Ctrl+F6]` to activate timeline playback at Beat 0 (`IsoPlay`).
+        run_frame_with_keys(&mut world, &[KeyCode::ControlLeft, KeyCode::F6]);
         assert!(world.resource::<SpecPlaybackState>().active);
         assert_eq!(
             world.resource::<SpecPlaybackState>().mode,
@@ -1307,9 +1343,12 @@ mod tests {
             WeatherRegime::JiangnanRain
         );
 
-        // Press `[Shift+F6]` to cycle curated `camera_presets.json` presets.
+        // Press `[Ctrl+Shift+F6]` to cycle curated `camera_presets.json` presets.
         let before_idx = world.resource::<SpecPlaybackState>().active_preset_idx;
-        run_frame_with_keys(&mut world, &[KeyCode::ShiftLeft, KeyCode::F6]);
+        run_frame_with_keys(
+            &mut world,
+            &[KeyCode::ControlLeft, KeyCode::ShiftLeft, KeyCode::F6],
+        );
         assert_eq!(
             world.resource::<SpecPlaybackState>().mode,
             SpecPlaybackMode::CuratedPreset
@@ -1317,8 +1356,8 @@ mod tests {
         let after_idx = world.resource::<SpecPlaybackState>().active_preset_idx;
         assert_eq!(after_idx, (before_idx + 1) % 12);
 
-        // Press `[F6]` again to deactivate cleanly and release camera overrides.
-        run_frame_with_keys(&mut world, &[KeyCode::F6]);
+        // Press `[Ctrl+F6]` again to deactivate cleanly and release camera overrides.
+        run_frame_with_keys(&mut world, &[KeyCode::ControlLeft, KeyCode::F6]);
         assert!(!world.resource::<SpecPlaybackState>().active);
         assert!(world.resource::<CameraRig>().archviz_pose.is_none());
         assert!(world.resource::<CameraRig>().focus_override.is_none());

@@ -32,6 +32,8 @@ pub struct Fitting {
 pub enum Footprint {
     Box(Rect),
     Round(i32),
+    /// Convex local XZ vertices in millimetres at the final placement scale.
+    Hull(&'static [(i32, i32)]),
 }
 
 impl Fitting {
@@ -64,8 +66,71 @@ impl Fitting {
         match self.footprint {
             Footprint::Box(r) => r.blocks(a, b, radius),
             Footprint::Round(r) => !super::clears_disc(a, b, self.centre, radius.saturating_add(r)),
+            Footprint::Hull(vertices) => hull_blocks(vertices, self.centre, a, b, radius),
         }
     }
+}
+
+// The vertices are counter-clockwise in the XZ survey. Clip the whole
+// step against the outward-offset supporting lines. Using a rounded-up
+// length keeps the offset conservative by less than a millimetre here.
+// A pair (n,d) denotes the fraction n/d and d is always positive.
+fn hull_blocks(
+    vertices: &[(i32, i32)],
+    centre: (i32, i32),
+    a: (i32, i32),
+    b: (i32, i32),
+    radius: i32,
+) -> bool {
+    let before = |(n, d): (i64, i64), (p, q): (i64, i64)| {
+        i128::from(n) * i128::from(q) < i128::from(p) * i128::from(d)
+    };
+    let (mut enter, mut leave) = ((0, 1), (1, 1));
+    let mut shallowest = (i64::MAX, 1);
+    let mut escaping = false;
+    let mut starts_inside = true;
+    let mut u = vertices[vertices.len() - 1];
+    for &v in vertices {
+        let (dx, dz) = (i64::from(v.0 - u.0), i64::from(v.1 - u.1));
+        let length = 1 + (dx * dx + dz * dz - 1).isqrt();
+        let side = |p: (i32, i32)| {
+            let x = i64::from(p.0) - i64::from(centre.0) - i64::from(u.0);
+            let z = i64::from(p.1) - i64::from(centre.1) - i64::from(u.1);
+            dx * z - dz * x + i64::from(radius) * length
+        };
+        let (s, t) = (side(a), side(b));
+        u = v;
+        if s < 0 {
+            if t < 0 {
+                return false;
+            }
+            starts_inside = false;
+            let cut = (-s, t - s);
+            if before(enter, cut) {
+                enter = cut;
+            }
+        } else {
+            if t < 0 {
+                let cut = (s, s - t);
+                if before(cut, leave) {
+                    leave = cut;
+                }
+            }
+            // Preserve an old position's ability to leave. Reduce
+            // penetration at a nearest face, including an exact tie.
+            let depth = (s, length);
+            if before(depth, shallowest) {
+                shallowest = depth;
+                escaping = t < s;
+            } else if !before(shallowest, depth) {
+                escaping |= t < s;
+            }
+        }
+        if before(leave, enter) {
+            return false;
+        }
+    }
+    !starts_inside || !escaping
 }
 
 use Fixture::*;
@@ -88,6 +153,29 @@ const PAVILION: Fitting = Fitting {
     footprint: Footprint::Round(2540),
 };
 
+// The lowest ring has a 5.65 m radius at source scale. The front
+// steps at +Z extend beyond two of the eight sloping faces. Measured
+// in millimetres after the 1.18x placement, rounded outwards.
+const PAGODA: Fitting = Fitting {
+    fixture: Pagoda,
+    centre: (X, PAGODA_Z),
+    base_mm: FORECOURT.top,
+    yaw_mrad: 0,
+    scale_permille: 1180,
+    footprint: Footprint::Hull(&[
+        (-6669, 0),
+        (-4716, -4716),
+        (0, -6669),
+        (4716, -4716),
+        (6669, 0),
+        (4716, 4716),
+        (1394, 6386),
+        (0, 6669),
+        (-1394, 6386),
+        (-4716, 4716),
+    ]),
+};
+
 // Box extents enclose the finished, rotated silhouettes between the
 // platform and head height. This includes the parasol rims and tea bowls.
 #[rustfmt::skip]
@@ -100,7 +188,7 @@ pub const FITTINGS: [Fitting; 14] = [
     PAVILION,
     Fitting::on(TeaBooth, CAUSEWAY, (X + 6_200, Z + 9_160), (1360, 600), 3142, 1000),
     Fitting::on(JudgingTable, CAUSEWAY, JUDGING_CENTRE, (835, 445), 3142, 1000),
-    Fitting::on(Pagoda, FORECOURT, (X, PAGODA_Z), (6400, 6400), 0, 1180),
+    PAGODA,
     Fitting::on(Lion, FORECOURT, (X - 5_800, Z - 16_200), (550, 650), 0, 940),
     Fitting::on(Lion, FORECOURT, (X + 5_800, Z - 16_200), (550, 650), 0, 940),
     Fitting::on(Lantern, FORECOURT, (X - 8_410, Z - 14_800), (450, 450), 0, 1000),
@@ -138,6 +226,40 @@ mod tests {
     use crate::linan::{BODY, CURBS, constrain_step, support, walkable};
 
     #[test]
+    fn linan_hull_clips_interval_and_preserves_separating_motion() {
+        let Footprint::Hull(points) = PAGODA.footprint else {
+            unreachable!()
+        };
+        let (x, z) = PAGODA.centre;
+        // Every edge must support the full, consistently wound outline.
+        for (&u, &v) in points.iter().zip(points.iter().cycle().skip(1)) {
+            assert_ne!(u, v);
+            for &p in points {
+                assert!((v.0 - u.0) * (p.1 - u.1) >= (v.1 - u.1) * (p.0 - u.0));
+            }
+        }
+        for r in [0, BODY, 400] {
+            for side in [-1, 1] {
+                let a = (x - 3900, z + side * (6590 + r));
+                let b = (x + 3900, a.1);
+                assert!(!PAGODA.blocks(a, a, r) && !PAGODA.blocks(b, b, r));
+                assert!(PAGODA.blocks(a, b, r) && PAGODA.blocks(b, a, r));
+                let safe = [
+                    (x - 4500, z + side * (6900 + r)),
+                    (x + 3200, z + side * (6900 + r)),
+                ];
+                assert!(!PAGODA.blocks(safe[0], safe[1], r));
+                // Different sides can exclude the two endpoints of a
+                // diagonal that still skirts the intervening corner.
+                let a = (x + side * 8400, z);
+                let b = (x + side * 3200, z + 8000);
+                assert_eq!(PAGODA.blocks(a, b, r), PAGODA.blocks(b, a, r));
+                assert!(!PAGODA.blocks(a, b, r));
+            }
+        }
+    }
+
+    #[test]
     fn linan_displays_stand_on_their_own_floors_and_leave_the_lanes_open() {
         assert_eq!(support(CENSER.0, CENSER.1).unwrap().y_mm, CAUSEWAY.top);
         assert!(!walkable(CENSER.0, CENSER.1, 0));
@@ -161,6 +283,34 @@ mod tests {
         for z in [11_730, 13_320] {
             for x in (-24_000..=21_000).step_by(15) {
                 assert!(walkable(X + x, Z + z, BODY), "blocked {x} {z}");
+            }
+        }
+    }
+
+    #[test]
+    fn linan_pagoda_edges_steps_and_older_positions_share_one_boundary() {
+        let centre = (X, PAGODA_Z);
+        for radius in [BODY, 400] {
+            for direction in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let at = |d: i32| (centre.0 + d * direction.0, centre.1 + d * direction.1);
+                let tip = at(6645 + radius);
+                assert!(!walkable(tip.0, tip.1, radius), "{tip:?} in the stone base");
+                let outside = at(6760 + radius);
+                assert!(walkable(outside.0, outside.1, radius));
+                let stopped = constrain_step(outside, at(1010), radius);
+                assert!(walkable(stopped.0, stopped.1, radius));
+                // The old box left some positions inside the new plinth.
+                let old = at(6470 + radius);
+                assert_eq!(constrain_step(old, at(6400 + radius), radius), old);
+                assert_eq!(constrain_step(old, outside, radius), outside);
+                assert_ne!(constrain_step(outside, old, radius), old);
+            }
+            // Diagonal walkways were inside the old square. The stair
+            // treads at +Z protrude beyond the regular octagon.
+            for sign in [-1, 1] {
+                assert!(walkable(X + sign * 5410, PAGODA_Z + 5310, radius));
+                assert!(!walkable(X + sign * 1360, PAGODA_Z + 6350 + radius, radius));
+                assert!(walkable(X + sign * 1360, PAGODA_Z - 6200 - radius, radius));
             }
         }
     }

@@ -16,6 +16,7 @@ pub struct CompanionActorVis {
     pub archetype: usize,
     pub player: Option<Entity>,
     gait: usize,
+    pace: f32,
     facing: bool,
 }
 
@@ -90,6 +91,7 @@ pub fn spawn_m89_companions_and_relics(
                     archetype,
                     player: None,
                     gait: 0,
+                    pace: 0.,
                     facing: false,
                 },
                 WorldAssetRoot(asset.clone()),
@@ -108,6 +110,19 @@ pub fn spawn_m89_companions_and_relics(
                 ));
             });
     }
+}
+
+// At 30 Hz a frame includes two accepted moves. The final 60 Hz
+// velocity alone may describe only the second half of a sharp turn or
+// a slide. Use the same displacement as the feet, even on a duplicate
+// frame. First sight and a region jump start from the new velocity.
+fn pace(motion: Option<Vec2>, dt: f32, previous: f32, latest: f32) -> f32 {
+    let Some(delta) = motion else { return latest };
+    if dt <= 0. {
+        return previous;
+    }
+    let mean = delta.length() / dt;
+    if mean > 12. { latest } else { mean }
 }
 
 /// Synchronizes the 3 companion visual transforms & co-op combo resonance auras with `SimWorld::companion_squad`.
@@ -154,6 +169,16 @@ pub fn sync_m89_companions_and_auras(
                 .terrain_height_at(member.x_mm, member.z_mm, 45_000)
                 .0)
         };
+        let motion = vis_c
+            .facing
+            .then(|| Vec2::new(wx, wz) - tf.translation.xz());
+        let speed = pace(
+            motion,
+            dt.seconds,
+            vis_c.pace,
+            m(member.vx_mm).hypot(m(member.vz_mm)),
+        );
+        vis_c.pace = speed;
         tf.translation = Vec3::new(wx, ground_y, wz);
         let facing =
             Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 + sim_yaw_rad(member.yaw_u16));
@@ -179,7 +204,6 @@ pub fn sync_m89_companions_and_auras(
             continue;
         };
         let ai = vis_c.archetype;
-        let speed = m(member.vx_mm).hypot(m(member.vz_mm));
         let (gait, rate) =
             if library.runs[ai].is_some() && speed > if vis_c.gait == 2 { 2.05 } else { 2.45 } {
                 (2, (speed / [1.84, 2.04, 2.0, 2.10][ai]).clamp(0.76, 2.20))
@@ -196,8 +220,12 @@ pub fn sync_m89_companions_and_auras(
         };
         if let Some(mut tr) = transitions {
             if tr.get_main_animation() != Some(node) || !player.is_playing_animation(node) {
-                tr.play(&mut player, node, std::time::Duration::from_millis(200))
-                    .repeat();
+                let seek = Hm08Gait::for_actor(&library, ai).match_step(&player, &tr, node);
+                let next = tr.play(&mut player, node, std::time::Duration::from_millis(200));
+                next.repeat();
+                if let Some(t) = seek {
+                    next.set_seek_time(t);
+                }
             }
             if let Some(active) = player.animation_mut(node) {
                 active.set_speed(rate);
@@ -230,5 +258,21 @@ pub fn sync_m89_companions_and_auras(
         let r = 1.15 + prog * 2.45;
         tf.scale = Vec3::new(r, 1.0, r);
         tf.rotation = Quat::from_rotation_y(prog * std::f32::consts::TAU * 1.5);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn linan_cadence_uses_the_complete_render_step_through_a_deflection() {
+        let dt = 1. / 30.;
+        // A 40 mm two-tick advance with a 2.5 m/s final tick is a walk.
+        let speed = pace(Some(Vec2::new(0.024, 0.032)), dt, 0., 2.5);
+        assert!((speed - 1.2).abs() < 0.0001);
+        assert_eq!(pace(Some(Vec2::ZERO), 0., speed, 0.), speed);
+        assert_eq!(pace(Some(Vec2::ZERO), dt, speed, 2.5), 0.);
+        assert_eq!(pace(None, dt, 0., 1.5), 1.5);
+        assert_eq!(pace(Some(Vec2::X * 50.), dt, speed, 0.), 0.);
     }
 }

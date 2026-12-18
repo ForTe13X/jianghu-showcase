@@ -1,15 +1,13 @@
-//! M109 — Bevy `0.20.1` Live 60 Hz Runtime Zero-Clip Crowd Physics Plugin
-//! (`实机60Hz人群蒙皮顶点流精确三角面BVH + 全场景家具SDF + OGC布料保护`).
+//! M109 — One-way crowd contact projection for Bevy.
+//! Samples procedural body and garment proxies against the active scene.
 //!
 //! Strictly one-way client visual post-pass operating ONLY on client visual `Transform`s of:
 //! - `Wave1RegionalCitizenVis` (regional living citizens across Song cities)
 //! - `NpcRoot` (Qinghe Tier-0 walking/dining inhabitants & their child `Hm08NpcRig`s)
 //! - Standalone `Hm08NpcRig` (streamed travelers / festival crowds / test actors)
 //!
-//! **ZERO feedback into headless `jianghu_sim` `StateHash`es!**
-//! Integrates seamlessly with `SongBiomechV11State` so floor sole clearance (`>= +0.50 mm`) is
-//! strictly preserved while lateral/seated furniture, stall, pillar, doorway-jamb, and draped
-//! Song robe-hem clipping is resolved with smooth bounded corrections (`no NaN`, `no teleport`).
+//! Corrections affect the visual root and leave the simulation hash unchanged.
+//! Check final footwear, fabric and attachments on the deformed meshes separately.
 
 // Live plugin registered in `main.rs` (`ZeroClipRuntimePlugin`); allow unused public inspection
 // helpers & telemetry fields consumed by ECS tests and `[F12]` diagnostic overlays.
@@ -29,12 +27,16 @@ use jianghu_world::{
 };
 use std::collections::BTreeMap;
 
+mod observation;
+pub(crate) use observation::Contacts;
+mod presented;
+pub(crate) use presented::Presented;
+
 // =============================================================================
 // 1. Plugin, Scene Cache, Solver State & Telemetry Resources
 // =============================================================================
 
-/// Bevy `0.20.1` plugin registering live 60 Hz crowd skinned-vertex `TriangleBvh` +
-/// Whole-Scene `FurnAffordanceSDF` + OGC cloth guard in `PostUpdate`.
+/// Apply crowd contact before the feet are planted and the gaze is solved.
 pub struct ZeroClipRuntimePlugin;
 
 impl Plugin for ZeroClipRuntimePlugin {
@@ -44,7 +46,10 @@ impl Plugin for ZeroClipRuntimePlugin {
             .init_resource::<ZeroClipSolverState>()
             .add_systems(
                 PostUpdate,
-                sync_live_crowd_zeroclip.before(bevy::transform::TransformSystems::Propagate),
+                sync_live_crowd_zeroclip
+                    .after(bevy::app::AnimationSystems)
+                    .before(crate::actors::footing::plant_lake_feet)
+                    .before(bevy::transform::TransformSystems::Propagate),
             );
     }
 }
@@ -70,6 +75,9 @@ pub struct ZeroClipSceneCache {
     pub scene: CrowdZeroClipScene,
     pub build_count: u32,
     locked_custom: bool,
+    // Snapshot the actual breakage flags, not the number of broken props.
+    // Save restoration may exchange two jars without changing the count.
+    destroyed: Vec<bool>,
 }
 
 impl Default for ZeroClipSceneCache {
@@ -77,6 +85,7 @@ impl Default for ZeroClipSceneCache {
         Self {
             cached_region: None,
             scene: CrowdZeroClipScene::empty(),
+            destroyed: Vec::new(),
             build_count: 0,
             locked_custom: false,
         }
@@ -89,6 +98,7 @@ impl ZeroClipSceneCache {
         Self {
             cached_region: Some(region),
             scene: CrowdZeroClipScene::from_settlement_scene(scene),
+            destroyed: scene.props.iter().map(|p| p.is_destroyed).collect(),
             build_count: 1,
             locked_custom: false,
         }
@@ -101,15 +111,26 @@ impl ZeroClipSceneCache {
             scene,
             build_count: 1,
             locked_custom: true,
+            destroyed: Vec::new(),
         }
     }
 
-    /// Rebuilds the cached `TriangleBvh` + `FurnAffordanceSDF` only when the active region changes.
+    /// Rebuild when changing districts or restoring a different set of props.
     pub fn ensure_synced(&mut self, region: WorldRegionId, settlement: &SettlementScene) {
         if self.locked_custom {
             return;
         }
-        if self.cached_region != Some(region) || self.build_count == 0 {
+        if self.cached_region != Some(region)
+            || self.build_count == 0
+            || !self
+                .destroyed
+                .iter()
+                .copied()
+                .eq(settlement.props.iter().map(|p| p.is_destroyed))
+        {
+            self.destroyed.clear();
+            self.destroyed
+                .extend(settlement.props.iter().map(|p| p.is_destroyed));
             self.scene = CrowdZeroClipScene::from_settlement_scene(settlement);
             self.cached_region = Some(region);
             self.build_count = self.build_count.saturating_add(1);
@@ -117,14 +138,35 @@ impl ZeroClipSceneCache {
     }
 }
 
-/// Persistent deterministic solver state & reusable scratch buffers (zero per-frame heap churn).
+// Keep observations separate from the last rendered root. Measuring the
+// corrected pose would feed this pass's own lateral correction into gait.
+#[derive(Clone, Copy, Debug)]
+struct RootSample {
+    observed: Vec3,
+    projected: ZeroClipVec3,
+    frame: u64,
+}
+
+impl ZeroClipSolverState {
+    fn last_root(&self, entity: Entity, position: Vec3, seconds: f32) -> Option<RootSample> {
+        // Match the regional animation's walk/warp threshold. Never sweep a
+        // replacement actor from the previous side of a cut or a floor change.
+        let limit = 6.0 * seconds;
+        self.prev_positions.get(&entity).copied().filter(|p| {
+            let jump = position - p.observed;
+            jump.x.hypot(jump.z) <= limit + 0.002 && jump.y.abs() <= limit.max(0.30)
+        })
+    }
+}
+
+/// Solver state and reusable frame buffers. Keep only actors present in the last step.
 #[derive(Resource, Debug)]
 pub struct ZeroClipSolverState {
     pub solver: CrowdZeroClipSolver,
     inputs_scratch: Vec<CrowdActorInput>,
     targets_scratch: Vec<ResolvedEntityTarget>,
     resolutions_scratch: Vec<CrowdActorResolution>,
-    prev_positions: BTreeMap<u64, ZeroClipVec3>,
+    prev_positions: BTreeMap<Entity, RootSample>,
 }
 
 impl Default for ZeroClipSolverState {
@@ -150,10 +192,11 @@ enum ResolvedEntityKind {
 struct ResolvedEntityTarget {
     entity: Entity,
     kind: ResolvedEntityKind,
+    index: usize,
     base_y: f32,
 }
 
-/// Live aggregated telemetry resource emitted every 60 Hz tick by `sync_live_crowd_zeroclip`.
+/// Telemetry for the last active simulation sample, excluding readback frames.
 #[derive(Resource, Clone, Debug)]
 pub struct ZeroClipRuntimeTelemetry {
     pub frames_solved: u64,
@@ -162,9 +205,14 @@ pub struct ZeroClipRuntimeTelemetry {
     pub scene_obstacles: u32,
     pub scene_dining_sets: u32,
     pub total_crowd_actors: u32,
+    pub off_region_roots: u32,
     pub high_priority_actors: u32,
     pub resolved_actors: u32,
     pub deferred_idle_actors: u32,
+    pub adjusted_roots: u32,
+    pub rejected_roots: u32,
+    pub(crate) contacts: Contacts,
+    pub max_applied_mm: f32,
     pub vertices_tested: u32,
     pub bvh_hits: u32,
     pub sdf_pushes: u32,
@@ -194,9 +242,14 @@ impl Default for ZeroClipRuntimeTelemetry {
             scene_obstacles: 0,
             scene_dining_sets: 0,
             total_crowd_actors: 0,
+            off_region_roots: 0,
             high_priority_actors: 0,
             resolved_actors: 0,
             deferred_idle_actors: 0,
+            adjusted_roots: 0,
+            rejected_roots: 0,
+            contacts: Contacts::default(),
+            max_applied_mm: 0.0,
             vertices_tested: 0,
             bvh_hits: 0,
             sdf_pushes: 0,
@@ -312,15 +365,14 @@ fn posture_from_goal(
 
 /// Strictly one-way client visual crowd Zero-Clip system (`PostUpdate`).
 ///
-/// Streams live articulated limb, footwear sole, draped Song robe-hem, wide-sleeve, and
-/// carried-tray vertices for `Wave1RegionalCitizenVis`, `NpcRoot`, and standalone `Hm08NpcRig`
-/// entities against `ZeroClipSceneCache`'s exact `TriangleBvh`, Whole-Scene `FurnAffordanceSDF`,
-/// and OGC cloth guard. Preserves `SongBiomechV11State` sole clearance (`>= +0.50 mm`) and
-/// applies only finite, smoothly bounded corrections to visual `Transform`s (zero `jianghu_sim`
-/// mutation).
+/// The solver derives samples from posture, gait, scale and root motion. It does
+/// not read the final skin or move the player. Only world-space roots may be
+/// solved here. A nested rig can supply posture data to its owner.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_live_crowd_zeroclip(
     sim_res: Option<Res<SimRes>>,
+    scopes: Query<&crate::world_render::RegionEntityScope>,
+    step: Option<Res<crate::FrameSimDelta>>,
     mut scene_cache: ResMut<ZeroClipSceneCache>,
     mut solver_state: ResMut<ZeroClipSolverState>,
     mut telemetry: ResMut<ZeroClipRuntimeTelemetry>,
@@ -332,7 +384,7 @@ pub fn sync_live_crowd_zeroclip(
             Option<&mut SongBiomechV11State>,
             Option<&ZeroClipCrowdActorHint>,
         ),
-        (Without<NpcRoot>, Without<Hm08NpcRig>),
+        (Without<NpcRoot>, Without<Hm08NpcRig>, Without<ChildOf>),
     >,
     mut npc_root_q: Query<
         (
@@ -343,7 +395,11 @@ pub fn sync_live_crowd_zeroclip(
             Option<&mut SongBiomechV11State>,
             Option<&ZeroClipCrowdActorHint>,
         ),
-        (Without<Wave1RegionalCitizenVis>, Without<Hm08NpcRig>),
+        (
+            Without<Wave1RegionalCitizenVis>,
+            Without<Hm08NpcRig>,
+            Without<ChildOf>,
+        ),
     >,
     mut hm08_q: Query<
         (
@@ -357,6 +413,12 @@ pub fn sync_live_crowd_zeroclip(
         (Without<Wave1RegionalCitizenVis>, Without<NpcRoot>),
     >,
 ) {
+    // A GPU readback or an extra present between ticks must not push the
+    // same render root a second time. Headless fixtures advance per update.
+    let dt = step.as_deref().map_or(1.0 / 60.0, |s| s.seconds);
+    if !dt.is_finite() || dt <= 0.0 {
+        return;
+    }
     // 1. Keep active-region TriangleBvh + FurnAffordanceSDF cache synchronized (read-only on SimRes!)
     let (sim_ref, active_region_id, sim_time_s) = match sim_res.as_deref() {
         Some(sr) => {
@@ -371,19 +433,52 @@ pub fn sync_live_crowd_zeroclip(
     };
 
     let state = &mut *solver_state;
+    if active_region_id != telemetry.active_region_id {
+        state.prev_positions.clear();
+    }
     state.inputs_scratch.clear();
     state.targets_scratch.clear();
 
     let mut next_actor_id = 1u32;
+    // The client keeps Qinghe and earlier streamed cities resident.
+    // A rig from a separate scene must not consume a solver slot or get
+    // a new projected position here. Use the streamer's declared scope
+    // first, even if a new scene still has its initial transform.
+    let mut outside = 0;
+    let mut in_region = |entity, at: Vec3| {
+        let Some(world) = sim_ref else {
+            return true;
+        };
+        let region = if let Ok(scope) = scopes.get(entity) {
+            scope.0
+        } else {
+            // Untagged street actors and travelling performers have a
+            // world transform. Leave headroom for the atlas' i32 offsets.
+            let x = (at.x * 1000.).round();
+            let z = (at.z * 1000.).round();
+            if x.abs().max(z.abs()) > 2_000_000_000. {
+                return false;
+            }
+            world.scene.region_at(x as i32, z as i32)
+        };
+        // The original thirteen districts share a continuous scene. A
+        // person crossing a street boundary still belongs to its crowd.
+        let here = world.active_region == region
+            || (!world.active_region.is_continent_macro() && !region.is_continent_macro());
+        if !here {
+            outside += 1;
+        }
+        here
+    };
 
     // 2. Gather Wave1RegionalCitizenVis entities
     for (ent, vis, tf, bio, hint) in &regional_q {
-        if !tf.translation.is_finite() {
+        if !tf.translation.is_finite() || !in_region(ent, tf.translation) {
             continue;
         }
-        let ent_bits = ent.to_bits();
         let pos = to_zc_vec3(tf.translation);
-        let prev_pos = state.prev_positions.get(&ent_bits).copied().unwrap_or(pos);
+        let last = state.last_root(ent, tf.translation, dt);
+        let prev_pos = last.map_or(pos, |s| s.projected);
         let rig_scale = bio.map_or_else(|| tf.scale.y.clamp(0.75, 1.30), |b| b.rig_scale);
         let sole_hint = bio.map_or(CROWD_SOLE_MIN_CLEARANCE_MM, |b| {
             if b.min_sole_y_mm.is_finite() {
@@ -397,15 +492,14 @@ pub fn sync_live_crowd_zeroclip(
             .map(|rc| rc.goal);
         let (inferred_posture, inferred_tray) =
             posture_from_goal(rc_goal, vis.last_walking, vis.citizen_idx);
+        // Update already stored this frame's x/z in vis.last_*. Use the
+        // previous raw sample and the actual elapsed simulation interval.
         let speed_mps = hint.map_or_else(
             || {
-                let d =
-                    ((tf.translation.x - vis.last_x).hypot(tf.translation.z - vis.last_z)) * 60.0;
-                if vis.last_walking {
-                    d.clamp(1.05, 3.5)
-                } else {
-                    d.min(3.5)
-                }
+                last.map_or(0.0, |s| {
+                    let d = tf.translation - s.observed;
+                    (d.x.hypot(d.z) / dt).min(3.5)
+                })
             },
             |h| h.speed_mps,
         );
@@ -432,6 +526,7 @@ pub fn sync_live_crowd_zeroclip(
         state.targets_scratch.push(ResolvedEntityTarget {
             entity: ent,
             kind: ResolvedEntityKind::RegionalCitizen,
+            index: vis.citizen_idx,
             base_y: ground_y_m,
         });
         next_actor_id = next_actor_id.saturating_add(1);
@@ -439,7 +534,7 @@ pub fn sync_live_crowd_zeroclip(
 
     // 3. Gather human NpcRoot entities (incorporating child Hm08NpcRig & SongBiomechV11State if present)
     for (ent, root, tf, children, root_bio, hint) in &npc_root_q {
-        if root.is_wildling || !tf.translation.is_finite() {
+        if root.is_wildling || !tf.translation.is_finite() || !in_region(ent, tf.translation) {
             continue;
         }
         let mut child_hm08: Option<Entity> = None;
@@ -467,9 +562,9 @@ pub fn sync_live_crowd_zeroclip(
             }
         }
 
-        let ent_bits = ent.to_bits();
         let pos = to_zc_vec3(tf.translation);
-        let prev_pos = state.prev_positions.get(&ent_bits).copied().unwrap_or(pos);
+        let last = state.last_root(ent, tf.translation, dt);
+        let prev_pos = last.map_or(pos, |s| s.projected);
         let rig_scale = child_scale
             .or_else(|| root_bio.map(|b| b.rig_scale))
             .unwrap_or_else(|| root.base_scale.clamp(0.75, 1.30));
@@ -535,6 +630,7 @@ pub fn sync_live_crowd_zeroclip(
         state.targets_scratch.push(ResolvedEntityTarget {
             entity: ent,
             kind: ResolvedEntityKind::NpcRoot { child_hm08 },
+            index: root.idx,
             base_y: ground_y_m,
         });
         next_actor_id = next_actor_id.saturating_add(1);
@@ -542,19 +638,12 @@ pub fn sync_live_crowd_zeroclip(
 
     // 4. Gather standalone world-space Hm08NpcRig entities (not already handled via parent NpcRoot)
     for (ent, rig, tf, child_of, bio, hint) in &hm08_q {
-        if let Some(parent) = child_of {
-            // Skip child rigs owned by a parent NpcRoot (already resolved at root level) or other
-            // non-world-space rig children whose Transform is parent-local (0,0,0).
-            if npc_root_q.contains(parent.parent()) || tf.translation.length_squared() < 1e-6 {
-                continue;
-            }
-        }
-        if !tf.translation.is_finite() {
+        if child_of.is_some() || !tf.translation.is_finite() || !in_region(ent, tf.translation) {
             continue;
         }
-        let ent_bits = ent.to_bits();
         let pos = to_zc_vec3(tf.translation);
-        let prev_pos = state.prev_positions.get(&ent_bits).copied().unwrap_or(pos);
+        let last = state.last_root(ent, tf.translation, dt);
+        let prev_pos = last.map_or(pos, |s| s.projected);
         let rig_scale = bio.map_or_else(|| tf.scale.y.clamp(0.75, 1.30), |b| b.rig_scale);
         let sole_hint = bio.map_or(CROWD_SOLE_MIN_CLEARANCE_MM, |b| {
             if b.min_sole_y_mm.is_finite() {
@@ -609,12 +698,13 @@ pub fn sync_live_crowd_zeroclip(
         state.targets_scratch.push(ResolvedEntityTarget {
             entity: ent,
             kind: ResolvedEntityKind::StandaloneHm08,
+            index: rig.sim_idx,
             base_y: ground_y_m,
         });
         next_actor_id = next_actor_id.saturating_add(1);
     }
 
-    // 5. Execute deterministic 60 Hz CrowdZeroClipSolver pass across all gathered crowd actors
+    // 5. Solve once for this set of actor positions.
     let metrics = state.solver.solve_frame(
         &scene_cache.scene,
         &state.inputs_scratch,
@@ -623,30 +713,57 @@ pub fn sync_live_crowd_zeroclip(
 
     // 6. Apply bounded finite visual Transform corrections & preserve SongBiomechV11State sole clearance
     let max_step = state.solver.config.max_root_step_m + 0.05;
-    for (target, res) in state
+    let mut rejected = 0_u32;
+    let mut adjusted = 0_u32;
+    let mut max_applied_mm = 0_f32;
+    let mut contacts = Contacts::default();
+    let player = sim_ref.map(|s| {
+        Vec3::new(
+            s.player.x_mm as f32,
+            s.player.elevation_mm as f32,
+            s.player.z_mm as f32,
+        ) * 0.001
+    });
+    for ((target, input), res) in state
         .targets_scratch
         .iter()
-        .zip(state.resolutions_scratch.iter())
+        .zip(&state.inputs_scratch)
+        .zip(&state.resolutions_scratch)
     {
-        if !res.resolved_position.is_finite() {
-            continue;
-        }
-        let applied_delta = res.root_delta;
-        let delta_len = applied_delta.len();
-        if !delta_len.is_finite() || delta_len > max_step {
-            continue;
-        }
         let target_pos = Vec3::new(
             res.resolved_position.x,
             res.resolved_position.y.max(target.base_y),
             res.resolved_position.z,
         );
-        if !target_pos.is_finite() {
+        let observed = Vec3::new(input.position.x, input.position.y, input.position.z);
+        let offset = target_pos.distance(observed);
+        // Check the final transform, including the base-height adjustment.
+        let invalid = input.actor_id != res.actor_id
+            || !res.resolved_position.is_finite()
+            || !res.root_delta.is_finite()
+            || res.root_delta.len() > max_step
+            || !offset.is_finite()
+            || offset > max_step;
+        contacts.note(
+            target,
+            observed,
+            target_pos,
+            res.residual_penetration_mm,
+            invalid,
+            player,
+        );
+        if invalid {
+            rejected += 1;
             continue;
         }
-        state
-            .prev_positions
-            .insert(target.entity.to_bits(), to_zc_vec3(target_pos));
+        let sample = RootSample {
+            observed,
+            projected: to_zc_vec3(target_pos),
+            frame: metrics.frame_index,
+        };
+        state.prev_positions.insert(target.entity, sample);
+        adjusted += u32::from(offset > 0.000_01);
+        max_applied_mm = max_applied_mm.max(offset * 1_000.0);
 
         match target.kind {
             ResolvedEntityKind::RegionalCitizen => {
@@ -681,13 +798,22 @@ pub fn sync_live_crowd_zeroclip(
         }
     }
 
-    // 7. Publish honest live telemetry (zero hardcoded values)
+    state
+        .prev_positions
+        .retain(|_, sample| sample.frame == metrics.frame_index);
+
+    // 7. Separate accepted transform changes from solver estimates.
+    telemetry.adjusted_roots = adjusted;
+    telemetry.rejected_roots = rejected;
+    telemetry.contacts = contacts;
+    telemetry.max_applied_mm = max_applied_mm;
     telemetry.frames_solved = telemetry.frames_solved.saturating_add(1);
     telemetry.active_region_id = active_region_id;
     telemetry.scene_triangles = scene_cache.scene.tri_count() as u32;
     telemetry.scene_obstacles = scene_cache.scene.obstacle_count() as u32;
     telemetry.scene_dining_sets = scene_cache.scene.dining_set_count() as u32;
     telemetry.total_crowd_actors = metrics.total_actors;
+    telemetry.off_region_roots = outside;
     telemetry.high_priority_actors = metrics.high_priority_actors;
     telemetry.resolved_actors = metrics.resolved_actors;
     telemetry.deferred_idle_actors = metrics.deferred_idle_actors;
@@ -735,6 +861,216 @@ mod tests {
     use jianghu_sim::SimWorld;
     use jianghu_world::FurnAffordanceSDF;
 
+    fn moving_region_actor() -> (App, Entity) {
+        let mut app = App::new();
+        app.add_plugins(ZeroClipRuntimePlugin);
+        app.insert_resource(crate::FrameSimDelta {
+            seconds: 1.0 / 30.0,
+            move_requested: false,
+        });
+        let entity = app
+            .world_mut()
+            .spawn((
+                Wave1RegionalCitizenVis {
+                    citizen_idx: 7,
+                    archetype: 0,
+                    base_y: 0.0,
+                    last_x: 1.0,
+                    last_z: 2.0,
+                    anim_bound: true,
+                    last_walking: true,
+                },
+                Transform::from_xyz(1.0, 0.0, 2.0),
+            ))
+            .id();
+        (app, entity)
+    }
+
+    fn move_visual(app: &mut App, entity: Entity, x: f32) {
+        // The Update projection has already advanced both of these before PostUpdate.
+        app.world_mut()
+            .get_mut::<Wave1RegionalCitizenVis>(entity)
+            .unwrap()
+            .last_x = x;
+        app.world_mut()
+            .get_mut::<Transform>(entity)
+            .unwrap()
+            .translation = Vec3::new(x, 0.0, 2.0);
+    }
+
+    #[test]
+    fn qinghe_storefront_projections_report_penetration_after_the_shared_limit() {
+        let (mut app, entity) = moving_region_actor();
+        let mut builder = CrowdZeroClipScene::builder();
+        builder.add_box_aabb(
+            "jamb",
+            ZeroClipVec3::new(1.0, -0.3, 1.),
+            ZeroClipVec3::new(1.57, 2.20, 3.),
+            false,
+        );
+        app.insert_resource(ZeroClipSceneCache::from_custom_scene(builder.build()));
+        let mut clamped = 0;
+        let mut swept = 0;
+        let mut contact = false;
+        for j in 0..=17 {
+            let x = 0.71 + 0.024 * j as f32;
+            move_visual(&mut app, entity, x);
+            app.update();
+            let stats = app.world().resource::<ZeroClipRuntimeTelemetry>();
+            let offset =
+                app.world().get::<Transform>(entity).unwrap().translation - Vec3::new(x, 0., 2.);
+            assert!(offset.xz().length() <= 0.220_01, "step {j}, {offset:?}");
+            assert_eq!(stats.rejected_roots, 0);
+            clamped += stats.clamped_steps;
+            swept += stats.ccd_tunnels_caught;
+            contact |= stats.max_residual_penetration_mm > 0. && !stats.contacts.empty();
+        }
+        assert!(
+            clamped > 0 && swept > 0 && contact,
+            "clamped {clamped}, swept {swept}, trouble {contact}"
+        );
+        // A real floor mismatch must still be rejected. Losing the
+        // visual correction should not leave a stale starting point.
+        move_visual(&mut app, entity, -5.);
+        app.world_mut()
+            .get_mut::<Wave1RegionalCitizenVis>(entity)
+            .unwrap()
+            .base_y = 0.6;
+        app.update();
+        let stats = app.world().resource::<ZeroClipRuntimeTelemetry>();
+        assert_eq!(stats.rejected_roots, 1);
+        assert!(!stats.contacts.empty());
+        assert_eq!(
+            app.world().get::<Transform>(entity).unwrap().translation.y,
+            0.
+        );
+        assert!(
+            app.world()
+                .resource::<ZeroClipSolverState>()
+                .prev_positions
+                .is_empty()
+        );
+        app.world_mut()
+            .get_mut::<Wave1RegionalCitizenVis>(entity)
+            .unwrap()
+            .base_y = 0.;
+        app.update();
+        assert!(
+            app.world()
+                .resource::<ZeroClipRuntimeTelemetry>()
+                .contacts
+                .empty()
+        );
+    }
+
+    #[test]
+    fn no_second_crowd_correction_during_a_readback() {
+        let (mut app, entity) = moving_region_actor();
+        app.update();
+        let position = app.world().get::<Transform>(entity).unwrap().translation;
+        let hash = app
+            .world()
+            .resource::<ZeroClipRuntimeTelemetry>()
+            .last_state_hash;
+        for dt in [0.0, 0.0, f32::NAN, -0.01] {
+            app.world_mut()
+                .resource_mut::<crate::FrameSimDelta>()
+                .seconds = dt;
+            app.update();
+            let report = app.world().resource::<ZeroClipRuntimeTelemetry>();
+            assert_eq!(report.frames_solved, 1);
+            assert_eq!(report.last_state_hash, hash);
+            assert_eq!(
+                app.world().get::<Transform>(entity).unwrap().translation,
+                position
+            );
+        }
+    }
+
+    #[test]
+    fn gait_uses_unadjusted_positions_and_forgets_warps_and_departures() {
+        let (mut app, entity) = moving_region_actor();
+        app.update();
+        let prior = app.world().get::<Transform>(entity).unwrap().translation;
+        move_visual(&mut app, entity, 1.075);
+        app.update();
+        let state = app.world().resource::<ZeroClipSolverState>();
+        let input = &state.inputs_scratch[0];
+        assert!((input.speed_mps - 2.25).abs() < 1e-4);
+        assert_eq!(input.prev_position.y, prior.y);
+        move_visual(&mut app, entity, 1.075);
+        app.update();
+        let state = app.world().resource::<ZeroClipSolverState>();
+        assert_eq!(state.inputs_scratch[0].speed_mps, 0.0);
+        move_visual(&mut app, entity, 42.0);
+        app.update();
+        let state = app.world().resource::<ZeroClipSolverState>();
+        let input = &state.inputs_scratch[0];
+        assert_eq!(input.prev_position.x, 42.0);
+        assert_eq!(input.speed_mps, 0.0);
+        assert_eq!(state.prev_positions.len(), 1);
+        let _ = app.world_mut().despawn(entity);
+        app.update();
+        assert!(
+            app.world()
+                .resource::<ZeroClipSolverState>()
+                .prev_positions
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn an_offset_child_rig_is_never_a_world_root() {
+        let (mut app, parent) = moving_region_actor();
+        let local = Vec3::new(0.03, -0.012, -0.15);
+        let child = app
+            .world_mut()
+            .spawn((
+                ChildOf(parent),
+                Hm08NpcRig {
+                    sim_idx: 1,
+                    archetype: 1,
+                    mood: 0,
+                    active_clip: 1,
+                    clip_time: 0.25,
+                    seed_phase: 0.4,
+                },
+                Transform::from_translation(local),
+            ))
+            .id();
+        app.update();
+        let report = app.world().resource::<ZeroClipRuntimeTelemetry>();
+        assert_eq!(report.total_crowd_actors, 1);
+        assert_eq!(report.rejected_roots, 0);
+        assert_eq!(
+            app.world().get::<Transform>(child).unwrap().translation,
+            local
+        );
+    }
+
+    #[test]
+    fn qinghe_crowd_scene_refreshes_on_break_and_restore_only() {
+        let mut town = SettlementScene::build_qinghe(&mut jianghu_core::RngService::new(42));
+        let slot = town
+            .props
+            .iter()
+            .position(|p| (p.x_mm, p.z_mm) == (2405, 5390))
+            .unwrap();
+        let region = WorldRegionId::QingheTown;
+        let mut cache = ZeroClipSceneCache::from_settlement_scene(region, &town);
+        let n = cache.scene.obstacle_count();
+        for (broken, builds) in [(false, 1), (true, 2), (true, 2), (false, 3), (false, 3)] {
+            town.props[slot].is_destroyed = broken;
+            cache.ensure_synced(region, &town);
+            assert_eq!(cache.build_count, builds);
+            assert_eq!(cache.scene.obstacle_count() + usize::from(broken), n);
+        }
+        let mut custom = ZeroClipSceneCache::from_custom_scene(CrowdZeroClipScene::empty());
+        custom.ensure_synced(region, &town);
+        assert_eq!(custom.scene.obstacle_count(), 0);
+        assert_eq!(custom.build_count, 1);
+    }
+
     fn build_qinghe_test_app() -> App {
         let mut app = App::new();
         let content = ContentRegistry::load_or_empty(std::path::Path::new(".."));
@@ -742,6 +1078,107 @@ mod tests {
         app.insert_resource(SimRes(sim));
         app.add_plugins(ZeroClipRuntimePlugin);
         app
+    }
+
+    #[test]
+    fn travel_leaves_the_distant_street_out_of_the_lake_solve() {
+        use crate::world_render::RegionEntityScope;
+        use jianghu_world::linan;
+        let mut app = build_qinghe_test_app();
+        let shore = Vec3::new(
+            linan::X as f32 * 0.001,
+            linan::SHORE_Y as f32 * 0.001,
+            linan::Z as f32 * 0.001 + 12.,
+        );
+        let street = Vec3::new(1.25, 0., 6.);
+        let npc = app
+            .world_mut()
+            .spawn((
+                NpcRoot {
+                    idx: 1,
+                    is_wildling: false,
+                    base_scale: 1.,
+                },
+                Transform::from_translation(street),
+            ))
+            .id();
+        let actor = |i| Wave1RegionalCitizenVis {
+            citizen_idx: i,
+            archetype: 0,
+            base_y: shore.y,
+            last_x: shore.x,
+            last_z: shore.z,
+            anim_bound: true,
+            last_walking: false,
+        };
+        let citizen = app
+            .world_mut()
+            .spawn((
+                actor(1),
+                RegionEntityScope(WorldRegionId::LinanWestLake),
+                Transform::from_translation(shore),
+            ))
+            .id();
+        // A resident of a cached region need not have received an initial
+        // world transform when its neighbours are first displayed.
+        let pending = app
+            .world_mut()
+            .spawn((
+                actor(2),
+                RegionEntityScope(WorldRegionId::DunhuangMogao),
+                Transform::from_translation(street),
+            ))
+            .id();
+        let guest = app
+            .world_mut()
+            .spawn((
+                Hm08NpcRig {
+                    sim_idx: usize::MAX,
+                    archetype: 2,
+                    mood: 0,
+                    active_clip: 0,
+                    clip_time: 0.,
+                    seed_phase: 0.,
+                },
+                Transform::from_translation(shore + Vec3::X * 2.),
+            ))
+            .id();
+        let check = |app: &mut App, here: &[Entity], away: &[Entity]| {
+            let snap = |app: &App| {
+                away.iter()
+                    .map(|&id| *app.world().get::<Transform>(id).unwrap())
+                    .collect::<Vec<_>>()
+            };
+            let untouched = snap(app);
+            let before = app.world().resource::<SimRes>().0.state_hash();
+            app.update();
+            let world = app.world();
+            let report = world.resource::<ZeroClipRuntimeTelemetry>();
+            assert_eq!(report.total_crowd_actors as usize, here.len());
+            assert_eq!(report.off_region_roots as usize, away.len());
+            assert_eq!(snap(app), untouched);
+            let solver = world.resource::<ZeroClipSolverState>();
+            for e in here {
+                assert!(solver.targets_scratch.iter().any(|a| a.entity == *e));
+            }
+            for e in away {
+                assert!(!solver.prev_positions.contains_key(e));
+            }
+            assert_eq!(before, world.resource::<SimRes>().0.state_hash());
+        };
+        let travel = |app: &mut App, region: WorldRegionId| {
+            let mut sim = app.world_mut().resource_mut::<SimRes>();
+            sim.0.step(jianghu_sim::PlayerIntent {
+                travel_region: Some(region as u8),
+                ..default()
+            });
+            assert_eq!(sim.0.active_region, region);
+        };
+        check(&mut app, &[npc], &[pending, citizen, guest]);
+        travel(&mut app, WorldRegionId::LinanWestLake);
+        check(&mut app, &[citizen, guest], &[pending, npc]);
+        travel(&mut app, WorldRegionId::QingheTown);
+        check(&mut app, &[npc], &[pending, citizen, guest]);
     }
 
     #[test]

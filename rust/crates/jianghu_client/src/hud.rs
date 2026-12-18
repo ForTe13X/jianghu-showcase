@@ -2,6 +2,7 @@
 //! Input, camera and simulation all settle before this pass. The same
 //! systems run in normal play and in the recorder.
 
+pub(crate) mod bearing;
 mod charts;
 mod combat;
 mod dialogue;
@@ -153,6 +154,8 @@ mod tests {
         const TOP_RIGHT_RESERVED_PX: f32 = 20.0 + 144.0;
 
         for (w, h) in [
+            (640.0_f32, 360.0_f32),
+            (960.0, 540.0),
             (1280.0_f32, 720.0_f32),
             (1600.0, 900.0),
             (1920.0, 1080.0),
@@ -161,8 +164,10 @@ mod tests {
         ] {
             let scale = presentation::design_scale(w, h);
             let virtual_w = w / scale;
-            let compass_left = virtual_w * 0.5 - GUOMAN_COMPASS_WIDTH_PX * 0.5;
-            let compass_right = virtual_w * 0.5 + GUOMAN_COMPASS_WIDTH_PX * 0.5;
+            let span = bearing::width(virtual_w);
+            assert!((108. ..=GUOMAN_COMPASS_WIDTH_PX).contains(&span));
+            let compass_left = virtual_w * 0.5 - span * 0.5;
+            let compass_right = virtual_w * 0.5 + span * 0.5;
             let top_right_left = virtual_w - TOP_RIGHT_RESERVED_PX;
             assert!(
                 compass_left >= TOP_LEFT_MAX_RIGHT_PX,
@@ -291,8 +296,7 @@ struct HudOptionsBtnLabel;
 pub(crate) const HUD_OPTIONS_BTN_TOP_PX: f32 = 188.0;
 pub(crate) const HUD_OPTIONS_BTN_HEIGHT_PX: f32 = 26.0;
 
-/// M110 Minimalist Top *十二时辰* Compass Strip geometry (strictly clear of top-left weather pill
-/// and top-right minimap / buttons across 720p..4K viewports).
+/// The maximum width is reduced when the street title needs more room.
 pub(crate) const GUOMAN_COMPASS_TOP_PX: f32 = 8.0;
 pub(crate) const GUOMAN_COMPASS_WIDTH_PX: f32 = 368.0;
 pub(crate) const GUOMAN_COMPASS_HEIGHT_PX: f32 = 34.0;
@@ -456,6 +460,7 @@ pub fn spawn_hud(
         .with_children(|root| {
             map::spawn(root, &palette.ink, &charts);
             journey::spawn(root, &palette);
+            bearing::spawn(root, &palette, images);
             root.spawn((
                 HudOptionsBtn,
                 Panel::ViewButton,
@@ -499,6 +504,7 @@ pub(crate) fn systems() -> ScheduleConfigs<ScheduleSystem> {
         dialogue::update,
         target::update_hud_caption_and_combo,
         target::update_boss_bar_hud,
+        bearing::update,
         update_options_btn_label,
     )
         .chain()

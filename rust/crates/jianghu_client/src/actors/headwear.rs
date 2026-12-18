@@ -1,5 +1,5 @@
-//! Shared HM08 surfaces. Xingzhe and Zhang ship with fitted headwear.
-//! Su, Lin and Zhan need a small bind-space correction at load time.
+//! Shared HM08 surfaces. Xingzhe, Zhang and Su ship with fitted headwear.
+//! Lin and Zhan need a small bind-space correction at load time.
 //! Editing a skinned part's entity transform would leave its vertices behind.
 use bevy::{
     mesh::{VertexAttributeValues, skinning::SkinnedMesh},
@@ -57,7 +57,10 @@ fn identify(node: &str) -> Option<(Part, Head)> {
         "BodyMesh" => Part::Skin,
         "SongHairCap" => Part::Hair,
         "MaidenBackHair" => Part::Fall,
-        "CrownBand" | "Topknot" if head == Head::Xingzhe => Part::Knot,
+        // The coil and the scalp share one material. Classifying the
+        // coil as bronze made the result depend on mesh arrival order.
+        "Topknot" if head == Head::Xingzhe => Part::Hair,
+        "CrownBand" if head == Head::Xingzhe => Part::Knot,
         "RuanjiaoFutou" | "DongpoJin" | "FutouCrown" => Part::Hat,
         "FutouWings" => Part::Wing,
         "SongFacialHair" if head == Head::Zhang => Part::Beard,
@@ -114,9 +117,9 @@ fn pigment([x, y, z]: [f32; 3], height: f32) -> [f32; 4] {
     [tint.x, tint.y, tint.z, 1.]
 }
 
-// Bind-space extents at the back of the head on these three rigs are
-// 147, 176 and 182 mm. Each stock cap ends at 118 mm. Move the nape
-// below the join, away from the ears. Leave both tailored rigs alone.
+// Bind-space extents at the back of these heads are 147 and 182 mm.
+// Each stock cap ends at 118 mm. Move the nape below the join, away
+// from the ears. Leave the tailored rigs alone.
 struct Fit {
     stretch: Vec3,
     offset: Vec3,
@@ -127,8 +130,7 @@ impl Fit {
         let (sx, sz, dy, dz, nape) = match (head, part) {
             (Head::Lin, Part::Hair) => (0.947, 1.104, 0.012, -0.031, 0.026),
             (Head::Lin, Part::Fall) => (1.043, 1.0, 0.009, -0.054, 0.),
-            (Head::Su, Part::Hair) => (1.013, 1.25, 0.005, -0.037, 0.032),
-            (Head::Su, Part::Hat) => (1.055, 1.24, 0.004, -0.052, 0.),
+
             (Head::Zhan, Part::Hair) => (1.018, 1.335, 0.006, -0.040, 0.034),
             (Head::Zhan, Part::Hat) => (1.027, 1.271, 0.005, -0.059, 0.),
             (Head::Zhan, Part::Wing) => (1., 1., 0.005, -0.039, 0.),
@@ -150,6 +152,11 @@ impl Fit {
 
 fn finish_mesh(mesh: &mut Mesh, part: Part, head: Head) -> bool {
     let height = head.height();
+    if matches!(part, Part::Pants | Part::Wrap) && mesh.contains_attribute(Mesh::ATTRIBUTE_COLOR) {
+        // The woven bands, curved seams and knee folds share a cut in
+        // the fitted asset. The old refit is only for uncoloured sources.
+        return true;
+    }
     if part == Part::Pants {
         return gaiters::fit_trousers(mesh);
     }
@@ -207,12 +214,20 @@ fn finish_surface(mat: &mut StandardMaterial, part: Part) {
             } else {
                 0.24
             };
-            mat.reflectance = if wet { 0.40 } else { 0.48 };
-            mat.clearcoat = if wet { 0.16 } else { 0.37 };
+            // The fitted iris carries one small warm ink highlight.
+            // A second broad white sky reflection washed out the pupil.
+            mat.reflectance = if wet { 0.25 } else { 0.48 };
+            mat.clearcoat = if wet { 0.055 } else { 0.37 };
             mat.clearcoat_perceptual_roughness = if wet { 0.095 } else { 0.17 };
             mat.base_color = Color::linear_rgb(0.89, 0.83, 0.77);
         }
-        Part::Hair | Part::Fall | Part::Brows | Part::Beard => {
+        // Su's brow and his hair share the same ink. Matte pigment
+        // must be stable whichever child attaches last.
+        Part::Hair | Part::Brows => {
+            mat.perceptual_roughness = 0.68;
+            mat.reflectance = 0.24;
+        }
+        Part::Fall | Part::Beard => {
             mat.perceptual_roughness = 0.59;
             mat.reflectance = 0.31;
         }
@@ -234,7 +249,11 @@ fn finish_surface(mat: &mut StandardMaterial, part: Part) {
             mat.perceptual_roughness = 0.42;
             mat.reflectance = 0.28;
         }
-        Part::Hat | Part::Wing | Part::Knot => mat.perceptual_roughness = 0.81,
+        Part::Hat => {
+            mat.perceptual_roughness = 0.86;
+            mat.reflectance = 0.25;
+        }
+        Part::Wing | Part::Knot => mat.perceptual_roughness = 0.81,
         Part::Pants | Part::Wrap => {}
     }
 }
@@ -291,6 +310,67 @@ pub(crate) fn fit_headwear(
 mod tests {
     use super::*;
     #[test]
+    fn the_fitted_leg_keeps_its_authored_vertices_even_at_the_legacy_count() {
+        for (part, count) in [(Part::Pants, 4511), (Part::Wrap, 170)] {
+            let mut mesh = Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, default());
+            let point = [0.25_f32, 0.22, -0.17];
+            mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![point; count]);
+            mesh.insert_attribute(
+                Mesh::ATTRIBUTE_COLOR,
+                vec![[0.35_f32, 0.53, 0.67, 1.]; count],
+            );
+            mesh.insert_attribute(
+                Mesh::ATTRIBUTE_JOINT_INDEX,
+                VertexAttributeValues::Uint16x4(vec![[2, 0, 0, 0]; count]),
+            );
+            mesh.insert_attribute(
+                Mesh::ATTRIBUTE_JOINT_WEIGHT,
+                vec![[1.0_f32, 0., 0., 0.]; count],
+            );
+            assert!(finish_mesh(&mut mesh, part, Head::Xingzhe));
+            let Some(VertexAttributeValues::Float32x3(p)) =
+                mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+            else {
+                panic!("missing cloth");
+            };
+            assert_eq!(p.len(), count);
+            assert!(p.iter().all(|v| *v == point));
+        }
+    }
+
+    #[test]
+    fn qinghe_hair_and_coil_finish_the_same_in_either_arrival_order() {
+        let get = |part| {
+            identify(&format!("song_hero_xingzhe_27j_{part}"))
+                .unwrap()
+                .0
+        };
+        for pair in [["Topknot", "SongHairCap"], ["SongHairCap", "Topknot"]] {
+            let mut m = StandardMaterial::default();
+            for field in pair {
+                let part = get(field);
+                assert!(part == Part::Hair);
+                finish_surface(&mut m, part);
+                assert_eq!(m.perceptual_roughness, 0.68);
+                assert_eq!(m.reflectance, 0.24);
+            }
+        }
+        assert!(get("CrownBand") == Part::Knot);
+    }
+
+    #[test]
+    fn linan_su_keeps_the_same_ink_on_his_brows_and_hair() {
+        let mut mat = StandardMaterial::default();
+        for name in ["LashesAndBrowsMesh", "SongHairCap", "LashesAndBrowsMesh"] {
+            let (part, head) = identify(&format!("song_scholar_su_27j_{name}")).unwrap();
+            assert!(matches!(head, Head::Su));
+            finish_surface(&mut mat, part);
+            assert_eq!(mat.perceptual_roughness, 0.68);
+            assert_eq!(mat.reflectance, 0.24);
+        }
+    }
+
+    #[test]
     fn qinghe_cornea_keeps_fitted_reflection_and_other_heads_keep_original_finish() {
         for (input, expected) in [(0.093, 0.093), (0.61, 0.24)] {
             let mut surface = StandardMaterial {
@@ -299,12 +379,15 @@ mod tests {
             };
             finish_surface(&mut surface, Part::Eyes);
             assert_eq!(surface.perceptual_roughness, expected);
+            if input < 0.16 {
+                assert!(surface.clearcoat <= 0.06 && surface.reflectance <= 0.3);
+            }
         }
     }
 
     #[test]
     fn qinghe_headwear_covers_the_measured_scalp_and_skips_tailored_caps() {
-        for (head, depth) in [(Head::Lin, 0.147), (Head::Su, 0.176), (Head::Zhan, 0.182)] {
+        for (head, depth) in [(Head::Lin, 0.147), (Head::Zhan, 0.182)] {
             let fit = Fit::for_part(head, Part::Hair).unwrap();
             let top = head.height();
             let [_, _, back] = fit.vertex([0., top - 0.085, -0.118], top);
@@ -312,8 +395,9 @@ mod tests {
             assert!((-0.021..=-0.005).contains(&(back + depth)));
             assert!((0.034..0.050).contains(&front));
         }
-        for head in [Head::Xingzhe, Head::Zhang] {
+        for head in [Head::Xingzhe, Head::Zhang, Head::Su] {
             assert!(Fit::for_part(head, Part::Hair).is_none());
+            assert!(Fit::for_part(head, Part::Hat).is_none());
         }
         assert!(matches!(
             identify("song_constable_zhan_27j_FutouCrown"),

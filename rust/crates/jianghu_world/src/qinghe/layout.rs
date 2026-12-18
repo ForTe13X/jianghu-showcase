@@ -116,6 +116,47 @@ pub const ARCH_FEET: [Footprint; 2] = [
     },
 ];
 
+/// The dynamic cloth is visual. Its fixed mast, crossbar and finial
+/// occupy these millimetres even when the banner is outside the view.
+/// The pole is the origin. All three arms run east along the arcade.
+#[derive(Clone, Copy, Debug)]
+pub struct ClothMast {
+    pub foot: (i32, i32),
+    pub cloth_width: i32,
+}
+
+impl ClothMast {
+    pub const TOP: i32 = 4_900;
+    pub const RADIUS: i32 = 55;
+    pub const FINIAL_RADIUS: i32 = 95;
+    pub const FINIAL_Y: i32 = Self::TOP + 220;
+    pub const BAR_Y: i32 = Self::TOP + 30;
+    pub const BAR_HALF: i32 = 525;
+    pub const BAR_RADIUS: i32 = 32;
+
+    const fn at(x: i32, z: i32, cloth_width: i32) -> Self {
+        Self {
+            foot: (x, z),
+            cloth_width,
+        }
+    }
+
+    /// Offset from the staff axis to the centre of the hanging panel.
+    pub const fn hang(self) -> i32 {
+        self.cloth_width / 2 + 140
+    }
+
+    pub const fn bar_x(self) -> i32 {
+        self.hang() - 40
+    }
+}
+
+pub const CLOTH_MASTS: [ClothMast; 3] = [
+    ClothMast::at(-10_330, 2_670, 780),
+    ClothMast::at(-1_730, 2_670, 780),
+    ClothMast::at(15_360, 5_370, 720),
+];
+
 pub const WINE_FLAG: (i32, i32) = (-1_050, 2_880);
 pub const BREAKFAST_FLAG: (i32, i32) = (9_958, 5_750);
 pub const TEA_FLAG: (i32, i32) = (16_910, 5_725);
@@ -171,5 +212,113 @@ pub fn stall_posts(stall: &StallDef) -> [Footprint; 4] {
     [(-x, -z), (x, -z), (-x, z), (x, z)].map(|(dx, dz)| Footprint {
         centre: (stall.x_mm + dx, stall.z_mm + dz),
         half: (65, 65),
+    })
+}
+
+/// Paired column footprints and heights above the street, in millimetres.
+/// The awning slopes towards the positive Z side.
+pub fn stall_supports(stall: &StallDef) -> [(Footprint, i32); 4] {
+    stall_posts(stall).map(|foot| {
+        let height = if foot.centre.1 < stall.z_mm {
+            2860
+        } else {
+            2480
+        };
+        (foot, height)
+    })
+}
+
+/// Set the two arms out from the post line to the back of the tea sign.
+/// The beam carries the concealed part. Only register the projection
+/// beyond the linen here, including its two rising braces.
+pub const TEA_ARM_X: i32 = TEA_SIGN.half.0 * 76 / 100;
+pub const TEA_ARM_HALF: i32 = 46;
+pub const TEA_ARM_BOTTOM: i32 = 2484;
+pub const TEA_BRACE_TOP: i32 = 2830;
+pub const TEA_BEAM_Z: i32 = TEA_SIGN.centre.1 - 556;
+const LIP: i32 = 248;
+
+pub fn tea_brackets() -> [Footprint; 2] {
+    let centre = TEA_SIGN.centre;
+    let rear = TEA_BEAM_Z + LIP;
+    let depth = (centre.1 - TEA_SIGN.half.1 - rear) / 2;
+    [-TEA_ARM_X, TEA_ARM_X].map(|dx| Footprint {
+        centre: (centre.0 + dx, rear + depth),
+        half: (TEA_ARM_HALF, depth),
+    })
+}
+
+/// One transverse span of a stall roof. Heights and footprint are in street
+/// millimetres. The two cut lines are the tops of the linen at the north and
+/// south edges. Reserve just this slice for headroom and for descending feet.
+#[derive(Clone, Copy, Debug)]
+pub struct AwningSpan {
+    pub feet: Footprint,
+    pub north: i32,
+    pub south: i32,
+    pub bottom: i32,
+}
+
+/// The front beam sits on the two shorter posts. Only its outer edge carries
+/// a hanging cloth. A flagstaff between the beams needs an open selvedge,
+/// not a hole punched through the walking surface or a displaced mast.
+pub fn stall_awning(stall: &StallDef) -> [AwningSpan; 9] {
+    let [(nw, high), _, (sw, low), _] = stall_supports(stall);
+    let half = stall.x_mm - nw.centre.0 + nw.half.0 + 5;
+    let back = nw.centre.1;
+    let front = sw.centre.1;
+    let step = (front - back) / 8 * 2;
+    let stations = [
+        back - 172,
+        back + 78,
+        back + step,
+        back + 2 * step,
+        front - step,
+        front - 222,
+        front - 64,
+        front + 78,
+        front + 204,
+        front + LIP,
+    ];
+    let y = |z: i32| high + 96 - (high - low) * (z - back) / (front - back);
+    std::array::from_fn(|i| {
+        let a = stations[i];
+        let b = stations[i + 1];
+        let north = y(a);
+        let south = y(b);
+        // Keep the transverse beams flush with the post tops. The main
+        // sail bows below the cut line between beams. The lower hem stops
+        // above the head of a ground traveller even under the deepest tab.
+        let bottom = match i {
+            0 => high,
+            6 => low,
+            8 => low - 198,
+            _ => south - 76,
+        };
+        let mut west = stall.x_mm - half;
+        let mut east = stall.x_mm + half;
+        for staff in CLOTH_MASTS {
+            let (x, z) = staff.foot;
+            let gap = ClothMast::RADIUS + 8;
+            if z + gap > a && z - gap < b {
+                if x < stall.x_mm {
+                    west = west.max(x + gap);
+                } else {
+                    east = east.min(x - gap);
+                }
+            }
+        }
+        // Stations share edges. Allow one extra millimetre at a scarf joint.
+        let hw = (east - west + 1) / 2;
+        let hd = (b - a + 1) / 2;
+        AwningSpan {
+            feet: Footprint {
+                centre: (west + hw, a + hd),
+                half: (hw, hd),
+            },
+            north,
+            south,
+            bottom,
+        }
     })
 }

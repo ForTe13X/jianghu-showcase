@@ -14,6 +14,7 @@ pub(super) enum Part {
     Key,
     Terms,
     Ledger,
+    Lens,
 }
 
 pub(super) fn spawn(commands: &mut Commands, paint: &Palette) {
@@ -34,62 +35,73 @@ pub(super) fn spawn(commands: &mut Commands, paint: &Palette) {
             },
             Visibility::Hidden,
         ))
-        .with_children(|card| {
-            card.spawn((
-                ImageNode::new(paint.ink.stroke.clone()).with_mode(NodeImageMode::Stretch),
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: px(884),
-                    height: px(122),
-                    top: px(-17),
-                    ..default()
-                },
-            ));
-            card.spawn(Node {
+        .with_children(|root| {
+            // The text determines the width. Leave the foothills and
+            // dry edges outside it and clear the hands above the matte.
+            root.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                min_width: px(516),
+                max_width: percent(96),
                 align_items: AlignItems::Center,
-                column_gap: px(10),
+                justify_content: JustifyContent::Center,
+                height: px(88),
                 ..default()
             })
-            .with_children(|line| {
-                paint.seal(line, "张", 30., Part::Seal);
-                line.spawn((Part::By, paint.serif("", 16., AMBER)));
-                line.spawn((Part::Voice, paint.serif("", 22., CREAM)));
-            });
-            paint.rule(card, 480.);
-            card.spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: px(10),
-                // Anchor the price to the left of a fixed ledger column.
-                // Adding a key prompt never moves the purse.
-                width: px(780),
-                height: px(24),
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn(Node {
-                    width: px(294),
-                    flex_shrink: 0.,
+            .with_children(|card| {
+                card.spawn((
+                    ImageNode::new(paint.ink.dialogue.clone()).with_mode(NodeImageMode::Stretch),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: percent(132),
+                        left: percent(-16),
+                        height: px(114),
+                        top: px(-13),
+                        ..default()
+                    },
+                ));
+                let centre = |h| Node {
+                    height: px(h),
                     align_items: AlignItems::Center,
-                    justify_content: JustifyContent::FlexEnd,
-                    column_gap: px(10),
+                    justify_content: JustifyContent::Center,
+                    flex_shrink: 0.,
+                    column_gap: px(9.),
                     ..default()
-                })
-                .with_children(|terms| {
-                    terms.spawn((
+                };
+                card.spawn(centre(24.)).with_children(|by| {
+                    paint.rule(by, 103.);
+                    paint.seal(by, "张", 22., Part::Seal);
+                    by.spawn((Part::By, paint.serif("", 17., AMBER)));
+                    paint.rule(by, 103.);
+                });
+                card.spawn(centre(32.)).with_children(|row| {
+                    row.spawn((Part::Voice, paint.serif("", 23., CREAM)));
+                });
+                card.spawn(centre(25.)).with_children(|row| {
+                    row.spawn((
                         Part::Key,
                         Text::new(""),
-                        super::font_px(&paint.ui, 13.),
-                        TextColor(Color::srgb(0.093, 0.156, 0.15)),
+                        super::font_px(&paint.ui, 17.),
+                        TextColor(Color::srgb(0.052, 0.113, 0.127)),
                         Node {
-                            padding: UiRect::axes(px(7), px(1)),
-                            border_radius: BorderRadius::all(px(3)),
+                            padding: UiRect::axes(px(7), px(0)),
+                            border_radius: BorderRadius::all(px(2)),
                             ..default()
                         },
-                        BackgroundColor(AMBER),
+                        BackgroundColor(Color::srgb(0.57, 0.89, 0.81)),
                     ));
-                    terms.spawn((Part::Terms, paint.label(15., AMBER)));
+                    row.spawn((Part::Terms, paint.label(18., AMBER)));
+                    row.spawn((Part::Ledger, paint.label(17., MIST)));
                 });
-                row.spawn((Part::Ledger, paint.label(14., MIST)));
+                card.spawn((
+                    Part::Lens,
+                    paint.label(17., MIST),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: px(0),
+                        top: px(5),
+                        ..default()
+                    },
+                ));
             });
         });
 }
@@ -102,6 +114,7 @@ struct Lines {
     key: &'static str,
     terms: String,
     ledger: String,
+    lens: &'static str,
     warn: bool,
 }
 
@@ -129,7 +142,8 @@ fn lines(r: CounterReport, ui: Presentation) -> Lines {
         Unable => "The ledger is full. One moment.",
         Ready => "",
     };
-    let key = if r.can_confirm { ui.key() } else { "" };
+    let offer = r.phase == Quote && r.can_confirm;
+    let key = if offer { ui.key() } else { "" };
     let stamp = if confirmed { "讫" } else { "张" };
     let by = if confirmed {
         pick("铺印", "Receipt")
@@ -140,38 +154,27 @@ fn lines(r: CounterReport, ui: Presentation) -> Lines {
     };
     let terms = match r.phase {
         Thanks if ui.english => format!("Paid {price} wen   ·   Seal {stamps}"),
-        Thanks => format!("已付 {price} 文    第 {stamps} 枚铺印"),
+        Thanks => format!("已付 {price} 文   ·   第 {stamps} 枚铺印"),
         Unable | SoldOut => pick("改日再来", "Come back later").into(),
-        _ if ui.english => {
-            let item = if r.can_confirm {
-                "Buy lotus pastry"
-            } else {
-                "Lotus pastry"
-            };
-            format!("{item}   {price} wen")
-        }
-        _ => {
-            let verb = if r.can_confirm { "买" } else { "" };
-            format!("{verb}荷花酥  {price} 文")
-        }
+        _ if ui.english => format!("Lotus pastry   {price} wen"),
+        _ => format!("荷花酥  {price} 文"),
     };
-    let mut ledger = if ui.english {
-        format!("·    {stock} left    ·    Purse {money}")
+    let cancel = pick("移步取消", "Step away to cancel");
+    let ledger = match r.phase {
+        Ready | SoldOut | Unable => String::new(),
+        Thanks if ui.english => format!("·   Fullness {hunger}%"),
+        Thanks => format!("·   饱食 {hunger}%"),
+        Quote if ui.english => format!("·   {stock} left   ·   Purse {money}   ·   {cancel}"),
+        Quote => format!("·   余 {stock} 枚   ·   盘缠 {money} 文   ·   {cancel}"),
+        ShortOfCash if ui.english => format!("·   Purse {money}"),
+        ShortOfCash => format!("·   盘缠 {money} 文"),
+        Align | Replate | Handover => format!("·   {cancel}"),
+    };
+    let lens = if r.phase == Quote && !ui.cinema && !ui.pad && !ui.compact {
+        pick("F9  近景", "F9  Closer")
     } else {
-        format!("·    余 {stock} 枚    ·    盘缠 {money} 文")
+        ""
     };
-    if confirmed {
-        if ui.english {
-            ledger += &format!("    ·    Fullness {hunger}%");
-        } else {
-            ledger += &format!("    ·    饱食 {hunger}%");
-        }
-    } else if !warn {
-        ledger += pick("    ·    移步取消", "    ·    Step away to cancel");
-        if r.phase == Quote && !ui.cinema && !ui.pad && !ui.compact {
-            ledger += pick("    ·    F9 近景", "    ·    F9 detail");
-        }
-    }
     Lines {
         stamp,
         by,
@@ -179,8 +182,26 @@ fn lines(r: CounterReport, ui: Presentation) -> Lines {
         key,
         terms,
         ledger,
+        lens,
         warn,
     }
+}
+
+fn caption_state(mut r: CounterReport) -> CounterReport {
+    // The amount paid and the seal belong to this sale. The street
+    // owns live totals again once a receipt is on screen.
+    if r.phase != Sale::Quote {
+        r.remaining = 0;
+        if r.phase != Sale::ShortOfCash {
+            r.purse_wen = 0;
+        }
+    }
+    r.hunger_bps = if r.phase == Sale::Thanks {
+        r.hunger_bps / 100 * 100
+    } else {
+        0
+    };
+    r
 }
 
 type Cache = Option<(CounterReport, Presentation)>;
@@ -190,7 +211,7 @@ pub(super) fn update(
     ui: Res<Presentation>,
     mut last: Local<Cache>,
     mut card: Query<(&mut Node, &mut Visibility), With<Card>>,
-    mut parts: Query<(&Part, &mut Text, &mut TextColor, &mut Node), Without<Card>>,
+    mut parts: Query<(&Part, &mut Text, &mut TextColor, &mut Node, &mut Visibility), Without<Card>>,
 ) {
     if !ui.show(Panel::Conversation) {
         return;
@@ -203,23 +224,16 @@ pub(super) fn update(
         *last = None;
         return;
     };
-    // Fullness is printed as a whole percentage. A hunger tick need
-    // not recompose every line.
-    let cache = Some((
-        CounterReport {
-            hunger_bps: report.hunger_bps / 100,
-            ..report
-        },
-        *ui,
-    ));
+    let cache = Some((caption_state(report), *ui));
     if *last == cache {
         return;
     }
     *last = cache;
     let line = lines(report, *ui);
     vis.set_if_neq(Visibility::Inherited);
-    node.bottom = if ui.cinema { px(0) } else { percent(4.0) };
-    for (&part, mut text, mut color, mut layout) in &mut parts {
+    node.bottom = if ui.cinema { px(1) } else { percent(3.2) };
+    let prompt = format!("{}  {}", ui.key(), if ui.english { "Buy" } else { "买下" });
+    for (&part, mut text, mut color, mut layout, mut visible) in &mut parts {
         let label = match part {
             Part::Seal => line.stamp,
             Part::By => line.by,
@@ -231,15 +245,30 @@ pub(super) fn update(
                 line.voice
             }
             Part::Key => {
-                layout.display = if line.key.is_empty() {
+                // Shape the key and its verb once per control mode.
+                // Hiding it before confirmation leaves the price in place.
+                layout.display = if report.phase == Sale::Quote {
+                    Display::Flex
+                } else {
+                    Display::None
+                };
+                visible.set_if_neq(if line.key.is_empty() {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                });
+                &prompt
+            }
+            Part::Terms => &line.terms,
+            Part::Ledger => {
+                layout.display = if line.ledger.is_empty() {
                     Display::None
                 } else {
                     Display::Flex
                 };
-                line.key
+                &line.ledger
             }
-            Part::Terms => &line.terms,
-            Part::Ledger => &line.ledger,
+            Part::Lens => line.lens,
         };
         set_text_if_changed(&mut text, label);
     }
@@ -248,6 +277,67 @@ pub(super) fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn counter_cancel_and_denial_do_not_compete_with_the_receipt() {
+        use Sale::*;
+        let mut r = CounterReport {
+            phase: Quote,
+            spoken_zh: Some("刚出锅的，闻闻。"),
+            can_confirm: true,
+            tasted: false,
+            price_wen: 38,
+            purse_wen: 924,
+            remaining: 4,
+            receipts: 3,
+            hunger_bps: 4500,
+        };
+        for english in [false, true] {
+            for pad in [false, true] {
+                let ui = Presentation {
+                    english,
+                    pad,
+                    ..default()
+                };
+                let cancel = if english { "cancel" } else { "取消" };
+                for phase in [
+                    Quote,
+                    Align,
+                    Replate,
+                    Handover,
+                    SoldOut,
+                    ShortOfCash,
+                    Unable,
+                    Thanks,
+                ] {
+                    r.phase = phase;
+                    let caption = lines(r, ui);
+                    assert_eq!(caption, lines(caption_state(r), ui));
+                    assert_eq!(!caption.key.is_empty(), phase == Quote);
+                    assert_eq!(
+                        caption.ledger.contains("924"),
+                        matches!(phase, Quote | ShortOfCash)
+                    );
+                    assert_eq!(
+                        caption.ledger.contains(cancel),
+                        matches!(phase, Quote | Align | Replate | Handover)
+                    );
+                    assert_eq!(caption.stamp == "讫", phase == Thanks);
+                    if phase == Thanks {
+                        assert!(
+                            caption.terms.contains("38")
+                                && caption.terms.contains(if english {
+                                    "Seal 3"
+                                } else {
+                                    "第 3 枚"
+                                })
+                        );
+                        assert!(caption.ledger.contains("45%"));
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn hud_never_offers_a_purchase_twice_for_a_receipt() {
         let mut r = CounterReport {
@@ -262,14 +352,19 @@ mod tests {
             hunger_bps: 8123,
         };
         let mut ui = Presentation::default();
-        assert_eq!(lines(r, ui).key, "");
+        let initial = lines(r, ui);
+        assert!(initial.key.is_empty());
         r.can_confirm = true;
         let l = lines(r, ui);
         assert_eq!(l.key, "V");
+        assert_eq!((&initial.terms, &initial.ledger), (&l.terms, &l.ledger));
+        assert!(l.lens.contains("F9"));
+        assert!(!l.ledger.contains("F9"));
         assert!(l.ledger.contains("76") && l.ledger.contains("取消") && l.terms.contains("38"));
         ui.pad = true;
         ui.english = true;
         assert_eq!(lines(r, ui).key, "SELECT");
+        assert_eq!(lines(r, ui).lens, "");
         r.phase = Sale::Thanks;
         r.can_confirm = false;
         r.remaining = 0;
@@ -281,6 +376,41 @@ mod tests {
         assert!(paid.terms.contains("Seal 2"));
         assert!(!paid.ledger.contains("cancel"));
         assert!(paid.ledger.contains("81%"));
+        let receipt = caption_state(r);
+        r.purse_wen = 924;
+        r.remaining = 14;
+        r.hunger_bps = 8151;
+        assert_eq!(receipt, caption_state(r));
+        assert_eq!(paid, lines(r, ui));
+        r.tasted = true;
+        assert_ne!(receipt, caption_state(r));
+        assert!(lines(r, ui).voice.contains("taste"));
         assert!(!paid.warn);
+
+        // A stale input edge can never dress a receipt or refusal as
+        // another invitation. Keep the same action under a pad switch.
+        for english in [false, true] {
+            for pad in [false, true] {
+                for phase in [Sale::SoldOut, Sale::Unable, Sale::ShortOfCash, Sale::Thanks] {
+                    let ui = Presentation {
+                        pad,
+                        english,
+                        ..default()
+                    };
+                    let output = lines(
+                        CounterReport {
+                            phase,
+                            can_confirm: true,
+                            ..r
+                        },
+                        ui,
+                    );
+                    assert_eq!(output.key, "");
+                    assert!(!output.terms.contains("买") && !output.terms.contains("Buy"));
+                    assert_eq!(output.lens, "");
+                    assert_eq!(output.warn, phase != Sale::Thanks);
+                }
+            }
+        }
     }
 }

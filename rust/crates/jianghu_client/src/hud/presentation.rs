@@ -16,6 +16,7 @@ pub(crate) enum Panel {
     Centre,
     Journal,
     Shortcuts,
+    Pocket,
     Vitals,
     QuickTools,
     Deck,
@@ -36,6 +37,7 @@ pub(crate) struct Presentation {
     pub ferry: bool,
     pub compact: bool,
     pub narrow_news: bool,
+    pub quiet: bool,
 }
 
 impl Presentation {
@@ -48,7 +50,7 @@ impl Presentation {
         self.street() && (!self.cinema || !perspective && (self.guide || self.deck))
     }
     pub fn compass(&self) -> bool {
-        self.street() && (!self.cinema || self.guide)
+        self.street() && (!self.cinema || self.guide) && (!self.quiet || self.deck || self.guide)
     }
     pub fn show(&self, panel: Panel) -> bool {
         if self.hidden {
@@ -64,9 +66,12 @@ impl Presentation {
             Panel::ViewButton => self.compass() && !self.pad && (!self.deck || self.guide),
             Panel::Centre => self.street(),
             Panel::Journal => self.guide,
-            Panel::Shortcuts => self.street() && !self.deck && !self.guide && !self.ferry,
+            Panel::Shortcuts => !self.quiet && !self.deck && !self.guide && !self.ferry,
+            Panel::Pocket => {
+                self.quiet && !self.deck && !self.guide && !self.ferry && !self.cinema && !self.pad
+            }
             Panel::Deck => self.deck,
-            Panel::Vitals => self.street() && (!self.ferry || self.guide || self.deck),
+            Panel::Vitals => self.deck || self.guide || (!self.quiet && !self.ferry),
             Panel::QuickTools => self.tools,
         }
     }
@@ -76,9 +81,52 @@ impl Presentation {
     }
 }
 
+// Give the player time to read a change once the world is visible.
+// The empty portions of a shop cut, a map or a paused tick do not
+// use up the time to see the charge or the new location.
+#[derive(Default)]
+struct Readout {
+    last: Option<(u64, u32, i32, jianghu_world::WorldRegionId, bool)>,
+    until: u64,
+}
+
+impl Readout {
+    fn visible(&mut self, w: &SimWorld, pad: bool, street: bool) -> bool {
+        if !street {
+            return false;
+        }
+        let p = &w.player;
+        let stamp = (w.tick, w.hero_build.copper_wen, p.hp, w.active_region, pad);
+        let changed = match self.last.replace(stamp) {
+            None => true,
+            Some((at, money, hp, place, device)) => {
+                w.tick < at
+                    || money != stamp.1
+                    || hp != stamp.2
+                    || place != stamp.3
+                    || device != pad
+            }
+        };
+        let danger = p.hp.saturating_mul(2) < p.max_hp
+            || p.qi_x10.saturating_mul(4) < p.max_qi_x10
+            || w.wanted_stars() > 0;
+        if changed || danger {
+            self.until = w.tick.saturating_add(180);
+        }
+        w.tick < self.until
+    }
+}
+
+// Give the map and its two mouse controls the entire corner as a
+// wake-up area. Use logical window units, just as for the layout.
+fn reveal(cursor: Option<Vec2>, width: f32, scale: f32) -> bool {
+    cursor.is_some_and(|p| p.x >= width - 205. * scale && p.y <= 247. * scale)
+}
+
 #[derive(Default)]
 pub(crate) struct Attention {
     last_skill: Option<(usize, usize)>,
+    readout: Readout,
     until: u64,
 }
 
@@ -164,6 +212,15 @@ pub(crate) fn decide(
     let street = !hidden && !serving;
     let ferry = w.festivals.west_pier.engaged();
     let active = attention.alert(w, &bar, rig.lock_on_active);
+    let reading = attention.readout.visible(w, bar.pad, street);
+    let pointer = window.single().ok().and_then(|win| win.cursor_position());
+    let quiet = street
+        && !active
+        && !bar.guide
+        && !bar.pad
+        && !ferry
+        && !reading
+        && !reveal(pointer, width, factor);
     let guide = street && bar.guide;
     let tools =
         street && !ferry && bar.pad && (bar.pouch_held || guide || bar.show_tools_until > w.tick);
@@ -181,6 +238,7 @@ pub(crate) fn decide(
         english: locale.0 == jianghu_core::UiLocale::En,
         compact: width / factor < 1100. || height / factor < 610.,
         narrow_news: guide && centre_width(width / factor, deck) < 460.,
+        quiet,
     };
     state.set_if_neq(next);
     for (&role, mut node) in &mut panels {
@@ -222,6 +280,7 @@ mod tests {
             Panel::Centre,
             Panel::Journal,
             Panel::Shortcuts,
+            Panel::Pocket,
             Panel::Vitals,
             Panel::Deck,
             Panel::QuickTools,
@@ -254,6 +313,79 @@ mod tests {
         ui.serving = true;
         assert!(!ui.nameplates(false));
         assert!(!ui.nameplates(true));
+    }
+
+    #[test]
+    fn hud_quiet_travel_wakes_for_danger_a_change_or_a_mouse_at_the_map() {
+        let mut w = SimWorld::new(42, 512, 96, &jianghu_core::ContentRegistry::default());
+        let mut meter = Readout::default();
+        w.player.qi_x10 = w.player.max_qi_x10;
+        w.player.hp = w.player.max_hp;
+        assert!(meter.visible(&w, false, true));
+        w.tick += 180;
+        assert!(!meter.visible(&w, false, true));
+        assert!(!meter.visible(&w, false, true));
+        w.hero_build.copper_wen += 1;
+        assert!(!meter.visible(&w, false, false));
+        w.tick += 400;
+        assert!(meter.visible(&w, false, true));
+        w.tick += 181;
+        assert!(!meter.visible(&w, false, true));
+        w.player.qi_x10 = 0;
+        assert!(meter.visible(&w, false, true));
+        w.tick += 181;
+        assert!(meter.visible(&w, false, true));
+        w.player.qi_x10 = w.player.max_qi_x10;
+        w.tick += 181;
+        assert!(!meter.visible(&w, false, true));
+        assert!(meter.visible(&w, true, true));
+        w.tick = 0;
+        assert!(meter.visible(&w, true, true));
+        for (width, height) in [(960., 540.), (1280., 720.), (2560., 1080.), (3840., 2160.)] {
+            let scale = design_scale(width, height);
+            for y in [24., 158., 210.] {
+                assert!(reveal(
+                    Some(Vec2::new(width - 164. * scale, y * scale)),
+                    width,
+                    scale
+                ));
+            }
+            assert!(!reveal(None, width, scale));
+            assert!(!reveal(
+                Some(Vec2::new(width * 0.5, height * 0.5)),
+                width,
+                scale
+            ));
+        }
+    }
+
+    #[test]
+    fn hud_quiet_street_keeps_the_action_and_does_not_displace_the_guide() {
+        let mut ui = Presentation {
+            quiet: true,
+            ..default()
+        };
+        for panel in [
+            Panel::Compass,
+            Panel::Shortcuts,
+            Panel::Vitals,
+            Panel::ViewButton,
+        ] {
+            assert!(!ui.show(panel));
+        }
+        assert!(ui.show(Panel::Centre) && ui.show(Panel::Pocket));
+        ui.guide = true;
+        ui.deck = true;
+        assert!(ui.show(Panel::Compass) && ui.show(Panel::Vitals));
+        assert!(ui.show(Panel::Journal) && !ui.show(Panel::Pocket));
+        ui.serving = true;
+        assert!(!ui.show(Panel::Centre) && !ui.show(Panel::Pocket));
+        assert!(ui.show(Panel::Conversation));
+        ui.serving = false;
+        ui.guide = false;
+        ui.deck = false;
+        ui.ferry = true;
+        assert!(ui.show(Panel::Centre) && !ui.show(Panel::Pocket));
     }
 
     #[test]

@@ -100,11 +100,17 @@ def features(ch):
         # A heavier, less arched brow on the older merchant. Each side
         # differs slightly in thickness, sweep and lift.
         x = (10.7 if ch.seller else 11.8) + (44.5 if ch.seller else 44.6)*h
-        y = (15.75 if ch.seller else 15.4) + (3.34 if ch.seller else 4.58)*np.sin(2.87*h)
-        y += 2.16*h-4.77*ease(.50, 1., h)+side*(.73-1.12*h)
+        y = (14.63 if ch.seller else 13.36) + (2.39 if ch.seller else 1.31)*np.sin(2.87*h)
+        y += 2.66*h-4.28*ease(.61, 1., h)+side*(.73-1.12*h)
         y += .39*np.sin(8.7*h + .44*side)
+        if not ch.seller:
+            # Rising blade with a short, angular break at the tail.
+            y += -1.46 + 4.55*ease(.12, .79, h) + .51*side - .68*ease(.77, 1., h)
         wide = (.026 + ease(-.105, .165, h)*ease(1.02, .375, h)) * (3.13 if ch.seller else 2.83)
-        hair.strand(side, x, y, wide, .94, .30+.33*h)
+        if not ch.seller:
+            wide *= .7 + .35*ease(.0,.25,h)
+        wide *= 1.03 if ch.seller else 1.07
+        hair.strand(side, x, y, wide, .94, .26+.33*h)
         # Short overlapping bundles. Medial hair rises into the arch
         # and gradually turns outwards. Shade roots separately from tips.
         for i in range(19):
@@ -132,33 +138,44 @@ def features(ch):
         upper = np.max(np.where(np.isnan(z.reshape(u.shape)), v, -8.), axis=0)
         require(upper.min() > -4., "unknown aperture")
         a = np.linspace(0., 1., len(xx))
-        hair.strand(side, xx, upper+1.18, .08+.76*np.sin(np.pi*a)**.62, 1.03, .42)
+        weight = 1.24 if ch.seller else 1.54
+        lift = .15 + weight*np.sin(np.pi*a)**.61*(.69+.52*ease(.21, .75, a))
+        smooth = np.convolve(np.pad(upper, 1, mode="edge"), [.22, .56, .22], mode="valid")
+        hair.strand(side, xx, np.maximum(upper, smooth)+.43+lift, lift, 1.17, .15)
     hair.bind(ch, "LashesAndBrowsMesh")
     if not ch.seller:
         return
+    # The shopkeeper wears a short, groomed fan. Let it spring from a
+    # narrow parting, then turn out above the corner of his smile. Build
+    # the strokes in the same local coordinates as the lid and lip.
     for side in (-1, 1):
-        t = np.linspace(0., 1., 26)
-        x = 1.7 + 31.5*t
-        y = -65.2 - 2.2*t - 10.7*t*t + side*.48*np.sin(3*t)
-        wide = 2.48*ease(-.03, .23, t)*ease(1.05, .59, t)+.087
-        hair.strand(side, x, y, wide, 1.11, .36+.28*t)
-        for i in range(25):
-            # Tapered, down-and-out. A few light fibres break the outline
-            # near the corner of the mouth.
-            angle = 2.39996*i+.78*side
-            f = (i+.34)/25.
-            u = np.linspace(0., 1., 8)
-            curl = .69*np.sin(17.*f+.9*side)+.32*np.sin(angle-.6)
-            root = 2.1+24.9*f+.38*np.cos(angle)-.33*curl
-            root_y = -63.3-7.4*f*f+.86*np.sin(1.37*angle)-.37*f*side
-            tip_y = -68.3-9.6*f**1.84+1.04*curl+.33*np.cos(1.8*angle)
-            span = 3.85+4.91*f-.60*np.sin(angle)-.7*curl
-            left = root+span*(u+.104*np.sin(4.*u))+.43*curl*np.sin(np.pi*u)
-            ridge = root_y+(tip_y-root_y)*(u-.122*np.sin(3.2*u))
-            rise = .21 + (1.77+.53*np.sin(1.32*angle))*np.sin(2.32*u)**.72
-            width = (.012+.58*np.sin(u*np.pi)**.78)*(.97+.26*np.cos(angle))
-            value = (.43+.21*np.cos(1.83*angle)**2+.25*u*u)
-            if i in (5+side, 12, 17):
-                value += .45*np.sin(2.72*u)
-            hair.strand(side, left, ridge, width, rise, value)
+        def centre(x):
+            r = x/34.
+            return -65.66 + 1.04*np.sin(4.21*r+.32*side) - 11.04*r**2.44
+
+        t = np.linspace(0., 1., 31)
+        x = .39 + 33.74*t
+        wide = (.08 + 2.98*ease(-.087, .22, t)*ease(1.008, .53, t))
+        wide *= 1. + .07*side*np.sin(3.61*t)
+        loft = .64 + .57*ease(-.08, .25, t) - .73*ease(.74, 1., t)
+        hair.strand(side, x, centre(x), wide, loft, .28+.25*t)
+        u = np.linspace(0., 1., 10)
+        brush = np.sin(u*np.pi)**.72
+        for i in range(18):
+            # Stagger the ends. One soft grey stroke in each half picks
+            # up light when Zhang turns his head to a returning customer.
+            f = (i+.24)/18.
+            a = 2.39996*i+.87*side
+            root = .33+23.9*f+.32*np.sin(a)
+            length = 5.97+5.13*f+.84*np.cos(a)
+            x = root + length*(u+.052*np.sin(np.pi*u))
+            high = 1.72 + .62*np.sin(1.57*a) + .78*np.sin(f*4.7)
+            tip = 1.5+1.31*np.cos(a+.38)+.32*f
+            y = centre(x) + high*(1.-u) - tip*u + (.82+.56*np.sin(a))*np.sin(4.25*u)
+            width = (.026+.77*brush)*(.97+.13*np.sin(2.68*a))
+            rise = .17+(1.86+.52*np.cos(1.74*a))*np.sin(2.67*u)**.69
+            value = .32+.23*np.cos(1.39*a)**2+.17*u**3
+            if i == 10+side:
+                value += .45*brush
+            hair.strand(side, x, y, width, rise, value)
     hair.bind(ch, "SongFacialHair")

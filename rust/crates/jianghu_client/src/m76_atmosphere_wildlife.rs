@@ -1,18 +1,17 @@
 //! M76/M78 Celestial Atmosphere & Interactive Reactive Song Wildlife (`游龙戏水 · 惊鹤起汀`):
-//!   1. **Four-Season Atmospheric Flora & Weather Particle Pool** (`84` lightweight GPU quads)
+//!   1. **Four-Season Atmospheric Flora & Weather Particle Pool** (`84` instances sharing leaf, petal and mote meshes)
 //!      coupled strictly to `SongSeason::from_day(sim.day_count)`:
 //!        - Spring (`春霁`): fluttering pink peach & plum blossom petals (`落英缤纷`)
 //!        - Summer (`盛夏`): warm luminous emerald-gold fireflies & pollen motes (`流萤点翠`)
 //!        - Autumn (`金秋`): spinning crimson-amber maple leaves (`红叶舞秋`)
 //!        - Winter (`朔冬`): crisp drifting snowflakes (`瑞雪纷飞`)
 //!
-//!      Enforces a strict `>= 3.6 m` camera-lens clearance sphere so zero particles ever blob
-//!      across the camera or inflate flat-tile ratios, and uses 4 pre-allocated shared materials
-//!      (zero per-frame material allocation!).
+//!      Weather follows a world-space field. Fade near its wrap edges,
+//!      where a fall restarts, and within 3.6 m of the lens.
 //!   2. **Interactive Soaring Song Red-Crowned White Cranes (`江南丹顶鹤`)**: graceful circling flocks
 //!      using sculpted Blender 5.3.0 `m76_jiangnan_white_crane.glb` across Qinghe and dynamically
 //!      streamed macro-regions (tagged with `RegionEntityScope` for `<= 3/3` LRU eviction!).
-//!      **M78 Reactivity**: when the Hero leaps (`Qinggong`) or casts a Wuxia skill within `32 m`,
+//!      **M78 Reactivity**: when the Hero leaps (`Qinggong`) or casts a Wuxia skill within `36 m`,
 //!      cranes flare `+3.4 m` higher with steeper banking and emit a spatial `CraneCall` (`鹤唳九皋`)!
 //!   3. **Interactive Schooling Kohaku Pond Koi Carp (`锦鲤`) + Water-Surface Ripple Rings**:
 //!      smooth Lissajous swimming schools using `m76_pond_koi_carp.glb` skimming beneath lotus pads
@@ -30,12 +29,13 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::{
     SimRes,
-    actors::build_ring_mesh,
     audio_synth::{LiveAudioBank, M78AmbientCueKind, M78WildlifeCue},
     capture::OffscreenCapture,
     textures::ProceduralTextures,
     world_render::{OverworldGroundSlab, RegionEntityScope},
 };
+
+mod breeze;
 
 /// Minimum distance (meters) between any atmospheric petal/leaf/snowflake and the active camera lens.
 pub const M76_PARTICLE_MIN_CAM_DIST_M: f32 = 3.6;
@@ -52,6 +52,10 @@ pub struct M76SeasonAtmosphereState {
     pub summer_firefly_mat: Handle<StandardMaterial>,
     pub autumn_maple_mat: Handle<StandardMaterial>,
     pub winter_snow_mat: Handle<StandardMaterial>,
+    petal: Handle<Mesh>,
+    leaf: Handle<Mesh>,
+    mote: Handle<Mesh>,
+    ripples: [Handle<StandardMaterial>; breeze::STEPS],
 }
 
 impl M76SeasonAtmosphereState {
@@ -85,9 +89,37 @@ pub struct M76SeasonParticle {
     pub drift_speed: f32,
 }
 
+/// Integral of the reaction envelope in seconds. A sudden alarm changes
+/// angular speed going forward, never the angle already flown or swum.
+#[derive(Clone, Copy, Default, Debug)]
+struct Reaction {
+    seconds: f32,
+    rising: bool,
+}
+
+impl Reaction {
+    fn advance(&mut self, level: f32, close: bool, dt: f32, rise: f32, decay: f32) -> (f32, bool) {
+        if dt <= 0. {
+            return (level, false);
+        }
+        let triggered = close && level < 0.25 && !self.rising;
+        self.rising |= close;
+        let next = if self.rising {
+            let peak = (level + dt * rise).min(1.);
+            self.rising = peak < 1.;
+            peak
+        } else {
+            (level - dt * decay).max(0.)
+        };
+        self.seconds += dt * 0.5 * (level + next);
+        (next, triggered)
+    }
+}
+
 /// Graceful reactive Northern Song Red-Crowned White Crane (`江南丹顶鹤`).
 #[derive(Component, Clone, Copy, Debug)]
 pub struct M76SoaringCrane {
+    reaction: Reaction,
     pub center: Vec3,
     pub rx: f32,
     pub rz: f32,
@@ -102,6 +134,7 @@ pub struct M76SoaringCrane {
 /// Glossy reactive Kohaku Pond Koi Carp (`锦鲤`) gliding beneath sunlit lotus pads & Song canals.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct M76PondKoi {
+    reaction: Reaction,
     pub center: Vec3,
     pub rx: f32,
     pub rz: f32,
@@ -324,22 +357,29 @@ pub fn eval_season_particle_pose(
     focus: Vec3,
     cam_pos: Vec3,
 ) -> (Vec3, Quat, Vec3) {
-    let base_ang = p.seed_phase + t * (0.14 + 0.04 * (p.slot % 5) as f32);
+    let base_ang = p.seed_phase + t * (0.026 + 0.006 * (p.slot % 5) as f32);
     let r = p.radius_m;
+    let size = 0.82 + 0.055 * (p.slot % 8) as f32;
 
     let (dx, dy, dz, rot, scale_xyz) = match season {
         SongSeason::Spring => {
             let cycle = ((p.height_off_m - t * p.drift_speed * 0.58) % 11.0 + 11.0) % 11.0;
             let flutter = (t * 2.4 + p.seed_phase * 2.1).sin();
-            let wx = base_ang.cos() * r + flutter * 1.15;
-            let wz = base_ang.sin() * r + (t * 1.8 + p.seed_phase).cos() * 1.15;
+            let wx = base_ang.cos() * r + flutter * 0.35 + 0.29 * t;
+            let wz = base_ang.sin() * r + (t * 1.8 + p.seed_phase).cos() * 0.37 - 0.14 * t;
             let q = Quat::from_euler(
                 EulerRot::YXZ,
                 t * 1.4 + p.seed_phase,
                 0.65 * flutter,
                 0.9 * (t * 2.1 + p.seed_phase).cos(),
             );
-            (wx, 0.85 + cycle, wz, q, Vec3::new(0.11, 0.015, 0.075))
+            (
+                wx,
+                0.85 + cycle,
+                wz,
+                q,
+                Vec3::new(0.039, 0.035, 0.028) * size * breeze::ends(cycle, 11.),
+            )
         }
         SongSeason::Summer => {
             let hover_y = 1.05
@@ -353,7 +393,7 @@ pub fn eval_season_particle_pose(
                 hover_y,
                 wz,
                 Quat::IDENTITY,
-                Vec3::splat(0.068 * twinkle),
+                Vec3::splat(0.021 * size * twinkle),
             )
         }
         SongSeason::Autumn => {
@@ -367,11 +407,17 @@ pub fn eval_season_particle_pose(
                 t * 2.1 + p.seed_phase * 0.7,
                 0.85 * (t * 2.9 + p.seed_phase).sin(),
             );
-            (wx, 0.75 + cycle, wz, q, Vec3::new(0.145, 0.016, 0.115))
+            (
+                wx,
+                0.75 + cycle,
+                wz,
+                q,
+                Vec3::new(0.094, 0.06, 0.081) * size * breeze::ends(cycle, 12.),
+            )
         }
         SongSeason::Winter => {
             let cycle = ((p.height_off_m - t * p.drift_speed * 1.08) % 13.0 + 13.0) % 13.0;
-            let drift_x = ((p.seed_phase * 7.0 + t * 1.35) % 34.0) - 17.0;
+            let drift_x = p.seed_phase * 7. + t * 1.35;
             let wx = base_ang.cos() * (r * 0.72) + drift_x * 0.35;
             let wz = base_ang.sin() * (r * 0.86) + (t * 1.4 + p.seed_phase).cos() * 0.8;
             let q = Quat::from_euler(
@@ -380,15 +426,18 @@ pub fn eval_season_particle_pose(
                 0.4 * (t * 1.5 + p.seed_phase).sin(),
                 0.4 * (t * 1.7 + p.seed_phase).cos(),
             );
-            (wx, 0.70 + cycle, wz, q, Vec3::new(0.088, 0.014, 0.088))
+            (
+                wx,
+                0.70 + cycle,
+                wz,
+                q,
+                Vec3::splat(0.022 * size * breeze::ends(cycle, 13.)),
+            )
         }
     };
 
-    let pos = Vec3::new(focus.x + dx, focus.y + dy, focus.z + dz);
-    if pos.distance_squared(cam_pos) < M76_PARTICLE_MIN_CAM_DIST_M * M76_PARTICLE_MIN_CAM_DIST_M {
-        return (pos, rot, Vec3::ZERO);
-    }
-    (pos, rot, scale_xyz)
+    let (pos, gain) = breeze::locate(Vec3::new(dx, dy, dz), focus, cam_pos);
+    (pos, rot, scale_xyz * gain)
 }
 
 /// Deterministic reactive crane kinematic point `(pos_now, pos_next, bank_roll_rad)`.
@@ -399,16 +448,18 @@ pub fn eval_crane_kinematics(c: &M76SoaringCrane, t: f32) -> (Vec3, Vec3, f32) {
     let r_mult = 1.0 + 0.28 * alarm;
     let climb_y = 3.4 * alarm;
     let spd_mult = 1.0 + 0.55 * alarm;
-    let a0 = c.phase + t * c.speed_rad_s * spd_mult;
-    let a1 = a0 + 0.08 * spd_mult;
+    let phase = c.reaction.seconds;
+    let a0 = c.phase + (t + phase * 0.55) * c.speed_rad_s;
+    let a1 = a0 + c.speed_rad_s.signum() * 0.08 * spd_mult;
+    let beat = t * 1.25 + 1.8 * phase + c.phase;
     let p0 = Vec3::new(
         c.center.x + a0.cos() * c.rx * r_mult,
-        c.center.y + climb_y + (t * (1.25 + 1.8 * alarm) + c.phase).sin() * c.bob_amp,
+        c.center.y + climb_y + beat.sin() * c.bob_amp,
         c.center.z + a0.sin() * c.rz * r_mult,
     );
     let p1 = Vec3::new(
         c.center.x + a1.cos() * c.rx * r_mult,
-        c.center.y + climb_y + ((t + 0.14) * (1.25 + 1.8 * alarm) + c.phase).sin() * c.bob_amp,
+        c.center.y + climb_y + (beat + 0.14 * (1.25 + 1.8 * alarm)).sin() * c.bob_amp,
         c.center.z + a1.sin() * c.rz * r_mult,
     );
     let base_bank = if c.speed_rad_s >= 0.0 {
@@ -416,7 +467,7 @@ pub fn eval_crane_kinematics(c: &M76SoaringCrane, t: f32) -> (Vec3, Vec3, f32) {
     } else {
         -(0.24 + 0.20 * alarm)
     };
-    let bank = base_bank + (t * (2.4 + 2.5 * alarm) + c.phase).sin() * 0.06;
+    let bank = base_bank + (t * 2.4 + phase * 2.5 + c.phase).sin() * 0.06;
     (p0, p1, bank)
 }
 
@@ -426,8 +477,9 @@ pub fn eval_crane_kinematics(c: &M76SoaringCrane, t: f32) -> (Vec3, Vec3, f32) {
 pub fn eval_koi_kinematics(k: &M76PondKoi, t: f32) -> (Vec3, Vec3, f32) {
     let st = k.startle_level.clamp(0.0, 1.0);
     let spd_mult = 1.0 + 1.40 * st;
-    let a0 = k.phase + t * k.speed_rad_s * spd_mult;
-    let a1 = a0 + 0.06 * spd_mult;
+    let phase = k.reaction.seconds;
+    let a0 = k.phase + (t + phase * 1.40) * k.speed_rad_s;
+    let a1 = a0 + k.speed_rad_s.signum() * 0.06 * spd_mult;
     let dart_off = k.dart_dir * (st * 0.95);
     let dive_y = -0.024 * st;
     let p0 = Vec3::new(
@@ -440,7 +492,7 @@ pub fn eval_koi_kinematics(k: &M76PondKoi, t: f32) -> (Vec3, Vec3, f32) {
         k.center.y + dive_y + ((t + 0.10) * 2.1 + k.phase).sin() * 0.012,
         k.center.z + (a1 * k.freq_z).sin() * k.rz + dart_off.y,
     );
-    let wag = (t * (7.2 + 6.8 * st) + k.phase * 3.0).sin() * (0.11 + 0.09 * st);
+    let wag = (t * 7.2 + phase * 6.8 + k.phase * 3.).sin() * (0.11 + 0.09 * st);
     (p0, p1, wag)
 }
 
@@ -453,8 +505,7 @@ pub fn eval_water_ripple_scale(age: f32, lifetime: f32) -> Vec3 {
     let u = (age / lifetime).clamp(0.0, 1.0);
     let ease = 1.0 - (1.0 - u) * (1.0 - u);
     let r = 0.22 + 1.26 * ease;
-    let thin = (1.0 - u).max(0.04);
-    Vec3::new(r, thin, r)
+    Vec3::new(r, 1., r)
 }
 
 /// Startup initializer: spawns the 84-particle Four-Season Atmospheric pool, 16-slot M78
@@ -466,9 +517,9 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
     tex: &ProceduralTextures,
 ) {
     let spring_petal_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.98, 0.72, 0.79, 0.92),
-        emissive: LinearRgba::new(0.32, 0.18, 0.22, 1.0),
-        perceptual_roughness: 0.48,
+        base_color: Color::srgba(0.985, 0.84, 0.87, 0.92),
+        perceptual_roughness: 0.70,
+        double_sided: true,
         cull_mode: None,
         alpha_mode: AlphaMode::Blend,
         ..default()
@@ -483,7 +534,7 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
     });
     let autumn_maple_mat = materials.add(StandardMaterial {
         base_color: Color::srgba(0.86, 0.24, 0.09, 0.95),
-        emissive: LinearRgba::new(0.28, 0.07, 0.02, 1.0),
+        double_sided: true,
         perceptual_roughness: 0.56,
         cull_mode: None,
         alpha_mode: AlphaMode::Blend,
@@ -498,7 +549,9 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
         ..default()
     });
 
-    let particle_mesh = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
+    let petal = meshes.add(breeze::blade(true));
+    let leaf = meshes.add(breeze::blade(false));
+    let mote = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     for slot in 0..M76_SEASON_PARTICLE_COUNT {
         let f_slot = slot as f32;
         let phase = (f_slot * 2.399_963) % TAU;
@@ -513,7 +566,7 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
                 height_off_m,
                 drift_speed,
             },
-            Mesh3d(particle_mesh.clone()),
+            Mesh3d(petal.clone()),
             MeshMaterial3d(spring_petal_mat.clone()),
             NotShadowCaster,
             Transform::from_scale(Vec3::ZERO),
@@ -521,15 +574,8 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
     }
 
     // M78 Pre-allocated zero-churn shimmering water-surface ripple rings under startled pond koi!
-    let ripple_mesh = meshes.add(build_ring_mesh(0.76, 0.98, 28));
-    let ripple_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.84, 0.98, 0.95, 0.58),
-        emissive: LinearRgba::new(0.42, 0.78, 0.72, 1.0),
-        unlit: true,
-        cull_mode: None,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
+    let ripple_mesh = meshes.add(breeze::wake());
+    let ripples = breeze::ripple_steps(materials);
     for slot in 0..M78_WATER_RIPPLE_POOL_SIZE {
         commands.spawn((
             M78WaterRippleRing {
@@ -539,7 +585,7 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
                 origin: Vec3::ZERO,
             },
             Mesh3d(ripple_mesh.clone()),
-            MeshMaterial3d(ripple_mat.clone()),
+            MeshMaterial3d(ripples[0].clone()),
             NotShadowCaster,
             Transform::from_scale(Vec3::ZERO),
         ));
@@ -547,6 +593,10 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
 
     commands.insert_resource(M76SeasonAtmosphereState {
         active_season: SongSeason::Spring,
+        petal,
+        leaf,
+        mote,
+        ripples,
         spring_petal_mat,
         summer_firefly_mat,
         autumn_maple_mat,
@@ -572,6 +622,7 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
                 phase,
                 bob_amp: 0.65,
                 base_scale: sc,
+                reaction: Reaction::default(),
                 alarm_level: 0.0,
             },
             WorldAssetRoot(tex.glb_m76_jiangnan_white_crane.clone()),
@@ -656,6 +707,7 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
                 phase,
                 freq_z: fz,
                 base_scale: sc,
+                reaction: Reaction::default(),
                 startle_level: 0.0,
                 dart_dir: Vec2::ZERO,
             },
@@ -1116,6 +1168,7 @@ pub fn spawn_macro_region_wildlife(
                 phase,
                 bob_amp: 0.75,
                 base_scale: sc,
+                reaction: Reaction::default(),
                 alarm_level: 0.0,
             },
             WorldAssetRoot(tex.glb_m76_jiangnan_white_crane.clone()),
@@ -1261,6 +1314,7 @@ pub fn spawn_macro_region_wildlife(
                 phase,
                 freq_z: fz,
                 base_scale: sc,
+                reaction: Reaction::default(),
                 startle_level: 0.0,
                 dart_dir: Vec2::ZERO,
             },
@@ -1337,7 +1391,7 @@ pub fn spawn_macro_region_wildlife(
                 OverworldGroundSlab,
                 RegionEntityScope(target),
                 crate::wave1_render::west_lake::skiff::BoardingArch { cut: 0 },
-                WorldAssetRoot(tex.glb_m84_lantern_pier_boarding_arch.clone()),
+                WorldAssetRoot(tex.linan_boarding_arch.clone()),
                 Transform::from_xyz(
                     lake::PIER_X as f32 * 0.001,
                     lake::PIER.top as f32 * 0.001,
@@ -1523,6 +1577,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
     mut particle_q: Query<
         (
             &M76SeasonParticle,
+            &mut Mesh3d,
             &mut Transform,
             &mut MeshMaterial3d<StandardMaterial>,
         ),
@@ -1549,7 +1604,11 @@ pub fn sync_m76_atmosphere_and_wildlife(
         ),
     >,
     mut ripple_q: Query<
-        (&mut M78WaterRippleRing, &mut Transform),
+        (
+            &mut M78WaterRippleRing,
+            &mut Transform,
+            &mut MeshMaterial3d<StandardMaterial>,
+        ),
         (
             Without<M76SeasonParticle>,
             Without<M76SoaringCrane>,
@@ -1582,15 +1641,22 @@ pub fn sync_m76_atmosphere_and_wildlife(
 
     let cam_tf = cam_q.iter().next();
     let cam_pos = cam_tf.map_or(player_pos + Vec3::new(0.0, 6.0, 12.0), |c| c.translation);
-    let focus = cam_tf.map_or(player_pos, |c| {
-        let fwd = *c.forward();
-        let ahead = c.translation + fwd * 14.0;
-        Vec3::new(ahead.x, player_pos.y.max(ahead.y - 6.0), ahead.z)
-    });
-
-    for (p, mut tf, mut mat_h) in &mut particle_q {
+    // Pick a local copy of a world-space field. The camera can hide a
+    // close petal, but orbiting must never move it with the view.
+    let base = match sim.active_region {
+        WorldRegionId::LinanWestLake => lake::SHORE_Y as f32 * 0.001,
+        WorldRegionId::QingheTown => 0.,
+        _ => player_pos.y,
+    };
+    let focus = Vec3::new(player_pos.x, base, player_pos.z);
+    for (p, mut mesh, mut tf, mut mat_h) in &mut particle_q {
         if let Some(ref mh) = new_mat {
             mat_h.0 = mh.clone();
+            mesh.0 = match season {
+                SongSeason::Spring => atmo.petal.clone(),
+                SongSeason::Autumn => atmo.leaf.clone(),
+                _ => atmo.mote.clone(),
+            };
         }
         let (pos, rot, scale) = eval_season_particle_pose(p, season, t, focus, cam_pos);
         tf.translation = pos;
@@ -1603,21 +1669,21 @@ pub fn sync_m76_atmosphere_and_wildlife(
 
     // M78 Reactive Cranes: flare altitude + emit spatial `CraneCall` on Wuxia / Qinggong burst!
     for (mut c, mut tf) in &mut crane_q {
-        let hdist = Vec2::new(c.center.x - player_pos.x, c.center.z - player_pos.z).length();
-        if player_wuxia_burst && hdist < 36.0 {
-            if c.alarm_level < 0.25 && sim.tick.saturating_sub(bus.last_crane_call_tick) >= 120 {
-                let pan = ((c.center.x - player_pos.x) / 24.0).clamp(-0.75, 0.75);
-                emitted_cues.push(M78WildlifeCue {
-                    kind: M78AmbientCueKind::CraneCall,
-                    pan,
-                    gain: 0.78,
-                });
-                bus.last_crane_call_tick = sim.tick;
-                bus.total_startles = bus.total_startles.saturating_add(1);
-            }
-            c.alarm_level = 1.0;
-        } else {
-            c.alarm_level = (c.alarm_level - dt * 0.25).max(0.0);
+        let hdist = (c.center - player_pos).xz().length();
+        let old = c.alarm_level;
+        let (level, called) =
+            c.reaction
+                .advance(old, player_wuxia_burst && hdist < 36., dt, 1.25, 0.25);
+        c.alarm_level = level;
+        if called && sim.tick.saturating_sub(bus.last_crane_call_tick) >= 120 {
+            let pan = ((c.center.x - player_pos.x) / 24.0).clamp(-0.75, 0.75);
+            emitted_cues.push(M78WildlifeCue {
+                kind: M78AmbientCueKind::CraneCall,
+                pan,
+                gain: 0.78,
+            });
+            bus.last_crane_call_tick = sim.tick;
+            bus.total_startles = bus.total_startles.saturating_add(1);
         }
         let (p0, p1, bank) = eval_crane_kinematics(&c, t);
         tf.translation = p0;
@@ -1630,41 +1696,35 @@ pub fn sync_m76_atmosphere_and_wildlife(
 
     // M78 Reactive Pond Koi: radial dart + shimmering surface water ripples + `KoiSplash` audio!
     for (mut k, mut tf) in &mut koi_q {
-        let delta_xz = Vec2::new(k.center.x - player_pos.x, k.center.z - player_pos.z);
-        let hdist = delta_xz.length();
+        let (now, _, _) = eval_koi_kinematics(&k, t);
+        let away = (now - player_pos).xz();
         let trigger_r = if player_wuxia_burst { 16.5 } else { 10.5 };
-        if player_disturbing && hdist < trigger_r {
-            if k.startle_level < 0.28 {
-                let dir = if hdist > 0.05 {
-                    delta_xz / hdist
-                } else {
-                    Vec2::X
-                };
-                k.dart_dir = dir;
-                new_ripples.push(Vec3::new(
-                    tf.translation.x,
-                    k.center.y + 0.018,
-                    tf.translation.z,
-                ));
-                if sim.tick.saturating_sub(bus.last_koi_splash_tick) >= 42 {
-                    let pan = ((k.center.x - player_pos.x) / 10.0).clamp(-0.75, 0.75);
-                    emitted_cues.push(M78WildlifeCue {
-                        kind: M78AmbientCueKind::KoiSplash,
-                        pan,
-                        gain: 0.72,
-                    });
-                    bus.last_koi_splash_tick = sim.tick;
-                    bus.total_startles = bus.total_startles.saturating_add(1);
-                }
+        let old = k.startle_level;
+        let disturbed = player_disturbing && away.length_squared() < trigger_r * trigger_r;
+        let (level, burst) = k.reaction.advance(old, disturbed, dt, 2.65, 0.30);
+        if burst {
+            if old <= 0.01 {
+                k.dart_dir = away.normalize_or(Vec2::X);
             }
-            k.startle_level = 1.0;
-        } else {
-            k.startle_level = (k.startle_level - dt * 0.30).max(0.0);
+            new_ripples.push(Vec3::new(now.x, k.center.y + 0.018, now.z));
+            if sim.tick.saturating_sub(bus.last_koi_splash_tick) >= 42 {
+                emitted_cues.push(M78WildlifeCue {
+                    kind: M78AmbientCueKind::KoiSplash,
+                    pan: (away.x / 10.).clamp(-0.75, 0.75),
+                    gain: 0.72,
+                });
+                bus.last_koi_splash_tick = sim.tick;
+                bus.total_startles = bus.total_startles.saturating_add(1);
+            }
         }
+        k.startle_level = level;
         let (p0, p1, wag) = eval_koi_kinematics(&k, t);
-        tf.translation = p0;
+        // The actual GLB reaches 127 mm above its origin. Keep the
+        // back submerged and let only the dorsal fin graze the surface.
+        let submerge = Vec3::Y * 0.124 * k.base_scale;
+        tf.translation = p0 - submerge;
         if p0.distance_squared(p1) > 1e-7 {
-            tf.look_at(p1, Vec3::Y);
+            tf.look_at(p1 - submerge, Vec3::Y);
             tf.rotate_local_y(wag);
         }
         tf.scale = Vec3::splat(k.base_scale);
@@ -1677,7 +1737,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
         bus.next_ripple_slot = bus.next_ripple_slot.wrapping_add(1);
         assigned_ripples.push((slot, pos));
     }
-    for (mut rip, mut tf) in &mut ripple_q {
+    for (mut rip, mut tf, mut mat) in &mut ripple_q {
         if let Some(&(_, pos)) = assigned_ripples.iter().find(|&&(s, _)| s == rip.slot) {
             rip.age = 0.0;
             rip.origin = pos;
@@ -1686,6 +1746,10 @@ pub fn sync_m76_atmosphere_and_wildlife(
             rip.age += dt;
             tf.translation = rip.origin;
             tf.scale = eval_water_ripple_scale(rip.age, rip.lifetime);
+            let layer = breeze::fade(rip.age, rip.lifetime);
+            if mat.0 != atmo.ripples[layer] {
+                mat.0 = atmo.ripples[layer].clone();
+            }
         } else {
             tf.scale = Vec3::ZERO;
         }
@@ -1848,6 +1912,7 @@ mod tests {
             phase: 0.5,
             bob_amp: 0.75,
             base_scale: 1.05,
+            reaction: Reaction::default(),
             alarm_level: 0.0,
         };
         let (c0, c1, bank) = eval_crane_kinematics(&crane, 12.5);
@@ -1865,6 +1930,7 @@ mod tests {
             phase: 0.2,
             freq_z: 1.5,
             base_scale: 1.08,
+            reaction: Reaction::default(),
             startle_level: 0.0,
             dart_dir: Vec2::ZERO,
         };
@@ -1884,6 +1950,7 @@ mod tests {
             phase: 0.2,
             freq_z: 1.5,
             base_scale: 1.08,
+            reaction: Reaction::default(),
             startle_level: 0.0,
             dart_dir: Vec2::ZERO,
         };
@@ -1908,6 +1975,47 @@ mod tests {
     }
 
     #[test]
+    fn m78_reaction_integrates_forward_after_a_long_undisturbed_swim() {
+        let mut k = M76PondKoi {
+            center: Vec3::new(1845., 1.445, 2199.),
+            rx: 3.4,
+            rz: 2.6,
+            speed_rad_s: -0.46,
+            phase: 0.4,
+            freq_z: 1.5,
+            base_scale: 1.0,
+            startle_level: 0.,
+            dart_dir: Vec2::X,
+            reaction: default(),
+        };
+        let t = 849.;
+        let dt = 1. / 60.;
+        let mut pos = eval_koi_kinematics(&k, t).0;
+        let mut sounds = 0;
+        for n in 1..=330 {
+            let (level, burst) = k.reaction.advance(k.startle_level, n < 55, dt, 2.65, 0.30);
+            k.startle_level = level;
+            sounds += usize::from(burst);
+            let clock = t + n as f32 * dt;
+            let (next, heading, _) = eval_koi_kinematics(&k, clock);
+            assert!(next.distance(pos) < 0.15, "{n}, {pos:?}, {next:?}");
+            if n > 300 {
+                assert!((next - pos).dot(heading - next) > 0.);
+            }
+            let saved = k.reaction.seconds;
+            assert_eq!(
+                k.reaction.advance(level, true, 0., 2.65, 0.30),
+                (level, false)
+            );
+            assert_eq!(saved, k.reaction.seconds);
+            pos = next;
+        }
+        assert_eq!(sounds, 1);
+        assert_eq!(k.startle_level, 0.);
+        assert!(k.reaction.seconds > 1. && k.reaction.seconds < 4.);
+    }
+
+    #[test]
     fn m78_crane_alarm_flares_altitude_and_recovers_monotonically() {
         let calm = M76SoaringCrane {
             center: Vec3::new(19.5, 12.0, 34.0),
@@ -1917,6 +2025,7 @@ mod tests {
             phase: 0.5,
             bob_amp: 0.65,
             base_scale: 1.0,
+            reaction: Reaction::default(),
             alarm_level: 0.0,
         };
         let flared = M76SoaringCrane {

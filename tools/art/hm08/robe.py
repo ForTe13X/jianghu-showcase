@@ -2,8 +2,10 @@
 import numpy as np
 from .glb import PRINCIPALS, ease, require, unit
 from .cloth import Cast, Cloth, refit
-from .drape import drape, volume
+from .drape import PATTERN, drape, volume
 from .bands import wrap
+from .mantle import mantle
+from .dart import shoulder, workcloth
 
 
 def frame(ch, side):
@@ -150,16 +152,21 @@ def sew(ch, top):
     arc = h + .52*a + .0018*x*x + .035*x
     tension = np.sin(arc*.062) + .45*np.sin(arc*.143)
     waist = np.sin(h*.116+.002*(x+18)**2) * ease(255, 368, h)
-    roll = body * (tension*2.6+waist*1.5)
+    roll = body * (tension*1.45+waist) if ch.role in PRINCIPALS else body * (tension*2.6+waist*1.5)
     p[:, 2] += roll
     p, ease_at_arm = underarm(ch, p, top)
-    refit(ch, name, p, np.maximum(np.maximum(body, sleeves), ease_at_arm))
+    influence = np.maximum(np.maximum(body, sleeves), ease_at_arm)
+    crease = 0.
+    if ch.role in PRINCIPALS:
+        p, panel, crease = shoulder(ch, p, top)
+        influence = np.maximum(influence, panel)
+    refit(ch, name, p, influence)
     # Contact shade under the embroidered facing.
     distance = abs(abs(x)-(81.-.48*h+.00012*h*h))
     shade = .23*ease(43, 17, distance)*ease(236, 190, h)
     shade += .22*ease(39, 12, abs(x-(81.-.48*h+.00012*h*h)))*ease(165, 203, h)
     k = 1. - shade*ease(-90., -22., z)*ease(-20, 15, h)*ease(403, 334, h)
-    k += .043*roll
+    k += .043*roll - crease
     ch.set_attr(name, "COLOR_0", ch.attr(name, "COLOR_0") * np.clip(k[:, None], .46, 1.))
     return Cast(ch, name, (abs(x)<168.) & (y>920) & (z>-138.))
 
@@ -190,7 +197,7 @@ def shoulder_support(ch, top):
     return Cast(ch, "OuterGarment", upper, axes=(0, 2, 1))
 
 
-def settle(cast, p, w):
+def settle(cast, p, w, width):
     # The row after the shoulder meets the chest. Columns 0..18 are
     # the raised face, 19 and 20 turn underneath into the seam.
     require(p.shape[1] == 21 and len(p) >= 64, "unexpected collar pattern")
@@ -204,7 +211,12 @@ def settle(cast, p, w):
     s = p[:43, 15]
     arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(s, axis=0), axis=1))]
     dist2 = (arc[:, None] - arc[None, :])**2
-    tilt = np.linspace(.26, 1., 19)
+    # Lift by distance across the pattern, not the stitch count. The
+    # raised piping has nine stitches in a space that elsewhere takes
+    # one. An index gradient turned the upper edge back through itself.
+    span = width[:19] - width[0]
+    require(np.all(np.diff(span) > 0.), "folded pattern")
+    tilt = .475 + .525*span/span[-1]
     h = (np.maximum(0., delta[:, :19]+7.7)/tilt).max(1)
     h = (h[None, :] - dist2*.011).max(1)
     # Soften high curvature left by the local max.
@@ -270,8 +282,18 @@ def facing(ch, cast, top):
                         (13, 13, 1.), (15, 13, .95), (17, 12, .65), (18, 8, .40),
                         (19, -2, .24)]
                 end = 209 if side < 0 else 397
+                if side > 0 and ch.role in PRINCIPALS:
+                    # The longer front fold has to enter the roll of the
+                    # sash. Follow the actual cut at this waist height.
+                    end = int(top - PATTERN[ch.role][0] + 10.)
             u, loft, shade = np.asarray(edge, float).T[:, None, :]
             h = np.linspace(0., end, end//5+1)[:, None]
+            if not inner and side < 0 and ch.role in PRINCIPALS:
+                # The underlap used to poke out again below the crossing.
+                # Mitre its entire width beneath the visible silk edge.
+                limit = 156. + 1.05*(u+26.)
+                h = h + (limit-end)*ease(67., end, h)
+                end = limit
             span = (46. - .612*h) if inner else (81. - .48*h + .00012*h*h)
             x = span + u
             y = -h + (.15 if inner else .35)*u
@@ -290,7 +312,12 @@ def facing(ch, cast, top):
             if side > 0:
                 rise = (ease(27., 73., h)*ease(135., 75., h)*7. if inner else
                         ease(83., 137., h)*ease(254., 184., h)*14.)
-            fade = ease(end-28., end, h)*25.
+            if not inner and side > 0 and ch.role in PRINCIPALS:
+                # Keep the facing in relief up to the rolled edge, then
+                # bury the cut in the shirt across the entire width.
+                fade = ease(21., -4., top+y-PATTERN[ch.role][0])*25.
+            else:
+                fade = ease(end-28., end, h)*25.
             z = z + loft + rise - fade
             p = np.stack((x, y, z), axis=2)
             # Turn the cut edge over the shoulder into a split standing
@@ -335,7 +362,7 @@ def facing(ch, cast, top):
             p[:, :, 1] += top
             w = np.concatenate((np.broadcast_to(upper, (*neck.shape[:2], 27)), w))
             if not inner:
-                settle(shoulder, p, w)
+                settle(shoulder, p, w, u[0])
             direction = unit(np.diff(p[len(back)-2:len(neck)+join+3], axis=0))
             alignment = (direction[1:] * direction[:-1]).sum(2)
             require(np.min(alignment) > .97, "folded shoulder edge")
@@ -368,3 +395,7 @@ def dress(ch):
     cast = sew(ch, top)
     facing(ch, cast, top)
     inside(ch, top)
+    if ch.role == "hero_xingzhe":
+        mantle(ch, skirt)
+    elif ch.seller:
+        workcloth(ch)

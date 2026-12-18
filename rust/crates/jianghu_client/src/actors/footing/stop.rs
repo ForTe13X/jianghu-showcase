@@ -146,6 +146,22 @@ pub(super) struct Swing {
 }
 
 impl Swing {
+    // At push-off the clip's rear ankle is moving rapidly too. Easing
+    // toward that moving sample a second time defers the whole stride
+    // to the last few frames. On a straight walk use the same forecast
+    // heel print as touchdown, then ease back into the captured roll.
+    pub(super) fn first_print(self, phase: &mut Phase, forward: Vec3) {
+        if self.time <= 0. || phase.on_ground {
+            return;
+        }
+        let aligned = self.start.axis.xz().normalize_or_zero().dot(forward.xz());
+        let straight = ease((aligned - 0.60) / 0.32);
+        let near = ease((0.57 - phase.advance) / 0.14);
+        let blend = straight * near * ease((1. - self.time) / 0.4);
+        phase.approach += blend * (1. - phase.approach);
+        phase.reach += blend * (0.68 - phase.reach);
+    }
+
     pub(super) fn sample(self, mut next: Contact, length: f32) -> Contact {
         let from = self.start;
         if from.end != next.end {
@@ -164,6 +180,10 @@ struct Push {
     elapsed: f32,
     landing: f32,
     release: f32,
+    pace: f32,
+    follow: f32,
+    flight: Option<f32>,
+    follow_dt: f32,
     touch_down: f32,
 }
 
@@ -182,6 +202,10 @@ impl Push {
             elapsed: 0.,
             landing,
             release,
+            pace: speed.max(0.34 / landing),
+            follow: 0.,
+            flight: None,
+            follow_dt: 0.,
             // A walking request can interrupt a turn with the rear
             // foot aloft. Finish that step before transferring weight.
             touch_down: if speed < 2.75 && start[1].lift > 0. && start[0].lift < 0.008 {
@@ -192,27 +216,74 @@ impl Push {
         }
     }
 
-    fn advance(&mut self, dt: f32, plants: &mut [Plant; 2]) -> bool {
+    fn lead(&mut self, dt: f32, speed: f32, plants: &mut [Plant; 2]) {
+        // Preserve the first touchdown, then measure the moving step
+        // in distance at the original pace. The leader can accelerate
+        // strongly during this blend. A brake never prolongs support.
+        let before = self.elapsed;
         self.elapsed += dt;
-        let mut start = self.start;
+        let moving = (self.elapsed - self.touch_down).clamp(0., dt);
+        self.elapsed += moving * ((speed / self.pace).clamp(1., 1.85) - 1.);
+        let mut start = self.start[0];
         if self.touch_down > 0. {
-            start[1].lift *= 1. - ease(self.elapsed / self.touch_down);
-            start[0].lift = 0.;
+            start.lift = 0.;
         }
         let swing_time = self.elapsed - self.touch_down;
-        let times = [
-            swing_time / self.landing,
-            (swing_time - self.release) / (self.landing * 0.82),
-        ];
-        for (i, t) in times.into_iter().enumerate() {
-            if t < 1. {
-                plants[i].swing = Some(Swing {
-                    start: start[i],
-                    time: t,
-                });
-            }
+        // The first heel can land early under acceleration. The
+        // following leg has further to travel. Keep its swing in
+        // seconds from release instead of speeding that one up too.
+        let progress = self.elapsed - before;
+        self.follow_dt = if progress > 0. {
+            dt * ((swing_time - self.release) / progress).clamp(0., 1.)
+        } else {
+            0.
+        };
+        let time = swing_time / self.landing;
+        plants[0].swing = (time < 1.).then_some(Swing { start, time });
+    }
+
+    // Called after the lead ankle has chosen its target. A partial
+    // clip can delay heel strike past the scheduled time. Conversely,
+    // waiting for the previous frame's heel during a turn can pin
+    // two soles to the same piece of ground. Use this step's contact.
+    fn handoff(&mut self, speed: f32, plants: &mut [Plant; 2]) -> bool {
+        let waiting =
+            self.follow == 0. && speed < 2.75 && plants[0].last.is_some_and(|p| p.lift > 0.);
+        let dt = std::mem::take(&mut self.follow_dt);
+        if !waiting {
+            self.follow += dt;
         }
-        times.into_iter().any(|t| t < 1.)
+        let mut start = self.start[1];
+        if self.touch_down > 0. {
+            start.lift *= 1. - ease(self.elapsed / self.touch_down);
+        }
+        // Choose once, when the other foot really bears weight. A
+        // straight walk needs the full stride. During a pivot the lead
+        // toe already points back across the old footprint. Leaving the
+        // heel there any longer forces it through the supporting boot.
+        if self.follow > 0. && self.flight.is_none() {
+            let lead = plants[0].last.unwrap_or(self.start[0]);
+            let aligned = lead
+                .axis
+                .xz()
+                .normalize_or_zero()
+                .dot(start.axis.xz().normalize_or_zero());
+            let straight = if self.release < self.landing {
+                0.
+            } else {
+                ease((aligned - 0.60) / 0.32)
+            };
+            self.flight = Some((self.landing * (0.82 + 0.36 * straight)).max(0.103));
+        }
+        let time = self.flight.map_or(0., |seconds| self.follow / seconds);
+        plants[1].swing = (time < 1.).then_some(Swing { start, time });
+        plants.iter().any(|p| p.swing.is_some())
+    }
+
+    #[cfg(test)]
+    fn advance(&mut self, dt: f32, speed: f32, plants: &mut [Plant; 2]) -> bool {
+        self.lead(dt, speed, plants);
+        self.handoff(speed, plants)
     }
 }
 
@@ -249,6 +320,14 @@ pub(super) struct Landing {
 }
 
 impl Landing {
+    pub(super) fn handoff(&mut self, speed: f32, plants: &mut [Plant; 2]) {
+        if let Some(p) = &mut self.push
+            && !p.handoff(speed, plants)
+        {
+            self.push = None;
+        }
+    }
+
     pub(super) fn prepare(
         &mut self,
         travel: &Travel,
@@ -310,10 +389,8 @@ impl Landing {
             self.stop = None;
             self.aboard = None;
             self.moving = true;
-            if let Some(ref mut p) = self.push
-                && !p.advance(travel.dt, plants)
-            {
-                self.push = None;
+            if let Some(p) = &mut self.push {
+                p.lead(travel.dt, travel.speed, plants);
             }
             return false;
         }
@@ -406,6 +483,140 @@ mod tests {
     }
 
     #[test]
+    fn linan_trailing_heel_clears_an_about_face_and_keeps_its_flight_time() {
+        // A waiting foot about to take the load. The other boot is
+        // still on the pier facing west. At 30 Hz, the second frame
+        // after this transfer exposed a crossing between clean samples.
+        for hz in [20, 24, 30, 48, 60, 90, 120] {
+            let dt = 1. / hz as f32;
+            let rear = Contact {
+                pivot: Vec2::new(-0.413, -0.171),
+                axis: Vec3::new(-0.310, 0., -0.022).normalize(),
+                lift: 0.,
+                end: 1,
+            };
+            let mut halfway = 0.;
+            for (axis, duration) in [
+                (Vec3::X, 0.12546),
+                (Vec3::Z, 0.12546),
+                (Vec3::NEG_X, 0.18054),
+            ] {
+                let mut push = Push::new([rear; 2], 2.16);
+                let mut feet = [Plant::default(); 2];
+                let mut elapsed = 0.;
+                let mut previous = 0.;
+                for _ in 0..hz {
+                    push.lead(dt, 2.16, &mut feet);
+                    elapsed += dt;
+                    let active = previous > 0.;
+                    // A changing toe roll after release cannot retime
+                    // the free foot, even on a presentation-only frame.
+                    feet[0].last = Some(Contact {
+                        pivot: Vec2::new(-0.121, -0.157),
+                        axis: if active { -axis } else { axis },
+                        ..rear
+                    });
+                    push.handoff(2.16, &mut feet);
+                    let time = feet[1].swing.map_or(1., |s| s.time);
+                    let expected = ((elapsed - 0.153_f32) / duration).clamp(0., 1.);
+                    assert!(
+                        (time - expected).abs() < 0.00001,
+                        "late heel {hz} {axis:?} {time}"
+                    );
+                    assert!(time >= previous);
+                    if hz == 30 && (elapsed - 0.20).abs() < 0.00001 {
+                        if axis == Vec3::X {
+                            halfway = time;
+                        } else if axis == Vec3::NEG_X {
+                            assert!(halfway > time + 0.1);
+                        }
+                    }
+                    if time >= 1. {
+                        break;
+                    }
+                    push.advance(0., 2.16, &mut feet);
+                    assert_eq!(time, feet[1].swing.unwrap().time);
+                    previous = time;
+                }
+                assert!(push.follow >= duration);
+            }
+        }
+    }
+
+    #[test]
+    fn linan_first_trailing_step_spreads_the_swing_before_landing() {
+        // A walk at 1.68 m/s advances the source by 42 samples/s.
+        // The next heel print is fixed at z=0.7 m, but the raw animation
+        // swings through it late. Following that sample twice produced
+        // a >11 m/s burst in the second half of this step.
+        for hz in [20, 24, 30, 48, 60, 90, 120] {
+            let start = Contact {
+                pivot: Vec2::new(-0.144, 0.084),
+                axis: Vec3::Z,
+                lift: 0.,
+                end: 1,
+            };
+            let mut push = Push::new([start; 2], 1.68);
+            let mut plants = [Plant::default(); 2];
+            let mut z = start.pivot.y;
+            let dt = 1. / hz as f32;
+            let mut peak = 0_f32;
+            for i in 1..=(hz + 2) / 3 {
+                let t = i as f32 * dt;
+                push.advance(dt, 1.68, &mut plants);
+                let stride = Stride {
+                    frame: 3. + 42. * t,
+                    run: false,
+                    sprint: 0.,
+                };
+                let mut phase = stride.for_side(1);
+                let heel = Vec3::new(-0.144, 0., -0.226 + 0.935 * ease((stride.frame - 8.) / 9.));
+                let raw = [heel, heel + Vec3::Z * 0.31];
+                let p = &mut plants[1];
+                if let Some(swing) = p.swing {
+                    swing.first_print(&mut phase, Vec3::Z);
+                }
+                let shift = p.align(raw, Vec3::Z * (t * 1.68), Vec3::Z, 1, &phase);
+                let goal = Contact {
+                    pivot: (raw[1] + shift).xz(),
+                    lift: phase.clearance,
+                    ..start
+                };
+                let next = p.swing.map_or(goal, |s| s.sample(goal, 0.31));
+                if t < push.release {
+                    assert_eq!(start.pivot, next.pivot);
+                }
+                let step = next.pivot.y - z;
+                peak = peak.max(step.abs() / dt);
+                assert!(step >= -0.001, "foot reversed at {hz} Hz");
+                z = next.pivot.y;
+            }
+            assert!((z - 1.01).abs() < 0.003, "missed toe {z} at {hz} Hz");
+            assert!(peak < 8.25, "{peak} m/s at {hz} Hz");
+        }
+    }
+
+    #[test]
+    fn linan_starting_in_a_turn_does_not_reach_across_the_body() {
+        let swing = Swing {
+            start: setup()[1],
+            time: 0.52,
+        };
+        let walking = Stride {
+            frame: 12.5,
+            run: false,
+            sprint: 0.,
+        };
+        let original = walking.for_side(1);
+        for dir in [Vec3::NEG_Z, Vec3::X, Vec3::NEG_X] {
+            let mut phase = walking.for_side(1);
+            swing.first_print(&mut phase, dir);
+            assert_eq!(original.approach, phase.approach);
+            assert_eq!(original.reach, phase.reach);
+        }
+    }
+
+    #[test]
     fn linan_push_off_swings_the_lead_boot_while_the_other_holds() {
         let mut from = setup();
         from[0].lift = 0.;
@@ -426,7 +637,7 @@ mod tests {
             c.pivot += Vec2::X * 0.33;
         }
         for i in 1..=4 {
-            q.advance(1. / 30., &mut plants);
+            q.advance(1. / 30., 2.16, &mut plants);
             let flying = plants[0].swing.unwrap().sample(to[0], 0.31);
             assert!(flying.lift > 0.01, "{i}: {flying:?}");
             assert!(flying.axis.is_normalized());
@@ -435,7 +646,7 @@ mod tests {
             assert_eq!(bearing.lift, 0.);
         }
         let a = plants[0].swing.unwrap().sample(to[0], 0.31);
-        q.advance(0., &mut plants);
+        q.advance(0., 2.16, &mut plants);
         let b = plants[0].swing.unwrap().sample(to[0], 0.31);
         assert_eq!(a.pivot, b.pivot);
         assert_eq!(a.lift, b.lift);
@@ -466,6 +677,90 @@ mod tests {
     }
 
     #[test]
+    fn linan_accelerating_side_step_loads_the_lead_before_rear_reach_runs_out() {
+        // An escort pivots towards the pier just as his leader starts
+        // running. Initial stance is still pointed across the lane.
+        let mut stance = setup();
+        stance[0].lift = 0.;
+        stance[1].lift = 0.044;
+        let mut push = Push::new(stance, 1.41);
+        for speed in [1.41, 1.98, 2.43, 2.85, 3.27, 3.60] {
+            let mut feet = [Plant::default(); 2];
+            push.advance(1. / 30., speed, &mut feet);
+            let time = push.elapsed;
+            push.advance(0., 8., &mut feet);
+            assert_eq!(time, push.elapsed);
+        }
+        let mut last = [Plant::default(); 2];
+        push.advance(0., 3.60, &mut last);
+        assert!(last[0].swing.is_none(), "the outside foot has not landed");
+        assert!(last[1].swing.is_some_and(|s| s.time > 0. && s.time < 0.35));
+        let t = push.follow;
+        push.advance(0., 8., &mut last);
+        assert_eq!(t, push.follow);
+        push.advance(1. / 30., 4.2, &mut last);
+        assert!((push.follow - t - 1. / 30.).abs() < 0.00001);
+    }
+
+    #[test]
+    fn linan_following_boot_leaves_at_this_heel_strike_even_during_a_turn() {
+        // At the berth a sharp change of heading can place the two
+        // soles on the same patch of deck. Do not pin both there for
+        // one extra render just because the last lead sample was up.
+        let mut stance = setup();
+        stance[0].lift = 0.;
+        for hz in [20, 24, 30, 48, 60, 90, 120] {
+            let mut push = Push::new(stance, 2.16);
+            let mut feet = stance.map(|c| Plant {
+                last: Some(c),
+                ..default()
+            });
+            for _ in 0..hz {
+                feet[0].swing = None;
+                feet[1].swing = None;
+                push.lead(1. / hz as f32, 2.16, &mut feet);
+                let mut target = stance[0];
+                target.pivot += Vec2::X * 0.34;
+                let a = feet[0].swing.map_or(target, |s| s.sample(target, 0.31));
+                feet[0].last = Some(a);
+                push.handoff(2.16, &mut feet);
+                let t = feet[1].swing.expect("first step").time;
+                if push.elapsed > push.landing + 0.00001 {
+                    assert_eq!(a.lift, 0.);
+                    assert!(t > 0., "late transfer at {hz} Hz");
+                    break;
+                }
+                assert_eq!(t, 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn linan_restarting_a_partial_walk_waits_for_the_real_front_contact() {
+        // A brief interruption can resume the walking clip near sample
+        // 33, when the left foot is still descending into heel strike.
+        let stance = setup();
+        let mut push = Push::new(stance, 0.68);
+        for (index, left) in [0.122, 0.154, 0.144, 0.112, 0.069, 0.024, 0.012, 0.0]
+            .into_iter()
+            .enumerate()
+        {
+            let mut feet = stance.map(|c| Plant {
+                last: Some(c),
+                ..default()
+            });
+            feet[0].last.as_mut().unwrap().lift = left;
+            push.advance(1. / 30., 1.42, &mut feet);
+            let other = feet[1].swing.expect("finish the release in time");
+            if left > 0. {
+                assert_eq!(other.time, 0., "lost support at {index}");
+            } else {
+                assert!(other.time > 0.);
+            }
+        }
+    }
+
+    #[test]
     fn linan_begin_walking_during_a_turn_never_suspends_both_boots() {
         let mut stance = setup();
         stance[0].lift = 0.;
@@ -482,7 +777,7 @@ mod tests {
                     let mut lands = false;
                     for _ in 0..hz {
                         let mut feet = [Plant::default(); 2];
-                        let active = push.advance(1. / hz as f32, &mut feet);
+                        let active = push.advance(1. / hz as f32, speed, &mut feet);
                         let [l, r] = [0, 1]
                             .map(|i| feet[i].swing.map_or(goal[i], |s| s.sample(goal[i], 0.31)));
                         assert!(l.lift == 0. || r.lift == 0., "{hz} {speed} {l:?} {r:?}");

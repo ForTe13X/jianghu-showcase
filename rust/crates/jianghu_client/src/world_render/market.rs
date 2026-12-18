@@ -148,35 +148,36 @@ pub(super) fn spawn(
 // The board and its beam rest on the existing pair of front posts.
 // Two projecting brackets put the gold face outside the cloth valance.
 fn tea_plaque(wood: &mut Batch, red: &mut Batch, brass: &mut Batch) {
-    use shop::layout::{PLAQUE_BOTTOM, PLAQUE_TOP, TEA_SIGN as board};
+    use shop::layout::{
+        PLAQUE_BOTTOM, PLAQUE_TOP, TEA_ARM_BOTTOM, TEA_BEAM_Z, TEA_BRACE_TOP, TEA_SIGN as board,
+        tea_brackets,
+    };
     let x = m(board.centre.0);
     let z = m(board.centre.1);
     let (hw, hd) = (m(board.half.0), m(board.half.1));
     let base = m(PLAQUE_BOTTOM);
     let height = m(PLAQUE_TOP - PLAQUE_BOTTOM);
     let y = base + 0.5 * height;
-    wood.block(
-        Vec3::new(x, 2.433, z - 0.556),
-        Vec3::new(4.25, 0.105, 0.115),
-    );
+    let arms = tea_brackets();
+    let base_y = m(TEA_ARM_BOTTOM);
     wood.block(
         Vec3::new(x, y, z - 0.011),
         Vec3::new(2. * hw, height, hd * 2. - 0.022),
     );
-    for d in [-1., 1.] {
-        let at = x + d * hw * 0.76;
+    for (d, arm) in [-1., 1.].into_iter().zip(arms) {
+        let at = m(arm.centre.0);
         wood.course(
             at,
-            0.092,
-            (z - 0.60, 2.39, 2.48),
-            (z - hd, 2.39, 2.48),
+            2. * m(arm.half.0),
+            (m(TEA_BEAM_Z) + 0.046, base_y, base_y + 0.032),
+            (z - hd, base_y, base_y + 0.032),
             true,
         );
         wood.course(
             at,
             0.068,
-            (z - 0.23, 2.40, 2.48),
-            (z - hd, 2.72, 2.83),
+            (z - 0.23, base_y, base_y + 0.032),
+            (z - hd, 2.72, m(TEA_BRACE_TOP)),
             true,
         );
         red.block(

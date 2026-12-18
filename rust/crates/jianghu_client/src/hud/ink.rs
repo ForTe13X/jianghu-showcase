@@ -10,6 +10,7 @@ use bevy::{
 pub(crate) struct Ink {
     pub wash: Handle<Image>,
     pub stroke: Handle<Image>,
+    pub dialogue: Handle<Image>,
     pub seal: Handle<Image>,
     pub rule: Handle<Image>,
     pub rim: Handle<Image>,
@@ -166,11 +167,57 @@ fn needle(u: f32, v: f32) -> [u8; 4] {
     pigment(face, 1., 1.)
 }
 
+// Two layers of distant hills and the broken reflection below them.
+// Keep the middle neutral behind type. Both ridges and exposed paper
+// live in one small, static texture shared by every counter phase.
+fn bank(u: f32, v: f32) -> [u8; 4] {
+    let centre = (u - 0.5).abs() * 2.;
+    let b = 2. * (v - 0.5).abs();
+    let dry = (v * 317. + u * 9.).sin() * 0.016 + (v * 71. + u * 25.).sin() * 0.032;
+    let edge = ramp(1., 0.8, centre + dry * 0.66)
+        * ramp(1., 0.75, b + dry * 0.57)
+        * ramp(1., 0.97, centre)
+        * ramp(1., 0.97, b);
+    let lake = 0.705 + 0.013 * (u * 25.).sin();
+    let wash = ramp(0.54, 0.81, centre) * ramp(0.995, 0.88, centre);
+    let y = if v > lake {
+        lake - 1.38 * (v - lake)
+    } else {
+        v
+    };
+    let ripple = (339. * v + 12. * u).sin();
+    let x = if v > lake { u + 0.005 * ripple } else { u };
+    let paper = (x * 264. + v * 6.).cos() * 0.012;
+    let high = 0.339
+        + 0.086 * (x * 24. + 1.).sin()
+        + 0.049 * (x * 65.).cos()
+        + 0.024 * (x * 142.).sin()
+        + paper;
+    let low = 0.534 + 0.06 * (x * 32.).cos() + 0.038 * (x * 95.).sin() + paper;
+    let ridge = ramp(high - 0.01, high + 0.01, y) * ramp(low + 0.01, low - 0.01, y);
+    let near = ramp(low - 0.009, low + 0.009, y) * ramp(lake + 0.001, lake - 0.04, y);
+    let deposit = if v > lake { 0.25 + 0.20 * ripple } else { 1. };
+    let moon = Vec2::new((u - 0.19) * 7.0, v - 0.374).length();
+    let glow = ramp(0.082, 0.07, moon) * ramp(high + 0.005, high - 0.005, v);
+    let mist = (0.72 * ridge + 0.30 * near) * deposit * wash;
+    let tone = |x: f32| x.clamp(0., 255.) as u8;
+    pigment(
+        [
+            tone(15. + mist * 39. + glow * 130.),
+            tone(23. + mist * 46. + glow * 82.),
+            tone(25. + mist * 42. + glow * 40.),
+        ],
+        edge * (0.94 + dry * 0.52),
+        1. + dry * 0.8,
+    )
+}
+
 impl Ink {
     pub(crate) fn new(images: &mut Assets<Image>) -> Self {
         Self {
             wash: paint(images, 576, 144, |x, y| wash(x, y, false)),
             stroke: paint(images, 960, 192, |x, y| wash(x, y, true)),
+            dialogue: paint(images, 896, 128, bank),
             seal: paint(images, 96, 96, impression),
             rule: paint(images, 624, 24, divider),
             rim: paint(images, 384, 384, compass),
@@ -199,4 +246,28 @@ pub(crate) fn pendant(images: &mut Assets<Image>) -> Handle<Image> {
         };
         pigment(ink, ramp(1.56, 0.56, d), 1.)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn captions_keep_pigment_under_the_type_and_dry_out_at_the_ends() {
+        let mut well = u8::MAX;
+        let mut edge = 0;
+        for i in -100_i32..=100 {
+            for j in -100_i32..=100 {
+                let alpha = bank(i as f32 / 200. + 0.5, j as f32 / 200. + 0.5)[3];
+                if i.abs() <= 76 && j.abs() <= 70 {
+                    well = well.min(alpha);
+                }
+                if i.abs() >= 99 || j.abs() == 100 {
+                    edge = edge.max(alpha);
+                }
+            }
+        }
+        assert!(well >= 224, "ink under glyphs {well}");
+        assert!(edge <= 12, "hard edge {edge}");
+    }
 }

@@ -2,6 +2,8 @@
 //! only local skeletal rotations and the pelvis, never the actor or simulation.
 use crate::SimRes;
 pub(crate) mod contact;
+mod pair;
+mod shin;
 pub(crate) mod sole;
 mod stop;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
@@ -59,6 +61,7 @@ pub(crate) struct LakeFeet {
     pub(crate) before: Option<f32>,
     plants: [Plant; 2],
     travel: Travel,
+    transfer: Transfer,
     landing: stop::Landing,
     floor: Floor,
 }
@@ -78,6 +81,7 @@ impl LakeFeet {
             joints: None,
             plants: [Plant::default(); 2],
             travel: Travel::default(),
+            transfer: Transfer::default(),
             landing: stop::Landing::default(),
             floor: Floor::Ground,
             before: None,
@@ -88,6 +92,15 @@ impl LakeFeet {
     }
     pub fn planted(&self) -> [Option<usize>; 2] {
         self.plants.map(|p| p.sample)
+    }
+
+    // Capture requested lift separately from achieved mesh clearance.
+    pub(crate) fn requested_lift(&self) -> [Option<f32>; 2] {
+        self.plants.map(|plant| plant.last.map(|p| p.lift))
+    }
+
+    pub(crate) fn shift(&self) -> [f32; 2] {
+        self.transfer.planar.to_array()
     }
 
     pub fn root(&self) -> Entity {
@@ -248,7 +261,40 @@ impl Travel {
 
     fn sprint(&self, rate: f32) -> f32 {
         let pitch = self.speed / (30. * rate.max(0.78));
-        ((pitch - 0.070) / 0.036).clamp(0., 1.)
+        // A slow running clip can survive a braking blend. Actual
+        // root speed, not a late animation transition, permits flight.
+        let run = ease((self.speed - 2.75) / 0.85);
+        run * ((pitch - 0.070) / 0.036).clamp(0., 1.)
+    }
+}
+
+// A change of gait mid-stride must keep the same leg under load. The
+// exported loops share a right heel strike at sample 17 and a setup cut
+// at sample 3. Their second half ends at sample 37 (walk) or 33 (run).
+// Transport time between these markers, including a quick reversal.
+impl super::Hm08Gait {
+    pub(crate) fn match_step(
+        &self,
+        player: &AnimationPlayer,
+        transitions: &AnimationTransitions,
+        next: AnimationNodeIndex,
+    ) -> Option<f32> {
+        let old = transitions.get_main_animation()?;
+        let run = self.1?;
+        let scale = if old == self.0 && next == run {
+            16. / 20.
+        } else if old == run && next == self.0 {
+            20. / 16.
+        } else {
+            return None;
+        };
+        let sample = player.animation(old)?.seek_time() * 30.;
+        let t = if sample > 17. {
+            17. + (sample - 17.) * scale
+        } else {
+            sample
+        };
+        Some(t.clamp(3., if next == run { 32.999 } else { 36.999 }) / 30.)
     }
 }
 
@@ -263,12 +309,24 @@ struct Stride {
 }
 
 impl Stride {
-    fn active(nodes: &super::Hm08Gait, player: &AnimationPlayer, travel: &Travel) -> Option<Self> {
+    fn active(
+        nodes: &super::Hm08Gait,
+        player: &AnimationPlayer,
+        travel: &Travel,
+        main: Option<AnimationNodeIndex>,
+    ) -> Option<Self> {
         // During a standing start the root already travels the full
         // distance before the clip gets a majority of the blend. A leg
         // must carry that weight from the first step. At rest, let a
         // fading walk finish, then settle into idle.
-        let want_run = travel.speed > 2.75;
+        // On the escorts the controller transfers the footfall to
+        // the new gait. Trust its incoming clock through the fade. A
+        // speed threshold can select the outgoing loop again on a bend.
+        let want_run = match main {
+            Some(n) if n == nodes.0 => false,
+            Some(n) if Some(n) == nodes.1 => true,
+            _ => travel.speed > 2.75,
+        };
         let mut dominant: Option<(bool, f32, Stride)> = None;
         for (i, node) in nodes.iter().enumerate() {
             let Some(a) = player.animation(node) else {
@@ -307,7 +365,9 @@ impl Stride {
             (
                 32. - 2. * s,
                 1. + 3.7 * s,
-                14.5 - 7. * s,
+                // Share the load through the end of the shortened
+                // source loop at walking speed.
+                14.5 - 7. * s + 1.6 * (1. - ease(s / 0.24)),
                 2.,
                 0.168 - 0.094 * s,
                 0.065 + 0.045 * s,
@@ -338,6 +398,7 @@ impl Stride {
             clearance: extra,
             width: if self.run { 0.17 - 0.025 * s } else { 0.144 },
             reach: 0.235 + 0.14 * s,
+            landing: (!self.run && air > 0.).then_some((length, -approach)),
         }
     }
 
@@ -361,6 +422,8 @@ struct Phase {
     clearance: f32,
     width: f32,
     reach: f32,
+    // Heel advance on landing, and source samples until then.
+    landing: Option<(f32, f32)>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -375,6 +438,19 @@ struct Plant {
 }
 
 impl Plant {
+    // A brake can blend from a boot behind the hips to the other
+    // side of them. Distance from that intermediate pose is not an
+    // anatomical reach limit. Keep a nearby support through the blend,
+    // then ease back to the clip's guard for a distant / stale anchor.
+    // The leg solver below always enforces the two actual bone lengths.
+    fn correction_limit(root: Vec2, goal: Vec2, far: f32) -> f32 {
+        // A heel can still be 55 cm behind the root while the idle
+        // track has carried the raw ankle in front of the hips. Keep
+        // the pivot through the transition, then fade out before the
+        // foot would have to pull the body across an entire stride.
+        far + (1.06 - far) * (1. - ease((root.distance(goal) - 0.58) / 0.224))
+    }
+
     // Preserve the actual direction of the boot across the roll from
     // heel to toe. A toe-out at heel strike should not be forcibly
     // straightened as soon as the ball of the foot takes the weight.
@@ -414,27 +490,52 @@ impl Plant {
         let dir = forward.xz().normalize_or(Vec2::Y);
         let across = Vec2::new(dir.y, -dir.x) * if side == 0 { 1. } else { -1. };
         let heel = origin.xz() + across * phase.width + dir * phase.advance;
-        let raw = foot[0].lerp(foot[1], phase.transfer).xz();
+        let mut transfer = phase.transfer;
+        // The lower end against the local support can be the toe
+        // before the clip marks a full weight transfer. Latch the
+        // achieved pivot once during that stride. Never import a
+        // remote pivot, a reversal or an airborne sample.
+        if phase.on_ground
+            && transfer > 0.
+            && let (Some(pair), Some(last)) = (&mut self.anchor, self.last)
+            && last.lift == 0.
+            && last.end == 1
+            && last.axis.xz().normalize_or_zero().dot(dir) > 0.92
+            && last.pivot.distance_squared(pair[1]) <= 0.046_f32.powi(2)
+        {
+            if self.sample.is_none() {
+                pair[1] = last.pivot
+            }
+            if self.sample != Some(0) {
+                transfer = 1.
+            }
+        }
+        let raw = foot[0].lerp(foot[1], transfer).xz();
         let mut reach = phase.reach;
         let shift = if phase.on_ground {
-            let pair = self
+            let mut pair = self
                 .anchor
                 .unwrap_or_else(|| self.footprint(foot, heel, dir, phase.transfer));
+            // The foot can pivot around a loaded heel before the ball
+            // takes the weight. A near right-angle change of direction
+            // in those samples must not leave the toe on the old path.
+            // Once it bears weight, freeze the new footprint as usual.
+            if self.sample == Some(0) && phase.transfer > 0. {
+                let axis = pair[1] - pair[0];
+                if axis.dot(dir) < 0.9 * axis.length() {
+                    pair[1] = pair[0] + dir * axis.length();
+                }
+            }
             self.anchor = Some(pair);
-            let wanted = pair[0].lerp(pair[1], phase.transfer);
-            self.sample = if phase.transfer == 0. {
+            let wanted = pair[0].lerp(pair[1], transfer);
+            self.sample = if transfer == 0. {
                 Some(0)
-            } else if phase.transfer == 1. {
+            } else if transfer == 1. {
                 Some(1)
             } else {
                 None
             };
-            // When braking, the authored toe-off can travel far behind
-            // the hips. Limit by the distance to the requested support,
-            // which may still be safely within reach of the leg.
-            if wanted.distance_squared(origin.xz()) < 0.45_f32.powi(2) {
-                reach = reach.max(0.372);
-            }
+            reach = Self::correction_limit(origin.xz(), wanted, reach);
             wanted - raw
         } else {
             self.sample = None;
@@ -558,7 +659,13 @@ impl<'a> Leg<'a> {
             } else {
                 (Vec3::ZERO, lift)
             }
-        } else if let Some(p) = phase {
+        } else if let Some(mut p) = phase {
+            if side == 1
+                && let Some(swing) = plant.swing
+                && stride.is_some_and(|s| !s.run)
+            {
+                swing.first_print(&mut p, forward);
+            }
             let shift = plant.align(rotated, origin, forward, side, &p);
             (
                 shift,
@@ -591,12 +698,13 @@ impl<'a> Leg<'a> {
             let end = [a, b][c.end];
             let pivot = self.ankle + turn * (end - self.ankle);
             let off = c.pivot - pivot.xz();
-            shift = Vec3::new(off.x, 0., off.y).clamp_length_max(0.49);
+            let limit = Plant::correction_limit(origin.xz(), c.pivot, 0.49);
+            shift = Vec3::new(off.x, 0., off.y).clamp_length_max(limit);
             clearance = c.lift;
             plant.anchor = None;
             plant.sample = (c.lift == 0.).then_some(c.end);
         }
-        if correction.is_none() && plant.sample == Some(1) && clearance == 0. {
+        if plant.sample == Some(1) && clearance == 0. && !matches!(floor, Floor::Sailing { .. }) {
             let toe = turn * (b - self.ankle);
             let sole = turn * (b - a).try_normalize()?;
             let pivot = self.ankle + toe + shift;
@@ -604,7 +712,8 @@ impl<'a> Leg<'a> {
                 let support = pivot + Vec3::Y * (0.004 - gap);
                 let roll = self.release_heel(toe, sole, support, tilt * Vec3::Y);
                 let delta = toe - roll * toe;
-                shift = (shift + Vec3::new(delta.x, 0., delta.z)).clamp_length_max(0.375);
+                let limit = Plant::correction_limit(origin.xz(), pivot.xz(), 0.375);
+                shift = (shift + Vec3::new(delta.x, 0., delta.z)).clamp_length_max(limit);
                 turn = roll * turn;
             }
         }
@@ -636,13 +745,15 @@ impl<'a> Leg<'a> {
         let Some(axis) = up.cross(sole).try_normalize() else {
             return Quat::IDENTITY;
         };
-        let mut hi = (1.035 + up.dot(sole).clamp(-1., 1.).asin()).clamp(0., 0.245);
+        // Allow up to 25 more degrees when the last support is far
+        // behind the hip. Keep the same total pitch limit (59 degrees).
+        let mut hi = (1.035 + up.dot(sole).clamp(-1., 1.).asin()).clamp(0., 0.434);
         let mut result = Quat::from_axis_angle(axis, hi);
         if rotated(result) >= current {
             return Quat::IDENTITY;
         }
         let mut lo = 0.;
-        for _ in 0..5 {
+        for _ in 0..7 {
             let a = (lo + hi) * 0.5;
             let next = Quat::from_axis_angle(axis, a);
             if rotated(next) > 0.148 {
@@ -655,10 +766,52 @@ impl<'a> Leg<'a> {
         result
     }
 
+    fn reach(self) -> f32 {
+        (self.knee - self.hip).length() + (self.ankle - self.knee).length() - 0.001
+    }
+
     fn drop_needed(self, goal: Vec3) -> f32 {
-        let reach = (self.knee - self.hip).length() + (self.ankle - self.knee).length() - 0.001;
+        let reach = self.reach();
         let v = self.hip - goal;
         v.y - (reach * reach - v.xz().length_squared()).max(0.).sqrt()
+    }
+
+    // A swing boot can be reachable now and need a very low hip a
+    // sample later. Project the next heel onto the same support as the
+    // solver and reserve the reach progressively. This is a second
+    // bound on pelvis height. It never substitutes for the real target.
+    fn landing_drop(
+        self,
+        origin: Vec3,
+        step: Vec3,
+        phase: &Phase,
+        side: usize,
+        floor: Floor,
+        shift: Vec3,
+    ) -> Option<f32> {
+        let (lead, until) = phase.landing?;
+        if matches!(floor, Floor::Sailing { .. }) {
+            return None;
+        }
+        let dir = step.xz().try_normalize()?;
+        let across = Vec2::new(dir.y, -dir.x) * if side == 0 { 1. } else { -1. };
+        let print = origin.xz() + across * phase.width + dir * lead;
+        let mut heel = Vec3::new(print.x, origin.y, print.y);
+        heel.y += 0.004 - floor.gap(heel)?;
+
+        // Measure the lever from this rig. Unroll the boot to estimate
+        // where the ankle will be above its heel, independent of toe pitch.
+        let [back, tip] = self.skin.ends();
+        let axis = (tip - back).try_normalize()?;
+        let lever = self.ankle - back;
+        let forward = lever.dot(axis);
+        let up = (lever - axis * forward).length();
+        let strike = heel + Vec3::new(dir.x * forward, up, dir.y * forward);
+        // Keep the last part of the approach at full reach. Budget
+        // 15 mm per source sample before it. The clock is the clip's
+        // seek position even when the walking pace or render rate varies.
+        let allowance = 0.015 * (until - 1.25).max(0.);
+        Some(self.drop_needed(strike - shift) - allowance)
     }
 
     // Preserve upper/lower leg lengths and bend toward the original knee.
@@ -678,11 +831,11 @@ impl<'a> Leg<'a> {
         let ortho = |v: Vec3| v - dir * v.dot(dir);
         let plane = ortho(a);
         let fallback = ortho(forward).try_normalize()?;
-        let bend = if plane.length_squared() < 0.0004 || plane.dot(fallback) < 0.0 {
-            fallback
-        } else {
-            plane.normalize()
-        };
+        // The projected source knee loses its direction near full
+        // extension. Keep a continuous intent from the clip but bound
+        // the deviation from the body's forward plane on the ascent.
+        let extent = (plane.length_squared() + 0.045_f32.powi(2)).sqrt();
+        let bend = (fallback + plane * (0.18 / extent)).normalize();
         let thigh = dir * along + bend * (h * h - along * along).max(0.).sqrt();
         let shin = dir * d - thigh;
         let up = Quat::from_rotation_arc(a / h, thigh.normalize()) * self.rotations[0];
@@ -692,6 +845,92 @@ impl<'a> Leg<'a> {
             up.inverse() * low,
             low.inverse() * goal.1,
         ])
+    }
+}
+
+// A short leg can run out of reach on a ramp even with heel release.
+// At maximum compression the planted ankle defines a disc of valid
+// pelvis positions. Follow its nearest edge, easing out after toe-off.
+// Never move the root or pull an airborne foot onto the ground.
+#[derive(Default)]
+struct Transfer {
+    planar: Vec2,
+    height: Option<f32>,
+}
+
+impl Transfer {
+    const DROP: f32 = 0.16;
+    const SHIFT_SPEED: f32 = 1.48;
+
+    fn advance(
+        &mut self,
+        legs: [Leg; 2],
+        targets: [Vec3; 2],
+        loaded: [bool; 2],
+        travel: &Travel,
+    ) -> Vec3 {
+        if travel.warped {
+            self.planar = Vec2::ZERO;
+        } else if travel.dt > 0. {
+            let mut wanted = self.planar.move_towards(Vec2::ZERO, travel.dt * 0.72);
+            for side in 0..2 {
+                if !loaded[side] {
+                    continue;
+                }
+                let leg = legs[side];
+                let span = leg.hip - targets[side];
+                let dy = (span.y - (Self::DROP - 0.008)).max(0.);
+                let radius = (leg.reach().powi(2) - dy * dy).max(0.).sqrt();
+                // If the root outruns lateral correction, leave room
+                // for the next 30 Hz interval while the trailing toe is
+                // loaded. Do not bias a landing or a leg at rest.
+                let mut planar = span.xz() + wanted;
+                if planar.dot(travel.heading) > 0. {
+                    planar += travel.heading
+                        * ((travel.speed - Self::SHIFT_SPEED) / 30.).clamp(0., 0.046);
+                }
+                if planar.length_squared() > radius * radius {
+                    wanted += planar.clamp_length_max(radius) - planar;
+                }
+            }
+            self.planar = self.planar.move_towards(
+                wanted.clamp_length_max(0.125),
+                travel.dt * Self::SHIFT_SPEED,
+            );
+        }
+        Vec3::new(self.planar.x, 0., self.planar.y)
+    }
+
+    // Leave a small amount of compression as a walking knee straightens.
+    // Solve at the ankle, never by shortening either bone. Store the
+    // height above the actor's own root so that the bridge can rise under
+    // the boot. Accept a necessary descent immediately. The upward limit
+    // applies only while taking consecutive steps on foot.
+    fn compression(
+        &mut self,
+        height: f32,
+        required: f32,
+        stride: Option<Stride>,
+        travel: &Travel,
+    ) -> f32 {
+        let load = stride.map_or(0., Stride::load);
+        if travel.warped || !travel.moving() || !stride.is_some_and(|s| !s.run) {
+            self.height = None;
+            return required.max(load).min(Self::DROP);
+        }
+        let reserve = 0.011;
+        let width = 0.024;
+        let a = required + reserve;
+        // Smooth upper envelope. It can only add room for the longer
+        // reach. Its derivative matches the original lines at both ends.
+        let blend = (width - (a - load).abs()).max(0.);
+        let mut drop = a.max(load) + 0.25 * blend * blend / width;
+        if let Some(h) = self.height {
+            drop = drop.max(height - (h + 0.64 * travel.dt));
+        }
+        drop = drop.min(Self::DROP);
+        self.height = Some(height - drop);
+        drop
     }
 }
 
@@ -748,19 +987,43 @@ fn fit(
     let stride = if stopped { None } else { stride };
     let step = feet.travel.forward(forward);
     let a = left.target(origin, step, stride, 0, &mut feet.plants[0], floor)?;
+    feet.landing.handoff(feet.travel.speed, &mut feet.plants);
     let b = right.target(origin, step, stride, 1, &mut feet.plants[1], floor)?;
-    let down = Vec3::NEG_Y
-        * left
-            .drop_needed(a.0)
-            .max(right.drop_needed(b.0))
-            .max(stride.map_or(0., Stride::load))
-            .min(0.16);
+    let [a, b] = pair::avoid(legs, [a, b], &mut feet.plants, floor);
+    let contact = feet.requested_lift().map(|v| v == Some(0.));
+    let shift = feet
+        .transfer
+        .advance(legs, [a.0, b.0], contact, &feet.travel);
+    let mut required = left
+        .drop_needed(a.0 - shift)
+        .max(right.drop_needed(b.0 - shift));
+    if let Some(walk) = stride
+        && !walk.run
+        && feet.travel.moving()
+        && !feet.travel.warped
+    {
+        for (side, leg) in legs.iter().enumerate() {
+            if feet.plants[side].swing.is_none()
+                && let Some(load) =
+                    leg.landing_drop(origin, step, &walk.for_side(side), side, floor, shift)
+            {
+                required = required.max(load);
+            }
+        }
+    }
+    let height = hips.translation().y - origin.y;
+    let drop = feet
+        .transfer
+        .compression(height, required, stride, &feet.travel);
+    let down = shift + Vec3::NEG_Y * drop;
+    let mut rotations = [
+        left.solve(down, a, hips.rotation(), forward)?,
+        right.solve(down, b, hips.rotation(), forward)?,
+    ];
+    shin::separate(legs, hips.rotation(), &mut rotations);
     Some(Pose {
         offset: parent.affine().inverse().transform_vector3(down),
-        rotations: [
-            left.solve(down, a, hips.rotation(), forward)?,
-            right.solve(down, b, hips.rotation(), forward)?,
-        ],
+        rotations,
         before,
     })
 }
@@ -768,7 +1031,12 @@ fn fit(
 pub(crate) fn plant_lake_feet(
     sim: Res<SimRes>,
     dt: Res<crate::FrameSimDelta>,
-    mut rigs: Query<(&mut LakeFeet, &super::Hm08Gait, &AnimationPlayer)>,
+    mut rigs: Query<(
+        &mut LakeFeet,
+        &super::Hm08Gait,
+        &AnimationPlayer,
+        &AnimationTransitions,
+    )>,
     (kids, parents, names): (Query<&Children>, Query<&ChildOf>, Query<&Name>),
     (skins, meshes, poses): (
         sole::Skin,
@@ -778,7 +1046,7 @@ pub(crate) fn plant_lake_feet(
     mut transforms: ParamSet<(TransformHelper, Query<&mut Transform>)>,
 ) {
     let lake = sim.0.active_region == WorldRegionId::LinanWestLake;
-    for (mut rig, nodes, player) in &mut rigs {
+    for (mut rig, nodes, player, transitions) in &mut rigs {
         if !lake && !rig.is_hero() {
             continue;
         }
@@ -801,6 +1069,7 @@ pub(crate) fn plant_lake_feet(
             // A later visit must acquire fresh bridge or boat contacts.
             rig.plants = [Plant::default(); 2];
             rig.travel = Travel::default();
+            rig.transfer = Transfer::default();
             rig.landing = stop::Landing::default();
             continue;
         }
@@ -817,9 +1086,15 @@ pub(crate) fn plant_lake_feet(
             }
             rig.travel.advance(point, dt.seconds);
         }
-        let stride = Stride::active(nodes, player, &rig.travel);
+        let main = if rig.is_hero() {
+            None
+        } else {
+            transitions.get_main_animation()
+        };
+        let stride = Stride::active(nodes, player, &rig.travel, main);
         let Some(pose) = fit(&transforms.p0(), &parents, &mut rig, stride, joints) else {
             rig.plants = [Plant::default(); 2];
+            rig.transfer = Transfer::default();
             rig.landing = stop::Landing::default();
             continue;
         };
@@ -846,12 +1121,383 @@ mod tests {
     use super::*;
 
     #[test]
+    fn linan_descent_prepares_the_leading_knee_without_releasing_the_support() {
+        // Gu, downhill. Successive unmodified ankle targets, relative to the
+        // hip in XZ and to the bridge in Y. One contact arrived between
+        // samples and used to take the pelvis down by 94 mm at once.
+        let samples: [(f32, i32, i32, i32); 10] = [
+            (23.451, -25, -346, 398),
+            (24.839, -22, -301, 392),
+            (26.233, -16, -257, 380),
+            (27.621, -13, -197, 349),
+            (29.009, -16, -110, 291),
+            (30.403, -25, 18, 195),
+            (31.791, -29, 190, 103),
+            (33.179, -6, 343, 46),
+            (34.573, 16, 342, 35),
+            (35.961, 8, 288, 46),
+        ];
+        let boot =
+            sole::Sole::fixture(&[Vec3::new(0., -0.070, 0.081), Vec3::new(0., -0.070, -0.217)]);
+        let mut original = Transfer::default();
+        let mut forecast = Transfer::default();
+        let travel = Travel {
+            dt: 1. / 30.,
+            speed: 1.68,
+            ..default()
+        };
+        let mut old = 0.;
+        let mut new = 0.;
+        let mut previous = [0., 0.];
+        for (i, (frame, x, z, y)) in samples.into_iter().enumerate() {
+            let along = 2_187_914 - i as i32 * 56;
+            let floor = lake::support(1_849_150, along).unwrap();
+            let origin = Vec3::new(1849.15, super::super::m(floor.y_mm), super::super::m(along));
+            let hip = origin + Vec3::new(-0.118, 0.926, 0.110);
+            let ankle = hip - Vec3::Y * 0.856;
+            let leg = Leg {
+                hip,
+                knee: hip - Vec3::Y * 0.407,
+                ankle,
+                rotations: [Quat::IDENTITY; 3],
+                skin: boot.posed([Mat4::from_translation(ankle); 2]),
+            };
+            let goal = Vec3::new(
+                hip.x - super::super::m(x),
+                origin.y + super::super::m(y),
+                hip.z - super::super::m(z),
+            );
+            let walk = Stride {
+                frame,
+                run: false,
+                sprint: 0.,
+            };
+            let phase = walk.for_side(0);
+            let demand = leg.drop_needed(goal);
+            let future =
+                leg.landing_drop(origin, Vec3::NEG_Z, &phase, 0, Floor::Ground, Vec3::ZERO);
+            assert_eq!(future.is_some(), !phase.on_ground);
+            let reserve = future.map_or(demand, |v| demand.max(v));
+            let raw = original.compression(0.95, demand, Some(walk), &travel);
+            let drop = forecast.compression(0.95, reserve, Some(walk), &travel);
+            assert!((leg.hip - Vec3::Y * drop).distance(goal) <= leg.reach() + 0.0001);
+            assert!(drop < 0.135);
+            if i != 0 {
+                old = f32::max(old, raw - previous[0]);
+                new = f32::max(new, drop - previous[1]);
+            }
+            previous = [raw, drop];
+        }
+        assert!(old > 0.080, "lost control case {old}");
+        assert!(new < 0.032, "predicted descent {new}, previous {old}");
+    }
+
+    #[test]
+    fn linan_heel_forecast_does_not_move_stance_or_flight_on_other_gaits() {
+        for side in 0..2 {
+            for i in 0..=360 {
+                let frame = i as f32 / 10.;
+                for run in [false, true] {
+                    let phase = Stride {
+                        frame,
+                        run,
+                        sprint: 0.,
+                    }
+                    .for_side(side);
+                    if run || phase.on_ground {
+                        assert!(phase.landing.is_none());
+                    } else {
+                        let (lead, until) = phase.landing.unwrap();
+                        assert!(until > 0. && until < 15.001);
+                        assert!((phase.advance - (lead + 0.04 * until)).abs() < 1.0e-5);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn linan_walking_height_keeps_a_soft_knee_at_the_landing() {
+        let walking = Some(Stride {
+            frame: 4.1,
+            run: false,
+            sprint: 0.,
+        });
+        let h = [0.8531, 0.8615, 0.8896, 0.9312, 0.9429, 0.9468];
+        let mut transfer = Transfer::default();
+        let mut travel = Travel {
+            speed: 1.68,
+            dt: 1. / 30.,
+            ..default()
+        };
+        let mut before = None;
+        for height in h {
+            let drop = transfer.compression(height, 0., walking, &travel);
+            let next = height - drop;
+            assert!((0.0109..0.06).contains(&drop));
+            if let Some(last) = before {
+                assert!(next - last <= 0.02134);
+            }
+            before = Some(next);
+            travel.dt = 0.;
+            let duplicate = transfer.compression(height, 0., walking, &travel);
+            assert!((drop - duplicate).abs() < 1e-6);
+            travel.dt = 1. / 30.;
+        }
+        for hz in [20, 30, 60, 120] {
+            travel.dt = 1. / hz as f32;
+            let mut t = Transfer::default();
+            for i in -75..=175 {
+                let need = i as f32 * 0.001;
+                let drop = t.compression(0.92, need, walking, &travel);
+                assert!((need.min(Transfer::DROP)..=Transfer::DROP).contains(&drop));
+            }
+            let d = t.compression(0.92, 0., walking, &travel);
+            assert!((Transfer::DROP - d - 0.64 * travel.dt).abs() < 0.00001);
+            travel.warped = true;
+            assert_eq!(t.compression(0.92, 0., walking, &travel), 0.);
+            assert!(t.height.is_none());
+            travel.warped = false;
+        }
+    }
+
+    #[test]
+    fn linan_running_and_idle_do_not_carry_the_last_walking_compression() {
+        let mut t = Transfer::default();
+        let mut travel = Travel {
+            speed: 1.68,
+            dt: 1. / 30.,
+            ..default()
+        };
+        let stride = Stride {
+            frame: 16.,
+            run: false,
+            sprint: 0.,
+        };
+        let sprint = Stride {
+            run: true,
+            sprint: 1.,
+            ..stride
+        };
+        assert_eq!(
+            t.compression(0.95, 0.21, Some(stride), &travel),
+            Transfer::DROP
+        );
+        assert_eq!(
+            t.compression(0.95, -0.1, Some(sprint), &travel),
+            sprint.load()
+        );
+        assert!(t.height.is_none());
+        t.compression(0.94, 0.1, Some(stride), &travel);
+        assert_eq!(t.compression(0.95, -0.1, None, &travel), 0.);
+        travel.speed = 0.25;
+        assert_eq!(t.compression(0.95, 0.02, Some(stride), &travel), 0.02);
+        assert!(t.height.is_none());
+    }
+
+    #[test]
+    fn linan_ramp_keeps_knees_forward_through_a_nearly_straight_source_pose() {
+        // The ascending leg was snapping sideways as the source pole
+        // crossed 20 mm, even though the boot stayed on its foothold.
+        let shoe = sole::Sole::fixture(&[Vec3::ZERO, Vec3::Z * 0.2]);
+        let goal = (Vec3::Y * 0.21, Quat::from_rotation_x(0.34));
+        for side in [-1., 1.] {
+            let solve = |x: f32, z: f32| {
+                let leg = Leg {
+                    hip: Vec3::Y * 0.92,
+                    knee: Vec3::new(x * side, 0.5, z),
+                    ankle: Vec3::Y * 0.08,
+                    rotations: [Quat::IDENTITY; 3],
+                    skin: shoe.posed([Mat4::IDENTITY; 2]),
+                };
+                let [up, low, boot] = leg
+                    .solve(Vec3::ZERO, goal, Quat::IDENTITY, Vec3::Z)
+                    .unwrap();
+                let knee = leg.hip + up * (leg.knee - leg.hip);
+                let ankle = knee + (up * low) * (leg.ankle - leg.knee);
+                assert!(ankle.distance(goal.0) < 0.0001);
+                assert!((up * low * boot).dot(goal.1).abs() > 0.99999);
+                knee
+            };
+            for (p, q) in [
+                (solve(0.019, 0.001), solve(0.021, 0.001)),
+                (solve(0.042, -0.001), solve(0.042, 0.001)),
+            ] {
+                assert!(p.distance(q) < 0.005, "knee changed sides {p:?} → {q:?}");
+                assert!(p.z > 0.2 && q.z > 0.2);
+            }
+        }
+    }
+
+    #[test]
     fn linan_hu_is_not_the_hero_or_a_passenger() {
         let mut w = World::new();
         let hu = LakeFeet::actor(w.spawn_empty().id());
         assert!(!hu.is_hero());
         let hero = LakeFeet::hero(w.spawn_empty().id());
         assert!(hero.is_hero());
+    }
+
+    #[test]
+    fn linan_idle_crossfade_does_not_pull_the_support_foot_back_through_the_pier() {
+        let origin = Vec3::new(1836., super::super::m(lake::PIER.top), 2206.);
+        let shoe = sole::Sole::fixture(&[Vec3::Z * -0.07, Vec3::Z * 0.19]);
+        let turn = Quat::from_rotation_y(std::f32::consts::PI);
+        let heel = origin + Vec3::new(0.236, 0., 0.042);
+        let leg = Leg {
+            hip: origin + Vec3::new(-0.108, 0.851, 0.),
+            knee: origin + Vec3::new(0.052, 0.447, -0.119),
+            ankle: heel + Vec3::Y * 0.083,
+            rotations: [Quat::IDENTITY; 3],
+            skin: shoe.posed([Mat4::from_rotation_translation(turn, heel); 2]),
+        };
+        let pivot = origin.xz() + Vec2::new(-0.17, 0.395);
+        let support = stop::Contact {
+            pivot,
+            axis: Vec3::NEG_Z,
+            lift: 0.,
+            end: 1,
+        };
+        let mut plant = Plant {
+            settle: Some(support),
+            ..default()
+        };
+        let (pos, r) = leg
+            .target(origin, Vec3::NEG_Z, None, 0, &mut plant, Floor::Ground)
+            .unwrap();
+        let toe = pos + r * (leg.skin.ends()[1] - leg.ankle);
+        assert_eq!(plant.sample, Some(1));
+        assert!(
+            toe.xz().distance(pivot) < 0.001,
+            "support moved {:?}",
+            toe.xz() - pivot
+        );
+        assert!(leg.drop_needed(pos) < Transfer::DROP);
+    }
+
+    #[test]
+    fn linan_reachable_support_stays_in_place_when_the_raw_turn_crosses_the_root() {
+        // Shoes authored in the idle and braking clips can be on
+        // opposite sides of the hips in a turn. The toes on the ground
+        // are still within a short leg's reach.
+        let pivot = Vec2::new(-0.170, 0.395);
+        let mut plant = Plant {
+            anchor: Some([pivot + Vec2::Y * 0.26, pivot]),
+            ..default()
+        };
+        let phase = Stride {
+            frame: 12.,
+            run: false,
+            sprint: 0.,
+        }
+        .for_side(0);
+        for toe in [
+            Vec3::new(-0.17, 0., 0.31),
+            Vec3::new(0.24, 0., -0.15),
+            Vec3::new(-0.04, 0., -0.20),
+        ] {
+            let step = plant.align(
+                [toe + Vec3::Z * 0.26, toe],
+                Vec3::ZERO,
+                Vec3::NEG_Z,
+                0,
+                &phase,
+            );
+            assert!((toe + step).xz().distance(pivot) < 0.001);
+        }
+    }
+
+    #[test]
+    fn linan_the_ball_can_touch_before_the_clip_finishes_rolling_on_the_ramp() {
+        // The final two changes of support before the north landing.
+        // The application had a mixed heel/toe sample with the toe
+        // already down, then moved it to a predicted print next frame.
+        let mut mixed = 0;
+        for hz in [20, 30, 60, 120] {
+            for side in [0, 1] {
+                for heading in [Vec3::Z, Vec3::NEG_Z] {
+                    let lateral = if side == 0 { 1. } else { -1. };
+                    let x = Vec3::X * heading.z * lateral;
+                    let heel = Vec3::new(1850., 2., 2188.) + x * 0.16;
+                    let ground = Floor::Ground;
+                    let heel = heel - Vec3::Y * ground.gap(heel).unwrap();
+                    let tilt = ground.tilt(heel.x, (heel.z * 1000.).round() as i32);
+                    let mut plant = Plant::default();
+                    let mut down = None;
+                    let mut frames = 0;
+                    for i in 0..=(hz / 5) {
+                        let at = i as f32 * 30. / hz as f32;
+                        let roll = ease(at / 2.1);
+                        let phase = Phase {
+                            transfer: roll,
+                            on_ground: true,
+                            advance: 0.,
+                            approach: 0.,
+                            release: 0.,
+                            clearance: 0.,
+                            width: 0.16,
+                            reach: 0.28,
+                            landing: None,
+                        };
+                        let p = heel + heading * (at * 0.034);
+                        let pitch = -0.044 + (at * 0.245).min(0.8);
+                        let axis = tilt * (heading * pitch.cos() - Vec3::Y * pitch.sin());
+                        let raw = [p, p + 0.313 * axis];
+                        let result = {
+                            let shift = plant.align(raw, heel - x * 0.16, heading, side, &phase);
+                            plant.last = stop::Contact::at(raw.map(|p| p + shift), ground, 0.);
+                            plant.last.unwrap()
+                        };
+
+                        if result.end == 1 {
+                            frames += 1;
+                            if (0.0..1.).contains(&roll) && roll > 0. {
+                                mixed += 1
+                            }
+                            let anchor = down.get_or_insert(result.pivot);
+                            assert!(
+                                anchor.distance(result.pivot) < 0.001,
+                                "{hz}Hz {heading} {side} moved at {at} by {:?}",
+                                result.pivot - *anchor
+                            );
+                        }
+                    }
+                    assert!(frames >= 2);
+                }
+            }
+        }
+        assert!(mixed >= 8);
+    }
+
+    #[test]
+    fn linan_forefoot_rejects_an_airborne_old_or_reversed_contact() {
+        let heel = Vec2::new(0.16, 0.);
+        let toe = heel + 0.30 * Vec2::Y;
+        let phase = Stride {
+            frame: 12.,
+            run: false,
+            sprint: 0.,
+        }
+        .for_side(0);
+        for (err, lift, axis) in [
+            (0.013, 0.018, Vec3::Z),
+            (0.095, 0., Vec3::Z),
+            (0.016, 0., Vec3::NEG_Z),
+        ] {
+            let mut p = Plant {
+                anchor: Some([heel, toe]),
+                last: Some(stop::Contact {
+                    pivot: toe + Vec2::Y * err,
+                    axis,
+                    lift,
+                    end: 1,
+                }),
+                ..default()
+            };
+            let feet = [heel, toe].map(|a| Vec3::new(a.x, 0., a.y));
+            let correction = p.align(feet, Vec3::ZERO, Vec3::Z, 0, &phase);
+            assert!(correction.length() < 0.0001);
+        }
     }
 
     #[test]
@@ -900,6 +1546,15 @@ mod tests {
         assert!(leg.drop_needed(ankle) < 0.15);
         assert!((ankle + roll * toe).abs_diff_eq(support, 0.00001));
         assert!(roll.angle_between(Quat::IDENTITY) < 0.25);
+        // A longer last step on the same grade used to run out
+        // of ankle range, even at full knee extension.
+        let late = Vec3::new(0., 0.004, -0.445);
+        let push = leg.release_heel(toe, sole_axis, late, Vec3::Y);
+        assert!(leg.drop_needed(late - push * toe) < 0.15);
+        assert!(push.angle_between(Quat::IDENTITY) <= 0.435);
+        let tipped = Quat::from_rotation_x(1.04);
+        let stay = leg.release_heel(tipped * toe, tipped * sole_axis, Vec3::NEG_Z * 0.8, Vec3::Y);
+        assert!(stay.angle_between(Quat::IDENTITY) < 0.001);
         let easy = Vec3::Y * 0.004;
         let flat = leg.release_heel(toe, sole_axis, easy, Vec3::Y);
         assert_eq!(flat, Quat::IDENTITY);
@@ -995,15 +1650,18 @@ mod tests {
             .set_speed(2.05)
             .set_seek_time(0.17);
         let mut t = Travel::default();
-        assert!(Stride::active(&gait, &player, &t).is_none());
+        assert!(Stride::active(&gait, &player, &t, None).is_none());
         t.advance(Vec2::ZERO, 1. / 30.);
         t.advance(Vec2::X * 0.23, 1. / 30.);
-        let s = Stride::active(&gait, &player, &t).unwrap();
+        let s = Stride::active(&gait, &player, &t, None).unwrap();
         assert!(s.run && s.sprint == 1. && s.for_side(0).on_ground);
         assert!(!s.for_side(1).on_ground);
         let f = t.forward(Vec3::Z);
         assert!(f.dot(Vec3::X) > 0.9 && f.dot(Vec3::Z) > 0.);
         assert!(t.forward(Vec3::NEG_X).dot(Vec3::NEG_X) > 0.);
+        t.speed = 2.60;
+        assert!(Stride::active(&gait, &player, &t, Some(run)).unwrap().run);
+        assert!(!Stride::active(&gait, &player, &t, Some(walk)).unwrap().run);
     }
 
     #[test]
@@ -1074,6 +1732,28 @@ mod tests {
     }
 
     #[test]
+    fn linan_slowed_run_carries_weight_through_the_source_loop() {
+        // Lin and the second escort reach just before the loop cut at
+        // walking speed. A running clip can still be the dominant node.
+        for (speed, rate) in [(2.461, 2.20), (2.665, 1.303), (2.4, 1.1)] {
+            let travel = Travel { speed, ..default() };
+            for i in 0..=300 {
+                let stride = Stride {
+                    run: true,
+                    sprint: travel.sprint(rate),
+                    frame: 3. + i as f32 * 0.1,
+                };
+                assert!(
+                    stride.for_side(0).on_ground || stride.for_side(1).on_ground,
+                    "slow stride loses both feet at {:?} m/s, sample {}",
+                    speed,
+                    stride.frame
+                );
+            }
+        }
+    }
+
+    #[test]
     fn linan_gait_support_rolls_to_the_toe_and_releases_before_swing() {
         for (run, half, begin, lift) in [(false, 18., 35., 26.), (true, 16., 1., 24.)] {
             let pose = |frame, side| {
@@ -1112,6 +1792,46 @@ mod tests {
             }
             last = toe + off;
         }
+    }
+
+    #[test]
+    fn linan_heel_can_pivot_before_the_load_reaches_the_toe() {
+        let mut p = Plant::default();
+        let leg = |frame| {
+            Stride {
+                frame,
+                run: false,
+                sprint: 0.,
+            }
+            .for_side(1)
+        };
+        let heel = Vec3::new(-0.12, 0., 0.07);
+        let toe = heel + Vec3::X * 0.31;
+        p.align([heel, toe], Vec3::ZERO, Vec3::X, 1, &leg(19.));
+        let [a, _] = p.anchor.unwrap();
+        assert_eq!(p.sample, Some(0));
+        let forward = Vec3::Z;
+        let sole = [heel, heel + forward * 0.31];
+        p.align(sole, Vec3::ZERO, forward, 1, &leg(21.5));
+        let [b, c] = p.anchor.unwrap();
+        assert_eq!(a, b);
+        assert!(c.distance(a + Vec2::Y * 0.31) < 0.001);
+        p.align(sole, Vec3::ZERO, forward, 1, &leg(23.));
+        assert_eq!(p.sample, Some(1));
+        p.align([heel, toe], Vec3::ZERO, Vec3::X, 1, &leg(23.8));
+        assert_eq!(p.anchor, Some([b, c]));
+    }
+
+    #[test]
+    fn linan_idle_blend_does_not_release_a_reachable_trailing_pivot() {
+        // A cross-fade can put the raw shoe in front of the hips
+        // before the incoming leg has taken any weight.
+        let behind = Vec2::new(0.025, 0.548);
+        let raw = Vec2::new(-0.15, -0.37);
+        let limit = Plant::correction_limit(Vec2::ZERO, behind, 0.49);
+        assert!(raw.distance(behind) < limit);
+        // Stale support points still lose authority.
+        assert!(Plant::correction_limit(Vec2::ZERO, Vec2::Y * 0.84, 0.235) < 0.24);
     }
 
     #[test]
@@ -1208,6 +1928,128 @@ mod tests {
         assert_eq!(released, Vec3::ZERO);
         assert!(plant.anchor.is_none());
         assert!(plant.sample.is_none());
+    }
+
+    #[test]
+    fn linan_changing_pace_carries_support_across_both_gait_clocks() {
+        let [idle, walk, run] = [0, 1, 2].map(AnimationNodeIndex::new);
+        let nodes = super::super::Hm08Gait(walk, Some(run));
+        let mut player = AnimationPlayer::default();
+        let mut transitions = AnimationTransitions::new();
+        let play = |tr: &mut AnimationTransitions, p: &mut AnimationPlayer, node, frame: f32| {
+            tr.play(p, node, std::time::Duration::ZERO)
+                .repeat()
+                .set_seek_time(frame / 30.);
+        };
+        play(&mut transitions, &mut player, idle, 13.);
+        assert_eq!(nodes.match_step(&player, &transitions, run), None);
+        for i in 30..370 {
+            let frame = i as f32 * 0.1;
+            play(&mut transitions, &mut player, walk, frame);
+            assert_eq!(nodes.match_step(&player, &transitions, idle), None);
+            assert_eq!(nodes.match_step(&player, &transitions, walk), None);
+            let mapped = nodes.match_step(&player, &transitions, run).unwrap() * 30.;
+            assert!((3.0..33.).contains(&mapped));
+            let stance = |frame, run, side| {
+                Stride {
+                    frame,
+                    run,
+                    sprint: 0.,
+                }
+                .for_side(side)
+                .on_ground
+            };
+            assert!(
+                (0..2).any(|s| stance(frame, false, s) && stance(mapped, true, s)),
+                "foot swap at {frame} -> {mapped}"
+            );
+            play(&mut transitions, &mut player, run, mapped);
+            let back = nodes.match_step(&player, &transitions, walk).unwrap() * 30.;
+            assert!((back - frame).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn linan_trailing_support_anticipates_the_next_slice_of_grade() {
+        let shoe = sole::Sole::fixture(&[Vec3::ZERO, Vec3::Z * 0.276]);
+        let leg = Leg {
+            hip: Vec3::Y * 0.90,
+            knee: Vec3::Y * 0.47,
+            ankle: Vec3::Y * 0.07,
+            rotations: [Quat::IDENTITY; 3],
+            skin: shoe.posed([Mat4::IDENTITY; 2]),
+        };
+        let mut shift = Transfer::default();
+        let travel = Travel {
+            dt: 1. / 30.,
+            speed: 3.,
+            heading: Vec2::Y,
+            ..default()
+        };
+        let mut last = Vec3::ZERO;
+        for z in [-0.427, -0.527, -0.627] {
+            let target = Vec3::new(0., 0.116, z);
+            let p = shift.advance([leg; 2], [target; 2], [true, false], &travel);
+            assert!(p.distance(last) < 0.05);
+            assert!(
+                leg.drop_needed(target - p) <= Transfer::DROP,
+                "lost support at {z}, shift {p}"
+            );
+            last = p;
+        }
+    }
+
+    #[test]
+    fn linan_short_leg_on_grade_carries_the_toe_without_stretching() {
+        let shoe = sole::Sole::fixture(&[Vec3::ZERO, Vec3::Z * 0.276]);
+        let leg = Leg {
+            hip: Vec3::Y * 0.87,
+            knee: Vec3::Y * 0.465,
+            ankle: Vec3::Y * 0.072,
+            rotations: [Quat::IDENTITY; 3],
+            skin: shoe.posed([Mat4::IDENTITY; 2]),
+        };
+        let mut travel = Travel {
+            dt: 1. / 30.,
+            speed: 2.61,
+            ..default()
+        };
+        let mut shift = Transfer::default();
+        let mut last = Vec3::ZERO;
+        for step in 0..4 {
+            let contact = Vec3::new(
+                0.075,
+                0.10 - step as f32 * 0.015,
+                -0.454 - step as f32 * 0.032,
+            );
+            let pair = [contact, Vec3::new(-0.07, 0.104, 0.15)];
+            let off = shift.advance([leg; 2], pair, [true, false], &travel);
+            assert!(off.distance(last) < 0.05);
+            assert!(off.y == 0. && off.length() <= 0.126);
+            let need = leg.drop_needed(contact - off);
+            assert!(
+                need <= Transfer::DROP,
+                "required drop {need} at step {step}"
+            );
+            let down = off - Vec3::Y * need.max(0.);
+            let [thigh, shin, _] = leg
+                .solve(down, (contact, Quat::IDENTITY), Quat::IDENTITY, Vec3::Z)
+                .unwrap();
+            let knee = leg.hip + down + thigh * (leg.knee - leg.hip);
+            let foot = knee + thigh * shin * (leg.ankle - leg.knee);
+            assert!(foot.distance(contact) < 0.001);
+            last = off;
+        }
+        assert!(last.z < -0.06);
+        let mut step = |dt, warp| {
+            travel.dt = dt;
+            travel.warped = warp;
+            shift.advance([leg; 2], [Vec3::ZERO; 2], [false; 2], &travel)
+        };
+        assert_eq!(step(0., false), last);
+        let release = step(1. / 30., false);
+        assert!(release.distance(last) < 0.025 && release.length() < last.length());
+        assert_eq!(step(1. / 30., true), Vec3::ZERO);
     }
 
     #[test]

@@ -39,7 +39,8 @@ class Cast:
     Filter to a small facing region first. Batch the ray tests so storage
     scales with the triangle count, independent of output tessellation.
     """
-    def __init__(self, ch, name, mask, *, axes=None):
+    def __init__(self, ch, name, mask, *, axes=None, back=False):
+        self.facing = -1. if back else 1.
         self.p = ch.attr(name)
         if axes is not None:
             self.p = self.p[:, axes]
@@ -69,7 +70,7 @@ class Cast:
             hit = (u >= -1e-6) & (v >= -1e-6) & (u+v <= 1.000001)
             z = self.a[:, 2] + u * self.d[0] + v * self.d[1]
             i = np.arange(len(x))
-            j = np.argmax(np.where(hit, z, -np.inf), axis=1)
+            j = np.argmax(np.where(hit, z*self.facing, -np.inf), axis=1)
             bary = np.maximum(0., np.stack((1.-u[i, j]-v[i, j], u[i, j], v[i, j]), axis=1))
             out.append((np.where(hit[i, j], z[i, j], np.nan), self.f[j], bary))
         z, tri, bary = (np.concatenate(a) for a in zip(*out))

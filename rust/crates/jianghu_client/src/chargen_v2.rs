@@ -974,7 +974,15 @@ pub fn derive_dna_for_regional_citizen(
         },
     };
     let age_years = (18 + ((h >> 12) % 58)) as u8;
-    ResidentDNA::derive(seed, cid, region_id, social_class, gender, age_years)
+    ResidentDNA::from_seed_with_options(
+        seed,
+        cid,
+        region_id,
+        social_class,
+        gender,
+        age_years,
+        jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+    )
 }
 
 /// Deterministically derives `ResidentDNA` for any live `Hm08NpcRig` entity (Tier-0 Qinghe town,
@@ -1017,7 +1025,15 @@ pub fn derive_dna_for_hm08_rig(
         (18 + (h % 56)) as u8
     };
     let region_id = ((h >> 24) % 31) as u8;
-    ResidentDNA::derive(seed, cid, region_id, social_class, gender, age_years)
+    ResidentDNA::from_seed_with_options(
+        seed,
+        cid,
+        region_id,
+        social_class,
+        gender,
+        age_years,
+        jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+    )
 }
 
 /// Per-system cached resources for `sync_chargen_v2_residents` (keeps system params <= 16).
@@ -1194,7 +1210,15 @@ pub fn sync_chargen_v2_residents(
         let h = mix_u64(seed ^ (npc.idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let gender = GenderPresentation::from_u8((h & 0xFF) as u8);
         let age_years = (18 + ((h >> 8) % 58)) as u8;
-        let dna = ResidentDNA::derive(seed, npc.idx as u32, 0, social_class, gender, age_years);
+        let dna = ResidentDNA::from_seed_with_options(
+            seed,
+            npc.idx as u32,
+            0,
+            social_class,
+            gender,
+            age_years,
+            jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+        );
         let comp = ResidentDnaComponent::from_dna(dna, Vec3::splat(npc.base_scale));
         let morph_w = CharGenMorphWeights::from_dna_and_facs(&comp.dna, &comp.facs_24);
         tf.scale = comp.applied_scale;
@@ -2039,5 +2063,45 @@ mod tests {
         assert!(!is_organic_non_garment_mesh_name(
             "song_merchant_zhang_27j_OuterGarment"
         ));
+    }
+
+    #[test]
+    fn m111_live_chargen_uses_strict_v21_historical_coherence_and_apose_45() {
+        let content = ContentRegistry::load_or_empty(std::path::Path::new(".."));
+        let sim = SimWorld::new(42, 400, 64, &content);
+        let seed = sim.rng.root_seed();
+        for (idx, rc) in sim.life_sim.regional_citizens.iter().enumerate() {
+            let dna = derive_dna_for_regional_citizen(seed, idx, rc.region as u8, idx % 4, rc.goal);
+            assert!(
+                dna.first_coherence_issue().is_none(),
+                "Regional citizen {idx} breached strict Song attire coherence: {:?}",
+                dna.first_coherence_issue()
+            );
+            assert!(!dna.has_frontier_nomad_attire());
+            assert_ne!(
+                dna.rig_profile_flags & jianghu_core::resident_dna::RIG_FLAG_APOSE_45_CALIBRATED,
+                0,
+                "Regional citizen {idx} missing 45-deg A-pose calibration flag"
+            );
+        }
+        for archetype in 0..5u8 {
+            let rig = Hm08NpcRig {
+                sim_idx: usize::from(archetype) + 3,
+                archetype,
+                mood: 0,
+                active_clip: 0,
+                clip_time: 0.0,
+                seed_phase: 0.25,
+            };
+            let dna = derive_dna_for_hm08_rig(seed, 99, &rig, None, false);
+            assert!(
+                dna.first_coherence_issue().is_none(),
+                "HM08 rig archetype {archetype} breached strict Song attire coherence"
+            );
+            assert_ne!(
+                dna.rig_profile_flags & jianghu_core::resident_dna::RIG_FLAG_APOSE_45_CALIBRATED,
+                0
+            );
+        }
     }
 }

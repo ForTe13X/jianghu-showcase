@@ -3,7 +3,12 @@
 use super::*;
 use jianghu_world::linan as lake;
 mod landing;
+mod masonry;
+mod rail;
 pub(crate) mod skiff;
+#[cfg(test)]
+mod survey;
+mod wetland;
 
 pub(super) fn m(mm: i32) -> f32 {
     mm as f32 / 1000.0
@@ -96,7 +101,7 @@ struct Span {
 fn span() -> Span {
     let mut s = Span::default();
     let half = m(lake::DECK_HALF);
-    let rail = (m(lake::WALK_HALF) + half) * 0.5;
+    let rail = m(lake::RAIL_CENTRE);
     let sample = |i| {
         let (z, y) = lake::section(i);
         let t = 2.0 * i as f32 / lake::SEGMENTS as f32 - 1.0;
@@ -115,7 +120,9 @@ fn span() -> Span {
                 false,
             );
         };
-        band(&mut s.paving, 0., half * 2., -0.18, 0.);
+        masonry::crown(&mut s.paving, i, (u, a), (v, b));
+        s.limestone
+            .open_course(0., half * 2., (u, a - 0.18, a), (v, b - 0.18, b), false);
         s.vault.course(
             0.,
             2. * half - 0.12,
@@ -148,8 +155,7 @@ fn span() -> Span {
                 0.115,
             );
             band(&mut s.lacquer, x, 0.084, 0.208, 0.274);
-            band(&mut s.lacquer, x, 0.116, 0.695, 0.787);
-            band(&mut s.bronze, x, 0.119, 0.71, 0.723);
+            rail::handrail(&mut s.lacquer, &mut s.bronze, x, (u, a), (v, b));
             for j in [0.25, 0.75] {
                 let pos = Vec3::new(x, a + (b - a) * j, u + (v - u) * j);
                 s.lacquer.post(
@@ -163,24 +169,7 @@ fn span() -> Span {
         let (z, _, y) = sample(i);
         for sign in [-1., 1.] {
             let at = Vec3::new(sign * rail, y, z);
-            s.limestone.post(
-                at,
-                &[
-                    (0.04, 0.206),
-                    (0.192, 0.206),
-                    (0.24, 0.146),
-                    (0.28, 0.12),
-                    (0.775, 0.12),
-                    (0.819, 0.164),
-                    (0.864, 0.164),
-                    (0.894, 0.10),
-                    (0.963, 0.129),
-                    (1.021, 0.092),
-                    (1.069, 0.018),
-                ],
-            );
-            s.bronze
-                .post(at, &[(0.738, 0.123), (0.762, 0.13), (0.78, 0.127)]);
+            rail::pier(&mut s.limestone, &mut s.bronze, at);
         }
     }
 
@@ -193,7 +182,31 @@ pub(super) struct Finishes<'a> {
     pub limestone: &'a Handle<StandardMaterial>,
     pub stone: &'a Handle<StandardMaterial>,
     pub timber: &'a Handle<StandardMaterial>,
+    pub paper: &'a Handle<Image>,
+    pub cloth: &'a crate::textures::PbrTriple,
     pub silt: &'a Handle<StandardMaterial>,
+}
+
+// The view copy is only useful here. Do not turn on extra passes in
+// town or overwrite a preset that already owns this component.
+#[derive(Component)]
+pub(crate) struct LakeOptics;
+
+fn view(commands: &mut Commands, camera: Entity, visible: bool, existing: bool, ours: bool) {
+    use bevy::pbr::{ScreenSpaceTransmission, ScreenSpaceTransmissionQuality};
+    if visible && !existing {
+        commands.entity(camera).insert((
+            LakeOptics,
+            ScreenSpaceTransmission {
+                steps: 1,
+                quality: ScreenSpaceTransmissionQuality::Low,
+            },
+        ));
+    } else if !visible && ours {
+        commands
+            .entity(camera)
+            .remove::<(LakeOptics, ScreenSpaceTransmission)>();
+    }
 }
 
 // A broad, shadowless approximation of skylight reflected off water.
@@ -202,6 +215,15 @@ pub(super) struct Finishes<'a> {
 pub(crate) struct WaterFill;
 
 pub(crate) fn update_water_fill(
+    mut commands: Commands,
+    camera: Query<
+        (
+            Entity,
+            Has<bevy::pbr::ScreenSpaceTransmission>,
+            Has<LakeOptics>,
+        ),
+        crate::PlayCamera,
+    >,
     sim: Res<crate::SimRes>,
     sun: Query<&DirectionalLight, With<crate::world_render::SunLight>>,
     mut lights: Query<
@@ -209,9 +231,12 @@ pub(crate) fn update_water_fill(
         (With<WaterFill>, Without<crate::world_render::SunLight>),
     >,
 ) {
-    let amount = if sim.0.active_region == WorldRegionId::LinanWestLake
-        && !sim.0.active_tomb.active_inside
-    {
+    let visible =
+        sim.0.active_region == WorldRegionId::LinanWestLake && !sim.0.active_tomb.active_inside;
+    for (id, existing, ours) in &camera {
+        view(&mut commands, id, visible, existing, ours);
+    }
+    let amount = if visible {
         sun.single()
             .map_or(0., |l| (l.illuminance * 0.132).min(4450.))
     } else {
@@ -240,7 +265,9 @@ pub(super) fn spawn(
     materials: &mut Assets<StandardMaterial>,
     f: Finishes,
 ) {
-    skiff::spawn(commands, meshes, materials, f.timber);
+    let pier_planks = materials.add(planed_timber(materials.get(f.timber), false));
+    let deck_planks = materials.add(planed_timber(materials.get(f.timber), true));
+    skiff::spawn(commands, meshes, materials, &deck_planks, f.paper, f.cloth);
     commands.spawn((
         RegionEntityScope(WorldRegionId::LinanWestLake),
         WaterFill,
@@ -250,7 +277,7 @@ pub(super) fn spawn(
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(-0.67, 0.12, -1.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-0.67, 0.36, -1.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     let mut spawn = |mesh: Mesh, material: &Handle<StandardMaterial>, at: Vec3| {
         commands.spawn((
@@ -287,12 +314,25 @@ pub(super) fn spawn(
             lake::Surface::Terrace | lake::Surface::Forecourt => (2.2, f.stone),
             lake::Surface::Crossing => unreachable!("section mesh"),
         };
-        slab(s.rect, s.top, s.thickness, tile, mat);
-    }
-    for r in lake::CURBS {
-        slab(r, lake::CAUSEWAY.top + 180, 340, 2., f.limestone);
+        slab(masonry::interior(s), s.top, s.thickness, tile, mat);
     }
     slab(lake::WATER, lake::BED_Y, 120, 10., f.silt);
+    let (sills, footings) = masonry::landings();
+    let plinth = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.350, 0.405, 0.380),
+        perceptual_roughness: 0.60,
+        ..materials.get(f.stone).cloned().unwrap_or_default()
+    });
+    let centre = Vec3::new(m(lake::X), 0., m(lake::Z));
+    spawn(sills.mesh(), f.limestone, centre);
+    spawn(footings.mesh(), &plinth, centre);
+    let lotus = materials.add(StandardMaterial {
+        double_sided: true,
+        cull_mode: None,
+        perceptual_roughness: 0.57,
+        ..default()
+    });
+    spawn(wetland::lotus(), &lotus, centre);
     let lacquer = materials.add(StandardMaterial {
         base_color: Color::srgb(0.37, 0.103, 0.062),
         perceptual_roughness: 0.39,
@@ -306,7 +346,7 @@ pub(super) fn spawn(
     });
     let s = span();
     for (group, material) in [
-        (s.paving, f.paving),
+        (s.paving, f.limestone),
         (s.vault, f.stone),
         (s.limestone, f.limestone),
         (s.lacquer, &lacquer),
@@ -324,11 +364,7 @@ pub(super) fn spawn(
         spawn(group.mesh(), material, base);
     }
 
-    let wet = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.255, 0.159, 0.115),
-        perceptual_roughness: 0.39,
-        ..materials.get(f.timber).cloned().unwrap_or_default()
-    });
+    let wet = materials.add(damp_timber(materials.get(f.timber)));
     let fixed = landing::platform();
     let level = lake::PIER;
     let pier = Vec3::new(
@@ -337,7 +373,7 @@ pub(super) fn spawn(
         m((level.rect.north + level.rect.south) / 2),
     );
     for (group, material) in [
-        (fixed.boards, f.timber),
+        (fixed.boards, &pier_planks),
         (fixed.wet, &wet),
         (fixed.metal, &bronze),
     ] {
@@ -347,7 +383,7 @@ pub(super) fn spawn(
     let arm = landing::ramp();
     let (z0, y0) = lake::PLANK[3];
     for (group, material) in [
-        (arm.boards, f.timber),
+        (arm.boards, &deck_planks),
         (arm.wet, &wet),
         (arm.metal, &bronze),
     ] {
@@ -362,9 +398,73 @@ pub(super) fn spawn(
     }
 }
 
+// Wear smooths the contact boards. Retain the long grain and
+// occlusion from the scan. The physical reveals and caulking take
+// the light here. The rough siding normal belongs on the framing.
+fn planed_timber(timber: Option<&StandardMaterial>, aboard: bool) -> StandardMaterial {
+    let tone = if aboard {
+        Color::srgb(0.55, 0.414, 0.298)
+    } else {
+        Color::srgb(0.476, 0.331, 0.25)
+    };
+    StandardMaterial {
+        base_color: tone,
+        perceptual_roughness: if aboard { 0.71 } else { 0.81 },
+        reflectance: 0.32,
+        normal_map_texture: None,
+        ..timber.cloned().unwrap_or_default()
+    }
+}
+
+// Moisture deepens the wood along the end grain. Keep the fibre
+// structure and the roughness map. Use a broader lobe on the sill so
+// that the bronze hinge can still be picked out as the boards pivot.
+fn damp_timber(timber: Option<&StandardMaterial>) -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::srgb(0.255, 0.159, 0.115),
+        perceptual_roughness: 0.57,
+        reflectance: 0.32,
+        ..timber.cloned().unwrap_or_default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linan_wet_timber_retains_the_grain_and_the_non_metal_return() {
+        let mut materials = Assets::<Image>::default();
+        let grain = materials.add(Image::default());
+        let wood = StandardMaterial {
+            perceptual_roughness: 0.78,
+            normal_map_texture: Some(grain),
+            ..default()
+        };
+        let wet = damp_timber(Some(&wood));
+        let grain = materials.add(Image::default());
+        let source = StandardMaterial {
+            base_color_texture: Some(grain.clone()),
+            occlusion_texture: Some(grain),
+            ..wood.clone()
+        };
+        let pier = planed_timber(Some(&source), false);
+        let deck = planed_timber(Some(&source), true);
+        assert!(deck.perceptual_roughness < pier.perceptual_roughness);
+        assert!(deck.perceptual_roughness > wet.perceptual_roughness);
+        for board in [pier, deck] {
+            assert!(board.normal_map_texture.is_none());
+            assert_eq!(board.base_color_texture, source.base_color_texture);
+            assert_eq!(board.occlusion_texture, source.occlusion_texture);
+        }
+        assert_eq!(wet.normal_map_texture, wood.normal_map_texture);
+        assert_eq!(wet.metallic, 0.);
+        assert!(
+            wet.perceptual_roughness > 0.5 && wet.perceptual_roughness < wood.perceptual_roughness
+        );
+        assert!(wet.reflectance < wood.reflectance);
+        assert_eq!(damp_timber(None).reflectance, wet.reflectance);
+    }
 
     #[test]
     fn linan_every_low_woody_edge_fits_the_walkers_exclusion_radius() {
@@ -435,20 +535,122 @@ mod tests {
     }
 
     #[test]
-    fn linan_mesh_matches_support_between_knots_and_has_finite_tangents() {
-        let s = span();
-        for (i, faces) in s.paving.points.chunks_exact(16).enumerate() {
-            let z0 = lake::section(i as i32).0;
-            assert_eq!(faces[0][0], -m(lake::DECK_HALF));
-            assert_eq!(faces[2][0], m(lake::DECK_HALF));
-            assert!(s.paving.normals[16 * i][1] > 0.94);
-            for j in 0..=10 {
-                let z = z0 + j * lake::RUN / 10;
-                let y = faces[0][1] + (faces[1][1] - faces[0][1]) * j as f32 * 0.1;
-                assert!((y - m(lake::support(lake::X, z).unwrap().y_mm)).abs() < 0.00101);
+    fn linan_water_reads_one_copy_on_site_and_keeps_external_camera_settings() {
+        use bevy::pbr::{
+            ScreenSpaceTransmission as Transmission, ScreenSpaceTransmissionQuality as Quality,
+        };
+        let mut world = World::default();
+        let lens = world.spawn_empty().id();
+        let preset = world
+            .spawn(Transmission {
+                steps: 2,
+                quality: Quality::Low,
+            })
+            .id();
+        for visible in [false, true, true, false, false, true, false] {
+            for id in [lens, preset] {
+                let existing = world.get::<Transmission>(id).is_some();
+                let ours = world.get::<LakeOptics>(id).is_some();
+                view(&mut world.commands(), id, visible, existing, ours);
+            }
+            world.flush();
+            assert_eq!(
+                world.get::<Transmission>(lens).map(|s| s.steps),
+                visible.then_some(1)
+            );
+            assert_eq!(world.get::<LakeOptics>(lens).is_some(), visible);
+            assert_eq!(world.get::<Transmission>(preset).unwrap().steps, 2);
+            assert!(world.get::<LakeOptics>(preset).is_none());
+        }
+    }
+
+    // Intersect actual drawn triangles. A ribbon or top layer
+    // floating above the surveyed walk can pass a vertex-count test.
+    fn height(batch: &Batch, x: f32, z: f32) -> Option<f32> {
+        let pt = Vec2::new(x, z);
+        batch
+            .facets()
+            .filter_map(|[a, b, c]| {
+                let u = b - a;
+                let v = c - a;
+                if u.cross(v).y <= 1e-7 {
+                    return None;
+                }
+                let area = u.xz().perp_dot(v.xz());
+                let d = pt - a.xz();
+                let s = d.perp_dot(v.xz()) / area;
+                let t = u.xz().perp_dot(d) / area;
+                (s >= -0.0002 && t >= -0.0002 && s + t <= 1.0002).then_some(a.y + s * u.y + t * v.y)
+            })
+            .reduce(f32::max)
+    }
+
+    #[test]
+    fn linan_ashlar_joins_the_street_and_does_not_close_the_landing() {
+        let (apron, pier) = masonry::landings();
+        let width = m(lake::WALK_HALF);
+        for end in [lake::FORECOURT, lake::CAUSEWAY] {
+            let r = masonry::interior(end);
+            let (a, b) = if end == lake::FORECOURT {
+                (r.south, end.rect.south)
+            } else {
+                (end.rect.north, r.north)
+            };
+            assert_eq!(b - a, 520);
+            for x in [-width, 0., width, -13.7] {
+                if x < m(r.left - lake::X) {
+                    continue;
+                }
+                for z in [a, a + 10, (a + b) / 2, b - 10, b] {
+                    let world = lake::support(lake::X + (x * 1000.).round() as i32, z).unwrap();
+                    let y = height(&apron, x, m(z - lake::Z)).expect("open seam at sill");
+                    assert!((y - m(world.y_mm)).abs() < 0.0001);
+                }
             }
         }
-        assert_eq!(s.paving.points.len(), lake::SEGMENTS as usize * 16);
+        for group in [pier, apron] {
+            assert!(group.normals.iter().flatten().all(|n| n.is_finite()));
+            let mesh = group.mesh();
+            let Some(bevy::mesh::VertexAttributeValues::Float32x4(t)) =
+                mesh.attribute(Mesh::ATTRIBUTE_TANGENT)
+            else {
+                panic!("tangents")
+            };
+            assert!(t.iter().flatten().all(|n| n.is_finite()));
+        }
+    }
+
+    #[test]
+    fn linan_mesh_matches_support_between_knots_and_has_finite_tangents() {
+        let s = span();
+        assert!(s.paving.normals.iter().all(|n| n[1] > 0.94));
+        let limit = m(lake::DECK_HALF);
+        let mut area = 0.;
+        for [a, b, c] in s.paving.facets() {
+            for p in [a, b, c] {
+                assert!(p.x.abs() <= limit + 0.00001);
+                assert!(p.z >= m(lake::ARCH_NORTH - lake::Z) - 0.00001);
+                assert!(p.z <= m(lake::ARCH_SOUTH - lake::Z) + 0.00001);
+            }
+            area += 0.5 * (b - a).cross(c - a).y;
+        }
+        let plan = 2. * limit * m(lake::ARCH_SOUTH - lake::ARCH_NORTH);
+        assert!(
+            (area - plan).abs() < 0.004,
+            "uncovered area {}",
+            plan - area
+        );
+        for i in 0..lake::SEGMENTS {
+            let z0 = lake::section(i).0;
+            for j in 0..=10 {
+                let z = z0 + j * lake::RUN / 10;
+                let target = m(lake::support(lake::X, z).unwrap().y_mm);
+                for x in [-limit, -1.913, 0., 0.68, 1.175, limit] {
+                    let y = height(&s.paving, x, m(z - lake::Z)).expect("missing flag");
+                    assert!((y - target).abs() < 0.00101, "{x} {z} {y} {target}");
+                }
+            }
+        }
         for group in [s.paving, s.vault, s.limestone, s.lacquer, s.bronze] {
             assert!(group.normals.iter().flatten().all(|x| x.is_finite()));
             let mesh = group.mesh();

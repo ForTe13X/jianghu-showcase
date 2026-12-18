@@ -17,7 +17,7 @@ use crate::{StateHash, UiLocale};
 /// Schema version for `UNIFIED_PROGRESS_SNAPSHOT.json`.
 pub const UNIFIED_PROGRESS_SCHEMA_VERSION: u16 = 1;
 /// Canonical milestone anchor for the live progress ledger.
-pub const CANONICAL_MILESTONE_TAG: &str = "M110";
+pub const CANONICAL_MILESTONE_TAG: &str = "M111";
 /// Canonical formula string rendered identically in JSON and Markdown exports.
 pub const COMPLETION_FORMULA_LABEL: &str = "0.40*DepthMean + 0.35*Worst3Depth + 0.25*BreadthMean";
 /// Canonical Song Empire geographic & asset verification counts (SSOT).
@@ -125,7 +125,7 @@ impl PillarCompletionSpec {
 /// Canonical alias for per-pillar completion records exposed by `UnifiedProgressSnapshot`.
 pub type PillarProgress = PillarCompletionSpec;
 
-/// Canonical 8-pillar honest completion ledger for *Xingzhe Jianghu* (`M97–M110`).
+/// Canonical 8-pillar honest completion ledger for *Xingzhe Jianghu* (`M97–M111`).
 /// Audited directly against repository state and Report 70's 5 Struggles & 7 Laws (zero greenwashing).
 pub const JIANGHU_COMPLETION_PILLARS: [PillarCompletionSpec; 8] = [
     PillarCompletionSpec {
@@ -134,11 +134,11 @@ pub const JIANGHU_COMPLETION_PILLARS: [PillarCompletionSpec; 8] = [
         title_en: "World Geography, 23 Circuits & Cutaway Interiors",
         title_zh: "大宋二十三路版图与建筑室内剖面",
         breadth_bps: 10_000,
-        depth_bps: 8_200,
+        depth_bps: 8_350,
         severity: GapSeverity::Moderate,
-        report70_ref: "Struggle 1 · Absorption Gap (M102)",
-        verified_en: "23/23 circuits (100.0% geo), 31/31 playable regions, <=3/3 GPU LRU cap, 16 Core Hub + 18/18 outer macro cities (R14-R31) deterministic walkable cutaway interiors (44/44 BFS rooms, 52 doorways >=1.8m, 199 solid props) & 18/18 MacroPadExclusionZones suppressing 2,249/2,249 continent-PCG pad pebbles live in continent_pcg",
-        verified_zh: "23路100%地理覆盖、31域直达、<=3/3 GPU LRU、核心镇16栋+18/18外域宏城(R14-R31)确定性可入剖面室内(44/44 BFS房间/52门洞>=1.8m/199实心家具)与18/18台基禁区清除2249/2249大洲PCG碎石",
+        report70_ref: "Struggle 1 · Absorption Gap (M102 + M111 West Lake & Qinghe)",
+        verified_en: "23/23 circuits (100.0% geo), 31/31 playable regions, <=3/3 GPU LRU cap, 16 Core Hub + 18/18 outer macro cities (R14-R31) deterministic walkable cutaway interiors (44/44 BFS rooms, 52 doorways >=1.8m, 199 solid props), 18/18 MacroPadExclusionZones suppressing 2,249/2,249 pad pebbles, plus M111 West Lake interactive skiff crossing, boarding sightline/passenger canopy cutaway, Su Causeway hillside planting, lotus beds, ten-sided pagoda plinth & Qinghe tea-shop counter cutaway",
+        verified_zh: "23路100%地理覆盖、31域直达、<=3/3 GPU LRU、核心镇16栋+18/18外域宏城(R14-R31)确定性可入剖面室内(44/44 BFS房间/52门洞>=1.8m/199实心家具)、18/18台基禁区清除2249碎石，及M111西湖画舫渡船/登船视线与船篷剖切/苏堤山体植栽/荷田/十面塔座与清河茶果铺柜台剖切",
         open_gaps_en: "Live 3D Bevy cutaway mesh streaming for the 18 outer macro interiors remains open (currently verified in deterministic world/BFS/prop kernel)",
         open_gaps_zh: "18座外域宏城室内的Bevy实机3D剖面网格流式加载待接通（当前已由确定性世界与BFS/家具核实证）",
     },
@@ -147,12 +147,12 @@ pub const JIANGHU_COMPLETION_PILLARS: [PillarCompletionSpec; 8] = [
         short_en: "CharGen v2",
         title_en: "Character Diversity, Rig Fidelity & Biomechanics",
         title_zh: "角色多样性、骨骼精度与仿生步态",
-        breadth_bps: 9_700,
-        depth_bps: 8_600,
+        breadth_bps: 9_750,
+        depth_bps: 8_750,
         severity: GapSeverity::Moderate,
-        report70_ref: "Report 70 §3.1 & Report 75 · M98/M103/M106 CharGen-ECS v2.1",
-        verified_en: "64B ResidentDNA v2.1 (SynthesisOptions::historical_song_strict() 0/10,000 garment/footwear mismatches vs 5,973/10,000 legacy + 45 deg APoseCalibration45, 132/132 unique, 10k SoA 640KB), CC0-procedural song_citizen_72j_base.glb (72-joint skinned + 8 non-zero TARGETS morphs + 5 PBR materials + AR7 1.7200m), live CharGenMorphWeights ECS driver, all 16 HeadgearKind crown offsets centered |z|<=0.012m, unclamped +0.50mm sole guard",
-        verified_zh: "64B基因v2.1(historical_song_strict 0/10000服饰鞋履冲突对比旧版5973/10000+45度APoseCalibration45肩部矫正·132/132唯一·万民SoA)、自研CC0 72关节8形态5材质素模(AR7 1.7200m)、实机CharGenMorphWeights驱动、全16款宋帽冠顶居中(|z|<=0.012m)与无截断+0.50mm鞋底护盾",
+        report70_ref: "Report 70 §3.1 & Report 75 · M98/M103/M106/M111 CharGen & Fitted Cast",
+        verified_en: "64B ResidentDNA v2.1 (historical_song_strict 0/10,000 garment/footwear mismatches + 45 deg APoseCalibration45, 132/132 unique, 10k SoA 640KB), CC0 song_citizen_72j_base.glb (72-joint + 8 morphs + 5 PBR + AR7 1.7200m), live CharGenMorphWeights, 16 centered Song hats (|z|<=0.012m), +0.50mm sole guard, plus M111 fitted travelling coat/breeches/leg wraps, Gu bespoke face, moving face/eyelid/iris expressions, bound hair locks, 2-band reflected counter portrait lighting & bridge/lake heel transfer",
+        verified_zh: "64B基因v2.1(0/10000服饰鞋履冲突+45度肩部矫正·132/132唯一·万民SoA)、自研CC0 72关节8形态5材质素模(AR7 1.7200m)、实机CharGenMorphWeights、全16款宋帽居中、+0.50mm鞋底护盾，及M111贴合行衣/袴裤/绑腿、顾掌柜专属面容、活动眉眼瞳孔神态、束发随转、柜台双段反射人像布光与桥埠脚跟重心转换",
         open_gaps_en: "Artist-sculpted pore/normal maps & live swap of 132 HM08 instances onto song_citizen_72j_base.glb remain open",
         open_gaps_zh: "仍缺美术精雕皮肤毛孔法线贴图及132名HM08人群实机切换至song_citizen_72j_base.glb",
     },
@@ -164,9 +164,9 @@ pub const JIANGHU_COMPLETION_PILLARS: [PillarCompletionSpec; 8] = [
         breadth_bps: 9_500,
         depth_bps: 8_600,
         severity: GapSeverity::Moderate,
-        report70_ref: "Struggle 2-3 · Law 4 (M99 v14/v15 + M109 Live 60Hz Crowd)",
-        verified_en: "Exact Möller TriangleBvh, 4x swept-capsule CCD, single-sided OGC cloth bubble, Whole-Scene FurnAffordanceSDF (4,883->0 tris across 32 frames), 6-DoF slope settling (0.00mm sink), and M109 live 60 Hz Bevy ECS ZeroClipRuntimePlugin skinned-vertex TriangleBvh + FurnAffordanceSDF + OGC cloth guard across walking/dining crowds (64-actor Qinghe 97.55mm->0.000mm in 260us <= 500us; catches 3-capsule blind spots 115mm->0.000mm)",
-        verified_zh: "精确Möller三角面BVH、4x扫掠胶囊CCD、单面OGC布料安全泡、全场景家具SDF(32帧4883->0)、6-DoF坡面沉降(0.00mm)及M109实机60Hz Bevy ECS ZeroClipRuntimePlugin人群蒙皮顶点BVH+家具SDF+OGC护摆(清河64人97.55mm->0.000mm耗时260us<=500us·捕获3胶囊盲区115mm->0.000mm)",
+        report70_ref: "Struggle 2-3 · Law 4 (M99 v14/v15 + M109/M111 Live 60Hz Crowd)",
+        verified_en: "Exact Möller TriangleBvh, 4x swept-capsule CCD, single-sided OGC cloth bubble, Whole-Scene FurnAffordanceSDF (4,883->0 tris across 32 frames), 6-DoF slope settling (0.00mm sink), M109 live 60 Hz Bevy ECS ZeroClipRuntimePlugin (64-actor Qinghe 97.55mm->0.000mm in 260us <= 500us), plus M111 walkable market contact probes, prop breakage/restore scene refresh, active-region displayed-root audit & readback-safe single-pass root displacement",
+        verified_zh: "精确Möller三角面BVH、4x扫掠胶囊CCD、单面OGC布料安全泡、全场景家具SDF(32帧4883->0)、6-DoF坡面沉降(0.00mm)、M109实机60Hz人群零穿插件(清河64人97.55mm->0.000mm耗时260us<=500us)，及M111可步集市几何接触探针、物件损毁恢复刷新、活跃域实显根节点核验与防重复位移护栏",
         open_gaps_en: "GPU skin-matrix readback for full 100k Tier-2 distant actors & all 18 outer-region interiors remain open",
         open_gaps_zh: "十万Tier-2远景人群GPU蒙皮矩阵回读及18座外域宏城室内零穿仍待接通",
     },
@@ -175,12 +175,12 @@ pub const JIANGHU_COMPLETION_PILLARS: [PillarCompletionSpec; 8] = [
         short_en: "Assets&PBR",
         title_en: "3D Asset Sculpting, PBR Surfaces & Botaniq Flora",
         title_zh: "3D资产精雕、PBR材质与植被生态",
-        breadth_bps: 9_800,
-        depth_bps: 8_700,
+        breadth_bps: 9_850,
+        depth_bps: 8_800,
         severity: GapSeverity::Moderate,
-        report70_ref: "Struggle 1 & #6 · M100/M107 Hero GLB + Wave-5 KTX2",
-        verified_en: "M107 15/15 (100%) PoT Songti signage PNGs, 45 Khronos-verified Zstd-18 BC7/BC5 Wave-5 .ktx2 + 141-entry manifest + live Bevy ktx2_runtime.rs loader, 7/7 Wave 5A/5B (115,348 tris) + 16/16 upgraded Wave 1-4 Yingzao Fashi hero GLBs (11.05x 20.4k->225.8k tris, 5..7 PBR slots, MikkTSpace tangents, AR7 max 2.48%), 6-DoF slope validator",
-        verified_zh: "M107 15/15(100%)二次幂宋体招牌贴图、45张Khronos校验Zstd-18 BC7/BC5 Wave-5 .ktx2+141项清单+Bevy ktx2_runtime.rs实机加载、7/7 Wave5(11.5万面)+16/16 Wave1-4营造法式地标精雕升级(11.05x 2万->22.58万面·AR7最大2.48%)与6-DoF坡面校验",
+        report70_ref: "Struggle 1 & #6 · M100/M107/M111 Hero GLB, KTX2 & Qinghe Roofs/Flora",
+        verified_en: "M107 15/15 (100%) PoT Songti signage PNGs, 45 Khronos-verified Zstd-18 BC7/BC5 Wave-5 .ktx2 + 141-entry manifest + live Bevy ktx2_runtime.rs loader, 7/7 Wave 5A/5B (115,348 tris) + 16/16 upgraded Wave 1-4 Yingzao Fashi hero GLBs (11.05x 20.4k->225.8k tris, AR7 max 2.48%), 6-DoF slope validator, plus M111 Qinghe 4-rafter closed tiled roofs, surveyed-beam market linen awnings with headroom, river willow/ginkgo fork canopies, wet/worn pier timber & rice-paper/paper-lamp exposure grade",
+        verified_zh: "M107 15/15二次幂宋体招牌贴图、45张Khronos校验Wave-5 .ktx2+141项清单+实机ktx2_runtime加载、7/7 Wave5+16/16 Wave1-4营造法式地标精雕升级(11.05x 22.58万面·AR7最大2.48%)、6-DoF坡面校验，及M111清河四椽闭拢瓦顶、实测梁架市集布篷净空、河岸柳杏分叉树冠、栈桥湿木水纹与宣纸灯影曝光校色",
         open_gaps_en: "Wave 1-4 bulk KTX2 texture cook & distant clutter LODs remain open",
         open_gaps_zh: "Wave 1-4批量KTX2纹理烘焙与远景杂物LOD仍待补齐",
     },
@@ -220,9 +220,9 @@ pub const JIANGHU_COMPLETION_PILLARS: [PillarCompletionSpec; 8] = [
         breadth_bps: 9_950,
         depth_bps: 9_300,
         severity: GapSeverity::Low,
-        report70_ref: "Law 5 · Zero-Recompile Spec Plane & M104/M106/M110 Guoman UI",
-        verified_en: "Unified PlayIsometric vs ArchVizDev [F10], default Chinese UiLocale::Zh across all player-facing HUD/Options/Atlas/ArchViz/[F12] surfaces, M110 selectable zero-recompile Guoman Huijuan vs Song Photoreal dual art-style mode [F8]/[O], 5/5 hand-painted ink-wash cutscene plates & RGBA half-body portraits, Heluo-style teal-cyan multi-solution branching RPG choice UI [G], top 12-Shichen compass strip, Law-5 live JSON spec playback ([F6]/--spec-play) + FNV-1a <0.1 ms hot-reload, unified cross-engine dashboard",
-        verified_zh: "等距实战与[F10]建筑检视双模式、玩家界面全量默认中文UiLocale::Zh(HUD/选项/舆图/建筑检视/[F12])、M110零重编国漫绘卷/写实古韵双画风[F8]/[O]切换、5/5手绘水墨国漫过场插画与RGBA立绘、河洛青碧多解分支奇遇UI[G]与顶部十二时辰罗盘、第5铁律JSON规格实机回放热重载及跨引擎进度仪表盘",
+        report70_ref: "Law 5 · Zero-Recompile Spec Plane & M104/M106/M110/M111 Guoman UI",
+        verified_en: "Unified PlayIsometric vs ArchVizDev [F10], default Chinese UiLocale::Zh across all player-facing HUD/Options/Atlas/ArchViz/[F12] surfaces, M110 selectable zero-recompile Guoman Huijuan vs Song Photoreal dual art-style mode [Ctrl+F8]/[O], 5/5 hand-painted ink-wash cutscene plates & RGBA half-body portraits, Heluo-style teal-cyan multi-solution branching RPG choice UI [Ctrl+G], unified single corner 12-Shichen clock + sliding ink compass bearings (720p..4K zero-overlap), Law-5 live JSON spec playback ([Ctrl+F6]/--spec-play) + FNV-1a <0.1 ms hot-reload, unified cross-engine dashboard",
+        verified_zh: "等距实战与[F10]建筑检视双模式、玩家界面全量默认中文UiLocale::Zh(HUD/选项/舆图/建筑检视/[F12])、M110零重编国漫绘卷/写实古韵双画风[Ctrl+F8]/[O]切换、5/5手绘水墨国漫过场插画与RGBA立绘、河洛青碧多解分支奇遇UI[Ctrl+G]、统一地名十二时辰角标与滑动水墨罗盘(720p至4K零重叠)、第5铁律[Ctrl+F6] JSON规格实机回放热重载及跨引擎进度仪表盘",
         open_gaps_en: "Dual-GPU 4090+8060S DX12 capture split & migrating legacy M0-M96 Rust beats to JSON specs remain open",
         open_gaps_zh: "双GPU 4090+8060S DX12分工捕获管线及将既有M0-M96 Rust巡演镜头迁移至JSON规格待完成",
     },
@@ -1224,13 +1224,13 @@ mod tests {
         let parsed: serde_json::Value =
             serde_json::from_str(&json1).expect("to_json() must emit valid RFC 8259 JSON");
         assert_eq!(parsed["schema_version"].as_u64(), Some(1));
-        assert_eq!(parsed["milestone_tag"].as_str(), Some("M110"));
-        assert_eq!(s1.rollup.breadth_mean_bps, 9_743);
-        assert_eq!(s1.rollup.depth_mean_bps, 8_562);
-        assert_eq!(s1.rollup.worst3_depth_bps, 8_233);
-        assert_eq!(s1.rollup.honest_overall_bps, 8_742);
-        assert_eq!(s1.rollup.unclosed_gap_bps, 1_258);
-        assert_eq!(s1.rollup.proxy_inflation_bps, 1_001);
+        assert_eq!(parsed["milestone_tag"].as_str(), Some("M111"));
+        assert_eq!(s1.rollup.breadth_mean_bps, 9_756);
+        assert_eq!(s1.rollup.depth_mean_bps, 8_612);
+        assert_eq!(s1.rollup.worst3_depth_bps, 8_283);
+        assert_eq!(s1.rollup.honest_overall_bps, 8_782);
+        assert_eq!(s1.rollup.unclosed_gap_bps, 1_218);
+        assert_eq!(s1.rollup.proxy_inflation_bps, 974);
         let expected_hash = s1.state_hash_hex();
         assert_eq!(
             parsed["state_hash_hex"].as_str(),
@@ -1411,7 +1411,7 @@ mod tests {
         assert_ne!(b_tab5_body, m_tab5_body);
         assert!(b_tab5_body.contains("NEXT MOD GAPS (7, 0 Crit/High):"));
         assert!(b_tab5_body.contains("DualTruthQA (81.0%)"));
-        assert!(b_tab5_body.contains("Atlas&Rooms (82.0%)"));
+        assert!(b_tab5_body.contains("Atlas&Rooms (83.5%)"));
         assert!(b_tab5_body.contains("Life&Econ (84.0%)"));
         assert!(m_tab5_body.contains("CRITICAL GAPS (1):"));
         assert!(
@@ -1423,7 +1423,7 @@ mod tests {
         let b_beat3 = base.format_showcase_beat3_caption();
         let m_beat3 = mutated.format_showcase_beat3_caption();
         assert_ne!(b_beat3, m_beat3);
-        assert!(b_beat3.contains("M97-M110") && b_beat3.contains("Moderate Gaps"));
+        assert!(b_beat3.contains("M97-M111") && b_beat3.contains("Moderate Gaps"));
         assert!(m_beat3.contains("M97-M101-MUT") && m_beat3.contains("Critical Gaps"));
 
         let b_finale = base.format_showcase_finale_subtitle();

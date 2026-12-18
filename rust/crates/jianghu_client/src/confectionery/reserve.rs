@@ -46,14 +46,7 @@ impl Replate {
         let t = f32::from(c.elapsed);
         let set = f32::from(PLATE_TICK);
         let progress = ease(t, 38., set);
-        let start = cup(slot);
-        let finish = point(shop::PLATE_X, shop::CASE_TOP + 44, shop::PLATE_START);
-        let arc = 4. * progress * (1. - progress);
-        let lift = 0.098 * arc;
-        let tilt = Quat::from_axis_angle(Self::grip() * Vec3::Z, -0.123 * arc);
-        let portion =
-            Transform::from_translation(start.translation.lerp(finish, progress) + Vec3::Y * lift)
-                .with_rotation(start.rotation.slerp(Quat::IDENTITY, progress) * tilt);
+        let portion = Self::placement(slot, progress);
         Some(Self {
             slot,
             elapsed: t,
@@ -62,6 +55,23 @@ impl Replate {
             pinch: ease(t, 30., 38.) - ease(t, set, set + 7.),
             portion,
         })
+    }
+
+    fn placement(slot: u8, progress: f32) -> Transform {
+        let start = cup(slot);
+        let finish = point(shop::PLATE_X, shop::CASE_TOP + 44, shop::PLATE_START);
+        let arc = 4. * progress * (1. - progress);
+        let lift = 0.098 * arc;
+        let tilt = Quat::from_axis_angle(Self::grip() * Vec3::Z, -0.123 * arc);
+        Transform::from_translation(start.translation.lerp(finish, progress) + Vec3::Y * lift)
+            .with_rotation(start.rotation.slerp(Quat::IDENTITY, progress) * tilt)
+    }
+
+    // On cancellation the previous pinch can retrace only the part
+    // of the arc already covered. No replacement cup is selected.
+    pub fn put_back(&mut self, amount: f32) {
+        self.progress *= 1. - amount;
+        self.portion = Self::placement(self.slot, self.progress);
     }
 
     pub fn hand_centre(self) -> Vec3 {

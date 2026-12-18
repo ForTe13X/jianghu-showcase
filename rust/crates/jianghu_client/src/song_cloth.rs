@@ -14,7 +14,10 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
-use jianghu_world::WorldRegionId;
+use jianghu_world::{
+    WorldRegionId,
+    qinghe::layout::{CLOTH_MASTS, ClothMast},
+};
 use std::f32::consts::TAU;
 
 /// Local-space capsule collider preventing hanging wine flags / silk banners from clipping poles.
@@ -344,6 +347,15 @@ impl Plugin for SongClothPlugin {
     }
 }
 
+/// Shared with the resident lens check. The post lies 540 mm to
+/// the left of the fabric centre before rotating the assembly.
+pub(crate) const LINAN_GOLD: [f32; 3] = [1_841.34, 6.42, 2_208.04];
+pub(crate) const GOLD_YAW: f32 = -0.12;
+
+fn metres(mm: i32) -> f32 {
+    mm as f32 * 0.001
+}
+
 fn spawn_song_banners_and_pennants(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -389,8 +401,23 @@ fn spawn_cloth_specs_filtered(
         ..default()
     });
 
-    // 24 landmark Northern Song cloth assemblies (8 Core Hub + 16 Waves 1–3 Continent Macro-Regions)
-    // tagged with `RegionEntityScope(WorldRegionId)`:
+    // Cloth and wind are local visuals. The rigid frame on Long
+    // Street is placed about its surveyed shaft, not about the flag.
+    let qinghe = |mast: ClothMast, height, wind, strength, color, phase| {
+        let (x, z) = mast.foot;
+        (
+            WorldRegionId::QingheTown,
+            [metres(x + mast.hang()), metres(ClothMast::TOP), metres(z)],
+            0.,
+            metres(mast.cloth_width),
+            height,
+            ClothPinMode::TopEdge,
+            wind,
+            strength,
+            color,
+            phase,
+        )
+    };
     // (region, pos_xyz, yaw_rad, width_m, height_m, pin_mode, wind_dir, wind_strength, color_srgb, phase)
     #[allow(clippy::type_complexity)]
     let specs: [(
@@ -405,40 +432,26 @@ fn spawn_cloth_specs_filtered(
         Color,
         f32,
     ); 34] = [
-        // 1-2. Qinghe Winehouse (`清河酒楼`) flanking crimson `酒旗` wine flags cleanly beside entrance lions!
-        (
-            WorldRegionId::QingheTown,
-            [-9.8, 4.95, 2.55],
-            0.0,
-            0.78,
+        qinghe(
+            CLOTH_MASTS[0],
             1.65,
-            ClothPinMode::TopEdge,
-            Vec3::new(0.85, 0.0, 0.52),
+            Vec3::new(0.85, 0., 0.52),
             6.8,
             Color::srgb(0.62, 0.12, 0.10),
             0.2,
         ),
-        (
-            WorldRegionId::QingheTown,
-            [-1.2, 4.95, 2.55],
-            0.0,
-            0.78,
+        qinghe(
+            CLOTH_MASTS[1],
             1.65,
-            ClothPinMode::TopEdge,
-            Vec3::new(0.85, 0.0, 0.52),
+            Vec3::new(0.85, 0., 0.52),
             6.8,
             Color::srgb(0.66, 0.15, 0.11),
             1.5,
         ),
-        // 3. Jianzhan Teahouse (`建盏茶坊`) celadon silk tea banner (`茶幌`)!
-        (
-            WorldRegionId::QingheTown,
-            [13.2, 4.35, 6.9],
-            0.35,
-            0.72,
+        qinghe(
+            CLOTH_MASTS[2],
             1.45,
-            ClothPinMode::TopEdge,
-            Vec3::new(0.70, 0.0, 0.70),
+            Vec3::new(0.70, 0., 0.70),
             5.8,
             Color::srgb(0.24, 0.45, 0.39),
             2.4,
@@ -521,8 +534,8 @@ fn spawn_cloth_specs_filtered(
         ),
         (
             WorldRegionId::LinanWestLake,
-            [1_841.34, 6.42, 2_208.04],
-            -0.12,
+            LINAN_GOLD,
+            GOLD_YAW,
             0.80,
             1.68,
             ClothPinMode::TopEdge,
@@ -831,33 +844,26 @@ fn spawn_cloth_specs_filtered(
         ),
     ];
 
-    let pole_mesh = meshes.add(Cylinder::new(0.055, 5.1));
-    let crossbar_mesh = meshes.add(Cylinder::new(0.032, 1.05));
-    let finial_mesh = meshes.add(Sphere::new(0.095));
+    let height = metres(ClothMast::TOP + 200);
+    let pole_mesh = meshes.add(Cylinder::new(metres(ClothMast::RADIUS), height));
+    let crossbar_mesh = meshes.add(Cylinder::new(
+        metres(ClothMast::BAR_RADIUS),
+        metres(2 * ClothMast::BAR_HALF),
+    ));
+    let finial_mesh = meshes.add(Sphere::new(metres(ClothMast::FINIAL_RADIUS)));
 
     for (region, pos, yaw, w, h, pin_mode, wind_dir, wind_strength, color, phase) in specs {
         if !filter(region) {
             continue;
         }
+        let pole_x = if pin_mode == ClothPinMode::LeftEdge {
+            -0.06
+        } else {
+            -w * 0.5 - 0.14
+        };
         let pole_col = Some(ClothCapsuleCollider {
-            p0: Vec3::new(
-                if pin_mode == ClothPinMode::LeftEdge {
-                    -0.06
-                } else {
-                    -w * 0.5 - 0.14
-                },
-                0.2,
-                0.0,
-            ),
-            p1: Vec3::new(
-                if pin_mode == ClothPinMode::LeftEdge {
-                    -0.06
-                } else {
-                    -w * 0.5 - 0.14
-                },
-                -h - 0.4,
-                0.0,
-            ),
+            p0: Vec3::new(pole_x, 0.2, 0.),
+            p1: Vec3::new(pole_x, -h - 0.4, 0.),
             radius: 0.065,
             clearance: 0.012,
         });
@@ -894,28 +900,23 @@ fn spawn_cloth_specs_filtered(
             .id();
 
         // Timber mast + gilded finial + crossbar (for TopEdge hanging wine flags)
-        let pole_x = if pin_mode == ClothPinMode::LeftEdge {
-            -0.06
-        } else {
-            -w * 0.5 - 0.14
-        };
         commands.spawn((
             Mesh3d(pole_mesh.clone()),
             MeshMaterial3d(pole_mat.clone()),
-            Transform::from_xyz(pole_x, -2.35, 0.0),
+            Transform::from_xyz(pole_x, 0.2 - height * 0.5, 0.0),
             ChildOf(root),
         ));
         commands.spawn((
             Mesh3d(finial_mesh.clone()),
             MeshMaterial3d(bronze_finial_mat.clone()),
-            Transform::from_xyz(pole_x, 0.22, 0.0),
+            Transform::from_xyz(pole_x, metres(ClothMast::FINIAL_Y - ClothMast::TOP), 0.0),
             ChildOf(root),
         ));
         if pin_mode == ClothPinMode::TopEdge {
             commands.spawn((
                 Mesh3d(crossbar_mesh.clone()),
                 MeshMaterial3d(pole_mat.clone()),
-                Transform::from_xyz(-0.04, 0.03, 0.0)
+                Transform::from_xyz(-0.04, metres(ClothMast::BAR_Y - ClothMast::TOP), 0.0)
                     .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
                 ChildOf(root),
             ));
@@ -950,6 +951,74 @@ fn step_song_cloth_patches(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qinghe_rendered_cloth_poles_and_bars_share_market_coordinates() {
+        use bevy::mesh::VertexAttributeValues;
+        let mut world = World::new();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        spawn_cloth_specs_filtered(
+            |r| r == WorldRegionId::QingheTown,
+            &mut world.commands(),
+            &mut meshes,
+            &mut materials,
+        );
+        world.flush();
+        let mut checked = 0;
+        for (root, children) in world.query::<(&Transform, &Children)>().iter(&world) {
+            let mut parts = Vec::new();
+            for child in children.iter() {
+                if world.get::<DynamicSongCloth>(child).is_some() {
+                    continue;
+                }
+                let local = world.get::<Transform>(child).unwrap();
+                let mesh = meshes.get(&world.get::<Mesh3d>(child).unwrap().0).unwrap();
+                let Some(VertexAttributeValues::Float32x3(vertices)) =
+                    mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+                else {
+                    panic!("rigid mesh")
+                };
+                let mut lo = Vec3::splat(f32::INFINITY);
+                let mut hi = Vec3::splat(f32::NEG_INFINITY);
+                for p in vertices {
+                    let v =
+                        root.transform_point(local.transform_point(Vec3::from_array(*p))) * 1000.;
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                }
+                parts.push((lo, hi));
+            }
+            assert_eq!(parts.len(), 3);
+            parts.sort_by(|a, b| (b.1.y - b.0.y).total_cmp(&(a.1.y - a.0.y)));
+            let (base, top) = parts[0];
+            let foot = (base + top) * 0.5;
+            let pos = (foot.x.round() as i32, foot.z.round() as i32);
+            let i = CLOTH_MASTS
+                .iter()
+                .position(|v| v.foot == pos)
+                .expect("unsurveyed pole");
+            let m = CLOTH_MASTS[i];
+            assert_eq!(checked & (1 << i), 0);
+            checked |= 1 << i;
+            assert!(base.y.abs() < 0.05);
+            assert!((top.y - (ClothMast::TOP + 200) as f32).abs() < 0.05);
+            assert!((top.x - base.x - 2. * ClothMast::RADIUS as f32).abs() < 0.05);
+            let (lo, hi) = parts[1];
+            assert!(
+                (hi.y - ClothMast::FINIAL_Y as f32 - ClothMast::FINIAL_RADIUS as f32).abs() < 1.0
+            );
+            assert!(((hi + lo) * 0.5 - foot).xz().length() < 1.0);
+            let (lo, hi) = parts[2];
+            assert!((lo.x - foot.x - (m.bar_x() - ClothMast::BAR_HALF) as f32).abs() < 0.05);
+            assert!((hi.x - foot.x - (m.bar_x() + ClothMast::BAR_HALF) as f32).abs() < 0.05);
+            assert!((lo.y - (ClothMast::BAR_Y - ClothMast::BAR_RADIUS) as f32).abs() < 0.05);
+            assert!((hi.y - (ClothMast::BAR_Y + ClothMast::BAR_RADIUS) as f32).abs() < 0.05);
+            assert!((lo.z - foot.z).abs() <= ClothMast::RADIUS as f32);
+            assert!((hi.z - foot.z).abs() <= ClothMast::RADIUS as f32);
+        }
+        assert_eq!(checked, 0b111);
+    }
 
     #[test]
     fn m68_song_wine_flag_cloth_zero_pole_penetrations_and_low_strain() {

@@ -24,6 +24,8 @@ pub struct SongWaterParams {
     pub hull_b: Vec4,
     /// XY are metres per second, W enables the two West Lake wakes.
     pub speed_mps: Vec4,
+    /// Port XZ, starboard XZ in the unrolled frame of each skiff.
+    pub edges: [Vec4; 22],
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -161,7 +163,7 @@ pub type SongWeatheredFacadeMaterial = ExtendedMaterial<StandardMaterial, SongWe
 /// woodland canopy grain, organic steep crag rock, four-season ridges & Rayleigh aerial haze.
 #[derive(ShaderType, Clone, Debug)]
 pub struct SongMacroTerrainParams {
-    /// `x = season_f (0..3), y = wetness (0..1), z = mist_density (0..1), w = time_sec`
+    /// `x = season_f (0..3), y = wetness (0..1), z = mist_density (0..1), w = lake_air (0..1)`
     pub season_weather: Vec4,
     /// `rgb = linear Rayleigh aerial scatter horizon tint, w = haze_strength`
     pub haze_tint: Vec4,
@@ -489,6 +491,7 @@ pub struct ProceduralTextures {
     pub celadon_tile: Handle<Image>,
     pub lattice_window: Handle<Image>,
     pub ink_screen: Handle<Image>,
+    pub lantern_paper: Handle<Image>,
     pub foliage_leaf: Handle<Image>,
     pub decal_wine: Handle<Image>,
     pub decal_scorch: Handle<Image>,
@@ -518,6 +521,7 @@ pub struct ProceduralTextures {
     pub glb_war_drum: Handle<WorldAsset>,
     pub glb_apothecary_cabinet: Handle<WorldAsset>,
     pub glb_gourd_douli: Handle<WorldAsset>,
+    pub glb_linan_douli: Handle<WorldAsset>,
     pub glb_stone_paifang: Handle<WorldAsset>,
     pub glb_hongqiao_bridge: Handle<WorldAsset>,
     pub glb_grain_barge: Handle<WorldAsset>,
@@ -697,6 +701,7 @@ pub struct ProceduralTextures {
     pub glb_m84_imperial_wishing_lantern: Handle<WorldAsset>,
     pub glb_m84_diancha_whisk_table: Handle<WorldAsset>,
     pub glb_m84_lantern_pier_boarding_arch: Handle<WorldAsset>,
+    pub linan_boarding_arch: Handle<WorldAsset>,
     // M85 SOTA v11/v12 Song Action-Grounded Bone-Socketed Hand Props (8 GLBs — AR7 64/64!)
     pub glb_m85_hand_props: [Handle<WorldAsset>; 8],
     // M87 `AFTERLIGHT` Song Bronze Interior GI Light Fixtures (2 GLBs — AR7 66/66!)
@@ -742,13 +747,34 @@ pub struct ProceduralTextures {
 
 mod loading;
 
+/// The geometry survey reads scene zero of the same assets as the
+/// streamed settlement. Keep the local stem and root together here.
+pub(crate) fn lake_asset(kind: jianghu_world::linan::fittings::Fixture) -> &'static str {
+    use jianghu_world::linan::fittings::Fixture::*;
+    match kind {
+        NightStall => "models/m39_gastronomy/song_night_market_stall.glb",
+        Parasols => "models/m47_couture/song_westlake_parasol_stand.glb",
+        Roaster => "models/m48_ontology/song_tea_roasting_pan.glb",
+        Pavilion => "models/m54_mountains/cliff_rest_pavilion.glb",
+        TeaBooth => "models/m82_song_festivals/m82_diancha_tea_contest_stall.glb",
+        JudgingTable => "models/m84_interactive_festivals/m84_diancha_whisk_table.glb",
+        Pagoda => "models/m69_wave1/m69_leifeng_pagoda.glb",
+        Lion => "models/m44_refinement/song_stone_lion_pedestal.glb",
+        Lantern => "models/m44_refinement/song_street_archway_lantern.glb",
+        Incense => "models/m44_refinement/song_gilded_incense_brazier.glb",
+        Crates => "pbr/props/market-crates.glb",
+    }
+}
+
 impl ProceduralTextures {
     pub fn build(
         asset_server: &AssetServer,
         images: &mut Assets<Image>,
         offscreen: bool,
     ) -> (Self, Result<(), String>) {
+        use jianghu_world::linan::fittings::Fixture;
         let models = loading::Models::new(asset_server, offscreen);
+        let site = |kind| models.load(GltfAssetLabel::Scene(0).from_asset(lake_asset(kind)));
         let glb = |name: &str| {
             models.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{name}.glb")))
         };
@@ -861,6 +887,7 @@ impl ProceduralTextures {
             celadon_tile: images.add(make_tiled(512, celadon_tile_px)),
             lattice_window: images.add(make_clamped(512, lattice_px)),
             ink_screen: images.add(make_clamped(512, ink_screen_px)),
+            lantern_paper: images.add(make_clamped(192, lantern_paper_px)),
             foliage_leaf: images.add(make_tiled(512, foliage_px)),
             decal_wine: images.add(make_clamped(384, decal_wine_px)),
             decal_scorch: images.add(make_clamped(384, decal_scorch_px)),
@@ -877,23 +904,24 @@ impl ProceduralTextures {
             vfx_spark_streak: images.add(make_clamped(256, vfx_spark_streak_px)),
             vfx_frost_shard: images.add(make_clamped(512, vfx_frost_shard_px)),
             vfx_aura_flare: images.add(make_clamped(384, vfx_aura_flare_px)),
-            glb_wine_jar: glb("wine_jar"),
-            glb_wine_vat: glb("wine_vat"),
-            glb_tea_table: glb("tea_table"),
-            glb_song_lantern: glb("song_lantern"),
-            glb_bronze_ding: glb("bronze_ding"),
-            glb_sampan_boat: glb("sampan_boat"),
-            glb_taihu_rock: glb("taihu_rock"),
-            glb_stone_lantern: glb("stone_lantern"),
-            glb_war_drum: glb("war_drum"),
-            glb_apothecary_cabinet: glb("apothecary_cabinet"),
-            glb_gourd_douli: glb("gourd_douli"),
+            glb_wine_jar: glb("song_light/wine_jar"),
+            glb_wine_vat: glb("song_light/wine_vat"),
+            glb_tea_table: glb("song_light/tea_table"),
+            glb_song_lantern: glb("song_light/song_lantern"),
+            glb_bronze_ding: glb("song_light/bronze_ding"),
+            glb_sampan_boat: glb("song_light/sampan_boat"),
+            glb_taihu_rock: glb("song_light/taihu_rock"),
+            glb_stone_lantern: glb("song_light/stone_lantern"),
+            glb_war_drum: glb("song_light/war_drum"),
+            glb_apothecary_cabinet: glb("song_light/apothecary_cabinet"),
+            glb_gourd_douli: glb("song_light/gourd_douli"),
+            glb_linan_douli: glb("m38_chars/linan_douli"),
             glb_stone_paifang: glb("stone_paifang"),
-            glb_hongqiao_bridge: glb("hongqiao_bridge"),
-            glb_grain_barge: glb("grain_barge"),
-            glb_promenade_lamp: glb("promenade_lamp"),
-            glb_oxcart: glb("oxcart"),
-            glb_song_hero_coat: glb("song_hero_coat"),
+            glb_hongqiao_bridge: glb("song_light/hongqiao_bridge"),
+            glb_grain_barge: glb("song_light/grain_barge"),
+            glb_promenade_lamp: glb("song_light/promenade_lamp"),
+            glb_oxcart: glb("song_light/oxcart"),
+            glb_song_hero_coat: glb("song_light/song_hero_coat"),
             glb_rig_humanoid_song: glb("rig_humanoid_song"),
             rig_humanoid_anims: std::array::from_fn(|i| {
                 asset_server
@@ -901,7 +929,7 @@ impl ProceduralTextures {
             }),
             glb_sika_deer: glb("sika_deer"),
             glb_mountain_wolf: glb("mountain_wolf"),
-            glb_wild_boar: glb("wild_boar"),
+            glb_wild_boar: glb("song_light/wild_boar"),
             glb_imperial_throne: glb("imperial_throne"),
             glb_scroll_bookshelf: glb("scroll_bookshelf"),
             glb_stone_stupa_brazier: glb("stone_stupa_brazier"),
@@ -993,29 +1021,29 @@ impl ProceduralTextures {
             }),
             glb_m39_banquet_feast: glb("m39_gastronomy/song_banquet_feast_set"),
             glb_m39_diancha_tea: glb("m39_gastronomy/song_diancha_tea_set"),
-            glb_m39_night_market_stall: glb("m39_gastronomy/song_night_market_stall"),
+            glb_m39_night_market_stall: site(Fixture::NightStall),
             glb_m39_lacquer_foodbox: glb("m39_gastronomy/song_lacquer_foodbox"),
             glb_m44_wok_hearth: glb("m44_refinement/song_imperial_wok_hearth"),
             glb_m44_viceroy_vault: glb("m44_refinement/song_viceroy_treasure_vault"),
-            glb_m44_archway_lantern: glb("m44_refinement/song_street_archway_lantern"),
+            glb_m44_archway_lantern: site(Fixture::Lantern),
             glb_m44_produce_cart: glb("m44_refinement/song_market_produce_cart"),
-            glb_m44_stone_lion: glb("m44_refinement/song_stone_lion_pedestal"),
-            glb_m44_incense_brazier: glb("m44_refinement/song_gilded_incense_brazier"),
+            glb_m44_stone_lion: site(Fixture::Lion),
+            glb_m44_incense_brazier: site(Fixture::Incense),
             glb_m47_pibo_crest: glb("m47_couture/song_guofeng_pibo_crest"),
             glb_m47_rouge_atelier: glb("m47_couture/song_rouge_incense_atelier"),
             glb_m47_guzheng_stage: glb("m47_couture/song_guzheng_music_stage"),
-            glb_m47_parasol_stand: glb("m47_couture/song_westlake_parasol_stand"),
+            glb_m47_parasol_stand: site(Fixture::Parasols),
             glb_m47_silk_banner: glb("m47_couture/song_embroidered_silk_banner"),
             glb_m47_lantern_arch: glb("m47_couture/song_lantern_flower_arch"),
             glb_m48_silk_loom: glb("m48_ontology/song_silk_brocade_loom"),
             glb_m48_dragon_kiln_rack: glb("m48_ontology/song_dragon_kiln_rack"),
             glb_m48_jade_lathe: glb("m48_ontology/song_jade_carving_lathe"),
-            glb_m48_tea_roaster: glb("m48_ontology/song_tea_roasting_pan"),
+            glb_m48_tea_roaster: site(Fixture::Roaster),
             glb_m48_herb_cabinet: glb("m48_ontology/song_apothecary_herb_cabinet"),
             glb_m48_dye_vats: glb("m48_ontology/song_lacquer_dye_vats"),
             glb_m54_cliff_pine: glb("m54_mountains/huashan_cliff_pine"),
             glb_m54_iron_chain: glb("m54_mountains/mountain_iron_chain_post"),
-            glb_m54_rest_pavilion: glb("m54_mountains/cliff_rest_pavilion"),
+            glb_m54_rest_pavilion: site(Fixture::Pavilion),
             glb_m54_sword_stele: glb("m54_mountains/huashan_sword_stele"),
             glb_m54_emei_golden_hall: glb("m54_mountains/emei_golden_summit_hall"),
             glb_m54_incense_pagoda: glb("m54_mountains/mountain_incense_pagoda"),
@@ -1027,7 +1055,7 @@ impl ProceduralTextures {
             glb_m59_pagoda_forest: glb("m59_shaolin/shaolin_pagoda_forest"),
             glb_m59_dharma_cave: glb("m59_shaolin/shaolin_dharma_cave_arch"),
             glb_m59_training_stakes: glb("m59_shaolin/shaolin_training_stakes"),
-            glb_m69_leifeng_pagoda: glb("m69_wave1/m69_leifeng_pagoda"),
+            glb_m69_leifeng_pagoda: site(Fixture::Pagoda),
             glb_m69_westlake_huafang: glb("m69_wave1/m69_westlake_huafang"),
             glb_m69_santan_lantern: glb("m69_wave1/m69_santan_lantern"),
             glb_m69_jiaozi_bureau: glb("m69_wave1/m69_jiaozi_bureau_hall"),
@@ -1072,16 +1100,15 @@ impl ProceduralTextures {
                 "m82_song_festivals/m82_song_river_lotus_lantern",
             ),
             glb_m82_festival_lantern_boat: glb("m82_song_festivals/m82_festival_lantern_boat"),
-            glb_m82_diancha_tea_contest_stall: glb(
-                "m82_song_festivals/m82_diancha_tea_contest_stall",
-            ),
+            glb_m82_diancha_tea_contest_stall: site(Fixture::TeaBooth),
             glb_m83_timber_war_balcony: glb("m83_citadel_raid/m83_timber_war_balcony"),
             glb_m83_imperial_set_vault_chest: glb("m83_citadel_raid/m83_imperial_set_vault_chest"),
             glb_m83_iron_pagoda_boss_statue: glb("m83_citadel_raid/m83_iron_pagoda_boss_statue"),
             glb_m84_imperial_wishing_lantern: glb(
                 "m84_interactive_festivals/m84_imperial_wishing_lantern",
             ),
-            glb_m84_diancha_whisk_table: glb("m84_interactive_festivals/m84_diancha_whisk_table"),
+            glb_m84_diancha_whisk_table: site(Fixture::JudgingTable),
+            linan_boarding_arch: glb("song_light/linan_pier"),
             glb_m84_lantern_pier_boarding_arch: glb(
                 "m84_interactive_festivals/m84_lantern_pier_boarding_arch",
             ),
@@ -1168,16 +1195,16 @@ impl ProceduralTextures {
                     mesh: 0,
                     primitive: 0,
                 }
-                .from_asset("models/song_robe_male.glb"),
+                .from_asset("models/song_light/song_robe_male.glb"),
             ),
             mesh_song_head: models.load(
                 GltfAssetLabel::Primitive {
                     mesh: 0,
                     primitive: 0,
                 }
-                .from_asset("models/song_head.glb"),
+                .from_asset("models/song_light/song_head.glb"),
             ),
-            prop_market_crates: prop_glb("market-crates"),
+            prop_market_crates: site(Fixture::Crates),
             prop_stoneware: prop_glb("gallery-stoneware"),
             prop_marsh_rug: prop_glb("marsh-rug"),
             prop_river_print: prop_glb("river-print"),
@@ -1288,6 +1315,7 @@ impl ProceduralTextures {
             &self.glb_war_drum,
             &self.glb_apothecary_cabinet,
             &self.glb_gourd_douli,
+            &self.glb_linan_douli,
             &self.glb_stone_paifang,
             &self.glb_hongqiao_bridge,
             &self.glb_grain_barge,
@@ -1432,6 +1460,7 @@ impl ProceduralTextures {
             &self.glb_m84_imperial_wishing_lantern,
             &self.glb_m84_diancha_whisk_table,
             &self.glb_m84_lantern_pier_boarding_arch,
+            &self.linan_boarding_arch,
             &self.glb_m85_hand_props[0],
             &self.glb_m85_hand_props[1],
             &self.glb_m85_hand_props[2],
@@ -1523,6 +1552,24 @@ fn hash2(x: i32, y: i32) -> f32 {
     let mut n = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263);
     n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
     ((n ^ (n >> 16)) & 0xFFFF) as f32 / 65_535.0
+}
+
+// A thin shade transmits most at wick height. Leave the rib and
+// glued seam visible in the glow as well as in reflected light.
+fn lantern_paper_px(x: u32, y: u32, size: u32) -> [u8; 4] {
+    let u = x as f32 / (size - 1) as f32;
+    let v = y as f32 / (size - 1) as f32;
+    let rib = ((u * 10.).fract() - 0.5).abs();
+    let frame = (1. - (rib / 0.065).min(1.)).powi(2);
+    let scatter = 1. - (1.83 * (v - 0.445)).powi(2).min(1.);
+    let fibre = 0.55 * tile_noise(u, v * 3., 26) + 0.45 * tile_noise(u, v, 8);
+    let light = (0.56 + 0.36 * scatter + 0.16 * (fibre - 0.5) - 0.13 * frame).clamp(0., 1.);
+    [
+        (255. * light) as u8,
+        (247. * light.powf(1.35)) as u8,
+        (219. * light.powi(2)) as u8,
+        255,
+    ]
 }
 
 fn tile_noise(u: f32, v: f32, period: i32) -> f32 {

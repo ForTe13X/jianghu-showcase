@@ -237,9 +237,9 @@ impl OptionsRowKind {
             (Self::ViewMode, UiLocale::Zh) => "视角模式 [F10]",
             (Self::ViewMode, UiLocale::Bilingual) => "View Mode · 视角 [F10]",
 
-            (Self::ArtStyle, UiLocale::En) => "Art Style [F8]",
-            (Self::ArtStyle, UiLocale::Zh) => "画面风格 [F8]",
-            (Self::ArtStyle, UiLocale::Bilingual) => "画面风格 / Art Style [F8]",
+            (Self::ArtStyle, UiLocale::En) => "Art Style [Ctrl+F8]",
+            (Self::ArtStyle, UiLocale::Zh) => "画面风格 [Ctrl+F8]",
+            (Self::ArtStyle, UiLocale::Bilingual) => "画面风格 / Art Style [Ctrl+F8]",
 
             (Self::Locale, UiLocale::En) => "Language [F11]",
             (Self::Locale, UiLocale::Zh) => "界面语言 [F11]",
@@ -386,13 +386,13 @@ pub const fn options_drawer_title(locale: UiLocale) -> &'static str {
 pub const fn options_drawer_subtitle(locale: UiLocale) -> &'static str {
     match locale {
         UiLocale::Zh => {
-            "点击任意选项切换 · 与 [F8]/[F10]/[F11]/[F7]/[F9]/[F3] 双向同步 · 按 [Esc] 关闭"
+            "点击任意选项切换 · 与 [Ctrl+F8]/[F10]/[F11]/[F7]/[F9]/[F3] 双向同步 · 按 [Esc] 关闭"
         }
         UiLocale::En => {
-            "Click any pill to cycle · Live synced with [F8]/[F10]/[F11]/[F7]/[F9]/[F3] · [Esc] Close"
+            "Click any pill to cycle · Live synced with [Ctrl+F8]/[F10]/[F11]/[F7]/[F9]/[F3] · [Esc] Close"
         }
         UiLocale::Bilingual => {
-            "Click any pill to cycle · Synced with [F8]/[F10]/[F11]/[F7]/[F9]/[F3] · 点击切换 / [Esc] 关闭"
+            "Click any pill to cycle · Synced with [Ctrl+F8]/[F10]/[F11]/[F7]/[F9]/[F3] · 点击切换 / [Esc] 关闭"
         }
     }
 }
@@ -543,7 +543,7 @@ fn apply_weather_override(override_opt: WeatherOption, sim: &mut SimWorld, tod: 
     }
 }
 
-/// Mirrors live hotkey changes (`[F8]`, `[F10]`, `[F11]`, `[F7]`, `[F9]`, `[F3]`, `[F4]`) back into
+/// Mirrors live hotkey changes (`[Ctrl+F8]`, `[F10]`, `[F11]`, `[F7]`, `[F9]`, `[F3]`, `[F4]`) back into
 /// `UserOptionsState` (`Live -> Options` half of bidirectional sync).
 #[allow(clippy::too_many_arguments)]
 pub fn mirror_live_hotkeys_into_options(
@@ -1603,7 +1603,7 @@ mod tests {
         assert_eq!(options_drawer_title(zh), "系统选项与模式设置 [O]");
         assert_eq!(options_section_title(0, zh), "视角与显示");
         assert_eq!(options_section_title(1, zh), "天时、音效与开发");
-        assert_eq!(OptionsRowKind::ArtStyle.caption(zh), "画面风格 [F8]");
+        assert_eq!(OptionsRowKind::ArtStyle.caption(zh), "画面风格 [Ctrl+F8]");
         assert_eq!(
             OptionsRowKind::ArtStyle.value_text(&UserOptions::default(), zh),
             "国漫绘卷"

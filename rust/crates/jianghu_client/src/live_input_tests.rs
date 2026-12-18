@@ -16,6 +16,9 @@ use std::{
     time::Duration,
 };
 
+#[path = "live_input_tests/arcade.rs"]
+mod arcade;
+
 const TICK: u64 = 16_666_667;
 
 #[test]
@@ -309,6 +312,11 @@ impl Client {
         for &key in keys {
             input.press(key);
         }
+        self.advance(ns);
+    }
+
+    fn advance(&mut self, ns: u64) {
+        let w = &mut self.world;
         w.resource_mut::<Time>()
             .advance_by(Duration::from_nanos(ns));
         w.run_system_cached(handle_world_map_input).unwrap();
@@ -815,6 +823,242 @@ fn same_frame_mouse_tap_releases_once_and_never_sticks() {
     assert!(!live.sim().deck.charging);
 }
 
+fn install_playback(live: &mut Client) {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(3)
+        .unwrap();
+    let timeline = crate::spec_playback::SpecPlaybackState::from_launch(repo, None, false);
+    live.world
+        .insert_resource(crate::options_menu::UserOptionsState::from_options(
+            jianghu_core::UserOptions::default(),
+            live.root.join("options.json"),
+        ));
+    live.world.insert_resource(timeline);
+}
+
+fn playback_frame(live: &mut Client, ns: u64, keys: &[KeyCode]) {
+    live.frame(ns, keys);
+    live.world
+        .run_system_cached(crate::spec_playback::sync_spec_hot_reload_and_playback)
+        .unwrap();
+}
+
+// Select the next real cut away from the current location without applying
+// it. Input/simulation and then playback run in that order on the same frame.
+fn queue_away_shot(live: &mut Client, active: bool) {
+    use crate::spec_playback::{SpecPlaybackMode, SpecPlaybackState};
+    let home = live.sim().active_region;
+    let mut p = live.world.resource_mut::<SpecPlaybackState>();
+    let i = p
+        .presets_cache
+        .active_doc()
+        .unwrap()
+        .presets
+        .iter()
+        .position(|camera| jianghu_world::WorldRegionId::from_u8(camera.region_id) != home)
+        .unwrap();
+    p.mode = SpecPlaybackMode::CuratedPreset;
+    p.active_preset_idx = i;
+    p.active = active;
+    p.was_active = active;
+    if active {
+        p.last_applied_preset_id = Some("prior".into());
+        live.world.resource_mut::<CameraRig>().focus_override = Some(Vec2::ONE);
+    }
+}
+
+#[test]
+fn preview_yields_to_boarding_even_before_an_automatic_cut() {
+    use crate::spec_playback::SpecPlaybackState;
+    use KeyCode::*;
+    use jianghu_world::WorldRegionId;
+    let mut live = Client::new();
+    install_playback(&mut live);
+    live.world
+        .resource_mut::<SimRes>()
+        .0
+        .travel_to_region(WorldRegionId::LinanWestLake);
+    let offset = crate::CAMERA_OFFSET;
+    live.world.resource_mut::<CameraRig>().orbit_rad = -offset.x.atan2(offset.z);
+    for _ in 0..124 {
+        live.frame(TICK, &[KeyA]);
+    }
+    queue_away_shot(&mut live, true);
+    playback_frame(&mut live, TICK, &[KeyV]);
+    assert_eq!(
+        live.sim().active_region,
+        WorldRegionId::LinanWestLake,
+        "cut stole pier"
+    );
+    assert!(live.sim().festivals.west_pier.walking());
+    assert!(!live.world.resource::<SpecPlaybackState>().active);
+    assert!(live.world.resource::<CameraRig>().focus_override.is_none());
+    let before = live.sim().state_hash();
+    queue_away_shot(&mut live, true);
+    playback_frame(&mut live, 0, &[ControlLeft, ShiftLeft, F6]);
+    assert_eq!(live.sim().state_hash(), before);
+    assert!(!live.world.resource::<SpecPlaybackState>().active);
+    playback_frame(&mut live, 3 * TICK, &[]);
+    assert!(live.sim().festivals.west_pier.engaged());
+}
+
+fn by_pastry_counter() -> Client {
+    let mut live = Client::new();
+    install_playback(&mut live);
+    {
+        let mut sim = live.world.resource_mut::<SimRes>();
+        (sim.0.player.x_mm, sim.0.player.z_mm) = jianghu_world::qinghe::CUSTOMER;
+    }
+    live.frame(TICK, &[]);
+    live
+}
+
+#[test]
+fn preview_yields_to_a_buffered_quote_before_the_first_tick() {
+    use crate::spec_playback::SpecPlaybackState;
+    use KeyCode::*;
+    use jianghu_sim::sim::confection::Sale;
+    let mut live = by_pastry_counter();
+    let before = live.sim().state_hash();
+    let money = live.sim().hero_build.copper_wen;
+    let count = live.sim().hero_build.pantry.lotus_receipts;
+    queue_away_shot(&mut live, false);
+    playback_frame(&mut live, 0, &[KeyV]);
+    playback_frame(&mut live, 0, &[ControlLeft, ShiftLeft, F6]);
+    assert_eq!(
+        live.sim().state_hash(),
+        before,
+        "cut stole the queued press"
+    );
+    assert!(!live.world.resource::<SpecPlaybackState>().active);
+    playback_frame(&mut live, 50_000_000, &[]);
+    assert_eq!(live.sim().counter.phase, Sale::Quote);
+    assert_eq!(live.sim().hero_build.copper_wen, money);
+    assert_eq!(live.sim().hero_build.pantry.lotus_receipts, count);
+    playback_frame(&mut live, TICK, &[F9]);
+    assert!(live.world.resource::<CameraRig>().archviz_pose.is_some());
+}
+
+#[test]
+fn preview_yields_without_erasing_the_new_seller_lens() {
+    use crate::spec_playback::SpecPlaybackState;
+    use KeyCode::*;
+    use jianghu_sim::sim::confection::Sale;
+    let mut live = by_pastry_counter();
+    playback_frame(&mut live, TICK, &[F9]);
+    queue_away_shot(&mut live, true);
+    playback_frame(&mut live, TICK, &[KeyV]);
+    assert_eq!(live.sim().counter.phase, Sale::Quote);
+    assert!(
+        !live.world.resource::<SpecPlaybackState>().active,
+        "preview ran across quote"
+    );
+    let rig = live.world.resource::<CameraRig>();
+    assert!(rig.focus_override.is_none());
+    let expected = crate::confectionery::lens::counter_pose(live.sim()).unwrap();
+    assert_eq!(rig.archviz_pose.as_ref().unwrap().eye_pos, expected.eye_pos);
+    playback_frame(&mut live, TICK, &[F10]);
+    assert!(live.world.resource::<CameraRig>().archviz_pose.is_none());
+    assert!(!live.slot().exists());
+}
+
+#[test]
+fn f6_slot_selection_cannot_start_a_tour_or_abort_a_crossing() {
+    use crate::spec_playback::SpecPlaybackState;
+    use KeyCode::*;
+    use jianghu_world::WorldRegionId;
+    let mut live = Client::new();
+    install_playback(&mut live);
+    live.world
+        .resource_mut::<SimRes>()
+        .0
+        .travel_to_region(WorldRegionId::LinanWestLake);
+    let offset = crate::CAMERA_OFFSET;
+    live.world.resource_mut::<CameraRig>().orbit_rad = -offset.x.atan2(offset.z);
+    for _ in 0..124 {
+        live.frame(TICK, &[KeyA]);
+    }
+    live.frame(TICK, &[KeyV]);
+    assert!(live.sim().festivals.west_pier.walking());
+    let before = live.sim().state_hash();
+    playback_frame(&mut live, 0, &[F6]);
+    assert_eq!(live.world.resource::<CharacterDrawerState>().save_slot, 2);
+    assert!(!live.world.resource::<SpecPlaybackState>().active);
+    assert_eq!(live.sim().state_hash(), before);
+    for keys in [
+        &[ShiftLeft, F6][..],
+        &[ControlLeft, F6],
+        &[ControlRight, ShiftRight, F6],
+    ] {
+        playback_frame(&mut live, 0, keys);
+        assert!(!live.world.resource::<SpecPlaybackState>().active);
+        assert_eq!(live.world.resource::<CharacterDrawerState>().save_slot, 2);
+        assert_eq!(live.sim().state_hash(), before);
+    }
+    playback_frame(&mut live, 3 * TICK, &[]);
+    assert!(live.sim().festivals.west_pier.engaged());
+    assert!(!live.slot().exists());
+}
+
+#[test]
+fn f6_chords_leave_dismissed_menus_and_slot_requests_alone() {
+    use crate::options_menu::UserOptionsState;
+    use crate::spec_playback::{SpecPlaybackMode, SpecPlaybackState};
+    use KeyCode::*;
+    let mut live = Client::new();
+    install_playback(&mut live);
+    let id = live.window;
+    let before = live.sim().state_hash();
+    let ctrl = &[ControlLeft, F6];
+    for (index, keys) in [
+        &[AltLeft, F6][..],
+        &[SuperRight, F6],
+        &[ShiftRight, F6],
+        ctrl,
+        ctrl,
+        ctrl,
+        ctrl,
+        ctrl,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        match index {
+            3 => live.world.get_mut::<Window>(id).unwrap().focused = false,
+            4 => live.world.resource_mut::<CharacterDrawerState>().open = true,
+            5 => live.world.resource_mut::<UserOptionsState>().open = true,
+            6 => live.world.resource_mut::<SongAnatomyHudState>().open = true,
+            7 => live.world.resource_mut::<WorldMapState>().open = true,
+            _ => {}
+        }
+        playback_frame(&mut live, 0, keys);
+        assert!(
+            !live.world.resource::<SpecPlaybackState>().active,
+            "chord {index}"
+        );
+        assert_eq!(live.world.resource::<CharacterDrawerState>().save_slot, 1);
+        assert_eq!(live.sim().state_hash(), before);
+        live.world.get_mut::<Window>(id).unwrap().focused = true;
+        live.world.resource_mut::<CharacterDrawerState>().open = false;
+        live.world.resource_mut::<UserOptionsState>().open = false;
+        live.world.resource_mut::<SongAnatomyHudState>().open = false;
+        live.world.resource_mut::<WorldMapState>().open = false;
+    }
+    playback_frame(&mut live, TICK, &[]);
+    playback_frame(&mut live, 0, &[ControlRight, ShiftLeft, F6]);
+    assert!(live.world.resource::<SpecPlaybackState>().active);
+    assert_eq!(
+        live.world.resource::<SpecPlaybackState>().mode,
+        SpecPlaybackMode::CuratedPreset
+    );
+    live.world.resource_mut::<UserOptionsState>().open = true;
+    playback_frame(&mut live, 0, ctrl);
+    assert!(!live.world.resource::<SpecPlaybackState>().active);
+    assert_eq!(live.world.resource::<CharacterDrawerState>().save_slot, 1);
+    assert!(!live.slot().exists());
+}
+
 #[test]
 fn ui_takeover_keeps_an_earlier_save_and_rejects_conflicting_slot_operations() {
     use KeyCode::*;
@@ -1130,4 +1374,158 @@ fn hud_held_shoulders_preview_a_page_then_consume_only_one_chord() {
     release(&mut live);
     live.frame(TICK, &[]);
     assert_eq!(live.sim().deck.active_page, 0);
+}
+
+#[test]
+fn m111_hotkey_ownership_separates_squad_story_scout_artstyle_recorder_and_modals() {
+    use crate::{
+        guoman_story_ui::{StoryOverlayState, handle_story_overlay_input},
+        guoman_style::{ActiveArtStyle, GuomanArtStyleLibrary},
+        options_menu::{UserOptionsState, handle_options_menu_input},
+        playtest_recorder::{PlaytestRecorderState, sync_playtest_recorder},
+    };
+    use jianghu_core::{UserOptions, user_options::ArtStyleOption};
+
+    let mut live = Client::new();
+    let e_tmp = PathBuf::from(format!(
+        r"E:\tmp\jianghu\m111_hotkey_test_{}",
+        std::process::id()
+    ));
+    let _ = fs::create_dir_all(&e_tmp);
+    let opts_path = e_tmp.join("user_options.json");
+    let rec_path = e_tmp.join("playtest_rec.json");
+    let _ = fs::remove_file(&opts_path);
+    let _ = fs::remove_file(&rec_path);
+
+    live.world.insert_resource(GuomanArtStyleLibrary::default());
+    live.world
+        .insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+    live.world.insert_resource(StoryOverlayState::default());
+    live.world.insert_resource(UserOptionsState::from_options(
+        UserOptions::default(),
+        opts_path.clone(),
+    ));
+    let mut rec_state =
+        PlaytestRecorderState::from_launch(&e_tmp, None, false, jianghu_core::UiLocale::Zh);
+    rec_state.output_path = rec_path.clone();
+    live.world.insert_resource(rec_state);
+
+    let step_full = |live: &mut Client, keys: &[KeyCode]| {
+        let w = &mut live.world;
+        {
+            let mut input = w.resource_mut::<ButtonInput<KeyCode>>();
+            input.reset_all();
+            for &k in keys {
+                input.press(k);
+            }
+        }
+        w.resource_mut::<Time>()
+            .advance_by(Duration::from_nanos(TICK));
+        w.run_system_cached(handle_world_map_input).unwrap();
+        w.run_system_cached(handle_character_drawer_clicks).unwrap();
+        w.run_system_cached(handle_options_menu_input).unwrap();
+        w.run_system_cached(handle_story_overlay_input).unwrap();
+        w.run_system_cached(step_interactive_live).unwrap();
+        w.run_system_cached(sync_playtest_recorder).unwrap();
+    };
+
+    // 1. SYS-05: Plain [G] cycles M89 companion squad order without opening StoryOverlayState;
+    //    [Ctrl+G] opens StoryOverlayState without mutating squad order.
+    let order_before = live.sim().companion_squad.order;
+    step_full(&mut live, &[KeyCode::KeyG]);
+    assert!(
+        !live.world.resource::<StoryOverlayState>().open,
+        "plain [G] must not hijack gameplay into StoryOverlayState"
+    );
+    assert_ne!(
+        live.sim().companion_squad.order,
+        order_before,
+        "plain [G] must reach M89 companion squad orders"
+    );
+
+    let order_after_plain_g = live.sim().companion_squad.order;
+    step_full(&mut live, &[KeyCode::ControlLeft, KeyCode::KeyG]);
+    assert!(
+        live.world.resource::<StoryOverlayState>().open,
+        "[Ctrl+G] must open StoryOverlayState"
+    );
+    assert_eq!(live.sim().companion_squad.order, order_after_plain_g);
+
+    // 2. SYS-10: While StoryOverlayState is open, pressing [M] must NOT open WorldMapState.
+    step_full(&mut live, &[KeyCode::KeyM]);
+    assert!(
+        !live.world.resource::<WorldMapState>().open,
+        "[M] must respect active StoryOverlayState modal"
+    );
+    assert!(live.world.resource::<StoryOverlayState>().open);
+    step_full(&mut live, &[KeyCode::Escape]);
+    assert!(!live.world.resource::<StoryOverlayState>().open);
+
+    // Also verify [O] Options modal blocks [M] World Map.
+    step_full(&mut live, &[KeyCode::KeyO]);
+    assert!(live.world.resource::<UserOptionsState>().open);
+    step_full(&mut live, &[KeyCode::KeyM]);
+    assert!(
+        !live.world.resource::<WorldMapState>().open,
+        "[M] must respect active UserOptionsState modal"
+    );
+    step_full(&mut live, &[KeyCode::Escape]);
+    assert!(!live.world.resource::<UserOptionsState>().open);
+
+    // 3. SYS-07: Plain [F8] triggers scout without toggling ActiveArtStyle;
+    //    [Ctrl+F8] toggles ActiveArtStyle without firing scout.
+    let style_before = live.world.resource::<ActiveArtStyle>().style;
+    let log_before_f8 = live.sim().log.len();
+    step_full(&mut live, &[KeyCode::F8]);
+    assert_eq!(
+        live.world.resource::<ActiveArtStyle>().style,
+        style_before,
+        "plain [F8] must not toggle ActiveArtStyle"
+    );
+    assert!(
+        live.sim().log.len() > log_before_f8,
+        "plain [F8] must trigger scout_pressed pulse & log"
+    );
+
+    let log_before_ctrl_f8 = live.sim().log.len();
+    step_full(&mut live, &[KeyCode::ControlLeft, KeyCode::F8]);
+    assert_eq!(
+        live.world.resource::<ActiveArtStyle>().style,
+        ArtStyleOption::SongPhotoreal,
+        "[Ctrl+F8] must toggle ActiveArtStyle"
+    );
+    assert_eq!(
+        live.sim().log.len(),
+        log_before_ctrl_f8,
+        "[Ctrl+F8] must NOT simultaneously fire scout_pressed"
+    );
+
+    // 4. SYS-06: [Shift+F12] toggles PlaytestRecorderState without opening [F12] Anatomy HUD;
+    //    plain [F12] toggles Anatomy HUD without stopping/starting recorder.
+    assert!(!live.world.resource::<SongAnatomyHudState>().open);
+    assert!(!live.world.resource::<PlaytestRecorderState>().active);
+    step_full(&mut live, &[KeyCode::ShiftLeft, KeyCode::F12]);
+    assert!(
+        live.world.resource::<PlaytestRecorderState>().active,
+        "[Shift+F12] must start PlaytestRecorderState"
+    );
+    assert!(
+        !live.world.resource::<SongAnatomyHudState>().open,
+        "[Shift+F12] must NOT simultaneously open [F12] SongAnatomyHudState"
+    );
+
+    step_full(&mut live, &[KeyCode::F12]);
+    assert!(
+        live.world.resource::<SongAnatomyHudState>().open,
+        "plain [F12] must open SongAnatomyHudState"
+    );
+    assert!(
+        live.world.resource::<PlaytestRecorderState>().active,
+        "plain [F12] must leave PlaytestRecorderState untouched"
+    );
+
+    // Stop recorder cleanly & remove scratch files on E:\tmp\jianghu
+    step_full(&mut live, &[KeyCode::ShiftLeft, KeyCode::F12]);
+    assert!(!live.world.resource::<PlaytestRecorderState>().active);
+    let _ = fs::remove_dir_all(&e_tmp);
 }

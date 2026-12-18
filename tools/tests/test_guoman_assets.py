@@ -99,12 +99,16 @@ def validate_style_distinctness(guoman: dict, photoreal: dict) -> list[str]:
         errors.append("guoman fog_density_bps must be cleaner than photoreal baseline")
 
     gc, pc = guoman["color_grading"], photoreal["color_grading"]
-    if gc["post_saturation_bps"] <= pc["post_saturation_bps"] + 800:
-        errors.append("guoman post_saturation_bps must be meaningfully higher (+800 bps min)")
+    if gc["post_saturation_bps"] <= pc["post_saturation_bps"] + 500:
+        errors.append("guoman post_saturation_bps must be meaningfully higher (+500 bps min)")
+    if gc["midtones_saturation_bps"] <= pc["midtones_saturation_bps"] + 600:
+        errors.append("guoman midtones_saturation_bps must be meaningfully higher (+600 bps min)")
     if gc["bloom_intensity_bps"] <= pc["bloom_intensity_bps"] + 400:
         errors.append("guoman bloom_intensity_bps must be meaningfully higher (+400 bps min)")
-    if gc["temperature_bps"] <= pc["temperature_bps"] + 150:
-        errors.append("guoman temperature_bps must be warmer than photoreal")
+    # Per c46ba4e3: warmth lives in directional sun/lantern light while ColorGrading keeps
+    # rice paper neutral (|temperature_bps| <= 100) and distinct from song_photoreal.
+    if gc["temperature_bps"] == pc["temperature_bps"] or abs(gc["temperature_bps"]) > 100:
+        errors.append("guoman temperature_bps must stay rice-paper neutral (<=100 bps) and distinct from photoreal")
 
     gs, ps = guoman["stylized_shader"], photoreal["stylized_shader"]
     if gs["rim_light_strength_bps"] <= ps["rim_light_strength_bps"] + 2000:

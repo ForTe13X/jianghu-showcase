@@ -45,6 +45,10 @@ use crate::{
 pub(crate) struct LakeResident(pub u8, pub Option<Handle<WorldAsset>>, Option<Entity>);
 
 impl LakeResident {
+    // Costume and movement are keyed to identity. Zhang's rig is
+    // shared with a second resident who keeps his own cap and gait.
+    pub(crate) const BOATMAN: u8 = 27;
+
     pub(crate) fn new(id: u8, hat: Option<Handle<WorldAsset>>) -> Self {
         Self(id, hat, None)
     }
@@ -54,9 +58,9 @@ impl LakeResident {
 // order. Gu wears a work coat and a woven sun hat instead of a uniform.
 pub(crate) fn lake_role(id: u8) -> Option<usize> {
     match id {
-        24 | 28 => Some(1), // poet and bell keeper
-        25 | 26 => Some(0), // Song and Qian
-        27 | 29 => Some(2), // boatman and silk merchant
+        24 | 28 => Some(1),                    // poet and bell keeper
+        25 | 26 => Some(0),                    // Song and Qian
+        LakeResident::BOATMAN | 29 => Some(2), // boatman and silk merchant
         _ => None,
     }
 }
@@ -409,6 +413,8 @@ pub fn spawn_wave1_single_region(
                 limestone: &curb_stone_mat,
                 stone: &mossy_stone_mat,
                 timber: &timber_pier_mat,
+                paper: &tex.lantern_paper,
+                cloth: &tex.linen_fabric,
                 silt: &silt_bed_mat,
             },
         );
@@ -416,6 +422,10 @@ pub fn spawn_wave1_single_region(
         let basin = lake::WATER;
         let westlake_water_mat = water_materials.add(SongWaterMaterial {
             base: StandardMaterial {
+                // One scene copy for shallow refraction and local reflections.
+                specular_transmission: 0.18,
+                thickness: 0.115,
+                ior: 1.333,
                 base_color: Color::srgba(0.04, 0.27, 0.25, 0.88),
                 perceptual_roughness: 0.11,
                 reflectance: 0.48,
@@ -1246,7 +1256,10 @@ pub fn spawn_wave1_single_region(
         if rc.region == WorldRegionId::LinanWestLake {
             root.insert((
                 crate::actors::presence::Presence::default(),
-                LakeResident::new(rc.id, (rc.id == 27).then(|| tex.glb_gourd_douli.clone())),
+                LakeResident::new(
+                    rc.id,
+                    (rc.id == LakeResident::BOATMAN).then(|| tex.glb_linan_douli.clone()),
+                ),
             ));
         }
     }
@@ -1385,9 +1398,8 @@ pub fn sync_wave1_regional_citizens(
                                         commands.spawn((
                                             ChildOf(piece),
                                             WorldAssetRoot(hat.clone()),
-                                            Transform::from_xyz(0., 0.087, 0.035)
-                                                .with_rotation(Quat::from_rotation_x(-0.052))
-                                                .with_scale(Vec3::splat(0.67)),
+                                            // Baked in the merchant rig's bind head frame.
+                                            Transform::IDENTITY,
                                             Visibility::Inherited,
                                         ));
                                     }

@@ -3,6 +3,10 @@
 //! their triangles. Restoring the input first matters for held poses.
 use bevy::{mesh::skinning::SkinnedMesh, prelude::*};
 
+pub(crate) mod flow;
+pub(crate) mod pleats;
+use pleats::Pleats;
+
 const CHAIN: [usize; 12] = [9, 10, 11, 12, 13, 14, 15, 21, 22, 23, 24, 25];
 const NAMES: [&str; 12] = [
     "Spine",
@@ -24,6 +28,7 @@ pub(crate) struct Sleeves {
     chain: [Entity; 12],
     pelvis: Transform,
     apron: bool,
+    gu: bool,
     hold: [f32; 2],
     last: [Option<([Quat; 2], [Quat; 2])>; 2],
 }
@@ -39,6 +44,8 @@ pub(crate) fn bind(
     mut commands: Commands,
     parts: Query<(&SkinnedMesh, &ChildOf), Added<SkinnedMesh>>,
     names: Query<&Name>,
+    parents: Query<&ChildOf>,
+    residents: Query<&crate::wave1_render::LakeResident>,
 ) {
     for (skin, parent) in &parts {
         if skin.joints.len() != 27 {
@@ -47,6 +54,23 @@ pub(crate) fn bind(
         let Ok(n) = names.get(parent.parent()) else {
             continue;
         };
+        if n.as_str() == flow::NODE {
+            if let Some(&head) = skin
+                .joints
+                .iter()
+                .find(|&&e| names.get(e).is_ok_and(|n| n.as_str() == "Head"))
+            {
+                commands.entity(parent.parent()).try_insert(flow::Ties {
+                    head,
+                    swing: default(),
+                });
+            }
+            continue;
+        }
+        if let Some(panel) = Pleats::bind(n.as_str(), skin, &names) {
+            commands.entity(parent.parent()).try_insert(panel);
+            continue;
+        }
         // A single right cuff per fitted actor. Dimensions are in metres,
         // independent of where and at what scale the instance was placed.
         let (height, depth, pitch, apron) = match n.as_str() {
@@ -68,6 +92,12 @@ pub(crate) fn bind(
                 chain,
                 pelvis,
                 apron,
+                gu: apron
+                    && parents.iter_ancestors(skin.joints[0]).any(|e| {
+                        residents
+                            .get(e)
+                            .is_ok_and(|who| who.0 == crate::wave1_render::LakeResident::BOATMAN)
+                    }),
                 hold: [0.; 2],
                 last: [None; 2],
             });
@@ -154,6 +184,23 @@ fn open(
     (swing != Quat::IDENTITY || bend != Quat::IDENTITY).then_some([swing, bend])
 }
 
+// Gu carries his arms close until the cuff actually approaches the
+// travelling hand or the pouch. Work on the already-opened chain so
+// the fingers get to keep their clearance on the backswing.
+fn walking([a, e, w, f, _]: [Vec3; 5], [swing, bend]: [Quat; 2], side: f32) -> [Quat; 2] {
+    let elbow = a + swing * (e - a);
+    let wrist = elbow + bend * (w - e);
+    let fingers = elbow + bend * (f - e);
+    let away = smooth(0.039, 0.132, (elbow.z + 0.063).abs());
+    let tuck = 0.030 + away * 0.012;
+    let follow =
+        (0.64 * (side * wrist.x - 0.317)).clamp(0., 0.016) * smooth(0.295, 0.342, side * fingers.x);
+    [
+        tilt(elbow - a, -side * tuck) * swing,
+        tilt(wrist - elbow, side * (tuck - follow)) * bend,
+    ]
+}
+
 pub(crate) fn restore(mut rigs: Query<&mut Sleeves>, mut limbs: Query<&mut Transform>) {
     for mut rig in &mut rigs {
         for (arm, start) in [3, 8].into_iter().enumerate() {
@@ -170,7 +217,14 @@ pub(crate) fn restore(mut rigs: Query<&mut Sleeves>, mut limbs: Query<&mut Trans
     }
 }
 
-pub(crate) fn fit(mut rigs: Query<&mut Sleeves>, mut limbs: Query<&mut Transform>) {
+pub(crate) fn fit(
+    mut rigs: Query<&mut Sleeves>,
+    mut limbs: Query<&mut Transform>,
+    mut cloth: Query<(&Pleats, &mut MorphWeights)>,
+) {
+    for (panel, mut weights) in &mut cloth {
+        panel.fit(&mut weights, &limbs);
+    }
     for mut rig in &mut rigs {
         let protected = std::mem::take(&mut rig.hold);
         let Ok(mut joints) = limbs.get_many_mut(rig.chain) else {
@@ -197,7 +251,12 @@ pub(crate) fn fit(mut rigs: Query<&mut Sleeves>, mut limbs: Query<&mut Transform
                 fingers.transform_point(Vec3::Y * 0.073),
             ];
             let side = if arm == 0 { 1. } else { -1. };
-            let Some([swing, bend]) = open(points, side, rig.apron, protected[arm]) else {
+            let opening = open(points, side, rig.apron, protected[arm]);
+            let [swing, bend] = if rig.gu && protected[arm] == 0. {
+                walking(points, opening.unwrap_or([Quat::IDENTITY; 2]), side)
+            } else if let Some(rotations) = opening {
+                rotations
+            } else {
                 continue;
             };
             let raw = [joints[start].rotation, joints[start + 1].rotation];
@@ -242,6 +301,31 @@ mod tests {
         }
         assert_eq!(tilt(Vec3::X, 0.1), Quat::IDENTITY);
         assert_eq!(tilt(Vec3::ZERO, -0.1), Quat::IDENTITY);
+    }
+
+    #[test]
+    fn linan_gu_walks_with_lower_elbows_and_keeps_the_fingers_clear() {
+        // Near the sash on a forward step. At full reach there is
+        // room to bring the hand in. No scaling of the forearm.
+        let step = [
+            Vec3::new(0.190, 1.342, -0.063),
+            Vec3::new(0.314, 1.134, -0.045),
+            Vec3::new(0.372, 0.914, 0.035),
+            Vec3::new(0.363, 0.814, 0.053),
+            Vec3::ZERO,
+        ];
+        for side in [-1., 1.] {
+            let p = step.map(|v| v * Vec3::new(side, 1., 1.));
+            let [a, e, w, f, _] = p;
+            let [q, d] = walking(p, [Quat::IDENTITY; 2], side);
+            let elbow = a + q * (e - a);
+            let wrist = elbow + d * (w - e);
+            let fingers = elbow + d * (f - e);
+            assert!((side * elbow.x - 0.284).abs() < 1e-5);
+            assert!((side * wrist.x - 0.356).abs() < 1e-5);
+            assert!(elbow.y < e.y && side * fingers.x > 0.330);
+            assert!((elbow.distance(wrist) - e.distance(w)).abs() < 1e-6);
+        }
     }
 
     #[test]
@@ -290,6 +374,7 @@ mod tests {
             chain,
             pelvis: Transform::IDENTITY,
             apron: true,
+            gu: false,
             hold: [0.; 2],
             last: [None; 2],
         });

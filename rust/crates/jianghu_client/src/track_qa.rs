@@ -52,6 +52,46 @@ fn linan_trace_keeps_ten_face_channels_with_or_without_a_grip() {
     assert_eq!(crossing_face(&values), None);
 }
 
+// A four-weight observation from each actual mesh node. Do not infer
+// cloth behaviour from the knee when validating a rig.
+#[derive(Default, Serialize)]
+#[serde(transparent)]
+struct Drape([Option<[f32; 4]>; 3]);
+
+impl Drape {
+    fn empty(&self) -> bool {
+        self.0.iter().all(Option::is_none)
+    }
+
+    fn read(&mut self, name: &str, weights: &MorphWeights) {
+        if let Some(slot) = crate::actors::sleeves::pleats::panel(name) {
+            self.0[slot] = weights.weights().try_into().ok();
+        }
+    }
+}
+
+// Read both layers independently. Inferring the fold from the first
+// surface can conceal a missing or differently bound second layer.
+#[derive(Default, Serialize)]
+#[serde(transparent)]
+struct Vent([Option<[f32; 2]>; 2]);
+
+impl Vent {
+    fn empty(&self) -> bool {
+        self.0.iter().all(Option::is_none)
+    }
+
+    fn full(&self) -> bool {
+        self.0.iter().all(Option::is_some)
+    }
+
+    fn read(&mut self, name: &str, weights: &MorphWeights) {
+        if let Some(slot) = crate::actors::sleeves::pleats::travel_layer(name) {
+            self.0[slot] = weights.weights().try_into().ok();
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct CrossingPose {
     archetype: usize,
@@ -63,6 +103,14 @@ struct CrossingPose {
     head_dir: Option<[f32; 3]>,
     eye_dir: Option<[f32; 3]>,
     face: Option<[f32; 10]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    boatman_profile: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grip: Option<f32>,
+    garment_pose: Option<Vec<[f32; 12]>>,
+    #[serde(skip_serializing_if = "Drape::empty")]
+    drape: Drape,
+    transported_skin: bool,
     raw_gap_m: Option<f32>,
     sole_m: Option<SoleSamples>,
     planted: [Option<usize>; 2],
@@ -85,13 +133,60 @@ fn sample_shoes(f: &LakeFeet, globals: &Query<&GlobalTransform>) -> Option<SoleS
 }
 
 #[derive(Serialize)]
+struct ArtSample {
+    target: &'static str,
+    guoman_blend: f32,
+}
+
+impl From<&crate::guoman_style::ActiveArtStyle> for ArtSample {
+    fn from(active: &crate::guoman_style::ActiveArtStyle) -> Self {
+        Self {
+            target: active.style.as_id(),
+            guoman_blend: active.guoman_blend,
+        }
+    }
+}
+
+#[test]
+fn art_trace_distinguishes_target_from_current_blend() {
+    use jianghu_core::user_options::ArtStyleOption;
+    let mut active = crate::guoman_style::ActiveArtStyle::new(ArtStyleOption::SongPhotoreal);
+    let before = ArtSample::from(&active);
+    assert_eq!(before.target, "song_photoreal");
+    assert_eq!(before.guoman_blend, 0.0);
+    active.set_style(ArtStyleOption::GuomanHuijuan, false);
+    active.guoman_blend = 0.375;
+    let during = ArtSample::from(&active);
+    assert_eq!(during.target, "guoman_huijuan");
+    assert_eq!(during.guoman_blend, 0.375);
+}
+
+// Counts describe the procedural probes. Track actual bone and root positions
+// separately so a zero probe residual can never stand in for mesh clearance.
+#[derive(Serialize)]
+struct CrowdSample {
+    step: u64,
+    actors: u32,
+    off_region_roots: u32,
+    probes: u32,
+    adjusted_roots: u32,
+    rejected_roots: u32,
+    #[serde(skip_serializing_if = "crate::zeroclip_runtime::Contacts::empty")]
+    contacts: crate::zeroclip_runtime::Contacts,
+    max_applied_mm: f32,
+    probe_residual_mm: f32,
+}
+
+#[derive(Serialize)]
 struct RegionalAnimation {
     id: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pose: Option<CrossingPose>,
     x_mm: i32,
     z_mm: i32,
+    root_x_m: f32,
     root_y_m: f32,
+    root_z_m: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     floor_mm: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -107,13 +202,19 @@ struct CompanionSample {
     id: usize,
     x_mm: i32,
     z_mm: i32,
+    root_x_m: f32,
     root_y_m: f32,
+    root_z_m: f32,
     floor_mm: Option<i32>,
     clip: Option<usize>,
     seek_s: Option<f32>,
     weight: Option<f32>,
     // Measure actual boot separation independently of clip selection.
     boot_span_m: Option<f32>,
+    requested_lift_m: Option<[Option<f32>; 2]>,
+    weight_shift_xz_m: Option<[f32; 2]>,
+    sole_m: Option<SoleSamples>,
+    planted: [Option<usize>; 2],
     surface: Option<SoleCoverage>,
 }
 
@@ -124,11 +225,23 @@ struct LakeSample {
     hero_clip: Option<usize>,
     hero_seek_s: Option<f32>,
     raw_gap_m: Option<f32>,
+    requested_lift_m: Option<[Option<f32>; 2]>,
+    weight_shift_xz_m: Option<[f32; 2]>,
     // Heel and toe in local lake x,z, with signed support clearance as y.
     sole_m: Option<SoleSamples>,
     deck_sole_m: Option<SoleSamples>,
     surface: Option<SoleCoverage>,
     deck_surface: Option<SoleCoverage>,
+    // One palette per subject, only during a lake recording. Read the
+    // propagated skin, independent of the foot or gaze solver's intent.
+    traveller: Option<Vec<[f32; 12]>>,
+    face: Option<[f32; 10]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lock_bend: Option<[f32; 3]>,
+    #[serde(skip_serializing_if = "Vent::empty")]
+    vent: Vent,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grip: Option<f32>,
     arch_cut: u8,
     planted: [Option<usize>; 2],
     companions: Vec<CompanionSample>,
@@ -151,11 +264,15 @@ type CrossingViews<'w, 's> = (
 // Read the bound graph and main playing node after Bevy advances the pose.
 // Missing descendants are explicitly unknown. This does not prove visibility,
 // deformation or contact. Use the actor ID to compare against the actual shot.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sample_regional_animation(
     sim: Res<SimRes>,
     time: Res<Time>,
-    library: Option<Res<Hm08AnimLibrary>>,
+    (library, projection, style): (
+        Option<Res<Hm08AnimLibrary>>,
+        Option<Res<crate::zeroclip_runtime::ZeroClipRuntimeTelemetry>>,
+        Option<Res<crate::guoman_style::ActiveArtStyle>>,
+    ),
     mut recorder: Option<ResMut<LifetimeTrackRecorder>>,
     roots: Query<(Entity, &Wave1RegionalCitizenVis, &Transform)>,
     children: Query<&Children>,
@@ -167,6 +284,7 @@ pub fn sample_regional_animation(
         &bevy::mesh::skinning::SkinnedMesh,
         &ViewVisibility,
         Option<&MeshMaterial3d<StandardMaterial>>,
+        Option<&crate::actors::skin::Source>,
     )>,
     materials: Res<Assets<StandardMaterial>>,
     images: Res<Assets<Image>>,
@@ -184,6 +302,21 @@ pub fn sample_regional_animation(
         return;
     }
     track.animation_dt_s = Some(time.delta_secs());
+    track.crowd = projection
+        .as_deref()
+        .filter(|p| p.frames_solved > 0)
+        .map(|p| CrowdSample {
+            step: p.frames_solved,
+            actors: p.total_crowd_actors,
+            off_region_roots: p.off_region_roots,
+            probes: p.vertices_tested,
+            adjusted_roots: p.adjusted_roots,
+            rejected_roots: p.rejected_roots,
+            contacts: p.contacts,
+            max_applied_mm: p.max_applied_mm,
+            probe_residual_mm: p.max_residual_penetration_mm,
+        });
+    track.art_style = style.as_deref().map(ArtSample::from);
     track.regional_animation.clear();
     for (entity, vis, transform) in &roots {
         let Some(citizen) = sim.0.life_sim.regional_citizens.get(vis.citizen_idx) else {
@@ -220,18 +353,33 @@ pub fn sample_regional_animation(
                 head_dir: None,
                 eye_dir: None,
                 face: None,
+                boatman_profile: None,
+                grip: None,
+                garment_pose: None,
+                drape: Drape::default(),
+                transported_skin: false,
                 raw_gap_m: None,
                 sole_m: None,
                 surface: None,
                 planted: [None; 2],
             };
             for desc in children.iter_descendants(entity) {
-                if let Ok((skin, visibility, material)) = skins.get(desc) {
+                if let Ok((skin, visibility, material, original)) = skins.get(desc) {
+                    pose.transported_skin |= original.is_some_and(|s| s.is_skin());
+                    if pose.garment_pose.is_none() && skin.joints.len() == 27 {
+                        pose.garment_pose = skin
+                            .joints
+                            .iter()
+                            .map(|&id| globals.get(id).ok().map(|g| g.affine().to_cols_array()))
+                            .collect();
+                    }
                     pose.meshes += 1;
                     pose.visible_in_any_view += usize::from(visibility.get());
                     pose.skin_joints = pose.skin_joints.max(skin.joints.len());
                     if let Some(map) = material
-                        .and_then(|m| materials.get(m.id()))
+                        .map(|m| m.id())
+                        .or_else(|| original.map(|s| s.id()))
+                        .and_then(|id| materials.get(id))
                         .and_then(|m| m.normal_map_texture.as_ref())
                     {
                         pose.normal_slots += 1;
@@ -243,6 +391,9 @@ pub fn sample_regional_animation(
                     }
                 }
                 if let Ok((name, weights)) = names.get(desc) {
+                    if let Some(w) = weights {
+                        pose.drape.read(name.as_str(), w);
+                    }
                     let direction = |axis: Vec3| {
                         globals.get(desc).ok().map(|tf| {
                             (transform.rotation.inverse() * (tf.rotation() * axis)).to_array()
@@ -251,8 +402,17 @@ pub fn sample_regional_animation(
                     match name.as_str() {
                         "Head" => pose.head_dir = direction(Vec3::Z),
                         "Eye.L" => pose.eye_dir = direction(Vec3::Y),
-                        "song_merchant_zhang_27j_BodyMesh" => {
-                            pose.face = weights.and_then(|w| crossing_face(w.weights()));
+                        crate::actors::presence::SELLER_BODY => {
+                            if let Some(w) = weights
+                                && crate::actors::presence::known_face(
+                                    w.weights().len(),
+                                    Some(name.as_str()),
+                                )
+                            {
+                                pose.face = w.weights()[..10].try_into().ok();
+                                pose.boatman_profile = w.weights().get(11).copied();
+                                pose.grip = w.weights().get(10).copied();
+                            }
                         }
                         _ => {}
                     }
@@ -279,7 +439,9 @@ pub fn sample_regional_animation(
             id: citizen.id,
             x_mm: citizen.x_mm,
             z_mm: citizen.z_mm,
+            root_x_m: transform.translation.x,
             root_y_m: transform.translation.y,
+            root_z_m: transform.translation.z,
             walk: sample.map(|(walking, _)| walking),
             seek_s: sample.map(|(_, clip)| clip.seek_time()),
             weight: sample.map(|(_, clip)| clip.weight()),
@@ -318,23 +480,28 @@ pub fn sample_regional_animation(
                 Some((clip, a.seek_time(), a.weight()))
             });
             let (x_mm, z_mm) = (member.x_mm, member.z_mm);
+            let stance = sample
+                .and(vis.player)
+                .and_then(|e| feet.get(e).ok())
+                .map(|(_, f)| f);
             companions.push(CompanionSample {
                 id: vis.idx,
                 x_mm,
                 z_mm,
+                root_x_m: tf.translation.x,
                 root_y_m: tf.translation.y,
+                root_z_m: tf.translation.z,
                 floor_mm: jianghu_world::linan::support(x_mm, z_mm).map(|s| s.y_mm),
                 clip: sample.map(|s| s.0),
                 seek_s: sample.map(|s| s.1),
                 weight: sample.map(|s| s.2),
-                surface: sample
-                    .and(vis.player)
-                    .and_then(|e| feet.get(e).ok())
-                    .and_then(|(_, f)| f.surfaces(&globals, |p| f.clearance(p))),
-                boot_span_m: sample
-                    .and(vis.player)
-                    .and_then(|e| feet.get(e).ok())
-                    .and_then(|(_, f)| f.endpoints(&globals))
+                surface: stance.and_then(|f| f.surfaces(&globals, |p| f.clearance(p))),
+                requested_lift_m: stance.map(LakeFeet::requested_lift),
+                weight_shift_xz_m: stance.filter(|f| f.before.is_some()).map(LakeFeet::shift),
+                sole_m: stance.and_then(|f| sample_shoes(f, &globals)),
+                planted: stance.map_or([None; 2], LakeFeet::planted),
+                boot_span_m: stance
+                    .and_then(|f| f.endpoints(&globals))
                     .map(|p| (p[0][0].midpoint(p[0][1])).distance(p[1][0].midpoint(p[1][1]))),
             });
         }
@@ -384,12 +551,54 @@ pub fn sample_regional_animation(
             let surface = f.surfaces(&globals, |p| in_bay(p).map(|q| q.y));
             Some((points.map(|pair| pair.map(|p| p.to_array())), surface))
         });
+        let mut traveller = None;
+        let mut face = None;
+        let mut lock_bend = None;
+        let mut vent = Vent::default();
+        let mut grip = None;
+        if let Some(rig) = rig {
+            for child in children.iter_descendants(rig.root()) {
+                if traveller.is_none()
+                    && let Ok((skin, _, _, _)) = skins.get(child)
+                    && skin.joints.len() == 27
+                {
+                    traveller = skin
+                        .joints
+                        .iter()
+                        .map(|&id| globals.get(id).ok().map(|g| g.affine().to_cols_array()))
+                        .collect();
+                }
+                if let Ok((name, Some(weights))) = names.get(child) {
+                    vent.read(name.as_str(), weights);
+                    match name.as_str() {
+                        "song_hero_xingzhe_27j_BodyMesh" => {
+                            face = crossing_face(weights.weights());
+                            grip = weights.weights().get(10).copied();
+                        }
+                        crate::actors::sleeves::flow::NODE => {
+                            lock_bend = weights.weights().try_into().ok()
+                        }
+                        _ => (),
+                    }
+                }
+                if traveller.is_some() && face.is_some() && lock_bend.is_some() && vent.full() {
+                    break;
+                }
+            }
+        }
         track.lake = Some(LakeSample {
+            traveller,
+            face,
+            lock_bend,
+            vent,
+            grip,
             x_mm: sim.0.player.x_mm,
             z_mm: sim.0.player.z_mm,
             hero_clip: player.map(|a| a.1),
             hero_seek_s: player.map(|a| a.2),
             raw_gap_m,
+            requested_lift_m: rig.map(LakeFeet::requested_lift),
+            weight_shift_xz_m: rig.filter(|f| f.before.is_some()).map(LakeFeet::shift),
             sole_m,
             surface,
             deck_surface: deck.and_then(|a| a.1),
@@ -437,6 +646,10 @@ struct TrackFrameRecord<'a> {
     animation_dt_s: Option<f32>,
     #[serde(skip_serializing_if = "slice_empty")]
     regional_animation: &'a [RegionalAnimation],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    crowd: Option<&'a CrowdSample>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    art_style: Option<&'a ArtSample>,
     hp: i32,
     max_hp: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -466,6 +679,8 @@ pub struct LifetimeTrackRecorder {
     finalized: bool,
     animation_dt_s: Option<f32>,
     regional_animation: Vec<RegionalAnimation>,
+    crowd: Option<CrowdSample>,
+    art_style: Option<ArtSample>,
     lake: Option<LakeSample>,
     shop: Option<shop::CounterFrame>,
 }
@@ -520,6 +735,8 @@ impl LifetimeTrackRecorder {
             finalized: false,
             animation_dt_s: None,
             regional_animation: Vec::new(),
+            crowd: None,
+            art_style: None,
             lake: None,
             shop: None,
         })
@@ -684,6 +901,8 @@ impl LifetimeTrackRecorder {
             keyframe,
             animation_dt_s: self.animation_dt_s,
             regional_animation: &self.regional_animation,
+            crowd: self.crowd.as_ref(),
+            art_style: self.art_style.as_ref(),
             hp: sim.player.hp,
             max_hp: sim.player.max_hp,
             lake: self.lake.as_ref(),

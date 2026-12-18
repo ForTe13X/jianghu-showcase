@@ -292,6 +292,105 @@ fn wrapper(s: &mut Shop, i: u8) {
     }
 }
 
+// The street runs immediately behind the shopkeeper's west screen. Let the
+// head rail breathe, but back the middle with a painted silk leaf so the
+// hand and the small pastry have a quiet field during the exchange.
+// Both sides share the existing paper batch with the seals and wrappers.
+fn west_screen(s: &mut Shop) {
+    let side = shop::SIDE;
+    let x = m(side.centre.0);
+    let z = m(side.centre.1);
+    let half = m(side.half.1);
+    let at = |u: f32, v: f32| Vec3::new(x, v, z + u);
+    s.frame.block(
+        at(0., 0.39),
+        Vec3::new(2. * m(side.half.0), 0.78, 2. * half),
+    );
+    let stiles = half - 0.037;
+    for hand in [-1., 1.] {
+        let line = stiles * hand;
+        s.frame.block(at(line, 1.55), Vec3::new(0.088, 1.54, 0.074));
+        s.gilt
+            .block(at(line, 0.823), Vec3::new(0.095, 0.020, 0.065));
+    }
+    for y in [0.816, 1.973] {
+        s.oak.block(at(0., y), Vec3::new(0.073, 0.072, 2. * stiles));
+    }
+    s.cinnabar
+        .block(at(0., 2.365), Vec3::new(0.128, 0.089, 2. * half));
+    // A narrow upper light. Alternate long and short returns at its
+    // corners. No bar crosses either face at conversation height.
+    for k in -2..=2 {
+        let u = 0.226 * k as f32;
+        s.oak.block(at(u, 2.165), Vec3::new(0.044, 0.313, 0.031));
+        for hand in [-1., 1.] {
+            let a = u + hand * 0.080;
+            let y = if (k + 2) % 2 == 0 { 2.09 } else { 2.24 };
+            s.oak
+                .block(at(u + hand * 0.047, y), Vec3::new(0.032, 0.021, 0.071));
+            s.oak.block(at(a, 2.165), Vec3::new(0.032, 0.172, 0.018));
+        }
+    }
+
+    // Paint a near bank, two ridges and the light between them as
+    // continuous strips. Leave the top third open and keep the nearest
+    // bank low. Vary height and pigment independently along each line.
+    let course = |u: f32| {
+        let near = 0.976 + 0.044 * (3.9 * u + 0.37).cos() + 0.009 * (14.2 * u).sin();
+        let far = 1.247 - 0.123 * (3.8 * u).sin()
+            + 0.026 * (13.3 * u + 0.2).cos()
+            + 0.011 * (30.9 * u - 0.37).sin();
+        let high = 1.536
+            + 0.115 * (5.4 * u - 1.37).cos()
+            + 0.032 * (13.7 * u).sin()
+            + 0.010 * (40.3 * u).cos();
+        let shade = 0.91 + 0.08 * (5.1 * u).cos() + 0.018 * (57.7 * u + 0.1).sin();
+        let wash = |height: f32, col: [f32; 3]| {
+            (
+                height,
+                (Vec3::from_array(col) * shade).extend(1.).to_array(),
+            )
+        };
+        [
+            wash(0.844, [0.064, 0.155, 0.268]),
+            wash(near, [0.10, 0.235, 0.395]),
+            wash(near + 0.008, [0.54, 0.71, 1.13]),
+            wash(1.074, [0.39, 0.61, 1.12]),
+            wash(far, [0.12, 0.32, 0.55]),
+            wash(far + 0.018, [0.56, 0.73, 1.16]),
+            wash(high, [0.245, 0.49, 0.86]),
+            wash(high + 0.031, [0.61, 0.782, 1.22]),
+            wash(1.952, [0.413, 0.565, 0.96]),
+        ]
+    };
+    s.linen_tint.resize(s.linen.points.len(), [1.; 4]);
+    let span = half - 0.064;
+    let mut u = -span;
+    let mut left = course(u);
+    for i in 1..=30 {
+        let v = span * (2. * (i as f32 / 30.) - 1.);
+        let right = course(v);
+        for j in 0..left.len() - 1 {
+            let patch = [
+                (at(u, left[j].0), left[j].1),
+                (at(u, left[j + 1].0), left[j + 1].1),
+                (at(v, right[j + 1].0), right[j + 1].1),
+                (at(v, right[j].0), right[j].1),
+            ];
+            for sign in [1., -1.] {
+                let mut quad = patch.map(|(p, colour)| (p + Vec3::X * (0.006 * sign), colour));
+                if sign < 0. {
+                    quad.reverse();
+                }
+                s.linen.face(&quad.map(|(p, _)| p));
+                s.linen_tint.extend(quad.map(|(_, colour)| colour));
+            }
+        }
+        u = v;
+        left = right;
+    }
+}
+
 fn build() -> Shop {
     let mut s = Shop::default();
     sun_blind(&mut s);
@@ -300,7 +399,6 @@ fn build() -> Shop {
     let shelf = shop::SHELF;
     let back = m(shelf.centre.1);
     let width = m(shelf.half.0) * 2.;
-    let side = shop::SIDE;
     // A framed cupboard with a recessed tongue-and-groove back. Leave
     // the eastern opening to the lane clear for the walk home.
     for k in -7..=7 {
@@ -436,22 +534,7 @@ fn build() -> Shop {
             }
         }
     }
-    let side_x = m(side.centre.0);
-    let side_z = m(side.centre.1);
-    s.frame.block(
-        Vec3::new(side_x, 0.39, side_z),
-        Vec3::new(2. * m(side.half.0), 0.78, 2. * m(side.half.1)),
-    );
-    for k in -5..=5 {
-        s.oak.block(
-            Vec3::new(side_x, 1.575, side_z + 0.115 * k as f32),
-            Vec3::new(0.04, 1.59, 0.025),
-        );
-    }
-    s.cinnabar.block(
-        Vec3::new(side_x, 2.365, side_z),
-        Vec3::new(0.128, 0.089, 1.49),
-    );
+    west_screen(&mut s);
     // Deep eaves above the cupboard, well behind the working edge.
     s.frame.block(
         Vec3::new(x, 2.515, back + 0.305),
@@ -518,7 +601,7 @@ fn build() -> Shop {
             .block(front + Vec3::Z * 0.012, Vec3::new(0.039, 0.012, 0.020));
     }
     // One warm lantern lights the left side of the counter.
-    let glow = Vec3::new(side_x, 1.94, z - 0.862);
+    let glow = Vec3::new(m(shop::SIDE.centre.0), 1.94, z - 0.862);
     s.frame.block(
         glow + Vec3::new(0., 0.338, 0.),
         Vec3::new(0.017, 0.192, 0.016),
@@ -848,10 +931,17 @@ pub(crate) fn show_serving(
     if s.active_region != WorldRegionId::QingheTown {
         return;
     }
-    let beat = Beat::new(s.counter);
+    // A cancelled refill returns to its source until the first plate
+    // tick. Thereafter the dish comes back without moving the cake to
+    // a different cup. The reducer alone owns availability and payment.
+    let restoring = actors.iter().find_map(|p| p.setting_down(s.tick));
+    let beat = restoring.unwrap_or_else(|| Beat::new(s.counter));
     let sold = s.counter.phase == Sale::Thanks;
     let taken = sold && s.counter.elapsed > 0;
-    let display = reserve::visible(s);
+    let display = reserve::visible(s)
+        || (restoring.is_some()
+            && beat.replate.is_some()
+            && s.gastronomy.dish_stock[usize::from(jianghu_sim::sim::confection::PASTRY)] > 0);
     let lifted = if taken {
         let helper = transforms.p0();
         actors
@@ -1008,6 +1098,50 @@ mod tests {
                 assert!(p.x.abs() < hw - 0.011 && p.z.abs() < hd - 0.011);
             }
         }
+    }
+
+    #[test]
+    fn qinghe_painted_screen_covers_the_reach_and_stays_within_the_west_side() {
+        let mut s = Shop::default();
+        west_screen(&mut s);
+        let side = shop::SIDE;
+        let (x, z) = (m(side.centre.0), m(side.centre.1));
+        let mut area = [0.; 2];
+        for batch in [&s.frame, &s.gilt, &s.oak, &s.cinnabar, &s.linen] {
+            for [a, b, c] in batch.facets() {
+                for q in [a, b, c] {
+                    assert!(
+                        (q.x - x).abs() <= m(side.half.0) + 1e-5
+                            && (q.z - z).abs() <= m(side.half.1) + 1e-5
+                    );
+                    assert!((-1e-5..=2.41).contains(&q.y));
+                }
+                if std::ptr::eq(batch, &s.linen) {
+                    let normal = (b - a).cross(c - a);
+                    assert!(normal.x.abs() > 0.00001 && normal.x * (a.x - x) > 0.);
+                    area[usize::from(normal.x > 0.)] += normal.x.abs() * 0.5;
+                }
+            }
+        }
+        // Sample from the counter side. The top should still pass light.
+        let covered = |y: f32, dz: f32| {
+            let p = Vec2::new(y, z + dz);
+            s.linen.facets().any(|tri| {
+                let [a, b, c] = tri.map(|q| q.yz());
+                [(a, b), (b, c), (c, a)]
+                    .iter()
+                    .all(|&(a, b)| (b - a).perp_dot(p - a) >= -1e-7)
+            })
+        };
+        for j in -25..=25 {
+            for y in [0.88, 1.06, 1.375, 1.52, 1.73, 1.91] {
+                assert!(covered(y, j as f32 * 0.023));
+            }
+            assert!(!covered(2.14, j as f32 * 0.023));
+        }
+        let expected = (1.952 - 0.844) * 2. * (m(side.half.1) - 0.064);
+        assert!(area.iter().all(|&v| (v - expected).abs() < 0.0001));
+        assert_eq!(s.linen.points.len(), s.linen_tint.len());
     }
 
     #[test]
