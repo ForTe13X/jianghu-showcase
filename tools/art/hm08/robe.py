@@ -216,23 +216,22 @@ def settle(cast, p, w, width):
     # one. An index gradient turned the upper edge back through itself.
     span = width[:19] - width[0]
     require(np.all(np.diff(span) > 0.), "folded pattern")
-    tilt = .475 + .525*span/span[-1]
-    h = (np.maximum(0., delta[:, :19]+7.7)/tilt).max(1)
+    tilt = .52 + .48*span/span[-1]
+    h = (np.maximum(0., delta[:, :19]+3.2)/tilt).max(1)
     h = (h[None, :] - dist2*.011).max(1)
     # Soften high curvature left by the local max.
     for _ in range(3):
         h = np.convolve(np.pad(h, 1, mode="edge"), [.25, .50, .25], mode="valid")
     h *= ease(42., 34., np.arange(43))
-    require(h.max() < 38., 'shoulder height')
+    require(h.max() < 34., 'shoulder height')
     rise = h[:, None]*tilt
     require((rise-delta[:, :19]).min() > 1., 'shoulder clearance')
     p[:43, :19, 1] += rise
     p[:43, 19, 1] += .88*h
     p[:43, 20, 1] -= .21*h
-    # Give the piping room in front of the raised armhole. The last
-    # rows over the shoulder curve into the first rows on the chest.
+    # Give the piping room in front of the raised armhole without floating forward.
     forward = np.exp(-((np.arange(58)-35.)/9.)**2)
-    p[:58, :, 2] += forward[:, None]*6.8
+    p[:58, :, 2] += forward[:, None]*3.0
     # Blend in physical space. Interpolating by column number gave two
     # stitches 0.6 mm apart very different joint weights. Average over
     # the actual shirt by triangle area to allow uneven tessellation.
@@ -275,12 +274,13 @@ def facing(ch, cast, top):
                         (42, -6, .46), (50, -19, .31)]
                 end = 132 if side < 0 else 143
             else:
-                edge = [(-28, -3, .32), (-27, 5, .65), (-26, 8, .99), (-24, 8, .91),
-                        (-22, 7, .37), (-21, 9, .44), (-20, 12, .71), (-18, 13, .97),
-                        (-16, 13, .99), (-15, 12, .51), (-13, 12, .47), (-11, 13, .73),
-                        (3, 14, .83), (8, 13, .76), (10, 12, .42), (12, 12, .46),
-                        (13, 13, 1.), (15, 13, .95), (17, 12, .65), (18, 8, .40),
-                        (19, -2, .24)]
+                # Tailored Song Jiaoling collar profile (cinched cleanly to clavicle/chest; zero 3-4cm float!)
+                edge = [(-28, -2.5, .32), (-27, 2.5, .65), (-26, 4.4, .99), (-24, 4.4, .91),
+                        (-22, 3.8, .37), (-21, 5.0, .44), (-20, 6.4, .71), (-18, 7.0, .97),
+                        (-16, 7.0, .99), (-15, 6.4, .51), (-13, 6.4, .47), (-11, 7.0, .73),
+                        (3, 7.4, .83), (8, 6.8, .76), (10, 6.2, .42), (12, 6.2, .46),
+                        (13, 6.8, 1.), (15, 6.8, .95), (17, 6.2, .65), (18, 4.2, .40),
+                        (19, -2.0, .24)]
                 end = 209 if side < 0 else 397
                 if side > 0 and ch.role in PRINCIPALS:
                     # The longer front fold has to enter the roll of the
@@ -310,8 +310,8 @@ def facing(ch, cast, top):
                 z -= 5.*ease(16., 65., h)
             rise = 0.
             if side > 0:
-                rise = (ease(27., 73., h)*ease(135., 75., h)*7. if inner else
-                        ease(83., 137., h)*ease(254., 184., h)*14.)
+                rise = (ease(27., 73., h)*ease(135., 75., h)*4.5 if inner else
+                        ease(83., 137., h)*ease(254., 184., h)*7.5)
             if not inner and side > 0 and ch.role in PRINCIPALS:
                 # Keep the facing in relief up to the rolled edge, then
                 # bury the cut in the shirt across the entire width.
@@ -323,15 +323,17 @@ def facing(ch, cast, top):
             # Turn the cut edge over the shoulder into a split standing
             # collar, rolling from +Z to +X to -Z in a single strip.
             rad = (75.+.11*u) if inner else (84.+.14*u)
-            turn_y = (31.-.62*u) if inner else (23.-.78*u)
+            turn_y = (31.-.62*u) if inner else (21.-.78*u)
             theta = np.linspace(np.pi/2, 0., 23)[:, None]
-            back_x = (rad+loft)*np.cos(theta)
+            # Anchor horizontal neck ring over shirt shoulder support while keeping low vertical/chest loft
+            ring_loft = loft if inner else np.maximum(loft, 10.5 * ease(-28., -20., u) * ease(19., 17., u))
+            back_x = (rad+ring_loft)*np.cos(theta)
             back_y = turn_y + 3.*np.sin(theta)
             if inner:
                 # Lift the underlap over the trapezius as it turns the
                 # corner. The buried tail still follows the shirt seam.
                 back_y += 6.*np.cos(theta)**3 * ease(1., 19., u)
-            back_z = -105. - ((65. if inner else 72.)+loft)*np.sin(theta)
+            back_z = -105. - ((65. if inner else 72.)+ring_loft)*np.sin(theta)
             # The nape rises inside the collar, several centimetres
             # forward of the widest part of the shoulders.
             if ch.role in PRINCIPALS:

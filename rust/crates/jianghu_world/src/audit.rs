@@ -13,6 +13,11 @@
 use crate::{BuildingId, PropKind, SettlementScene, SongRegionAtlas};
 use std::collections::VecDeque;
 
+/// Minimum interior furnishing density (`props / m²`) required to earn S-grade (`95..=100`).
+pub const ARCHVIZ_S_GRADE_MIN_PROPS_PER_M2: f32 = 0.08;
+/// Density threshold (`props / m²`) below which a habitable hall is flagged as sparse (`SPARSE_HALL`).
+pub const ARCHVIZ_SPARSE_HALL_PROPS_PER_M2: f32 = 0.03;
+
 #[derive(Clone, Debug)]
 pub struct ArchvizDefect {
     pub code: &'static str,
@@ -30,6 +35,7 @@ pub struct ArchvizRoomInspection {
     pub min_span_m: f32,
     pub ceiling_m: f32,
     pub prop_count: usize,
+    pub props_per_m2: f32,
     pub light_sources: usize,
     pub window_walls: usize,
     pub wall_clips: usize,
@@ -48,6 +54,8 @@ pub struct ArchvizReport {
     pub total_wall_clips: usize,
     pub total_prop_overlaps: usize,
     pub total_stair_blocks: usize,
+    pub sparse_rooms: usize,
+    pub zero_lamp_rooms: usize,
     pub total_defects: usize,
 }
 
@@ -62,16 +70,19 @@ impl ArchvizReport {
             self.rooms.len()
         ));
         out.push_str(&format!(
-            "- **综合验房评分**: **`{:.1} / 100`** | 穿墙缺陷: `{}` | 家具重叠: `{}` | 楼梯/动线堵塞: `{}` | 缺陷总计: `{}`\n\n",
+            "- **综合验房评分**: **`{:.1} / 100`** | 穿墙缺陷: `{}` | 家具重叠: `{}` | 楼梯/动线堵塞: `{}` | 空旷大堂(<{:.2}/m²): `{}` | 无灯室: `{}` | 缺陷总计: `{}`\n\n",
             self.overall_score,
             self.total_wall_clips,
             self.total_prop_overlaps,
             self.total_stair_blocks,
+            ARCHVIZ_SPARSE_HALL_PROPS_PER_M2,
+            self.sparse_rooms,
+            self.zero_lamp_rooms,
             self.total_defects
         ));
         out.push_str("## 逐室严格验房评分表\n\n");
-        out.push_str("| 建筑 | 楼层 | 房间名称 | 面积(m²) | 净宽(m) | 层高(m) | 陈设 | 采光/灯 | 穿墙 | 重叠 | 动线 | 评级 | 得分 | 验房批注 |\n");
-        out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---|\n");
+        out.push_str("| 建筑 | 楼层 | 房间名称 | 面积(m²) | 净宽(m) | 层高(m) | 陈设 | 密度(/m²) | 采光/灯 | 穿墙 | 重叠 | 动线 | 评级 | 得分 | 验房批注 |\n");
+        out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---|\n");
         for r in &self.rooms {
             let note = if r.defects.is_empty() {
                 "合格 · 动线通畅、陈设齐备、零穿模".to_owned()
@@ -83,7 +94,7 @@ impl ArchvizReport {
                     .join("; ")
             };
             out.push_str(&format!(
-                "| {} | {}F | {} | {:.1} | {:.2} | {:.2} | {} | {}/{} | {} | {} | {} | **{}** | **{}** | {} |\n",
+                "| {} | {}F | {} | {:.1} | {:.2} | {:.2} | {} | {:.3} | {}/{} | {} | {} | {} | **{}** | **{}** | {} |\n",
                 r.building_zh,
                 r.floor_level + 1,
                 r.room_zh,
@@ -91,6 +102,7 @@ impl ArchvizReport {
                 r.min_span_m,
                 r.ceiling_m,
                 r.prop_count,
+                r.props_per_m2,
                 r.window_walls,
                 r.light_sources,
                 r.wall_clips,
@@ -235,6 +247,8 @@ pub fn audit_interior_archviz(scene: &SettlementScene) -> ArchvizReport {
     let mut total_wall_clips = 0usize;
     let mut total_prop_overlaps = 0usize;
     let mut total_stair_blocks = 0usize;
+    let mut sparse_rooms = 0usize;
+    let mut zero_lamp_rooms = 0usize;
     let mut total_defects = 0usize;
 
     // Gather unified list of (building_id, floor_level, name_zh, min_x, max_x, min_z, max_z)
@@ -491,20 +505,68 @@ pub fn audit_interior_archviz(scene: &SettlementScene) -> ArchvizReport {
             penalty += 12;
         }
 
-        // 6. Lighting / fenestration check
-        if light_sources == 0 && window_walls == 0 {
+        // 6. Furnishings density floor (`props / m²`) — VIS-26 / A2 anti-hollow-hall guard:
+        //    Prevents empty 360 m² halls with 2 props from receiving `100/100 S`.
+        let props_per_m2 = if area_m2 > 0.0 {
+            room_props.len() as f32 / area_m2
+        } else {
+            0.0
+        };
+        if props_per_m2 < ARCHVIZ_SPARSE_HALL_PROPS_PER_M2 {
+            sparse_rooms += 1;
             defects.push(ArchvizDefect {
-                code: "LOW_LIGHTING",
+                code: "SPARSE_HALL",
+                severity: "High",
+                detail: format!(
+                    "陈设密度仅 {:.4} 件/m² (< {:.2} 件/m² 空旷大堂底线，{} 件 / {:.1} m²)",
+                    props_per_m2,
+                    ARCHVIZ_SPARSE_HALL_PROPS_PER_M2,
+                    room_props.len(),
+                    area_m2
+                ),
+            });
+            penalty += 16;
+        } else if props_per_m2 < ARCHVIZ_S_GRADE_MIN_PROPS_PER_M2 {
+            defects.push(ArchvizDefect {
+                code: "LOW_PROP_DENSITY",
                 severity: "Low",
-                detail: "无采光窗且无室内灯火".to_owned(),
+                detail: format!(
+                    "陈设密度 {:.4} 件/m² (< {:.2} 件/m² S级门槛，{} 件 / {:.1} m²)",
+                    props_per_m2,
+                    ARCHVIZ_S_GRADE_MIN_PROPS_PER_M2,
+                    room_props.len(),
+                    area_m2
+                ),
             });
             penalty += 6;
         }
 
+        // 7. Lighting / fenestration check (flags both windowless dark rooms and zero-lamp rooms)
+        if light_sources == 0 {
+            zero_lamp_rooms += 1;
+            if window_walls == 0 {
+                defects.push(ArchvizDefect {
+                    code: "LOW_LIGHTING",
+                    severity: "Medium",
+                    detail: "无采光窗且无室内灯火".to_owned(),
+                });
+                penalty += 10;
+            } else {
+                defects.push(ArchvizDefect {
+                    code: "ZERO_LAMPS",
+                    severity: "Medium",
+                    detail: "仅有采光窗而无室内灯火（夜间失明）".to_owned(),
+                });
+                penalty += 6;
+            }
+        }
+
         let score = (100 - penalty).clamp(0, 100) as u8;
+        let s_grade_eligible =
+            props_per_m2 >= ARCHVIZ_S_GRADE_MIN_PROPS_PER_M2 && light_sources > 0;
         let grade = match score {
-            95..=100 => "S",
-            86..=94 => "A",
+            95..=100 if s_grade_eligible => "S",
+            86..=100 => "A",
             75..=85 => "B",
             60..=74 => "C",
             _ => "D",
@@ -523,6 +585,7 @@ pub fn audit_interior_archviz(scene: &SettlementScene) -> ArchvizReport {
             min_span_m,
             ceiling_m,
             prop_count: room_props.len(),
+            props_per_m2,
             light_sources,
             window_walls,
             wall_clips,
@@ -547,6 +610,8 @@ pub fn audit_interior_archviz(scene: &SettlementScene) -> ArchvizReport {
         total_wall_clips,
         total_prop_overlaps,
         total_stair_blocks,
+        sparse_rooms,
+        zero_lamp_rooms,
         total_defects,
     }
 }
@@ -1439,12 +1504,19 @@ mod tests {
 
         assert!(!arch.rooms.is_empty(), "must inspect habitable rooms");
         assert!(
-            arch.overall_score >= 88.0 && arch.total_stair_blocks == 0,
-            "strict Archviz audit must pass (>=88.0 & 0 stair blocks), got score={:.1}, clips={}, overlaps={}, stair_blocks={}",
+            arch.overall_score >= 95.0
+                && arch.total_wall_clips == 0
+                && arch.total_prop_overlaps == 0
+                && arch.total_stair_blocks == 0
+                && arch.sparse_rooms == 0
+                && arch.zero_lamp_rooms == 0,
+            "strict Archviz audit must pass (>=95.0, 0 clips/overlaps/stair_blocks/sparse/zero_lamp), got score={:.1}, clips={}, overlaps={}, stair_blocks={}, sparse={}, zero_lamp={}",
             arch.overall_score,
             arch.total_wall_clips,
             arch.total_prop_overlaps,
-            arch.total_stair_blocks
+            arch.total_stair_blocks,
+            arch.sparse_rooms,
+            arch.zero_lamp_rooms
         );
         assert!(
             cs2.overall_score >= 92.0 && cs2.carriageway_obstructions == 0,
@@ -1463,5 +1535,236 @@ mod tests {
             "M40 real-world survey compliance audit must pass (>=95.0), got {:.1}",
             survey.overall_score
         );
+    }
+
+    #[test]
+    fn archviz_density_floor_rewards_furnished_rooms_and_flags_sparse_360m2_halls_and_zero_lamp_rooms()
+     {
+        let mut rng = RngService::new(0x5096_2026);
+        let mut scene = SettlementScene::build_qinghe(&mut rng);
+        let arch = audit_interior_archviz(&scene);
+
+        // Positive control: Qinghe Winehouse 1F main hall is densely furnished (>= 0.08 props/m²) & lit -> S grade!
+        let winehouse_hall = arch
+            .rooms
+            .iter()
+            .find(|r| {
+                r.building_zh.contains("清河酒楼")
+                    && r.floor_level == 0
+                    && r.room_zh.contains("大堂")
+            })
+            .expect("Qinghe Winehouse 1F main hall must exist");
+        assert!(
+            winehouse_hall.props_per_m2 >= ARCHVIZ_S_GRADE_MIN_PROPS_PER_M2,
+            "Qinghe Winehouse 1F must meet >= 0.08 props/m², got {:.4}",
+            winehouse_hall.props_per_m2
+        );
+        assert!(winehouse_hall.light_sources > 0);
+        assert_eq!(winehouse_hall.grade, "S");
+        assert_eq!(winehouse_hall.score, 100);
+
+        // Real-world verification: all shipped cutaway rooms meet the density floor & warm lighting
+        // bar honestly (overall >= 95.0, 0 sparse halls, 0 zero-lamp rooms), including Fanlou 1F!
+        assert!(
+            arch.overall_score >= 95.0,
+            "Build Qinghe ArchViz must score >= 95.0 honestly, got {:.1}",
+            arch.overall_score
+        );
+        assert_eq!(
+            arch.sparse_rooms, 0,
+            "Expected 0 sparse halls (< 0.03 props/m²), got {}",
+            arch.sparse_rooms
+        );
+        assert_eq!(
+            arch.zero_lamp_rooms, 0,
+            "Expected 0 zero-lamp rooms, got {}",
+            arch.zero_lamp_rooms
+        );
+        let fanlou_1f = arch
+            .rooms
+            .iter()
+            .find(|r| r.room_zh.contains("樊楼迎宾厅") && r.floor_level == 0)
+            .expect("Fanlou 1F welcome hall must exist");
+        assert!(
+            fanlou_1f.props_per_m2 >= ARCHVIZ_S_GRADE_MIN_PROPS_PER_M2,
+            "Furnished 360 m² Fanlou 1F must meet >= 0.08 props/m², got {:.4}",
+            fanlou_1f.props_per_m2
+        );
+        assert!(fanlou_1f.light_sources > 0);
+        assert_eq!(fanlou_1f.grade, "S");
+        assert!(
+            fanlou_1f.defects.is_empty(),
+            "Furnished Fanlou 1F must have 0 defects, got {:?}",
+            fanlou_1f.defects
+        );
+
+        // Synthetic negative control 1: Empty 360 m² hall with 2 props and 1 lamp -> SPARSE_HALL, NOT S-grade
+        let hall_bid = scene.buildings[0].id;
+        let orig_rooms_len = scene.rooms.len();
+        let orig_props_len = scene.props.len();
+        let orig_lights_len = scene.lights.len();
+        scene.rooms.push(crate::RoomDef {
+            building_id: hall_bid,
+            name_zh: "合成空旷大堂",
+            min_x: 200_000,
+            max_x: 220_000, // 20 m
+            min_z: 200_000,
+            max_z: 218_000, // 18 m -> 360 m²
+        });
+        // Only 2 props in 360 m² -> 0.0056 props/m² (< 0.03)
+        let mut p1 = scene.props[0].clone();
+        p1.building_id = Some(hall_bid);
+        p1.floor_level = 0;
+        p1.kind = PropKind::TeaTable;
+        p1.x_mm = 205_000;
+        p1.z_mm = 205_000;
+        p1.is_destroyed = false;
+        let mut p2 = p1.clone();
+        p2.kind = PropKind::HangingLantern;
+        p2.x_mm = 215_000;
+        p2.z_mm = 213_000;
+        scene.props.push(p1);
+        scene.props.push(p2);
+
+        // Synthetic negative control 2: Well-furnished 25 m² room (4 props = 0.16/m²) but ZERO lamps
+        scene.rooms.push(crate::RoomDef {
+            building_id: hall_bid,
+            name_zh: "合成无灯茶室",
+            min_x: 240_000,
+            max_x: 245_000, // 5 m
+            min_z: 200_000,
+            max_z: 205_000, // 5 m -> 25 m²
+        });
+        for (idx, (dx, dz)) in [
+            (1_000, 1_000),
+            (4_000, 1_000),
+            (1_000, 4_000),
+            (4_000, 4_000),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut pr = scene.props[0].clone();
+            pr.building_id = Some(hall_bid);
+            pr.floor_level = 0;
+            pr.kind = if idx == 0 {
+                PropKind::TeaTable
+            } else {
+                PropKind::WoodBench
+            };
+            pr.x_mm = 240_000 + dx;
+            pr.z_mm = 200_000 + dz;
+            pr.is_destroyed = false;
+            scene.props.push(pr);
+        }
+
+        // Synthetic negative control 3: Moderate-density 50 m² room (2 props = 0.04/m², between 0.03 and 0.08) + lamp
+        scene.rooms.push(crate::RoomDef {
+            building_id: hall_bid,
+            name_zh: "合成低密茶堂",
+            min_x: 260_000,
+            max_x: 270_000, // 10 m
+            min_z: 200_000,
+            max_z: 205_000, // 5 m -> 50 m²
+        });
+        let mut m1 = scene.props[0].clone();
+        m1.building_id = Some(hall_bid);
+        m1.floor_level = 0;
+        m1.kind = PropKind::TeaTable;
+        m1.x_mm = 263_000;
+        m1.z_mm = 202_500;
+        m1.is_destroyed = false;
+        let mut m2 = m1.clone();
+        m2.kind = PropKind::HangingLantern;
+        m2.x_mm = 267_000;
+        m2.z_mm = 202_500;
+        scene.props.push(m1);
+        scene.props.push(m2);
+
+        // Synthetic positive control 4: Furnished 25 m² room (3 props = 0.12/m² >= 0.08) + HangingLantern -> 100/100 S
+        scene.rooms.push(crate::RoomDef {
+            building_id: hall_bid,
+            name_zh: "合成精装茶堂",
+            min_x: 280_000,
+            max_x: 285_000, // 5 m
+            min_z: 200_000,
+            max_z: 205_000, // 5 m -> 25 m²
+        });
+        for (kind, dx, dz) in [
+            (PropKind::TeaTable, 1_200, 1_200),
+            (PropKind::WoodBench, 3_600, 1_200),
+            (PropKind::HangingLantern, 2_500, 3_600),
+        ] {
+            let mut pr = scene.props[0].clone();
+            pr.building_id = Some(hall_bid);
+            pr.floor_level = 0;
+            pr.kind = kind;
+            pr.x_mm = 280_000 + dx;
+            pr.z_mm = 200_000 + dz;
+            pr.is_destroyed = false;
+            scene.props.push(pr);
+        }
+
+        let synth = audit_interior_archviz(&scene);
+
+        let sparse_room = synth
+            .rooms
+            .iter()
+            .find(|r| r.room_zh == "合成空旷大堂")
+            .expect("synthetic sparse hall inspected");
+        assert!(sparse_room.props_per_m2 < ARCHVIZ_SPARSE_HALL_PROPS_PER_M2);
+        assert!(sparse_room.defects.iter().any(|d| d.code == "SPARSE_HALL"));
+        assert_ne!(sparse_room.grade, "S");
+        assert!(sparse_room.score <= 84);
+
+        let unlit_room = synth
+            .rooms
+            .iter()
+            .find(|r| r.room_zh == "合成无灯茶室")
+            .expect("synthetic zero-lamp room inspected");
+        assert_eq!(unlit_room.light_sources, 0);
+        assert!(
+            unlit_room
+                .defects
+                .iter()
+                .any(|d| d.code == "ZERO_LAMPS" || d.code == "LOW_LIGHTING"),
+            "Zero-lamp room must flag ZERO_LAMPS/LOW_LIGHTING, got {:?}",
+            unlit_room.defects
+        );
+        assert_ne!(unlit_room.grade, "S");
+
+        let mid_room = synth
+            .rooms
+            .iter()
+            .find(|r| r.room_zh == "合成低密茶堂")
+            .expect("synthetic low-density room inspected");
+        assert!(mid_room.props_per_m2 >= ARCHVIZ_SPARSE_HALL_PROPS_PER_M2);
+        assert!(mid_room.props_per_m2 < ARCHVIZ_S_GRADE_MIN_PROPS_PER_M2);
+        assert!(
+            mid_room
+                .defects
+                .iter()
+                .any(|d| d.code == "LOW_PROP_DENSITY")
+        );
+        assert_ne!(mid_room.grade, "S");
+
+        let rich_room = synth
+            .rooms
+            .iter()
+            .find(|r| r.room_zh == "合成精装茶堂")
+            .expect("synthetic furnished room inspected");
+        assert!(rich_room.props_per_m2 >= ARCHVIZ_S_GRADE_MIN_PROPS_PER_M2);
+        assert!(rich_room.light_sources >= 1);
+        assert!(
+            rich_room.defects.is_empty(),
+            "Expected 0 defects, got {:?}",
+            rich_room.defects
+        );
+        assert_eq!(rich_room.grade, "S");
+        assert_eq!(rich_room.score, 100);
+
+        scene.rooms.truncate(orig_rooms_len);
+        scene.props.truncate(orig_props_len);
+        scene.lights.truncate(orig_lights_len);
     }
 }

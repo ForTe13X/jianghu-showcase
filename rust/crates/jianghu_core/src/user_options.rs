@@ -10,18 +10,27 @@
 //!   (`from_json`) using pure Rust `std`.
 //! - Anchored by a BLAKE3 `StateHash`-derived `u64` digest (`state_hash`) where mutating any
 //!   single option strictly changes the hash.
-//! - Default persistence path strictly lives on `E:` (`E:\tmp\jianghu\jianghu_user_options.json`);
-//!   writing to `C:` or `D:` is explicitly rejected by `validate_persistence_path`.
+//! - Default persistence path resolves portably via `JIANGHU_OPTIONS_PATH`, permitted OS config
+//!   or temp directories, and a portable relative fallback (`saves/jianghu_user_options.json`);
+//!   writing to forbidden system volumes (`C:` or `D:`) is rejected by `validate_persistence_path`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::{StateHash, UiLocale};
 
 /// Schema version persisted in `jianghu_user_options.json`.
 pub const USER_OPTIONS_SCHEMA_VERSION: u16 = 1;
 
-/// Default E:-local runtime settings file path (never `%APPDATA%` on `C:` or `D:`).
-pub const DEFAULT_OPTIONS_FILE_PATH: &str = r"E:\tmp\jianghu\jianghu_user_options.json";
+/// Canonical filename for persisted user options JSON.
+pub const DEFAULT_OPTIONS_FILE_NAME: &str = "jianghu_user_options.json";
+
+/// Environment variable allowing explicit portable override of the user options JSON path.
+pub const OPTIONS_PATH_ENV_VAR: &str = "JIANGHU_OPTIONS_PATH";
+
+/// Portable default sentinel / relative fallback path (never hardcodes a machine-specific drive).
+///
+/// Runtime callers resolve this sentinel through [`resolve_options_path`] / [`resolve_default_options_path`].
+pub const DEFAULT_OPTIONS_FILE_PATH: &str = "saves/jianghu_user_options.json";
 
 /// Minimum allowed ISO zoom scale in basis points (`7500` = `0.75x`).
 pub const ISO_ZOOM_MIN_BPS: u16 = 7_500;
@@ -43,6 +52,13 @@ pub const AUDIO_MASTER_MAX_PCT: u8 = 100;
 pub const AUDIO_MASTER_DEFAULT_PCT: u8 = 85;
 /// Discrete master audio percentage steps cycled by the Options Drawer button.
 pub const AUDIO_MASTER_PRESETS_PCT: [u8; 6] = [0, 25, 50, 75, 85, 100];
+
+/// Maximum camera screen-shake intensity percentage (`0..=100`, WCAG 2.2 motion comfort).
+pub const SCREEN_SHAKE_MAX_PCT: u8 = 100;
+/// Default camera screen-shake intensity percentage (`100`).
+pub const SCREEN_SHAKE_DEFAULT_PCT: u8 = 100;
+/// Discrete screen-shake intensity percentage steps cycled by the Options Drawer button.
+pub const SCREEN_SHAKE_PRESETS_PCT: [u8; 5] = [0, 25, 50, 75, 100];
 
 /// Canonical camera / presentation mode (`[F10]` synced).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -565,6 +581,20 @@ pub fn format_audio_pct(pct: u8, muted: bool, locale: UiLocale) -> String {
     }
 }
 
+/// Pure integer screen-shake intensity formatter (`100, false -> "100%"`, `100, true -> "100% (Reduced)"`).
+pub fn format_screen_shake_pct(pct: u8, reduce_motion: bool, locale: UiLocale) -> String {
+    let clamped = pct.min(SCREEN_SHAKE_MAX_PCT);
+    if reduce_motion {
+        match locale {
+            UiLocale::En => format!("{clamped}% (Reduced)"),
+            UiLocale::Zh => format!("{clamped}% (已减动效)"),
+            UiLocale::Bilingual => format!("{clamped}% (Reduced · 减动效)"),
+        }
+    } else {
+        format!("{clamped}%")
+    }
+}
+
 /// Pure lexical safety guard refusing `C:` or `D:` drive targets (including Windows extended
 /// `\\?\` and `\\.\` prefixes) so persisted user options never write to OS or forbidden volumes.
 pub fn validate_persistence_path(path: &Path) -> Result<(), String> {
@@ -584,12 +614,138 @@ pub fn validate_persistence_path(path: &Path) -> Result<(), String> {
         let drive = bytes[0].to_ascii_uppercase();
         if drive == b'C' || drive == b'D' {
             return Err(format!(
-                "refusing forbidden drive `{}:` in options path `{trimmed}`; use an E:-local path",
+                "refusing forbidden drive `{}:` in options path `{trimmed}`; use a portable or non-system path",
                 drive as char
             ));
         }
     }
     Ok(())
+}
+
+/// Resolves the portable default user options file path using environment overrides and safe
+/// OS config/temp fallbacks, never hardcoding a machine-specific drive path:
+/// 1. `JIANGHU_OPTIONS_PATH` (when set, non-empty, and valid per [`validate_persistence_path`])
+/// 2. Permitted OS config dir (`XDG_CONFIG_HOME`, `APPDATA`, `LOCALAPPDATA`, or `HOME/.config`)
+/// 3. Permitted OS temp dir (`TEMP`, `TMP`, `TMPDIR`, or `temp_dir`) under `jianghu/`
+/// 4. Portable relative fallback (`saves/jianghu_user_options.json`)
+pub fn resolve_default_options_path_with<F>(env_var: F, temp_dir: &Path) -> PathBuf
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let non_empty = |key: &str| -> Option<String> {
+        env_var(key)
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
+
+    if let Some(explicit) = non_empty(OPTIONS_PATH_ENV_VAR) {
+        let mut candidate = PathBuf::from(explicit);
+        if candidate.is_dir() {
+            candidate = candidate.join(DEFAULT_OPTIONS_FILE_NAME);
+        }
+        if validate_persistence_path(&candidate).is_ok() {
+            return candidate;
+        }
+    }
+
+    for config_key in ["XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA"] {
+        if let Some(base) = non_empty(config_key) {
+            let candidate = PathBuf::from(base)
+                .join("jianghu")
+                .join(DEFAULT_OPTIONS_FILE_NAME);
+            if validate_persistence_path(&candidate).is_ok() {
+                return candidate;
+            }
+        }
+    }
+
+    if let Some(home) = non_empty("HOME") {
+        let candidate = PathBuf::from(home)
+            .join(".config")
+            .join("jianghu")
+            .join(DEFAULT_OPTIONS_FILE_NAME);
+        if validate_persistence_path(&candidate).is_ok() {
+            return candidate;
+        }
+    }
+
+    for temp_key in ["TEMP", "TMP", "TMPDIR"] {
+        if let Some(base) = non_empty(temp_key) {
+            let candidate = PathBuf::from(base)
+                .join("jianghu")
+                .join(DEFAULT_OPTIONS_FILE_NAME);
+            if validate_persistence_path(&candidate).is_ok() {
+                return candidate;
+            }
+        }
+    }
+
+    if !temp_dir.as_os_str().is_empty() {
+        let candidate = temp_dir.join("jianghu").join(DEFAULT_OPTIONS_FILE_NAME);
+        if validate_persistence_path(&candidate).is_ok() {
+            return candidate;
+        }
+    }
+
+    PathBuf::from(DEFAULT_OPTIONS_FILE_PATH)
+}
+
+/// Resolves the portable default user options file path against the live process environment.
+pub fn resolve_default_options_path() -> PathBuf {
+    resolve_default_options_path_with(|k| std::env::var(k).ok(), &std::env::temp_dir())
+}
+
+/// Resolves `configured`: if it matches the sentinel [`DEFAULT_OPTIONS_FILE_PATH`], expands to
+/// [`resolve_default_options_path()`]; otherwise returns `configured` verbatim (preserving
+/// explicit CLI `--options-file` and test paths).
+pub fn resolve_options_path(configured: &Path) -> PathBuf {
+    if configured == Path::new(DEFAULT_OPTIONS_FILE_PATH) {
+        resolve_default_options_path()
+    } else {
+        configured.to_path_buf()
+    }
+}
+
+/// Ordered list of backward-compatible fallback paths checked when loading the default options
+/// path for the first time (if `primary` does not yet exist on disk).
+pub fn legacy_options_fallback_paths_with<F>(
+    primary: &Path,
+    env_var: F,
+    temp_dir: &Path,
+) -> Vec<PathBuf>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let mut out: Vec<PathBuf> = Vec::new();
+    let mut push_unique = |p: PathBuf| {
+        if p != primary && validate_persistence_path(&p).is_ok() && !out.contains(&p) {
+            out.push(p);
+        }
+    };
+
+    for temp_key in ["TEMP", "TMP", "TMPDIR"] {
+        if let Some(base) = env_var(temp_key) {
+            let trimmed = base.trim();
+            if !trimmed.is_empty() {
+                push_unique(
+                    PathBuf::from(trimmed)
+                        .join("jianghu")
+                        .join(DEFAULT_OPTIONS_FILE_NAME),
+                );
+            }
+        }
+    }
+    if !temp_dir.as_os_str().is_empty() {
+        push_unique(temp_dir.join("jianghu").join(DEFAULT_OPTIONS_FILE_NAME));
+    }
+    push_unique(PathBuf::from(DEFAULT_OPTIONS_FILE_PATH));
+    push_unique(PathBuf::from(DEFAULT_OPTIONS_FILE_NAME));
+    out
+}
+
+/// Ordered list of backward-compatible fallback paths against the live process environment.
+pub fn legacy_options_fallback_paths(primary: &Path) -> Vec<PathBuf> {
+    legacy_options_fallback_paths_with(primary, |k| std::env::var(k).ok(), &std::env::temp_dir())
 }
 
 /// Unified deterministic player & developer options Single Source of Truth (`SSOT`).
@@ -611,6 +767,12 @@ pub struct UserOptions {
     pub audio_master_pct: u8,
     pub audio_muted: bool,
     pub spec_hot_reload: bool,
+    /// WCAG 2.2 camera screen-shake intensity (`0..=100`, default `100`).
+    pub screen_shake_pct: u8,
+    /// WCAG 2.2 Reduce Motion toggle (`false` default; suppresses camera shake when `true`).
+    pub reduce_motion: bool,
+    /// WCAG 2.2 High-Contrast UI toggle (`false` default; elevates modal/HUD contrast to AAA).
+    pub high_contrast_ui: bool,
 }
 
 impl Default for UserOptions {
@@ -630,6 +792,9 @@ impl Default for UserOptions {
             audio_master_pct: AUDIO_MASTER_DEFAULT_PCT,
             audio_muted: false,
             spec_hot_reload: true,
+            screen_shake_pct: SCREEN_SHAKE_DEFAULT_PCT,
+            reduce_motion: false,
+            high_contrast_ui: false,
         }
     }
 }
@@ -666,6 +831,12 @@ impl UserOptions {
                 self.audio_master_pct
             ));
         }
+        if self.screen_shake_pct > SCREEN_SHAKE_MAX_PCT {
+            return Err(format!(
+                "screen_shake_pct={} out of bounds (0..={SCREEN_SHAKE_MAX_PCT})",
+                self.screen_shake_pct
+            ));
+        }
         Ok(())
     }
 
@@ -679,6 +850,54 @@ impl UserOptions {
         } else {
             self.audio_master_pct
         }
+    }
+
+    /// Clamped screen-shake intensity percentage (`0..=100`).
+    #[inline]
+    pub const fn clamped_screen_shake_pct(&self) -> u8 {
+        if self.screen_shake_pct > SCREEN_SHAKE_MAX_PCT {
+            SCREEN_SHAKE_MAX_PCT
+        } else {
+            self.screen_shake_pct
+        }
+    }
+
+    /// Effective screen-shake percentage (`0` when `reduce_motion` is enabled, else `0..=100`).
+    #[inline]
+    pub const fn effective_shake_pct(&self) -> u8 {
+        if self.reduce_motion {
+            0
+        } else {
+            self.clamped_screen_shake_pct()
+        }
+    }
+
+    /// Effective camera screen-shake scale multiplier in `[0.0, 1.0]`:
+    /// returns `0.0` when `reduce_motion` is enabled, otherwise `clamped_screen_shake_pct / 100.0`.
+    #[inline]
+    pub fn effective_shake_scale(&self) -> f32 {
+        if self.reduce_motion {
+            0.0
+        } else {
+            f32::from(self.clamped_screen_shake_pct()) / 100.0
+        }
+    }
+
+    /// Sets `screen_shake_pct`, clamping cleanly to `0..=100`.
+    #[inline]
+    pub fn set_screen_shake_pct(&mut self, pct: u8) {
+        self.screen_shake_pct = pct.min(SCREEN_SHAKE_MAX_PCT);
+    }
+
+    /// Cycles `screen_shake_pct` through `0 -> 25 -> 50 -> 75 -> 100 -> 0`.
+    pub fn cycle_screen_shake_next(&mut self) {
+        let clamped = self.clamped_screen_shake_pct();
+        let next = SCREEN_SHAKE_PRESETS_PCT
+            .iter()
+            .copied()
+            .find(|&p| p > clamped)
+            .unwrap_or(SCREEN_SHAKE_PRESETS_PCT[0]);
+        self.screen_shake_pct = next;
     }
 
     /// Whether the ArchViz inspection card should currently be displayed.
@@ -734,7 +953,10 @@ impl UserOptions {
             .u8(self.crowd_budget as u8)
             .u8(self.audio_master_pct)
             .u8(u8::from(self.audio_muted))
-            .u8(u8::from(self.spec_hot_reload));
+            .u8(u8::from(self.spec_hot_reload))
+            .u8(self.clamped_screen_shake_pct())
+            .u8(u8::from(self.reduce_motion))
+            .u8(u8::from(self.high_contrast_ui));
         let digest = hb.finish();
         u64::from_le_bytes([
             digest.0[0],
@@ -771,7 +993,10 @@ impl UserOptions {
              \x20 \"crowd_budget\": \"{}\",\n\
              \x20 \"audio_master_pct\": {},\n\
              \x20 \"audio_muted\": {},\n\
-             \x20 \"spec_hot_reload\": {}\n\
+             \x20 \"spec_hot_reload\": {},\n\
+             \x20 \"screen_shake_pct\": {},\n\
+             \x20 \"reduce_motion\": {},\n\
+             \x20 \"high_contrast_ui\": {}\n\
              }}\n",
             USER_OPTIONS_SCHEMA_VERSION,
             self.view_mode.as_str(),
@@ -788,6 +1013,9 @@ impl UserOptions {
             self.audio_master_pct,
             self.audio_muted,
             self.spec_hot_reload,
+            self.clamped_screen_shake_pct(),
+            self.reduce_motion,
+            self.high_contrast_ui,
         )
     }
 
@@ -821,6 +1049,9 @@ impl UserOptions {
         let mut audio_master_pct: Option<u8> = None;
         let mut audio_muted: Option<bool> = None;
         let mut spec_hot_reload: Option<bool> = None;
+        let mut screen_shake_pct: Option<u8> = None;
+        let mut reduce_motion: Option<bool> = None;
+        let mut high_contrast_ui: Option<bool> = None;
 
         loop {
             cursor.skip_ws();
@@ -933,6 +1164,24 @@ impl UserOptions {
                     }
                     spec_hot_reload = Some(cursor.parse_bool("spec_hot_reload")?);
                 }
+                "screen_shake_pct" => {
+                    if screen_shake_pct.is_some() {
+                        return Err("duplicate key `screen_shake_pct`".to_owned());
+                    }
+                    screen_shake_pct = Some(cursor.parse_u8("screen_shake_pct")?);
+                }
+                "reduce_motion" => {
+                    if reduce_motion.is_some() {
+                        return Err("duplicate key `reduce_motion`".to_owned());
+                    }
+                    reduce_motion = Some(cursor.parse_bool("reduce_motion")?);
+                }
+                "high_contrast_ui" => {
+                    if high_contrast_ui.is_some() {
+                        return Err("duplicate key `high_contrast_ui`".to_owned());
+                    }
+                    high_contrast_ui = Some(cursor.parse_bool("high_contrast_ui")?);
+                }
                 other => {
                     return Err(format!("unknown UserOptions JSON key `{other}`"));
                 }
@@ -991,6 +1240,9 @@ impl UserOptions {
                 .ok_or_else(|| "missing required key `audio_muted`".to_owned())?,
             spec_hot_reload: spec_hot_reload
                 .ok_or_else(|| "missing required key `spec_hot_reload`".to_owned())?,
+            screen_shake_pct: screen_shake_pct.unwrap_or(SCREEN_SHAKE_DEFAULT_PCT),
+            reduce_motion: reduce_motion.unwrap_or(false),
+            high_contrast_ui: high_contrast_ui.unwrap_or(false),
         };
         opts.validate()?;
         Ok(opts)
@@ -1210,7 +1462,12 @@ mod tests {
         assert_eq!(opts.audio_master_pct, 85);
         assert!(!opts.audio_muted);
         assert!(opts.spec_hot_reload);
+        assert_eq!(opts.screen_shake_pct, 100);
+        assert!(!opts.reduce_motion);
+        assert!(!opts.high_contrast_ui);
         assert_eq!(opts.effective_audio_pct(), 85);
+        assert_eq!(opts.effective_shake_pct(), 100);
+        assert!((opts.effective_shake_scale() - 1.0).abs() < 1e-6);
         assert!(!opts.should_show_archviz_card());
         assert!(opts.validate().is_ok());
 
@@ -1230,6 +1487,9 @@ mod tests {
         opts.audio_master_pct = 25;
         opts.audio_muted = true;
         opts.spec_hot_reload = false;
+        opts.screen_shake_pct = 25;
+        opts.reduce_motion = true;
+        opts.high_contrast_ui = true;
         assert_ne!(opts.state_hash(), default_hash);
 
         opts.reset_defaults();
@@ -1256,6 +1516,9 @@ mod tests {
                 audio_master_pct: 100,
                 audio_muted: false,
                 spec_hot_reload: false,
+                screen_shake_pct: 50,
+                reduce_motion: false,
+                high_contrast_ui: true,
             },
             UserOptions {
                 view_mode: ViewModeOption::IsoPlay,
@@ -1272,6 +1535,9 @@ mod tests {
                 audio_master_pct: 0,
                 audio_muted: true,
                 spec_hot_reload: true,
+                screen_shake_pct: 0,
+                reduce_motion: true,
+                high_contrast_ui: false,
             },
         ];
 
@@ -1301,7 +1567,10 @@ mod tests {
             "{broken",
             "[]",
             &format!("{valid} trailing"),
-            &valid.replace("\"spec_hot_reload\": true", "\"spec_hot_reload\": true,"),
+            &valid.replace(
+                "\"high_contrast_ui\": false",
+                "\"high_contrast_ui\": false,",
+            ),
         ] {
             assert!(
                 UserOptions::from_json(bad).is_err(),
@@ -1399,7 +1668,7 @@ mod tests {
         let base = UserOptions::default();
         let base_hash = base.state_hash();
 
-        let single_mutations: [(&str, UserOptions); 14] = [
+        let single_mutations: [(&str, UserOptions); 17] = [
             (
                 "view_mode",
                 UserOptions {
@@ -1495,6 +1764,27 @@ mod tests {
                 "spec_hot_reload",
                 UserOptions {
                     spec_hot_reload: false,
+                    ..base
+                },
+            ),
+            (
+                "screen_shake_pct",
+                UserOptions {
+                    screen_shake_pct: 50,
+                    ..base
+                },
+            ),
+            (
+                "reduce_motion",
+                UserOptions {
+                    reduce_motion: true,
+                    ..base
+                },
+            ),
+            (
+                "high_contrast_ui",
+                UserOptions {
+                    high_contrast_ui: true,
                     ..base
                 },
             ),
@@ -1601,7 +1891,7 @@ mod tests {
             .is_ok()
         );
         assert!(
-            validate_persistence_path(&PathBuf::from(r"%USERPROFILE%\AppData\opts.json")).is_err()
+            validate_persistence_path(&PathBuf::from(r"C:\Users\yp\AppData\opts.json")).is_err()
         );
         assert!(validate_persistence_path(&PathBuf::from(r"D:\opts.json")).is_err());
         assert!(validate_persistence_path(&PathBuf::from(r"\\?\C:\tmp\opts.json")).is_err());
@@ -1609,5 +1899,222 @@ mod tests {
         assert!(validate_persistence_path(&PathBuf::from(r"\\.\D:\tmp\opts.json")).is_err());
         assert!(validate_persistence_path(&PathBuf::from("//?/C:/tmp/opts.json")).is_err());
         assert!(validate_persistence_path(Path::new("")).is_err());
+    }
+
+    #[test]
+    fn portable_default_path_resolution_supports_env_override_os_fallbacks_and_no_hardcoded_drive()
+    {
+        let dummy_tmp = PathBuf::from("/tmp");
+
+        // 1. Explicit `JIANGHU_OPTIONS_PATH` takes highest precedence when permitted.
+        let env_override = resolve_default_options_path_with(
+            |k| match k {
+                OPTIONS_PATH_ENV_VAR => Some("/custom/config/my_opts.json".to_owned()),
+                "XDG_CONFIG_HOME" => Some("/home/player/.config".to_owned()),
+                _ => None,
+            },
+            &dummy_tmp,
+        );
+        assert_eq!(env_override, PathBuf::from("/custom/config/my_opts.json"));
+
+        // 2. Forbidden `C:`/`D:` override in `JIANGHU_OPTIONS_PATH` is skipped cleanly.
+        let forbidden_override = resolve_default_options_path_with(
+            |k| match k {
+                OPTIONS_PATH_ENV_VAR => Some(r"C:\Users\bad\opts.json".to_owned()),
+                "TEMP" => Some(r"E:\tmp".to_owned()),
+                _ => None,
+            },
+            Path::new(r"C:\Windows\Temp"),
+        );
+        assert_eq!(
+            forbidden_override,
+            PathBuf::from(r"E:\tmp")
+                .join("jianghu")
+                .join(DEFAULT_OPTIONS_FILE_NAME)
+        );
+
+        // 3. Unix/Linux XDG_CONFIG_HOME and HOME/.config fallbacks work cleanly.
+        let xdg = resolve_default_options_path_with(
+            |k| match k {
+                "XDG_CONFIG_HOME" => Some("/home/xia/.xdg".to_owned()),
+                _ => None,
+            },
+            &dummy_tmp,
+        );
+        assert_eq!(
+            xdg,
+            PathBuf::from("/home/xia/.xdg")
+                .join("jianghu")
+                .join(DEFAULT_OPTIONS_FILE_NAME)
+        );
+
+        let home = resolve_default_options_path_with(
+            |k| match k {
+                "HOME" => Some("/Users/song".to_owned()),
+                _ => None,
+            },
+            &dummy_tmp,
+        );
+        assert_eq!(
+            home,
+            PathBuf::from("/Users/song")
+                .join(".config")
+                .join("jianghu")
+                .join(DEFAULT_OPTIONS_FILE_NAME)
+        );
+
+        // 4. When all OS env dirs point to guarded C:/D: drives, falls back to portable relative path.
+        let portable_rel = resolve_default_options_path_with(
+            |k| match k {
+                "APPDATA" => Some(r"C:\Users\player\AppData\Roaming".to_owned()),
+                "LOCALAPPDATA" => Some(r"C:\Users\player\AppData\Local".to_owned()),
+                "TEMP" => Some(r"C:\Users\player\AppData\Local\Temp".to_owned()),
+                _ => None,
+            },
+            Path::new(r"C:\Windows\Temp"),
+        );
+        assert_eq!(portable_rel, PathBuf::from(DEFAULT_OPTIONS_FILE_PATH));
+        assert!(validate_persistence_path(&portable_rel).is_ok());
+
+        // 5. Explicit custom path bypasses sentinel expansion.
+        let explicit = PathBuf::from("/var/tmp/custom_opts.json");
+        assert_eq!(resolve_options_path(&explicit), explicit);
+
+        // 6. Legacy fallback list surfaces temp/relative candidates distinct from primary.
+        let fallbacks = legacy_options_fallback_paths_with(
+            &xdg,
+            |k| match k {
+                "TEMP" => Some("/var/tmp".to_owned()),
+                _ => None,
+            },
+            &dummy_tmp,
+        );
+        assert!(
+            fallbacks.contains(
+                &PathBuf::from("/var/tmp")
+                    .join("jianghu")
+                    .join(DEFAULT_OPTIONS_FILE_NAME)
+            )
+        );
+        assert!(fallbacks.contains(&PathBuf::from(DEFAULT_OPTIONS_FILE_PATH)));
+        assert!(!fallbacks.contains(&xdg));
+
+        // 7. Static guard: runtime user_options.rs contains zero hardcoded `E:\tmp\jianghu` paths.
+        let src = include_str!("user_options.rs");
+        let runtime_src = src.split("#[cfg(test)]").next().unwrap_or(src);
+        assert!(
+            !runtime_src.contains(r"E:\tmp\jianghu"),
+            "runtime user_options.rs must not hardcode E:\\tmp\\jianghu"
+        );
+    }
+
+    #[test]
+    fn wcag_accessibility_options_shake_scale_clamping_and_v1_backward_compat() {
+        // 1. `effective_shake_scale()` returns exact `0.0` when `reduce_motion` is true,
+        //    else clamped `screen_shake_pct / 100.0` in `[0.0, 1.0]`.
+        let mut opts = UserOptions::default();
+        assert_eq!(opts.screen_shake_pct, 100);
+        assert!(!opts.reduce_motion);
+        assert!(!opts.high_contrast_ui);
+        assert!((opts.effective_shake_scale() - 1.0).abs() < 1e-6);
+
+        opts.set_screen_shake_pct(250);
+        assert_eq!(
+            opts.screen_shake_pct, 100,
+            "setter must clamp cleanly to 100"
+        );
+        opts.set_screen_shake_pct(50);
+        assert!((opts.effective_shake_scale() - 0.50).abs() < 1e-6);
+        opts.set_screen_shake_pct(0);
+        assert_eq!(opts.effective_shake_scale(), 0.0);
+
+        // Even if struct field is mutated directly past 100, helper clamps safely to 1.0 and validate rejects it.
+        opts.screen_shake_pct = 180;
+        assert!((opts.effective_shake_scale() - 1.0).abs() < 1e-6);
+        assert!(opts.validate().is_err());
+
+        // `reduce_motion = true` strictly overrides `screen_shake_pct` to exact 0.0!
+        opts.screen_shake_pct = 100;
+        opts.reduce_motion = true;
+        assert_eq!(opts.effective_shake_pct(), 0);
+        assert_eq!(opts.effective_shake_scale(), 0.0);
+        assert!(format_screen_shake_pct(100, true, UiLocale::En).contains("Reduced"));
+        assert!(format_screen_shake_pct(100, true, UiLocale::Zh).contains("已减动效"));
+        assert_eq!(format_screen_shake_pct(75, false, UiLocale::En), "75%");
+
+        // Cycling presets walks `100 -> 0 -> 25 -> 50 -> 75 -> 100`.
+        let mut cycled = Vec::new();
+        for _ in 0..5 {
+            opts.cycle_screen_shake_next();
+            cycled.push(opts.screen_shake_pct);
+        }
+        assert_eq!(cycled, vec![0, 25, 50, 75, 100]);
+
+        // 2. Out-of-bounds / malformed `screen_shake_pct` values in JSON are rejected cleanly.
+        let valid = UserOptions::default().to_json();
+        for bad_shake in ["101", "255", "-10", "50.5"] {
+            let mutated = valid.replace(
+                "\"screen_shake_pct\": 100",
+                &format!("\"screen_shake_pct\": {bad_shake}"),
+            );
+            assert!(
+                UserOptions::from_json(&mutated).is_err(),
+                "invalid screen_shake_pct={bad_shake} must be rejected"
+            );
+        }
+
+        // 3. 100% backward compatibility with pre-Wave-3 v1 JSON lacking all 3 WCAG fields
+        //    (both WITH `art_style` and legacy WITHOUT `art_style`).
+        let v1_json = "{\n\
+          \"schema_version\": 1,\n\
+          \"view_mode\": \"archviz_dev\",\n\
+          \"art_style\": \"song_photoreal\",\n\
+          \"locale\": \"en\",\n\
+          \"iso_zoom_bps\": 11500,\n\
+          \"archviz_fov_deg\": 58,\n\
+          \"archviz_eye_preset\": \"gallery_185\",\n\
+          \"cinemascope_239\": true,\n\
+          \"archviz_card_policy\": \"always_on\",\n\
+          \"show_debug_hud\": true,\n\
+          \"weather_override\": \"rain\",\n\
+          \"crowd_budget\": \"high_detail\",\n\
+          \"audio_master_pct\": 75,\n\
+          \"audio_muted\": false,\n\
+          \"spec_hot_reload\": false\n\
+        }\n";
+        let loaded_v1 =
+            UserOptions::from_json(v1_json).expect("v1 JSON without WCAG fields must load cleanly");
+        assert_eq!(loaded_v1.view_mode, ViewModeOption::ArchVizDev);
+        assert_eq!(loaded_v1.art_style, ArtStyleOption::SongPhotoreal);
+        assert_eq!(loaded_v1.audio_master_pct, 75);
+        assert_eq!(loaded_v1.screen_shake_pct, 100);
+        assert!(!loaded_v1.reduce_motion);
+        assert!(!loaded_v1.high_contrast_ui);
+        assert!((loaded_v1.effective_shake_scale() - 1.0).abs() < 1e-6);
+
+        let ancient_v1 = v1_json.replace("\"art_style\": \"song_photoreal\",\n", "");
+        assert!(!ancient_v1.contains("\"art_style\""));
+        let loaded_ancient = UserOptions::from_json(&ancient_v1)
+            .expect("ancient v1 JSON without art_style or WCAG fields must load cleanly");
+        assert_eq!(loaded_ancient.art_style, ArtStyleOption::GuomanHuijuan);
+        assert_eq!(loaded_ancient.screen_shake_pct, 100);
+        assert!(!loaded_ancient.reduce_motion);
+        assert!(!loaded_ancient.high_contrast_ui);
+
+        // 4. Full WCAG round-trip serialization preserves non-default settings & hash bit-exactly.
+        let custom = UserOptions {
+            screen_shake_pct: 25,
+            reduce_motion: true,
+            high_contrast_ui: true,
+            ..UserOptions::default()
+        };
+        let serialized = custom.to_json();
+        assert!(serialized.contains("\"screen_shake_pct\": 25"));
+        assert!(serialized.contains("\"reduce_motion\": true"));
+        assert!(serialized.contains("\"high_contrast_ui\": true"));
+        let reparsed = UserOptions::from_json(&serialized).expect("WCAG JSON must round-trip");
+        assert_eq!(reparsed, custom);
+        assert_eq!(reparsed.state_hash(), custom.state_hash());
+        assert_eq!(reparsed.effective_shake_scale(), 0.0);
     }
 }

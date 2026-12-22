@@ -1,41 +1,69 @@
-"""Child environment for tools/bevy_dev.ps1. Invoke with isolated, E-resident Python."""
+"""Child environment for tools/bevy_dev.ps1. Portable across Windows workstations with an off-C: data guard."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import sys
 
 TOOLS = Path(__file__).absolute().parent
 REPO = TOOLS.parent
-RUST = Path(r"E:\Dev\Bevy\toolchain-jianghu-1.97.1")
-VC = Path(r"H:\Dev\Bevy\toolchain-probe\msvc\14.44.35207")
-SDK = RUST / "sdk" / "c"
-CACHE = Path(r"E:\LivingTownCache\cargo")
-TEMP = Path(r"E:\tmp\jianghu")
-MEDIA = Path(r"E:\Tools\ffmpeg\bin")
-QA = RUST / "qa"
-BUNDLED_FFMPEG = Path(
-    r"E:\LivingTownCache\envs\embodied_ml\Lib\site-packages\imageio_ffmpeg"
-    r"\binaries\ffmpeg-win-x86_64-v9.0.2.exe"
-)
+SYSTEM_DRIVE = Path(os.environ.get("SystemDrive", "C:") + "\\").drive.upper()
 
 
-def checked(path: Path) -> Path:
-    """Reject redirects before descending into them, even for a missing leaf."""
-    if not path.is_absolute() or path.drive.upper() not in ("E:", "H:") or ".." in path.parts:
-        raise ValueError(f"expected absolute local E or H path, got {path}")
+def _allowed_data_drive(drive: str) -> bool:
+    norm = drive.upper()
+    if len(norm) != 2 or norm[1] != ":" or not norm[0].isalpha():
+        return False
+    if norm == SYSTEM_DRIVE:
+        return False
+    override = os.environ.get("JIANGHU_ALLOWED_DRIVES", "").strip()
+    if override:
+        allowed = {
+            (tok.strip().upper().rstrip(":\\/") + ":")
+            for tok in override.split(",")
+            if tok.strip()
+        }
+        allowed.discard(SYSTEM_DRIVE)
+        return norm in allowed
+    return True
+
+
+def _check_path(path: Path, *, allow_system_drive: bool) -> Path:
+    """Reject relative, UNC, traversal, colon-stream, or reparse-point paths before descending."""
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError(f"expected absolute local path without traversal, got {path}")
+    if os.name == "nt":
+        drive = path.drive.upper()
+        if len(drive) != 2 or drive[1] != ":" or not drive[0].isalpha():
+            raise ValueError(f"expected local drive path (not UNC/relative), got {path}")
+        if not allow_system_drive and not _allowed_data_drive(drive):
+            raise ValueError(
+                f"expected absolute local off-{SYSTEM_DRIVE} path, got {path}"
+            )
     node = Path(path.anchor)
     for part in path.parts[1:]:
         if ":" in part:
             raise ValueError(f"unexpected path component {part}")
         node /= part
         try:
-            attrs = node.lstat().st_file_attributes
+            st = node.lstat()
         except FileNotFoundError:
             break
+        attrs = getattr(st, "st_file_attributes", 0)
         if attrs & 0x400:  # FILE_ATTRIBUTE_REPARSE_POINT
             raise ValueError(f"refusing redirected path {node}")
     return path
+
+
+def checked(path: Path) -> Path:
+    """Strict off-C: guard for writable workspace, cache, temp, build, and capture paths."""
+    return _check_path(path, allow_system_drive=False)
+
+
+def checked_executable(path: Path) -> Path:
+    """Path hygiene guard for read-only host tool binaries (blocks UNC, traversal, reparse points)."""
+    return _check_path(path, allow_system_drive=True)
 
 
 def require_file(path: Path) -> Path:
@@ -44,85 +72,371 @@ def require_file(path: Path) -> Path:
     return path
 
 
+def require_executable(path: Path) -> Path:
+    if not checked_executable(path).is_file():
+        raise FileNotFoundError(f"missing local tool executable {path}")
+    return path
+
+
+def resolve_temp_dir() -> Path:
+    """Resolve an off-C: temporary/scratch directory for Bevy builds, captures, and tests."""
+    explicit = os.environ.get("JIANGHU_TEMP", "").strip()
+    if explicit:
+        return checked(Path(explicit))
+    for env_key in ("TEMP", "TMP", "TMPDIR"):
+        raw = os.environ.get(env_key, "").strip()
+        if not raw:
+            continue
+        cand = Path(raw)
+        try:
+            checked(cand)
+        except ValueError:
+            continue
+        return cand if cand.name.lower() == "jianghu" else (cand / "jianghu")
+    if os.name == "nt" and _allowed_data_drive(REPO.drive):
+        return checked(Path(REPO.anchor) / "tmp" / "jianghu")
+    return checked(Path(r"E:\tmp\jianghu"))
+
+
+TEMP = resolve_temp_dir()
+
+
+def _first_valid_exe(candidates: list[Path | str | None]) -> Path | None:
+    for item in candidates:
+        if not item:
+            continue
+        p = Path(item)
+        try:
+            if checked_executable(p).is_file():
+                return p
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def find_blender() -> Path | None:
+    """Locate Blender portably via BLENDER_EXE / JIANGHU_BLENDER / PATH / standard installs."""
+    candidates: list[Path | str | None] = [
+        os.environ.get("BLENDER_EXE"),
+        os.environ.get("JIANGHU_BLENDER"),
+        shutil.which("blender"),
+        Path(r"D:\Program Files\Blender\blender.exe"),
+        Path(r"E:\Program Files\Blender\blender.exe"),
+    ]
+    for base in (
+        Path(r"D:\Program Files\Blender Foundation"),
+        Path(r"E:\Program Files\Blender Foundation"),
+        Path(r"C:\Program Files\Blender Foundation"),
+    ):
+        if base.is_dir():
+            for exe in sorted(base.glob("Blender*/blender.exe"), reverse=True):
+                candidates.append(exe)
+    return _first_valid_exe(candidates)
+
+
+def find_rust_toolchain() -> tuple[Path | None, Path | None, Path | None]:
+    """Locate cargo, rustc, and rustdoc portably without hardcoding a foreign host's paths."""
+    ext = ".exe" if os.name == "nt" else ""
+    bin_dirs: list[Path] = []
+    for env_key in ("JIANGHU_RUST_BIN",):
+        raw = os.environ.get(env_key, "").strip()
+        if raw:
+            bin_dirs.append(Path(raw))
+    tc_root = os.environ.get("JIANGHU_TOOLCHAIN_ROOT", "").strip()
+    if tc_root:
+        bin_dirs.append(Path(tc_root) / "bin")
+    cargo_home = os.environ.get("CARGO_HOME", "").strip()
+    if cargo_home:
+        bin_dirs.append(Path(cargo_home) / "bin")
+    if os.name == "nt" and _allowed_data_drive(REPO.drive):
+        bin_dirs.append(Path(REPO.anchor) / "Dev" / "cargo" / "bin")
+
+    cargo_cands: list[Path | str | None] = [d / f"cargo{ext}" for d in bin_dirs]
+    cargo_cands.append(shutil.which("cargo"))
+    cargo = _first_valid_exe(cargo_cands)
+
+    rustc_cands: list[Path | str | None] = []
+    if cargo is not None:
+        rustc_cands.append(cargo.with_name(f"rustc{ext}"))
+    rustc_cands.extend(d / f"rustc{ext}" for d in bin_dirs)
+    rustc_cands.append(os.environ.get("RUSTC"))
+    rustc_cands.append(shutil.which("rustc"))
+    rustc = _first_valid_exe(rustc_cands)
+
+    rustdoc_cands: list[Path | str | None] = []
+    if cargo is not None:
+        rustdoc_cands.append(cargo.with_name(f"rustdoc{ext}"))
+    rustdoc_cands.extend(d / f"rustdoc{ext}" for d in bin_dirs)
+    rustdoc_cands.append(os.environ.get("RUSTDOC"))
+    rustdoc_cands.append(shutil.which("rustdoc"))
+    rustdoc = _first_valid_exe(rustdoc_cands)
+
+    return cargo, rustc, rustdoc
+
+
+def find_c_toolchain() -> tuple[list[Path], Path | None, Path | None]:
+    """Discover optional host C/C++ linker directories (MSVC or GNU/MinGW) portably."""
+    # Check explicit MSVC override first
+    for env_key in ("JIANGHU_VC_ROOT", "VCToolsInstallDir"):
+        raw = os.environ.get(env_key, "").strip()
+        if not raw:
+            continue
+        vc_root = Path(raw)
+        vc_bin = vc_root / "bin" / "Hostx64" / "x64"
+        if (vc_bin / "link.exe").is_file():
+            sdk_raw = os.environ.get("JIANGHU_SDK_ROOT", "").strip()
+            sdk_root = Path(sdk_raw) if sdk_raw else None
+            return [vc_bin], vc_root, sdk_root
+
+    # Check GNU/MinGW toolchain (e.g. Strawberry Perl C toolchain or PATH gcc)
+    mingw_cands: list[Path | str | None] = [
+        Path(os.environ["JIANGHU_MINGW_BIN"]) / "gcc.exe" if os.environ.get("JIANGHU_MINGW_BIN") else None,
+        Path(r"D:\Strawberry\c\bin\gcc.exe"),
+        Path(r"E:\Strawberry\c\bin\gcc.exe"),
+        shutil.which("gcc"),
+    ]
+    gcc = _first_valid_exe(mingw_cands)
+    if gcc is not None:
+        return [gcc.parent], None, None
+    return [], None, None
+
+
+def find_ffmpeg_pair() -> tuple[Path | None, Path | None]:
+    """Locate ffmpeg and ffprobe portably via env overrides, PATH, or local kits."""
+    explicit_ff = os.environ.get("JIANGHU_FFMPEG", "").strip()
+    if explicit_ff:
+        ffmpeg = checked_executable(Path(explicit_ff))
+    else:
+        ffmpeg = _first_valid_exe([
+            shutil.which("ffmpeg"),
+            Path(r"E:\Jianghu\validation\jianghu-bevy-hardware-20261222\v360\bin\ffmpeg.exe"),
+            Path(r"D:\Tools\ffmpeg\bin\ffmpeg.exe"),
+        ])
+
+    explicit_fp = os.environ.get("JIANGHU_FFPROBE", "").strip()
+    if explicit_fp:
+        ffprobe = checked_executable(Path(explicit_fp))
+    else:
+        fp_cands: list[Path | str | None] = []
+        if ffmpeg is not None:
+            fp_cands.append(ffmpeg.with_name("ffprobe.exe" if os.name == "nt" else "ffprobe"))
+        fp_cands.extend([
+            shutil.which("ffprobe"),
+            Path(r"E:\Jianghu\validation\jianghu-bevy-hardware-20261222\v360\bin\ffprobe.exe"),
+            Path(r"D:\Tools\ffmpeg\bin\ffprobe.exe"),
+        ])
+        ffprobe = _first_valid_exe(fp_cands)
+
+    return ffmpeg, ffprobe
+
+
+def _resolve_off_c_dir(env_key: str, default_path: Path) -> Path:
+    raw = os.environ.get(env_key, "").strip()
+    if raw:
+        return checked(Path(raw))
+    return checked(default_path)
+
+
+def _dedup_paths(paths: list[Path]) -> list[Path]:
+    seen: set[str] = set()
+    out: list[Path] = []
+    for p in paths:
+        norm = os.path.normcase(str(p))
+        if norm not in seen:
+            seen.add(norm)
+            out.append(p)
+    return out
+
+
 def configure(adapter: str) -> None:
-    # Mutate the short-lived supervisor only. The calling shell keeps its environment.
-    rust_bin = RUST / "bin"
-    vc_bin = VC / "bin" / "Hostx64" / "x64"
-    lib = (VC / "lib" / "x64", SDK / "ucrt" / "x64", SDK / "um" / "x64")
-    target = REPO / "rust" / "target"
-    for path in (REPO, Path.cwd(), rust_bin, vc_bin, CACHE, target, *lib, MEDIA, QA / "bin", QA / "lib"):
-        checked(path)
-    for name in ("", "home", "nv_cache", "dxvk_cache"):
-        checked(TEMP / name).mkdir(exist_ok=True, parents=True)
-    python = require_file(Path(sys.executable))
-    # An absolute standalone binary can be used without launching the venv's interpreter.
-    ffmpeg = (Path(os.environ["JIANGHU_FFMPEG"]) if os.environ.get("JIANGHU_FFMPEG")
-              else QA / "bin" / "ffmpeg.exe" if checked(QA / "bin" / "ffmpeg.exe").is_file()
-              else MEDIA / "ffmpeg.exe" if checked(MEDIA / "ffmpeg.exe").is_file()
-              else BUNDLED_FFMPEG)
-    checked(ffmpeg)
-    ffprobe = ffmpeg.with_name("ffprobe.exe")
-    for candidate in (ffprobe, QA / "bin" / "ffprobe.exe", MEDIA / "ffprobe.exe"):
-        if checked(candidate).is_file():
-            ffprobe = candidate
-            break
-    for key in ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER",
-                "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", "CARGO_MAKEFLAGS", "MAKEFLAGS",
-                "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "PYTHONHOME", "PYTHONPATH",
-                "RUSTUP_TOOLCHAIN", "FFREPORT", "RAYON_RS_NUM_CPUS"):
-        os.environ.pop(key, None)
-    for key in ("CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "RAYON_NUM_THREADS",
-                "RUSTC_WORKER_THREADS", "NUM_JOBS", "NUMBER_OF_PROCESSORS",
-                "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
-                "NUMEXPR_NUM_THREADS", "BLIS_NUM_THREADS"):
-        os.environ[key] = "1"
-    home = str(TEMP / "home")
-    os.environ.update(
-        PATH=os.pathsep.join(map(str, (rust_bin, vc_bin, python.parent, QA / "bin", MEDIA, ffmpeg.parent))),
-        HOME=home, USERPROFILE=home, LOCALAPPDATA=home, APPDATA=home,
-        TMP=str(TEMP), TEMP=str(TEMP), TMPDIR=str(TEMP),
-        CUDA_CACHE_PATH=str(TEMP / "nv_cache"), DXVK_STATE_CACHE_PATH=str(TEMP / "dxvk_cache"),
-        __GL_SHADER_DISK_CACHE_PATH=str(TEMP / "nv_cache"),
-        CARGO_HOME=str(CACHE), CARGO_TARGET_DIR=str(target), RUSTUP_HOME=home,
-        RUSTC=str(rust_bin / "rustc.exe"), RUSTDOC=str(rust_bin / "rustdoc.exe"),
-        VCToolsInstallDir=f"{VC}\\", VCINSTALLDIR=f"{VC}\\",
-        VisualStudioVersion="17.0", VSCMD_VER="17.14.43",
-        VSCMD_ARG_HOST_ARCH="x64", VSCMD_ARG_TGT_ARCH="x64",
-        LIB=os.pathsep.join(map(str, lib)), INCLUDE=str(VC / "include"),
-        CC=str(vc_bin / "cl.exe"), CXX=str(vc_bin / "cl.exe"), AR=str(vc_bin / "lib.exe"),
-        CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=str(vc_bin / "link.exe"),
-        PYTHONPATH=str(QA / "lib"), PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", PYTHONUTF8="1",
-        JIANGHU_FFMPEG=str(ffmpeg), JIANGHU_FFPROBE=str(ffprobe), WGPU_ADAPTER_NAME=adapter,
+    """Configure a bounded, deterministic, off-C: child environment on the short-lived supervisor."""
+    temp_dir = resolve_temp_dir()
+    checked(REPO)
+    checked(Path.cwd())
+    target_default = REPO / "rust" / "target"
+    target = _resolve_off_c_dir("CARGO_TARGET_DIR", target_default)
+
+    default_cargo_home = (
+        Path(REPO.anchor) / "Dev" / "cargo"
+        if (os.name == "nt" and _allowed_data_drive(REPO.drive) and (Path(REPO.anchor) / "Dev" / "cargo").is_dir())
+        else temp_dir / "cargo"
     )
+    cargo_home = _resolve_off_c_dir("CARGO_HOME", default_cargo_home)
+
+    default_rustup_home = (
+        Path(REPO.anchor) / "Dev" / "rustup"
+        if (os.name == "nt" and _allowed_data_drive(REPO.drive) and (Path(REPO.anchor) / "Dev" / "rustup").is_dir())
+        else temp_dir / "rustup"
+    )
+    rustup_home = _resolve_off_c_dir("RUSTUP_HOME", default_rustup_home)
+
+    for name in ("", "home", "nv_cache", "dxvk_cache"):
+        checked(temp_dir / name if name else temp_dir).mkdir(exist_ok=True, parents=True)
+
+    python = require_executable(Path(sys.executable))
+    cargo_exe, rustc_exe, rustdoc_exe = find_rust_toolchain()
+    c_bins, vc_root, sdk_root = find_c_toolchain()
+    ffmpeg, ffprobe = find_ffmpeg_pair()
+    blender = find_blender()
+
+    for key in (
+        "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER",
+        "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", "CARGO_MAKEFLAGS", "MAKEFLAGS",
+        "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "PYTHONHOME", "PYTHONPATH",
+        "RUSTUP_TOOLCHAIN", "FFREPORT", "RAYON_RS_NUM_CPUS",
+    ):
+        os.environ.pop(key, None)
+
+    for key in (
+        "CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "RAYON_NUM_THREADS",
+        "RUSTC_WORKER_THREADS", "NUM_JOBS", "NUMBER_OF_PROCESSORS",
+        "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+        "NUMEXPR_NUM_THREADS", "BLIS_NUM_THREADS",
+    ):
+        os.environ[key] = "1"
+
+    path_dirs: list[Path] = []
+    if cargo_exe is not None:
+        path_dirs.append(cargo_exe.parent)
+    if rustc_exe is not None:
+        path_dirs.append(rustc_exe.parent)
+    path_dirs.extend(c_bins)
+    path_dirs.append(python.parent)
+    if ffmpeg is not None:
+        path_dirs.append(ffmpeg.parent)
+    if ffprobe is not None:
+        path_dirs.append(ffprobe.parent)
+    if blender is not None:
+        path_dirs.append(blender.parent)
+    path_dirs = _dedup_paths([checked_executable(d) for d in path_dirs])
+
+    home = str(temp_dir / "home")
+    updates: dict[str, str] = {
+        "PATH": os.pathsep.join(map(str, path_dirs)),
+        "HOME": home,
+        "USERPROFILE": home,
+        "LOCALAPPDATA": home,
+        "APPDATA": home,
+        "TMP": str(temp_dir),
+        "TEMP": str(temp_dir),
+        "TMPDIR": str(temp_dir),
+        "CUDA_CACHE_PATH": str(temp_dir / "nv_cache"),
+        "DXVK_STATE_CACHE_PATH": str(temp_dir / "dxvk_cache"),
+        "__GL_SHADER_DISK_CACHE_PATH": str(temp_dir / "nv_cache"),
+        "CARGO_HOME": str(cargo_home),
+        "CARGO_TARGET_DIR": str(target),
+        "RUSTUP_HOME": str(rustup_home),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONUTF8": "1",
+        "WGPU_ADAPTER_NAME": adapter,
+    }
+    if cargo_exe is not None:
+        updates["JIANGHU_CARGO"] = str(cargo_exe)
+    if rustc_exe is not None:
+        updates["RUSTC"] = str(rustc_exe)
+    if rustdoc_exe is not None:
+        updates["RUSTDOC"] = str(rustdoc_exe)
+    if ffmpeg is not None:
+        updates["JIANGHU_FFMPEG"] = str(ffmpeg)
+    if ffprobe is not None:
+        updates["JIANGHU_FFPROBE"] = str(ffprobe)
+    if blender is not None:
+        updates["BLENDER_EXE"] = str(blender)
+
+    if vc_root is not None:
+        vc_bin = vc_root / "bin" / "Hostx64" / "x64"
+        lib_dirs = [vc_root / "lib" / "x64"]
+        if sdk_root is not None:
+            lib_dirs.extend([sdk_root / "ucrt" / "x64", sdk_root / "um" / "x64"])
+            updates["JIANGHU_SDK_ROOT"] = str(sdk_root)
+        updates.update(
+            VCToolsInstallDir=f"{vc_root}\\",
+            VCINSTALLDIR=f"{vc_root}\\",
+            VSCMD_ARG_HOST_ARCH="x64",
+            VSCMD_ARG_TGT_ARCH="x64",
+            LIB=os.pathsep.join(map(str, lib_dirs)),
+            INCLUDE=str(vc_root / "include"),
+            CC=str(vc_bin / "cl.exe"),
+            CXX=str(vc_bin / "cl.exe"),
+            AR=str(vc_bin / "lib.exe"),
+            CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=str(vc_bin / "link.exe"),
+        )
+    else:
+        for msvc_key in (
+            "VCToolsInstallDir", "VCINSTALLDIR", "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER",
+        ):
+            os.environ.pop(msvc_key, None)
+
+    os.environ.update(updates)
 
 
 def command(tool: str, args: list[str]) -> list[str]:
     if tool == "preflight":
-        require_file(Path(os.environ["JIANGHU_FFMPEG"]))
-        require_file(Path(os.environ["JIANGHU_FFPROBE"]))
-        return command("python", ["-c", "import numpy; from PIL import Image; "
-                                   "print('[bevy_guard] NumPy', numpy.__version__, 'Pillow', Image.__version__)"])
+        ff = os.environ.get("JIANGHU_FFMPEG", "").strip()
+        fp = os.environ.get("JIANGHU_FFPROBE", "").strip()
+        if not ff:
+            raise FileNotFoundError("missing ffmpeg executable (set JIANGHU_FFMPEG or add ffmpeg to PATH)")
+        if not fp:
+            raise FileNotFoundError("missing ffprobe executable (set JIANGHU_FFPROBE or add ffprobe to PATH)")
+        require_executable(Path(ff))
+        require_executable(Path(fp))
+        return command(
+            "python",
+            [
+                "-c",
+                "import numpy; from PIL import Image; "
+                "print('[bevy_guard] NumPy', numpy.__version__, 'Pillow', Image.__version__)",
+            ],
+        )
     if tool == "cargo":
+        cargo_raw = os.environ.get("JIANGHU_CARGO", "").strip()
+        cargo_path = Path(cargo_raw) if cargo_raw else find_rust_toolchain()[0]
+        if cargo_path is None:
+            raise FileNotFoundError("missing cargo executable (set CARGO_HOME/JIANGHU_RUST_BIN or add cargo to PATH)")
+        cargo_exe = require_executable(cargo_path)
         if args[:1] != ["fmt"]:
-            require_file(Path(os.environ["RUSTC"]))
-            require_file(Path(os.environ["CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER"]))
-            require_file(SDK / "um" / "x64" / "kernel32.lib")
-            require_file(SDK / "ucrt" / "x64" / "ucrt.lib")
+            rustc_raw = os.environ.get("RUSTC", "").strip()
+            if rustc_raw:
+                require_executable(Path(rustc_raw))
+            msvc_linker = os.environ.get("CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER", "").strip()
+            if msvc_linker:
+                require_executable(Path(msvc_linker))
+                sdk_raw = os.environ.get("JIANGHU_SDK_ROOT", "").strip()
+                if sdk_raw:
+                    sdk = Path(sdk_raw)
+                    require_executable(sdk / "um" / "x64" / "kernel32.lib")
+                    require_executable(sdk / "ucrt" / "x64" / "ucrt.lib")
         if "--record" in args or "capture::" in args:
-            require_file(Path(os.environ["JIANGHU_FFMPEG"]))
-            require_file(Path(os.environ["JIANGHU_FFPROBE"]))
+            ff = os.environ.get("JIANGHU_FFMPEG", "").strip()
+            fp = os.environ.get("JIANGHU_FFPROBE", "").strip()
+            if not ff or not fp:
+                raise FileNotFoundError("recording/capture requires ffmpeg and ffprobe")
+            require_executable(Path(ff))
+            require_executable(Path(fp))
         if "--record" in args:
             # Avoid probing multiple graphics backends for unattended captures.
             # Respect an explicit user selection. Interactive Play is unchanged.
             os.environ.setdefault("WGPU_BACKEND", "vulkan")
-        return [str(require_file(RUST / "bin" / "cargo.exe")), *args]
+        return [str(cargo_exe), *args]
     if tool == "python":
-        return [sys.executable, "-B", "-s", "-X", "utf8", *args]
+        return [str(require_executable(Path(sys.executable))), "-B", "-s", "-X", "utf8", *args]
+    if tool == "blender":
+        bl_raw = os.environ.get("BLENDER_EXE", "").strip()
+        bl_path = Path(bl_raw) if bl_raw else find_blender()
+        if bl_path is None:
+            raise FileNotFoundError("missing blender executable (set BLENDER_EXE or install Blender)")
+        return [str(require_executable(bl_path)), *args]
     if tool == "ffmpeg":
-        exe = require_file(Path(os.environ["JIANGHU_FFMPEG"]))
+        ff = os.environ.get("JIANGHU_FFMPEG", "").strip()
+        if not ff:
+            raise FileNotFoundError("missing ffmpeg executable (set JIANGHU_FFMPEG or add ffmpeg to PATH)")
+        exe = require_executable(Path(ff))
         # Limit the contact sheet's decoder, filter pool and encoder independently.
-        return [str(exe), "-nostdin", "-threads", "1", "-filter_threads", "1",
-                *args[:-1], "-threads", "1", args[-1]]
+        return [
+            str(exe), "-nostdin", "-threads", "1", "-filter_threads", "1",
+            *args[:-1], "-threads", "1", args[-1],
+        ]
     raise ValueError(f"unknown tool {tool!r}")
 
 
@@ -137,7 +451,13 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
             raise ValueError("require a tool and a CPU budget from 1 to 4")
         tool, *args = args
     configure(adapter)
-    helper = checked(VC / "bin" / "Hostx64" / "x64" / "vctip.exe") if tool == "cargo" else None
+    helper: Path | None = None
+    if tool == "cargo":
+        vc_root = os.environ.get("VCToolsInstallDir", "").strip()
+        if vc_root:
+            cand = Path(vc_root) / "bin" / "Hostx64" / "x64" / "vctip.exe"
+            if cand.is_file():
+                helper = checked_executable(cand)
     argv = command(tool, list(args))
 
     if tool == "cargo" and "--record" in args:
@@ -146,11 +466,13 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
         def capture(cmd):
             # record has redirected both paths into fresh staging directories.
             trace = Path(cmd[cmd.index("--frames-dir") + 1]) / TRACK
-            target = REPO / "rust" / "target"
+            target = Path(os.environ.get("CARGO_TARGET_DIR", str(REPO / "rust" / "target")))
             clients = tuple(target / mode / "jianghu_client.exe" for mode in ("release", "debug"))
             progress = CaptureProgress(trace, clients)
-            return run(cmd, int(timeout), int(memory), linker_helper=helper, progress=progress,
-                       logical_cpus=logical_cpus)
+            return run(
+                cmd, int(timeout), int(memory), linker_helper=helper, progress=progress,
+                logical_cpus=logical_cpus,
+            )
 
         return record(argv, capture)
     return run(argv, int(timeout), int(memory), linker_helper=helper, logical_cpus=logical_cpus)

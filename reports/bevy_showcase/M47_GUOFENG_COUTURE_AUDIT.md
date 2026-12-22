@@ -3,7 +3,7 @@
 - **Date**: 2026-12-13
 - **Design Study**: [GUOFENG_COUTURE_AESTHETICS_STUDY.md](../../docs/design/GUOFENG_COUTURE_AESTHETICS_STUDY.md)
 - **Blender `5.3.0` Bakery**: [bake_m47_couture_diegetic_blender.py](../../tools/bake_m47_couture_diegetic_blender.py) (`0.91 s` for all `6` triangulated packed-PBR GLBs, `0` tangent warnings)
-- **Showcase Video**: `jianghu_m47_guofeng_couture.mp4` *(local capture — see contact sheet)* (`1920×1080 @ 30 fps`, `720` frames / `24.0 s`, `47.43 MiB`, `52` spatial SFX cues, `0 / 720` track anomalies, **`91.7 / 100` composite photorealism**)
+- **Showcase Video**: [jianghu_m47_guofeng_couture.mp4](jianghu_m47_guofeng_couture.mp4) (`1920×1080 @ 30 fps`, `720` frames / `24.0 s`, `47.43 MiB`, `52` spatial SFX cues, `0 / 720` track anomalies, **`91.7 / 100` composite photorealism**)
 - **Workspace Gate**: `.\tools\bevy_dev.ps1 -Action Verify` → **`61 / 61` unit tests PASS**, **`0` clippy warnings** (`-D warnings`)
 
 ---

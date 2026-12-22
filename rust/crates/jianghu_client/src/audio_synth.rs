@@ -5,10 +5,10 @@
 //! WAV file that FFmpeg muxes into the final H.264 showcase MP4 as AAC stereo audio.
 
 use bevy::{
-    audio::{AudioSource, PlaybackSettings, Volume},
+    audio::{AudioSink, AudioSinkPlayback, AudioSource, PlaybackSettings, SpatialScale, Volume},
     prelude::*,
 };
-use jianghu_sim::{SimAudioEvent, SimAudioKind, SongSeason};
+use jianghu_sim::{SimAudioEvent, SimAudioKind, SimWorld, SongSeason};
 use jianghu_world::{PropMaterial, WorldRegionId};
 use std::{
     collections::HashMap,
@@ -16,7 +16,21 @@ use std::{
     fs::File,
     io::{BufWriter, Write},
     path::Path,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc,
+    },
 };
+
+/// Bounded local XZ footprint (meters) of Qinghe Town's `幽篁古刹` / sanctuary courtyard.
+/// Scoped strictly to `WorldRegionId::QingheTown` so distant western/southern Song regions
+/// (`WudangPeak`, `ChengduBrocade`, `HengshanYuelu`, `BaidiThreeGorges`, `ZigongSaltWell`, etc.)
+/// never accidentally inherit Qinghe's `SectCourtyard` theme.
+pub const QINGHE_SECT_COURTYARD_X_MIN_M: f32 = -95.0;
+pub const QINGHE_SECT_COURTYARD_X_MAX_M: f32 = -24.0;
+pub const QINGHE_SECT_COURTYARD_Z_MIN_M: f32 = 18.0;
+pub const QINGHE_SECT_COURTYARD_Z_MAX_M: f32 = 95.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ZoneTheme {
@@ -31,16 +45,322 @@ pub enum ZoneTheme {
 }
 
 impl ZoneTheme {
-    pub fn pick(x_m: f32, z_m: f32, tod_phase: f32, active_combat: bool) -> Self {
-        if tod_phase >= 0.34 {
-            Self::GardenDusk
-        } else if x_m < -24.0 && z_m > 18.0 {
-            Self::SectCourtyard
-        } else if active_combat {
+    /// Returns `true` iff `(x_m, z_m)` lies inside Qinghe Town's bounded courtyard zone.
+    #[inline]
+    pub fn in_qinghe_sect_courtyard(x_m: f32, z_m: f32) -> bool {
+        (QINGHE_SECT_COURTYARD_X_MIN_M..QINGHE_SECT_COURTYARD_X_MAX_M).contains(&x_m)
+            && z_m > QINGHE_SECT_COURTYARD_Z_MIN_M
+            && z_m <= QINGHE_SECT_COURTYARD_Z_MAX_M
+    }
+
+    /// Region-aware theme selector:
+    /// 1. `active_combat` ALWAYS takes priority across 100% of the solar cycle (`tod_phase 0.0..=1.0`).
+    /// 2. Dusk / night (`tod_phase >= 0.34`) plays `GardenDusk`.
+    /// 3. `SectCourtyard` is scoped strictly to `WorldRegionId::QingheTown`'s bounded courtyard box.
+    /// 4. Otherwise plays `MarketDay`.
+    #[allow(dead_code)]
+    #[must_use]
+    pub fn pick_for_region(
+        region: WorldRegionId,
+        x_m: f32,
+        z_m: f32,
+        tod_phase: f32,
+        active_combat: bool,
+    ) -> Self {
+        if active_combat {
             Self::CombatFrenzy
+        } else if tod_phase >= 0.34 {
+            Self::GardenDusk
+        } else if region == WorldRegionId::QingheTown && Self::in_qinghe_sect_courtyard(x_m, z_m) {
+            Self::SectCourtyard
         } else {
             Self::MarketDay
         }
+    }
+
+    /// Coordinate-based theme selector (preserves caller signature while enforcing combat priority
+    /// across all solar phases and bounding `SectCourtyard` strictly to Qinghe Town's local box).
+    #[must_use]
+    pub fn pick(x_m: f32, z_m: f32, tod_phase: f32, active_combat: bool) -> Self {
+        if active_combat {
+            Self::CombatFrenzy
+        } else if tod_phase >= 0.34 {
+            Self::GardenDusk
+        } else if Self::in_qinghe_sect_courtyard(x_m, z_m) {
+            Self::SectCourtyard
+        } else {
+            Self::MarketDay
+        }
+    }
+}
+
+/// Spatial scale calibrated to Bevy's default `SpatialListener` (`±2.0 m` ear offset -> `±0.5 m`
+/// scaled ear offset) for smooth unity-centered stereo panning without excessive distance dropoff.
+pub const LIVE_SPATIAL_SCALE: SpatialScale = SpatialScale::new(0.25);
+
+/// Maps a normalized stereo pan (`-1.0` left .. `0.0` center .. `+1.0` right) to a world-space
+/// emitter position relative to Bevy's default `SpatialListener` at the origin.
+#[inline]
+#[must_use]
+pub fn pan_to_spatial_emitter(pan: f32) -> Vec3 {
+    let p = if pan.is_finite() {
+        pan.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    let z = -(1.0 - p * p).max(0.0).sqrt() * 3.464_101_6;
+    Vec3::new(p * 6.0, 0.0, z)
+}
+
+/// Evaluates the exact left/right ear attenuation gains produced by Bevy/Rodio spatial playback
+/// for [`pan_to_spatial_emitter`] under [`LIVE_SPATIAL_SCALE`] and default `SpatialListener`.
+#[allow(dead_code)]
+#[must_use]
+pub fn estimate_spatial_ear_gains(pan: f32) -> (f32, f32) {
+    let scale = LIVE_SPATIAL_SCALE.0;
+    let em = pan_to_spatial_emitter(pan) * scale;
+    let left_ear = Vec3::new(-2.0, 0.0, 0.0) * scale;
+    let right_ear = Vec3::new(2.0, 0.0, 0.0) * scale;
+    let l_d2 = left_ear.distance_squared(em);
+    let r_d2 = right_ear.distance_squared(em);
+    let max_diff = left_ear.distance(right_ear);
+    let l_d = l_d2.sqrt();
+    let r_d = r_d2.sqrt();
+    let l_diff = (((l_d - r_d) / max_diff + 1.0) / 4.0 + 0.5).min(1.0);
+    let r_diff = (((r_d - l_d) / max_diff + 1.0) / 4.0 + 0.5).min(1.0);
+    let l_dist = (1.0 / l_d2).min(1.0);
+    let r_dist = (1.0 / r_d2).min(1.0);
+    (l_diff * l_dist, r_diff * r_dist)
+}
+
+/// Builds spatialized stereo one-shot `PlaybackSettings` clamped safely within `[0.08, max_gain]`.
+#[inline]
+#[must_use]
+pub fn stereo_playback_settings(gain: f32, max_gain: f32) -> PlaybackSettings {
+    let safe_gain = if gain.is_finite() { gain } else { 0.5 };
+    PlaybackSettings::DESPAWN
+        .with_volume(Volume::Linear(safe_gain.clamp(0.08, max_gain)))
+        .with_spatial(true)
+        .with_spatial_scale(LIVE_SPATIAL_SCALE)
+}
+
+/// Builds spatialized stereo one-shot `PlaybackSettings` with deterministic playback speed/pitch.
+#[inline]
+#[must_use]
+pub fn stereo_playback_settings_with_speed(
+    gain: f32,
+    max_gain: f32,
+    speed: f32,
+) -> PlaybackSettings {
+    let safe_speed = if speed.is_finite() {
+        speed.clamp(0.5, 2.0)
+    } else {
+        1.0
+    };
+    let mut settings = stereo_playback_settings(gain, max_gain);
+    settings.speed = safe_speed;
+    settings
+}
+
+/// Minimum deterministic SFX pitch/speed multiplier (`-9%`, inside `[0.90, 1.12]`).
+pub const SFX_PITCH_MIN_SPEED: f32 = 0.91;
+/// Maximum deterministic SFX pitch/speed multiplier (`+9%`, inside `[0.90, 1.12]`).
+pub const SFX_PITCH_MAX_SPEED: f32 = 1.09;
+
+/// Baseline authored linear BGM gain before master volume and ducking attenuation.
+pub const LIVE_BGM_BASE_GAIN: f32 = 0.85;
+/// Target BGM ducking attenuation during active story/dialogue overlay (`-4.5 dB` ≈ `0.596x`).
+pub const BGM_DUCK_DIALOGUE_DB: f32 = -4.5;
+/// Target BGM ducking attenuation during perilous boss telegraph cues (`-5.0 dB` ≈ `0.562x`).
+pub const BGM_DUCK_PERILOUS_DB: f32 = -5.0;
+/// Fast exponential attack rate (Hz) for BGM ducking.
+pub const BGM_DUCK_ATTACK_RATE_HZ: f32 = 14.0;
+/// Smooth musical exponential release rate (Hz) for BGM recovery when triggers clear.
+pub const BGM_DUCK_RELEASE_RATE_HZ: f32 = 5.5;
+/// Brief hold tail (seconds) after a transient `PerilousWarningGong` cue fires.
+pub const BGM_PERILOUS_HOLD_SECS: f32 = 0.85;
+
+#[inline]
+const fn splitmix64_mix(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
+#[must_use]
+fn deterministic_pitch_speed_for_tag(tag: u64, tick: u64, seq: u64) -> f32 {
+    // Four stratified anti-clumping bands alternating below/above 1.0 so consecutive identical
+    // combat/footstep/UI triggers never sound machine-gunned (`std_speed >= 0.03`, `±9%` spread).
+    const BANDS: [(f32, f32); 4] = [
+        (-0.090, -0.048),
+        (0.048, 0.090),
+        (-0.046, -0.014),
+        (0.014, 0.046),
+    ];
+    let kind_offset = (splitmix64_mix(tag.wrapping_mul(0x517c_c1b7_2722_0a95)) & 3) as usize;
+    let band_idx = ((seq as usize).wrapping_add(kind_offset)) & 3;
+    let (lo, hi) = BANDS[band_idx];
+    let h = splitmix64_mix(
+        seq.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            ^ tick.wrapping_mul(0xd6e8_feb8_6659_fd93)
+            ^ tag.wrapping_mul(0xa076_1d64_78bd_642f),
+    );
+    let frac = ((h >> 40) as f32) / ((1u32 << 24) as f32);
+    let offset = lo + (hi - lo) * frac;
+    (1.0 + offset).clamp(SFX_PITCH_MIN_SPEED, SFX_PITCH_MAX_SPEED)
+}
+
+/// Computes a deterministic per-event SFX playback speed/pitch multiplier inside
+/// `[SFX_PITCH_MIN_SPEED, SFX_PITCH_MAX_SPEED]` (`±9%` spread) to eliminate robotic
+/// machine-gunning on repeated identical hits/footsteps/UI clicks while staying 100% deterministic.
+#[must_use]
+pub fn deterministic_sfx_pitch_speed(kind: SimAudioKind, tick: u64, seq: u64) -> f32 {
+    deterministic_pitch_speed_for_tag(u64::from(audio_kind_key(kind)), tick, seq)
+}
+
+/// Converts a decibel attenuation/gain value (`0.0 dB -> 1.0`, `-4.5 dB -> ~0.5957`) to linear gain.
+#[inline]
+#[must_use]
+pub fn db_to_linear_gain(db: f32) -> f32 {
+    if db.is_finite() {
+        10.0_f32.powf(db / 20.0)
+    } else {
+        1.0
+    }
+}
+
+/// Converts a linear gain multiplier (`1.0 -> 0.0 dB`, `0.5957 -> ~-4.5 dB`) to decibels.
+#[allow(dead_code)]
+#[inline]
+#[must_use]
+pub fn linear_gain_to_db(gain: f32) -> f32 {
+    let safe = if gain.is_finite() {
+        gain.max(1e-6)
+    } else {
+        1.0
+    };
+    20.0 * safe.log10()
+}
+
+/// Read-only detector returning `true` whenever a perilous boss/squad attack telegraph or
+/// `PerilousWarningGong` cue is active in `SimWorld`.
+#[must_use]
+pub fn is_perilous_cue_active(sim: &SimWorld) -> bool {
+    sim.wuxia_gauntlet
+        .active_boss()
+        .is_some_and(|b| b.active_perilous.is_perilous())
+        || sim
+            .squads_lairs
+            .guards
+            .iter()
+            .any(|g| g.hp > 0 && g.windup_perilous.is_perilous())
+        || sim
+            .boss_telegraphs
+            .iter()
+            .any(|t| t.enraged || t.age_ticks < t.windup_ticks)
+        || sim
+            .audio_queue
+            .iter()
+            .any(|ev| ev.kind == SimAudioKind::PerilousWarningGong)
+}
+
+/// Smooth exponential BGM ducking envelope (`ADV-07` live acoustic mix craft).
+///
+/// Smoothly attenuates BGM by `>= 3.0 dB` (`-4.5 dB` for active dialogue/story overlays,
+/// `-5.0 dB` for perilous boss telegraph cues) with exact frame-rate-independent exponential
+/// attack/release ramps (`1 - exp(-rate * dt)`), recovering cleanly to `1.0` (`0.0 dB`) once clear.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BgmDuckingState {
+    pub current_gain: f32,
+    pub target_gain: f32,
+    pub perilous_hold_secs: f32,
+    pub dialogue_active: bool,
+    pub perilous_active: bool,
+}
+
+impl Default for BgmDuckingState {
+    fn default() -> Self {
+        Self {
+            current_gain: 1.0,
+            target_gain: 1.0,
+            perilous_hold_secs: 0.0,
+            dialogue_active: false,
+            perilous_active: false,
+        }
+    }
+}
+
+impl BgmDuckingState {
+    /// Extends the perilous-cue hold window when a transient `PerilousWarningGong` fires.
+    #[allow(dead_code)]
+    #[inline]
+    pub fn notify_perilous_cue(&mut self) {
+        self.perilous_hold_secs = self.perilous_hold_secs.max(BGM_PERILOUS_HOLD_SECS);
+    }
+
+    /// Advances the exponential ducking envelope by `dt_secs` and returns the updated linear
+    /// BGM ducking multiplier in `(0.0, 1.0]`.
+    pub fn step(&mut self, dt_secs: f32, dialogue_open: bool, perilous_active: bool) -> f32 {
+        let dt = if dt_secs.is_finite() {
+            dt_secs.clamp(0.0, 0.25)
+        } else {
+            0.0
+        };
+        if perilous_active {
+            self.perilous_hold_secs = self.perilous_hold_secs.max(BGM_PERILOUS_HOLD_SECS);
+        }
+        let perilous_now = perilous_active || self.perilous_hold_secs > 0.0;
+        if !perilous_active {
+            self.perilous_hold_secs = (self.perilous_hold_secs - dt).max(0.0);
+        }
+        self.dialogue_active = dialogue_open;
+        self.perilous_active = perilous_now;
+
+        let target_db = if perilous_now && dialogue_open {
+            BGM_DUCK_PERILOUS_DB.min(BGM_DUCK_DIALOGUE_DB)
+        } else if perilous_now {
+            BGM_DUCK_PERILOUS_DB
+        } else if dialogue_open {
+            BGM_DUCK_DIALOGUE_DB
+        } else {
+            0.0
+        };
+        self.target_gain = db_to_linear_gain(target_db).clamp(0.1, 1.0);
+
+        let rate = if self.target_gain < self.current_gain {
+            BGM_DUCK_ATTACK_RATE_HZ
+        } else {
+            BGM_DUCK_RELEASE_RATE_HZ
+        };
+        let alpha = 1.0 - (-rate * dt).exp();
+        self.current_gain += (self.target_gain - self.current_gain) * alpha;
+        if (self.target_gain - self.current_gain).abs() < 1e-4 {
+            self.current_gain = self.target_gain;
+        }
+        self.current_gain = self.current_gain.clamp(0.1, 1.0);
+        self.current_gain
+    }
+
+    /// Current BGM attenuation in decibels (`0.0 dB` at full gain, `<= -3.0 dB` when ducked).
+    #[allow(dead_code)]
+    #[inline]
+    #[must_use]
+    pub fn current_duck_db(&self) -> f32 {
+        linear_gain_to_db(self.current_gain)
+    }
+
+    /// Applies the current ducking envelope to an authored `base_gain`.
+    #[allow(dead_code)]
+    #[inline]
+    #[must_use]
+    pub fn effective_bgm_gain(&self, base_gain: f32) -> f32 {
+        let safe_base = if base_gain.is_finite() {
+            base_gain.clamp(0.0, 1.0)
+        } else {
+            LIVE_BGM_BASE_GAIN
+        };
+        safe_base * self.current_gain
     }
 }
 
@@ -62,7 +382,7 @@ pub struct M78WildlifeCue {
 }
 
 /// M78 Multi-Biome & Four-Season ambient acoustic profile coupled to `(WorldRegionId, SongSeason)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct M78BiomeSoundscape {
     pub season: SongSeason,
     pub is_water: bool,
@@ -110,13 +430,133 @@ impl M78BiomeSoundscape {
     }
 }
 
+/// Live interactive WAV sample rate (24 kHz stereo, 2:1 anti-aliased from 48 kHz studio synth
+/// to halve live audio RAM while keeping offline MP4 exports at full 48 kHz).
+pub const LIVE_SAMPLE_RATE: u32 = 24_000;
+/// Seamless 16-step (`16 × 0.40s = 6.4s`) live BGM & M78 biome ambient loop duration.
+pub const LIVE_BGM_LOOP_SECS: f32 = 6.4;
+
+/// Marker component for the active live M78 multi-biome & four-season ambient soundscape player.
+#[derive(Component)]
+pub struct M78BiomeAmbiencePlayer;
+
+/// Marker & gain state component for the active live BGM player managed by [`sync_live_audio_readonly`].
+#[allow(dead_code)]
+#[derive(Component, Clone, Copy, Debug)]
+pub struct LiveBgmPlayer {
+    pub base_gain: f32,
+    pub current_duck_gain: f32,
+}
+
+impl Default for LiveBgmPlayer {
+    fn default() -> Self {
+        Self {
+            base_gain: LIVE_BGM_BASE_GAIN,
+            current_duck_gain: 1.0,
+        }
+    }
+}
+
+#[allow(dead_code)]
+impl LiveBgmPlayer {
+    #[inline]
+    #[must_use]
+    pub fn effective_gain(&self) -> f32 {
+        self.base_gain.clamp(0.0, 1.0) * self.current_duck_gain.clamp(0.0, 1.0)
+    }
+}
+
+/// Read-only cursor over `SimWorld::audio_queue` that dispatches newly emitted `SimAudioEvent`
+/// entries without mutating or draining `SimWorld` (preserving `AGENTS.md` #1 reducer discipline).
+#[allow(dead_code)]
+#[derive(Resource, Clone, Debug, Default)]
+pub struct LiveAudioCursor {
+    cursor_idx: usize,
+    last_seen_tick: u64,
+    total_dispatched: u64,
+}
+
+#[allow(dead_code)]
+impl LiveAudioCursor {
+    #[inline]
+    pub const fn cursor_idx(&self) -> usize {
+        self.cursor_idx
+    }
+
+    #[inline]
+    pub const fn last_seen_tick(&self) -> u64 {
+        self.last_seen_tick
+    }
+
+    #[inline]
+    pub const fn total_dispatched(&self) -> u64 {
+        self.total_dispatched
+    }
+
+    /// Reads newly appended events from `queue` without mutating `SimWorld`.
+    /// Safely recovers if the world resets (`sim_tick < last_seen_tick`) or an external consumer
+    /// trims/clears the queue (`queue.len() < cursor_idx`).
+    pub fn collect_new(
+        &mut self,
+        sim_tick: u64,
+        queue: &[SimAudioEvent],
+        max_batch: usize,
+    ) -> Vec<SimAudioEvent> {
+        if sim_tick < self.last_seen_tick {
+            self.cursor_idx = 0;
+            self.last_seen_tick = 0;
+        }
+        let external_reset = self.cursor_idx > queue.len();
+        let start_idx = if external_reset { 0 } else { self.cursor_idx };
+        let mut out = Vec::new();
+        for &ev in &queue[start_idx..] {
+            if external_reset && ev.tick < self.last_seen_tick {
+                continue;
+            }
+            if out.len() < max_batch {
+                out.push(ev);
+            }
+            self.last_seen_tick = self.last_seen_tick.max(ev.tick);
+        }
+        self.cursor_idx = queue.len();
+        self.last_seen_tick = self.last_seen_tick.max(sim_tick);
+        self.total_dispatched = self.total_dispatched.saturating_add(out.len() as u64);
+        out
+    }
+}
+
+/// Client-side queue of spatial wildlife cues (`CraneCall` / `KoiSplash`) consumed by live audio.
+#[allow(dead_code)]
+#[derive(Resource, Clone, Debug, Default)]
+pub struct LiveWildlifeCueQueue {
+    pub pending: Vec<M78WildlifeCue>,
+}
+
+#[allow(dead_code)]
+impl LiveWildlifeCueQueue {
+    pub fn push(&mut self, cue: M78WildlifeCue) {
+        self.pending.push(cue);
+    }
+}
+
+type DeferredAudioPacket = (Handle<AudioSource>, Vec<u8>);
+type DeferredAudioReceiver = Mutex<mpsc::Receiver<DeferredAudioPacket>>;
+
 #[derive(Resource)]
 pub struct LiveAudioBank {
     pub theme_loops: [Handle<AudioSource>; 4],
     pub active_theme: ZoneTheme,
+    pub active_soundscape: Option<M78BiomeSoundscape>,
+    pub bgm_ducking: BgmDuckingState,
     clips: HashMap<u8, Handle<AudioSource>>,
+    biome_loops: HashMap<M78BiomeSoundscape, Handle<AudioSource>>,
     crane_call_clip: Handle<AudioSource>,
     koi_splash_clip: Handle<AudioSource>,
+    deferred_rx: Option<DeferredAudioReceiver>,
+    pending_deferred: usize,
+    sfx_trigger_seq: AtomicU64,
+    wildlife_trigger_seq: AtomicU64,
+    pending_perilous_cue: AtomicBool,
 }
 
 fn audio_kind_key(kind: SimAudioKind) -> u8 {
@@ -189,158 +629,578 @@ fn audio_kind_key(kind: SimAudioKind) -> u8 {
     }
 }
 
-impl LiveAudioBank {
-    pub fn build(sources: &mut Assets<AudioSource>) -> Self {
-        let dur_s = 12.8f32;
-        let frames = (dur_s * SAMPLE_RATE as f32) as usize;
-        let fade = (SAMPLE_RATE / 4) as usize;
-        let themes = [
-            ZoneTheme::MarketDay,
-            ZoneTheme::SectCourtyard,
-            ZoneTheme::GardenDusk,
-            ZoneTheme::CombatFrenzy,
-        ];
-        let theme_loops = themes.map(|theme| {
-            let mut l = vec![0.0f32; frames];
-            let mut r = vec![0.0f32; frames];
-            let timeline = vec![(0usize, theme)];
-            fill_dynamic_song_bgm(&mut l, &mut r, &timeline);
-            for i in 0..fade.min(frames / 2) {
-                let g = i as f32 / fade as f32;
-                l[i] *= g;
-                r[i] *= g;
-                l[frames - 1 - i] *= g;
-                r[frames - 1 - i] *= g;
-            }
-            sources.add(AudioSource {
-                bytes: encode_wav_bytes(&l, &r).into(),
-            })
-        });
+fn decimate_2x_stereo(buf_l: &[f32], buf_r: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    let pairs = buf_l.len().min(buf_r.len()) / 2;
+    let mut out_l = Vec::with_capacity(pairs);
+    let mut out_r = Vec::with_capacity(pairs);
+    for i in 0..pairs {
+        let j = i * 2;
+        out_l.push((buf_l[j] + buf_l[j + 1]) * 0.5);
+        out_r.push((buf_r[j] + buf_r[j + 1]) * 0.5);
+    }
+    (out_l, out_r)
+}
 
-        let variants: &[(SimAudioKind, f32)] = &[
-            (SimAudioKind::PageFlip, 0.14),
-            (SimAudioKind::ChargeStage(1), 0.48),
-            (SimAudioKind::ChargeStage(2), 0.56),
-            (SimAudioKind::Dash, 0.22),
-            (SimAudioKind::BladeArc, 0.32),
-            (SimAudioKind::Whirlwind, 0.52),
-            (SimAudioKind::KnifeFan, 0.28),
-            (SimAudioKind::FireMeteor, 0.62),
-            (SimAudioKind::FrostFan, 0.48),
-            (SimAudioKind::ThunderStrike, 0.76),
-            (SimAudioKind::MeridianDash, 0.46),
-            (SimAudioKind::SnareNet, 0.28),
-            (SimAudioKind::QiEmpower, 0.98),
-            (SimAudioKind::HitImpact, 0.14),
-            (SimAudioKind::Deflect, 0.50),
-            (SimAudioKind::DoorSmash, 0.36),
-            (SimAudioKind::PropBreak(PropMaterial::Ceramic), 0.22),
-            (SimAudioKind::PropBreak(PropMaterial::Bamboo), 0.16),
-            (SimAudioKind::PropBreak(PropMaterial::TimberCrate), 0.24),
-            (SimAudioKind::UltimateRelease, 1.35),
-            (SimAudioKind::ElementalReaction, 0.44),
-            (SimAudioKind::DelayCancel, 0.22),
-            (SimAudioKind::ForgeChime, 0.48),
-            (SimAudioKind::KegExplosion, 0.86),
-            (SimAudioKind::RitualBell, 1.15),
-            (SimAudioKind::StairStep, 0.14),
-            (SimAudioKind::HerbGather, 0.28),
-            (SimAudioKind::CookSizzle, 0.56),
-            (SimAudioKind::CoinClink, 0.34),
-            (SimAudioKind::InnRestChime, 1.10),
-            (SimAudioKind::GateSwitch, 0.62),
-            (SimAudioKind::ClueInspect, 0.72),
-            (SimAudioKind::QinggongLeap, 0.42),
-            (SimAudioKind::WindowSmash, 0.58),
-            (SimAudioKind::DragonRoar, 1.48),
-            (SimAudioKind::FeilongOrbit, 1.05),
-            (SimAudioKind::LiumaiShot, 0.24),
-            (SimAudioKind::BazookaBeam, 1.32),
-            (SimAudioKind::ShaoshangPulse, 0.64),
-            (SimAudioKind::StarChartChime, 1.42),
-            (SimAudioKind::GoldenBellChime, 1.48),
-            (SimAudioKind::FrostLotusChime, 1.12),
-            (SimAudioKind::BlossomSwirl, 0.86),
-            (SimAudioKind::SocialChime, 0.42),
-            (SimAudioKind::CoinSteal, 0.36),
-            (SimAudioKind::GuqinChord, 1.24),
-            (SimAudioKind::SubstanceSplash, 0.44),
-            (SimAudioKind::OilIgnite, 0.78),
-            (SimAudioKind::IceFreeze, 0.72),
-            (SimAudioKind::WaterShock, 0.68),
-            (SimAudioKind::JadeShatter, 0.62),
-            (SimAudioKind::HorseGallop, 0.24),
-            (SimAudioKind::HorseNeigh, 0.84),
-            (SimAudioKind::TigerRoar, 0.96),
-            (SimAudioKind::PerilousWarningGong, 0.78),
-            (SimAudioKind::SeeThroughBoom, 0.62),
-            (SimAudioKind::ShadowCloneSnap, 0.48),
-            (SimAudioKind::DeathblowFinish, 1.15),
-            (SimAudioKind::PorcelainSlide, 0.91),
-            (SimAudioKind::PastryBite, 0.34),
+fn synthesize_live_theme_wav(theme: ZoneTheme) -> Vec<u8> {
+    let frames = (LIVE_BGM_LOOP_SECS * SAMPLE_RATE as f32) as usize;
+    let fade = (SAMPLE_RATE / 4) as usize;
+    let mut l = vec![0.0f32; frames];
+    let mut r = vec![0.0f32; frames];
+    let timeline = [(0usize, theme)];
+    fill_dynamic_song_bgm(&mut l, &mut r, &timeline);
+    for i in 0..fade.min(frames / 2) {
+        let g = i as f32 / fade as f32;
+        l[i] *= g;
+        r[i] *= g;
+        l[frames - 1 - i] *= g;
+        r[frames - 1 - i] *= g;
+    }
+    let (dl, dr) = decimate_2x_stereo(&l, &r);
+    encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
+}
+
+fn synthesize_live_biome_wav(scape: M78BiomeSoundscape) -> Vec<u8> {
+    let frames = (LIVE_BGM_LOOP_SECS * SAMPLE_RATE as f32) as usize;
+    let fade = (SAMPLE_RATE / 4) as usize;
+    let mut l = vec![0.0f32; frames];
+    let mut r = vec![0.0f32; frames];
+    let timeline = [(0usize, scape)];
+    mix_m78_biome_season_bed(&mut l, &mut r, &timeline);
+    for i in 0..fade.min(frames / 2) {
+        let g = i as f32 / fade as f32;
+        l[i] *= g;
+        r[i] *= g;
+        l[frames - 1 - i] *= g;
+        r[frames - 1 - i] *= g;
+    }
+    let (dl, dr) = decimate_2x_stereo(&l, &r);
+    encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
+}
+
+fn synthesize_live_sfx_wav(kind: SimAudioKind, dur_s: f32, seed: &mut u64) -> Vec<u8> {
+    let n = ((dur_s * SAMPLE_RATE as f32) as usize).max(64);
+    let mut l = vec![0.0f32; n];
+    let mut r = vec![0.0f32; n];
+    mix_sfx_event(&mut l, &mut r, 0, kind, 0.78, 0.78, seed);
+    let (dl, dr) = decimate_2x_stereo(&l, &r);
+    encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
+}
+
+fn synthesize_live_wildlife_wav(kind: M78AmbientCueKind, dur_s: f32) -> Vec<u8> {
+    let len = ((dur_s * SAMPLE_RATE as f32) as usize).max(64);
+    let mut l = vec![0.0f32; len];
+    let mut r = vec![0.0f32; len];
+    let mut seed = 0x78c4_9a2e_5512_3107u64;
+    mix_m78_wildlife_cue(
+        &mut l,
+        &mut r,
+        0,
+        M78WildlifeCue {
+            kind,
+            pan: 0.0,
+            gain: 0.85,
+        },
+        &mut seed,
+    );
+    let (dl, dr) = decimate_2x_stereo(&l, &r);
+    encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
+}
+
+const LIVE_SFX_VARIANTS: &[(SimAudioKind, f32)] = &[
+    (SimAudioKind::PageFlip, 0.14),
+    (SimAudioKind::ChargeStage(1), 0.48),
+    (SimAudioKind::ChargeStage(2), 0.56),
+    (SimAudioKind::Dash, 0.22),
+    (SimAudioKind::BladeArc, 0.32),
+    (SimAudioKind::Whirlwind, 0.52),
+    (SimAudioKind::KnifeFan, 0.28),
+    (SimAudioKind::FireMeteor, 0.62),
+    (SimAudioKind::FrostFan, 0.48),
+    (SimAudioKind::ThunderStrike, 0.76),
+    (SimAudioKind::MeridianDash, 0.46),
+    (SimAudioKind::SnareNet, 0.28),
+    (SimAudioKind::QiEmpower, 0.98),
+    (SimAudioKind::HitImpact, 0.14),
+    (SimAudioKind::Deflect, 0.50),
+    (SimAudioKind::DoorSmash, 0.36),
+    (SimAudioKind::PropBreak(PropMaterial::Ceramic), 0.22),
+    (SimAudioKind::PropBreak(PropMaterial::Bamboo), 0.16),
+    (SimAudioKind::PropBreak(PropMaterial::TimberCrate), 0.24),
+    (SimAudioKind::UltimateRelease, 1.35),
+    (SimAudioKind::ElementalReaction, 0.44),
+    (SimAudioKind::DelayCancel, 0.22),
+    (SimAudioKind::ForgeChime, 0.48),
+    (SimAudioKind::KegExplosion, 0.86),
+    (SimAudioKind::RitualBell, 1.15),
+    (SimAudioKind::StairStep, 0.14),
+    (SimAudioKind::HerbGather, 0.28),
+    (SimAudioKind::CookSizzle, 0.56),
+    (SimAudioKind::CoinClink, 0.34),
+    (SimAudioKind::InnRestChime, 1.10),
+    (SimAudioKind::GateSwitch, 0.62),
+    (SimAudioKind::ClueInspect, 0.72),
+    (SimAudioKind::QinggongLeap, 0.42),
+    (SimAudioKind::WindowSmash, 0.58),
+    (SimAudioKind::DragonRoar, 1.48),
+    (SimAudioKind::FeilongOrbit, 1.05),
+    (SimAudioKind::LiumaiShot, 0.24),
+    (SimAudioKind::BazookaBeam, 1.32),
+    (SimAudioKind::ShaoshangPulse, 0.64),
+    (SimAudioKind::StarChartChime, 1.42),
+    (SimAudioKind::GoldenBellChime, 1.48),
+    (SimAudioKind::FrostLotusChime, 1.12),
+    (SimAudioKind::BlossomSwirl, 0.86),
+    (SimAudioKind::SocialChime, 0.42),
+    (SimAudioKind::CoinSteal, 0.36),
+    (SimAudioKind::GuqinChord, 1.24),
+    (SimAudioKind::SubstanceSplash, 0.44),
+    (SimAudioKind::OilIgnite, 0.78),
+    (SimAudioKind::IceFreeze, 0.72),
+    (SimAudioKind::WaterShock, 0.68),
+    (SimAudioKind::JadeShatter, 0.62),
+    (SimAudioKind::HorseGallop, 0.24),
+    (SimAudioKind::HorseNeigh, 0.84),
+    (SimAudioKind::TigerRoar, 0.96),
+    (SimAudioKind::PerilousWarningGong, 0.78),
+    (SimAudioKind::SeeThroughBoom, 0.62),
+    (SimAudioKind::ShadowCloneSnap, 0.48),
+    (SimAudioKind::DeathblowFinish, 1.15),
+    (SimAudioKind::PorcelainSlide, 0.91),
+    (SimAudioKind::PastryBite, 0.34),
+];
+
+impl LiveAudioBank {
+    /// Builds the live interactive audio bank without blocking startup on ~64 full-rate WAVs:
+    /// - Immediately synthesizes ONLY the lightweight initial `MarketDay` BGM loop (`6.4s @ 24 kHz`)
+    ///   so Frame-0 audio begins immediately.
+    /// - Reserves `Handle<AudioSource>` slots for the remaining 3 BGM themes, default M78 biome
+    ///   ambient bed, 2 wildlife cues, and 60 combat/world SFX, offloading their synthesis to a
+    ///   background worker thread drained smoothly via [`Self::poll_deferred_assets`].
+    pub fn build(sources: &mut Assets<AudioSource>) -> Self {
+        let market_loop = sources.add(AudioSource {
+            bytes: synthesize_live_theme_wav(ZoneTheme::MarketDay).into(),
+        });
+        let sect_loop = sources.reserve_handle();
+        let dusk_loop = sources.reserve_handle();
+        let combat_loop = sources.reserve_handle();
+        let theme_loops = [
+            market_loop,
+            sect_loop.clone(),
+            dusk_loop.clone(),
+            combat_loop.clone(),
         ];
-        let mut clips = HashMap::with_capacity(variants.len());
-        let mut seed = 0x517c_c1b7_2722_0a95u64;
-        for &(kind, dur) in variants {
-            let n = (dur * SAMPLE_RATE as f32) as usize;
-            let mut l = vec![0.0f32; n];
-            let mut r = vec![0.0f32; n];
-            mix_sfx_event(&mut l, &mut r, 0, kind, 0.78, 0.78, &mut seed);
-            let h = sources.add(AudioSource {
-                bytes: encode_wav_bytes(&l, &r).into(),
-            });
-            clips.insert(audio_kind_key(kind), h);
+
+        let mut clips = HashMap::with_capacity(LIVE_SFX_VARIANTS.len());
+        let mut sfx_jobs: Vec<(Handle<AudioSource>, SimAudioKind, f32)> =
+            Vec::with_capacity(LIVE_SFX_VARIANTS.len());
+        for &(kind, dur) in LIVE_SFX_VARIANTS {
+            let h = sources.reserve_handle();
+            clips.insert(audio_kind_key(kind), h.clone());
+            sfx_jobs.push((h, kind, dur));
         }
-        let make_wildlife_clip =
-            |sources: &mut Assets<AudioSource>, kind: M78AmbientCueKind, dur_s: f32| {
-                let len = (dur_s * SAMPLE_RATE as f32) as usize;
-                let mut l = vec![0.0f32; len];
-                let mut r = vec![0.0f32; len];
-                let mut seed = 0x78c4_9a2e_5512_3107u64;
-                mix_m78_wildlife_cue(
-                    &mut l,
-                    &mut r,
-                    0,
-                    M78WildlifeCue {
-                        kind,
-                        pan: 0.0,
-                        gain: 0.85,
+
+        let crane_call_clip = sources.reserve_handle();
+        let koi_splash_clip = sources.reserve_handle();
+
+        let default_scape =
+            M78BiomeSoundscape::for_region(WorldRegionId::QingheTown, SongSeason::Spring);
+        let default_biome_clip = sources.reserve_handle();
+        let mut biome_loops = HashMap::with_capacity(8);
+        biome_loops.insert(default_scape, default_biome_clip.clone());
+
+        let deferred_themes = [
+            (combat_loop, ZoneTheme::CombatFrenzy),
+            (dusk_loop, ZoneTheme::GardenDusk),
+            (sect_loop, ZoneTheme::SectCourtyard),
+        ];
+        let wildlife_jobs = [
+            (
+                crane_call_clip.clone(),
+                M78AmbientCueKind::CraneCall,
+                0.95f32,
+            ),
+            (
+                koi_splash_clip.clone(),
+                M78AmbientCueKind::KoiSplash,
+                0.42f32,
+            ),
+        ];
+        let pending_deferred = deferred_themes.len() + 1 + wildlife_jobs.len() + sfx_jobs.len();
+
+        let (tx, rx) = mpsc::channel::<(Handle<AudioSource>, Vec<u8>)>();
+        let worker = std::thread::Builder::new()
+            .name("jianghu-audio-synth".to_owned())
+            .spawn(move || {
+                // Priority 1: Combat, Dusk & Courtyard BGM themes + initial M78 biome ambient bed
+                for (handle, theme) in deferred_themes {
+                    if tx.send((handle, synthesize_live_theme_wav(theme))).is_err() {
+                        return;
+                    }
+                }
+                if tx
+                    .send((default_biome_clip, synthesize_live_biome_wav(default_scape)))
+                    .is_err()
+                {
+                    return;
+                }
+                // Priority 2: Reactive M78 wildlife cues (`鹤唳九皋` & `锦鲤跃波`)
+                for (handle, kind, dur) in wildlife_jobs {
+                    if tx
+                        .send((handle, synthesize_live_wildlife_wav(kind, dur)))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                // Priority 3: All 60 combat / world SFX clips
+                let mut seed = 0x517c_c1b7_2722_0a95u64;
+                for (handle, kind, dur) in sfx_jobs {
+                    if tx
+                        .send((handle, synthesize_live_sfx_wav(kind, dur, &mut seed)))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+
+        let deferred_rx = match worker {
+            Ok(_) => Some(Mutex::new(rx)),
+            Err(_) => {
+                // Synchronous fallback only if OS thread creation fails.
+                let bank = Self {
+                    theme_loops,
+                    active_theme: ZoneTheme::MarketDay,
+                    active_soundscape: None,
+                    bgm_ducking: BgmDuckingState::default(),
+                    clips,
+                    biome_loops,
+                    crane_call_clip,
+                    koi_splash_clip,
+                    deferred_rx: None,
+                    pending_deferred: 0,
+                    sfx_trigger_seq: AtomicU64::new(0),
+                    wildlife_trigger_seq: AtomicU64::new(0),
+                    pending_perilous_cue: AtomicBool::new(false),
+                };
+                for theme in [
+                    ZoneTheme::CombatFrenzy,
+                    ZoneTheme::GardenDusk,
+                    ZoneTheme::SectCourtyard,
+                ] {
+                    let _ = sources.insert(
+                        bank.theme_loops[theme as usize].id(),
+                        AudioSource {
+                            bytes: synthesize_live_theme_wav(theme).into(),
+                        },
+                    );
+                }
+                if let Some(bh) = bank.biome_loops.get(&default_scape) {
+                    let _ = sources.insert(
+                        bh.id(),
+                        AudioSource {
+                            bytes: synthesize_live_biome_wav(default_scape).into(),
+                        },
+                    );
+                }
+                let _ = sources.insert(
+                    bank.crane_call_clip.id(),
+                    AudioSource {
+                        bytes: synthesize_live_wildlife_wav(M78AmbientCueKind::CraneCall, 0.95)
+                            .into(),
                     },
-                    &mut seed,
                 );
-                sources.add(AudioSource {
-                    bytes: encode_wav_bytes(&l, &r).into(),
-                })
-            };
-        let crane_call_clip = make_wildlife_clip(sources, M78AmbientCueKind::CraneCall, 0.95);
-        let koi_splash_clip = make_wildlife_clip(sources, M78AmbientCueKind::KoiSplash, 0.42);
+                let _ = sources.insert(
+                    bank.koi_splash_clip.id(),
+                    AudioSource {
+                        bytes: synthesize_live_wildlife_wav(M78AmbientCueKind::KoiSplash, 0.42)
+                            .into(),
+                    },
+                );
+                let mut seed = 0x517c_c1b7_2722_0a95u64;
+                for &(kind, dur) in LIVE_SFX_VARIANTS {
+                    if let Some(h) = bank.clips.get(&audio_kind_key(kind)) {
+                        let _ = sources.insert(
+                            h.id(),
+                            AudioSource {
+                                bytes: synthesize_live_sfx_wav(kind, dur, &mut seed).into(),
+                            },
+                        );
+                    }
+                }
+                return bank;
+            }
+        };
+
         Self {
             theme_loops,
             active_theme: ZoneTheme::MarketDay,
+            active_soundscape: None,
+            bgm_ducking: BgmDuckingState::default(),
             clips,
+            biome_loops,
             crane_call_clip,
             koi_splash_clip,
+            deferred_rx,
+            pending_deferred,
+            sfx_trigger_seq: AtomicU64::new(0),
+            wildlife_trigger_seq: AtomicU64::new(0),
+            pending_perilous_cue: AtomicBool::new(false),
         }
     }
 
+    #[allow(dead_code)]
+    #[inline]
+    pub const fn pending_deferred_count(&self) -> usize {
+        self.pending_deferred
+    }
+
+    #[allow(dead_code)]
+    #[inline]
+    pub const fn is_fully_warmed(&self) -> bool {
+        self.pending_deferred == 0
+    }
+
+    /// Non-blocking poll inserting up to `max_per_frame` background-synthesized WAVs into Bevy's
+    /// `Assets<AudioSource>` so startup audio streaming never stalls a live frame.
+    pub fn poll_deferred_assets(
+        &mut self,
+        sources: &mut Assets<AudioSource>,
+        max_per_frame: usize,
+    ) -> usize {
+        let Some(ref rx_mutex) = self.deferred_rx else {
+            return 0;
+        };
+        let mut loaded = 0usize;
+        let mut disconnected = false;
+        if let Ok(rx) = rx_mutex.lock() {
+            while loaded < max_per_frame {
+                match rx.try_recv() {
+                    Ok((handle, wav_bytes)) => {
+                        let _ = sources.insert(
+                            handle.id(),
+                            AudioSource {
+                                bytes: wav_bytes.into(),
+                            },
+                        );
+                        self.pending_deferred = self.pending_deferred.saturating_sub(1);
+                        loaded += 1;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if disconnected || self.pending_deferred == 0 {
+            self.deferred_rx = None;
+            self.pending_deferred = 0;
+        }
+        loaded
+    }
+
+    /// Blocks until every background-synthesized clip has been inserted into `sources` (primarily
+    /// for deterministic tests or explicit warmup verification).
+    #[allow(dead_code)]
+    pub fn ensure_all_loaded(&mut self, sources: &mut Assets<AudioSource>) -> usize {
+        let Some(rx_mutex) = self.deferred_rx.take() else {
+            return 0;
+        };
+        let mut loaded = 0usize;
+        if let Ok(rx) = rx_mutex.into_inner() {
+            for (handle, wav_bytes) in rx {
+                let _ = sources.insert(
+                    handle.id(),
+                    AudioSource {
+                        bytes: wav_bytes.into(),
+                    },
+                );
+                loaded += 1;
+            }
+        }
+        self.pending_deferred = 0;
+        loaded
+    }
+
+    /// Returns the cached `Handle<AudioSource>` for an [`M78BiomeSoundscape`], lazily synthesizing
+    /// and caching its lightweight `6.4s @ 24 kHz` stereo ambient loop on first visit to a biome/season.
+    pub fn ensure_biome_loop_handle(
+        &mut self,
+        scape: M78BiomeSoundscape,
+        sources: &mut Assets<AudioSource>,
+    ) -> Handle<AudioSource> {
+        if let Some(existing) = self.biome_loops.get(&scape) {
+            return existing.clone();
+        }
+        let handle = sources.add(AudioSource {
+            bytes: synthesize_live_biome_wav(scape).into(),
+        });
+        self.biome_loops.insert(scape, handle.clone());
+        handle
+    }
+
+    /// Advances this bank's deterministic SFX trigger counter and returns the next anti-machine-gun
+    /// playback speed/pitch multiplier in `[SFX_PITCH_MIN_SPEED, SFX_PITCH_MAX_SPEED]`.
+    #[inline]
+    #[must_use]
+    pub fn next_sfx_pitch_speed(&self, kind: SimAudioKind, tick: u64) -> f32 {
+        let seq = self.sfx_trigger_seq.fetch_add(1, Ordering::Relaxed);
+        deterministic_sfx_pitch_speed(kind, tick, seq)
+    }
+
+    /// Consumes whether a `PerilousWarningGong` was recently spawned through [`Self::spawn_event`].
+    #[inline]
+    pub fn take_pending_perilous_cue(&self) -> bool {
+        self.pending_perilous_cue.swap(false, Ordering::Relaxed)
+    }
+
+    /// Spawns a live combat/world SFX one-shot with calibrated stereo spatial panning from `ev.pan`
+    /// and deterministic anti-machine-gun pitch/speed variation (`±9%`).
     pub fn spawn_event(&self, commands: &mut Commands, ev: SimAudioEvent) {
+        if ev.kind == SimAudioKind::PerilousWarningGong {
+            self.pending_perilous_cue.store(true, Ordering::Relaxed);
+        }
         if let Some(clip) = self.clips.get(&audio_kind_key(ev.kind)) {
+            let pos = pan_to_spatial_emitter(ev.pan);
+            let speed = self.next_sfx_pitch_speed(ev.kind, ev.tick);
             commands.spawn((
                 AudioPlayer::new(clip.clone()),
-                PlaybackSettings::DESPAWN.with_volume(Volume::Linear(ev.gain.clamp(0.08, 1.0))),
+                stereo_playback_settings_with_speed(ev.gain, 1.0, speed),
+                Transform::from_translation(pos),
+                GlobalTransform::from_translation(pos),
             ));
         }
     }
 
+    /// Spawns a live M78 reactive wildlife spatial cue (`CraneCall` / `KoiSplash`) honoring `cue.pan`
+    /// with deterministic anti-machine-gun pitch variation.
     pub fn spawn_wildlife_cue(&self, commands: &mut Commands, cue: M78WildlifeCue) {
         let clip = match cue.kind {
             M78AmbientCueKind::CraneCall => self.crane_call_clip.clone(),
             M78AmbientCueKind::KoiSplash => self.koi_splash_clip.clone(),
         };
+        let pos = pan_to_spatial_emitter(cue.pan);
+        let seq = self.wildlife_trigger_seq.fetch_add(1, Ordering::Relaxed);
+        let speed = deterministic_pitch_speed_for_tag(0x100 + cue.kind as u64, 0, seq);
         commands.spawn((
             AudioPlayer::new(clip),
-            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(cue.gain.clamp(0.08, 0.95))),
+            stereo_playback_settings_with_speed(cue.gain, 0.95, speed),
+            Transform::from_translation(pos),
+            GlobalTransform::from_translation(pos),
         ));
+    }
+}
+
+/// Polls deferred startup WAVs and synchronizes the live looping [`M78BiomeSoundscape`] ambient
+/// bed from read-only `&SimWorld` region & season state (zero mutable `SimWorld` access).
+pub fn sync_live_audio_bank_and_biome(
+    commands: &mut Commands,
+    sim: &SimWorld,
+    bank: &mut LiveAudioBank,
+    sources: &mut Assets<AudioSource>,
+    biome_q: &Query<Entity, With<M78BiomeAmbiencePlayer>>,
+) {
+    bank.poll_deferred_assets(sources, 8);
+    let desired_scape =
+        M78BiomeSoundscape::for_region(sim.active_region, SongSeason::from_day(sim.day_count));
+    if bank.active_soundscape != Some(desired_scape) {
+        bank.active_soundscape = Some(desired_scape);
+        for ent in biome_q {
+            commands.entity(ent).try_despawn();
+        }
+        let handle = bank.ensure_biome_loop_handle(desired_scape, sources);
+        commands.spawn((
+            M78BiomeAmbiencePlayer,
+            AudioPlayer::new(handle),
+            PlaybackSettings::LOOP.with_volume(Volume::Linear(0.36)),
+        ));
+    }
+}
+
+/// Full read-only live audio playback system wiring region-scoped [`ZoneTheme::pick_for_region`],
+/// [`M78BiomeSoundscape`] ambient beds, [`LiveAudioCursor`] read-only SFX dispatch (no `SimWorld`
+/// mutable drain), queued [`M78WildlifeCue`] playback, deterministic SFX pitch jitter, calibrated
+/// stereo spatial panning, and smooth BGM ducking during active dialogue or perilous cues.
+#[allow(dead_code, clippy::too_many_arguments)]
+pub fn sync_live_audio_readonly(
+    mut commands: Commands,
+    sim_res: Res<crate::SimRes>,
+    tod: Res<crate::world_render::TimeOfDay>,
+    story_overlay: Option<Res<crate::guoman_story_ui::StoryOverlayState>>,
+    options_state: Option<Res<crate::options_menu::UserOptionsState>>,
+    time: Option<Res<Time>>,
+    mut bank: ResMut<LiveAudioBank>,
+    mut cursor: ResMut<LiveAudioCursor>,
+    mut wildlife_queue: Option<ResMut<LiveWildlifeCueQueue>>,
+    mut sources: ResMut<Assets<AudioSource>>,
+    mut bgm_q: Query<(
+        Entity,
+        &mut LiveBgmPlayer,
+        &mut PlaybackSettings,
+        Option<&mut AudioSink>,
+    )>,
+    biome_q: Query<Entity, With<M78BiomeAmbiencePlayer>>,
+) {
+    let sim = &sim_res.0;
+    sync_live_audio_bank_and_biome(&mut commands, sim, &mut bank, &mut sources, &biome_q);
+
+    let events = cursor.collect_new(sim.tick, &sim.audio_queue, 8);
+    let perilous_event = events
+        .iter()
+        .any(|ev| ev.kind == SimAudioKind::PerilousWarningGong);
+    let dialogue_open = story_overlay.as_deref().is_some_and(|s| s.open);
+    let perilous_active =
+        is_perilous_cue_active(sim) || perilous_event || bank.take_pending_perilous_cue();
+    let raw_dt = time.as_deref().map_or(1.0 / 60.0, Time::delta_secs);
+    let dt = if raw_dt > 0.0 { raw_dt } else { 1.0 / 60.0 };
+    let duck_gain = bank.bgm_ducking.step(dt, dialogue_open, perilous_active);
+    let master_gain = options_state.as_deref().map_or(
+        1.0,
+        crate::options_menu::UserOptionsState::effective_audio_gain,
+    );
+    let ducked_bgm_gain = bank.bgm_ducking.effective_bgm_gain(LIVE_BGM_BASE_GAIN);
+
+    let desired_theme = ZoneTheme::pick_for_region(
+        sim.active_region,
+        sim.player.x_mm as f32 * 0.001,
+        sim.player.z_mm as f32 * 0.001,
+        tod.phase,
+        sim.player.combo_timer > 0,
+    );
+    if bank.active_theme != desired_theme || bgm_q.is_empty() {
+        bank.active_theme = desired_theme;
+        for (ent, _, _, _) in &bgm_q {
+            commands.entity(ent).try_despawn();
+        }
+        commands.spawn((
+            LiveBgmPlayer {
+                base_gain: LIVE_BGM_BASE_GAIN,
+                current_duck_gain: duck_gain,
+            },
+            AudioPlayer::new(bank.theme_loops[desired_theme as usize].clone()),
+            PlaybackSettings::LOOP.with_volume(Volume::Linear(ducked_bgm_gain)),
+        ));
+    } else {
+        for (_, mut player, mut settings, sink) in &mut bgm_q {
+            player.current_duck_gain = duck_gain;
+            let eff_gain = player.effective_gain();
+            settings.volume = Volume::Linear(eff_gain);
+            if let Some(mut sink) = sink {
+                sink.set_volume(Volume::Linear(eff_gain * master_gain));
+            }
+        }
+    }
+
+    for ev in events {
+        bank.spawn_event(&mut commands, ev);
+    }
+
+    if let Some(ref mut wq) = wildlife_queue {
+        for cue in wq.pending.drain(..) {
+            bank.spawn_wildlife_cue(&mut commands, cue);
+        }
     }
 }
 
@@ -692,6 +1552,10 @@ fn fill_dynamic_song_bgm(buf_l: &mut [f32], buf_r: &mut [f32], timeline: &[(usiz
 }
 
 fn encode_wav_bytes(buf_l: &[f32], buf_r: &[f32]) -> Vec<u8> {
+    encode_wav_bytes_at_rate(buf_l, buf_r, SAMPLE_RATE)
+}
+
+fn encode_wav_bytes_at_rate(buf_l: &[f32], buf_r: &[f32], sample_rate: u32) -> Vec<u8> {
     let total_frames = buf_l.len().min(buf_r.len());
     let data_bytes = (total_frames * 4) as u32;
     let mut out = Vec::with_capacity(44 + data_bytes as usize);
@@ -701,8 +1565,8 @@ fn encode_wav_bytes(buf_l: &[f32], buf_r: &[f32]) -> Vec<u8> {
     out.extend_from_slice(&16u32.to_le_bytes());
     out.extend_from_slice(&1u16.to_le_bytes());
     out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
-    out.extend_from_slice(&(SAMPLE_RATE * 4).to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&(sample_rate * 4).to_le_bytes());
     out.extend_from_slice(&4u16.to_le_bytes());
     out.extend_from_slice(&16u16.to_le_bytes());
     out.extend_from_slice(b"data");
@@ -1717,6 +2581,547 @@ mod tests {
         assert!(
             peak.is_finite() && peak <= 0.45,
             "festival bed too hot: {peak}"
+        );
+    }
+
+    #[test]
+    fn zone_theme_prioritizes_combat_across_100_pct_of_solar_cycle_and_all_31_regions() {
+        let phases = [0.0, 0.12, 0.33, 0.34, 0.45, 0.66, 0.85, 0.99];
+        for phase in phases {
+            // Legacy 4-arg pick: active_combat wins across dawn, noon, afternoon, dusk, night, and courtyard
+            assert_eq!(
+                ZoneTheme::pick(0.0, 0.0, phase, true),
+                ZoneTheme::CombatFrenzy,
+                "combat BGM must win at tod_phase={phase}"
+            );
+            assert_eq!(
+                ZoneTheme::pick(-30.0, 25.0, phase, true),
+                ZoneTheme::CombatFrenzy,
+                "combat BGM must override SectCourtyard at tod_phase={phase}"
+            );
+            // Non-combat dusk/night transitions cleanly at tod_phase >= 0.34
+            let non_combat = ZoneTheme::pick(0.0, 0.0, phase, false);
+            if phase >= 0.34 {
+                assert_eq!(non_combat, ZoneTheme::GardenDusk);
+            } else {
+                assert_eq!(non_combat, ZoneTheme::MarketDay);
+            }
+        }
+
+        // Region-aware pick across every single Song region & solar phase
+        for region in WorldRegionId::ALL {
+            for phase in [0.0, 0.34, 0.72, 0.95] {
+                assert_eq!(
+                    ZoneTheme::pick_for_region(region, -30.0, 25.0, phase, true),
+                    ZoneTheme::CombatFrenzy,
+                    "combat BGM must win in {region:?} at tod_phase={phase}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn zone_theme_scopes_sect_courtyard_strictly_to_qinghe_town() {
+        // Inside Qinghe's bounded courtyard during daytime -> SectCourtyard
+        assert_eq!(
+            ZoneTheme::pick_for_region(WorldRegionId::QingheTown, -30.0, 25.0, 0.15, false),
+            ZoneTheme::SectCourtyard
+        );
+        assert_eq!(
+            ZoneTheme::pick(-30.0, 25.0, 0.15, false),
+            ZoneTheme::SectCourtyard
+        );
+
+        // Outside Qinghe's courtyard box (distant western/southern regions) -> NEVER SectCourtyard
+        for (label, x, z) in [
+            ("WudangPeak", -108.0, 56.0),
+            ("SuzhouPeachTerrace", -30.0, 160.0),
+            ("ChengduBrocade", -3_200.0, 1_650.0),
+            ("HengshanYuelu", -400.0, 3_500.0),
+            ("BaidiThreeGorges", -1_850.0, 2_650.0),
+            ("WuchangYellowCrane", -400.0, 1_750.0),
+            ("ZigongSaltWell", -3_400.0, 3_600.0),
+        ] {
+            assert_eq!(
+                ZoneTheme::pick(x, z, 0.15, false),
+                ZoneTheme::MarketDay,
+                "SectCourtyard must not bleed into {label} at ({x}, {z})"
+            );
+        }
+
+        // Region-scoped check: ALL 30 non-Qinghe regions stay MarketDay even at (-30, 25)
+        for region in WorldRegionId::ALL {
+            if region == WorldRegionId::QingheTown {
+                continue;
+            }
+            assert_eq!(
+                ZoneTheme::pick_for_region(region, -30.0, 25.0, 0.15, false),
+                ZoneTheme::MarketDay,
+                "SectCourtyard must be scoped strictly to QingheTown, not {region:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn stereo_panning_geometry_is_symmetric_monotonic_and_clamped() {
+        let (lc, rc) = estimate_spatial_ear_gains(0.0);
+        assert!((lc - rc).abs() < 1e-5, "center pan must balance L/R evenly");
+
+        let (ll, rl) = estimate_spatial_ear_gains(-1.0);
+        let (lr, rr) = estimate_spatial_ear_gains(1.0);
+        assert!(
+            ll > rl * 1.5,
+            "hard-left pan must favor left ear ({ll} vs {rl})"
+        );
+        assert!(
+            rr > lr * 1.5,
+            "hard-right pan must favor right ear ({rr} vs {lr})"
+        );
+        assert!(
+            (ll - rr).abs() < 1e-5 && (rl - lr).abs() < 1e-5,
+            "panning must be symmetric"
+        );
+
+        // Monotonic left/right ratio across [-1.0, 1.0]
+        let pans = [-1.0f32, -0.5, 0.0, 0.5, 1.0];
+        let ratios: Vec<f32> = pans
+            .iter()
+            .map(|&p| {
+                let (l, r) = estimate_spatial_ear_gains(p);
+                l / r
+            })
+            .collect();
+        assert!(
+            ratios.windows(2).all(|w| w[0] > w[1]),
+            "L/R ear ratio must decrease monotonically left->right: {ratios:?}"
+        );
+
+        // Non-finite inputs clamp cleanly to center without NaN
+        let nan_pos = pan_to_spatial_emitter(f32::NAN);
+        let inf_pos = pan_to_spatial_emitter(f32::INFINITY);
+        assert!(nan_pos.is_finite() && nan_pos.x == 0.0);
+        assert!(inf_pos.is_finite() && inf_pos.x == 0.0);
+    }
+
+    #[test]
+    fn deferred_audio_bank_lightens_startup_and_warms_all_live_assets_cleanly() {
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+
+        // Startup immediately populates MarketDay loop while deferring the remaining ~66 WAVs!
+        let market_src = sources
+            .get(&bank.theme_loops[ZoneTheme::MarketDay as usize])
+            .expect("MarketDay loop must be ready synchronously on Frame 0");
+        assert!(market_src.bytes.starts_with(b"RIFF"));
+        assert_eq!(
+            u32::from_le_bytes(market_src.bytes[24..28].try_into().unwrap()),
+            LIVE_SAMPLE_RATE
+        );
+        assert!(
+            bank.pending_deferred_count() >= 60,
+            "non-initial themes and SFX should be deferred off the synchronous boot path"
+        );
+
+        // Drain background worker completely and confirm every theme, wildlife cue & SFX exists.
+        let loaded = bank.ensure_all_loaded(&mut sources);
+        assert!(loaded >= 60);
+        assert!(bank.is_fully_warmed());
+        for handle in &bank.theme_loops {
+            let src = sources.get(handle).expect("all 4 theme loops must load");
+            assert!(src.bytes.starts_with(b"RIFF"));
+        }
+        assert!(sources.get(&bank.crane_call_clip).is_some());
+        assert!(sources.get(&bank.koi_splash_clip).is_some());
+        assert_eq!(bank.clips.len(), LIVE_SFX_VARIANTS.len());
+        for handle in bank.clips.values() {
+            assert!(sources.get(handle).is_some());
+        }
+    }
+
+    #[test]
+    fn live_audio_cursor_and_readonly_system_wire_m78_biome_wildlife_and_stereo_pan_without_draining_sim()
+     {
+        use jianghu_core::ContentRegistry;
+
+        let mut world = World::new();
+        let mut sim = SimWorld::new(42, 512, 24, &ContentRegistry::default());
+        sim.audio_queue.push(SimAudioEvent {
+            tick: 1,
+            kind: SimAudioKind::BladeArc,
+            pan: -0.8,
+            gain: 0.72,
+        });
+        sim.audio_queue.push(SimAudioEvent {
+            tick: 1,
+            kind: SimAudioKind::Deflect,
+            pan: 0.75,
+            gain: 0.90,
+        });
+        sim.tick = 1;
+        let initial_queue_len = sim.audio_queue.len();
+
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+        bank.ensure_all_loaded(&mut sources);
+
+        let mut wildlife_q = LiveWildlifeCueQueue::default();
+        wildlife_q.push(M78WildlifeCue {
+            kind: M78AmbientCueKind::CraneCall,
+            pan: -0.6,
+            gain: 0.8,
+        });
+
+        world.insert_resource(crate::SimRes(sim));
+        world.insert_resource(crate::world_render::TimeOfDay {
+            phase: 0.70,
+            ..default()
+        });
+        world.insert_resource(sources);
+        world.insert_resource(bank);
+        world.insert_resource(LiveAudioCursor::default());
+        world.insert_resource(wildlife_q);
+
+        // Frame 1: Dusk non-combat in QingheTown -> GardenDusk BGM + Qinghe Spring M78 biome + 2 SFX + 1 CraneCall
+        world
+            .run_system_cached(sync_live_audio_readonly)
+            .expect("sync_live_audio_readonly frame 1");
+
+        // SimWorld::audio_queue MUST remain completely untouched (read-only cursor, no mutable drain!)
+        assert_eq!(
+            world.resource::<crate::SimRes>().0.audio_queue.len(),
+            initial_queue_len,
+            "read-only cursor must not mutate or drain SimWorld::audio_queue"
+        );
+        assert_eq!(world.resource::<LiveAudioCursor>().total_dispatched(), 2);
+        assert_eq!(world.resource::<LiveAudioCursor>().cursor_idx(), 2);
+        assert_eq!(world.resource::<LiveAudioCursor>().last_seen_tick(), 1);
+        assert_eq!(
+            world.resource::<LiveAudioBank>().active_theme,
+            ZoneTheme::GardenDusk
+        );
+        assert_eq!(
+            world.resource::<LiveAudioBank>().active_soundscape,
+            Some(M78BiomeSoundscape::for_region(
+                WorldRegionId::QingheTown,
+                SongSeason::Spring
+            ))
+        );
+        assert_eq!(
+            world
+                .query_filtered::<Entity, With<M78BiomeAmbiencePlayer>>()
+                .iter(&world)
+                .count(),
+            1
+        );
+
+        // Verify spawned spatial SFX & wildlife entities carry stereo emitter Transforms (left < 0, right > 0)
+        let spatial_xs: Vec<f32> = world
+            .query::<(&PlaybackSettings, &Transform)>()
+            .iter(&world)
+            .filter(|(s, _)| s.spatial)
+            .map(|(_, tf)| tf.translation.x)
+            .collect();
+        assert_eq!(
+            spatial_xs.len(),
+            3,
+            "2 SFX + 1 wildlife cue must spawn spatially"
+        );
+        assert!(
+            spatial_xs.iter().any(|&x| x < -2.0),
+            "left-panned audio must map to -X"
+        );
+        assert!(
+            spatial_xs.iter().any(|&x| x > 2.0),
+            "right-panned audio must map to +X"
+        );
+
+        // Frame 2 (no new events, player enters combat at dusk in TaishanAscent winter):
+        // - Cursor dispatches 0 duplicate events
+        // - CombatFrenzy overrides dusk tod_phase=0.70
+        // - M78BiomeSoundscape switches to TaishanAscent Winter alpine soundscape!
+        {
+            let mut sim_res = world.resource_mut::<crate::SimRes>();
+            sim_res.0.player.combo_timer = 90;
+            sim_res.0.active_region = WorldRegionId::TaishanAscent;
+            sim_res.0.day_count = 22; // SongSeason::Winter
+        }
+        world
+            .run_system_cached(sync_live_audio_readonly)
+            .expect("sync_live_audio_readonly frame 2");
+        assert_eq!(
+            world.resource::<LiveAudioCursor>().total_dispatched(),
+            2,
+            "cursor must not replay already-dispatched audio events"
+        );
+        assert_eq!(
+            world.resource::<LiveAudioBank>().active_theme,
+            ZoneTheme::CombatFrenzy,
+            "combat BGM must override dusk phase in TaishanAscent"
+        );
+        assert_eq!(
+            world.resource::<LiveAudioBank>().active_soundscape,
+            Some(M78BiomeSoundscape::for_region(
+                WorldRegionId::TaishanAscent,
+                SongSeason::Winter
+            ))
+        );
+    }
+
+    fn sample_std_dev(values: &[f32]) -> f32 {
+        let n = values.len() as f32;
+        let mean = values.iter().sum::<f32>() / n;
+        let var = values.iter().map(|&v| (v - mean) * (v - mean)).sum::<f32>() / n;
+        var.sqrt()
+    }
+
+    #[test]
+    fn sfx_anti_machine_gun_pitch_jitter_is_deterministic_bounded_and_meets_spread() {
+        let kinds = [
+            SimAudioKind::HitImpact,
+            SimAudioKind::BladeArc,
+            SimAudioKind::StairStep,
+            SimAudioKind::PageFlip,
+            SimAudioKind::Deflect,
+            SimAudioKind::CoinClink,
+        ];
+        for kind in kinds {
+            for advancing_tick in [false, true] {
+                let mut speeds_a = Vec::with_capacity(16);
+                let mut speeds_b = Vec::with_capacity(16);
+                for seq in 0..16u64 {
+                    let tick = if advancing_tick { 100 + seq } else { 100 };
+                    speeds_a.push(deterministic_sfx_pitch_speed(kind, tick, seq));
+                    speeds_b.push(deterministic_sfx_pitch_speed(kind, tick, seq));
+                }
+                assert_eq!(
+                    speeds_a, speeds_b,
+                    "SFX pitch jitter must be bit-exact deterministic for {kind:?}"
+                );
+                for &s in &speeds_a {
+                    assert!(
+                        (0.90..=1.12).contains(&s),
+                        "speed {s} out of [0.90, 1.12] for {kind:?}"
+                    );
+                }
+                for w in speeds_a.windows(2) {
+                    assert!(
+                        (w[1] - w[0]).abs() >= 0.015,
+                        "consecutive identical triggers must not machine-gun for {kind:?}: {w:?}"
+                    );
+                }
+                let std = sample_std_dev(&speeds_a);
+                assert!(
+                    std >= 0.03,
+                    "16 consecutive {kind:?} triggers must have std_speed >= 0.03 (got {std:.4}, speeds={speeds_a:?})"
+                );
+            }
+        }
+
+        // End-to-end ECS check: spawning 16 consecutive HitImpact SFX via LiveAudioBank::spawn_event
+        // produces varied PlaybackSettings.speed inside [0.90, 1.12] with std_speed >= 0.03!
+        let mut world = World::new();
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+        bank.ensure_all_loaded(&mut sources);
+        world.insert_resource(sources);
+        world.insert_resource(bank);
+
+        world
+            .run_system_cached(|mut commands: Commands, bank: Res<LiveAudioBank>| {
+                for i in 0..16u64 {
+                    bank.spawn_event(
+                        &mut commands,
+                        SimAudioEvent {
+                            tick: 42 + i,
+                            kind: SimAudioKind::HitImpact,
+                            pan: 0.0,
+                            gain: 0.80,
+                        },
+                    );
+                }
+            })
+            .expect("spawn 16 consecutive HitImpact SFX");
+
+        let spawned_speeds: Vec<f32> = world
+            .query::<&PlaybackSettings>()
+            .iter(&world)
+            .filter(|s| s.spatial)
+            .map(|s| s.speed)
+            .collect();
+        assert_eq!(spawned_speeds.len(), 16);
+        assert!(spawned_speeds.iter().all(|&s| (0.90..=1.12).contains(&s)));
+        let ecs_std = sample_std_dev(&spawned_speeds);
+        assert!(
+            ecs_std >= 0.03,
+            "spawned ECS PlaybackSettings.speed std must be >= 0.03 (got {ecs_std:.4})"
+        );
+    }
+
+    #[test]
+    fn bgm_ducking_attenuates_during_dialogue_and_perilous_cues_and_recovers_smoothly() {
+        use jianghu_core::ContentRegistry;
+        use jianghu_sim::{PerilousKind, WuxiaLegendBossId};
+
+        // 1. Pure BgmDuckingState smooth exponential attack, >= 3.0 dB duck, and full recovery
+        let mut duck = BgmDuckingState::default();
+        assert!((duck.current_gain - 1.0).abs() < 1e-6);
+        assert!(duck.current_duck_db().abs() < 1e-4);
+
+        // Step 1 frame of dialogue: smooth ramp (not an instant jump to final target on frame 1)
+        let first_step = duck.step(1.0 / 60.0, true, false);
+        assert!(
+            first_step < 1.0 && first_step > db_to_linear_gain(BGM_DUCK_DIALOGUE_DB),
+            "ducking attack must ramp smoothly (frame 1 gain={first_step})"
+        );
+
+        // After 0.5s (30 frames @ 60 Hz), settles cleanly <= -3.0 dB (~ -4.5 dB)
+        for _ in 0..30 {
+            duck.step(1.0 / 60.0, true, false);
+        }
+        assert!(
+            duck.current_duck_db() <= -3.0,
+            "active dialogue must duck BGM by >= 3.0 dB (got {:.2} dB)",
+            duck.current_duck_db()
+        );
+        assert!(
+            (duck.current_duck_db() - BGM_DUCK_DIALOGUE_DB).abs() < 0.25,
+            "dialogue duck should converge near {BGM_DUCK_DIALOGUE_DB} dB (got {:.2} dB)",
+            duck.current_duck_db()
+        );
+
+        // Clear dialogue: smooth monotonic recovery back to 1.0 (0.0 dB)
+        let mut prev_g = duck.current_gain;
+        for _ in 0..120 {
+            let g = duck.step(1.0 / 60.0, false, false);
+            assert!(g >= prev_g - 1e-6, "recovery must be monotonic");
+            prev_g = g;
+        }
+        assert!(
+            (duck.current_gain - 1.0).abs() < 0.01,
+            "BGM ducking must recover cleanly to full gain (got {})",
+            duck.current_gain
+        );
+
+        // 2. Full ECS integration via `sync_live_audio_readonly`:
+        //    both `StoryOverlayState.open` and perilous boss telegraphs duck `LiveBgmPlayer`
+        //    by >= 3.0 dB and recover cleanly to full gain once cleared!
+        let mut world = World::new();
+        let sim = SimWorld::new(42, 512, 24, &ContentRegistry::default());
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+        bank.ensure_all_loaded(&mut sources);
+
+        world.insert_resource(crate::SimRes(sim));
+        world.insert_resource(crate::world_render::TimeOfDay::default());
+        world.insert_resource(crate::guoman_story_ui::StoryOverlayState::default());
+        world.insert_resource(sources);
+        world.insert_resource(bank);
+        world.insert_resource(LiveAudioCursor::default());
+
+        // Neutral frames -> full gain (0.0 dB, 0.85 base volume)
+        world
+            .run_system_cached(sync_live_audio_readonly)
+            .expect("neutral frame 1");
+        let (neutral_duck, neutral_vol) = world
+            .query::<(&LiveBgmPlayer, &PlaybackSettings)>()
+            .single(&world)
+            .map(|(p, s)| (p.current_duck_gain, s.volume.to_linear()))
+            .expect("single LiveBgmPlayer");
+        assert!((neutral_duck - 1.0).abs() < 1e-4);
+        assert!((neutral_vol - LIVE_BGM_BASE_GAIN).abs() < 1e-4);
+
+        // Open StoryOverlayState -> LiveBgmPlayer ducks >= 3.0 dB
+        world
+            .resource_mut::<crate::guoman_story_ui::StoryOverlayState>()
+            .open = true;
+        for _ in 0..35 {
+            world
+                .run_system_cached(sync_live_audio_readonly)
+                .expect("dialogue frame");
+        }
+        let (dlg_duck, dlg_vol) = world
+            .query::<(&LiveBgmPlayer, &PlaybackSettings)>()
+            .single(&world)
+            .map(|(p, s)| (p.current_duck_gain, s.volume.to_linear()))
+            .expect("single LiveBgmPlayer during dialogue");
+        let dlg_db = linear_gain_to_db(dlg_duck);
+        assert!(
+            dlg_db <= -3.0,
+            "open StoryOverlayState must duck LiveBgmPlayer by >= 3.0 dB (got {dlg_db:.2} dB)"
+        );
+        assert!(
+            (dlg_vol - LIVE_BGM_BASE_GAIN * dlg_duck).abs() < 1e-4,
+            "PlaybackSettings volume must match ducked LiveBgmPlayer gain"
+        );
+
+        // Close StoryOverlayState -> LiveBgmPlayer recovers to full gain
+        world
+            .resource_mut::<crate::guoman_story_ui::StoryOverlayState>()
+            .open = false;
+        for _ in 0..120 {
+            world
+                .run_system_cached(sync_live_audio_readonly)
+                .expect("recovery frame");
+        }
+        let recovered_duck = world
+            .query::<&LiveBgmPlayer>()
+            .single(&world)
+            .expect("single LiveBgmPlayer after dialogue")
+            .current_duck_gain;
+        assert!(
+            recovered_duck >= 0.985,
+            "LiveBgmPlayer must recover after dialogue closes (got {recovered_duck})"
+        );
+
+        // Activate Legend Boss perilous Thrust cue -> LiveBgmPlayer ducks >= 3.0 dB (~ -5.0 dB)
+        {
+            let mut sim_res = world.resource_mut::<crate::SimRes>();
+            let _ = sim_res
+                .0
+                .wuxia_gauntlet
+                .start_duel(WuxiaLegendBossId::ShenTanhua);
+            if let Some(boss) = sim_res.0.wuxia_gauntlet.active_boss_mut() {
+                boss.active_perilous = PerilousKind::Thrust;
+            }
+            assert!(is_perilous_cue_active(&sim_res.0));
+        }
+        for _ in 0..35 {
+            world
+                .run_system_cached(sync_live_audio_readonly)
+                .expect("perilous frame");
+        }
+        let perilous_duck = world
+            .query::<&LiveBgmPlayer>()
+            .single(&world)
+            .expect("single LiveBgmPlayer during perilous")
+            .current_duck_gain;
+        let perilous_db = linear_gain_to_db(perilous_duck);
+        assert!(
+            perilous_db <= -3.0,
+            "active perilous boss cue must duck LiveBgmPlayer by >= 3.0 dB (got {perilous_db:.2} dB)"
+        );
+
+        // Clear perilous cue -> holds briefly, then smoothly recovers to full gain!
+        {
+            let mut sim_res = world.resource_mut::<crate::SimRes>();
+            if let Some(boss) = sim_res.0.wuxia_gauntlet.active_boss_mut() {
+                boss.active_perilous = PerilousKind::None;
+            }
+            assert!(!is_perilous_cue_active(&sim_res.0));
+        }
+        for _ in 0..160 {
+            world
+                .run_system_cached(sync_live_audio_readonly)
+                .expect("perilous recovery frame");
+        }
+        let post_perilous_duck = world
+            .query::<&LiveBgmPlayer>()
+            .single(&world)
+            .expect("single LiveBgmPlayer after perilous")
+            .current_duck_gain;
+        assert!(
+            post_perilous_duck >= 0.985,
+            "LiveBgmPlayer must recover after perilous cue clears (got {post_perilous_duck})"
         );
     }
 }

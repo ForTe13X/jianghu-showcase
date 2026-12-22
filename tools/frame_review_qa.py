@@ -54,6 +54,25 @@ class FrameScore:
     flat_patch_pct: float
     crushed_pct: float
     blown_pct: float
+    blown_rgb245_pct: float = 0.0
+    blown_cluster_pct: float = 0.0
+    max_flat_occlusion_pct: float = 0.0
+    center_flat_occlusion_pct: float = 0.0
+    hud_blown_pct: float = 0.0
+    hud_edge_congestion: float = 0.0
+    ui_overlap_count: int = 0
+    zh_dev_tag_leaks: int = 0
+    hero_delta_l: float = 0.0
+    hero_delta_e: float = 0.0
+    busy_grad24_pct: float = 0.0
+    rest_area_tiles_pct: float = 0.0
+    modal_scrim_ratio: float | None = None
+    lab_a_mean: float = 0.0
+    lab_b_mean: float = 0.0
+    lab_b_p90: float = 0.0
+    color_cast_ok: bool = True
+    wcag_fail_count: int = 0
+    colorblind_fail_count: int = 0
     defects: list[str] = field(default_factory=list)
     track: dict[str, Any] | None = None
     sota_score: float | None = None
@@ -228,11 +247,26 @@ def rgb_to_hsv_np(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return delta, sat, val
 
 
-def analyze_frame_image(path: Path) -> FrameScore:
+def analyze_frame_image(
+    path: Path,
+    *,
+    art_style: str = "song_photoreal",
+    ui_boxes: list[dict[str, Any]] | None = None,
+    ui_texts: list[str] | list[dict[str, Any]] | None = None,
+    locale: str = "zh",
+    hero_box: dict[str, Any] | list[float] | tuple[float, float, float, float] | None = None,
+    is_story_modal: bool = False,
+    world_median_l: float | None = None,
+    modal_bg_box: dict[str, Any] | list[float] | tuple[float, float, float, float] | None = None,
+    target_lab: tuple[float, float] | list[float] | None = None,
+    status_pairs: list[dict[str, Any]] | None = None,
+    strict_advanced: bool = False,
+) -> FrameScore:
     img = Image.open(path).convert("RGB")
     arr = np.asarray(img, dtype=np.float32) / 255.0
     h, w, _ = arr.shape
     luma_full = 0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]
+    is_guoman = art_style.strip().lower() == "guoman_huijuan"
 
     # Auto-detect 2.39:1 CinemaScope letterbox bars (~12.78% top & bottom black mattes)
     bar_h = max(8, int(h * 0.112))
@@ -242,6 +276,40 @@ def analyze_frame_image(path: Path) -> FrameScore:
         and float(np.mean(luma_full[h - bar_h :, :])) < 0.022
         and float(np.std(luma_full[h - bar_h :, :])) < 0.025
     )
+    is_modal = (not is_cinemascope) and _sota_critic.detect_modal_ui(arr, luma_full)
+
+    # Full-frame (un-cropped) Dual-Truth V2 audits (VIS-26)
+    blown_rgb245_pct, blown_cluster_pct = _sota_critic.analyze_blown_highlights_rgb245(arr)
+    max_flat_occ_pct, center_flat_occ_pct = _sota_critic.analyze_flat_occlusion(
+        luma_full, is_cinemascope=is_cinemascope
+    )
+    hud_blown_pct, hud_edge_congestion = _sota_critic.analyze_full_frame_hud_bands(
+        arr, luma_full, is_cinemascope=is_cinemascope
+    )
+    ui_overlaps = _sota_critic.check_ui_box_overlaps(ui_boxes)
+    zh_leaks = _sota_critic.check_zh_locale_dev_tag_leaks(ui_texts, locale=locale)
+
+    # Critic Advanced V3 (`ADV-01`, `ADV-02`, `ADV-07`) audits
+    lab_full = _sota_critic.srgb_to_lab_np(arr)
+    fg_adv = _sota_critic.analyze_figure_ground_hierarchy(
+        arr,
+        luma_full,
+        lab_full=lab_full,
+        hero_box=hero_box,
+        is_modal=is_modal,
+        is_story_modal=is_story_modal,
+        is_cinemascope=is_cinemascope,
+        world_median_l=world_median_l,
+        modal_bg_box=modal_bg_box,
+    )
+    lab_adv = _sota_critic.analyze_cie_lab_color_cast(
+        arr,
+        lab_full=lab_full,
+        art_style=art_style,
+        target_lab=target_lab,
+    )
+    wcag_adv = _sota_critic.analyze_wcag_ui_contrast(arr, ui_boxes, strict_all_boxes=strict_advanced)
+    cvd_adv = _sota_critic.check_colorblind_separability(status_pairs)
 
     if is_cinemascope:
         y0, y1 = int(h * 0.136), int(h * 0.864)
@@ -308,7 +376,10 @@ def analyze_frame_image(path: Path) -> FrameScore:
     # 2. Naturalism & Anti-Cartoon Saturation Audit
     _, sat, val = rgb_to_hsv_np(vp)
     # Neon/cartoon-plastic pixels: high saturation AND bright mid-high value
-    oversat_pct = float(np.mean((sat > 0.68) & (val > 0.45)) * 100.0)
+    if is_guoman:
+        oversat_pct = float(np.mean((sat > 0.78) & (val > 0.52)) * 100.0)
+    else:
+        oversat_pct = float(np.mean((sat > 0.68) & (val > 0.45)) * 100.0)
     mean_sat = float(np.mean(sat))
 
     # 3. Photographic Lighting & Dynamic Range
@@ -317,7 +388,7 @@ def analyze_frame_image(path: Path) -> FrameScore:
     p95_luma = float(np.percentile(luma, 95) * 255.0)
     dyn_range = p95_luma - p05_luma
     crushed_pct = float(np.mean(luma < (10.0 / 255.0)) * 100.0)
-    blown_pct = float(np.mean(luma > (248.0 / 255.0)) * 100.0)
+    blown_pct = max(float(np.mean(luma > (248.0 / 255.0)) * 100.0), blown_rgb245_pct)
     # Local relief: standard deviation of block means (checks chiaroscuro depth vs flat ambient wash)
     block_means = np.mean(blocks, axis=(1, 3))
     relief_std = float(np.std(block_means) * 255.0)
@@ -336,7 +407,11 @@ def analyze_frame_image(path: Path) -> FrameScore:
     )
     range_pts = min(50.0, (dyn_range / 155.0) * 50.0)
     relief_pts = min(35.0, (relief_std / 46.0) * 35.0)
-    clip_pen = max(0.0, crushed_pct - 8.0) * 1.2 + max(0.0, blown_pct - 6.0) * 1.8
+    clip_pen = (
+        max(0.0, crushed_pct - 8.0) * 1.2
+        + max(0.0, blown_pct - 2.5) * 2.2
+        + max(0.0, blown_cluster_pct - 0.8) * 12.0
+    )
     lighting_score = min(100.0, max(0.0, range_pts + relief_pts + 15.0 - clip_pen))
     micro_macro_score = min(100.0, max(0.0, (micro_ratio / 0.72) * 100.0))
 
@@ -346,11 +421,55 @@ def analyze_frame_image(path: Path) -> FrameScore:
         + 0.24 * lighting_score
         + 0.12 * micro_macro_score
     )
+    near_cam_occluded = max_flat_occ_pct >= 22.0 or center_flat_occ_pct >= 30.0
+    if near_cam_occluded:
+        composite = min(composite, 65.0)
+    if blown_rgb245_pct > 2.5 or blown_cluster_pct >= 1.0:
+        composite = max(0.0, composite - min(30.0, blown_rgb245_pct * 0.8 + blown_cluster_pct * 4.0))
+    if ui_overlaps or zh_leaks:
+        composite = min(composite, max(0.0, 74.0 - len(ui_overlaps) * 6.0 - len(zh_leaks) * 5.0))
+
+    hero_camouflaged = (
+        (not is_modal)
+        and (not is_story_modal)
+        and (hero_box is not None or strict_advanced)
+        and fg_adv["hero_delta_l"] < 8.0
+        and fg_adv["hero_delta_e"] < 12.0
+    )
+    clutter_no_rest = (
+        strict_advanced
+        and (not is_modal)
+        and (not is_story_modal)
+        and fg_adv["busy_grad24_pct"] > 24.0
+        and fg_adv["rest_area_tiles_pct"] < 18.0
+    )
+    modal_unscrimmed = (
+        (is_story_modal or modal_bg_box is not None or (is_modal and (world_median_l is not None or strict_advanced)))
+        and fg_adv["modal_scrim_ratio"] is not None
+        and fg_adv["modal_scrim_ratio"] > 0.65
+    )
+    color_cast_bad = (not is_modal) and (not lab_adv["ok"])
+    wcag_fails = wcag_adv["failures"]
+    cvd_fails = cvd_adv["failures"]
+
+    if hero_camouflaged:
+        composite = min(composite, 74.0)
+    if clutter_no_rest:
+        composite = min(composite, 78.0)
+    if modal_unscrimmed:
+        composite = min(composite, 75.0)
+    if color_cast_bad:
+        composite = min(composite, 74.0)
+    if wcag_fails or cvd_fails:
+        composite = min(composite, max(0.0, 72.0 - (len(wcag_fails) + len(cvd_fails)) * 4.0))
 
     defects: list[str] = []
-    if flat_patch_pct > 26.0:
-        defects.append(f"FLAT_CARTOON_SURFACE({flat_patch_pct:.0f}% flat tiles)")
-    if oversat_pct > 14.0:
+    flat_thresh = 32.0 if is_guoman else 26.0
+    if flat_patch_pct > flat_thresh or near_cam_occluded:
+        defects.append(f"FLAT_CARTOON_SURFACE({max(flat_patch_pct, max_flat_occ_pct):.0f}% flat tiles)")
+    if near_cam_occluded:
+        defects.append(f"NEAR_CAMERA_OCCLUSION(blob={max_flat_occ_pct:.1f}%,center={center_flat_occ_pct:.1f}%)")
+    if oversat_pct > (18.0 if is_guoman else 14.0):
         defects.append(f"CARTOON_OVERSAT({oversat_pct:.1f}% neon px)")
     if dyn_range < 92.0:
         defects.append(f"WASHED_OUT_RANGE(p95-p05={dyn_range:.0f})")
@@ -358,8 +477,34 @@ def analyze_frame_image(path: Path) -> FrameScore:
         defects.append(f"LOW_TEXTURE_DETAIL({detail_score:.0f}/100)")
     if crushed_pct > 22.0:
         defects.append(f"CRUSHED_SHADOWS({crushed_pct:.1f}%)")
-    if blown_pct > 12.0:
+    if blown_rgb245_pct > 2.5 or blown_cluster_pct >= 1.0:
+        defects.append(f"BLOWN_HIGHLIGHT_RGB245({blown_rgb245_pct:.1f}%,cluster={blown_cluster_pct:.1f}%)")
+    elif blown_pct > 12.0:
         defects.append(f"BLOWN_HIGHLIGHTS({blown_pct:.1f}%)")
+    if hud_blown_pct > 18.0:
+        defects.append(f"HUD_BAND_WHITEOUT({hud_blown_pct:.1f}%)")
+    if hud_edge_congestion > 0.32:
+        defects.append(f"HUD_OVERLAP_CONGESTION({hud_edge_congestion:.2f})")
+    if ui_overlaps:
+        sample = ui_overlaps[0]
+        defects.append(f"UI_AABB_OVERLAP({len(ui_overlaps)}:{sample['a']}x{sample['b']})")
+    if zh_leaks:
+        sample = zh_leaks[0]
+        defects.append(f"ZH_LOCALE_DEV_TAG_LEAK({len(zh_leaks)}:{sample['match']})")
+    if hero_camouflaged:
+        defects.append(f"HERO_FIGURE_GROUND_CAMOUFLAGE(dL={fg_adv['hero_delta_l']:.1f},dE={fg_adv['hero_delta_e']:.1f})")
+    if clutter_no_rest:
+        defects.append(f"VISUAL_CLUTTER_NO_REST_AREA(busy={fg_adv['busy_grad24_pct']:.1f}%,rest={fg_adv['rest_area_tiles_pct']:.1f}%)")
+    if modal_unscrimmed:
+        defects.append(f"MODAL_UNSCRIMMED_BACKDROP(ratio={fg_adv['modal_scrim_ratio']:.2f})")
+    if color_cast_bad:
+        defects.append(f"COLOR_CAST_DRIFT({';'.join(lab_adv['reasons'])})")
+    if wcag_fails:
+        s = wcag_fails[0]
+        defects.append(f"WCAG_LOW_CONTRAST({len(wcag_fails)}:{s['id']}={s['contrast_ratio']:.2f}:1<{s['required_ratio']:.1f}:1)")
+    if cvd_fails:
+        s = cvd_fails[0]
+        defects.append(f"COLORBLIND_UNSEPARABLE({len(cvd_fails)}:{s['id']}={s['mode']}:dE={s['delta_e']:.1f})")
 
     return FrameScore(
         name=path.stem,
@@ -376,6 +521,25 @@ def analyze_frame_image(path: Path) -> FrameScore:
         flat_patch_pct=flat_patch_pct,
         crushed_pct=crushed_pct,
         blown_pct=blown_pct,
+        blown_rgb245_pct=blown_rgb245_pct,
+        blown_cluster_pct=blown_cluster_pct,
+        max_flat_occlusion_pct=max_flat_occ_pct,
+        center_flat_occlusion_pct=center_flat_occ_pct,
+        hud_blown_pct=hud_blown_pct,
+        hud_edge_congestion=hud_edge_congestion,
+        ui_overlap_count=len(ui_overlaps),
+        zh_dev_tag_leaks=len(zh_leaks),
+        hero_delta_l=fg_adv["hero_delta_l"],
+        hero_delta_e=fg_adv["hero_delta_e"],
+        busy_grad24_pct=fg_adv["busy_grad24_pct"],
+        rest_area_tiles_pct=fg_adv["rest_area_tiles_pct"],
+        modal_scrim_ratio=fg_adv["modal_scrim_ratio"],
+        lab_a_mean=lab_adv["lab_a_mean"],
+        lab_b_mean=lab_adv["lab_b_mean"],
+        lab_b_p90=lab_adv["lab_b_p90"],
+        color_cast_ok=lab_adv["ok"],
+        wcag_fail_count=len(wcag_fails),
+        colorblind_fail_count=len(cvd_fails),
         defects=defects,
     )
 
@@ -462,6 +626,13 @@ def main() -> int:
     ap.add_argument("--ecology", default="", help="Path to ecology_metrics.json")
     ap.add_argument("--baseline-dir", default="", help="Optional baseline frames dir for before/after comparison")
     ap.add_argument("--video", default="", help="Optional MP4 video path for SOTA V6 ffprobe bitrate check")
+    ap.add_argument("--art-style", default="song_photoreal", choices=("song_photoreal", "guoman_huijuan"), help="Target art style calibration")
+    ap.add_argument("--ui-layout-json", default="", help="Optional UI AABB + UiLocale::Zh text metadata JSON for overlap/dev-tag leak checks")
+    ap.add_argument("--locale", default="zh", help="Active UI locale for dev-tag leak checks (default: zh)")
+    ap.add_argument("--perf-telemetry", default="", help="Optional client_telemetry_v1 JSON for ADV-03 P95/P99/hitch gating")
+    ap.add_argument("--render-config-json", default="", help="Optional render pitfall config JSON for ADV-06 depth-ratio/foliage audit")
+    ap.add_argument("--strict-perf", action="store_true", help="ADV-03: fail when frame-budget telemetry is unmeasured")
+    ap.add_argument("--strict-advanced", action="store_true", help="Enable strict ADV-01/ADV-07 per-frame gating")
     ap.add_argument("--domain-bench-bin", default="", help="Optional path to jianghu_bench executable for 7-discipline domain check")
     ap.add_argument("--domain-json", default="", help="Optional precomputed JSON for 7-discipline domain check")
     ap.add_argument("--skip-sota-critic", action="store_true", help="Skip embedded SOTA-Frontier 9-axis visual critic")
@@ -483,24 +654,69 @@ def main() -> int:
     eco_path = Path(args.ecology) if args.ecology else frames_dir / "ecology_metrics.json"
     track_rows, track_by_kf = load_track_log(track_path if track_path.is_file() else None)
 
-    # Pillar B: SOTA-Frontier 9-Axis Real-World Visual Critic + Pareto + V6 Video Gate
+    ui_layout_path = Path(args.ui_layout_json) if args.ui_layout_json else None
+    ui_meta = json.loads(ui_layout_path.read_text(encoding="utf-8")) if (ui_layout_path and ui_layout_path.is_file()) else {}
+    per_frame_meta = ui_meta.get("frames", {}) if isinstance(ui_meta.get("frames"), dict) else {}
+    global_boxes = ui_meta.get("ui_boxes") if isinstance(ui_meta.get("ui_boxes"), list) else None
+    global_texts = ui_meta.get("ui_texts") if isinstance(ui_meta.get("ui_texts"), list) else None
+    global_locale = str(ui_meta.get("locale", args.locale))
+
+    # Pillar B: SOTA-Frontier 9-Axis Real-World Visual Critic + Dual-Truth V2 + Critic Advanced V3
     sota_suite: dict[str, Any] | None = None
     if not args.skip_sota_critic:
         sota_suite = _sota_critic.evaluate_sota_suite(
             paths=pngs,
             track_log=track_path if track_path.is_file() else None,
             video=Path(args.video) if args.video else None,
+            art_style=args.art_style,
+            ui_layout=ui_layout_path,
+            locale=args.locale,
+            perf_telemetry=Path(args.perf_telemetry) if args.perf_telemetry else None,
+            render_config=Path(args.render_config_json) if args.render_config_json else None,
+            strict_perf=args.strict_perf,
+            strict_advanced=args.strict_advanced,
         )
+
+    global_status_pairs = ui_meta.get("status_pairs") if isinstance(ui_meta.get("status_pairs"), list) else None
+    global_hero_box = ui_meta.get("hero_box")
+    global_target_lab = ui_meta.get("target_lab")
+    global_world_median_l = ui_meta.get("world_median_l")
 
     scores: list[FrameScore] = []
     for p in pngs:
-        fs = analyze_frame_image(p)
-        tr = track_by_kf.get(p.stem)
+        tr = track_by_kf.get(p.stem) or track_by_kf.get(p.name)
+        fm = per_frame_meta.get(p.stem, {}) if isinstance(per_frame_meta, dict) else {}
+        boxes = fm.get("ui_boxes") or (tr.get("ui_boxes") if tr else None) or global_boxes
+        texts = fm.get("ui_texts") or (tr.get("ui_texts") if tr else None) or global_texts
+        pairs = fm.get("status_pairs") or (tr.get("status_pairs") if tr else None) or global_status_pairs
+        h_box = fm.get("hero_box") or (tr.get("hero_box") if tr else None) or global_hero_box
+        t_lab = fm.get("target_lab") or (tr.get("target_lab") if tr else None) or global_target_lab
+        is_story = bool(fm.get("is_story_modal") or (tr.get("is_story_modal") if tr else False) or ui_meta.get("is_story_modal", False))
+        m_bg_box = fm.get("modal_bg_box") or (tr.get("modal_bg_box") if tr else None) or ui_meta.get("modal_bg_box")
+        w_ref_l = fm.get("world_median_l", (tr.get("world_median_l") if tr else None) if tr else global_world_median_l)
+        loc = str(fm.get("locale") or (tr.get("locale") if tr else None) or global_locale)
+        fs = analyze_frame_image(
+            p,
+            art_style=args.art_style,
+            ui_boxes=boxes,
+            ui_texts=texts,
+            locale=loc,
+            hero_box=h_box,
+            is_story_modal=is_story,
+            world_median_l=float(w_ref_l) if w_ref_l is not None else None,
+            modal_bg_box=m_bg_box,
+            target_lab=t_lab,
+            status_pairs=pairs,
+            strict_advanced=args.strict_advanced,
+        )
         if tr:
             fs.track = tr
             if tr.get("world_map_open"):
                 # Antique silk cartographic scroll naturally has calm parchment margins
-                fs.defects = [d for d in fs.defects if not d.startswith("FLAT_CARTOON_SURFACE")]
+                fs.defects = [
+                    d for d in fs.defects
+                    if not d.startswith("FLAT_CARTOON_SURFACE") and not d.startswith("NEAR_CAMERA_OCCLUSION")
+                ]
             for an in tr.get("anomalies", []):
                 fs.defects.append(f"TRACK:{an}")
         if sota_suite is not None:
@@ -742,6 +958,10 @@ def main() -> int:
                 "oversat_pct": round(avg_sat, 3),
                 "visual_defects": total_visual_defects,
                 "track_anomalies": len(track_anomalies),
+                "max_blown_rgb245_pct": round(max((s.blown_rgb245_pct for s in scores), default=0.0), 2),
+                "max_flat_occlusion_pct": round(max((s.max_flat_occlusion_pct for s in scores), default=0.0), 2),
+                "ui_overlaps": sum(s.ui_overlap_count for s in scores),
+                "zh_dev_tag_leaks": sum(s.zh_dev_tag_leaks for s in scores),
             },
             "sota_visual_critic": (
                 {
@@ -751,10 +971,12 @@ def main() -> int:
                     "total_issues": sota_suite["total_issues"],
                     "axes": {k: round(v, 2) for k, v in sota_suite["axes"].items()},
                     "video": sota_suite["video"],
+                    "critic_advanced_v3": sota_suite["critic_advanced_v3"],
                 }
                 if sota_suite is not None
                 else None
             ),
+            "critic_advanced_v3": sota_suite["critic_advanced_v3"] if sota_suite is not None else None,
             "domain_functional_expertise": domain_report,
             "runtime_functional_checks": runtime_checks,
         }

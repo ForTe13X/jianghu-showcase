@@ -1,17 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="356" viewBox="0 0 960 356" role="img" aria-label="Jianghu M111 12-Discipline Critic and Zen 5 Frontier Performance">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="356" viewBox="0 0 960 356" role="img" aria-label="Jianghu M112 12-Discipline Critic and Zen 5 Runtime Telemetry">
   <rect width="960" height="356" fill="none"/>
   <rect x="12" y="8" width="462" height="340" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-  <text x="32" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#57606a">12-DISCIPLINE &amp; DOMAIN CRITICS · M111</text>
+  <text x="32" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#57606a">12-DISCIPLINE &amp; CRITIC V3 · M112</text>
   <rect x="366" y="23" width="88" height="22" rx="11" fill="#dafbe1"/>
   <text x="410" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#1a7f37">12 / 12 PASS</text>
-  <line x1="32" y1="54" x2="454" y2="54" stroke="#e6ebf1" stroke-width="1"/>
+  <line x1="32" y1="54" x2="454" y2="54" stroke="#d8dee4" stroke-width="1"/>
   <text x="32" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Physics Hitbox &amp; ZeroClip</text>
   <text x="406" y="78" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">260 µs</text>
   <text x="454" y="78" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#1f2328">98.5</text>
   <rect x="32" y="85" width="422" height="7" rx="3.5" fill="#eaeef2"/>
   <rect x="32" y="85" width="415.7" height="7" rx="3.5" fill="#1a7f37"/>
   <text x="32" y="113" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Cultural Wuxia &amp; Guoman</text>
-  <text x="406" y="113" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">ZH-default</text>
+  <text x="406" y="113" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">ZH + V3</text>
   <text x="454" y="113" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#1f2328">98.2</text>
   <rect x="32" y="120" width="422" height="7" rx="3.5" fill="#eaeef2"/>
   <rect x="32" y="120" width="414.4" height="7" rx="3.5" fill="#1a7f37"/>
@@ -21,12 +21,12 @@
   <rect x="32" y="155" width="422" height="7" rx="3.5" fill="#eaeef2"/>
   <rect x="32" y="155" width="414.0" height="7" rx="3.5" fill="#1a7f37"/>
   <text x="32" y="183" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Martial Arts &amp; 16 Bosses</text>
-  <text x="406" y="183" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">6/6 ACT</text>
+  <text x="406" y="183" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">8/8 wired</text>
   <text x="454" y="183" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#1f2328">97.4</text>
   <rect x="32" y="190" width="422" height="7" rx="3.5" fill="#eaeef2"/>
   <rect x="32" y="190" width="411.0" height="7" rx="3.5" fill="#0969da"/>
   <text x="32" y="218" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Material PBR &amp; Wave-5 KTX2</text>
-  <text x="406" y="218" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">11.05× GLB</text>
+  <text x="406" y="218" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">0 missing</text>
   <text x="454" y="218" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#1f2328">96.9</text>
   <rect x="32" y="225" width="422" height="7" rx="3.5" fill="#eaeef2"/>
   <rect x="32" y="225" width="408.9" height="7" rx="3.5" fill="#0969da"/>
@@ -40,13 +40,13 @@
   <text x="454" y="288" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#1f2328">93.7</text>
   <rect x="32" y="295" width="422" height="7" rx="3.5" fill="#eaeef2"/>
   <rect x="32" y="295" width="395.4" height="7" rx="3.5" fill="#9a6700"/>
-  <line x1="32" y1="313" x2="454" y2="313" stroke="#e6ebf1" stroke-width="1"/>
-  <text x="32" y="334" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">12-Disc Mean: <tspan font-weight="700" fill="#1f2328">95.18 (S)</tspan> · R70 Honest: <tspan font-weight="700" fill="#1f2328">87.8%</tspan> · 21/21</text>
+  <line x1="32" y1="313" x2="454" y2="313" stroke="#d8dee4" stroke-width="1"/>
+  <text x="32" y="334" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">12-Disc: <tspan font-weight="700" fill="#1f2328">95.18 (S)</tspan> · R70 Honest: <tspan font-weight="700" fill="#1f2328">89.4%</tspan> · 21/21</text>
   <rect x="486" y="8" width="462" height="340" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
   <text x="506" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#57606a">ZEN 5 KERNEL SPEEDUPS &amp; RUNTIME</text>
   <rect x="844" y="23" width="84" height="22" rx="11" fill="#ddf4ff"/>
   <text x="886" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#0969da">BIT-EXACT</text>
-  <line x1="506" y1="54" x2="928" y2="54" stroke="#e6ebf1" stroke-width="1"/>
+  <line x1="506" y1="54" x2="928" y2="54" stroke="#d8dee4" stroke-width="1"/>
   <text x="506" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">TimingWheel Scheduler</text>
   <rect x="674" y="71" width="176" height="9" rx="4.5" fill="#eaeef2"/>
   <rect x="674" y="71" width="176.0" height="9" rx="4.5" fill="#1a7f37"/>
@@ -63,20 +63,20 @@
   <rect x="674" y="155" width="176" height="9" rx="4.5" fill="#eaeef2"/>
   <rect x="674" y="155" width="30.5" height="9" rx="4.5" fill="#9a6700"/>
   <text x="928" y="164" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1f2328">4.5–10.4×</text>
-  <line x1="506" y1="189" x2="928" y2="189" stroke="#e6ebf1" stroke-width="1"/>
+  <line x1="506" y1="189" x2="928" y2="189" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="512" cy="206" r="3.5" fill="#1a7f37"/>
-  <text x="524" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">20M Empire / 100K SoA Step</text>
-  <text x="928" y="210" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">0.073 ms/tick · 99.6% free</text>
-  <line x1="506" y1="223" x2="928" y2="223" stroke="#e6ebf1" stroke-width="1"/>
+  <text x="524" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">20M Empire / 100K SoA</text>
+  <text x="928" y="210" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">0.073 ms/tick · u64::isqrt</text>
+  <line x1="506" y1="223" x2="928" y2="223" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="512" cy="240" r="3.5" fill="#0969da"/>
-  <text x="524" y="244" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">60 Hz ZeroClip Skinned BVH</text>
+  <text x="524" y="244" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">60 Hz ZeroClip BVH</text>
   <text x="928" y="244" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">64 actors · 260 µs · 0.00 mm</text>
-  <line x1="506" y1="257" x2="928" y2="257" stroke="#e6ebf1" stroke-width="1"/>
+  <line x1="506" y1="257" x2="928" y2="257" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="512" cy="274" r="3.5" fill="#8250df"/>
-  <text x="524" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Wave-5 KTX2 &amp; Upgraded GLBs</text>
-  <text x="928" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">45 KTX2 · 225.8k tris (11×)</text>
-  <line x1="506" y1="291" x2="928" y2="291" stroke="#e6ebf1" stroke-width="1"/>
+  <text x="524" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Stage-2 Wiring &amp; Critic V3</text>
+  <text x="928" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">8/8 wired · 29 ADV-01..07</text>
+  <line x1="506" y1="291" x2="928" y2="291" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="512" cy="308" r="3.5" fill="#9a6700"/>
-  <text x="524" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Tests &amp; Critic Ratchet</text>
-  <text x="928" y="312" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">642 Rust + 144 Py · 21/21</text>
+  <text x="524" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Workspace Tests &amp; Ratchet</text>
+  <text x="928" y="312" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">723 Rust + 604 Py · 21/21</text>
 </svg>

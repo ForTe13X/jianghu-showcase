@@ -2588,6 +2588,95 @@ fn play_live_audio_queue(
 
 type PlayCamera = (With<Camera3d>, With<IsDefaultUiCamera>);
 
+/// Chase-camera exponential damping rate `k` (`1/s`) for frame-rate-independent `1 - exp(-k * dt)`.
+pub const CAMERA_DAMP_RATE: f32 = 8.5;
+/// Subtle horizontal camera dead-zone radius (`0.42 m`, `~1.9%` of 22 m ortho view height, `< 15%`)
+/// suppressing micro-jiggle while preserving responsive locomotion tracking.
+pub const CAMERA_DEAD_ZONE_RADIUS_M: f32 = 0.42;
+/// ArchViz perspective near clip (`0.15 m`) and far clip (`4_500 m`) keeping depth ratio
+/// `far / near = 30_000:1 <= 40_000:1` (`ADV-06`).
+pub const ARCHVIZ_PERSP_NEAR_M: f32 = 0.15;
+pub const ARCHVIZ_PERSP_FAR_M: f32 = 4_500.0;
+
+/// Computes exact frame-rate-independent exponential smoothing factor `1 - exp(-rate * dt)`.
+/// Returns `0.0` when `dt_s <= 0.0` or `rate <= 0.0` so held-tick readbacks stay frozen.
+#[inline]
+pub fn exp_damp_alpha(rate: f32, dt_s: f32) -> f32 {
+    if dt_s <= 0.0 || rate <= 0.0 {
+        return 0.0;
+    }
+    (1.0 - (-rate * dt_s).exp()).clamp(0.0, 1.0)
+}
+
+/// Applies a subtle horizontal dead-zone around `current` on XZ: micro-offsets strictly within
+/// `dead_zone_radius_m` do not pull the camera horizontally, while larger locomotion smoothly
+/// tracks the dead-zone boundary (vertical elevation tracks directly).
+#[inline]
+pub fn apply_camera_dead_zone_xz(current: Vec3, target: Vec3, dead_zone_radius_m: f32) -> Vec3 {
+    let dz = dead_zone_radius_m.max(0.0);
+    let delta_xz = Vec2::new(target.x - current.x, target.z - current.z);
+    let dist = delta_xz.length();
+    if dist <= dz || dist <= 1e-6 {
+        return Vec3::new(current.x, target.y, current.z);
+    }
+    let pulled = delta_xz * ((dist - dz) / dist);
+    Vec3::new(current.x + pulled.x, target.y, current.z + pulled.y)
+}
+
+/// Steps chase-camera focus using frame-rate-independent exponential damping and an optional
+/// horizontal dead-zone (`dead_zone_radius_m > 0.0`).
+#[inline]
+pub fn step_camera_focus_damped(
+    current: Vec3,
+    target: Vec3,
+    rate: f32,
+    dt_s: f32,
+    dead_zone_radius_m: f32,
+) -> Vec3 {
+    let alpha = exp_damp_alpha(rate, dt_s);
+    if alpha <= 0.0 {
+        return current;
+    }
+    let effective_target = apply_camera_dead_zone_xz(current, target, dead_zone_radius_m);
+    current.lerp(effective_target, alpha)
+}
+
+/// Evaluates quadratic (`trauma²`) smooth multi-frequency translation and subtle roll shake.
+///
+/// Exposed as a pure helper so `UserOptions` (`screen_shake_pct`, `reduce_motion`) can wire
+/// directly into `update_camera` at a single call site.
+#[inline]
+pub fn eval_trauma_shake_offset(
+    trauma: f32,
+    time_s: f32,
+    shake_scale_pct: u8,
+    reduce_motion: bool,
+) -> (Vec3, f32) {
+    if reduce_motion || shake_scale_pct == 0 {
+        return (Vec3::ZERO, 0.0);
+    }
+    let t_clamped = trauma.clamp(0.0, 1.0);
+    let scale = f32::from(shake_scale_pct.min(100)) * 0.01;
+    let intensity = t_clamped * t_clamped * scale;
+    if intensity <= 1e-6 {
+        return (Vec3::ZERO, 0.0);
+    }
+    // Smooth multi-frequency incommensurate sinusoid blend (organic camera trauma without snaps)
+    let nx = 0.62 * (time_s * 17.3).sin() + 0.38 * (time_s * 29.7 + 1.13).cos();
+    let ny = 0.58 * (time_s * 19.1 + 0.71).cos() + 0.42 * (time_s * 31.3 + 2.41).sin();
+    let nz = 0.60 * (time_s * 15.7 + 1.87).sin() + 0.40 * (time_s * 26.9 + 0.47).cos();
+    let nroll = 0.65 * (time_s * 13.9 + 0.53).sin() + 0.35 * (time_s * 23.1 + 2.09).cos();
+    let max_pos_m = 0.52;
+    let max_roll_rad = 0.022;
+    let offset = Vec3::new(
+        nx * max_pos_m * intensity,
+        ny * max_pos_m * 0.45 * intensity,
+        nz * max_pos_m * intensity,
+    );
+    let roll_rad = nroll * max_roll_rad * intensity;
+    (offset, roll_rad)
+}
+
 #[test]
 fn qinghe_readback_does_not_chase_the_player_or_consume_camera_input() {
     let mut world = World::new();
@@ -2621,16 +2710,167 @@ fn qinghe_readback_does_not_chase_the_player_or_consume_camera_input() {
     }
 }
 
+#[test]
+fn adv04_camera_exponential_damping_is_framerate_invariant() {
+    let start = Vec3::new(0.0, 1.0, 0.0);
+    let target = Vec3::new(6.0, 2.5, -4.0);
+
+    for dead_zone in [0.0, CAMERA_DEAD_ZONE_RADIUS_M] {
+        let mut pos_60 = start;
+        for _ in 0..5 {
+            pos_60 =
+                step_camera_focus_damped(pos_60, target, CAMERA_DAMP_RATE, 1.0 / 60.0, dead_zone);
+        }
+        let mut pos_120 = start;
+        for _ in 0..10 {
+            pos_120 =
+                step_camera_focus_damped(pos_120, target, CAMERA_DAMP_RATE, 1.0 / 120.0, dead_zone);
+        }
+        let err = (pos_60 - pos_120).length();
+        assert!(
+            err < 1e-3,
+            "10x(1/120s) must match 5x(1/60s) within 1e-3 m (dead_zone={dead_zone}, err={err:.6})"
+        );
+    }
+    assert_eq!(exp_damp_alpha(CAMERA_DAMP_RATE, 0.0), 0.0);
+}
+
+#[test]
+fn adv04_camera_dead_zone_suppresses_micro_jiggle_and_tracks_locomotion() {
+    const {
+        assert!(
+            CAMERA_DEAD_ZONE_RADIUS_M / VIEW_HEIGHT < 0.15,
+            "dead-zone must stay strictly below 15% of viewport height"
+        );
+    }
+    let origin = Vec3::new(10.0, 1.0, -5.0);
+    // Micro-jiggle inside dead-zone does not move horizontal focus
+    let jitter_target = origin + Vec3::new(0.18, 0.0, -0.14);
+    let after_jitter = step_camera_focus_damped(
+        origin,
+        jitter_target,
+        CAMERA_DAMP_RATE,
+        1.0 / 60.0,
+        CAMERA_DEAD_ZONE_RADIUS_M,
+    );
+    assert!(
+        (after_jitter.xz() - origin.xz()).length() < 1e-6,
+        "micro-jiggle within dead-zone must not shift camera XZ"
+    );
+
+    // Sustained locomotion beyond dead-zone smoothly tracks target
+    let walk_target = origin + Vec3::new(4.0, 0.0, 0.0);
+    let mut pos = origin;
+    for _ in 0..30 {
+        pos = step_camera_focus_damped(
+            pos,
+            walk_target,
+            CAMERA_DAMP_RATE,
+            1.0 / 60.0,
+            CAMERA_DEAD_ZONE_RADIUS_M,
+        );
+    }
+    assert!(
+        pos.x > origin.x + 3.0 && pos.x <= walk_target.x - CAMERA_DEAD_ZONE_RADIUS_M + 1e-3,
+        "camera must smoothly track sustained locomotion to dead-zone rim (x={})",
+        pos.x
+    );
+}
+
+#[test]
+fn adv04_trauma_squared_shake_scales_quadratically_and_honors_reduce_motion() {
+    let sample_t = 0.73;
+    let (light_off, light_roll) = eval_trauma_shake_offset(0.3, sample_t, 100, false);
+    let (heavy_off, heavy_roll) = eval_trauma_shake_offset(0.8, sample_t, 100, false);
+    assert!(
+        heavy_off.length() > 1e-3,
+        "heavy hit must produce visible shake"
+    );
+    assert!(
+        heavy_roll.abs() > 1e-4,
+        "heavy hit must produce subtle roll"
+    );
+
+    let pos_ratio = light_off.length() / heavy_off.length();
+    let roll_ratio = light_roll.abs() / heavy_roll.abs();
+    assert!(
+        pos_ratio <= 0.15 && (pos_ratio - (0.09 / 0.64)).abs() < 1e-4,
+        "light(0.3)^2 / heavy(0.8)^2 must equal 0.09/0.64 <= 0.15 (got {pos_ratio:.5})"
+    );
+    assert!(
+        roll_ratio <= 0.15 && (roll_ratio - (0.09 / 0.64)).abs() < 1e-4,
+        "roll trauma^2 ratio must equal 0.09/0.64 <= 0.15 (got {roll_ratio:.5})"
+    );
+
+    // Accessibility controls: reduce_motion or scale_pct=0 yield exact zero
+    assert_eq!(
+        eval_trauma_shake_offset(1.0, sample_t, 100, true),
+        (Vec3::ZERO, 0.0)
+    );
+    assert_eq!(
+        eval_trauma_shake_offset(1.0, sample_t, 0, false),
+        (Vec3::ZERO, 0.0)
+    );
+    let (half_off, half_roll) = eval_trauma_shake_offset(0.8, sample_t, 50, false);
+    assert!(((half_off.length() / heavy_off.length()) - 0.5).abs() < 1e-4);
+    assert!(((half_roll / heavy_roll) - 0.5).abs() < 1e-4);
+}
+
+#[test]
+fn adv06_archviz_perspective_depth_ratio_within_40000_limit() {
+    const {
+        assert!(ARCHVIZ_PERSP_NEAR_M >= 0.15);
+    }
+    let ratio = ARCHVIZ_PERSP_FAR_M / ARCHVIZ_PERSP_NEAR_M;
+    assert!(
+        ratio <= 40_000.0,
+        "ArchViz perspective far/near ratio {ratio:.1} must stay <= 40000:1"
+    );
+
+    let mut world = World::new();
+    let sim = jianghu_sim::SimWorld::new(42, 512, 96, &ContentRegistry::default());
+    let p = &sim.player;
+    let rig = CameraRig::new(Vec3::new(m(p.x_mm), 0.9 + m(p.elevation_mm), m(p.z_mm)));
+    world.insert_resource(rig);
+    world.insert_resource(SimRes(sim));
+    world.insert_resource(FrameSimDelta {
+        seconds: 1. / 60.,
+        move_requested: false,
+    });
+    world.insert_resource(CameraMode::ArchVizPerspective);
+    let cam_ent = world
+        .spawn((
+            Camera3d::default(),
+            IsDefaultUiCamera,
+            Transform::default(),
+            Projection::default(),
+            DistanceFog::default(),
+        ))
+        .id();
+    world.run_system_cached(update_camera).unwrap();
+    match world.get::<Projection>(cam_ent).unwrap() {
+        Projection::Perspective(persp) => {
+            assert!((persp.near - ARCHVIZ_PERSP_NEAR_M).abs() < 1e-5);
+            assert!((persp.far - ARCHVIZ_PERSP_FAR_M).abs() < 1e-3);
+            assert!(persp.far / persp.near <= 40_000.0);
+        }
+        other => panic!("expected Perspective projection in ArchViz mode, got {other:?}"),
+    }
+}
+
 fn update_camera(
     sim_res: Res<SimRes>,
     cam_mode: Res<CameraMode>,
+    options_state: Option<Res<options_menu::UserOptionsState>>,
     mut rig: ResMut<CameraRig>,
     dt_step: Res<FrameSimDelta>,
     mut cam_q: Query<(&mut Transform, &mut Projection, &mut DistanceFog), PlayCamera>,
 ) {
     let sim = &sim_res.0;
-    // Re-rendering a held tick must not advance the chase camera.
-    let alpha = (dt_step.seconds * 8.5).clamp(0.0, 0.35);
+    // Re-rendering a held tick must not advance the chase camera; live steps use exact
+    // frame-rate-independent exponential damping `1 - exp(-k * dt)` (`ADV-04`).
+    let alpha = exp_damp_alpha(CAMERA_DAMP_RATE, dt_step.seconds);
+    let look_ahead_alpha = exp_damp_alpha(CAMERA_DAMP_RATE * 0.55, dt_step.seconds);
     let focus_y = 0.9 + m(sim.player.elevation_mm);
     let desired_look_ahead = if rig.focus_override.is_some() {
         Vec2::ZERO
@@ -2641,7 +2881,7 @@ fn update_camera(
     } else {
         Vec2::ZERO
     };
-    rig.look_ahead_xz = rig.look_ahead_xz.lerp(desired_look_ahead, alpha * 0.55);
+    rig.look_ahead_xz = rig.look_ahead_xz.lerp(desired_look_ahead, look_ahead_alpha);
     let target_focus = match rig.focus_override {
         Some(xz) => {
             if sim.active_tomb.active_inside {
@@ -2673,17 +2913,32 @@ fn update_camera(
         rig.orbit_rad = rig.target_orbit_rad;
         rig.snap_camera = false;
     } else {
-        rig.focus = rig.focus.lerp(target_focus, alpha);
+        let dead_zone = if rig.focus_override.is_some() {
+            0.0
+        } else {
+            CAMERA_DEAD_ZONE_RADIUS_M
+        };
+        rig.focus = step_camera_focus_damped(
+            rig.focus,
+            target_focus,
+            CAMERA_DAMP_RATE,
+            dt_step.seconds,
+            dead_zone,
+        );
         rig.zoom += (rig.target_zoom - rig.zoom) * alpha;
         rig.orbit_rad += (rig.target_orbit_rad - rig.orbit_rad) * alpha;
     }
 
-    let shake_amp = (sim.screen_shake_bps as f32 / 10_000.0) * 0.52;
-    let t = sim.tick as f32 * 1.9;
-    let shake = Vec3::new(
-        t.sin() * shake_amp,
-        (t * 1.37).cos() * shake_amp * 0.45,
-        (t * 0.83).cos() * shake_amp,
+    let (shake_scale_pct, reduce_motion) = options_state
+        .as_deref()
+        .map(|st| (st.options.screen_shake_pct, st.options.reduce_motion))
+        .unwrap_or((100, false));
+    let trauma = (sim.screen_shake_bps as f32 / 10_000.0).clamp(0.0, 1.0);
+    let (shake, shake_roll) = eval_trauma_shake_offset(
+        trauma,
+        sim.tick as f32 / 60.0,
+        shake_scale_pct,
+        reduce_motion,
     );
 
     if let Ok((mut tf, mut proj, mut fog)) = cam_q.single_mut() {
@@ -2740,14 +2995,14 @@ fn update_camera(
             match proj.as_mut() {
                 Projection::Perspective(p) => {
                     p.fov = want_fov;
-                    p.near = 0.12;
-                    p.far = 12_000.0;
+                    p.near = ARCHVIZ_PERSP_NEAR_M;
+                    p.far = ARCHVIZ_PERSP_FAR_M;
                 }
                 _ => {
                     *proj = Projection::Perspective(PerspectiveProjection {
                         fov: want_fov,
-                        near: 0.12,
-                        far: 12_000.0,
+                        near: ARCHVIZ_PERSP_NEAR_M,
+                        far: ARCHVIZ_PERSP_FAR_M,
                         ..default()
                     });
                 }
@@ -2755,7 +3010,7 @@ fn update_camera(
             fog.falloff = if sim.player.is_indoors || sim.active_tomb.active_inside {
                 FogFalloff::Linear {
                     start: 800.0,
-                    end: 4_800.0,
+                    end: 3_600.0,
                 }
             } else if jianghu_world::linan::SITE.contains(sim.player.x_mm, sim.player.z_mm) {
                 FogFalloff::Linear {
@@ -2775,6 +3030,9 @@ fn update_camera(
         let focus = focus + shake;
         tf.translation = focus + offset;
         tf.look_at(focus, Vec3::Y);
+        if shake_roll.abs() > 1e-6 {
+            tf.rotate_local_z(shake_roll);
+        }
         let charge_tighten = 1.0 - sim.deck.charge_ratio() * 0.045;
         let ult_pulse = if sim.player.ultimate_iframe_ticks > 0 {
             let u = (f32::from(sim.player.ultimate_iframe_ticks) / 42.0).clamp(0.0, 1.0);

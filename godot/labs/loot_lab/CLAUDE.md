@@ -1,0 +1,20 @@
+# loot_lab 局部约束（自动加载）
+
+- 只修改本目录与 godot/tests/ 下 loot 相关测试；**不改 core、不改其他 lab**。
+- **本 lab 消费 core，不重写**：掉落/持有/装备状态变化经 core `WorldDelta → Reducer.apply`（ADR-0002 #1，唯一改状态处）；指纹用 `StateHash`；数值全整数（万分比/定值，ADR-0002 #4）。
+- **随机流 = `loot`（已定案、首日预留）**：`loot` 是 core `RngService.STREAM_NAMES[4]`（首日即在白名单、零生产消费者、per-stream 隔离）——**无需改 core**（不同于 crime 需 append）。掉落掷骰走 `rng.stream("loot")`，禁全局 randi/randf/shuffle（硬约束 #2）。**唯一 RNG 消费点 = `LtLootSystem.roll`**；`LtLootLedger`/`LtBuildAssembler`/loader 全零 RNG（确定性算术）。
+- **中性守卫（cursor 纪律）**：`roll` 内空表/`roll_count==0` 在**触碰 rng 之前**短路返回（游标不漂移，同 crime `roll_pursuit` + memory「degenerate 抽取不消费 state」）。`pick_weighted` 对单项池不消费 rng → 掉表基数变更即需重录 golden（L8 告警，同 combat 铁则③）。**不把守卫改成「先掷骰再判」**。
+- **LtLootLedger 只产 WorldDelta 不 mutate**：`grant`/`equip`/`unequip`/`learn` 返回 delta 数组，由调用方施加——同 world/combat/crime 的「求值层不落账，结算层落账」纪律。fail-loud 三值（null=坏形状 / []=合法退化 / 非空=正常）。
+- **grant 用 `op:"add"` 累加不用 set**：重复同款掉落（`roll_count>1` 命中同 entry / guaranteed 与 roll 重叠）逐 item set「旧值+1」会净 +1 而非 +N（undercount bug，对抗验证 1a）；item 计数无 law_heat 那种游戏内上界担忧，add 安全（int64 边界 owned=INT64_MAX 再 grant 仍会溢出，grant 加轻量溢出守卫 fail-loud，正常不可达）。**不改回 set**。
+- **`equipped` 固定槽集预播空串，规避 Reducer 无删键 op**：`new_empty` 播 `{main_hand:"", off_hand:"", armor:"", accessory:"", trinket:""}`；equip=`op:set` 槽→id、unequip=`op:set` 槽→""、is_valid 允许槽值 ""、augment 跳过空槽。**不把 equip/unequip 做成建/删键**（Reducer 无删键 op，对抗验证 1b）。`owned` 归零/删除 = 递延（v1 grant-only 不减、保留计数键）。
+- **augment 是每战一次的投影，永不回写持久 stats**：只在 setup 副本上算（照 `world_encounter.gd:96-113` 的 `to_dict()` 副本 + `stats.duplicate()` 范式），持久层永远存基础未装备 stats。**不回写 `GameState.player.stats`**（回写 = 绕 reducer 改状态 + 再战/再装重复叠，对抗验证 1c）。
+- **loot_lab 不引任何 combat class_name**：`LtBuildAssembler` 造 grant_status 的 StatusEffect canonical dict 用**字面构造**（`{status_id, duration, stacks, ...}` raw Dictionary），**不调** `StatusEffect.from_dict`/`.new`——保 loot_lab→combat 零 import（对抗验证 P5）。要钉死 dict 形状用「round-trip against 真 StatusEffect」测试（只在测试比对，不 import 进产品代码）。`check_lab_boundary` 只加 `skeleton_lab → loot_lab`（L9），**不加** `loot_lab → combat_lab`。
+- **grant_status merge 语义**：`augment` 把装备授予的 status **按 status_id 合并 stacks 不重复 append**——现有 `_status_maps` 对重复 status_id **fail-loud**（`battle_assembler.gd:170`），模板已带 + 装备再授予同 id 时简单 append 会 abort 战斗。比「加守卫」重，须按 `stack_rule` 合并。
+- **通道纪律 P4**：纯定值属性**只走 `stat_mods`**（烘焙进 stats、受 provisional cap）；`grant_status_ids` 通道**不得只用来加裸属性**，只承载控制邻近词条（crit/pen/lifesteal/dot-adjacent/防御）——两通道溢出行为不同（stat_mods 受 cap / status stat_mods 运行时叠加绕 cap），纪律防平衡缝。
+- **装备受 §0.5 build 宪法约束**（装备是新威力来源）：rarity≥rare 攻击词条须带 stat_mods 负项或 self-debuff status（成对，参照 poyao/beishui）；L8 补装备版收口门（build 多样性断言 + 内生弱点/失效格问答）。**不做无代价的 epic**。
+- **状态落点**：玩家持有聚合挂 GameState **顶层 `inventory` 子树**（同 `wanted`/`current_day`/`player_tile` 先例）；skeleton 集成（L9）挂树 + STATE_KEYS 守卫 + is_valid + reducer 接线。
+- **消费 combat/world 内容经 data/*.json 公共面，不 import 对方 loader class**：功法秘籍引 `skill.*`、词条引 `status.*`、掉表解析 tile `loot_tables` 的 `loot.*`——同 skeleton 读 combat data/encounters、crime 读 world tile 的惯例。
+- **内容（item/loot JSON）走 content linter**；装备/物品 tag 用 core tag_registry 的 **economy 域**（weapon/iron/medicine/contraband/manual/tool/scarce/local_product… 已登记，**不新建域**，**单域锁定**——item.tags 被 R3 绑死 economy，武器元素性质等跨域 tag 另开字段而非塞进同一 tags）；`item.*`/`loot.*` 内容 ID **三段起**（不在 namespace 可省白名单）；运行时物品实例（若日后需要）用 `item#NNNNNN` 或复用 owned 计数 map（v1 不设实例 ID，装备无个体差异）。
+- **`item_type`/`equip_slot`/`rarity` 三闭集**走 `data/registries/loot_registry.json`（drift 门锁死，同 crime `wanted_tier_registry`/world `terrain_registry`）；`manual` 同时是 economy tag 与 item_type 枚举值 = **允许的同 token 跨库复用**（registry-vs-tag，同 element/terrain 先例，无需 cross_domain 登记）。
+- **v1 不做**：功法参战（`grant_skill`/`learn_skill`/`learned_skills` → 战斗，惰性台账，递延 L11）/ per-item 控制词条（命中给敌挂 status，无零改动路径）/ 战后掉落 + Busting Rank 品质（改 combat CONTRACT，递延 L10）/ 市场价格销赃（Economy lab）/ NPC 送礼 / 装备损耗 / 参悟点残页合成 / crime 搜身赃物 / BuildDef 打包类型 / 轻功实装（各归二期或别 lab，见 SPEC 范围）。
+- prototype/ 类名带 `Lt` 前缀（沉淀类同样 `Lt` 前缀，如 `LtItemDef`/`LtLootTableDef`/`LtInventory`/`LtLootLedger`/`LtLootSystem`/`LtBuildAssembler`——class_name 是全局命名空间，重名会炸全工程 import，故一律 Lt 前缀避撞名）；废弃代码移入 prototype/_junk/ 并放 .gdignore。

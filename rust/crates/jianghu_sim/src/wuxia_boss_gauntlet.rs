@@ -24,6 +24,16 @@ use crate::sim::BossTelegraphShape;
 /// (disjoint from Tier-0 agent indices, `TOMB_BOSS_CASTER_ID`, and `MOUNTAIN_BOSS_CASTER_BASE`).
 pub const LEGEND_BOSS_CASTER_BASE: u32 = u32::MAX - 32;
 
+/// Exact deterministic integer Euclidean distance (`floor(sqrt(dx^2 + dz^2))`) in millimeters,
+/// saturating cleanly to `i32::MAX` without floating-point math or overflow.
+#[inline]
+fn isqrt_dist_mm(dx: i64, dz: i64) -> i32 {
+    let ax = dx.unsigned_abs();
+    let az = dz.unsigned_abs();
+    let dist2 = ax.saturating_mul(ax).saturating_add(az.saturating_mul(az));
+    u64::isqrt(dist2).min(i32::MAX as u64) as i32
+}
+
 /// Number of tiered legendary bosses in the M80 Wuxia Pantheon.
 pub const LEGEND_BOSS_COUNT: usize = 6;
 
@@ -715,8 +725,10 @@ impl WuxiaBossGauntletState {
 
         let dx = player_x - b.x_mm;
         let dz = player_z - b.z_mm;
-        let dist2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-        let dist_mm = (dist2 as f64).sqrt() as i32; // Integer distance strictly for movement step clamp
+        let dist_mm = isqrt_dist_mm(
+            i64::from(player_x) - i64::from(b.x_mm),
+            i64::from(player_z) - i64::from(b.z_mm),
+        ); // Deterministic integer distance for movement step clamp
         let target_yaw = atan2_u16(dx, dz);
 
         // 1. Check active Sekiro Perilous Counter Inputs BEFORE attack resolves!
@@ -1327,8 +1339,7 @@ fn run_single_boss_bot_duel(boss: WuxiaLegendBossId, skilled_act_bot: bool) -> B
         // Move toward boss to stay in melee duel range
         let dx = bx - px;
         let dz = bz - pz;
-        let dist_mm =
-            ((i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz)) as f64).sqrt() as i32;
+        let dist_mm = isqrt_dist_mm(i64::from(bx) - i64::from(px), i64::from(bz) - i64::from(pz));
         if dist_mm > 3_100 {
             let yaw = atan2_u16(dx, dz);
             px = (px + (sin_bps(yaw) * 120) / 10_000).clamp(min_x, max_x);
@@ -1600,5 +1611,74 @@ mod tests {
         assert!(did_def);
         assert_eq!(dmg_def, 0);
         assert!(g.act.focus_bps >= 4_200);
+    }
+
+    #[test]
+    fn isqrt_dist_mm_handles_zero_negative_and_extreme_deltas_deterministically() {
+        assert_eq!(isqrt_dist_mm(0, 0), 0);
+        assert_eq!(isqrt_dist_mm(-3_000, 4_000), 5_000);
+        assert_eq!(isqrt_dist_mm(3_000, -4_000), 5_000);
+        assert_eq!(isqrt_dist_mm(-3_000, -4_000), 5_000);
+        assert_eq!(isqrt_dist_mm(10_000, 0), 10_000);
+        assert_eq!(isqrt_dist_mm(0, -10_000), 10_000);
+        assert_eq!(
+            isqrt_dist_mm(i64::from(i32::MAX) - i64::from(i32::MIN), 0),
+            i32::MAX
+        );
+        assert_eq!(isqrt_dist_mm(i64::MIN, i64::MIN), i32::MAX);
+    }
+
+    #[test]
+    fn no_float_sqrt_calls_in_live_jianghu_sim_modules() {
+        use std::path::{Path, PathBuf};
+
+        fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+            let entries = std::fs::read_dir(dir)
+                .unwrap_or_else(|e| panic!("failed reading {}: {e}", dir.display()));
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+                if path.is_dir() {
+                    collect_rs_files(&path, out);
+                } else if path.extension().and_then(|s| s.to_str()) == Some("rs") {
+                    out.push(path);
+                }
+            }
+        }
+
+        let src_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        collect_rs_files(&src_dir, &mut files);
+        files.sort();
+        assert!(
+            !files.is_empty(),
+            "expected Rust source files in jianghu_sim/src"
+        );
+
+        let mut violations = Vec::new();
+        for path in files {
+            // Offline statistical critic harness (not executed in live 60 Hz sim ticks).
+            if path.file_name().and_then(|s| s.to_str()) == Some("anthro_ethic_critic.rs") {
+                continue;
+            }
+            let raw = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed reading {}: {e}", path.display()));
+            let non_test = raw.split("#[cfg(test)]").next().unwrap_or(&raw);
+            for (line_idx, line) in non_test.lines().enumerate() {
+                let code = line.split("//").next().unwrap_or("");
+                if code.contains(".sqrt(") || code.contains("::sqrt(") {
+                    violations.push(format!(
+                        "{}:{}: {}",
+                        path.display(),
+                        line_idx + 1,
+                        line.trim()
+                    ));
+                }
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "floating-point sqrt() forbidden in live jianghu_sim modules (use u64::isqrt()):\n{}",
+            violations.join("\n")
+        );
     }
 }

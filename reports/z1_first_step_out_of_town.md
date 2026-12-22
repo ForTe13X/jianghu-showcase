@@ -301,7 +301,7 @@ Y-1 记的「竹林道↔废镖局装备 farm 环（4 天）」因此从 **44.44
 的形状钉与实测更新）已存为 `git diff` 补丁：
 
 ```
-$HOME/AppData/Local/Temp/claude/E--Documents-Dev-Jianghu/296ecfa7-e789-4ed6-9089-af3f604034b1/scratchpad/z1_change.patch
+C:/Users/yp/AppData/Local/Temp/claude/E--Documents-Dev-Jianghu/296ecfa7-e789-4ed6-9089-af3f604034b1/scratchpad/z1_change.patch
 ```
 
 授权后要一并改的**不在本棒 owns 里**的东西（共 4 个文件、约 10 处）：

@@ -9,6 +9,7 @@ mod arrival;
 #[cfg(test)]
 mod interaction_tests;
 mod market;
+pub mod save_v2;
 
 use crate::{
     agents::{
@@ -25,7 +26,8 @@ use jianghu_core::{
     ActivityKind, ComputedStats, ContentRegistry, CraftedItem, ElemAxis, ElemTriple, EquipSetId,
     Faction, HeroBuild, ItemRarity, JadeGem, JadeInlay, LootDrop, MaterialKind, MenpaiSkillId,
     RecipeId, RngService, RngStreamId, SAVE_FORMAT_VERSION, SaveSnapshot, StateHash, TreasureRelic,
-    atan2_u16, cos_bps, fixed::angle_diff_u16, isqrt_u64, sin_bps,
+    atan2_u16, cos_bps, cultivation::SAVE_FORMAT_VERSION_V2, fixed::angle_diff_u16, isqrt_u64,
+    sin_bps,
 };
 use jianghu_world::{
     ActiveChunkWindow, BOSS_DROP_TIERS, BuildingId, PropKind, PropMaterial, SettlementScene,
@@ -49,6 +51,861 @@ const MAX_LOG: usize = 7;
 
 /// Sentinel `SimBossTelegraph::caster_idx` identifying the active subterranean PCG Tomb Boss.
 pub const TOMB_BOSS_CASTER_ID: u32 = u32::MAX - 1;
+/// Sentinel `SimBossTelegraph::caster_idx` base identifying M106 Outer Wave 4–5B Bosses (`R22..R31`).
+pub const OUTER_BOSS_CASTER_BASE: u32 = u32::MAX - 64;
+
+/// Cached immutable specifications for all 10 M106 Outer Wave 4–5B Frontier Bosses & Secret Crypts.
+pub fn outer_boss_crypt_specs() -> &'static [jianghu_world::OuterCityBossCryptPair] {
+    static SPECS: std::sync::OnceLock<Vec<jianghu_world::OuterCityBossCryptPair>> =
+        std::sync::OnceLock::new();
+    SPECS.get_or_init(jianghu_world::build_all_outer_bosses_and_crypts)
+}
+
+/// M105 — Deterministic reducer actions for the live 8-chapter Biopic Campaign & 23-circuit Crisis Engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LivingCampaignIntent {
+    StartChapter(u8),
+    VisitRegion(u8),
+    AdvanceObjective {
+        chapter_id: u8,
+        kind_u8: u8,
+        delta: u16,
+    },
+    CompleteChapter(u8),
+    TriggerCrisis {
+        circuit_id: u8,
+        kind_u8: u8,
+        severity_bps: u16,
+    },
+    DeliverRelief {
+        circuit_id: u8,
+        grain_units: u32,
+        salt_units: u32,
+        smuggling_arrests: u16,
+        copper_settlement_wen: i64,
+    },
+    LoadReliefCaravan {
+        grain_units: u32,
+        salt_units: u32,
+    },
+    StepCrisisPropagation,
+}
+
+/// M105 — Live Living Campaign (`BiopicCampaignState` + `CircuitCrisisState`) embedded in `SimWorld`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LivingCampaignState {
+    pub biopic: crate::living_campaign::BiopicCampaignState,
+    pub crisis: crate::living_campaign::CircuitCrisisState,
+    pub ticks_elapsed: u64,
+    pub last_propagation_tick: u64,
+    pub auto_crisis_seed_cursor: u32,
+}
+
+impl Default for LivingCampaignState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LivingCampaignState {
+    pub fn new() -> Self {
+        Self {
+            biopic: crate::living_campaign::BiopicCampaignState::new(),
+            crisis: crate::living_campaign::CircuitCrisisState::new(),
+            ticks_elapsed: 0,
+            last_propagation_tick: 0,
+            auto_crisis_seed_cursor: 0,
+        }
+    }
+
+    /// Starts `chapter_id` cleanly if not yet started and prerequisites are satisfied.
+    pub fn ensure_chapter_started(&mut self, chapter_id: u8) -> bool {
+        let idx = usize::from(chapter_id);
+        if idx >= crate::living_campaign::CAMPAIGN_CHAPTER_COUNT {
+            return false;
+        }
+        if self.biopic.chapters[idx].started || self.biopic.chapters[idx].completed {
+            return true;
+        }
+        crate::living_campaign::apply_campaign_action(
+            &mut self.biopic,
+            crate::living_campaign::CampaignAction::StartChapter { chapter_id },
+        )
+        .is_ok()
+    }
+
+    /// Records a region visit if its owning campaign chapter is already active or completed.
+    pub fn record_region_visit(&mut self, region_id: u8) -> bool {
+        let Some(owner) = crate::living_campaign::chapter_owning_region(region_id) else {
+            return false;
+        };
+        if !self.biopic.chapters[usize::from(owner)].started
+            && !self.biopic.chapters[usize::from(owner)].completed
+        {
+            return false;
+        }
+        crate::living_campaign::apply_campaign_action(
+            &mut self.biopic,
+            crate::living_campaign::CampaignAction::VisitRegion { region_id },
+        )
+        .is_ok()
+    }
+
+    /// Advances an objective on the first currently active (started & incomplete) chapter.
+    pub fn advance_active_objective(
+        &mut self,
+        kind: crate::living_campaign::ObjectiveKind,
+        delta: u16,
+    ) -> bool {
+        let Some(chapter_id) = self
+            .biopic
+            .chapters
+            .iter()
+            .position(|c| c.started && !c.completed)
+            .map(|i| i as u8)
+        else {
+            return false;
+        };
+        crate::living_campaign::apply_campaign_action(
+            &mut self.biopic,
+            crate::living_campaign::CampaignAction::AdvanceObjective {
+                chapter_id,
+                kind,
+                delta,
+            },
+        )
+        .is_ok()
+    }
+
+    /// Fixed-tick deterministic heartbeat: advances campaign clock and runs regional crisis dynamics
+    /// every 600 ticks (10 seconds of live play) without disturbing short-horizon tick-0 RNG streams.
+    pub fn step_tick(
+        &mut self,
+        world_tick: u64,
+        active_region: WorldRegionId,
+        rng: &mut RngService,
+    ) -> Option<String> {
+        self.ticks_elapsed = self.ticks_elapsed.saturating_add(1);
+        let reg_u8 = active_region as u8;
+        if (self.biopic.visited_regions_mask & (1u32 << (reg_u8.min(30)))) == 0 {
+            let _ = self.record_region_visit(reg_u8);
+        }
+        if world_tick == 0 || !world_tick.is_multiple_of(600) {
+            return None;
+        }
+        self.last_propagation_tick = world_tick;
+        if self.crisis.active_crises_count() == 0 {
+            const EPICENTERS: [(u8, crate::living_campaign::CrisisKind, u16); 4] = [
+                (
+                    1,
+                    crate::living_campaign::CrisisKind::YellowRiverFlood,
+                    6_400,
+                ),
+                (
+                    10,
+                    crate::living_campaign::CrisisKind::SaltSmugglingRing,
+                    6_000,
+                ),
+                (9, crate::living_campaign::CrisisKind::DroughtFamine, 6_600),
+                (5, crate::living_campaign::CrisisKind::BorderEmbargo, 5_800),
+            ];
+            let slot = (self.auto_crisis_seed_cursor as usize) % EPICENTERS.len();
+            self.auto_crisis_seed_cursor = self.auto_crisis_seed_cursor.wrapping_add(1);
+            let (cid, kind, sev) = EPICENTERS[slot];
+            if self.crisis.trigger_crisis(cid, kind, sev).is_ok() {
+                return Some(format!(
+                    "【天下灾异 · {}】第{}路突发{}（烈度{}%）· 朝廷已悬赈济官契",
+                    jianghu_world::SONG_CIRCUITS[usize::from(cid)].name_zh,
+                    cid + 1,
+                    kind.label_zh(),
+                    sev / 100
+                ));
+            }
+            None
+        } else {
+            let spread = self.crisis.step_crisis_propagation(rng);
+            if spread > 0 {
+                Some(format!(
+                    "【路域灾潮蔓延】波及邻近 {} 路 · 当前在案灾情 {} 路",
+                    spread,
+                    self.crisis.active_crises_count()
+                ))
+            } else {
+                None
+            }
+        }
+    }
+
+    pub fn hash_into(&self, h: &mut jianghu_core::StateHasher) {
+        self.biopic.write_hash(h);
+        self.crisis.write_hash(h);
+        h.u64(self.ticks_elapsed)
+            .u64(self.last_propagation_tick)
+            .u32(self.auto_crisis_seed_cursor);
+    }
+}
+
+/// M106 — Deterministic reducer actions for Outer Wave 4–5B Frontier Bosses & Secret Crypts (`R22–R31`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OuterBossCryptIntent {
+    EngageBoss(u8),
+    StrikeActiveBoss {
+        damage: i32,
+        poise_damage: i32,
+        counter_match: bool,
+    },
+    DiscoverCrypt(u8),
+    EnterCrypt(u8),
+    AdvanceCryptRoom,
+    SmashCryptProp,
+    ExitCrypt,
+}
+
+/// Live combatant record for one M106 Outer Wave 4–5B Boss (`R22–R31`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OuterBossLiveEntry {
+    pub idx: u8,
+    pub region: WorldRegionId,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub poise: i32,
+    pub max_poise: i32,
+    pub atk_dmg: i32,
+    pub phase: u8,
+    pub max_phases: u8,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub elev_mm: i32,
+    pub arena_radius_mm: i32,
+    pub engaged: bool,
+    pub defeated: bool,
+    pub attack_cd_ticks: u16,
+    pub windup_ticks: u16,
+    pub windup_total: u16,
+    pub active_counter: jianghu_world::BossCounterWeakness,
+    pub loot_drop_tier: u8,
+}
+
+/// Live discovery & dungeon crawl progress for one M106 Secret Underground Crypt (`R22–R31`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OuterCryptLiveEntry {
+    pub idx: u8,
+    pub region: WorldRegionId,
+    pub entrance_x_mm: i32,
+    pub entrance_z_mm: i32,
+    pub surface_elev_mm: i32,
+    pub floor_elev_mm: i32,
+    pub trigger: jianghu_world::CryptDiscoveryTrigger,
+    pub room_count: u8,
+    pub total_props: u16,
+    pub discovered: bool,
+    pub cleared: bool,
+    pub rooms_cleared_mask: u8,
+    pub props_broken_count: u16,
+}
+
+/// Per-tick strike/counter event emitted by an engaged M106 Outer Boss.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OuterBossStepOutcome {
+    pub countered_by_player: bool,
+    pub player_damage_taken: i32,
+    pub boss_idx: Option<u8>,
+    pub counter_kind: Option<jianghu_world::BossCounterWeakness>,
+}
+
+/// M106 — Complete live runtime container for all 10 Outer Wave 4–5B Bosses & Secret Crypts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OuterBossCryptState {
+    pub bosses: Vec<OuterBossLiveEntry>,
+    pub crypts: Vec<OuterCryptLiveEntry>,
+    pub active_boss_idx: Option<u8>,
+    pub active_crypt_idx: Option<u8>,
+    pub active_crypt_room_idx: u8,
+    pub return_x_mm: i32,
+    pub return_z_mm: i32,
+    pub return_elev_mm: i32,
+    pub bosses_defeated_mask: u16,
+    pub crypts_discovered_mask: u16,
+    pub crypts_cleared_mask: u16,
+    pub total_outer_boss_kills: u32,
+    pub total_crypt_clears: u32,
+    pub total_crypt_props_broken: u32,
+}
+
+impl Default for OuterBossCryptState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OuterBossCryptState {
+    pub fn new() -> Self {
+        let specs = outer_boss_crypt_specs();
+        let mut bosses = Vec::with_capacity(specs.len());
+        let mut crypts = Vec::with_capacity(specs.len());
+        for (i, pair) in specs.iter().enumerate() {
+            let b = &pair.boss;
+            let c = &pair.crypt;
+            let first_counter = b
+                .phases
+                .first()
+                .map_or(jianghu_world::BossCounterWeakness::Deflect, |p| {
+                    p.primary_counter
+                });
+            bosses.push(OuterBossLiveEntry {
+                idx: i as u8,
+                region: pair.region,
+                hp: b.max_hp,
+                max_hp: b.max_hp,
+                poise: b.max_poise,
+                max_poise: b.max_poise,
+                atk_dmg: b.atk_dmg,
+                phase: 1,
+                max_phases: (b.phases.len() as u8).max(1),
+                x_mm: b.arena_center_x_mm,
+                z_mm: b.arena_center_z_mm,
+                elev_mm: b.arena_elev_mm,
+                arena_radius_mm: b.arena_clearance_radius_mm,
+                engaged: false,
+                defeated: false,
+                attack_cd_ticks: 48,
+                windup_ticks: 0,
+                windup_total: 0,
+                active_counter: first_counter,
+                loot_drop_tier: b.loot_drop_tier,
+            });
+            crypts.push(OuterCryptLiveEntry {
+                idx: i as u8,
+                region: pair.region,
+                entrance_x_mm: c.entrance_x_mm,
+                entrance_z_mm: c.entrance_z_mm,
+                surface_elev_mm: c.surface_elev_mm,
+                floor_elev_mm: c.floor_elev_mm(),
+                trigger: c.trigger,
+                room_count: (c.rooms.len() as u8).max(1),
+                total_props: c.total_destructible_props() as u16,
+                discovered: false,
+                cleared: false,
+                rooms_cleared_mask: 0,
+                props_broken_count: 0,
+            });
+        }
+        Self {
+            bosses,
+            crypts,
+            active_boss_idx: None,
+            active_crypt_idx: None,
+            active_crypt_room_idx: 0,
+            return_x_mm: 0,
+            return_z_mm: 0,
+            return_elev_mm: 0,
+            bosses_defeated_mask: 0,
+            crypts_discovered_mask: 0,
+            crypts_cleared_mask: 0,
+            total_outer_boss_kills: 0,
+            total_crypt_clears: 0,
+            total_crypt_props_broken: 0,
+        }
+    }
+
+    pub fn index_for_region(&self, region: WorldRegionId) -> Option<u8> {
+        self.bosses
+            .iter()
+            .position(|b| b.region == region)
+            .map(|i| i as u8)
+    }
+
+    pub fn active_boss(&self) -> Option<&OuterBossLiveEntry> {
+        let idx = usize::from(self.active_boss_idx?);
+        let b = self.bosses.get(idx)?;
+        (b.engaged && !b.defeated && b.hp > 0).then_some(b)
+    }
+
+    pub fn engage_boss(&mut self, idx: u8) -> Option<&OuterBossLiveEntry> {
+        let i = usize::from(idx);
+        if i >= self.bosses.len() {
+            return None;
+        }
+        for b in &mut self.bosses {
+            b.engaged = false;
+            b.windup_ticks = 0;
+        }
+        let b = &mut self.bosses[i];
+        b.hp = b.max_hp;
+        b.poise = b.max_poise;
+        b.phase = 1;
+        b.engaged = true;
+        b.defeated = false;
+        b.attack_cd_ticks = 30;
+        b.windup_ticks = 0;
+        b.windup_total = 0;
+        self.active_boss_idx = Some(idx);
+        Some(&self.bosses[i])
+    }
+
+    pub fn discover_crypt(&mut self, idx: u8) -> bool {
+        let Some(c) = self.crypts.get_mut(usize::from(idx)) else {
+            return false;
+        };
+        let newly = !c.discovered;
+        c.discovered = true;
+        self.crypts_discovered_mask |= 1u16 << (idx.min(15));
+        newly
+    }
+
+    /// Advances active Outer Boss telegraph windups & counter windows deterministically (pure integer).
+    pub fn step_tick(
+        &mut self,
+        player_x_mm: i32,
+        player_z_mm: i32,
+        player_elev_mm: i32,
+        guard_held: bool,
+        dash_pressed: bool,
+        jump_pressed: bool,
+    ) -> OuterBossStepOutcome {
+        let Some(idx) = self.active_boss_idx else {
+            return OuterBossStepOutcome::default();
+        };
+        let i = usize::from(idx);
+        let Some(b) = self.bosses.get_mut(i) else {
+            return OuterBossStepOutcome::default();
+        };
+        if !b.engaged || b.defeated || b.hp <= 0 {
+            return OuterBossStepOutcome::default();
+        }
+        let specs = outer_boss_crypt_specs();
+        let phase_idx = usize::from(b.phase.saturating_sub(1))
+            .min(specs[i].boss.phases.len().saturating_sub(1));
+        let phase_spec = &specs[i].boss.phases[phase_idx];
+
+        let dx = i64::from(b.x_mm - player_x_mm);
+        let dz = i64::from(b.z_mm - player_z_mm);
+        let dist2 = dx * dx + dz * dz;
+        let arena_reach = i64::from(b.arena_radius_mm + 4_000);
+        if dist2 > arena_reach * arena_reach || (b.elev_mm - player_elev_mm).abs() > 8_500 {
+            return OuterBossStepOutcome::default();
+        }
+
+        if b.windup_ticks > 0 {
+            b.windup_ticks -= 1;
+            let counter_matched = b.windup_ticks <= 12
+                && match b.active_counter {
+                    jianghu_world::BossCounterWeakness::Deflect
+                    | jianghu_world::BossCounterWeakness::SeeThrough => guard_held,
+                    jianghu_world::BossCounterWeakness::Mikiri => dash_pressed,
+                    jianghu_world::BossCounterWeakness::JumpVault => jump_pressed,
+                };
+            if counter_matched {
+                b.windup_ticks = 0;
+                b.attack_cd_ticks = 48;
+                b.poise = (b.poise - 120).max(0);
+                return OuterBossStepOutcome {
+                    countered_by_player: true,
+                    player_damage_taken: 0,
+                    boss_idx: Some(idx),
+                    counter_kind: Some(b.active_counter),
+                };
+            }
+            if b.windup_ticks == 0 {
+                b.attack_cd_ticks = 52;
+                let strike_r = 5_800i64;
+                if dist2 <= strike_r * strike_r {
+                    let scaled = ((i64::from(b.atk_dmg) * i64::from(phase_spec.aggression_bps))
+                        / 10_000)
+                        .clamp(12, 180) as i32;
+                    let taken = if guard_held { scaled / 3 } else { scaled };
+                    return OuterBossStepOutcome {
+                        countered_by_player: false,
+                        player_damage_taken: taken,
+                        boss_idx: Some(idx),
+                        counter_kind: Some(b.active_counter),
+                    };
+                }
+            }
+        } else if b.attack_cd_ticks > 0 {
+            b.attack_cd_ticks -= 1;
+        } else {
+            let win = phase_spec.telegraph_window_ticks.clamp(18, 90);
+            b.windup_ticks = win;
+            b.windup_total = win;
+            b.active_counter = phase_spec.primary_counter;
+        }
+        OuterBossStepOutcome::default()
+    }
+
+    /// Deals damage/posture to the engaged outer boss; returns `(dealt_dmg, phase_shifted, defeated_now)`.
+    pub fn damage_active_boss(
+        &mut self,
+        damage: i32,
+        poise_damage: i32,
+        counter_match: bool,
+    ) -> Option<(u8, i32, bool, bool)> {
+        let idx = self.active_boss_idx?;
+        let b = self.bosses.get_mut(usize::from(idx))?;
+        if !b.engaged || b.defeated || b.hp <= 0 {
+            return None;
+        }
+        let mult_bps: i64 = if counter_match || b.poise == 0 {
+            15_000
+        } else {
+            10_000
+        };
+        let dealt = ((i64::from(damage.max(1)) * mult_bps) / 10_000) as i32;
+        let poise_hit = if counter_match {
+            poise_damage.max(120)
+        } else {
+            poise_damage.max(24)
+        };
+        let prev_phase = b.phase;
+        b.hp = (b.hp - dealt).max(0);
+        b.poise = (b.poise - poise_hit).max(0);
+        if b.poise == 0 && b.hp > 0 {
+            // Posture break bonus deathblow chunk & reset posture bar for next exchange
+            b.hp = (b.hp - (b.max_hp / 6).max(120)).max(0);
+            b.poise = b.max_poise;
+        }
+        let mut defeated_now = false;
+        if b.hp == 0 {
+            b.defeated = true;
+            b.engaged = false;
+            b.phase = b.max_phases;
+            b.windup_ticks = 0;
+            self.active_boss_idx = None;
+            self.bosses_defeated_mask |= 1u16 << (idx.min(15));
+            self.total_outer_boss_kills = self.total_outer_boss_kills.saturating_add(1);
+            defeated_now = true;
+        } else if b.max_phases >= 3 && b.hp * 3 <= b.max_hp {
+            b.phase = 3;
+        } else if b.max_phases >= 2 && b.hp * 2 <= b.max_hp {
+            b.phase = 2;
+        }
+        let phase_shifted = b.phase != prev_phase;
+        Some((idx, dealt, phase_shifted, defeated_now))
+    }
+
+    pub fn hash_into(&self, h: &mut jianghu_core::StateHasher) {
+        h.bytes(b"jianghu.m106.outer_boss_crypt.v1")
+            .u8(self.active_boss_idx.unwrap_or(255))
+            .u8(self.active_crypt_idx.unwrap_or(255))
+            .u8(self.active_crypt_room_idx)
+            .i32(self.return_x_mm)
+            .i32(self.return_z_mm)
+            .i32(self.return_elev_mm)
+            .u32(u32::from(self.bosses_defeated_mask))
+            .u32(u32::from(self.crypts_discovered_mask))
+            .u32(u32::from(self.crypts_cleared_mask))
+            .u32(self.total_outer_boss_kills)
+            .u32(self.total_crypt_clears)
+            .u32(self.total_crypt_props_broken);
+        for b in &self.bosses {
+            h.u8(b.idx)
+                .i32(b.hp)
+                .i32(b.poise)
+                .u8(b.phase)
+                .u8(u8::from(b.engaged))
+                .u8(u8::from(b.defeated))
+                .u32(u32::from(b.windup_ticks))
+                .u32(u32::from(b.attack_cd_ticks));
+        }
+        for c in &self.crypts {
+            h.u8(c.idx)
+                .u8(u8::from(c.discovered))
+                .u8(u8::from(c.cleared))
+                .u8(c.rooms_cleared_mask)
+                .u32(u32::from(c.props_broken_count));
+        }
+    }
+}
+
+/// M110 — Canonical outcome tags routed through `PlayerIntent::story_choice` into `SimWorld`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum StoryOutcomeKind {
+    #[default]
+    Deferred = 0,
+    M105Ch1CulinaryOath = 1,
+    M105Ch1MartialOath = 2,
+    M105Ch1TradeOath = 3,
+    M106JianmenBlastOpen = 4,
+    M106JianmenStrengthOpen = 5,
+    M106JianmenBearOpen = 6,
+    M106YueluBellOpen = 7,
+    M106YueluMirrorOpen = 8,
+    M106YueluShortcutOpen = 9,
+    Custom = 255,
+}
+
+impl StoryOutcomeKind {
+    pub fn from_tag(tag: &str) -> Self {
+        match tag {
+            "deferred" => Self::Deferred,
+            "m105_ch1_culinary_oath" => Self::M105Ch1CulinaryOath,
+            "m105_ch1_martial_oath" => Self::M105Ch1MartialOath,
+            "m105_ch1_trade_oath" => Self::M105Ch1TradeOath,
+            "m106_jianmen_blast_open" => Self::M106JianmenBlastOpen,
+            "m106_jianmen_strength_open" => Self::M106JianmenStrengthOpen,
+            "m106_jianmen_bear_open" => Self::M106JianmenBearOpen,
+            "m106_yuelu_bell_open" => Self::M106YueluBellOpen,
+            "m106_yuelu_mirror_open" => Self::M106YueluMirrorOpen,
+            "m106_yuelu_shortcut_open" => Self::M106YueluShortcutOpen,
+            _ => Self::Custom,
+        }
+    }
+
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::Deferred,
+            1 => Self::M105Ch1CulinaryOath,
+            2 => Self::M105Ch1MartialOath,
+            3 => Self::M105Ch1TradeOath,
+            4 => Self::M106JianmenBlastOpen,
+            5 => Self::M106JianmenStrengthOpen,
+            6 => Self::M106JianmenBearOpen,
+            7 => Self::M106YueluBellOpen,
+            8 => Self::M106YueluMirrorOpen,
+            9 => Self::M106YueluShortcutOpen,
+            _ => Self::Custom,
+        }
+    }
+
+    pub const fn summary_zh(self) -> &'static str {
+        match self {
+            Self::Deferred => "暂记此事，待后再定",
+            Self::M105Ch1CulinaryOath => "清河立灶 · 以味济世（第一章庖厨志推进）",
+            Self::M105Ch1MartialOath => "仗剑护商 · 江湖侠誓（第一章武学志推进）",
+            Self::M105Ch1TradeOath => "通商惠民 · 盐茶行约（第一章商道志推进）",
+            Self::M106JianmenBlastOpen => "火雷破岩 · 剑门暗窟石门已启",
+            Self::M106JianmenStrengthOpen => "内功推石 · 剑门地宫秘道显现",
+            Self::M106JianmenBearOpen => "驭兽撼崖 · 剑门秘窟全启且侠侣同心",
+            Self::M106YueluBellOpen => "古钟和鸣 · 岳麓碑林地宫开启",
+            Self::M106YueluMirrorOpen => "铜镜聚光 · 岳麓暗窟石印洞开",
+            Self::M106YueluShortcutOpen => "轻功探壁 · 岳麓书院密道现世",
+            Self::Custom => "江湖抉择已铭记",
+        }
+    }
+}
+
+/// M110 — Pure `Copy` story choice command dispatched through `SimWorld::step(PlayerIntent)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoryChoiceIntent {
+    pub encounter_idx: u8,
+    pub choice_idx: u8,
+    pub outcome: StoryOutcomeKind,
+    pub reputation_delta: i16,
+}
+
+/// M110 — Persistent deterministic ledger of story encounter outcomes & reputation consequences.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StoryLedgerState {
+    pub resolved_encounters_mask: u32,
+    pub total_reputation_delta: i32,
+    pub choices_made_total: u32,
+    pub last_encounter_id: u8,
+    pub last_choice_idx: u8,
+    pub last_outcome: StoryOutcomeKind,
+    pub outcome_flags_mask: u64,
+}
+
+impl StoryLedgerState {
+    pub fn hash_into(&self, h: &mut jianghu_core::StateHasher) {
+        h.bytes(b"jianghu.m110.story_ledger.v1")
+            .u32(self.resolved_encounters_mask)
+            .i32(self.total_reputation_delta)
+            .u32(self.choices_made_total)
+            .u8(self.last_encounter_id)
+            .u8(self.last_choice_idx)
+            .u8(self.last_outcome as u8)
+            .u64(self.outcome_flags_mask);
+    }
+}
+
+/// ADV-04 deterministic pure-integer input-buffer window (`6` ticks = `100 ms` at 60 Hz).
+pub const INPUT_BUFFER_TICKS: u8 = 6;
+/// ADV-04 deterministic pure-integer ledge coyote-time grace (`6` ticks = `100 ms` at 60 Hz).
+pub const COYOTE_TIME_TICKS: u8 = 6;
+
+/// M49 — Imperial Exam Hall & Song Scholar Pavilion venues where the hero can sit
+/// the live 8-invariant Northern Song Narrative & Civil-Martial Examination (`[V]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum NarrativeExamVenue {
+    QixiaScholarPavilion = 0,
+    BianjingImperialExamHall = 1,
+    YueluAcademyHall = 2,
+    WhiteDeerAcademyHall = 3,
+}
+
+impl NarrativeExamVenue {
+    pub const ALL: [Self; 4] = [
+        Self::QixiaScholarPavilion,
+        Self::BianjingImperialExamHall,
+        Self::YueluAcademyHall,
+        Self::WhiteDeerAcademyHall,
+    ];
+
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::BianjingImperialExamHall,
+            2 => Self::YueluAcademyHall,
+            3 => Self::WhiteDeerAcademyHall,
+            _ => Self::QixiaScholarPavilion,
+        }
+    }
+
+    #[inline]
+    pub const fn for_region(region: WorldRegionId) -> Self {
+        match region {
+            WorldRegionId::BianjingMetro => Self::BianjingImperialExamHall,
+            WorldRegionId::HengshanYuelu => Self::YueluAcademyHall,
+            WorldRegionId::LushanWhiteDeer => Self::WhiteDeerAcademyHall,
+            _ => Self::QixiaScholarPavilion,
+        }
+    }
+
+    #[inline]
+    pub const fn region(self) -> WorldRegionId {
+        match self {
+            Self::QixiaScholarPavilion => WorldRegionId::QingheTown,
+            Self::BianjingImperialExamHall => WorldRegionId::BianjingMetro,
+            Self::YueluAcademyHall => WorldRegionId::HengshanYuelu,
+            Self::WhiteDeerAcademyHall => WorldRegionId::LushanWhiteDeer,
+        }
+    }
+
+    #[inline]
+    pub const fn anchor_mm(self) -> (i32, i32) {
+        match self {
+            // Qinghe Qixia Academy Forecourt (`栖霞书院前庭`, beside ScrollBookshelf, clear of pond nodes)
+            Self::QixiaScholarPavilion => (24_200, 50_600),
+            // Bianjing Imperial Exam Hall (`汴京贡院`) clear of BountyBoard & Fanlou Banquet
+            Self::BianjingImperialExamHall => (116_000, 108_000),
+            // Mount Heng Yuelu Academy Minglun Lecture Hall (`-400_000 + 16_000, 3_500_000 - 16_000`)
+            Self::YueluAcademyHall => (-384_000, 3_484_000),
+            // Lushan White Deer Grotto Lisheng Lecture Hall (`3_400_000 - 16_000, 4_200_000 - 14_000`)
+            Self::WhiteDeerAcademyHall => (3_384_000, 4_186_000),
+        }
+    }
+
+    #[inline]
+    pub const fn interact_radius_mm(self) -> i32 {
+        match self {
+            Self::QixiaScholarPavilion | Self::BianjingImperialExamHall => 3_600,
+            Self::YueluAcademyHall | Self::WhiteDeerAcademyHall => 4_200,
+        }
+    }
+
+    #[inline]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::QixiaScholarPavilion => "栖霞书院 · 荷塘策试亭",
+            Self::BianjingImperialExamHall => "汴京贡院 · 礼部策试堂",
+            Self::YueluAcademyHall => "南岳岳麓书院 · 明伦讲堂",
+            Self::WhiteDeerAcademyHall => "庐山白鹿洞 · 礼圣讲堂",
+        }
+    }
+}
+
+/// M49 — Imperial Civil-Martial Examination rank conferred by live `NarrativeExam` sittings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum NarrativeExamTitle {
+    Unranked = 0,
+    Xiucai = 1,
+    Jinshi = 2,
+    Zhuangyuan = 3,
+}
+
+impl NarrativeExamTitle {
+    #[inline]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Xiucai,
+            2 => Self::Jinshi,
+            3 => Self::Zhuangyuan,
+            _ => Self::Unranked,
+        }
+    }
+
+    #[inline]
+    pub const fn from_passed_count(passed: u8) -> Self {
+        if passed >= crate::narrative_exam::EXAM_INVARIANT_COUNT as u8 {
+            Self::Zhuangyuan
+        } else if passed >= 6 {
+            Self::Jinshi
+        } else if passed >= 4 {
+            Self::Xiucai
+        } else {
+            Self::Unranked
+        }
+    }
+
+    #[inline]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::Unranked => "白衣士子",
+            Self::Xiucai => "解元 · 乡试举首",
+            Self::Jinshi => "贡士 · 会试魁首",
+            Self::Zhuangyuan => "状元及第 · 文武双绝",
+        }
+    }
+
+    #[inline]
+    pub const fn label_en(self) -> &'static str {
+        match self {
+            Self::Unranked => "Candidate",
+            Self::Xiucai => "Xiucai",
+            Self::Jinshi => "Jinshi",
+            Self::Zhuangyuan => "Zhuangyuan",
+        }
+    }
+}
+
+/// M49 — Live deterministic runtime state for the Northern Song Imperial Narrative Examination.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NarrativeExamState {
+    pub passed_invariants_mask: u8,
+    pub latest_score_bps: u16,
+    pub best_score_bps: u16,
+    pub exams_completed: u32,
+    pub reputation_awarded_total: u32,
+    pub stipend_awarded_wen: u32,
+    pub venues_completed_mask: u8,
+    pub title_rank: u8,
+    pub last_exam_tick: u64,
+    pub last_venue: u8,
+    pub last_exam_hash_lo: u64,
+}
+
+/// Canonical M49 live runtime examination type exposed to `SimWorld`, `save_v2`, and UI surfaces.
+pub type NarrativeExam = NarrativeExamState;
+
+impl NarrativeExamState {
+    #[inline]
+    pub const fn passed_count(&self) -> u8 {
+        self.passed_invariants_mask.count_ones() as u8
+    }
+
+    #[inline]
+    pub const fn title(&self) -> NarrativeExamTitle {
+        NarrativeExamTitle::from_u8(self.title_rank)
+    }
+
+    pub fn hash_into(&self, h: &mut jianghu_core::StateHasher) {
+        h.bytes(b"jianghu.m49.narrative_exam.v1")
+            .u8(self.passed_invariants_mask)
+            .u32(u32::from(self.latest_score_bps))
+            .u32(u32::from(self.best_score_bps))
+            .u32(self.exams_completed)
+            .u32(self.reputation_awarded_total)
+            .u32(self.stipend_awarded_wen)
+            .u8(self.venues_completed_mask)
+            .u8(self.title_rank)
+            .u64(self.last_exam_tick)
+            .u8(self.last_venue)
+            .u64(self.last_exam_hash_lo);
+    }
+}
 
 /// M34 — Live Tomb Guard enemy patrolling inside the subterranean PCG Tomb-City (zero extra SoA bytes!).
 #[derive(Clone, Debug)]
@@ -302,6 +1159,15 @@ pub struct PlayerIntent {
     /// (`0..=3=Accept Slot`, `10..=13=Progress Slot`, `20..=23=Claim Purse & Rotate`,
     /// `30=Refresh Open Slots`, `40=Smart Next Interactive Step`).
     pub bounty_action: Option<u8>,
+    /// M105: Living Campaign 8-chapter biopic DAG & 23-circuit crisis relief reducer action.
+    pub living_campaign_action: Option<LivingCampaignIntent>,
+    /// M106: Outer Wave 4–5B Frontier Bosses & Secret Underground Crypts (`R22–R31`) reducer action.
+    pub outer_boss_crypt_action: Option<OuterBossCryptIntent>,
+    /// M110: Guoman Story Encounter branching RPG choice applied strictly inside `SimWorld::step`.
+    pub story_choice: Option<StoryChoiceIntent>,
+    /// M49: Imperial Exam Hall / Scholar Pavilion live examination action
+    /// (`0..=3` specific venue, `255` = active region's scholar venue).
+    pub narrative_exam_action: Option<u8>,
 }
 
 impl PlayerIntent {
@@ -316,6 +1182,10 @@ impl PlayerIntent {
             || self.culinary_action.is_some()
             || self.banquet_action.is_some()
             || self.bounty_action.is_some()
+            || self.living_campaign_action.is_some()
+            || self.outer_boss_crypt_action.is_some()
+            || self.story_choice.is_some()
+            || self.narrative_exam_action.is_some()
     }
 
     /// Level inputs may span fixed ticks. Everything else is an edge, including
@@ -402,6 +1272,15 @@ pub struct PlayerState {
     /// M33: Index into `SimWorld::horse_mounts` when riding horseback (`KeyR`).
     pub mounted_horse_idx: Option<u8>,
     pub gallop_step_cd: u8,
+    /// ADV-04 pure-integer input buffers (`0..=INPUT_BUFFER_TICKS`) and ledge coyote grace (`0..=COYOTE_TIME_TICKS`).
+    pub jump_buffer_ticks: u8,
+    pub dash_buffer_ticks: u8,
+    pub attack_buffer_ticks: u8,
+    pub attack_buffer_stage: u8,
+    pub menpai_buffer_skill: Option<u8>,
+    pub menpai_buffer_ticks: u8,
+    pub coyote_ticks: u8,
+    pub jumped_from_ground: bool,
 }
 
 impl PlayerState {
@@ -1025,6 +1904,16 @@ pub struct SimWorld {
     pub banquet_tournament: crate::banquet_tournament::BanquetTournamentState,
     /// M95 Dynamic Imperial Bounty, Merchant Guild & Maritime Commission Board (`御榜悬赏 · 行商海舶委任榜`).
     pub bounty_board: crate::bounty_board::BountyBoardState,
+    /// M105 Live 8-Chapter Biopic Campaign & 23-Circuit Conservation Crisis Engine.
+    pub living_campaign: LivingCampaignState,
+    /// M106 Live Outer Wave 4–5B Frontier Bosses & Secret Underground Crypts (`R22–R31`).
+    pub outer_bosses_crypts: OuterBossCryptState,
+    /// M110 Persistent Story Encounter Branching Choice & Reputation Ledger.
+    pub story_ledger: StoryLedgerState,
+    /// M49 Live Imperial Academy & Narrative Examination Runtime State.
+    pub narrative_exam: NarrativeExam,
+    /// M80/M81 bitmask ensuring each lair's vanguard-clear Legend Boss auto-awaken fires cleanly once.
+    pub lair_vanguard_boss_triggered_mask: u8,
     aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm>,
     market_walks: Vec<market::Walk>,
     query_scratch: Vec<u32>,
@@ -1214,6 +2103,14 @@ impl SimWorld {
                 is_indoors,
                 mounted_horse_idx: None,
                 gallop_step_cd: 0,
+                jump_buffer_ticks: 0,
+                dash_buffer_ticks: 0,
+                attack_buffer_ticks: 0,
+                attack_buffer_stage: 0,
+                menpai_buffer_skill: None,
+                menpai_buffer_ticks: 0,
+                coyote_ticks: COYOTE_TIME_TICKS,
+                jumped_from_ground: false,
             },
             skill_fields: Vec::with_capacity(MAX_SKILL_FIELDS),
             boss_telegraphs: Vec::with_capacity(MAX_BOSS_TELEGRAPHS),
@@ -1292,6 +2189,11 @@ impl SimWorld {
             culinary_mastery: crate::culinary_mastery::CulinaryMasteryState::new(),
             banquet_tournament: crate::banquet_tournament::BanquetTournamentState::new(),
             bounty_board,
+            living_campaign: LivingCampaignState::new(),
+            outer_bosses_crypts: OuterBossCryptState::new(),
+            story_ledger: StoryLedgerState::default(),
+            narrative_exam: NarrativeExam::default(),
+            lair_vanguard_boss_triggered_mask: 0,
             aegis_wall_boxes,
             market_walks: Vec::with_capacity(48),
             query_scratch: Vec::with_capacity(256),
@@ -1348,6 +2250,15 @@ impl SimWorld {
                 && (self.player.elevation_mm - lb.elevation_mm).abs() <= 8_000
             {
                 return Some((lb.x_mm, lb.z_mm, lb.kind.name_zh()));
+            }
+        }
+        if let Some(ob) = self.outer_bosses_crypts.active_boss() {
+            let dx = i64::from(ob.x_mm - px);
+            let dz = i64::from(ob.z_mm - pz);
+            if dx * dx + dz * dz <= max_d2 && (self.player.elevation_mm - ob.elev_mm).abs() <= 8_000
+            {
+                let spec = &outer_boss_crypt_specs()[usize::from(ob.idx)].boss;
+                return Some((ob.x_mm, ob.z_mm, spec.title_zh.as_str()));
             }
         }
         if let Some(mb) = self.mountain_trials.active_boss() {
@@ -1498,6 +2409,35 @@ impl SimWorld {
                     max_hp: lb.max_hp.max(1),
                     posture: ((lb.poise.max(0) * 100) / lb.max_poise.max(1)).clamp(0, 100),
                     enraged: lb.phase >= 2,
+                    casting_zh,
+                    cast_progress_bps,
+                });
+            }
+        }
+        // M106: Surface active Outer Wave 4–5B Frontier Boss on top-center boss bar!
+        if let Some(ob) = self.outer_bosses_crypts.active_boss() {
+            let dx = i64::from(ob.x_mm - self.player.x_mm);
+            let dz = i64::from(ob.z_mm - self.player.z_mm);
+            let max_d2 = i64::from(max_dist_mm.max(28_000)) * i64::from(max_dist_mm.max(28_000));
+            if dx * dx + dz * dz <= max_d2 && (self.player.elevation_mm - ob.elev_mm).abs() <= 9_000
+            {
+                let spec = &outer_boss_crypt_specs()[usize::from(ob.idx)].boss;
+                let (casting_zh, cast_progress_bps) = if ob.windup_ticks > 0 {
+                    let elapsed = ob.windup_total.saturating_sub(ob.windup_ticks);
+                    let pct = ((u32::from(elapsed) * 10_000) / u32::from(ob.windup_total.max(1)))
+                        .min(10_000) as u16;
+                    (Some(ob.active_counter.label_zh()), pct)
+                } else {
+                    (None, 0)
+                };
+                return Some(ActiveBossInfo {
+                    idx: OUTER_BOSS_CASTER_BASE + u32::from(ob.idx),
+                    title_zh: spec.title_zh.as_str(),
+                    role_zh: spec.menpai_style_zh.as_str(),
+                    hp: ob.hp.max(0),
+                    max_hp: ob.max_hp.max(1),
+                    posture: ((ob.poise.max(0) * 100) / ob.max_poise.max(1)).clamp(0, 100),
+                    enraged: ob.phase >= 2,
                     casting_zh,
                     cast_progress_bps,
                 });
@@ -1796,6 +2736,7 @@ impl SimWorld {
             self.deck.charge_ticks = 0;
             self.prev_charge_stage = 0;
             self.prev_trigger_held = false;
+            self.player.attack_buffer_ticks = 0;
             intent.trigger_held = false;
         }
 
@@ -1805,8 +2746,36 @@ impl SimWorld {
         }
         if self.hitstop_ticks > 0 {
             self.counter = confection::Counter::default();
+            // ADV-04 locally scoped combat hitstop: freeze combatants for crisp impact weight while
+            // keeping player input buffering and non-combat ambient timers live.
+            if intent.jump_pressed {
+                self.player.jump_buffer_ticks = INPUT_BUFFER_TICKS;
+            }
+            if intent.dash_pressed {
+                self.player.dash_buffer_ticks = INPUT_BUFFER_TICKS;
+            }
+            if let Some(mp_idx) = intent.cast_menpai_skill {
+                self.player.menpai_buffer_skill = Some(mp_idx);
+                self.player.menpai_buffer_ticks = INPUT_BUFFER_TICKS;
+            }
+            if !intent.guard_held {
+                if intent.trigger_held {
+                    if !self.deck.charging {
+                        self.deck.charging = true;
+                        self.deck.charge_ticks = 0;
+                        self.prev_charge_stage = 0;
+                    }
+                } else if self.prev_trigger_held && self.deck.charging {
+                    self.player.attack_buffer_stage = self.deck.charge_stage();
+                    self.player.attack_buffer_ticks = INPUT_BUFFER_TICKS;
+                    self.deck.charging = false;
+                    self.deck.charge_ticks = 0;
+                    self.prev_charge_stage = 0;
+                }
+            }
+            self.prev_trigger_held = intent.trigger_held;
             self.hitstop_ticks -= 1;
-            self.step_debris();
+            self.step_ambient_during_hitstop();
             self.last_step_us = t0.elapsed().as_micros() as u32;
             return;
         }
@@ -2117,6 +3086,7 @@ impl SimWorld {
             self.player.hp = self.player.max_hp;
             self.player.qi_x10 = self.player.max_qi_x10;
             self.squads_lairs.activate_lair(kind, ground_h);
+            self.lair_vanguard_boss_triggered_mask |= 1u8 << (kind as u8);
             self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.96);
             self.emit_vfx(
                 SimVfxKind::QiEmpowerDome,
@@ -2324,6 +3294,67 @@ impl SimWorld {
             self.apply_bounty_action(bo_act);
         }
         self.bounty_board.step_tick();
+        if let Some(sc) = intent.story_choice {
+            self.apply_story_choice(sc);
+        }
+        if let Some(exam_venue) = intent.narrative_exam_action {
+            self.apply_narrative_exam_action(exam_venue);
+        }
+        if let Some(lc_act) = intent.living_campaign_action {
+            self.apply_living_campaign_action(lc_act);
+        }
+        if let Some(lc_msg) =
+            self.living_campaign
+                .step_tick(self.tick, self.active_region, &mut self.rng)
+        {
+            self.push_log(lc_msg, [0.96, 0.76, 0.36]);
+        }
+        if let Some(ob_act) = intent.outer_boss_crypt_action {
+            self.apply_outer_boss_crypt_action(ob_act);
+        }
+        let ob_out = self.outer_bosses_crypts.step_tick(
+            self.player.x_mm,
+            self.player.z_mm,
+            self.player.elevation_mm,
+            intent.guard_held,
+            intent.dash_pressed,
+            intent.jump_pressed,
+        );
+        if ob_out.countered_by_player {
+            self.hitstop_ticks = self.hitstop_ticks.max(4);
+            self.boss_telegraphs_deflected = self.boss_telegraphs_deflected.saturating_add(1);
+            self.grant_rage_bps(650);
+            self.emit_audio(SimAudioKind::Deflect, 0.0, 0.96);
+            self.emit_vfx(
+                SimVfxKind::DeflectRing,
+                self.player.x_mm,
+                self.player.elevation_mm + 1_150,
+                self.player.z_mm,
+                self.player.yaw_u16,
+                2_800,
+                2,
+                true,
+                [1.0, 0.86, 0.34],
+                [6.2, 4.8, 1.1],
+            );
+            if let Some(ck) = ob_out.counter_kind {
+                self.push_log(
+                    format!("【破招反制 · {}】震溃外域首领架势！", ck.label_zh()),
+                    [1.0, 0.88, 0.36],
+                );
+            }
+        } else if ob_out.player_damage_taken > 0 {
+            self.player.hp = (self.player.hp - ob_out.player_damage_taken).max(1);
+            self.player.hit_flash = 10;
+            self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.90);
+            self.emit_damage_popup(
+                self.player.x_mm,
+                self.player.elevation_mm + 1_900,
+                self.player.z_mm,
+                ob_out.player_damage_taken,
+                DamagePopupKind::Normal,
+            );
+        }
         if self.festivals.west_pier.engaged() {
             self.companion_squad
                 .wait_at_pier(self.tick, passenger_start, &mut visitors);
@@ -2474,7 +3505,25 @@ impl SimWorld {
             }
         }
         if let Some(mp_idx) = intent.cast_menpai_skill {
-            self.try_cast_menpai_skill(mp_idx);
+            if self.try_cast_menpai_skill(mp_idx) {
+                self.player.menpai_buffer_ticks = 0;
+                self.player.menpai_buffer_skill = None;
+            } else {
+                self.player.menpai_buffer_skill = Some(mp_idx);
+                self.player.menpai_buffer_ticks = INPUT_BUFFER_TICKS;
+            }
+        } else if self.player.menpai_buffer_ticks > 0 {
+            if self.menpai_cd_ticks == 0 {
+                if let Some(mp_idx) = self.player.menpai_buffer_skill.take() {
+                    let _ = self.try_cast_menpai_skill(mp_idx);
+                }
+                self.player.menpai_buffer_ticks = 0;
+            } else {
+                self.player.menpai_buffer_ticks -= 1;
+                if self.player.menpai_buffer_ticks == 0 {
+                    self.player.menpai_buffer_skill = None;
+                }
+            }
         }
         // --- M21 Active Orbiting Dragon Sentry (`飞龙在天`) & Move-and-Fire Wave Stream (`六脉神剑`) ---
         if self.player.feilong_sentry_ticks > 0 {
@@ -2620,8 +3669,28 @@ impl SimWorld {
             self.player.yaw_u16 = atan2_u16(i32::from(intent.move_z), i32::from(intent.move_x));
         }
 
-        // --- Qinggong Dash (`A` / Space) with cancel & ink-cyan afterimages ---
-        if intent.dash_pressed && self.player.dash_cd == 0 && self.player.dash_ticks == 0 {
+        // --- Qinggong Dash (`A` / Space) with ADV-04 6-tick input buffering & ink-cyan afterimages ---
+        let dash_eligible = self.player.dash_cd == 0 && self.player.dash_ticks == 0;
+        let fire_dash = if intent.dash_pressed {
+            if dash_eligible {
+                self.player.dash_buffer_ticks = 0;
+                true
+            } else {
+                self.player.dash_buffer_ticks = INPUT_BUFFER_TICKS;
+                false
+            }
+        } else if self.player.dash_buffer_ticks > 0 {
+            if dash_eligible {
+                self.player.dash_buffer_ticks = 0;
+                true
+            } else {
+                self.player.dash_buffer_ticks -= 1;
+                false
+            }
+        } else {
+            false
+        };
+        if fire_dash {
             let dash_yaw = if intent.move_x.abs() > 100 || intent.move_z.abs() > 100 {
                 atan2_u16(i32::from(intent.move_z), i32::from(intent.move_x))
             } else {
@@ -2655,6 +3724,7 @@ impl SimWorld {
             self.player.guard_ticks = self.player.guard_ticks.saturating_add(1);
             self.deck.charging = false;
             self.deck.charge_ticks = 0;
+            self.player.attack_buffer_ticks = 0;
         } else {
             self.player.guard_ticks = 0;
         }
@@ -2664,36 +3734,47 @@ impl SimWorld {
             self.deck.charging = false;
             self.deck.charge_ticks = 0;
             self.prev_charge_stage = 0;
+            self.player.attack_buffer_ticks = 0;
             self.try_release_ultimate();
         }
 
-        // --- Trigger (`RT` / LMB) hold-to-charge, release-to-unleash ---
-        if !guarding && self.player.dash_ticks == 0 {
+        // --- Trigger (`RT` / LMB) hold-to-charge, release-to-unleash with ADV-04 6-tick attack buffer ---
+        let active_idx = self.deck.active_index();
+        let active_cost_x10 = self.deck.skills[active_idx].qi_cost * 10;
+        let offering_eligible = !guarding
+            && self.player.dash_ticks == 0
+            && self.deck.cooldowns[active_idx] == 0
+            && self.player.qi_x10 >= active_cost_x10
+            && (self.player.action_ticks == 0 || self.player.in_dc_window());
+        let mut armed_attack_this_tick = false;
+        if !guarding {
             if intent.trigger_held {
-                if !self.deck.charging {
-                    self.deck.charging = true;
-                    self.deck.charge_ticks = 0;
-                    self.prev_charge_stage = 0;
-                } else {
-                    self.deck.charge_ticks =
-                        (self.deck.charge_ticks + 1).min(OfferingDeck::CHARGE_MAX_TICKS);
-                    let stage = self.deck.charge_stage();
-                    if stage > self.prev_charge_stage {
-                        self.prev_charge_stage = stage;
-                        self.emit_audio(SimAudioKind::ChargeStage(stage), 0.0, 0.62);
-                        let sk = self.deck.active_skill().clone();
-                        self.emit_vfx(
-                            SimVfxKind::ChargeStageGlint,
-                            self.player.x_mm,
-                            1_050,
-                            self.player.z_mm,
-                            self.player.yaw_u16,
-                            if stage == 2 { 1_650 } else { 1_100 },
-                            stage,
-                            self.deck.empowered,
-                            sk.color_rgb,
-                            sk.hdr_rgb,
-                        );
+                if self.player.dash_ticks == 0 {
+                    if !self.deck.charging {
+                        self.deck.charging = true;
+                        self.deck.charge_ticks = 0;
+                        self.prev_charge_stage = 0;
+                    } else {
+                        self.deck.charge_ticks =
+                            (self.deck.charge_ticks + 1).min(OfferingDeck::CHARGE_MAX_TICKS);
+                        let stage = self.deck.charge_stage();
+                        if stage > self.prev_charge_stage {
+                            self.prev_charge_stage = stage;
+                            self.emit_audio(SimAudioKind::ChargeStage(stage), 0.0, 0.62);
+                            let sk = self.deck.active_skill().clone();
+                            self.emit_vfx(
+                                SimVfxKind::ChargeStageGlint,
+                                self.player.x_mm,
+                                1_050,
+                                self.player.z_mm,
+                                self.player.yaw_u16,
+                                if stage == 2 { 1_650 } else { 1_100 },
+                                stage,
+                                self.deck.empowered,
+                                sk.color_rgb,
+                                sk.hdr_rgb,
+                            );
+                        }
                     }
                 }
             } else if self.prev_trigger_held && self.deck.charging {
@@ -2701,12 +3782,28 @@ impl SimWorld {
                 self.deck.charging = false;
                 self.deck.charge_ticks = 0;
                 self.prev_charge_stage = 0;
+                if offering_eligible {
+                    self.player.attack_buffer_ticks = 0;
+                    self.try_release_active_offering(stage);
+                } else {
+                    self.player.attack_buffer_stage = stage;
+                    self.player.attack_buffer_ticks = INPUT_BUFFER_TICKS;
+                    armed_attack_this_tick = true;
+                }
+            }
+        }
+        if !armed_attack_this_tick && self.player.attack_buffer_ticks > 0 {
+            if offering_eligible && !intent.trigger_held {
+                let stage = self.player.attack_buffer_stage;
+                self.player.attack_buffer_ticks = 0;
                 self.try_release_active_offering(stage);
+            } else {
+                self.player.attack_buffer_ticks -= 1;
             }
         }
         self.prev_trigger_held = intent.trigger_held;
 
-        // --- M20 Trait-Driven `轻功` Vertical Leap & Mid-Air Cloud-Step (`Space` / `J`) ---
+        // --- M20 Trait-Driven `轻功` Vertical Leap & Mid-Air Cloud-Step with ADV-04 Coyote + Jump Buffer ---
         let qg = self.computed_stats.qinggong;
         let cur_terrain_y = self
             .scene
@@ -2719,6 +3816,8 @@ impl SimWorld {
             .unwrap_or(0);
         let cur_floor_y = if self.active_tomb.active_inside {
             TOMB_FLOOR_Y_MM
+        } else if let Some(cid) = self.outer_bosses_crypts.active_crypt_idx {
+            self.outer_bosses_crypts.crypts[usize::from(cid)].floor_elev_mm
         } else if !self.player.on_rooftop
             && let Some(bid) = self.player.active_building
         {
@@ -2739,16 +3838,49 @@ impl SimWorld {
         let is_currently_airborne = self.player.vel_y_mm > 0
             || (self.player.active_building.is_none()
                 && self.player.elevation_mm > cur_floor_y + 220);
-        if intent.jump_pressed && self.player.action_ticks == 0 {
+        if !is_currently_airborne && self.player.vel_y_mm == 0 {
+            self.player.coyote_ticks = COYOTE_TIME_TICKS;
+            self.player.jumped_from_ground = false;
+        } else if self.player.jumped_from_ground {
+            self.player.coyote_ticks = 0;
+        }
+        let can_ground_jump = !is_currently_airborne
+            || (self.player.coyote_ticks > 0 && !self.player.jumped_from_ground);
+        let can_air_jump = !can_ground_jump
+            && self.player.air_jumps_used < qg.max_air_jumps
+            && self.player.qi_x10 >= qg.qi_cost_x10;
+        let jump_eligible = self.player.action_ticks == 0 && (can_ground_jump || can_air_jump);
+        let fire_jump = if intent.jump_pressed {
+            if jump_eligible {
+                self.player.jump_buffer_ticks = 0;
+                true
+            } else {
+                self.player.jump_buffer_ticks = INPUT_BUFFER_TICKS;
+                false
+            }
+        } else if self.player.jump_buffer_ticks > 0 {
+            if jump_eligible {
+                self.player.jump_buffer_ticks = 0;
+                true
+            } else {
+                self.player.jump_buffer_ticks -= 1;
+                false
+            }
+        } else {
+            false
+        };
+        if fire_jump {
             let leap_yaw = if intent.move_x.abs() > 100 || intent.move_z.abs() > 100 {
                 atan2_u16(i32::from(intent.move_z), i32::from(intent.move_x))
             } else {
                 self.player.yaw_u16
             };
             let vrgb = qg.trait_kind.vfx_rgb();
-            if !is_currently_airborne {
+            if can_ground_jump {
                 self.player.vel_y_mm = qg.jump_impulse_mm_s;
                 self.player.air_jumps_used = 0;
+                self.player.coyote_ticks = 0;
+                self.player.jumped_from_ground = true;
                 self.player.on_rooftop = false;
                 self.player.vel_x_mm += (cos_bps(leap_yaw) * 3_200) / 10_000;
                 self.player.vel_z_mm += (sin_bps(leap_yaw) * 3_200) / 10_000;
@@ -2765,11 +3897,11 @@ impl SimWorld {
                     vrgb,
                     [vrgb[0] * 3.8, vrgb[1] * 3.8, vrgb[2] * 3.8],
                 );
-            } else if self.player.air_jumps_used < qg.max_air_jumps
-                && self.player.qi_x10 >= qg.qi_cost_x10
-            {
+            } else if can_air_jump {
                 self.player.qi_x10 -= qg.qi_cost_x10;
                 self.player.air_jumps_used = self.player.air_jumps_used.saturating_add(1);
+                self.player.coyote_ticks = 0;
+                self.player.jumped_from_ground = true;
                 self.player.vel_y_mm = qg.air_jump_impulse_mm_s;
                 self.player.on_rooftop = false;
                 self.player.vel_x_mm = (cos_bps(leap_yaw) * qg.air_surge_mm_s) / 10_000;
@@ -2798,6 +3930,8 @@ impl SimWorld {
                     );
                 }
             }
+        } else if is_currently_airborne && !self.player.jumped_from_ground {
+            self.player.coyote_ticks = self.player.coyote_ticks.saturating_sub(1);
         }
 
         // --- Planar Player Movement ---
@@ -2935,6 +4069,7 @@ impl SimWorld {
                 self.player.elevation_mm = TOMB_FLOOR_Y_MM;
                 self.player.vel_y_mm = 0;
                 self.player.air_jumps_used = 0;
+                self.player.jumped_from_ground = false;
             }
             self.player.on_rooftop = false;
             self.player.active_building = None;
@@ -2945,6 +4080,24 @@ impl SimWorld {
                 .layout
                 .room_name_at(self.player.x_mm, self.player.z_mm);
             self.step_tomb_dungeon();
+        } else if let Some(cid) = self.outer_bosses_crypts.active_crypt_idx {
+            let floor_y = self.outer_bosses_crypts.crypts[usize::from(cid)].floor_elev_mm;
+            if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= floor_y + 160 {
+                self.player.elevation_mm = floor_y;
+                self.player.vel_y_mm = 0;
+                self.player.air_jumps_used = 0;
+                self.player.jumped_from_ground = false;
+            }
+            self.player.on_rooftop = false;
+            self.player.active_building = None;
+            self.player.floor_level = 0;
+            self.player.is_indoors = true;
+            let room_i = usize::from(self.outer_bosses_crypts.active_crypt_room_idx);
+            self.player.room_name_zh = outer_boss_crypt_specs()[usize::from(cid)]
+                .crypt
+                .rooms
+                .get(room_i)
+                .map_or("外域暗窟", |r| r.name_zh.as_str());
         } else if self.festivals.west_pier.engaged()
             || self.festivals.boat_ride.boarded_boat_idx.is_some()
         {
@@ -3080,6 +4233,7 @@ impl SimWorld {
                         self.player.elevation_mm = support_y;
                         self.player.vel_y_mm = 0;
                         self.player.air_jumps_used = 0;
+                        self.player.jumped_from_ground = false;
                     } else if self.player.vel_y_mm == 0 {
                         // Smoothly walk down sloped roofs, mountain stairs & bridges
                         self.player.elevation_mm = support_y;
@@ -3603,6 +4757,9 @@ impl SimWorld {
             intent.dash_pressed,
             &mut self.rng,
         );
+        if let Some(awakened) = sq_out.awakened_lair {
+            self.lair_vanguard_boss_triggered_mask &= !(1u8 << (awakened as u8));
+        }
         if let Some((msg, rgb)) = sq_out.log_msg {
             self.push_log(msg, rgb);
         }
@@ -3668,6 +4825,7 @@ impl SimWorld {
                 self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.82);
             }
         }
+        self.maybe_auto_awaken_legend_boss_on_vanguard_clear();
         let new_region = self.scene.region_at(self.player.x_mm, self.player.z_mm);
         if new_region != self.active_region {
             self.active_region = new_region;
@@ -4345,12 +5503,20 @@ impl SimWorld {
         self.player.vel_y_mm = 0;
         self.player.vel_z_mm = 0;
         self.player.air_jumps_used = 0;
+        self.player.jump_buffer_ticks = 0;
+        self.player.dash_buffer_ticks = 0;
+        self.player.attack_buffer_ticks = 0;
+        self.player.menpai_buffer_skill = None;
+        self.player.menpai_buffer_ticks = 0;
+        self.player.coyote_ticks = COYOTE_TIME_TICKS;
+        self.player.jumped_from_ground = false;
         self.player.on_rooftop = false;
         self.player.active_building = self.scene.building_containing(tx, tz).map(|b| b.id);
         let (room_zh, indoors) = self.scene.room_label_at_floor(tx, tz, 0);
         self.player.room_name_zh = room_zh;
         self.player.is_indoors = indoors;
         self.active_region = target;
+        let _ = self.living_campaign.record_region_visit(target as u8);
         self.companion_squad
             .sync_region_travel(tx, tz, target, &mut self.rng);
         if let Some(party) = arrival {
@@ -4680,7 +5846,7 @@ impl SimWorld {
         true
     }
 
-    /// Exports deterministic player cultivation, raid progression, and chest state as a JSON snapshot.
+    /// Exports deterministic player cultivation, raid progression, and chest state as a v1 JSON snapshot.
     pub fn export_save_snapshot(&self) -> SaveSnapshot {
         SaveSnapshot {
             format_version: SAVE_FORMAT_VERSION,
@@ -4691,12 +5857,15 @@ impl SimWorld {
             raid_clears: self.raid_clears,
             chest_opened: self.chest_opened.clone(),
             hero_build: self.hero_build.to_saved(),
+            world_v2: None,
         }
     }
 
-    /// Structural compatibility for both reading and replacing a V1 slot.
-    /// A still-readable older slot can be saved over even after a purchase.
+    /// Structural compatibility for both reading and replacing v1 or v2 slots.
     pub fn validate_save_snapshot(&self, snap: &SaveSnapshot) -> Result<(), &'static str> {
+        if snap.format_version == SAVE_FORMAT_VERSION_V2 {
+            return self.validate_world_save_v2(snap);
+        }
         if snap.format_version != SAVE_FORMAT_VERSION {
             return Err("存档版本不兼容");
         }
@@ -4731,9 +5900,11 @@ impl SimWorld {
         Ok(())
     }
 
-    /// Import the character, raids and opened chests into the running world.
-    /// The source tick is metadata. This operation does not rewind the simulation.
+    /// Restores a v2 full-world snapshot or imports a legacy v1 character snapshot.
     pub fn apply_save_snapshot(&mut self, snap: &SaveSnapshot) -> Result<(), &'static str> {
+        if snap.format_version == SAVE_FORMAT_VERSION_V2 {
+            return self.apply_world_save_v2(snap);
+        }
         self.validate_save_snapshot(snap)?;
         if snap.hero_build.pantry.lotus_receipts < self.last_local_receipt {
             return Err("铺印早于本局结账，请在新旅程读入旧角色档");
@@ -5871,6 +7042,10 @@ impl SimWorld {
                             self.bounty_board.note_matching_activity(
                                 crate::bounty_board::BountyKind::ImperialBanquetOrder,
                             );
+                            let _ = self.living_campaign.advance_active_objective(
+                                crate::living_campaign::ObjectiveKind::Culinary,
+                                1,
+                            );
                         }
                     }
                     Err(err) => self.push_log(err, [0.94, 0.48, 0.36]),
@@ -5955,6 +7130,9 @@ impl SimWorld {
                         ),
                         [1.0, 0.88, 0.40],
                     );
+                    let _ = self
+                        .living_campaign
+                        .advance_active_objective(crate::living_campaign::ObjectiveKind::Trade, 1);
                 }
             }
             30 => {
@@ -6053,11 +7231,858 @@ impl SimWorld {
                         [2.4, 1.85, 0.6],
                     );
                     self.push_log(out.log_zh, [0.98, 0.88, 0.42]);
+                    let _ = self.living_campaign.advance_active_objective(
+                        crate::living_campaign::ObjectiveKind::Culinary,
+                        1,
+                    );
                 }
                 Err(err) => self.push_log(err, [0.94, 0.48, 0.36]),
             },
             _ => {}
         }
+    }
+
+    /// M80/M81 — Auto-awaken the matching Legend Boss once all 3 vanguard guards of an active lair fall.
+    fn maybe_auto_awaken_legend_boss_on_vanguard_clear(&mut self) {
+        let Some(lair_u8) = self.squads_lairs.active_lair else {
+            return;
+        };
+        let bit = 1u8 << (lair_u8.min(7));
+        if (self.lair_vanguard_boss_triggered_mask & bit) != 0 {
+            return;
+        }
+        let any_alive = self
+            .squads_lairs
+            .guards
+            .iter()
+            .any(|g| g.lair_idx == lair_u8 && g.alive());
+        if any_alive || self.wuxia_gauntlet.active_boss().is_some() {
+            return;
+        }
+        let kind = crate::wuxia_boss_gauntlet::WuxiaLegendBossId::from_u8(lair_u8);
+        self.lair_vanguard_boss_triggered_mask |= bit;
+        let ((_hx, _hz, _), _msg, rgb) = self.wuxia_gauntlet.start_duel(kind);
+        let (bx, bz) = self
+            .wuxia_gauntlet
+            .active_boss()
+            .map_or((self.player.x_mm, self.player.z_mm - 4_200), |b| {
+                (b.x_mm, b.z_mm)
+            });
+        let ground_b = self.scene.terrain_height_at(bx, bz, 45_000).0;
+        if let Some(b) = self.wuxia_gauntlet.active_boss_mut() {
+            b.elevation_mm = ground_b;
+        }
+        self.emit_audio(SimAudioKind::DragonRoar, 0.0, 0.98);
+        self.emit_vfx(
+            SimVfxKind::QiEmpowerDome,
+            bx,
+            ground_b + 160,
+            bz,
+            0,
+            5_600,
+            2,
+            true,
+            rgb,
+            [rgb[0] * 4.5, rgb[1] * 4.5, rgb[2] * 4.5],
+        );
+        self.push_log(
+            format!(
+                "【前哨肃清 · 宗师现身】{} 亲临战阵！（{}）",
+                kind.name_zh(),
+                kind.tier_badge()
+            ),
+            rgb,
+        );
+    }
+
+    /// M105 — Deterministic Living Campaign & 23-Circuit Crisis reducer handler.
+    pub fn apply_living_campaign_action(&mut self, act: LivingCampaignIntent) {
+        use crate::living_campaign::{
+            CAMPAIGN_CHAPTERS, CampaignAction, CrisisKind, CrisisReliefAction, ObjectiveKind,
+            apply_campaign_action,
+        };
+        match act {
+            LivingCampaignIntent::StartChapter(ch) => {
+                if apply_campaign_action(
+                    &mut self.living_campaign.biopic,
+                    CampaignAction::StartChapter { chapter_id: ch },
+                )
+                .is_ok()
+                {
+                    let spec = &CAMPAIGN_CHAPTERS[usize::from(ch)];
+                    let _ = self
+                        .living_campaign
+                        .record_region_visit(self.active_region as u8);
+                    self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.80);
+                    self.push_log(
+                        format!("【大宋列传启卷】{} 已开启！", spec.title_zh),
+                        [0.98, 0.86, 0.44],
+                    );
+                }
+            }
+            LivingCampaignIntent::VisitRegion(region_id) => {
+                if apply_campaign_action(
+                    &mut self.living_campaign.biopic,
+                    CampaignAction::VisitRegion { region_id },
+                )
+                .is_ok()
+                {
+                    self.emit_audio(SimAudioKind::ClueInspect, 0.0, 0.64);
+                }
+            }
+            LivingCampaignIntent::AdvanceObjective {
+                chapter_id,
+                kind_u8,
+                delta,
+            } => {
+                let kind = match kind_u8 {
+                    0 => ObjectiveKind::Culinary,
+                    1 => ObjectiveKind::Trade,
+                    _ => ObjectiveKind::Martial,
+                };
+                if apply_campaign_action(
+                    &mut self.living_campaign.biopic,
+                    CampaignAction::AdvanceObjective {
+                        chapter_id,
+                        kind,
+                        delta,
+                    },
+                )
+                .is_ok()
+                {
+                    self.emit_audio(SimAudioKind::ClueInspect, 0.0, 0.72);
+                    self.push_log(
+                        format!(
+                            "【列传志业推进】第{}章 · {} +{}",
+                            chapter_id + 1,
+                            kind.label_zh(),
+                            delta
+                        ),
+                        [0.58, 0.92, 0.82],
+                    );
+                }
+            }
+            LivingCampaignIntent::CompleteChapter(chapter_id) => {
+                if let Ok(receipt) = apply_campaign_action(
+                    &mut self.living_campaign.biopic,
+                    CampaignAction::CompleteChapter { chapter_id },
+                ) {
+                    let copper = receipt.copper_awarded_wen.min(u64::from(u32::MAX)) as u32;
+                    self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(copper);
+                    self.biopic.reputation_fame = self
+                        .biopic
+                        .reputation_fame
+                        .saturating_add(receipt.reputation_awarded);
+                    let spec = &CAMPAIGN_CHAPTERS[usize::from(chapter_id)];
+                    self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.96);
+                    self.push_log(
+                        format!(
+                            "【列传功成】{} 圆满！获「{}」+{copper}文 +{}声望",
+                            spec.title_zh, spec.reward.heirloom_name_zh, receipt.reputation_awarded
+                        ),
+                        [1.0, 0.88, 0.36],
+                    );
+                }
+            }
+            LivingCampaignIntent::TriggerCrisis {
+                circuit_id,
+                kind_u8,
+                severity_bps,
+            } => {
+                let kind = match kind_u8 % 4 {
+                    0 => CrisisKind::YellowRiverFlood,
+                    1 => CrisisKind::DroughtFamine,
+                    2 => CrisisKind::SaltSmugglingRing,
+                    _ => CrisisKind::BorderEmbargo,
+                };
+                if self
+                    .living_campaign
+                    .crisis
+                    .trigger_crisis(circuit_id, kind, severity_bps)
+                    .is_ok()
+                {
+                    self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.84);
+                    self.push_log(
+                        format!(
+                            "【二十三路急报】{} 爆发{}（烈度{}%）",
+                            jianghu_world::SONG_CIRCUITS[usize::from(circuit_id)].name_zh,
+                            kind.label_zh(),
+                            severity_bps / 100
+                        ),
+                        [0.98, 0.54, 0.32],
+                    );
+                }
+            }
+            LivingCampaignIntent::DeliverRelief {
+                circuit_id,
+                grain_units,
+                salt_units,
+                smuggling_arrests,
+                copper_settlement_wen,
+            } => {
+                let action = CrisisReliefAction {
+                    circuit_id,
+                    grain_units,
+                    salt_units,
+                    smuggling_arrests,
+                    copper_settlement_wen,
+                };
+                if let Ok(receipt) = self.living_campaign.crisis.apply_crisis_relief(action) {
+                    let copper = receipt.copper_paid_wen.min(u64::from(u32::MAX)) as u32;
+                    self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(copper);
+                    self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.90);
+                    let status = if receipt.crisis_fully_resolved {
+                        "灾情已平"
+                    } else {
+                        "烈度显著回落"
+                    };
+                    self.push_log(
+                        format!(
+                            "【路域赈济】{} {}（{}% → {}%）· 结算官银 {}文",
+                            jianghu_world::SONG_CIRCUITS[usize::from(circuit_id)].name_zh,
+                            status,
+                            receipt.old_severity_bps / 100,
+                            receipt.new_severity_bps / 100,
+                            copper
+                        ),
+                        [0.46, 0.94, 0.72],
+                    );
+                    let _ = self
+                        .living_campaign
+                        .advance_active_objective(ObjectiveKind::Trade, 1);
+                }
+            }
+            LivingCampaignIntent::LoadReliefCaravan {
+                grain_units,
+                salt_units,
+            } => {
+                if self
+                    .living_campaign
+                    .crisis
+                    .load_player_caravan(u64::from(grain_units), u64::from(salt_units))
+                {
+                    self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.70);
+                    self.push_log(
+                        format!(
+                            "【官仓调拨】赈灾商队装载官粮 {grain_units}石 · 官盐 {salt_units}引"
+                        ),
+                        [0.88, 0.84, 0.56],
+                    );
+                }
+            }
+            LivingCampaignIntent::StepCrisisPropagation => {
+                let spread = self
+                    .living_campaign
+                    .crisis
+                    .step_crisis_propagation(&mut self.rng);
+                self.living_campaign.last_propagation_tick = self.tick;
+                if spread > 0 {
+                    self.push_log(
+                        format!("【灾情扩散】新波及 {spread} 路商道"),
+                        [0.98, 0.60, 0.34],
+                    );
+                }
+            }
+        }
+    }
+
+    /// M106 — Deterministic Outer Wave 4–5B Frontier Bosses & Secret Crypts reducer handler.
+    pub fn apply_outer_boss_crypt_action(&mut self, act: OuterBossCryptIntent) {
+        let specs = outer_boss_crypt_specs();
+        match act {
+            OuterBossCryptIntent::EngageBoss(idx) => {
+                if let Some(b) = self.outer_bosses_crypts.engage_boss(idx) {
+                    let (bx, bz, by, counter_zh) =
+                        (b.x_mm, b.z_mm, b.elev_mm, b.active_counter.label_zh());
+                    let spec = &specs[usize::from(idx)].boss;
+                    self.emit_audio(SimAudioKind::DragonRoar, 0.0, 0.94);
+                    self.emit_vfx(
+                        SimVfxKind::QiEmpowerDome,
+                        bx,
+                        by + 200,
+                        bz,
+                        0,
+                        5_200,
+                        2,
+                        true,
+                        [0.98, 0.52, 0.24],
+                        [4.6, 2.2, 0.8],
+                    );
+                    self.push_log(
+                        format!(
+                            "【外域首领战】{} 现身！（{} · 破招：{}）",
+                            spec.title_zh, spec.menpai_style_zh, counter_zh
+                        ),
+                        [1.0, 0.66, 0.30],
+                    );
+                }
+            }
+            OuterBossCryptIntent::StrikeActiveBoss {
+                damage,
+                poise_damage,
+                counter_match,
+            } => {
+                self.apply_outer_boss_melee_hit(damage, poise_damage, counter_match);
+            }
+            OuterBossCryptIntent::DiscoverCrypt(idx) => {
+                if usize::from(idx) < specs.len() {
+                    let newly = self.outer_bosses_crypts.discover_crypt(idx);
+                    let c = &specs[usize::from(idx)].crypt;
+                    self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.88);
+                    self.push_log(
+                        if newly {
+                            format!(
+                                "【隐秘暗窟现世 · {}】触发「{}」，{} 入口石门轰然洞开！",
+                                c.trigger.label_zh(),
+                                c.trigger_clue_zh,
+                                c.name_zh
+                            )
+                        } else {
+                            format!("【暗窟已启】{} 随时可潜入探秘", c.name_zh)
+                        },
+                        [0.36, 0.94, 0.82],
+                    );
+                }
+            }
+            OuterBossCryptIntent::EnterCrypt(idx) => {
+                let i = usize::from(idx);
+                if i >= self.outer_bosses_crypts.crypts.len() {
+                    return;
+                }
+                if !self.outer_bosses_crypts.crypts[i].discovered {
+                    self.push_log("【暗窟未启】须先解开地表机关方可潜入！", [0.96, 0.62, 0.34]);
+                    return;
+                }
+                self.outer_bosses_crypts.return_x_mm = self.player.x_mm;
+                self.outer_bosses_crypts.return_z_mm = self.player.z_mm;
+                self.outer_bosses_crypts.return_elev_mm = self.player.elevation_mm;
+                self.outer_bosses_crypts.active_crypt_idx = Some(idx);
+                self.outer_bosses_crypts.active_crypt_room_idx = 0;
+                let c = &self.outer_bosses_crypts.crypts[i];
+                let cspec = &specs[i].crypt;
+                self.player.mounted_horse_idx = None;
+                self.player.x_mm = c.entrance_x_mm;
+                self.player.z_mm = c.entrance_z_mm;
+                self.player.elevation_mm = c.floor_elev_mm;
+                self.player.vel_x_mm = 0;
+                self.player.vel_y_mm = 0;
+                self.player.vel_z_mm = 0;
+                self.player.is_indoors = true;
+                self.player.room_name_zh = cspec
+                    .rooms
+                    .first()
+                    .map_or("外域暗窟前室", |r| r.name_zh.as_str());
+                self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.82);
+                self.push_log(
+                    format!(
+                        "【潜入外域暗窟】{}（深 {}m · {} 间地宫室）",
+                        cspec.name_zh,
+                        cspec.underground_depth_mm / 1_000,
+                        cspec.rooms.len()
+                    ),
+                    [0.34, 0.92, 0.84],
+                );
+            }
+            OuterBossCryptIntent::SmashCryptProp => {
+                let Some(idx) = self.outer_bosses_crypts.active_crypt_idx else {
+                    return;
+                };
+                let smashed = {
+                    let c = &mut self.outer_bosses_crypts.crypts[usize::from(idx)];
+                    if c.props_broken_count < c.total_props {
+                        c.props_broken_count = c.props_broken_count.saturating_add(1);
+                        Some((c.props_broken_count, c.total_props))
+                    } else {
+                        None
+                    }
+                };
+                if let Some((broken, total)) = smashed {
+                    self.outer_bosses_crypts.total_crypt_props_broken = self
+                        .outer_bosses_crypts
+                        .total_crypt_props_broken
+                        .saturating_add(1);
+                    self.emit_audio(SimAudioKind::PropBreak(PropMaterial::Ceramic), 0.0, 0.82);
+                    self.push_log(
+                        format!("【暗窟器物碎裂】已击碎 {broken}/{total} 件物理机关器物"),
+                        [0.98, 0.76, 0.36],
+                    );
+                }
+            }
+            OuterBossCryptIntent::AdvanceCryptRoom => {
+                let Some(idx) = self.outer_bosses_crypts.active_crypt_idx else {
+                    return;
+                };
+                let i = usize::from(idx);
+                let room_idx = self.outer_bosses_crypts.active_crypt_room_idx;
+                let cspec = &specs[i].crypt;
+                let room_props = cspec
+                    .rooms
+                    .get(usize::from(room_idx))
+                    .map_or(2u16, |r| r.destructible_props.len() as u16);
+                let (add_props, room_count, was_cleared) = {
+                    let c = &mut self.outer_bosses_crypts.crypts[i];
+                    c.rooms_cleared_mask |= 1u8 << (room_idx.min(7));
+                    let add_props =
+                        room_props.min(c.total_props.saturating_sub(c.props_broken_count));
+                    c.props_broken_count = c.props_broken_count.saturating_add(add_props);
+                    (add_props, c.room_count, c.cleared)
+                };
+                self.outer_bosses_crypts.total_crypt_props_broken = self
+                    .outer_bosses_crypts
+                    .total_crypt_props_broken
+                    .saturating_add(u32::from(add_props));
+                let next_room = room_idx.saturating_add(1);
+                if next_room < room_count {
+                    self.outer_bosses_crypts.active_crypt_room_idx = next_room;
+                    self.player.room_name_zh = cspec
+                        .rooms
+                        .get(usize::from(next_room))
+                        .map_or("暗窟深室", |r| r.name_zh.as_str());
+                    self.emit_audio(SimAudioKind::ClueInspect, 0.0, 0.80);
+                    self.push_log(
+                        format!(
+                            "【暗窟深入】踏入第 {}/{} 室 · {}",
+                            next_room + 1,
+                            room_count,
+                            self.player.room_name_zh
+                        ),
+                        [0.44, 0.94, 0.82],
+                    );
+                } else if !was_cleared {
+                    self.outer_bosses_crypts.crypts[i].cleared = true;
+                    self.outer_bosses_crypts.crypts_cleared_mask |= 1u16 << (idx.min(15));
+                    self.outer_bosses_crypts.total_crypt_clears = self
+                        .outer_bosses_crypts
+                        .total_crypt_clears
+                        .saturating_add(1);
+                    let loot_rng = self.rng.stream(RngStreamId::Loot);
+                    let bonus = loot_rng.range_i32(420, 960) as u32;
+                    let item = CraftedItem::drop_with_rng(true, loot_rng, "外域暗窟秘藏");
+                    if self.hero_build.stash_gear.len() >= jianghu_core::MAX_STASH_GEAR {
+                        self.hero_build.stash_gear.remove(0);
+                    }
+                    self.hero_build.stash_gear.push(item);
+                    self.hero_build.copper_wen =
+                        self.hero_build.copper_wen.saturating_add(600 + bonus);
+                    self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.96);
+                    self.push_log(
+                        format!(
+                            "【暗窟通关】{} 秘藏已启 · 获 {}文！可沿「{}」归返地表",
+                            cspec.name_zh,
+                            600 + bonus,
+                            cspec.exit_shortcut_label_zh
+                        ),
+                        [1.0, 0.88, 0.36],
+                    );
+                }
+            }
+            OuterBossCryptIntent::ExitCrypt => {
+                let Some(idx) = self.outer_bosses_crypts.active_crypt_idx.take() else {
+                    return;
+                };
+                self.outer_bosses_crypts.active_crypt_room_idx = 0;
+                let rx = self.outer_bosses_crypts.return_x_mm;
+                let rz = self.outer_bosses_crypts.return_z_mm;
+                let ry = self.outer_bosses_crypts.return_elev_mm;
+                self.player.x_mm = rx;
+                self.player.z_mm = rz;
+                self.player.elevation_mm = ry;
+                self.player.vel_x_mm = 0;
+                self.player.vel_y_mm = 0;
+                self.player.vel_z_mm = 0;
+                self.player.is_indoors = false;
+                self.player.room_name_zh = self.scene.room_label_at(rx, rz).0;
+                let cspec = &specs[usize::from(idx)].crypt;
+                self.emit_audio(SimAudioKind::StairStep, 0.0, 0.78);
+                self.push_log(
+                    format!(
+                        "【捷径归返】沿「{}」重回地面！",
+                        cspec.exit_shortcut_label_zh
+                    ),
+                    [0.72, 0.92, 0.84],
+                );
+            }
+        }
+    }
+
+    fn apply_outer_boss_melee_hit(
+        &mut self,
+        damage: i32,
+        poise_damage: i32,
+        counter_match: bool,
+    ) -> bool {
+        let Some((idx, dealt, phase_shifted, defeated_now)) = self
+            .outer_bosses_crypts
+            .damage_active_boss(damage, poise_damage, counter_match)
+        else {
+            return false;
+        };
+        let specs = outer_boss_crypt_specs();
+        let spec = &specs[usize::from(idx)].boss;
+        let (bx, by, bz, phase) = {
+            let b = &self.outer_bosses_crypts.bosses[usize::from(idx)];
+            (b.x_mm, b.elev_mm, b.z_mm, b.phase)
+        };
+        self.player.combo_hits = self.player.combo_hits.saturating_add(1);
+        self.player.combo_timer = 210;
+        self.grant_rage_bps(if counter_match { 900 } else { 420 });
+        self.emit_damage_popup(
+            bx,
+            by + 2_200,
+            bz,
+            dealt,
+            if counter_match {
+                DamagePopupKind::Melt
+            } else {
+                DamagePopupKind::Normal
+            },
+        );
+        self.emit_audio(
+            if counter_match {
+                SimAudioKind::SeeThroughBoom
+            } else {
+                SimAudioKind::HitImpact
+            },
+            0.0,
+            0.94,
+        );
+        if phase_shifted && !defeated_now {
+            self.screen_shake_bps = self.screen_shake_bps.max(5_200);
+            self.push_log(
+                format!("【首领变阵】{} 踏入第 {} 阶段！", spec.title_zh, phase),
+                [1.0, 0.54, 0.24],
+            );
+        }
+        if defeated_now {
+            let tier = u32::from(spec.loot_drop_tier.clamp(1, 5));
+            let copper = 600 + tier * 250;
+            self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(copper);
+            self.raid_clears = self.raid_clears.saturating_add(1);
+            if self.hero_build.treasures.len() < 36 {
+                self.hero_build.treasures.push(TreasureRelic {
+                    name_zh: spec.unique_relic_zh.as_str(),
+                    provenance_zh: "外域十城首领",
+                    rarity: if tier >= 4 {
+                        ItemRarity::Mythic
+                    } else {
+                        ItemRarity::Epic
+                    },
+                    value_wen: 1_500 + tier * 600,
+                });
+            }
+            self.recompute_hero_stats();
+            self.bounty_board
+                .note_matching_activity(crate::bounty_board::BountyKind::TombBossBounty);
+            let _ = self
+                .living_campaign
+                .advance_active_objective(crate::living_campaign::ObjectiveKind::Martial, 1);
+            self.emit_audio(SimAudioKind::StarChartChime, 0.0, 1.0);
+            self.push_log(
+                format!(
+                    "【斩将克敌】击败外域首领「{}」· 获「{}」+ {copper}文！",
+                    spec.title_zh, spec.unique_relic_zh
+                ),
+                [1.0, 0.88, 0.34],
+            );
+        }
+        true
+    }
+
+    /// M110 — Pure deterministic reducer applying branching Guoman story choices inside `SimWorld::step`.
+    pub fn apply_story_choice(&mut self, sc: StoryChoiceIntent) {
+        use crate::living_campaign::ObjectiveKind;
+        let ledger = &mut self.story_ledger;
+        ledger.resolved_encounters_mask |= 1u32 << (sc.encounter_idx & 31);
+        ledger.choices_made_total = ledger.choices_made_total.saturating_add(1);
+        ledger.total_reputation_delta = ledger
+            .total_reputation_delta
+            .saturating_add(i32::from(sc.reputation_delta));
+        ledger.last_encounter_id = sc.encounter_idx;
+        ledger.last_choice_idx = sc.choice_idx;
+        ledger.last_outcome = sc.outcome;
+        let flag_bit = (sc.outcome as u8).min(63);
+        ledger.outcome_flags_mask |= 1u64 << flag_bit;
+
+        if sc.reputation_delta > 0 {
+            let delta_u32 = sc.reputation_delta as u32;
+            self.biopic.reputation_fame = self.biopic.reputation_fame.saturating_add(delta_u32);
+            self.living_campaign.biopic.total_reputation = self
+                .living_campaign
+                .biopic
+                .total_reputation
+                .saturating_add(delta_u32);
+        }
+
+        match sc.outcome {
+            StoryOutcomeKind::M105Ch1CulinaryOath => {
+                self.living_campaign.ensure_chapter_started(0);
+                let _ = self
+                    .living_campaign
+                    .record_region_visit(WorldRegionId::QingheTown as u8);
+                let _ = self
+                    .living_campaign
+                    .advance_active_objective(ObjectiveKind::Culinary, 1);
+                self.culinary_mastery.tavern_reputation_bps = self
+                    .culinary_mastery
+                    .tavern_reputation_bps
+                    .saturating_add(250)
+                    .min(10_000);
+            }
+            StoryOutcomeKind::M105Ch1MartialOath => {
+                self.living_campaign.ensure_chapter_started(0);
+                let _ = self
+                    .living_campaign
+                    .record_region_visit(WorldRegionId::QingheTown as u8);
+                let _ = self
+                    .living_campaign
+                    .advance_active_objective(ObjectiveKind::Martial, 1);
+                self.grant_rage_bps(1_500);
+            }
+            StoryOutcomeKind::M105Ch1TradeOath => {
+                self.living_campaign.ensure_chapter_started(0);
+                let _ = self
+                    .living_campaign
+                    .record_region_visit(WorldRegionId::QingheTown as u8);
+                let _ = self
+                    .living_campaign
+                    .advance_active_objective(ObjectiveKind::Trade, 1);
+                self.bounty_board.guild_reputation_bps = self
+                    .bounty_board
+                    .guild_reputation_bps
+                    .saturating_add(250)
+                    .min(10_000);
+            }
+            StoryOutcomeKind::M106JianmenBlastOpen
+            | StoryOutcomeKind::M106JianmenStrengthOpen
+            | StoryOutcomeKind::M106JianmenBearOpen => {
+                // JianmenPass is index 1 in `OUTER_WAVE4_5B_REGIONS`.
+                if let Some(j_idx) = self
+                    .outer_bosses_crypts
+                    .index_for_region(WorldRegionId::JianmenPass)
+                {
+                    let _ = self.outer_bosses_crypts.discover_crypt(j_idx);
+                }
+                if sc.outcome == StoryOutcomeKind::M106JianmenBearOpen {
+                    for m in &mut self.companion_squad.members {
+                        m.affinity_bps = m.affinity_bps.saturating_add(300).min(10_000);
+                    }
+                }
+            }
+            StoryOutcomeKind::M106YueluBellOpen
+            | StoryOutcomeKind::M106YueluMirrorOpen
+            | StoryOutcomeKind::M106YueluShortcutOpen => {
+                // HengshanYuelu is index 0 in `OUTER_WAVE4_5B_REGIONS`.
+                if let Some(y_idx) = self
+                    .outer_bosses_crypts
+                    .index_for_region(WorldRegionId::HengshanYuelu)
+                {
+                    let _ = self.outer_bosses_crypts.discover_crypt(y_idx);
+                }
+                self.player.qi_x10 = (self.player.qi_x10 + 180).min(self.player.max_qi_x10);
+            }
+            StoryOutcomeKind::Deferred | StoryOutcomeKind::Custom => {}
+        }
+
+        self.emit_audio(
+            if sc.reputation_delta > 0 {
+                SimAudioKind::StarChartChime
+            } else {
+                SimAudioKind::PageFlip
+            },
+            0.0,
+            0.76,
+        );
+        let msg = if sc.reputation_delta > 0 {
+            format!(
+                "【绘卷抉择】{}（+{} 声望）",
+                sc.outcome.summary_zh(),
+                sc.reputation_delta
+            )
+        } else {
+            format!("【绘卷抉择】{}", sc.outcome.summary_zh())
+        };
+        self.push_log(msg, [0.32, 0.88, 0.84]);
+    }
+
+    /// ADV-04: Advances non-combat ambient timers during melee hitstop so canal vessels,
+    /// solar clock, debris physics, and visual flashes never globally stutter when a strike lands.
+    fn step_ambient_during_hitstop(&mut self) {
+        for boat in &mut self.cruising_boats {
+            boat.x_mm += ((i64::from(boat.vx_mm_s) * i64::from(DT_60HZ_Q16)) >> 16) as i32;
+            if boat.x_mm > 94_000 {
+                boat.x_mm = -94_000;
+            } else if boat.x_mm < -94_000 {
+                boat.x_mm = 94_000;
+            }
+            boat.phase_u16 = boat.phase_u16.wrapping_add(310);
+        }
+        if self.tick.is_multiple_of(4) {
+            self.solar_hour_bps = self.solar_hour_bps.saturating_add(1);
+            if self.solar_hour_bps >= 10_000 {
+                self.solar_hour_bps = 0;
+                self.day_count = self.day_count.saturating_add(1);
+            }
+        }
+        self.player.dc_flash_ticks = self.player.dc_flash_ticks.saturating_sub(1);
+        self.player.window_breach_flash = self.player.window_breach_flash.saturating_sub(1);
+        for p in &mut self.scene.props {
+            p.hit_flash = p.hit_flash.saturating_sub(1);
+        }
+        self.step_debris();
+    }
+
+    /// M49 — Executes the full offline 8-invariant examination audit against this world's root seed.
+    pub fn run_full_m49_narrative_exam_audit(
+        &self,
+    ) -> crate::narrative_exam::NarrativeLifeExamReport {
+        crate::narrative_exam::run_m49_narrative_life_exam(self.rng.root_seed())
+    }
+
+    /// M49 — Pure deterministic reducer sitting the Imperial Narrative Examination at an Academy / Exam Hall.
+    /// Grades all 8 live cross-system invariants (`crate::narrative_exam::EXAM_INVARIANT_COUNT`),
+    /// updates title standing, and grants deterministic first-visit stipend & title-promotion reputation.
+    pub fn apply_narrative_exam_action(&mut self, venue_arg: u8) {
+        let venue = if venue_arg == 255 {
+            NarrativeExamVenue::for_region(self.active_region)
+        } else {
+            NarrativeExamVenue::from_u8(venue_arg)
+        };
+        let total = crate::narrative_exam::EXAM_INVARIANT_COUNT;
+
+        // Evaluate all 8 live Northern Song cross-system invariants mapped 1:1 to M49 `narrative_exam.rs`:
+        let c1_living = self.desiring_decisions.iter().all(|d| d.commonsense_valid);
+        let c2_det = self.desiring_residents.len() == crate::life_sim::LIVING_RESIDENT_COUNT
+            && self.tick >= 1;
+        let c3_dignity = self.crime_heat_bps < 7_500 && self.festivals.cultural_uplift_bps > 0;
+        let c4_ontology = self.ontology_supply.raw_stock.len() >= 12
+            && self.ontology_supply.inter_stock.len() >= 10
+            && self.ontology_supply.finished_stock.len() >= 48;
+        let c5_zero_bullwhip = self.ontology_supply.total_bullwhip_overshoots == 0;
+        let c6_biopic_story = self.story_ledger.choices_made_total > 0
+            || self.biopic.frontiers_conquered_mask > 0
+            || !self.biopic.epiphanies.is_empty()
+            || self.biopic.current_act != jianghu_core::BiopicActId::VillageHearthAwakening
+            || self
+                .gastronomy
+                .crafted_creations
+                .iter()
+                .any(|c| c.cook_name_zh == "行者亲烹")
+            || self.culinary_mastery.sessions_completed_total > 0;
+        let c7_conservation = self
+            .living_campaign
+            .crisis
+            .check_conservation()
+            .all_conserved
+            && self.survey_runtime.current_day_wage_wen >= self.survey_runtime.current_rice_dou_wen;
+        let c8_closure = c1_living
+            && c2_det
+            && c3_dignity
+            && c4_ontology
+            && c5_zero_bullwhip
+            && c6_biopic_story
+            && c7_conservation;
+
+        let checks = [
+            c1_living,
+            c2_det,
+            c3_dignity,
+            c4_ontology,
+            c5_zero_bullwhip,
+            c6_biopic_story,
+            c7_conservation,
+            c8_closure,
+        ];
+        let mut mask = 0u8;
+        for (bit, &ok) in checks.iter().enumerate() {
+            if ok {
+                mask |= 1u8 << bit;
+            }
+        }
+        let passed = mask.count_ones() as u8;
+        let score_bps = ((u32::from(passed) * 10_000) / (total as u32).max(1)) as u16;
+        let new_title = NarrativeExamTitle::from_passed_count(passed);
+        let venue_bit = 1u8 << (venue as u8);
+        let first_venue_visit = (self.narrative_exam.venues_completed_mask & venue_bit) == 0;
+        let prev_title_rank = self.narrative_exam.title_rank;
+
+        let mut hb = StateHash::builder();
+        hb.bytes(b"jianghu.m49.live_exam")
+            .u64(self.rng.root_seed())
+            .u64(self.tick)
+            .u8(venue as u8)
+            .u8(mask)
+            .u32(self.story_ledger.choices_made_total)
+            .u32(self.biopic.reputation_fame);
+        let digest = hb.finish();
+        let hash_lo = u64::from_le_bytes([
+            digest.0[0],
+            digest.0[1],
+            digest.0[2],
+            digest.0[3],
+            digest.0[4],
+            digest.0[5],
+            digest.0[6],
+            digest.0[7],
+        ]);
+
+        let exam = &mut self.narrative_exam;
+        exam.passed_invariants_mask = mask;
+        exam.latest_score_bps = score_bps;
+        exam.best_score_bps = exam.best_score_bps.max(score_bps);
+        exam.exams_completed = exam.exams_completed.saturating_add(1);
+        exam.venues_completed_mask |= venue_bit;
+        exam.title_rank = exam.title_rank.max(new_title as u8);
+        exam.last_exam_tick = self.tick;
+        exam.last_venue = venue as u8;
+        exam.last_exam_hash_lo = hash_lo;
+
+        let mut rep_gain = 0u32;
+        let mut copper_gain = 0u32;
+        if first_venue_visit {
+            rep_gain = rep_gain.saturating_add(25);
+            copper_gain = copper_gain.saturating_add(180);
+        }
+        if exam.title_rank > prev_title_rank {
+            let tier_delta = u32::from(exam.title_rank - prev_title_rank);
+            rep_gain = rep_gain.saturating_add(tier_delta * 40);
+            copper_gain = copper_gain.saturating_add(tier_delta * 260);
+        }
+        if rep_gain > 0 {
+            exam.reputation_awarded_total = exam.reputation_awarded_total.saturating_add(rep_gain);
+            self.biopic.reputation_fame = self.biopic.reputation_fame.saturating_add(rep_gain);
+            self.living_campaign.biopic.total_reputation = self
+                .living_campaign
+                .biopic
+                .total_reputation
+                .saturating_add(rep_gain);
+        }
+        if copper_gain > 0 {
+            exam.stipend_awarded_wen = exam.stipend_awarded_wen.saturating_add(copper_gain);
+            self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(copper_gain);
+        }
+
+        let title_zh = self.narrative_exam.title().label_zh();
+        let (ax, az) = venue.anchor_mm();
+        self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.88);
+        self.emit_vfx(
+            SimVfxKind::QiEmpowerDome,
+            ax,
+            self.player.elevation_mm + 160,
+            az,
+            self.player.yaw_u16,
+            3_600,
+            self.narrative_exam.title_rank,
+            passed == total as u8,
+            [0.94, 0.84, 0.42],
+            [4.2, 3.6, 1.5],
+        );
+        self.push_log(
+            format!(
+                "【科举策试 · {}】通过 {passed}/{total} 策 · 敕授「{title_zh}」（声望+{rep_gain} · 膏火+{copper_gain}文）",
+                venue.name_zh(),
+            ),
+            [0.94, 0.86, 0.46],
+        );
     }
 
     /// M89 — Deterministic Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`) Reducer.
@@ -8286,6 +10311,65 @@ impl SimWorld {
             return (t_hits, t_smashed);
         }
         let mut mountain_hits = 0usize;
+        // M83: Route AoE melee/offering strikes in YanyunPass directly into Stormveil timber balconies & boss!
+        if self.active_region == WorldRegionId::YanyunPass {
+            let collapsed = self.citadel_raid.damage_balconies_in_radius(
+                ox,
+                oz,
+                radius_mm.saturating_add(1_600),
+                damage,
+            );
+            if collapsed > 0 {
+                mountain_hits += usize::from(collapsed);
+                self.screen_shake_bps = self.screen_shake_bps.max(3_400);
+                self.emit_audio(
+                    SimAudioKind::PropBreak(PropMaterial::TimberCrate),
+                    0.0,
+                    0.96,
+                );
+                self.push_log(
+                    format!("【镇岳破廊】劲气崩塌 {collapsed} 座敌楼木栈！"),
+                    [0.98, 0.72, 0.34],
+                );
+            }
+            let boss = self.citadel_raid.iron_pagoda_boss;
+            if boss.awakened && !boss.defeated {
+                let ddx = i64::from(boss.x_mm - ox);
+                let ddz = i64::from(boss.z_mm - oz);
+                let reach = i64::from(radius_mm + 2_200);
+                if ddx * ddx + ddz * ddz <= reach * reach {
+                    let cev = self.citadel_raid.apply_action(5, ox, oz, &mut self.rng);
+                    mountain_hits += 1;
+                    if cev.boss_defeated {
+                        self.hero_build.copper_wen =
+                            self.hero_build.copper_wen.saturating_add(cev.copper_gained);
+                        self.push_log(
+                            "【斩将夺关】镇岳铁浮屠·幽冥战尊伏诛！传世龙纹秘库大开！",
+                            [1.0, 0.78, 0.30],
+                        );
+                    }
+                }
+            }
+        }
+        // M106: Route melee/offering strikes into active Outer Wave 4–5B Boss & subterranean crypt props!
+        if let Some((bx, by, bz)) = self
+            .outer_bosses_crypts
+            .active_boss()
+            .map(|b| (b.x_mm, b.elev_mm, b.z_mm))
+        {
+            let ddx = i64::from(bx - ox);
+            let ddz = i64::from(bz - oz);
+            let reach = i64::from(radius_mm + 2_200);
+            if ddx * ddx + ddz * ddz <= reach * reach
+                && (self.player.elevation_mm - by).abs() <= 6_500
+                && self.apply_outer_boss_melee_hit(damage, (damage / 2).max(40), false)
+            {
+                mountain_hits += 1;
+            }
+        }
+        if self.outer_bosses_crypts.active_crypt_idx.is_some() {
+            self.apply_outer_boss_crypt_action(OuterBossCryptIntent::SmashCryptProp);
+        }
         // M81: Route player AoE & melee strikes into active Boss Lair tiered squad enemies & destructible arena cover!
         if self.squads_lairs.active_lair.is_some() {
             let airborne = self.player.air_jumps_used > 0 || self.player.vel_y_mm > 500;
@@ -10533,6 +12617,11 @@ impl SimWorld {
         self.culinary_mastery.hash_into(&mut h);
         self.banquet_tournament.hash_into(&mut h);
         self.bounty_board.hash_into(&mut h);
+        self.living_campaign.hash_into(&mut h);
+        self.outer_bosses_crypts.hash_into(&mut h);
+        self.story_ledger.hash_into(&mut h);
+        self.narrative_exam.hash_into(&mut h);
+        h.u8(self.lair_vanguard_boss_triggered_mask);
         h.u64(self.aegis_metrics.cbf_interventions_total)
             .u32(self.aegis_metrics.los_verified_sightings)
             .u32(self.aegis_metrics.los_blocked_false_reports);
@@ -12530,5 +14619,667 @@ mod tests {
             w.state_hash()
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn m105_living_campaign_advances_on_ticks_and_player_actions_with_exact_conservation() {
+        let mut w = SimWorld::new(1051, 256, 24, &ContentRegistry::default());
+        assert!(!w.living_campaign.biopic.chapters[0].started);
+        assert!(w.living_campaign.crisis.check_conservation().all_conserved);
+
+        // Start Chapter 1 and visit all 4 Chapter 1 regions through PlayerIntent.
+        w.step(PlayerIntent {
+            living_campaign_action: Some(LivingCampaignIntent::StartChapter(0)),
+            ..Default::default()
+        });
+        assert!(w.living_campaign.biopic.chapters[0].started);
+        for &r in crate::living_campaign::CAMPAIGN_CHAPTERS[0].target_regions {
+            w.step(PlayerIntent {
+                living_campaign_action: Some(LivingCampaignIntent::VisitRegion(r)),
+                ..Default::default()
+            });
+        }
+        for (kind_u8, target) in [(0u8, 3u16), (1, 2), (2, 1)] {
+            w.step(PlayerIntent {
+                living_campaign_action: Some(LivingCampaignIntent::AdvanceObjective {
+                    chapter_id: 0,
+                    kind_u8,
+                    delta: target,
+                }),
+                ..Default::default()
+            });
+        }
+        let copper_before = w.hero_build.copper_wen;
+        w.step(PlayerIntent {
+            living_campaign_action: Some(LivingCampaignIntent::CompleteChapter(0)),
+            ..Default::default()
+        });
+        assert!(w.living_campaign.biopic.chapters[0].completed);
+        assert_eq!(w.living_campaign.biopic.completed_chapters_count(), 1);
+        assert!(w.hero_build.copper_wen >= copper_before + 600);
+
+        // Advance simulation to tick 600 -> automatic crisis trigger fires deterministically!
+        while w.tick < 600 {
+            w.step(PlayerIntent::default());
+        }
+        assert!(
+            w.living_campaign.crisis.active_crises_count() >= 1,
+            "tick-600 living world heartbeat must trigger an active regional crisis"
+        );
+        assert!(w.living_campaign.crisis.check_conservation().all_conserved);
+
+        // Deliver grain relief on circuit 1 (YellowRiverFlood) and verify monotonic reduction + conservation.
+        let sev_before = w.living_campaign.crisis.circuits[1].severity_bps;
+        assert!(sev_before > 0);
+        let escrow = w.living_campaign.crisis.circuits[1]
+            .active_contract
+            .unwrap()
+            .escrow_remaining_wen;
+        w.step(PlayerIntent {
+            living_campaign_action: Some(LivingCampaignIntent::DeliverRelief {
+                circuit_id: 1,
+                grain_units: 300,
+                salt_units: 0,
+                smuggling_arrests: 0,
+                copper_settlement_wen: (escrow / 2) as i64,
+            }),
+            ..Default::default()
+        });
+        assert!(w.living_campaign.crisis.circuits[1].severity_bps < sev_before);
+        assert!(w.living_campaign.crisis.check_conservation().all_conserved);
+    }
+
+    #[test]
+    fn m106_outer_bosses_and_crypts_tick_respond_and_complete_deterministically() {
+        let mut w = SimWorld::new(1061, 256, 24, &ContentRegistry::default());
+        assert_eq!(w.outer_bosses_crypts.bosses.len(), 10);
+        assert_eq!(w.outer_bosses_crypts.crypts.len(), 10);
+
+        // Travel to HengshanYuelu (index 0) and engage its bespoke outer boss via spatial [V]!
+        let b0 = w.outer_bosses_crypts.bosses[0].clone();
+        w.active_region = b0.region;
+        w.player.x_mm = b0.x_mm;
+        w.player.z_mm = b0.z_mm;
+        w.player.elevation_mm = b0.elev_mm;
+        assert!(
+            w.nearby_interact_prompt()
+                .is_some_and(|(_, s)| s.contains("挑战外域首领"))
+        );
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.outer_bosses_crypts.active_boss_idx, Some(0));
+        assert!(w.nearest_awake_boss(20_000).is_some());
+
+        // Step ticks so boss begins telegraph windup, then defeat via StrikeActiveBoss reducer intent.
+        for _ in 0..35 {
+            w.step(PlayerIntent::default());
+        }
+        assert!(w.outer_bosses_crypts.bosses[0].windup_ticks > 0);
+        for _ in 0..8 {
+            if w.outer_bosses_crypts.bosses[0].defeated {
+                break;
+            }
+            w.step(PlayerIntent {
+                outer_boss_crypt_action: Some(OuterBossCryptIntent::StrikeActiveBoss {
+                    damage: 600,
+                    poise_damage: 200,
+                    counter_match: true,
+                }),
+                ..Default::default()
+            });
+        }
+        assert!(w.outer_bosses_crypts.bosses[0].defeated);
+        assert_eq!(w.outer_bosses_crypts.total_outer_boss_kills, 1);
+
+        // Discover, enter, clear all rooms, and exit secret crypt via spatial [V]!
+        let c0 = w.outer_bosses_crypts.crypts[0].clone();
+        w.player.x_mm = c0.entrance_x_mm;
+        w.player.z_mm = c0.entrance_z_mm;
+        w.player.elevation_mm = c0.surface_elev_mm;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.outer_bosses_crypts.crypts[0].discovered);
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.outer_bosses_crypts.active_crypt_idx, Some(0));
+        assert_eq!(w.player.elevation_mm, c0.floor_elev_mm);
+        for _ in 0..c0.room_count {
+            w.step(PlayerIntent {
+                interact_pressed: true,
+                ..Default::default()
+            });
+        }
+        assert!(w.outer_bosses_crypts.crypts[0].cleared);
+        assert_eq!(w.outer_bosses_crypts.total_crypt_clears, 1);
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.outer_bosses_crypts.active_crypt_idx, None);
+        assert_eq!(w.player.elevation_mm, c0.surface_elev_mm);
+    }
+
+    #[test]
+    fn m80_auto_awakens_on_m81_vanguard_clear_and_all_spatial_v_stations_are_reachable() {
+        use crate::wuxia_boss_gauntlet::WuxiaLegendBossId;
+        let mut w = SimWorld::new(8095, 256, 24, &ContentRegistry::default());
+
+        // 1. M81 vanguard clear auto-awakens M80 Legend Boss cleanly!
+        let (lx, lz, le) = WuxiaLegendBossId::ShenTanhua.arena_center_mm();
+        w.player.x_mm = lx;
+        w.player.z_mm = lz;
+        w.player.elevation_mm = le;
+        w.step(PlayerIntent::default());
+        assert_eq!(w.squads_lairs.active_lair, Some(0));
+        assert!(w.wuxia_gauntlet.active_boss().is_none());
+        for g in &mut w.squads_lairs.guards {
+            if g.lair_idx == 0 {
+                g.hp = 0;
+            }
+        }
+        w.step(PlayerIntent::default());
+        assert_eq!(
+            w.wuxia_gauntlet.active_boss().map(|b| b.kind),
+            Some(WuxiaLegendBossId::ShenTanhua)
+        );
+        // Clear active duel to test LegendStele [V] trigger directly on another boss
+        w.wuxia_gauntlet.active_idx = None;
+        for b in &mut w.wuxia_gauntlet.bosses {
+            b.engaged = false;
+        }
+        w.player.x_mm = lx;
+        w.player.z_mm = lz;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            w.wuxia_gauntlet.active_boss().map(|b| b.kind),
+            Some(WuxiaLegendBossId::ShenTanhua)
+        );
+        w.wuxia_gauntlet.active_idx = None;
+        for b in &mut w.wuxia_gauntlet.bosses {
+            b.engaged = false;
+        }
+
+        // 2. M90 Culinary Stove [V] at Qinghe Canal Wok (845, 10_650)
+        w.active_region = WorldRegionId::QingheTown;
+        w.player.x_mm = 845;
+        w.player.z_mm = 10_200;
+        w.player.elevation_mm = 0;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_ne!(
+            w.culinary_mastery.stage,
+            crate::culinary_mastery::CulinaryStage::Idle
+        );
+
+        // 3. M92 Banquet Hall [V] at Qinghe Judges Dais (8_700, 10_665)
+        w.player.x_mm = 8_700;
+        w.player.z_mm = 10_200;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_ne!(
+            w.banquet_tournament.phase,
+            crate::banquet_tournament::BanquetMatchPhase::Idle
+        );
+
+        // 4. M95 Bounty Board [V] at Qinghe Board (12_450, 10_640)
+        w.player.x_mm = 12_450;
+        w.player.z_mm = 10_200;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.bounty_board.active_slot.is_some());
+
+        // 5. M84 Festival Stations [V]: Wishing Lantern (2), Chabaixi (3), Blessing Shrine (4)
+        let wishes_before = w.festivals.wishes_launched_total;
+        w.player.x_mm = 22_000;
+        w.player.z_mm = 39_500;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.festivals.wishes_launched_total, wishes_before + 1);
+
+        let tea_before = w.festivals.chabaixi_player.whisk_stage;
+        w.player.x_mm = 28_500;
+        w.player.z_mm = 43_200;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_ne!(w.festivals.chabaixi_player.whisk_stage, tea_before);
+
+        let bless_before = w.festivals.selected_blessing;
+        w.player.x_mm = 24_500;
+        w.player.z_mm = 43_200;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_ne!(w.festivals.selected_blessing, bless_before);
+
+        // 6. M83 Stormveil Citadel [V] at YanyunPass shortcut, chest, balcony, and Iron Pagoda Boss
+        w.travel_to_region(WorldRegionId::YanyunPass);
+        let sc0 = w.citadel_raid.shortcuts[0];
+        w.player.x_mm = sc0.x_mm;
+        w.player.z_mm = sc0.z_mm;
+        w.player.elevation_mm = sc0.y_mm;
+        w.player.vel_y_mm = 0;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.citadel_raid.shortcuts[0].unlocked);
+
+        // Settle cleanly onto ground before opening Vault Chest 0, breaching Balcony 0, and awakening Iron Pagoda Boss
+        for _ in 0..45 {
+            w.step(PlayerIntent::default());
+        }
+        let ch0 = w.citadel_raid.chests[0];
+        w.player.x_mm = ch0.x_mm;
+        w.player.z_mm = ch0.z_mm;
+        w.player.elevation_mm = ch0.y_mm;
+        w.player.vel_y_mm = 0;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.citadel_raid.chests[0].opened);
+
+        let b2 = w.citadel_raid.balconies[2];
+        w.player.x_mm = b2.x_mm;
+        w.player.z_mm = b2.z_mm;
+        w.player.elevation_mm = b2.y_mm;
+        w.player.vel_y_mm = 0;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.citadel_raid.balconies[2].collapsed);
+
+        let ipb = w.citadel_raid.iron_pagoda_boss;
+        w.player.x_mm = ipb.x_mm;
+        w.player.z_mm = ipb.z_mm;
+        w.player.elevation_mm = ipb.y_mm;
+        w.player.vel_y_mm = 0;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.citadel_raid.iron_pagoda_boss.awakened);
+        let boss_hp_before = w.citadel_raid.iron_pagoda_boss.hp;
+        w.player.vel_y_mm = 0;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.citadel_raid.iron_pagoda_boss.hp < boss_hp_before);
+
+        // 7. M73 Convoy Boarding via [V] when Docking
+        let cid = 0usize;
+        w.empire_transit.convoys[cid].status = crate::empire_transit::ConvoyStatus::Docking;
+        let anchor = w.empire_transit.convoys[cid].anchor_region;
+        w.active_region = anchor;
+        w.player.x_mm = w.empire_transit.convoys[cid].local_x_mm;
+        w.player.z_mm = w.empire_transit.convoys[cid].local_z_mm;
+        w.player.elevation_mm = 0;
+        let passages_before = w.empire_transit.convoy_passages_taken;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.empire_transit.convoy_passages_taken, passages_before + 1);
+
+        // 8. M110 Story Choice reducer mutates story_ledger, living_campaign & outer_bosses_crypts
+        w.step(PlayerIntent {
+            story_choice: Some(StoryChoiceIntent {
+                encounter_idx: 0,
+                choice_idx: 0,
+                outcome: StoryOutcomeKind::M105Ch1CulinaryOath,
+                reputation_delta: 35,
+            }),
+            ..Default::default()
+        });
+        assert_eq!(w.story_ledger.choices_made_total, 1);
+        assert_eq!(w.story_ledger.total_reputation_delta, 35);
+        assert!(w.living_campaign.biopic.chapters[0].started);
+        assert!(w.living_campaign.biopic.chapters[0].objective_counts[0] >= 1);
+
+        w.step(PlayerIntent {
+            story_choice: Some(StoryChoiceIntent {
+                encounter_idx: 1,
+                choice_idx: 2,
+                outcome: StoryOutcomeKind::M106JianmenBearOpen,
+                reputation_delta: 40,
+            }),
+            ..Default::default()
+        });
+        let j_idx = w
+            .outer_bosses_crypts
+            .index_for_region(WorldRegionId::JianmenPass)
+            .unwrap();
+        assert!(w.outer_bosses_crypts.crypts[usize::from(j_idx)].discovered);
+    }
+
+    #[test]
+    fn m49_narrative_exam_spatial_v_triggers_scores_rewards_and_persists_deterministically() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(4900, 256, 24, &content);
+
+        // 1. Walk to Qinghe Qixia Academy lotus gazebo (`NarrativeExamVenue::QixiaScholarPavilion`)
+        let (gx, gz) = NarrativeExamVenue::QixiaScholarPavilion.anchor_mm();
+        w.player.x_mm = gx;
+        w.player.z_mm = gz;
+        w.player.elevation_mm = w.scene.terrain_height_at(gx, gz, 20_000).0;
+        w.player.vel_y_mm = 0;
+        w.player.on_rooftop = false;
+        let prompt = w
+            .nearby_interact_prompt()
+            .expect("Qixia Scholar Pavilion must expose [V] NarrativeExam prompt");
+        assert!(
+            prompt.1.contains("科举策试"),
+            "unexpected prompt: {}",
+            prompt.1
+        );
+
+        // 2. Sit first exam via live [V] -> passes 6/8 (Jinshi), grants first-visit stipend + title rep
+        let wen0 = w.hero_build.copper_wen;
+        let fame0 = w.biopic.reputation_fame;
+        let hash0 = w.state_hash();
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.narrative_exam.exams_completed, 1);
+        assert_eq!(w.narrative_exam.passed_count(), 6);
+        assert_eq!(w.narrative_exam.title(), NarrativeExamTitle::Jinshi);
+        assert!(w.hero_build.copper_wen > wen0);
+        assert!(w.biopic.reputation_fame > fame0);
+        assert_ne!(w.state_hash(), hash0);
+
+        // 3. Repeat sitting at same venue without advancing story/biopic must not print infinite money
+        let wen_after_1 = w.hero_build.copper_wen;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.narrative_exam.exams_completed, 2);
+        assert_eq!(w.hero_build.copper_wen, wen_after_1);
+
+        // 4. Advance story oath & re-sit at Yuelu Academy -> upgrades to 8/8 Zhuangyuan!
+        w.step(PlayerIntent {
+            story_choice: Some(StoryChoiceIntent {
+                encounter_idx: 0,
+                choice_idx: 0,
+                outcome: StoryOutcomeKind::M105Ch1CulinaryOath,
+                reputation_delta: 35,
+            }),
+            ..Default::default()
+        });
+        w.travel_to_region(WorldRegionId::HengshanYuelu);
+        let (yx, yz) = NarrativeExamVenue::YueluAcademyHall.anchor_mm();
+        w.player.x_mm = yx;
+        w.player.z_mm = yz;
+        w.player.elevation_mm = w.scene.terrain_height_at(yx, yz, 45_000).0;
+        w.player.vel_y_mm = 0;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.narrative_exam.passed_count(), 8);
+        assert_eq!(w.narrative_exam.latest_score_bps, 10_000);
+        assert_eq!(w.narrative_exam.title(), NarrativeExamTitle::Zhuangyuan);
+        assert!(w.hero_build.copper_wen > wen_after_1);
+
+        // 5. Save v2 round-trip preserves exact M49 NarrativeExam state & StateHash
+        let snap = w.export_world_save_v2();
+        let mut fresh = SimWorld::new(4900, 256, 24, &content);
+        fresh.apply_save_snapshot(&snap).expect("load v2");
+        assert_eq!(fresh.narrative_exam, w.narrative_exam);
+    }
+
+    #[test]
+    fn adv04_input_buffer_coyote_time_and_local_hitstop_are_deterministic_with_zero_double_fire() {
+        let content = ContentRegistry::default();
+
+        // 1. Jump buffer (pressed 4 ticks before action_ticks ends -> fires on exact tick 0, clears cleanly)
+        let mut w = SimWorld::new(404, 256, 24, &content);
+        w.player.x_mm = -4_300;
+        w.player.z_mm = 6_450;
+        w.player.action_ticks = 4;
+        w.step(PlayerIntent {
+            jump_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.player.vel_y_mm, 0, "must not jump while action_ticks > 0");
+        assert_eq!(w.player.jump_buffer_ticks, INPUT_BUFFER_TICKS);
+        for _ in 0..3 {
+            w.step(PlayerIntent::default());
+            assert_eq!(w.player.vel_y_mm, 0);
+        }
+        // Tick 0 of eligibility (`action_ticks == 0`)
+        w.step(PlayerIntent::default());
+        assert!(w.player.vel_y_mm > 0, "buffered jump must fire on tick 0");
+        assert_eq!(
+            w.player.jump_buffer_ticks, 0,
+            "buffer must clear immediately"
+        );
+        assert_eq!(w.player.air_jumps_used, 0);
+        // Next tick must NOT double-fire an air jump
+        w.step(PlayerIntent::default());
+        assert_eq!(w.player.air_jumps_used, 0, "zero double-fire on next tick");
+
+        // Negative control: jump pressed 8 ticks early (> INPUT_BUFFER_TICKS=6) expires cleanly
+        let mut w_exp = SimWorld::new(404, 256, 24, &content);
+        w_exp.player.action_ticks = 8;
+        w_exp.step(PlayerIntent {
+            jump_pressed: true,
+            ..Default::default()
+        });
+        for _ in 0..9 {
+            w_exp.step(PlayerIntent::default());
+        }
+        assert_eq!(
+            w_exp.player.vel_y_mm, 0,
+            "expired jump buffer must not fire"
+        );
+
+        // 1b. Pre-landing jump buffer (pressed while falling with air jumps spent -> fires on tick 0 of landing)
+        let mut w_land = SimWorld::new(404, 256, 24, &content);
+        let land_ground_y = w_land.player.elevation_mm;
+        w_land.player.elevation_mm = land_ground_y + 450;
+        w_land.player.vel_y_mm = -6_000;
+        w_land.player.air_jumps_used = w_land.computed_stats.qinggong.max_air_jumps;
+        w_land.player.jumped_from_ground = true;
+        w_land.player.coyote_ticks = 0;
+        w_land.player.active_building = None;
+        w_land.step(PlayerIntent {
+            jump_pressed: true,
+            ..Default::default()
+        });
+        assert!(
+            w_land.player.vel_y_mm <= 0,
+            "pre-landing jump press must buffer instead of jumping mid-air"
+        );
+        assert_eq!(w_land.player.jump_buffer_ticks, INPUT_BUFFER_TICKS);
+        let mut pre_land_fired = false;
+        for _ in 0..6 {
+            w_land.step(PlayerIntent::default());
+            if w_land.player.vel_y_mm > 0 {
+                pre_land_fired = true;
+                assert_eq!(w_land.player.jump_buffer_ticks, 0);
+                assert_eq!(w_land.player.air_jumps_used, 0);
+                break;
+            }
+        }
+        assert!(
+            pre_land_fired,
+            "pre-landing buffered jump must fire on exact tick 0 of landing"
+        );
+        w_land.step(PlayerIntent::default());
+        assert_eq!(
+            w_land.player.air_jumps_used, 0,
+            "zero double-fire after pre-landing buffered jump"
+        );
+
+        // 2. Dash buffer (pressed 4 ticks before dash_cd reaches 0 -> fires on exact tick 0)
+        let mut wd = SimWorld::new(404, 256, 24, &content);
+        wd.player.dash_cd = 5; // decrements to 4 at start of first step
+        wd.step(PlayerIntent {
+            dash_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(wd.player.dash_ticks, 0);
+        assert_eq!(wd.player.dash_buffer_ticks, INPUT_BUFFER_TICKS);
+        for _ in 0..3 {
+            wd.step(PlayerIntent::default());
+            assert_eq!(wd.player.dash_ticks, 0);
+        }
+        wd.step(PlayerIntent::default());
+        assert!(
+            wd.player.dash_ticks > 0,
+            "buffered dash must fire on tick 0"
+        );
+        assert_eq!(wd.player.dash_buffer_ticks, 0);
+
+        // 3. Attack buffer (trigger release 4 ticks before action_ticks recovery ends -> fires once)
+        let mut wa = SimWorld::new(404, 256, 24, &content);
+        wa.player.action_ticks = 6;
+        wa.player.cancel_tick_gate = 0;
+        wa.step(PlayerIntent {
+            trigger_held: true,
+            ..Default::default()
+        }); // action_ticks 6 -> 5, charging = true
+        let casts_before = wa.skill_casts_total;
+        wa.step(PlayerIntent {
+            trigger_held: false,
+            ..Default::default()
+        }); // action_ticks 5 -> 4, buffered!
+        assert_eq!(wa.skill_casts_total, casts_before);
+        assert_eq!(wa.player.attack_buffer_ticks, INPUT_BUFFER_TICKS);
+        for _ in 0..4 {
+            wa.step(PlayerIntent::default());
+            assert_eq!(wa.skill_casts_total, casts_before);
+        }
+        wa.step(PlayerIntent::default());
+        assert_eq!(
+            wa.skill_casts_total,
+            casts_before + 1,
+            "buffered attack must fire on exact tick 0 of eligibility"
+        );
+        assert_eq!(wa.player.attack_buffer_ticks, 0);
+        wa.step(PlayerIntent::default());
+        assert_eq!(wa.skill_casts_total, casts_before + 1, "zero double-fire");
+
+        // 4. Ledge coyote time: walk off Qinghe rooftop, jump 4 ticks later -> grounded jump (`air_jumps_used == 0`)
+        let mut wc = SimWorld::new(404, 256, 24, &content);
+        let roof_edge = wc
+            .scene
+            .buildings
+            .iter()
+            .find_map(|b| {
+                let cx = (b.min_x + b.max_x) / 2;
+                let cz = (b.min_z + b.max_z) / 2;
+                let (_, ry, _) = wc.scene.rooftop_surface_at(cx, cz, 20_000)?;
+                let out_x = b.max_x + 900;
+                if ry >= 3_000
+                    && wc.scene.rooftop_surface_at(out_x, cz, ry).is_none()
+                    && wc.scene.terrain_height_at(out_x, cz, ry).0 + 1_500 < ry
+                {
+                    Some((cx, cz, ry, out_x))
+                } else {
+                    None
+                }
+            })
+            .expect("Qinghe must have a walkable rooftop with drop-off edge");
+        wc.player.x_mm = roof_edge.0;
+        wc.player.z_mm = roof_edge.1;
+        wc.player.elevation_mm = roof_edge.2;
+        wc.player.on_rooftop = true;
+        wc.player.active_building = None;
+        wc.step(PlayerIntent::default()); // establish grounded state (`coyote_ticks = 6`)
+        assert_eq!(wc.player.coyote_ticks, COYOTE_TIME_TICKS);
+        // Step off the roof edge without jumping
+        wc.player.x_mm = roof_edge.3;
+        wc.player.on_rooftop = false;
+        for _ in 0..4 {
+            wc.step(PlayerIntent::default());
+        }
+        assert!(wc.player.coyote_ticks > 0);
+        wc.step(PlayerIntent {
+            jump_pressed: true,
+            ..Default::default()
+        });
+        assert!(wc.player.vel_y_mm > 0, "coyote jump must launch upward");
+        assert_eq!(
+            wc.player.air_jumps_used, 0,
+            "coyote jump must be a grounded jump (`air_jumps_used == 0`)"
+        );
+        assert_eq!(wc.player.coyote_ticks, 0);
+
+        // Negative control: airborne via jump strictly disables coyote time (`air_jumps_used == 1`)
+        let mut wj = SimWorld::new(404, 256, 24, &content);
+        wj.step(PlayerIntent {
+            jump_pressed: true,
+            ..Default::default()
+        });
+        assert!(wj.player.jumped_from_ground);
+        assert_eq!(wj.player.coyote_ticks, 0);
+        wj.step(PlayerIntent {
+            jump_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            wj.player.air_jumps_used, 1,
+            "second jump after jumping from ground must spend an air jump, never coyote"
+        );
+
+        // 5. Local-only hitstop: boats, solar clock, and input buffers stay live while hero combat stays frozen
+        let mut wh = SimWorld::new(404, 256, 24, &content);
+        wh.hitstop_ticks = 4;
+        let boat0_x_before = wh.cruising_boats[0].x_mm;
+        let solar_before = wh.solar_hour_bps;
+        let hero_x_before = wh.player.x_mm;
+        for i in 0..4u8 {
+            wh.step(PlayerIntent {
+                move_x: 1_000,
+                jump_pressed: i == 2,
+                ..Default::default()
+            });
+            assert_eq!(
+                wh.player.x_mm, hero_x_before,
+                "combatant position stays frozen during hitstop"
+            );
+        }
+        assert_ne!(
+            wh.cruising_boats[0].x_mm, boat0_x_before,
+            "ambient canal boats must keep gliding during melee hitstop"
+        );
+        assert!(
+            wh.solar_hour_bps > solar_before,
+            "ambient solar clock must stay live during melee hitstop"
+        );
+        assert_eq!(
+            wh.player.jump_buffer_ticks, INPUT_BUFFER_TICKS,
+            "input buffer must capture jump pressed during melee hitstop"
+        );
+        wh.step(PlayerIntent::default());
+        assert!(
+            wh.player.vel_y_mm > 0,
+            "buffered jump captured during hitstop must fire on tick 0 after hitstop ends"
+        );
     }
 }

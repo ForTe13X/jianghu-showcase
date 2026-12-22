@@ -17,7 +17,7 @@ use crate::{
     world_render::CutawayGroup,
 };
 use bevy::{light::NotShadowCaster, prelude::*};
-use jianghu_world::{BuildingId, RaidSiteKind, SettlementScene};
+use jianghu_world::{BuildingId, RaidSiteKind, SettlementScene, WorldRegionId};
 
 #[derive(Component)]
 pub struct RaidChestLid {
@@ -94,6 +94,512 @@ pub struct SignalBeaconPlumeVis {
     pub id: u8,
     pub is_bell: bool,
     pub base_y: f32,
+}
+
+/// VIS-05: Layered Northern Song masonry course (battered plinth, stringcourse, or coping lip)
+/// upgrading Windcliff Citadel (`听风悬城`, R07) ramparts from bare ochre cuboids.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindcliffMasonryCourse {
+    pub center: Vec3,
+    pub scale: Vec3,
+    pub is_plinth: bool,
+}
+
+/// VIS-05: Two-piece carved ashlar + limestone-capstone Song crenelated merlon (`女墙垛口`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindcliffMerlonSpec {
+    pub base_pos: Vec3,
+    pub width_x: f32,
+    pub depth_z: f32,
+    pub height: f32,
+}
+
+/// VIS-05: Open-column Song rampart watchtower / gatehouse pavilion (`敌楼飞檐`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindcliffWatchtowerSpec {
+    pub base_pos: Vec3,
+    pub span_x: f32,
+    pub span_z: f32,
+    pub post_height: f32,
+    pub roof_ridge: f32,
+    pub has_plinth: bool,
+}
+
+/// VIS-05: Warm iron tripod brazier (`烽火铜盆`) mounted on Windcliff battlements.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindcliffBrazierSpec {
+    pub pos: Vec3,
+    pub emit_light: bool,
+}
+
+/// VIS-05: Waving crimson-and-gold Northern Song war banner (`战旗`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindcliffBannerSpec {
+    pub pole_base: Vec3,
+    pub pole_height: f32,
+    pub phase: f32,
+}
+
+/// Deterministic architectural dressing plan for Windcliff Citadel (`R07`, `听风悬城`) ramparts.
+#[derive(Clone, Debug, Default)]
+pub struct WindcliffRampartPlan {
+    pub masonry_courses: Vec<WindcliffMasonryCourse>,
+    pub merlons: Vec<WindcliffMerlonSpec>,
+    pub watchtowers: Vec<WindcliffWatchtowerSpec>,
+    pub braziers: Vec<WindcliffBrazierSpec>,
+    pub banners: Vec<WindcliffBannerSpec>,
+}
+
+/// Builds the deterministic Song-dynasty masonry rampart upgrade plan for Windcliff Citadel (`R07`),
+/// keeping strictly clear of the barbican portcullis archway (`x: -127..-121 m`) and all stair ramps.
+pub fn build_windcliff_rampart_plan(scene: &SettlementScene) -> WindcliffRampartPlan {
+    let mut plan = WindcliffRampartPlan::default();
+    let ramps: Vec<(f32, f32, f32, f32)> = scene
+        .terrain_ramps
+        .iter()
+        .map(|r| (m(r.min_x), m(r.max_x), m(r.min_z), m(r.max_z)))
+        .collect();
+    let near_any_ramp = |x: f32, z: f32, pad: f32| -> bool {
+        ramps.iter().any(|&(x0, x1, z0, z1)| {
+            x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad
+        })
+    };
+    let in_portcullis_gap =
+        |x: f32, z: f32| -> bool { (-127.6..=-120.4).contains(&x) && (-87.6..=-84.4).contains(&z) };
+
+    // 1. South Barbican Curtain Wall (`z = -86.0 m`, flanked at `x: -140..-127` & `-121..-108`)
+    //    Upgrade flat wall into battered stone plinth + mid-height stringcourse + cornice + crenelated merlons!
+    for &(x0, x1) in &[(-140.0_f32, -127.0_f32), (-121.0, -108.0)] {
+        let span = x1 - x0;
+        let cx = (x0 + x1) * 0.5;
+        // Stepped granite plinth base (`须弥台基`)
+        plan.masonry_courses.push(WindcliffMasonryCourse {
+            center: Vec3::new(cx, 0.42, -86.0),
+            scale: Vec3::new(span + 0.36, 0.84, 1.42),
+            is_plinth: true,
+        });
+        // Carved limestone mid-wall stringcourse band (`石腰线`)
+        plan.masonry_courses.push(WindcliffMasonryCourse {
+            center: Vec3::new(cx, 2.05, -86.0),
+            scale: Vec3::new(span + 0.24, 0.26, 1.18),
+            is_plinth: false,
+        });
+        // Top battlement cornice lip (`女墙压顶`)
+        plan.masonry_courses.push(WindcliffMasonryCourse {
+            center: Vec3::new(cx, 3.58, -86.0),
+            scale: Vec3::new(span + 0.30, 0.24, 1.24),
+            is_plinth: false,
+        });
+        // Crenelated merlons (`垛口`) along barbican parapet
+        let mut mx = x0 + 1.05;
+        while mx <= x1 - 0.95 {
+            if !in_portcullis_gap(mx, -86.0) {
+                plan.merlons.push(WindcliffMerlonSpec {
+                    base_pos: Vec3::new(mx, 3.70, -86.0),
+                    width_x: 1.16,
+                    depth_z: 0.78,
+                    height: 0.86,
+                });
+            }
+            mx += 2.20;
+        }
+    }
+
+    // 2. Stepped battered plinths, stringcourse bands & south-facing merlons across Windcliff rampart platforms
+    for plat in scene
+        .terrain_platforms
+        .iter()
+        .filter(|p| p.region == WorldRegionId::WindcliffCitadel)
+    {
+        let x0 = m(plat.min_x);
+        let x1 = m(plat.max_x);
+        let z0 = m(plat.min_z);
+        let z1 = m(plat.max_z);
+        let w = x1 - x0;
+        let d = z1 - z0;
+        let cx = (x0 + x1) * 0.5;
+        let cz = (z0 + z1) * 0.5;
+        let top_y = m(plat.top_y_mm);
+
+        if plat.is_mountain_cliff && matches!(plat.id, 4 | 5 | 7 | 8 | 9 | 11 | 12) {
+            // Battered granite base plinth along south cliff approach face
+            let plinth_h = (top_y * 0.28).clamp(0.75, 2.40);
+            if !near_any_ramp(cx, z1, 1.0) {
+                plan.masonry_courses.push(WindcliffMasonryCourse {
+                    center: Vec3::new(cx, plinth_h * 0.5, z1 + 0.42),
+                    scale: Vec3::new((w - 1.2).max(2.0), plinth_h, 1.12),
+                    is_plinth: true,
+                });
+            }
+            // Horizontal ashlar stringcourse cornice just beneath terrace rim (breaks vertical ochre faces!)
+            plan.masonry_courses.push(WindcliffMasonryCourse {
+                center: Vec3::new(cx, top_y - 0.36, z1 + 0.28),
+                scale: Vec3::new(w + 0.58, 0.32, 0.62),
+                is_plinth: false,
+            });
+            // Flanking west/east battered masonry stringcourses on outer rampart bastions
+            if matches!(plat.id, 5 | 8 | 12) {
+                plan.masonry_courses.push(WindcliffMasonryCourse {
+                    center: Vec3::new(x0 - 0.28, top_y - 0.36, cz),
+                    scale: Vec3::new(0.62, 0.32, d + 0.52),
+                    is_plinth: false,
+                });
+            }
+            if matches!(plat.id, 7 | 8 | 11 | 12) {
+                plan.masonry_courses.push(WindcliffMasonryCourse {
+                    center: Vec3::new(x1 + 0.28, top_y - 0.36, cz),
+                    scale: Vec3::new(0.62, 0.32, d + 0.52),
+                    is_plinth: false,
+                });
+            }
+        }
+
+        // South-facing crenelated Song merlons on approach terraces & sky-rampart bridge (plat 5, 6, 7, 8, 12)
+        if matches!(plat.id, 5 | 6 | 7 | 8 | 12) {
+            let mut mx = x0 + 1.3;
+            while mx <= x1 - 1.3 {
+                let mz = z1 - 0.34;
+                if !near_any_ramp(mx, mz, 1.45) {
+                    // Leave center of Sky-Rampart Bridge (`plat.id == 6`) open under Gatehouse Watchtower arch
+                    let under_gatehouse_center = plat.id == 6 && (-126.2..=-121.8).contains(&mx);
+                    if !under_gatehouse_center {
+                        plan.merlons.push(WindcliffMerlonSpec {
+                            base_pos: Vec3::new(mx, top_y + 0.04, mz),
+                            width_x: 1.18,
+                            depth_z: 0.54,
+                            height: 1.04,
+                        });
+                    }
+                }
+                mx += 2.35;
+            }
+        }
+    }
+
+    // 3. Five Song-Dynasty Curved-Eave Watchtower Pavilions (`敌楼飞檐`):
+    //    - Barbican Gatehouse Watchtower straddling the sealed portcullis (`plat 6`, `y=4.6 m`, open columns around lever)
+    //    - West & East Rampart Corner Watch-Bastions (`plat 5` & `plat 7`, `y=4.6 m`)
+    //    - Twin Summit Arena Approach Watchtowers (`plat 8`, `y=8.4 m`)
+    plan.watchtowers.extend([
+        WindcliffWatchtowerSpec {
+            base_pos: Vec3::new(-124.0, 4.60, -88.7),
+            span_x: 7.4,
+            span_z: 4.4,
+            post_height: 3.35,
+            roof_ridge: 1.95,
+            has_plinth: false,
+        },
+        WindcliffWatchtowerSpec {
+            base_pos: Vec3::new(-146.0, 4.60, -92.4),
+            span_x: 4.6,
+            span_z: 4.6,
+            post_height: 3.15,
+            roof_ridge: 1.65,
+            has_plinth: true,
+        },
+        WindcliffWatchtowerSpec {
+            base_pos: Vec3::new(-102.0, 4.60, -88.8),
+            span_x: 4.6,
+            span_z: 4.6,
+            post_height: 3.15,
+            roof_ridge: 1.65,
+            has_plinth: true,
+        },
+        WindcliffWatchtowerSpec {
+            base_pos: Vec3::new(-149.2, 8.40, -130.8),
+            span_x: 4.8,
+            span_z: 4.8,
+            post_height: 3.25,
+            roof_ridge: 1.75,
+            has_plinth: true,
+        },
+        WindcliffWatchtowerSpec {
+            base_pos: Vec3::new(-100.8, 8.40, -130.8),
+            span_x: 4.8,
+            span_z: 4.8,
+            post_height: 3.25,
+            roof_ridge: 1.75,
+            has_plinth: true,
+        },
+    ]);
+
+    // 4. Warm Iron Tripod Rampart Braziers & Fluttering Crimson Song War Banners
+    for &(bx, by, bz, emit_light) in &[
+        (-129.6_f32, 0.04_f32, -84.6_f32, true),
+        (-118.4, 0.04, -84.6, true),
+        (-129.2, 4.62, -88.7, true),
+        (-118.8, 4.62, -88.7, true),
+        (-150.2, 4.62, -98.0, false),
+        (-150.2, 4.62, -114.0, true),
+        (-97.8, 4.62, -98.0, false),
+        (-97.8, 4.62, -114.0, true),
+        (-136.4, 8.42, -130.2, true),
+        (-111.6, 8.42, -130.2, true),
+    ] {
+        plan.braziers.push(WindcliffBrazierSpec {
+            pos: Vec3::new(bx, by, bz),
+            emit_light,
+        });
+    }
+    for (idx, &(fx, fy, fz, h)) in [
+        (-130.6_f32, 3.70_f32, -86.0_f32, 5.4_f32),
+        (-117.4, 3.70, -86.0, 5.4),
+        (-150.8, 4.60, -91.2, 5.8),
+        (-97.2, 4.60, -87.4, 5.8),
+        (-150.8, 4.60, -110.0, 5.6),
+        (-97.2, 4.60, -110.0, 5.6),
+        (-146.5, 8.40, -129.0, 6.2),
+        (-103.5, 8.40, -129.0, 6.2),
+        (-135.0, 12.20, -153.2, 6.4),
+        (-113.0, 12.20, -153.2, 6.4),
+    ]
+    .iter()
+    .enumerate()
+    {
+        plan.banners.push(WindcliffBannerSpec {
+            pole_base: Vec3::new(fx, fy, fz),
+            pole_height: h,
+            phase: idx as f32 * 0.92 + 0.4,
+        });
+    }
+
+    plan
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_windcliff_song_ramparts(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    tex: &ProceduralTextures,
+    scene: &SettlementScene,
+    cube: &Handle<Mesh>,
+    cyl: &Handle<Mesh>,
+    stone_dark: &Handle<StandardMaterial>,
+    stone_cap: &Handle<StandardMaterial>,
+    timber_dark: &Handle<StandardMaterial>,
+    lacquer_red: &Handle<StandardMaterial>,
+    iron_dark: &Handle<StandardMaterial>,
+    gold_trim: &Handle<StandardMaterial>,
+    roof_mat: &Handle<StandardMaterial>,
+) {
+    let plan = build_windcliff_rampart_plan(scene);
+    let ashlar_plinth =
+        tex.flagstone
+            .to_material(materials, Color::srgb(0.36, 0.35, 0.34), 0.90, 0.0);
+    let ember_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(1.0, 0.52, 0.14),
+        emissive: LinearRgba::new(6.8, 2.35, 0.38, 1.0),
+        unlit: true,
+        ..default()
+    });
+    let flame_cone = meshes.add(Cone::new(0.24, 0.56));
+    let flame_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(1.0, 0.72, 0.24, 0.90),
+        emissive: LinearRgba::new(7.4, 3.4, 0.46, 1.0),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        ..default()
+    });
+
+    // 1. Stepped battered plinths & horizontal carved limestone stringcourses
+    for course in &plan.masonry_courses {
+        let mat = if course.is_plinth {
+            ashlar_plinth.clone()
+        } else {
+            stone_cap.clone()
+        };
+        commands.spawn((
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(mat),
+            Transform::from_translation(course.center).with_scale(course.scale),
+        ));
+    }
+
+    // 2. Layered ashlar + overhanging limestone-capstone Song crenelated merlons (`女墙垛口`)
+    for merlon in &plan.merlons {
+        let body_h = merlon.height * 0.80;
+        let cap_h = merlon.height * 0.20;
+        commands.spawn((
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(stone_dark.clone()),
+            Transform::from_xyz(
+                merlon.base_pos.x,
+                merlon.base_pos.y + body_h * 0.5,
+                merlon.base_pos.z,
+            )
+            .with_scale(Vec3::new(merlon.width_x, body_h, merlon.depth_z)),
+        ));
+        commands.spawn((
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(stone_cap.clone()),
+            Transform::from_xyz(
+                merlon.base_pos.x,
+                merlon.base_pos.y + body_h + cap_h * 0.5,
+                merlon.base_pos.z,
+            )
+            .with_scale(Vec3::new(
+                merlon.width_x + 0.16,
+                cap_h,
+                merlon.depth_z + 0.14,
+            )),
+        ));
+    }
+
+    // 3. Curved-eave Northern Song Rampart Watchtowers & Barbican Gatehouse (`敌楼飞檐`)
+    for wt in &plan.watchtowers {
+        commands
+            .spawn((
+                Transform::from_translation(wt.base_pos),
+                Visibility::Visible,
+            ))
+            .with_children(|p| {
+                let y_off = if wt.has_plinth {
+                    p.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(ashlar_plinth.clone()),
+                        Transform::from_xyz(0.0, 0.24, 0.0).with_scale(Vec3::new(
+                            wt.span_x + 0.45,
+                            0.48,
+                            wt.span_z + 0.45,
+                        )),
+                    ));
+                    0.48
+                } else {
+                    0.0
+                };
+                let hx = wt.span_x * 0.5 - 0.35;
+                let hz = wt.span_z * 0.5 - 0.35;
+                for &(px, pz) in &[(-hx, -hz), (hx, -hz), (-hx, hz), (hx, hz)] {
+                    p.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(stone_cap.clone()),
+                        Transform::from_xyz(px, y_off + 0.16, pz)
+                            .with_scale(Vec3::new(0.46, 0.32, 0.46)),
+                    ));
+                    p.spawn((
+                        Mesh3d(cyl.clone()),
+                        MeshMaterial3d(lacquer_red.clone()),
+                        Transform::from_xyz(px, y_off + wt.post_height * 0.5, pz)
+                            .with_scale(Vec3::new(0.15, wt.post_height, 0.15)),
+                    ));
+                }
+                // Perimeter eaves lintel beams (`额枋`) tying all 4 crimson columns together
+                let beam_y = y_off + wt.post_height - 0.18;
+                for &bz in &[-hz, hz] {
+                    p.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(timber_dark.clone()),
+                        Transform::from_xyz(0.0, beam_y, bz)
+                            .with_scale(Vec3::new(wt.span_x, 0.30, 0.24)),
+                    ));
+                }
+                for &bx in &[-hx, hx] {
+                    p.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(timber_dark.clone()),
+                        Transform::from_xyz(bx, beam_y, 0.0)
+                            .with_scale(Vec3::new(0.24, 0.30, wt.span_z)),
+                    ));
+                }
+                spawn_curved_song_roof(
+                    p,
+                    meshes,
+                    cube,
+                    roof_mat.clone(),
+                    timber_dark.clone(),
+                    lacquer_red.clone(),
+                    stone_dark.clone(),
+                    gold_trim.clone(),
+                    wt.span_x + 1.5,
+                    wt.span_z + 1.5,
+                    y_off + wt.post_height,
+                    wt.roof_ridge,
+                    true,
+                );
+            });
+    }
+
+    // 4. Sculpted iron tripod rampart braziers + glowing coals + warm illumination
+    for br in &plan.braziers {
+        commands
+            .spawn((Transform::from_translation(br.pos), Visibility::Visible))
+            .with_children(|p| {
+                p.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(stone_cap.clone()),
+                    Transform::from_xyz(0.0, 0.14, 0.0).with_scale(Vec3::new(0.86, 0.28, 0.86)),
+                ));
+                p.spawn((
+                    Mesh3d(cyl.clone()),
+                    MeshMaterial3d(iron_dark.clone()),
+                    Transform::from_xyz(0.0, 0.62, 0.0).with_scale(Vec3::new(0.38, 0.56, 0.38)),
+                ));
+                p.spawn((
+                    Mesh3d(cyl.clone()),
+                    MeshMaterial3d(gold_trim.clone()),
+                    Transform::from_xyz(0.0, 0.92, 0.0).with_scale(Vec3::new(0.46, 0.10, 0.46)),
+                ));
+                p.spawn((
+                    Mesh3d(cyl.clone()),
+                    MeshMaterial3d(ember_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.99, 0.0).with_scale(Vec3::new(0.32, 0.09, 0.32)),
+                ));
+                p.spawn((
+                    Mesh3d(flame_cone.clone()),
+                    MeshMaterial3d(flame_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 1.24, 0.0),
+                ));
+                if br.emit_light {
+                    p.spawn((
+                        PointLight {
+                            color: Color::srgb(1.0, 0.60, 0.24),
+                            intensity: 420_000.0,
+                            range: 18.0,
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 1.75, 0.0),
+                    ));
+                }
+            });
+    }
+
+    // 5. Fluttering Northern Song crimson-and-gold rampart war banners (`RaidBannerWave`)
+    for bn in &plan.banners {
+        commands.spawn((
+            Mesh3d(cyl.clone()),
+            MeshMaterial3d(timber_dark.clone()),
+            Transform::from_xyz(
+                bn.pole_base.x,
+                bn.pole_base.y + bn.pole_height * 0.5,
+                bn.pole_base.z,
+            )
+            .with_scale(Vec3::new(0.08, bn.pole_height, 0.08)),
+        ));
+        commands.spawn((
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(gold_trim.clone()),
+            Transform::from_xyz(
+                bn.pole_base.x + 0.46,
+                bn.pole_base.y + bn.pole_height - 0.18,
+                bn.pole_base.z,
+            )
+            .with_scale(Vec3::new(0.96, 0.09, 0.09)),
+        ));
+        commands.spawn((
+            RaidBannerWave { phase: bn.phase },
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(lacquer_red.clone()),
+            Transform::from_xyz(
+                bn.pole_base.x + 0.48,
+                bn.pole_base.y + bn.pole_height - 1.48,
+                bn.pole_base.z,
+            )
+            .with_scale(Vec3::new(0.92, 2.45, 0.055)),
+        ));
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1237,6 +1743,24 @@ pub fn spawn_raid_zones_and_chests(
                 }
             });
     }
+
+    // --- VIS-05: Layered Song-Dynasty Masonry Ramparts, Merlons, Watchtowers & Braziers at Windcliff Citadel (R07) ---
+    spawn_windcliff_song_ramparts(
+        commands,
+        meshes,
+        materials,
+        tex,
+        scene,
+        &cube,
+        &cyl,
+        &stone_dark,
+        &stone_cap,
+        &timber_dark,
+        &lacquer_red,
+        &iron_dark,
+        &gold_trim,
+        &roof_mat,
+    );
 }
 
 #[allow(clippy::type_complexity)]
@@ -1502,6 +2026,72 @@ pub fn sync_maze_mechanisms(
             }
         } else {
             *vis = Visibility::Hidden;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jianghu_core::RngService;
+
+    #[test]
+    fn vis05_windcliff_ramparts_upgrade_bare_cuboids_to_layered_song_masonry_and_clear_gates() {
+        let mut rng = RngService::new(0x5096_2026);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let plan = build_windcliff_rampart_plan(&scene);
+
+        assert!(
+            plan.masonry_courses.len() >= 18,
+            "expected layered plinths & stringcourses across Windcliff tiers, got {}",
+            plan.masonry_courses.len()
+        );
+        assert!(
+            plan.masonry_courses.iter().any(|c| c.is_plinth)
+                && plan.masonry_courses.iter().any(|c| !c.is_plinth),
+            "must include both battered granite plinths and carved limestone stringcourses"
+        );
+        assert!(
+            plan.merlons.len() >= 40,
+            "expected >= 40 Song crenelated merlons along barbican & ramparts, got {}",
+            plan.merlons.len()
+        );
+        assert!(
+            plan.watchtowers.len() >= 5,
+            "expected >= 5 curved-eave Song watchtower pavilions, got {}",
+            plan.watchtowers.len()
+        );
+        assert!(
+            plan.braziers.len() >= 10 && plan.braziers.iter().filter(|b| b.emit_light).count() >= 6,
+            "expected warm rampart braziers with point lights"
+        );
+        assert!(
+            plan.banners.len() >= 10,
+            "expected fluttering Song war banners along Windcliff ramparts"
+        );
+
+        // Portcullis gatehouse archway (`x: -127..-121, z: -86`) must stay strictly unobstructed!
+        for merlon in &plan.merlons {
+            let blocks_portcullis = (-127.0..=-121.0).contains(&merlon.base_pos.x)
+                && (-87.0..=-85.0).contains(&merlon.base_pos.z)
+                && merlon.base_pos.y < 4.5;
+            assert!(
+                !blocks_portcullis,
+                "merlon at {:?} must not block Windcliff barbican portcullis",
+                merlon.base_pos
+            );
+            // Must never obstruct any Windcliff ramp stairway approach
+            for rmp in &scene.terrain_ramps {
+                let in_ramp = merlon.base_pos.x >= m(rmp.min_x) - 0.5
+                    && merlon.base_pos.x <= m(rmp.max_x) + 0.5
+                    && merlon.base_pos.z >= m(rmp.min_z) - 0.5
+                    && merlon.base_pos.z <= m(rmp.max_z) + 0.5;
+                assert!(
+                    !in_ramp,
+                    "merlon at {:?} overlaps terrain ramp {}",
+                    merlon.base_pos, rmp.id
+                );
+            }
         }
     }
 }

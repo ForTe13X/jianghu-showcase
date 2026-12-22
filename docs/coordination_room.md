@@ -46,7 +46,7 @@ python tools/coordination_room.py --pretty claim `
   --resource path:godot/labs/skeleton_lab/screens/world_screen.gd `
   --resource contract:godot/labs/skeleton_lab/CONTRACT.md `
   --resource full_gut:local `
-  --resource worktree:%USERPROFILE%\Documents\Codex\jianghu-recovery `
+  --resource worktree:C:\Users\yp\Documents\Codex\jianghu-recovery `
   --baseline-sha 0123456789abcdef0123456789abcdef01234567 `
   --baseline-tree 89abcdef0123456789abcdef0123456789abcdef `
   --branch codex/qinghe-recovery-1 `

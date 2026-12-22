@@ -206,7 +206,7 @@ fn seat(roof: Roof, face: usize, f: f32) -> (Vec3, Vec3) {
     (inner, outer - RIM * Vec3::Y)
 }
 
-pub(super) fn rafter_mesh(width: f32, depth: f32, height: f32, ridge: bool) -> Mesh {
+pub fn rafter_mesh(width: f32, depth: f32, height: f32, ridge: bool) -> Mesh {
     let roof = Roof {
         width,
         depth,
@@ -232,6 +232,29 @@ pub(super) fn rafter_mesh(width: f32, depth: f32, height: f32, ridge: bool) -> M
         }
     }
     beams.finish()
+}
+
+/// Paired closed-soffit curved tile shell + 4-side seated timber rafter bank for multi-region
+/// *Yingzao Fashi* roofs across `R01–R31` (preventing open underside gaps on outer buildings).
+#[allow(dead_code)]
+pub struct ClosedSoffitRoofMeshes {
+    pub roof_tiles: Mesh,
+    pub rafters: Mesh,
+}
+
+/// Builds both the watertight closed-soffit tile mesh (with `UV_1` drip-lip tile coordinates)
+/// and the matching 4-face seated timber rafter mesh for any rectangular Song hall or pavilion.
+#[allow(dead_code)]
+pub fn build_closed_soffit_roof_pair(
+    width: f32,
+    depth: f32,
+    height: f32,
+    with_ridge: bool,
+) -> ClosedSoffitRoofMeshes {
+    ClosedSoffitRoofMeshes {
+        roof_tiles: build_curved_song_roof_mesh(width, depth, height, with_ridge),
+        rafters: rafter_mesh(width, depth, height, with_ridge),
+    }
 }
 
 #[cfg(test)]
@@ -329,6 +352,26 @@ mod tests {
                     assert!(b.y >= a.y && (t == 0.5 || b.y > a.y));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn multi_region_closed_soffit_4_rafter_roofs_stay_watertight_across_outer_city_spans() {
+        // Representative Northern Song building spans across Qinghe, West Lake, Chengdu,
+        // Jianmen Pass, Jingdezhen, and M102 outer macro cutaway eaves (`R14–R31`).
+        let multi_region_spans = [
+            (13.96_f32, 4.92_f32, 1.55_f32, true),
+            (16.36, 4.78, 1.65, true),
+            (15.56, 3.84, 1.48, true),
+            (8.6, 8.6, 2.20, true),
+            (12.4, 6.2, 1.75, false),
+        ];
+        for (w, d, h, ridge) in multi_region_spans {
+            let pair = build_closed_soffit_roof_pair(w, d, h, ridge);
+            closed(&pair.roof_tiles, 1728);
+            closed(&pair.rafters, 768);
+            assert!(pair.roof_tiles.attribute(Mesh::ATTRIBUTE_UV_1).is_some());
+            assert!(pair.rafters.attribute(Mesh::ATTRIBUTE_UV_1).is_none());
         }
     }
 }

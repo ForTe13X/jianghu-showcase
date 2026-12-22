@@ -1,8 +1,16 @@
+import math
+import tempfile
 import unittest
+import wave
+from pathlib import Path
+
+import numpy as np
 
 from tools.m80_twelve_discipline_critic import (
+    analyze_wav_audio,
     evaluate_twelve_disciplines,
     parse_combat_critic_stdout,
+    score_sfx_acoustic,
 )
 
 
@@ -73,6 +81,58 @@ class TestM80TwelveDisciplineCritic(unittest.TestCase):
         self.assertIn("MARTIAL_ARTS", failed)
         self.assertIn("ACTION_CHOREOGRAPHY", failed)
         self.assertIn("PHYSICS_HITBOX", failed)
+
+    def test_no_hardcoded_96_4_and_rejects_silent_or_clipped_audio(self):
+        # Source file must never hardcode `96.4` for SFX score
+        src = (Path(__file__).resolve().parent.parent / "m80_twelve_discipline_critic.py").read_text(encoding="utf-8")
+        self.assertNotIn("96.4", src)
+
+        # Unmeasured stream-header-only audio is capped at 85.0 and explicitly marked unmeasured
+        header_only = {"has_audio": True, "audio_codec": "aac", "sample_rate": 48000, "channels": 2, "audio_kbps": 320.0}
+        sc_hdr, ok_hdr, ev_hdr = score_sfx_acoustic(header_only, strict_audio_measurement=False)
+        self.assertLessEqual(sc_hdr, 85.0)
+        self.assertIn("UNMEASURED_WAVEFORM", ev_hdr)
+        self.assertTrue(ok_hdr)
+        # Under strict measurement mode, unmeasured waveform MUST FAIL
+        _, ok_strict, _ = score_sfx_acoustic(header_only, strict_audio_measurement=True)
+        self.assertFalse(ok_strict)
+
+        # Silent audio track (48kHz stereo 320kbps header, but -82 dB silence) MUST FAIL!
+        silent = {**header_only, "mean_volume_db": -82.0, "max_volume_db": -78.0}
+        sc_sil, ok_sil, ev_sil = score_sfx_acoustic(silent)
+        self.assertFalse(ok_sil)
+        self.assertLess(sc_sil, 40.0)
+        self.assertIn("SILENT_AUDIO", ev_sil)
+
+        # Hard-clipped audio track (peak 0.0 dB, 4% clipped samples) MUST FAIL!
+        clipped = {**header_only, "mean_volume_db": -6.0, "max_volume_db": 0.0, "clipped_pct": 4.2}
+        sc_clp, ok_clp, ev_clp = score_sfx_acoustic(clipped)
+        self.assertFalse(ok_clp)
+        self.assertIn("CLIPPED_AUDIO", ev_clp)
+
+        # Real measured WAV waveform with healthy loudness (-14..-16 dB) and headroom (-2 dB) earns high measured score
+        scratch = Path(r"E:\tmp\jianghu")
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="m80_wav_", dir=str(scratch)) as td:
+            wav_p = Path(td) / "healthy.wav"
+            sr = 48000
+            t = np.arange(sr // 2, dtype=np.float64) / sr
+            # Modulated two-tone percussion/guqin envelope (healthy crest factor ~10-12 dB, peak ~0.65)
+            env = np.exp(-3.5 * (t % 0.25))
+            sig = 0.65 * env * (0.7 * np.sin(2.0 * math.pi * 220.0 * t) + 0.3 * np.sin(2.0 * math.pi * 660.0 * t))
+            pcm = np.stack([sig, sig * 0.92], axis=-1)
+            pcm_i16 = np.clip(pcm * 32767.0, -32767, 32767).astype(np.int16)
+            with wave.open(str(wav_p), "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(pcm_i16.tobytes())
+            measured = analyze_wav_audio(wav_p)
+            self.assertTrue(measured["audio_measured"])
+            sc_ok, ok_ok, ev_ok = score_sfx_acoustic(measured, strict_audio_measurement=True)
+            self.assertTrue(ok_ok, ev_ok)
+            self.assertGreater(sc_ok, 90.0)
+            self.assertIn("MEASURED_OK", ev_ok)
 
 
 if __name__ == "__main__":

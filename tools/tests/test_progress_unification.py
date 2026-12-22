@@ -767,6 +767,154 @@ class TestCriticRatchetPolicyGate(unittest.TestCase):
         written = json.loads(ratchet_out.read_text(encoding="utf-8"))
         self.assertEqual(cr.validate_monotonic_transition(old_policy, written), [])
 
+    def test_live_frames_dir_ratchet_rejects_occluded_and_blown_live_captures(self) -> None:
+        """Dual-Truth V2: `--live-frames-dir` evaluates real PNGs and FAILS on occluded/blown/UI-leak captures."""
+        import numpy as np
+        from PIL import Image
+
+        live_dir = self.tmp / "live_frames"
+        live_dir.mkdir()
+
+        # Synthetic bad capture: near-camera flat clay occlusion + blown whiteout patch
+        rng = np.random.default_rng(991)
+        arr = (rng.uniform(0.25, 0.72, (360, 640, 3)) * 255).astype(np.uint8)
+        arr[40:320, 120:520] = np.array([150, 125, 108], dtype=np.uint8)  # huge flat occluder
+        arr[10:90, 20:180] = np.array([254, 253, 250], dtype=np.uint8)    # blown RGB>245 signage
+        Image.fromarray(arr, "RGB").save(live_dir / "shot_00.png")
+
+        ui_json = self.tmp / "ui_layout.json"
+        ui_json.write_text(
+            json.dumps(
+                {
+                    "locale": "zh",
+                    "ui_boxes": [
+                        {"id": "pill_a", "x": 100, "y": 100, "w": 120, "h": 30},
+                        {"id": "pill_b", "x": 160, "y": 110, "w": 120, "h": 30},
+                    ],
+                    "ui_texts": ["汴京路 (M96) PBR+GI SRTM"],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        # CLI `--live-frames-dir --live-only` MUST exit 1 and flag Dual-Truth V2 regressions!
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "tools" / "check_critic_ratchet.py"),
+                "--policy",
+                str(self.policy_path),
+                "--live-frames-dir",
+                str(live_dir),
+                "--live-ui-layout",
+                str(ui_json),
+                "--live-only",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("SOURCE: LIVE_FRAMES_ONLY", proc.stdout)
+        self.assertIn("dual_truth_v2_live_gates.max_flat_occlusion_pct", proc.stdout)
+        self.assertIn("dual_truth_v2_live_gates.max_blown_rgb245_pct", proc.stdout)
+        self.assertIn("dual_truth_v2_live_gates.max_ui_aabb_overlaps", proc.stdout)
+        self.assertIn("dual_truth_v2_live_gates.max_zh_locale_dev_tag_leaks", proc.stdout)
+        self.assertIn("VERDICT: FAIL", proc.stdout)
+
+
+class TestStaticCrossCrateWiringAudit(unittest.TestCase):
+    """Tests for `tools/check_progress_sync.py --verify-wiring` (SYS-12)."""
+
+    def setUp(self) -> None:
+        E_TEST_SCRATCH.mkdir(parents=True, exist_ok=True)
+        self.tmp = Path(tempfile.mkdtemp(prefix="wiring_", dir=str(E_TEST_SCRATCH)))
+        self.crates = self.tmp / "crates"
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _seed_crates(self, *, wired_live: bool, only_in_comment_or_test: bool = False) -> None:
+        (self.crates / "jianghu_core" / "src").mkdir(parents=True, exist_ok=True)
+        (self.crates / "jianghu_world" / "src").mkdir(parents=True, exist_ok=True)
+        (self.crates / "jianghu_sim" / "src").mkdir(parents=True, exist_ok=True)
+        (self.crates / "jianghu_client" / "src").mkdir(parents=True, exist_ok=True)
+
+        (self.crates / "jianghu_sim" / "src" / "living_campaign.rs").write_text("pub struct BiopicCampaignState;\n", encoding="utf-8")
+        (self.crates / "jianghu_world" / "src" / "outer_bosses_crypts.rs").write_text("pub struct OuterBossSpec;\n", encoding="utf-8")
+        (self.crates / "jianghu_world" / "src" / "macro_interiors.rs").write_text("pub fn build_macro_city_interior() {}\n", encoding="utf-8")
+        (self.crates / "jianghu_core" / "src" / "resident_dna.rs").write_text("pub struct APoseCalibration45;\n", encoding="utf-8")
+        (self.crates / "jianghu_sim" / "src" / "narrative_exam.rs").write_text("pub struct NarrativeExam;\n", encoding="utf-8")
+
+        if wired_live:
+            (self.crates / "jianghu_sim" / "src" / "sim.rs").write_text(
+                "pub struct SimWorld { pub campaign: BiopicCampaignState, pub boss: OuterBossSpec, pub exam: NarrativeExam }\n",
+                encoding="utf-8",
+            )
+            (self.crates / "jianghu_client" / "src" / "tomb_render.rs").write_text(
+                "pub fn stream_crypt() { let _ = build_all_outer_bosses_and_crypts(); }\n",
+                encoding="utf-8",
+            )
+            (self.crates / "jianghu_client" / "src" / "macro_streaming.rs").write_text(
+                "pub fn stream_rooms() { let _ = build_macro_city_interior(); }\n",
+                encoding="utf-8",
+            )
+            (self.crates / "jianghu_client" / "src" / "chargen_v2.rs").write_text(
+                "pub const SONG_CITIZEN_72J_RIG_REL_PATH: &str = \"x\";\n"
+                "pub fn rig() { let _ = (APoseCalibration45, SynthesisOptions::historical_song_strict()); }\n",
+                encoding="utf-8",
+            )
+            (self.crates / "jianghu_client" / "src" / "actors.rs").write_text(
+                "pub fn spawn_npc() -> &'static str { SONG_CITIZEN_72J_RIG_REL_PATH }\n",
+                encoding="utf-8",
+            )
+        elif only_in_comment_or_test:
+            # Negative control: mentions ONLY in comments or #[cfg(test)] MUST still report ORPHANED!
+            (self.crates / "jianghu_sim" / "src" / "sim.rs").write_text(
+                "// TODO wire BiopicCampaignState and OuterBossSpec and NarrativeExam\n"
+                "#[cfg(test)]\nmod tests { fn t() { let _ = (BiopicCampaignState, OuterBossSpec, NarrativeExam); } }\n",
+                encoding="utf-8",
+            )
+            (self.crates / "jianghu_client" / "src" / "chargen_v2.rs").write_text(
+                "// APoseCalibration45\n#[cfg(test)]\nmod tests { fn t() { let _ = APoseCalibration45; } }\n",
+                encoding="utf-8",
+            )
+            (self.crates / "jianghu_client" / "src" / "macro_streaming.rs").write_text("// build_macro_city_interior\n", encoding="utf-8")
+            (self.crates / "jianghu_client" / "src" / "tomb_render.rs").write_text("// outer_bosses_crypts\n", encoding="utf-8")
+            (self.crates / "jianghu_client" / "src" / "actors.rs").write_text("// SONG_CITIZEN_72J_RIG_REL_PATH\n", encoding="utf-8")
+        else:
+            for rel in (
+                "jianghu_sim/src/sim.rs",
+                "jianghu_client/src/tomb_render.rs",
+                "jianghu_client/src/macro_streaming.rs",
+                "jianghu_client/src/chargen_v2.rs",
+                "jianghu_client/src/actors.rs",
+            ):
+                (self.crates / rel).write_text("pub fn noop() {}\n", encoding="utf-8")
+
+    def test_wired_fixture_passes_static_wiring_audit(self) -> None:
+        self._seed_crates(wired_live=True)
+        res = ps.run_static_wiring_audit(self.crates)
+        self.assertTrue(res.ok, res.to_dict())
+        self.assertEqual(res.orphaned_count, 0)
+        self.assertEqual(res.wired_count, len(ps.WIRING_PROBE_SPECS))
+
+    def test_orphaned_and_comment_or_test_only_modules_fail_wiring_audit(self) -> None:
+        self._seed_crates(wired_live=False, only_in_comment_or_test=True)
+        res = ps.run_static_wiring_audit(self.crates)
+        self.assertFalse(res.ok)
+        self.assertEqual(res.wired_count, 0)
+        self.assertEqual(res.orphaned_count, len(ps.WIRING_PROBE_SPECS))
+
+    def test_live_repo_wiring_audit_honestly_reports_real_wiring_status(self) -> None:
+        res = ps.run_static_wiring_audit(ps.DEFAULT_RUST_CRATES_DIR)
+        by_id = {e.spec.probe_id: e for e in res.entries}
+        self.assertEqual(res.missing_def_count, 0)
+        # Positive control on live repo: historical_song_strict IS wired in chargen_v2.rs
+        self.assertEqual(by_id["m106_song_strict_chargen"].status, "WIRED")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

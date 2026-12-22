@@ -38,8 +38,8 @@ Running `tools/sota_visual_critic.py` + `tools/frame_review_qa.py` alongside dir
 
 ## 3. Artifacts & Visual Proof
 
-- Contact Sheet (16 beats @ 1080p): [m55_contact_sheet.jpg](m55_contact_sheet.jpg)
-- Annotated QA Contact Sheet: [m55_annotated_sheet.jpg](m55_annotated_sheet.jpg)
-- SOTA-Frontier 8-Axis Critic Scorecard: [M55_SOTA_VISUAL_CRITIC.md](M55_SOTA_VISUAL_CRITIC.md)
-- Frame-Review & Track Telemetry QA: [M55_SACRED_MOUNTAINS_QA.md](M55_SACRED_MOUNTAINS_QA.md)
+- Contact Sheet (16 beats @ 1080p): [m55_contact_sheet.jpg](file:///e:/Documents/Dev/Jianghu/reports/bevy_showcase/m55_contact_sheet.jpg)
+- Annotated QA Contact Sheet: [m55_annotated_sheet.jpg](file:///e:/Documents/Dev/Jianghu/reports/bevy_showcase/m55_annotated_sheet.jpg)
+- SOTA-Frontier 8-Axis Critic Scorecard: [M55_SOTA_VISUAL_CRITIC.md](file:///e:/Documents/Dev/Jianghu/reports/bevy_showcase/M55_SOTA_VISUAL_CRITIC.md)
+- Frame-Review & Track Telemetry QA: [M55_SACRED_MOUNTAINS_QA.md](file:///e:/Documents/Dev/Jianghu/reports/bevy_showcase/M55_SACRED_MOUNTAINS_QA.md)
 - Full 24.0 s 1080p Captured MP4 (local gitignored): `reports/bevy_showcase/jianghu_m55_sacred_mountains.mp4`

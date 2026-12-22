@@ -222,7 +222,7 @@ def temples(ch, cloth, joint, h):
         cloth.add(p, joint, uv, col, flip=True)
 
 
-def scalp(ch, joint, h):
+def scalp(ch, joint, h, *, sideburns: bool = False):
     # The hairline clears the ears, narrowing into the temples. Slight
     # variation across combed locks, continuous through the rear seam.
     ang = np.linspace(-np.pi, np.pi, 113)[None, :]
@@ -233,11 +233,16 @@ def scalp(ch, joint, h):
                       13., 18., 9., -11., -37., -52., -65.])
     if ch.seller:
         line -= 4.*np.clip(np.cos(ang), 0, 1)
+    if sideburns:
+        # Full sideburn & temple coverage extending cleanly under the official Futou rim (closes VIS-09 bald gap!)
+        temple_ext = ease(.78, 1.06, a) * ease(1.52, 1.32, a)
+        line -= 16.0 * temple_ext
+        line -= 5.0 * np.clip(np.cos(ang), 0, 1)
     line += .87*np.sin(10*ang) + .58*np.sin(27*ang) + 1.16*np.sin(3*ang)
     row = np.array([0., .008, .023, .048, .076, .11, .16, .21, .26, .34,
                     .42, .5, .58, .65, .72, .78, .83, .87, .90, .93, .96,
                     .975, .987, .995, 1.])[:, None]
-    height = 124. if ch.seller else 127.
+    height = 122. if sideburns else (124. if ch.seller else 127.)
     y = line + (height - line)*row
     # Dimensions derived from the transverse sections, including the nape.
     ys = [-72., -52., -25., 0., 22., 42., 60., 76., 90., 103., 114., 121., 124.]
@@ -261,8 +266,9 @@ def scalp(ch, joint, h):
     c.add(p, joint, uv, color, seam=True)
     locks(ch, c, p, joint)
     feather(ch, c, p, joint, h)
-    if not ch.seller:
+    if not ch.seller and not sideburns:
         temples(ch, c, joint, h)
+    if not ch.seller:
         material = ch.doc["materials"][ch.prim("SongHairCap")["material"]]
         material["pbrMetallicRoughness"].update(
             baseColorFactor=[.026, .028, .043, 1.], metallicFactor=0., roughnessFactor=.68)
@@ -546,6 +552,14 @@ def scholar(ch):
     cap.add(p, joint, uv, colors, seam=True)
     cap.put(ch, "DongpoJin")
     silk(ch, "DongpoJin")
+
+
+def constable(ch):
+    """Build full matte skull & extended sideburn coverage cleanly tucked under Zhan's Futou."""
+    require(ch.role == "constable_zhan", "wrong head for constable scalp")
+    joint = np.eye(27)[ch.bones.index("Head")]
+    h = 1710.6  # exact midpoint between Zhan's left/right eyes
+    scalp(ch, joint, h, sideburns=True)
 
 
 def crown(ch):

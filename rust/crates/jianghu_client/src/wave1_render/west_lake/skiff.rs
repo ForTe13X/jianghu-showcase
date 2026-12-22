@@ -343,16 +343,61 @@ fn obscures_passenger(boat: &Transform, feet: Vec3, ray: Vec3, projection: &Proj
     )
 }
 
+/// Minimum consecutive simulation ticks (`>= 12` ticks = `200 ms` at 60 Hz) required before
+/// flipping the West Lake skiff canopy cutaway state, eliminating single-frame bobbing flicker (`VIS-23`).
+pub(crate) const CANOPY_HYSTERESIS_TICKS: u16 = 12;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CanopyHysteresis {
+    initialized: bool,
+    hidden: bool,
+    pending_ticks: u16,
+    last_sim_tick: Option<u64>,
+}
+
+impl CanopyHysteresis {
+    pub(crate) fn step(&mut self, engaged: bool, want_hidden: bool, sim_tick: u64) -> bool {
+        if !engaged {
+            *self = Self::default();
+            return false;
+        }
+        if !self.initialized {
+            self.initialized = true;
+            self.hidden = want_hidden;
+            self.pending_ticks = 0;
+            self.last_sim_tick = Some(sim_tick);
+            return self.hidden;
+        }
+        let delta = self
+            .last_sim_tick
+            .map_or(1, |prev| sim_tick.saturating_sub(prev))
+            .min(u64::from(u16::MAX)) as u16;
+        self.last_sim_tick = Some(sim_tick);
+        if want_hidden == self.hidden {
+            self.pending_ticks = 0;
+        } else {
+            self.pending_ticks = self.pending_ticks.saturating_add(delta);
+            if self.pending_ticks >= CANOPY_HYSTERESIS_TICKS {
+                self.hidden = want_hidden;
+                self.pending_ticks = 0;
+            }
+        }
+        self.hidden
+    }
+}
+
 // Only the passenger skiff opens for the overhead playing camera.
 // Perspective shots enter through an existing opening.
 pub(crate) fn reveal_passenger(
     sim: Res<crate::SimRes>,
     cameras: Query<(&Transform, &Projection), PlayerCamera>,
+    mut hysteresis: Local<CanopyHysteresis>,
     mut roof: Query<&mut Visibility, With<BoatRoof>>,
 ) {
     let w = &sim.0;
-    let hidden = w.active_region == WorldRegionId::LinanWestLake
-        && w.festivals.west_pier.engaged()
+    let engaged =
+        w.active_region == WorldRegionId::LinanWestLake && w.festivals.west_pier.engaged();
+    let want_hidden = engaged
         && w.festivals.lantern_boats.first().is_some_and(|boat| {
             let p = &w.player;
             let feet = Vec3::new(m(p.x_mm), m(p.elevation_mm), m(p.z_mm));
@@ -362,6 +407,7 @@ pub(crate) fn reveal_passenger(
                 .iter()
                 .any(|(cam, projection)| obscures_passenger(&tf, feet, *cam.back(), projection))
         });
+    let hidden = hysteresis.step(engaged, want_hidden, w.tick);
     let target = if hidden {
         Visibility::Hidden
     } else {
@@ -718,5 +764,51 @@ mod tests {
                 assert!(t.iter().flatten().all(|n| n.is_finite()));
             }
         }
+    }
+
+    #[test]
+    fn vis23_canopy_hysteresis_requires_at_least_12_ticks_to_prevent_flicker() {
+        const { assert!(CANOPY_HYSTERESIS_TICKS >= 12) };
+        let mut h = CanopyHysteresis::default();
+        // Initial engage adopts exact sightline state on tick 100
+        assert!(!h.step(true, false, 100));
+
+        // 11 consecutive ticks requesting hidden must NOT flicker the canopy
+        for dt in 1..12u64 {
+            assert!(
+                !h.step(true, true, 100 + dt),
+                "canopy flipped early at tick delta {dt} (< {CANOPY_HYSTERESIS_TICKS})"
+            );
+        }
+        // Returning to false resets pending debounce counter cleanly
+        assert!(!h.step(true, false, 112));
+        for dt in 1..12u64 {
+            assert!(!h.step(true, true, 112 + dt));
+        }
+        // Tick 12 consecutive flips cleanly to hidden!
+        assert!(h.step(true, true, 124));
+
+        // Alternating wave-roll flicker never flips back early
+        for k in 1..=20u64 {
+            let want = k % 2 == 0;
+            assert!(
+                h.step(true, want, 124 + k),
+                "rapid wave-roll oscillation flickered canopy at step {k}"
+            );
+        }
+
+        // Sustained 12 ticks clear restores canopy cleanly
+        for dt in 1..12u64 {
+            assert!(h.step(true, false, 144 + dt));
+        }
+        assert!(!h.step(true, false, 156));
+
+        // Disengaging pier immediately resets state
+        assert!(!h.step(true, true, 157)); // not yet 12
+        for dt in 1..=12u64 {
+            let _ = h.step(true, true, 157 + dt);
+        }
+        assert!(h.step(true, true, 170)); // confirmed hidden after 12+ ticks
+        assert!(!h.step(false, true, 175));
     }
 }

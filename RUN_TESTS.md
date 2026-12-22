@@ -15,7 +15,7 @@ Run from the repository root. Use Godot 4.6.2-stable, the bundled GUT 9.6.0, and
 | Domain JSON / IDs | Content linter, actual loader and consumer tests. Local UI/event tokens are not automatically global content IDs. |
 | Third-party asset / tool | Source and dependency review; build/runtime checks for its consumer, not blanket approval. |
 
-## Existing checks
+## Existing checks — 9 automated gates (7 Python + `--import` + GUT)
 
 ```text
 python tools/check_gd.py
@@ -27,6 +27,15 @@ python tools/check_docs.py
 python tools/check_status_freshness.py
 godot --headless --path godot --import --quit
 godot --headless --path godot -s res://addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gexit
+```
+
+Bevy 3D / unified progress governance checks (separate from the Godot baseline above):
+
+```text
+python tools/check_progress_sync.py
+python tools/check_progress_sync.py --verify-wiring
+python tools/check_critic_ratchet.py
+python tools/unified_progress_dashboard.py --check --strict
 ```
 
 `check_gd.py`, `check_rng.py` and `check_lab_boundary.py` accept changed file paths. Use their actual CLI for optional arguments; do not invent flags. Full scans remain useful at integration points, not a documentation-writing quota.

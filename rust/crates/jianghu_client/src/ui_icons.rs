@@ -1,15 +1,17 @@
-//! Procedural **Northern Song Ink-Wash × Gilt-Cloisonné Artistic Icon Bakery** (`96 × 96` RGBA).
+//! Procedural **Northern Song Ink-Wash × Gilt-Cloisonné Artistic Icon Bakery** (`128 × 128` RGBA).
 //!
-//! Synthesizes 29 crisp, anti-aliased artistic UI emblems directly into Bevy `Assets<Image>` at
-//! startup (`< 12 ms`, 100% deterministic, zero binary asset bloat) for the *Tianlong Babu* ×
-//! *Tale of Wuxia: The Pre-Sequel* Equipment Paperdoll, Hover Exposition Card, Skill Book, Gem Box,
-//! Bag Stash, Curios & Cultivation Menus.
+//! Synthesizes 70 distinct, anti-aliased artistic UI emblems directly into Bevy `Assets<Image>` at
+//! startup (100% deterministic, zero binary asset bloat) covering all 8 equipment slots, 9 gems,
+//! 8 martial skill categories, 4 misc/curio icons, 6 Song gastronomy categories, 8 biopic
+//! medallions, all **6 `WeaponClass` silhouettes**, all **17 `MaterialKind` botanical/ore/culinary
+//! silhouettes**, and all **4 `MenpaiId` sect emblems**.
 
 use bevy::{
     asset::RenderAssetUsages,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
+use jianghu_core::{MATERIAL_COUNT, MaterialKind, MenpaiId, WeaponClass};
 
 const ICON_SZ: usize = 128;
 
@@ -28,6 +30,15 @@ pub struct WuxiaIconAtlas {
     /// M41 8 Culinary Biopic & Bergson-Spinoza Philosophy Medallions
     /// (`VillageHearth`, `WokMastery`, `ExtremeFrontier`, `ViceroyHeist`, `KitchenRomance`, `PowerWebEnvy`, `BergsonDuree`, `SpinozaConatus`).
     pub biopic: [Handle<Image>; 8],
+    /// VIS-22 / B8: 6 distinct Northern Song `WeaponClass` silhouettes (`Jian`, `Dadao`, `Qiang`, `Tiegon`, `Tieshan`, `Shuangbi`).
+    #[allow(dead_code)]
+    pub weapons: [Handle<Image>; 6],
+    /// VIS-22 / B8: 17 distinct `MaterialKind` silhouettes (`Honeysuckle`..`SnowPear`).
+    #[allow(dead_code)]
+    pub materials: [Handle<Image>; MATERIAL_COUNT],
+    /// VIS-22 / B8: 4 distinct `MenpaiId` sect emblems (`Gaibang`, `DaliTianlong`, `Wudang`, `Xiaoyao`).
+    #[allow(dead_code)]
+    pub menpai: [Handle<Image>; 4],
     /// M43 512×512 procedural *Qianli Jiangshan* (`千里江山图`) Song mineral ink-wash mountain scroll
     /// backdrop for the live 3D Character Portrait Studio inside `KeyC`.
     pub portrait_backdrop: Handle<Image>,
@@ -97,6 +108,39 @@ impl WuxiaIconAtlas {
             bake_icon(images, paint_biopic_bergson_cone),
             bake_icon(images, paint_biopic_spinoza_sun),
         ];
+        let weapons = [
+            bake_icon(images, paint_weapon_jian),
+            bake_icon(images, paint_weapon_dadao),
+            bake_icon(images, paint_weapon_qiang),
+            bake_icon(images, paint_weapon_tiegon),
+            bake_icon(images, paint_weapon_tieshan),
+            bake_icon(images, paint_weapon_shuangbi),
+        ];
+        let materials = [
+            bake_icon(images, paint_mat_honeysuckle),
+            bake_icon(images, paint_mat_wild_ginseng),
+            bake_icon(images, paint_mat_purple_reishi),
+            bake_icon(images, paint_mat_bamboo_shoot),
+            bake_icon(images, paint_mat_canal_carp),
+            bake_icon(images, paint_mat_lotus_root),
+            bake_icon(images, paint_mat_cold_iron_ore),
+            bake_icon(images, paint_mat_cinnabar_ore),
+            bake_icon(images, paint_mat_snow_lotus),
+            bake_icon(images, paint_mat_camel_date),
+            bake_icon(images, paint_mat_mutton_cut),
+            bake_icon(images, paint_mat_longjing_tea),
+            bake_icon(images, paint_mat_star_iron_shard),
+            bake_icon(images, paint_mat_amber_resin),
+            bake_icon(images, paint_mat_honey_peach),
+            bake_icon(images, paint_mat_mandarin_orange),
+            bake_icon(images, paint_mat_snow_pear),
+        ];
+        let menpai = [
+            bake_icon(images, paint_menpai_gaibang),
+            bake_icon(images, paint_menpai_dali_tianlong),
+            bake_icon(images, paint_menpai_wudang),
+            bake_icon(images, paint_menpai_xiaoyao),
+        ];
         let portrait_backdrop = bake_portrait_backdrop(images);
         let drawer_silk_backdrop = bake_drawer_silk_backdrop(images);
         Self {
@@ -106,9 +150,44 @@ impl WuxiaIconAtlas {
             misc,
             gastro,
             biopic,
+            weapons,
+            materials,
+            menpai,
             portrait_backdrop,
             drawer_silk_backdrop,
         }
+    }
+
+    #[inline]
+    #[allow(dead_code)]
+    pub fn weapon_icon(&self, class: WeaponClass) -> &Handle<Image> {
+        &self.weapons[class as usize]
+    }
+
+    #[inline]
+    #[allow(dead_code)]
+    pub fn material_icon(&self, kind: MaterialKind) -> &Handle<Image> {
+        &self.materials[kind as usize]
+    }
+
+    #[inline]
+    #[allow(dead_code)]
+    pub fn menpai_icon(&self, menpai: MenpaiId) -> &Handle<Image> {
+        &self.menpai[menpai as usize]
+    }
+
+    #[inline]
+    #[allow(dead_code)]
+    pub const fn total_unique_icons(&self) -> usize {
+        self.equip.len()
+            + self.gems.len()
+            + self.skills.len()
+            + self.misc.len()
+            + self.gastro.len()
+            + self.biopic.len()
+            + self.weapons.len()
+            + self.materials.len()
+            + self.menpai.len()
     }
 }
 
@@ -1123,4 +1202,769 @@ fn bake_drawer_silk_backdrop(images: &mut Assets<Image>) -> Handle<Image> {
         RenderAssetUsages::RENDER_WORLD,
     );
     images.add(img)
+}
+
+// =============================================================================
+// VIS-22 / B8: 6 Distinct Northern Song Weapon Class Silhouettes
+// =============================================================================
+
+fn paint_weapon_jian(x: f32, y: f32) -> [f32; 4] {
+    // `青霜长剑` — slender double-edged straight Song Jian with jade pommel & frost-cyan qi slash
+    let mut c = ink_canvas(x, y, [0.30, 0.86, 0.96]);
+    let u = (x + y) * std::f32::consts::FRAC_1_SQRT_2;
+    let v = (y - x) * std::f32::consts::FRAC_1_SQRT_2;
+    let arc = (1.0 - sstep(0.02, 0.13, ((x - 0.14).hypot(y - 0.14) - 0.62).abs()))
+        * sstep(-0.15, 0.55, u);
+    c = blend(c, [0.46, 0.96, 1.0], arc * 0.54);
+    let bw = (0.078 * (1.0 - ((u + 0.18) / 1.08).clamp(0.0, 1.0) * 0.86)).max(0.010);
+    if u > -0.22 && u < 0.88 {
+        let m = 1.0 - sstep(bw - 0.016, bw + 0.016, v.abs());
+        let ridge = 1.0 - sstep(0.0, 0.018, v.abs());
+        c = blend(
+            c,
+            [
+                0.78 + ridge * 0.22,
+                0.88 + ridge * 0.12,
+                0.95 + ridge * 0.05,
+            ],
+            m,
+        );
+    }
+    let gd = sd_box(u + 0.24, v, 0.048, 0.27);
+    c = blend(c, [0.94, 0.74, 0.28], 1.0 - sstep(-0.014, 0.018, gd));
+    let hilt = sd_box(u + 0.47, v, 0.18, 0.044);
+    c = blend(c, [0.16, 0.26, 0.44], 1.0 - sstep(-0.014, 0.018, hilt));
+    let pom = (u + 0.68).hypot(v) - 0.072;
+    c = blend(c, [0.30, 0.88, 0.72], 1.0 - sstep(-0.014, 0.018, pom));
+    let tas = sd_seg(x, y, -0.49, -0.49, -0.66, -0.18) - 0.028;
+    c = blend(c, [0.90, 0.24, 0.16], 1.0 - sstep(-0.012, 0.018, tas));
+    c
+}
+
+fn paint_weapon_dadao(x: f32, y: f32) -> [f32; 4] {
+    // `斩马大刀` — heavy broad-tipped curved single-edge saber with spine rings & amber cleave arc
+    let mut c = ink_canvas(x, y, [0.98, 0.56, 0.20]);
+    let u = (x + y) * std::f32::consts::FRAC_1_SQRT_2;
+    let v = (y - x) * std::f32::consts::FRAC_1_SQRT_2;
+    let curve_center = 0.09 * ((u + 0.12).max(0.0)).powf(1.6);
+    let belly = 0.10 + 0.13 * ((u + 0.16) / 0.96).clamp(0.0, 1.0).powf(1.2);
+    if u > -0.20 && u < 0.82 {
+        let local_v = v - curve_center;
+        let in_blade = local_v > -0.055 && local_v < belly;
+        let tip_clip = u < 0.74 || local_v < belly * (1.0 - (u - 0.74) / 0.09);
+        if in_blade && tip_clip {
+            let edge_hi = 1.0 - sstep(0.0, 0.055, (belly - local_v).abs());
+            c = blend(
+                c,
+                [
+                    0.56 + edge_hi * 0.40,
+                    0.58 + edge_hi * 0.36,
+                    0.62 + edge_hi * 0.32,
+                ],
+                0.96,
+            );
+        }
+    }
+    // Spine fuller bronze ring-guard + brass pommel ring
+    let gd = sd_box(u + 0.22, v, 0.055, 0.20);
+    c = blend(c, [0.92, 0.68, 0.24], 1.0 - sstep(-0.015, 0.02, gd));
+    let hilt = sd_box(u + 0.46, v, 0.20, 0.056);
+    c = blend(c, [0.42, 0.16, 0.12], 1.0 - sstep(-0.015, 0.02, hilt));
+    let ring = ((u + 0.70).hypot(v) - 0.095).abs() - 0.026;
+    c = blend(c, [0.96, 0.78, 0.30], 1.0 - sstep(-0.012, 0.018, ring));
+    // Flaming cleave arc along outer edge
+    let slash =
+        (1.0 - sstep(0.02, 0.11, ((x + 0.16).hypot(y - 0.22) - 0.66).abs())) * sstep(-0.1, 0.5, u);
+    c = blend(c, [1.0, 0.66, 0.24], slash * 0.65);
+    c
+}
+
+fn paint_weapon_qiang(x: f32, y: f32) -> [f32; 4] {
+    // `银龙长枪` — full-span diagonal spear shaft, leaf-blade silver head & crimson horsehair tassel
+    let mut c = ink_canvas(x, y, [0.92, 0.32, 0.24]);
+    let u = (x + y) * std::f32::consts::FRAC_1_SQRT_2;
+    let v = (y - x) * std::f32::consts::FRAC_1_SQRT_2;
+    // Long seasoned ash-wood spear shaft
+    let shaft = sd_box(u + 0.24, v, 0.68, 0.036);
+    c = blend(c, [0.54, 0.36, 0.18], 1.0 - sstep(-0.012, 0.016, shaft));
+    // Butt cap ferrule
+    let butt = sd_box(u + 0.88, v, 0.06, 0.046);
+    c = blend(c, [0.88, 0.72, 0.30], 1.0 - sstep(-0.012, 0.016, butt));
+    // Crimson horsehair tassel (`红缨`) flaring behind the spearhead
+    let tassel_u = u - 0.34;
+    if tassel_u > -0.18 && tassel_u < 0.06 {
+        let tw = 0.05 + ((-tassel_u + 0.06) / 0.24) * 0.16;
+        let m = 1.0 - sstep(tw - 0.025, tw + 0.025, v.abs());
+        let hair = 0.82 + 0.18 * (v * 42.0).sin();
+        c = blend(c, [0.92 * hair, 0.18 * hair, 0.14 * hair], m * 0.95);
+    }
+    // Leaf-shaped silver-steel spearhead (`枪头`)
+    let head_u = u - 0.44;
+    if head_u > 0.0 && head_u < 0.48 {
+        let hw = (0.13 * (head_u / 0.14).min(1.0) * (1.0 - ((head_u - 0.12).max(0.0) / 0.36)))
+            .max(0.010);
+        let m = 1.0 - sstep(hw - 0.016, hw + 0.016, v.abs());
+        let ridge = 1.0 - sstep(0.0, 0.02, v.abs());
+        c = blend(c, [0.84 + ridge * 0.16, 0.90 + ridge * 0.10, 0.96], m);
+    }
+    c
+}
+
+fn paint_weapon_tiegon(x: f32, y: f32) -> [f32; 4] {
+    // `打狗盘龙棍` — emerald bamboo-iron segmented staff with brass nodes & coiled dragon aura
+    let mut c = ink_canvas(x, y, [0.24, 0.90, 0.56]);
+    let u = (x + y) * std::f32::consts::FRAC_1_SQRT_2;
+    let v = (y - x) * std::f32::consts::FRAC_1_SQRT_2;
+    let staff = sd_box(u, v, 0.84, 0.058);
+    let shade = 0.78 + 0.26 * (1.0 - (v / 0.06).abs()).clamp(0.0, 1.0);
+    c = blend(
+        c,
+        [0.18 * shade, 0.66 * shade, 0.38 * shade],
+        1.0 - sstep(-0.015, 0.02, staff),
+    );
+    // Bamboo & brass ferrule node rings along the staff
+    for nu in [-0.78f32, -0.36, 0.0, 0.36, 0.78] {
+        let node = sd_box(u - nu, v, 0.032, 0.076);
+        c = blend(c, [0.94, 0.76, 0.30], 1.0 - sstep(-0.012, 0.016, node));
+    }
+    // Coiling golden dragon qi ribbon wrapping the staff
+    let wave_v = (u * 7.5).sin() * 0.24;
+    if u.abs() < 0.72 {
+        let rib = (v - wave_v).abs();
+        c = blend(
+            c,
+            [0.98, 0.86, 0.38],
+            (1.0 - sstep(0.016, 0.044, rib)) * 0.82,
+        );
+    }
+    c
+}
+
+fn paint_weapon_tieshan(x: f32, y: f32) -> [f32; 4] {
+    // `逍遥铁扇` — open 7-rib folding iron war-fan with Song ink landscape & golden spokes
+    let mut c = ink_canvas(x, y, [0.34, 0.84, 0.78]);
+    let ox = x;
+    let oy = y + 0.46;
+    let r = ox.hypot(oy);
+    let ang = oy.atan2(ox) - std::f32::consts::FRAC_PI_2;
+    let in_sector = ang.abs() < 1.08 && r > 0.28 && r < 0.94;
+    if in_sector {
+        let leaf_a = (1.0 - sstep(0.90, 0.95, r))
+            * sstep(0.27, 0.32, r)
+            * (1.0 - sstep(1.02, 1.09, ang.abs()));
+        // Delicate ink-wash mountain band painted across the silk fan leaf
+        let mtn = 0.62 + 0.08 * (ang * 5.0).sin() + 0.04 * (ang * 11.0).cos();
+        let is_mtn = r < mtn;
+        let leaf_col = if is_mtn {
+            [0.24, 0.44, 0.48]
+        } else {
+            [0.92, 0.88, 0.78]
+        };
+        c = blend(c, leaf_col, leaf_a * 0.95);
+        // Razor steel outer rim on the iron fan
+        let rim = 1.0 - sstep(0.012, 0.032, (r - 0.91).abs());
+        c = blend(c, [0.86, 0.92, 0.96], rim * leaf_a);
+    }
+    // 7 gilded iron fan ribs converging to pivot rivet
+    for i in 0..7 {
+        let a = -1.04 + (i as f32 / 6.0) * 2.08 + std::f32::consts::FRAC_PI_2;
+        let d = sd_seg(x, y, 0.0, -0.46, a.cos() * 0.92, -0.46 + a.sin() * 0.92);
+        c = blend(c, [0.88, 0.70, 0.28], 1.0 - sstep(0.012, 0.026, d));
+    }
+    let rivet = ox.hypot(oy) - 0.075;
+    c = blend(c, [0.96, 0.82, 0.36], 1.0 - sstep(-0.012, 0.018, rivet));
+    c
+}
+
+fn paint_weapon_shuangbi(x: f32, y: f32) -> [f32; 4] {
+    // `幽影双匕` — twin crossed curved assassin daggers with violet-indigo shadow trails
+    let mut c = ink_canvas(x, y, [0.66, 0.40, 0.96]);
+    for sign in [-1.0_f32, 1.0_f32] {
+        let sx = x * sign;
+        let u = (sx + y) * std::f32::consts::FRAC_1_SQRT_2;
+        let v = (y - sx) * std::f32::consts::FRAC_1_SQRT_2;
+        let curve = 0.06 * ((u + 0.1).max(0.0)).powi(2);
+        let bw = (0.072 * (1.0 - ((u + 0.14) / 0.82).clamp(0.0, 1.0) * 0.85)).max(0.010);
+        if u > -0.16 && u < 0.68 {
+            let m = 1.0 - sstep(bw - 0.016, bw + 0.016, (v - curve).abs());
+            let edge = 1.0 - sstep(0.0, 0.025, (v - curve - bw * 0.4).abs());
+            c = blend(
+                c,
+                [0.52 + edge * 0.44, 0.46 + edge * 0.44, 0.72 + edge * 0.26],
+                m,
+            );
+        }
+        let gd = sd_box(u + 0.18, v, 0.042, 0.17);
+        c = blend(c, [0.92, 0.74, 0.30], 1.0 - sstep(-0.012, 0.016, gd));
+        let hilt = sd_box(u + 0.38, v, 0.15, 0.040);
+        c = blend(c, [0.18, 0.14, 0.28], 1.0 - sstep(-0.012, 0.016, hilt));
+    }
+    c
+}
+
+// =============================================================================
+// VIS-22 / B8: 17 Distinct `MaterialKind` Northern Song Silhouettes
+// =============================================================================
+
+fn paint_mat_honeysuckle(x: f32, y: f32) -> [f32; 4] {
+    // `金银花` — twin golden-and-ivory blossoms on emerald vine
+    let mut c = ink_canvas(x, y, [0.94, 0.84, 0.32]);
+    let vine =
+        sd_seg(x, y, -0.45, -0.58, 0.12, 0.12).min(sd_seg(x, y, 0.12, 0.12, 0.46, -0.18)) - 0.030;
+    c = blend(c, [0.24, 0.68, 0.34], 1.0 - sstep(-0.014, 0.018, vine));
+    for &(bx, by, col) in &[
+        (-0.22_f32, 0.24_f32, [0.98_f32, 0.82, 0.24]),
+        (0.28, 0.22, [0.96, 0.94, 0.84]),
+    ] {
+        let r = (x - bx).hypot(y - by);
+        let ang = (y - by).atan2(x - bx);
+        let pet = 0.20 + 0.11 * (ang * 2.5).cos().abs();
+        c = blend(c, col, 1.0 - sstep(pet - 0.02, pet + 0.025, r));
+        c = blend(c, [0.92, 0.56, 0.16], 1.0 - sstep(0.05, 0.08, r));
+    }
+    c
+}
+
+fn paint_mat_wild_ginseng(x: f32, y: f32) -> [f32; 4] {
+    // `野山参` — forked ivory taproot with crimson berry crown & emerald leaves
+    let mut c = ink_canvas(x, y, [0.88, 0.72, 0.38]);
+    let body = sd_seg(x, y, 0.0, 0.14, 0.0, -0.18) - 0.13;
+    let leg_l = sd_seg(x, y, -0.04, -0.16, -0.32, -0.62) - 0.065;
+    let leg_r = sd_seg(x, y, 0.04, -0.16, 0.30, -0.60) - 0.065;
+    let arm_l = sd_seg(x, y, -0.08, 0.04, -0.38, -0.06) - 0.042;
+    let arm_r = sd_seg(x, y, 0.08, 0.04, 0.38, -0.02) - 0.042;
+    let root = body.min(leg_l).min(leg_r).min(arm_l).min(arm_r);
+    c = blend(c, [0.90, 0.82, 0.62], 1.0 - sstep(-0.018, 0.024, root));
+    let stem = sd_seg(x, y, 0.0, 0.18, 0.0, 0.48) - 0.025;
+    let lf_l = sd_seg(x, y, 0.0, 0.36, -0.34, 0.52) - 0.055;
+    let lf_r = sd_seg(x, y, 0.0, 0.36, 0.34, 0.52) - 0.055;
+    c = blend(
+        c,
+        [0.24, 0.68, 0.34],
+        1.0 - sstep(-0.015, 0.02, stem.min(lf_l).min(lf_r)),
+    );
+    for &(rx, ry) in &[(-0.08_f32, 0.56_f32), (0.08, 0.56), (0.0, 0.66)] {
+        c = blend(
+            c,
+            [0.92, 0.20, 0.16],
+            1.0 - sstep(0.06, 0.09, (x - rx).hypot(y - ry)),
+        );
+    }
+    c
+}
+
+fn paint_mat_purple_reishi(x: f32, y: f32) -> [f32; 4] {
+    // `紫云灵芝` — tiered glossy violet-crimson lingzhi cap with gilded rings
+    let mut c = ink_canvas(x, y, [0.74, 0.34, 0.90]);
+    let stipe = sd_seg(x, y, -0.08, -0.58, 0.0, 0.10) - 0.095;
+    c = blend(c, [0.46, 0.16, 0.36], 1.0 - sstep(-0.015, 0.02, stipe));
+    let cap1 = ((x / 0.64).hypot((y - 0.18) / 0.28)) - 1.0;
+    let cap2 = (((x + 0.22) / 0.36).hypot((y + 0.14) / 0.17)) - 1.0;
+    let cap = cap1.min(cap2);
+    let sheen = 0.72 + 0.34 * ((x * 5.0).cos() * 0.5 + 0.5);
+    c = blend(
+        c,
+        [0.64 * sheen, 0.20 * sheen, 0.74 * sheen],
+        1.0 - sstep(-0.02, 0.025, cap),
+    );
+    let rim = (cap1.abs() - 0.045).max(y - 0.26);
+    c = blend(
+        c,
+        [0.96, 0.80, 0.36],
+        (1.0 - sstep(-0.02, 0.03, rim)) * 0.85,
+    );
+    c
+}
+
+fn paint_mat_bamboo_shoot(x: f32, y: f32) -> [f32; 4] {
+    // `鲜嫩春笋` — conical golden-brown husked bamboo shoot with fresh jade sprout tip
+    let mut c = ink_canvas(x, y, [0.42, 0.84, 0.38]);
+    let t = ((y + 0.58) / 1.24).clamp(0.0, 1.0);
+    let half_w = 0.44 * (1.0 - t * 0.88);
+    if y > -0.60 && y < 0.66 {
+        let body = 1.0 - sstep(half_w - 0.022, half_w + 0.022, x.abs());
+        let husk = ((y * 12.0 + x.abs() * 5.0).sin() * 0.5 + 0.5).powf(0.7);
+        let col = if t > 0.68 {
+            [0.44, 0.84, 0.38]
+        } else {
+            [0.66 - husk * 0.16, 0.46 - husk * 0.10, 0.22]
+        };
+        c = blend(c, col, body);
+    }
+    c
+}
+
+fn paint_mat_canal_carp(x: f32, y: f32) -> [f32; 4] {
+    // `汴河青鲤` — leaping arched blue-green carp with flared tail fin & water ripple
+    let mut c = ink_canvas(x, y, [0.24, 0.74, 0.94]);
+    let arch_y = y - 0.18 * (1.0 - (x * 1.4).powi(2));
+    let body = ((x / 0.52).hypot(arch_y / 0.22)) - 1.0;
+    let tail = sd_seg(x, y, -0.46, -0.02, -0.72, 0.24)
+        .min(sd_seg(x, y, -0.46, -0.02, -0.72, -0.26))
+        - 0.065;
+    let fin = sd_seg(x, y, -0.06, 0.26, 0.18, 0.46) - 0.055;
+    let fish = body.min(tail).min(fin);
+    let scale = 0.84 + 0.16 * (x * 24.0).sin() * (y * 24.0).cos();
+    c = blend(
+        c,
+        [0.24 * scale, 0.64 * scale, 0.78 * scale],
+        1.0 - sstep(-0.02, 0.025, fish),
+    );
+    c = blend(
+        c,
+        [0.98, 0.92, 0.64],
+        1.0 - sstep(0.04, 0.07, (x - 0.32).hypot(y - 0.12)),
+    );
+    let ripple = ((x / 0.64).hypot((y + 0.52) / 0.12) - 1.0).abs();
+    c = blend(
+        c,
+        [0.64, 0.92, 1.0],
+        (1.0 - sstep(0.02, 0.06, ripple)) * 0.75,
+    );
+    c
+}
+
+fn paint_mat_lotus_root(x: f32, y: f32) -> [f32; 4] {
+    // `白莲藕节` — crisp ivory lotus root cross-section showing 7 radial air holes
+    let mut c = ink_canvas(x, y, [0.90, 0.82, 0.68]);
+    let r = x.hypot(y);
+    let disc = 1.0 - sstep(0.56, 0.61, r);
+    c = blend(c, [0.82, 0.72, 0.56], disc);
+    let inner = 1.0 - sstep(0.49, 0.54, r);
+    c = blend(c, [0.95, 0.91, 0.82], inner);
+    // Center hole + 6 surrounding radial chambers
+    c = blend(c, [0.22, 0.16, 0.12], 1.0 - sstep(0.055, 0.078, r));
+    for i in 0..6 {
+        let a = i as f32 * std::f32::consts::TAU / 6.0;
+        let hx = a.cos() * 0.28;
+        let hy = a.sin() * 0.28;
+        c = blend(
+            c,
+            [0.22, 0.16, 0.12],
+            1.0 - sstep(0.085, 0.115, (x - hx).hypot(y - hy)),
+        );
+    }
+    c
+}
+
+fn paint_mat_cold_iron_ore(x: f32, y: f32) -> [f32; 4] {
+    // `寒铁矿石` — angular faceted slate-steel iron ore nugget with icy blue mineral veins
+    let mut c = ink_canvas(x, y, [0.40, 0.72, 0.96]);
+    let chunk = ((x * 0.95 + y * 0.25).abs().max((x * 0.35 - y * 0.92).abs()))
+        .max((x - 0.12).hypot(y + 0.06) * 0.88)
+        - 0.56;
+    let facet = 0.62 + 0.38 * ((x * 4.5 - y * 3.5).sin() * 0.5 + 0.5);
+    c = blend(
+        c,
+        [0.28 * facet, 0.36 * facet, 0.46 * facet],
+        1.0 - sstep(-0.02, 0.025, chunk),
+    );
+    let v1 = sd_seg(x, y, -0.34, 0.22, 0.24, -0.14);
+    let v2 = sd_seg(x, y, -0.10, -0.32, 0.36, 0.20);
+    c = blend(
+        c,
+        [0.54, 0.88, 1.0],
+        (1.0 - sstep(0.02, 0.055, v1.min(v2))) * (1.0 - sstep(-0.02, 0.02, chunk)),
+    );
+    c
+}
+
+fn paint_mat_cinnabar_ore(x: f32, y: f32) -> [f32; 4] {
+    // `赤铜精砂` — jagged vermilion-crimson cinnabar crystal cluster rising from dark stone
+    let mut c = ink_canvas(x, y, [0.96, 0.28, 0.18]);
+    let base = ((x / 0.58).hypot((y + 0.34) / 0.26)) - 1.0;
+    c = blend(c, [0.22, 0.18, 0.18], 1.0 - sstep(-0.02, 0.025, base));
+    for &(ax, ay, bx, by, w) in &[
+        (-0.24_f32, -0.22_f32, -0.40_f32, 0.36_f32, 0.12_f32),
+        (0.0, -0.20, 0.04, 0.58, 0.14),
+        (0.24, -0.22, 0.42, 0.28, 0.11),
+    ] {
+        let d = sd_seg(x, y, ax, ay, bx, by) - w;
+        let hi = 0.78 + 0.22 * (y + 0.5).clamp(0.0, 1.0);
+        c = blend(
+            c,
+            [0.94 * hi, 0.20 * hi, 0.14 * hi],
+            1.0 - sstep(-0.018, 0.022, d),
+        );
+    }
+    c
+}
+
+fn paint_mat_snow_lotus(x: f32, y: f32) -> [f32; 4] {
+    // `天山雪莲` — luminous icy-white alpine snow lotus rosette over glacier blue
+    let mut c = ink_canvas(x, y, [0.58, 0.90, 1.0]);
+    let r = x.hypot(y);
+    let ang = y.atan2(x);
+    let outer = 0.44 + 0.22 * (ang * 5.0).cos().abs();
+    c = blend(
+        c,
+        [0.74, 0.92, 1.0],
+        1.0 - sstep(outer - 0.025, outer + 0.025, r),
+    );
+    let inner = 0.26 + 0.14 * (ang * 5.0 + 0.62).cos().abs();
+    c = blend(
+        c,
+        [0.96, 0.98, 1.0],
+        1.0 - sstep(inner - 0.02, inner + 0.025, r),
+    );
+    c = blend(c, [0.98, 0.86, 0.44], 1.0 - sstep(0.09, 0.14, r));
+    c
+}
+
+fn paint_mat_camel_date(x: f32, y: f32) -> [f32; 4] {
+    // `西域胡枣` — cluster of 3 glossy mahogany-red desert dates with amber twig
+    let mut c = ink_canvas(x, y, [0.90, 0.44, 0.22]);
+    let twig = sd_seg(x, y, 0.0, 0.58, -0.26, 0.10)
+        .min(sd_seg(x, y, 0.0, 0.58, 0.28, 0.14))
+        .min(sd_seg(x, y, 0.0, 0.58, 0.02, -0.14))
+        - 0.024;
+    c = blend(c, [0.56, 0.38, 0.18], 1.0 - sstep(-0.012, 0.016, twig));
+    for &(dx, dy) in &[(-0.30_f32, -0.06_f32), (0.30, -0.02), (0.0, -0.34)] {
+        let d = ((x - dx) / 0.20).hypot((y - dy) / 0.28) - 1.0;
+        let gloss = (-((x - dx + 0.06).hypot(y - dy - 0.08) * 9.0)).exp();
+        c = blend(
+            c,
+            [
+                0.64 + gloss * 0.34,
+                0.16 + gloss * 0.26,
+                0.10 + gloss * 0.14,
+            ],
+            1.0 - sstep(-0.02, 0.025, d),
+        );
+    }
+    c
+}
+
+fn paint_mat_mutton_cut(x: f32, y: f32) -> [f32; 4] {
+    // `塞外羊腿` — bone-in roasted frontier leg of lamb with white marrow bone & glaze
+    let mut c = ink_canvas(x, y, [0.92, 0.46, 0.24]);
+    let u = (x + y) * std::f32::consts::FRAC_1_SQRT_2;
+    let v = (y - x) * std::f32::consts::FRAC_1_SQRT_2;
+    let bone = sd_box(u + 0.42, v, 0.28, 0.068)
+        .min((u + 0.68).hypot(v - 0.06) - 0.075)
+        .min((u + 0.68).hypot(v + 0.06) - 0.075);
+    c = blend(c, [0.94, 0.90, 0.80], 1.0 - sstep(-0.015, 0.02, bone));
+    let roast = ((u - 0.18) / 0.46).hypot(v / 0.28) - 1.0;
+    let char_glaze = 0.78 + 0.22 * (v * 9.0).cos();
+    c = blend(
+        c,
+        [0.74 * char_glaze, 0.28 * char_glaze, 0.16 * char_glaze],
+        1.0 - sstep(-0.02, 0.025, roast),
+    );
+    let fat_ring = ((u + 0.18) / 0.14).hypot(v / 0.19) - 1.0;
+    c = blend(
+        c,
+        [0.96, 0.88, 0.74],
+        (1.0 - sstep(-0.02, 0.025, fat_ring)) * 0.85,
+    );
+    c
+}
+
+fn paint_mat_longjing_tea(x: f32, y: f32) -> [f32; 4] {
+    // `明前龙井` — crisp trio of flat sword-shaped emerald West Lake tea buds (`一芽两叶`)
+    let mut c = ink_canvas(x, y, [0.30, 0.88, 0.48]);
+    for &(ax, ay, bx, by, w) in &[
+        (0.0_f32, -0.52_f32, 0.0_f32, 0.56_f32, 0.10_f32),
+        (-0.04, -0.44, -0.46, 0.30, 0.095),
+        (0.04, -0.44, 0.46, 0.28, 0.095),
+    ] {
+        let d = sd_seg(x, y, ax, ay, bx, by) - w;
+        let vein = sd_seg(x, y, ax, ay, bx, by) - 0.014;
+        c = blend(c, [0.22, 0.74, 0.38], 1.0 - sstep(-0.015, 0.02, d));
+        c = blend(c, [0.68, 0.96, 0.62], 1.0 - sstep(-0.01, 0.015, vein));
+    }
+    c
+}
+
+fn paint_mat_star_iron_shard(x: f32, y: f32) -> [f32; 4] {
+    // `天外陨铁` — sharp cosmic indigo-silver meteorite shard with golden starburst fractures
+    let mut c = ink_canvas(x, y, [0.56, 0.50, 0.98]);
+    let s1 = sd_seg(x, y, -0.44, -0.52, 0.42, 0.56) - 0.22;
+    let s2 = sd_seg(x, y, -0.22, 0.34, 0.38, -0.34) - 0.16;
+    let shard = s1.min(s2);
+    c = blend(c, [0.20, 0.22, 0.38], 1.0 - sstep(-0.02, 0.025, shard));
+    let crack = sd_seg(x, y, -0.18, -0.24, 0.24, 0.32).min(sd_seg(x, y, -0.24, 0.12, 0.28, -0.14));
+    c = blend(c, [1.0, 0.88, 0.42], 1.0 - sstep(0.012, 0.032, crack));
+    let star = (-((x - 0.12).hypot(y - 0.18) * 10.0)).exp();
+    c = blend(c, [1.0, 0.96, 0.72], star * 0.95);
+    c
+}
+
+fn paint_mat_amber_resin(x: f32, y: f32) -> [f32; 4] {
+    // `松烟琥珀` — translucent honey-gold teardrop amber gem with suspended pine motif
+    let mut c = ink_canvas(x, y, [0.98, 0.68, 0.16]);
+    let taper = 0.44 * (1.0 - ((y + 0.24) / 0.88).clamp(0.0, 1.0) * 0.72);
+    let drop = ((x / taper.max(0.06)).hypot((y + 0.08) / 0.56)) - 1.0;
+    let glow = 0.68 + 0.38 * (1.0 - (x + 0.08).hypot(y + 0.12)).clamp(0.0, 1.0);
+    c = blend(
+        c,
+        [0.98 * glow, 0.62 * glow, 0.10 * glow],
+        1.0 - sstep(-0.02, 0.025, drop),
+    );
+    let needle = sd_seg(x, y, -0.16, -0.24, 0.14, 0.18) - 0.018;
+    c = blend(
+        c,
+        [0.34, 0.18, 0.06],
+        (1.0 - sstep(-0.01, 0.016, needle)) * 0.80,
+    );
+    let spec = (-((x + 0.16).hypot(y - 0.08) * 8.0)).exp();
+    c = blend(c, [1.0, 0.96, 0.76], spec * 0.92);
+    c
+}
+
+fn paint_mat_honey_peach(x: f32, y: f32) -> [f32; 4] {
+    // `姑苏水蜜桃` — pointed blush-pink Jiangnan honey peach with twin green leaves
+    let mut c = ink_canvas(x, y, [0.98, 0.56, 0.62]);
+    let lobe_l = (x + 0.16).hypot(y + 0.08) - 0.36;
+    let lobe_r = (x - 0.16).hypot(y + 0.08) - 0.36;
+    let tip = sd_seg(x, y, 0.0, 0.04, 0.0, 0.48) - 0.14;
+    let peach = lobe_l.min(lobe_r).min(tip);
+    let blush = ((y + 0.36) / 0.84).clamp(0.0, 1.0);
+    c = blend(
+        c,
+        [0.98, 0.78 - blush * 0.36, 0.74 - blush * 0.26],
+        1.0 - sstep(-0.02, 0.025, peach),
+    );
+    let lf =
+        sd_seg(x, y, 0.0, -0.44, 0.42, -0.56).min(sd_seg(x, y, 0.0, -0.44, -0.40, -0.54)) - 0.065;
+    c = blend(c, [0.26, 0.74, 0.36], 1.0 - sstep(-0.015, 0.02, lf));
+    c
+}
+
+fn paint_mat_mandarin_orange(x: f32, y: f32) -> [f32; 4] {
+    // `洞庭蜜柑` — bright dimpled tangerine mandarin with calyx star & citrus leaf
+    let mut c = ink_canvas(x, y, [0.98, 0.56, 0.12]);
+    let fruit = ((x / 0.54).hypot((y + 0.08) / 0.46)) - 1.0;
+    let dimple = 0.90 + 0.10 * ((x * 26.0).sin() * (y * 26.0).cos());
+    c = blend(
+        c,
+        [0.98 * dimple, 0.52 * dimple, 0.08 * dimple],
+        1.0 - sstep(-0.02, 0.025, fruit),
+    );
+    let stem = sd_seg(x, y, 0.0, 0.38, 0.04, 0.58) - 0.028;
+    let leaf = sd_seg(x, y, 0.04, 0.50, 0.42, 0.62) - 0.075;
+    c = blend(
+        c,
+        [0.24, 0.74, 0.32],
+        1.0 - sstep(-0.015, 0.02, stem.min(leaf)),
+    );
+    c
+}
+
+fn paint_mat_snow_pear(x: f32, y: f32) -> [f32; 4] {
+    // `雪花冰梨` — tall pale-ivory gourd-waisted snow pear with curved twig
+    let mut c = ink_canvas(x, y, [0.92, 0.90, 0.64]);
+    let base = x.hypot(y + 0.24) - 0.38;
+    let neck = x.hypot(y - 0.18) - 0.24;
+    let pear = base.min(neck);
+    let sheen = 0.84 + 0.16 * (0.4 - x * 0.6 + y * 0.4).clamp(0.0, 1.0);
+    c = blend(
+        c,
+        [0.96 * sheen, 0.93 * sheen, 0.72 * sheen],
+        1.0 - sstep(-0.02, 0.025, pear),
+    );
+    let twig = sd_seg(x, y, 0.0, 0.42, 0.14, 0.66) - 0.028;
+    c = blend(c, [0.46, 0.30, 0.16], 1.0 - sstep(-0.012, 0.016, twig));
+    c
+}
+
+// =============================================================================
+// VIS-22 / B8: 4 Distinct `MenpaiId` Sect Emblems
+// =============================================================================
+
+fn paint_menpai_gaibang(x: f32, y: f32) -> [f32; 4] {
+    // `丐帮` — emerald bamboo dog-beating rod crossed with golden wine gourd (`降龙打狗`)
+    let mut c = ink_canvas(x, y, [0.24, 0.94, 0.64]);
+    let rod = sd_seg(x, y, -0.62, -0.54, 0.62, 0.56) - 0.055;
+    c = blend(c, [0.20, 0.78, 0.44], 1.0 - sstep(-0.015, 0.02, rod));
+    let gourd = (x - 0.18).hypot(y + 0.24) - 0.24;
+    let gourd_top = (x - 0.04).hypot(y - 0.04) - 0.14;
+    c = blend(
+        c,
+        [0.94, 0.74, 0.26],
+        1.0 - sstep(-0.015, 0.02, gourd.min(gourd_top)),
+    );
+    let ring = 1.0 - sstep(0.018, 0.048, (x.hypot(y) - 0.66).abs());
+    c = blend(c, [0.30, 0.96, 0.66], ring * 0.72);
+    c
+}
+
+fn paint_menpai_dali_tianlong(x: f32, y: f32) -> [f32; 4] {
+    // `大理天龙` — imperial golden six-meridian starburst mandala (`枯荣六脉`)
+    let mut c = ink_canvas(x, y, [0.98, 0.78, 0.30]);
+    for i in 0..6 {
+        let a = i as f32 * std::f32::consts::TAU / 6.0;
+        let ray = sd_seg(x, y, 0.0, 0.0, a.cos() * 0.72, a.sin() * 0.72);
+        c = blend(c, [0.98, 0.82, 0.32], 1.0 - sstep(0.018, 0.048, ray));
+        c = blend(c, [1.0, 0.96, 0.80], 1.0 - sstep(0.008, 0.020, ray));
+    }
+    let lotus = 1.0 - sstep(0.24, 0.29, x.hypot(y));
+    c = blend(c, [0.96, 0.64, 0.20], lotus);
+    c = blend(c, [1.0, 0.94, 0.68], 1.0 - sstep(0.11, 0.15, x.hypot(y)));
+    c
+}
+
+fn paint_menpai_wudang(x: f32, y: f32) -> [f32; 4] {
+    // `武当派` — Taiji Yin-Yang disc crowned by cerulean cloud wings & twin summit stars (`紫霄太极`)
+    let mut c = ink_canvas(x, y, [0.44, 0.84, 1.0]);
+    let r = x.hypot(y + 0.04);
+    let disc = 1.0 - sstep(0.44, 0.48, r);
+    let yy = y + 0.04;
+    let yang = if yy > 0.0 {
+        x > -(0.22_f32.powi(2) - (yy - 0.22).powi(2)).max(0.0).sqrt()
+    } else {
+        x > (0.22_f32.powi(2) - (yy + 0.22).powi(2)).max(0.0).sqrt()
+    };
+    c = blend(
+        c,
+        if yang {
+            [0.94, 0.96, 1.0]
+        } else {
+            [0.10, 0.16, 0.26]
+        },
+        disc,
+    );
+    let ring = 1.0 - sstep(0.016, 0.040, (r - 0.48).abs());
+    c = blend(c, [0.48, 0.88, 1.0], ring);
+    for sx in [-0.46_f32, 0.0, 0.46] {
+        let star = (-((x - sx).hypot(y - 0.60) * 14.0)).exp();
+        c = blend(c, [1.0, 0.94, 0.68], star * 0.95);
+    }
+    c
+}
+
+fn paint_menpai_xiaoyao(x: f32, y: f32) -> [f32; 4] {
+    // `逍遥派` — crimson-gold Bagua octagon ring framing twin flame-frost spirals (`凌波八阵`)
+    let mut c = ink_canvas(x, y, [0.98, 0.46, 0.24]);
+    let oct = (x.abs() * 0.92 + y.abs() * 0.38)
+        .max(x.abs() * 0.38 + y.abs() * 0.92)
+        .max(x.abs())
+        .max(y.abs());
+    let ring = 1.0 - sstep(0.022, 0.055, (oct - 0.62).abs());
+    c = blend(c, [0.96, 0.76, 0.32], ring);
+    let l_swirl = 1.0 - sstep(0.18, 0.24, (x + 0.20).hypot(y));
+    let r_swirl = 1.0 - sstep(0.18, 0.24, (x - 0.20).hypot(y));
+    c = blend(c, [0.98, 0.38, 0.16], l_swirl * 0.92);
+    c = blend(c, [0.32, 0.86, 0.96], r_swirl * 0.92);
+    c = blend(c, [1.0, 0.92, 0.56], 1.0 - sstep(0.07, 0.12, x.hypot(y)));
+    c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn image_bytes<'a>(images: &'a Assets<Image>, handle: &Handle<Image>) -> &'a [u8] {
+        images
+            .get(handle)
+            .and_then(|img| img.data.as_deref())
+            .expect("baked icon image must hold RGBA bytes")
+    }
+
+    fn fnv1a_64(bytes: &[u8]) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &b in bytes {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        h
+    }
+
+    fn mean_abs_rgb_diff(a: &[u8], b: &[u8]) -> f32 {
+        assert_eq!(a.len(), b.len());
+        let mut sum = 0u64;
+        let mut count = 0u64;
+        for (pa, pb) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+            sum += u64::from(pa[0].abs_diff(pb[0]))
+                + u64::from(pa[1].abs_diff(pb[1]))
+                + u64::from(pa[2].abs_diff(pb[2]));
+            count += 3;
+        }
+        (sum as f32) / (count as f32 * 255.0)
+    }
+
+    #[test]
+    fn vis22_wuxia_icon_atlas_has_unique_non_colliding_weapons_materials_and_menpai() {
+        let mut images = Assets::<Image>::default();
+        let atlas = WuxiaIconAtlas::build(&mut images);
+
+        assert_eq!(atlas.weapons.len(), WeaponClass::ALL.len());
+        assert_eq!(atlas.materials.len(), MaterialKind::ALL.len());
+        assert_eq!(atlas.menpai.len(), MenpaiId::ALL.len());
+        assert_eq!(atlas.total_unique_icons(), 70);
+
+        // Verify typed accessors map every variant cleanly with distinct visual silhouettes
+        let weapon_bufs: Vec<&[u8]> = WeaponClass::ALL
+            .iter()
+            .map(|&w| image_bytes(&images, atlas.weapon_icon(w)))
+            .collect();
+        for i in 0..weapon_bufs.len() {
+            assert_eq!(weapon_bufs[i].len(), ICON_SZ * ICON_SZ * 4);
+            for j in (i + 1)..weapon_bufs.len() {
+                let diff = mean_abs_rgb_diff(weapon_bufs[i], weapon_bufs[j]);
+                assert!(
+                    diff > 0.015,
+                    "weapon classes {:?} vs {:?} too visually similar (diff={diff:.4})",
+                    WeaponClass::ALL[i],
+                    WeaponClass::ALL[j]
+                );
+            }
+        }
+
+        let mat_bufs: Vec<&[u8]> = MaterialKind::ALL
+            .iter()
+            .map(|&m| image_bytes(&images, atlas.material_icon(m)))
+            .collect();
+        for i in 0..mat_bufs.len() {
+            assert_eq!(mat_bufs[i].len(), ICON_SZ * ICON_SZ * 4);
+            for j in (i + 1)..mat_bufs.len() {
+                let diff = mean_abs_rgb_diff(mat_bufs[i], mat_bufs[j]);
+                assert!(
+                    diff > 0.012,
+                    "materials {:?} vs {:?} too visually similar (diff={diff:.4})",
+                    MaterialKind::ALL[i],
+                    MaterialKind::ALL[j]
+                );
+            }
+        }
+
+        let menpai_bufs: Vec<&[u8]> = MenpaiId::ALL
+            .iter()
+            .map(|&mp| image_bytes(&images, atlas.menpai_icon(mp)))
+            .collect();
+        for i in 0..menpai_bufs.len() {
+            for j in (i + 1)..menpai_bufs.len() {
+                let diff = mean_abs_rgb_diff(menpai_bufs[i], menpai_bufs[j]);
+                assert!(
+                    diff > 0.018,
+                    "menpai emblems {:?} vs {:?} too visually similar (diff={diff:.4})",
+                    MenpaiId::ALL[i],
+                    MenpaiId::ALL[j]
+                );
+            }
+        }
+
+        // Global non-collision check across ALL 70 icons in the atlas
+        let mut hashes = HashSet::new();
+        for h in atlas
+            .equip
+            .iter()
+            .chain(atlas.gems.iter())
+            .chain(atlas.skills.iter())
+            .chain(atlas.misc.iter())
+            .chain(atlas.gastro.iter())
+            .chain(atlas.biopic.iter())
+            .chain(atlas.weapons.iter())
+            .chain(atlas.materials.iter())
+            .chain(atlas.menpai.iter())
+        {
+            let digest = fnv1a_64(image_bytes(&images, h));
+            assert!(
+                hashes.insert(digest),
+                "duplicate icon pixel buffer detected in WuxiaIconAtlas!"
+            );
+        }
+        assert_eq!(hashes.len(), atlas.total_unique_icons());
+    }
 }

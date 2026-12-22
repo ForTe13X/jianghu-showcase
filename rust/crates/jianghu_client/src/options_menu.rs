@@ -4,8 +4,9 @@
 //! anchored centrally with zero collision against `HudViewModeBtn`, circular minimap, top caption,
 //! or the top-left ArchViz inspection card.
 //!
-//! - Backed by `jianghu_core::UserOptions` SSOT and E:-local JSON persistence
-//!   (`E:\tmp\jianghu\jianghu_user_options.json`, or `--options-file <path>`).
+//! - Backed by `jianghu_core::UserOptions` SSOT and portable JSON persistence
+//!   (`JIANGHU_OPTIONS_PATH` / OS config or temp directory / `--options-file <path>`),
+//!   auto-saving cleanly whenever live mirrored hotkeys or `[O]` settings change.
 //! - Bidirectionally synced with live hotkeys (`[F10]`, `[F11]`, `[F7]`, `[F9]`, `[F3]`, `[F4]`)
 //!   and camera/HUD/weather/crowd/audio systems.
 //! - Footer pulls live honest progress dynamically from
@@ -14,22 +15,31 @@
 use std::path::{Path, PathBuf};
 
 use bevy::{
-    audio::{AudioSink, AudioSinkPlayback, GlobalVolume, PlaybackSettings, Volume},
+    audio::{
+        AudioSink, AudioSinkPlayback, AudioSource, GlobalVolume, PlaybackMode, PlaybackSettings,
+        SpatialAudioSink, Volume,
+    },
+    ecs::system::SystemParam,
     prelude::*,
     text::{FontSize, FontSource},
     window::PrimaryWindow,
 };
 use jianghu_core::{
-    ArchVizCardPolicy, CompletionRollup, UiLocale, UnifiedProgressSnapshot, UserOptions,
-    ViewModeOption, WeatherOption, format_archviz_fov_deg, format_audio_pct, format_bool_label,
-    format_iso_zoom_bps, format_locale_label, user_options::ArtStyleOption,
+    ArchVizCardPolicy, CompletionRollup, DEFAULT_OPTIONS_FILE_PATH, UiLocale,
+    UnifiedProgressSnapshot, UserOptions, ViewModeOption, WeatherOption, format_archviz_fov_deg,
+    format_audio_pct, format_bool_label, format_iso_zoom_bps, format_locale_label,
+    user_options::{
+        ArtStyleOption, format_screen_shake_pct, legacy_options_fallback_paths,
+        resolve_options_path,
+    },
     validate_persistence_path,
 };
-use jianghu_sim::{SimWorld, WeatherRegime, sim::confection::Sale};
+use jianghu_sim::{PlayerIntent, SimWorld, WeatherRegime, sim::confection::Sale};
 
 use crate::{
     CameraRig, SimRes,
     anatomy_hud::SongAnatomyHudState,
+    audio_synth::{self, LiveAudioBank, M78BiomeAmbiencePlayer},
     character_ui::CharacterDrawerState,
     crowd_vat::CrowdBatch,
     guoman_story_ui::StoryOverlayState,
@@ -71,6 +81,7 @@ pub struct UserOptionsState {
     pub explicit_showcase_open: bool,
     pub options_path: PathBuf,
     pub dirty_unsaved: bool,
+    pub last_autosave_attempt_hash: Option<u64>,
     pub status_en: String,
     pub status_zh: String,
 }
@@ -86,6 +97,7 @@ impl UserOptionsState {
             explicit_showcase_open: false,
             options_path,
             dirty_unsaved: false,
+            last_autosave_attempt_hash: None,
             status_en: "Ready".to_owned(),
             status_zh: "就绪".to_owned(),
         }
@@ -125,7 +137,8 @@ impl UserOptionsState {
     }
 }
 
-/// Persists `UserOptions` deterministically as JSON after enforcing E:-only drive safety.
+/// Persists `UserOptions` deterministically as JSON after enforcing drive safety.
+/// Uses an atomic sibling temp-file rename when supported, falling back safely to direct write.
 pub fn save_options_to_disk(path: &Path, options: &UserOptions) -> Result<(), String> {
     validate_persistence_path(path)?;
     options.validate()?;
@@ -136,8 +149,42 @@ pub fn save_options_to_disk(path: &Path, options: &UserOptions) -> Result<(), St
             .map_err(|err| format!("failed creating options dir `{}`: {err}", parent.display()))?;
     }
     let payload = options.to_json();
+    let tmp_path = path.with_extension(format!("json.tmp.{}", std::process::id()));
+    if std::fs::write(&tmp_path, &payload).is_ok() {
+        if std::fs::rename(&tmp_path, path).is_ok() {
+            return Ok(());
+        }
+        let _ = std::fs::remove_file(&tmp_path);
+    }
     std::fs::write(path, payload)
         .map_err(|err| format!("failed writing options file `{}`: {err}", path.display()))
+}
+
+/// Auto-saves `UserOptions` to `state.options_path` whenever `state.dirty_unsaved == true`
+/// outside showcase mode. Deduplicates repeated attempts for the same `state_hash` so an
+/// unwritable path never spams disk I/O every frame.
+pub fn autosave_if_dirty(state: &mut UserOptionsState, is_showcase: bool) -> Result<bool, String> {
+    if is_showcase || !state.dirty_unsaved {
+        return Ok(false);
+    }
+    let current_hash = state.options.state_hash();
+    if state.last_autosave_attempt_hash == Some(current_hash) {
+        return Ok(false);
+    }
+    state.last_autosave_attempt_hash = Some(current_hash);
+    let path = state.options_path.clone();
+    match save_options_to_disk(&path, &state.options) {
+        Ok(()) => {
+            state.dirty_unsaved = false;
+            state.set_status("Auto-saved", "已自动保存");
+            Ok(true)
+        }
+        Err(err) => {
+            eprintln!("[jianghu_options] auto-save failed: {err}");
+            state.set_status("Auto-save failed (see log)", "自动保存失败（见日志）");
+            Err(err)
+        }
+    }
 }
 
 /// Loads `UserOptions` strictly from JSON on disk (`Ok(None)` when file does not exist yet).
@@ -152,21 +199,44 @@ pub fn load_options_from_disk(path: &Path) -> Result<Option<UserOptions>, String
     Ok(Some(parsed))
 }
 
-/// Loads startup `UserOptionsState` from `options_file` with strict CLI flag precedence:
-/// explicit `--view-mode` / `--camera-mode`, `--art-style`, and `--cinematic` always override persisted config!
+/// Loads startup `UserOptionsState` from `options_file` (expanding the portable default sentinel
+/// via `resolve_options_path` with backward-compatible fallback loading) and enforces strict CLI
+/// precedence (`--view-mode`/`--camera-mode`, `--art-style`, `--cinematic`).
 pub fn load_startup_options(
     options_file: &Path,
     cli_view_mode_override: Option<CameraMode>,
     cli_art_style_override: Option<ArtStyleOption>,
     cli_cinematic_override: bool,
 ) -> UserOptionsState {
-    let (mut options, status_en, status_zh) = match load_options_from_disk(options_file) {
+    let uses_default_sentinel = options_file == Path::new(DEFAULT_OPTIONS_FILE_PATH);
+    let effective_path = resolve_options_path(options_file);
+
+    let (mut options, status_en, status_zh) = match load_options_from_disk(&effective_path) {
         Ok(Some(loaded)) => (loaded, "Loaded saved options", "已加载本地配置"),
-        Ok(None) => (UserOptions::default(), "Defaults active", "当前为默认配置"),
+        Ok(None) => {
+            let mut migrated: Option<(UserOptions, PathBuf)> = None;
+            if uses_default_sentinel {
+                for candidate in legacy_options_fallback_paths(&effective_path) {
+                    if let Ok(Some(loaded)) = load_options_from_disk(&candidate) {
+                        migrated = Some((loaded, candidate));
+                        break;
+                    }
+                }
+            }
+            if let Some((loaded, _source)) = migrated {
+                (
+                    loaded,
+                    "Loaded legacy saved options",
+                    "已兼容加载旧路径配置",
+                )
+            } else {
+                (UserOptions::default(), "Defaults active", "当前为默认配置")
+            }
+        }
         Err(err) => {
             eprintln!(
                 "[jianghu_options] warning: failed loading `{}` ({err}); using defaults",
-                options_file.display()
+                effective_path.display()
             );
             (
                 UserOptions::default(),
@@ -186,7 +256,7 @@ pub fn load_startup_options(
         options.cinemascope_239 = true;
     }
 
-    let mut state = UserOptionsState::from_options(options, options_file.to_path_buf());
+    let mut state = UserOptionsState::from_options(options, effective_path);
     state.set_status(status_en, status_zh);
     state
 }
@@ -207,12 +277,16 @@ pub enum OptionsRowKind {
     CrowdBudget,
     AudioMaster,
     AudioMute,
+    ScreenShake,
+    ReduceMotion,
+    HighContrastUi,
     SpecHotReload,
 }
 
 impl OptionsRowKind {
-    pub const LEFT_COLUMN: [Self; 7] = [
+    pub const LEFT_COLUMN: [Self; 8] = [
         Self::ViewMode,
+        Self::ArtStyle,
         Self::Locale,
         Self::IsoZoom,
         Self::ArchVizFov,
@@ -221,13 +295,15 @@ impl OptionsRowKind {
         Self::ArchVizCardPolicy,
     ];
 
-    pub const RIGHT_COLUMN: [Self; 7] = [
-        Self::ArtStyle,
+    pub const RIGHT_COLUMN: [Self; 9] = [
         Self::DebugHud,
         Self::WeatherOverride,
         Self::CrowdBudget,
         Self::AudioMaster,
         Self::AudioMute,
+        Self::ScreenShake,
+        Self::ReduceMotion,
+        Self::HighContrastUi,
         Self::SpecHotReload,
     ];
 
@@ -285,6 +361,18 @@ impl OptionsRowKind {
             (Self::AudioMute, UiLocale::Zh) => "全局静音开关",
             (Self::AudioMute, UiLocale::Bilingual) => "Audio Mute · 静音",
 
+            (Self::ScreenShake, UiLocale::En) => "Screen Shake Intensity",
+            (Self::ScreenShake, UiLocale::Zh) => "镜头震动强度",
+            (Self::ScreenShake, UiLocale::Bilingual) => "Screen Shake · 镜头震动",
+
+            (Self::ReduceMotion, UiLocale::En) => "Reduce Motion (WCAG)",
+            (Self::ReduceMotion, UiLocale::Zh) => "减少动态效果",
+            (Self::ReduceMotion, UiLocale::Bilingual) => "Reduce Motion · 减少动效",
+
+            (Self::HighContrastUi, UiLocale::En) => "High-Contrast UI (WCAG)",
+            (Self::HighContrastUi, UiLocale::Zh) => "高对比度界面",
+            (Self::HighContrastUi, UiLocale::Bilingual) => "High Contrast · 高对比度",
+
             (Self::SpecHotReload, UiLocale::En) => "Spec Hot-Reload (Law 5)",
             (Self::SpecHotReload, UiLocale::Zh) => "规格零重编热重载",
             (Self::SpecHotReload, UiLocale::Bilingual) => "Spec Hot-Reload · 热重载",
@@ -313,6 +401,11 @@ impl OptionsRowKind {
                 (true, UiLocale::Bilingual) => "Muted · 已静音".to_owned(),
                 (false, UiLocale::Bilingual) => "Active · 正常".to_owned(),
             },
+            Self::ScreenShake => {
+                format_screen_shake_pct(opts.screen_shake_pct, opts.reduce_motion, locale)
+            }
+            Self::ReduceMotion => format_bool_label(opts.reduce_motion, locale).to_owned(),
+            Self::HighContrastUi => format_bool_label(opts.high_contrast_ui, locale).to_owned(),
             Self::SpecHotReload => format_bool_label(opts.spec_hot_reload, locale).to_owned(),
         }
     }
@@ -340,6 +433,9 @@ pub fn apply_row_cycle(options: &mut UserOptions, row: OptionsRowKind) {
         OptionsRowKind::CrowdBudget => options.crowd_budget = options.crowd_budget.next(),
         OptionsRowKind::AudioMaster => options.cycle_audio_master_next(),
         OptionsRowKind::AudioMute => options.audio_muted = !options.audio_muted,
+        OptionsRowKind::ScreenShake => options.cycle_screen_shake_next(),
+        OptionsRowKind::ReduceMotion => options.reduce_motion = !options.reduce_motion,
+        OptionsRowKind::HighContrastUi => options.high_contrast_ui = !options.high_contrast_ui,
         OptionsRowKind::SpecHotReload => options.spec_hot_reload = !options.spec_hot_reload,
     }
 }
@@ -357,6 +453,8 @@ pub struct OptionsBackdropRoot;
 #[derive(Component)]
 pub struct OptionsModalCard;
 #[derive(Component)]
+pub struct OptionsColumnCard;
+#[derive(Component)]
 pub struct OptionsTitleText;
 #[derive(Component)]
 pub struct OptionsSubtitleText;
@@ -372,6 +470,56 @@ pub struct OptionsActionBtnLabel(pub OptionsActionBtn);
 pub struct OptionsStatusText;
 #[derive(Component)]
 pub struct OptionsProgressFooterText;
+
+/// Resolved color palette for the Options Drawer honoring WCAG 2.2 `high_contrast_ui`.
+#[derive(Clone, Copy, Debug)]
+pub struct OptionsModalPalette {
+    pub backdrop_bg: Color,
+    pub panel_bg: Color,
+    pub panel_border: Color,
+    pub col_bg: Color,
+    pub col_border: Color,
+    pub pill_bg: Color,
+    pub pill_border: Color,
+    pub gold: Color,
+    pub cream: Color,
+    pub mist: Color,
+    pub muted: Color,
+}
+
+/// Returns the Song-ink glass palette (standard WCAG AA/AAA or elevated AAA high-contrast mode).
+#[must_use]
+pub const fn options_modal_palette(high_contrast: bool) -> OptionsModalPalette {
+    if high_contrast {
+        OptionsModalPalette {
+            backdrop_bg: Color::srgba(0.0, 0.0, 0.0, 0.80),
+            panel_bg: Color::srgba(0.012, 0.015, 0.022, 0.99),
+            panel_border: Color::srgba(1.0, 0.88, 0.42, 1.0),
+            col_bg: Color::srgba(0.022, 0.028, 0.038, 0.98),
+            col_border: Color::srgba(0.92, 0.82, 0.48, 0.82),
+            pill_bg: Color::srgba(0.032, 0.095, 0.090, 0.99),
+            pill_border: Color::srgba(0.55, 0.98, 0.88, 1.0),
+            gold: Color::srgb(1.0, 0.92, 0.54),
+            cream: Color::srgb(1.0, 1.0, 1.0),
+            mist: Color::srgb(0.88, 0.98, 0.95),
+            muted: Color::srgb(0.88, 0.90, 0.88),
+        }
+    } else {
+        OptionsModalPalette {
+            backdrop_bg: Color::srgba(0.015, 0.020, 0.028, 0.56),
+            panel_bg: Color::srgba(0.036, 0.044, 0.058, 0.93),
+            panel_border: Color::srgba(0.86, 0.72, 0.40, 0.72),
+            col_bg: Color::srgba(0.052, 0.064, 0.082, 0.72),
+            col_border: Color::srgba(0.76, 0.64, 0.38, 0.34),
+            pill_bg: Color::srgba(0.095, 0.195, 0.178, 0.92),
+            pill_border: Color::srgba(0.38, 0.86, 0.74, 0.72),
+            gold: Color::srgb(0.96, 0.85, 0.56),
+            cream: Color::srgb(0.96, 0.94, 0.88),
+            mist: Color::srgb(0.74, 0.90, 0.85),
+            muted: Color::srgb(0.74, 0.76, 0.74),
+        }
+    }
+}
 
 /// Localized Options Drawer heading shared identically by initial spawn and live `[F11]` updates.
 pub const fn options_drawer_title(locale: UiLocale) -> &'static str {
@@ -510,36 +658,49 @@ pub fn apply_options_to_live_state(
     }
     if all || opts.weather_override != prev.weather_override {
         apply_weather_override(opts.weather_override, sim, tod);
-    } else if opts.weather_override != WeatherOption::Dynamic
-        && sim.weather.manual_override_ticks < 600
+    } else if let Some(regime) = weather_option_to_regime(opts.weather_override)
+        && (sim.weather.regime != regime || sim.weather.manual_override_ticks < 600)
     {
-        sim.weather.manual_override_ticks = 72_000;
+        sim.step(PlayerIntent {
+            set_weather: Some(regime as u8),
+            ..Default::default()
+        });
     }
 
     state.last_applied = opts;
     state.force_apply_all = false;
 }
 
+#[inline]
+const fn weather_option_to_regime(override_opt: WeatherOption) -> Option<WeatherRegime> {
+    match override_opt {
+        WeatherOption::Dynamic => None,
+        WeatherOption::Clear => Some(WeatherRegime::ClearSunlit),
+        WeatherOption::Rain => Some(WeatherRegime::JiangnanRain),
+        WeatherOption::Snow => Some(WeatherRegime::AlpineSnow),
+        WeatherOption::Dusk => Some(WeatherRegime::GoldenAfterglow),
+    }
+}
+
+/// Routes pinned weather overrides strictly through `SimWorld::step(PlayerIntent)` so the options
+/// menu never mutates `SimWorld` fields outside the deterministic reducer.
 fn apply_weather_override(override_opt: WeatherOption, sim: &mut SimWorld, tod: &mut TimeOfDay) {
     match override_opt {
-        WeatherOption::Dynamic => {
-            sim.weather.manual_override_ticks = 0;
-        }
         WeatherOption::Clear => {
-            sim.weather.set_regime(WeatherRegime::ClearSunlit, 72_000);
             tod.target_phase = 0.0;
         }
-        WeatherOption::Rain => {
-            sim.weather.set_regime(WeatherRegime::JiangnanRain, 72_000);
-        }
-        WeatherOption::Snow => {
-            sim.weather.set_regime(WeatherRegime::AlpineSnow, 72_000);
-        }
         WeatherOption::Dusk => {
-            sim.weather
-                .set_regime(WeatherRegime::GoldenAfterglow, 72_000);
             tod.target_phase = 0.90;
         }
+        WeatherOption::Dynamic | WeatherOption::Rain | WeatherOption::Snow => {}
+    }
+    if let Some(regime) = weather_option_to_regime(override_opt)
+        && (sim.weather.regime != regime || sim.weather.manual_override_ticks < 600)
+    {
+        sim.step(PlayerIntent {
+            set_weather: Some(regime as u8),
+            ..Default::default()
+        });
     }
 }
 
@@ -631,17 +792,18 @@ pub fn spawn_options_menu(
     let shadow = ink_shadow();
     let locale = options_state.options.locale;
 
-    let backdrop_bg = Color::srgba(0.015, 0.020, 0.028, 0.56);
-    let panel_bg = Color::srgba(0.036, 0.044, 0.058, 0.93);
-    let panel_border = Color::srgba(0.86, 0.72, 0.40, 0.72);
-    let col_bg = Color::srgba(0.052, 0.064, 0.082, 0.72);
-    let col_border = Color::srgba(0.76, 0.64, 0.38, 0.34);
-    let pill_bg = Color::srgba(0.095, 0.195, 0.178, 0.92);
-    let pill_border = Color::srgba(0.38, 0.86, 0.74, 0.72);
-    let gold = Color::srgb(0.96, 0.85, 0.56);
-    let cream = Color::srgb(0.96, 0.94, 0.88);
-    let mist = Color::srgb(0.74, 0.90, 0.85);
-    let muted = Color::srgb(0.74, 0.76, 0.74);
+    let pal = options_modal_palette(options_state.options.high_contrast_ui);
+    let backdrop_bg = pal.backdrop_bg;
+    let panel_bg = pal.panel_bg;
+    let panel_border = pal.panel_border;
+    let col_bg = pal.col_bg;
+    let col_border = pal.col_border;
+    let pill_bg = pal.pill_bg;
+    let pill_border = pal.pill_border;
+    let gold = pal.gold;
+    let cream = pal.cream;
+    let mist = pal.mist;
+    let muted = pal.muted;
 
     commands
         .spawn((
@@ -734,7 +896,7 @@ pub fn spawn_options_menu(
                         });
                     });
 
-                    // Two-column option body (7 left + 6 right)
+                    // Two-column option body (8 left + 9 right, compact to fit 720p cleanly)
                     card.spawn(Node {
                         width: Val::Percent(100.0),
                         flex_direction: FlexDirection::Row,
@@ -750,12 +912,13 @@ pub fn spawn_options_menu(
                              rows: &[OptionsRowKind]| {
                                 parent
                                     .spawn((
+                                        OptionsColumnCard,
                                         Node {
                                             flex_grow: 1.0,
                                             flex_basis: Val::Percent(50.0),
                                             padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
                                             flex_direction: FlexDirection::Column,
-                                            row_gap: Val::Px(6.0),
+                                            row_gap: Val::Px(5.0),
                                             border: UiRect::all(Val::Px(1.0)),
                                             border_radius: BorderRadius::all(Val::Px(4.0)),
                                             ..default()
@@ -778,7 +941,7 @@ pub fn spawn_options_menu(
                                                 justify_content: JustifyContent::SpaceBetween,
                                                 align_items: AlignItems::Center,
                                                 column_gap: Val::Px(8.0),
-                                                min_height: Val::Px(28.0),
+                                                min_height: Val::Px(26.0),
                                                 ..default()
                                             })
                                             .with_children(|row| {
@@ -1057,12 +1220,14 @@ pub fn handle_options_menu_input(
         return;
     }
 
-    // 4. When open, check clickable option value pills.
+    // 4. When open, check clickable option value pills (auto-saves immediately outside showcase).
     for (node, tf, &kind) in &row_q {
         if node.contains_point(*tf, phys_cursor) {
             apply_row_cycle(&mut options_state.options, kind);
             options_state.dirty_unsaved = true;
+            options_state.last_autosave_attempt_hash = None;
             options_state.set_status("Updated live", "已实时生效");
+            let _ = autosave_if_dirty(&mut options_state, in_showcase);
             return;
         }
     }
@@ -1075,10 +1240,14 @@ pub fn handle_options_menu_input(
                     options_state.options.reset_defaults();
                     options_state.force_apply_all = true;
                     options_state.dirty_unsaved = true;
+                    options_state.last_autosave_attempt_hash = None;
                     options_state.set_status("Reset to defaults", "已恢复默认选项");
+                    let _ = autosave_if_dirty(&mut options_state, in_showcase);
                 }
                 OptionsActionBtn::SaveToDisk => {
                     let path = options_state.options_path.clone();
+                    options_state.last_autosave_attempt_hash =
+                        Some(options_state.options.state_hash());
                     match save_options_to_disk(&path, &options_state.options) {
                         Ok(()) => {
                             options_state.dirty_unsaved = false;
@@ -1110,7 +1279,38 @@ pub fn handle_options_menu_input(
     }
 }
 
-/// Applies `UserOptionsState` changes to live camera, HUD, overlay, weather, and audio systems.
+/// Bundled live audio, M78 biome ambient & BGM ducking system params for [`sync_options_to_live_systems`].
+#[derive(SystemParam)]
+pub struct OptionsLiveAudioParams<'w, 's> {
+    commands: Commands<'w, 's>,
+    global_volume: Option<ResMut<'w, GlobalVolume>>,
+    sinks: Query<
+        'w,
+        's,
+        (
+            &'static PlaybackSettings,
+            &'static mut AudioSink,
+            Option<&'static M78BiomeAmbiencePlayer>,
+        ),
+        Without<SpatialAudioSink>,
+    >,
+    spatial_sinks: Query<
+        'w,
+        's,
+        (&'static PlaybackSettings, &'static mut SpatialAudioSink),
+        Without<AudioSink>,
+    >,
+    audio_sources: Option<ResMut<'w, Assets<AudioSource>>>,
+    live_audio: Option<ResMut<'w, LiveAudioBank>>,
+    biome_q: Query<'w, 's, Entity, With<M78BiomeAmbiencePlayer>>,
+    story_overlay: Option<Res<'w, StoryOverlayState>>,
+    time: Option<Res<'w, Time>>,
+    last_duck_gain: Local<'s, Option<f32>>,
+}
+
+/// Applies `UserOptionsState` changes to live camera, HUD, overlay, weather, and audio systems,
+/// drains deferred background audio synthesis & M78 biome ambience, drives smooth BGM ducking
+/// during dialogue/perilous cues, and auto-saves dirty changes.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_options_to_live_systems(
     mut options_state: ResMut<UserOptionsState>,
@@ -1124,8 +1324,7 @@ pub fn sync_options_to_live_systems(
     mut rig: ResMut<CameraRig>,
     mut tod: ResMut<TimeOfDay>,
     mut sim_res: ResMut<SimRes>,
-    mut global_volume: Option<ResMut<GlobalVolume>>,
-    mut sinks: Query<(&PlaybackSettings, &mut AudioSink)>,
+    mut audio: OptionsLiveAudioParams,
     mut last_audio_pct: Local<Option<u8>>,
 ) {
     let is_showcase = director.is_some();
@@ -1143,21 +1342,66 @@ pub fn sync_options_to_live_systems(
         is_showcase,
     );
 
+    if options_state.dirty_unsaved {
+        let _ = autosave_if_dirty(&mut options_state, is_showcase);
+    }
+
+    let mut bgm_duck_gain = 1.0f32;
+    if !is_showcase
+        && let (Some(ref mut bank), Some(ref mut sources)) = (
+            audio.live_audio.as_deref_mut(),
+            audio.audio_sources.as_deref_mut(),
+        )
+    {
+        audio_synth::sync_live_audio_bank_and_biome(
+            &mut audio.commands,
+            &sim_res.0,
+            bank,
+            sources,
+            &audio.biome_q,
+        );
+        let dialogue_open = audio.story_overlay.as_deref().is_some_and(|s| s.open);
+        let perilous_active =
+            audio_synth::is_perilous_cue_active(&sim_res.0) || bank.take_pending_perilous_cue();
+        let raw_dt = audio.time.as_deref().map_or(1.0 / 60.0, Time::delta_secs);
+        let dt = if raw_dt > 0.0 { raw_dt } else { 1.0 / 60.0 };
+        bgm_duck_gain = bank.bgm_ducking.step(dt, dialogue_open, perilous_active);
+    }
+
     let effective_pct = options_state.options.effective_audio_pct();
-    if *last_audio_pct != Some(effective_pct) {
+    let master_changed = *last_audio_pct != Some(effective_pct);
+    let duck_changed = audio
+        .last_duck_gain
+        .is_none_or(|prev| (prev - bgm_duck_gain).abs() > 1e-3);
+    if master_changed || duck_changed {
         let master_gain = f32::from(effective_pct) / 100.0;
-        let master_vol = Volume::Linear(master_gain);
-        if let Some(ref mut gv) = global_volume {
-            gv.volume = master_vol;
+        if master_changed {
+            let master_vol = Volume::Linear(master_gain);
+            if let Some(ref mut gv) = audio.global_volume {
+                gv.volume = master_vol;
+            }
+            for (settings, mut sink) in &mut audio.spatial_sinks {
+                sink.set_volume(scaled_sink_volume(settings.volume, master_gain));
+            }
         }
-        for (settings, mut sink) in &mut sinks {
-            sink.set_volume(scaled_sink_volume(settings.volume, master_gain));
+        for (settings, mut sink, biome_marker) in &mut audio.sinks {
+            let is_bgm_loop = biome_marker.is_none() && matches!(settings.mode, PlaybackMode::Loop);
+            if is_bgm_loop {
+                sink.set_volume(scaled_sink_volume(
+                    settings.volume,
+                    master_gain * bgm_duck_gain,
+                ));
+            } else if master_changed {
+                sink.set_volume(scaled_sink_volume(settings.volume, master_gain));
+            }
         }
         *last_audio_pct = Some(effective_pct);
+        *audio.last_duck_gain = Some(bgm_duck_gain);
     }
 }
 
-/// Mirrors live hotkey changes (`[F10]`/`[F11]`/`[F7]`/`[F9]`/`[F3]`/`[F4]`) back into `UserOptionsState`.
+/// Mirrors live hotkey changes (`[F10]`/`[F11]`/`[F7]`/`[F9]`/`[F3]`/`[F4]`/`[Ctrl+F8]`) back into
+/// `UserOptionsState` and auto-saves changes to disk outside showcase mode.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_live_hotkeys_to_options(
     keys: Res<ButtonInput<KeyCode>>,
@@ -1170,6 +1414,7 @@ pub fn sync_live_hotkeys_to_options(
     dbg_state: Res<HudDebugState>,
     mut options_state: ResMut<UserOptionsState>,
 ) {
+    let is_showcase = director.is_some();
     let f4_cycled = live_input::unmodified(&keys) && keys.just_pressed(KeyCode::F4);
     mirror_live_hotkeys_into_options(
         &mut options_state,
@@ -1180,8 +1425,11 @@ pub fn sync_live_hotkeys_to_options(
         cinema.active,
         dbg_state.visible,
         f4_cycled,
-        director.is_some(),
+        is_showcase,
     );
+    if options_state.dirty_unsaved {
+        let _ = autosave_if_dirty(&mut options_state, is_showcase);
+    }
 }
 
 /// Enforces `CrowdBudgetOption` (`Standard100k` / `HighDetail` / `ArchVizClean`) on live GPU-VAT
@@ -1208,15 +1456,53 @@ pub fn apply_crowd_budget_visibility(
     }
 }
 
-/// Refreshes the Options Drawer visibility, bilingual labels, live pill values, and SSOT progress footer.
+type OptionsStyleColors = (&'static mut BackgroundColor, &'static mut BorderColor);
+type OptionsCardStyleFilter = (
+    With<OptionsModalCard>,
+    Without<OptionsBackdropRoot>,
+    Without<OptionsColumnCard>,
+    Without<OptionsRowKind>,
+);
+type OptionsColumnStyleFilter = (
+    With<OptionsColumnCard>,
+    Without<OptionsBackdropRoot>,
+    Without<OptionsModalCard>,
+    Without<OptionsRowKind>,
+);
+type OptionsPillStyleFilter = (
+    With<OptionsRowKind>,
+    Without<OptionsBackdropRoot>,
+    Without<OptionsModalCard>,
+    Without<OptionsColumnCard>,
+);
+
+/// Bundled contrast-theme styling queries for [`update_options_menu_ui`] (`high_contrast_ui`).
+#[derive(SystemParam)]
+pub struct OptionsContrastStyleParams<'w, 's> {
+    card_q: Query<'w, 's, OptionsStyleColors, OptionsCardStyleFilter>,
+    col_q: Query<'w, 's, OptionsStyleColors, OptionsColumnStyleFilter>,
+    pill_q: Query<'w, 's, OptionsStyleColors, OptionsPillStyleFilter>,
+    last_high_contrast: Local<'s, Option<bool>>,
+}
+
+/// Refreshes the Options Drawer visibility, bilingual labels, live pill values, WCAG contrast
+/// styling, and SSOT progress footer.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_options_menu_ui(
     options_state: Res<UserOptionsState>,
     locale_res: Res<ActiveUiLocale>,
     director: Option<Res<ShowcaseDirector>>,
-    mut root_q: Query<&mut Node, With<OptionsBackdropRoot>>,
+    mut root_q: Query<
+        (&mut Node, &mut BackgroundColor),
+        (
+            With<OptionsBackdropRoot>,
+            Without<OptionsModalCard>,
+            Without<OptionsColumnCard>,
+            Without<OptionsRowKind>,
+        ),
+    >,
     mut title_q: Query<
-        &mut Text,
+        (&mut Text, &mut TextColor),
         (
             With<OptionsTitleText>,
             Without<OptionsSubtitleText>,
@@ -1229,7 +1515,7 @@ pub fn update_options_menu_ui(
         ),
     >,
     mut subtitle_q: Query<
-        &mut Text,
+        (&mut Text, &mut TextColor),
         (
             With<OptionsSubtitleText>,
             Without<OptionsTitleText>,
@@ -1242,7 +1528,7 @@ pub fn update_options_menu_ui(
         ),
     >,
     mut section_q: Query<
-        (&OptionsSectionLabel, &mut Text),
+        (&OptionsSectionLabel, &mut Text, &mut TextColor),
         (
             Without<OptionsTitleText>,
             Without<OptionsSubtitleText>,
@@ -1254,7 +1540,7 @@ pub fn update_options_menu_ui(
         ),
     >,
     mut row_label_q: Query<
-        (&OptionsRowLabel, &mut Text),
+        (&OptionsRowLabel, &mut Text, &mut TextColor),
         (
             Without<OptionsTitleText>,
             Without<OptionsSubtitleText>,
@@ -1266,7 +1552,7 @@ pub fn update_options_menu_ui(
         ),
     >,
     mut row_val_q: Query<
-        (&OptionsRowValueText, &mut Text),
+        (&OptionsRowValueText, &mut Text, &mut TextColor),
         (
             Without<OptionsTitleText>,
             Without<OptionsSubtitleText>,
@@ -1290,7 +1576,7 @@ pub fn update_options_menu_ui(
         ),
     >,
     mut status_q: Query<
-        &mut Text,
+        (&mut Text, &mut TextColor),
         (
             With<OptionsStatusText>,
             Without<OptionsTitleText>,
@@ -1303,7 +1589,7 @@ pub fn update_options_menu_ui(
         ),
     >,
     mut footer_q: Query<
-        &mut Text,
+        (&mut Text, &mut TextColor),
         (
             With<OptionsProgressFooterText>,
             Without<OptionsTitleText>,
@@ -1315,10 +1601,16 @@ pub fn update_options_menu_ui(
             Without<OptionsStatusText>,
         ),
     >,
+    mut contrast_style: OptionsContrastStyleParams,
 ) {
     let visible =
         options_state.open && (director.is_none() || options_state.explicit_showcase_open);
-    if let Ok(mut root) = root_q.single_mut() {
+    let opts = &options_state.options;
+    let hc = opts.high_contrast_ui;
+    let hc_changed = *contrast_style.last_high_contrast != Some(hc);
+    let pal = options_modal_palette(hc);
+
+    if let Ok((mut root, mut backdrop_bg)) = root_q.single_mut() {
         let want = if visible {
             Display::Flex
         } else {
@@ -1327,40 +1619,79 @@ pub fn update_options_menu_ui(
         if root.display != want {
             root.display = want;
         }
+        if hc_changed {
+            *backdrop_bg = BackgroundColor(pal.backdrop_bg);
+        }
     }
     if !visible {
         return;
     }
 
     let loc = locale_res.0;
-    let opts = &options_state.options;
 
-    if let Ok(mut t) = title_q.single_mut() {
+    if hc_changed {
+        for (mut bg, mut border) in &mut contrast_style.card_q {
+            *bg = BackgroundColor(pal.panel_bg);
+            *border = BorderColor::all(pal.panel_border);
+        }
+        for (mut bg, mut border) in &mut contrast_style.col_q {
+            *bg = BackgroundColor(pal.col_bg);
+            *border = BorderColor::all(pal.col_border);
+        }
+        for (mut bg, mut border) in &mut contrast_style.pill_q {
+            *bg = BackgroundColor(pal.pill_bg);
+            *border = BorderColor::all(pal.pill_border);
+        }
+        *contrast_style.last_high_contrast = Some(hc);
+    }
+
+    if let Ok((mut t, mut color)) = title_q.single_mut() {
         set_text_if_changed(&mut t, options_drawer_title(loc));
+        if hc_changed {
+            color.0 = pal.gold;
+        }
     }
-    if let Ok(mut t) = subtitle_q.single_mut() {
+    if let Ok((mut t, mut color)) = subtitle_q.single_mut() {
         set_text_if_changed(&mut t, options_drawer_subtitle(loc));
+        if hc_changed {
+            color.0 = pal.mist;
+        }
     }
-    for (sec, mut t) in &mut section_q {
+    for (sec, mut t, mut color) in &mut section_q {
         set_text_if_changed(&mut t, options_section_title(sec.0, loc));
+        if hc_changed {
+            color.0 = pal.gold;
+        }
     }
-    for (lbl, mut t) in &mut row_label_q {
+    for (lbl, mut t, mut color) in &mut row_label_q {
         set_text_if_changed(&mut t, lbl.0.caption(loc));
+        if hc_changed {
+            color.0 = pal.cream;
+        }
     }
-    for (val, mut t) in &mut row_val_q {
+    for (val, mut t, mut color) in &mut row_val_q {
         let text = val.0.value_text(opts, loc);
         set_text_if_changed(&mut t, &text);
+        if hc_changed {
+            color.0 = pal.cream;
+        }
     }
     for (btn, mut t) in &mut action_lbl_q {
         set_text_if_changed(&mut t, options_action_btn_label(btn.0, loc));
     }
-    if let Ok(mut t) = status_q.single_mut() {
+    if let Ok((mut t, mut color)) = status_q.single_mut() {
         let line = options_state.status_line(loc);
         set_text_if_changed(&mut t, &line);
+        if hc_changed {
+            color.0 = pal.mist;
+        }
     }
-    if let Ok(mut t) = footer_q.single_mut() {
+    if let Ok((mut t, mut color)) = footer_q.single_mut() {
         let footer = format_options_progress_footer(loc, &opts.state_hash_hex());
         set_text_if_changed(&mut t, &footer);
+        if hc_changed {
+            color.0 = pal.muted;
+        }
     }
 }
 
@@ -1512,6 +1843,9 @@ mod tests {
             audio_master_pct: 50,
             audio_muted: false,
             spec_hot_reload: false,
+            screen_shake_pct: 50,
+            reduce_motion: true,
+            high_contrast_ui: true,
         };
         save_options_to_disk(&path, &saved).expect("must persist cleanly on E:\\tmp\\jianghu");
 
@@ -1536,6 +1870,10 @@ mod tests {
             loaded_cli.options.crowd_budget,
             CrowdBudgetOption::ArchVizClean
         );
+        assert_eq!(loaded_cli.options.screen_shake_pct, 50);
+        assert!(loaded_cli.options.reduce_motion);
+        assert!(loaded_cli.options.high_contrast_ui);
+        assert_eq!(loaded_cli.options.effective_shake_scale(), 0.0);
 
         // Negative safety check: saving to C: or D: (including extended prefixes) is strictly refused!
         assert!(save_options_to_disk(Path::new(r"C:\tmp\forbidden.json"), &saved).is_err());
@@ -1637,5 +1975,318 @@ mod tests {
                 );
             }
         }
+        assert!(
+            !runtime_src.contains(r"E:\tmp\jianghu"),
+            "runtime options_menu.rs must not hardcode E:\\tmp\\jianghu"
+        );
+        assert!(
+            !runtime_src.contains("sim.weather.set_regime")
+                && !runtime_src.contains("sim.weather.manual_override_ticks ="),
+            "runtime options_menu.rs must route weather overrides strictly through SimWorld::step(PlayerIntent)"
+        );
+    }
+
+    fn portable_test_options_path(tag: &str) -> PathBuf {
+        let base = std::env::temp_dir().join("jianghu");
+        let dir = if validate_persistence_path(&base).is_ok() {
+            base
+        } else {
+            PathBuf::from("target/options_test_tmp")
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        dir.join(format!("test_opts_{tag}_{}.json", std::process::id()))
+    }
+
+    #[test]
+    fn live_hotkey_mirror_and_options_changes_autosave_and_round_trip_cleanly() {
+        let path = portable_test_options_path("autosave_roundtrip");
+        let _ = std::fs::remove_file(&path);
+
+        let mut world = World::new();
+        let (sim, _rig, _cam_mode, _locale, m35, _cinema, _dbg, _tod) = make_test_env();
+        let _ = sim;
+        world.init_resource::<ButtonInput<KeyCode>>();
+        world.insert_resource(CameraMode::ArchVizPerspective);
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::SongPhotoreal));
+        world.insert_resource(ActiveUiLocale(UiLocale::En));
+        world.insert_resource(M35OverlayState {
+            archviz_mode: true,
+            ..m35
+        });
+        world.insert_resource(CinemaScopeState {
+            active: true,
+            ..default()
+        });
+        world.insert_resource(HudDebugState { visible: true });
+        world.insert_resource(UserOptionsState::from_options(
+            UserOptions::default(),
+            path.clone(),
+        ));
+
+        // 1. Live hotkey mirroring system auto-saves immediately to disk!
+        world
+            .run_system_cached(sync_live_hotkeys_to_options)
+            .expect("sync_live_hotkeys_to_options");
+        assert!(
+            !world.resource::<UserOptionsState>().dirty_unsaved,
+            "mirrored live hotkey changes must auto-save and clear dirty_unsaved"
+        );
+        assert!(path.is_file(), "auto-save must write options JSON to disk");
+
+        let reloaded = load_startup_options(&path, None, None, false);
+        assert_eq!(reloaded.options.view_mode, ViewModeOption::ArchVizDev);
+        assert_eq!(reloaded.options.art_style, ArtStyleOption::SongPhotoreal);
+        assert_eq!(reloaded.options.locale, UiLocale::En);
+        assert!(reloaded.options.cinemascope_239);
+        assert!(reloaded.options.show_debug_hud);
+        assert_eq!(
+            reloaded.options.state_hash(),
+            world.resource::<UserOptionsState>().options.state_hash()
+        );
+
+        // 2. Showcase guard: autosave_if_dirty MUST NOT overwrite disk during showcase runs.
+        let showcase_path = portable_test_options_path("showcase_no_write");
+        let _ = std::fs::remove_file(&showcase_path);
+        let mut sc_state =
+            UserOptionsState::from_options(UserOptions::default(), showcase_path.clone());
+        sc_state.options.audio_muted = true;
+        sc_state.dirty_unsaved = true;
+        assert_eq!(autosave_if_dirty(&mut sc_state, true), Ok(false));
+        assert!(!showcase_path.exists());
+
+        // 3. Weather override routes through SimWorld::step(PlayerIntent) reducer cleanly.
+        let (mut sim, mut rig, mut cam_mode, mut locale, mut m35, mut cinema, mut dbg, mut tod) =
+            make_test_env();
+        let mut art_style = ActiveArtStyle::default();
+        let mut state = UserOptionsState::from_options(UserOptions::default(), path.clone());
+        let tick_before_default = sim.tick;
+        apply_options_to_live_state(
+            &mut state,
+            &mut cam_mode,
+            &mut art_style,
+            &mut locale,
+            &mut m35,
+            &mut cinema,
+            &mut dbg,
+            &mut rig,
+            &mut tod,
+            &mut sim,
+            false,
+        );
+        assert_eq!(
+            sim.tick, tick_before_default,
+            "Dynamic default weather must not needlessly step SimWorld"
+        );
+
+        state.options.weather_override = WeatherOption::Snow;
+        apply_options_to_live_state(
+            &mut state,
+            &mut cam_mode,
+            &mut art_style,
+            &mut locale,
+            &mut m35,
+            &mut cinema,
+            &mut dbg,
+            &mut rig,
+            &mut tod,
+            &mut sim,
+            false,
+        );
+        assert_eq!(sim.weather.regime, WeatherRegime::AlpineSnow);
+        assert!(
+            sim.tick > tick_before_default,
+            "non-Dynamic weather override must apply through SimWorld::step reducer"
+        );
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    fn srgb_relative_luminance(c: Color) -> f32 {
+        let s = c.to_srgba();
+        let lin = |ch: f32| {
+            if ch <= 0.03928 {
+                ch / 12.92
+            } else {
+                ((ch + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(s.red) + 0.7152 * lin(s.green) + 0.0722 * lin(s.blue)
+    }
+
+    fn wcag_contrast_ratio(fg: Color, bg: Color) -> f32 {
+        let l1 = srgb_relative_luminance(fg);
+        let l2 = srgb_relative_luminance(bg);
+        let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    #[test]
+    fn wcag_accessibility_controls_cycle_autosave_reset_and_meet_contrast_thresholds() {
+        // 1. All 3 WCAG controls exist in the drawer columns with non-empty Zh/En/Bilingual labels & values.
+        let all_rows: Vec<OptionsRowKind> = OptionsRowKind::LEFT_COLUMN
+            .iter()
+            .chain(OptionsRowKind::RIGHT_COLUMN.iter())
+            .copied()
+            .collect();
+        assert_eq!(all_rows.len(), 17);
+        for row in [
+            OptionsRowKind::ScreenShake,
+            OptionsRowKind::ReduceMotion,
+            OptionsRowKind::HighContrastUi,
+        ] {
+            assert!(
+                all_rows.contains(&row),
+                "WCAG control {row:?} must be surfaced in [O] Options Drawer"
+            );
+            assert_ne!(
+                row.caption(UiLocale::Zh),
+                row.caption(UiLocale::En),
+                "WCAG control {row:?} must have distinct Zh/En localized captions"
+            );
+            for loc in [UiLocale::Zh, UiLocale::En, UiLocale::Bilingual] {
+                assert!(!row.caption(loc).is_empty());
+                assert!(!row.value_text(&UserOptions::default(), loc).is_empty());
+            }
+        }
+
+        // 2. Cycling each WCAG row updates UserOptions, auto-saves to disk, round-trips bit-exactly,
+        //    and ResetDefaults + auto-save restores canonical defaults!
+        let path = portable_test_options_path("wcag_roundtrip");
+        let _ = std::fs::remove_file(&path);
+        let mut state = UserOptionsState::from_options(UserOptions::default(), path.clone());
+
+        // ScreenShake cycles 100 -> 0 -> 25 -> 50
+        apply_row_cycle(&mut state.options, OptionsRowKind::ScreenShake);
+        assert_eq!(state.options.screen_shake_pct, 0);
+        apply_row_cycle(&mut state.options, OptionsRowKind::ScreenShake);
+        assert_eq!(state.options.screen_shake_pct, 25);
+        apply_row_cycle(&mut state.options, OptionsRowKind::ScreenShake);
+        assert_eq!(state.options.screen_shake_pct, 50);
+        assert!((state.options.effective_shake_scale() - 0.50).abs() < 1e-6);
+
+        // Toggle ReduceMotion ON (forces effective_shake_scale -> 0.0) & HighContrastUi ON
+        apply_row_cycle(&mut state.options, OptionsRowKind::ReduceMotion);
+        apply_row_cycle(&mut state.options, OptionsRowKind::HighContrastUi);
+        assert!(state.options.reduce_motion);
+        assert!(state.options.high_contrast_ui);
+        assert_eq!(state.options.effective_shake_scale(), 0.0);
+        assert!(
+            OptionsRowKind::ScreenShake
+                .value_text(&state.options, UiLocale::Zh)
+                .contains("已减动效")
+        );
+        assert!(
+            OptionsRowKind::ScreenShake
+                .value_text(&state.options, UiLocale::En)
+                .contains("Reduced")
+        );
+
+        state.dirty_unsaved = true;
+        assert_eq!(autosave_if_dirty(&mut state, false), Ok(true));
+        let reloaded = load_startup_options(&path, None, None, false);
+        assert_eq!(reloaded.options, state.options);
+        assert_eq!(reloaded.options.screen_shake_pct, 50);
+        assert!(reloaded.options.reduce_motion);
+        assert!(reloaded.options.high_contrast_ui);
+
+        // Reset defaults + auto-save restores defaults on disk
+        state.options.reset_defaults();
+        state.dirty_unsaved = true;
+        state.last_autosave_attempt_hash = None;
+        assert_eq!(autosave_if_dirty(&mut state, false), Ok(true));
+        let reloaded_defaults = load_startup_options(&path, None, None, false);
+        assert_eq!(reloaded_defaults.options, UserOptions::default());
+        assert_eq!(reloaded_defaults.options.screen_shake_pct, 100);
+        assert!(!reloaded_defaults.options.reduce_motion);
+        assert!(!reloaded_defaults.options.high_contrast_ui);
+
+        // 3. Backward-compatible disk load of pre-Wave-3 v1 JSON succeeds with canonical WCAG defaults.
+        let v1_path = portable_test_options_path("wcag_v1_legacy");
+        let v1_json = "{\n\
+          \"schema_version\": 1,\n\
+          \"view_mode\": \"iso_play\",\n\
+          \"locale\": \"zh\",\n\
+          \"iso_zoom_bps\": 10000,\n\
+          \"archviz_fov_deg\": 48,\n\
+          \"archviz_eye_preset\": \"human_eye_155\",\n\
+          \"cinemascope_239\": false,\n\
+          \"archviz_card_policy\": \"auto_in_archviz\",\n\
+          \"show_debug_hud\": false,\n\
+          \"weather_override\": \"dynamic\",\n\
+          \"crowd_budget\": \"standard_100k\",\n\
+          \"audio_master_pct\": 85,\n\
+          \"audio_muted\": false,\n\
+          \"spec_hot_reload\": true\n\
+        }\n";
+        std::fs::write(&v1_path, v1_json).expect("write legacy v1 options JSON");
+        let loaded_v1 = load_startup_options(&v1_path, None, None, false);
+        assert_eq!(loaded_v1.options, UserOptions::default());
+        assert_eq!(loaded_v1.options.screen_shake_pct, 100);
+        assert!(!loaded_v1.options.reduce_motion);
+        assert!(!loaded_v1.options.high_contrast_ui);
+
+        // 4. WCAG 2.2 contrast ratios: standard meets AA (>= 4.5:1), high-contrast exceeds AAA (>= 7.0:1)
+        //    and strictly increases contrast over standard!
+        let std_pal = options_modal_palette(false);
+        let hc_pal = options_modal_palette(true);
+        let std_text_cr = wcag_contrast_ratio(std_pal.cream, std_pal.panel_bg);
+        let std_pill_cr = wcag_contrast_ratio(std_pal.cream, std_pal.pill_bg);
+        let hc_text_cr = wcag_contrast_ratio(hc_pal.cream, hc_pal.panel_bg);
+        let hc_pill_cr = wcag_contrast_ratio(hc_pal.cream, hc_pal.pill_bg);
+        let hc_muted_cr = wcag_contrast_ratio(hc_pal.muted, hc_pal.panel_bg);
+        assert!(std_text_cr >= 4.5, "standard card CR={std_text_cr:.2}");
+        assert!(std_pill_cr >= 4.5, "standard pill CR={std_pill_cr:.2}");
+        assert!(hc_text_cr >= 7.0, "high-contrast card CR={hc_text_cr:.2}");
+        assert!(hc_pill_cr >= 7.0, "high-contrast pill CR={hc_pill_cr:.2}");
+        assert!(
+            hc_muted_cr >= 7.0,
+            "high-contrast muted CR={hc_muted_cr:.2}"
+        );
+        assert!(hc_text_cr > std_text_cr);
+        assert!(hc_pill_cr > std_pill_cr);
+
+        // 5. Headless ECS check: `sync_options_to_live_systems` runs with zero query conflicts
+        //    and drives live BGM ducking (<= -3.0 dB) when `StoryOverlayState.open` is true!
+        let mut world = World::new();
+        let (sim, rig, cam_mode, locale, m35, cinema, dbg, tod) = make_test_env();
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+        bank.ensure_all_loaded(&mut sources);
+        world.insert_resource(UserOptionsState::from_options(
+            UserOptions::default(),
+            path.clone(),
+        ));
+        world.insert_resource(cam_mode);
+        world.insert_resource(ActiveArtStyle::default());
+        world.insert_resource(locale);
+        world.insert_resource(m35);
+        world.insert_resource(cinema);
+        world.insert_resource(dbg);
+        world.insert_resource(rig);
+        world.insert_resource(tod);
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(sources);
+        world.insert_resource(bank);
+        world.insert_resource(StoryOverlayState {
+            open: true,
+            ..default()
+        });
+
+        for _ in 0..35 {
+            world
+                .run_system_cached(sync_options_to_live_systems)
+                .expect("sync_options_to_live_systems");
+        }
+        let duck_db = world
+            .resource::<LiveAudioBank>()
+            .bgm_ducking
+            .current_duck_db();
+        assert!(
+            duck_db <= -3.0,
+            "sync_options_to_live_systems must duck live BGM by >= 3.0 dB during StoryOverlayState (got {duck_db:.2} dB)"
+        );
+
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&v1_path);
     }
 }

@@ -10,7 +10,7 @@
 //! - `经脉` stances switch freely with zero cooldown fee.
 //! - Zero bytes are added to the 100,000-agent dense SoA store.
 
-use crate::{Element, ItemDna, RngStream, hash::StateHasher};
+use crate::{Element, ItemDna, RngService, RngStream, hash::StateHasher};
 use serde::{Deserialize, Serialize};
 
 /// PvE raid hard cap (`65.0%`) on every elemental Attack, Resist, and Shred channel; normalized
@@ -197,6 +197,8 @@ pub struct CurioSetBonus {
 
 /// Version tag embedded in deterministic JSON save snapshots (`rust/saves/hero_save.json`).
 pub const SAVE_FORMAT_VERSION: u32 = 1;
+/// Full world & gameplay persistence v2 format version (backward-compatible with v1 imports).
+pub const SAVE_FORMAT_VERSION_V2: u32 = 2;
 
 /// Owned serde representation of a cultivated `心法` Heart-Method manual.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -633,7 +635,461 @@ pub struct SavedHeroBuild {
     pub weapon_class: WeaponClass,
 }
 
-/// Deterministic JSON snapshot of player cultivation, raid progression, and looted chests.
+/// Persisted player world coordinates, pose, vitals, and combat gauges (Save v2).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedPlayerWorldState {
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub elevation_mm: i32,
+    pub vel_x_mm: i32,
+    pub vel_y_mm: i32,
+    pub vel_z_mm: i32,
+    pub yaw_u16: u16,
+    pub move_yaw_u16: u16,
+    pub floor_level: u8,
+    pub on_rooftop: bool,
+    pub air_jumps_used: u8,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub qi_x10: i32,
+    pub max_qi_x10: i32,
+    pub rage_bps: u16,
+    pub fury_ramp_stacks: u8,
+    pub fury_ramp_timer: u16,
+    pub combo_hits: u32,
+    pub combo_timer: u16,
+    pub last_dc_count: u32,
+    pub mounted_horse_idx: Option<u8>,
+}
+
+/// Persisted world region, solar calendar, weather, festival, and world-switch state (Save v2).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedWorldProgress {
+    pub active_region: u8,
+    pub day_count: u16,
+    pub solar_hour_bps: u16,
+    pub daily_market_flux_bps: u16,
+    pub crime_heat_bps: i32,
+    pub node_harvested: Vec<bool>,
+    pub maze_levers_pulled: u8,
+    pub pressure_plates_active: u8,
+    pub signal_beacons_lit: u8,
+    pub tomb_braziers_lit: u8,
+    pub windows_breached_total: u32,
+    pub keg_explosions_total: u32,
+    pub activities_performed_mask: u16,
+    pub menpai_cd_ticks: u16,
+    pub deck_active_page: u8,
+    pub deck_active_slot: u8,
+    pub deck_empowered: bool,
+    pub deck_cooldowns: Vec<u16>,
+    pub last_local_receipt: u16,
+    pub counter_plated: bool,
+    pub weather_season: u8,
+    pub weather_regime: u8,
+    pub weather_ambient_temp_c_tenths: i16,
+    pub weather_precip_bps: u16,
+    pub weather_fog_density_bps: u16,
+    pub weather_wetness_bps: u16,
+    pub weather_snow_cover_bps: u16,
+    pub weather_wind_x_bps: i16,
+    pub weather_wind_z_bps: i16,
+    pub weather_next_transition_ticks: u32,
+    pub weather_transitions_total: u32,
+    pub weather_manual_override_ticks: u32,
+    pub festival_active: u8,
+    pub festival_celebrated_mask: u8,
+    pub festival_transitions_total: u32,
+    pub festival_manual_override_ticks: u32,
+    pub festival_selected_blessing: u8,
+    pub festival_wishes_launched_total: u32,
+    pub festival_boat_boarded_idx: Option<u8>,
+    pub festival_boat_ride_ticks: u32,
+    pub festival_boat_rides_completed: u32,
+    pub festival_chabaixi_stage: u8,
+    pub festival_chabaixi_foam_bps: u16,
+    pub festival_chabaixi_wins: u32,
+    pub festival_chabaixi_reputation: u32,
+    pub festival_chabaixi_pattern_idx: u8,
+    pub skill_casts_total: u32,
+    pub reactions_triggered_total: u32,
+    pub ultimates_cast_total: u32,
+    pub boss_telegraphs_fired: u32,
+    pub boss_telegraphs_deflected: u32,
+    pub substance_reactions_total: u32,
+    pub next_id: u32,
+}
+
+/// Persisted M34/M88 Underground Tomb-City state (regenerated deterministically from seed+site+run).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedTombState {
+    pub active_inside: bool,
+    pub site: u8,
+    pub run_index: u32,
+    pub layout_revision: u32,
+    pub return_x_mm: i32,
+    pub return_z_mm: i32,
+    pub run_counts: [u32; 6],
+    pub total_clears: u32,
+    pub secret_luck_bps: u16,
+    pub puzzles_solved: Vec<bool>,
+    pub gates_opened: Vec<bool>,
+    pub chests_opened: Vec<bool>,
+    pub mirror_octants: [u8; 3],
+    pub seal_unlocked: bool,
+    pub relic_vault_claimed: bool,
+    pub boss_alive: bool,
+    pub boss_hp: i32,
+    pub boss_poise: i32,
+    pub boss_phase: u8,
+    pub boss_defeated_this_run: bool,
+    pub guards_alive: Vec<bool>,
+    pub guards_hp: Vec<i32>,
+}
+
+/// Persisted M95 single Imperial Bounty contract.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedBountyContract {
+    pub contract_id: u32,
+    pub kind: u8,
+    pub rank: u8,
+    pub target_region: u8,
+    pub status: u8,
+    pub progress_cur: u8,
+    pub progress_req: u8,
+    pub reward_wen: u32,
+    pub reward_rep_bps: u16,
+}
+
+/// Persisted M95 Imperial Bounty & Merchant Guild Commission Board ledger.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedBountyBoard {
+    pub contracts: Vec<SavedBountyContract>,
+    pub active_slot: Option<u8>,
+    pub next_contract_id: u32,
+    pub completed_total: u32,
+    pub total_bounty_wen: u32,
+    pub guild_reputation_bps: u16,
+    pub board_refresh_epoch: u32,
+}
+
+/// Persisted M92 Seasonal Song Tavern Banquet & Imperial Culinary Tournament ledger.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedBanquetState {
+    pub venue: u8,
+    pub phase: u8,
+    pub course_scores_bps: [u16; 3],
+    pub last_companion_bonus_bps: u16,
+    pub last_rank: u8,
+    pub last_avg_score_bps: u16,
+    pub tournaments_completed: u32,
+    pub imperial_titles_won: u32,
+    pub heirloom_bitmask: u8,
+}
+
+/// Persisted M90 Song Culinary Mastery & M39 Gastronomy stock ledger.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedCulinaryState {
+    pub stage: u8,
+    pub active_specialty_id: u8,
+    pub heat_cursor_bps: u16,
+    pub heat_rising: bool,
+    pub session_freshness_bps: u16,
+    pub session_heat_mastery_bps: u16,
+    pub session_plating_mastery_bps: u16,
+    pub tavern_reputation_bps: u16,
+    pub mastered_dishes_mask: u8,
+    pub sessions_completed_total: u32,
+    pub divine_dishes_total: u32,
+    pub copper_earned_total: u64,
+    pub last_sensory_score: u8,
+    pub last_grade: u8,
+    pub gastronomy_raw_stock: Vec<u16>,
+    pub gastronomy_freshness_bps: Vec<u16>,
+    pub gastronomy_dish_stock: Vec<u16>,
+    pub gastronomy_dishes_cooked_total: u64,
+    pub gastronomy_dishes_served_total: u64,
+    pub gastronomy_guild_kitchen_copper: u32,
+    pub gastronomy_player_culinary_rank: u8,
+}
+
+/// Persisted M89 single Companion Squad member state.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedCompanionMember {
+    pub id: u8,
+    pub recruited: bool,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
+    pub hp: i32,
+    pub qi: i32,
+    pub affinity_bps: u16,
+    pub combo_cooldown_ticks: u16,
+    pub region: u8,
+}
+
+/// Persisted M89 Companion Squad Co-op AI ledger.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedCompanionSquad {
+    pub members: Vec<SavedCompanionMember>,
+    pub order: u8,
+    pub combos_executed_total: u32,
+    pub total_combo_damage: u64,
+    pub region_syncs_total: u32,
+    pub banter_count: u32,
+    pub aegis_safe_steps: u64,
+}
+
+/// Persisted M110 Story Encounters & M41 Culinary Biopic ledger.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedStoryLedger {
+    pub resolved_encounters_mask: u32,
+    pub total_reputation_delta: i32,
+    pub choices_made_total: u32,
+    pub last_encounter_id: u8,
+    pub last_choice_idx: u8,
+    pub last_outcome_code: u8,
+    pub outcome_flags_mask: u64,
+    pub biopic_current_act: u8,
+    pub biopic_frontiers_conquered_mask: u8,
+    pub biopic_vaults_raided_mask: u8,
+    pub biopic_cookers_owned_mask: u8,
+    pub biopic_tricks_learned_mask: u8,
+    pub biopic_reputation_fame: u32,
+    pub biopic_married_to_spouse: bool,
+    pub biopic_decadent_banquet_won: bool,
+    pub biopic_duree_depth_bps: u32,
+}
+
+/// Persisted M80 Legend Gauntlet, M81 Squads Lairs, M83 Citadel Raid, and M73 Transit ledgers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedRaidsState {
+    pub active_legend_boss: Option<u8>,
+    pub legend_defeated_mask: u8,
+    pub legend_duels_cleared: u32,
+    pub legend_boss_hp: Vec<i32>,
+    pub legend_boss_poise: Vec<i32>,
+    pub legend_boss_phase: Vec<u8>,
+    pub legend_boss_engaged: Vec<bool>,
+    pub legend_boss_clears: Vec<u16>,
+    pub act_focus_bps: u16,
+    pub act_perfect_deflects_total: u32,
+    pub act_mikiri_counters_total: u32,
+    pub act_sweep_vaults_total: u32,
+    pub act_shadow_clones_total: u32,
+    pub act_see_throughs_total: u32,
+    pub act_deathblows_total: u32,
+    pub active_lair: Option<u8>,
+    pub lairs_awakened_mask: u8,
+    pub total_squad_kills: u32,
+    pub total_shields_broken: u32,
+    pub total_cover_destroyed: u32,
+    pub guard_hp: Vec<i32>,
+    pub guard_awake: Vec<bool>,
+    pub cover_broken: Vec<bool>,
+    pub citadel_floor: u8,
+    pub citadel_barred_gate_loop_open: bool,
+    pub citadel_secret_tomb_portal_open: bool,
+    pub citadel_set_pieces_collected: u8,
+    pub citadel_balconies_shattered_total: u32,
+    pub citadel_shortcuts_used_total: u32,
+    pub citadel_vaults_looted_total: u32,
+    pub citadel_balcony_hp: Vec<i32>,
+    pub citadel_balcony_collapsed: Vec<bool>,
+    pub citadel_shortcut_unlocked: Vec<bool>,
+    pub citadel_chest_opened: Vec<bool>,
+    pub citadel_boss_hp: i32,
+    pub citadel_boss_posture: i32,
+    pub citadel_boss_phase: u8,
+    pub citadel_boss_awakened: bool,
+    pub citadel_boss_defeated: bool,
+    pub transit_escorts_completed: u32,
+    pub transit_escort_ambushes_repelled: u32,
+    pub transit_escort_rewards_wen: u64,
+    pub transit_arbitrage_trades_completed: u32,
+    pub transit_arbitrage_profit_wen: u64,
+    pub transit_convoy_passages_taken: u32,
+}
+
+/// Persisted M105 single chapter progress record.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedCampaignChapter {
+    pub started: bool,
+    pub completed: bool,
+    pub objective_counts: [u16; 3],
+    pub completed_tick: u64,
+}
+
+/// Persisted M105 active relief contract on a circuit crisis node.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedCircuitReliefContract {
+    pub contract_id: u32,
+    pub circuit_id: u8,
+    pub crisis_kind: u8,
+    pub required_grain_units: u32,
+    pub required_salt_units: u32,
+    pub required_arrests: u16,
+    pub escrow_total_wen: u64,
+    pub escrow_remaining_wen: u64,
+    pub resolved: bool,
+}
+
+/// Persisted M105 per-circuit crisis node (preserving exact mass/coin conservation).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedCircuitCrisisNode {
+    pub circuit_id: u8,
+    pub active_crisis: Option<u8>,
+    pub severity_bps: u16,
+    pub price_mult_bps: u32,
+    pub convoy_delay_ticks: u32,
+    pub grain_deficit_units: u32,
+    pub grain_stock_units: u64,
+    pub grain_delivered_relief: u64,
+    pub salt_stock_units: u64,
+    pub smuggler_hoard_salt: u64,
+    pub salt_delivered_relief: u64,
+    pub smuggling_arrests_done: u16,
+    pub ever_affected: bool,
+    pub resolved_count: u16,
+    pub active_contract: Option<SavedCircuitReliefContract>,
+}
+
+/// Persisted M105 Living Campaign (8-chapter biopic DAG + 23-circuit crisis conservation engine).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedLivingCampaign {
+    pub campaign_tick: u64,
+    pub current_region: u8,
+    pub completed_chapters_mask: u8,
+    pub visited_regions_mask: u32,
+    pub total_copper_wen: u64,
+    pub total_reputation: u32,
+    pub heirlooms_unlocked_mask: u8,
+    pub actions_accepted: u32,
+    pub chapters: Vec<SavedCampaignChapter>,
+    pub crisis_tick: u64,
+    pub imperial_granary_grain: u64,
+    pub player_caravan_grain: u64,
+    pub imperial_salt_depot: u64,
+    pub player_caravan_salt: u64,
+    pub imperial_relief_treasury_wen: u64,
+    pub escrowed_contract_wen: u64,
+    pub player_copper_wen: u64,
+    pub initial_total_grain_units: u64,
+    pub initial_total_salt_units: u64,
+    pub initial_total_copper_wen: u64,
+    pub next_contract_id: u32,
+    pub crises_triggered_total: u32,
+    pub crises_resolved_total: u32,
+    pub propagation_events_total: u32,
+    pub circuits: Vec<SavedCircuitCrisisNode>,
+    pub ticks_elapsed: u64,
+    pub last_propagation_tick: u64,
+    pub auto_crisis_seed_cursor: u32,
+}
+
+/// Persisted M106 Outer Wave 4–5B Frontier Bosses & Secret Underground Crypts ledger.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedOuterBossesCrypts {
+    pub active_boss_idx: Option<u8>,
+    pub active_crypt_idx: Option<u8>,
+    pub active_crypt_room_idx: u8,
+    pub return_x_mm: i32,
+    pub return_z_mm: i32,
+    pub return_elev_mm: i32,
+    pub bosses_defeated_mask: u16,
+    pub crypts_discovered_mask: u16,
+    pub crypts_cleared_mask: u16,
+    pub total_outer_boss_kills: u32,
+    pub total_crypt_clears: u32,
+    pub total_crypt_props_broken: u32,
+    pub boss_hp: Vec<i32>,
+    pub boss_poise: Vec<i32>,
+    pub boss_phase: Vec<u8>,
+    pub boss_engaged: Vec<bool>,
+    pub boss_defeated: Vec<bool>,
+    pub crypt_discovered: Vec<bool>,
+    pub crypt_cleared: Vec<bool>,
+    pub crypt_rooms_cleared_mask: Vec<u8>,
+    pub crypt_props_broken_count: Vec<u16>,
+}
+
+/// Persisted M49 Imperial Academy & Narrative Life Examination ledger.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedNarrativeExam {
+    #[serde(default)]
+    pub passed_invariants_mask: u8,
+    #[serde(default)]
+    pub latest_score_bps: u16,
+    #[serde(default)]
+    pub best_score_bps: u16,
+    #[serde(default)]
+    pub exams_completed: u32,
+    #[serde(default)]
+    pub reputation_awarded_total: u32,
+    #[serde(default)]
+    pub stipend_awarded_wen: u32,
+    #[serde(default)]
+    pub venues_completed_mask: u8,
+    #[serde(default)]
+    pub title_rank: u8,
+    #[serde(default)]
+    pub last_exam_tick: u64,
+    #[serde(default)]
+    pub last_venue: u8,
+    #[serde(default)]
+    pub last_exam_hash_lo: u64,
+}
+
+/// Complete Save v2 world & gameplay persistence payload embedded in `SaveSnapshot::world_v2`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldSaveSnapshot {
+    #[serde(default)]
+    pub world_state_hash_hex: String,
+    pub rng: RngService,
+    #[serde(default)]
+    pub world: SavedWorldProgress,
+    #[serde(default)]
+    pub player: SavedPlayerWorldState,
+    #[serde(default)]
+    pub tomb: SavedTombState,
+    #[serde(default)]
+    pub bounties: SavedBountyBoard,
+    #[serde(default)]
+    pub banquet: SavedBanquetState,
+    #[serde(default)]
+    pub culinary: SavedCulinaryState,
+    #[serde(default)]
+    pub companions: SavedCompanionSquad,
+    #[serde(default)]
+    pub story: SavedStoryLedger,
+    #[serde(default)]
+    pub raids: SavedRaidsState,
+    #[serde(default)]
+    pub living_campaign: SavedLivingCampaign,
+    #[serde(default)]
+    pub outer_bosses: SavedOuterBossesCrypts,
+    #[serde(default)]
+    pub narrative_exam: SavedNarrativeExam,
+}
+
+/// Deterministic JSON snapshot of player cultivation, raid progression, looted chests,
+/// and (when `format_version == SAVE_FORMAT_VERSION_V2`) full world & gameplay state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveSnapshot {
     pub format_version: u32,
@@ -644,11 +1100,18 @@ pub struct SaveSnapshot {
     pub raid_clears: u32,
     pub chest_opened: Vec<bool>,
     pub hero_build: SavedHeroBuild,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world_v2: Option<WorldSaveSnapshot>,
 }
 
 impl SaveSnapshot {
-    // Character and raid data are bounded. Refuse oversized or growing slot files.
+    // Character and world data are bounded. Refuse oversized or growing slot files.
     const MAX_BYTES: u64 = 1 << 20;
+
+    #[inline]
+    pub const fn is_world_v2(&self) -> bool {
+        self.format_version == SAVE_FORMAT_VERSION_V2 && self.world_v2.is_some()
+    }
 
     pub fn to_json_pretty(&self) -> Result<String, String> {
         serde_json::to_string_pretty(self).map_err(|e| format!("serialize save failed: {e}"))
@@ -657,13 +1120,17 @@ impl SaveSnapshot {
     pub fn from_json(raw: &str) -> Result<Self, String> {
         let snap: Self =
             serde_json::from_str(raw).map_err(|e| format!("parse save failed: {e}"))?;
-        if snap.format_version != SAVE_FORMAT_VERSION {
-            return Err(format!(
-                "unsupported save version {} (expected {})",
-                snap.format_version, SAVE_FORMAT_VERSION
-            ));
+        match snap.format_version {
+            SAVE_FORMAT_VERSION => Ok(snap),
+            SAVE_FORMAT_VERSION_V2 if snap.world_v2.is_some() => Ok(snap),
+            SAVE_FORMAT_VERSION_V2 => {
+                Err("malformed v2 save snapshot: missing world_v2 payload".to_owned())
+            }
+            other => Err(format!(
+                "unsupported save version {} (expected {} or {})",
+                other, SAVE_FORMAT_VERSION, SAVE_FORMAT_VERSION_V2
+            )),
         }
-        Ok(snap)
     }
 
     pub fn write_to_path(&self, path: &std::path::Path) -> Result<(), String> {
@@ -3280,12 +3747,66 @@ mod tests {
             raid_clears: 3,
             chest_opened: vec![true, false, true, true, false, true, true],
             hero_build: build.to_saved(),
+            world_v2: None,
         };
         let json = snap.to_json_pretty().expect("serialize snapshot");
+        assert!(!json.contains("world_v2"));
         let loaded = SaveSnapshot::from_json(&json).expect("deserialize snapshot");
         assert_eq!(loaded, snap);
+        assert!(!loaded.is_world_v2());
         let restored = HeroBuild::from_saved(&loaded.hero_build);
         assert_eq!(restored, build);
         assert_eq!(restored.compute_stats(), build.compute_stats());
+
+        // Malformed v2 without world_v2 payload must be rejected cleanly.
+        let mut malformed = snap.clone();
+        malformed.format_version = SAVE_FORMAT_VERSION_V2;
+        let malformed_json = malformed.to_json_pretty().expect("serialize malformed");
+        assert!(SaveSnapshot::from_json(&malformed_json).is_err());
+
+        // Valid v2 snapshot preserves world_v2 payload & RNG stream cursors losslessly.
+        let mut rng = RngService::new(42);
+        let _ = rng.stream(RngStreamId::Loot).next_u64();
+        let _ = rng.stream(RngStreamId::World).next_u64();
+        let snap_v2 = SaveSnapshot {
+            format_version: SAVE_FORMAT_VERSION_V2,
+            world_v2: Some(WorldSaveSnapshot {
+                world_state_hash_hex: "0123456789abcdef".to_owned(),
+                rng: rng.clone(),
+                world: SavedWorldProgress {
+                    active_region: 14,
+                    day_count: 9,
+                    solar_hour_bps: 4_320,
+                    ..Default::default()
+                },
+                player: SavedPlayerWorldState {
+                    x_mm: 1_852_000,
+                    z_mm: 2_204_000,
+                    yaw_u16: 16_384,
+                    hp: 210,
+                    max_hp: 260,
+                    ..Default::default()
+                },
+                tomb: SavedTombState::default(),
+                bounties: SavedBountyBoard::default(),
+                banquet: SavedBanquetState::default(),
+                culinary: SavedCulinaryState::default(),
+                companions: SavedCompanionSquad::default(),
+                story: SavedStoryLedger::default(),
+                raids: SavedRaidsState::default(),
+                living_campaign: SavedLivingCampaign::default(),
+                outer_bosses: SavedOuterBossesCrypts::default(),
+                narrative_exam: SavedNarrativeExam::default(),
+            }),
+            ..snap
+        };
+        let json_v2 = snap_v2.to_json_pretty().expect("serialize v2 snapshot");
+        let loaded_v2 = SaveSnapshot::from_json(&json_v2).expect("deserialize v2 snapshot");
+        assert_eq!(loaded_v2, snap_v2);
+        assert!(loaded_v2.is_world_v2());
+        assert_eq!(
+            loaded_v2.world_v2.as_ref().unwrap().rng.all_states(),
+            rng.all_states()
+        );
     }
 }

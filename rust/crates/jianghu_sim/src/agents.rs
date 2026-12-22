@@ -9,7 +9,7 @@ use jianghu_core::{
     ChunkCoord, Faction, RngService, RngStreamId, atan2_u16, cos_bps, rng::mix_u64, sin_bps,
 };
 use jianghu_world::{QINGHE_COUNTY_ID, QINGHE_ORIGIN_CHUNK, SettlementScene, SongRegionAtlas};
-use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
 
 pub const DEFAULT_POPULATION: usize = 100_000;
 
@@ -188,7 +188,7 @@ pub struct AgentStore {
     pub macro_wheel: HashedTimingWheel<MacroEvent>,
     macro_drain_scratch: Vec<MacroEvent>,
     pub macro_events_processed: u64,
-    pub cold: FxHashMap<u32, ColdAgentDetail>,
+    pub cold: BTreeMap<u32, ColdAgentDetail>,
     pub spatial: SpatialHash,
 }
 
@@ -243,7 +243,7 @@ impl AgentStore {
             macro_wheel: HashedTimingWheel::default(),
             macro_drain_scratch: Vec::with_capacity(64),
             macro_events_processed: 0,
-            cold: FxHashMap::default(),
+            cold: BTreeMap::new(),
             spatial: SpatialHash::new(2048),
         };
 
@@ -968,5 +968,35 @@ impl AgentStore {
         }
         self.county_last_tick[cid] = now_tick;
         end - start
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jianghu_core::ContentRegistry;
+
+    #[test]
+    fn agent_store_cold_iterates_in_strictly_ascending_deterministic_order() {
+        let content = ContentRegistry::default();
+        let atlas = SongRegionAtlas::generate(42, 512, &content);
+        let mut scene_rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut scene_rng);
+        let mut rng_a = RngService::new(42);
+        let mut rng_b = RngService::new(42);
+        let store_a = AgentStore::generate(512, 96, &atlas, &scene, &mut rng_a);
+        let store_b = AgentStore::generate(512, 96, &atlas, &scene, &mut rng_b);
+
+        let keys_a: Vec<u32> = store_a.cold.keys().copied().collect();
+        let keys_b: Vec<u32> = store_b.cold.keys().copied().collect();
+        assert!(
+            !keys_a.is_empty(),
+            "cold details must contain named bosses/NPCs"
+        );
+        assert_eq!(keys_a, keys_b);
+        assert!(
+            keys_a.windows(2).all(|w| w[0] < w[1]),
+            "BTreeMap cold keys must iterate in strictly ascending order"
+        );
     }
 }

@@ -362,7 +362,7 @@ git diff --name-status e8da5b8 -- tools ; git status --porcelain -- tools     # 
 而本棒**在这里就停下了**，因为它要的东西（`character.id`）就在这一跳上。
 
 **变异钉**：主树原地改 → 跑全量 → 从
-`%USERPROFILE%\AppData\Local\Temp\claude\…\scratchpad\p2_bak\` 拷回（驱动脚本每次回滚后 sha256 比对，
+`C:\Users\yp\AppData\Local\Temp\claude\…\scratchpad\p2_bak\` 拷回（驱动脚本每次回滚后 sha256 比对，
 收尾一次总校验 `ALL RESTORED byte-identical`）。**不用 worktree**：S-1 踩过「主树与 worktree 同名 Godot 工程
 → 共用同一个 `user://` → 两边同时跑 GUT 互相踩存档 fixture」那个坑，而本棒是原地串行。
 

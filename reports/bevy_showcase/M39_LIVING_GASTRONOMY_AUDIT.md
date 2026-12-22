@@ -67,7 +67,7 @@
 
 | Metric | Verified Value |
 |---|---|
-| Video Artifact | [jianghu_m39_living_gastronomy.mp4](https://github.com/ForTe13X/jianghu-showcase/releases/download/showcase-2026-12-12-m40/jianghu_m39_living_gastronomy.mp4) (`1,080` frames, `36.0 s @ 30 fps`, `1920×1080`, `56.56 MiB`, `15.0 capture fps`, `50` spatial SFX cues) |
+| Video Artifact | [jianghu_m39_living_gastronomy.mp4](jianghu_m39_living_gastronomy.mp4) (`1,080` frames, `36.0 s @ 30 fps`, `1920×1080`, `56.56 MiB`, `15.0 capture fps`, `50` spatial SFX cues) |
 | Track & Runtime Stability | **`0 / 1,080` track anomalies**, `Max \|foot_gap\| = 0.000 m`, **`0` runtime/shader/GLB/PNG `ERROR` lines** |
 | Photorealism QA (`M39_LIVING_GASTRONOMY_QA.md`) | Composite **`84.6 / 100`** (Detail **`93.6`**, Lighting **`86.9`**, Neon `0.17%`; peak 3D world shots: `m39_09 = 95.5`, `m39_10 = 92.3`, `m39_14 = 91.4`, `m39_15 = 90.7`, `m39_11 = 88.3`, `m39_08 = 85.9` — all 6 PASS; UI menu frames `m39_04–07, 12–13` reflect dark matte scroll background) |
 | 100K `SimWorld` Tick (with M39 life/gastronomy/trade active) | **Mean `0.272 ms/tick`** (`p50 = 0.238 ms`, `p95 = 0.425 ms`, `98.4%` 60 Hz headroom; SoA RAM `7.06 MiB`, `74.0 B/agent`) |

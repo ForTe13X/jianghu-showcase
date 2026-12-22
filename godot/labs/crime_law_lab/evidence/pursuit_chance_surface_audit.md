@@ -133,7 +133,7 @@ godot --headless --path godot \
 - fresh changed-file/static receipts：`check_gd.py` 2 files / 0 failures；`check_rng.py` 0 violations；
   `check_lab_boundary.py` 0 violations；`check_docs.py` 0 inconsistencies；`git diff --check` clean。
 - fresh full GUT：exit **0**；**77 scripts，2593/2593 tests，30,809 assertions，0 failing**；
-  GUT 114.656 s；外部日志 `%USERPROFILE%\AppData\Local\Temp\pr19_fix_full_gut.log`。该 receipt 对应本地
+  GUT 114.656 s；外部日志 `C:\Users\yp\AppData\Local\Temp\pr19_fix_full_gut.log`。该 receipt 对应本地
   pre-fix integration base 加本次两文档未提交修订；最终 commit/head 仍由 coordinator 交付后记录。
 - `check_status_freshness.py --threshold 0`：在 coordinator 提交 STATUS 修订前预期仍报告 `crime_law_lab`
   落后 1 commit；该结果待提交后由 coordinator 重跑，不能预先宣称 green。

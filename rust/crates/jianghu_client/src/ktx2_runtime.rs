@@ -18,7 +18,129 @@ use std::{
     fs::File,
     io::Read,
     path::{Path, PathBuf},
+    sync::RwLock,
 };
+
+static ACTIVE_ASSET_ROOT: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// Records the active resolved `rust/assets` root directory so `textures.rs` can inspect disk
+/// & `pbr/portable/` drop-in files identically to `AssetPlugin.file_path`.
+pub(crate) fn set_active_asset_root(root: PathBuf) {
+    if let Ok(mut guard) = ACTIVE_ASSET_ROOT.write() {
+        *guard = Some(root);
+    }
+}
+
+/// Returns the active `rust/assets` directory, preferring the root configured via
+/// `init_ktx2_pbr_registry` and falling back cleanly across CWD, manifest, and exe ancestors.
+pub(crate) fn active_asset_root() -> PathBuf {
+    if let Ok(guard) = ACTIVE_ASSET_ROOT.read()
+        && let Some(root) = guard.as_ref()
+    {
+        return root.clone();
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for cand in [cwd.join("rust/assets"), cwd.join("assets")] {
+            if cand.is_dir() {
+                return cand;
+            }
+        }
+    }
+    let manifest_assets = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("assets");
+    if manifest_assets.is_dir() {
+        return manifest_assets;
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors().skip(1) {
+            for rel in ["rust/assets", "assets"] {
+                let cand = ancestor.join(rel);
+                if cand.is_dir() {
+                    return cand;
+                }
+            }
+        }
+    }
+    PathBuf::from("rust/assets")
+}
+
+/// Validates a binary glTF (`.glb`) 12-byte magic header (`"glTF"`, version 2, size >= 20 bytes).
+pub fn validate_glb_file(path: &Path) -> Result<u64, String> {
+    let mut file =
+        File::open(path).map_err(|err| format!("failed opening `{}`: {err}", path.display()))?;
+    let file_bytes = file
+        .metadata()
+        .map_err(|err| format!("failed reading metadata for `{}`: {err}", path.display()))?
+        .len();
+    if file_bytes < 20 {
+        return Err(format!(
+            "`{}` too small for GLB ({file_bytes} bytes)",
+            path.display()
+        ));
+    }
+    let mut header = [0u8; 12];
+    file.read_exact(&mut header)
+        .map_err(|err| format!("failed reading GLB header `{}`: {err}", path.display()))?;
+    if &header[..4] != b"glTF" {
+        return Err(format!("invalid GLB magic in `{}`", path.display()));
+    }
+    let version = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
+    if version != 2 {
+        return Err(format!(
+            "unsupported GLB version {version} in `{}`",
+            path.display()
+        ));
+    }
+    Ok(file_bytes)
+}
+
+/// Disk resolution outcome for an optional gitignored PBR `.ktx2` or `pbr/props/*.glb` asset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PbrDiskResolution {
+    /// Found and header-validated under `rust/assets/pbr/...`.
+    NativeDisk(String),
+    /// Found and header-validated under the portable drop-in `rust/assets/pbr/portable/...`.
+    PortableDropIn(String),
+    /// Absent or invalid on disk — caller should use deterministic procedural fallback.
+    Missing,
+}
+
+fn validate_pbr_candidate(disk_path: &Path, rel: &str) -> bool {
+    if !disk_path.is_file() {
+        return false;
+    }
+    if rel.ends_with(".ktx2") {
+        validate_ktx2_file(disk_path).is_ok()
+    } else if rel.ends_with(".glb") {
+        validate_glb_file(disk_path).is_ok()
+    } else {
+        true
+    }
+}
+
+/// Resolves a PBR asset relative to `rust/assets/pbr/` (`pbr_rel` may optionally start with `pbr/`),
+/// checking native `pbr/...` first, then portable drop-in `pbr/portable/...`, verifying binary
+/// magic headers before ever invoking `AssetServer::load`.
+pub fn resolve_pbr_asset_path(asset_root: &Path, pbr_rel: &str) -> PbrDiskResolution {
+    let norm = normalize_asset_rel(pbr_rel);
+    let inner = norm.strip_prefix("pbr/").unwrap_or(&norm);
+    if !is_safe_asset_rel(inner) {
+        return PbrDiskResolution::Missing;
+    }
+    let native_rel = format!("pbr/{inner}");
+    let native_disk = asset_root.join(&native_rel);
+    if validate_pbr_candidate(&native_disk, inner) {
+        return PbrDiskResolution::NativeDisk(native_rel);
+    }
+    let portable_rel = format!("pbr/portable/{inner}");
+    let portable_disk = asset_root.join(&portable_rel);
+    if validate_pbr_candidate(&portable_disk, inner) {
+        return PbrDiskResolution::PortableDropIn(portable_rel);
+    }
+    PbrDiskResolution::Missing
+}
 
 use bevy::{
     asset::LoadState,
@@ -332,6 +454,7 @@ pub struct Ktx2PbrTelemetry {
     pub manifest_entries_valid: usize,
     pub manifest_entries_invalid: usize,
     pub scanned_pbr_ktx2_valid: usize,
+    pub scanned_portable_ktx2_valid: usize,
     pub scanned_pbr_ktx2_invalid: usize,
     pub cached_unique_handles: usize,
     pub bound_wave5_materials: usize,
@@ -399,9 +522,17 @@ impl Ktx2PbrRegistry {
         collect_ktx2_files_recursive(&pbr_dir, &mut ktx_files);
         ktx_files.sort();
         for path in ktx_files {
+            let is_portable = path
+                .strip_prefix(&pbr_dir)
+                .ok()
+                .and_then(|rel| rel.components().next())
+                .is_some_and(|c| c.as_os_str().eq_ignore_ascii_case("portable"));
             match validate_ktx2_file(&path) {
                 Ok(info) => {
                     reg.telemetry.scanned_pbr_ktx2_valid += 1;
+                    if is_portable {
+                        reg.telemetry.scanned_portable_ktx2_valid += 1;
+                    }
                     reg.telemetry.total_validated_ktx2_bytes = reg
                         .telemetry
                         .total_validated_ktx2_bytes
@@ -606,12 +737,14 @@ pub fn init_ktx2_pbr_registry(
     asset_server: &AssetServer,
 ) {
     let reg = Ktx2PbrRegistry::load_from_repo(repo_root, Some(asset_server));
+    set_active_asset_root(reg.asset_root.clone());
     let tel = reg.telemetry.clone();
     println!(
-        "[jianghu_ktx2] root={} manifest={} | PBR scan valid={} invalid={} | Wave5 loaded={} entries={}/{} unique_handles={} bytes={}",
+        "[jianghu_ktx2] root={} manifest={} | PBR scan valid={} portable={} invalid={} | Wave5 loaded={} entries={}/{} unique_handles={} bytes={}",
         reg.asset_root.display(),
         reg.manifest_path.display(),
         tel.scanned_pbr_ktx2_valid,
+        tel.scanned_portable_ktx2_valid,
         tel.scanned_pbr_ktx2_invalid,
         tel.manifest_loaded,
         tel.manifest_entries_valid,
@@ -908,6 +1041,70 @@ mod tests {
             bound_mat.normal_map_texture,
             Some(fallback_normal),
             "corrupt normal KTX2 must safely preserve fallback embedded texture"
+        );
+
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn resolves_native_portable_and_missing_pbr_and_glb_with_magic_validation() {
+        let scratch =
+            std::env::temp_dir().join(format!("jianghu_test_pbr_resolve_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        let pbr_dir = scratch.join("pbr");
+        let portable_dir = pbr_dir.join("portable");
+        let portable_props = portable_dir.join("props");
+        std::fs::create_dir_all(&portable_props).expect("create scratch portable dirs");
+
+        // 1. Clean missing path resolves to Missing (never triggers AssetLoadError)
+        assert_eq!(
+            resolve_pbr_asset_path(&scratch, "grass_ground-Diffuse.ktx2"),
+            PbrDiskResolution::Missing
+        );
+        assert_eq!(
+            resolve_pbr_asset_path(&scratch, "props/market-crates.glb"),
+            PbrDiskResolution::Missing
+        );
+
+        // 2. Portable drop-in KTX2 and GLB resolve to PortableDropIn when valid
+        std::fs::write(
+            portable_dir.join("grass_ground-Diffuse.ktx2"),
+            synthesize_ktx2_header(VK_FORMAT_BC7_SRGB_BLOCK, 512, 512, 10),
+        )
+        .expect("write portable ktx2");
+        let mut valid_glb = [0u8; 24];
+        valid_glb[..4].copy_from_slice(b"glTF");
+        valid_glb[4..8].copy_from_slice(&2u32.to_le_bytes());
+        valid_glb[8..12].copy_from_slice(&24u32.to_le_bytes());
+        std::fs::write(portable_props.join("market-crates.glb"), valid_glb)
+            .expect("write portable glb");
+
+        assert_eq!(
+            resolve_pbr_asset_path(&scratch, "grass_ground-Diffuse.ktx2"),
+            PbrDiskResolution::PortableDropIn("pbr/portable/grass_ground-Diffuse.ktx2".to_owned())
+        );
+        assert_eq!(
+            resolve_pbr_asset_path(&scratch, "props/market-crates.glb"),
+            PbrDiskResolution::PortableDropIn("pbr/portable/props/market-crates.glb".to_owned())
+        );
+
+        // 3. Corrupt native file falls through to valid portable drop-in instead of failing load!
+        std::fs::write(pbr_dir.join("grass_ground-Diffuse.ktx2"), b"corrupt_data")
+            .expect("write corrupt native");
+        assert_eq!(
+            resolve_pbr_asset_path(&scratch, "grass_ground-Diffuse.ktx2"),
+            PbrDiskResolution::PortableDropIn("pbr/portable/grass_ground-Diffuse.ktx2".to_owned())
+        );
+
+        // 4. Valid native file takes priority over portable
+        std::fs::write(
+            pbr_dir.join("grass_ground-Diffuse.ktx2"),
+            synthesize_ktx2_header(VK_FORMAT_BC7_SRGB_BLOCK, 512, 512, 10),
+        )
+        .expect("write valid native ktx2");
+        assert_eq!(
+            resolve_pbr_asset_path(&scratch, "grass_ground-Diffuse.ktx2"),
+            PbrDiskResolution::NativeDisk("pbr/grass_ground-Diffuse.ktx2".to_owned())
         );
 
         let _ = std::fs::remove_dir_all(&scratch);

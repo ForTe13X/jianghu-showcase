@@ -5,7 +5,7 @@
 ## 决策
 
 - 引擎 **Godot 4.6.2**，锁定 `v4.6.2.stable.official [71f334935]`（2026-07-03 S0a 安装并验证；与 gamecraft-runner:4.6.2 容器镜像同版，已核对 `docker images`）。**本机与容器必须同版**；升引擎是一条新 ADR。
-  - 本机安装：官方 zip（SHA512 已校验）解压至 `%LOCALAPPDATA%\Programs\Godot\4.6.2-stable\`；`godot` 命令 = `%USERPROFILE%\.local\bin` 里的两个 shim（`godot.cmd` 供 PowerShell/cmd、无扩展名 sh 脚本供 Git Bash），均指向 console exe。**勿重命名 console exe**——它靠自身文件名去掉 `_console` 后缀来定位主 exe。
+  - 本机安装：官方 zip（SHA512 已校验）解压至 `%LOCALAPPDATA%\Programs\Godot\4.6.2-stable\`；`godot` 命令 = `C:\Users\yp\.local\bin` 里的两个 shim（`godot.cmd` 供 PowerShell/cmd、无扩展名 sh 脚本供 Git Bash），均指向 console exe。**勿重命名 console exe**——它靠自身文件名去掉 `_console` 后缀来定位主 exe。
 - 语言 **纯 GDScript**，不引入 C# / Rust GDExtension。工具链（linter、golden diff）用 Python 写在 tools/。
 - 测试框架 **GUT，锁定 9.6.0**（2026-07-03 S0b 装入 `godot/addons/gut/`，MIT）。**不用 9.7.0+**：9.7.0 起面向 Godot 4.7，`godot_singletons.gd` 引用 4.7-only 的 `AccessibilityServer`、`stub_params.gd` 用 StringName sentinel 触发 4.6.2 的严格返回类型检查——两文件在 4.6.2 下 parse error。9.6.0 全 82 文件 `--check-only` 全绿、double/stub 子系统实测可用。升 GUT 与升引擎绑定（同一条新 ADR 里一起动）。
 - 渲染器 `gl_compatibility`（像素 2D 够用，且是 Android 低端机推荐后端，避免后期迁移）。

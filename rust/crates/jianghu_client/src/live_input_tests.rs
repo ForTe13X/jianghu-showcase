@@ -72,11 +72,15 @@ fn linan_walk_to_pier_and_press_v_once_across_catch_up_ticks() {
             .contains("返渡")
     );
     live.frame(TICK * 3, &[KeyCode::KeyV]);
-    // A V1 import on a moving deck must preserve the ship's clock and
-    // the player's return request. Use the ordinary slot and drawer keys.
+    // [F5] writes a v2 full-world snapshot, while legacy v1 character imports on a moving deck
+    // still preserve the ship's clock and the player's return request.
     use jianghu_sim::festivals::WestPier;
     live.frame(TICK, &[KeyCode::F5]);
-    let saved = SaveSnapshot::read_from_path(&live.slot()).unwrap();
+    let saved_v2 = SaveSnapshot::read_from_path(&live.slot()).unwrap();
+    assert!(saved_v2.is_world_v2());
+    // Write a legacy v1 snapshot into the slot to verify backward-compatible v1 load on deck.
+    let saved = live.sim().export_save_snapshot();
+    saved.write_to_path(&live.slot()).unwrap();
     let berth = (live.sim().player.x_mm, live.sim().player.z_mm);
     for _ in 0..176 {
         live.frame(TICK, &[]);
@@ -216,11 +220,13 @@ fn qinghe_live_keyboard_focus_camera_and_character_slot_follow_one_sale() {
     assert_eq!(live.sim().counter.phase, Sale::Ready);
     assert_eq!(live.sim().hero_build.copper_wen, initial - 38);
     assert_eq!(live.sim().hero_build.pantry.lotus_receipts, 1);
-    let mut old = serde_json::to_value(&saved).unwrap();
+    let legacy_v1 = live.sim().export_save_snapshot();
+    let mut old = serde_json::to_value(&legacy_v1).unwrap();
     let pantry = old["hero_build"]["pantry"].as_object_mut().unwrap();
     assert!(pantry.remove("lotus_receipts").is_some());
     fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
     let migrated = SaveSnapshot::read_from_path(&path).unwrap();
+    assert!(!migrated.is_world_v2());
     assert_eq!(migrated.hero_build.pantry.lotus_receipts, 0);
     assert_eq!(migrated.hero_build.copper_wen, initial - 38);
     live.frame(TICK, &[]);
@@ -229,14 +235,9 @@ fn qinghe_live_keyboard_focus_camera_and_character_slot_follow_one_sale() {
     assert_eq!(live.sim().hero_build.pantry.lotus_receipts, 1);
     assert_eq!(SaveSnapshot::read_from_path(&path).unwrap(), migrated);
     live.frame(TICK, &[F5]);
-    assert_eq!(
-        SaveSnapshot::read_from_path(&path)
-            .unwrap()
-            .hero_build
-            .pantry
-            .lotus_receipts,
-        1
-    );
+    let saved_again = SaveSnapshot::read_from_path(&path).unwrap();
+    assert!(saved_again.is_world_v2());
+    assert_eq!(saved_again.hero_build.pantry.lotus_receipts, 1);
 }
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -380,7 +381,7 @@ fn camera_cycle_never_imports_a_divergent_slot_and_save_does_not_change_festival
         assert_eq!(live.sim().log.len(), idle.sim().log.len());
     }
     assert_eq!(SaveSnapshot::read_from_path(&live.slot()).unwrap(), foreign);
-    let expected = live.sim().export_save_snapshot();
+    let expected = live.sim().export_world_save_v2();
     live.frame(0, &[F5]);
     live.frame(50_000_000, &[]);
     idle.frame(50_000_000, &[]);
@@ -398,14 +399,20 @@ fn camera_cycle_never_imports_a_divergent_slot_and_save_does_not_change_festival
     );
     live.same_as(&idle);
 
+    // Live [Ctrl+L] works directly during Play without needing to open [C] Drawer first,
+    // supporting both legacy v1 imports and v2 full-world snapshots.
     foreign.write_to_path(&live.slot()).unwrap();
     live.frame(TICK, &[ControlLeft, KeyL]);
-    assert_ne!(live.sim().player.kills, 999);
-    live.frame(TICK, &[KeyC]);
-    live.frame(TICK, &[ControlRight, KeyL]);
     assert_eq!(live.sim().player.kills, 999);
     assert_eq!(live.sim().hero_build.copper_wen, 123_456);
     assert!(live.sim().tick > foreign.tick);
+    // Loading inside [C] Drawer also remains supported.
+    let mut drawer_v1 = foreign.clone();
+    drawer_v1.player_kills = 777;
+    drawer_v1.write_to_path(&live.slot()).unwrap();
+    live.frame(TICK, &[KeyC]);
+    live.frame(TICK, &[ControlRight, KeyL]);
+    assert_eq!(live.sim().player.kills, 777);
 }
 
 #[test]
@@ -1063,7 +1070,7 @@ fn f6_chords_leave_dismissed_menus_and_slot_requests_alone() {
 fn ui_takeover_keeps_an_earlier_save_and_rejects_conflicting_slot_operations() {
     use KeyCode::*;
     let mut live = Client::new();
-    let expected = live.sim().export_save_snapshot();
+    let expected = live.sim().export_world_save_v2();
     live.frame(0, &[F5, KeyG]);
     live.frame(TICK, &[KeyC]);
     assert_eq!(
@@ -1528,4 +1535,61 @@ fn m111_hotkey_ownership_separates_squad_story_scout_artstyle_recorder_and_modal
     step_full(&mut live, &[KeyCode::ShiftLeft, KeyCode::F12]);
     assert!(!live.world.resource::<PlaytestRecorderState>().active);
     let _ = fs::remove_dir_all(&e_tmp);
+}
+
+#[test]
+fn live_ctrl_l_loads_world_v2_anywhere_and_ctrl_v_boards_convoy() {
+    use KeyCode::*;
+    use jianghu_world::WorldRegionId;
+
+    let mut live = Client::new();
+    {
+        let sim = &mut live.world.resource_mut::<SimRes>().0;
+        sim.travel_to_region(WorldRegionId::LinanWestLake);
+        sim.day_count = 7;
+        sim.solar_hour_bps = 3_400;
+        sim.player.x_mm = 1_855_000;
+        sim.player.z_mm = 2_206_000;
+        sim.hero_build.copper_wen = 14_500;
+    }
+    live.frame(TICK, &[F5]);
+    let saved = SaveSnapshot::read_from_path(&live.slot()).unwrap();
+    assert!(saved.is_world_v2());
+    let saved_coords = (live.sim().player.x_mm, live.sim().player.z_mm);
+
+    // Move to a completely different region and spend money while drawer remains closed.
+    {
+        let sim = &mut live.world.resource_mut::<SimRes>().0;
+        sim.travel_to_region(WorldRegionId::BianjingMetro);
+        sim.day_count = 19;
+        sim.hero_build.copper_wen = 100;
+    }
+    assert_eq!(live.sim().active_region, WorldRegionId::BianjingMetro);
+    assert!(!live.world.resource::<CharacterDrawerState>().open);
+
+    // Press [Ctrl+L] directly in Context::Play (no [C] drawer required) -> full v2 restore!
+    live.frame(TICK, &[ControlLeft, KeyL]);
+    assert_eq!(live.sim().active_region, WorldRegionId::LinanWestLake);
+    assert_eq!(live.sim().day_count, 7);
+    assert_eq!(live.sim().hero_build.copper_wen, 14_500);
+    assert_eq!(
+        (live.sim().player.x_mm, live.sim().player.z_mm),
+        saved_coords
+    );
+
+    // Place player beside an active convoy and press [Ctrl+V] to board passage (`mode = 1`).
+    {
+        let sim = &mut live.world.resource_mut::<SimRes>().0;
+        let c = &sim.empire_transit.convoys[0];
+        let (cx, cz, anchor) = (c.local_x_mm, c.local_z_mm, c.anchor_region);
+        sim.active_region = anchor;
+        sim.player.x_mm = cx;
+        sim.player.z_mm = cz;
+    }
+    let passages_before = live.sim().empire_transit.convoy_passages_taken;
+    live.frame(TICK, &[ControlLeft, KeyV]);
+    assert_eq!(
+        live.sim().empire_transit.convoy_passages_taken,
+        passages_before + 1
+    );
 }

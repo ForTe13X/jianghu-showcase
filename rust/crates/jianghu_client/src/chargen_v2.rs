@@ -21,14 +21,14 @@ use crate::{
     SimRes,
     actors::{Hm08NpcRig, NpcMotionSmoother, NpcRoot},
     biomech_v11::{SongBiomechV11State, SongFootwearClass},
-    wave1_render::Wave1RegionalCitizenVis,
+    wave1_render::{LakeResident, Wave1RegionalCitizenVis},
 };
-use bevy::prelude::*;
+use bevy::{camera::visibility::VisibilityRange, prelude::*};
 use jianghu_core::{
     AR7_REF_HEIGHT_MM, AgeCohort, CharGenCohortAudit, FACS_24_CHANNEL_COUNT, Facs24Targets,
     FacsMood, Faction, GenderPresentation, REGIONAL_COHORT_SIZE, ResidentDNA,
     SONG_RIG_72_JOINT_COUNT, SongFootwearArch, SongRig72Descriptor, SongSocialClass,
-    SongWardrobeDescriptor, StateHash, rng::mix_u64,
+    SongWardrobeDescriptor, StateHash, resident_dna::APoseCalibration45, rng::mix_u64,
 };
 use jianghu_sim::LiveActivityGoal;
 use std::path::{Path, PathBuf};
@@ -65,12 +65,160 @@ pub const MAX_HEADGEAR_CROWN_Y_M: f32 = 0.175;
 /// Maximum permitted absolute pitch adjustment (`rad`) relative to HM08 `Head` bone.
 pub const MAX_HEADGEAR_PITCH_RAD: f32 = 0.15;
 
+/// Near-camera `VisibilityRange` fade start (meters) in `[F10]` ArchViz perspective mode (`VIS-10`).
+pub const NEAR_CAMERA_ACTOR_FADE_START_M: f32 = 0.68;
+/// Near-camera `VisibilityRange` fade end (meters) — full opacity beyond `0.96 m` (preserves portraits).
+pub const NEAR_CAMERA_ACTOR_FADE_END_M: f32 = 0.96;
+/// Perspective-mode head-capsule distance below which an actor is culled so it never blocks `>52%` of lens.
+pub const NEAR_CAMERA_ACTOR_HIDE_DIST_M: f32 = 0.90;
+/// Hysteresis restore distance (meters) preventing visibility chatter when walking past the `[F10]` lens.
+pub const NEAR_CAMERA_ACTOR_RESTORE_DIST_M: f32 = 0.98;
+
+/// Shared GPU `VisibilityRange` applied to spawned actor meshes so close-up back-of-head geometry
+/// fades out smoothly near the `[F10]` perspective lens while remaining 100% visible in isometric play.
+#[inline]
+pub const fn near_camera_actor_visibility_range() -> VisibilityRange {
+    VisibilityRange {
+        start_margin: NEAR_CAMERA_ACTOR_FADE_START_M..NEAR_CAMERA_ACTOR_FADE_END_M,
+        end_margin: 260.0..340.0,
+        use_aabb: true,
+    }
+}
+
+/// Shortest 3D distance from `cam_pos` to an actor's standing torso-to-head vertical capsule
+/// (`[feet_y + 0.55 m, feet_y + 1.72 m]`), catching eye-level back-of-head occlusion (`VIS-10`).
+#[inline]
+#[must_use]
+pub fn actor_head_capsule_distance(cam_pos: Vec3, actor_feet_pos: Vec3) -> f32 {
+    let clamped_y = cam_pos
+        .y
+        .clamp(actor_feet_pos.y + 0.55, actor_feet_pos.y + 1.72);
+    cam_pos.distance(Vec3::new(actor_feet_pos.x, clamped_y, actor_feet_pos.z))
+}
+
+/// Deterministic near-camera occlusion guard for `[F10]` perspective mode (`VIS-10`).
+/// Always returns `false` in `IsometricOrtho` mode; in perspective mode hides any actor whose
+/// head/torso capsule intrudes within `0.15..0.90 m` of the lens (with `0.98 m` restore hysteresis).
+#[inline]
+#[must_use]
+pub fn should_hide_near_perspective_actor(
+    cam_pos: Vec3,
+    actor_feet_pos: Vec3,
+    is_perspective: bool,
+    currently_culled: bool,
+) -> bool {
+    if !is_perspective || !cam_pos.is_finite() || !actor_feet_pos.is_finite() {
+        return false;
+    }
+    let dist = actor_head_capsule_distance(cam_pos, actor_feet_pos);
+    let threshold = if currently_culled {
+        NEAR_CAMERA_ACTOR_RESTORE_DIST_M
+    } else {
+        NEAR_CAMERA_ACTOR_HIDE_DIST_M
+    };
+    dist < threshold
+}
+
+/// Marker tagging an actor entity currently hidden strictly by the `[F10]` near-camera occlusion guard.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct NearCameraActorCulled;
+
+/// Marker tagging a live regional citizen entity whose `WorldAssetRoot` has been swapped onto
+/// `rust/assets/models/chargen_v2/song_citizen_72j_base.glb` (`VIS-08`).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct LiveSong72JRigSpawned;
+
+/// Marker placed on cached 72-joint bone entities so procedural `APoseCalibration45` + gait updates
+/// stay strictly disjoint from root `Transform` queries.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Live72JBonePart;
+
+/// Cached 72-joint skeleton bone handles on a `LiveSong72JRigSpawned` entity.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Live72JBoneRig {
+    pub spine: Option<Entity>,
+    pub clav_l: Option<Entity>,
+    pub clav_r: Option<Entity>,
+    pub arm_l: Option<Entity>,
+    pub arm_r: Option<Entity>,
+    pub fore_l: Option<Entity>,
+    pub fore_r: Option<Entity>,
+    pub thigh_l: Option<Entity>,
+    pub thigh_r: Option<Entity>,
+    pub shin_l: Option<Entity>,
+    pub shin_r: Option<Entity>,
+    pub sleeve_l: Option<Entity>,
+    pub sleeve_r: Option<Entity>,
+    pub sash: Option<Entity>,
+}
+
+/// Optional test/runtime override handle for `song_citizen_72j_base.glb#Scene0` when `AssetServer` is absent.
+#[derive(Resource, Clone)]
+pub struct Song72JRigSceneHandle(pub Handle<WorldAsset>);
+
+/// Evaluates relaxed `APoseCalibration45` + bipedal walk-cycle joint rotations for a live 72j rig.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Live72JPoseAngles {
+    pub clavicle_z: f32,
+    pub arm_adduct_z: f32,
+    pub arm_swing_x: f32,
+    pub forearm_bend_x: f32,
+    pub hip_abduct_z: f32,
+    pub thigh_swing_x: f32,
+    pub shin_bend_x: f32,
+    pub spine_breath_x: f32,
+    pub cloth_sway_x: f32,
+}
+
+/// Computes deterministic finite joint angles from pure-integer `APoseCalibration45` and gait state.
+#[must_use]
+pub fn eval_apose45_72j_pose(
+    a_pose: &APoseCalibration45,
+    walking: bool,
+    phase: f32,
+    t: f32,
+) -> Live72JPoseAngles {
+    // Standing arm drop ~76 deg (1,326 mrad) evaluated against 45-deg A-pose rest (785 mrad)
+    let (delta_mrad, deltoid_bps) = a_pose.compute_shoulder_corrective_mrad(1_326);
+    let deltoid_k = (f32::from(deltoid_bps) * 0.0001).clamp(0.0, 1.0);
+    let clavicle_z = (f32::from(a_pose.clavicle_lift_mrad) * 0.001) * (0.28 + 0.16 * deltoid_k);
+    // Gentle inward arm adduction from bind A-pose to natural relaxed Song stance
+    let arm_adduct_z = (f32::from(delta_mrad).max(0.0) * 0.001) * 0.30;
+    let forearm_bend_x = -(f32::from(a_pose.elbow_bend_mrad) * 0.001);
+    let hip_abduct_z = (f32::from(a_pose.hip_abduction_mrad) * 0.001) * 0.22;
+
+    let gait_ang = t * 5.2 + phase;
+    let stride = if walking { gait_ang.sin() } else { 0.0 };
+    let arm_swing_x = stride * 0.28;
+    let thigh_swing_x = stride * 0.34;
+    let shin_bend_x = if walking {
+        (gait_ang.cos().max(0.0)) * 0.36
+    } else {
+        0.04
+    };
+    let spine_breath_x = (t * 1.45 + phase).sin() * 0.018;
+    let cloth_sway_x = (t * 2.1 + phase).sin() * 0.045 + stride * 0.10;
+
+    Live72JPoseAngles {
+        clavicle_z,
+        arm_adduct_z,
+        arm_swing_x,
+        forearm_bend_x,
+        hip_abduct_z,
+        thigh_swing_x,
+        shin_bend_x,
+        spine_breath_x,
+        cloth_sway_x,
+    }
+}
+
 /// Live ECS component carrying a citizen's exact 64-byte `ResidentDNA`, 72-joint Song skeletal
-/// descriptor, modular Song wardrobe specification, and live 24-channel FACS state.
+/// descriptor, `45°` A-pose calibration, modular Song wardrobe specification, and live 24-channel FACS state.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct ResidentDnaComponent {
     pub dna: ResidentDNA,
     pub rig_72: SongRig72Descriptor,
+    pub a_pose_45: APoseCalibration45,
     pub wardrobe: SongWardrobeDescriptor,
     pub facs_24: Facs24Targets,
     #[allow(dead_code)]
@@ -79,21 +227,25 @@ pub struct ResidentDnaComponent {
     pub sole_clearance_mm: f32,
     pub applied_visuals: bool,
     last_window: Option<u64>,
+    last_xz: Option<Vec2>,
 }
 
 impl ResidentDnaComponent {
     /// Builds a validated runtime `ResidentDnaComponent` from a deterministic 64-byte `ResidentDNA`
-    /// and its spawn-time base scale, verifying finite transforms and `biomech_v11` floor clearance.
+    /// and its spawn-time base scale, verifying finite transforms, `APoseCalibration45`, and floor clearance.
     pub fn from_dna(dna: ResidentDNA, base_scale: Vec3) -> Self {
         let safe_base = sanitize_base_scale(base_scale);
         let applied_scale = compute_somatotype_scale(&dna, safe_base);
         let rig_72 = dna.rig_72_descriptor();
+        let a_pose_45 = APoseCalibration45::for_dna(&dna);
+        debug_assert!(a_pose_45.is_valid_45deg_calibration());
         let wardrobe = dna.wardrobe_descriptor();
         let facs_24 = dna.evaluate_facs_24(FacsMood::Serene, 0, 0);
         let biomech = calibrate_biomech_for_dna(&dna, 0.0);
         Self {
             dna,
             rig_72,
+            a_pose_45,
             wardrobe,
             facs_24,
             base_scale: safe_base,
@@ -101,6 +253,7 @@ impl ResidentDnaComponent {
             sole_clearance_mm: biomech.min_sole_y_mm,
             applied_visuals: false,
             last_window: None,
+            last_xz: None,
         }
     }
 }
@@ -669,6 +822,8 @@ pub struct CharGenV2Telemetry {
     pub unique_dna_count: u32,
     pub total_bound_entities: u32,
     pub active_72j_rigs: u32,
+    pub live_72j_spawned_count: u32,
+    pub active_apose45_calibrated: u32,
     pub active_facs_channels: u32,
     pub active_morph_entities: u32,
     pub morph_target_count: u32,
@@ -689,6 +844,8 @@ impl Default for CharGenV2Telemetry {
             unique_dna_count: 0,
             total_bound_entities: 0,
             active_72j_rigs: 0,
+            live_72j_spawned_count: 0,
+            active_apose45_calibrated: 0,
             active_facs_channels: 0,
             active_morph_entities: 0,
             morph_target_count: CHARGEN_MORPH_TARGET_COUNT as u32,
@@ -711,13 +868,15 @@ impl CharGenV2Telemetry {
         let sole_ok = self.min_sole_clearance_mm.is_finite()
             && self.min_sole_clearance_mm >= MIN_PRESERVED_SOLE_CLEARANCE_MM - 0.001;
         format!(
-            "CharGen-ECS v2.0 (角色基因v2): DNA {}/{} unique | 72J rigs={} (glb={}) | \
-             morphs={}x{}ch | FACS24={} ch | wardrobes={} | max_clone={} | H={} | \
+            "CharGen-ECS v2.0 (角色基因v2): DNA {}/{} unique | 72J rigs={} live_glb={} (glb={}) | \
+             APose45={} | morphs={}x{}ch | FACS24={} ch | wardrobes={} | max_clone={} | H={} | \
              sole_clear={:.2} mm ({}) | reg132={}/132 | hash={}",
             self.unique_dna_count,
             self.total_bound_entities,
             self.active_72j_rigs,
+            self.live_72j_spawned_count,
             if self.rig_glb_verified { "OK" } else { "MISS" },
+            self.active_apose45_calibrated,
             self.active_morph_entities,
             self.morph_target_count,
             self.active_facs_channels,
@@ -802,13 +961,18 @@ pub fn compute_somatotype_scale(dna: &ResidentDNA, base_scale: Vec3) -> Vec3 {
 }
 
 /// Calibrates a `biomech_v11::SongBiomechV11State` directly from `ResidentDNA` stature, waist girth,
-/// and Song footwear class, stepping one rest-stance pass so `min_sole_y_mm >= +0.50 mm` from frame 0.
+/// `APoseCalibration45` shoulder/hip/sole geometry, and Song footwear class, stepping one rest-stance
+/// pass so `min_sole_y_mm >= +0.50 mm` from frame 0.
 pub fn calibrate_biomech_for_dna(dna: &ResidentDNA, phase_offset: f32) -> SongBiomechV11State {
     let rig_scale = (f32::from(dna.height_mm) / f32::from(AR7_REF_HEIGHT_MM)).clamp(0.85, 1.15);
     let waist_mult = (f32::from(dna.waist_bps) / 10_000.0).clamp(0.88, 1.16);
+    let a_pose = APoseCalibration45::for_dna(dna);
+    let (_, deltoid_bps) = a_pose.compute_shoulder_corrective_mrad(1_326);
+    let apose_clearance_bonus =
+        (f32::from(a_pose.hip_abduction_mrad) * 0.00004) + (f32::from(deltoid_bps) * 0.0000004);
     let mut state = SongBiomechV11State::for_archetype(dna.footwear & 0x07, phase_offset);
     state.rig_scale = rig_scale;
-    state.torso_clearance_m = 0.228 * rig_scale * waist_mult;
+    state.torso_clearance_m = (0.228 * rig_scale * waist_mult) + apose_clearance_bonus;
     state.footwear = map_footwear_class(dna.footwear_arch());
     let _ = state.step_full_body(1.0 / 60.0, 0.0, 0.0, 0.0);
     state
@@ -1042,25 +1206,36 @@ pub struct CharGenSyncCache {
     pub headgear_meshes: Option<CharGenHeadgearMeshCache>,
     pub regional_132_unique: Option<u32>,
     pub rig_glb_verified: Option<bool>,
+    pub rig_72j_scene: Option<Handle<WorldAsset>>,
 }
 
-/// Live Bevy `0.20.1` system running `CharGen-ECS v2.0` across all spawned regional citizens,
-/// HM08 NPCs/travelers, and non-wildling Tier-0 NPCs.
+/// Live Bevy `0.20.1` system running `CharGen-ECS v2.1` across all spawned regional citizens,
+/// HM08 NPCs/travelers, and non-wildling Tier-0 NPCs — wiring `APoseCalibration45`, live spawning
+/// `song_citizen_72j_base.glb` on regional citizens (with safe HM08 fallback), and applying `[F10]`
+/// near-camera occlusion guards.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_chargen_v2_residents(
     mut commands: Commands,
     sim_res: Res<SimRes>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    assets: (
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<StandardMaterial>>,
+        ResMut<Assets<Image>>,
+    ),
     mut telemetry: ResMut<CharGenV2Telemetry>,
     mut sync_cache: Local<CharGenSyncCache>,
-    mut images: ResMut<Assets<Image>>,
+    runtime_env: (
+        Option<Res<AssetServer>>,
+        Option<Res<Song72JRigSceneHandle>>,
+        Query<(&GlobalTransform, &Projection), With<Camera3d>>,
+    ),
     mut regional_unbound_q: Query<
         (
             Entity,
             &Wave1RegionalCitizenVis,
             &mut Transform,
             Option<&mut SongBiomechV11State>,
+            Has<LakeResident>,
         ),
         Without<ResidentDnaComponent>,
     >,
@@ -1077,7 +1252,13 @@ pub fn sync_chargen_v2_residents(
         ),
     >,
     mut npc_fallback_unbound_q: Query<
-        (Entity, &NpcRoot, &NpcMotionSmoother, &mut Transform),
+        (
+            Entity,
+            &NpcRoot,
+            &NpcMotionSmoother,
+            &mut Transform,
+            Has<LiveSong72JRigSpawned>,
+        ),
         (
             Without<ResidentDnaComponent>,
             Without<Wave1RegionalCitizenVis>,
@@ -1090,12 +1271,31 @@ pub fn sync_chargen_v2_residents(
         Option<&mut CharGenMorphWeights>,
         Option<&Hm08NpcRig>,
         Option<&SongBiomechV11State>,
+        Option<&Wave1RegionalCitizenVis>,
+        Option<&Transform>,
+        Option<&mut Visibility>,
+        Has<NearCameraActorCulled>,
+        Has<LiveSong72JRigSpawned>,
+        Option<&Live72JBoneRig>,
     )>,
     hierarchy: (Query<&Children>, Query<&Name>, Query<&ChildOf>),
     tinted_q: Query<Has<CharGenWardrobeTinted>>,
     mut mat_q: Query<&mut MeshMaterial3d<StandardMaterial>>,
     mut morph_q: Query<(Entity, &mut MorphWeights)>,
+    mut bone_tf_q: Query<
+        &mut Transform,
+        (
+            With<Live72JBonePart>,
+            Without<ResidentDnaComponent>,
+            Without<Wave1RegionalCitizenVis>,
+            Without<Hm08NpcRig>,
+            Without<NpcRoot>,
+            Without<Camera3d>,
+        ),
+    >,
 ) {
+    let (mut meshes, mut materials, mut images) = assets;
+    let (asset_server, override_72j_handle, cam_q) = runtime_env;
     let (children_q, name_q, parents) = hierarchy;
     let sim = &sim_res.0;
     let seed = sim.rng.root_seed();
@@ -1103,6 +1303,27 @@ pub fn sync_chargen_v2_residents(
     let rig_glb_verified = *sync_cache
         .rig_glb_verified
         .get_or_insert_with(verify_song_citizen_72j_rig_glb);
+
+    let rig_72j_handle: Option<Handle<WorldAsset>> = if !rig_glb_verified {
+        None
+    } else if let Some(ov) = override_72j_handle.as_deref() {
+        Some(ov.0.clone())
+    } else if let Some(ref server) = asset_server {
+        Some(
+            sync_cache
+                .rig_72j_scene
+                .get_or_insert_with(|| {
+                    server.load(GltfAssetLabel::Scene(0).from_asset(SONG_CITIZEN_72J_RIG_REL_PATH))
+                })
+                .clone(),
+        )
+    } else {
+        None
+    };
+
+    let cam_perspective_pos: Option<Vec3> = cam_q.iter().next().and_then(|(gtf, proj)| {
+        matches!(proj, Projection::Perspective(_)).then(|| gtf.translation())
+    });
 
     let cache = sync_cache
         .headgear_meshes
@@ -1116,7 +1337,8 @@ pub fn sync_chargen_v2_residents(
 
     let confectioner = sim.confectioner().map(|r| r.agent_idx);
     // 1. Bind all newly spawned regional citizens (`Wave1RegionalCitizenVis`, up to 132 across 31 regions)
-    for (ent, vis, mut tf, maybe_bio) in &mut regional_unbound_q {
+    //    and live-swap non-principal regional citizens onto `song_citizen_72j_base.glb` (safe HM08 fallback!).
+    for (ent, vis, mut tf, maybe_bio, is_lake_resident) in &mut regional_unbound_q {
         let (region_id, goal) = sim
             .life_sim
             .regional_citizens
@@ -1149,6 +1371,17 @@ pub fn sync_chargen_v2_residents(
             }
         }
         commands.entity(ent).insert((comp, morph_w));
+        if !is_lake_resident && let Some(ref rig_h) = rig_72j_handle {
+            // Despawn any pre-spawned legacy HM08 scene children before attaching the unified 72j scene.
+            if let Ok(kids) = children_q.get(ent) {
+                for kid in kids.iter() {
+                    commands.entity(kid).try_despawn();
+                }
+            }
+            commands
+                .entity(ent)
+                .insert((WorldAssetRoot(rig_h.clone()), LiveSong72JRigSpawned));
+        }
     }
 
     // 2. Bind all live `Hm08NpcRig` entities (Qinghe Tier-0 citizens, bosses, travelers, festivals)
@@ -1191,9 +1424,9 @@ pub fn sync_chargen_v2_residents(
         commands.entity(ent).insert((comp, morph_w));
     }
 
-    // 3. Bind non-HM08 fallback human Tier-0 NPCs (monks / dense crowd robes, excluding wildlings)
-    for (ent, npc, smoother, mut tf) in &mut npc_fallback_unbound_q {
-        if npc.is_wildling || smoother.has_hm08_rig {
+    // 3. Bind non-HM08 fallback & 72j-promoted human Tier-0 NPCs (monks / outer townsfolk, excluding wildlings)
+    for (ent, npc, smoother, mut tf, is_live_72j) in &mut npc_fallback_unbound_q {
+        if npc.is_wildling || (smoother.has_hm08_rig && !is_live_72j) {
             continue;
         }
         let fac = if npc.idx < sim.agents.tier0_count {
@@ -1229,6 +1462,8 @@ pub fn sync_chargen_v2_residents(
     //    exist, and sync live 8-ch `CharGenMorphWeights` & 24-ch FACS targets onto `MorphWeights`.
     let mut active_dnas: Vec<ResidentDNA> = Vec::new();
     let mut active_morph_entities = 0u32;
+    let mut live_72j_spawned_count = 0u32;
+    let mut active_apose45_calibrated = 0u32;
     let mut min_sole_clearance = f32::MAX;
     let bound_count = bound_q.iter().len() as u32;
     let refresh_telemetry = bound_count != telemetry.last_audited_count
@@ -1252,7 +1487,40 @@ pub fn sync_chargen_v2_residents(
         }
     }
 
-    for (root_ent, mut comp, mut maybe_morph, maybe_rig, maybe_bio) in &mut bound_q {
+    for (
+        root_ent,
+        mut comp,
+        mut maybe_morph,
+        maybe_rig,
+        maybe_bio,
+        maybe_regional,
+        maybe_tf,
+        maybe_vis,
+        is_near_culled,
+        is_live_72j,
+        maybe_72j_bones,
+    ) in &mut bound_q
+    {
+        if is_live_72j {
+            live_72j_spawned_count += 1;
+        }
+        if comp.a_pose_45.is_valid_45deg_calibration() {
+            active_apose45_calibrated += 1;
+        }
+        // [F10] ArchViz perspective near-camera actor occlusion guard (`VIS-10`)
+        if let (Some(tf), Some(mut vis)) = (maybe_tf, maybe_vis) {
+            let hide = cam_perspective_pos.is_some_and(|cam_p| {
+                should_hide_near_perspective_actor(cam_p, tf.translation, true, is_near_culled)
+            });
+            if hide && !is_near_culled {
+                *vis = Visibility::Hidden;
+                commands.entity(root_ent).insert(NearCameraActorCulled);
+            } else if !hide && is_near_culled {
+                *vis = Visibility::Inherited;
+                commands.entity(root_ent).remove::<NearCameraActorCulled>();
+            }
+        }
+
         if let Some(bio) = maybe_bio {
             comp.sole_clearance_mm = bio.min_sole_y_mm;
         }
@@ -1265,7 +1533,7 @@ pub fn sync_chargen_v2_residents(
             active_dnas.push(comp.dna);
         }
 
-        // One-time modular garment pigment + micro-PBR weave tinting + calibrated headgear accent
+        // One-time modular garment pigment + micro-PBR weave tinting + GPU VisibilityRange + calibrated headgear accent
         if !comp.applied_visuals {
             let mut tinted_any = false;
             let mut has_builtin_hat = false;
@@ -1288,21 +1556,26 @@ pub fn sync_chargen_v2_residents(
                 }
                 let is_organic =
                     parent_organic || desc_name.is_some_and(is_organic_non_garment_mesh_name);
-                if !is_organic
-                    && !tinted_q.get(desc).unwrap_or(false)
-                    && let Ok(mut mesh_mat) = mat_q.get_mut(desc)
-                    && let Some(base_mat) = materials.get(&mesh_mat.0).cloned()
-                {
-                    let is_trim = slot_idx % 2 == 1;
-                    let styled = if let Some(surface) = cloth {
-                        surface.dye(base_mat)
-                    } else {
-                        blend_garment_material(&base_mat, &comp.wardrobe, is_trim)
-                    };
-                    mesh_mat.0 = materials.add(styled);
-                    commands.entity(desc).insert(CharGenWardrobeTinted);
-                    tinted_any = true;
-                    slot_idx += 1;
+                if let Ok(mut mesh_mat) = mat_q.get_mut(desc) {
+                    // Attach smooth near-camera GPU VisibilityRange guard to every actor mesh sub-entity
+                    commands
+                        .entity(desc)
+                        .insert(near_camera_actor_visibility_range());
+                    if !is_organic
+                        && !tinted_q.get(desc).unwrap_or(false)
+                        && let Some(base_mat) = materials.get(&mesh_mat.0).cloned()
+                    {
+                        let is_trim = slot_idx % 2 == 1;
+                        let styled = if let Some(surface) = cloth {
+                            surface.dye(base_mat)
+                        } else {
+                            blend_garment_material(&base_mat, &comp.wardrobe, is_trim)
+                        };
+                        mesh_mat.0 = materials.add(styled);
+                        commands.entity(desc).insert(CharGenWardrobeTinted);
+                        tinted_any = true;
+                        slot_idx += 1;
+                    }
                 }
                 if let Ok(kids) = children_q.get(desc) {
                     stack.extend(kids.iter().map(|kid| (kid, is_organic, cloth)));
@@ -1363,12 +1636,157 @@ pub fn sync_chargen_v2_residents(
                         parent.spawn((
                             CharGenHeadgearAccent { headgear_id: hg },
                             CharGenWardrobeTinted,
+                            near_camera_actor_visibility_range(),
                             Mesh3d(mesh_h),
                             MeshMaterial3d(hg_mat),
                             local_tf,
                             Visibility::Visible,
                         ));
                     });
+                }
+            }
+        }
+
+        // Bind & drive live `APoseCalibration45` + bipedal stride poses on `LiveSong72JRigSpawned` citizens
+        if is_live_72j {
+            let bones = if let Some(&cached) = maybe_72j_bones {
+                Some(cached)
+            } else {
+                let mut found = Live72JBoneRig::default();
+                for desc in children_q.iter_descendants(root_ent) {
+                    let Ok(nm) = name_q.get(desc) else {
+                        continue;
+                    };
+                    match nm.as_str() {
+                        "Spine01" => found.spine = Some(desc),
+                        "ClavicleL" => found.clav_l = Some(desc),
+                        "ClavicleR" => found.clav_r = Some(desc),
+                        "UpperArmL" => found.arm_l = Some(desc),
+                        "UpperArmR" => found.arm_r = Some(desc),
+                        "ForearmL" => found.fore_l = Some(desc),
+                        "ForearmR" => found.fore_r = Some(desc),
+                        "ThighL" => found.thigh_l = Some(desc),
+                        "ThighR" => found.thigh_r = Some(desc),
+                        "ShinL" => found.shin_l = Some(desc),
+                        "ShinR" => found.shin_r = Some(desc),
+                        "SleeveDrapeL" => found.sleeve_l = Some(desc),
+                        "SleeveDrapeR" => found.sleeve_r = Some(desc),
+                        "SashTail" => found.sash = Some(desc),
+                        _ => {}
+                    }
+                }
+                if found.arm_l.is_some() || found.arm_r.is_some() || found.spine.is_some() {
+                    for b in [
+                        found.spine,
+                        found.clav_l,
+                        found.clav_r,
+                        found.arm_l,
+                        found.arm_r,
+                        found.fore_l,
+                        found.fore_r,
+                        found.thigh_l,
+                        found.thigh_r,
+                        found.shin_l,
+                        found.shin_r,
+                        found.sleeve_l,
+                        found.sleeve_r,
+                        found.sash,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        commands.entity(b).insert(Live72JBonePart);
+                    }
+                    commands.entity(root_ent).insert(found);
+                    Some(found)
+                } else {
+                    None
+                }
+            };
+            if let Some(b) = bones {
+                let moved = maybe_tf.is_some_and(|tf| {
+                    let cur = Vec2::new(tf.translation.x, tf.translation.z);
+                    let d = comp.last_xz.map_or(0.0, |prev| prev.distance(cur));
+                    comp.last_xz = Some(cur);
+                    d > 0.002 && d < 2.0
+                });
+                let walking = moved || maybe_regional.is_some_and(|v| v.last_walking);
+                let phase =
+                    ((comp.dna.dna_hash & 0xFFFF) as f32 / 65_536.0) * std::f32::consts::TAU;
+                let pose = eval_apose45_72j_pose(&comp.a_pose_45, walking, phase, t);
+                if let Some(e) = b.spine
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.spine_breath_x);
+                }
+                if let Some(e) = b.clav_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_z(pose.clavicle_z);
+                }
+                if let Some(e) = b.clav_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_z(-pose.clavicle_z);
+                }
+                if let Some(e) = b.arm_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_z(-pose.arm_adduct_z)
+                        * Quat::from_rotation_x(pose.arm_swing_x);
+                }
+                if let Some(e) = b.arm_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_z(pose.arm_adduct_z)
+                        * Quat::from_rotation_x(-pose.arm_swing_x);
+                }
+                if let Some(e) = b.fore_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.forearm_bend_x);
+                }
+                if let Some(e) = b.fore_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.forearm_bend_x);
+                }
+                if let Some(e) = b.thigh_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_z(pose.hip_abduct_z)
+                        * Quat::from_rotation_x(-pose.thigh_swing_x);
+                }
+                if let Some(e) = b.thigh_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_z(-pose.hip_abduct_z)
+                        * Quat::from_rotation_x(pose.thigh_swing_x);
+                }
+                if let Some(e) = b.shin_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.shin_bend_x);
+                }
+                if let Some(e) = b.shin_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.shin_bend_x);
+                }
+                if let Some(e) = b.sleeve_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.cloth_sway_x);
+                }
+                if let Some(e) = b.sleeve_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(-pose.cloth_sway_x);
+                }
+                if let Some(e) = b.sash
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.cloth_sway_x * 0.7);
                 }
             }
         }
@@ -1430,8 +1848,10 @@ pub fn sync_chargen_v2_residents(
         }
     }
 
-    // 5. Refresh live `CharGenV2Telemetry` resource (always surface live min sole clearance & morphs!)
+    // 5. Refresh live `CharGenV2Telemetry` resource (always surface live min sole clearance, 72j spawns & APose45!)
     telemetry.active_morph_entities = active_morph_entities;
+    telemetry.live_72j_spawned_count = live_72j_spawned_count;
+    telemetry.active_apose45_calibrated = active_apose45_calibrated;
     telemetry.morph_target_count = CHARGEN_MORPH_TARGET_COUNT as u32;
     telemetry.rig_glb_verified = rig_glb_verified;
     if refresh_telemetry {
@@ -2103,5 +2523,189 @@ mod tests {
                 0
             );
         }
+    }
+
+    #[test]
+    fn vis08_live_72j_rig_spawns_on_regional_citizens_and_drives_apose45_bones() {
+        let mut world = character_world();
+        let dummy_72j_handle: Handle<WorldAsset> = Handle::default();
+        world.insert_resource(Song72JRigSceneHandle(dummy_72j_handle.clone()));
+
+        // Spawn 4 normal regional citizens (must live-swap onto song_citizen_72j_base.glb)
+        // + 1 West Lake named LakeResident (must preserve bespoke HM08 rig!).
+        let mut reg_ents = Vec::new();
+        for idx in 0..4usize {
+            let root = world
+                .spawn((
+                    Wave1RegionalCitizenVis {
+                        citizen_idx: idx,
+                        archetype: idx % 4,
+                        base_y: 1.20,
+                        last_x: 0.0,
+                        last_z: 0.0,
+                        anim_bound: false,
+                        last_walking: idx % 2 == 1,
+                    },
+                    Transform::from_xyz(idx as f32 * 2.0, 1.20, 0.0),
+                    Visibility::Visible,
+                ))
+                .id();
+            reg_ents.push(root);
+        }
+        let lake_ent = world
+            .spawn((
+                Wave1RegionalCitizenVis {
+                    citizen_idx: 27,
+                    archetype: 2,
+                    base_y: 1.50,
+                    last_x: 0.0,
+                    last_z: 0.0,
+                    anim_bound: false,
+                    last_walking: false,
+                },
+                LakeResident::new(LakeResident::BOATMAN, None),
+                Transform::from_xyz(10.0, 1.50, 0.0),
+                Visibility::Visible,
+            ))
+            .id();
+
+        let mut schedule = Schedule::default();
+        schedule.add_systems(sync_chargen_v2_residents);
+        // Frame 1 binds DNA, APoseCalibration45, and swaps non-lake citizens onto 72j WorldAssetRoot
+        schedule.run(&mut world);
+        // Attach synthetic 72j bone children (simulating glTF scene instantiation) to reg_ents[0]
+        let arm_l = world
+            .spawn((
+                Name::new("UpperArmL"),
+                Transform::IDENTITY,
+                ChildOf(reg_ents[0]),
+            ))
+            .id();
+        let fore_l = world
+            .spawn((
+                Name::new("ForearmL"),
+                Transform::IDENTITY,
+                ChildOf(reg_ents[0]),
+            ))
+            .id();
+        let thigh_l = world
+            .spawn((
+                Name::new("ThighL"),
+                Transform::IDENTITY,
+                ChildOf(reg_ents[0]),
+            ))
+            .id();
+        // Frame 2 binds Live72JBoneRig + tags Live72JBonePart; Frame 3 drives APoseCalibration45 rotations!
+        schedule.run(&mut world);
+        schedule.run(&mut world);
+
+        for &e in &reg_ents {
+            assert!(
+                world.entity(e).contains::<LiveSong72JRigSpawned>(),
+                "Non-lake regional citizen must live-spawn song_citizen_72j_base.glb"
+            );
+            assert!(world.entity(e).contains::<WorldAssetRoot>());
+            let dna_c = world.entity(e).get::<ResidentDnaComponent>().unwrap();
+            assert!(dna_c.a_pose_45.is_valid_45deg_calibration());
+        }
+        assert!(
+            !world.entity(lake_ent).contains::<LiveSong72JRigSpawned>(),
+            "West Lake principal LakeResident must stay on bespoke HM08 rig"
+        );
+
+        let arm_rot = world.entity(arm_l).get::<Transform>().unwrap().rotation;
+        let fore_rot = world.entity(fore_l).get::<Transform>().unwrap().rotation;
+        let thigh_rot = world.entity(thigh_l).get::<Transform>().unwrap().rotation;
+        assert_ne!(
+            arm_rot,
+            Quat::IDENTITY,
+            "APoseCalibration45 must rotate UpperArmL"
+        );
+        assert_ne!(
+            fore_rot,
+            Quat::IDENTITY,
+            "APoseCalibration45 must flex ForearmL"
+        );
+        assert_ne!(
+            thigh_rot,
+            Quat::IDENTITY,
+            "APoseCalibration45 must abduct ThighL"
+        );
+
+        let tel = world.resource::<CharGenV2Telemetry>().clone();
+        assert_eq!(tel.live_72j_spawned_count, 4);
+        assert_eq!(tel.active_apose45_calibrated, 5);
+        assert!(tel.format_status_en_zh().contains("live_glb=4"));
+    }
+
+    #[test]
+    fn vis10_near_camera_perspective_guard_hides_lens_occluders_and_preserves_iso_and_portraits() {
+        let cam_pos = Vec3::new(0.0, 1.55, 0.0);
+        // Back-of-head NPC 0.35 m in front of [F10] lens MUST be culled!
+        let occluder = Vec3::new(0.0, 0.0, -0.35);
+        assert!(actor_head_capsule_distance(cam_pos, occluder) < 0.40);
+        assert!(should_hide_near_perspective_actor(
+            cam_pos, occluder, true, false
+        ));
+        // Never cull in IsometricOrtho gameplay mode
+        assert!(!should_hide_near_perspective_actor(
+            cam_pos, occluder, false, false
+        ));
+        // Close-up portrait / counter NPC at 1.25 m stays 100% visible!
+        let portrait = Vec3::new(0.0, 0.0, -1.25);
+        assert!(!should_hide_near_perspective_actor(
+            cam_pos, portrait, true, false
+        ));
+        // Hysteresis prevents flicker at boundary (0.93 m stays hidden if already culled, visible if not)
+        let boundary = Vec3::new(0.0, 0.0, -0.93);
+        assert!(!should_hide_near_perspective_actor(
+            cam_pos, boundary, true, false
+        ));
+        assert!(should_hide_near_perspective_actor(
+            cam_pos, boundary, true, true
+        ));
+
+        // End-to-end ECS check: regional citizen at 0.35 m in front of perspective camera gets hidden
+        let mut world = character_world();
+        let cam = world
+            .spawn((
+                Camera3d::default(),
+                Projection::Perspective(PerspectiveProjection::default()),
+                GlobalTransform::from_translation(cam_pos),
+            ))
+            .id();
+        let npc = world
+            .spawn((
+                Wave1RegionalCitizenVis {
+                    citizen_idx: 0,
+                    archetype: 0,
+                    base_y: 0.0,
+                    last_x: 0.0,
+                    last_z: -0.35,
+                    anim_bound: false,
+                    last_walking: false,
+                },
+                Transform::from_translation(occluder),
+                Visibility::Visible,
+            ))
+            .id();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(sync_chargen_v2_residents);
+        schedule.run(&mut world);
+        schedule.run(&mut world);
+        assert_eq!(
+            *world.entity(npc).get::<Visibility>().unwrap(),
+            Visibility::Hidden,
+            "NPC at 0.35 m from [F10] lens must be hidden"
+        );
+        // Move camera away to 2.0 m -> actor must smoothly reappear!
+        *world.entity_mut(cam).get_mut::<GlobalTransform>().unwrap() =
+            GlobalTransform::from_translation(Vec3::new(0.0, 1.55, 2.0));
+        schedule.run(&mut world);
+        assert_ne!(
+            *world.entity(npc).get::<Visibility>().unwrap(),
+            Visibility::Hidden,
+            "NPC must reappear once camera clears restore distance"
+        );
     }
 }

@@ -14,7 +14,7 @@
 //! - Reversible warm lantern emissive boost + hero sash & foliage chroma boost (cleanly
 //!   restored bit-for-bit on revert to `写实古韵`)
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use bevy::{
@@ -32,11 +32,15 @@ use serde::Deserialize;
 
 use crate::{
     SimRes,
-    actors::ActorMaterials,
+    actors::{ActorMaterials, HeroRigMatBound, HeroRimLight, NpcVisualBody},
     interior_gi_m87::AfterlightGiState,
-    textures::BotaniqWindMaterial,
+    textures::{
+        BotaniqWindMaterial, ProceduralTextures, SongWeatheredFacadeMaterial,
+        SongWetPavementMaterial,
+    },
     world_render::{
-        CameraMode, CinemaScopeState, DuskLampLight, LanternPointLight, SunLight, TimeOfDay,
+        BreakableWindowVis, CameraMode, CinemaScopeState, DuskLampLight, LanternPointLight,
+        SunLight, TimeOfDay,
     },
 };
 
@@ -497,16 +501,37 @@ impl ActiveArtStyle {
     }
 }
 
-/// Caches baseline material colors once so `国漫绘卷` contrast/emissive boosts revert bit-for-bit
-/// when switching back to `写实古韵` (`song_photoreal`).
+/// Caches baseline material properties once so `国漫绘卷` contrast/emissive/chroma/translucency
+/// adjustments revert bit-for-bit when switching back to `写实古韵` (`song_photoreal`), and keeps
+/// signboard plaques & carved transom windows clamped against daytime whiteout across all 31 regions.
 #[derive(Resource, Default)]
 pub struct ArtStyleMaterialBaselines {
     last_applied_blend: Option<f32>,
     last_hero_uniform: Option<u8>,
+    last_day_bucket: Option<i32>,
+    last_std_mat_count: usize,
+    last_facade_mat_count: usize,
+    last_wind_mat_count: usize,
+    last_wet_mat_count: usize,
+    last_npc_count: usize,
+    last_window_count: usize,
+    last_hero_rig_count: usize,
     hero_sash_base: Option<(Color, LinearRgba)>,
-    foliage_bases: HashMap<AssetId<BotaniqWindMaterial>, Color>,
+    hero_coat_base: Option<(Color, LinearRgba)>,
+    hero_cloak_base: Option<(Color, LinearRgba)>,
+    hero_trim_base: Option<(Color, LinearRgba)>,
+    hero_rig_bases: HashMap<AssetId<StandardMaterial>, (Color, LinearRgba, bool)>,
+    wet_pavement_bases: HashMap<AssetId<SongWetPavementMaterial>, Color>,
+    paving_std_bases: HashMap<AssetId<StandardMaterial>, Color>,
+    foliage_bases: HashMap<AssetId<BotaniqWindMaterial>, (Color, LinearRgba, f32)>,
+    foliage_std_bases: HashMap<AssetId<StandardMaterial>, (Color, LinearRgba, f32)>,
+    facade_bases: HashMap<AssetId<SongWeatheredFacadeMaterial>, (Color, f32, f32, bool)>,
+    glazed_std_bases: HashMap<AssetId<StandardMaterial>, (Color, f32, f32)>,
+    masonry_std_bases: HashMap<AssetId<StandardMaterial>, Color>,
+    crowd_std_bases: HashMap<AssetId<StandardMaterial>, Color>,
+    signage_bases: HashMap<AssetId<StandardMaterial>, (Color, LinearRgba, f32, f32)>,
+    window_pane_bases: HashMap<AssetId<StandardMaterial>, (Color, LinearRgba, f32, f32)>,
     lantern_emissive_bases: HashMap<AssetId<StandardMaterial>, LinearRgba>,
-    lantern_scan_done: bool,
 }
 
 #[inline]
@@ -604,6 +629,102 @@ pub fn build_blended_color_grading(
     grade
 }
 
+/// Computes smooth outdoor daylight attenuation (`0.0` at night/indoors/tomb, `1.0` in full sun)
+/// uniformly across all 31 Song regions (`R01–R31`).
+#[inline]
+pub fn compute_outdoor_daylight_fade(
+    in_tomb: bool,
+    is_indoors: bool,
+    has_sim: bool,
+    sun_lux: f32,
+) -> f32 {
+    if !in_tomb && !is_indoors && has_sim {
+        let t = ((sun_lux - 7_000.0) / 23_000.0).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    } else {
+        0.0
+    }
+}
+
+/// Maximum sRGB channel permitted on signboard plaques (`204 / 255 = 0.80`) so bright sunlight
+/// + AgX + Guoman contrast never clips shop calligraphy to blank white (`peak RGB < 235`).
+pub const SIGNBOARD_MAX_SRGB: f32 = 0.80;
+/// Minimum roughness for signboard plaques (`>= 0.76`) to suppress grazing solar glare.
+pub const SIGNBOARD_MIN_ROUGHNESS: f32 = 0.76;
+/// Maximum dielectric reflectance for signboard plaques (`<= 0.22`).
+pub const SIGNBOARD_MAX_REFLECTANCE: f32 = 0.22;
+
+/// Clamps signboard plaque albedo, emissive, roughness, and reflectance so plaques across Qinghe
+/// and all 31 regions retain legible calligraphy without specular or emissive whiteout.
+#[inline]
+pub fn clamp_signboard_surface(
+    base_color: Color,
+    emissive: LinearRgba,
+    roughness: f32,
+    reflectance: f32,
+    day_strength: f32,
+    dusk_sq: f32,
+) -> (Color, LinearRgba, f32, f32) {
+    let s = base_color.to_srgba();
+    let clamped_col = Color::srgba(
+        s.red.min(SIGNBOARD_MAX_SRGB),
+        s.green.min(SIGNBOARD_MAX_SRGB),
+        s.blue.min(SIGNBOARD_MAX_SRGB),
+        s.alpha,
+    );
+    let em_scale =
+        lerp_f32(0.18, 0.95, dusk_sq.clamp(0.0, 1.0)) * (1.0 - day_strength.clamp(0.0, 1.0) * 0.72);
+    let max_em = lerp_f32(0.045, 0.012, day_strength.clamp(0.0, 1.0));
+    let clamped_em = LinearRgba::new(
+        (emissive.red * em_scale).min(max_em),
+        (emissive.green * em_scale).min(max_em),
+        (emissive.blue * em_scale).min(max_em),
+        emissive.alpha,
+    );
+    (
+        clamped_col,
+        clamped_em,
+        roughness.max(SIGNBOARD_MIN_ROUGHNESS),
+        reflectance.min(SIGNBOARD_MAX_REFLECTANCE),
+    )
+}
+
+/// Clamps carved lattice transom/breakable window panes so daytime sunlight never combines with
+/// unattenuated lantern-grade emissive to create blown-white fascia rectangles above doorways.
+#[inline]
+pub fn clamp_window_transom_surface(
+    base_color: Color,
+    emissive: LinearRgba,
+    roughness: f32,
+    reflectance: f32,
+    day_strength: f32,
+    dusk_sq: f32,
+) -> (Color, LinearRgba, f32, f32) {
+    let s = base_color.to_srgba();
+    let clamped_col = Color::srgba(
+        s.red.min(0.76),
+        s.green.min(0.74),
+        s.blue.min(0.68),
+        s.alpha,
+    );
+    let d = day_strength.clamp(0.0, 1.0);
+    let dusk = dusk_sq.clamp(0.0, 1.0);
+    let em_scale = lerp_f32(0.06, 0.56, dusk) * (1.0 - d * 0.72);
+    let max_em = lerp_f32(1.05, 0.14, d);
+    let clamped_em = LinearRgba::new(
+        (emissive.red * em_scale).min(max_em),
+        (emissive.green * em_scale).min(max_em),
+        (emissive.blue * em_scale).min(max_em),
+        emissive.alpha,
+    );
+    (
+        clamped_col,
+        clamped_em,
+        roughness.max(0.78),
+        reflectance.min(0.20),
+    )
+}
+
 /// Scales chroma around Rec.709 sRGB luminance without crushing shadows or clipping highlights.
 fn boost_srgb_chroma(base: Color, chroma_scale: f32) -> Color {
     if (chroma_scale - 1.0).abs() < 1e-4 {
@@ -619,12 +740,115 @@ fn boost_srgb_chroma(base: Color, chroma_scale: f32) -> Color {
     )
 }
 
+/// Maximum sRGB channel target for untextured hero material focal lift (`0.86` -> `< 220/255`)
+/// so `AgX` + Guoman sunlit rim lift achieves clear figure-ground pop with zero `>245` whiteout (`ADV-01`).
+pub const HERO_FOCAL_MAX_SRGB: f32 = 0.86;
+
+/// Converts an sRGB `Color` to exact D65 CIE `L*` perceptual lightness (`0.0..=100.0`).
+#[allow(dead_code)]
+#[inline]
+pub fn srgb_to_cie_lab_lstar(color: Color) -> f32 {
+    let s = color.to_srgba();
+    let to_lin = |c: f32| {
+        let c = c.clamp(0.0, 1.0);
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let y = 0.2126 * to_lin(s.red) + 0.7152 * to_lin(s.green) + 0.0722 * to_lin(s.blue);
+    let fy = if y > 0.008_856 {
+        y.cbrt()
+    } else {
+        7.787 * y + (16.0 / 116.0)
+    };
+    (116.0 * fy - 16.0).clamp(0.0, 100.0)
+}
+
+/// Applies reversible painterly figure-ground value & warm sunlit rim separation to hero actor
+/// materials (`w = 0.0` reverts bit-for-bit to `SongPhotoreal` baseline; `ADV-01`).
+///
+/// Textured GLB hero materials keep their full `1.0` albedo multiplier and gain a bounded, AgX-safe
+/// warm sunlit rim fill; untextured coats also lift cleanly toward `HERO_FOCAL_MAX_SRGB`.
+#[inline]
+pub fn apply_hero_focal_value_lift(
+    base_color: Color,
+    base_emissive: LinearRgba,
+    has_base_texture: bool,
+    rim_rgb: Vec3,
+    rim_strength: f32,
+    w: f32,
+) -> (Color, LinearRgba) {
+    let t = w.clamp(0.0, 1.0);
+    if t <= 1e-4 {
+        return (base_color, base_emissive);
+    }
+    let s = base_color.to_srgba();
+    let lifted = if has_base_texture {
+        Color::srgba(
+            s.red.clamp(0.0, 1.0),
+            s.green.clamp(0.0, 1.0),
+            s.blue.clamp(0.0, 1.0),
+            s.alpha,
+        )
+    } else {
+        let lift = 0.14 * t;
+        let gain = 1.0 + 0.18 * t;
+        Color::srgba(
+            (s.red * gain + lift * (0.94 + 0.12 * rim_rgb.x)).min(HERO_FOCAL_MAX_SRGB.max(s.red)),
+            (s.green * gain + lift * (0.92 + 0.10 * rim_rgb.y))
+                .min(HERO_FOCAL_MAX_SRGB.max(s.green)),
+            (s.blue * gain + lift * (0.86 + 0.08 * rim_rgb.z)).min(HERO_FOCAL_MAX_SRGB.max(s.blue)),
+            s.alpha,
+        )
+    };
+    let rim_lift = (0.20 + rim_strength.clamp(0.0, 1.0) * 0.72) * t;
+    let emissive = LinearRgba::new(
+        (base_emissive.red + rim_rgb.x * rim_lift).min(0.60),
+        (base_emissive.green + rim_rgb.y * rim_lift * 0.95).min(0.56),
+        (base_emissive.blue + rim_rgb.z * rim_lift * 0.88).min(0.50),
+        base_emissive.alpha,
+    );
+    (lifted, emissive)
+}
+
+/// Calms outdoor cobblestone/flagstone ground planes in `GuomanHuijuan` (`w = 1.0`) for silk-scroll
+/// tonal hierarchy and crisp hero figure-ground separation; reverts bit-for-bit at `w = 0.0` (`ADV-01`).
+#[inline]
+pub fn apply_pavement_grounding(base_color: Color, masonry_chroma_cap: f32, w: f32) -> Color {
+    let t = w.clamp(0.0, 1.0);
+    if t <= 1e-4 {
+        return base_color;
+    }
+    let calmed = boost_srgb_chroma(base_color, lerp_f32(1.0, masonry_chroma_cap, t));
+    let s = calmed.to_srgba();
+    let val_scale = lerp_f32(1.0, 0.72, t);
+    Color::srgba(
+        (s.red * val_scale).clamp(0.0, 1.0),
+        (s.green * val_scale).clamp(0.0, 1.0),
+        (s.blue * (val_scale * 1.02)).clamp(0.0, 1.0),
+        s.alpha,
+    )
+}
+
 #[derive(bevy::ecs::system::SystemParam)]
-pub struct ArtStyleMaterialParams<'w> {
+pub struct ArtStyleMaterialParams<'w, 's> {
     baselines: Option<ResMut<'w, ArtStyleMaterialBaselines>>,
     actors: Option<Res<'w, ActorMaterials>>,
+    tex: Option<Res<'w, ProceduralTextures>>,
     std_mats: Option<ResMut<'w, Assets<StandardMaterial>>>,
     wind_mats: Option<ResMut<'w, Assets<BotaniqWindMaterial>>>,
+    facade_mats: Option<ResMut<'w, Assets<SongWeatheredFacadeMaterial>>>,
+    wet_mats: Option<ResMut<'w, Assets<SongWetPavementMaterial>>>,
+    npc_bodies: Query<'w, 's, &'static NpcVisualBody>,
+    breakable_windows: Query<
+        'w,
+        's,
+        &'static MeshMaterial3d<StandardMaterial>,
+        (With<BreakableWindowVis>, Without<HeroRigMatBound>),
+    >,
+    hero_rig_mats: Query<'w, 's, &'static MeshMaterial3d<StandardMaterial>, With<HeroRigMatBound>>,
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -664,8 +888,22 @@ pub fn apply_art_style_preset(
         ),
         With<Camera3d>,
     >,
-    mut lantern_lights_q: Query<(&LanternPointLight, &mut PointLight), Without<DuskLampLight>>,
-    mut dusk_lights_q: Query<(&DuskLampLight, &mut PointLight), Without<LanternPointLight>>,
+    mut lantern_lights_q: Query<
+        (&LanternPointLight, &mut PointLight),
+        (Without<DuskLampLight>, Without<HeroRimLight>),
+    >,
+    mut dusk_lights_q: Query<
+        (&DuskLampLight, &mut PointLight),
+        (Without<LanternPointLight>, Without<HeroRimLight>),
+    >,
+    mut rim_lights_q: Query<
+        &mut PointLight,
+        (
+            With<HeroRimLight>,
+            Without<LanternPointLight>,
+            Without<DuskLampLight>,
+        ),
+    >,
     mut mat_params: ArtStyleMaterialParams,
 ) {
     let target_w = match active.style {
@@ -756,20 +994,12 @@ pub fn apply_art_style_preset(
         w,
     );
     let sun_lux = (base_lux * (1.0 - p).powf(1.24) + 3_800.0 * p) * w_sun_mul;
-    // In Qinghe the street and the awning share the same sky opening.
-    // Use the actual weather-adjusted sun on this frame. Fade the extra
-    // glow of the lamps as daylight takes over, keeping their flame and
-    // the cool fill on the shaded side of the silk.
-    let day = if !in_tomb
-        && !is_indoors
-        && !in_linan
-        && sim_opt.is_some_and(|s| s.active_region == jianghu_world::WorldRegionId::QingheTown)
-    {
-        let t = ((sun_lux - 7_000.) / 23_000.).clamp(0., 1.);
-        w * t * t * (3.0 - 2.0 * t)
-    } else {
-        0.
-    };
+    // Across all 31 Song regions (R01–R31), outdoor streets, canals and awnings share the sky
+    // opening. Use the actual weather-adjusted sun on this frame to fade excessive daytime lamp
+    // glow and bloom uniformly across the realm while keeping warm flame at dusk/rain/indoors.
+    let day_strength =
+        compute_outdoor_daylight_fade(in_tomb, is_indoors, sim_opt.is_some(), sun_lux);
+    let day = w * day_strength;
 
     // 1. Camera color grading (`AgX`), bloom, vignette, CAS, exposure, fog, IBL
     let blended_grade = build_blended_color_grading(&photo.color_grading, &guoman.color_grading, w);
@@ -898,7 +1128,9 @@ pub fn apply_art_style_preset(
             } else {
                 exp.ev100 = lerp_f32(ev_photo, ev_guoman, w) - p * 1.85;
             }
-            exp.ev100 += day * if under_blind { 0.11 } else { 0.24 };
+            if !in_linan {
+                exp.ev100 += day * if under_blind { 0.11 } else { 0.24 };
+            }
         }
 
         if let Some(mut ibl) = ibl_opt {
@@ -1131,97 +1363,548 @@ pub fn apply_art_style_preset(
         pl.color = lantern_color;
     }
 
-    // 5. Reversible material accents: warm lantern emissive, hero sash contrast, foliage vibrancy
-    if let Some(ref mut baselines) = mat_params.baselines {
+    // 4b. Wire `rim_light_strength_bps`, `rim_light_power_x100`, and `rim_light_color_rgb`
+    // into the 3-point `HeroRimLight` so silhouette separation reflects the active art style!
+    let rim_strength = lerp_f32(
+        bps_f32(photo.stylized_shader.rim_light_strength_bps),
+        bps_f32(guoman.stylized_shader.rim_light_strength_bps),
+        w,
+    );
+    let rim_power = lerp_f32(
+        f32::from(photo.stylized_shader.rim_light_power_x100) * 0.01,
+        f32::from(guoman.stylized_shader.rim_light_power_x100) * 0.01,
+        w,
+    );
+    let rim_rgb = lerp_vec3(
+        rgb_u8_to_vec3(photo.stylized_shader.rim_light_color_rgb),
+        rgb_u8_to_vec3(guoman.stylized_shader.rim_light_color_rgb),
+        w,
+    );
+    let hero_rim_base = if is_indoors { 22_000.0 } else { 640_000.0 };
+    let hero_rim_intensity = hero_rim_base * (0.65 + rim_strength * 1.55);
+    let hero_rim_range = (2.15 + (5.2 - rim_power).clamp(0.0, 3.0) * 0.75).clamp(2.1, 3.9);
+    for mut pl in &mut rim_lights_q {
+        pl.color = Color::srgb(rim_rgb.x, rim_rgb.y, rim_rgb.z);
+        pl.intensity = hero_rim_intensity;
+        pl.range = hero_rim_range;
+        pl.radius = 0.28;
+    }
+
+    // 5. Reversible stylized shader & material accents + signboard/window highlight clamp + ADV-01 hero pop
+    if let Some(ref mut baselines_res) = mat_params.baselines {
+        let baselines: &mut ArtStyleMaterialBaselines = baselines_res.as_mut();
         let cur_uniform = mat_params.actors.as_deref().map(|a| a.applied_uniform);
+        let cur_day_bucket =
+            (day_strength * 40.0).round() as i32 * 100 + (dusk_sq * 40.0).round() as i32;
+        let cur_std_count = mat_params.std_mats.as_deref().map_or(0, Assets::len);
+        let cur_facade_count = mat_params.facade_mats.as_deref().map_or(0, Assets::len);
+        let cur_wind_count = mat_params.wind_mats.as_deref().map_or(0, Assets::len);
+        let cur_wet_count = mat_params.wet_mats.as_deref().map_or(0, Assets::len);
+        let cur_npc_count = mat_params.npc_bodies.iter().count();
+        let cur_window_count = mat_params.breakable_windows.iter().count();
+        let cur_hero_rig_count = mat_params.hero_rig_mats.iter().count();
+
         let blend_dirty = baselines
             .last_applied_blend
             .is_none_or(|prev| (prev - w).abs() > 1e-4);
         let uniform_dirty = cur_uniform != baselines.last_hero_uniform;
+        let day_dirty = baselines.last_day_bucket != Some(cur_day_bucket);
+        let assets_dirty = cur_std_count != baselines.last_std_mat_count
+            || cur_facade_count != baselines.last_facade_mat_count
+            || cur_wind_count != baselines.last_wind_mat_count
+            || cur_wet_count != baselines.last_wet_mat_count
+            || cur_npc_count != baselines.last_npc_count
+            || cur_window_count != baselines.last_window_count
+            || cur_hero_rig_count != baselines.last_hero_rig_count;
 
-        if blend_dirty || uniform_dirty {
-            // 5a. Hero sash contrast boost (with uniform-change baseline recapture)
-            if let (Some(actors), Some(std_mats)) = (
-                mat_params.actors.as_deref(),
-                mat_params.std_mats.as_deref_mut(),
-            ) && let Some(mut sash_mat) = std_mats.get_mut(&actors.hero_sash_mat)
-            {
-                if uniform_dirty || baselines.hero_sash_base.is_none() {
-                    baselines.hero_sash_base = Some((sash_mat.base_color, sash_mat.emissive));
+        if blend_dirty || uniform_dirty || day_dirty || assets_dirty {
+            let foliage_chroma = lerp_f32(
+                bps_f32(photo.stylized_shader.foliage_vibrancy_bps),
+                bps_f32(guoman.stylized_shader.foliage_vibrancy_bps),
+                w,
+            );
+            let foliage_backlit = lerp_f32(
+                bps_f32(photo.stylized_shader.foliage_backlit_translucency_bps),
+                bps_f32(guoman.stylized_shader.foliage_backlit_translucency_bps),
+                w,
+            );
+            let photo_backlit = bps_f32(photo.stylized_shader.foliage_backlit_translucency_bps);
+            let glazed_vibrance = lerp_f32(
+                bps_f32(photo.stylized_shader.glazed_tile_vibrance_bps),
+                bps_f32(guoman.stylized_shader.glazed_tile_vibrance_bps),
+                w,
+            );
+            let crowd_chroma_cap = lerp_f32(
+                bps_f32(photo.stylized_shader.crowd_chroma_cap_bps),
+                bps_f32(guoman.stylized_shader.crowd_chroma_cap_bps),
+                w,
+            );
+            let masonry_chroma_cap = lerp_f32(
+                bps_f32(photo.stylized_shader.masonry_chroma_cap_bps),
+                bps_f32(guoman.stylized_shader.masonry_chroma_cap_bps),
+                w,
+            );
+            let sunlit_leaf_factor = (1.0 - dusk_sq * 0.85).clamp(0.12, 1.0);
+
+            // Build texture-handle lookup sets from `ProceduralTextures` when present
+            let mut signage_tex_ids: HashSet<AssetId<Image>> = HashSet::new();
+            let mut window_tex_ids: HashSet<AssetId<Image>> = HashSet::new();
+            let mut glazed_tex_ids: HashSet<AssetId<Image>> = HashSet::new();
+            let mut paving_tex_ids: HashSet<AssetId<Image>> = HashSet::new();
+            let mut masonry_tex_ids: HashSet<AssetId<Image>> = HashSet::new();
+            let mut crowd_tex_ids: HashSet<AssetId<Image>> = HashSet::new();
+            let mut foliage_tex_ids: HashSet<AssetId<Image>> = HashSet::new();
+            if let Some(tex) = mat_params.tex.as_deref() {
+                for h in &tex.m39_signage {
+                    signage_tex_ids.insert(h.id());
                 }
-                if let Some((base_col, base_em)) = baselines.hero_sash_base {
-                    let sash_chroma = lerp_f32(
-                        bps_f32(photo.stylized_shader.hero_sash_chroma_bps),
-                        bps_f32(guoman.stylized_shader.hero_sash_chroma_bps),
-                        w,
-                    );
-                    sash_mat.base_color = boost_srgb_chroma(base_col, sash_chroma);
-                    let rim_tint = rgb_u8_to_vec3(guoman.stylized_shader.rim_light_color_rgb);
-                    let rim_lift = 0.035 * w;
-                    sash_mat.emissive = LinearRgba::new(
-                        base_em.red + rim_tint.x * rim_lift,
-                        base_em.green + rim_tint.y * rim_lift,
-                        base_em.blue + rim_tint.z * rim_lift,
-                        base_em.alpha,
-                    );
+                window_tex_ids.insert(tex.lattice_window.id());
+                for id in [
+                    tex.cinema_glazed_tile.diffuse.id(),
+                    tex.roof_tile.diffuse.id(),
+                    tex.roof_slate.diffuse.id(),
+                    tex.kawara_tile.diffuse.id(),
+                    tex.celadon_glaze.diffuse.id(),
+                    tex.celadon_tile.id(),
+                ] {
+                    glazed_tex_ids.insert(id);
+                }
+                for id in [
+                    tex.cinema_flagstone.diffuse.id(),
+                    tex.flagstone.diffuse.id(),
+                    tex.mossy_flagstone.diffuse.id(),
+                ] {
+                    paving_tex_ids.insert(id);
+                }
+                for id in [
+                    tex.plaster_wall.diffuse.id(),
+                    tex.limewash.diffuse.id(),
+                    tex.weathered_plaster.diffuse.id(),
+                    tex.red_brick.diffuse.id(),
+                    tex.fortress_ashlar.diffuse.id(),
+                    tex.running_bond_stone.diffuse.id(),
+                    tex.limestone.diffuse.id(),
+                    tex.cinema_ashlar_wall.diffuse.id(),
+                    tex.cliff_strata.diffuse.id(),
+                    tex.cinema_cliff_granite.diffuse.id(),
+                ] {
+                    masonry_tex_ids.insert(id);
+                }
+                crowd_tex_ids.insert(tex.linen_fabric.diffuse.id());
+                crowd_tex_ids.insert(tex.woven_twill.diffuse.id());
+                for id in [
+                    tex.oak_spray.diffuse.id(),
+                    tex.birch_spray.diffuse.id(),
+                    tex.woodland_bough.diffuse.id(),
+                    tex.prairie_understory.diffuse.id(),
+                    tex.foliage_leaf.id(),
+                ] {
+                    foliage_tex_ids.insert(id);
                 }
             }
 
-            // 5b. Warm emissive lantern materials (scanned once on first live material pass)
+            // Collect hero material IDs (both procedural uniform mats & live skinned GLB mats,
+            // never desaturated by crowd cap) + live NPC & breakable window IDs
+            let mut hero_mat_ids: HashSet<AssetId<StandardMaterial>> = HashSet::new();
+            let mut hero_rig_mat_ids: HashSet<AssetId<StandardMaterial>> = HashSet::new();
+            if let Some(actors) = mat_params.actors.as_deref() {
+                hero_mat_ids.insert(actors.hero_coat_mat.id());
+                hero_mat_ids.insert(actors.hero_cloak_mat.id());
+                hero_mat_ids.insert(actors.hero_sash_mat.id());
+                hero_mat_ids.insert(actors.hero_trim_mat.id());
+            }
+            for mat_h in &mat_params.hero_rig_mats {
+                let id = mat_h.0.id();
+                hero_mat_ids.insert(id);
+                hero_rig_mat_ids.insert(id);
+            }
+            let mut npc_mat_ids: HashSet<AssetId<StandardMaterial>> = HashSet::new();
+            for body in &mat_params.npc_bodies {
+                let id = body.base_mat.id();
+                if !hero_mat_ids.contains(&id) {
+                    npc_mat_ids.insert(id);
+                }
+            }
+            let mut breakable_win_mat_ids: HashSet<AssetId<StandardMaterial>> = HashSet::new();
+            for mat_h in &mat_params.breakable_windows {
+                breakable_win_mat_ids.insert(mat_h.0.id());
+            }
+
+            // 5a. Hero focal figure-ground separation + sash contrast boost (`ADV-01`)
             if let Some(std_mats) = mat_params.std_mats.as_deref_mut() {
-                let hero_sash_id = mat_params.actors.as_deref().map(|a| a.hero_sash_mat.id());
-                if !baselines.lantern_scan_done {
-                    for (id, mat) in std_mats.iter() {
-                        if Some(id) == hero_sash_id {
-                            continue;
+                if let Some(actors) = mat_params.actors.as_deref() {
+                    if let Some(mut sash_mat) = std_mats.get_mut(&actors.hero_sash_mat) {
+                        if uniform_dirty || baselines.hero_sash_base.is_none() {
+                            baselines.hero_sash_base =
+                                Some((sash_mat.base_color, sash_mat.emissive));
                         }
-                        let e = mat.emissive;
-                        if e.red > 0.5 && e.red > e.blue * 1.45 && e.green < e.red * 1.15 {
-                            baselines.lantern_emissive_bases.insert(id, e);
+                        if let Some((base_col, base_em)) = baselines.hero_sash_base {
+                            let sash_chroma = lerp_f32(
+                                bps_f32(photo.stylized_shader.hero_sash_chroma_bps),
+                                bps_f32(guoman.stylized_shader.hero_sash_chroma_bps),
+                                w,
+                            );
+                            let boosted = boost_srgb_chroma(base_col, sash_chroma);
+                            let (lifted_col, lifted_em) = apply_hero_focal_value_lift(
+                                boosted,
+                                base_em,
+                                sash_mat.base_color_texture.is_some(),
+                                rim_rgb,
+                                rim_strength,
+                                w,
+                            );
+                            sash_mat.base_color = lifted_col;
+                            sash_mat.emissive = lifted_em;
                         }
                     }
-                    if !baselines.lantern_emissive_bases.is_empty() {
-                        baselines.lantern_scan_done = true;
+                    for (handle, slot) in [
+                        (&actors.hero_coat_mat, &mut baselines.hero_coat_base),
+                        (&actors.hero_cloak_mat, &mut baselines.hero_cloak_base),
+                        (&actors.hero_trim_mat, &mut baselines.hero_trim_base),
+                    ] {
+                        if let Some(mut mat) = std_mats.get_mut(handle) {
+                            if uniform_dirty || slot.is_none() {
+                                *slot = Some((mat.base_color, mat.emissive));
+                            }
+                            if let Some((base_col, base_em)) = *slot {
+                                let (lifted_col, lifted_em) = apply_hero_focal_value_lift(
+                                    base_col,
+                                    base_em,
+                                    mat.base_color_texture.is_some(),
+                                    rim_rgb,
+                                    rim_strength,
+                                    w,
+                                );
+                                mat.base_color = lifted_col;
+                                mat.emissive = lifted_em;
+                            }
+                        }
                     }
                 }
+                for id in &hero_rig_mat_ids {
+                    if let Some(mut mat) = std_mats.get_mut(*id) {
+                        let (base_col, base_em, has_tex) =
+                            *baselines.hero_rig_bases.entry(*id).or_insert((
+                                mat.base_color,
+                                mat.emissive,
+                                mat.base_color_texture.is_some(),
+                            ));
+                        let (lifted_col, lifted_em) = apply_hero_focal_value_lift(
+                            base_col,
+                            base_em,
+                            has_tex,
+                            rim_rgb,
+                            rim_strength,
+                            w,
+                        );
+                        mat.base_color = lifted_col;
+                        mat.emissive = lifted_em;
+                        baselines.crowd_std_bases.remove(id);
+                        baselines.lantern_emissive_bases.remove(id);
+                    }
+                }
+            }
+
+            // 5b. Scan & classify `StandardMaterial`s: signboard plaques, transom windows,
+            //     lantern emissives, glazed tiles, paving, masonry, crowd robes, and foliage cards.
+            if let Some(std_mats) = mat_params.std_mats.as_deref_mut() {
+                if assets_dirty || baselines.last_applied_blend.is_none() {
+                    let all_ids: Vec<_> = std_mats.iter().map(|(id, _)| id).collect();
+                    for id in all_ids {
+                        if hero_mat_ids.contains(&id) {
+                            continue;
+                        }
+                        let Some(mat) = std_mats.get(id) else {
+                            continue;
+                        };
+                        let tex_id = mat.base_color_texture.as_ref().map(Handle::id);
+
+                        // Signboard plaques (`m39_signage`) — always clamped, never treated as lanterns
+                        if tex_id.is_some_and(|tid| signage_tex_ids.contains(&tid)) {
+                            baselines.signage_bases.entry(id).or_insert((
+                                mat.base_color,
+                                mat.emissive,
+                                mat.perceptual_roughness,
+                                mat.reflectance,
+                            ));
+                            baselines.lantern_emissive_bases.remove(&id);
+                            continue;
+                        }
+
+                        // Breakable lattice transom windows — always clamped & excluded from lantern boost!
+                        if breakable_win_mat_ids.contains(&id)
+                            || tex_id.is_some_and(|tid| window_tex_ids.contains(&tid))
+                        {
+                            baselines.window_pane_bases.entry(id).or_insert((
+                                mat.base_color,
+                                mat.emissive,
+                                mat.perceptual_roughness,
+                                mat.reflectance,
+                            ));
+                            baselines.lantern_emissive_bases.remove(&id);
+                            continue;
+                        }
+
+                        // Foliage `StandardMaterial` cards
+                        if tex_id.is_some_and(|tid| foliage_tex_ids.contains(&tid)) {
+                            baselines.foliage_std_bases.entry(id).or_insert((
+                                mat.base_color,
+                                mat.emissive,
+                                mat.diffuse_transmission,
+                            ));
+                            continue;
+                        }
+
+                        // Glazed roof/ceramic tiles (`StandardMaterial`)
+                        if tex_id.is_some_and(|tid| glazed_tex_ids.contains(&tid)) {
+                            baselines.glazed_std_bases.entry(id).or_insert((
+                                mat.base_color,
+                                mat.perceptual_roughness,
+                                mat.reflectance,
+                            ));
+                            continue;
+                        }
+
+                        // Crowd NPC robes & linen attire (driven by `crowd_chroma_cap_bps`)
+                        if npc_mat_ids.contains(&id)
+                            || tex_id.is_some_and(|tid| crowd_tex_ids.contains(&tid))
+                        {
+                            baselines
+                                .crowd_std_bases
+                                .entry(id)
+                                .or_insert(mat.base_color);
+                            continue;
+                        }
+
+                        // Ground flagstones / paving slabs (`ADV-01` calm figure-ground value grounding)
+                        if tex_id.is_some_and(|tid| paving_tex_ids.contains(&tid)) {
+                            baselines
+                                .paving_std_bases
+                                .entry(id)
+                                .or_insert(mat.base_color);
+                            continue;
+                        }
+
+                        // Masonry & stone `StandardMaterial`s (driven by `masonry_chroma_cap_bps`)
+                        if tex_id.is_some_and(|tid| masonry_tex_ids.contains(&tid)) {
+                            baselines
+                                .masonry_std_bases
+                                .entry(id)
+                                .or_insert(mat.base_color);
+                            continue;
+                        }
+
+                        // Warm emissive paper lanterns (scanned across streamed regions too)
+                        let e = mat.emissive;
+                        if e.red > 0.5 && e.red > e.blue * 1.45 && e.green < e.red * 1.15 {
+                            baselines.lantern_emissive_bases.entry(id).or_insert(e);
+                        }
+                    }
+                }
+
+                // Apply signboard plaque highlight clamp (`peak RGB < 235`, crisp calligraphy)
+                for (&id, &(base_col, base_em, base_rough, base_refl)) in &baselines.signage_bases {
+                    if let Some(mut mat) = std_mats.get_mut(id) {
+                        let (c, e, r, refl) = clamp_signboard_surface(
+                            base_col,
+                            base_em,
+                            base_rough,
+                            base_refl,
+                            day_strength,
+                            dusk_sq,
+                        );
+                        mat.base_color = c;
+                        mat.emissive = e;
+                        mat.perceptual_roughness = r;
+                        mat.reflectance = refl;
+                    }
+                }
+
+                // Apply carved lattice transom window clamp (eliminates Qinghe whiteout fascia)
+                for (&id, &(base_col, base_em, base_rough, base_refl)) in
+                    &baselines.window_pane_bases
+                {
+                    if let Some(mut mat) = std_mats.get_mut(id) {
+                        let (c, e, r, refl) = clamp_window_transom_surface(
+                            base_col,
+                            base_em,
+                            base_rough,
+                            base_refl,
+                            day_strength,
+                            dusk_sq,
+                        );
+                        mat.base_color = c;
+                        mat.emissive = e;
+                        mat.perceptual_roughness = r;
+                        mat.reflectance = refl;
+                    }
+                }
+
+                // Apply lantern emissive boost with 31-region daytime attenuation
                 let em_boost = lerp_f32(
                     bps_f32(photo.lighting.lantern_emissive_boost_bps),
                     bps_f32(guoman.lighting.lantern_emissive_boost_bps),
                     w,
-                );
+                ) * (1.0 - day * 0.56);
                 for (&id, &base_e) in &baselines.lantern_emissive_bases {
                     if let Some(mut mat) = std_mats.get_mut(id) {
                         mat.emissive = LinearRgba::new(
                             base_e.red * em_boost,
-                            base_e.green * (1.0 + (em_boost - 1.0) * 0.88),
-                            base_e.blue * (1.0 + (em_boost - 1.0) * 0.65),
+                            base_e.green * (em_boost * 0.94).max(0.15),
+                            base_e.blue * (em_boost * 0.80).max(0.10),
                             base_e.alpha,
+                        );
+                    }
+                }
+
+                // Apply `glazed_tile_vibrance_bps` to glazed tile `StandardMaterial`s
+                for (&id, &(base_col, base_rough, base_refl)) in &baselines.glazed_std_bases {
+                    if let Some(mut mat) = std_mats.get_mut(id) {
+                        mat.base_color = boost_srgb_chroma(base_col, glazed_vibrance);
+                        mat.perceptual_roughness =
+                            (base_rough * lerp_f32(1.0, 0.90, w)).clamp(0.18, 0.95);
+                        mat.reflectance = (base_refl * lerp_f32(1.0, 1.12, w)).clamp(0.20, 0.88);
+                    }
+                }
+
+                // Apply calm figure-ground value grounding to ground flagstone `StandardMaterial`s
+                for (&id, &base_col) in &baselines.paving_std_bases {
+                    if let Some(mut mat) = std_mats.get_mut(id) {
+                        mat.base_color = apply_pavement_grounding(base_col, masonry_chroma_cap, w);
+                    }
+                }
+
+                // Apply `masonry_chroma_cap_bps` to masonry `StandardMaterial`s
+                for (&id, &base_col) in &baselines.masonry_std_bases {
+                    if let Some(mut mat) = std_mats.get_mut(id) {
+                        mat.base_color = boost_srgb_chroma(base_col, masonry_chroma_cap);
+                    }
+                }
+
+                // Apply `crowd_chroma_cap_bps` to NPC / crowd linen `StandardMaterial`s
+                for (&id, &base_col) in &baselines.crowd_std_bases {
+                    if let Some(mut mat) = std_mats.get_mut(id) {
+                        mat.base_color = boost_srgb_chroma(base_col, crowd_chroma_cap);
+                    }
+                }
+
+                // Apply `foliage_vibrancy_bps` + `foliage_backlit_translucency_bps` to foliage `StandardMaterial`s
+                let leaf_backlit_delta = (foliage_backlit - photo_backlit).max(0.0);
+                for (&id, &(base_col, base_em, base_trans)) in &baselines.foliage_std_bases {
+                    if let Some(mut mat) = std_mats.get_mut(id) {
+                        mat.base_color = boost_srgb_chroma(base_col, foliage_chroma);
+                        mat.diffuse_transmission =
+                            (base_trans.max(0.0) + foliage_backlit * 0.55).clamp(0.04, 0.72);
+                        let glow = leaf_backlit_delta * 0.14 * sunlit_leaf_factor;
+                        let s = base_col.to_srgba();
+                        mat.emissive = LinearRgba::new(
+                            base_em.red + s.red * 1.10 * glow,
+                            base_em.green + s.green * 1.15 * glow,
+                            base_em.blue + s.blue * 0.72 * glow,
+                            base_em.alpha,
                         );
                     }
                 }
             }
 
-            // 5c. Painterly foliage vibrancy boost (`BotaniqWindMaterial`)
+            // 5b-ii. Calm wet plaza cobblestones (`SongWetPavementMaterial`) for crisp hero separation (`ADV-01`)
+            if let Some(wet_mats) = mat_params.wet_mats.as_deref_mut() {
+                let ids: Vec<_> = wet_mats.iter().map(|(id, _)| id).collect();
+                for id in ids {
+                    if let Some(mut mat) = wet_mats.get_mut(id) {
+                        let base_col = *baselines
+                            .wet_pavement_bases
+                            .entry(id)
+                            .or_insert(mat.base.base_color);
+                        mat.base.base_color =
+                            apply_pavement_grounding(base_col, masonry_chroma_cap, w);
+                    }
+                }
+            }
+
+            // 5c. Painterly foliage vibrancy + backlit translucency (`BotaniqWindMaterial`)
             if let Some(wind_mats) = mat_params.wind_mats.as_deref_mut() {
-                let foliage_chroma = lerp_f32(
-                    bps_f32(photo.stylized_shader.foliage_vibrancy_bps),
-                    bps_f32(guoman.stylized_shader.foliage_vibrancy_bps),
-                    w,
-                );
+                let leaf_backlit_delta = (foliage_backlit - photo_backlit).max(0.0);
                 let ids: Vec<_> = wind_mats.iter().map(|(id, _)| id).collect();
                 for id in ids {
                     if let Some(mut mat) = wind_mats.get_mut(id) {
-                        let base_col = *baselines
-                            .foliage_bases
-                            .entry(id)
-                            .or_insert(mat.base.base_color);
+                        let (base_col, base_em, base_trans) =
+                            *baselines.foliage_bases.entry(id).or_insert((
+                                mat.base.base_color,
+                                mat.base.emissive,
+                                mat.base.diffuse_transmission,
+                            ));
                         mat.base.base_color = boost_srgb_chroma(base_col, foliage_chroma);
+                        mat.base.diffuse_transmission =
+                            (base_trans.max(0.0) + foliage_backlit * 0.55).clamp(0.04, 0.72);
+                        let glow = leaf_backlit_delta * 0.14 * sunlit_leaf_factor;
+                        let s = base_col.to_srgba();
+                        mat.base.emissive = LinearRgba::new(
+                            base_em.red + s.red * 1.10 * glow,
+                            base_em.green + s.green * 1.15 * glow,
+                            base_em.blue + s.blue * 0.72 * glow,
+                            base_em.alpha,
+                        );
+                    }
+                }
+            }
+
+            // 5d. Wire `SongWeatheredFacadeMaterial` GPU stylized shader controls:
+            //     `rim_light_strength_bps`, `rim_light_power_x100`, `guoman_blend`,
+            //     `glazed_tile_vibrance_bps` (roofs), and `masonry_chroma_cap_bps` (walls/stone).
+            //     Transported via unused `StandardMaterial::emissive` + `emissive_exposure_weight`
+            //     and zeroed before PBR lighting inside `song_weathered_facade.wesl`.
+            if let Some(facade_mats) = mat_params.facade_mats.as_deref_mut() {
+                let ids: Vec<_> = facade_mats.iter().map(|(id, _)| id).collect();
+                for id in ids {
+                    if let Some(mut mat) = facade_mats.get_mut(id) {
+                        let tex_id = mat.base.base_color_texture.as_ref().map(Handle::id);
+                        let is_glazed = if !glazed_tex_ids.is_empty() {
+                            tex_id.is_some_and(|tid| glazed_tex_ids.contains(&tid))
+                        } else {
+                            mat.extension.facade_cfg.aging_params.w >= 0.90
+                                && mat.base.perceptual_roughness <= 0.65
+                        };
+                        let (base_col, base_rough, base_refl, glazed) =
+                            *baselines.facade_bases.entry(id).or_insert((
+                                mat.base.base_color,
+                                mat.base.perceptual_roughness,
+                                mat.base.reflectance,
+                                is_glazed,
+                            ));
+                        let shader_chroma = if glazed {
+                            mat.base.base_color =
+                                boost_srgb_chroma(base_col, 1.0 + (glazed_vibrance - 1.0) * 0.5);
+                            mat.base.perceptual_roughness =
+                                (base_rough * lerp_f32(1.0, 0.90, w)).clamp(0.18, 0.95);
+                            mat.base.reflectance =
+                                (base_refl * lerp_f32(1.0, 1.12, w)).clamp(0.20, 0.88);
+                            1.0 + (glazed_vibrance - 1.0) * 0.65
+                        } else {
+                            mat.base.base_color = boost_srgb_chroma(
+                                base_col,
+                                lerp_f32(1.0, masonry_chroma_cap, 0.55),
+                            );
+                            mat.base.perceptual_roughness = base_rough;
+                            mat.base.reflectance = base_refl;
+                            lerp_f32(1.0, masonry_chroma_cap, 0.72)
+                        };
+                        mat.base.emissive = LinearRgba::new(rim_strength, rim_power, w, 1.0);
+                        mat.base.emissive_exposure_weight = shader_chroma;
                     }
                 }
             }
 
             baselines.last_applied_blend = Some(w);
             baselines.last_hero_uniform = cur_uniform;
+            baselines.last_day_bucket = Some(cur_day_bucket);
+            baselines.last_std_mat_count = cur_std_count;
+            baselines.last_facade_mat_count = cur_facade_count;
+            baselines.last_wind_mat_count = cur_wind_count;
+            baselines.last_wet_mat_count = cur_wet_count;
+            baselines.last_npc_count = cur_npc_count;
+            baselines.last_window_count = cur_window_count;
+            baselines.last_hero_rig_count = cur_hero_rig_count;
         }
     }
 }
@@ -1601,5 +2284,402 @@ mod tests {
             dusk_sun < restored_sun * 0.5,
             "TimeOfDay dusk phase must measurably modulate DirectionalLight illuminance"
         );
+    }
+
+    #[test]
+    fn all_nine_stylized_shader_fields_drive_live_materials_and_revert_cleanly() {
+        use crate::textures::{
+            BotaniqWindExt, BotaniqWindParams, SongWeatheredFacadeExt, SongWeatheredFacadeParams,
+        };
+        use bevy::pbr::ExtendedMaterial;
+
+        let mut world = World::new();
+        world.insert_resource(GuomanArtStyleLibrary::default());
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(TimeOfDay {
+            phase: 0.12,
+            target_phase: 0.12,
+        });
+        world.insert_resource(ArtStyleMaterialBaselines::default());
+
+        let mut std_mats = Assets::<StandardMaterial>::default();
+        let mut wind_mats = Assets::<BotaniqWindMaterial>::default();
+        let mut facade_mats = Assets::<SongWeatheredFacadeMaterial>::default();
+
+        // Crowd NPC robe material (`crowd_chroma_cap_bps`)
+        let npc_robe_h = std_mats.add(StandardMaterial {
+            base_color: Color::srgb(0.74, 0.36, 0.16),
+            ..default()
+        });
+        world.spawn(NpcVisualBody {
+            idx: 0,
+            base_mat: npc_robe_h.clone(),
+        });
+
+        // Breakable transom window (`VIS-15` clamp + exclusion from lantern boost)
+        let win_mat_h = std_mats.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.92, 0.74),
+            emissive: LinearRgba::new(2.35, 1.68, 0.52, 1.0),
+            perceptual_roughness: 0.42,
+            reflectance: 0.50,
+            ..default()
+        });
+        world.spawn((
+            BreakableWindowVis {
+                id: 0,
+                building_id: 0,
+                floor_level: 1,
+            },
+            MeshMaterial3d(win_mat_h.clone()),
+        ));
+
+        // Foliage `BotaniqWindMaterial` (`foliage_vibrancy_bps` + `foliage_backlit_translucency_bps`)
+        let wind_h = wind_mats.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: Color::srgb(0.32, 0.62, 0.24),
+                ..default()
+            },
+            extension: BotaniqWindExt {
+                wind_cfg: BotaniqWindParams {
+                    wind_params: Vec4::ZERO,
+                    season_params: Vec4::ZERO,
+                },
+            },
+        });
+
+        // Glazed tile roof facade (`glazed_tile_vibrance_bps` + `rim_light_*`)
+        let roof_h = facade_mats.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: Color::srgb(0.22, 0.52, 0.48),
+                perceptual_roughness: 0.46,
+                reflectance: 0.50,
+                ..default()
+            },
+            extension: SongWeatheredFacadeExt {
+                facade_cfg: SongWeatheredFacadeParams {
+                    weather_params: Vec4::new(0.0, 0.5, 0.4, 0.3),
+                    aging_params: Vec4::new(1.0, 0.5, 1.2, 1.05),
+                    gi_bounce_params: Vec4::new(0.28, 0.25, 0.20, 1.0),
+                },
+            },
+        });
+
+        // Masonry wall facade (`masonry_chroma_cap_bps` + `rim_light_*`)
+        let wall_h = facade_mats.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: Color::srgb(0.84, 0.62, 0.42),
+                perceptual_roughness: 0.84,
+                ..default()
+            },
+            extension: SongWeatheredFacadeExt {
+                facade_cfg: SongWeatheredFacadeParams {
+                    weather_params: Vec4::new(0.0, 0.8, 0.4, 0.6),
+                    aging_params: Vec4::new(1.0, 0.6, 1.45, 0.25),
+                    gi_bounce_params: Vec4::new(0.28, 0.25, 0.20, 1.0),
+                },
+            },
+        });
+
+        world.insert_resource(std_mats);
+        world.insert_resource(wind_mats);
+        world.insert_resource(facade_mats);
+
+        let rim_ent = world.spawn((HeroRimLight, PointLight::default())).id();
+
+        // 1. Run in GuomanHuijuan (`w = 1.0`)
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let guo_rim = *world.get::<PointLight>(rim_ent).unwrap();
+        let guo_npc = world
+            .resource::<Assets<StandardMaterial>>()
+            .get(&npc_robe_h)
+            .unwrap()
+            .base_color
+            .to_srgba();
+        let guo_wind = world
+            .resource::<Assets<BotaniqWindMaterial>>()
+            .get(&wind_h)
+            .unwrap()
+            .base
+            .clone();
+        let guo_roof = world
+            .resource::<Assets<SongWeatheredFacadeMaterial>>()
+            .get(&roof_h)
+            .unwrap()
+            .base
+            .clone();
+        let guo_wall = world
+            .resource::<Assets<SongWeatheredFacadeMaterial>>()
+            .get(&wall_h)
+            .unwrap()
+            .base
+            .clone();
+
+        // 2. Switch to SongPhotoreal (`w = 0.0`)
+        world
+            .resource_mut::<ActiveArtStyle>()
+            .set_style(ArtStyleOption::SongPhotoreal, true);
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let pho_rim = *world.get::<PointLight>(rim_ent).unwrap();
+        let pho_npc = world
+            .resource::<Assets<StandardMaterial>>()
+            .get(&npc_robe_h)
+            .unwrap()
+            .base_color
+            .to_srgba();
+        let pho_wind = world
+            .resource::<Assets<BotaniqWindMaterial>>()
+            .get(&wind_h)
+            .unwrap()
+            .base
+            .clone();
+        let pho_roof = world
+            .resource::<Assets<SongWeatheredFacadeMaterial>>()
+            .get(&roof_h)
+            .unwrap()
+            .base
+            .clone();
+        let pho_wall = world
+            .resource::<Assets<SongWeatheredFacadeMaterial>>()
+            .get(&wall_h)
+            .unwrap()
+            .base
+            .clone();
+
+        // Verify `rim_light_strength_bps`, `rim_light_power_x100`, `rim_light_color_rgb`
+        assert!(guo_rim.intensity > pho_rim.intensity * 1.4);
+        assert!(guo_rim.range > pho_rim.range + 1.0);
+        assert_ne!(guo_rim.color, pho_rim.color);
+        assert!((guo_roof.emissive.red - 0.46).abs() < 1e-3);
+        assert!((guo_roof.emissive.green - 3.20).abs() < 1e-3);
+        assert!((guo_roof.emissive.blue - 1.0).abs() < 1e-3);
+        assert!((pho_roof.emissive.red - 0.12).abs() < 1e-3);
+        assert!((pho_roof.emissive.green - 4.80).abs() < 1e-3);
+        assert!(pho_roof.emissive.blue.abs() < 1e-4);
+
+        // Verify `foliage_vibrancy_bps` + `foliage_backlit_translucency_bps`
+        assert!(guo_wind.diffuse_transmission > pho_wind.diffuse_transmission + 0.12);
+        assert!(guo_wind.emissive.green > pho_wind.emissive.green + 0.01);
+        assert_ne!(guo_wind.base_color, pho_wind.base_color);
+
+        // Verify `glazed_tile_vibrance_bps`
+        assert!(guo_roof.emissive_exposure_weight > pho_roof.emissive_exposure_weight + 0.12);
+        assert!(guo_roof.perceptual_roughness < pho_roof.perceptual_roughness);
+        assert!(guo_roof.reflectance > pho_roof.reflectance);
+
+        // Verify `masonry_chroma_cap_bps` (Guoman caps masonry more tightly than Photoreal)
+        assert!(guo_wall.emissive_exposure_weight < pho_wall.emissive_exposure_weight - 0.12);
+        let guo_wall_span =
+            guo_wall.base_color.to_srgba().red - guo_wall.base_color.to_srgba().blue;
+        let pho_wall_span =
+            pho_wall.base_color.to_srgba().red - pho_wall.base_color.to_srgba().blue;
+        assert!(guo_wall_span < pho_wall_span);
+
+        // Verify `crowd_chroma_cap_bps` (Guoman calms crowd robes relative to Photoreal)
+        let guo_npc_span = guo_npc.red - guo_npc.blue;
+        let pho_npc_span = pho_npc.red - pho_npc.blue;
+        assert!(guo_npc_span < pho_npc_span);
+    }
+
+    #[test]
+    fn daytime_lamp_fade_applies_across_all_31_regions() {
+        use jianghu_sim::{SimWorld, WeatherRegime};
+        use jianghu_world::WorldRegionId;
+
+        let mut world = World::new();
+        let mut sim = SimWorld::new(42, 512, 96, &jianghu_core::ContentRegistry::default());
+        sim.weather.regime = WeatherRegime::ClearSunlit;
+        sim.player.is_indoors = false;
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(GuomanArtStyleLibrary::default());
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(TimeOfDay {
+            phase: 0.25,
+            target_phase: 0.25,
+        });
+        let lamp = world
+            .spawn((
+                DuskLampLight {
+                    base_intensity: 100.0,
+                    phase: 0.0,
+                },
+                PointLight::default(),
+            ))
+            .id();
+
+        let mut checked = 0usize;
+        for region_idx in 0u8..31u8 {
+            let region = WorldRegionId::from_u8(region_idx);
+            world.resource_mut::<SimRes>().0.active_region = region;
+            world.resource_mut::<TimeOfDay>().phase = 0.25;
+            world.run_system_cached(apply_art_style_preset).unwrap();
+            let day_lamp = world.get::<PointLight>(lamp).unwrap().intensity;
+
+            world.resource_mut::<TimeOfDay>().phase = 1.0;
+            world.run_system_cached(apply_art_style_preset).unwrap();
+            let night_lamp = world.get::<PointLight>(lamp).unwrap().intensity;
+
+            assert!(
+                night_lamp > day_lamp * 6.0,
+                "region {:?} (#{region_idx}) must attenuate daytime lamps: day={day_lamp:.1} night={night_lamp:.1}",
+                region
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 31);
+    }
+
+    #[test]
+    fn signboard_and_transom_highlight_clamp_prevents_daylight_whiteout() {
+        // Noon sunlight (`day_strength = 1.0`, `dusk_sq = 0.0`)
+        let (sign_col, sign_em, sign_rough, sign_refl) = clamp_signboard_surface(
+            Color::WHITE,
+            LinearRgba::new(0.045, 0.038, 0.026, 1.0),
+            0.42,
+            0.50,
+            1.0,
+            0.0,
+        );
+        let sc = sign_col.to_srgba();
+        assert!(sc.red * 255.0 < 210.0 && sc.green * 255.0 < 210.0 && sc.blue * 255.0 < 210.0);
+        assert!(sign_em.red <= 0.012 && sign_em.green <= 0.012 && sign_em.blue <= 0.012);
+        assert!(sign_rough >= 0.76);
+        assert!(sign_refl <= 0.22);
+
+        let (win_col, win_em, win_rough, win_refl) = clamp_window_transom_surface(
+            Color::srgb(1.0, 0.92, 0.74),
+            LinearRgba::new(2.35, 1.68, 0.52, 1.0),
+            0.42,
+            0.50,
+            1.0,
+            0.0,
+        );
+        let wc = win_col.to_srgba();
+        assert!(wc.red * 255.0 < 200.0 && wc.green * 255.0 < 195.0);
+        assert!(win_em.red <= 0.14 && win_em.green <= 0.14 && win_em.blue <= 0.14);
+        assert!(win_rough >= 0.78);
+        assert!(win_refl <= 0.20);
+
+        // At night (`day_strength = 0.0`, `dusk_sq = 1.0`), windows recover warm candlelit glow
+        let (_, night_em, _, _) = clamp_window_transom_surface(
+            Color::srgb(1.0, 0.92, 0.74),
+            LinearRgba::new(2.35, 1.68, 0.52, 1.0),
+            0.42,
+            0.50,
+            0.0,
+            1.0,
+        );
+        assert!(night_em.red > win_em.red * 5.0);
+    }
+
+    #[test]
+    fn adv01_hero_figure_ground_value_separation_exceeds_jnd_and_reverts_cleanly() {
+        use crate::textures::{SongWetPavementExt, SongWetPavementParams};
+        use bevy::pbr::ExtendedMaterial;
+
+        // 1. Direct perceptual CIE L* separation check on equal-value Qinghe mid-tone baseline
+        let baseline_hero = Color::srgb(0.40, 0.40, 0.39);
+        let baseline_paving = Color::srgb(0.40, 0.40, 0.39);
+        let base_delta_l =
+            (srgb_to_cie_lab_lstar(baseline_hero) - srgb_to_cie_lab_lstar(baseline_paving)).abs();
+        assert!(base_delta_l < 0.1);
+
+        let rim_rgb = Vec3::new(1.0, 0.87, 0.69);
+        let (lifted_hero, hero_em) = apply_hero_focal_value_lift(
+            baseline_hero,
+            LinearRgba::BLACK,
+            false,
+            rim_rgb,
+            0.46,
+            1.0,
+        );
+        let grounded_paving = apply_pavement_grounding(baseline_paving, 0.76, 1.0);
+
+        let lifted_delta_l =
+            (srgb_to_cie_lab_lstar(lifted_hero) - srgb_to_cie_lab_lstar(grounded_paving)).abs();
+        assert!(
+            lifted_delta_l >= 14.0,
+            "hero vs cobblestone CIE |ΔL*| must exceed 8.0 JND (got {lifted_delta_l:.2})"
+        );
+        let hs = lifted_hero.to_srgba();
+        assert!(
+            hs.red <= HERO_FOCAL_MAX_SRGB + 1e-4
+                && hs.green <= HERO_FOCAL_MAX_SRGB + 1e-4
+                && hs.blue <= HERO_FOCAL_MAX_SRGB + 1e-4,
+            "lifted hero albedo must remain strictly below highlight clip ceiling"
+        );
+        assert!(hero_em.red > 0.10 && hero_em.red <= 0.60);
+
+        // 2. Live ECS system check on `HeroRigMatBound` + `SongWetPavementMaterial` + clean Photoreal revert
+        let mut world = World::new();
+        world.insert_resource(GuomanArtStyleLibrary::default());
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(TimeOfDay {
+            phase: 0.12,
+            target_phase: 0.12,
+        });
+        world.insert_resource(ArtStyleMaterialBaselines::default());
+
+        let mut std_mats = Assets::<StandardMaterial>::default();
+        let hero_rig_h = std_mats.add(StandardMaterial {
+            base_color: baseline_hero,
+            emissive: LinearRgba::BLACK,
+            ..default()
+        });
+        world.spawn((HeroRigMatBound, MeshMaterial3d(hero_rig_h.clone())));
+
+        let mut wet_mats = Assets::<SongWetPavementMaterial>::default();
+        let wet_h = wet_mats.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: baseline_paving,
+                ..default()
+            },
+            extension: SongWetPavementExt {
+                wet_cfg: SongWetPavementParams {
+                    weather_params: Vec4::ZERO,
+                    puddle_tint: Vec4::ONE,
+                },
+            },
+        });
+        world.insert_resource(std_mats);
+        world.insert_resource(wet_mats);
+
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let guo_hero = world
+            .resource::<Assets<StandardMaterial>>()
+            .get(&hero_rig_h)
+            .unwrap()
+            .clone();
+        let guo_wet = world
+            .resource::<Assets<SongWetPavementMaterial>>()
+            .get(&wet_h)
+            .unwrap()
+            .base
+            .base_color;
+        let ecs_delta_l =
+            (srgb_to_cie_lab_lstar(guo_hero.base_color) - srgb_to_cie_lab_lstar(guo_wet)).abs();
+        assert!(
+            ecs_delta_l >= 14.0,
+            "ECS hero-vs-wet-paving |ΔL*|={ecs_delta_l:.2}"
+        );
+        assert!(guo_hero.emissive.red > 0.10);
+
+        // Switch to SongPhotoreal (`w = 0.0`) -> bit-for-bit revert
+        world
+            .resource_mut::<ActiveArtStyle>()
+            .set_style(ArtStyleOption::SongPhotoreal, true);
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let pho_hero = world
+            .resource::<Assets<StandardMaterial>>()
+            .get(&hero_rig_h)
+            .unwrap();
+        let pho_wet = world
+            .resource::<Assets<SongWetPavementMaterial>>()
+            .get(&wet_h)
+            .unwrap()
+            .base
+            .base_color;
+        assert_eq!(pho_hero.base_color, baseline_hero);
+        assert_eq!(pho_hero.emissive, LinearRgba::BLACK);
+        assert_eq!(pho_wet, baseline_paving);
     }
 }

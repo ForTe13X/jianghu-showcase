@@ -37,6 +37,9 @@ use crate::{
 
 /// Active Ring 0/1 chunk streaming radius (`4` => `9×9 = 81` chunks = `216 m × 216 m`).
 pub const RING01_STREAM_RADIUS: i32 = 4;
+/// Ring 0/1 chunk unload radius (`RING01_STREAM_RADIUS + 1 = 5`), creating a 1-chunk (`24 m`)
+/// hysteresis margin so oscillating across a chunk border never evicts & immediately reloads chunks (`ADV-05`).
+pub const RING01_UNLOAD_RADIUS: i32 = RING01_STREAM_RADIUS + 1;
 const MAX_CHUNKS_COMMITTED_PER_FRAME: usize = 6;
 const CHUNK_SKIRT_DROP_M: f32 = 2.5;
 
@@ -308,40 +311,67 @@ fn is_chunk_inside_macro_region(cx: i32, cz: i32) -> bool {
         .any(|&(mx, mz)| (wx - mx).abs() <= 78 && (wz - mz).abs() <= 78)
 }
 
-fn refresh_pending_ring01(st: &mut ContinentChunkStreamer, center: IVec2, commands: &mut Commands) {
-    st.last_center = Some(center);
-    let mut desired = FxHashSet::default();
-    for dz in -RING01_STREAM_RADIUS..=RING01_STREAM_RADIUS {
-        for dx in -RING01_STREAM_RADIUS..=RING01_STREAM_RADIUS {
+/// Plans Ring 0/1 chunk evictions and pending loads with explicit load/unload hysteresis (`ADV-05`).
+///
+/// Chunks within Chebyshev radius `<= load_radius` of `center` (outside hero hub & macro regions)
+/// are queued to load when absent; active chunks are only evicted once their Chebyshev distance
+/// exceeds `unload_radius.max(load_radius)` (or if inside an excluded hero-hub/macro footprint).
+pub fn plan_ring01_chunk_update(
+    center: IVec2,
+    active: &FxHashSet<IVec2>,
+    load_radius: i32,
+    unload_radius: i32,
+) -> (Vec<IVec2>, Vec<IVec2>) {
+    let eff_unload = unload_radius.max(load_radius);
+    let mut desired_load = FxHashSet::default();
+    for dz in -load_radius..=load_radius {
+        for dx in -load_radius..=load_radius {
             let c = IVec2::new(center.x + dx, center.y + dz);
             if !is_chunk_inside_hero_hub(c.x, c.y) && !is_chunk_inside_macro_region(c.x, c.y) {
-                desired.insert(c);
+                desired_load.insert(c);
             }
         }
     }
-    let to_evict: Vec<IVec2> = st
-        .active_chunks
-        .keys()
+    let to_evict: Vec<IVec2> = active
+        .iter()
         .copied()
-        .filter(|c| !desired.contains(c))
+        .filter(|c| {
+            let dx = (c.x - center.x).abs();
+            let dz = (c.y - center.y).abs();
+            dx > eff_unload
+                || dz > eff_unload
+                || is_chunk_inside_hero_hub(c.x, c.y)
+                || is_chunk_inside_macro_region(c.x, c.y)
+        })
         .collect();
+    let mut to_load: Vec<IVec2> = desired_load
+        .into_iter()
+        .filter(|c| !active.contains(c))
+        .collect();
+    // Stream closest chunks first (reverse order because `pending_coords.pop()` takes from the back).
+    to_load.sort_by_key(|c| {
+        let d = *c - center;
+        (std::cmp::Reverse(d.x * d.x + d.y * d.y), c.x, c.y)
+    });
+    (to_evict, to_load)
+}
+
+fn refresh_pending_ring01(st: &mut ContinentChunkStreamer, center: IVec2, commands: &mut Commands) {
+    st.last_center = Some(center);
+    let active_keys: FxHashSet<IVec2> = st.active_chunks.keys().copied().collect();
+    let (to_evict, to_load) = plan_ring01_chunk_update(
+        center,
+        &active_keys,
+        RING01_STREAM_RADIUS,
+        RING01_UNLOAD_RADIUS,
+    );
     for c in to_evict {
         if let Some(ent) = st.active_chunks.remove(&c) {
             commands.entity(ent).despawn();
             st.total_evicted += 1;
         }
     }
-    st.pending_coords.clear();
-    for c in desired {
-        if !st.active_chunks.contains_key(&c) {
-            st.pending_coords.push(c);
-        }
-    }
-    // Stream closest chunks first (reverse order because `pending_coords.pop()` takes from the back).
-    st.pending_coords.sort_by_key(|c| {
-        let d = *c - center;
-        std::cmp::Reverse(d.x * d.x + d.y * d.y)
-    });
+    st.pending_coords = to_load;
 }
 
 fn build_chunk_terrain_mesh(spec: &ContinentChunkSpec, seed: u64) -> Mesh {
@@ -808,5 +838,92 @@ pub fn sync_continent_chunk_streamer(
         st.active_chunks.insert(coord, ent);
         st.total_streamed_in += 1;
         committed += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn simulate_border_oscillation(load_radius: i32, unload_radius: i32) -> (usize, usize) {
+        let center_a = IVec2::new(40, 40);
+        let center_b = IVec2::new(41, 40);
+        let mut active: FxHashSet<IVec2> = FxHashSet::default();
+        let mut ever_evicted: FxHashSet<IVec2> = FxHashSet::default();
+        let mut total_evicted = 0usize;
+        let mut wasted_reloads = 0usize;
+
+        // Initial load at center_a
+        let (_, init_load) =
+            plan_ring01_chunk_update(center_a, &active, load_radius, unload_radius);
+        for c in init_load {
+            active.insert(c);
+        }
+
+        // 20 alternating border crossings between center_a and center_b
+        for step in 0..20 {
+            let center = if step % 2 == 0 { center_b } else { center_a };
+            let (evict, load) =
+                plan_ring01_chunk_update(center, &active, load_radius, unload_radius);
+            for c in evict {
+                if active.remove(&c) {
+                    ever_evicted.insert(c);
+                    total_evicted += 1;
+                }
+            }
+            for c in load {
+                if ever_evicted.contains(&c) {
+                    wasted_reloads += 1;
+                }
+                active.insert(c);
+            }
+        }
+        (wasted_reloads, total_evicted)
+    }
+
+    #[test]
+    fn adv05_chunk_stream_hysteresis_zero_wasted_reloads_on_20_border_crossings() {
+        assert_eq!(RING01_UNLOAD_RADIUS, RING01_STREAM_RADIUS + 1);
+
+        let (wasted, evicted) =
+            simulate_border_oscillation(RING01_STREAM_RADIUS, RING01_UNLOAD_RADIUS);
+        assert_eq!(
+            wasted, 0,
+            "1-chunk hysteresis band must prevent all wasted chunk reloads across 20 crossings"
+        );
+        assert_eq!(
+            evicted, 0,
+            "border oscillation within hysteresis band must trigger zero premature evictions"
+        );
+
+        // Negative control: without hysteresis (`unload == load`), border oscillation thrashes!
+        let (no_hyst_wasted, no_hyst_evicted) =
+            simulate_border_oscillation(RING01_STREAM_RADIUS, RING01_STREAM_RADIUS);
+        assert!(
+            no_hyst_wasted > 0 && no_hyst_evicted > 0,
+            "negative control without hysteresis must reproduce chunk thrashing"
+        );
+
+        // Far-travel sanity check: leaving unload radius cleanly evicts stale chunks
+        let mut active: FxHashSet<IVec2> = FxHashSet::default();
+        let (_, init_load) = plan_ring01_chunk_update(
+            IVec2::new(40, 40),
+            &active,
+            RING01_STREAM_RADIUS,
+            RING01_UNLOAD_RADIUS,
+        );
+        for c in init_load {
+            active.insert(c);
+        }
+        let (far_evict, _) = plan_ring01_chunk_update(
+            IVec2::new(50, 40),
+            &active,
+            RING01_STREAM_RADIUS,
+            RING01_UNLOAD_RADIUS,
+        );
+        assert!(
+            !far_evict.is_empty(),
+            "traveling outside RING01_UNLOAD_RADIUS must evict out-of-range chunks"
+        );
     }
 }

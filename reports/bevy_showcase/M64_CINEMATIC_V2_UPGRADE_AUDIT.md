@@ -42,7 +42,7 @@ To permanently eliminate both **UV tiling** and **overly clean / immaculate faca
 ## 3. Final M64 9-Axis SOTA Scorecard & Artifacts
 
 - **Artifacts**:
-  - Video Master: `jianghu_m64_cinematic_v2.mp4` *(local capture — see contact sheet)* (`1920×1080 @ 30.0 fps`, `900` frames = `30.0 s`, H.264 `CRF-15` **`19.30 Mbps`** / `70.21 MB`, `aac 48 kHz stereo 320 kbps -14 LUFS`, 12-tap stereo concert-hall reverb, `29` spatial SFX cues — **V6 Bitrate Gate PASS**)
+  - Video Master: [jianghu_m64_cinematic_v2.mp4](jianghu_m64_cinematic_v2.mp4) (`1920×1080 @ 30.0 fps`, `900` frames = `30.0 s`, H.264 `CRF-15` **`19.30 Mbps`** / `70.21 MB`, `aac 48 kHz stereo 320 kbps -14 LUFS`, 12-tap stereo concert-hall reverb, `29` spatial SFX cues — **V6 Bitrate Gate PASS**)
   - Contact Sheets: [m64_contact_sheet.jpg](m64_contact_sheet.jpg) & [m64_annotated_sheet.jpg](m64_annotated_sheet.jpg)
   - Automated Audits: [M64_SOTA_VISUAL_CRITIC.md](M64_SOTA_VISUAL_CRITIC.md) & [M64_CINEMATIC_V2_QA.md](M64_CINEMATIC_V2_QA.md)
   - PBR Bakery & Design Study: [m63_cinematic_pbr_manifest.json](../../rust/assets/pbr/m63_cinematic_pbr_manifest.json) & [CINEMATIC_V2_UPGRADE_STUDY.md](../../docs/design/CINEMATIC_V2_UPGRADE_STUDY.md)

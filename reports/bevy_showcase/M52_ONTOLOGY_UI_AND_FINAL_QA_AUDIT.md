@@ -1,7 +1,7 @@
 # M52 — Live M45/M48 Ontology & Autonomous Living UI Surfacing + Final Full-Stack Regression Audit
 
 - **Date**: 2026-12-13
-- **Showcase Video**: `jianghu_m52_full_integration.mp4` *(local capture — see contact sheet)* (`720` frames, `24.0 s @ 30 fps`, `1920×1080`, `46.11 MiB`, AAC `48 kHz` stereo, `126` spatial SFX cues, `18.4 capture fps`)
+- **Showcase Video**: [jianghu_m52_full_integration.mp4](jianghu_m52_full_integration.mp4) (`720` frames, `24.0 s @ 30 fps`, `1920×1080`, `46.11 MiB`, AAC `48 kHz` stereo, `126` spatial SFX cues, `18.4 capture fps`)
 - **Contact Sheets & CV Report**: [m52_contact_sheet.jpg](m52_contact_sheet.jpg) (`925.9 KiB`), [m52_annotated_sheet.jpg](m52_annotated_sheet.jpg) (`920.5 KiB`), [M52_FULL_INTEGRATION_QA.md](M52_FULL_INTEGRATION_QA.md)
 - **Result**: **PASS — Full 7-Action Regression Green (`Verify` `68/68` PASS + `0` clippy, `PlaytestM50` `90,000` ticks / `0` defects / `det = true`, `ExamM49` `8/8` PASS, `BenchM46` `11.11×` / `67.16M rd/s`, `ShowcaseM52` `91.6/100` composite / `15/16` PASS / `0/720` anomalies, `DiskAudit` `E:` `589.3 GB` free)**
 

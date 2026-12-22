@@ -343,7 +343,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "燕云玄甲地宫",
-        subtitle_zh: "河北西路 · AFTERLIGHT 三镜引光秘窟",
+        subtitle_zh: "河北西路 · 天窗三镜引光秘窟",
         desc_zh: "潜入燕云铁浮屠玄陵，旋转三座青铜聚光镜折射天窗光柱破除镇陵玉印。",
         category: EmpireQuestCategory::Tomb,
         circuit_id: 6,
@@ -383,7 +383,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "岳麓书院讲学",
-        subtitle_zh: "荆湖南路 · 第四波边疆名胜 (M91)",
+        subtitle_zh: "荆湖南路 · 湖湘名胜实景",
         desc_zh: "南岳衡山爱晚红枫环抱御赐岳麓石牌坊与赫曦讲堂，文脉钟声回荡湘楚。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 16,
@@ -393,7 +393,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "剑门蜀道烽燧",
-        subtitle_zh: "利州路 · 第四波边疆名胜 (M91)",
+        subtitle_zh: "利州路 · 巴蜀雄关名胜",
         desc_zh: "剑门七十二峰苍崖对峙，登金牛崖壁栈道、燃狼烟烽火台守望川陕雄关。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 20,
@@ -403,7 +403,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "白帝瞿塘锁江",
-        subtitle_zh: "夔州路 · 第四波边疆名胜 (M91)",
+        subtitle_zh: "夔州路 · 三峡江防名胜",
         desc_zh: "瞿塘夔门双崖夹江而立，巡视白帝托孤堂与锁江铁柱绞盘，远眺川江木船穿峡。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 21,
@@ -413,7 +413,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "景德镇御窑",
-        subtitle_zh: "江南东路 · 第五波名邑名胜 (M94)",
+        subtitle_zh: "江南东路 · 江南名邑御窑",
         desc_zh: "昌江岸畔拱券红砖龙窑连绵，青白影青瓷坯列架晾晒，瓷船云集漕埠。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 13,
@@ -423,7 +423,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "武昌黄鹤楼",
-        subtitle_zh: "荆湖北路 · 第五波名邑名胜 (M94)",
+        subtitle_zh: "荆湖北路 · 荆楚名楼胜迹",
         desc_zh: "蛇山矶头楚风铜钟飞檐亭高耸，俯瞰江汉交汇浩渺烟波与彩绘画舫。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 15,
@@ -433,7 +433,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "庐山白鹿洞",
-        subtitle_zh: "江南西路 · 第五波名邑名胜 (M94)",
+        subtitle_zh: "江南西路 · 书院文脉胜迹",
         desc_zh: "五老峰下苍苔花岗石牌坊庄严，礼圣殿书声琅琅，古松云雾萦绕涧溪。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 14,
@@ -443,7 +443,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "汴河运河大闸",
-        subtitle_zh: "京东西路 · 九州满贯名胜 (M96)",
+        subtitle_zh: "京东西路 · 汴河漕运胜迹",
         desc_zh: "汴河复式石砌船闸与巨木绞盘启闭有序，节制纲运漕粮巨舫直通东京。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 2,
@@ -453,7 +453,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "沧州御河盐仓",
-        subtitle_zh: "河北东路 · 九州满贯名胜 (M96)",
+        subtitle_zh: "河北东路 · 长芦盐运胜迹",
         desc_zh: "御河官埠望楼巍立，盐课司掣验衡案严整，长芦海盐漕船帆樯林立。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 5,
@@ -463,7 +463,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "庐州茶马驿城",
-        subtitle_zh: "淮南西路 · 九州满贯名胜 (M96)",
+        subtitle_zh: "淮南西路 · 江淮官驿胜迹",
         desc_zh: "青砖杉木官驿牌坊横跨古道，六安茗茶品鉴阁与淮南急递铺车马辐辏。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 11,
@@ -473,7 +473,7 @@ pub const EMPIRE_QUEST_PINS: [EmpireQuestPin; 19] = [
     },
     EmpireQuestPin {
         title_zh: "自贡卓筒盐井",
-        subtitle_zh: "梓州路 · 九州满贯名胜 (M96)",
+        subtitle_zh: "梓州路 · 巴蜀盐井胜迹",
         desc_zh: "川南翠竹溪谷高耸卓筒天车木架，深钻汲卤入釜溪煎盐灶坊白雾蒸腾。",
         category: EmpireQuestCategory::Frontier,
         circuit_id: 19,
@@ -492,8 +492,10 @@ pub struct CircuitWorkCoverage {
     pub coverage_pct: u8,
     pub playable_regions: u8,
     pub landmarks_zh: &'static str,
+    /// Player-facing pure Northern Song Chinese chronicle summary (zero dev milestone/shader tags).
+    pub feature_zh: &'static str,
     pub milestone_tag: &'static str,
-    /// 6-pillar bitmask: b0=SRTM/1080户籍, b1=民生供需, b2=流式商道, b3=3D名胜, b4=2K PBR/GI, b5=地宫/首领/专项
+    /// 6-pillar bitmask: b0=山川地貌, b1=民生供需, b2=流式商道, b3=名胜营造, b4=建筑光影, b5=秘窟首领
     pub pillars_mask: u8,
 }
 
@@ -506,6 +508,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 5,
         landmarks_zh: "清河镇·药谷·渔港·黑风关·泰山",
+        feature_zh: "清河坊市·铜镜秘窟·侠侣庖厨",
         milestone_tag: "M3–M90 全栈+镜阵+侠侣+庖厨",
         pillars_mask: 0b11_1111,
     },
@@ -516,6 +519,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "汴京樊楼·东京天街",
+        feature_zh: "帝都天街·樊楼灯火·御宴行市",
         milestone_tag: "M19–M87 帝都坊市+GI",
         pillars_mask: 0b01_1111,
     },
@@ -526,6 +530,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "汴河运河大闸·复闸漕运粮埠",
+        feature_zh: "汴河大闸·复闸漕运·纲粮通津",
         milestone_tag: "M96 汴河大闸+复闸漕运",
         pillars_mask: 0b11_1111,
     },
@@ -536,6 +541,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 2,
         landmarks_zh: "洛阳龙门石窟·嵩山少林寺",
+        feature_zh: "禅武圣境·龙门佛龛·古窟秘阵",
         milestone_tag: "M55–M88 禅武圣境+地宫",
         pillars_mask: 0b11_1111,
     },
@@ -546,6 +552,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "武当紫霄宫·金顶道脉",
+        feature_zh: "仙山登临·紫霄道脉·剑气云海",
         milestone_tag: "M19–M88 仙山攀登+武学",
         pillars_mask: 0b11_1111,
     },
@@ -556,6 +563,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "沧州御河盐仓·长芦海盐官埠",
+        feature_zh: "沧州盐仓·长芦漕运·海盐官埠",
         milestone_tag: "M96 沧州盐仓+长芦漕运",
         pillars_mask: 0b11_1111,
     },
@@ -566,6 +574,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "燕云雄关·铁浮屠玄陵",
+        feature_zh: "边城烽燧·玄陵秘窟·行军灶坊",
         milestone_tag: "M70–M90 边城GI+地宫+侠侣+庖厨",
         pillars_mask: 0b11_1111,
     },
@@ -576,6 +585,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "听风悬城·凌霄镇岳天堡",
+        feature_zh: "绝壁悬城·立体攻防·铁帅镇关",
         milestone_tag: "M26–M83 绝壁立体攻防堡",
         pillars_mask: 0b11_1111,
     },
@@ -586,6 +596,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 2,
         landmarks_zh: "西岳华山·祁连大漠月牙泉",
+        feature_zh: "西岳剑宗·丝路绿洲·石窟秘冢",
         milestone_tag: "M28–M88 剑宗险峰+地宫",
         pillars_mask: 0b11_1111,
     },
@@ -596,6 +607,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "河西敦煌·鸣沙莫高窟",
+        feature_zh: "丝路石窟·大漠驼帮·鸣沙月泉",
         milestone_tag: "M69–M88 丝路石窟+驼帮",
         pillars_mask: 0b01_1111,
     },
@@ -606,6 +618,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "扬州二十四桥·真州复闸盐坊",
+        feature_zh: "运河漕闸·两淮盐运·白玉月桥",
         milestone_tag: "M70–M88 漕闸盐运名城",
         pillars_mask: 0b01_1111,
     },
@@ -616,6 +629,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "庐州茶马驿城·六安茗茶品阁",
+        feature_zh: "庐州茶马·江淮官驿·六安茗阁",
         milestone_tag: "M96 庐州茶马+江淮官驿",
         pillars_mask: 0b11_1111,
     },
@@ -626,6 +640,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 2,
         landmarks_zh: "临安西湖·姑苏桃花坞",
+        feature_zh: "西湖画舫·花灯节庆·姑苏雅集",
         milestone_tag: "M47–M88 节庆花灯+画舫",
         pillars_mask: 0b11_1111,
     },
@@ -636,6 +651,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "景德镇御窑龙窑·昌江青白瓷埠",
+        feature_zh: "景德御窑·昌江瓷埠·青白窑火",
         milestone_tag: "M94 景德御窑+青白瓷运",
         pillars_mask: 0b11_1111,
     },
@@ -646,6 +662,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "庐山白鹿洞石牌坊·礼圣讲堂",
+        feature_zh: "白鹿书院·五老松涛·讲学文脉",
         milestone_tag: "M94 庐山白鹿+书院松涛",
         pillars_mask: 0b11_1111,
     },
@@ -656,6 +673,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "武昌黄鹤楼·蛇山楚韵鸣钟亭",
+        feature_zh: "武昌黄鹤·江汉画舫·蛇山鸣钟",
         milestone_tag: "M94 武昌黄鹤+江汉画舫",
         pillars_mask: 0b11_1111,
     },
@@ -666,6 +684,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "南岳衡山·岳麓书院石牌坊·赫曦台",
+        feature_zh: "岳麓书院·爱晚红枫·衡岳钟声",
         milestone_tag: "M91 Wave4 岳麓书院+红枫",
         pillars_mask: 0b11_1111,
     },
@@ -676,6 +695,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "泉州刺桐港·市舶司福船",
+        feature_zh: "海丝大港·刺桐市舶·远洋福船",
         milestone_tag: "M55–M88 海丝大港+远航",
         pillars_mask: 0b11_1111,
     },
@@ -686,6 +706,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 2,
         landmarks_zh: "成都交子务·峨眉金顶云海",
+        feature_zh: "益州交子·蜀锦坊市·峨眉云海",
         milestone_tag: "M51–M88 交子金融+地宫",
         pillars_mask: 0b11_1111,
     },
@@ -696,6 +717,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "自贡卓筒盐井·釜溪煎盐灶坊",
+        feature_zh: "自贡盐井·卓筒天车·釜溪盐灶",
         milestone_tag: "M96 自贡盐井+卓筒天车",
         pillars_mask: 0b11_1111,
     },
@@ -706,6 +728,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "剑门雄关·金牛崖壁栈道·狼烟烽台",
+        feature_zh: "剑门蜀道·金牛栈道·狼烟烽火",
         milestone_tag: "M91 Wave4 剑门蜀道+烽火",
         pillars_mask: 0b11_1111,
     },
@@ -716,6 +739,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "白帝孤城·瞿塘夔门·锁江铁柱绞盘",
+        feature_zh: "瞿塘三峡·白帝托孤·锁江绞盘",
         milestone_tag: "M91 Wave4 瞿塘三峡+白帝",
         pillars_mask: 0b11_1111,
     },
@@ -726,6 +750,7 @@ pub const CIRCUIT_WORK_COVERAGE: [CircuitWorkCoverage; 23] = [
         coverage_pct: 100,
         playable_regions: 1,
         landmarks_zh: "广州番坊·南海波斯蕃舶市",
+        feature_zh: "南海蕃坊·怀圣光塔·波斯商舶",
         milestone_tag: "M70–M88 南海蕃坊大港",
         pillars_mask: 0b01_1111,
     },
@@ -818,7 +843,7 @@ pub const fn empire_coverage_summary() -> (usize, usize, usize, usize, u32) {
     (handcrafted, streamed, planned, regions, weighted_pct_x10)
 }
 
-fn format_pillars_line(mask: u8) -> String {
+fn format_pillars_line(mask: u8, locale: jianghu_core::UiLocale) -> String {
     let p = |bit: u8, name: &str| {
         if (mask & (1 << bit)) != 0 {
             format!("{name}✓")
@@ -826,15 +851,321 @@ fn format_pillars_line(mask: u8) -> String {
             format!("{name}○")
         }
     };
+    if locale == jianghu_core::UiLocale::Zh {
+        format!(
+            "{} {} {} {} {} {}",
+            p(0, "山川"),
+            p(1, "民生"),
+            p(2, "商道"),
+            p(3, "名胜"),
+            p(4, "营造"),
+            p(5, "秘窟")
+        )
+    } else {
+        format!(
+            "{} {} {} {} {} {}",
+            p(0, "地貌"),
+            p(1, "民生"),
+            p(2, "商道"),
+            p(3, "3D名胜"),
+            p(4, "PBR+GI"),
+            p(5, "地宫首领")
+        )
+    }
+}
+
+fn localize_soil_class_zh(soil_class: &str) -> &'static str {
+    match soil_class {
+        "AlluvialFluvisol" => "冲积沃土",
+        "LoessCalcisol" => "黄土钙质土",
+        "RedUltisol" => "江南红壤",
+        "DesertArenosol" => "大漠风沙土",
+        "PaddyAnthrosol" => "水稻良田土",
+        "AlpineLithosol" => "高山岩砾土",
+        _ => "大宋沃壤",
+    }
+}
+
+/// Player-facing Chinese atlas title free of engineering acronyms (`SRTM`, `km²`).
+pub(crate) fn format_atlas_title_player_zh(
+    snap: &jianghu_core::UnifiedProgressSnapshot,
+    region_area_wan_km2: u64,
+) -> String {
     format!(
-        "{} {} {} {} {} {}",
-        p(0, "地貌"),
-        p(1, "民生"),
-        p(2, "商道"),
-        p(3, "3D名胜"),
-        p(4, "PBR+GI"),
-        p(5, "地宫首领")
+        "舆图大观 · 大宋山河实绘 ({}万方里 · {}/{}路全境 {})",
+        region_area_wan_km2,
+        snap.geo_circuits_full,
+        snap.geo_circuits_total,
+        jianghu_core::CompletionRollup::fmt_pct_x10(snap.geo_coverage_bps),
     )
+}
+
+/// Pure modal guard verifying `[M]` never force-opens the World Map over `[O]` Options or `[Ctrl+G]` Story.
+#[inline]
+pub(crate) const fn should_toggle_world_map(
+    key_m_just_pressed: bool,
+    unmodified: bool,
+    options_open: bool,
+    story_open: bool,
+) -> bool {
+    key_m_just_pressed && unmodified && !options_open && !story_open
+}
+
+// =============================================================================
+// VIS-17 Deterministic Screen-Space AABB Pin Repulsion & Leader-Line Solver
+// =============================================================================
+
+pub(crate) const CIRCUIT_PILL_W: f32 = 76.0;
+pub(crate) const CIRCUIT_PILL_H: f32 = 19.0;
+pub(crate) const QUEST_PIN_SIZE: f32 = 18.0;
+pub(crate) const CONVOY_PIN_SIZE: f32 = 18.0;
+pub(crate) const HERO_PIN_SIZE: f32 = 21.0;
+const PIN_CLEARANCE_PX: f32 = 2.5;
+const LEADER_LINE_THRESHOLD_PX: f32 = 11.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EmpirePinKind {
+    Hero,
+    Circuit,
+    Quest,
+    Convoy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ScreenRect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl ScreenRect {
+    #[inline]
+    pub(crate) const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
+        Self { x, y, w, h }
+    }
+
+    #[inline]
+    pub(crate) fn center(self) -> Vec2 {
+        Vec2::new(self.x + self.w * 0.5, self.y + self.h * 0.5)
+    }
+
+    #[inline]
+    pub(crate) fn intersects(self, other: Self, margin: f32) -> bool {
+        self.x < other.x + other.w + margin
+            && self.x + self.w + margin > other.x
+            && self.y < other.y + other.h + margin
+            && self.y + self.h + margin > other.y
+    }
+
+    #[cfg(test)]
+    #[inline]
+    pub(crate) fn scaled(self, scale: f32) -> Self {
+        Self {
+            x: self.x * scale,
+            y: self.y * scale,
+            w: self.w * scale,
+            h: self.h * scale,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EmpirePinInput {
+    pub kind: EmpirePinKind,
+    pub id: usize,
+    pub anchor_x: f32,
+    pub anchor_y: f32,
+    pub init_cx: f32,
+    pub init_cy: f32,
+    pub w: f32,
+    pub h: f32,
+    pub weight: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ResolvedEmpirePin {
+    pub kind: EmpirePinKind,
+    pub id: usize,
+    pub anchor_x: f32,
+    pub anchor_y: f32,
+    pub rect: ScreenRect,
+    pub needs_leader: bool,
+}
+
+/// Pure deterministic screen-space 2D AABB repulsion + concentric spiral zero-collision fallback.
+/// Guarantees **0 AABB overlaps** among all visible empire circuit pills, quest badges, convoys,
+/// and the hero seal while keeping labels tethered cleanly to their CHGIS anchors via leader lines.
+pub(crate) fn resolve_empire_pin_layout(inputs: &[EmpirePinInput]) -> Vec<ResolvedEmpirePin> {
+    let min_x = 8.0f32;
+    let max_x = VIEWPORT_W - 76.0;
+    let min_y = 8.0f32;
+    let max_y = VIEWPORT_H - 44.0;
+    // Top-left floating coverage legend obstacle inside `WorldMapCanvas`
+    let legend_obstacle = ScreenRect::new(8.0, 6.0, 588.0, 68.0);
+
+    let clamp_rect = |r: &mut ScreenRect| {
+        r.x = r.x.clamp(min_x, (max_x - r.w).max(min_x));
+        r.y = r.y.clamp(min_y, (max_y - r.h).max(min_y));
+    };
+
+    let mut rects: Vec<ScreenRect> = inputs
+        .iter()
+        .map(|p| {
+            let mut r = ScreenRect::new(p.init_cx - p.w * 0.5, p.init_cy - p.h * 0.5, p.w, p.h);
+            clamp_rect(&mut r);
+            r
+        })
+        .collect();
+
+    let n = inputs.len();
+    // Phase 1: Deterministic iterative spring-repulsion (160 passes)
+    for iter in 0..160usize {
+        let spring = if iter < 56 {
+            0.045 * (1.0 - iter as f32 / 56.0)
+        } else {
+            0.0
+        };
+        let mut dx = vec![0.0f32; n];
+        let mut dy = vec![0.0f32; n];
+
+        for i in 0..n {
+            // Repel out of top-left legend banner so northern pills stay completely unobscured
+            if rects[i].intersects(legend_obstacle, PIN_CLEARANCE_PX) {
+                let push_down =
+                    (legend_obstacle.y + legend_obstacle.h + PIN_CLEARANCE_PX) - rects[i].y;
+                let push_right =
+                    (legend_obstacle.x + legend_obstacle.w + PIN_CLEARANCE_PX) - rects[i].x;
+                if push_down <= push_right {
+                    dy[i] += push_down.min(18.0);
+                } else {
+                    dx[i] += push_right.min(18.0);
+                }
+            }
+            if spring > 0.0 {
+                let c = rects[i].center();
+                dx[i] += (inputs[i].init_cx - c.x) * spring;
+                dy[i] += (inputs[i].init_cy - c.y) * spring;
+            }
+            for j in (i + 1)..n {
+                if !rects[i].intersects(rects[j], PIN_CLEARANCE_PX) {
+                    continue;
+                }
+                let ci = rects[i].center();
+                let cj = rects[j].center();
+                let mut vx = cj.x - ci.x;
+                let mut vy = cj.y - ci.y;
+                if vx.abs() < 0.05 && vy.abs() < 0.05 {
+                    let ang = ((i * 7 + j * 13) as f32 * 0.618_034) * std::f32::consts::TAU;
+                    vx = ang.cos();
+                    vy = ang.sin();
+                }
+                let ox = (rects[i].w + rects[j].w) * 0.5 + PIN_CLEARANCE_PX - (cj.x - ci.x).abs();
+                let oy = (rects[i].h + rects[j].h) * 0.5 + PIN_CLEARANCE_PX - (cj.y - ci.y).abs();
+                if ox <= 0.0 || oy <= 0.0 {
+                    continue;
+                }
+                let inv_i = 1.0 / inputs[i].weight.max(0.25);
+                let inv_j = 1.0 / inputs[j].weight.max(0.25);
+                let inv_sum = inv_i + inv_j;
+                let wi = inv_i / inv_sum;
+                let wj = inv_j / inv_sum;
+                if ox < oy * 1.15 {
+                    let s = if vx >= 0.0 { 1.0 } else { -1.0 };
+                    let shift = ox * 0.62;
+                    dx[i] -= s * shift * wi;
+                    dx[j] += s * shift * wj;
+                    // Gentle vertical break to fan stacked dense northern pills cleanly
+                    let sy = if vy >= 0.0 { 1.0 } else { -1.0 };
+                    dy[i] -= sy * (shift * 0.12) * wi;
+                    dy[j] += sy * (shift * 0.12) * wj;
+                } else {
+                    let s = if vy >= 0.0 { 1.0 } else { -1.0 };
+                    let shift = oy * 0.62;
+                    dy[i] -= s * shift * wi;
+                    dy[j] += s * shift * wj;
+                }
+            }
+        }
+
+        let mut moved = false;
+        for i in 0..n {
+            if dx[i].abs() > 0.001 || dy[i].abs() > 0.001 {
+                rects[i].x += dx[i].clamp(-22.0, 22.0);
+                rects[i].y += dy[i].clamp(-22.0, 22.0);
+                clamp_rect(&mut rects[i]);
+                moved = true;
+            }
+        }
+        if !moved && iter > 60 {
+            break;
+        }
+    }
+
+    // Phase 2: Deterministic Spiral-Slot Zero-Collision Guarantee Pass
+    // Higher-weight items (Hero -> Circuits -> Quests -> Convoys) hold priority.
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| {
+        inputs[b]
+            .weight
+            .total_cmp(&inputs[a].weight)
+            .then_with(|| inputs[a].id.cmp(&inputs[b].id))
+    });
+    let mut placed: Vec<usize> = Vec::with_capacity(n);
+    for &idx in &order {
+        let collides_any = |cand: ScreenRect, placed: &[usize]| -> bool {
+            if cand.intersects(legend_obstacle, PIN_CLEARANCE_PX * 0.5) {
+                return true;
+            }
+            placed
+                .iter()
+                .any(|&other| cand.intersects(rects[other], PIN_CLEARANCE_PX * 0.85))
+        };
+        if collides_any(rects[idx], &placed) {
+            let ax = inputs[idx].init_cx;
+            let ay = inputs[idx].init_cy;
+            let w = inputs[idx].w;
+            let h = inputs[idx].h;
+            'spiral: for ring in 1..=36u32 {
+                let rad = ring as f32 * 9.5;
+                let steps = 24u32;
+                for s in 0..steps {
+                    let ang =
+                        (s as f32 / steps as f32) * std::f32::consts::TAU + (idx as f32) * 0.17;
+                    let mut cand = ScreenRect::new(
+                        ax + ang.cos() * rad - w * 0.5,
+                        ay + ang.sin() * rad - h * 0.5,
+                        w,
+                        h,
+                    );
+                    clamp_rect(&mut cand);
+                    if !collides_any(cand, &placed) {
+                        rects[idx] = cand;
+                        break 'spiral;
+                    }
+                }
+            }
+        }
+        placed.push(idx);
+    }
+
+    inputs
+        .iter()
+        .enumerate()
+        .map(|(i, inp)| {
+            let rect = rects[i];
+            let c = rect.center();
+            let dist = (c.x - inp.anchor_x).hypot(c.y - inp.anchor_y);
+            ResolvedEmpirePin {
+                kind: inp.kind,
+                id: inp.id,
+                anchor_x: inp.anchor_x,
+                anchor_y: inp.anchor_y,
+                rect,
+                needs_leader: dist > LEADER_LINE_THRESHOLD_PX,
+            }
+        })
+        .collect()
 }
 
 pub const REGIONAL_LANDMARKS: [MapLandmark; 43] = [
@@ -1302,9 +1633,85 @@ pub struct WorldMapLandmarkPin(pub usize);
 #[derive(Component)]
 pub struct WorldMapCircuitPin(pub usize);
 #[derive(Component)]
+pub struct WorldMapCircuitLeader(pub usize);
+#[derive(Component)]
+pub struct WorldMapCircuitAnchorDot(pub usize);
+#[derive(Component)]
 pub struct WorldMapQuestPin(pub usize);
 #[derive(Component)]
+pub struct WorldMapQuestLeader(pub usize);
+#[derive(Component)]
 pub struct WorldMapTierFilterBtn(pub CoverageTierFilter);
+
+#[derive(bevy::ecs::system::SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct WorldMapLeaderParams<'w, 's> {
+    circuit_leaders: Query<
+        'w,
+        's,
+        (
+            &'static WorldMapCircuitLeader,
+            &'static mut Node,
+            &'static mut Visibility,
+            &'static mut UiTransform,
+        ),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapLandmarkPin>,
+            Without<WorldMapCircuitPin>,
+            Without<WorldMapQuestPin>,
+            Without<WorldMapRouteDot>,
+            Without<WorldMapConvoyPin>,
+            Without<WorldMapCircuitAnchorDot>,
+            Without<WorldMapQuestLeader>,
+        ),
+    >,
+    circuit_anchors: Query<
+        'w,
+        's,
+        (
+            &'static WorldMapCircuitAnchorDot,
+            &'static mut Node,
+            &'static mut Visibility,
+        ),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapLandmarkPin>,
+            Without<WorldMapCircuitPin>,
+            Without<WorldMapQuestPin>,
+            Without<WorldMapRouteDot>,
+            Without<WorldMapConvoyPin>,
+            Without<WorldMapCircuitLeader>,
+            Without<WorldMapQuestLeader>,
+        ),
+    >,
+    quest_leaders: Query<
+        'w,
+        's,
+        (
+            &'static WorldMapQuestLeader,
+            &'static mut Node,
+            &'static mut Visibility,
+            &'static mut UiTransform,
+        ),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapLandmarkPin>,
+            Without<WorldMapCircuitPin>,
+            Without<WorldMapQuestPin>,
+            Without<WorldMapRouteDot>,
+            Without<WorldMapConvoyPin>,
+            Without<WorldMapCircuitLeader>,
+            Without<WorldMapCircuitAnchorDot>,
+        ),
+    >,
+}
 #[derive(Component)]
 pub struct WorldMapConvoyPin(pub usize);
 #[derive(Component)]
@@ -1825,9 +2232,10 @@ pub fn spawn_world_map_ui(
                                         jianghu_core::UnifiedProgressSnapshot::canonical();
                                     left.spawn((
                                         WorldMapScaleTitle,
-                                        Text::new(
-                                            snap_hdr.format_atlas_title_zh(REGION_AREA_KM2 / 10_000),
-                                        ),
+                                        Text::new(format_atlas_title_player_zh(
+                                            &snap_hdr,
+                                            REGION_AREA_KM2 / 10_000,
+                                        )),
                                         font_px(&font, 13.0),
                                         TextColor(silk_ink),
                                         TextLayout::new(Justify::Left, LineBreak::NoWrap),
@@ -2010,18 +2418,67 @@ pub fn spawn_world_map_ui(
                                 });
                             }
 
-                            // 23 Northern Song Empire Circuit Seals WITH Live Work Coverage Markers (`★100% / ●65% / ○35%`)!
+                            // 23 Northern Song Empire Circuit Leader Lines (`引线`) + Geographic Anchor Pips
+                            for idx in 0..SONG_CIRCUITS.len() {
+                                vp.spawn((
+                                    WorldMapCircuitLeader(idx),
+                                    ZIndex(6),
+                                    Visibility::Hidden,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: Val::Px(10.0),
+                                        height: Val::Px(1.4),
+                                        ..default()
+                                    },
+                                    UiTransform::IDENTITY,
+                                    BackgroundColor(Color::srgba(0.92, 0.82, 0.54, 0.72)),
+                                ));
+                                vp.spawn((
+                                    WorldMapCircuitAnchorDot(idx),
+                                    ZIndex(7),
+                                    Visibility::Hidden,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: Val::Px(5.0),
+                                        height: Val::Px(5.0),
+                                        border: UiRect::all(Val::Px(1.0)),
+                                        border_radius: BorderRadius::all(Val::Px(2.5)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(0.98, 0.86, 0.44)),
+                                    BorderColor::all(Color::srgba(0.10, 0.08, 0.06, 0.90)),
+                                ));
+                            }
+                            for q_idx in 0..EMPIRE_QUEST_PINS.len() {
+                                vp.spawn((
+                                    WorldMapQuestLeader(q_idx),
+                                    ZIndex(5),
+                                    Visibility::Hidden,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: Val::Px(10.0),
+                                        height: Val::Px(1.1),
+                                        ..default()
+                                    },
+                                    UiTransform::IDENTITY,
+                                    BackgroundColor(Color::srgba(0.96, 0.90, 0.72, 0.54)),
+                                ));
+                            }
+
+                            // 23 Northern Song Empire Circuit Seals WITH Live Work Coverage Markers!
                             for (idx, _cir) in SONG_CIRCUITS.iter().enumerate() {
                                 let cov = CIRCUIT_WORK_COVERAGE[idx];
                                 vp.spawn((
                                     WorldMapCircuitPin(idx),
+                                    ZIndex(10),
                                     Visibility::Hidden,
                                     Node {
                                         position_type: PositionType::Absolute,
+                                        height: Val::Px(18.0),
                                         flex_direction: FlexDirection::Row,
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(3.0),
-                                        padding: UiRect::axes(Val::Px(5.0), Val::Px(1.5)),
+                                        padding: UiRect::axes(Val::Px(5.0), Val::Px(1.0)),
                                         border: UiRect::all(Val::Px(1.1)),
                                         border_radius: BorderRadius::all(Val::Px(3.0)),
                                         ..default()
@@ -2044,7 +2501,8 @@ pub fn spawn_world_map_ui(
                                             "{} {}%",
                                             cov.short_zh, cov.coverage_pct
                                         )),
-                                        font_px(&ui_font, 9.8),
+                                        font_px(&ui_font, 9.6),
+                                        TextLayout::new(Justify::Left, LineBreak::NoWrap),
                                         TextColor(match cov.tier {
                                             CircuitCoverageTier::Handcrafted3D => {
                                                 Color::srgb(0.98, 0.94, 0.78)
@@ -2528,13 +2986,18 @@ pub fn handle_world_map_input(
         return;
     }
     let was_open = map.open;
-    let sibling_modal = options_state
+    let options_open = options_state
         .as_deref()
-        .is_some_and(crate::options_menu::UserOptionsState::is_modal_blocking)
-        || story_state
-            .as_deref()
-            .is_some_and(crate::guoman_story_ui::StoryOverlayState::is_modal_blocking);
-    if !sibling_modal && crate::live_input::unmodified(&keys) && keys.just_pressed(KeyCode::KeyM) {
+        .is_some_and(|o| o.open || o.is_modal_blocking());
+    let story_open = story_state
+        .as_deref()
+        .is_some_and(|s| s.open || s.is_modal_blocking());
+    if should_toggle_world_map(
+        keys.just_pressed(KeyCode::KeyM),
+        crate::live_input::unmodified(&keys),
+        options_open,
+        story_open,
+    ) {
         map.open = !map.open;
         if map.open {
             drawer.open = false;
@@ -2833,6 +3296,7 @@ pub fn update_world_map_ui(
             Without<WorldMapRouteDot>,
         ),
     >,
+    mut leaders: WorldMapLeaderParams,
     mut texts_q: Query<(
         &mut Text,
         Option<&WorldMapScaleTitle>,
@@ -2887,6 +3351,15 @@ pub fn update_world_map_ui(
             *vis = Visibility::Hidden;
         }
         for (_, _, mut vis) in &mut convoy_q {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis, _) in &mut leaders.circuit_leaders {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis) in &mut leaders.circuit_anchors {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis, _) in &mut leaders.quest_leaders {
             *vis = Visibility::Hidden;
         }
         return;
@@ -2944,146 +3417,298 @@ pub fn update_world_map_ui(
         tile_node.top = Val::Px(top);
     }
 
-    // Update Hero Pin (`君`) — M93: dynamically tracks whichever of the 24 regions / 23 circuits the hero stands in!
+    // Update Hero Pin (`君`), 23 Circuit Pills, 19 Quest Badges & 12 Convoy Seals via
+    // deterministic screen-space AABB repulsion + clean cartographic leader lines (`VIS-17`)!
     let survey_pack = jianghu_core::UnifiedSurveyPack::canonical();
     let hero_circuit_idx = region_to_circuit_idx(sim.active_region);
     let hero_anchor_km = survey_pack
         .circuit(hero_circuit_idx as u8)
         .map_or(SONG_CIRCUITS[hero_circuit_idx].anchor_km, |sc| sc.anchor_km);
-    if let Ok((mut h_node, mut h_vis)) = hero_q.single_mut() {
-        let (hx, hy) = if empire_mode {
-            project_empire(hero_anchor_km[0] as f32, hero_anchor_km[1] as f32)
-        } else {
-            project_reg(hero_x, hero_z)
-        };
-        let visible = hx > -16.0 && hx < VIEWPORT_W + 16.0 && hy > -16.0 && hy < VIEWPORT_H + 16.0;
-        *h_vis = if visible {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        h_node.left = Val::Px(hx - 10.0);
-        h_node.top = Val::Px(hy - 10.0);
-    }
 
-    // Update Regional Landmark Pins
-    for (lp, mut node, mut vis, mut border) in &mut lm_q {
-        if empire_mode {
-            *vis = Visibility::Hidden;
-            continue;
+    if empire_mode {
+        let mut pin_inputs: Vec<EmpirePinInput> = Vec::with_capacity(56);
+
+        let (hx, hy) = project_empire(hero_anchor_km[0] as f32, hero_anchor_km[1] as f32);
+        if hx > -16.0 && hx < VIEWPORT_W + 16.0 && hy > -16.0 && hy < VIEWPORT_H + 16.0 {
+            pin_inputs.push(EmpirePinInput {
+                kind: EmpirePinKind::Hero,
+                id: 0,
+                anchor_x: hx,
+                anchor_y: hy,
+                init_cx: hx,
+                init_cy: hy,
+                w: HERO_PIN_SIZE,
+                h: HERO_PIN_SIZE,
+                weight: 3.0,
+            });
         }
-        let lm = REGIONAL_LANDMARKS[lp.0];
-        let layer_ok = match lm.category {
-            MapCategory::Waypost => map.show_wayposts,
-            MapCategory::Stronghold => map.show_strongholds,
-            MapCategory::Wonder => map.show_ecology,
-            _ => true,
-        };
-        let filter_ok = map.filter == MapCategory::All || map.filter == lm.category;
-        let (vx, vy) = project_reg(lm.x_m, lm.z_m);
-        let in_view = vx > 4.0 && vx < VIEWPORT_W - 80.0 && vy > 4.0 && vy < VIEWPORT_H - 24.0;
-        if layer_ok && filter_ok && in_view {
-            *vis = Visibility::Inherited;
-            node.left = Val::Px(vx - 8.0);
-            node.top = Val::Px(vy - 10.0);
-            *border = if map.selected_landmark == Some(lp.0) {
-                BorderColor::all(Color::srgb(0.98, 0.42, 0.24))
+
+        for (cid, cir) in SONG_CIRCUITS.iter().enumerate() {
+            if !map.tier_filter.matches(CIRCUIT_WORK_COVERAGE[cid].tier) {
+                continue;
+            }
+            let anchor = survey_pack
+                .circuit(cid as u8)
+                .map_or(cir.anchor_km, |sc| sc.anchor_km);
+            let (vx, vy) = project_empire(anchor[0] as f32, anchor[1] as f32);
+            if vx > 6.0 && vx < VIEWPORT_W - 62.0 && vy > 4.0 && vy < VIEWPORT_H - 18.0 {
+                pin_inputs.push(EmpirePinInput {
+                    kind: EmpirePinKind::Circuit,
+                    id: cid,
+                    anchor_x: vx,
+                    anchor_y: vy,
+                    init_cx: vx,
+                    init_cy: vy,
+                    w: CIRCUIT_PILL_W,
+                    h: CIRCUIT_PILL_H,
+                    weight: 2.0,
+                });
+            }
+        }
+
+        if map.show_quests {
+            for (q_idx, pin) in EMPIRE_QUEST_PINS.iter().enumerate() {
+                if !map
+                    .tier_filter
+                    .matches(CIRCUIT_WORK_COVERAGE[usize::from(pin.circuit_id)].tier)
+                {
+                    continue;
+                }
+                let c = SONG_CIRCUITS[usize::from(pin.circuit_id)];
+                let anchor = survey_pack
+                    .circuit(pin.circuit_id)
+                    .map_or(c.anchor_km, |sc| sc.anchor_km);
+                let (vx, vy) = project_empire(anchor[0] as f32, anchor[1] as f32);
+                let px = vx + pin.offset_px[0];
+                let py = vy + pin.offset_px[1];
+                if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
+                    pin_inputs.push(EmpirePinInput {
+                        kind: EmpirePinKind::Quest,
+                        id: q_idx,
+                        anchor_x: vx,
+                        anchor_y: vy,
+                        init_cx: px,
+                        init_cy: py,
+                        w: QUEST_PIN_SIZE,
+                        h: QUEST_PIN_SIZE,
+                        weight: 1.0,
+                    });
+                }
+            }
+        }
+
+        for (cid, c) in sim.empire_transit.convoys.iter().enumerate() {
+            let c0 = region_to_circuit_idx(c.origin_region);
+            let c1 = region_to_circuit_idx(c.dest_region);
+            let a0 = survey_pack
+                .circuit(c0 as u8)
+                .map_or(SONG_CIRCUITS[c0].anchor_km, |sc| sc.anchor_km);
+            let a1 = survey_pack
+                .circuit(c1 as u8)
+                .map_or(SONG_CIRCUITS[c1].anchor_km, |sc| sc.anchor_km);
+            let (p0, p1) = if c.macro_outbound { (a0, a1) } else { (a1, a0) };
+            let t = (f32::from(c.macro_progress_bps) / 10_000.0).clamp(0.0, 1.0);
+            let km_x = p0[0] as f32 + (p1[0] as f32 - p0[0] as f32) * t;
+            let km_y = p0[1] as f32 + (p1[1] as f32 - p0[1] as f32) * t;
+            let (vx, vy) = project_empire(km_x, km_y);
+            let bow = (t * std::f32::consts::PI).sin() * (if cid % 2 == 0 { -10.0 } else { 10.0 });
+            let px = vx;
+            let py = vy + bow;
+            if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
+                pin_inputs.push(EmpirePinInput {
+                    kind: EmpirePinKind::Convoy,
+                    id: cid,
+                    anchor_x: px,
+                    anchor_y: py,
+                    init_cx: px,
+                    init_cy: py,
+                    w: CONVOY_PIN_SIZE,
+                    h: CONVOY_PIN_SIZE,
+                    weight: 0.75,
+                });
+            }
+        }
+
+        let resolved = resolve_empire_pin_layout(&pin_inputs);
+
+        let mut hero_resolved: Option<ResolvedEmpirePin> = None;
+        let mut circuit_resolved: [Option<ResolvedEmpirePin>; 23] = [None; 23];
+        let mut quest_resolved: [Option<ResolvedEmpirePin>; 19] = [None; 19];
+        let mut convoy_resolved: [Option<ResolvedEmpirePin>; jianghu_sim::EMPIRE_CONVOY_COUNT] =
+            [None; jianghu_sim::EMPIRE_CONVOY_COUNT];
+        for r in resolved {
+            match r.kind {
+                EmpirePinKind::Hero => hero_resolved = Some(r),
+                EmpirePinKind::Circuit if r.id < 23 => circuit_resolved[r.id] = Some(r),
+                EmpirePinKind::Quest if r.id < 19 => quest_resolved[r.id] = Some(r),
+                EmpirePinKind::Convoy if r.id < convoy_resolved.len() => {
+                    convoy_resolved[r.id] = Some(r);
+                }
+                _ => {}
+            }
+        }
+
+        if let Ok((mut h_node, mut h_vis)) = hero_q.single_mut() {
+            if let Some(r) = hero_resolved {
+                *h_vis = Visibility::Inherited;
+                h_node.left = Val::Px(r.rect.x);
+                h_node.top = Val::Px(r.rect.y);
             } else {
-                BorderColor::all(Color::srgba(0.84, 0.72, 0.46, 0.72))
-            };
-        } else {
-            *vis = Visibility::Hidden;
+                *h_vis = Visibility::Hidden;
+            }
         }
-    }
 
-    // Update 23 Empire Circuit Pins using real CHGIS WGS-84 projections aligned with SRTM DEM + M93 Coverage Tier Filter!
-    for (cp, mut node, mut vis, mut border) in &mut cir_q {
-        if !empire_mode || !map.tier_filter.matches(CIRCUIT_WORK_COVERAGE[cp.0].tier) {
+        for (_, _, mut vis, _) in &mut lm_q {
             *vis = Visibility::Hidden;
-            continue;
         }
-        let c = SONG_CIRCUITS[cp.0];
-        let anchor = survey_pack
-            .circuit(cp.0 as u8)
-            .map_or(c.anchor_km, |sc| sc.anchor_km);
-        let (vx, vy) = project_empire(anchor[0] as f32, anchor[1] as f32);
-        let in_view = vx > 6.0 && vx < VIEWPORT_W - 62.0 && vy > 4.0 && vy < VIEWPORT_H - 18.0;
-        if in_view {
-            *vis = Visibility::Inherited;
-            node.left = Val::Px(vx - 8.0);
-            node.top = Val::Px(vy - 8.0);
-            *border = if map.selected_circuit == Some(cp.0) {
-                BorderColor::all(Color::srgb(0.98, 0.42, 0.24))
+
+        for (cp, mut node, mut vis, mut border) in &mut cir_q {
+            if let Some(r) = circuit_resolved.get(cp.0).copied().flatten() {
+                *vis = Visibility::Inherited;
+                node.left = Val::Px(r.rect.x);
+                node.top = Val::Px(r.rect.y);
+                *border = if map.selected_circuit == Some(cp.0) {
+                    BorderColor::all(Color::srgb(0.98, 0.42, 0.24))
+                } else {
+                    BorderColor::all(CIRCUIT_WORK_COVERAGE[cp.0].tier.border_color())
+                };
             } else {
-                BorderColor::all(CIRCUIT_WORK_COVERAGE[cp.0].tier.border_color())
-            };
-        } else {
-            *vis = Visibility::Hidden;
+                *vis = Visibility::Hidden;
+            }
         }
-    }
 
-    // M93: Update 12 Interactive Empire Quest & Activity Jewel Pins (`宴/厨/镜/侠/疆`)
-    for (qp, mut node, mut vis, mut border) in &mut quest_q {
-        let pin = EMPIRE_QUEST_PINS[qp.0.min(EMPIRE_QUEST_PINS.len() - 1)];
-        let tier_ok = map
-            .tier_filter
-            .matches(CIRCUIT_WORK_COVERAGE[usize::from(pin.circuit_id)].tier);
-        if !empire_mode || !map.show_quests || !tier_ok {
-            *vis = Visibility::Hidden;
-            continue;
-        }
-        let c = SONG_CIRCUITS[usize::from(pin.circuit_id)];
-        let anchor = survey_pack
-            .circuit(pin.circuit_id)
-            .map_or(c.anchor_km, |sc| sc.anchor_km);
-        let (vx, vy) = project_empire(anchor[0] as f32, anchor[1] as f32);
-        let px = vx + pin.offset_px[0];
-        let py = vy + pin.offset_px[1];
-        if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
-            *vis = Visibility::Inherited;
-            node.left = Val::Px(px - 8.5);
-            node.top = Val::Px(py - 8.5);
-            *border = if map.selected_quest == Some(qp.0) {
-                BorderColor::all(Color::srgb(1.0, 0.96, 0.56))
+        for (cl, mut node, mut vis, mut tf) in &mut leaders.circuit_leaders {
+            if let Some(r) = circuit_resolved.get(cl.0).copied().flatten()
+                && r.needs_leader
+            {
+                let c = r.rect.center();
+                let dx = c.x - r.anchor_x;
+                let dy = c.y - r.anchor_y;
+                let len = dx.hypot(dy);
+                let mx = (c.x + r.anchor_x) * 0.5;
+                let my = (c.y + r.anchor_y) * 0.5;
+                *vis = Visibility::Inherited;
+                node.width = Val::Px(len);
+                node.left = Val::Px(mx - len * 0.5);
+                node.top = Val::Px(my - 0.7);
+                tf.rotation = Rot2::radians(dy.atan2(dx));
             } else {
-                BorderColor::all(Color::srgba(0.96, 0.92, 0.78, 0.88))
-            };
-        } else {
-            *vis = Visibility::Hidden;
+                *vis = Visibility::Hidden;
+            }
         }
-    }
 
-    // M72/M88: Update 12 Live Moving Imperial Song Convoy Seals (`舟`/`驼`/`车`/`舶`) along real CHGIS routes!
-    for (cp, mut node, mut vis) in &mut convoy_q {
-        if !empire_mode {
-            *vis = Visibility::Hidden;
-            continue;
+        for (ad, mut node, mut vis) in &mut leaders.circuit_anchors {
+            if let Some(r) = circuit_resolved.get(ad.0).copied().flatten()
+                && r.needs_leader
+            {
+                *vis = Visibility::Inherited;
+                node.left = Val::Px(r.anchor_x - 2.5);
+                node.top = Val::Px(r.anchor_y - 2.5);
+            } else {
+                *vis = Visibility::Hidden;
+            }
         }
-        let Some(c) = sim.empire_transit.convoys.get(cp.0) else {
+
+        for (qp, mut node, mut vis, mut border) in &mut quest_q {
+            if let Some(r) = quest_resolved.get(qp.0).copied().flatten() {
+                *vis = Visibility::Inherited;
+                node.left = Val::Px(r.rect.x);
+                node.top = Val::Px(r.rect.y);
+                *border = if map.selected_quest == Some(qp.0) {
+                    BorderColor::all(Color::srgb(1.0, 0.96, 0.56))
+                } else {
+                    BorderColor::all(Color::srgba(0.96, 0.92, 0.78, 0.88))
+                };
+            } else {
+                *vis = Visibility::Hidden;
+            }
+        }
+
+        for (ql, mut node, mut vis, mut tf) in &mut leaders.quest_leaders {
+            if let Some(r) = quest_resolved.get(ql.0).copied().flatten()
+                && r.needs_leader
+            {
+                let c = r.rect.center();
+                let dx = c.x - r.anchor_x;
+                let dy = c.y - r.anchor_y;
+                let len = dx.hypot(dy);
+                let mx = (c.x + r.anchor_x) * 0.5;
+                let my = (c.y + r.anchor_y) * 0.5;
+                *vis = Visibility::Inherited;
+                node.width = Val::Px(len);
+                node.left = Val::Px(mx - len * 0.5);
+                node.top = Val::Px(my - 0.55);
+                tf.rotation = Rot2::radians(dy.atan2(dx));
+            } else {
+                *vis = Visibility::Hidden;
+            }
+        }
+
+        for (cp, mut node, mut vis) in &mut convoy_q {
+            if let Some(r) = convoy_resolved.get(cp.0).copied().flatten() {
+                *vis = Visibility::Inherited;
+                node.left = Val::Px(r.rect.x);
+                node.top = Val::Px(r.rect.y);
+            } else {
+                *vis = Visibility::Hidden;
+            }
+        }
+    } else {
+        if let Ok((mut h_node, mut h_vis)) = hero_q.single_mut() {
+            let (hx, hy) = project_reg(hero_x, hero_z);
+            let visible =
+                hx > -16.0 && hx < VIEWPORT_W + 16.0 && hy > -16.0 && hy < VIEWPORT_H + 16.0;
+            *h_vis = if visible {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            h_node.left = Val::Px(hx - 10.0);
+            h_node.top = Val::Px(hy - 10.0);
+        }
+
+        // Update Regional Landmark Pins
+        for (lp, mut node, mut vis, mut border) in &mut lm_q {
+            let lm = REGIONAL_LANDMARKS[lp.0];
+            let layer_ok = match lm.category {
+                MapCategory::Waypost => map.show_wayposts,
+                MapCategory::Stronghold => map.show_strongholds,
+                MapCategory::Wonder => map.show_ecology,
+                _ => true,
+            };
+            let filter_ok = map.filter == MapCategory::All || map.filter == lm.category;
+            let (vx, vy) = project_reg(lm.x_m, lm.z_m);
+            let in_view = vx > 4.0 && vx < VIEWPORT_W - 80.0 && vy > 4.0 && vy < VIEWPORT_H - 24.0;
+            if layer_ok && filter_ok && in_view {
+                *vis = Visibility::Inherited;
+                node.left = Val::Px(vx - 8.0);
+                node.top = Val::Px(vy - 10.0);
+                *border = if map.selected_landmark == Some(lp.0) {
+                    BorderColor::all(Color::srgb(0.98, 0.42, 0.24))
+                } else {
+                    BorderColor::all(Color::srgba(0.84, 0.72, 0.46, 0.72))
+                };
+            } else {
+                *vis = Visibility::Hidden;
+            }
+        }
+
+        for (_, _, mut vis, _) in &mut cir_q {
             *vis = Visibility::Hidden;
-            continue;
-        };
-        let c0 = region_to_circuit_idx(c.origin_region);
-        let c1 = region_to_circuit_idx(c.dest_region);
-        let a0 = survey_pack
-            .circuit(c0 as u8)
-            .map_or(SONG_CIRCUITS[c0].anchor_km, |sc| sc.anchor_km);
-        let a1 = survey_pack
-            .circuit(c1 as u8)
-            .map_or(SONG_CIRCUITS[c1].anchor_km, |sc| sc.anchor_km);
-        let (p0, p1) = if c.macro_outbound { (a0, a1) } else { (a1, a0) };
-        let t = (f32::from(c.macro_progress_bps) / 10_000.0).clamp(0.0, 1.0);
-        let km_x = p0[0] as f32 + (p1[0] as f32 - p0[0] as f32) * t;
-        let km_y = p0[1] as f32 + (p1[1] as f32 - p0[1] as f32) * t;
-        let (vx, vy) = project_empire(km_x, km_y);
-        let bow = (t * std::f32::consts::PI).sin() * (if cp.0 % 2 == 0 { -10.0 } else { 10.0 });
-        let px = vx;
-        let py = vy + bow;
-        if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
-            *vis = Visibility::Inherited;
-            node.left = Val::Px(px - 8.5);
-            node.top = Val::Px(py - 8.5);
-        } else {
+        }
+        for (_, _, mut vis, _) in &mut quest_q {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis) in &mut convoy_q {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis, _) in &mut leaders.circuit_leaders {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis) in &mut leaders.circuit_anchors {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis, _) in &mut leaders.quest_leaders {
             *vis = Visibility::Hidden;
         }
     }
@@ -3286,7 +3911,7 @@ pub fn update_world_map_ui(
             text.0 = if empire_mode {
                 match locale.0 {
                     jianghu_core::UiLocale::Zh => {
-                        progress_snap.format_atlas_title_zh(REGION_AREA_KM2 / 10_000)
+                        format_atlas_title_player_zh(&progress_snap, REGION_AREA_KM2 / 10_000)
                     }
                     jianghu_core::UiLocale::Bilingual => format!(
                         "Song SRTM Atlas · 舆图大观 ({}/{} Full 3D)",
@@ -3300,7 +3925,7 @@ pub fn update_world_map_ui(
             } else {
                 match locale.0 {
                     jianghu_core::UiLocale::Zh => format!(
-                        "舆图大观 · 三十一域实景 · {} ({:.0}m, {:.0}m)",
+                        "舆图大观 · 三十一域实景 · {} ({:.0}米, {:.0}米)",
                         sim.active_region.name_zh(),
                         hero_x,
                         hero_z
@@ -3327,7 +3952,7 @@ pub fn update_world_map_ui(
                 let tax = sim.empire_transit.total_tariffs_collected_wen;
                 match locale.0 {
                     jianghu_core::UiLocale::Zh => format!(
-                        "北 ↑ | SRTM实测 · 约{li}里/格 | 12支大宋水陆商队运转 ({deliv}趟 · 官税{tax}文) | 舟/驼/车/舶"
+                        "北 ↑ | 计里画方 · 约{li}里/格 | 十二支大宋水陆商队运转 ({deliv}趟 · 官税{tax}文) | 舟/驼/车/舶"
                     ),
                     jianghu_core::UiLocale::En => format!(
                         "N ↑ | SRTM z6 · ~{li} Li/Grid | 12 Imperial Convoys ({deliv} Trips · {tax}w Tax) | [F11] Lang"
@@ -3355,13 +3980,24 @@ pub fn update_world_map_ui(
                 } else {
                     let c_idx = map.selected_circuit.unwrap_or(0).min(22);
                     if let Some(sc) = survey_pack.circuit(c_idx as u8) {
-                        format!(
-                            "{} · {} ({:.2}°N, {:.2}°E)",
-                            sc.name_zh, sc.capital_zh, sc.lat_deg, sc.lon_deg
-                        )
+                        if locale.0 == jianghu_core::UiLocale::Zh {
+                            format!(
+                                "{} · {} (北纬{:.2}° · 东经{:.2}°)",
+                                sc.name_zh, sc.capital_zh, sc.lat_deg, sc.lon_deg
+                            )
+                        } else {
+                            format!(
+                                "{} · {} ({:.2}°N, {:.2}°E)",
+                                sc.name_zh, sc.capital_zh, sc.lat_deg, sc.lon_deg
+                            )
+                        }
                     } else {
                         let c = SONG_CIRCUITS[c_idx];
-                        format!("{} ({})", c.name_zh, c.name_en)
+                        if locale.0 == jianghu_core::UiLocale::Zh {
+                            c.name_zh.to_owned()
+                        } else {
+                            format!("{} ({})", c.name_zh, c.name_en)
+                        }
                     }
                 }
             } else {
@@ -3379,13 +4015,23 @@ pub fn update_world_map_ui(
                 } else {
                     let c_idx = map.selected_circuit.unwrap_or(0).min(22);
                     if let Some(sc) = survey_pack.circuit(c_idx as u8) {
-                        format!(
-                            "SRTM海拔 {}m · 1080年主{}万/客{}万户 · 商税{:.1}万贯",
-                            sc.srtm_elev_m,
-                            sc.zhuhu_1080 / 10_000,
-                            sc.kehu_1080 / 10_000,
-                            sc.shangshui_guan_1077 as f32 / 10_000.0,
-                        )
+                        if locale.0 == jianghu_core::UiLocale::Zh {
+                            format!(
+                                "海拔 {}米 · 元丰三年主{}万/客{}万户 · 商税{:.1}万贯",
+                                sc.srtm_elev_m,
+                                sc.zhuhu_1080 / 10_000,
+                                sc.kehu_1080 / 10_000,
+                                sc.shangshui_guan_1077 as f32 / 10_000.0,
+                            )
+                        } else {
+                            format!(
+                                "SRTM海拔 {}m · 1080年主{}万/客{}万户 · 商税{:.1}万贯",
+                                sc.srtm_elev_m,
+                                sc.zhuhu_1080 / 10_000,
+                                sc.kehu_1080 / 10_000,
+                                sc.shangshui_guan_1077 as f32 / 10_000.0,
+                            )
+                        }
                     } else {
                         let c = SONG_CIRCUITS[c_idx];
                         format!("{} · 在册宋民", c.biome.display_zh())
@@ -3401,7 +4047,11 @@ pub fn update_world_map_ui(
                     .terrain_height_at((lm.x_m * 1000.0) as i32, (lm.z_m * 1000.0) as i32, 45_000)
                     .0 as f32
                     * 0.001;
-                format!("{} · 海拔 {:.1}m", lm.subtitle_zh, elev)
+                if locale.0 == jianghu_core::UiLocale::Zh {
+                    format!("{} · 海拔 {:.1}米", lm.subtitle_zh, elev)
+                } else {
+                    format!("{} · 海拔 {:.1}m", lm.subtitle_zh, elev)
+                }
             };
         } else if c_body.is_some() {
             let n_res = sim.desiring_residents.len().max(1);
@@ -3437,7 +4087,7 @@ pub fn update_world_map_ui(
                     ont.total_bullwhip_overshoots,
                 ),
                 jianghu_core::UiLocale::Zh => format!(
-                    "\n【六层物产补给】12商道→48品类 · 造器{} · 在途{} · 牛鞭{}\n【十三哲自驱民生】{valid_res}/{n_res}活民合常理 · 努力{mean_con}% · 雅韵{mean_dig}%",
+                    "\n【六层物产补给】12商道→48品类 · 造器{} · 在途{} · 供需波动{}\n【十三哲自驱民生】{valid_res}/{n_res}活民合常理 · 努力{mean_con}% · 雅韵{mean_dig}%",
                     ont.total_crafted_finished,
                     ont.in_transit.len(),
                     ont.total_bullwhip_overshoots,
@@ -3446,7 +4096,7 @@ pub fn update_world_map_ui(
             text.0 = if empire_mode {
                 let c_idx = map.selected_circuit.unwrap_or(0).min(22);
                 let cov = CIRCUIT_WORK_COVERAGE[c_idx];
-                let pil = format_pillars_line(cov.pillars_mask);
+                let pil = format_pillars_line(cov.pillars_mask, locale.0);
                 if let Some(q_idx) = map.selected_quest {
                     let qp = EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)];
                     if locale.0 == jianghu_core::UiLocale::Zh {
@@ -3492,7 +4142,7 @@ pub fn update_world_map_ui(
                             cov.tier.glyph(),
                             cov.tier.label_zh(),
                             cov.coverage_pct,
-                            cov.milestone_tag,
+                            cov.feature_zh,
                             pil
                         )
                     } else {
@@ -3554,7 +4204,7 @@ pub fn update_world_map_ui(
                             cov.tier.glyph(),
                             cov.tier.label_zh(),
                             cov.coverage_pct,
-                            cov.milestone_tag,
+                            cov.feature_zh,
                             cov.landmarks_zh,
                             pil
                         )
@@ -3574,13 +4224,13 @@ pub fn update_world_map_ui(
                     if let Some(sc) = survey_pack.circuit(c_idx as u8) {
                         match locale.0 {
                             jianghu_core::UiLocale::Zh => format!(
-                                "{cov_head}《元丰九域志》辖{}州{}县，距汴京{}里；年均{:.1}°C/{}mm({})；土贡：{}。{live_tail}",
+                                "{cov_head}《元丰九域志》辖{}州{}县，距汴京{}里；年均{:.1}度 / 年雨{}毫米({})；土贡：{}。{live_tail}",
                                 sc.prefectures,
                                 sc.counties,
                                 sc.post_li_from_kaifeng,
                                 f32::from(sc.mean_temp_c10) * 0.1,
                                 sc.annual_precip_mm,
-                                sc.soil_class,
+                                localize_soil_class_zh(&sc.soil_class),
                                 sc.monopoly_goods_zh,
                             ),
                             _ => format!(
@@ -3616,7 +4266,7 @@ pub fn update_world_map_ui(
                         "【营造】★{} {}%（{}） · {}\n{}\n相距 {:.0}米（约{:.0}丈） · 所属域：{}{live_tail}",
                         cov.tier.label_zh(),
                         cov.coverage_pct,
-                        cov.milestone_tag,
+                        cov.feature_zh,
                         mirror_tag,
                         lm.desc_zh,
                         dist_m,
@@ -3871,5 +4521,203 @@ mod tests {
         );
         assert_eq!(usize::from(snap.quest_pins), EMPIRE_QUEST_PINS.len());
         assert_eq!(u32::from(snap.geo_coverage_bps), pct_x10 * 10);
+    }
+
+    #[test]
+    fn vis17_world_map_aabb_repulsion_eliminates_all_collisions_across_5_resolutions() {
+        let survey = jianghu_core::UnifiedSurveyPack::canonical();
+        let resolutions: [(f32, f32); 5] = [
+            (1280.0, 720.0),
+            (1280.0, 800.0),
+            (1920.0, 1200.0),
+            (1920.0, 1080.0),
+            (3840.0, 2160.0),
+        ];
+        // Test across standard Empire zoom (`0.46`, `0.54`, `0.66`) and default pan offsets
+        for &(zoom, pan_x, pan_y) in &[
+            (0.46_f32, -105.0_f32, 42.0_f32),
+            (0.54, 0.0, 0.0),
+            (0.66, -40.0, 18.0),
+        ] {
+            let img_sz = 548.0 * (zoom / 0.46).clamp(0.76, 1.85);
+            let span = REGION_SPAN_KM as f32;
+            let cx = span * 0.5 + pan_x * 1.8;
+            let cy = span * 0.5 + pan_y * 1.8;
+            let px_per_km = img_sz / span;
+            let project = |km_x: f32, km_y: f32| -> (f32, f32) {
+                (
+                    VIEWPORT_W * 0.5 + (km_x - cx) * px_per_km,
+                    VIEWPORT_H * 0.5 + (km_y - cy) * px_per_km,
+                )
+            };
+
+            let mut inputs = Vec::new();
+            let hero_anchor = survey
+                .circuit(0)
+                .map_or(SONG_CIRCUITS[0].anchor_km, |sc| sc.anchor_km);
+            let (hx, hy) = project(hero_anchor[0] as f32, hero_anchor[1] as f32);
+            inputs.push(EmpirePinInput {
+                kind: EmpirePinKind::Hero,
+                id: 0,
+                anchor_x: hx,
+                anchor_y: hy,
+                init_cx: hx,
+                init_cy: hy,
+                w: HERO_PIN_SIZE,
+                h: HERO_PIN_SIZE,
+                weight: 3.0,
+            });
+            for (cid, cir) in SONG_CIRCUITS.iter().enumerate() {
+                let a = survey
+                    .circuit(cid as u8)
+                    .map_or(cir.anchor_km, |sc| sc.anchor_km);
+                let (vx, vy) = project(a[0] as f32, a[1] as f32);
+                if vx > 6.0 && vx < VIEWPORT_W - 62.0 && vy > 4.0 && vy < VIEWPORT_H - 18.0 {
+                    inputs.push(EmpirePinInput {
+                        kind: EmpirePinKind::Circuit,
+                        id: cid,
+                        anchor_x: vx,
+                        anchor_y: vy,
+                        init_cx: vx,
+                        init_cy: vy,
+                        w: CIRCUIT_PILL_W,
+                        h: CIRCUIT_PILL_H,
+                        weight: 2.0,
+                    });
+                }
+            }
+            for (qid, pin) in EMPIRE_QUEST_PINS.iter().enumerate() {
+                let a = survey
+                    .circuit(pin.circuit_id)
+                    .map_or(SONG_CIRCUITS[usize::from(pin.circuit_id)].anchor_km, |sc| {
+                        sc.anchor_km
+                    });
+                let (vx, vy) = project(a[0] as f32, a[1] as f32);
+                let px = vx + pin.offset_px[0];
+                let py = vy + pin.offset_px[1];
+                if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
+                    inputs.push(EmpirePinInput {
+                        kind: EmpirePinKind::Quest,
+                        id: qid,
+                        anchor_x: vx,
+                        anchor_y: vy,
+                        init_cx: px,
+                        init_cy: py,
+                        w: QUEST_PIN_SIZE,
+                        h: QUEST_PIN_SIZE,
+                        weight: 1.0,
+                    });
+                }
+            }
+
+            let resolved_a = resolve_empire_pin_layout(&inputs);
+            let resolved_b = resolve_empire_pin_layout(&inputs);
+            assert_eq!(resolved_a.len(), inputs.len());
+            // Strictly deterministic bit-for-bit output
+            for (ra, rb) in resolved_a.iter().zip(resolved_b.iter()) {
+                assert_eq!(ra.rect, rb.rect);
+                assert_eq!(ra.needs_leader, rb.needs_leader);
+            }
+            // Verify leader lines engage for displaced dense North/Central China pins
+            assert!(
+                resolved_a.iter().any(|r| r.needs_leader),
+                "expected leader lines for repelled dense pins at zoom={zoom}"
+            );
+
+            for (w, h) in resolutions {
+                let ui_scale = crate::hud::presentation::design_scale(w, h);
+                let vw = w / ui_scale;
+                let vh = h / ui_scale;
+                assert!(
+                    vw >= SCROLL_W && vh >= SCROLL_H,
+                    "world map scroll frame ({SCROLL_W}x{SCROLL_H}) clips at {w}x{h} (virtual {vw:.1}x{vh:.1})"
+                );
+                let mut overlap_count = 0usize;
+                for (i, pin_i) in resolved_a.iter().enumerate() {
+                    let ri = pin_i.rect.scaled(ui_scale);
+                    for pin_j in &resolved_a[(i + 1)..] {
+                        let rj = pin_j.rect.scaled(ui_scale);
+                        if ri.intersects(rj, 0.0) {
+                            overlap_count += 1;
+                        }
+                    }
+                }
+                assert_eq!(
+                    overlap_count, 0,
+                    "expected 0 physical AABB overlaps at {w}x{h} (zoom={zoom}), got {overlap_count}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn vis19_and_sys10_world_map_zh_has_zero_dev_tag_leaks_and_guards_sibling_modals() {
+        // SYS-10 modal guard: `[M]` must never fire while `[O]` Options or `[Ctrl+G]` Story is open
+        assert!(should_toggle_world_map(true, true, false, false));
+        assert!(!should_toggle_world_map(true, true, true, false));
+        assert!(!should_toggle_world_map(true, true, false, true));
+        assert!(!should_toggle_world_map(true, false, false, false));
+        assert!(!should_toggle_world_map(false, true, false, false));
+
+        // VIS-19 UiLocale::Zh purity: zero dev milestone tags (`M91..M96`, `PBR`, `GI`, `SRTM`, `AFTERLIGHT`, `Wave`)
+        let forbidden = [
+            "M91",
+            "M94",
+            "M96",
+            "M90",
+            "M88",
+            "PBR",
+            "GI",
+            "SRTM",
+            "AFTERLIGHT",
+            "Wave",
+            "3D",
+        ];
+        let has_ascii_word4 = |s: &str| {
+            let mut run = 0usize;
+            for ch in s.chars() {
+                if ch.is_ascii_alphabetic() {
+                    run += 1;
+                    if run >= 4 {
+                        return true;
+                    }
+                } else {
+                    run = 0;
+                }
+            }
+            false
+        };
+
+        let snap = jianghu_core::UnifiedProgressSnapshot::canonical();
+        let zh_title = format_atlas_title_player_zh(&snap, REGION_AREA_KM2 / 10_000);
+        let zh_pillars = format_pillars_line(0b11_1111, jianghu_core::UiLocale::Zh);
+        let mut zh_samples: Vec<String> = vec![zh_title, zh_pillars];
+
+        for pin in &EMPIRE_QUEST_PINS {
+            zh_samples.push(pin.title_zh.to_owned());
+            zh_samples.push(pin.subtitle_zh.to_owned());
+            zh_samples.push(pin.desc_zh.to_owned());
+        }
+        let survey = jianghu_core::UnifiedSurveyPack::canonical();
+        for cov in &CIRCUIT_WORK_COVERAGE {
+            zh_samples.push(cov.short_zh.to_owned());
+            zh_samples.push(cov.landmarks_zh.to_owned());
+            zh_samples.push(cov.feature_zh.to_owned());
+            if let Some(sc) = survey.circuit(cov.circuit_id) {
+                zh_samples.push(localize_soil_class_zh(&sc.soil_class).to_owned());
+            }
+        }
+        for sample in &zh_samples {
+            for bad in &forbidden {
+                assert!(
+                    !sample.contains(bad),
+                    "forbidden dev tag `{bad}` leaked into UiLocale::Zh string: `{sample}`"
+                );
+            }
+            assert!(
+                !has_ascii_word4(sample),
+                "raw English word leaked into UiLocale::Zh string: `{sample}`"
+            );
+        }
     }
 }

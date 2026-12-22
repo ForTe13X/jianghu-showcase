@@ -9,6 +9,9 @@
 //!   every entity with `RegionEntityScope(evicted)` is despawned recursively AND its `SongWaterMaterial`
 //!   handles are pruned from `WaterHandles`, keeping GPU memory strictly bounded across all 21 regions!
 
+#[path = "macro_interior_render.rs"]
+pub mod macro_interior_render;
+
 use bevy::prelude::*;
 use jianghu_world::WorldRegionId;
 use std::collections::{HashMap, VecDeque};
@@ -20,6 +23,7 @@ use crate::{
     m76_atmosphere_wildlife::spawn_macro_region_wildlife,
     song_cloth::spawn_macro_region_cloth_banners,
     textures::{BotaniqWindMaterial, ProceduralTextures, SongWaterMaterial},
+    tomb_render::spawn_outer_crypt_for_region,
     wave1_render::spawn_wave1_single_region,
     wave2_render::spawn_wave2_single_region,
     wave3_render::spawn_wave3_single_region,
@@ -231,6 +235,43 @@ pub fn sync_dynamic_macro_region_streaming(
             &tex,
         );
         spawn_macro_region_wildlife(spawn_reg, &mut commands, &tex);
+        // M102: Stream walkable 3D cutaway flagship interior for all 18 outer macro cities (`R14–R31`)
+        // under `RegionEntityScope(spawn_reg)` so `<= 3/3` LRU eviction cleans up 100% of entities.
+        if let Some(int_sum) = macro_interior_render::spawn_macro_city_interior(
+            spawn_reg,
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &tex,
+        ) {
+            println!(
+                "[macro_interior] SPAWN {:?} | rooms={} doors={} props={} lamps={}",
+                spawn_reg,
+                int_sum.rooms_spawned,
+                int_sum.doorways_spawned,
+                int_sum.props_spawned,
+                int_sum.lamps_spawned,
+            );
+        }
+        // M106: Stream outer Wave 4–5B secret underground crypt entrance & vaulted rooms (`R22–R31`)
+        // under `RegionEntityScope(spawn_reg)` respecting the `<= 3/3` LRU eviction cap.
+        if let Some(crypt_sum) = spawn_outer_crypt_for_region(
+            spawn_reg,
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &tex,
+        ) {
+            println!(
+                "[outer_crypt] SPAWN {:?} | rooms={} arch_ribs={} pillars={} braziers={} props={}",
+                spawn_reg,
+                crypt_sum.rooms_spawned,
+                crypt_sum.arch_ribs_spawned,
+                crypt_sum.pillars_spawned,
+                crypt_sum.braziers_spawned,
+                crypt_sum.props_spawned,
+            );
+        }
         if !new_waters.is_empty() {
             if let Some(wh) = water_handles.as_mut() {
                 wh.0.extend(new_waters.iter().cloned());
@@ -326,5 +367,169 @@ mod tests {
         assert_eq!(lru.peak_resident_macros, 3);
         assert_eq!(lru.spawns_total, 19);
         assert_eq!(lru.evictions_total, 16);
+    }
+
+    #[test]
+    fn m102_headless_ecs_spawns_and_evicts_all_18_outer_cutaway_interiors_within_lru_cap() {
+        use macro_interior_render::{
+            MacroCityInteriorRoot, MacroCutawayDoorwayVis, MacroCutawayLampVis,
+            MacroCutawayPropVis, MacroCutawayRoomVis, MacroInteriorMaterials,
+            segment_wall_around_openings, spawn_macro_city_interior_spec,
+        };
+
+        // Pure wall-segmentation sanity check: opening in middle splits cleanly into two segments.
+        let segs = segment_wall_around_openings(-6_000, 6_000, &[(-1_100, 1_100)]);
+        assert_eq!(segs, vec![(-6_000, -1_100), (1_100, 6_000)]);
+
+        let all_18_macros = [
+            WorldRegionId::LinanWestLake,
+            WorldRegionId::ChengduBrocade,
+            WorldRegionId::DunhuangMogao,
+            WorldRegionId::LuoyangLongmen,
+            WorldRegionId::YangzhouCanal,
+            WorldRegionId::YanyunPass,
+            WorldRegionId::GuangzhouFanfang,
+            WorldRegionId::TaishanAscent,
+            WorldRegionId::HengshanYuelu,
+            WorldRegionId::JianmenPass,
+            WorldRegionId::BaidiThreeGorges,
+            WorldRegionId::JingdezhenKiln,
+            WorldRegionId::WuchangYellowCrane,
+            WorldRegionId::LushanWhiteDeer,
+            WorldRegionId::BianheCanalLock,
+            WorldRegionId::CangzhouSaltGranary,
+            WorldRegionId::LuzhouTeaPost,
+            WorldRegionId::ZigongSaltWell,
+        ];
+
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let mats = {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            MacroInteriorMaterials::headless_default(&mut materials)
+        };
+
+        let mut lru = MacroRegionLruCache::default();
+        let mut total_rooms_seen = 0usize;
+        let mut total_doors_seen = 0usize;
+        let mut total_props_seen = 0usize;
+        let mut total_lamps_seen = 0usize;
+
+        for (step, &reg) in all_18_macros.iter().enumerate() {
+            let spec = jianghu_world::build_macro_city_interior(reg)
+                .unwrap_or_else(|| panic!("expected M102 cutaway interior for {reg:?}"));
+            let (to_spawn, to_evict) = lru.ensure_region(reg);
+            assert_eq!(to_spawn, Some(reg));
+
+            // Evict least-recently-used region via `RegionEntityScope` exactly like live streamer.
+            if let Some(evicted) = to_evict {
+                let victims: Vec<Entity> = world
+                    .query::<(Entity, &RegionEntityScope)>()
+                    .iter(&world)
+                    .filter_map(|(e, scope)| (scope.0 == evicted).then_some(e))
+                    .collect();
+                assert!(
+                    !victims.is_empty(),
+                    "evicted region {evicted:?} must have had resident root entities"
+                );
+                for ent in victims {
+                    world.despawn(ent);
+                }
+                // Verify ZERO leftover rooms, doorways, props, or lamps for the evicted region!
+                let leftover_roots = world
+                    .query::<&MacroCityInteriorRoot>()
+                    .iter(&world)
+                    .filter(|r| r.region == evicted)
+                    .count();
+                let leftover_rooms = world
+                    .query::<&MacroCutawayRoomVis>()
+                    .iter(&world)
+                    .filter(|r| r.region == evicted)
+                    .count();
+                let leftover_props = world
+                    .query::<&MacroCutawayPropVis>()
+                    .iter(&world)
+                    .filter(|p| p.region == evicted)
+                    .count();
+                assert_eq!(leftover_roots, 0, "evicted root leaked for {evicted:?}");
+                assert_eq!(leftover_rooms, 0, "evicted rooms leaked for {evicted:?}");
+                assert_eq!(leftover_props, 0, "evicted props leaked for {evicted:?}");
+            }
+
+            // Spawn the new region's 3D cutaway interior via real Bevy Commands.
+            let summary = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                let mut cmd_queue = bevy::ecs::world::CommandQueue::default();
+                let sum = {
+                    let mut commands = Commands::new(&mut cmd_queue, world);
+                    spawn_macro_city_interior_spec(&spec, &mut commands, &mut meshes, &mats, None)
+                };
+                cmd_queue.apply(world);
+                sum
+            });
+
+            assert_eq!(summary.region, reg);
+            assert_eq!(summary.rooms_spawned, spec.rooms.len());
+            assert_eq!(summary.doorways_spawned, spec.doorways.len());
+            assert_eq!(summary.props_spawned, spec.props.len());
+            assert!(
+                summary.lamps_spawned >= spec.rooms.len() * 2,
+                "every cutaway room in {reg:?} must have >= 2 warm lamps"
+            );
+            assert!(
+                summary.walls_spawned >= spec.rooms.len() * 2,
+                "every cutaway room in {reg:?} must have segmented walls"
+            );
+
+            total_rooms_seen += summary.rooms_spawned;
+            total_doors_seen += summary.doorways_spawned;
+            total_props_seen += summary.props_spawned;
+            total_lamps_seen += summary.lamps_spawned;
+
+            // Verify live ECS entities match summary AND total resident interiors never exceed `<= 3/3`!
+            let resident_roots: Vec<MacroCityInteriorRoot> = world
+                .query::<&MacroCityInteriorRoot>()
+                .iter(&world)
+                .copied()
+                .collect();
+            assert_eq!(
+                resident_roots.len(),
+                (step + 1).min(MAX_RESIDENT_MACROS),
+                "resident 3D cutaway interiors must strictly respect <= {MAX_RESIDENT_MACROS} LRU cap"
+            );
+            assert!(resident_roots.iter().any(|r| r.region == reg));
+            let reg_rooms = world
+                .query::<&MacroCutawayRoomVis>()
+                .iter(&world)
+                .filter(|r| r.region == reg)
+                .count();
+            let reg_doors = world
+                .query::<&MacroCutawayDoorwayVis>()
+                .iter(&world)
+                .filter(|d| d.region == reg)
+                .count();
+            let reg_props = world
+                .query::<&MacroCutawayPropVis>()
+                .iter(&world)
+                .filter(|p| p.region == reg)
+                .count();
+            let reg_lamps = world
+                .query::<&MacroCutawayLampVis>()
+                .iter(&world)
+                .filter(|l| l.region == reg)
+                .count();
+            assert_eq!(reg_rooms, spec.rooms.len());
+            assert_eq!(reg_doors, spec.doorways.len());
+            assert_eq!(reg_props, spec.props.len());
+            assert_eq!(reg_lamps, summary.lamps_spawned);
+        }
+
+        // All 18 outer macro cities (44 rooms, 52 doorways, 243 props) verified live in ECS!
+        assert_eq!(total_rooms_seen, 44);
+        assert_eq!(total_doors_seen, 52);
+        assert_eq!(total_props_seen, 243);
+        assert!(total_lamps_seen >= 88);
+        assert_eq!(lru.resident_count(), MAX_RESIDENT_MACROS);
+        assert_eq!(lru.evictions_total, 15);
     }
 }

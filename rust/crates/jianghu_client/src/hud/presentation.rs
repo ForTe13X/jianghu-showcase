@@ -167,13 +167,13 @@ fn centre_width(design_width: f32, deck: bool) -> f32 {
 }
 
 pub(crate) fn design_scale(width: f32, height: f32) -> f32 {
-    // Keep the opposing corners apart. A compact layout drops the
-    // secondary line if the resulting design width is still narrow.
+    // Preserve >= 1280 virtual design width & >= 720 virtual height across 16:9, 16:10, 3:2,
+    // and 4:3 displays so wide drawers (`[C]`, `[M]`) and opposing HUD corners never clip.
     (height / 760.)
         .max(1.)
-        .min(width / 1160.)
+        .min(width / 1280.)
         .min(height / 650.)
-        .clamp(0.60, 2.5)
+        .clamp(0.50, 2.5)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -407,6 +407,33 @@ mod tests {
                 assert!(text > 380.);
             }
             assert!(h / scale > 600.);
+        }
+    }
+
+    #[test]
+    fn vis18_design_scale_never_clips_wide_drawers_on_16_10_3_2_4_3_or_720p() {
+        for (w, h) in [
+            (1024., 768.),  // 4:3
+            (1440., 960.),  // 3:2
+            (1280., 720.),  // 16:9 720p
+            (1280., 800.),  // 16:10 Steam Deck
+            (1680., 1050.), // 16:10
+            (1920., 1200.), // 16:10 WUXGA
+            (1920., 1080.), // 16:9 1080p
+            (2560., 1600.), // 16:10 WQXGA
+            (3840., 2160.), // 16:9 4K
+        ] {
+            let scale = design_scale(w, h);
+            let virtual_w = w / scale;
+            let virtual_h = h / scale;
+            assert!(
+                virtual_w >= 1279.5,
+                "virtual width {virtual_w:.1} < 1280 clips drawers at {w}x{h} (scale={scale})"
+            );
+            assert!(
+                virtual_h >= 719.5,
+                "virtual height {virtual_h:.1} < 720 clips panels at {w}x{h} (scale={scale})"
+            );
         }
     }
 }

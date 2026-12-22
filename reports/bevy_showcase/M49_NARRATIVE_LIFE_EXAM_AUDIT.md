@@ -3,7 +3,7 @@
 - **Date**: 2026-12-13
 - **Examination Harness**: [narrative_exam.rs](../../rust/crates/jianghu_sim/src/narrative_exam.rs) · CLI `.\tools\bevy_dev.ps1 -Action ExamM49` (`jianghu_bench --m49-exam`)
 - **Read-Only Lore Anchors Honored**: `lore/CHRONICLE.md` (`河纪 293 清河改道`, `河纪 298 通远闭局`, `河纪 304 白鹤闭山`, `河纪 310 黑风下收山脚`, `河纪 312 清河失镖案`) paired with M41 7-Act Culinary Biopic (`《味圣行纪》`)
-- **Final Integrated Showcase**: `jianghu_m49_living_odyssey.mp4` *(local capture — see contact sheet)* (`1920×1080 @ 30 fps`, `720` frames / `24.0 s`, `45.23 MiB`, `17.6 capture fps`, `52` spatial SFX cues, **`0 / 720` track anomalies**, **`91.6 / 100` composite photorealism**)
+- **Final Integrated Showcase**: [jianghu_m49_living_odyssey.mp4](jianghu_m49_living_odyssey.mp4) (`1920×1080 @ 30 fps`, `720` frames / `24.0 s`, `45.23 MiB`, `17.6 capture fps`, `52` spatial SFX cues, **`0 / 720` track anomalies**, **`91.6 / 100` composite photorealism**)
 - **Workspace Gate**: `.\tools\bevy_dev.ps1 -Action Verify` → **`66 / 66` unit tests PASS**, **`0` clippy warnings** (`-D warnings`)
 - **Storage Hygiene (`DiskAudit`)**: `E:` `595.3 GB` free, `H:` `1,354.6 GB` free, `C:`/`D:` untouched (`CARGO_HOME=E:\LivingTownCache\cargo`, `TMP=E:\tmp\jianghu`)
 

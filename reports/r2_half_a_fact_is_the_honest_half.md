@@ -340,7 +340,7 @@ git status --porcelain                                                        # 
 **产品侧走不通 —— 那正是 §二整节的内容。**
 
 **变异钉**：主树原地改 → 跑全量 → 从
-`%USERPROFILE%\AppData\Local\Temp\claude\…\scratchpad\r2_bak\` 拷回（收尾已逐文件 `diff -q` 确认三份全部逐字节还原）。
+`C:\Users\yp\AppData\Local\Temp\claude\…\scratchpad\r2_bak\` 拷回（收尾已逐文件 `diff -q` 确认三份全部逐字节还原）。
 **不用 worktree**：S-1 踩过「主树与 worktree 同名 Godot 工程 → 共用同一个 `user://` → 两边同时跑 GUT 互相踩存档 fixture」
 那个坑，而本棒是原地串行，不存在并发。
 

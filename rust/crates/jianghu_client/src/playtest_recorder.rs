@@ -50,6 +50,9 @@ const AUTO_FLUSH_INTERVAL_FRAMES: u64 = 180;
 /// Single-frame hitch threshold in microseconds (50 ms) that records a throttled friction marker.
 const FRAME_SPIKE_FRICTION_THRESHOLD_US: u64 = 50_000;
 
+/// Frame-budget tail hitch threshold in microseconds (`33 ms`, exceeding a 30 FPS frame budget; `ADV-03`).
+pub const FRAME_HITCH_THRESHOLD_US: u64 = 33_000;
+
 /// Maximum automatic + manual friction markers stored per telemetry trace.
 const MAX_FRICTION_MARKERS: usize = 64;
 
@@ -148,7 +151,7 @@ pub struct FrictionMarker {
 }
 
 /// Exact `client_telemetry_v1` JSON payload matching `tools/record_human_playtest.py` 1:1.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClientTelemetryV1 {
     pub schema_version: u32,
     pub format: String,
@@ -159,6 +162,12 @@ pub struct ClientTelemetryV1 {
     pub frame_count: u64,
     pub frame_time_p50_us: u64,
     pub frame_time_p95_us: u64,
+    #[serde(default)]
+    pub frame_time_p99_us: u32,
+    #[serde(default)]
+    pub hitch_count_gt_33ms: u32,
+    #[serde(default)]
+    pub hitch_gt_33ms_pct: f32,
     pub default_locale: String,
     pub regions_visited: Vec<u8>,
     pub view_modes_used: Vec<String>,
@@ -207,6 +216,24 @@ pub fn validate_telemetry_record(rec: &ClientTelemetryV1) -> Result<(), String> 
         return Err(format!(
             "inverted frame percentiles: p50 ({}) > p95 ({})",
             rec.frame_time_p50_us, rec.frame_time_p95_us
+        ));
+    }
+    if rec.frame_time_p99_us > 0 && u64::from(rec.frame_time_p99_us) < rec.frame_time_p95_us {
+        return Err(format!(
+            "inverted frame tail percentile: p99 ({}) < p95 ({})",
+            rec.frame_time_p99_us, rec.frame_time_p95_us
+        ));
+    }
+    if !rec.hitch_gt_33ms_pct.is_finite() || !(0.0..=100.0).contains(&rec.hitch_gt_33ms_pct) {
+        return Err(format!(
+            "invalid hitch_gt_33ms_pct `{}` (expected finite 0.0..=100.0)",
+            rec.hitch_gt_33ms_pct
+        ));
+    }
+    if u64::from(rec.hitch_count_gt_33ms) > rec.frame_count {
+        return Err(format!(
+            "hitch_count_gt_33ms ({}) exceeds frame_count ({})",
+            rec.hitch_count_gt_33ms, rec.frame_count
         ));
     }
     if !matches!(rec.default_locale.as_str(), "zh" | "bilingual" | "en") {
@@ -263,19 +290,65 @@ pub fn validate_telemetry_record(rec: &ClientTelemetryV1) -> Result<(), String> 
     Ok(())
 }
 
-/// Computes exact integer `(p50_us, p95_us)` percentiles from microsecond frame-time samples.
-pub fn compute_frame_percentiles_us(samples: &[u64]) -> (u64, u64) {
+/// Frame-budget tail telemetry computed deterministically from microsecond frame-time samples (`ADV-03`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameTailTelemetry {
+    pub p50_us: u64,
+    pub p95_us: u64,
+    pub p99_us: u32,
+    pub hitch_count_gt_33ms: u32,
+    pub hitch_gt_33ms_pct: f32,
+}
+
+#[inline]
+fn rounded_hitch_pct(hitches: u32, total_frames: u64) -> f32 {
+    if total_frames == 0 {
+        return 0.0;
+    }
+    let raw = (f64::from(hitches) * 100.0) / (total_frames as f64);
+    ((raw * 1000.0).round() / 1000.0) as f32
+}
+
+/// Computes exact `(p50, p95, p99)` microsecond percentiles plus `> 33 ms` hitch count and rate.
+pub fn compute_frame_tail_telemetry(samples: &[u64]) -> FrameTailTelemetry {
     if samples.is_empty() {
-        return (16_667, 16_667);
+        return FrameTailTelemetry {
+            p50_us: 16_667,
+            p95_us: 16_667,
+            p99_us: 16_667,
+            hitch_count_gt_33ms: 0,
+            hitch_gt_33ms_pct: 0.0,
+        };
     }
     let mut sorted: Vec<u64> = samples.iter().map(|&us| us.max(1)).collect();
     sorted.sort_unstable();
     let n = sorted.len();
     let p50_idx = (n - 1) / 2;
     let p95_idx = ((n - 1) * 95) / 100;
-    let p50 = sorted[p50_idx];
-    let p95 = sorted[p95_idx].max(p50);
-    (p50, p95)
+    let p99_idx = ((n - 1) * 99).div_ceil(100).min(n - 1);
+    let p50_us = sorted[p50_idx];
+    let p95_us = sorted[p95_idx].max(p50_us);
+    let p99_us = sorted[p99_idx].max(p95_us).min(u64::from(u32::MAX)) as u32;
+    let hitch_count_gt_33ms = sorted
+        .iter()
+        .filter(|&&us| us > FRAME_HITCH_THRESHOLD_US)
+        .count()
+        .min(u32::MAX as usize) as u32;
+    let hitch_gt_33ms_pct = rounded_hitch_pct(hitch_count_gt_33ms, n as u64);
+    FrameTailTelemetry {
+        p50_us,
+        p95_us,
+        p99_us,
+        hitch_count_gt_33ms,
+        hitch_gt_33ms_pct,
+    }
+}
+
+/// Computes exact integer `(p50_us, p95_us)` percentiles from microsecond frame-time samples.
+#[allow(dead_code)]
+pub fn compute_frame_percentiles_us(samples: &[u64]) -> (u64, u64) {
+    let tail = compute_frame_tail_telemetry(samples);
+    (tail.p50_us, tail.p95_us)
 }
 
 /// Live Bevy resource recording playtest telemetry (`--record-playtest <path>` or `[Shift+F12]`).
@@ -289,6 +362,7 @@ pub struct PlaytestRecorderState {
     pub started_at: Option<Instant>,
     pub accumulated_elapsed_us: u64,
     pub frame_count: u64,
+    total_hitch_count_gt_33ms: u32,
     frame_samples_us: Vec<u64>,
     pub regions_visited: Vec<u8>,
     pub view_modes_used: Vec<String>,
@@ -337,6 +411,7 @@ impl PlaytestRecorderState {
             started_at: active.then(Instant::now),
             accumulated_elapsed_us: 0,
             frame_count: 0,
+            total_hitch_count_gt_33ms: 0,
             frame_samples_us: Vec::with_capacity(512),
             regions_visited: Vec::with_capacity(8),
             view_modes_used: Vec::with_capacity(3),
@@ -389,6 +464,9 @@ impl PlaytestRecorderState {
         let dt_us = delta_us.max(1);
         self.frame_count = self.frame_count.saturating_add(1);
         self.accumulated_elapsed_us = self.accumulated_elapsed_us.saturating_add(dt_us);
+        if dt_us > FRAME_HITCH_THRESHOLD_US {
+            self.total_hitch_count_gt_33ms = self.total_hitch_count_gt_33ms.saturating_add(1);
+        }
 
         if self.frame_samples_us.len() < MAX_FRAME_SAMPLES {
             self.frame_samples_us.push(dt_us);
@@ -469,7 +547,18 @@ impl PlaytestRecorderState {
 
     /// Builds a validated `ClientTelemetryV1` snapshot (never self-certifies `independent_human`).
     pub fn build_snapshot(&self) -> ClientTelemetryV1 {
-        let (p50_us, p95_us) = compute_frame_percentiles_us(&self.frame_samples_us);
+        let tail = compute_frame_tail_telemetry(&self.frame_samples_us);
+        let frame_count = self.frame_count.max(1);
+        let hitch_count_gt_33ms = if self.frame_count > 0 {
+            self.total_hitch_count_gt_33ms
+        } else {
+            tail.hitch_count_gt_33ms
+        };
+        let hitch_gt_33ms_pct = if self.frame_count > 0 {
+            rounded_hitch_pct(self.total_hitch_count_gt_33ms, self.frame_count)
+        } else {
+            tail.hitch_gt_33ms_pct
+        };
         let max_marker_ts = self.friction_markers.last().map_or(0, |m| m.timestamp_sec);
         let duration_sec = self
             .current_elapsed_sec()
@@ -492,9 +581,12 @@ impl PlaytestRecorderState {
             headless: self.headless,
             build_commit: self.build_commit.clone(),
             duration_sec,
-            frame_count: self.frame_count.max(1),
-            frame_time_p50_us: p50_us,
-            frame_time_p95_us: p95_us,
+            frame_count,
+            frame_time_p50_us: tail.p50_us,
+            frame_time_p95_us: tail.p95_us,
+            frame_time_p99_us: tail.p99_us,
+            hitch_count_gt_33ms,
+            hitch_gt_33ms_pct,
             default_locale: locale_to_str(self.default_locale).to_owned(),
             regions_visited,
             view_modes_used,
@@ -738,7 +830,7 @@ mod tests {
 
         for forbidden in [
             r"C:\tmp\telemetry.json",
-            r"c:\Users\<user>\telemetry.json",
+            r"c:\Users\yp\telemetry.json",
             r"D:\telemetry.json",
             r"\\?\E:\tmp\jianghu\telemetry.json",
             r"\\?\C:\tmp\telemetry.json",
@@ -867,5 +959,91 @@ mod tests {
         assert!(out_path.is_file());
 
         let _ = std::fs::remove_file(&out_path);
+    }
+
+    #[test]
+    fn adv03_smooth_60hz_and_synthetic_42ms_hitch_traces_report_exact_p99_and_hitch_pct() {
+        let repo = repo_root_from_manifest();
+
+        // 1. Smooth 60 Hz trace (100 frames at 16_667 us): p99 == 16_667, hitches == 0, pct == 0.0
+        let mut smooth = PlaytestRecorderState::from_launch(&repo, None, false, UiLocale::Zh);
+        smooth.active = true;
+        for _ in 0..100 {
+            smooth.observe_frame(
+                16_667,
+                WorldRegionId::QingheTown,
+                CameraMode::IsometricOrtho,
+                false,
+                false,
+                false,
+            );
+        }
+        let smooth_snap = smooth.build_snapshot();
+        validate_telemetry_record(&smooth_snap).expect("smooth trace must validate");
+        assert_eq!(smooth_snap.frame_time_p50_us, 16_667);
+        assert_eq!(smooth_snap.frame_time_p95_us, 16_667);
+        assert_eq!(smooth_snap.frame_time_p99_us, 16_667);
+        assert_eq!(smooth_snap.hitch_count_gt_33ms, 0);
+        assert_eq!(smooth_snap.hitch_gt_33ms_pct, 0.0);
+
+        // 2. Synthetic hitch trace (98 smooth 60 Hz frames + 2 x 42 ms hitches = 100 frames)
+        let mut hitchy = PlaytestRecorderState::from_launch(&repo, None, false, UiLocale::Zh);
+        hitchy.active = true;
+        for i in 0..100 {
+            let dt = if i == 35 || i == 77 { 42_000 } else { 16_667 };
+            hitchy.observe_frame(
+                dt,
+                WorldRegionId::QingheTown,
+                CameraMode::IsometricOrtho,
+                false,
+                false,
+                false,
+            );
+        }
+        let hitch_snap = hitchy.build_snapshot();
+        validate_telemetry_record(&hitch_snap).expect("synthetic hitch trace must validate");
+        assert_eq!(hitch_snap.frame_time_p50_us, 16_667);
+        assert_eq!(hitch_snap.frame_time_p95_us, 16_667);
+        assert_eq!(hitch_snap.frame_time_p99_us, 42_000);
+        assert_eq!(hitch_snap.hitch_count_gt_33ms, 2);
+        assert!((hitch_snap.hitch_gt_33ms_pct - 2.0).abs() < 1e-4);
+
+        // Verify JSON export contains exact new keys
+        let json_str = serde_json::to_string(&hitch_snap).expect("serialize hitch telemetry");
+        let val: serde_json::Value = serde_json::from_str(&json_str).expect("parse JSON");
+        assert_eq!(val["frame_time_p99_us"].as_u64(), Some(42_000));
+        assert_eq!(val["hitch_count_gt_33ms"].as_u64(), Some(2));
+        assert!((val["hitch_gt_33ms_pct"].as_f64().unwrap() - 2.0).abs() < 1e-4);
+
+        // 3. Backward-compatibility: legacy v1 JSON lacking the 3 new fields deserializes cleanly!
+        let legacy_json = r#"{
+            "schema_version": 1,
+            "format": "client_telemetry_v1",
+            "participant_kind": "synthetic_harness_dryrun",
+            "headless": false,
+            "build_commit": "0123456789ab",
+            "duration_sec": 60,
+            "frame_count": 3600,
+            "frame_time_p50_us": 16667,
+            "frame_time_p95_us": 19500,
+            "default_locale": "zh",
+            "regions_visited": [1],
+            "view_modes_used": ["iso_play"],
+            "options_opened_count": 0,
+            "world_map_opened_count": 0,
+            "combat_encounters": 0,
+            "friction_markers": []
+        }"#;
+        let legacy: ClientTelemetryV1 = serde_json::from_str(legacy_json)
+            .expect("legacy v1 JSON must deserialize via #[serde(default)]");
+        assert_eq!(legacy.frame_time_p99_us, 0);
+        assert_eq!(legacy.hitch_count_gt_33ms, 0);
+        assert_eq!(legacy.hitch_gt_33ms_pct, 0.0);
+        validate_telemetry_record(&legacy).expect("legacy v1 telemetry record must still validate");
+
+        // 4. Negative control: inverted p99 < p95 must be rejected
+        let mut bad_p99 = hitch_snap.clone();
+        bad_p99.frame_time_p99_us = 12_000;
+        assert!(validate_telemetry_record(&bad_p99).is_err());
     }
 }

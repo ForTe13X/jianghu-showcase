@@ -58,11 +58,29 @@ use bevy::{
     shader::ShaderRef,
 };
 use jianghu_sim::agents::{AI_DEAD, ANIM_IDLE, ANIM_RUN};
+use jianghu_world::{
+    GEO_OASIS_WATER_Y_M, SettlementScene, TreeKind, WorldRegionId, linan, river_center_z,
+    river_half_width,
+};
 
-use crate::SimRes;
+use crate::{SimRes, world_render::CameraMode};
 
 pub const CROWD_VAT_BATCH_CAPACITY: usize = 512;
 pub const MAX_GPU_VAT_CITIZENS: usize = 4_096;
+/// Perspective `[F10]` near-camera exclusion radius (`m`) matching `actors.rs` (`0.15–0.90 m`
+/// lens clearance + safety margin so VAT NPCs never fill `> 52%` of the frame).
+pub const VAT_NEAR_CAM_CULL_M: f32 = 0.96;
+/// Distance (`m`) at which perspective `[F10]` near-camera gentle height ramp finishes (`1.0`).
+pub const VAT_NEAR_CAM_FADE_END_M: f32 = 1.48;
+/// Radius (`m`) around the focus point where Tier-1 VAT citizens stay at full scale (`LOD 1`).
+pub const VAT_TIER1_FULL_RADIUS_M: f32 = 135.0;
+/// Radius (`m`) at which Tier-1 VAT citizens smoothly finish transitioning into Tier-2 regional crowd.
+pub const VAT_TIER2_CULL_RADIUS_M: f32 = 185.0;
+/// Smooth fade margin (`m`) approaching the outer arena extent to prevent hard boundary pop-out.
+pub const VAT_ARENA_EDGE_FADE_M: f32 = 14.0;
+/// Minimum radial tree-trunk clearance (`mm`) for VAT citizens (`>= 1.05 m` for weeping willows).
+pub const VAT_WILLOW_TRUNK_CLEAR_MM: i32 = 1_050;
+pub const VAT_TREE_TRUNK_BASE_CLEAR_MM: i32 = 780;
 const VAT_CLIP_FRAMES: usize = 16;
 const VAT_CLIP_COUNT: usize = 4; // 0 = Idle, 1 = Walk, 2 = Run, 3 = Talk/Gesture
 const VAT_TOTAL_FRAMES: usize = VAT_CLIP_FRAMES * VAT_CLIP_COUNT; // 64 frames
@@ -964,6 +982,228 @@ pub struct SongCrowdVatState {
     batches: Vec<VatBatchSlot>,
     pub visible_vat_citizens: usize,
     pub active_gpu_batches: usize,
+    pub culled_near_camera: usize,
+    pub culled_water_foliage: usize,
+    pub culled_tier2_horizon: usize,
+}
+
+#[inline]
+fn smoothstep01(edge0: f32, edge1: f32, x: f32) -> f32 {
+    if (edge1 - edge0).abs() < 1e-6 {
+        return if x >= edge1 { 1.0 } else { 0.0 };
+    }
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Perspective `[F10]` near-camera cull/fade guard for GPU-VAT crowd instances (`VIS-10`).
+///
+/// Measures exact 3D distance from `cam_pos` to the citizen's vertical spine segment
+/// (`y + 0.15 m .. y + 1.72 m`) so head, shoulders, and torso within `VAT_NEAR_CAM_CULL_M`
+/// (`0.96 m`, covering `0.15–0.90 m`) are culled cleanly before reaching the GPU instance buffer.
+/// Isometric ortho cameras are unaffected (`Some(1.0)`).
+pub fn vat_near_camera_scale_factor(
+    world_pos: Vec3,
+    cam_pos: Option<Vec3>,
+    is_perspective: bool,
+) -> Option<f32> {
+    if !is_perspective {
+        return Some(1.0);
+    }
+    let Some(eye) = cam_pos else {
+        return Some(1.0);
+    };
+    let spine_y = eye.y.clamp(world_pos.y + 0.15, world_pos.y + 1.72);
+    let closest = Vec3::new(world_pos.x, spine_y, world_pos.z);
+    let dist = eye.distance(closest);
+    if dist < VAT_NEAR_CAM_CULL_M {
+        return None;
+    }
+    if dist >= VAT_NEAR_CAM_FADE_END_M {
+        return Some(1.0);
+    }
+    // Keep scale > 0.1 so `crowd_vat.wesl`'s `select(1.0, height_scale, height_scale > 0.1)`
+    // smoothly tapers entering citizens without snapping.
+    let fade = smoothstep01(VAT_NEAR_CAM_CULL_M, VAT_NEAR_CAM_FADE_END_M, dist);
+    Some(0.28 + 0.72 * fade)
+}
+
+/// Smooth Tier-1 <-> Tier-2 horizon and arena-edge transition curve (`VIS-11`).
+///
+/// Returns `None` once smoothly faded into Tier-2 abstract crowds, or `Some((scale_mult, lod_tier,
+/// fade_u8))` where `scale_mult` stays strictly in `[0.22, 1.0]` (`> 0.1` shader guard) so
+/// citizens smoothly taper at distance rather than hard-popping in or out.
+pub fn vat_tier1_to_tier2_transition(
+    dist_from_focus_m: f32,
+    arena_edge_clearance_m: f32,
+) -> Option<(f32, u32, u32)> {
+    if arena_edge_clearance_m <= 0.0 || dist_from_focus_m >= VAT_TIER2_CULL_RADIUS_M {
+        return None;
+    }
+    let radial = 1.0
+        - smoothstep01(
+            VAT_TIER1_FULL_RADIUS_M,
+            VAT_TIER2_CULL_RADIUS_M,
+            dist_from_focus_m,
+        );
+    let edge = smoothstep01(0.0, VAT_ARENA_EDGE_FADE_M, arena_edge_clearance_m);
+    let vis = radial.min(edge);
+    if vis <= 0.02 {
+        return None;
+    }
+    let scale_mult = 0.22 + 0.78 * vis;
+    let lod_tier = if vis < 0.85 { 2 } else { 1 };
+    let fade_u8 = (vis * 255.0).round().clamp(1.0, 255.0) as u32;
+    Some((scale_mult, lod_tier, fade_u8))
+}
+
+/// Shoreline, canal, pond, creek, ocean-harbor, willow/tree-trunk, rock, and background-shell
+/// exclusion filter (`VIS-11`) keeping macro VAT crowds dry and clear of trunks.
+pub fn vat_citizen_blocked_by_water_or_foliage(
+    scene: &SettlementScene,
+    x_mm: i32,
+    z_mm: i32,
+) -> bool {
+    // 1. Qinghe Grand Canal + shoreline bank buffer (exempt bridges & timber mooring piers)
+    if x_mm.abs() <= SettlementScene::CANAL_HALF_LENGTH_MM
+        && z_mm > scene.canal_min_z - 900
+        && z_mm < scene.canal_max_z + 900
+    {
+        let on_bridge = scene
+            .bridges
+            .iter()
+            .any(|b| x_mm >= b.min_x + 400 && x_mm <= b.max_x - 400);
+        let on_pier = scene.piers.iter().any(|p| {
+            x_mm >= p.min_x + 350
+                && x_mm <= p.max_x - 350
+                && z_mm >= p.min_z - 150
+                && z_mm <= p.max_z + 150
+        });
+        if !on_bridge && !on_pier {
+            return true;
+        }
+    }
+
+    // 2. Qixia Scholar Lotus Pond + 0.9 m shoreline bank (exempt stepping causeway & gazebo)
+    let pond = &scene.pond;
+    if x_mm >= pond.min_x - 900
+        && x_mm <= pond.max_x + 900
+        && z_mm >= pond.min_z - 900
+        && z_mm <= pond.max_z + 900
+    {
+        let on_causeway = (18_300..=20_700).contains(&x_mm);
+        let gdx = i64::from(x_mm - 19_500);
+        let gdz = i64::from(z_mm - 34_000);
+        let on_gazebo = gdx * gdx + gdz * gdz <= 2_900i64 * 2_900i64;
+        if !on_causeway && !on_gazebo {
+            return true;
+        }
+    }
+
+    // 3. Open-world woodland creeks (`翠溪生态河谷`, exempt stone arch highway bridge)
+    for ck in &scene.woodland_creeks {
+        if x_mm >= ck.min_x - 850
+            && x_mm <= ck.max_x + 850
+            && z_mm >= ck.min_z - 850
+            && z_mm <= ck.max_z + 850
+        {
+            let on_creek_bridge = x_mm >= ck.bridge_min_x + 350 && x_mm <= ck.bridge_max_x - 350;
+            if !on_creek_bridge {
+                return true;
+            }
+        }
+    }
+
+    // 4. Quanzhou Maritime Port deep-water harbor bay (exempt twin deep-water timber jetties)
+    let on_quanzhou_jetty = ((36_500..=43_500).contains(&x_mm)
+        || (64_500..=71_500).contains(&x_mm))
+        && z_mm >= -193_500;
+    if (-20_000..=128_000).contains(&x_mm)
+        && (-280_000..=-167_200).contains(&z_mm)
+        && !on_quanzhou_jetty
+    {
+        return true;
+    }
+
+    // 5. Qilian Wilds canyon river & crescent desert oasis water basin
+    if scene.geo_field.contains_mm(x_mm, z_mm) {
+        let x_m = x_mm as f32 * 0.001;
+        let z_m = z_mm as f32 * 0.001;
+        if (z_m - river_center_z(x_m)).abs() < river_half_width(x_m) + 1.0 {
+            return true;
+        }
+        if scene
+            .geo_field
+            .sample_height_mm(x_mm, z_mm)
+            .is_some_and(|h| (h as f32 * 0.001) <= GEO_OASIS_WATER_Y_M + 0.12)
+        {
+            return true;
+        }
+    }
+
+    // 6. Lin'an West Lake shoreline / water exclusion (uses exact surveyed `linan::walkable`)
+    if scene.region_at(x_mm, z_mm) == WorldRegionId::LinanWestLake
+        && !linan::walkable(x_mm, z_mm, 420)
+    {
+        return true;
+    }
+
+    // 7. Tree trunks (especially weeping willows lining canals & lakes) so VAT citizens never clip trunks
+    for tree in &scene.trees {
+        let dx = x_mm - tree.x_mm;
+        if dx.abs() > 1_450 {
+            continue;
+        }
+        let dz = z_mm - tree.z_mm;
+        if dz.abs() > 1_450 {
+            continue;
+        }
+        let scaled_r = (VAT_TREE_TRUNK_BASE_CLEAR_MM * tree.scale_bps / 10_000).clamp(720, 1_350);
+        let clear_r = if tree.kind == TreeKind::Willow {
+            scaled_r.max(VAT_WILLOW_TRUNK_CLEAR_MM)
+        } else {
+            scaled_r
+        };
+        if i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz)
+            < i64::from(clear_r) * i64::from(clear_r)
+        {
+            return true;
+        }
+    }
+
+    // 8. Solid landscape boulders / Taihu rocks
+    for rk in &scene.rocks {
+        let dx = x_mm - rk.x_mm;
+        if dx.abs() > 1_150 {
+            continue;
+        }
+        let dz = z_mm - rk.z_mm;
+        if dz.abs() > 1_150 {
+            continue;
+        }
+        let r_mm = (780 * rk.scale_bps / 10_000).clamp(680, 1_100);
+        if i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz)
+            < i64::from(r_mm) * i64::from(r_mm)
+        {
+            return true;
+        }
+    }
+
+    // 9. Sealed non-walkable background shell buildings
+    for b in &scene.buildings {
+        if !b.is_background_shell {
+            continue;
+        }
+        if x_mm >= b.min_x - 350
+            && x_mm <= b.max_x + 350
+            && z_mm >= b.min_z - 350
+            && z_mm <= b.max_z + 350
+        {
+            return true;
+        }
+    }
+
+    false
 }
 
 fn compute_batch_aabb(list: &[CrowdInstance]) -> Aabb {
@@ -1148,11 +1388,20 @@ fn try_load_hm08_vat_binary(
     Some((mesh, vat_pos_tex, vat_nrm_tex, vat_params))
 }
 
+type VatCameraQuery<'w, 's> = Query<
+    'w,
+    's,
+    (&'static GlobalTransform, &'static Projection),
+    (With<Camera3d>, With<IsDefaultUiCamera>),
+>;
+
 #[allow(clippy::too_many_arguments)]
 pub fn sync_song_crowd_vat(
     mut commands: Commands,
     cfg: Res<crate::LaunchConfig>,
     sim_res: Res<SimRes>,
+    cam_mode: Option<Res<CameraMode>>,
+    cam_q: VatCameraQuery,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
@@ -1171,12 +1420,31 @@ pub fn sync_song_crowd_vat(
 
     let sim = &sim_res.0;
     let in_tomb = sim.active_tomb.active_inside;
+    let (cam_pos, proj_is_perspective) = cam_q
+        .single()
+        .map(|(tf, proj)| {
+            (
+                Some(tf.translation()),
+                matches!(proj, Projection::Perspective(_)),
+            )
+        })
+        .unwrap_or((None, false));
+    let is_perspective =
+        proj_is_perspective || cam_mode.as_deref().is_some_and(|mode| mode.is_archviz());
+    let focus_x = cam_pos
+        .map(|p| p.x)
+        .unwrap_or_else(|| sim.player.x_mm as f32 * 0.001);
+    let focus_z = cam_pos
+        .map(|p| p.z)
+        .unwrap_or_else(|| sim.player.z_mm as f32 * 0.001);
+
+    let mut culled_near_camera = 0usize;
+    let mut culled_water_foliage = 0usize;
+    let mut culled_tier2_horizon = 0usize;
     let mut instances = Vec::new();
     if !in_tomb {
         let t_sec = sim.tick as f32 / 60.0;
         let agents = &sim.agents;
-        let canal_n = sim.scene.canal_min_z as f32 * 0.001 - 0.8;
-        let canal_s = sim.scene.canal_max_z as f32 * 0.001 + 0.8;
         let arena_m = sim.scene.arena_half_extent_mm as f32 * 0.001 - 2.0;
 
         // Render ALL live Tier-1 District Song agents (`tier0_count..tier1_end`, up to `4,096`)
@@ -1191,26 +1459,31 @@ pub fn sync_song_crowd_vat(
             if agents.ai_state[i] == AI_DEAD {
                 continue;
             }
-            let x = agents.rel_x_mm[i] as f32 * 0.001;
-            let z = agents.rel_z_mm[i] as f32 * 0.001;
-            if x.abs() > arena_m || z.abs() > arena_m {
+            let x_mm = agents.rel_x_mm[i];
+            let z_mm = agents.rel_z_mm[i];
+            let x = x_mm as f32 * 0.001;
+            let z = z_mm as f32 * 0.001;
+            let arena_edge_clearance = (arena_m - x.abs()).min(arena_m - z.abs());
+            let dist_from_focus = (x - focus_x).hypot(z - focus_z);
+            let Some((tier_scale, lod_tier, fade_u8)) =
+                vat_tier1_to_tier2_transition(dist_from_focus, arena_edge_clearance)
+            else {
+                culled_tier2_horizon += 1;
+                continue;
+            };
+            // Enforce shoreline, canal, pond, creek, harbor, willow-trunk, boulder & shell exclusions.
+            if vat_citizen_blocked_by_water_or_foliage(&sim.scene, x_mm, z_mm) {
+                culled_water_foliage += 1;
                 continue;
             }
-            // Keep citizens out of open canal water AND Quanzhou Maritime Port deep-water harbor bay!
-            if z > canal_n && z < canal_s && x.abs() > 4.6 {
+            let y = sim.scene.terrain_height_at(x_mm, z_mm, 30_000).0 as f32 * 0.001;
+            let world_pos = Vec3::new(x, y, z);
+            let Some(near_cam_scale) =
+                vat_near_camera_scale_factor(world_pos, cam_pos, is_perspective)
+            else {
+                culled_near_camera += 1;
                 continue;
-            }
-            let on_quanzhou_jetty =
-                ((36.5..=43.5).contains(&x) || (64.5..=71.5).contains(&x)) && z >= -193.5;
-            if (-20.0..=128.0).contains(&x) && (-280.0..=-167.2).contains(&z) && !on_quanzhou_jetty
-            {
-                continue;
-            }
-            let y = sim
-                .scene
-                .terrain_height_at(agents.rel_x_mm[i], agents.rel_z_mm[i], 30_000)
-                .0 as f32
-                * 0.001;
+            };
             let yaw = -(f32::from(agents.yaw_u16[i]) / 65_536.0) * TAU;
             let speed_sq =
                 i64::from(agents.vel_x_mm[i]).pow(2) + i64::from(agents.vel_z_mm[i]).pow(2);
@@ -1238,7 +1511,8 @@ pub fn sync_song_crowd_vat(
             let base_row = (clip_idx * frames_per_clip) as f32;
             let pal = SONG_VAT_PALETTES
                 [(agents.palette_idx[i] as usize + (i % 8)) % SONG_VAT_PALETTES.len()];
-            let h_scale = 0.92 + ((i * 37) % 17) as f32 * 0.01;
+            let base_h_scale = 0.92 + ((i * 37) % 17) as f32 * 0.01;
+            let h_scale = (base_h_scale * tier_scale * near_cam_scale).max(0.18);
             instances.push(CrowdInstance {
                 world_pos: [x, y, z],
                 yaw,
@@ -1247,7 +1521,7 @@ pub fn sync_song_crowd_vat(
                 clip_blend: f_in_clip - f0,
                 height_scale: h_scale,
                 palette_packed: pal,
-                flags_lod: [agents.faction[i] as u32, 1, i as u32, 0],
+                flags_lod: [agents.faction[i] as u32, lod_tier, i as u32, fade_u8],
             });
         }
     }
@@ -1255,6 +1529,9 @@ pub fn sync_song_crowd_vat(
     let chunks: Vec<&[CrowdInstance]> = instances.chunks(CROWD_VAT_BATCH_CAPACITY).collect();
     state.visible_vat_citizens = instances.len();
     state.active_gpu_batches = chunks.len();
+    state.culled_near_camera = culled_near_camera;
+    state.culled_water_foliage = culled_water_foliage;
+    state.culled_tier2_horizon = culled_tier2_horizon;
 
     let Some(mesh_h) = state.mesh.clone() else {
         return;
@@ -1346,5 +1623,133 @@ impl Plugin for SongCrowdVatPlugin {
                         .in_set(RenderSystems::QueueMeshes),
                 );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jianghu_core::RngService;
+
+    #[test]
+    fn vis10_perspective_near_camera_guard_culls_close_vat_npcs_and_preserves_isometric() {
+        let npc_pos = Vec3::new(0.0, 0.0, 0.0);
+        // Eye-level [F10] camera within 0.15..0.90 m of head/torso MUST cull the VAT instance
+        for d in [0.15_f32, 0.45, 0.90] {
+            let eye = Vec3::new(d, 1.58, 0.0);
+            assert!(
+                vat_near_camera_scale_factor(npc_pos, Some(eye), true).is_none(),
+                "VAT citizen at {d} m from [F10] perspective lens must be culled"
+            );
+            // Isometric ortho mode must NEVER cull citizens
+            assert_eq!(
+                vat_near_camera_scale_factor(npc_pos, Some(eye), false),
+                Some(1.0)
+            );
+        }
+        // Smooth taper between 0.96 m and 1.48 m, full scale beyond 1.48 m
+        let mid = vat_near_camera_scale_factor(npc_pos, Some(Vec3::new(1.22, 1.50, 0.0)), true)
+            .expect("mid-band citizen should fade smoothly rather than cull");
+        assert!(
+            mid > 0.28 && mid < 1.0,
+            "expected smooth fade in (0.28, 1.0), got {mid}"
+        );
+        let far = vat_near_camera_scale_factor(npc_pos, Some(Vec3::new(3.2, 1.6, 0.0)), true);
+        assert_eq!(far, Some(1.0));
+    }
+
+    #[test]
+    fn vis11_water_shoreline_and_willow_trunk_exclusions_keep_vat_crowd_dry_and_unclipped() {
+        let mut rng = RngService::new(0x5096_2026);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+
+        // Open Qinghe canal water blocked, Hongqiao bridge & west timber bridge clear
+        assert!(vat_citizen_blocked_by_water_or_foliage(
+            &scene, 18_000, 15_700
+        ));
+        assert!(!vat_citizen_blocked_by_water_or_foliage(
+            &scene, -4_400, 15_700
+        ));
+        assert!(!vat_citizen_blocked_by_water_or_foliage(
+            &scene, -34_000, 15_700
+        ));
+
+        // Scholar lotus pond blocked, causeway & octagonal gazebo clear
+        assert!(vat_citizen_blocked_by_water_or_foliage(
+            &scene, 14_500, 32_000
+        ));
+        assert!(!vat_citizen_blocked_by_water_or_foliage(
+            &scene, 19_500, 34_000
+        ));
+
+        // Woodland creek blocked, stone arch highway bridge clear
+        assert!(vat_citizen_blocked_by_water_or_foliage(
+            &scene, -14_000, 95_000
+        ));
+        assert!(!vat_citizen_blocked_by_water_or_foliage(&scene, 0, 95_000));
+
+        // Quanzhou harbor water blocked, timber cargo jetty clear
+        assert!(vat_citizen_blocked_by_water_or_foliage(
+            &scene, 54_000, -180_000
+        ));
+        assert!(!vat_citizen_blocked_by_water_or_foliage(
+            &scene, 40_000, -180_000
+        ));
+
+        // Willow trunk exclusion: standing directly on a weeping willow trunk MUST be blocked
+        let willow = scene
+            .trees
+            .iter()
+            .find(|t| t.kind == TreeKind::Willow)
+            .expect("Qinghe scene must contain weeping willows");
+        assert!(vat_citizen_blocked_by_water_or_foliage(
+            &scene,
+            willow.x_mm,
+            willow.z_mm
+        ));
+        assert!(vat_citizen_blocked_by_water_or_foliage(
+            &scene,
+            willow.x_mm + 600,
+            willow.z_mm
+        ));
+        // Clean open Qinghe Main Street plaza is walkable for VAT crowds
+        assert!(!vat_citizen_blocked_by_water_or_foliage(
+            &scene, -4_000, 6_000
+        ));
+    }
+
+    #[test]
+    fn vis11_tier1_to_tier2_transition_is_continuous_monotonic_without_hard_pop() {
+        let mut prev_scale = f32::INFINITY;
+        for step in 0..=10 {
+            let d = VAT_TIER1_FULL_RADIUS_M
+                + (VAT_TIER2_CULL_RADIUS_M - VAT_TIER1_FULL_RADIUS_M) * (step as f32 / 10.0);
+            let res = vat_tier1_to_tier2_transition(d, 40.0);
+            if step == 10 {
+                assert!(
+                    res.is_none(),
+                    "horizon boundary must transition cleanly to Tier-2"
+                );
+            } else {
+                let (sc, lod, fade) = res.expect("mid-transition must stay active");
+                assert!(
+                    sc <= prev_scale + 1e-5,
+                    "scale must decay monotonically at d={d}, prev={prev_scale}, cur={sc}"
+                );
+                assert!(sc > 0.1, "scale must stay above crowd_vat.wesl 0.1 guard");
+                if step == 0 {
+                    assert_eq!(lod, 1);
+                    assert_eq!(fade, 255);
+                } else if step >= 6 {
+                    assert_eq!(lod, 2);
+                }
+                prev_scale = sc;
+            }
+        }
+        // Arena edge also fades smoothly instead of hard-popping
+        assert!(vat_tier1_to_tier2_transition(20.0, 0.0).is_none());
+        let (edge_mid, _, _) =
+            vat_tier1_to_tier2_transition(20.0, VAT_ARENA_EDGE_FADE_M * 0.5).unwrap();
+        assert!(edge_mid > 0.3 && edge_mid < 0.9);
     }
 }

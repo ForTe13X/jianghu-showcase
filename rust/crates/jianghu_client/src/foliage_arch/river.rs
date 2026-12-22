@@ -41,14 +41,15 @@ fn forks(willow: bool) -> ([(Vec3, f32); 5], [Fork; 5]) {
         ]
     };
     // Limb foot along the trunk, reach in XZ, elevation, spray size and
-    // counts. The lightest fork leaves a notch opposite the heavy limb.
+    // counts. Enriched willow crown & weeping drapes eliminate bare clay-tube silhouettes
+    // while keeping an asymmetric notch open toward the canal sightline.
     let shape = if willow {
         [
-            (0.30, 1.74, -0.55, 3.14, 1.04, 8, 4),
-            (0.61, 0.58, 1.19, 3.39, 0.80, 6, 2),
-            (0.40, -1.56, 0.84, 3.24, 0.96, 7, 4),
-            (0.74, -0.88, -1.20, 3.65, 0.86, 7, 3),
-            (0.96, 0.42, -0.44, 4.19, 0.92, 7, 0),
+            (0.28, 1.74, -0.55, 3.14, 1.06, 9, 5),
+            (0.58, 0.58, 1.19, 3.39, 0.84, 7, 4),
+            (0.38, -1.56, 0.84, 3.24, 0.98, 8, 5),
+            (0.72, -0.88, -1.20, 3.65, 0.88, 9, 5),
+            (0.95, 0.42, -0.44, 4.19, 0.94, 9, 3),
         ]
     } else {
         [
@@ -99,57 +100,70 @@ pub(super) fn grow(
         let focus = tip.lerp(crook, 0.22) - Vec3::Y * 0.13;
         let radii = Vec3::new(1.12, if willow { 0.68 } else { 0.88 }, 1.12) * spread;
         // Alternate inclined sprays off the spine. The first two nest in the
-        // crook. They fill the crown at its centre without closing the margin.
+        // crook to cloak the trunk fork, filling the crown without closing the margin.
         for i in 0..cluster {
             let f = i as f32 / (cluster - 1) as f32;
             let side = if i % 2 == 0 { 1. } else { -1. };
-            let fan = (0.31 + f * 0.76) * side;
-            let pitch = -0.12 + f * 0.73;
-            let size = (1.86 - f * 0.64) * spread;
+            let fan = (0.28 + f * 0.78) * side;
+            let pitch = -0.14 + f * 0.74;
+            let size = if willow {
+                (2.04 - f * 0.62) * spread
+            } else {
+                (1.86 - f * 0.64) * spread
+            };
             let pigment = if willow {
-                [0.91, 1.04, 0.85]
+                [0.86, 1.06, 0.80]
             } else {
                 [1.09, 1.02, 0.74]
             };
-            let lift = (if willow { 0.57 } else { 0.69 }) * (1. - (f * 2. - 0.72).abs());
+            let lift = (if willow { 0.56 } else { 0.69 }) * (1. - (f * 2. - 0.72).abs());
             let k = (0.85 + 0.32 * lift + 0.045 * side + (b % 3) as f32 * 0.04) * (0.9 + 0.1 * f);
+            let spine_t = if willow {
+                0.12 + f * 1.18
+            } else {
+                0.24 + f * 1.20
+            };
             spray(Spray {
-                centre: crook.lerp(tip, 0.24 + f * 1.20)
-                    + (tangent * (fan * 0.51) + Vec3::Y * (lift + 0.11 + side * 0.075)) * spread,
+                centre: crook.lerp(tip, spine_t)
+                    + (tangent * (fan * 0.50) + Vec3::Y * (lift + 0.10 + side * 0.075)) * spread,
                 rotation: Quat::from_euler(EulerRot::YZX, yaw - fan * 0.56, -pitch, 0.53 * side),
-                size: Vec2::new(size, size * 0.89),
-                bend: 0.23 * spread,
+                size: Vec2::new(size, size * 0.91),
+                bend: (if willow { 0.26 } else { 0.23 }) * spread,
                 focus,
                 radii,
                 pigment: pigment.map(|v| v * k),
             });
         }
-        // Vertical leaf sprays hang in loose groups at distinct heights.
+        // Vertical weeping willow leaf curtains hang in layered tiers from every fork tip.
         // Anchor the middle of the top edge after the card's camber is applied.
         for i in 0..hang {
-            let f = i as f32 / (hang - 1) as f32 - 0.5;
+            let f = if hang > 1 {
+                i as f32 / (hang - 1) as f32 - 0.5
+            } else {
+                0.0
+            };
             let k = ((i + 2 * b) % 4) as f32 / 3.;
             let anchor = tip
-                + (tangent * (1.24 * f)
-                    + outward * (0.24 - f.abs() * 0.55)
-                    + Vec3::Y * (0.13 + 0.08 * k))
+                + (tangent * (1.18 * f)
+                    + outward * (0.20 - f.abs() * 0.48)
+                    + Vec3::Y * (0.14 + 0.08 * k))
                     * spread;
             let rotation = Quat::from_euler(
                 EulerRot::YXZ,
-                yaw + std::f32::consts::FRAC_PI_2 - f * 0.63,
-                1.29 + 0.25 * k,
-                f * 0.22,
+                yaw + std::f32::consts::FRAC_PI_2 - f * 0.60,
+                1.31 + 0.22 * k,
+                f * 0.20,
             );
-            let bend = 0.13;
-            let size = Vec2::new(0.79 + 0.24 * k, (1.68 + 0.79 * k) * spread);
+            let bend = 0.16;
+            let size = Vec2::new(0.94 + 0.28 * k, (1.88 + 0.62 * k) * spread);
             spray(Spray {
                 centre: anchor - rotation * Vec3::new(0., -0.225 * bend, -0.5 * size.y),
                 rotation,
                 size,
                 bend,
-                focus: focus - Vec3::Y * 0.54,
-                radii: Vec3::new(radii.x, 1.55, radii.z),
-                pigment: [0.82 + k * 0.16, 0.94 + k * 0.14, 0.77 + k * 0.11],
+                focus: focus - Vec3::Y * 0.58,
+                radii: Vec3::new(radii.x, 1.58, radii.z),
+                pigment: [0.80 + k * 0.16, 0.96 + k * 0.14, 0.74 + k * 0.11],
             });
         }
     }
@@ -194,9 +208,15 @@ mod tests {
 
     #[test]
     fn qinghe_river_leaves_keep_the_bank_open_with_fewer_cards() {
-        for (kind, limit) in [(TreeKind::Willow, 192), (TreeKind::Ginkgo, 164)] {
+        for (kind, min_tris, max_tris) in
+            [(TreeKind::Willow, 224, 264), (TreeKind::Ginkgo, 140, 164)]
+        {
             let (wood, leaves) = build_botanical_tree_meshes(kind);
-            assert!(leaves.indices().unwrap().len() <= 3 * limit);
+            let leaf_tris = leaves.indices().unwrap().len() / 3;
+            assert!(
+                (min_tris..=max_tris).contains(&leaf_tris),
+                "{kind:?} leaf tris {leaf_tris} outside [{min_tris}, {max_tris}]"
+            );
             assert!(wood.indices().unwrap().len() <= 3 * 184);
             for m in [&wood, &leaves] {
                 let Some(VertexAttributeValues::Float32x3(ns)) =

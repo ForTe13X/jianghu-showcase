@@ -32,6 +32,16 @@ pub const TOTAL_LAIR_GUARDS: usize = LEGEND_BOSS_COUNT * GUARDS_PER_LAIR;
 pub const COVER_PER_LAIR: usize = 4;
 pub const TOTAL_LAIR_COVER: usize = LEGEND_BOSS_COUNT * COVER_PER_LAIR;
 
+/// Exact deterministic integer Euclidean distance (`floor(sqrt(dx^2 + dz^2))`) in millimeters,
+/// saturating cleanly to `i32::MAX` without floating-point math or overflow.
+#[inline]
+fn isqrt_dist_mm(dx: i64, dz: i64) -> i32 {
+    let ax = dx.unsigned_abs();
+    let az = dz.unsigned_abs();
+    let dist2 = ax.saturating_mul(ax).saturating_add(az.saturating_mul(az));
+    u64::isqrt(dist2).min(i32::MAX as u64) as i32
+}
+
 /// Four distinct tactical enemy squad archetypes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -484,8 +494,10 @@ impl EnemySquadsLairsState {
 
             let dx = player_x - g.x_mm;
             let dz = player_z - g.z_mm;
-            let dist_mm = ((i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz)) as f64)
-                .sqrt() as i32;
+            let dist_mm = isqrt_dist_mm(
+                i64::from(player_x) - i64::from(g.x_mm),
+                i64::from(player_z) - i64::from(g.z_mm),
+            );
             let yaw_to_player = atan2_u16(dx, dz);
 
             // Mikiri counter window against SpearPhalanx `PerilousThrust`!
@@ -800,5 +812,12 @@ mod tests {
             "Destructible arena pillars/braziers must shatter"
         );
         assert!(a.squad_kills >= 2);
+    }
+
+    #[test]
+    fn enemy_squads_isqrt_dist_mm_handles_edge_cases() {
+        assert_eq!(isqrt_dist_mm(0, 0), 0);
+        assert_eq!(isqrt_dist_mm(-6_000, 8_000), 10_000);
+        assert_eq!(isqrt_dist_mm(i64::MIN, 0), i32::MAX);
     }
 }

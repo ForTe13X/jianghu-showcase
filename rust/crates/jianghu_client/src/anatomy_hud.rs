@@ -101,17 +101,20 @@ pub fn spawn_song_anatomy_hud(commands: &mut Commands, asset_server: &AssetServe
             SongAnatomyHudRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(148.0),
+                top: Val::Px(116.0),
                 left: Val::Px(24.0),
-                width: Val::Px(564.0),
+                width: Val::Px(620.0),
+                max_width: Val::Percent(52.0),
+                max_height: Val::Percent(78.0),
                 padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(5.0),
+                row_gap: Val::Px(4.0),
                 border: UiRect::all(Val::Px(1.0)),
+                overflow: Overflow::scroll_y(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.042, 0.052, 0.068, 0.80)),
-            BorderColor::all(Color::srgba(0.84, 0.69, 0.36, 0.62)),
+            BackgroundColor(Color::srgba(0.042, 0.052, 0.068, 0.86)),
+            BorderColor::all(Color::srgba(0.84, 0.69, 0.36, 0.68)),
             Visibility::Hidden,
             GlobalZIndex(26),
         ))
@@ -119,28 +122,29 @@ pub fn spawn_song_anatomy_hud(commands: &mut Commands, asset_server: &AssetServe
             root.spawn((
                 SongAnatomyHudTitle,
                 Text::new("江湖实态遥测与缺口总账 [F12]"),
-                tf_title(15.0),
+                tf_title(14.5),
                 TextColor(Color::srgb(0.95, 0.84, 0.56)),
                 shadow,
             ));
             root.spawn((
                 SongAnatomyHudTabs,
                 Text::new("[1 十三哲] | 2 宋宴御榜 | 3 十二时辰 | 4 盾卫溯源 | 5 进度缺口"),
-                tf_body(11.6),
+                tf_body(11.2),
                 TextColor(Color::srgb(0.68, 0.88, 0.82)),
                 shadow,
             ));
             root.spawn((
                 SongAnatomyHudBody,
                 Text::new("..."),
-                tf_body(11.6),
+                tf_body(11.0),
+                TextLayout::linebreak(LineBreak::WordOrCharacter),
                 TextColor(Color::srgb(0.92, 0.93, 0.91)),
                 shadow,
             ));
             root.spawn((
                 SongAnatomyHudFooter,
                 Text::new(anatomy_hud_footer(jianghu_core::UiLocale::default())),
-                tf_body(10.2),
+                tf_body(10.0),
                 TextColor(Color::srgb(0.72, 0.74, 0.72)),
                 shadow,
             ));
@@ -596,20 +600,40 @@ mod tests {
                 assert!(tabs.contains("[5 进度缺口]"));
                 assert!(body.contains("待闭环中度缺口"));
                 assert!(body.contains("防虚高"));
+                assert!(
+                    !body.contains('…') && !body.contains("..."),
+                    "VIS-20: Tab 5 ZH gap list must not mid-word truncate: `{body}`"
+                );
+                for g_idx in 1..=usize::from(snap.rollup.moderate_gap_count) {
+                    assert!(
+                        body.contains(&format!("[{g_idx}]")),
+                        "VIS-20: Tab 5 ZH must list all open moderate gaps including [{g_idx}]"
+                    );
+                }
                 for line in body.lines() {
                     assert!(
                         line.chars().count() <= 54,
-                        "Tab 5 ZH line exceeds 564px budget: `{line}`"
+                        "Tab 5 ZH line exceeds card column budget: `{line}`"
                     );
                 }
             }
         }
-        // Verify Bilingual & En live switching on Tab 5 stays intact.
+        // Verify Bilingual & En live switching on Tab 5 stays intact and untruncated.
         let (title_bi, tabs_bi, body_bi) =
             format_song_anatomy_tab(&sim, &bio, 4, 0, jianghu_core::UiLocale::Bilingual);
         assert_eq!(title_bi, snap.format_anatomy_tab5_title());
         assert_eq!(body_bi, snap.format_anatomy_tab5_body());
         assert!(tabs_bi.contains("[5 Gaps & % · 缺口]"));
         assert!(body_bi.contains("Proxy Overstate"));
+        assert!(
+            !body_bi.contains("..."),
+            "VIS-20: Tab 5 EN gap list must not mid-word truncate: `{body_bi}`"
+        );
+        for g_idx in 1..=usize::from(snap.rollup.moderate_gap_count) {
+            assert!(
+                body_bi.contains(&format!("[{g_idx}]")),
+                "VIS-20: Tab 5 EN must list all open moderate gaps including [{g_idx}]"
+            );
+        }
     }
 }

@@ -28,7 +28,7 @@ use std::{
 
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 use jianghu_core::{ViewModeOption, validate_persistence_path};
-use jianghu_sim::{SimWorld, WeatherRegime};
+use jianghu_sim::{PlayerIntent, SimWorld, WeatherRegime};
 use jianghu_world::{
     WorldRegionId,
     spec_plane::{
@@ -53,8 +53,8 @@ pub const DEFAULT_SPEC_REL_PATH: &str = "rust/assets/specs/m104_dual_view_option
 pub const DEFAULT_PRESETS_REL_PATH: &str = "rust/assets/specs/camera_presets.json";
 /// Live disk polling cadence in Bevy `Update` frames (~0.5 s at 60 Hz).
 pub const HOT_RELOAD_POLL_INTERVAL_FRAMES: u32 = 30;
-/// Hold duration (ticks at 60 Hz) for spec-driven weather overrides.
-const SPEC_WEATHER_HOLD_TICKS: u32 = 72_000;
+/// Minimum remaining hold ticks before spec playback re-dispatches a weather `PlayerIntent`.
+const SPEC_WEATHER_REFRESH_THRESHOLD_TICKS: u32 = 600;
 
 /// Active runtime playback mode when `SpecPlaybackState::active == true`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -686,10 +686,27 @@ pub fn apply_spec_playback_step(
     let beat_changed = state.last_applied_beat_idx != beat_idx;
     let trigger_transition = just_activated || just_reloaded || preset_changed || beat_changed;
 
-    // 1. Region residency: travel deterministically only when switching to a different Song region.
+    // 1. Region residency & weather: route strictly through `SimWorld::step(PlayerIntent)` reducer
+    //    so spec playback never performs direct non-reducer `SimWorld` mutations.
     let target_region = WorldRegionId::from_u8(preset.region_id);
+    let target_regime = spec_weather_to_regime(preset.weather_id);
+    let mut spec_intent = PlayerIntent::default();
+    let mut dispatch_intent = false;
     if sim.active_region != target_region {
-        sim.travel_to_region(target_region);
+        spec_intent.travel_region = Some(target_region as u8);
+        dispatch_intent = true;
+    }
+    if sim.weather.regime != target_regime
+        || (trigger_transition
+            && sim.weather.manual_override_ticks < SPEC_WEATHER_REFRESH_THRESHOLD_TICKS)
+        || (sim.weather.manual_override_ticks > 0
+            && sim.weather.manual_override_ticks < SPEC_WEATHER_REFRESH_THRESHOLD_TICKS / 2)
+    {
+        spec_intent.set_weather = Some(target_regime as u8);
+        dispatch_intent = true;
+    }
+    if dispatch_intent {
+        sim.step(spec_intent);
     }
 
     // 2. CameraMode + CameraRig (`eye`/`look`/`fov`/`zoom`/ISO orbit).
@@ -734,20 +751,10 @@ pub fn apply_spec_playback_step(
         .archviz_card_policy
         .should_show_card(view_opt);
 
-    // 4. TimeOfDay & deterministic solar clock (`time_of_day_bps`: 0..=10_000 -> 0.0..=1.0).
+    // 4. Visual TimeOfDay lighting preview (`time_of_day_bps`: 0..=10_000 -> 0.0..=1.0).
     let phase = (f32::from(preset.time_of_day_bps) / 10_000.0).clamp(0.0, 1.0);
     tod.phase = phase;
     tod.target_phase = phase;
-    sim.set_solar_clock(sim.day_count.max(1), phase);
-
-    // 5. SimWorld.weather (`weather_id`: 0..=4 -> WeatherRegime).
-    let target_regime = spec_weather_to_regime(preset.weather_id);
-    if sim.weather.regime != target_regime {
-        sim.weather
-            .set_regime(target_regime, SPEC_WEATHER_HOLD_TICKS);
-    } else if sim.weather.manual_override_ticks < 600 {
-        sim.weather.manual_override_ticks = SPEC_WEATHER_HOLD_TICKS;
-    }
 
     // 6. Optional `[O]` Options Drawer / `[M]` World Map / `[F12]` Anatomy HUD beat triggers.
     // Applied on beat/preset change, activation, or live hot-reload so users can still toggle `[O]`
@@ -815,10 +822,10 @@ pub fn sync_spec_hot_reload_and_playback(
         return;
     }
 
+    // 1. Live keyboard toggles require a focused primary window, while active `--spec-play`
+    //    playback and hot-reload polling continue deterministically even offscreen / unfocused.
     use crate::live_input::{FunctionSix, function_six};
-    if !window_q.single().is_ok_and(|win| win.focused) {
-        return;
-    }
+    let focused = window_q.single().is_ok_and(|win| win.focused);
     // Only start a preview from free play. A preview can show its
     // own menu or map, so the stop command always remains available.
     let free = !ui.options_state.is_modal_blocking()
@@ -827,7 +834,7 @@ pub fn sync_spec_hot_reload_and_playback(
         && !ui.pending.as_deref().is_some_and(|p| p.map_open)
         && !ui.anatomy_hud.open;
     let reserved = playback.reserved_by_player || SpecPlaybackState::route_busy(&sim_res.0);
-    if !reserved && (playback.active || free) {
+    if focused && !reserved && (playback.active || free) {
         match function_six(&keys) {
             Some(FunctionSix::TogglePlayback) => playback.toggle_active(),
             Some(FunctionSix::NextPreset) => playback.cycle_next_preset(),
@@ -883,7 +890,12 @@ mod tests {
     }
 
     fn unique_e_tmp_spec_path(tag: &str) -> PathBuf {
-        let dir = PathBuf::from(r"E:\tmp\jianghu");
+        let base = std::env::temp_dir().join("jianghu");
+        let dir = if validate_spec_file_path(&base).is_ok() {
+            base
+        } else {
+            repo_root_dir().join("rust/target/spec_test_tmp")
+        };
         let _ = std::fs::create_dir_all(&dir);
         let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
         dir.join(format!(
@@ -1426,5 +1438,103 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn offscreen_and_unfocused_spec_play_advances_deterministically_while_blocking_unfocused_hotkeys()
+     {
+        let repo = repo_root_dir();
+
+        // 1. Unfocused window with `--spec-play` (`active == true`) MUST execute beats & weather/camera updates.
+        let playback = SpecPlaybackState::from_launch(&repo, None, true);
+        let mut world = build_headless_world(playback, UserOptions::default());
+        {
+            let mut q = world.query_filtered::<&mut Window, With<PrimaryWindow>>();
+            q.single_mut(&mut world).unwrap().focused = false;
+        }
+        world.resource_mut::<SpecPlaybackState>().current_frame = 94; // Beat 2: ArchVizDev FOV 58
+        run_frame_with_keys(&mut world, &[]);
+        assert_eq!(
+            world.resource::<SpecPlaybackState>().current_frame,
+            95,
+            "unfocused --spec-play must still advance timeline frames"
+        );
+        assert_eq!(
+            *world.resource::<CameraMode>(),
+            CameraMode::ArchVizPerspective
+        );
+        assert!(world.resource::<CameraRig>().archviz_pose.is_some());
+
+        // 2. Headless / offscreen world with NO PrimaryWindow entity MUST also advance `--spec-play`.
+        let mut headless = build_headless_world(
+            SpecPlaybackState::from_launch(&repo, None, true),
+            UserOptions::default(),
+        );
+        let win_entities: Vec<Entity> = headless
+            .query_filtered::<Entity, With<PrimaryWindow>>()
+            .iter(&headless)
+            .collect();
+        for ent in win_entities {
+            headless.despawn(ent);
+        }
+        headless.resource_mut::<SpecPlaybackState>().current_frame = 732; // Beat 13: JiangnanRain
+        run_frame_with_keys(&mut headless, &[]);
+        assert_eq!(headless.resource::<SpecPlaybackState>().current_frame, 733);
+        assert_eq!(
+            headless.resource::<SimRes>().0.weather.regime,
+            WeatherRegime::JiangnanRain
+        );
+
+        // 3. Unfocused window with `active == false` MUST still ignore `[Ctrl+F6]` hotkey presses.
+        let mut unfocused_idle = build_headless_world(
+            SpecPlaybackState::from_launch(&repo, None, false),
+            UserOptions::default(),
+        );
+        {
+            let mut q = unfocused_idle.query_filtered::<&mut Window, With<PrimaryWindow>>();
+            q.single_mut(&mut unfocused_idle).unwrap().focused = false;
+        }
+        run_frame_with_keys(&mut unfocused_idle, &[KeyCode::ControlLeft, KeyCode::F6]);
+        assert!(
+            !unfocused_idle.resource::<SpecPlaybackState>().active,
+            "unfocused keyboard [Ctrl+F6] must not activate playback"
+        );
+    }
+
+    #[test]
+    fn spec_playback_routes_sim_changes_strictly_through_reducer_without_direct_field_writes() {
+        let src = include_str!("spec_playback.rs");
+        let runtime_src = src.split("#[cfg(test)]").next().unwrap_or(src);
+        assert!(
+            !runtime_src.contains("sim.weather.set_regime"),
+            "spec_playback runtime must route weather through SimWorld::step(PlayerIntent)"
+        );
+        assert!(
+            !runtime_src.contains("sim.weather.manual_override_ticks ="),
+            "spec_playback runtime must not poke sim.weather.manual_override_ticks directly"
+        );
+        assert!(
+            !runtime_src.contains("sim.travel_to_region"),
+            "spec_playback runtime must route travel through SimWorld::step(PlayerIntent)"
+        );
+        assert!(
+            !runtime_src.contains("sim.set_solar_clock"),
+            "spec_playback runtime must not mutate sim solar clock outside reducer"
+        );
+
+        let repo = repo_root_dir();
+        let mut playback = SpecPlaybackState::from_launch(&repo, None, true);
+        playback.current_frame = 732; // Beat 13: JiangnanRain
+        let mut world = build_headless_world(playback, UserOptions::default());
+        let tick_before = world.resource::<SimRes>().0.tick;
+        run_frame_with_keys(&mut world, &[]);
+        assert_eq!(
+            world.resource::<SimRes>().0.weather.regime,
+            WeatherRegime::JiangnanRain
+        );
+        assert!(
+            world.resource::<SimRes>().0.tick > tick_before,
+            "weather override must be applied through SimWorld::step reducer"
+        );
     }
 }

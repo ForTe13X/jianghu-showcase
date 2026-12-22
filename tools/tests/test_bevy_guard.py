@@ -30,8 +30,9 @@ def python(code, *args):
 @unittest.skipUnless(os.name == "nt", "Windows job objects")
 class WindowsOwnership(unittest.TestCase):
     def setUp(self):
-        guard.require_file(Path(sys.executable))
-        scratch = guard.checked(Path(os.environ["TEMP"]))
+        guard.require_executable(Path(sys.executable))
+        scratch = guard.resolve_temp_dir()
+        scratch.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(prefix="bevy-guard-", dir=scratch)
         self.addCleanup(self.temp.cleanup)
         self.file = Path(self.temp.name) / "清河 guard.txt"
@@ -199,9 +200,12 @@ run(sys.argv[1:], 7, 256)
         self.assert_exited(int(self.file.read_text()))
 
     def test_reject_unsafe_launch_before_creating_child(self):
-        for path in (r"C:\blocked", r"D:\blocked", r"\\server\share", r"E:\x\..\y", r"E:x"):
+        for path in (r"C:\blocked", r"\\server\share", r"E:\x\..\y", r"E:x", r"E:\bad:stream"):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 guard.checked(Path(path))
+        for path in (r"\\server\share\tool.exe", r"E:\x\..\tool.exe", r"E:tool.exe"):
+            with self.subTest(exe_path=path), self.assertRaises(ValueError):
+                guard.checked_executable(Path(path))
         with self.assertRaises(ValueError):
             job.run(["cargo.exe"], 1, 256)
         for t, m in ((0, 256), (90000, 256), (1, 0), (1, 9999999)):
@@ -210,7 +214,16 @@ run(sys.argv[1:], 7, 256)
         self.assertFalse(self.file.exists())
 
     def test_capture_backend_only_defaults_for_recording(self):
-        with mock.patch.dict(os.environ):
+        fake_bin = Path(self.temp.name) / "fake_bin"
+        fake_bin.mkdir()
+        for name in ("cargo.exe", "rustc.exe", "ffmpeg.exe", "ffprobe.exe"):
+            (fake_bin / name).write_bytes(b"stub")
+        with mock.patch.dict(os.environ, {
+            "JIANGHU_RUST_BIN": str(fake_bin),
+            "JIANGHU_FFMPEG": str(fake_bin / "ffmpeg.exe"),
+            "JIANGHU_FFPROBE": str(fake_bin / "ffprobe.exe"),
+            "JIANGHU_TEMP": str(Path(self.temp.name) / "t"),
+        }):
             guard.configure("adapter from test")
             os.environ.pop("WGPU_BACKEND", None)
             guard.command("cargo", ["run", "--", "--play"])
@@ -223,35 +236,70 @@ run(sys.argv[1:], 7, 256)
             self.assertEqual(os.environ["WGPU_BACKEND"], "dx12")
 
     def test_direct_cargo_defaults_are_serial_and_overridable(self):
-        import tomllib
+        import re
 
         config = guard.REPO / ".cargo" / "config.toml"
+        try:
+            import tomllib  # Python 3.11+
+        except ModuleNotFoundError:
+            text = config.read_text(encoding="utf-8")
+            self.assertRegex(text, r"(?ms)^\[build\].*?^\s*jobs\s*=\s*1\b")
+            self.assertRegex(text, r'(?ms)^\[env\].*?^\s*RUST_TEST_THREADS\s*=\s*"1"')
+            return
         with config.open("rb") as stream:
             settings = tomllib.load(stream)
         self.assertEqual(settings["build"]["jobs"], 1)
         self.assertEqual(settings["env"]["RUST_TEST_THREADS"], "1")
 
-    def test_environment_is_bounded_and_no_system_fallback(self):
-        with mock.patch.dict(os.environ, {"RUSTC_WRAPPER": r"C:\injected", "RAYON_NUM_THREADS": "64"}):
+    def test_environment_is_bounded_and_off_system_drive(self):
+        fake_bin = Path(self.temp.name) / "fake_env_bin"
+        fake_bin.mkdir()
+        for name in ("cargo.exe", "rustc.exe", "ffmpeg.exe", "ffprobe.exe", "blender.exe"):
+            (fake_bin / name).write_bytes(b"stub")
+        with mock.patch.dict(os.environ, {
+            "RUSTC_WRAPPER": r"C:\injected",
+            "RAYON_NUM_THREADS": "64",
+            "JIANGHU_RUST_BIN": str(fake_bin),
+            "JIANGHU_FFMPEG": str(fake_bin / "ffmpeg.exe"),
+            "JIANGHU_FFPROBE": str(fake_bin / "ffprobe.exe"),
+            "BLENDER_EXE": str(fake_bin / "blender.exe"),
+            "JIANGHU_TEMP": str(Path(self.temp.name) / "env_temp"),
+        }):
             guard.configure("adapter from test")
             for key in ("CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "RAYON_NUM_THREADS",
                         "NUMBER_OF_PROCESSORS", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS"):
                 self.assertEqual(os.environ[key], "1")
             self.assertNotIn("RUSTC_WRAPPER", os.environ)
-            for key in ("PATH", "LIB", "INCLUDE", "HOME", "USERPROFILE", "TEMP", "RUSTC",
-                        "CARGO_TARGET_DIR", "APPDATA", "JIANGHU_FFMPEG"):
-                for item in os.environ[key].split(os.pathsep):
-                    guard.checked(Path(item))
+            # All writable/cache/build/temp paths MUST stay strictly off system drive C:
+            for key in ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP",
+                        "TMPDIR", "CARGO_HOME", "CARGO_TARGET_DIR", "RUSTUP_HOME",
+                        "CUDA_CACHE_PATH", "DXVK_STATE_CACHE_PATH"):
+                guard.checked(Path(os.environ[key]))
+            for item in os.environ["PATH"].split(os.pathsep):
+                guard.checked_executable(Path(item))
             self.assertEqual(os.environ["WGPU_ADAPTER_NAME"], "adapter from test")
-            with mock.patch.dict(os.environ, {"JIANGHU_FFMPEG": r"D:\ffmpeg.exe"}):
+            self.assertEqual(guard.find_blender(), fake_bin / "blender.exe")
+            self.assertEqual(guard.command("blender", ["--version"])[0], str(fake_bin / "blender.exe"))
+            with mock.patch.dict(os.environ, {"JIANGHU_FFMPEG": r"\\server\share\ffmpeg.exe"}):
                 with self.assertRaises(ValueError):
                     guard.command("ffmpeg", ["input", "output"])
+            with mock.patch.dict(os.environ, {"JIANGHU_FFMPEG": str(fake_bin / "missing_ffmpeg.exe")}):
+                with self.assertRaises(FileNotFoundError):
+                    guard.command("ffmpeg", ["input", "output"])
+
+    def test_resolve_temp_dir_never_returns_system_drive_c(self):
+        with mock.patch.dict(os.environ, {"TEMP": r"C:\Users\Administrator\AppData\Local\Temp", "TMP": r"C:\Temp"}, clear=False):
+            os.environ.pop("JIANGHU_TEMP", None)
+            resolved = guard.resolve_temp_dir()
+            self.assertNotEqual(resolved.drive.upper(), guard.SYSTEM_DRIVE)
+            guard.checked(resolved)
 
 
 @unittest.skipUnless(os.name == "nt", "Windows launcher")
 class Publication(unittest.TestCase):
     def setUp(self):
-        scratch = guard.checked(Path(os.environ["TEMP"]))
+        scratch = guard.resolve_temp_dir()
+        scratch.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(prefix="bevy-publish-", dir=scratch)
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name) / "清河 frames"
@@ -456,7 +504,8 @@ class Continuity(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt", "Windows launcher")
 class StorageFixtures(unittest.TestCase):
     def setUp(self):
-        base = guard.checked(Path(os.environ["TEMP"]))
+        base = guard.resolve_temp_dir()
+        base.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(prefix="bevy-storage-test-", dir=base)
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name)

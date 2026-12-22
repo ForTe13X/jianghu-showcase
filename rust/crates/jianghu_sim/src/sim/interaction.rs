@@ -2,9 +2,11 @@
 //! Indices live only for the current invocation, never across simulation
 //! steps, save files or changes of region. A refusal also owns the press.
 use super::*;
+use crate::empire_transit::ConvoyStatus;
 use crate::maritime_voyage::MaritimeRouteId;
 use crate::mountain_trials::MountainBossKind;
 use crate::open_road::RoadStop;
+use crate::wuxia_boss_gauntlet::WuxiaLegendBossId;
 
 // A preview is never an instruction. The reducer resolves the next
 // press against the live world and never accepts a cached index from UI.
@@ -41,20 +43,38 @@ impl StreetCue {
 }
 
 #[derive(Clone, Copy)]
+enum CitadelUse {
+    Shortcut(u8),
+    VaultChest(u8),
+    Balcony,
+    IronPagodaBoss,
+}
+
+#[derive(Clone, Copy)]
 enum Interaction {
     Ferry,
     Tomb(TombUse),
+    OuterCryptInside(u8),
     Chest(usize),
     Lever(usize),
     Beacon(usize),
     Clue(usize),
     Harvest(usize),
     Inn,
+    Citadel(CitadelUse),
     Road(RoadStop),
     Trial(MountainBossKind),
     Voyage(MaritimeRouteId),
     Post(usize),
     Convoy(u8),
+    LegendStele(WuxiaLegendBossId),
+    OuterBoss(u8),
+    OuterCrypt(u8),
+    BountyBoard,
+    CulinaryStove,
+    BanquetHall(u8),
+    Festival(u8),
+    NarrativeExam(u8),
     LockedGate(u8),
 }
 
@@ -156,6 +176,9 @@ impl SimWorld {
         if self.active_tomb.active_inside {
             return None;
         }
+        if let Some(cid) = self.outer_bosses_crypts.active_crypt_idx {
+            return Some(OuterCryptInside(cid));
+        }
         if let Some(i) = self.chest_in_reach() {
             return Some(Chest(i));
         }
@@ -205,6 +228,60 @@ impl SimWorld {
         if self.has_nearby_inn_bed(room) {
             return Some(Inn);
         }
+        if self.active_region == WorldRegionId::YanyunPass {
+            let mut best: Option<(i64, CitadelUse)> = None;
+            let mut offer = |x: i32, z: i32, y: i32, r: i32, y_tol: i32, target: CitadelUse| {
+                let d = d2(at, (x, z));
+                if (p.elevation_mm - y).abs() <= y_tol
+                    && d <= i64::from(r).pow(2)
+                    && best.is_none_or(|(bd, _)| d < bd)
+                {
+                    best = Some((d, target));
+                }
+            };
+            for ch in &self.citadel_raid.chests {
+                if !ch.opened {
+                    offer(
+                        ch.x_mm,
+                        ch.z_mm,
+                        ch.y_mm,
+                        3_600,
+                        3_200,
+                        CitadelUse::VaultChest(ch.id),
+                    );
+                }
+            }
+            for sc in &self.citadel_raid.shortcuts {
+                let r = if sc.unlocked { 2_200 } else { 4_200 };
+                offer(
+                    sc.x_mm,
+                    sc.z_mm,
+                    sc.y_mm,
+                    r,
+                    3_200,
+                    CitadelUse::Shortcut(sc.id),
+                );
+            }
+            for b in &self.citadel_raid.balconies {
+                if !b.collapsed {
+                    offer(b.x_mm, b.z_mm, b.y_mm, 4_800, 3_600, CitadelUse::Balcony);
+                }
+            }
+            let boss = self.citadel_raid.iron_pagoda_boss;
+            if !boss.defeated {
+                offer(
+                    boss.x_mm,
+                    boss.z_mm,
+                    boss.y_mm,
+                    5_400,
+                    3_600,
+                    CitadelUse::IronPagodaBoss,
+                );
+            }
+            if let Some((_, target)) = best {
+                return Some(Citadel(target));
+            }
+        }
         if !ground {
             return None;
         }
@@ -242,6 +319,134 @@ impl SimWorld {
             9_500,
         ) {
             return Some(Convoy(id));
+        }
+        // M80: Legend Boss challenge steles across all 6 tiered arenas
+        if self.wuxia_gauntlet.active_boss().is_none()
+            && let Some(kind) = WuxiaLegendBossId::ALL.into_iter().find(|k| {
+                let (cx, cz, elev) = k.arena_center_mm();
+                near(cx, cz, 4_200) && (p.elevation_mm - elev).abs() <= 4_500
+            })
+        {
+            return Some(LegendStele(kind));
+        }
+        // M106: Outer Wave 4–5B bespoke Frontier Bosses & Secret Underground Crypt entrances
+        if let Some(idx) = self.outer_bosses_crypts.bosses.iter().position(|b| {
+            b.region == self.active_region
+                && !b.defeated
+                && !b.engaged
+                && near(b.x_mm, b.z_mm, 4_800)
+                && (p.elevation_mm - b.elev_mm).abs() <= 4_500
+        }) {
+            return Some(OuterBoss(idx as u8));
+        }
+        if let Some(idx) = self.outer_bosses_crypts.crypts.iter().position(|c| {
+            c.region == self.active_region
+                && near(c.entrance_x_mm, c.entrance_z_mm, 3_600)
+                && (p.elevation_mm - c.surface_elev_mm).abs() <= 4_500
+        }) {
+            return Some(OuterCrypt(idx as u8));
+        }
+        // M95: Imperial Bounty Notice Boards (Qinghe Canal Board/Scales & Bianjing Boulevard)
+        let near_bounty = (self.active_region == WorldRegionId::QingheTown
+            && (near(
+                jianghu_world::qinghe::BOARD.centre.0,
+                jianghu_world::qinghe::BOARD.centre.1,
+                2_600,
+            ) || near(
+                jianghu_world::qinghe::SCALES.centre.0,
+                jianghu_world::qinghe::SCALES.centre.1,
+                2_600,
+            )))
+            || (self.active_region == WorldRegionId::BianjingMetro
+                && near(109_200, 110_000, 3_400));
+        if near_bounty {
+            return Some(BountyBoard);
+        }
+        // M90: Culinary Wok & Cooking Stoves (Qinghe Canal Wok/Tureen, Qixia Courtyard, or intact stove prop)
+        let near_culinary = (self.active_region == WorldRegionId::QingheTown
+            && (near(845, 10_650, 2_600)
+                || near(1_990, 10_650, 2_600)
+                || near(18_200, 25_800, 3_000)))
+            || self.scene.props.iter().any(|prop| {
+                !prop.is_destroyed
+                    && prop.kind == PropKind::TeaKettleStove
+                    && near(prop.x_mm, prop.z_mm, 2_200)
+                    && self.clear_reach(prop.x_mm, prop.z_mm)
+            });
+        if near_culinary {
+            return Some(CulinaryStove);
+        }
+        // M92: Seasonal Banquet Halls (Qinghe Judges Dais, Bianjing Fanlou, Lin'an Terrace, or BanquetTable)
+        if self.active_region == WorldRegionId::QingheTown && near(8_700, 10_665, 2_600) {
+            return Some(BanquetHall(0));
+        }
+        if self.active_region == WorldRegionId::BianjingMetro && near(109_700, 103_400, 3_400) {
+            return Some(BanquetHall(1));
+        }
+        if self.active_region == WorldRegionId::LinanWestLake && near(1_862_000, 2_216_000, 3_400) {
+            return Some(BanquetHall(2));
+        }
+        if self.scene.props.iter().any(|prop| {
+            !prop.is_destroyed
+                && prop.kind == PropKind::BanquetTable
+                && near(prop.x_mm, prop.z_mm, 2_400)
+                && self.clear_reach(prop.x_mm, prop.z_mm)
+        }) {
+            let venue = match self.active_region {
+                WorldRegionId::BianjingMetro => 1,
+                WorldRegionId::LinanWestLake => 2,
+                _ => 0,
+            };
+            return Some(BanquetHall(venue));
+        }
+        // M84: Interactive Festival Stations (1=Yangzhou Lantern Boat, 2=Wishing Lantern, 3=Chabaixi, 4=Blessing)
+        if self.active_region == WorldRegionId::YangzhouCanal
+            && (self.festivals.boat_ride.boarded_boat_idx.is_some()
+                || near(2_089_500, 668_000, 3_600))
+        {
+            return Some(Festival(1));
+        }
+        let near_wishing_lantern = (self.active_region == WorldRegionId::QingheTown
+            && near(22_000, 39_500, 3_200))
+            || (self.active_region == WorldRegionId::LinanWestLake
+                && near(
+                    jianghu_world::linan::BRAZIER.0,
+                    jianghu_world::linan::BRAZIER.1,
+                    3_400,
+                ))
+            || (self.active_region == WorldRegionId::YangzhouCanal
+                && near(2_094_000, 672_500, 3_200));
+        if near_wishing_lantern {
+            return Some(Festival(2));
+        }
+        let near_chabaixi = (self.active_region == WorldRegionId::QingheTown
+            && near(28_500, 43_200, 3_400))
+            || (self.active_region == WorldRegionId::YangzhouCanal
+                && near(2_086_800, 666_500, 3_400))
+            || (self.active_region == WorldRegionId::LinanWestLake
+                && near(1_868_000, 2_212_000, 3_400));
+        if near_chabaixi {
+            return Some(Festival(3));
+        }
+        let near_blessing = (self.active_region == WorldRegionId::QingheTown
+            && near(24_500, 43_200, 2_400))
+            || (self.active_region == WorldRegionId::LinanWestLake
+                && near(
+                    jianghu_world::linan::EAST_STONE_LANTERN.0,
+                    jianghu_world::linan::EAST_STONE_LANTERN.1,
+                    3_000,
+                ));
+        if near_blessing {
+            return Some(Festival(4));
+        }
+        // M49: Imperial Exam Halls & Song Scholar Pavilions (`栖霞书院 / 汴京贡院 / 岳麓书院 / 白鹿洞书院`)
+        if let Some(venue) = NarrativeExamVenue::ALL.into_iter().find(|v| {
+            v.region() == self.active_region && {
+                let (vx, vz) = v.anchor_mm();
+                near(vx, vz, v.interact_radius_mm())
+            }
+        }) {
+            return Some(NarrativeExam(venue as u8));
         }
         // A closed gate explains a blocked path. Never let this replace
         // the preview of a reachable action.
@@ -290,6 +495,20 @@ impl SimWorld {
         let action = match self.interaction()? {
             Ferry => return Some(StreetCue::Crossing(self.festivals.west_pier)),
             Tomb(t) => return Some(self.describe_tomb(t)),
+            OuterCryptInside(cid) => {
+                let c = &self.outer_bosses_crypts.crypts[usize::from(cid)];
+                let cspec = &outer_boss_crypt_specs()[usize::from(cid)].crypt;
+                if c.cleared {
+                    format!("沿捷径重返地面 · {}", cspec.exit_shortcut_label_zh)
+                } else {
+                    format!(
+                        "探索外域暗窟 · {}（{}/{}室）",
+                        cspec.name_zh,
+                        self.outer_bosses_crypts.active_crypt_room_idx + 1,
+                        c.room_count
+                    )
+                }
+            }
             Chest(i) => {
                 let label = self.scene.chests[i].label_zh;
                 if self.is_chest_vault_sealed(i) {
@@ -315,6 +534,24 @@ impl SimWorld {
                 format!("采集 · {}（{}）", m.label_zh(), m.category_zh())
             }
             Inn => return Some(price("客栈投宿 · 安枕养神", LODGING)),
+            Citadel(cu) => match cu {
+                CitadelUse::Shortcut(id) => {
+                    let sc = self.citadel_raid.shortcuts[usize::from(id)];
+                    format!("镇岳轻功捷径 · {}", sc.label_zh)
+                }
+                CitadelUse::VaultChest(id) => {
+                    let ch = self.citadel_raid.chests[usize::from(id)];
+                    format!("开启镇岳战箱 · {}", ch.piece_name_zh)
+                }
+                CitadelUse::Balcony => "震塌敌楼木栈 · 破袭上层城垣".into(),
+                CitadelUse::IronPagodaBoss => {
+                    if self.citadel_raid.iron_pagoda_boss.awakened {
+                        "迎战镇岳铁浮屠 · 幽冥战尊".into()
+                    } else {
+                        "开启铁浮屠玄陵秘门".into()
+                    }
+                }
+            },
             Road(stop) => match stop {
                 RoadStop::TeaShed => return Some(price("十里茶棚 · 用茶歇脚", stop.price())),
                 RoadStop::VillageWell => "杏花村古井 · 免费汲水".into(),
@@ -336,7 +573,76 @@ impl SimWorld {
             }
             Convoy(id) => {
                 let c = self.empire_transit.convoys.get(usize::from(id))?;
-                format!("押运货物 · {}", c.name_zh)
+                if c.status == ConvoyStatus::Docking {
+                    let dest = if c.macro_outbound {
+                        c.dest_region
+                    } else {
+                        c.origin_region
+                    };
+                    format!("登乘渡行 · {} → 【{}】", c.name_zh, dest.name_zh())
+                } else {
+                    format!("押运货物 · {}（[Ctrl+V] 登乘渡行）", c.name_zh)
+                }
+            }
+            LegendStele(kind) => {
+                format!("挑战江湖宗师 · {}（{}）", kind.name_zh(), kind.tier_badge())
+            }
+            OuterBoss(idx) => {
+                let spec = &outer_boss_crypt_specs()[usize::from(idx)].boss;
+                format!(
+                    "挑战外域首领 · {}（{}）",
+                    spec.title_zh, spec.menpai_style_zh
+                )
+            }
+            OuterCrypt(idx) => {
+                let c = &self.outer_bosses_crypts.crypts[usize::from(idx)];
+                let cspec = &outer_boss_crypt_specs()[usize::from(idx)].crypt;
+                if c.discovered {
+                    format!("潜入外域暗窟 · {}", cspec.name_zh)
+                } else {
+                    format!(
+                        "触发暗窟机关（{}）· {}",
+                        cspec.trigger.label_zh(),
+                        cspec.name_zh
+                    )
+                }
+            }
+            BountyBoard => "查看御榜悬赏 · 揭榜领赏".into(),
+            CulinaryStove => format!("神级庖厨灶台 · {}", self.culinary_mastery.stage.label_zh()),
+            BanquetHall(venue) => format!(
+                "御宴食神大会 · {}",
+                crate::banquet_tournament::BanquetVenueId::from_u8(venue).name_zh()
+            ),
+            Festival(act) => match act {
+                1 => {
+                    if self.festivals.boat_ride.boarded_boat_idx.is_some() {
+                        "画舫灯船 · 靠岸下船".into()
+                    } else {
+                        "画舫灯船 · 登船夜游".into()
+                    }
+                }
+                2 => format!(
+                    "放飞祈福河灯 · {}",
+                    self.festivals.selected_blessing.label_zh()
+                ),
+                3 => format!(
+                    "茶百戏点茶 · 第{}击拂",
+                    (self.festivals.chabaixi_player.whisk_stage % 3) + 1
+                ),
+                _ => format!(
+                    "切换祈福愿景 · 当前「{}」",
+                    self.festivals.selected_blessing.label_zh()
+                ),
+            },
+            NarrativeExam(venue_u8) => {
+                let venue = NarrativeExamVenue::from_u8(venue_u8);
+                let passed = self.narrative_exam.passed_count();
+                let total = crate::narrative_exam::EXAM_INVARIANT_COUNT;
+                format!(
+                    "科举策试 · {}（当前：{} {passed}/{total}）",
+                    venue.name_zh(),
+                    self.narrative_exam.title().label_zh(),
+                )
             }
             LockedGate(id) => {
                 return Some(StreetCue::Refused(match id {
@@ -365,6 +671,14 @@ impl SimWorld {
             Tomb(t) => {
                 self.use_tomb_target(t);
             }
+            OuterCryptInside(cid) => {
+                let cleared = self.outer_bosses_crypts.crypts[usize::from(cid)].cleared;
+                intent.outer_boss_crypt_action.get_or_insert(if cleared {
+                    OuterBossCryptIntent::ExitCrypt
+                } else {
+                    OuterBossCryptIntent::AdvanceCryptRoom
+                });
+            }
             Chest(i) => {
                 self.open_chest(i);
             }
@@ -379,6 +693,22 @@ impl SimWorld {
                         [0.98, 0.62, 0.34],
                     );
                 }
+            }
+            Citadel(cu) => {
+                let act = match cu {
+                    CitadelUse::Shortcut(3) => 4,
+                    CitadelUse::Shortcut(_) => 1,
+                    CitadelUse::Balcony => 2,
+                    CitadelUse::VaultChest(_) => 3,
+                    CitadelUse::IronPagodaBoss => {
+                        if self.citadel_raid.iron_pagoda_boss.awakened {
+                            5
+                        } else {
+                            4
+                        }
+                    }
+                };
+                intent.citadel_action.get_or_insert(act);
             }
             Road(stop) => {
                 let Some(balance) = self.hero_build.copper_wen.checked_sub(stop.price()) else {
@@ -429,7 +759,52 @@ impl SimWorld {
             }
             Post(i) => self.travel_to_region(self.scene.wayposts[i].region.next()),
             Convoy(id) => {
-                intent.convoy_action.get_or_insert((id, 0));
+                let mode = self
+                    .empire_transit
+                    .convoys
+                    .get(usize::from(id))
+                    .map_or(0, |c| u8::from(c.status == ConvoyStatus::Docking));
+                intent.convoy_action.get_or_insert((id, mode));
+            }
+            LegendStele(kind) => {
+                intent.start_legend_duel.get_or_insert(kind as u8);
+            }
+            OuterBoss(idx) => {
+                intent
+                    .outer_boss_crypt_action
+                    .get_or_insert(OuterBossCryptIntent::EngageBoss(idx));
+            }
+            OuterCrypt(idx) => {
+                let discovered = self.outer_bosses_crypts.crypts[usize::from(idx)].discovered;
+                intent.outer_boss_crypt_action.get_or_insert(if discovered {
+                    OuterBossCryptIntent::EnterCrypt(idx)
+                } else {
+                    OuterBossCryptIntent::DiscoverCrypt(idx)
+                });
+            }
+            BountyBoard => {
+                intent.bounty_action.get_or_insert(40);
+            }
+            CulinaryStove => {
+                intent.culinary_action.get_or_insert(20);
+            }
+            BanquetHall(venue) => {
+                let act = if matches!(
+                    self.banquet_tournament.phase,
+                    crate::banquet_tournament::BanquetMatchPhase::Idle
+                        | crate::banquet_tournament::BanquetMatchPhase::Awarded
+                ) {
+                    venue
+                } else {
+                    20
+                };
+                intent.banquet_action.get_or_insert(act);
+            }
+            Festival(act) => {
+                intent.festival_action.get_or_insert(act);
+            }
+            NarrativeExam(venue_u8) => {
+                intent.narrative_exam_action.get_or_insert(venue_u8);
             }
             LockedGate(_) => {}
         }

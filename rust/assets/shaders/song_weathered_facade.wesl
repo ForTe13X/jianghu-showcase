@@ -90,6 +90,15 @@ fn clay_rolls(p: vec3<f32>, n: vec3<f32>, normal_map: vec3<f32>, runs: vec2<f32>
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, is_front);
 
+    // Decode Guoman stylized shader controls carried cleanly through unused `StandardMaterial.emissive`:
+    // x = rim_light_strength, y = rim_light_power, z = guoman_blend (0..1), w = chroma_scale (0 => 1.0)
+    let guoman_pack = pbr.material.emissive;
+    let guoman_rim_str = clamp(guoman_pack.x, 0.0, 1.2);
+    let guoman_rim_pow = select(3.5, clamp(guoman_pack.y, 1.2, 8.0), guoman_pack.y > 0.05);
+    let guoman_blend = clamp(guoman_pack.z, 0.0, 1.0);
+    let guoman_chroma = select(1.0, clamp(guoman_pack.w, 0.45, 1.45), guoman_pack.w > 0.05);
+    pbr.material.emissive = vec4<f32>(0.0);
+
     let wetness = clamp(facade_cfg.weather_params.x, 0.0, 1.0);
     let grime_str = clamp(facade_cfg.weather_params.y, 0.0, 1.5);
     let moss_str = clamp(facade_cfg.weather_params.z, 0.0, 1.5);
@@ -113,35 +122,56 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let h_coord = wp.x * 0.78 + wp.z * 0.62;
     let h_ortho = wp.x * -0.62 + wp.z * 0.78;
 
-    // 1. Multi-meter macro mineral aging & patina blotches + M87 2K-grade dual-scale micro-grain
-    let macro_age = fbm3(vec2(h_coord, wp.y * 0.85 + h_ortho * 0.35) * (0.13 * mscale) + vec2(3.7, -8.2));
-    let fine_age = fbm3(vec2(h_coord * 0.85 + h_ortho * 0.45, wp.y * 1.1) * (0.52 * mscale) + vec2(-14.1, 6.4));
-    let age_val = macro_age * 0.68 + fine_age * 0.32;
+    // 1. Stochastic domain-warped macro-noise weathering (breaks visible UV plaster tiling!)
+    let warp_uv = vec2(h_coord * 0.17 + h_ortho * 0.11, wp.y * 0.19 - h_ortho * 0.09) * mscale;
+    let domain_warp = vec2(
+        fbm3(warp_uv + vec2(5.1, -13.4)) - 0.5,
+        fbm3(warp_uv * 1.37 + vec2(-18.7, 7.9)) - 0.5,
+    );
+    let macro_broad = fbm3(
+        vec2(h_coord, wp.y * 0.72 + h_ortho * 0.41) * (0.065 * mscale)
+            + domain_warp * 1.35
+            + vec2(-21.4, 9.3),
+    );
+    let macro_age = fbm3(
+        vec2(h_coord, wp.y * 0.85 + h_ortho * 0.35) * (0.145 * mscale)
+            + domain_warp * 0.85
+            + vec2(3.7, -8.2),
+    );
+    let fine_age = fbm3(
+        vec2(h_coord * 0.85 + h_ortho * 0.45, wp.y * 1.1) * (0.52 * mscale)
+            + domain_warp * 0.35
+            + vec2(-14.1, 6.4),
+    );
+    let age_val = macro_broad * 0.34 + macro_age * 0.42 + fine_age * 0.24;
 
     // M87 Zero-Bloat 2K Anti-Clay Micro-Grain (4.2 m^-1 carved stone/brick pores + 10.5 m^-1 mineral tooth)
     let micro_a = vnoise(vec2(h_coord * 4.2 + h_ortho * 1.9, wp.y * 4.6) * mscale + vec2(23.1, -9.4));
     let micro_b = vnoise(vec2(h_ortho * 10.5 - h_coord * 3.1, wp.y * 11.2) * mscale + vec2(-7.3, 19.8));
     let micro_grain = (micro_a * 0.58 + micro_b * 0.42 - 0.5) * grain_str;
 
-    // Subtle warm-ochre damp staining vs pale mineral lime-chalking (efflorescence)
-    let age_darken = mix(0.76, 1.07, age_val) * (1.0 + micro_grain * 0.14);
-    let ochre_stain = smoothstep(0.46, 0.78, 1.0 - macro_age) * grime_str;
+    // Subtle warm-ochre damp staining vs pale mineral lime-chalking (efflorescence) + broad trowel variation
+    let trowel_drift = mix(0.90, 1.09, macro_broad);
+    let age_darken = mix(0.76, 1.07, age_val) * mix(1.0, trowel_drift, side_mask * 0.72) * (1.0 + micro_grain * 0.14);
+    let ochre_stain = smoothstep(0.42, 0.78, 1.0 - (macro_age * 0.65 + macro_broad * 0.35)) * grime_str;
     let chalk_efflor = smoothstep(0.66, 0.90, fine_age) * 0.14 * grime_str;
 
     // 2. Vertical rainwater runoff & eave smoke/incense soot streaks (anisotropic Y-stretched!)
-    let streak_a = fbm3(vec2(h_coord * (1.35 * mscale), wp.y * 0.16) + vec2(9.2, 1.4));
+    let streak_a = fbm3(vec2(h_coord * (1.35 * mscale) + domain_warp.x * 0.45, wp.y * 0.16) + vec2(9.2, 1.4));
     let streak_b = vnoise(vec2(h_ortho * (2.60 * mscale), wp.y * 0.22) + vec2(-4.8, 12.7));
-    let drip_mask = smoothstep(0.52, 0.82, streak_a * 0.72 + streak_b * 0.28) * side_mask * drip_str;
+    let drip_mask = smoothstep(0.50, 0.82, streak_a * 0.72 + streak_b * 0.28) * side_mask * drip_str;
 
     // Periodic architectural storey soot band near ceiling/eaves (every ~3.45 m height)
     let storey_frac = fract(max(wp.y, 0.0) / 3.45);
     let eave_soot = (smoothstep(0.68, 0.98, storey_frac) * side_mask + under_eave) * (0.45 + 0.55 * fine_age) * drip_str;
 
-    // 3. Rising capillary ground-seam damp, moss splash & M87 0.85 m contact-shadow plinth grounding!
-    let ground_local_y = fract(max(wp.y + 0.05, 0.0) / 12.0) * 12.0;
-    let low_band = (1.0 - smoothstep(0.0, plinth_h, max(wp.y, 0.0)))
-        + (1.0 - smoothstep(0.0, plinth_h * 0.75, ground_local_y)) * 0.45;
-    let plinth_damp = clamp(low_band, 0.0, 1.0) * (0.55 + 0.45 * fine_age) * grime_str;
+    // 3. Rising capillary ground-seam damp, warped base grime skirt & M87 0.85 m contact-shadow plinth grounding!
+    let warped_y = max(wp.y + domain_warp.y * 0.34 * side_mask, 0.0);
+    let ground_local_y = fract(max(wp.y + 0.05 + domain_warp.y * 0.18 * side_mask, 0.0) / 12.0) * 12.0;
+    let base_splash = (1.0 - smoothstep(0.0, 0.58, warped_y)) * side_mask;
+    let low_band = (1.0 - smoothstep(0.0, plinth_h, warped_y))
+        + (1.0 - smoothstep(0.0, plinth_h * 0.75, ground_local_y)) * 0.42;
+    let plinth_damp = clamp(low_band + base_splash * 0.44, 0.0, 1.15) * (0.56 + 0.44 * fine_age) * grime_str;
 
     // Contact-shadow seam AO grounding walls/columns solidly into ground & upper floor slabs
     let storey_base_h = storey_frac * 3.45;
@@ -174,11 +204,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Vertical rainwater runoff & eave soot darkening
     let soot_rgb = vec3(0.055, 0.052, 0.048);
     col = mix(col, soot_rgb, clamp(drip_mask * 0.36 + eave_soot * 0.24, 0.0, 0.52));
-    // Rising capillary plinth dampness & mud splash
-    let mud_rgb = vec3(0.085, 0.075, 0.058);
-    col = mix(col, col * 0.64 + mud_rgb * 0.26, clamp(plinth_damp * 0.55, 0.0, 0.58));
+    // Rising capillary plinth dampness & warm-slate mud/grime gradient near ground plinths
+    let mud_rgb = vec3(0.078, 0.070, 0.055);
+    col = mix(col, col * 0.60 + mud_rgb * 0.28, clamp(plinth_damp * 0.58, 0.0, 0.64));
+    // Subtle plaster anti-tiling warm/cool limewash hue drift across multi-meter wall spans
+    let lime_drift = mix(vec3(0.95, 0.97, 1.01), vec3(1.04, 1.00, 0.94), macro_broad);
+    col = col * mix(vec3(1.0), lime_drift, side_mask * 0.55);
     // Pale mineral lime efflorescence specks
-    col = col + vec3(0.055, 0.052, 0.045) * chalk_efflor * (1.0 - plinth_damp);
+    col = col + vec3(0.055, 0.052, 0.045) * chalk_efflor * (1.0 - clamp(plinth_damp, 0.0, 1.0));
     // Natural Song damp olive-moss & crustose lichen
     let moss_rgb = mix(vec3(0.068, 0.112, 0.052), vec3(0.105, 0.135, 0.072), fine_age);
     col = mix(col, moss_rgb, moss_mask * 0.68);
@@ -191,7 +224,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             - micro_grain * 0.16
             + moss_mask * 0.22
             - drip_mask * 0.10
-            - plinth_damp * 0.12,
+            - clamp(plinth_damp, 0.0, 1.0) * 0.12,
         0.18,
         0.97,
     );
@@ -204,6 +237,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr.material.reflectance = mix(pbr.material.reflectance, vec3<f32>(0.76), rain_hit * 0.45);
     }
 
+    // Apply Guoman chroma discipline (`masonry_chroma_cap_bps` / `glazed_tile_vibrance_bps`)
+    if abs(guoman_chroma - 1.0) > 0.005 {
+        let c_luma = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
+        col = max(vec3<f32>(c_luma) + (col - vec3<f32>(c_luma)) * guoman_chroma, vec3<f32>(0.0));
+    }
+
     pbr.material.base_color = vec4(col, pbr.material.base_color.a);
     pbr.material.perceptual_roughness = rough;
 
@@ -212,6 +251,40 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let bounce_mask = clamp(under_eave * 0.85 + side_mask * 0.42, 0.0, 0.92) * contact_ao;
     let indirect_fill = col * gi_tint * (0.048 * bounce_mask);
     lit = vec4<f32>(lit.rgb + indirect_fill, lit.a);
+
+    // 8. Live *国漫绘卷* (Guoman Ink-Scroll) Stylized Shader Pass:
+    //    - Soft painterly 3-band scroll value grouping + cool 青黛 shadow tint
+    //    - View-dependent Fresnel golden-peach rim light (`rim_light_strength_bps` & `rim_light_power_x100`)
+    //    - Subtle sumi-ink normal-crease edge accent (`墨线勾勒`) along eaves & carved bevels
+    // Compute screen-space normal derivative in uniform control flow (WGSL/Naga strict uniformity).
+    let n_unit = normalize(pbr.N);
+    let n_edge = length(fwidth(n_unit));
+    if guoman_blend > 0.001 {
+        let lit_luma = dot(lit.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let tone = lit_luma / (lit_luma + 0.35);
+
+        // Soft scroll-wash shadow tint (cool Song indigo-plum in shaded recesses, warm key intact)
+        let shadow_band = (1.0 - smoothstep(0.10, 0.40, tone)) * guoman_blend;
+        let qingdai_shadow = mix(vec3<f32>(1.0), vec3<f32>(0.85, 0.91, 1.06), shadow_band * 0.52);
+
+        // Gentle painterly tonal step grouping midtone planes without harsh cartoon clipping
+        let step_gain = 1.0 + sin(tone * 6.2831853) * 0.045 * guoman_blend;
+        var stylized = lit.rgb * qingdai_shadow * step_gain;
+
+        // Live Fresnel golden rim light driven directly by `rim_light_strength_bps` & `rim_light_power_x100`
+        let ndotv = clamp(dot(n_unit, pbr.V), 0.0, 1.0);
+        let up_rim = smoothstep(-0.20, 0.76, n_unit.y);
+        let rim_fresnel = pow(1.0 - ndotv, guoman_rim_pow) * guoman_rim_str * (0.42 + 0.58 * up_rim);
+        let lit_vis = smoothstep(0.015, 0.26, lit_luma);
+        let rim_tint = vec3<f32>(1.00, 0.84, 0.65);
+        stylized = stylized + rim_tint * (rim_fresnel * lit_vis * 0.16 * guoman_blend);
+
+        // Subtle sumi-ink architectural bevel accent (`fwidth` normal discontinuity)
+        let ink_crease = smoothstep(0.24, 0.72, n_edge) * (1.0 - smoothstep(0.0, 0.25, ndotv) * 0.35);
+        stylized = stylized * mix(1.0, 0.74, ink_crease * 0.58 * guoman_blend);
+
+        lit = vec4<f32>(stylized, lit.a);
+    }
 
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr, lit);

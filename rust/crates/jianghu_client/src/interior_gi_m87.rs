@@ -12,6 +12,9 @@
 //!   `AfterlightBounceLight` shadow-alcove lift (`>= 2.5x` alcove lift vs direct-only).
 
 use bevy::{
+    asset::RenderAssetUsages,
+    light::NotShadowCaster,
+    mesh::{Indices, PrimitiveTopology},
     pbr::{ExtendedMaterial, MaterialExtension},
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
@@ -465,6 +468,66 @@ pub enum ShaftKind {
     CitadelSunbeam,
 }
 
+/// Builds a capless tapered volumetric light-cone mesh with smooth radial cone normals and
+/// monotonic `uv.y in [0, 1]` from base to apex — eliminates the hard flat end-cap discs of
+/// closed `Cylinder` primitives so Fresnel + depth-faded shafts dissolve seamlessly in space.
+pub fn build_soft_volumetric_cone_mesh(
+    top_radius: f32,
+    bottom_radius: f32,
+    height: f32,
+    radial_segments: u32,
+    height_rings: u32,
+) -> Mesh {
+    let segs = radial_segments.max(8) as usize;
+    let rings = height_rings.max(2) as usize;
+    let r_top = top_radius.max(0.04);
+    let r_bot = bottom_radius.max(0.04);
+    let h = height.max(0.2);
+    let half_h = h * 0.5;
+    let slope_y = (r_bot - r_top) / h;
+
+    let mut positions: Vec<[f32; 3]> = Vec::with_capacity((segs + 1) * (rings + 1));
+    let mut normals: Vec<[f32; 3]> = Vec::with_capacity((segs + 1) * (rings + 1));
+    let mut uvs: Vec<[f32; 2]> = Vec::with_capacity((segs + 1) * (rings + 1));
+    let mut indices: Vec<u32> = Vec::with_capacity(segs * rings * 6);
+
+    for ring in 0..=rings {
+        let v = ring as f32 / rings as f32; // 0 = bottom, 1 = top
+        let y = -half_h + v * h;
+        let r = r_bot + (r_top - r_bot) * v;
+        for seg in 0..=segs {
+            let u = seg as f32 / segs as f32;
+            let theta = u * std::f32::consts::TAU;
+            let (c, s) = (theta.cos(), theta.sin());
+            positions.push([c * r, y, s * r]);
+            let n = Vec3::new(c, slope_y, s).normalize_or_zero();
+            normals.push([n.x, n.y, n.z]);
+            uvs.push([u, v]);
+        }
+    }
+
+    let stride = (segs + 1) as u32;
+    for ring in 0..rings as u32 {
+        for seg in 0..segs as u32 {
+            let a = ring * stride + seg;
+            let b = a + 1;
+            let c = (ring + 1) * stride + seg;
+            let d = c + 1;
+            indices.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+    }
+
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_indices(Indices::U32(indices));
+    mesh
+}
+
 /// Spawn M87 sculpted Song bronze light fixtures (`m87_bronze_incense_censer.glb` &
 /// `m87_palace_floor_brazier.glb`), `AFTERLIGHT` 6-lobe indirect bounce probes, and
 /// `Jimenez IGN` volumetric sunbeam & incense shafts across Qinghe Winehouse 1F/2F,
@@ -640,10 +703,10 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
         ));
     }
 
-    // 3. `Jimenez IGN` Volumetric Sunbeam & Incense Shafts (zero-banding Fresnel cones!)
-    let sunbeam_mesh = meshes.add(Cylinder::new(0.68, 4.6).mesh().resolution(20));
-    let incense_mesh = meshes.add(Cylinder::new(0.24, 2.4).mesh().resolution(16));
-    let citadel_beam_mesh = meshes.add(Cylinder::new(1.15, 7.6).mesh().resolution(20));
+    // 3. `Jimenez IGN` Capless Tapered Volumetric Sunbeam & Incense Cones (zero end-cap seams!)
+    let sunbeam_mesh = meshes.add(build_soft_volumetric_cone_mesh(0.46, 0.86, 4.6, 28, 6));
+    let incense_mesh = meshes.add(build_soft_volumetric_cone_mesh(0.32, 0.14, 2.4, 20, 5));
+    let citadel_beam_mesh = meshes.add(build_soft_volumetric_cone_mesh(0.84, 1.42, 7.6, 28, 6));
 
     let make_shaft_mat = |mats: &mut Assets<SongVolumetricShaftMaterial>,
                           rgb: [f32; 3],
@@ -670,7 +733,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
     };
 
     // Slanted sunbeams pouring through Qinghe Winehouse 1F & 2F south lattice windows
-    // (positioned off-center with silky translucent 0.085 peak opacity so subjects stay razor-crisp!)
+    // (capless tapered cones with silky 0.064..0.072 peak opacity + depth fade so subjects stay crisp!)
     let sunbeams: [(Vec3, Quat, Vec3, ShaftKind, [f32; 3], f32); 7] = [
         (
             Vec3::new(-6.3, 1.85, -2.90),
@@ -678,7 +741,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             Vec3::new(0.85, 0.92, 0.85),
             ShaftKind::GoldenSunbeam,
             [1.00, 0.84, 0.48],
-            0.088,
+            0.070,
         ),
         (
             Vec3::new(-2.4, 1.90, -3.10),
@@ -686,7 +749,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             Vec3::new(0.82, 0.90, 0.82),
             ShaftKind::GoldenSunbeam,
             [1.00, 0.84, 0.48],
-            0.082,
+            0.066,
         ),
         (
             Vec3::new(-2.7, 5.20, -2.55),
@@ -694,7 +757,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             Vec3::new(0.85, 0.88, 0.85),
             ShaftKind::GoldenSunbeam,
             [1.00, 0.85, 0.50],
-            0.088,
+            0.070,
         ),
         (
             Vec3::new(-6.8, 5.20, -2.75),
@@ -702,7 +765,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             Vec3::new(0.80, 0.86, 0.80),
             ShaftKind::GoldenSunbeam,
             [1.00, 0.85, 0.50],
-            0.080,
+            0.064,
         ),
         (
             Vec3::new(21.4, 2.35, 31.2),
@@ -710,7 +773,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             Vec3::new(0.95, 1.02, 0.95),
             ShaftKind::GoldenSunbeam,
             [0.98, 0.90, 0.64],
-            0.082,
+            0.066,
         ),
         (
             Vec3::new(-647.5, 13.4, -3_904.2),
@@ -718,7 +781,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             Vec3::new(1.0, 1.0, 1.0),
             ShaftKind::CitadelSunbeam,
             [1.00, 0.84, 0.52],
-            0.085,
+            0.072,
         ),
         (
             Vec3::new(-652.8, 13.4, -3_905.0),
@@ -726,7 +789,7 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             Vec3::new(0.92, 0.96, 0.92),
             ShaftKind::CitadelSunbeam,
             [1.00, 0.84, 0.52],
-            0.078,
+            0.064,
         ),
     ];
 
@@ -735,10 +798,11 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
             ShaftKind::CitadelSunbeam => citadel_beam_mesh.clone(),
             _ => sunbeam_mesh.clone(),
         };
-        let mat = make_shaft_mat(shaft_materials, rgb, opacity, 0.14, 2.6, 2.05);
+        let mat = make_shaft_mat(shaft_materials, rgb, opacity, 0.14, 2.6, 2.45);
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d(mat.clone()),
+            NotShadowCaster,
             Transform::from_translation(pos)
                 .with_rotation(rot)
                 .with_scale(scale),
@@ -753,15 +817,16 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
 
     // Gentle rising sandalwood incense plumes directly above each sculpted Boshan censer!
     for (pos, _, _, _) in censers {
-        let mat = make_shaft_mat(shaft_materials, [0.96, 0.89, 0.76], 0.072, 0.36, 4.4, 1.85);
+        let mat = make_shaft_mat(shaft_materials, [0.96, 0.89, 0.76], 0.058, 0.36, 4.4, 2.25);
         commands.spawn((
             Mesh3d(incense_mesh.clone()),
             MeshMaterial3d(mat.clone()),
+            NotShadowCaster,
             Transform::from_translation(pos + Vec3::new(0.0, 2.28, 0.0)),
             Visibility::Visible,
             VolumetricShaftBeam {
                 kind: ShaftKind::IncensePlume,
-                base_opacity: 0.072,
+                base_opacity: 0.058,
                 mat_handle: mat,
             },
         ));
@@ -1016,5 +1081,52 @@ mod tests {
         assert!((9.5..=10.7).contains(&indoor_1f));
         assert!(indoor_2f >= indoor_1f);
         assert!((9.7..=10.2).contains(&tomb));
+    }
+
+    #[test]
+    fn test_m87_soft_volumetric_cone_is_capless_and_tapered() {
+        use bevy::mesh::VertexAttributeValues;
+
+        let mesh = build_soft_volumetric_cone_mesh(0.46, 0.86, 4.6, 24, 6);
+        let Some(VertexAttributeValues::Float32x3(positions)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("missing positions");
+        };
+        let Some(VertexAttributeValues::Float32x3(normals)) =
+            mesh.attribute(Mesh::ATTRIBUTE_NORMAL)
+        else {
+            panic!("missing normals");
+        };
+        let Some(VertexAttributeValues::Float32x2(uvs)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+        else {
+            panic!("missing UVs");
+        };
+        let Some(Indices::U32(indices)) = mesh.indices() else {
+            panic!("missing indices");
+        };
+
+        // Open tapered sleeve has exact `segs * rings * 6` indices (zero end-cap triangles)
+        assert_eq!(indices.len(), 24 * 6 * 6);
+        assert_eq!(positions.len(), 25 * 7);
+
+        let mut min_top_r = f32::INFINITY;
+        let mut min_bot_r = f32::INFINITY;
+        for ((p, n), uv) in positions.iter().zip(normals.iter()).zip(uvs.iter()) {
+            let n_len = Vec3::from_array(*n).length();
+            assert!((n_len - 1.0).abs() < 1e-3, "cone normal not unit: {n_len}");
+            // No flat horizontal end-cap normals (`|ny| < 0.5`)
+            assert!(n[1].abs() < 0.5, "unexpected end-cap normal {:?}", n);
+            let r = (p[0] * p[0] + p[2] * p[2]).sqrt();
+            if uv[1] > 0.99 {
+                min_top_r = min_top_r.min(r);
+            } else if uv[1] < 0.01 {
+                min_bot_r = min_bot_r.min(r);
+            }
+        }
+        assert!(
+            min_bot_r > min_top_r + 0.35,
+            "cone must taper cleanly: top={min_top_r:.3} bot={min_bot_r:.3}"
+        );
     }
 }

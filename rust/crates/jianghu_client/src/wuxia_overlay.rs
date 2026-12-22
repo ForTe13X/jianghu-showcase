@@ -12,7 +12,7 @@ use bevy::{
     text::{FontSize, FontSource},
 };
 use jianghu_core::Faction;
-use jianghu_sim::{AI_DEAD, DamagePopupKind};
+use jianghu_sim::{AI_DEAD, DamagePopupKind, SimDamagePopup};
 const MAX_NAMEPLATES: usize = 6;
 const MAX_POPUPS: usize = 18;
 const MAX_BUFF_SLOTS: usize = 5;
@@ -88,10 +88,35 @@ impl Default for ActivePopup {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PopupSig {
+    x_mm: i32,
+    y_mm: i32,
+    z_mm: i32,
+    amount: i32,
+    kind: u8,
+}
+
+impl From<&SimDamagePopup> for PopupSig {
+    #[inline]
+    fn from(ev: &SimDamagePopup) -> Self {
+        Self {
+            x_mm: ev.x_mm,
+            y_mm: ev.y_mm,
+            z_mm: ev.z_mm,
+            amount: ev.amount,
+            kind: ev.kind as u8,
+        }
+    }
+}
+
 #[derive(Resource)]
 pub struct PopupPool {
     slots: [ActivePopup; MAX_POPUPS],
     cursor: usize,
+    last_seen_tick: u64,
+    observed_len: usize,
+    last_tail_window: Vec<PopupSig>,
 }
 
 impl Default for PopupPool {
@@ -99,7 +124,89 @@ impl Default for PopupPool {
         Self {
             slots: [ActivePopup::default(); MAX_POPUPS],
             cursor: 0,
+            last_seen_tick: 0,
+            observed_len: 0,
+            last_tail_window: Vec::with_capacity(16),
         }
+    }
+}
+
+impl PopupPool {
+    /// SYS-15 read-only observer: ingests newly appended `SimDamagePopup` events from
+    /// `&SimWorld::damage_popups` without mutating `SimWorld` (losslessly tracks both normal
+    /// appends and `SimWorld::emit_damage_popup`'s `len >= 48 -> drain(..16)` ring-buffer shift).
+    pub fn observe_sim_popups(&mut self, sim_tick: u64, sim_popups: &[SimDamagePopup]) -> usize {
+        if sim_tick < self.last_seen_tick || sim_popups.is_empty() {
+            self.last_seen_tick = sim_tick;
+            self.observed_len = 0;
+            self.last_tail_window.clear();
+            return 0;
+        }
+        let sigs: Vec<PopupSig> = sim_popups.iter().map(PopupSig::from).collect();
+        let new_start = if self.observed_len == 0 || self.last_tail_window.is_empty() {
+            0
+        } else if sigs.len() >= self.observed_len
+            && sigs[self.observed_len - self.last_tail_window.len()..self.observed_len]
+                == self.last_tail_window[..]
+        {
+            self.observed_len
+        } else {
+            // `SimWorld::emit_damage_popup` drained a leading chunk (e.g. `..16`); locate the
+            // latest matching overlap window so only genuinely new popups are spawned.
+            let win_len = self.last_tail_window.len();
+            let mut matched_end = None;
+            if win_len > 0 && sigs.len() >= win_len {
+                for end in (win_len..=sigs.len()).rev() {
+                    if sigs[end - win_len..end] == self.last_tail_window[..] {
+                        matched_end = Some(end);
+                        break;
+                    }
+                }
+            }
+            if matched_end.is_none() {
+                // Fallback for shorter suffix if >32 entries shifted out in one step
+                for k in (1..win_len).rev() {
+                    let suffix = &self.last_tail_window[win_len - k..];
+                    if sigs.len() >= k && sigs[..k] == suffix[..] {
+                        matched_end = Some(k);
+                        break;
+                    }
+                }
+            }
+            matched_end.unwrap_or(0)
+        };
+
+        let mut ingested = 0usize;
+        for ev in &sim_popups[new_start..] {
+            let slot = self.cursor % MAX_POPUPS;
+            let drift = ((self.cursor as i32 % 5) - 2) as f32 * 0.26;
+            self.cursor = self.cursor.wrapping_add(1);
+            self.slots[slot] = ActivePopup {
+                active: true,
+                world_pos: Vec3::new(m(ev.x_mm), m(ev.y_mm), m(ev.z_mm)),
+                age: 0.0,
+                lifetime: if matches!(
+                    ev.kind,
+                    DamagePopupKind::Melt | DamagePopupKind::Superconduct
+                ) {
+                    1.02
+                } else {
+                    0.78
+                },
+                amount: ev.amount,
+                kind: ev.kind,
+                drift_x: drift,
+            };
+            ingested += 1;
+        }
+
+        self.last_seen_tick = sim_tick;
+        self.observed_len = sigs.len();
+        let keep = sigs.len().min(16);
+        self.last_tail_window.clear();
+        self.last_tail_window
+            .extend_from_slice(&sigs[sigs.len() - keep..]);
+        ingested
     }
 }
 
@@ -557,7 +664,7 @@ pub fn update_buff_tray(
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_world_nameplates_and_popups(
-    mut sim_res: ResMut<SimRes>,
+    sim_res: Res<SimRes>,
     dt_step: Res<FrameSimDelta>,
     ui: Res<Presentation>,
     ui_scale: Res<UiScale>,
@@ -608,29 +715,8 @@ pub fn update_world_nameplates_and_popups(
         (Without<HeroPlateRoot>, Without<NpcPlateRoot>),
     >,
 ) {
-    let sim = &mut sim_res.0;
-    let drained: Vec<_> = sim.damage_popups.drain(..).collect();
-    for ev in drained {
-        let slot = pool.cursor % MAX_POPUPS;
-        let drift = ((pool.cursor as i32 % 5) - 2) as f32 * 0.26;
-        pool.cursor = pool.cursor.wrapping_add(1);
-        pool.slots[slot] = ActivePopup {
-            active: true,
-            world_pos: Vec3::new(m(ev.x_mm), m(ev.y_mm), m(ev.z_mm)),
-            age: 0.0,
-            lifetime: if matches!(
-                ev.kind,
-                DamagePopupKind::Melt | DamagePopupKind::Superconduct
-            ) {
-                1.02
-            } else {
-                0.78
-            },
-            amount: ev.amount,
-            kind: ev.kind,
-            drift_x: drift,
-        };
-    }
+    let sim = &sim_res.0;
+    pool.observe_sim_popups(sim.tick, &sim.damage_popups);
 
     let dt = dt_step.seconds;
     if dt > 0.0 {
@@ -899,5 +985,85 @@ pub fn update_world_nameplates_and_popups(
         } else {
             *vis = Visibility::Hidden;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk_popup(id: i32, kind: DamagePopupKind) -> SimDamagePopup {
+        SimDamagePopup {
+            x_mm: id * 100,
+            y_mm: 1_500,
+            z_mm: -id * 50,
+            amount: 40 + id,
+            kind,
+        }
+    }
+
+    #[test]
+    fn sys15_popup_observer_is_strictly_read_only_and_handles_ring_shift_and_reset() {
+        let mut pool = PopupPool::default();
+        let mut sim_buf: Vec<SimDamagePopup> = vec![
+            mk_popup(1, DamagePopupKind::Normal),
+            mk_popup(2, DamagePopupKind::Crit),
+        ];
+
+        // First observation ingests both entries without mutating `sim_buf`
+        assert_eq!(pool.observe_sim_popups(10, &sim_buf), 2);
+        assert_eq!(sim_buf.len(), 2);
+        // Re-observing the same unchanged buffer ingests zero duplicates
+        assert_eq!(pool.observe_sim_popups(11, &sim_buf), 0);
+
+        // Append up to SimWorld's 48-entry cap and then simulate `drain(..16)` ring shift
+        for i in 3..=48 {
+            sim_buf.push(mk_popup(i, DamagePopupKind::Normal));
+        }
+        assert_eq!(pool.observe_sim_popups(12, &sim_buf), 46);
+        assert_eq!(sim_buf.len(), 48);
+
+        sim_buf.drain(..16);
+        sim_buf.push(mk_popup(49, DamagePopupKind::Melt));
+        sim_buf.push(mk_popup(50, DamagePopupKind::Deflect));
+        assert_eq!(
+            pool.observe_sim_popups(13, &sim_buf),
+            2,
+            "must ingest ONLY the 2 newly emitted popups after SimWorld's drain(..16) shift"
+        );
+        assert_eq!(pool.observe_sim_popups(14, &sim_buf), 0);
+
+        // World reset (`sim_tick` drops back to 0) clears cursor tracking cleanly
+        sim_buf.clear();
+        assert_eq!(pool.observe_sim_popups(0, &sim_buf), 0);
+        sim_buf.push(mk_popup(101, DamagePopupKind::Superconduct));
+        assert_eq!(pool.observe_sim_popups(1, &sim_buf), 1);
+    }
+
+    #[test]
+    fn sys15_update_world_nameplates_and_popups_runs_with_readonly_sim_res() {
+        let mut world = World::new();
+        let mut sim =
+            jianghu_sim::SimWorld::new(0x5096, 512, 96, &jianghu_core::ContentRegistry::default());
+        sim.tick = 12;
+        sim.damage_popups.push(mk_popup(7, DamagePopupKind::Crit));
+        let before_len = sim.damage_popups.len();
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: false,
+        });
+        world.insert_resource(Presentation::default());
+        world.insert_resource(UiScale(1.0));
+        world.insert_resource(PopupPool::default());
+        world.insert_resource(crate::world_render::CameraMode::IsometricOrtho);
+
+        let mut schedule = Schedule::default();
+        schedule.add_systems(update_world_nameplates_and_popups);
+        schedule.run(&mut world);
+
+        // Proves SimWorld::damage_popups is NEVER drained/mutated by the overlay system
+        assert_eq!(world.resource::<SimRes>().0.damage_popups.len(), before_len);
+        assert_eq!(world.resource::<PopupPool>().observed_len, before_len);
     }
 }

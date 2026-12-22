@@ -24,9 +24,9 @@
 - Focused Town: `10/10`, `111` assertions, exit 0. Geometry covers injured/not-near, near Lin Wan with two
   valid medicines, full HP, terminal, menu overlap and native 640x360 containment; active A-He/market/rival
   notices outrank the healer waypoint; rapid duplicate activation and duplicate DTO IDs are fail-closed.
-- Focused Main: `151/151`, `1072` assertions, exit 0. Log: `%USERPROFILE%\AppData\Local\Temp\qinghe_recovery_main_focused2.log`.
+- Focused Main: `151/151`, `1072` assertions, exit 0. Log: `C:\Users\yp\AppData\Local\Temp\qinghe_recovery_main_focused2.log`.
 - Full GUT: `79` scripts, `2625/2625` tests, `31448` assertions, exit 0, 115.202s. Log:
-  `%USERPROFILE%\AppData\Local\Temp\qinghe_town_recovery_full_gut_final2.log`.
+  `C:\Users\yp\AppData\Local\Temp\qinghe_town_recovery_full_gut_final2.log`.
 - Changed-file gates: `check_gd` 5/0, `check_rng` 0, `check_lab_boundary` 0; Godot import exit 0;
   `check_status_freshness.py --threshold 0` 6 labs/0 stale; `git diff --check` green.
 - `check_docs` is red only on the coordinator-owned README aggregate count (README says 121 reports,

@@ -499,7 +499,7 @@ static func _objective_result(setup: EncounterSetup, result: String) -> String:
 ## 六、复现（不需要跑 godot）
 
 三个一次性脚本，写在
-`%USERPROFILE%\AppData\Local\Temp\claude\E--Documents-Dev-Jianghu\<session>\scratchpad\`
+`C:\Users\yp\AppData\Local\Temp\claude\E--Documents-Dev-Jianghu\<session>\scratchpad\`
 （**刻意不入库**，同 U-3 §六 / R-1 §六 先例；仓库内不建 `scratchpad/`）：
 
 ```python

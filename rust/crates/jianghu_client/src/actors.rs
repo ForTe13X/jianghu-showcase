@@ -11,14 +11,21 @@ pub(crate) mod skin;
 pub(crate) mod sleeves;
 pub(crate) mod wicker;
 
-use crate::textures::ProceduralTextures;
+use crate::{
+    chargen_v2::{
+        LiveSong72JRigSpawned, NearCameraActorCulled, SONG_CITIZEN_72J_RIG_REL_PATH,
+        near_camera_actor_visibility_range, should_hide_near_perspective_actor,
+        verify_song_citizen_72j_rig_glb,
+    },
+    textures::ProceduralTextures,
+};
 use bevy::{
     asset::RenderAssetUsages,
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
-use jianghu_core::{ActivityKind, Faction, WeaponClass};
+use jianghu_core::{ActivityKind, Faction, WeaponClass, resident_dna::APoseCalibration45};
 use jianghu_sim::{
     AI_DEAD, ANIM_ATTACK, ANIM_DASH, ANIM_DEAD, ANIM_GUARD, ANIM_RUN, ANIM_WALK, ProjectileKind,
     SimWorld, deck::DeliveryKind,
@@ -432,6 +439,79 @@ pub struct LairBannerRoot {
     pub lair_idx: u8,
 }
 
+/// Relative hysteresis band (`12% >= 10%`) preventing LOD & detail-cutoff thrashing when an NPC
+/// oscillates across a distance threshold (`ADV-05`).
+pub const NPC_LOD_HYSTERESIS_FRAC: f32 = 0.12;
+/// Base effective distance (metres) for Tier-0 NPC LOD `0 <-> 1` transition.
+pub const NPC_LOD0_TO_LOD1_DIST_M: f32 = 30.0;
+/// Base effective distance (metres) for Tier-0 NPC LOD `1 <-> 2` transition.
+pub const NPC_LOD1_TO_LOD2_DIST_M: f32 = 68.0;
+/// Base horizontal distance (metres) for `NpcLodDetail` visibility cutoff (`36 / zoom.max(0.8)`).
+pub const NPC_DETAIL_BASE_DIST_M: f32 = 36.0;
+
+/// Selects Tier-0 NPC LOD tier (`0`, `1`, `2`) with a `12%` (`±6%`) hysteresis band around both
+/// `30 m` and `68 m` thresholds so boundary oscillation causes zero LOD flicker (`ADV-05`).
+#[inline]
+pub fn select_npc_lod_tier_hysteresis(eff_dist_m: f32, prev_tier: Option<u8>) -> u8 {
+    let half_band = NPC_LOD_HYSTERESIS_FRAC * 0.5;
+    let t01_up = NPC_LOD0_TO_LOD1_DIST_M * (1.0 + half_band);
+    let t01_down = NPC_LOD0_TO_LOD1_DIST_M * (1.0 - half_band);
+    let t12_up = NPC_LOD1_TO_LOD2_DIST_M * (1.0 + half_band);
+    let t12_down = NPC_LOD1_TO_LOD2_DIST_M * (1.0 - half_band);
+    match prev_tier {
+        Some(0) => {
+            if eff_dist_m >= t12_up {
+                2
+            } else if eff_dist_m >= t01_up {
+                1
+            } else {
+                0
+            }
+        }
+        Some(1) => {
+            if eff_dist_m < t01_down {
+                0
+            } else if eff_dist_m >= t12_up {
+                2
+            } else {
+                1
+            }
+        }
+        Some(2) => {
+            if eff_dist_m < t01_down {
+                0
+            } else if eff_dist_m < t12_down {
+                1
+            } else {
+                2
+            }
+        }
+        _ => {
+            if eff_dist_m < NPC_LOD0_TO_LOD1_DIST_M {
+                0
+            } else if eff_dist_m < NPC_LOD1_TO_LOD2_DIST_M {
+                1
+            } else {
+                2
+            }
+        }
+    }
+}
+
+/// Selects `NpcLodDetail` visibility with a `12%` (`±6%`) hysteresis band around `cutoff_m`
+/// so attached hats/props never flicker when an NPC hovers near the detail cutoff (`ADV-05`).
+#[inline]
+pub fn select_npc_detail_visible_hysteresis(dist_m: f32, cutoff_m: f32, was_visible: bool) -> bool {
+    let half_band = NPC_LOD_HYSTERESIS_FRAC * 0.5;
+    let hide_at = cutoff_m * (1.0 + half_band);
+    let show_at = cutoff_m * (1.0 - half_band);
+    if was_visible {
+        dist_m <= hide_at
+    } else {
+        dist_m <= show_at
+    }
+}
+
 #[derive(Resource)]
 pub struct ActorMaterials {
     pub hero_coat_mat: Handle<StandardMaterial>,
@@ -472,7 +552,16 @@ pub struct ActorMaterials {
     pub liumai_core_mat: Handle<StandardMaterial>,
     pub active_projectiles: FxHashMap<u32, Entity>,
     pub lod_counts: [usize; 3],
+    /// Per-Tier-0-NPC hysteresis LOD tier cache (`0..=2`, `u8::MAX` = uninitialized).
+    pub npc_lod_tiers: Vec<u8>,
+    pub rig_72j_scene: Option<Handle<WorldAsset>>,
+    pub rig_72j_checked: bool,
 }
+
+/// Container marking primitive cylinder/robe fallback meshes on non-HM08 human Tier-0 NPCs so they
+/// can be cleanly swapped out for the unified 72-joint `song_citizen_72j_base.glb` rig once loaded.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct NpcPrimitiveFallbackRoot;
 
 pub fn build_sector_mesh(radius: f32, half_angle_rad: f32, segments: usize) -> Mesh {
     let mut positions = Vec::with_capacity(segments + 2);
@@ -1218,161 +1307,186 @@ pub fn spawn_actors(
                         ));
                     }
                 } else {
+                    let fallback_apose = APoseCalibration45::canonical();
+                    let arm_abduct_z =
+                        (f32::from(fallback_apose.elbow_bend_mrad) * 0.001).clamp(0.08, 0.22);
                     p.spawn((
-                        NpcVisualBody {
-                            idx: i,
-                            base_mat: body_mat.clone(),
-                        },
-                        Mesh3d(tex.mesh_song_robe.clone()),
-                        MeshMaterial3d(body_mat.clone()),
+                        NpcPrimitiveFallbackRoot,
                         Transform::IDENTITY,
-                    ));
-                    // M34 root-cause fix: articulated Song shoulders, swinging sleeved arms & waist sash
-                    // so townsfolk, scholars, monks & guards never read as armless bowling pins!
-                    if !dense_crowd || i < 220 {
-                        let sash_mat = if fac == Faction::Monk {
-                            bandit_trim.clone()
-                        } else if fac == Faction::SixDoorsConstable {
-                            constable_trim.clone()
-                        } else {
-                            dark_hat_mat.clone()
-                        };
-                        p.spawn((
-                            NpcLodDetail { idx: i },
-                            Mesh3d(cyl.clone()),
-                            MeshMaterial3d(sash_mat),
-                            Transform::from_xyz(0.0, 0.86, 0.0)
-                                .with_scale(Vec3::new(0.205, 0.095, 0.235)),
+                        Visibility::Visible,
+                    ))
+                    .with_children(|fb| {
+                        fb.spawn((
+                            NpcVisualBody {
+                                idx: i,
+                                base_mat: body_mat.clone(),
+                            },
+                            near_camera_actor_visibility_range(),
+                            Mesh3d(tex.mesh_song_robe.clone()),
+                            MeshMaterial3d(body_mat.clone()),
+                            Transform::IDENTITY,
                         ));
-                        for side in [-1.0f32, 1.0f32] {
-                            p.spawn((
+                        // M34 root-cause fix: articulated Song shoulders, swinging sleeved arms & waist sash
+                        // calibrated with `APoseCalibration45` rest flexion so townsfolk never read as rigid pins!
+                        if !dense_crowd || i < 220 {
+                            let sash_mat = if fac == Faction::Monk {
+                                bandit_trim.clone()
+                            } else if fac == Faction::SixDoorsConstable {
+                                constable_trim.clone()
+                            } else {
+                                dark_hat_mat.clone()
+                            };
+                            fb.spawn((
                                 NpcLodDetail { idx: i },
-                                NpcLimbArm { idx: i, side },
-                                Transform::from_xyz(0.0, 1.24, side * 0.245),
-                                Visibility::Visible,
-                            ))
-                            .with_children(|arm| {
-                                arm.spawn((
-                                    Mesh3d(sphere.clone()),
-                                    MeshMaterial3d(body_mat.clone()),
-                                    Transform::from_xyz(0.0, -0.02, 0.0)
-                                        .with_scale(Vec3::new(0.095, 0.09, 0.088)),
-                                ));
-                                arm.spawn((
-                                    Mesh3d(cyl.clone()),
-                                    MeshMaterial3d(body_mat.clone()),
-                                    Transform::from_xyz(0.02, -0.22, 0.0)
-                                        .with_rotation(Quat::from_rotation_z(0.08))
-                                        .with_scale(Vec3::new(0.072, 0.36, 0.082)),
-                                ));
-                                arm.spawn((
-                                    Mesh3d(sphere.clone()),
-                                    MeshMaterial3d(skin_mat.clone()),
-                                    Transform::from_xyz(0.04, -0.42, 0.0)
-                                        .with_scale(Vec3::splat(0.056)),
-                                ));
-                            });
-                        }
-                    }
-                    if !dense_crowd || i < 200 {
-                        if fac == Faction::Monk {
-                            p.spawn((
-                                Mesh3d(sphere.clone()),
-                                MeshMaterial3d(bandit_trim.clone()),
-                                Transform::from_xyz(0.0, 1.24, 0.0)
-                                    .with_scale(Vec3::new(0.21, 0.12, 0.28)),
-                            ));
-                        } else if is_boss {
-                            p.spawn((
-                                Mesh3d(sphere.clone()),
-                                MeshMaterial3d(iron_armor.clone()),
-                                Transform::from_xyz(0.0, 1.30, 0.0)
-                                    .with_scale(Vec3::new(0.27, 0.18, 0.38)),
-                            ));
-                            p.spawn((
-                                Mesh3d(cube.clone()),
-                                MeshMaterial3d(bandit_trim.clone()),
-                                Transform::from_xyz(-0.26, 0.86, 0.0)
-                                    .with_rotation(Quat::from_rotation_z(-0.22))
-                                    .with_scale(Vec3::new(0.06, 0.92, 0.46)),
-                            ));
-                        }
-                    }
-
-                    // Sculpted instanced head facing +X & authentic Northern Song headgear
-                    p.spawn((
-                        Mesh3d(tex.mesh_song_head.clone()),
-                        MeshMaterial3d(skin_mat.clone()),
-                        Transform::from_xyz(0.0, 1.32, 0.0),
-                    ));
-                }
-                if !use_hm08_boss && !use_hm08_citizen {
-                    match fac {
-                        Faction::SixDoorsConstable => {
-                            p.spawn((
+                                near_camera_actor_visibility_range(),
                                 Mesh3d(cyl.clone()),
-                                MeshMaterial3d(dark_hat_mat.clone()),
-                                Transform::from_xyz(0.0, 1.66, 0.0)
-                                    .with_scale(Vec3::new(0.20, 0.18, 0.20)),
+                                MeshMaterial3d(sash_mat),
+                                Transform::from_xyz(0.0, 0.86, 0.0)
+                                    .with_scale(Vec3::new(0.205, 0.095, 0.235)),
                             ));
-                            // Iconic Song dynasty twin stiff horizontal official hat wings (*zhanjiao futou*)
-                            p.spawn((
-                                Mesh3d(cube.clone()),
-                                MeshMaterial3d(dark_hat_mat.clone()),
-                                Transform::from_xyz(-0.04, 1.65, 0.0)
-                                    .with_scale(Vec3::new(0.07, 0.055, 0.82)),
-                            ));
+                            for side in [-1.0f32, 1.0f32] {
+                                fb.spawn((
+                                    NpcLodDetail { idx: i },
+                                    NpcLimbArm { idx: i, side },
+                                    Transform::from_xyz(0.0, 1.24, side * 0.245),
+                                    Visibility::Visible,
+                                ))
+                                .with_children(|arm| {
+                                    arm.spawn((
+                                        near_camera_actor_visibility_range(),
+                                        Mesh3d(sphere.clone()),
+                                        MeshMaterial3d(body_mat.clone()),
+                                        Transform::from_xyz(0.0, -0.02, 0.0)
+                                            .with_scale(Vec3::new(0.095, 0.09, 0.088)),
+                                    ));
+                                    arm.spawn((
+                                        near_camera_actor_visibility_range(),
+                                        Mesh3d(cyl.clone()),
+                                        MeshMaterial3d(body_mat.clone()),
+                                        Transform::from_xyz(0.02, -0.22, 0.0)
+                                            .with_rotation(Quat::from_rotation_z(arm_abduct_z))
+                                            .with_scale(Vec3::new(0.072, 0.36, 0.082)),
+                                    ));
+                                    arm.spawn((
+                                        near_camera_actor_visibility_range(),
+                                        Mesh3d(sphere.clone()),
+                                        MeshMaterial3d(skin_mat.clone()),
+                                        Transform::from_xyz(0.04, -0.42, 0.0)
+                                            .with_scale(Vec3::splat(0.056)),
+                                    ));
+                                });
+                            }
                         }
-                        Faction::BlackwindBandit if is_boss => {
-                            p.spawn((
-                                Mesh3d(cone.clone()),
-                                MeshMaterial3d(bandit_trim.clone()),
-                                Transform::from_xyz(0.0, 1.72, 0.0)
-                                    .with_scale(Vec3::new(0.50, 0.28, 0.50)),
-                            ));
-                            p.spawn((
-                                Mesh3d(cube.clone()),
-                                MeshMaterial3d(iron_armor.clone()),
-                                Transform::from_xyz(0.15, 1.50, 0.0)
-                                    .with_scale(Vec3::new(0.09, 0.20, 0.24)),
-                            ));
-                        }
-                        Faction::BlackwindBandit => {
-                            p.spawn((
-                                Mesh3d(cone.clone()),
-                                MeshMaterial3d(dark_hat_mat.clone()),
-                                Transform::from_xyz(0.0, 1.71, 0.0)
-                                    .with_scale(Vec3::new(0.46, 0.24, 0.46)),
-                            ));
-                        }
-                        Faction::Monk => {} // cleanly shaved serene head
-                        _ if has_hat => {
-                            p.spawn((
-                                Mesh3d(cone.clone()),
-                                MeshMaterial3d(bamboo_hat_mat.clone()),
-                                Transform::from_xyz(0.0, 1.70, 0.0)
-                                    .with_scale(Vec3::new(0.46, 0.24, 0.46)),
-                            ));
-                        }
-                        _ if !dense_crowd || i < 200 => {
-                            // Sculpted dark topknot hair bun (*faji*) for bare-headed Song civilians & scholars
-                            p.spawn((
-                                Mesh3d(sphere.clone()),
-                                MeshMaterial3d(hair_mat.clone()),
-                                Transform::from_xyz(-0.02, 1.67, 0.0)
-                                    .with_scale(Vec3::splat(0.085)),
-                            ));
-                            if fac == Faction::Scholar {
-                                p.spawn((
+                        if !dense_crowd || i < 200 {
+                            if fac == Faction::Monk {
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(sphere.clone()),
+                                    MeshMaterial3d(bandit_trim.clone()),
+                                    Transform::from_xyz(0.0, 1.24, 0.0)
+                                        .with_scale(Vec3::new(0.21, 0.12, 0.28)),
+                                ));
+                            } else if is_boss {
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(sphere.clone()),
+                                    MeshMaterial3d(iron_armor.clone()),
+                                    Transform::from_xyz(0.0, 1.30, 0.0)
+                                        .with_scale(Vec3::new(0.27, 0.18, 0.38)),
+                                ));
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
                                     Mesh3d(cube.clone()),
-                                    MeshMaterial3d(dark_hat_mat.clone()),
-                                    Transform::from_xyz(0.0, 1.69, 0.0)
-                                        .with_scale(Vec3::new(0.22, 0.16, 0.22)),
+                                    MeshMaterial3d(bandit_trim.clone()),
+                                    Transform::from_xyz(-0.26, 0.86, 0.0)
+                                        .with_rotation(Quat::from_rotation_z(-0.22))
+                                        .with_scale(Vec3::new(0.06, 0.92, 0.46)),
                                 ));
                             }
                         }
-                        _ => {}
-                    }
+
+                        // Sculpted instanced head facing +X & authentic Northern Song headgear
+                        fb.spawn((
+                            near_camera_actor_visibility_range(),
+                            Mesh3d(tex.mesh_song_head.clone()),
+                            MeshMaterial3d(skin_mat.clone()),
+                            Transform::from_xyz(0.0, 1.32, 0.0),
+                        ));
+                        match fac {
+                            Faction::SixDoorsConstable => {
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(cyl.clone()),
+                                    MeshMaterial3d(dark_hat_mat.clone()),
+                                    Transform::from_xyz(0.0, 1.66, 0.0)
+                                        .with_scale(Vec3::new(0.20, 0.18, 0.20)),
+                                ));
+                                // Iconic Song dynasty twin stiff horizontal official hat wings (*zhanjiao futou*)
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(cube.clone()),
+                                    MeshMaterial3d(dark_hat_mat.clone()),
+                                    Transform::from_xyz(-0.04, 1.65, 0.0)
+                                        .with_scale(Vec3::new(0.07, 0.055, 0.82)),
+                                ));
+                            }
+                            Faction::BlackwindBandit if is_boss => {
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(cone.clone()),
+                                    MeshMaterial3d(bandit_trim.clone()),
+                                    Transform::from_xyz(0.0, 1.72, 0.0)
+                                        .with_scale(Vec3::new(0.50, 0.28, 0.50)),
+                                ));
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(cube.clone()),
+                                    MeshMaterial3d(iron_armor.clone()),
+                                    Transform::from_xyz(0.15, 1.50, 0.0)
+                                        .with_scale(Vec3::new(0.09, 0.20, 0.24)),
+                                ));
+                            }
+                            Faction::BlackwindBandit => {
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(cone.clone()),
+                                    MeshMaterial3d(dark_hat_mat.clone()),
+                                    Transform::from_xyz(0.0, 1.71, 0.0)
+                                        .with_scale(Vec3::new(0.46, 0.24, 0.46)),
+                                ));
+                            }
+                            Faction::Monk => {} // cleanly shaved serene head
+                            _ if has_hat => {
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(cone.clone()),
+                                    MeshMaterial3d(bamboo_hat_mat.clone()),
+                                    Transform::from_xyz(0.0, 1.70, 0.0)
+                                        .with_scale(Vec3::new(0.46, 0.24, 0.46)),
+                                ));
+                            }
+                            _ if !dense_crowd || i < 200 => {
+                                // Sculpted dark topknot hair bun (*faji*) for bare-headed Song civilians & scholars
+                                fb.spawn((
+                                    near_camera_actor_visibility_range(),
+                                    Mesh3d(sphere.clone()),
+                                    MeshMaterial3d(hair_mat.clone()),
+                                    Transform::from_xyz(-0.02, 1.67, 0.0)
+                                        .with_scale(Vec3::splat(0.085)),
+                                ));
+                                if fac == Faction::Scholar {
+                                    fb.spawn((
+                                        near_camera_actor_visibility_range(),
+                                        Mesh3d(cube.clone()),
+                                        MeshMaterial3d(dark_hat_mat.clone()),
+                                        Transform::from_xyz(0.0, 1.69, 0.0)
+                                            .with_scale(Vec3::new(0.22, 0.16, 0.22)),
+                                    ));
+                                }
+                            }
+                            _ => {}
+                        }
+                    });
                 }
 
                 if !dense_crowd || i < 180 {
@@ -2024,6 +2138,9 @@ pub fn spawn_actors(
         liumai_core_mat,
         active_projectiles: FxHashMap::default(),
         lod_counts: [sim.agents.tier0_count, 0, 0],
+        npc_lod_tiers: vec![u8::MAX; sim.agents.tier0_count],
+        rig_72j_scene: None,
+        rig_72j_checked: false,
     });
 }
 
@@ -4023,12 +4140,23 @@ pub fn sync_npcs_and_projectiles(
     mut actor_res: ResMut<ActorMaterials>,
     cam_q: Query<(&GlobalTransform, &Projection), (With<Camera3d>, With<IsDefaultUiCamera>)>,
     mut npc_q: Query<
-        (&NpcRoot, &mut NpcMotionSmoother, &mut Transform),
+        (
+            Entity,
+            &NpcRoot,
+            &mut NpcMotionSmoother,
+            &mut Transform,
+            &mut Visibility,
+            Has<NearCameraActorCulled>,
+            Has<LiveSong72JRigSpawned>,
+        ),
         (
             Without<NpcArmSwing>,
             Without<WildlingNeck>,
             Without<ProjectileVisual>,
             Without<NpcCarriedFoodBox>,
+            Without<NpcLodDetail>,
+            Without<NpcWindupRing>,
+            Without<NpcStunHalo>,
         ),
     >,
     mut foodbox_q: Query<
@@ -4047,6 +4175,7 @@ pub fn sync_npcs_and_projectiles(
     mut npc_lod_q: Query<
         (&NpcLodDetail, &mut Visibility),
         (
+            Without<NpcRoot>,
             Without<NpcWindupRing>,
             Without<NpcStunHalo>,
             Without<NpcCarriedFoodBox>,
@@ -4073,6 +4202,7 @@ pub fn sync_npcs_and_projectiles(
     mut npc_wind_q: Query<
         (&NpcWindupRing, &mut Visibility),
         (
+            Without<NpcRoot>,
             Without<NpcLodDetail>,
             Without<NpcStunHalo>,
             Without<NpcCarriedFoodBox>,
@@ -4081,6 +4211,7 @@ pub fn sync_npcs_and_projectiles(
     mut npc_stun_q: Query<
         (&NpcStunHalo, &mut Visibility),
         (
+            Without<NpcRoot>,
             Without<NpcLodDetail>,
             Without<NpcWindupRing>,
             Without<NpcCarriedFoodBox>,
@@ -4096,32 +4227,86 @@ pub fn sync_npcs_and_projectiles(
             Without<NpcCarriedFoodBox>,
         ),
     >,
+    rig_72j_env: (
+        Option<Res<AssetServer>>,
+        Query<&Children>,
+        Query<(), With<NpcPrimitiveFallbackRoot>>,
+    ),
 ) {
+    let (asset_server, children_q, fallback_root_q) = rig_72j_env;
     let sim = &sim_res.0;
+    if !actor_res.rig_72j_checked
+        && let Some(ref server) = asset_server
+    {
+        actor_res.rig_72j_checked = true;
+        if verify_song_citizen_72j_rig_glb() {
+            actor_res.rig_72j_scene = Some(
+                server.load(GltfAssetLabel::Scene(0).from_asset(SONG_CITIZEN_72J_RIG_REL_PATH)),
+            );
+        }
+    }
+    let rig_72j_scene = actor_res.rig_72j_scene.clone();
+    let allow_live_72j_tier0 = sim.agents.tier0_count <= 300;
     let t = sim.tick as f32 / 60.0;
     let (px, pz) = (m(sim.player.x_mm), m(sim.player.z_mm));
-    let zoom = cam_q
+    let (zoom, cam_perspective_pos) = cam_q
         .iter()
         .next()
-        .map(|(_, proj)| match proj {
-            Projection::Orthographic(o) => o.scale,
-            _ => 1.0,
+        .map(|(gtf, proj)| match proj {
+            Projection::Orthographic(o) => (o.scale, None),
+            Projection::Perspective(_) => (1.0, Some(gtf.translation())),
+            _ => (1.0, None),
         })
-        .unwrap_or(1.0);
+        .unwrap_or((1.0, None));
 
     let yaw_alpha = NpcMotionSmoother::response(dt_step.seconds);
+    if actor_res.npc_lod_tiers.len() < sim.agents.tier0_count {
+        actor_res
+            .npc_lod_tiers
+            .resize(sim.agents.tier0_count, u8::MAX);
+    }
     let mut lod_counts = [0usize; 3];
-    for (tag, mut sm, mut tf) in &mut npc_q {
+    for (npc_ent, tag, mut sm, mut tf, mut vis, is_near_culled, is_live_72j) in &mut npc_q {
+        if allow_live_72j_tier0
+            && !tag.is_wildling
+            && !sm.has_hm08_rig
+            && !is_live_72j
+            && let Some(ref scene_h) = rig_72j_scene
+        {
+            if let Ok(kids) = children_q.get(npc_ent) {
+                for kid in kids.iter() {
+                    if fallback_root_q.contains(kid) {
+                        commands.entity(kid).try_despawn();
+                    }
+                }
+            }
+            commands
+                .entity(npc_ent)
+                .insert(LiveSong72JRigSpawned)
+                .with_children(|p| {
+                    p.spawn((
+                        WorldAssetRoot(scene_h.clone()),
+                        Transform::from_rotation(Quat::from_rotation_y(
+                            std::f32::consts::FRAC_PI_2,
+                        )),
+                        Visibility::Visible,
+                    ));
+                });
+            sm.has_hm08_rig = true;
+        }
         let i = tag.idx;
         let (nx, nz) = (m(sim.agents.rel_x_mm[i]), m(sim.agents.rel_z_mm[i]));
         let eff_dist = ((nx - px).powi(2) + (nz - pz).powi(2)).sqrt() * zoom.max(0.9);
-        let lod = if eff_dist < 30.0 {
-            0
-        } else if eff_dist < 68.0 {
-            1
-        } else {
-            2
-        };
+        let prev_tier = actor_res
+            .npc_lod_tiers
+            .get(i)
+            .copied()
+            .filter(|&tier| tier <= 2);
+        let lod_u8 = select_npc_lod_tier_hysteresis(eff_dist, prev_tier);
+        if let Some(slot) = actor_res.npc_lod_tiers.get_mut(i) {
+            *slot = lod_u8;
+        }
+        let lod = usize::from(lod_u8);
         lod_counts[lod] += 1;
 
         let raw_yaw = sim_yaw_rad(sim.agents.yaw_u16[i]);
@@ -4209,6 +4394,18 @@ pub fn sync_npcs_and_projectiles(
             }
         }
         tf.scale = Vec3::splat(tag.base_scale);
+        // [F10] ArchViz perspective near-camera actor occlusion guard (`VIS-10`):
+        // hides any Tier-0 NPC stepping within `0.15..0.90 m` of the lens so back-of-head never blocks >52% of frame.
+        let hide_near = cam_perspective_pos.is_some_and(|cam_p| {
+            should_hide_near_perspective_actor(cam_p, tf.translation, true, is_near_culled)
+        });
+        if hide_near && !is_near_culled {
+            *vis = Visibility::Hidden;
+            commands.entity(npc_ent).insert(NearCameraActorCulled);
+        } else if !hide_near && is_near_culled {
+            *vis = Visibility::Visible;
+            commands.entity(npc_ent).remove::<NearCameraActorCulled>();
+        }
     }
     actor_res.lod_counts = lod_counts;
 
@@ -4261,12 +4458,16 @@ pub fn sync_npcs_and_projectiles(
             mat_h.0 = desired.clone();
         }
     }
-    let detail_cutoff_sq = (36.0 / zoom.max(0.8)).powi(2);
+    let detail_cutoff_m = NPC_DETAIL_BASE_DIST_M / zoom.max(0.8);
     for (det, mut vis) in &mut npc_lod_q {
         let i = det.idx;
-        let d2 =
-            (m(sim.agents.rel_x_mm[i]) - px).powi(2) + (m(sim.agents.rel_z_mm[i]) - pz).powi(2);
-        *vis = if sim.agents.ai_state[i] != AI_DEAD && d2 <= detail_cutoff_sq {
+        let dist_m = ((m(sim.agents.rel_x_mm[i]) - px).powi(2)
+            + (m(sim.agents.rel_z_mm[i]) - pz).powi(2))
+        .sqrt();
+        let was_visible = *vis == Visibility::Visible;
+        let show = sim.agents.ai_state[i] != AI_DEAD
+            && select_npc_detail_visible_hysteresis(dist_m, detail_cutoff_m, was_visible);
+        *vis = if show {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -4662,7 +4863,9 @@ pub fn sync_mountain_trial_bosses_and_rim_light(
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
 
-    // 1. Track AgX-calibrated Hero Rim-Accent Light behind-right of player
+    // 1. Track AgX-calibrated Hero Rim-Accent Light tightly near the hero's upper silhouette
+    //    so overworld/indoor `guoman_style::apply_art_style_preset` intensity/range actually sculpt
+    //    figure-ground separation without being clobbered back to weak ambient levels (`ADV-01`).
     if let Ok((mut rtf, mut rlight)) = rim_q.single_mut() {
         let p = &sim.player;
         let base_y = if sim.active_tomb.active_inside {
@@ -4671,14 +4874,10 @@ pub fn sync_mountain_trial_bosses_and_rim_light(
             m(p.elevation_mm
                 .max(sim.scene.ground_height_mm(p.x_mm, p.z_mm)))
         };
-        rtf.translation = Vec3::new(m(p.x_mm) + 1.55, base_y + 2.75, m(p.z_mm) - 1.75);
-        rlight.intensity = if sim.active_tomb.active_inside {
-            2_800.0
-        } else if p.is_indoors {
-            4_200.0
-        } else {
-            7_400.0
-        };
+        rtf.translation = Vec3::new(m(p.x_mm) - 0.18, base_y + 1.48, m(p.z_mm) + 0.18);
+        if sim.active_tomb.active_inside {
+            rlight.intensity = 2_800.0;
+        }
     }
 
     // 2. Sync Sacred Mountain Grandmaster avatars (hidden while inside underground tombs)
@@ -5339,4 +5538,104 @@ fn attachment_visibility_tracks_the_actor_across_hide_and_show() {
             );
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn vis10_actors_apose45_and_near_camera_visibility_range_guard() {
+    let apose = APoseCalibration45::canonical();
+    assert!(apose.is_valid_45deg_calibration());
+    let vr = near_camera_actor_visibility_range();
+    assert!(vr.start_margin.start >= 0.5 && vr.start_margin.end <= 1.1);
+    assert!(vr.use_aabb);
+
+    let cam = Vec3::new(0.0, 1.55, 0.0);
+    // NPC stepping 0.30 m from [F10] lens must be hidden in perspective, never in isometric
+    assert!(should_hide_near_perspective_actor(
+        cam,
+        Vec3::new(0.0, 0.0, -0.30),
+        true,
+        false
+    ));
+    assert!(!should_hide_near_perspective_actor(
+        cam,
+        Vec3::new(0.0, 0.0, -0.30),
+        false,
+        false
+    ));
+    // Actor 1.35 m away stays visible in perspective
+    assert!(!should_hide_near_perspective_actor(
+        cam,
+        Vec3::new(0.0, 0.0, -1.35),
+        true,
+        false
+    ));
+}
+
+#[cfg(test)]
+#[test]
+fn adv05_npc_lod_hysteresis_zero_flicker_on_20_threshold_crossings() {
+    const {
+        assert!(NPC_LOD_HYSTERESIS_FRAC >= 0.10);
+    }
+
+    // 1. 20 crossings oscillating ±4.5% across the 30 m LOD 0<->1 threshold -> 0 flicker switches
+    let mut tier01 = select_npc_lod_tier_hysteresis(29.0, None);
+    assert_eq!(tier01, 0);
+    let mut switches_01 = 0usize;
+    for step in 0..20 {
+        let d = if step % 2 == 0 { 31.3 } else { 28.7 };
+        let next = select_npc_lod_tier_hysteresis(d, Some(tier01));
+        if next != tier01 {
+            switches_01 += 1;
+            tier01 = next;
+        }
+    }
+    assert_eq!(
+        switches_01, 0,
+        "LOD 0<->1 oscillation inside 12% hysteresis band must have 0 flicker switches"
+    );
+
+    // Clear move past upper band transitions cleanly to LOD 1, and back below lower band to LOD 0
+    assert_eq!(select_npc_lod_tier_hysteresis(33.0, Some(0)), 1);
+    assert_eq!(select_npc_lod_tier_hysteresis(27.0, Some(1)), 0);
+
+    // 2. 20 crossings oscillating ±4.5% across the 68 m LOD 1<->2 threshold -> 0 flicker switches
+    let mut tier12 = select_npc_lod_tier_hysteresis(66.5, Some(1));
+    assert_eq!(tier12, 1);
+    let mut switches_12 = 0usize;
+    for step in 0..20 {
+        let d = if step % 2 == 0 { 71.0 } else { 65.0 };
+        let next = select_npc_lod_tier_hysteresis(d, Some(tier12));
+        if next != tier12 {
+            switches_12 += 1;
+            tier12 = next;
+        }
+    }
+    assert_eq!(
+        switches_12, 0,
+        "LOD 1<->2 oscillation inside 12% hysteresis band must have 0 flicker switches"
+    );
+    assert_eq!(select_npc_lod_tier_hysteresis(74.0, Some(1)), 2);
+    assert_eq!(select_npc_lod_tier_hysteresis(62.0, Some(2)), 1);
+
+    // 3. 20 crossings oscillating ±4.5% across the 36 m NpcLodDetail cutoff -> 0 visibility flips
+    let cutoff = NPC_DETAIL_BASE_DIST_M;
+    let mut visible = select_npc_detail_visible_hysteresis(35.0, cutoff, true);
+    assert!(visible);
+    let mut detail_flips = 0usize;
+    for step in 0..20 {
+        let d = if step % 2 == 0 { 37.5 } else { 34.5 };
+        let next = select_npc_detail_visible_hysteresis(d, cutoff, visible);
+        if next != visible {
+            detail_flips += 1;
+            visible = next;
+        }
+    }
+    assert_eq!(
+        detail_flips, 0,
+        "NpcLodDetail oscillation inside 12% hysteresis band must have 0 visibility flips"
+    );
+    assert!(!select_npc_detail_visible_hysteresis(39.0, cutoff, true));
+    assert!(select_npc_detail_visible_hysteresis(33.0, cutoff, false));
 }

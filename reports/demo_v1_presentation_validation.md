@@ -94,10 +94,10 @@ the visually distinct Temple battle from being misreported as slice completion.
 
 Local attempt save artifacts:
 
-- `%USERPROFILE%\AppData\Roaming\Godot\app_userdata\Jianghu\saves.demo_v1_20260813T122917`
-- `%USERPROFILE%\AppData\Roaming\Godot\app_userdata\Jianghu\saves.demo_v1b_20260813T125004`
-- `%USERPROFILE%\AppData\Roaming\Godot\app_userdata\Jianghu\saves.demo_v1c_20260813T131100`
-- `%USERPROFILE%\AppData\Roaming\Godot\app_userdata\Jianghu\saves.demo_v1d_20260813T132954`
+- `C:\Users\yp\AppData\Roaming\Godot\app_userdata\Jianghu\saves.demo_v1_20260813T122917`
+- `C:\Users\yp\AppData\Roaming\Godot\app_userdata\Jianghu\saves.demo_v1b_20260813T125004`
+- `C:\Users\yp\AppData\Roaming\Godot\app_userdata\Jianghu\saves.demo_v1c_20260813T131100`
+- `C:\Users\yp\AppData\Roaming\Godot\app_userdata\Jianghu\saves.demo_v1d_20260813T132954`
 
 The user's original live save ring was restored after Attempt D with SHA-256:
 

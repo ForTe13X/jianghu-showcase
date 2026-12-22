@@ -29,6 +29,7 @@ pub enum DomainDiscipline {
     FiveAxisParetoBalance = 6,
     AnthroEthicHistoricalLiving = 7,
     CityPlannerAndArchCritic = 8,
+    GameFeelKinesthetics = 9,
 }
 
 impl DomainDiscipline {
@@ -43,6 +44,7 @@ impl DomainDiscipline {
             Self::FiveAxisParetoBalance => "FIVE_AXIS_PARETO",
             Self::AnthroEthicHistoricalLiving => "ANTHRO_ETHIC_LIFE",
             Self::CityPlannerAndArchCritic => "CITY_PLAN_ARCH_CRITIC",
+            Self::GameFeelKinesthetics => "GAME_FEEL_KINESTHETICS",
         }
     }
 
@@ -57,6 +59,7 @@ impl DomainDiscipline {
             Self::FiveAxisParetoBalance => "五维帕累托平衡（画质/工艺/玩法/体验/效能）",
             Self::AnthroEthicHistoricalLiving => "人伦百态：人类学、伦理与北宋历史实证",
             Self::CityPlannerAndArchCritic => "《平江图》城规与《营造法式》结构BVH双层评审",
+            Self::GameFeelKinesthetics => "动作手感与操控动力学（输入缓冲/郊狼时间/局部顿帧）",
         }
     }
 }
@@ -85,7 +88,7 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
     let t0 = Instant::now();
     let content = ContentRegistry::default();
     let pack = UnifiedSurveyPack::canonical();
-    let mut checks = Vec::with_capacity(9);
+    let mut checks = Vec::with_capacity(10);
 
     // 1. Geomorphology & Alpine Ecology (SRTM + Qilian + Sacred Mountains: Wudang, Huashan 32m, Emei 36m)
     let mut world = SimWorld::new(seed, 2_048, 100, &content);
@@ -660,6 +663,211 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
         trade_off_note: "Microsecond DSM truss FEM & post-assembly BVH certify real Song urbanism & load paths at 0.000ms live frame cost".to_owned(),
     });
 
+    // 10. ADV-04 Game-Feel Kinesthetics (6-tick Input Buffering, 6-tick Ledge Coyote Time & Local Hitstop)
+    let mut feel_jump = SimWorld::new(seed ^ 0xA004, 256, 24, &content);
+    feel_jump.player.action_ticks = 4;
+    feel_jump.step(PlayerIntent {
+        jump_pressed: true,
+        ..Default::default()
+    });
+    let mut jump_waited_clean = feel_jump.player.vel_y_mm == 0;
+    for _ in 0..3 {
+        feel_jump.step(PlayerIntent::default());
+        jump_waited_clean &= feel_jump.player.vel_y_mm == 0;
+    }
+    feel_jump.step(PlayerIntent::default());
+    let jump_fired_t0 = feel_jump.player.vel_y_mm > 0
+        && feel_jump.player.jump_buffer_ticks == 0
+        && feel_jump.player.air_jumps_used == 0;
+    feel_jump.step(PlayerIntent::default());
+    let jump_zero_double_fire = feel_jump.player.air_jumps_used == 0;
+
+    // Pre-landing jump buffer: falling with air jumps spent -> buffers and fires grounded jump on touchdown
+    let mut feel_preland = SimWorld::new(seed ^ 0xA004, 256, 24, &content);
+    let land_y0 = feel_preland.player.elevation_mm;
+    feel_preland.player.elevation_mm = land_y0 + 450;
+    feel_preland.player.vel_y_mm = -6_000;
+    feel_preland.player.air_jumps_used = feel_preland.computed_stats.qinggong.max_air_jumps;
+    feel_preland.player.jumped_from_ground = true;
+    feel_preland.player.coyote_ticks = 0;
+    feel_preland.player.active_building = None;
+    feel_preland.step(PlayerIntent {
+        jump_pressed: true,
+        ..Default::default()
+    });
+    let mut preland_buffered = feel_preland.player.vel_y_mm <= 0
+        && feel_preland.player.jump_buffer_ticks == crate::sim::INPUT_BUFFER_TICKS;
+    let mut preland_fired_t0 = false;
+    for _ in 0..6 {
+        feel_preland.step(PlayerIntent::default());
+        if feel_preland.player.vel_y_mm > 0 {
+            preland_fired_t0 = feel_preland.player.jump_buffer_ticks == 0
+                && feel_preland.player.air_jumps_used == 0;
+            break;
+        }
+    }
+    feel_preland.step(PlayerIntent::default());
+    preland_buffered &= preland_fired_t0 && feel_preland.player.air_jumps_used == 0;
+
+    let mut feel_dash = SimWorld::new(seed ^ 0xA004, 256, 24, &content);
+    feel_dash.player.dash_cd = 5;
+    feel_dash.step(PlayerIntent {
+        dash_pressed: true,
+        ..Default::default()
+    });
+    for _ in 0..3 {
+        feel_dash.step(PlayerIntent::default());
+    }
+    let dash_before_t0 = feel_dash.player.dash_ticks == 0;
+    feel_dash.step(PlayerIntent::default());
+    let dash_fired_t0 = feel_dash.player.dash_ticks > 0 && feel_dash.player.dash_buffer_ticks == 0;
+
+    let mut feel_atk = SimWorld::new(seed ^ 0xA004, 256, 24, &content);
+    feel_atk.player.action_ticks = 6;
+    feel_atk.player.cancel_tick_gate = 0;
+    feel_atk.step(PlayerIntent {
+        trigger_held: true,
+        ..Default::default()
+    });
+    let casts0 = feel_atk.skill_casts_total;
+    feel_atk.step(PlayerIntent {
+        trigger_held: false,
+        ..Default::default()
+    });
+    for _ in 0..4 {
+        feel_atk.step(PlayerIntent::default());
+    }
+    let atk_waited = feel_atk.skill_casts_total == casts0;
+    feel_atk.step(PlayerIntent::default());
+    let atk_fired_t0 =
+        feel_atk.skill_casts_total == casts0 + 1 && feel_atk.player.attack_buffer_ticks == 0;
+    feel_atk.step(PlayerIntent::default());
+    let atk_zero_double_fire = feel_atk.skill_casts_total == casts0 + 1;
+
+    // Ledge Coyote Time (`1..=6` ticks after walking off roof -> grounded jump; >6 ticks & jump-airborne rejected)
+    let mut feel_coyote = SimWorld::new(seed ^ 0xA004, 256, 24, &content);
+    let roof_opt = feel_coyote.scene.buildings.iter().find_map(|b| {
+        let cx = (b.min_x + b.max_x) / 2;
+        let cz = (b.min_z + b.max_z) / 2;
+        let (_, ry, _) = feel_coyote.scene.rooftop_surface_at(cx, cz, 20_000)?;
+        let out_x = b.max_x + 900;
+        (ry >= 3_000
+            && feel_coyote
+                .scene
+                .rooftop_surface_at(out_x, cz, ry)
+                .is_none()
+            && feel_coyote.scene.terrain_height_at(out_x, cz, ry).0 + 1_500 < ry)
+            .then_some((cx, cz, ry, out_x))
+    });
+    let (coyote_ok, coyote_late_rejected, coyote_jump_disabled) =
+        if let Some((rx, rz, ry, out_x)) = roof_opt {
+            feel_coyote.player.x_mm = rx;
+            feel_coyote.player.z_mm = rz;
+            feel_coyote.player.elevation_mm = ry;
+            feel_coyote.player.on_rooftop = true;
+            feel_coyote.player.active_building = None;
+            feel_coyote.step(PlayerIntent::default());
+            feel_coyote.player.x_mm = out_x;
+            feel_coyote.player.on_rooftop = false;
+            for _ in 0..4 {
+                feel_coyote.step(PlayerIntent::default());
+            }
+            feel_coyote.step(PlayerIntent {
+                jump_pressed: true,
+                ..Default::default()
+            });
+            let ok = feel_coyote.player.vel_y_mm > 0 && feel_coyote.player.air_jumps_used == 0;
+
+            // Negative control: 7 ticks after stepping off (> 6-tick window) must spend air jump
+            let mut late = SimWorld::new(seed ^ 0xA004, 256, 24, &content);
+            late.player.x_mm = rx;
+            late.player.z_mm = rz;
+            late.player.elevation_mm = ry;
+            late.player.on_rooftop = true;
+            late.player.active_building = None;
+            late.step(PlayerIntent::default());
+            late.player.x_mm = out_x;
+            late.player.on_rooftop = false;
+            for _ in 0..7 {
+                late.step(PlayerIntent::default());
+            }
+            late.step(PlayerIntent {
+                jump_pressed: true,
+                ..Default::default()
+            });
+            let late_rej = late.player.air_jumps_used == 1;
+
+            // Negative control: airborne via explicit jump strictly disables coyote time
+            let mut via_jump = SimWorld::new(seed ^ 0xA004, 256, 24, &content);
+            via_jump.step(PlayerIntent {
+                jump_pressed: true,
+                ..Default::default()
+            });
+            via_jump.step(PlayerIntent {
+                jump_pressed: true,
+                ..Default::default()
+            });
+            let jump_dis = via_jump.player.air_jumps_used == 1;
+            (ok, late_rej, jump_dis)
+        } else {
+            (false, false, false)
+        };
+
+    // Local-only hitstop isolation: boats, solar clock & input buffer stay live during melee hitstop
+    let mut feel_hitstop = SimWorld::new(seed ^ 0xA004, 256, 24, &content);
+    feel_hitstop.hitstop_ticks = 4;
+    let boat_x0 = feel_hitstop.cruising_boats[0].x_mm;
+    let solar0 = feel_hitstop.solar_hour_bps;
+    let hero_x0 = feel_hitstop.player.x_mm;
+    let mut combatant_frozen = true;
+    for i in 0..4u8 {
+        feel_hitstop.step(PlayerIntent {
+            move_x: 1_000,
+            jump_pressed: i == 2,
+            ..Default::default()
+        });
+        combatant_frozen &= feel_hitstop.player.x_mm == hero_x0;
+    }
+    let ambient_live =
+        feel_hitstop.cruising_boats[0].x_mm != boat_x0 && feel_hitstop.solar_hour_bps > solar0;
+    feel_hitstop.step(PlayerIntent::default());
+    let hitstop_buffer_fired = feel_hitstop.player.vel_y_mm > 0;
+    let local_hitstop_ok = combatant_frozen && ambient_live && hitstop_buffer_fired;
+
+    let kinesthetics_ok = jump_waited_clean
+        && jump_fired_t0
+        && jump_zero_double_fire
+        && preland_buffered
+        && dash_before_t0
+        && dash_fired_t0
+        && atk_waited
+        && atk_fired_t0
+        && atk_zero_double_fire
+        && coyote_ok
+        && coyote_late_rejected
+        && coyote_jump_disabled
+        && local_hitstop_ok;
+    let kinesthetics_score = if kinesthetics_ok { 9_850 } else { 5_800 };
+    checks.push(DomainCheckResult {
+        discipline: DomainDiscipline::GameFeelKinesthetics,
+        passed: kinesthetics_ok,
+        score_bps: kinesthetics_score,
+        observation: format!(
+            "buf_6t(jump={},preland={},dash={},atk={}) | coyote_6t(ledge={},late_neg={},jump_neg={}) | local_hitstop(frozen={},ambient={},buf_fire={})",
+            jump_waited_clean && jump_fired_t0 && jump_zero_double_fire,
+            preland_buffered,
+            dash_before_t0 && dash_fired_t0,
+            atk_waited && atk_fired_t0 && atk_zero_double_fire,
+            coyote_ok,
+            coyote_late_rejected,
+            coyote_jump_disabled,
+            combatant_frozen,
+            ambient_live,
+            hitstop_buffer_fired,
+        ),
+        trade_off_note: "Pure-integer 6-tick (100ms) input buffers, ledge coyote grace, and local-only combat hitstop keep action feel crisp without sacrificing determinism".to_owned(),
+    });
+
     let passed_count = checks.iter().filter(|c| c.passed).count();
     let total_count = checks.len();
     let overall_score_bps =
@@ -698,7 +906,7 @@ mod tests {
                 c.observation
             );
         }
-        assert_eq!(rep.passed_count, 9);
+        assert_eq!(rep.passed_count, 10);
         assert!(rep.overall_score_bps >= 9_200);
     }
 }

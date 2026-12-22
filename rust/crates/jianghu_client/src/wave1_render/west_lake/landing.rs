@@ -10,9 +10,13 @@ pub(super) struct Work {
     pub metal: Batch,
 }
 
+/// Physically plausible stowed hoist rest angle (~61.9°) where the departed gangplank
+/// leans firmly against the twin wooden pier stanchions & hoist rigging (never floating 90° vertical).
+pub(super) const STOWED_ANGLE_RAD: f32 = 1.08;
+
 pub(super) fn fold(portion: f32) -> Quat {
     let t = portion.clamp(0., 1.);
-    Quat::from_rotation_x(t * t * (3. - 2. * t) * 1.36)
+    Quat::from_rotation_x(t * t * (3. - 2. * t) * STOWED_ANGLE_RAD)
 }
 
 type Station = (f32, f32, f32); // local z, bottom y, walking y
@@ -242,12 +246,9 @@ pub(super) fn platform() -> Work {
     }
     // The two bearings straddle the clear width of the gangway. Their
     // common axis passes through the last point of the walk survey.
+    let hinge_z = m(lake::PLANK[3].0 - origin_z);
     for dir in [-1., 1.] {
-        let p = Vec3::new(
-            dir * m(lake::GANGWAY_HALF),
-            0.,
-            m(lake::PLANK[3].0 - origin_z),
-        );
+        let p = Vec3::new(dir * m(lake::GANGWAY_HALF), 0., hinge_z);
         s.metal.placed(
             p,
             Quat::from_rotation_z(-dir * std::f32::consts::FRAC_PI_2),
@@ -266,6 +267,176 @@ pub(super) fn platform() -> Work {
                     16,
                 );
             },
+        );
+    }
+
+    // Helper: sweep a taut cylindrical rope/strut segment from `a` to `b` cleanly.
+    let add_cylinder_span = |batch: &mut Batch, a: Vec3, b: Vec3, rad: f32, sides: usize| {
+        let delta = b - a;
+        let len = delta.length();
+        if len < 1e-4 {
+            return;
+        }
+        let rot = Quat::from_rotation_arc(Vec3::Y, delta / len);
+        batch.placed(a, rot, |seg| {
+            seg.turn(
+                Vec3::ZERO,
+                &[(0., 0.), (0., rad), (len, rad), (len, 0.)],
+                sides,
+            );
+        });
+    };
+
+    // 1. Twin Song timber hoist stanchions (`起桥木架柱`), shoreward knee braces, and forward
+    //    angled gangplank rest chocks flanking the ±1.17 m boarding lane cleanly.
+    let stanchion_z = hinge_z - 0.36;
+    let chock_z = hinge_z - 0.62;
+    for dir in [-1.0f32, 1.0] {
+        let sx = dir * 1.32;
+        // Main mortised octagonal stanchion post (`0.006..1.52 m`)
+        s.boards.post(
+            Vec3::new(sx, 0., stanchion_z),
+            &[
+                (0.006, 0.096),
+                (0.16, 0.094),
+                (0.20, 0.082),
+                (1.38, 0.078),
+                (1.44, 0.092),
+                (1.52, 0.074),
+            ],
+        );
+        // Cast-bronze binding collars & top pulley sheave bracket on each stanchion
+        for h in [0.15, 1.36] {
+            s.metal.turn(
+                Vec3::new(sx, 0., stanchion_z),
+                &[
+                    (h - 0.004, 0.082),
+                    (h, 0.098),
+                    (h + 0.024, 0.098),
+                    (h + 0.028, 0.082),
+                ],
+                12,
+            );
+        }
+        // Shoreward diagonal timber knee-brace anchoring the stanchion to the deck
+        add_cylinder_span(
+            &mut s.boards,
+            Vec3::new(sx, 0.04, hinge_z + 0.44),
+            Vec3::new(sx, 1.16, stanchion_z + 0.04),
+            0.056,
+            8,
+        );
+        // Forward timber rest chock cradling the stowed gangplank just outside its ±0.475 m rails
+        let chock_x = dir * 0.64;
+        s.boards.post(
+            Vec3::new(chock_x, 0., chock_z),
+            &[(0.006, 0.072), (0.12, 0.068), (0.76, 0.064), (0.84, 0.074)],
+        );
+        // Horizontal tie-beam joining outer stanchion to inner gangway rest chock
+        add_cylinder_span(
+            &mut s.boards,
+            Vec3::new(sx, 0.74, stanchion_z),
+            Vec3::new(chock_x, 0.74, chock_z),
+            0.048,
+            8,
+        );
+        // Bronze pulley ring at the top of the stanchion & tie-off ring on the rest chock
+        s.metal.turn(
+            Vec3::new(chock_x, 0., chock_z),
+            &[(0.74, 0.068), (0.76, 0.082), (0.80, 0.082), (0.82, 0.068)],
+            12,
+        );
+        // Taut braided hoist rope from stanchion sheave to gangplank rest-chock tie-ring
+        add_cylinder_span(
+            &mut s.wet,
+            Vec3::new(sx - dir * 0.04, 1.38, stanchion_z),
+            Vec3::new(chock_x, 0.78, chock_z),
+            0.020,
+            8,
+        );
+        // Shoreward mooring cleat + stay hawser on outer deck bay (clear of `PIER_PILES`)
+        let cleat_x = dir * 2.25;
+        let cleat_z = hinge_z + 0.35;
+        s.metal.block(
+            Vec3::new(cleat_x, 0.046, cleat_z),
+            Vec3::new(0.26, 0.078, 0.085),
+        );
+        add_cylinder_span(
+            &mut s.wet,
+            Vec3::new(sx, 1.36, stanchion_z),
+            Vec3::new(cleat_x, 0.08, cleat_z),
+            0.019,
+            8,
+        );
+    }
+
+    // 2. Starboard Song timber windlass winch (`绞盘`) with bronze ratchet gears & wound hawser
+    let winch_z = stanchion_z;
+    for wx in [1.62f32, 2.24] {
+        s.boards.post(
+            Vec3::new(wx, 0., winch_z),
+            &[(0.006, 0.074), (0.72, 0.066), (0.86, 0.072)],
+        );
+    }
+    // Horizontal windlass drum axle & coiled hawser wrap
+    add_cylinder_span(
+        &mut s.boards,
+        Vec3::new(1.56, 0.66, winch_z),
+        Vec3::new(2.30, 0.66, winch_z),
+        0.046,
+        12,
+    );
+    add_cylinder_span(
+        &mut s.wet,
+        Vec3::new(1.69, 0.66, winch_z),
+        Vec3::new(2.17, 0.66, winch_z),
+        0.105,
+        14,
+    );
+    // Bronze ratchet gear drums & crank arm on outboard winch cheek
+    for gx in [1.67f32, 2.19] {
+        add_cylinder_span(
+            &mut s.metal,
+            Vec3::new(gx - 0.016, 0.66, winch_z),
+            Vec3::new(gx + 0.016, 0.66, winch_z),
+            0.125,
+            12,
+        );
+    }
+    add_cylinder_span(
+        &mut s.metal,
+        Vec3::new(2.30, 0.66, winch_z),
+        Vec3::new(2.32, 0.94, winch_z + 0.14),
+        0.020,
+        8,
+    );
+    add_cylinder_span(
+        &mut s.boards,
+        Vec3::new(2.32, 0.94, winch_z + 0.14),
+        Vec3::new(2.46, 0.94, winch_z + 0.14),
+        0.024,
+        8,
+    );
+    // Main taut hauling line running from winch drum up to starboard stanchion pulley
+    add_cylinder_span(
+        &mut s.wet,
+        Vec3::new(1.93, 0.76, winch_z),
+        Vec3::new(1.32, 1.38, stanchion_z),
+        0.021,
+        8,
+    );
+    // Coiled reserve mooring rope resting neatly on the pier deck beside the winch (y >= 0.008)
+    let coil_center = Vec3::new(2.26, 0.032, hinge_z - 0.92);
+    for seg in 0..12 {
+        let a0 = (seg as f32 / 12.0) * std::f32::consts::TAU;
+        let a1 = ((seg + 1) as f32 / 12.0) * std::f32::consts::TAU;
+        let r = 0.22;
+        add_cylinder_span(
+            &mut s.wet,
+            coil_center + Vec3::new(a0.cos() * r, 0., a0.sin() * r),
+            coil_center + Vec3::new(a1.cos() * r, 0., a1.sin() * r),
+            0.024,
+            6,
         );
     }
     s
@@ -432,5 +603,40 @@ mod tests {
                 assert!(t.iter().flatten().all(|q| q.is_finite()));
             }
         }
+    }
+
+    #[test]
+    fn linan_pier_has_stanchions_winch_rigging_and_plausible_stowed_angle() {
+        // Stowed angle must stay physically braced (~55°..69°), never floating ~90° vertical!
+        assert!(
+            (0.95..=1.20).contains(&STOWED_ANGLE_RAD),
+            "stowed gangplank angle {STOWED_ANGLE_RAD} rad outside plausible braced range"
+        );
+        let pier = platform();
+        // Verify wooden stanchions rise >= 1.40 m cleanly on both port and starboard sides
+        let port_stanchion_h = pier
+            .boards
+            .points
+            .iter()
+            .filter(|p| p[0] < -1.15)
+            .map(|p| p[1])
+            .fold(0.0f32, f32::max);
+        let stbd_stanchion_h = pier
+            .boards
+            .points
+            .iter()
+            .filter(|p| p[0] > 1.15)
+            .map(|p| p[1])
+            .fold(0.0f32, f32::max);
+        assert!(
+            port_stanchion_h >= 1.45 && stbd_stanchion_h >= 1.45,
+            "expected wooden hoist stanchions >= 1.45m on both sides (got {port_stanchion_h}, {stbd_stanchion_h})"
+        );
+        // Verify mooring rope / winch hawser rigging reaches stanchion pulley height (`>= 1.30 m`)
+        let max_rope_y = pier.wet.points.iter().map(|p| p[1]).fold(0.0f32, f32::max);
+        assert!(
+            max_rope_y >= 1.30,
+            "expected hoist rope rigging reaching stanchion sheaves >= 1.30m (got {max_rope_y})"
+        );
     }
 }

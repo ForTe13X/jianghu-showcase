@@ -113,6 +113,127 @@ class RatchetGateResult:
     evaluations: list[CheckEvaluation] = field(default_factory=list)
     parse_errors: list[str] = field(default_factory=list)
     metrics: dict[str, dict[str, Any]] = field(default_factory=dict)
+    source_mode: str = "REPORT_SNAPSHOTS"
+    live_v2_evaluations: list[CheckEvaluation] = field(default_factory=list)
+    adv_v3_evaluations: list[CheckEvaluation] = field(default_factory=list)
+
+
+CRITIC_ADVANCED_V3_RULES: tuple[PolicyRuleSpec, ...] = (
+    # ADV-01 Figure-Ground & Value Hierarchy ("Squint Test")
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_hero_delta_l", "hero_pop_effective_l", ">=", "float", "L*", "ADV-01 Hero Figure-Ground Pop (|dL*| or dE76)", "主角图底明度/色差分离", "visual"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_hero_delta_e", "hero_pop_effective_e", ">=", "float", "dE", "ADV-01 Hero Figure-Ground DeltaE76", "主角图底色差分离", "visual"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_busy_grad24_pct", "max_busy_grad24_pct", "<=", "float", "%", "ADV-01 High-Freq Visual Clutter (>24)", "高频视觉杂乱占比", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_rest_area_tiles_pct", "min_rest_area_tiles_pct", ">=", "float", "%", "ADV-01 Calm Rest-Area Tiles (<10 grad)", "留白视觉舒缓区占比", "visual"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_modal_scrim_ratio", "max_modal_scrim_ratio", "<=", "float", "x", "ADV-01 Modal Backdrop Scrim Ratio", "剧情弹窗背景压暗比", "drift"),
+    # ADV-02 CIE Lab Color-Cast & White Balance
+    PolicyRuleSpec("critic_advanced_v3_gates", "photoreal_max_abs_lab_a", "photoreal_max_abs_lab_a", "<=", "float", "a*", "ADV-02 Photoreal |a*| White-Balance Corridor", "写实画风a*色偏上限", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "photoreal_max_abs_lab_b", "photoreal_max_abs_lab_b", "<=", "float", "b*", "ADV-02 Photoreal |b*| Yellow-Blue Cast", "写实画风b*黄蓝偏上限", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "photoreal_max_p90_lab_b", "photoreal_max_p90_lab_b", "<=", "float", "b*", "ADV-02 Photoreal P90 b* Warm Wash", "写实画风P90黄偏上限", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "guoman_max_abs_lab_a", "guoman_max_abs_lab_a", "<=", "float", "a*", "ADV-02 Guoman |a*| White-Balance Corridor", "国漫画风a*色偏上限", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "guoman_max_abs_lab_b", "guoman_max_abs_lab_b", "<=", "float", "b*", "ADV-02 Guoman |b*| Yellow-Blue Cast", "国漫画风b*黄蓝偏上限", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "guoman_max_p90_lab_b", "guoman_max_p90_lab_b", "<=", "float", "b*", "ADV-02 Guoman P90 b* Warm Wash", "国漫画风P90黄偏上限", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_color_cast_drift_lab", "max_color_cast_drift_lab", "<=", "float", "dE", "ADV-02 Cross-Biome Color-Cast Drift", "跨生态色偏漂移上限", "drift"),
+    # ADV-03 Frame-Budget Tail Latency
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_frame_time_p95_us_60hz", "frame_time_p95_us", "<=", "int", "us", "ADV-03 Frame-Budget P95 Latency", "帧预算P95尾延迟", "zero_lock"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_frame_time_p99_us_60hz", "frame_time_p99_us", "<=", "int", "us", "ADV-03 Frame-Budget P99 Latency", "帧预算P99尾延迟", "zero_lock"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_hitch_gt_33ms_pct", "hitch_gt_33ms_pct", "<=", "float", "%", "ADV-03 >33ms Frame Hitch Rate", "33ms卡顿帧占比", "drift"),
+    # ADV-04 Controls, Kinesthetics & Camera Physics
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_input_buffer_ticks", "input_buffer_ticks", ">=", "int", "ticks", "ADV-04 Input Buffer Window", "输入缓冲窗口", "exact_lock"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_coyote_ticks", "coyote_ticks", ">=", "int", "ticks", "ADV-04 Ledge Coyote-Time Window", "离崖土狼时间窗口", "exact_lock"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_camera_dt_invariance_err_m", "camera_dt_invariance_err_m", "<=", "float", "m", "ADV-04 Camera Exponential dt Invariance", "相机帧率无关阻尼误差", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_trauma_sq_ratio", "trauma_sq_ratio", "<=", "float", "x", "ADV-04 Quadratic Trauma^2 Shake Ratio", "二次创伤震屏比例", "drift"),
+    # ADV-05 Streaming & LOD Hysteresis
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_wasted_chunk_reloads", "wasted_chunk_reloads", "<=", "int", "reloads", "ADV-05 Border-Pacing Chunk Reloads", "区块边界抖动重载数", "zero_lock"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_lod_flicker_switches", "lod_flicker_switches", "<=", "int", "switches", "ADV-05 LOD Threshold Flicker Switches", "LOD阈值抖动切换数", "zero_lock"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_lod_hysteresis_pct", "lod_hysteresis_pct", ">=", "float", "%", "ADV-05 LOD Hysteresis Overlap Band", "LOD迟滞重叠带宽", "visual"),
+    # ADV-06 Rendering Pitfalls & Temporal Flicker
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_temporal_zfight_flicker_pct", "temporal_zfight_flicker_pct", "<=", "float", "%", "ADV-06 3-Frame Z-Fight Flicker Blocks", "三帧深度闪烁块占比", "drift"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "max_perspective_far_near_ratio", "perspective_far_near_ratio", "<=", "float", "x", "ADV-06 Perspective Far/Near Depth Ratio", "透视远近裁剪比", "drift"),
+    # ADV-07 WCAG Accessibility & Live Acoustic Mix
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_wcag_normal_contrast_ratio", "wcag_min_contrast_ratio", ">=", "float", ":1", "ADV-07 WCAG 2.2 Minimum UI Contrast", "WCAG界面最低对比度", "visual"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_colorblind_delta_e", "colorblind_min_delta_e", ">=", "float", "dE", "ADV-07 Colorblind Status Separability", "色盲状态色差区分度", "visual"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_sfx_pitch_std", "sfx_pitch_std", ">=", "float", "std", "ADV-07 Anti-Machine-Gun SFX Pitch Spread", "音效防机关枪音高抖动", "visual"),
+    PolicyRuleSpec("critic_advanced_v3_gates", "min_bgm_duck_db", "bgm_duck_db", ">=", "float", "dB", "ADV-07 Dialogue/Combat BGM Ducking", "对话战斗背景音闪避", "visual"),
+)
+
+
+DUAL_TRUTH_V2_LIVE_RULES: tuple[PolicyRuleSpec, ...] = (
+    PolicyRuleSpec(
+        "dual_truth_v2_live_gates",
+        "max_blown_rgb245_pct",
+        "max_blown_rgb245_pct",
+        "<=",
+        "float",
+        "%",
+        "Live Max Blown Highlight (RGB>245)",
+        "实拍高光溢出面积占比",
+        "drift",
+    ),
+    PolicyRuleSpec(
+        "dual_truth_v2_live_gates",
+        "max_blown_cluster_pct",
+        "max_blown_cluster_pct",
+        "<=",
+        "float",
+        "%",
+        "Live Max Blown Cluster (RGB>245)",
+        "实拍高光连片白块占比",
+        "drift",
+    ),
+    PolicyRuleSpec(
+        "dual_truth_v2_live_gates",
+        "max_flat_occlusion_pct",
+        "max_flat_occlusion_pct",
+        "<=",
+        "float",
+        "%",
+        "Live Max Contiguous Flat Occlusion",
+        "实拍近景平面遮挡占比",
+        "drift",
+    ),
+    PolicyRuleSpec(
+        "dual_truth_v2_live_gates",
+        "max_center_flat_occlusion_pct",
+        "max_center_flat_occlusion_pct",
+        "<=",
+        "float",
+        "%",
+        "Live Center ROI Flat Occlusion",
+        "实拍画面中心平面遮挡",
+        "drift",
+    ),
+    PolicyRuleSpec(
+        "dual_truth_v2_live_gates",
+        "max_ui_aabb_overlaps",
+        "total_ui_overlaps",
+        "<=",
+        "int",
+        "pairs",
+        "Live UI AABB Overlap Pairs",
+        "实拍UI组件重叠对数",
+        "zero_lock",
+    ),
+    PolicyRuleSpec(
+        "dual_truth_v2_live_gates",
+        "max_zh_locale_dev_tag_leaks",
+        "total_zh_dev_tag_leaks",
+        "<=",
+        "int",
+        "leaks",
+        "Live UiLocale::Zh Dev-Tag Leaks",
+        "中文界面工程词条泄漏数",
+        "zero_lock",
+    ),
+)
+
+LIVE_VISUAL_ONLY_KEYS = frozenset({
+    "sota_mean_min",
+    "tail_risk_min",
+    "worst_frame_min",
+    "photorealism_min",
+    "max_visual_defects",
+    "max_sota_issues",
+})
 
 
 # ---------------------------------------------------------------------------
@@ -479,7 +600,7 @@ def validate_monotonic_transition(old_policy: dict[str, Any], new_policy: dict[s
     relative to `old_policy` (or removes any locked key).
     """
     violations: list[str] = []
-    for rule in POLICY_RULE_SPECS:
+    for rule in POLICY_RULE_SPECS + DUAL_TRUTH_V2_LIVE_RULES + CRITIC_ADVANCED_V3_RULES:
         old_sec = old_policy.get(rule.section, {})
         new_sec = new_policy.get(rule.section, {})
         if rule.policy_key not in old_sec:
@@ -656,12 +777,345 @@ def render_markdown_report(
     return "\n".join(lines)
 
 
+def collect_live_frame_metrics(
+    frames_dir: Path,
+    *,
+    pattern: str = "*.png",
+    art_style: str = "song_photoreal",
+    track_log: Path | None = None,
+    ui_layout: Path | None = None,
+    locale: str = "zh",
+    perf_telemetry: Path | None = None,
+    render_config: Path | None = None,
+    strict_perf: bool = False,
+    strict_advanced: bool = False,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[str]]:
+    """
+    Evaluate a LIVE captured PNG frame directory directly via `sota_visual_critic` +
+    `frame_review_qa` (Dual-Truth V2 + Critic Advanced V3).
+    Returns `(visual_sota_metrics, dual_truth_v2_metrics, critic_advanced_v3_raw, errors)`.
+    """
+    errors: list[str] = []
+    if not frames_dir.is_dir():
+        return {}, {}, {}, [f"Missing live frames directory: {frames_dir}"]
+    pngs = sorted(frames_dir.glob(pattern))
+    if not pngs:
+        return {}, {}, {}, [f"No live PNG frames matched `{frames_dir / pattern}`."]
+
+    tools_dir = Path(__file__).resolve().parent
+    if str(tools_dir) not in sys.path:
+        sys.path.insert(0, str(tools_dir))
+    import frame_review_qa as _qa  # noqa: E402
+    import sota_visual_critic as _sota  # noqa: E402
+
+    eff_track = track_log if track_log is not None else (frames_dir / "track_log.jsonl")
+    if not eff_track.is_file():
+        eff_track = None
+
+    suite = _sota.evaluate_sota_suite(
+        paths=pngs,
+        track_log=eff_track,
+        art_style=art_style,
+        ui_layout=ui_layout,
+        locale=locale,
+        perf_telemetry=perf_telemetry,
+        render_config=render_config,
+        strict_perf=strict_perf,
+        strict_advanced=strict_advanced,
+    )
+    ui_meta = json.loads(ui_layout.read_text(encoding="utf-8")) if (ui_layout and ui_layout.is_file()) else {}
+    per_frame_meta = ui_meta.get("frames", {}) if isinstance(ui_meta.get("frames"), dict) else {}
+    global_boxes = ui_meta.get("ui_boxes") if isinstance(ui_meta.get("ui_boxes"), list) else None
+    global_texts = ui_meta.get("ui_texts") if isinstance(ui_meta.get("ui_texts"), list) else None
+    global_pairs = ui_meta.get("status_pairs") if isinstance(ui_meta.get("status_pairs"), list) else None
+    global_hero = ui_meta.get("hero_box")
+    global_target_lab = ui_meta.get("target_lab")
+    global_world_l = ui_meta.get("world_median_l")
+    global_locale = str(ui_meta.get("locale", locale))
+    _, track_by_kf = _qa.load_track_log(eff_track)
+
+    qa_scores = []
+    for p in pngs:
+        tr = track_by_kf.get(p.stem) or track_by_kf.get(p.name)
+        fm = per_frame_meta.get(p.stem, {}) if isinstance(per_frame_meta, dict) else {}
+        boxes = fm.get("ui_boxes") or (tr.get("ui_boxes") if tr else None) or global_boxes
+        texts = fm.get("ui_texts") or (tr.get("ui_texts") if tr else None) or global_texts
+        pairs = fm.get("status_pairs") or (tr.get("status_pairs") if tr else None) or global_pairs
+        h_box = fm.get("hero_box") or (tr.get("hero_box") if tr else None) or global_hero
+        t_lab = fm.get("target_lab") or (tr.get("target_lab") if tr else None) or global_target_lab
+        is_story = bool(fm.get("is_story_modal") or (tr.get("is_story_modal") if tr else False) or ui_meta.get("is_story_modal", False))
+        m_bg_box = fm.get("modal_bg_box") or (tr.get("modal_bg_box") if tr else None) or ui_meta.get("modal_bg_box")
+        w_ref_l = fm.get("world_median_l", (tr.get("world_median_l") if tr else None) if tr else global_world_l)
+        loc = str(fm.get("locale") or (tr.get("locale") if tr else None) or global_locale)
+        qa_scores.append(
+            _qa.analyze_frame_image(
+                p,
+                art_style=art_style,
+                ui_boxes=boxes,
+                ui_texts=texts,
+                locale=loc,
+                hero_box=h_box,
+                is_story_modal=is_story,
+                world_median_l=float(w_ref_l) if w_ref_l is not None else None,
+                modal_bg_box=m_bg_box,
+                target_lab=t_lab,
+                status_pairs=pairs,
+                strict_advanced=strict_advanced,
+            )
+        )
+
+    avg_photo = round(sum(s.photorealism_score for s in qa_scores) / len(qa_scores), 2)
+    total_visual_defects = sum(len(s.defects) for s in qa_scores)
+
+    visual_metrics = {
+        "sota_mean": round(float(suite["overall_sota"]), 2),
+        "tail_risk": round(float(suite["tail_risk_sota"]), 2),
+        "worst_frame": round(float(suite["min_frame_score"]), 2),
+        "photorealism": avg_photo,
+        "visual_defects": int(total_visual_defects),
+        "sota_issues": int(suite["total_issues"]),
+    }
+    v2_metrics = dict(suite["dual_truth_v2"])
+    adv_v3_raw = dict(suite["critic_advanced_v3"])
+    return visual_metrics, v2_metrics, adv_v3_raw, errors
+
+
+def build_advanced_v3_flat_metrics(
+    *,
+    policy: dict[str, Any],
+    adv_visual: dict[str, Any] | None = None,
+    perf_telemetry: dict[str, Any] | None = None,
+    kinesthetics: dict[str, Any] | None = None,
+    hysteresis: dict[str, Any] | None = None,
+    audio_mix: dict[str, Any] | None = None,
+    render_config: dict[str, Any] | None = None,
+    strict_perf: bool = False,
+) -> tuple[dict[str, Any], list[str]]:
+    """Flatten structured ADV-01..ADV-07 payloads into rule-keyed metrics + hard errors."""
+    tools_dir = Path(__file__).resolve().parent
+    if str(tools_dir) not in sys.path:
+        sys.path.insert(0, str(tools_dir))
+    import m80_twelve_discipline_critic as _m80  # noqa: E402
+    import sota_visual_critic as _sota  # noqa: E402
+
+    sec_pol = policy.get("critic_advanced_v3_gates", {}) if isinstance(policy.get("critic_advanced_v3_gates"), dict) else {}
+    flat: dict[str, Any] = {}
+    errors: list[str] = []
+
+    if adv_visual:
+        art_style = str(adv_visual.get("art_style", "song_photoreal")).strip().lower()
+        fg = adv_visual.get("adv01_figure_ground") or {}
+        min_dl = fg.get("min_hero_delta_l")
+        min_de = fg.get("min_hero_delta_e")
+        if min_dl is not None and min_de is not None:
+            dl_thr = float(sec_pol.get("min_hero_delta_l", 8.0))
+            de_thr = float(sec_pol.get("min_hero_delta_e", 12.0))
+            # ADV-01 OR-semantics: passes if |dL*| >= min_hero_delta_l OR dE76 >= min_hero_delta_e
+            if float(min_dl) >= dl_thr or float(min_de) >= de_thr:
+                flat["hero_pop_effective_l"] = max(float(min_dl), dl_thr)
+                flat["hero_pop_effective_e"] = max(float(min_de), de_thr)
+            else:
+                flat["hero_pop_effective_l"] = float(min_dl)
+                flat["hero_pop_effective_e"] = float(min_de)
+        if "max_busy_grad24_pct" in fg:
+            flat["max_busy_grad24_pct"] = float(fg["max_busy_grad24_pct"])
+        if "min_rest_area_tiles_pct" in fg:
+            flat["min_rest_area_tiles_pct"] = float(fg["min_rest_area_tiles_pct"])
+        if fg.get("max_modal_scrim_ratio") is not None:
+            flat["max_modal_scrim_ratio"] = float(fg["max_modal_scrim_ratio"])
+
+        cc = adv_visual.get("adv02_color_cast") or {}
+        if art_style == "guoman_huijuan":
+            if "max_abs_lab_a" in cc:
+                flat["guoman_max_abs_lab_a"] = float(cc["max_abs_lab_a"])
+            if "max_abs_lab_b" in cc:
+                flat["guoman_max_abs_lab_b"] = float(cc["max_abs_lab_b"])
+            if "max_p90_lab_b" in cc:
+                flat["guoman_max_p90_lab_b"] = float(cc["max_p90_lab_b"])
+        else:
+            if "max_abs_lab_a" in cc:
+                flat["photoreal_max_abs_lab_a"] = float(cc["max_abs_lab_a"])
+            if "max_abs_lab_b" in cc:
+                flat["photoreal_max_abs_lab_b"] = float(cc["max_abs_lab_b"])
+            if "max_p90_lab_b" in cc:
+                flat["photoreal_max_p90_lab_b"] = float(cc["max_p90_lab_b"])
+        if "max_color_cast_drift_lab" in cc:
+            flat["max_color_cast_drift_lab"] = float(cc["max_color_cast_drift_lab"])
+
+        fb = adv_visual.get("adv03_frame_budget") or {}
+        if fb.get("measured"):
+            flat["frame_time_p95_us"] = int(fb["frame_time_p95_us"])
+            flat["frame_time_p99_us"] = int(fb["frame_time_p99_us"])
+            flat["hitch_gt_33ms_pct"] = float(fb["hitch_gt_33ms_pct"])
+        elif strict_perf:
+            errors.append("ADV-03: Frame-budget telemetry UNMEASURED under --strict-perf.")
+
+        pit = adv_visual.get("adv06_render_pitfalls") or {}
+        flk = pit.get("temporal_zfight_flicker") or {}
+        if flk.get("evaluated"):
+            flat["temporal_zfight_flicker_pct"] = float(flk["flicker_block_pct"])
+        rc = pit.get("render_config") or {}
+        if rc.get("evaluated"):
+            flat["perspective_far_near_ratio"] = float(rc["ratio"])
+            if int(rc.get("alpha_blend_foliage_count", 0)) > 0:
+                errors.append(f"ADV-06: alpha_blend_foliage_count={rc['alpha_blend_foliage_count']} (> 0).")
+
+        a11y = adv_visual.get("adv07_accessibility") or {}
+        if a11y.get("min_wcag_contrast_ratio") is not None:
+            flat["wcag_min_contrast_ratio"] = float(a11y["min_wcag_contrast_ratio"])
+        if int(a11y.get("total_wcag_failures", 0)) > 0:
+            errors.append(f"ADV-07: {a11y['total_wcag_failures']} WCAG 2.2 contrast failure(s).")
+        if a11y.get("min_colorblind_delta_e") is not None:
+            flat["colorblind_min_delta_e"] = float(a11y["min_colorblind_delta_e"])
+        if int(a11y.get("total_colorblind_failures", 0)) > 0:
+            errors.append(f"ADV-07: {a11y['total_colorblind_failures']} colorblind separability failure(s).")
+
+    if perf_telemetry is not None and "frame_time_p95_us" not in flat:
+        fb = _sota.analyze_frame_budget_telemetry(perf_telemetry=perf_telemetry, strict_perf=strict_perf)
+        if fb["measured"]:
+            flat["frame_time_p95_us"] = int(fb["frame_time_p95_us"])
+            flat["frame_time_p99_us"] = int(fb["frame_time_p99_us"])
+            flat["hitch_gt_33ms_pct"] = float(fb["hitch_gt_33ms_pct"])
+        elif strict_perf:
+            errors.append("ADV-03: Perf telemetry JSON missing frame-time samples under --strict-perf.")
+
+    if render_config is not None and "perspective_far_near_ratio" not in flat:
+        rc = _sota.audit_render_pitfall_config(render_config)
+        if rc["evaluated"]:
+            flat["perspective_far_near_ratio"] = float(rc["ratio"])
+            if int(rc.get("alpha_blend_foliage_count", 0)) > 0:
+                errors.append(f"ADV-06: alpha_blend_foliage_count={rc['alpha_blend_foliage_count']} (> 0).")
+
+    if kinesthetics is not None:
+        ke = _m80.evaluate_kinesthetics_telemetry(kinesthetics)
+        flat["input_buffer_ticks"] = int(ke["input_buffer_ticks"])
+        flat["coyote_ticks"] = int(ke["coyote_ticks"])
+        flat["camera_dt_invariance_err_m"] = float(ke["camera_dt_invariance_err_m"])
+        flat["trauma_sq_ratio"] = float(ke["trauma_sq_ratio"])
+        for v in ke["violations"]:
+            if v.startswith(("INPUT_BUFFER_DOUBLE_FIRE", "COYOTE_ALLOWED_AFTER_JUMP", "CAMERA_DEAD_ZONE", "GLOBAL_WORLD_HITSTOP", "REDUCE_MOTION")):
+                errors.append(f"ADV-04: {v}")
+
+    if hysteresis is not None:
+        he = _m80.evaluate_hysteresis_telemetry(hysteresis)
+        flat["wasted_chunk_reloads"] = int(he["wasted_chunk_reloads"])
+        flat["lod_flicker_switches"] = int(he["lod_flicker_switches"])
+        flat["lod_hysteresis_pct"] = float(he["lod_hysteresis_pct"])
+        for v in he["violations"]:
+            if v.startswith("CHUNK_UNLOAD_MARGIN"):
+                errors.append(f"ADV-05: {v}")
+
+    if audio_mix is not None:
+        am = _m80.evaluate_acoustic_mix_craft(audio_mix)
+        if am["sfx_pitch_std"] is not None:
+            flat["sfx_pitch_std"] = float(am["sfx_pitch_std"])
+        if am["bgm_duck_db"] is not None:
+            flat["bgm_duck_db"] = float(am["bgm_duck_db"])
+
+    return flat, errors
+
+
+def evaluate_advanced_v3_policy(
+    policy: dict[str, Any],
+    adv_flat: dict[str, Any],
+) -> tuple[list[CheckEvaluation], list[str]]:
+    """Evaluate Critic Advanced V3 (`ADV-01..ADV-07`) gates present in `adv_flat`."""
+    evaluations: list[CheckEvaluation] = []
+    errors: list[str] = []
+    sec_pol = policy.get("critic_advanced_v3_gates")
+    if not isinstance(sec_pol, dict):
+        return [], ["Policy missing `critic_advanced_v3_gates` section."]
+
+    for rule in CRITIC_ADVANCED_V3_RULES:
+        if rule.metric_key not in adv_flat:
+            continue
+        if rule.policy_key not in sec_pol:
+            errors.append(f"Policy missing required key `{rule.section}.{rule.policy_key}`.")
+            continue
+        threshold = sec_pol[rule.policy_key]
+        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+            errors.append(f"Policy `{rule.section}.{rule.policy_key}` must be numeric, got {threshold!r}.")
+            continue
+        measured = adv_flat[rule.metric_key]
+        if rule.comparator == ">=":
+            margin = round(measured - threshold, 5) if rule.value_type == "float" else int(measured - threshold)
+            passed = measured >= threshold
+        else:
+            margin = round(threshold - measured, 5) if rule.value_type == "float" else int(threshold - measured)
+            passed = measured <= threshold
+        evaluations.append(
+            CheckEvaluation(
+                rule=rule,
+                measured=measured,
+                threshold=threshold,
+                margin=margin,
+                passed=passed,
+            )
+        )
+    return evaluations, errors
+
+
+def evaluate_live_v2_policy(
+    policy: dict[str, Any],
+    v2_metrics: dict[str, Any],
+) -> tuple[list[CheckEvaluation], list[str]]:
+    """Evaluate Dual-Truth V2 live pixel/UI/locale gates from `critic_policy.json`."""
+    evaluations: list[CheckEvaluation] = []
+    errors: list[str] = []
+    sec_pol = policy.get("dual_truth_v2_live_gates")
+    if not isinstance(sec_pol, dict):
+        return [], []
+
+    for rule in DUAL_TRUTH_V2_LIVE_RULES:
+        if rule.policy_key not in sec_pol:
+            continue
+        threshold = sec_pol[rule.policy_key]
+        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+            errors.append(f"Policy `{rule.section}.{rule.policy_key}` must be numeric, got {threshold!r}.")
+            continue
+        if rule.metric_key not in v2_metrics:
+            errors.append(f"Measured metric missing for `{rule.section}.{rule.metric_key}`.")
+            continue
+        measured = v2_metrics[rule.metric_key]
+        if rule.comparator == ">=":
+            margin = round(measured - threshold, 4) if rule.value_type == "float" else int(measured - threshold)
+            passed = measured >= threshold
+        else:
+            margin = round(threshold - measured, 4) if rule.value_type == "float" else int(threshold - measured)
+            passed = measured <= threshold
+        evaluations.append(
+            CheckEvaluation(
+                rule=rule,
+                measured=measured,
+                threshold=threshold,
+                margin=margin,
+                passed=passed,
+            )
+        )
+    return evaluations, errors
+
+
 def run_critic_ratchet_check(
     policy_path: Path = DEFAULT_POLICY_PATH,
     reports_dir: Path = DEFAULT_REPORTS_DIR,
     baseline_policy_path: Path | None = None,
+    *,
+    live_frames_dir: Path | None = None,
+    live_pattern: str = "*.png",
+    live_art_style: str = "song_photoreal",
+    live_track_log: Path | None = None,
+    live_ui_layout: Path | None = None,
+    live_locale: str = "zh",
+    live_only: bool = False,
+    critic_advanced: bool = False,
+    perf_telemetry_path: Path | None = None,
+    kinesthetics_path: Path | None = None,
+    hysteresis_path: Path | None = None,
+    audio_mix_path: Path | None = None,
+    render_config_path: Path | None = None,
+    strict_perf: bool = False,
 ) -> tuple[RatchetGateResult, dict[str, Any], list[str]]:
-    """Load policy, optionally check monotonic non-downgrade vs baseline, and audit live reports."""
+    """Load policy, check monotonic non-downgrade vs baseline, and audit live frames, reports, and ADV-01..07."""
     if not policy_path.is_file():
         empty_res = RatchetGateResult(ok=False, parse_errors=[f"Missing policy file: {policy_path}"])
         return empty_res, {}, []
@@ -680,8 +1134,172 @@ def run_critic_ratchet_check(
             old_policy = json.loads(baseline_policy_path.read_text(encoding="utf-8"))
             downgrade_errors.extend(validate_monotonic_transition(old_policy, policy))
 
+    def _load_opt_json(p: Path | None, label: str, err_list: list[str]) -> dict[str, Any] | None:
+        if p is None:
+            return None
+        if not p.is_file():
+            err_list.append(f"Missing {label} JSON: {p}")
+            return None
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            err_list.append(f"Invalid JSON in {label} ({p}): {exc}")
+            return None
+
+    adv_load_errs: list[str] = []
+    perf_data = _load_opt_json(perf_telemetry_path, "perf-telemetry", adv_load_errs)
+    kin_data = _load_opt_json(kinesthetics_path, "kinesthetics", adv_load_errs)
+    hyst_data = _load_opt_json(hysteresis_path, "hysteresis", adv_load_errs)
+    mix_data = _load_opt_json(audio_mix_path, "audio-mix", adv_load_errs)
+    rcfg_data = _load_opt_json(render_config_path, "render-config", adv_load_errs)
+    wants_adv = (
+        critic_advanced
+        or strict_perf
+        or any(x is not None for x in (perf_telemetry_path, kinesthetics_path, hysteresis_path, audio_mix_path, render_config_path))
+    )
+
+    if live_frames_dir is not None:
+        live_vis, live_v2, live_adv_raw, live_errs = collect_live_frame_metrics(
+            live_frames_dir,
+            pattern=live_pattern,
+            art_style=live_art_style,
+            track_log=live_track_log,
+            ui_layout=live_ui_layout,
+            locale=live_locale,
+            perf_telemetry=perf_telemetry_path,
+            render_config=render_config_path,
+            strict_perf=strict_perf,
+            strict_advanced=critic_advanced,
+        )
+        v2_evals, v2_errs = evaluate_live_v2_policy(policy, live_v2)
+        adv_evals: list[CheckEvaluation] = []
+        adv_errs: list[str] = list(adv_load_errs)
+        adv_flat: dict[str, Any] = {}
+        if wants_adv:
+            adv_flat, flat_errs = build_advanced_v3_flat_metrics(
+                policy=policy,
+                adv_visual=live_adv_raw if critic_advanced else None,
+                perf_telemetry=perf_data,
+                kinesthetics=kin_data,
+                hysteresis=hyst_data,
+                audio_mix=mix_data,
+                render_config=rcfg_data,
+                strict_perf=strict_perf,
+            )
+            ev3, e3 = evaluate_advanced_v3_policy(policy, adv_flat)
+            adv_evals.extend(ev3)
+            adv_errs.extend(flat_errs + e3)
+
+        if live_only:
+            metrics: dict[str, dict[str, Any]] = {
+                "visual_sota": live_vis,
+                "dual_truth_v2_live_gates": live_v2,
+            }
+            if adv_flat:
+                metrics["critic_advanced_v3_gates"] = adv_flat
+            live_rules = tuple(r for r in POLICY_RULE_SPECS if r.section == "visual_sota" and r.policy_key in LIVE_VISUAL_ONLY_KEYS)
+            evals: list[CheckEvaluation] = []
+            eval_errs: list[str] = []
+            for rule in live_rules:
+                sec_pol = policy.get(rule.section, {})
+                if rule.policy_key not in sec_pol:
+                    eval_errs.append(f"Policy missing required key `{rule.section}.{rule.policy_key}`.")
+                    continue
+                threshold = sec_pol[rule.policy_key]
+                if rule.metric_key not in live_vis:
+                    eval_errs.append(f"Measured metric missing for `{rule.section}.{rule.metric_key}`.")
+                    continue
+                measured = live_vis[rule.metric_key]
+                if rule.comparator == ">=":
+                    margin = round(measured - threshold, 4) if rule.value_type == "float" else int(measured - threshold)
+                    passed = measured >= threshold
+                else:
+                    margin = round(threshold - measured, 4) if rule.value_type == "float" else int(threshold - measured)
+                    passed = measured <= threshold
+                evals.append(CheckEvaluation(rule=rule, measured=measured, threshold=threshold, margin=margin, passed=passed))
+
+            all_errs = live_errs + v2_errs + adv_errs + eval_errs
+            ok = (
+                len(all_errs) == 0
+                and len(downgrade_errors) == 0
+                and all(ev.passed for ev in evals)
+                and all(ev.passed for ev in v2_evals)
+                and all(ev.passed for ev in adv_evals)
+                and len(evals) == len(live_rules)
+            )
+            res = RatchetGateResult(
+                ok=ok,
+                evaluations=evals,
+                parse_errors=all_errs,
+                metrics=metrics,
+                source_mode="LIVE_FRAMES+ADV_V3" if wants_adv else "LIVE_FRAMES_ONLY",
+                live_v2_evaluations=v2_evals,
+                adv_v3_evaluations=adv_evals,
+            )
+            return res, policy, downgrade_errors
+
+        metrics, parse_errors = collect_live_metrics(reports_dir)
+        metrics["visual_sota"].update(live_vis)
+        metrics["dual_truth_v2_live_gates"] = live_v2
+        if adv_flat:
+            metrics["critic_advanced_v3_gates"] = adv_flat
+        result = evaluate_policy(policy, metrics)
+        result.source_mode = "LIVE_FRAMES+REPORTS+ADV_V3" if wants_adv else "LIVE_FRAMES+REPORTS"
+        result.live_v2_evaluations = v2_evals
+        result.adv_v3_evaluations = adv_evals
+        combined_errs = live_errs + v2_errs + adv_errs + parse_errors
+        if combined_errs:
+            result.parse_errors = combined_errs + [e for e in result.parse_errors if e not in combined_errs]
+            result.ok = False
+        if any(not ev.passed for ev in v2_evals) or any(not ev.passed for ev in adv_evals):
+            result.ok = False
+        if downgrade_errors:
+            result.ok = False
+        return result, policy, downgrade_errors
+
+    if live_only and wants_adv:
+        adv_flat, flat_errs = build_advanced_v3_flat_metrics(
+            policy=policy,
+            perf_telemetry=perf_data,
+            kinesthetics=kin_data,
+            hysteresis=hyst_data,
+            audio_mix=mix_data,
+            render_config=rcfg_data,
+            strict_perf=strict_perf,
+        )
+        adv_evals, e3 = evaluate_advanced_v3_policy(policy, adv_flat)
+        all_errs = adv_load_errs + flat_errs + e3
+        ok = len(all_errs) == 0 and len(downgrade_errors) == 0 and len(adv_evals) > 0 and all(ev.passed for ev in adv_evals)
+        res = RatchetGateResult(
+            ok=ok,
+            evaluations=[],
+            parse_errors=all_errs,
+            metrics={"critic_advanced_v3_gates": adv_flat},
+            source_mode="ADV_V3_ONLY",
+            adv_v3_evaluations=adv_evals,
+        )
+        return res, policy, downgrade_errors
+
     metrics, parse_errors = collect_live_metrics(reports_dir)
     result = evaluate_policy(policy, metrics)
+    result.source_mode = "REPORT_SNAPSHOTS+ADV_V3" if wants_adv else "REPORT_SNAPSHOTS"
+    if wants_adv:
+        adv_flat, flat_errs = build_advanced_v3_flat_metrics(
+            policy=policy,
+            perf_telemetry=perf_data,
+            kinesthetics=kin_data,
+            hysteresis=hyst_data,
+            audio_mix=mix_data,
+            render_config=rcfg_data,
+            strict_perf=strict_perf,
+        )
+        adv_evals, e3 = evaluate_advanced_v3_policy(policy, adv_flat)
+        result.adv_v3_evaluations = adv_evals
+        if adv_flat:
+            metrics["critic_advanced_v3_gates"] = adv_flat
+        parse_errors = parse_errors + adv_load_errs + flat_errs + e3
+        if any(not ev.passed for ev in adv_evals):
+            result.ok = False
     if parse_errors:
         # Prepend report parse errors ahead of derived missing-metric messages.
         result.parse_errors = parse_errors + [e for e in result.parse_errors if e not in parse_errors]
@@ -734,6 +1352,59 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tris-margin", type=int, default=None, help="Override Wave 5 total tris safety margin")
     parser.add_argument("--bps-margin", type=int, default=None, help="Override progress ledger bps safety margin")
     parser.add_argument(
+        "--live-frames-dir",
+        type=Path,
+        default=None,
+        help="Optional directory of live-captured PNG frames (replaces frozen M97 visual scores with live Dual-Truth V2 evaluation)",
+    )
+    parser.add_argument(
+        "--live-pattern",
+        type=str,
+        default="*.png",
+        help="Glob pattern inside --live-frames-dir (default: *.png)",
+    )
+    parser.add_argument(
+        "--live-art-style",
+        type=str,
+        default="song_photoreal",
+        choices=("song_photoreal", "guoman_huijuan"),
+        help="Art style calibration for --live-frames-dir",
+    )
+    parser.add_argument(
+        "--live-track-log",
+        type=Path,
+        default=None,
+        help="Optional track_log.jsonl paired with --live-frames-dir",
+    )
+    parser.add_argument(
+        "--live-ui-layout",
+        type=Path,
+        default=None,
+        help="Optional UI AABB + UiLocale::Zh text metadata JSON paired with --live-frames-dir",
+    )
+    parser.add_argument(
+        "--live-locale",
+        type=str,
+        default="zh",
+        help="Active UI locale for --live-frames-dir dev-tag leak checks (default: zh)",
+    )
+    parser.add_argument(
+        "--live-only",
+        action="store_true",
+        help="With --live-frames-dir (or ADV-V3 JSONs), evaluate only live visual / V2 / V3 gates without requiring M97/M99/M100 report files",
+    )
+    parser.add_argument(
+        "--critic-advanced",
+        action="store_true",
+        help="Enable Critic Advanced V3 (`ADV-01..ADV-07`) gate evaluation",
+    )
+    parser.add_argument("--perf-telemetry", type=Path, default=None, help="Optional client_telemetry_v1 JSON for ADV-03 P95/P99/hitch gates")
+    parser.add_argument("--kinesthetics-json", type=Path, default=None, help="Optional ADV-04 kinesthetics/camera telemetry JSON")
+    parser.add_argument("--hysteresis-json", type=Path, default=None, help="Optional ADV-05 chunk/LOD hysteresis telemetry JSON")
+    parser.add_argument("--audio-mix-json", type=Path, default=None, help="Optional ADV-07 live SFX pitch-jitter & BGM ducking JSON")
+    parser.add_argument("--render-config-json", type=Path, default=None, help="Optional ADV-06 render pitfall config JSON")
+    parser.add_argument("--strict-perf", action="store_true", help="ADV-03: fail when frame-budget telemetry is unmeasured")
+    parser.add_argument(
         "--report",
         type=Path,
         default=None,
@@ -745,20 +1416,34 @@ def main(argv: list[str] | None = None) -> int:
         policy_path=args.policy,
         reports_dir=args.reports_dir,
         baseline_policy_path=args.baseline_policy,
+        live_frames_dir=args.live_frames_dir,
+        live_pattern=args.live_pattern,
+        live_art_style=args.live_art_style,
+        live_track_log=args.live_track_log,
+        live_ui_layout=args.live_ui_layout,
+        live_locale=args.live_locale,
+        live_only=args.live_only,
+        critic_advanced=args.critic_advanced,
+        perf_telemetry_path=args.perf_telemetry,
+        kinesthetics_path=args.kinesthetics_json,
+        hysteresis_path=args.hysteresis_json,
+        audio_mix_path=args.audio_mix_json,
+        render_config_path=args.render_config_json,
+        strict_perf=args.strict_perf,
     )
 
-    print("=== M101-Unify Monotonic Critic Ratchet Gate (单调棘轮质检门禁) ===")
+    print(f"=== M101-Unify Monotonic Critic Ratchet Gate (单调棘轮质检门禁) [SOURCE: {result.source_mode}] ===")
     for err in downgrade_errors:
         print(f"  [REJECT] {err}")
     for err in result.parse_errors:
         print(f"  [ERROR]  {err}")
 
-    for ev in result.evaluations:
+    for ev in result.evaluations + result.live_v2_evaluations + result.adv_v3_evaluations:
         r = ev.rule
         tag = "PASS" if ev.passed else "FAIL"
         sign = "+" if ev.margin >= 0 else ""
         print(
-            f"  [{tag}] {r.section}.{r.policy_key:<24} | measured={ev.measured} "
+            f"  [{tag}] {r.section}.{r.policy_key:<28} | measured={ev.measured} "
             f"| gate {r.comparator} {ev.threshold} | margin={sign}{ev.margin} ({r.label_en} / {r.label_zh})"
         )
 
@@ -799,18 +1484,24 @@ def main(argv: list[str] | None = None) -> int:
         args.report.write_text(render_markdown_report(result, policy, ratchet_changes), encoding="utf-8")
         print(f"  [REPORT] Unified summary written to {args.report}")
 
-    passed_cnt = sum(1 for ev in result.evaluations if ev.passed)
+    all_evals = result.evaluations + result.live_v2_evaluations + result.adv_v3_evaluations
+    passed_cnt = sum(1 for ev in all_evals if ev.passed)
+    total_cnt = (
+        len(all_evals)
+        if (args.live_only or result.live_v2_evaluations or result.adv_v3_evaluations)
+        else len(POLICY_RULE_SPECS)
+    )
     if result.ok and not downgrade_errors:
         print(
-            f"VERDICT: PASS (通过) | {passed_cnt}/{len(POLICY_RULE_SPECS)} locked critic axes passed "
-            f"with zero regressions."
+            f"VERDICT: PASS (通过) | {passed_cnt}/{total_cnt} locked critic axes passed "
+            f"with zero regressions [{result.source_mode}]."
         )
         return 0
 
-    fail_cnt = sum(1 for ev in result.evaluations if not ev.passed)
+    fail_cnt = sum(1 for ev in all_evals if not ev.passed)
     print(
         f"VERDICT: FAIL (未通过) | {fail_cnt} regression(s), {len(result.parse_errors)} parse error(s), "
-        f"{len(downgrade_errors)} downgrade rejection(s)."
+        f"{len(downgrade_errors)} downgrade rejection(s) [{result.source_mode}]."
     )
     return 1
 

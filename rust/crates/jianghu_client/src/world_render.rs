@@ -42,6 +42,8 @@ mod awning;
 mod cart;
 mod market;
 mod sky;
+#[path = "world_street_props.rs"]
+mod world_street_props;
 pub(crate) use sky::sync_festival_sky_lanterns;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +183,7 @@ pub struct SoaringEgret {
 pub struct EgretWing {
     pub side: f32,
     pub phase: f32,
+    pub is_outer: bool,
 }
 
 #[derive(Component)]
@@ -3984,11 +3987,9 @@ pub fn spawn_settlement(
     let mat_crate = tex
         .aged_wood
         .to_material(materials, Color::srgb(0.92, 0.78, 0.56), 0.84, 0.0);
-    let mat_bale = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.74, 0.64, 0.44),
-        perceptual_roughness: 0.94,
-        ..default()
-    });
+    let mat_bale =
+        tex.linen_fabric
+            .to_material(materials, Color::srgb(0.66, 0.56, 0.40), 0.92, 0.0);
     let mat_screen = materials.add(StandardMaterial {
         base_color_texture: Some(tex.ink_screen.clone()),
         perceptual_roughness: 0.72,
@@ -4047,6 +4048,7 @@ pub fn spawn_settlement(
         perceptual_roughness: 0.34,
         ..default()
     });
+    let street_props = world_street_props::StreetPropAssets::build(meshes, materials, tex);
     for (idx, prop) in scene.props.iter().enumerate() {
         let base_pos = Vec3::new(m(prop.x_mm), m(prop.y_mm), m(prop.z_mm));
         let rot = yaw_to_quat(prop.yaw_u16);
@@ -4216,20 +4218,7 @@ pub fn spawn_settlement(
                     ));
                 }
                 PropKind::CargoBale => {
-                    p.spawn((
-                        Mesh3d(cyl_m.clone()),
-                        MeshMaterial3d(mat_bale.clone()),
-                        Transform::from_xyz(0.0, 0.38, 0.0)
-                            .with_rotation(Quat::from_rotation_z(1.57))
-                            .with_scale(Vec3::new(0.38, 0.96, 0.38)),
-                    ));
-                    p.spawn((
-                        Mesh3d(cyl_m.clone()),
-                        MeshMaterial3d(dark_timber_mat.clone()),
-                        Transform::from_xyz(0.0, 0.38, 0.0)
-                            .with_rotation(Quat::from_rotation_z(1.57))
-                            .with_scale(Vec3::new(0.40, 0.10, 0.40)),
-                    ));
+                    world_street_props::spawn_cargo_cask(p, &street_props);
                 }
                 PropKind::WeaponRack => {
                     for lx in [-0.62, 0.62] {
@@ -4349,30 +4338,8 @@ pub fn spawn_settlement(
                     ));
                 }
                 PropKind::PowderKeg => {
-                    // Vermilion lacquer Song gunpowder cask (`火药桶`) with iron hoops & glowing fuse
-                    p.spawn((
-                        Mesh3d(cyl_m.clone()),
-                        MeshMaterial3d(mat_target_red.clone()),
-                        Transform::from_xyz(0.0, 0.44, 0.0).with_scale(Vec3::new(0.36, 0.86, 0.36)),
-                    ));
-                    for &hy in &[0.22f32, 0.66] {
-                        p.spawn((
-                            Mesh3d(cyl_m.clone()),
-                            MeshMaterial3d(mat_iron.clone()),
-                            Transform::from_xyz(0.0, hy, 0.0)
-                                .with_scale(Vec3::new(0.39, 0.075, 0.39)),
-                        ));
-                    }
-                    p.spawn((
-                        Mesh3d(cyl_m.clone()),
-                        MeshMaterial3d(dark_timber_mat.clone()),
-                        Transform::from_xyz(0.0, 0.88, 0.0).with_scale(Vec3::new(0.34, 0.04, 0.34)),
-                    ));
-                    p.spawn((
-                        Mesh3d(cone_m.clone()),
-                        MeshMaterial3d(fire_core_mat.clone()),
-                        Transform::from_xyz(0.0, 1.02, 0.0).with_scale(Vec3::new(0.11, 0.24, 0.11)),
-                    ));
+                    // Vermilion lacquer Song gunpowder cask (`火药桶`) with sculpted staves, iron hoops & glowing fuse
+                    world_street_props::spawn_powder_keg(p, &street_props, &cone_m, &fire_core_mat);
                 }
                 PropKind::MerchantCart
                     if (prop.x_mm, prop.z_mm) == jianghu_world::qinghe::CART
@@ -4562,16 +4529,10 @@ pub fn spawn_settlement(
                     ));
                 }
                 PropKind::WaterCistern => {
-                    p.spawn((
-                        WorldAssetRoot(tex.glb_water_cistern.clone()),
-                        Transform::from_scale(Vec3::splat(1.16)),
-                    ));
+                    world_street_props::spawn_water_cistern(p, &street_props);
                 }
                 PropKind::OilPressVat => {
-                    p.spawn((
-                        WorldAssetRoot(tex.glb_oil_press_vat.clone()),
-                        Transform::from_scale(Vec3::splat(1.14)),
-                    ));
+                    world_street_props::spawn_oil_press_vat(p, &street_props);
                 }
                 PropKind::IncenseCenser => {
                     p.spawn((
@@ -5357,11 +5318,7 @@ pub fn spawn_settlement(
                             .with_scale(Vec3::new(3.6, 0.04, 3.6)),
                     ));
                     // Soaring high-altitude white cranes circling Peak Castle (`凌霄绝顶`) & Qilian Snowpeaks!
-                    let crane_mat = materials.add(StandardMaterial {
-                        base_color: Color::srgb(0.94, 0.93, 0.89),
-                        perceptual_roughness: 0.72,
-                        ..default()
-                    });
+                    let crane_mat = materials.add(world_street_props::egret_plumage_material());
                     let crane_body = meshes.add(build_egret_body_mesh());
                     let crane_wing_l = meshes.add(build_egret_wing_mesh(-1.0));
                     let crane_wing_r = meshes.add(build_egret_wing_mesh(1.0));
@@ -5380,7 +5337,7 @@ pub fn spawn_settlement(
                                     center: Vec2::new(ox, oz),
                                     rx,
                                     rz,
-                                    height: alt,
+                                    height: world_street_props::enforce_egret_roof_clearance(alt),
                                     speed: spd,
                                     phase,
                                 },
@@ -5393,12 +5350,20 @@ pub fn spawn_settlement(
                                     MeshMaterial3d(crane_mat.clone()),
                                 ));
                                 bird.spawn((
-                                    EgretWing { side: -1.0, phase },
+                                    EgretWing {
+                                        side: -1.0,
+                                        phase,
+                                        is_outer: false,
+                                    },
                                     Mesh3d(crane_wing_l.clone()),
                                     MeshMaterial3d(crane_mat.clone()),
                                 ));
                                 bird.spawn((
-                                    EgretWing { side: 1.0, phase },
+                                    EgretWing {
+                                        side: 1.0,
+                                        phase,
+                                        is_outer: false,
+                                    },
                                     Mesh3d(crane_wing_r.clone()),
                                     MeshMaterial3d(crane_mat.clone()),
                                 ));
@@ -5719,57 +5684,87 @@ pub fn spawn_settlement(
         ));
     }
 
-    // --- 19. Ambient soaring white canal egrets (*白鹭*, sculpted swept-wing silhouettes) & fireflies ---
-    let egret = StandardMaterial {
-        base_color: Color::srgb(0.92, 0.92, 0.89),
-        perceptual_roughness: 0.72,
-        cull_mode: None,
-        ..default()
-    };
-    let egret_body_m = meshes.add(build_egret_body_mesh());
-    let egret_wing_l = meshes.add(build_egret_wing_mesh(-1.0));
-    let egret_wing_r = meshes.add(build_egret_wing_mesh(1.0));
-    for i in 0..12 {
-        let egret_mat = materials.add(egret.clone());
-        let phase = i as f32 * 0.92;
-        let center = match i % 3 {
-            0 => Vec2::new(-2.0, 15.6),
-            1 => Vec2::new(19.5, 33.5),
-            _ => Vec2::new(-26.0, 22.0),
-        };
+    // --- 19. Ambient soaring white canal egrets (*白鹭*, sculpted articulated 2-stage feathered wings
+    //         clearing all bridge/shop/watchtower roofs) + perched dock piling egrets & fireflies ---
+    let egret_base = world_street_props::egret_plumage_material();
+    let qinghe_egret_orbits: [(Vec2, f32, f32, f32, f32);
+        world_street_props::QINGHE_SOARING_EGRET_COUNT] = [
+        (Vec2::new(-8.0, 28.0), 16.0, 8.5, 17.6, 0.24),
+        (Vec2::new(22.0, 31.0), 19.0, 11.0, 18.8, -0.22),
+        (Vec2::new(-28.0, 24.0), 18.0, 10.5, 19.6, 0.26),
+        (Vec2::new(8.0, 29.5), 21.0, 11.0, 20.4, -0.20),
+        (Vec2::new(-14.0, 34.0), 17.5, 10.0, 18.1, 0.23),
+    ];
+    for (i, &(center, rx, rz, raw_height, speed)) in qinghe_egret_orbits.iter().enumerate() {
+        let egret_mat = materials.add(egret_base.clone());
+        let phase = i as f32 * 1.26;
+        let height = world_street_props::enforce_egret_roof_clearance(raw_height);
         commands
             .spawn((
                 SoaringEgret {
                     center,
-                    rx: 13.0 + (i % 4) as f32 * 4.5,
-                    rz: 7.5 + (i % 3) as f32 * 3.0,
-                    height: 8.2 + (i % 4) as f32 * 1.4,
-                    speed: 0.28 + (i % 3) as f32 * 0.06,
+                    rx,
+                    rz,
+                    height,
+                    speed,
                     phase,
                 },
                 sky::Flight(egret_mat.clone()),
-                Transform::from_xyz(center.x, 9.0, center.y),
+                Transform::from_xyz(center.x, height, center.y),
                 Visibility::Visible,
             ))
             .with_children(|b| {
                 b.spawn((
-                    Mesh3d(egret_body_m.clone()),
+                    Mesh3d(street_props.egret_body.clone()),
                     MeshMaterial3d(egret_mat.clone()),
                 ));
-                b.spawn((
-                    EgretWing { side: -1.0, phase },
-                    Mesh3d(egret_wing_l.clone()),
-                    MeshMaterial3d(egret_mat.clone()),
-                    Transform::from_xyz(0.02, 0.02, -0.02),
-                ));
-                b.spawn((
-                    EgretWing { side: 1.0, phase },
-                    Mesh3d(egret_wing_r.clone()),
-                    MeshMaterial3d(egret_mat.clone()),
-                    Transform::from_xyz(0.02, 0.02, 0.02),
-                ));
+                for (side, inner_mesh, outer_mesh) in [
+                    (
+                        -1.0f32,
+                        street_props.egret_inner_l.clone(),
+                        street_props.egret_outer_l.clone(),
+                    ),
+                    (
+                        1.0f32,
+                        street_props.egret_inner_r.clone(),
+                        street_props.egret_outer_r.clone(),
+                    ),
+                ] {
+                    b.spawn((
+                        EgretWing {
+                            side,
+                            phase,
+                            is_outer: false,
+                        },
+                        Mesh3d(inner_mesh),
+                        MeshMaterial3d(egret_mat.clone()),
+                        Transform::from_xyz(0.02, 0.02, 0.02 * side),
+                        Visibility::Visible,
+                    ))
+                    .with_children(|inner| {
+                        inner.spawn((
+                            EgretWing {
+                                side,
+                                phase,
+                                is_outer: true,
+                            },
+                            Mesh3d(outer_mesh),
+                            MeshMaterial3d(egret_mat.clone()),
+                            Transform::from_xyz(
+                                0.0,
+                                0.045,
+                                world_street_props::EGRET_WRIST_SPAN_M * side,
+                            ),
+                        ));
+                    });
+                }
             });
     }
+    world_street_props::spawn_canal_mooring_pilings_and_perched_egrets(
+        commands,
+        materials,
+        &street_props,
+    );
     let firefly_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.92, 0.42),
         emissive: LinearRgba::new(16.0, 12.2, 2.8, 1.0),
@@ -6098,13 +6093,25 @@ pub fn sync_settlement_state(
         let a = t * eg.speed + eg.phase;
         let x = eg.center.x + a.cos() * eg.rx;
         let z = eg.center.y + a.sin() * eg.rz;
-        let vx = -a.sin() * eg.rx;
-        let vz = a.cos() * eg.rz;
-        tf.translation = Vec3::new(x, eg.height + (t * 1.6 + eg.phase).sin() * 0.45, z);
-        tf.rotation = Quat::from_rotation_y(-vz.atan2(vx)) * Quat::from_rotation_x(-0.18);
+        let vx = -a.sin() * eg.rx * eg.speed;
+        let vz = a.cos() * eg.rz * eg.speed;
+        let bob = (t * 1.35 + eg.phase).sin() * world_street_props::EGRET_VERTICAL_BOB_AMPLITUDE_M;
+        let safe_y = world_street_props::enforce_egret_roof_clearance(eg.height) + bob;
+        let kin = world_street_props::eval_egret_wingbeat(eg.phase, t);
+        let bank_roll = (0.14 + 0.07 * kin.glide_factor) * eg.speed.signum();
+        let glide_pitch = (t * 1.35 + eg.phase).cos() * 0.05;
+        tf.translation = Vec3::new(x, safe_y, z);
+        tf.rotation = Quat::from_rotation_y(-vz.atan2(vx))
+            * Quat::from_rotation_z(glide_pitch)
+            * Quat::from_rotation_x(bank_roll);
     }
     for (w, mut tf) in &mut wings_q {
-        let flap = (t * 6.4 + w.phase).sin() * 0.42 * w.side;
+        let kin = world_street_props::eval_egret_wingbeat(w.phase, t);
+        let flap = if w.is_outer {
+            kin.outer_wrist_rad * w.side
+        } else {
+            kin.inner_flap_rad * w.side
+        };
         tf.rotation = Quat::from_rotation_x(flap);
     }
     for (ff, mut tf) in &mut flies_q {
@@ -7111,4 +7118,80 @@ fn spawn_m24_geological_terrain(
     ));
 
     (river_mat, oasis_mat, terrain_mat)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wave2_soaring_egrets_enforce_roof_clearance_and_articulate_two_stage_wings() {
+        let mut world = World::new();
+        let content = jianghu_core::ContentRegistry::load_or_empty(std::path::Path::new(".."));
+        let sim = jianghu_sim::SimWorld::new(42, 64, 16, &content);
+        world.insert_resource(crate::SimRes(sim));
+        world.insert_resource(CameraMode::IsometricOrtho);
+        world.insert_resource(WaterHandles(Vec::new()));
+        world.insert_resource(Assets::<SongWaterMaterial>::default());
+
+        let bird = world
+            .spawn((
+                SoaringEgret {
+                    center: Vec2::new(-4.0, 20.5),
+                    rx: 16.5,
+                    rz: 9.5,
+                    height: 8.2, // intentionally low input must be clamped above Qinghe roofs!
+                    speed: 0.24,
+                    phase: 0.4,
+                },
+                Transform::IDENTITY,
+            ))
+            .id();
+        let inner_r = world
+            .spawn((
+                EgretWing {
+                    side: 1.0,
+                    phase: 0.4,
+                    is_outer: false,
+                },
+                Transform::IDENTITY,
+            ))
+            .id();
+        let outer_r = world
+            .spawn((
+                EgretWing {
+                    side: 1.0,
+                    phase: 0.4,
+                    is_outer: true,
+                },
+                Transform::IDENTITY,
+            ))
+            .id();
+
+        let mut schedule = Schedule::default();
+        schedule.add_systems(sync_settlement_state);
+
+        // Advance simulation ticks across a full wingbeat burst + glide window
+        let mut saw_distinct_inner_outer = false;
+        for step in 0..180 {
+            world.resource_mut::<crate::SimRes>().0.tick = step * 3;
+            schedule.run(&mut world);
+            let bird_tf = world.entity(bird).get::<Transform>().unwrap();
+            assert!(
+                bird_tf.translation.y >= world_street_props::EGRET_MIN_ROOF_CLEARANCE_M,
+                "Egret dropped below roof clearance: y={:.2} < {:.2}",
+                bird_tf.translation.y,
+                world_street_props::EGRET_MIN_ROOF_CLEARANCE_M
+            );
+            let in_rot = world.entity(inner_r).get::<Transform>().unwrap().rotation;
+            let out_rot = world.entity(outer_r).get::<Transform>().unwrap().rotation;
+            if in_rot.angle_between(out_rot) > 0.05 {
+                saw_distinct_inner_outer = true;
+            }
+        }
+        assert!(
+            saw_distinct_inner_outer,
+            "Outer wrist wing must flex independently with phase lag relative to inner wing"
+        );
+    }
 }

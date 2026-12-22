@@ -7,6 +7,16 @@
 use jianghu_core::fixed::{atan2_u16, cos_bps, sin_bps};
 use jianghu_core::hash::StateHasher;
 
+/// Exact deterministic integer Euclidean distance (`floor(sqrt(dx^2 + dz^2))`) in millimeters,
+/// saturating cleanly to `i32::MAX` without floating-point math or overflow.
+#[inline]
+fn isqrt_dist_mm(dx: i64, dz: i64) -> i32 {
+    let ax = dx.unsigned_abs();
+    let az = dz.unsigned_abs();
+    let dist2 = ax.saturating_mul(ax).saturating_add(az.saturating_mul(az));
+    u64::isqrt(dist2).min(i32::MAX as u64) as i32
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoachState {
     Rolling,
@@ -1064,8 +1074,10 @@ impl OpenRoadWorldState {
             let (tx, tz) = coach.waypoints[coach.wp_idx % coach.waypoints.len()];
             let dx = tx - coach.x_mm;
             let dz = tz - coach.z_mm;
-            let dist = ((i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz)) as f64)
-                .sqrt() as i32;
+            let dist = isqrt_dist_mm(
+                i64::from(tx) - i64::from(coach.x_mm),
+                i64::from(tz) - i64::from(coach.z_mm),
+            );
             let step_mm = (coach.speed_mm_s / 60).max(16);
             if dist <= step_mm + 120 {
                 coach.x_mm = tx;
@@ -1111,8 +1123,10 @@ impl OpenRoadWorldState {
 
             let dx = tx - tr.x_mm;
             let dz = tz - tr.z_mm;
-            let dist = ((i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz)) as f64)
-                .sqrt() as i32;
+            let dist = isqrt_dist_mm(
+                i64::from(tx) - i64::from(tr.x_mm),
+                i64::from(tz) - i64::from(tr.z_mm),
+            );
             let step_mm = (tr.speed_mm_s / 60).max(12);
             if dist <= step_mm + 160 {
                 tr.going_to_patrol = !tr.going_to_patrol;
@@ -1205,5 +1219,12 @@ mod tests {
         a.hash_into(&mut ha);
         b.hash_into(&mut hb);
         assert_eq!(ha.finish(), hb.finish());
+    }
+
+    #[test]
+    fn open_road_isqrt_dist_mm_handles_negative_and_extreme_deltas() {
+        assert_eq!(isqrt_dist_mm(0, 0), 0);
+        assert_eq!(isqrt_dist_mm(-5_000, -12_000), 13_000);
+        assert_eq!(isqrt_dist_mm(i64::MIN, i64::MAX), i32::MAX);
     }
 }

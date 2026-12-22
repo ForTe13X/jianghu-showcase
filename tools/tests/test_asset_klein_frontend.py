@@ -120,7 +120,7 @@ class KleinFileTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='klein_gate_', dir=os.environ.get('ASSET_PREP_TEST_TMP'))
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve()
         self.inputs, self.models, self.cache, self.outputs = [self.root / name for name in ('inputs', 'models', 'cache', 'outputs')]
         for path in (self.inputs, self.models, self.cache, self.outputs):
             path.mkdir()

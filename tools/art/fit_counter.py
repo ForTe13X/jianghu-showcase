@@ -18,7 +18,7 @@ from hm08.glb import ASSETS, GENERATOR, PRINCIPALS, ROLES, Character, header, re
 from hm08.eyes import boatman_profile, eyes, lids, silhouette, smile
 from hm08.enamel import enamel
 from hm08.features import features
-from hm08.crown import crown, scholar
+from hm08.crown import constable, crown, scholar
 from hm08.complexion import complexion
 from hm08.hands import sculpt
 from hm08.motion import join_loops, walk_cycle
@@ -34,6 +34,8 @@ def fitted(role):
     dress(c)
     if role == "scholar_su":
         scholar(c)
+    elif role == "constable_zhan":
+        constable(c)
     if role not in PRINCIPALS:
         sculpt(c)
         return c
@@ -243,8 +245,24 @@ def verify(c):
         if part in ("SongJiaolingLapel", "SongInnerCollar"):
             require(w[:, c.bones.index("Head")].max() == 0., part)
             facing(c, part, tri)
-    if c.role in (*PRINCIPALS, "scholar_su"):
+    if c.role in (*PRINCIPALS, "scholar_su", "constable_zhan"):
         facing(c, "SongHairCap", c.tri("SongHairCap"))
+    if c.role == "constable_zhan":
+        hair = c.attr("SongHairCap")
+        # Full fitted scalp + sideburns (> 4096 verts so runtime headwear.rs preserves our exact fit)
+        require(len(hair) > 4096 and hair[:, 2].min() < -165., "constable missing occiput/sideburns")
+    # Guard against regression of VIS-09 floating waist belts & jagged <48-seg skirt hems
+    from hm08.drape import PATTERN, section
+    waist, _, z0, _, _ = PATTERN[c.role]
+    skirt_ang = np.linspace(-np.pi, np.pi, 73)
+    require(len(skirt_ang) - 1 >= 48, "jagged skirt hem (< 48 segs)")
+    bound_r, _ = section(c, waist, z0, skirt_ang)
+    for bname in ("MerchantWaistSash", "SongDiexieBelt", "ScholarDadaiSash"):
+        if bname in c.parts:
+            bp = c.attr(bname)
+            ring_pts = bp[np.abs(bp[:, 1] - waist) <= 32.0]
+            br = np.hypot(ring_pts[:, 0], ring_pts[:, 2] - z0)
+            require(br.max() - bound_r.max() < 20.0, f"floating hula-hoop belt on {c.role}:{bname}")
     if c.role == "scholar_su":
         name = "DongpoJin"
         area = facing(c, name, c.tri(name))

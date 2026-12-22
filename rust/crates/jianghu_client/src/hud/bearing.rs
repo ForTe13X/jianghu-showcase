@@ -32,14 +32,19 @@ fn stroke(u: f32, v: f32) -> [u8; 4] {
     if point < 0.95 {
         return [255, 209, 129, 255];
     }
-    let tail = 1. - ramp(0.235, 0.493, x);
+    let tail = 1. - ramp(0.24, 0.493, x);
     let bristle = (75. * v + 5. * u).sin() * (180. * v - 6. * u).cos();
     if (v - 0.754).abs() < 0.014 {
-        return [217, 185, 129, (184. * tail) as u8];
+        return [225, 192, 134, (206. * tail) as u8];
     }
-    let wet = (1. - ramp(0.68, 0.984, v)) * ramp(0., 0.28, v);
-    let a = tail * wet * (176. + 16. * bristle);
-    [14, 29, 33, a as u8]
+    // Translucent dark-ink scrim band directly behind the sliding cardinal glyphs (`v = 0.06..0.72`)
+    // for crisp contrast over sunlit water and whitewashed plaster, with feathered transparent ends.
+    let glyph_scrim = ramp(0.02, 0.16, v) * (1. - ramp(0.68, 0.96, v));
+    let scrim_x = 1. - ramp(0.32, 0.492, x);
+    let a = (tail * glyph_scrim * (198. + 14. * bristle))
+        .max(scrim_x * glyph_scrim * 204.)
+        .clamp(0., 224.);
+    [10, 21, 25, a as u8]
 }
 
 pub(super) fn spawn(
@@ -197,6 +202,12 @@ mod tests {
         assert_eq!(tips.len(), 1);
         assert!(is_gold(336) && is_gold(672 - tips[0]) && !is_gold(673 - tips[0]));
         assert_eq!(width(944.), 4.);
+        // Verify dark-ink scrim behind cardinal glyphs (`v = 0.20..0.60`, center) maintains high readability!
+        let center_scrim = stroke(0.5, 0.38);
+        assert!(
+            center_scrim[3] >= 190 && center_scrim[0] <= 24,
+            "bearing compass ink scrim too faint over bright water/plaster: {center_scrim:?}"
+        );
     }
 
     #[test]

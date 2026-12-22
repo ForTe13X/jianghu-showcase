@@ -80,17 +80,25 @@ def workcloth(ch):
     from .complexion import png
     material = ch.doc["materials"][ch.prim("OuterGarment")["material"]]
     pbr = material["pbrMetallicRoughness"]
-    pbr["roughnessFactor"] = .82
-    t = (np.arange(128)+.5)/128.
+    pbr["roughnessFactor"] = .84
+    t = (np.arange(256)+.5)/256.
     u, v = np.meshgrid(t, t)
     tau = 2.*np.pi
-    sweep = np.sin(tau*(u-v))+.24*np.cos(tau*(2.*u+v))
+    sweep = np.sin(tau*(u-v))+.28*np.cos(tau*(2.*u+v))
     reed = np.cos(tau*(4.*u+v)+.6*sweep)
-    warp = np.sin(tau*(23.*v+u))
-    weft = np.sin(tau*(2.*v-19.*u))
-    cloud = 1.6*sweep+1.26*warp+.84*weft+3.9*reed**7
-    dye = np.array([63., 105., 97.])+cloud[:, :, None]
-    yarn = np.stack((128.+3.*weft, 128.+3.*warp, np.full_like(v, 255.)), axis=2)
+    # Authentic woven Northern Song hemp-linen warp/weft slub & twill micro-texture (fixes flat clay!)
+    pick = .5 + .5*np.cos(tau*(32.*u - 32.*v))
+    warp = np.sin(tau*(46.*v + 1.5*u + .06*np.sin(tau*6.*u)))
+    weft = np.sin(tau*(2.*v - 42.*u + .06*np.cos(tau*5.*v)))
+    twill = warp*pick + weft*(1.-pick)
+    slub = np.sin(tau*(9.*u + 3.*v))*np.cos(tau*(7.*v - 2.*u))
+    cloud = 3.2*sweep + 4.8*twill + 2.6*slub + 4.5*reed**7
+    dye = np.clip(np.array([62., 103., 94.])+cloud[:, :, None], 16., 225.)
+    height = .42*twill + .22*slub + .16*sweep + .20*(reed**7)
+    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.42
+    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 0.42
+    inv_len = 1.0 / np.sqrt(dx*dx + dy*dy + 1.0)
+    yarn = np.stack((127.5*(-dx*inv_len + 1.0), 127.5*(-dy*inv_len + 1.0), 127.5*(inv_len + 1.0)), axis=2)
     for link, field in [(pbr["baseColorTexture"], dye), (material["normalTexture"], yarn)]:
         tex = ch.doc["textures"][link["index"]]
         image = ch.doc["images"][tex["source"]]

@@ -27,7 +27,7 @@ not invent a final commit SHA. Focused presentation: 9/9 tests, 295 assertions;
 battle-log localization: 35/35 tests, 854 assertions; focused battle-view: 20/20,
 72 assertions; focused defeat feedback: 12/12, 514 assertions. Fresh full GUT:
 78 scripts, 2,608/2,608 tests, 31,295 assertions, exit 0; raw log:
-`%USERPROFILE%\AppData\Local\Temp\qinghe_battle_board_demo_full_gut_hierarchy4_final.log`.
+`C:\Users\yp\AppData\Local\Temp\qinghe_battle_board_demo_full_gut_hierarchy4_final.log`.
 `check_gd`, `check_rng`, `check_lab_boundary`, `check_docs`,
 `check_status_freshness --threshold 0`, and `git diff --check` are green. The
 coordinator synchronized both protected README aggregate-report counters at 116
@@ -35,13 +35,13 @@ without changing the first-screen demo media. A continuous Qinghe route capture 
 rerun in this battle-only batch; the existing framebuffer shot path did produce
 engineering frames on this exact WIP:
 
-- `%USERPROFILE%\AppData\Local\Temp\qinghe_battle_board_demo_hierarchy4\duel_rival_beat_4_final.png`
+- `C:\Users\yp\AppData\Local\Temp\qinghe_battle_board_demo_hierarchy4\duel_rival_beat_4_final.png`
   SHA256 `E494E434D0D44D39D8696E65F1B04A3D3BA049008F87B3E517946ED0D52634A6`
-- `%USERPROFILE%\AppData\Local\Temp\qinghe_battle_board_demo_hierarchy4\bamboo_ambush_beat_4_final.png`
+- `C:\Users\yp\AppData\Local\Temp\qinghe_battle_board_demo_hierarchy4\bamboo_ambush_beat_4_final.png`
   SHA256 `110CB2F1217E2DA9B0C037C26400C30CA0AF2EF07BCA2E8B113451CCD9719D83`
-- `%USERPROFILE%\AppData\Local\Temp\qinghe_battle_board_demo_hierarchy4\duel_rival_beat_9999_final.png`
+- `C:\Users\yp\AppData\Local\Temp\qinghe_battle_board_demo_hierarchy4\duel_rival_beat_9999_final.png`
   SHA256 `54B4E4B24F4CF7499A5AD78F36FF99A45AF7637D288A875EC4F6F0D007998518`
-- `%USERPROFILE%\AppData\Local\Temp\qinghe_battle_board_demo_hierarchy4\encircle_1v6_beat_4_final2.png`
+- `C:\Users\yp\AppData\Local\Temp\qinghe_battle_board_demo_hierarchy4\encircle_1v6_beat_4_final2.png`
   SHA256 `8465AE7543746D1A078060117070EBE7850ED84C29C9960B2E780652EBAD78D9`
 
 All are 1280x720 framebuffer outputs of the native 640x360 project surface. The

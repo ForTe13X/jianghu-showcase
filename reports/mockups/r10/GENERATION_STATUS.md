@@ -8,7 +8,7 @@ Updated: 2026-08-05
 | `r10_world_map_direction.png` | built-in `image_gen`; v1 rejected, source v2 accepted | present | 640×360 | yes, original detail + grayscale | **accepted** |
 | `r10_battle_result_direction.png` | built-in `image_gen`; evidence-only prompt aligned to R10-12 | present | 640×360 | yes, original detail + grayscale | **accepted** |
 
-The two 2026-08-04 menu attempts remained running for about 14 minutes and were terminated without output; no file appeared under `%USERPROFILE%\.codex\generated_images` in that failure window. On 2026-08-05 the built-in service recovered. No CLI/API fallback was used. No external asset was used.
+The two 2026-08-04 menu attempts remained running for about 14 minutes and were terminated without output; no file appeared under `C:\Users\yp\.codex\generated_images` in that failure window. On 2026-08-05 the built-in service recovered. No CLI/API fallback was used. No external asset was used.
 
 The first map source was rejected because only one reachable route read as jade. `r10_world_map_direction_source-v2.png` is the accepted source: exactly seven nodes, six route lines, one gold current node, two jade reachable nodes, one lacquer boss, and subdued blocked nodes. Rejected source v1 stays named as reject evidence and is not a final.
 

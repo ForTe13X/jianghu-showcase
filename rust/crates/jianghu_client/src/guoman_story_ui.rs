@@ -39,6 +39,178 @@ const STORY_OVERLAY_Z_INDEX: i32 = 105;
 const SHOT_READY_LIMIT: Duration = Duration::from_secs(180);
 const SHOT_READBACK_LIMIT: Duration = Duration::from_secs(30);
 
+// Canonical vertical & horizontal layout constants tuned so cutscene plate, choice stack,
+// portrait bust, and dialogue bar never overlap at 1280x720 or 1920x1080 (`VIS-18`).
+const STORY_CUTSCENE_TOP_PX: f32 = 12.0;
+const STORY_CUTSCENE_FRAME_W_PX: f32 = 548.0;
+const STORY_CUTSCENE_FRAME_PAD_PX: f32 = 6.0;
+const STORY_CUTSCENE_FRAME_BORDER_PX: f32 = 1.5;
+#[cfg(test)]
+const STORY_CUTSCENE_HEADER_H_PX: f32 = 22.0;
+const STORY_CUTSCENE_ROW_GAP_PX: f32 = 4.0;
+const STORY_CUTSCENE_IMG_W_PX: f32 = 536.0;
+const STORY_CUTSCENE_IMG_H_PX: f32 = 268.0; // Exact 2:1 aspect for 1024x512 plates
+const STORY_CHOICES_BOTTOM_PX: f32 = 164.0;
+const STORY_CHOICES_RIGHT_PX: f32 = 44.0;
+const STORY_CHOICES_W_PX: f32 = 548.0;
+const STORY_CHOICES_ROW_GAP_PX: f32 = 5.0;
+const STORY_CHOICES_WRAP_PAD_PX: f32 = 4.0;
+const STORY_CHOICE_MIN_H_PX: f32 = 32.0;
+const STORY_DIALOGUE_BOTTOM_PX: f32 = 18.0;
+const STORY_DIALOGUE_MIN_H_PX: f32 = 130.0;
+const STORY_DIALOGUE_PAD_LEFT_PORTRAIT_PX: f32 = 248.0;
+const STORY_DIALOGUE_PAD_LEFT_NARRATOR_PX: f32 = 28.0;
+const STORY_PORTRAIT_SIZE_PX: f32 = 224.0;
+const STORY_PORTRAIT_LEFT_PX: f32 = 32.0;
+
+/// ADV-01 dark charcoal-ink modal dimming scrim on `StoryOverlayRoot` strictly behind
+/// cutscene art, portrait, choice stack, and dialogue (`L*_bg_modal <= 0.65 * L*_world_median`).
+pub const STORY_MODAL_SCRIM_RGBA: [f32; 4] = [0.018, 0.024, 0.036, 0.74];
+/// Subtle ink tray behind the branching choice cards so choices 2–4 sit over calm ink.
+pub const STORY_CHOICES_BACKDROP_RGBA: [f32; 4] = [0.016, 0.022, 0.034, 0.72];
+
+#[cfg(test)]
+fn srgb_to_linear(c: f32) -> f32 {
+    let x = c.clamp(0.0, 1.0);
+    if x <= 0.04045 {
+        x / 12.92
+    } else {
+        ((x + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+#[cfg(test)]
+fn linear_y_to_cie_lstar(y: f32) -> f32 {
+    let yn = y.clamp(0.0, 1.0);
+    if yn > 0.008_856 {
+        116.0 * yn.cbrt() - 16.0
+    } else {
+        903.3 * yn
+    }
+}
+
+/// Evaluates `L*_bg_modal / L*_world` when `scrim_rgba` alpha-blends in linear space over
+/// a world backdrop of neutral sRGB luminance `world_srgb` (`ADV-01` modal dimming scrim audit).
+#[cfg(test)]
+pub fn eval_scrim_lightness_ratio(world_srgb: f32, scrim_rgba: [f32; 4]) -> f32 {
+    let y_world = srgb_to_linear(world_srgb);
+    let l_world = linear_y_to_cie_lstar(y_world).max(1e-4);
+    let y_scrim = 0.2126 * srgb_to_linear(scrim_rgba[0])
+        + 0.7152 * srgb_to_linear(scrim_rgba[1])
+        + 0.0722 * srgb_to_linear(scrim_rgba[2]);
+    let alpha = scrim_rgba[3].clamp(0.0, 1.0);
+    let y_out = (1.0 - alpha) * y_world + alpha * y_scrim;
+    linear_y_to_cie_lstar(y_out) / l_world
+}
+
+/// Formats live M49 `NarrativeExam` standing for the story overlay badge (zero hardcoded `%`).
+pub fn format_narrative_exam_badge(
+    exam: &jianghu_sim::sim::NarrativeExam,
+    locale: UiLocale,
+) -> String {
+    if exam.exams_completed == 0 {
+        return String::new();
+    }
+    let passed = exam.passed_count();
+    let total = jianghu_sim::narrative_exam::EXAM_INVARIANT_COUNT;
+    match locale {
+        UiLocale::En => format!("Exam {} ({passed}/{total})", exam.title().label_en()),
+        UiLocale::Bilingual => format!(
+            "策试 {} · {} ({passed}/{total})",
+            exam.title().label_zh(),
+            exam.title().label_en()
+        ),
+        UiLocale::Zh => format!("策试 · {} ({passed}/{total})", exam.title().label_zh()),
+    }
+}
+
+/// Returns true when the portrait bust must be hidden (`VIS-21`: narrator / `旁白` lines).
+#[inline]
+pub fn should_hide_portrait(speaker_id: &str, active_speaker_name: &str) -> bool {
+    let id = speaker_id.trim();
+    let name = active_speaker_name.trim();
+    id.eq_ignore_ascii_case("narrator")
+        || id.is_empty()
+        || name == "旁白"
+        || name.eq_ignore_ascii_case("narrator")
+}
+
+/// Deterministic vertical layout bounds for story panels at a given logical viewport height.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StoryPanelVerticalBounds {
+    pub cutscene_top: f32,
+    pub cutscene_bottom: f32,
+    pub choices_top: f32,
+    pub choices_bottom: f32,
+    pub dialogue_top: f32,
+    pub dialogue_bottom: f32,
+    pub cutscene_to_choices_gap: f32,
+    pub choices_to_dialogue_gap: f32,
+}
+
+/// Computes exact vertical panel coordinates from the live spawn constants for layout auditing.
+#[cfg(test)]
+pub fn compute_story_panel_vertical_bounds(
+    viewport_h: f32,
+    choice_count: usize,
+    estimated_row_h: f32,
+) -> StoryPanelVerticalBounds {
+    let cutscene_top = STORY_CUTSCENE_TOP_PX;
+    let cutscene_h = STORY_CUTSCENE_FRAME_PAD_PX * 2.0
+        + STORY_CUTSCENE_FRAME_BORDER_PX * 2.0
+        + STORY_CUTSCENE_HEADER_H_PX
+        + STORY_CUTSCENE_ROW_GAP_PX
+        + STORY_CUTSCENE_IMG_H_PX
+        + 2.0; // image 1px top/bottom border
+    let cutscene_bottom = cutscene_top + cutscene_h;
+
+    let dialogue_bottom = viewport_h - STORY_DIALOGUE_BOTTOM_PX;
+    let dialogue_top = dialogue_bottom - STORY_DIALOGUE_MIN_H_PX;
+
+    let count = choice_count.min(MAX_STORY_CHOICES);
+    let row_h = estimated_row_h.max(STORY_CHOICE_MIN_H_PX);
+    let choices_h = if count == 0 {
+        0.0
+    } else {
+        STORY_CHOICES_WRAP_PAD_PX * 2.0
+            + (count as f32) * row_h
+            + ((count - 1) as f32) * STORY_CHOICES_ROW_GAP_PX
+    };
+    let choices_bottom = viewport_h - STORY_CHOICES_BOTTOM_PX;
+    let choices_top = choices_bottom - choices_h;
+
+    StoryPanelVerticalBounds {
+        cutscene_top,
+        cutscene_bottom,
+        choices_top,
+        choices_bottom,
+        dialogue_top,
+        dialogue_bottom,
+        cutscene_to_choices_gap: choices_top - cutscene_bottom,
+        choices_to_dialogue_gap: dialogue_top - choices_bottom,
+    }
+}
+
+/// Routes a resolved M110 story choice strictly through `SimWorld::step(PlayerIntent)` (`SYS-09`).
+pub fn dispatch_story_choice_to_sim(
+    sim: &mut jianghu_sim::SimWorld,
+    encounter_idx: usize,
+    choice_idx: usize,
+    outcome_tag: &str,
+    reputation_delta: i16,
+) {
+    sim.step(jianghu_sim::PlayerIntent {
+        story_choice: Some(jianghu_sim::sim::StoryChoiceIntent {
+            encounter_idx: encounter_idx as u8,
+            choice_idx: choice_idx as u8,
+            outcome: jianghu_sim::sim::StoryOutcomeKind::from_tag(outcome_tag),
+            reputation_delta,
+        }),
+        ..Default::default()
+    });
+}
+
 /// Preloaded handles for all *水墨国漫* cutscene plates, RGBA *立绘* portraits, and Noto CJK fonts.
 #[derive(Resource, Clone)]
 pub struct StoryUiAssets {
@@ -268,6 +440,8 @@ pub fn spawn_story_ui(
     let init_portrait = init_enc
         .and_then(|e| assets.image(&e.portrait_asset))
         .unwrap_or_default();
+    let init_hide_portrait =
+        init_enc.is_none_or(|e| should_hide_portrait(&e.speaker_id, &e.speaker_name_zh));
 
     commands
         .spawn((
@@ -286,22 +460,27 @@ pub fn spawn_story_ui(
                 },
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.025, 0.032, 0.044, 0.36)),
+            BackgroundColor(Color::srgba(
+                STORY_MODAL_SCRIM_RGBA[0],
+                STORY_MODAL_SCRIM_RGBA[1],
+                STORY_MODAL_SCRIM_RGBA[2],
+                STORY_MODAL_SCRIM_RGBA[3],
+            )),
         ))
         .with_children(|root| {
-            // 2A. Upper-Center Widescreen *水墨国漫* Cutscene Frame (`620x310` logical = `~881x441` px at 1080p)
+            // 2A. Upper-Center Widescreen *水墨国漫* Cutscene Frame (`536x268` exact 2:1 aspect, zero 720p overlap)
             root.spawn((
                 StoryCutsceneFrame,
                 Node {
                     position_type: PositionType::Absolute,
-                    top: Val::Px(14.0),
+                    top: Val::Px(STORY_CUTSCENE_TOP_PX),
                     left: Val::Percent(50.0),
-                    margin: UiRect::left(Val::Px(-317.0)),
-                    width: Val::Px(634.0),
-                    padding: UiRect::all(Val::Px(6.0)),
+                    margin: UiRect::left(Val::Px(-STORY_CUTSCENE_FRAME_W_PX * 0.5)),
+                    width: Val::Px(STORY_CUTSCENE_FRAME_W_PX),
+                    padding: UiRect::all(Val::Px(STORY_CUTSCENE_FRAME_PAD_PX)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(5.0),
-                    border: UiRect::all(Val::Px(1.5)),
+                    row_gap: Val::Px(STORY_CUTSCENE_ROW_GAP_PX),
+                    border: UiRect::all(Val::Px(STORY_CUTSCENE_FRAME_BORDER_PX)),
                     border_radius: BorderRadius::all(Val::Px(4.0)),
                     ..default()
                 },
@@ -323,14 +502,14 @@ pub fn spawn_story_ui(
                         hdr.spawn((
                             StoryEncounterTitleText,
                             Text::new(init_enc.map_or("", |e| e.title_zh.as_str())),
-                            font_px(&assets.title_font, 14.2),
+                            font_px(&assets.title_font, 13.8),
                             TextColor(text_speaker),
                             shadow,
                         ));
                         hdr.spawn((
                             StoryEncounterBadgeText,
                             Text::new("国漫绘卷 · 卷 1/3 · [Ctrl+G] 换卷"),
-                            font_px(&assets.ui_font, 10.6),
+                            font_px(&assets.ui_font, 10.4),
                             TextColor(Color::srgba(0.76, 0.88, 0.86, 0.92)),
                             shadow,
                         ));
@@ -340,8 +519,8 @@ pub fn spawn_story_ui(
                     StoryCutsceneImage,
                     ImageNode::new(init_cutscene),
                     Node {
-                        width: Val::Px(620.0),
-                        height: Val::Px(310.0),
+                        width: Val::Px(STORY_CUTSCENE_IMG_W_PX),
+                        height: Val::Px(STORY_CUTSCENE_IMG_H_PX),
                         border: UiRect::all(Val::Px(1.0)),
                         ..default()
                     },
@@ -354,13 +533,21 @@ pub fn spawn_story_ui(
                 StoryChoicesWrap,
                 Node {
                     position_type: PositionType::Absolute,
-                    right: Val::Px(48.0),
-                    bottom: Val::Px(180.0),
-                    width: Val::Px(512.0),
+                    right: Val::Px(STORY_CHOICES_RIGHT_PX),
+                    bottom: Val::Px(STORY_CHOICES_BOTTOM_PX),
+                    width: Val::Px(STORY_CHOICES_W_PX),
+                    padding: UiRect::all(Val::Px(STORY_CHOICES_WRAP_PAD_PX)),
+                    border_radius: BorderRadius::all(Val::Px(5.0)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(6.0),
+                    row_gap: Val::Px(STORY_CHOICES_ROW_GAP_PX),
                     ..default()
                 },
+                BackgroundColor(Color::srgba(
+                    STORY_CHOICES_BACKDROP_RGBA[0],
+                    STORY_CHOICES_BACKDROP_RGBA[1],
+                    STORY_CHOICES_BACKDROP_RGBA[2],
+                    STORY_CHOICES_BACKDROP_RGBA[3],
+                )),
             ))
             .with_children(|stack| {
                 for idx in 0..MAX_STORY_CHOICES {
@@ -369,12 +556,12 @@ pub fn spawn_story_ui(
                             StoryChoiceRow(idx),
                             Node {
                                 width: Val::Percent(100.0),
-                                min_height: Val::Px(35.0),
+                                min_height: Val::Px(STORY_CHOICE_MIN_H_PX),
                                 padding: UiRect {
                                     left: Val::Px(0.0),
                                     right: Val::Px(12.0),
-                                    top: Val::Px(6.0),
-                                    bottom: Val::Px(6.0),
+                                    top: Val::Px(4.5),
+                                    bottom: Val::Px(4.5),
                                 },
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
@@ -391,7 +578,7 @@ pub fn spawn_story_ui(
                                 StoryChoiceAccent(idx),
                                 Node {
                                     width: Val::Px(4.0),
-                                    height: Val::Px(22.0),
+                                    height: Val::Px(20.0),
                                     flex_shrink: 0.0,
                                     ..default()
                                 },
@@ -412,7 +599,7 @@ pub fn spawn_story_ui(
                             .with_children(|cap| {
                                 cap.spawn((
                                     Text::new(format!("{}", idx + 1)),
-                                    font_px(&assets.ui_font, 11.2),
+                                    font_px(&assets.ui_font, 11.0),
                                     TextColor(text_primary),
                                     shadow,
                                 ));
@@ -420,7 +607,7 @@ pub fn spawn_story_ui(
                             row.spawn((
                                 StoryChoiceLabel(idx),
                                 Text::new(""),
-                                font_px(&assets.ui_font, 12.6),
+                                font_px(&assets.ui_font, 12.2),
                                 TextColor(text_primary),
                                 shadow,
                             ));
@@ -435,17 +622,21 @@ pub fn spawn_story_ui(
                     position_type: PositionType::Absolute,
                     left: Val::Px(44.0),
                     right: Val::Px(44.0),
-                    bottom: Val::Px(22.0),
-                    min_height: Val::Px(140.0),
+                    bottom: Val::Px(STORY_DIALOGUE_BOTTOM_PX),
+                    min_height: Val::Px(STORY_DIALOGUE_MIN_H_PX),
                     padding: UiRect {
-                        left: Val::Px(258.0),
+                        left: Val::Px(if init_hide_portrait {
+                            STORY_DIALOGUE_PAD_LEFT_NARRATOR_PX
+                        } else {
+                            STORY_DIALOGUE_PAD_LEFT_PORTRAIT_PX
+                        }),
                         right: Val::Px(26.0),
-                        top: Val::Px(14.0),
-                        bottom: Val::Px(12.0),
+                        top: Val::Px(12.0),
+                        bottom: Val::Px(10.0),
                     },
                     flex_direction: FlexDirection::Column,
                     justify_content: JustifyContent::SpaceBetween,
-                    row_gap: Val::Px(8.0),
+                    row_gap: Val::Px(6.0),
                     border: UiRect {
                         top: Val::Px(2.0),
                         left: Val::Px(1.0),
@@ -476,14 +667,14 @@ pub fn spawn_story_ui(
                     top_row.spawn((
                         StorySpeakerText,
                         Text::new(init_enc.map_or("旁白", |e| e.speaker_name_zh.as_str())),
-                        font_px(&assets.title_font, 18.0),
+                        font_px(&assets.title_font, 17.5),
                         TextColor(text_speaker),
                         shadow,
                     ));
                     top_row.spawn((
                         StoryReputationBadgeText,
                         Text::new(""),
-                        font_px(&assets.ui_font, 12.2),
+                        font_px(&assets.ui_font, 12.0),
                         TextColor(Color::srgb(0.36, 0.90, 0.86)),
                         shadow,
                     ));
@@ -493,7 +684,7 @@ pub fn spawn_story_ui(
                 bar.spawn((
                     StoryNarrationText,
                     Text::new(init_enc.map_or("", |e| e.prompt_zh.as_str())),
-                    font_px(&assets.title_font, 14.5),
+                    font_px(&assets.title_font, 14.2),
                     TextColor(text_primary),
                     shadow,
                 ));
@@ -510,7 +701,7 @@ pub fn spawn_story_ui(
                     foot.spawn((
                         StoryHintText,
                         Text::new("[1-4] 择策 · [↑/↓] 移选 · [Ctrl+G] 换卷 · [Esc] 收卷"),
-                        font_px(&assets.ui_font, 10.6),
+                        font_px(&assets.ui_font, 10.4),
                         TextColor(Color::srgba(0.76, 0.80, 0.82, 0.82)),
                         shadow,
                     ));
@@ -535,7 +726,7 @@ pub fn spawn_story_ui(
                             k.spawn((
                                 StoryContinueCapText,
                                 Text::new(&theme.continue_key_cap),
-                                font_px(&assets.ui_font, 11.4),
+                                font_px(&assets.ui_font, 11.2),
                                 TextColor(text_primary),
                                 shadow,
                             ));
@@ -543,7 +734,7 @@ pub fn spawn_story_ui(
                         cont.spawn((
                             StoryContinueLabelText,
                             Text::new(&theme.continue_key_label_zh),
-                            font_px(&assets.ui_font, 12.2),
+                            font_px(&assets.ui_font, 12.0),
                             TextColor(text_primary),
                             shadow,
                         ));
@@ -551,17 +742,21 @@ pub fn spawn_story_ui(
                 });
             });
 
-            // 2D. Bottom-Left Painted Half-Body *立绘* Portrait (`242x242` logical = `~344x344` px at 1080p)
-            // Spawned AFTER the dialogue bar so transparent RGBA cutout smoothly overlaps the gold hairline!
+            // 2D. Bottom-Left Painted Half-Body *立绘* Portrait (hidden cleanly on narrator / `旁白` lines)
             root.spawn((
                 StoryPortraitImage,
                 ImageNode::new(init_portrait),
                 Node {
                     position_type: PositionType::Absolute,
-                    left: Val::Px(34.0),
-                    bottom: Val::Px(22.0),
-                    width: Val::Px(242.0),
-                    height: Val::Px(242.0),
+                    left: Val::Px(STORY_PORTRAIT_LEFT_PX),
+                    bottom: Val::Px(STORY_DIALOGUE_BOTTOM_PX),
+                    width: Val::Px(STORY_PORTRAIT_SIZE_PX),
+                    height: Val::Px(STORY_PORTRAIT_SIZE_PX),
+                    display: if init_hide_portrait {
+                        Display::None
+                    } else {
+                        Display::Flex
+                    },
                     ..default()
                 },
             ));
@@ -685,19 +880,13 @@ pub fn handle_story_overlay_input(
     if let Some(idx) = chosen
         && let Some((outcome_tag, rep_delta)) = story.pick_choice(idx, enc)
     {
-        let log_line = if rep_delta > 0 {
-            format!(
-                "【{}】{} (+{} 声望)",
-                enc.title_zh, enc.choices[idx].result_narration_zh, rep_delta
-            )
-        } else {
-            format!(
-                "【{}】{}",
-                enc.title_zh, enc.choices[idx].result_narration_zh
-            )
-        };
-        sim_res.0.push_log(log_line, [0.32, 0.88, 0.84]);
-        let _ = outcome_tag;
+        dispatch_story_choice_to_sim(
+            &mut sim_res.0,
+            story.encounter_idx,
+            idx,
+            &outcome_tag,
+            rep_delta,
+        );
     }
 }
 
@@ -709,12 +898,16 @@ pub fn update_story_overlay_ui(
     library: Res<GuomanArtStyleLibrary>,
     assets: Res<StoryUiAssets>,
     locale: Res<ActiveUiLocale>,
+    sim_res: Res<SimRes>,
     mut root_q: Query<
-        &mut Node,
+        (&mut Node, &mut BackgroundColor),
         (
             With<StoryOverlayRoot>,
             Without<StoryChoicesWrap>,
             Without<StoryChoiceRow>,
+            Without<StoryChoiceAccent>,
+            Without<StoryPortraitImage>,
+            Without<StoryDialogueBar>,
         ),
     >,
     mut frame_q: Query<
@@ -730,16 +923,26 @@ pub fn update_story_overlay_ui(
         (With<StoryCutsceneImage>, Without<StoryPortraitImage>),
     >,
     mut portrait_img_q: Query<
-        &mut ImageNode,
-        (With<StoryPortraitImage>, Without<StoryCutsceneImage>),
+        (&mut ImageNode, &mut Node),
+        (
+            With<StoryPortraitImage>,
+            Without<StoryCutsceneImage>,
+            Without<StoryOverlayRoot>,
+            Without<StoryChoicesWrap>,
+            Without<StoryChoiceRow>,
+            Without<StoryDialogueBar>,
+        ),
     >,
     mut dialogue_bar_q: Query<
-        (&mut BackgroundColor, &mut BorderColor),
+        (&mut Node, &mut BackgroundColor, &mut BorderColor),
         (
             With<StoryDialogueBar>,
             Without<StoryCutsceneFrame>,
             Without<StoryChoiceRow>,
             Without<StoryChoiceAccent>,
+            Without<StoryOverlayRoot>,
+            Without<StoryChoicesWrap>,
+            Without<StoryPortraitImage>,
         ),
     >,
     mut choices_wrap_q: Query<
@@ -748,6 +951,9 @@ pub fn update_story_overlay_ui(
             With<StoryChoicesWrap>,
             Without<StoryOverlayRoot>,
             Without<StoryChoiceRow>,
+            Without<StoryChoiceAccent>,
+            Without<StoryPortraitImage>,
+            Without<StoryDialogueBar>,
         ),
     >,
     mut choice_row_q: Query<
@@ -763,11 +969,17 @@ pub fn update_story_overlay_ui(
             Without<StoryDialogueBar>,
             Without<StoryCutsceneFrame>,
             Without<StoryChoiceAccent>,
+            Without<StoryPortraitImage>,
         ),
     >,
     mut choice_accent_q: Query<
         (&StoryChoiceAccent, &mut BackgroundColor),
-        (Without<StoryDialogueBar>, Without<StoryChoiceRow>),
+        (
+            Without<StoryOverlayRoot>,
+            Without<StoryChoicesWrap>,
+            Without<StoryDialogueBar>,
+            Without<StoryChoiceRow>,
+        ),
     >,
     mut choice_label_q: Query<
         (&StoryChoiceLabel, &mut Text, &mut TextColor),
@@ -799,10 +1011,19 @@ pub fn update_story_overlay_ui(
     >,
 ) {
     let show = story.open;
-    if let Ok(mut root) = root_q.single_mut() {
+    if let Ok((mut root, mut scrim_bg)) = root_q.single_mut() {
         let want = if show { Display::Flex } else { Display::None };
         if root.display != want {
             root.display = want;
+        }
+        let want_scrim = Color::srgba(
+            STORY_MODAL_SCRIM_RGBA[0],
+            STORY_MODAL_SCRIM_RGBA[1],
+            STORY_MODAL_SCRIM_RGBA[2],
+            STORY_MODAL_SCRIM_RGBA[3],
+        );
+        if scrim_bg.0 != want_scrim {
+            scrim_bg.0 = want_scrim;
         }
     }
     if !show {
@@ -828,12 +1049,26 @@ pub fn update_story_overlay_ui(
         (f32::from(theme.dialogue_bg_rgba[3]) / 255.0).max(0.88),
     );
 
+    let resolved = story.resolved_choice.and_then(|idx| enc.choices.get(idx));
+    let speaker_str = resolved.map_or(enc.speaker_name_zh.as_str(), |c| {
+        c.result_speaker_zh.as_str()
+    });
+    let hide_portrait = should_hide_portrait(&enc.speaker_id, speaker_str);
+
     if let Ok(mut border) = frame_q.single_mut() {
         *border = BorderColor::all(gold_accent);
     }
-    if let Ok((mut bg, mut border)) = dialogue_bar_q.single_mut() {
+    if let Ok((mut bar_node, mut bg, mut border)) = dialogue_bar_q.single_mut() {
         bg.0 = dialogue_bg;
         border.top = gold_accent;
+        let want_pad = Val::Px(if hide_portrait {
+            STORY_DIALOGUE_PAD_LEFT_NARRATOR_PX
+        } else {
+            STORY_DIALOGUE_PAD_LEFT_PORTRAIT_PX
+        });
+        if bar_node.padding.left != want_pad {
+            bar_node.padding.left = want_pad;
+        }
     }
 
     if let Some(handle) = assets.image(&enc.cutscene_plate)
@@ -842,14 +1077,22 @@ pub fn update_story_overlay_ui(
     {
         img.image = handle;
     }
-    if let Some(handle) = assets.image(&enc.portrait_asset)
-        && let Ok(mut img) = portrait_img_q.single_mut()
-        && img.image != handle
-    {
-        img.image = handle;
+    if let Ok((mut img, mut node)) = portrait_img_q.single_mut() {
+        let want_disp = if hide_portrait {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if node.display != want_disp {
+            node.display = want_disp;
+        }
+        if !hide_portrait
+            && let Some(handle) = assets.image(&enc.portrait_asset)
+            && img.image != handle
+        {
+            img.image = handle;
+        }
     }
-
-    let resolved = story.resolved_choice.and_then(|idx| enc.choices.get(idx));
 
     // Show choice stack while choosing; hide cleanly once outcome narration is shown
     if let Ok(mut wrap) = choices_wrap_q.single_mut() {
@@ -929,10 +1172,8 @@ pub fn update_story_overlay_ui(
             total
         ),
     };
-    let speaker_str = resolved.map_or(enc.speaker_name_zh.as_str(), |c| {
-        c.result_speaker_zh.as_str()
-    });
     let narration_str = resolved.map_or(enc.prompt_zh.as_str(), |c| c.result_narration_zh.as_str());
+    let exam_badge = format_narrative_exam_badge(&sim_res.0.narrative_exam, locale.0);
     let rep_badge = match resolved {
         Some(c) if c.reputation_delta > 0 => match locale.0 {
             UiLocale::En => format!("+{} Rep", c.reputation_delta),
@@ -945,6 +1186,12 @@ pub fn update_story_overlay_ui(
             UiLocale::Zh => "江湖已记".to_owned(),
         },
         None => String::new(),
+    };
+    let rep_badge = match (rep_badge.is_empty(), exam_badge.is_empty()) {
+        (true, true) => String::new(),
+        (true, false) => exam_badge,
+        (false, true) => rep_badge,
+        (false, false) => format!("{rep_badge} · {exam_badge}"),
     };
     let hint_line = if resolved.is_some() {
         match locale.0 {
@@ -1367,5 +1614,91 @@ mod tests {
             assert!(!enc.title_zh.contains('—'));
             assert!(!enc.prompt_zh.contains('—'));
         }
+    }
+
+    #[test]
+    fn story_panels_have_zero_overlap_at_720p_and_1080p_and_hide_narrator_portrait() {
+        let lib = GuomanArtStyleLibrary::default();
+
+        // VIS-18: Verify zero vertical overlap at both 1280x720 and 1920x1080 even with 4 wrapped choices.
+        for &(vh, row_h, min_gap) in &[
+            (720.0_f32, 34.4_f32, 60.0_f32),
+            (720.0_f32, 48.0_f32, 16.0_f32),
+            (1080.0_f32, 48.0_f32, 200.0_f32),
+        ] {
+            let b = compute_story_panel_vertical_bounds(vh, MAX_STORY_CHOICES, row_h);
+            assert!(
+                b.cutscene_to_choices_gap >= min_gap,
+                "cutscene-to-choices gap {:.1}px < {:.1}px at vh={vh}, row_h={row_h}",
+                b.cutscene_to_choices_gap,
+                min_gap
+            );
+            assert!(
+                b.choices_to_dialogue_gap >= 14.0,
+                "choices-to-dialogue gap {:.1}px < 14.0px at vh={vh}",
+                b.choices_to_dialogue_gap
+            );
+        }
+
+        // VIS-21: Narrator speaker_id and `旁白` hide portrait; named characters show portrait.
+        assert!(should_hide_portrait("narrator", "林晚"));
+        assert!(should_hide_portrait("Narrator", "任意"));
+        assert!(should_hide_portrait("hero.xingzhe", "旁白"));
+        let enc0 = &lib.encounters()[0];
+        let enc1 = &lib.encounters()[1];
+        assert!(!should_hide_portrait(
+            &enc0.speaker_id,
+            &enc0.speaker_name_zh
+        ));
+        assert!(should_hide_portrait(
+            &enc1.speaker_id,
+            &enc1.speaker_name_zh
+        ));
+
+        // SYS-09: Story choice routes through SimWorld::step(PlayerIntent) reducer with real effects!
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 256, 24, &jianghu_core::ContentRegistry::default());
+        let tick0 = sim.tick;
+        let rep0 = sim.biopic.reputation_fame;
+        dispatch_story_choice_to_sim(&mut sim, 0, 0, "m105_ch1_culinary_oath", 35);
+        assert_eq!(sim.tick, tick0 + 1);
+        assert_eq!(sim.story_ledger.choices_made_total, 1);
+        assert_eq!(sim.story_ledger.total_reputation_delta, 35);
+        assert_eq!(sim.biopic.reputation_fame, rep0 + 35);
+        assert!(sim.living_campaign.biopic.chapters[0].started);
+        assert!(sim.living_campaign.biopic.chapters[0].objective_counts[0] >= 1);
+
+        // ADV-01: Story modal dimming scrim enforces L*_bg_modal <= 0.65 * L*_world_median across
+        // dark, midtone, and sunlit scenes while staying cleanly translucent behind cutscene art.
+        assert!(
+            (0.60..=0.85).contains(&STORY_MODAL_SCRIM_RGBA[3]),
+            "scrim alpha must stay smoothly translucent: {}",
+            STORY_MODAL_SCRIM_RGBA[3]
+        );
+        for &world_srgb in &[0.25_f32, 0.45, 0.65, 0.85] {
+            let ratio = eval_scrim_lightness_ratio(world_srgb, STORY_MODAL_SCRIM_RGBA);
+            assert!(
+                ratio <= 0.65,
+                "scrim lightness ratio {ratio:.3} > 0.65 at world_srgb={world_srgb}"
+            );
+            // Negative control: old weak 0.36 scrim fails the 0.65 ceiling!
+            let weak_ratio = eval_scrim_lightness_ratio(world_srgb, [0.025, 0.032, 0.044, 0.36]);
+            assert!(
+                weak_ratio > 0.65,
+                "negative control weak 0.36 scrim should exceed 0.65 ceiling (got {weak_ratio:.3})"
+            );
+        }
+
+        // M49: Live NarrativeExam status surfaces cleanly in story overlay badge across locales.
+        assert!(format_narrative_exam_badge(&sim.narrative_exam, UiLocale::Zh).is_empty());
+        sim.step(jianghu_sim::PlayerIntent {
+            narrative_exam_action: Some(0),
+            ..Default::default()
+        });
+        assert_eq!(sim.narrative_exam.exams_completed, 1);
+        let badge_zh = format_narrative_exam_badge(&sim.narrative_exam, UiLocale::Zh);
+        let badge_en = format_narrative_exam_badge(&sim.narrative_exam, UiLocale::En);
+        assert!(badge_zh.contains("8/8"), "unexpected zh badge: {badge_zh}");
+        assert!(badge_en.contains("8/8"), "unexpected en badge: {badge_en}");
     }
 }

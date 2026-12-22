@@ -16,9 +16,12 @@ Blender 5.3.0 workers (`--python-exit-code 1`), and strict GLB TANGENT + metric 
 
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
 import json
 import math
+import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -27,9 +30,29 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MODELS_DIR = REPO_ROOT / "rust" / "assets" / "models" / "m76_celestial_wildlife"
-BLENDER_EXE = Path(r"E:\Tools\blender\blender-5.3.0-windows-x64\blender.exe")
 TEX_CACHE_DIR = Path(r"E:\tmp\jianghu\m76_celestial_wildlife_tex_cache")
 MANIFEST_PATH = REPO_ROOT / "rust" / "assets" / "models" / "m76_celestial_wildlife_manifest.json"
+
+
+def resolve_blender_exe() -> Path:
+    candidates: list[Path] = []
+    env_exe = os.environ.get("BLENDER_EXE")
+    if env_exe:
+        candidates.append(Path(env_exe))
+    candidates.extend([
+        Path(r"D:\Program Files\Blender\blender.exe"),
+        Path(r"E:\Tools\blender\blender-5.3.0-windows-x64\blender.exe"),
+    ])
+    which = shutil.which("blender")
+    if which:
+        candidates.append(Path(which))
+    for p in candidates:
+        if p.is_file():
+            return p
+    return candidates[0]
+
+
+BLENDER_EXE = resolve_blender_exe()
 
 MAX_BYTES_PER_GLB = 1_850 * 1024
 MAX_TRIS_PER_GLB = 26_000
@@ -108,14 +131,33 @@ def generate_pbr_kit() -> None:
     b_g = 0.16 + 0.10 * flute
     save_pair("dragon_gold", np.stack([r_g, g_g, b_g], axis=-1), h_gold, 3.2)
 
-    # 3. Jiangnan Red-Crowned Crane Layered Ivory Plumage (with fine feather barb striations)
-    barb = 0.5 + 0.5 * np.sin((xx * 68.0 + np.abs(yy - 0.5) * 14.0) * math.tau)
-    vane = 0.5 + 0.5 * np.sin(yy * 16.0 * math.tau)
-    h_feather = np.clip(0.45 + 0.30 * barb + 0.18 * vane, 0.0, 1.0)
-    r_f = 0.90 + 0.06 * barb - 0.04 * (1.0 - vane)
-    g_f = 0.88 + 0.06 * barb - 0.04 * (1.0 - vane)
-    b_f = 0.83 + 0.05 * barb - 0.03 * (1.0 - vane)
-    save_pair("crane_plumage", np.stack([r_f, g_f, b_f], axis=-1), h_feather, 2.8)
+    # 3. Jiangnan Red-Crowned Crane Silky Layered Ivory Plumage (soft overlapping barbs, never scaly!)
+    f_cols, f_rows = 20.0, 30.0
+    fsy = yy * f_rows
+    frow = np.floor(fsy)
+    fsx = xx * f_cols + 0.5 * (frow % 2.0)
+    ffx = fsx - np.floor(fsx) - 0.5
+    ffy = fsy - np.floor(fsy)
+    frad = np.sqrt((ffx * 1.15) ** 2 + ((ffy - 0.25) * 0.85) ** 2)
+    scallop = np.clip(1.0 - frad * 1.25, 0.0, 1.0) ** 0.65
+    rachis = np.exp(-((ffx) / 0.07) ** 2) * np.clip(1.0 - ffy * 0.5, 0.0, 1.0)
+    barb = 0.5 + 0.5 * np.sin((xx * 96.0 + np.abs(yy - 0.5) * 24.0) * math.tau)
+    soft_grad = 0.5 + 0.5 * np.sin(yy * 4.0 * math.tau)
+    h_feather = np.clip(0.42 + 0.16 * scallop + 0.24 * barb + 0.08 * rachis + 0.10 * soft_grad, 0.0, 1.0)
+    # Calibrated warm-ivory Song plumage safely below daylight highlight-clip range
+    r_f = 0.84 + 0.06 * scallop + 0.025 * barb + 0.02 * soft_grad
+    g_f = 0.82 + 0.06 * scallop + 0.025 * barb + 0.02 * soft_grad
+    b_f = 0.77 + 0.05 * scallop + 0.020 * barb + 0.015 * soft_grad
+    save_pair("crane_plumage", np.stack([r_f, g_f, b_f], axis=-1), h_feather, 1.45)
+
+    # 3b. Jiangnan Crane Iridescent Slate-Ebony Flight Feathers (primaries, secondaries & tail fan)
+    eb_barb = 0.5 + 0.5 * np.sin((xx * 72.0 + np.abs(yy - 0.5) * 28.0) * math.tau)
+    eb_shaft = np.exp(-(((xx - 0.5) * 12.0) ** 2))
+    h_ebony = np.clip(0.38 + 0.34 * eb_barb + 0.20 * eb_shaft + 0.08 * scallop, 0.0, 1.0)
+    r_e = 0.065 + 0.040 * eb_barb + 0.035 * eb_shaft
+    g_e = 0.072 + 0.044 * eb_barb + 0.038 * eb_shaft
+    b_e = 0.088 + 0.052 * eb_barb + 0.044 * eb_shaft
+    save_pair("crane_ebony_feather", np.stack([r_e, g_e, b_e], axis=-1), h_ebony, 2.0)
 
     # 4. Glossy Kohaku Calico Pond Koi Carp (vermilion-scarlet Hi patches over pearl-ivory scales)
     k_cols, k_rows = 22.0, 32.0
@@ -506,174 +548,452 @@ def build_celestial_jade_dragon():
 
 
 # ==============================================================================
-# 2. Soaring Northern Song Red-Crowned White Crane (`江南丹顶鹤`)
-#    Beak faces +Y (Bevy -Z forward), wingspan ~1.88 m, length ~1.12 m!
+# 2. Articulated Soaring Northern Song Red-Crowned White Crane (`江南丹顶鹤`)
+#    Beak faces +Y (Bevy -Z forward), wingspan ~1.96 m, length ~1.48 m!
+#    Hierarchical articulated nodes for smooth wingbeat & glide animation:
+#      M76_JiangnanWhiteCrane (root)
+#        ├── CraneBody (sculpted keel torso, S-curved neck, crimson crown, beak, tertials, trailing legs)
+#        ├── CraneTailFan (pivoted sculpted fan tail)
+#        ├── CraneWingInner_L (shoulder pivot, thick cambered airfoil + scalloped secondaries)
+#        │     └── CraneWingOuter_L (wrist pivot, tapered outer wing + 7 curved ebony primary pinions)
+#        └── CraneWingInner_R (shoulder pivot, thick cambered airfoil + scalloped secondaries)
+#              └── CraneWingOuter_R (wrist pivot, tapered outer wing + 7 curved ebony primary pinions)
 # ==============================================================================
+def add_feather_blade(
+    bm: bmesh.types.BMesh,
+    root: Vector,
+    tip: Vector,
+    width_root: float,
+    width_mid: float,
+    thickness: float,
+    camber_z: float,
+    side_axis: Vector,
+    up_axis: Vector,
+    mat_idx: int = 0,
+    segs: int = 6,
+):
+    """Builds a sculpted solid tapered, cambered individual feather blade (zero flat paper quads!)."""
+    uv_layer = bm.loops.layers.uv.verify()
+    chord_vec = tip - root
+    rings = []
+    for i in range(segs + 1):
+        t = i / float(segs)
+        # Graceful parabolic feather arch + gentle upward wingtip curl near the tip
+        arch = math.sin(t * math.pi) * camber_z + (t ** 2.6) * (camber_z * 0.45)
+        c = root + chord_vec * t + up_axis * arch
+        # Tapered organic feather vane width profile (widest at t ~ 0.35, pointed tip)
+        if t < 0.35:
+            w = width_root + (width_mid - width_root) * (t / 0.35)
+        else:
+            u = (t - 0.35) / 0.65
+            w = max(0.0025, width_mid * (1.0 - (u ** 1.45)))
+        th = max(0.0018, thickness * (1.0 - 0.72 * t))
+        # Diamond-cambered 4-point airfoil cross-section around feather rachis
+        pts = [
+            c + side_axis * (w * 0.5),
+            c + up_axis * (th * 0.65),
+            c - side_axis * (w * 0.5),
+            c - up_axis * (th * 0.35),
+        ]
+        rings.append([bm.verts.new(p) for p in pts])
+
+    for i in range(segs):
+        v0 = i / float(segs)
+        v1 = (i + 1) / float(segs)
+        for s in range(4):
+            sn = (s + 1) % 4
+            u0 = s / 4.0
+            u1 = (s + 1) / 4.0
+            f = bm.faces.new((rings[i][s], rings[i][sn], rings[i + 1][sn], rings[i + 1][s]))
+            f.material_index = mat_idx
+            f.smooth = True
+            for lp, uv in zip(f.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
+                lp[uv_layer].uv = uv
+    # Cap root & tip cleanly
+    for cap_ring, flip in ((rings[0], True), (rings[-1], False)):
+        verts = list(reversed(cap_ring)) if flip else cap_ring
+        f = bm.faces.new(verts)
+        f.material_index = mat_idx
+        f.smooth = True
+        for lp in f.loops:
+            lp[uv_layer].uv = (0.5, 0.0 if flip else 1.0)
+
+
+def add_cambered_wing_section(
+    bm: bmesh.types.BMesh,
+    side: float,
+    span_start: float,
+    span_len: float,
+    n_span: int,
+    lead_fn,
+    chord_fn,
+    z_fn,
+    thick_fn,
+    ebony_curve_fn,
+):
+    """Builds a solid closed cambered avian airfoil wing volume (upper + lower surface + rounded edges)."""
+    uv_layer = bm.loops.layers.uv.verify()
+    airfoil = [
+        (0.00,  0.00),
+        (0.18,  0.52),
+        (0.46,  0.62),
+        (0.76,  0.34),
+        (1.00, -0.06),
+        (0.74, -0.14),
+        (0.42, -0.22),
+        (0.16, -0.26),
+    ]
+    n_af = len(airfoil)
+    rings = []
+    for s in range(n_span):
+        u = s / float(n_span - 1)
+        wx = side * (span_start + u * span_len)
+        wy_lead = lead_fn(u)
+        chord = chord_fn(u)
+        wz = z_fn(u)
+        th = thick_fn(u)
+        ring = []
+        for cf, tf in airfoil:
+            scallop = 0.0025 * math.sin(u * math.pi * 10.0) * (1.0 - abs(cf - 0.45)) if tf > 0 else 0.0
+            py = wy_lead - cf * chord
+            pz = wz + tf * th + scallop
+            ring.append(bm.verts.new(Vector((wx, py, pz))))
+        rings.append(ring)
+
+    for s in range(n_span - 1):
+        u0 = s / float(n_span - 1)
+        u1 = (s + 1) / float(n_span - 1)
+        u_mid = 0.5 * (u0 + u1)
+        for k in range(n_af):
+            kn = (k + 1) % n_af
+            cf_mid = 0.5 * (airfoil[k][0] + airfoil[kn][0])
+            mat_i = 1 if ebony_curve_fn(u_mid, cf_mid) else 0
+            if side > 0:
+                quad = (rings[s][k], rings[s + 1][k], rings[s + 1][kn], rings[s][kn])
+            else:
+                quad = (rings[s][k], rings[s][kn], rings[s + 1][kn], rings[s + 1][k])
+            f = bm.faces.new(quad)
+            f.material_index = mat_i
+            f.smooth = True
+            v0 = k / float(n_af)
+            v1 = (k + 1) / float(n_af)
+            for lp, uv in zip(f.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
+                lp[uv_layer].uv = uv
+
+    for idx_r, flip_base in ((0, True), (-1, False)):
+        c_pos = sum((v.co for v in rings[idx_r]), Vector()) / float(n_af)
+        cv = bm.verts.new(c_pos)
+        flip = flip_base if side > 0 else (not flip_base)
+        mat_cap = 1 if (idx_r == -1 and ebony_curve_fn(1.0, 0.5)) else 0
+        for k in range(n_af):
+            kn = (k + 1) % n_af
+            tri = (cv, rings[idx_r][kn], rings[idx_r][k]) if flip else (cv, rings[idx_r][k], rings[idx_r][kn])
+            f = bm.faces.new(tri)
+            f.material_index = mat_cap
+            f.smooth = True
+            for lp in f.loops:
+                lp[uv_layer].uv = (0.5, 0.5)
+
+
+def finalize_child_mesh(bm: bmesh.types.BMesh, name: str, mats: list, parent_obj, location=(0.0, 0.0, 0.0)):
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.parent = parent_obj
+    obj.location = Vector(location)
+    for m in mats:
+        obj.data.materials.append(m)
+    return obj
+
+
 def build_jiangnan_white_crane():
     mat_ivory = make_pbr_mat(
         "CraneIvoryPlumage",
         tex_key="crane_plumage",
-        metallic=0.02,
-        roughness=0.58,
+        metallic=0.01,
+        roughness=0.66,
         double_sided=True,
     )
     mat_ebony = make_pbr_mat(
         "CraneEbonyFeathers",
-        base_color=(0.06, 0.065, 0.075, 1.0),
-        metallic=0.05,
-        roughness=0.46,
+        tex_key="crane_ebony_feather",
+        base_color=(0.08, 0.088, 0.105, 1.0),
+        metallic=0.06,
+        roughness=0.44,
         double_sided=True,
     )
     mat_crown = make_pbr_mat(
         "CraneCrimsonCrown",
-        base_color=(0.82, 0.10, 0.09, 1.0),
+        base_color=(0.78, 0.10, 0.08, 1.0),
         metallic=0.02,
-        roughness=0.42,
+        roughness=0.46,
     )
     mat_beak = make_pbr_mat(
         "CraneGoldenBeak",
-        base_color=(0.76, 0.66, 0.34, 1.0),
-        metallic=0.08,
-        roughness=0.38,
+        base_color=(0.74, 0.62, 0.30, 1.0),
+        metallic=0.06,
+        roughness=0.40,
     )
+    mats = [mat_ivory, mat_ebony, mat_crown, mat_beak]
 
-    bm = bmesh.new()
+    root = bpy.data.objects.new("M76_JiangnanWhiteCrane", None)
+    bpy.context.scene.collection.objects.link(root)
 
-    # Streamlined aerodynamic avian torso + gracefully extended S-neck + head
+    # --- 1. Sculpted Avian Body, Graceful Extended S-Neck, Crimson Crown, Beak & Trailing Legs ---
+    bm_body = bmesh.new()
     body_pts = [
-        Vector((0.0, -0.44, -0.02)),  # tail base
-        Vector((0.0, -0.26, 0.00)),
-        Vector((0.0, -0.06, 0.01)),   # chest center
-        Vector((0.0, 0.14, 0.02)),    # breast
-        Vector((0.0, 0.28, 0.04)),    # neck base
-        Vector((0.0, 0.42, 0.05)),    # mid neck
-        Vector((0.0, 0.54, 0.065)),   # upper neck
-        Vector((0.0, 0.61, 0.075)),   # head
+        Vector((0.0, -0.44, -0.015)),  # rump/tail socket
+        Vector((0.0, -0.29,  0.002)),  # lower back
+        Vector((0.0, -0.10,  0.014)),  # broad muscular breast/keel
+        Vector((0.0,  0.10,  0.018)),  # forward sternum
+        Vector((0.0,  0.24,  0.032)),  # lower neck base
+        Vector((0.0,  0.37,  0.048)),  # graceful S-neck rise
+        Vector((0.0,  0.50,  0.062)),  # mid neck
+        Vector((0.0,  0.61,  0.072)),  # upper neck curve
+        Vector((0.0,  0.68,  0.078)),  # cranium / head
+        Vector((0.0,  0.72,  0.076)),  # forehead taper
     ]
     body_rad = [
-        (0.036, 0.026),
-        (0.086, 0.074),
-        (0.125, 0.105),
-        (0.108, 0.092),
-        (0.044, 0.044),
-        (0.028, 0.028),
-        (0.026, 0.026),
-        (0.036, 0.034),
+        (0.048, 0.036),
+        (0.104, 0.090),
+        (0.145, 0.122),
+        (0.126, 0.108),
+        (0.056, 0.054),
+        (0.038, 0.038),
+        (0.032, 0.032),
+        (0.030, 0.031),
+        (0.042, 0.038),
+        (0.026, 0.024),
     ]
-    add_tube(bm, body_pts, body_rad, sides=12, mat_idx=0, u_scale=1.2, v_scale=2.2)
+    add_tube(bm_body, body_pts, body_rad, sides=16, mat_idx=0, u_scale=1.4, v_scale=2.6)
 
-    # Signature black throat stripe along mid-neck
+    # Authentic Red-Crowned Crane black neck-throat band wrapping mid-to-upper neck
     add_tube(
-        bm,
-        [Vector((0.0, 0.31, 0.034)), Vector((0.0, 0.44, 0.046)), Vector((0.0, 0.54, 0.058))],
-        [(0.024, 0.022), (0.022, 0.020), (0.020, 0.018)],
-        sides=8,
+        bm_body,
+        [
+            Vector((0.0, 0.34, 0.036)),
+            Vector((0.0, 0.46, 0.049)),
+            Vector((0.0, 0.57, 0.061)),
+            Vector((0.0, 0.64, 0.066)),
+        ],
+        [(0.036, 0.032), (0.033, 0.030), (0.031, 0.028), (0.028, 0.025)],
+        sides=12,
         mat_idx=1,
     )
 
-    # Signature Crimson Crown Patch (`丹顶`) on top of head!
+    # Signature Crimson Crown Patch (`丹顶`) perched clearly atop cranium
     add_tube(
-        bm,
-        [Vector((0.0, 0.585, 0.100)), Vector((0.0, 0.615, 0.105)), Vector((0.0, 0.640, 0.098))],
-        [(0.014, 0.010), (0.024, 0.014), (0.012, 0.008)],
-        sides=8,
+        bm_body,
+        [Vector((0.0, 0.645, 0.106)), Vector((0.0, 0.682, 0.114)), Vector((0.0, 0.715, 0.106))],
+        [(0.020, 0.013), (0.031, 0.017), (0.016, 0.010)],
+        sides=10,
         mat_idx=2,
     )
 
-    # Sharp golden-olive dagger bill facing +Y (Bevy -Z!)
+    # Glossy obsidian eyes
+    for side in (-1.0, 1.0):
+        ec = Vector((side * 0.034, 0.692, 0.084))
+        add_tube(
+            bm_body,
+            [ec - Vector((0.0, 0.008, 0.0)), ec, ec + Vector((0.0, 0.008, 0.0))],
+            [(0.006, 0.006), (0.010, 0.010), (0.006, 0.006)],
+            sides=8,
+            mat_idx=1,
+        )
+
+    # Long slender golden-olive dagger beak facing +Y (Bevy -Z!)
     add_tube(
-        bm,
-        [Vector((0.0, 0.63, 0.074)), Vector((0.0, 0.72, 0.071)), Vector((0.0, 0.80, 0.068))],
-        [(0.018, 0.016), (0.010, 0.010), (0.002, 0.002)],
-        sides=8,
+        bm_body,
+        [
+            Vector((0.0, 0.710, 0.075)),
+            Vector((0.0, 0.805, 0.072)),
+            Vector((0.0, 0.905, 0.068)),
+        ],
+        [(0.021, 0.018), (0.012, 0.011), (0.0025, 0.0025)],
+        sides=10,
         mat_idx=3,
     )
 
-    # Iconic Ebony Tail Plume Bustle + Trailing Slender Black Legs
-    for ti in (-2, -1, 0, 1, 2):
-        add_tube(
-            bm,
-            [
-                Vector((ti * 0.020, -0.36, -0.01)),
-                Vector((ti * 0.034, -0.52, -0.015 + abs(ti) * 0.005)),
-                Vector((ti * 0.042, -0.62, -0.022)),
-            ],
-            [(0.026, 0.010), (0.022, 0.008), (0.008, 0.004)],
-            sides=6,
+    # Layered dorsal ebony tertial bustle plumes sweeping gracefully over the lower back
+    for ti in range(-3, 4):
+        frac = ti / 3.0
+        root_p = Vector((frac * 0.068, -0.22 - abs(frac) * 0.03, 0.052 - abs(frac) * 0.014))
+        tip_p = Vector((frac * 0.115, -0.50 - (1.0 - abs(frac)) * 0.05, 0.012 - abs(frac) * 0.018))
+        add_feather_blade(
+            bm_body,
+            root_p,
+            tip_p,
+            width_root=0.046,
+            width_mid=0.054,
+            thickness=0.012,
+            camber_z=0.026,
+            side_axis=Vector((1.0, 0.0, 0.0)),
+            up_axis=Vector((0.0, 0.0, 1.0)),
             mat_idx=1,
-        )
-    for side in (-1.0, 1.0):
-        add_tube(
-            bm,
-            [
-                Vector((side * 0.042, -0.30, -0.06)),
-                Vector((side * 0.038, -0.55, -0.075)),
-                Vector((side * 0.034, -0.78, -0.085)),
-            ],
-            [(0.011, 0.011), (0.008, 0.008), (0.007, 0.007)],
-            sides=6,
-            mat_idx=1,
+            segs=5,
         )
 
-    # Sweeping Outstretched Cambered Wings (1.88 m full wingspan!)
-    # Inner & mid wing = pure ivory plumage; outer primaries & trailing secondaries = dramatic ebony!
-    n_span = 11
+    # Trailing slender dark-ebony crane legs & folded three-toed feet
     for side in (-1.0, 1.0):
-        lead_pts = []
-        mid_pts = []
-        trail_pts = []
-        for s in range(n_span):
-            u = s / (n_span - 1)  # 0 = shoulder, 1 = wingtip
-            wx = side * (0.09 + u * 0.85)
-            # Graceful soaring sweep + gentle dihedral uplift
-            wy_lead = 0.14 - 0.16 * (u ** 1.6) + 0.06 * math.sin(u * math.pi)
-            chord = 0.34 * (1.0 - 0.56 * (u ** 1.35))
-            wz = 0.03 + 0.14 * math.sin(u * math.pi * 0.85) + 0.05 * u * u
-            lead_pts.append(Vector((wx, wy_lead, wz)))
-            mid_pts.append(Vector((wx, wy_lead - chord * 0.42, wz + 0.028 * (1.0 - 0.6 * u))))
-            trail_pts.append(Vector((wx, wy_lead - chord, wz - 0.012)))
-
-        # Sculpted upper & lower wing airfoil surfaces (ivory inner 70%, ebony outer 30%)
-        uv_layer = bm.loops.layers.uv.verify()
-        lv = [bm.verts.new(p) for p in lead_pts]
-        mv = [bm.verts.new(p) for p in mid_pts]
-        tv = [bm.verts.new(p) for p in trail_pts]
-        for s in range(n_span - 1):
-            u0 = s / (n_span - 1)
-            u1 = (s + 1) / (n_span - 1)
-            m_lead = 1 if u0 >= 0.68 else 0
-            m_trail = 1 if u0 >= 0.48 else 0
-            f1 = bm.faces.new((lv[s], lv[s + 1], mv[s + 1], mv[s]))
-            f1.material_index = m_lead
-            f1.smooth = True
-            for lp, uv in zip(f1.loops, [(u0, 0.0), (u1, 0.0), (u1, 0.5), (u0, 0.5)]):
-                lp[uv_layer].uv = uv
-            f2 = bm.faces.new((mv[s], mv[s + 1], tv[s + 1], tv[s]))
-            f2.material_index = m_trail
-            f2.smooth = True
-            for lp, uv in zip(f2.loops, [(u0, 0.5), (u1, 0.5), (u1, 1.0), (u0, 1.0)]):
-                lp[uv_layer].uv = uv
-
-        # 6 fanned individual ebony primary wingtip pinions for dramatic sky silhouette!
-        tip_root = lead_pts[-2]
-        for fi in range(6):
-            ft = fi / 5.0
-            ang_sweep = -0.10 - ft * 0.52
-            tip_len = 0.24 - ft * 0.04
-            tip_end = tip_root + Vector((
-                side * tip_len * math.cos(ang_sweep),
-                tip_len * math.sin(ang_sweep),
-                0.045 - ft * 0.025,
-            ))
+        add_tube(
+            bm_body,
+            [
+                Vector((side * 0.048, -0.28, -0.068)),
+                Vector((side * 0.044, -0.54, -0.076)),
+                Vector((side * 0.038, -0.82, -0.082)),
+            ],
+            [(0.013, 0.013), (0.009, 0.009), (0.0075, 0.0075)],
+            sides=8,
+            mat_idx=1,
+        )
+        # Subtle trailing folded toes
+        for toe_dx in (-0.012, 0.0, 0.012):
             add_tube(
-                bm,
-                [tip_root + Vector((0.0, -ft * 0.04, 0.0)), tip_end],
-                [(0.016, 0.005), (0.006, 0.002)],
-                sides=4,
+                bm_body,
+                [
+                    Vector((side * 0.038, -0.81, -0.082)),
+                    Vector((side * 0.038 + toe_dx, -0.89, -0.086)),
+                ],
+                [(0.005, 0.004), (0.002, 0.002)],
+                sides=5,
                 mat_idx=1,
             )
 
-    finalize_mesh(bm, "M76_JiangnanWhiteCrane", [mat_ivory, mat_ebony, mat_crown, mat_beak])
+    finalize_child_mesh(bm_body, "CraneBody", mats, root, (0.0, 0.0, 0.0))
+
+    # --- 2. Articulated Sculpted Fan Tail (`CraneTailFan`) ---
+    bm_tail = bmesh.new()
+    for ti in range(-4, 5):
+        frac = ti / 4.0
+        ang = frac * 0.42
+        length = 0.30 - abs(frac) * 0.045
+        tip_p = Vector((math.sin(ang) * length, -math.cos(ang) * length, -0.018 + abs(frac) * 0.008))
+        side_ax = Vector((math.cos(ang), math.sin(ang), 0.0))
+        add_feather_blade(
+            bm_tail,
+            Vector((frac * 0.025, 0.0, 0.0)),
+            tip_p,
+            width_root=0.036,
+            width_mid=0.048,
+            thickness=0.009,
+            camber_z=0.014,
+            side_axis=side_ax,
+            up_axis=Vector((0.0, 0.0, 1.0)),
+            mat_idx=1 if abs(ti) >= 2 else 0,
+            segs=5,
+        )
+    finalize_child_mesh(bm_tail, "CraneTailFan", mats, root, (0.0, -0.34, -0.010))
+
+    # --- 3. Articulated Cambered Inner & Outer Wings (`CraneWingInner_L/R` -> `CraneWingOuter_L/R`) ---
+    shoulder_x = 0.095
+    shoulder_y = 0.055
+    shoulder_z = 0.030
+    inner_span = 0.45
+    wrist_y_off = 0.045
+    wrist_z_off = 0.068
+    outer_span = 0.44
+
+    for side, tag in ((-1.0, "L"), (1.0, "R")):
+        # Inner wing (shoulder -> wrist/carpal joint): thick cambered ivory airfoil + overlapping scalloped secondaries
+        bm_in = bmesh.new()
+        add_cambered_wing_section(
+            bm_in,
+            side=side,
+            span_start=-0.035,         # overlap gently inside torso shoulder so flapping never reveals a gap!
+            span_len=inner_span + 0.055,
+            n_span=12,
+            lead_fn=lambda u: 0.11 + 0.055 * math.sin(u * math.pi * 0.72),
+            chord_fn=lambda u: 0.39 - 0.070 * u,
+            z_fn=lambda u: wrist_z_off * (max(0.0, u) ** 0.92),
+            thick_fn=lambda u: 0.054 * (1.0 - 0.30 * u),
+            ebony_curve_fn=lambda u, cf: cf >= (0.98 - 0.44 * max(0.0, (u - 0.25) / 0.75)),
+        )
+        # 11 closely overlapping curved scalloped secondary flight feathers along inner wing trailing edge
+        for si in range(11):
+            su = (si + 0.5) / 11.0
+            sx = side * (0.015 + su * (inner_span - 0.02))
+            sy_lead = 0.11 + 0.055 * math.sin(su * math.pi * 0.72)
+            chord = 0.39 - 0.070 * su
+            sz = wrist_z_off * (su ** 0.92)
+            f_root = Vector((sx, sy_lead - chord * 0.62, sz - 0.002))
+            f_tip = Vector((sx + side * 0.014, sy_lead - chord - 0.058 - 0.014 * math.sin(su * math.pi), sz - 0.014))
+            add_feather_blade(
+                bm_in,
+                f_root,
+                f_tip,
+                width_root=0.074,
+                width_mid=0.078,
+                thickness=0.010,
+                camber_z=0.012,
+                side_axis=Vector((1.0, 0.0, 0.0)),
+                up_axis=Vector((0.0, 0.0, 1.0)),
+                mat_idx=1 if su >= 0.34 else 0,
+                segs=5,
+            )
+        inner_obj = finalize_child_mesh(
+            bm_in,
+            f"CraneWingInner_{tag}",
+            mats,
+            root,
+            (side * shoulder_x, shoulder_y, shoulder_z),
+        )
+
+        # Outer wing (wrist -> feathered wingtip): overlaps wrist joint by 0.03 m so flexing has zero crack!
+        bm_out = bmesh.new()
+        add_cambered_wing_section(
+            bm_out,
+            side=side,
+            span_start=-0.030,
+            span_len=outer_span + 0.030,
+            n_span=10,
+            lead_fn=lambda u: 0.115 - 0.170 * (u ** 1.35),
+            chord_fn=lambda u: 0.320 * (1.0 - 0.64 * (u ** 1.2)),
+            z_fn=lambda u: 0.030 * math.sin(u * math.pi * 0.75) + 0.045 * (u ** 1.9),
+            thick_fn=lambda u: 0.038 * (1.0 - 0.68 * u),
+            ebony_curve_fn=lambda u, cf: (u >= 0.42) or (cf >= (0.56 - 0.65 * u)),
+        )
+        # 7 individually sculpted fanned & up-curled ebony primary pinion feathers (`初级飞羽`)
+        for fi in range(7):
+            ft = fi / 6.0
+            base_u = 0.90 - ft * 0.40
+            bx = side * (base_u * outer_span)
+            by = (0.115 - 0.170 * (base_u ** 1.35)) - (0.320 * (1.0 - 0.64 * (base_u ** 1.2))) * (0.28 + 0.46 * ft)
+            bz = 0.030 * math.sin(base_u * math.pi * 0.75) + 0.045 * (base_u ** 1.9)
+            sweep_ang = -0.05 - ft * 0.88
+            plen = 0.33 - ft * 0.055
+            tip_vec = Vector((
+                side * plen * math.cos(sweep_ang),
+                plen * math.sin(sweep_ang),
+                0.078 * (1.0 - ft * 0.70),
+            ))
+            f_dir = tip_vec.normalized()
+            up_ax = Vector((0.0, 0.0, 1.0))
+            side_ax = f_dir.cross(up_ax).normalized()
+            add_feather_blade(
+                bm_out,
+                Vector((bx, by, bz)),
+                Vector((bx, by, bz)) + tip_vec,
+                width_root=0.048,
+                width_mid=0.054,
+                thickness=0.0085,
+                camber_z=0.022 * (1.0 - 0.35 * ft),
+                side_axis=side_ax,
+                up_axis=up_ax,
+                mat_idx=1,
+                segs=6,
+            )
+
+        finalize_child_mesh(
+            bm_out,
+            f"CraneWingOuter_{tag}",
+            mats,
+            inner_obj,
+            (side * inner_span, wrist_y_off, wrist_z_off),
+        )
 
 
 # ==============================================================================
@@ -894,18 +1214,32 @@ def bake_one(spec: tuple[str, Path], worker_py: Path) -> tuple[str, dict]:
 
 
 def main() -> int:
-    if not BLENDER_EXE.exists():
-        print(f"ERROR: Blender not found at {BLENDER_EXE}", file=sys.stderr)
+    parser = argparse.ArgumentParser(description="Bake M76 Celestial VFX & Song Wildlife GLBs via Blender")
+    parser.add_argument(
+        "--only",
+        choices=[name for name, _ in ASSET_SPECS],
+        default=None,
+        help="Bake only a single asset without touching sibling GLBs or the manifest.",
+    )
+    args = parser.parse_args()
+
+    blender_exe = resolve_blender_exe()
+    if not blender_exe.exists():
+        print(f"ERROR: Blender not found at {blender_exe}", file=sys.stderr)
         return 1
+    global BLENDER_EXE
+    BLENDER_EXE = blender_exe
+
     t_start = time.perf_counter()
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     generate_pbr_kit()
     worker_py = TEX_CACHE_DIR / "m76_worker.py"
     worker_py.write_text(WORKER_SCRIPT, encoding="utf-8")
 
+    selected = [sp for sp in ASSET_SPECS if args.only is None or sp[0] == args.only]
     results: dict[str, dict] = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        futs = [pool.submit(bake_one, sp, worker_py) for sp in ASSET_SPECS]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(selected))) as pool:
+        futs = [pool.submit(bake_one, sp, worker_py) for sp in selected]
         for fut in concurrent.futures.as_completed(futs):
             name, info = fut.result()
             results[name] = info
@@ -914,13 +1248,16 @@ def main() -> int:
                 f"ext={info['extent_xyz_m']}m | tangents={info['has_tangents']} | {info['wall_s']}s"
             )
 
-    manifest = {
-        "milestone": "M76",
-        "wall_s": round(time.perf_counter() - t_start, 2),
-        "assets": results,
-    }
-    MANIFEST_PATH.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print(f"[m76_bakery] ALL 3 GLBs baked in {manifest['wall_s']}s -> {MANIFEST_PATH}")
+    if args.only is None:
+        manifest = {
+            "milestone": "M76",
+            "wall_s": round(time.perf_counter() - t_start, 2),
+            "assets": results,
+        }
+        MANIFEST_PATH.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        print(f"[m76_bakery] ALL 3 GLBs baked in {manifest['wall_s']}s -> {MANIFEST_PATH}")
+    else:
+        print(f"[m76_bakery] Baked {args.only} in {round(time.perf_counter() - t_start, 2)}s")
     return 0
 
 

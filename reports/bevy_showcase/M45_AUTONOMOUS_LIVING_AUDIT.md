@@ -4,7 +4,7 @@
 - **Reference Source (Read-Only)**: `E:\Dev\Bevy\survival-lab-audit\reports\{39,40,41}-*.md` & `bevy-survival-lab/crates/sandbox_world/src/{desiring_machine.rs, coupled_life_cohort.rs}`
 - **Design Study**: [AUTONOMOUS_LIVING_ADAPTATION_STUDY.md](../../docs/design/AUTONOMOUS_LIVING_ADAPTATION_STUDY.md)
 - **Implementation**: [desiring_living.rs](../../rust/crates/jianghu_sim/src/desiring_living.rs) · [sim.rs](../../rust/crates/jianghu_sim/src/sim.rs) · [showcase.rs](../../rust/crates/jianghu_client/src/showcase.rs)
-- **Showcase Video**: `jianghu_m45_autonomous_living.mp4` *(local capture — see contact sheet)* (`1920×1080 @ 30 fps`, `720` frames / `24.0 s`, `55.72 MiB`, `52` spatial SFX cues, `0 / 720` track anomalies, **`90.1 / 100` composite photorealism**)
+- **Showcase Video**: [jianghu_m45_autonomous_living.mp4](jianghu_m45_autonomous_living.mp4) (`1920×1080 @ 30 fps`, `720` frames / `24.0 s`, `55.72 MiB`, `52` spatial SFX cues, `0 / 720` track anomalies, **`90.1 / 100` composite photorealism**)
 
 ---
 

@@ -1,10 +1,11 @@
 import bevy_pbr::render::forward_io::VertexOutput;
+import bevy_pbr::render::mesh_view_bindings::view;
 
 struct WuxiaVfxParams {
     core_hdr: vec4<f32>,      // rgb = linear HDR core color, a = opacity
     rim_color: vec4<f32>,     // rgb = dark sumi-ink outer stroke / urgent edge color, a = ink_width
     scroll_params: vec4<f32>, // x = scroll_u, y = scroll_v, z = noise_scale, w = phase_time
-    shape_params: vec4<f32>,  // x = erosion or fill_prog (0..1), y = mode (0=streak,1=ring,2=beam,3=tg_circle,4=tg_cone), z = edge_soft, w = half_arc_rad
+    shape_params: vec4<f32>,  // x = erosion or fill_prog (0..1), y = mode (0=streak,1=ring,2=beam,3=tg_circle,4=tg_cone,5=pool,6=vortex,7=fresnel_shell), z = edge_soft, w = half_arc_rad
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> fx: WuxiaVfxParams;
@@ -57,17 +58,18 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let ribbon_b = pow(sin(uv.x * 31.415926 - n_silk * 1.9 + t * 2.1) * 0.5 + 0.5, 2.6);
         let shimmer = 0.42 + 0.42 * ribbon_a + 0.28 * ribbon_b;
         let erode = clamp(1.0 - fx.shape_params.x * (0.55 + 0.45 * h), 0.0, 1.0);
-        // Subtle grazing softness along vertical cylinder silhouette
+        // View-dependent grazing softness along vertical cylinder silhouette
         let nrm_xz = normalize(vec2(in.world_normal.x, in.world_normal.z) + vec2(0.0001, 0.0));
-        let cam_xz = normalize(vec2(36.0, 40.0));
-        let facing = pow(clamp(abs(dot(nrm_xz, cam_xz)), 0.0, 1.0), 0.72);
+        let v_to_cam = view.world_position - in.world_position.xyz;
+        let cam_xz = normalize(vec2(v_to_cam.x, v_to_cam.z) + vec2(0.0001, 0.0));
+        let facing = pow(clamp(abs(dot(nrm_xz, cam_xz)), 0.0, 1.0), 0.78);
         let alpha = base_in * top_out * shimmer * facing * erode * fx.core_hdr.a;
         if (alpha < 0.015) {
             discard;
         }
         let hot_base = pow(clamp(1.0 - h, 0.0, 1.0), 3.4);
         let rgb = mix(fx.rim_color.rgb, fx.core_hdr.rgb, clamp(0.45 + 0.55 * ribbon_a, 0.0, 1.0))
-            * (0.85 + 1.35 * hot_base + 0.45 * ribbon_b);
+            * (0.76 + 0.74 * hot_base + 0.28 * ribbon_b);
         return vec4(rgb, alpha);
     }
 
@@ -101,6 +103,38 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         return vec4(final_rgb, alpha);
     }
 
+    // Mode 7: Soft Fresnel Ink-Ribbon Translucent Qi Dome / Energy Shell
+    // Hollow translucent center keeps combatants & plaza ground crisp while rim sweeps sumi-ink ribbons!
+    if (mode >= 6.5) {
+        let wn = normalize(in.world_normal);
+        let v_dir = normalize(view.world_position - in.world_position.xyz);
+        let ndotv = clamp(abs(dot(wn, v_dir)), 0.0, 1.0);
+        let fresnel = pow(1.0 - ndotv, 1.85);
+
+        let swirl_u = uv.x * fx.scroll_params.z + uv.y * 2.2 - t * fx.scroll_params.x;
+        let swirl_v = uv.y * fx.scroll_params.z * 0.85 - t * fx.scroll_params.y;
+        let warp = fbm(vec2(swirl_u * 0.65, swirl_v * 0.75));
+        let ribbon = fbm(vec2(swirl_u + warp * 1.45, swirl_v - warp * 0.95));
+        let brush_band = smoothstep(0.32, 0.82, ribbon);
+
+        let erode = clamp(fx.shape_params.x, 0.0, 0.94);
+        let soft = max(fx.shape_params.z, 0.10);
+        let life_mask = smoothstep(erode, erode + soft, ribbon * 0.72 + fresnel * 0.58);
+        let pole_fade = smoothstep(0.02, 0.16, uv.y) * smoothstep(0.98, 0.80, uv.y);
+
+        // Keep center hollow (~0.04 wispy veil), peak softly along Fresnel ink rim (max alpha 0.54)
+        let shell_a = (0.04 + fresnel * (0.48 + 0.34 * brush_band)) * life_mask * pole_fade * fx.core_hdr.a;
+        let alpha = clamp(shell_a, 0.0, 0.54);
+        if (alpha < 0.015) {
+            discard;
+        }
+        // Dark sumi-ink inner edge framing a clean saturated chromatic rim (zero blown-out white!)
+        let ink_w = clamp(fx.rim_color.a, 0.08, 0.45);
+        let body_t = smoothstep(0.18 + ink_w * 0.35, 0.76, fresnel * 0.75 + brush_band * 0.45);
+        let rgb = mix(fx.rim_color.rgb, fx.core_hdr.rgb, body_t) * (0.78 + 0.38 * fresnel);
+        return vec4(rgb, alpha);
+    }
+
     // Mode 6: Volumetric Domain-Warped Swirling Vortex / Flame Plume / Storm Tornado / Incense Smoke
     if (mode >= 5.5) {
         let h = clamp(uv.y, 0.0, 1.0);
@@ -114,15 +148,16 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let soft = max(fx.shape_params.z, 0.08);
         let mask = smoothstep(erode, erode + soft, tendril) * base_in * top_out;
         let nrm_xz = normalize(vec2(in.world_normal.x, in.world_normal.z) + vec2(0.0001, 0.0));
-        let cam_xz = normalize(vec2(36.0, 40.0));
-        let facing = pow(clamp(abs(dot(nrm_xz, cam_xz)), 0.0, 1.0), 0.58);
+        let v_to_cam = view.world_position - in.world_position.xyz;
+        let cam_xz = normalize(vec2(v_to_cam.x, v_to_cam.z) + vec2(0.0001, 0.0));
+        let facing = pow(clamp(abs(dot(nrm_xz, cam_xz)), 0.0, 1.0), 0.62);
         let alpha = mask * facing * fx.core_hdr.a;
         if (alpha < 0.02) {
             discard;
         }
-        let core_hot = pow(clamp(tendril, 0.0, 1.0), 2.1) * (1.25 - 0.55 * h);
+        let core_hot = pow(clamp(tendril, 0.0, 1.0), 2.1) * (1.15 - 0.50 * h);
         let rgb = mix(fx.rim_color.rgb, fx.core_hdr.rgb, clamp(0.35 + 0.65 * core_hot, 0.0, 1.0))
-            * (0.78 + 1.15 * core_hot);
+            * (0.74 + 0.76 * core_hot);
         return vec4(rgb, alpha);
     }
 
@@ -190,12 +225,12 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     // Crisp sumi-ink dry-brush outer border framing a deeply saturated chromatic core under AgX.
-    // Avoid adding flat neutral white RGB across the ribbon, which rolls emerald/amber into pale mint.
+    // Preserve hue without neutral white washout so plaza strikes stay crisp and readable.
     let ink_w = fx.rim_color.a;
     let body_t = smoothstep(cut + ink_w * 0.35, cut + ink_w + 0.13, mask);
     let hot_t = smoothstep(cut + 0.56, cut + 0.86, mask);
     let lit = mix(fx.rim_color.rgb, fx.core_hdr.rgb, body_t);
-    let peak_tint = fx.core_hdr.rgb * 1.78 + vec3(0.08, 0.08, 0.08);
-    let final_rgb = mix(lit, peak_tint, hot_t * 0.42);
+    let peak_tint = fx.core_hdr.rgb * 1.26;
+    let final_rgb = mix(lit, peak_tint, hot_t * 0.34);
     return vec4(final_rgb, alpha);
 }

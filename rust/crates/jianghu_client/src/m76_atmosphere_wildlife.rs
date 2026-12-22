@@ -43,6 +43,9 @@ pub const M76_PARTICLE_MIN_CAM_DIST_M: f32 = 3.6;
 pub const M76_SEASON_PARTICLE_COUNT: usize = 84;
 /// Pooled translucent pond surface ripple rings triggered by startled koi (`M78`).
 pub const M78_WATER_RIPPLE_POOL_SIZE: usize = 16;
+/// Minimum vertical flight clearance (meters above local ground/water) ensuring soaring cranes
+/// stay cleanly above Northern Song pitched eaves, multi-storey winehouses, and arched bridges (`VIS-12`).
+pub const M76_CRANE_MIN_ROOF_CLEARANCE_M: f32 = 15.0;
 
 /// Shared pre-allocated materials for all 4 Song seasons (zero per-frame allocation!).
 #[derive(Resource)]
@@ -129,6 +132,78 @@ pub struct M76SoaringCrane {
     pub base_scale: f32,
     /// M78 thermal alarm flare (`0.0 = calm thermal glide`, `1.0 = startled climb & call`).
     pub alarm_level: f32,
+}
+
+/// Marker placed on articulated wing/tail child entities of `m76_jiangnan_white_crane.glb` so
+/// `sync_m76_atmosphere_and_wildlife` drives smooth wing-flap transforms with disjoint query access.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct CraneWingPart;
+
+/// Cached articulated wing & tail child entity handles bound once when `m76_jiangnan_white_crane.glb` loads.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct CraneWingRig {
+    pub inner_l: Option<Entity>,
+    pub inner_r: Option<Entity>,
+    pub outer_l: Option<Entity>,
+    pub outer_r: Option<Entity>,
+    pub tail: Option<Entity>,
+}
+
+/// Deterministic articulated wingbeat & soaring glide angles (radians) for a Northern Song white crane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CraneWingPose {
+    /// Inner wing roll angle (`+rad` lifts right wing `+X` upward, mirrored `-rad` for left wing `-X`).
+    pub inner_flap_rad: f32,
+    /// Phase-lagged wrist/outer-wing flex angle (`+rad` curls right wingtip upward, mirrored for left).
+    pub outer_flap_rad: f32,
+    /// Subtle aerodynamic wing pitch (pronation on downstroke, supination on recovery).
+    pub wing_pitch_rad: f32,
+    /// Tail fan pitch stabilization counter-balancing wingbeat lift & thermal climbs.
+    pub tail_pitch_rad: f32,
+}
+
+/// Evaluates graceful alternating active wingbeats and thermal soaring glides for `m76_jiangnan_white_crane.glb`.
+/// When `alarm > 0`, cranes transition immediately into vigorous climbing wingbeats.
+#[must_use]
+pub fn eval_crane_wing_articulation(
+    phase: f32,
+    t: f32,
+    alarm: f32,
+    reaction_seconds: f32,
+) -> CraneWingPose {
+    let alarm = alarm.clamp(0.0, 1.0);
+    // Smooth soar-vs-flap duty cycle: alternate ~5s gentle glides with ~4s rhythmic beats; always flap on alarm
+    let duty_wave = ((t * 0.52 + phase * 1.37).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
+    let flap_blend = (duty_wave * duty_wave * (3.0 - 2.0 * duty_wave) * 0.85 + 0.15)
+        .max(alarm)
+        .clamp(0.15, 1.0);
+    // Continuous phase integral: ~1.35 Hz calm -> ~2.45 Hz startled climb (never jumps on alarm!)
+    let beat_ang = (t * 8.48 + reaction_seconds * 6.90) + phase * 2.1;
+    let glide_dihedral = 0.08 + 0.04 * (t * 0.8 + phase).sin();
+    let amp_inner = (0.34 + 0.14 * alarm) * flap_blend;
+    let amp_outer = (0.42 + 0.16 * alarm) * flap_blend;
+
+    // Asymmetric natural downstroke (stronger pull down) + phase-lagged wrist whip (+0.62 rad lag)
+    let raw_in = beat_ang.sin() - 0.16 * (beat_ang * 2.0).sin();
+    let raw_out = (beat_ang - 0.62).sin();
+    let inner_flap_rad = glide_dihedral * (1.0 - 0.55 * flap_blend) + raw_in * amp_inner;
+    let outer_flap_rad = 0.10 * (1.0 - 0.5 * flap_blend) + raw_out * amp_outer;
+    let wing_pitch_rad = -(beat_ang.cos()) * (0.11 + 0.05 * alarm) * flap_blend;
+    let tail_pitch_rad = -0.06 * alarm - raw_in * 0.08 * flap_blend;
+
+    CraneWingPose {
+        inner_flap_rad,
+        outer_flap_rad,
+        wing_pitch_rad,
+        tail_pitch_rad,
+    }
+}
+
+/// Ensures a crane orbit center stays safely above local ground/water plus roof/bridge clearance (`VIS-12`).
+#[inline]
+#[must_use]
+pub fn enforce_crane_roof_clearance(center_y: f32, ground_y: f32) -> f32 {
+    center_y.max(ground_y + M76_CRANE_MIN_ROOF_CLEARANCE_M)
 }
 
 /// Glossy reactive Kohaku Pond Koi Carp (`锦鲤`) gliding beneath sunlit lotus pads & Song canals.
@@ -604,14 +679,20 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
     });
     commands.insert_resource(M78WildlifeAudioBus::default());
 
-    // Core Hub (Qinghe Town) Soaring White Cranes circling over Qixia Lotus Pond & Hongqiao!
+    // Core Hub (Qinghe Town) Soaring White Cranes circling high above Qixia Lotus Pond & Hongqiao!
+    // Spaced to 3 graceful high-altitude thermal orbits (`y >= 16.4 m`) so cranes never crowd the
+    // vista or clip pitched winehouse eaves / arched bridge roofs (`VIS-12`).
     let qinghe_cranes: &[(Vec3, f32, f32, f32, f32, f32)] = &[
-        (Vec3::new(19.5, 11.4, 34.0), 16.5, 12.0, 0.34, 0.4, 1.04),
-        (Vec3::new(19.5, 12.8, 34.0), 19.0, 14.5, 0.31, 2.3, 0.98),
-        (Vec3::new(19.5, 14.2, 34.0), 22.0, 16.0, 0.28, 4.4, 1.06),
-        (Vec3::new(-4.0, 13.6, 16.0), 20.0, 15.0, -0.30, 1.2, 1.00),
+        (Vec3::new(20.5, 16.6, 36.0), 17.5, 13.0, 0.30, 0.4, 1.02),
+        (Vec3::new(19.5, 18.4, 34.5), 22.0, 16.5, 0.26, 2.6, 0.98),
+        (Vec3::new(-4.5, 19.6, 18.0), 23.0, 17.0, -0.25, 4.5, 1.00),
     ];
-    for &(center, rx, rz, spd, phase, sc) in qinghe_cranes {
+    for &(raw_center, rx, rz, spd, phase, sc) in qinghe_cranes {
+        let center = Vec3::new(
+            raw_center.x,
+            enforce_crane_roof_clearance(raw_center.y, 0.0),
+            raw_center.z,
+        );
         commands.spawn((
             OverworldGroundSlab,
             M76SoaringCrane {
@@ -848,134 +929,117 @@ pub fn spawn_macro_region_wildlife(
 ) {
     let cranes: &[(Vec3, f32, f32, f32, f32, f32)] = match target {
         WorldRegionId::YangzhouCanal => &[
-            (Vec3::new(2_100.0, 13.8, 654.0), 22.0, 18.0, 0.32, 0.5, 1.06),
-            (Vec3::new(2_100.0, 15.6, 654.0), 26.0, 20.0, 0.28, 2.5, 1.00),
+            (Vec3::new(2_100.0, 18.2, 654.0), 23.0, 18.5, 0.29, 0.5, 1.04),
             (
-                Vec3::new(2_100.0, 12.6, 658.0),
-                17.5,
-                14.5,
-                -0.36,
-                4.3,
-                0.96,
+                Vec3::new(2_100.0, 20.4, 656.0),
+                27.0,
+                21.0,
+                -0.26,
+                3.4,
+                0.98,
             ),
         ],
         WorldRegionId::LinanWestLake => &[
             (
-                Vec3::new(1_850.0, 13.6, 2_192.0),
-                24.0,
-                18.0,
-                0.30,
-                0.3,
-                1.08,
-            ),
-            (
-                Vec3::new(1_850.0, 15.4, 2_192.0),
-                28.0,
-                22.0,
+                Vec3::new(1_850.0, 18.4, 2_192.0),
+                25.0,
+                19.0,
                 0.27,
-                2.1,
+                0.3,
+                1.06,
+            ),
+            (
+                Vec3::new(1_850.0, 20.6, 2_194.0),
+                29.0,
+                23.0,
+                -0.25,
+                2.5,
+                1.00,
+            ),
+            (
+                Vec3::new(1_850.0, 22.4, 2_188.0),
+                32.0,
+                25.0,
+                0.22,
+                4.8,
                 1.02,
-            ),
-            (
-                Vec3::new(1_850.0, 12.4, 2_196.0),
-                18.0,
-                14.0,
-                -0.34,
-                4.1,
-                0.98,
-            ),
-            (
-                Vec3::new(1_850.0, 16.8, 2_186.0),
-                30.0,
-                24.0,
-                0.24,
-                5.4,
-                1.04,
             ),
         ],
         WorldRegionId::LuoyangLongmen => &[
             (
-                Vec3::new(-1_450.0, 17.5, -1_595.0),
+                Vec3::new(-1_450.0, 21.5, -1_595.0),
                 24.0,
                 18.0,
-                0.29,
+                0.27,
                 0.7,
                 1.05,
             ),
             (
-                Vec3::new(-1_450.0, 19.2, -1_595.0),
+                Vec3::new(-1_450.0, 23.6, -1_595.0),
                 28.0,
                 22.0,
-                -0.26,
+                -0.24,
                 3.2,
                 1.00,
             ),
         ],
         WorldRegionId::ChengduBrocade => &[
             (
-                Vec3::new(-3_200.0, 14.8, 1_650.0),
+                Vec3::new(-3_200.0, 19.2, 1_650.0),
                 22.0,
                 16.0,
-                0.31,
+                0.29,
                 1.0,
                 1.04,
             ),
             (
-                Vec3::new(-3_200.0, 16.4, 1_650.0),
+                Vec3::new(-3_200.0, 21.4, 1_650.0),
                 26.0,
                 20.0,
-                -0.27,
+                -0.25,
                 3.9,
                 0.98,
             ),
         ],
         WorldRegionId::GuangzhouFanfang => &[
             (
-                Vec3::new(1_600.0, 14.2, 4_605.0),
+                Vec3::new(1_600.0, 18.8, 4_605.0),
                 24.0,
                 19.0,
-                0.30,
+                0.28,
                 0.6,
                 1.04,
             ),
             (
-                Vec3::new(1_600.0, 16.0, 4_605.0),
+                Vec3::new(1_600.0, 21.0, 4_605.0),
                 29.0,
                 22.0,
-                -0.26,
+                -0.24,
                 3.5,
                 1.00,
             ),
         ],
         WorldRegionId::TaishanAscent => &[
             (
-                Vec3::new(3_400.0, 32.5, -1_500.0),
-                24.0,
-                18.0,
-                0.28,
-                0.4,
-                1.08,
-            ),
-            (
-                Vec3::new(3_400.0, 34.8, -1_500.0),
-                30.0,
-                22.0,
-                0.24,
-                2.7,
-                1.04,
-            ),
-            (
-                Vec3::new(3_400.0, 31.2, -1_492.0),
+                Vec3::new(3_400.0, 36.5, -1_500.0),
+                25.0,
                 19.0,
-                15.0,
-                -0.32,
-                4.9,
-                1.00,
+                0.26,
+                0.4,
+                1.06,
+            ),
+            (
+                Vec3::new(3_400.0, 39.2, -1_496.0),
+                31.0,
+                23.0,
+                -0.23,
+                3.3,
+                1.02,
             ),
         ],
         WorldRegionId::HengshanYuelu => &[
             (
-                Vec3::new(-400.0, 24.5, 3_500.0),
+                Vec3::new(-400.0, 28.5, 3_500.0),
                 22.0,
                 18.0,
                 0.26,
@@ -983,7 +1047,7 @@ pub fn spawn_macro_region_wildlife(
                 1.04,
             ),
             (
-                Vec3::new(-400.0, 26.8, 3_496.0),
+                Vec3::new(-400.0, 31.0, 3_496.0),
                 26.0,
                 20.0,
                 -0.24,
@@ -992,171 +1056,182 @@ pub fn spawn_macro_region_wildlife(
             ),
         ],
         WorldRegionId::JianmenPass => &[(
-            Vec3::new(-3_600.0, 31.0, -200.0),
+            Vec3::new(-3_600.0, 35.0, -200.0),
             20.0,
             16.0,
-            0.30,
+            0.28,
             0.9,
             1.06,
         )],
         WorldRegionId::BaidiThreeGorges => &[
             (
-                Vec3::new(-1_850.0, 20.5, 2_664.0),
+                Vec3::new(-1_850.0, 24.5, 2_664.0),
                 24.0,
                 18.0,
-                0.28,
+                0.26,
                 1.2,
                 1.05,
             ),
             (
-                Vec3::new(-1_850.0, 22.8, 2_670.0),
+                Vec3::new(-1_850.0, 27.0, 2_670.0),
                 28.0,
                 20.0,
-                -0.25,
+                -0.24,
                 4.1,
                 1.00,
             ),
         ],
         WorldRegionId::JingdezhenKiln => &[
             (
-                Vec3::new(3_600.0, 17.5, 2_412.0),
+                Vec3::new(3_600.0, 21.5, 2_412.0),
                 22.0,
                 18.0,
-                0.27,
+                0.26,
                 0.5,
                 1.04,
             ),
             (
-                Vec3::new(3_604.0, 19.8, 2_418.0),
+                Vec3::new(3_604.0, 24.0, 2_418.0),
                 26.0,
                 20.0,
-                -0.24,
+                -0.23,
                 3.4,
                 1.00,
             ),
         ],
         WorldRegionId::WuchangYellowCrane => &[
             (
-                Vec3::new(-400.0, 22.0, 1_762.0),
+                Vec3::new(-400.0, 26.5, 1_762.0),
                 24.0,
                 18.0,
-                0.29,
+                0.27,
                 0.8,
                 1.08,
             ),
             (
-                Vec3::new(-396.0, 24.4, 1_768.0),
+                Vec3::new(-396.0, 29.0, 1_768.0),
                 28.0,
                 22.0,
-                -0.26,
+                -0.24,
                 3.7,
                 1.04,
             ),
         ],
         WorldRegionId::LushanWhiteDeer => &[
             (
-                Vec3::new(3_400.0, 26.5, 4_196.0),
+                Vec3::new(3_400.0, 30.5, 4_196.0),
                 22.0,
                 18.0,
-                0.26,
+                0.25,
                 1.1,
                 1.05,
             ),
             (
-                Vec3::new(3_404.0, 28.8, 4_192.0),
+                Vec3::new(3_404.0, 33.0, 4_192.0),
                 26.0,
                 20.0,
-                -0.23,
+                -0.22,
                 4.0,
                 1.00,
             ),
         ],
         WorldRegionId::BianheCanalLock => &[
             (
-                Vec3::new(1_450.0, 15.8, -1_614.0),
+                Vec3::new(1_450.0, 20.0, -1_614.0),
                 24.0,
                 18.0,
-                0.27,
+                0.26,
                 0.6,
                 1.05,
             ),
             (
-                Vec3::new(1_454.0, 18.2, -1_620.0),
+                Vec3::new(1_454.0, 22.4, -1_620.0),
                 28.0,
                 20.0,
-                -0.24,
+                -0.23,
                 3.5,
                 1.02,
             ),
         ],
         WorldRegionId::CangzhouSaltGranary => &[
             (
-                Vec3::new(1_550.0, 16.8, -3_764.0),
+                Vec3::new(1_550.0, 21.0, -3_764.0),
                 24.0,
                 18.0,
-                0.28,
+                0.27,
                 0.9,
                 1.06,
             ),
             (
-                Vec3::new(1_554.0, 19.0, -3_770.0),
+                Vec3::new(1_554.0, 23.4, -3_770.0),
                 28.0,
                 22.0,
-                -0.25,
+                -0.24,
                 3.8,
                 1.02,
             ),
         ],
         WorldRegionId::LuzhouTeaPost => &[
-            (Vec3::new(4_100.0, 19.2, 496.0), 22.0, 18.0, 0.26, 1.2, 1.04),
+            (Vec3::new(4_100.0, 23.2, 496.0), 22.0, 18.0, 0.25, 1.2, 1.04),
             (
-                Vec3::new(4_104.0, 21.4, 492.0),
+                Vec3::new(4_104.0, 25.6, 492.0),
                 26.0,
                 20.0,
-                -0.23,
+                -0.22,
                 4.1,
                 1.00,
             ),
         ],
         WorldRegionId::ZigongSaltWell => &[
             (
-                Vec3::new(-3_400.0, 21.5, 3_596.0),
+                Vec3::new(-3_400.0, 25.5, 3_596.0),
                 22.0,
                 18.0,
-                0.27,
+                0.26,
                 1.5,
                 1.05,
             ),
             (
-                Vec3::new(-3_396.0, 23.8, 3_592.0),
+                Vec3::new(-3_396.0, 28.0, 3_592.0),
                 26.0,
                 20.0,
-                -0.24,
+                -0.23,
                 4.4,
                 1.01,
             ),
         ],
         WorldRegionId::YanyunPass => &[
             (
-                Vec3::new(-650.0, 23.5, -3_905.0),
+                Vec3::new(-650.0, 27.5, -3_905.0),
                 26.0,
                 20.0,
-                0.26,
+                0.25,
                 1.4,
                 1.06,
             ),
             (
-                Vec3::new(-650.0, 25.5, -3_905.0),
+                Vec3::new(-650.0, 29.8, -3_905.0),
                 31.0,
                 24.0,
-                -0.24,
+                -0.23,
                 4.5,
                 1.02,
             ),
         ],
         _ => &[],
     };
-    for &(center, rx, rz, spd, phase, sc) in cranes {
+    let region_ground_y = match target {
+        WorldRegionId::YangzhouCanal => 1.23,
+        WorldRegionId::LinanWestLake => 1.50,
+        WorldRegionId::ChengduBrocade => 3.20,
+        _ => 0.0,
+    };
+    for &(raw_center, rx, rz, spd, phase, sc) in cranes {
+        let center = Vec3::new(
+            raw_center.x,
+            enforce_crane_roof_clearance(raw_center.y, region_ground_y),
+            raw_center.z,
+        );
         commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(target),
@@ -1572,6 +1647,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
             Without<M76SoaringCrane>,
             Without<M76PondKoi>,
             Without<M78WaterRippleRing>,
+            Without<CraneWingPart>,
         ),
     >,
     mut particle_q: Query<
@@ -1585,14 +1661,21 @@ pub fn sync_m76_atmosphere_and_wildlife(
             Without<M76SoaringCrane>,
             Without<M76PondKoi>,
             Without<M78WaterRippleRing>,
+            Without<CraneWingPart>,
         ),
     >,
     mut crane_q: Query<
-        (&mut M76SoaringCrane, &mut Transform),
+        (
+            Entity,
+            &mut M76SoaringCrane,
+            Option<&CraneWingRig>,
+            &mut Transform,
+        ),
         (
             Without<M76SeasonParticle>,
             Without<M76PondKoi>,
             Without<M78WaterRippleRing>,
+            Without<CraneWingPart>,
         ),
     >,
     mut koi_q: Query<
@@ -1601,6 +1684,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
             Without<M76SeasonParticle>,
             Without<M76SoaringCrane>,
             Without<M78WaterRippleRing>,
+            Without<CraneWingPart>,
         ),
     >,
     mut ripple_q: Query<
@@ -1613,9 +1697,26 @@ pub fn sync_m76_atmosphere_and_wildlife(
             Without<M76SeasonParticle>,
             Without<M76SoaringCrane>,
             Without<M76PondKoi>,
+            Without<CraneWingPart>,
         ),
     >,
+    crane_wings: (
+        Query<&Children>,
+        Query<&Name>,
+        Query<
+            &mut Transform,
+            (
+                With<CraneWingPart>,
+                Without<Camera3d>,
+                Without<M76SeasonParticle>,
+                Without<M76SoaringCrane>,
+                Without<M76PondKoi>,
+                Without<M78WaterRippleRing>,
+            ),
+        >,
+    ),
 ) {
+    let (children_q, name_q, mut wing_tf_q) = crane_wings;
     let sim = &sim_res.0;
     let dt = dt_step.seconds.clamp(0.0, 0.1);
     let t = sim.tick as f32 / 60.0;
@@ -1667,8 +1768,8 @@ pub fn sync_m76_atmosphere_and_wildlife(
     let mut emitted_cues: Vec<M78WildlifeCue> = Vec::new();
     let mut new_ripples: Vec<Vec3> = Vec::new();
 
-    // M78 Reactive Cranes: flare altitude + emit spatial `CraneCall` on Wuxia / Qinggong burst!
-    for (mut c, mut tf) in &mut crane_q {
+    // M78 Reactive Cranes: flare altitude, emit spatial `CraneCall`, & drive articulated wing-flapping!
+    for (crane_ent, mut c, maybe_rig, mut tf) in &mut crane_q {
         let hdist = (c.center - player_pos).xz().length();
         let old = c.alarm_level;
         let (level, called) =
@@ -1692,6 +1793,75 @@ pub fn sync_m76_atmosphere_and_wildlife(
             tf.rotate_local_z(bank);
         }
         tf.scale = Vec3::splat(c.base_scale);
+
+        // One-time binding of articulated wing & tail nodes from `m76_jiangnan_white_crane.glb`
+        let rig = if let Some(&bound) = maybe_rig {
+            Some(bound)
+        } else {
+            let mut found = CraneWingRig::default();
+            for desc in children_q.iter_descendants(crane_ent) {
+                let Ok(name) = name_q.get(desc) else {
+                    continue;
+                };
+                match name.as_str() {
+                    "CraneWingInner_L" => found.inner_l = Some(desc),
+                    "CraneWingInner_R" => found.inner_r = Some(desc),
+                    "CraneWingOuter_L" => found.outer_l = Some(desc),
+                    "CraneWingOuter_R" => found.outer_r = Some(desc),
+                    "CraneTailFan" => found.tail = Some(desc),
+                    _ => {}
+                }
+            }
+            if found.inner_l.is_some() || found.inner_r.is_some() {
+                for part in [
+                    found.inner_l,
+                    found.inner_r,
+                    found.outer_l,
+                    found.outer_r,
+                    found.tail,
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    commands.entity(part).insert(CraneWingPart);
+                }
+                commands.entity(crane_ent).insert(found);
+                Some(found)
+            } else {
+                None
+            }
+        };
+
+        if let Some(rig) = rig {
+            let pose = eval_crane_wing_articulation(c.phase, t, c.alarm_level, c.reaction.seconds);
+            if let Some(e) = rig.inner_r
+                && let Ok(mut wtf) = wing_tf_q.get_mut(e)
+            {
+                wtf.rotation = Quat::from_rotation_z(pose.inner_flap_rad)
+                    * Quat::from_rotation_x(pose.wing_pitch_rad);
+            }
+            if let Some(e) = rig.inner_l
+                && let Ok(mut wtf) = wing_tf_q.get_mut(e)
+            {
+                wtf.rotation = Quat::from_rotation_z(-pose.inner_flap_rad)
+                    * Quat::from_rotation_x(pose.wing_pitch_rad);
+            }
+            if let Some(e) = rig.outer_r
+                && let Ok(mut wtf) = wing_tf_q.get_mut(e)
+            {
+                wtf.rotation = Quat::from_rotation_z(pose.outer_flap_rad);
+            }
+            if let Some(e) = rig.outer_l
+                && let Ok(mut wtf) = wing_tf_q.get_mut(e)
+            {
+                wtf.rotation = Quat::from_rotation_z(-pose.outer_flap_rad);
+            }
+            if let Some(e) = rig.tail
+                && let Ok(mut ttf) = wing_tf_q.get_mut(e)
+            {
+                ttf.rotation = Quat::from_rotation_x(pose.tail_pitch_rad);
+            }
+        }
     }
 
     // M78 Reactive Pond Koi: radial dart + shimmering surface water ripples + `KoiSplash` audio!
@@ -2113,5 +2283,64 @@ mod tests {
         assert!(p.x > 1_843.0 && p.x < 1_870.0 && p.z > 2_197.0 && p.z < 2_206.0);
         assert!((p.y - 1.452).abs() <= 0.025);
         assert!(yaw.is_finite() && sc.x > 0.9);
+    }
+
+    #[test]
+    fn vis12_crane_wing_articulation_beats_smoothly_and_clears_roofs() {
+        // Verify full wingbeat cycle covers both upstroke and downstroke with finite bounded angles
+        let mut min_in = f32::MAX;
+        let mut max_in = f32::MIN;
+        let mut min_out = f32::MAX;
+        let mut max_out = f32::MIN;
+        for step in 0..240 {
+            let t = step as f32 * (1.0 / 30.0);
+            let p = eval_crane_wing_articulation(0.4, t, 0.0, 0.0);
+            assert!(
+                p.inner_flap_rad.is_finite()
+                    && p.outer_flap_rad.is_finite()
+                    && p.wing_pitch_rad.is_finite()
+                    && p.tail_pitch_rad.is_finite()
+            );
+            assert!(p.inner_flap_rad.abs() <= 0.65);
+            assert!(p.outer_flap_rad.abs() <= 0.75);
+            min_in = min_in.min(p.inner_flap_rad);
+            max_in = max_in.max(p.inner_flap_rad);
+            min_out = min_out.min(p.outer_flap_rad);
+            max_out = max_out.max(p.outer_flap_rad);
+        }
+        assert!(
+            max_in - min_in > 0.40,
+            "Inner wing must articulate smoothly across upstroke/downstroke: [{min_in}, {max_in}]"
+        );
+        assert!(
+            max_out - min_out > 0.50,
+            "Outer wrist wing must exhibit dynamic phase-lagged flex: [{min_out}, {max_out}]"
+        );
+
+        // Alarmed cranes must amplify wingbeat stroke amplitude
+        let mut calm_span = 0.0f32;
+        let mut alarm_span = 0.0f32;
+        for step in 0..90 {
+            let t = step as f32 * (1.0 / 30.0);
+            calm_span = calm_span.max(
+                eval_crane_wing_articulation(0.0, t, 0.0, 0.0)
+                    .inner_flap_rad
+                    .abs(),
+            );
+            alarm_span = alarm_span.max(
+                eval_crane_wing_articulation(0.0, t, 1.0, 0.5)
+                    .inner_flap_rad
+                    .abs(),
+            );
+        }
+        assert!(
+            alarm_span > calm_span * 1.15,
+            "Alarmed crane wingbeat ({alarm_span}) must exceed calm glide ({calm_span})"
+        );
+
+        // Roof clearance helper enforces >= M76_CRANE_MIN_ROOF_CLEARANCE_M above ground/water
+        assert!(enforce_crane_roof_clearance(11.4, 0.0) >= M76_CRANE_MIN_ROOF_CLEARANCE_M);
+        assert!(enforce_crane_roof_clearance(12.4, 1.5) >= 1.5 + M76_CRANE_MIN_ROOF_CLEARANCE_M);
+        assert_eq!(enforce_crane_roof_clearance(22.0, 1.5), 22.0);
     }
 }

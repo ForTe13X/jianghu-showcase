@@ -5,7 +5,7 @@
 - **Core Ontology DAG**: [ontology.rs](../../rust/crates/jianghu_core/src/ontology.rs) (`12` Origin Corridors → `24` Raw Materials → `10` Craft Stations → `24` Intermediate Substrates → `48` Finished Supplies across `7` Domains → `8` Functional Roles + checked non-aliasing `OntologySkuId`)
 - **Supply Engine**: [ontology_supply.rs](../../rust/crates/jianghu_sim/src/ontology_supply.rs) (Strict mass-conserving BoM + Zero-Bullwhip Base-Stock `inventory_position = on_hand + on_order` Lead-Time Policy, embedded live in `SimWorld`)
 - **Parallel Asset Pipeline**: [asset_pipeline_m48.py](../../tools/asset_pipeline_m48.py) → [manifest.json](../../rust/assets/models/m48_ontology/manifest.json)
-- **Showcase Video**: `jianghu_m48_ontology_pipeline.mp4` *(local capture — see contact sheet)* (`1920×1080 @ 30 fps`, `720` frames / `24.0 s`, `44.11 MiB`, `18.8 capture fps`, `0 / 720` track anomalies, **`90.8 / 100` composite photorealism**)
+- **Showcase Video**: [jianghu_m48_ontology_pipeline.mp4](jianghu_m48_ontology_pipeline.mp4) (`1920×1080 @ 30 fps`, `720` frames / `24.0 s`, `44.11 MiB`, `18.8 capture fps`, `0 / 720` track anomalies, **`90.8 / 100` composite photorealism**)
 - **Workspace Gate**: `.\tools\bevy_dev.ps1 -Action Verify` → **`65 / 65` unit tests PASS**, **`0` clippy warnings** (`-D warnings`)
 
 ---

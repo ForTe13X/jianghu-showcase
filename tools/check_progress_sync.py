@@ -43,6 +43,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SNAPSHOT_PATH = REPO_ROOT / "reports" / "bevy_showcase" / "UNIFIED_PROGRESS_SNAPSHOT.json"
 DEFAULT_LEDGER_MD_PATH = REPO_ROOT / "reports" / "bevy_showcase" / "M97_GAP_COMPLETION_LEDGER.md"
 DEFAULT_CLIENT_SRC_DIR = REPO_ROOT / "rust" / "crates" / "jianghu_client" / "src"
+DEFAULT_RUST_CRATES_DIR = REPO_ROOT / "rust" / "crates"
 
 CLIENT_SURFACE_FILES = (
     ("world_map.rs", "full"),
@@ -92,12 +93,203 @@ _MD_PILLAR_ROW_RE = re.compile(
 )
 
 
+@dataclass(frozen=True)
+class WiringProbeSpec:
+    probe_id: str
+    milestone: str
+    pillar_code: str
+    definition_rel: str
+    consumer_globs: tuple[str, ...]
+    symbols: tuple[str, ...]
+    label_en: str
+    label_zh: str
+
+
+@dataclass
+class WiringEntryResult:
+    spec: WiringProbeSpec
+    status: str  # "WIRED", "ORPHANED", "MISSING_DEF"
+    matched_refs: list[tuple[str, int, str]] = field(default_factory=list)
+    scanned_consumer_files: int = 0
+
+
+@dataclass
+class WiringAuditResult:
+    ok: bool
+    entries: list[WiringEntryResult] = field(default_factory=list)
+    wired_count: int = 0
+    orphaned_count: int = 0
+    missing_def_count: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "wired_count": self.wired_count,
+            "orphaned_count": self.orphaned_count,
+            "missing_def_count": self.missing_def_count,
+            "total_count": len(self.entries),
+            "entries": [
+                {
+                    "probe_id": e.spec.probe_id,
+                    "milestone": e.spec.milestone,
+                    "pillar_code": e.spec.pillar_code,
+                    "definition_rel": e.spec.definition_rel,
+                    "status": e.status,
+                    "scanned_consumer_files": e.scanned_consumer_files,
+                    "matched_refs": [
+                        {"file": f, "line": ln, "symbol": sym}
+                        for f, ln, sym in e.matched_refs[:10]
+                    ],
+                }
+                for e in self.entries
+            ],
+        }
+
+
+# Static cross-crate runtime wiring probes (SYS-12): verifies that claimed shipped
+# Rust modules are genuinely referenced in live SimWorld / jianghu_client production
+# code (excluding comments and #[cfg(test)] blocks), rather than orphaned in standalone
+# module files or bench-only paths.
+WIRING_PROBE_SPECS: tuple[WiringProbeSpec, ...] = (
+    WiringProbeSpec(
+        probe_id="m105_living_campaign_sim",
+        milestone="M105",
+        pillar_code="LIVING_SOCIETY_ECONOMY",
+        definition_rel="jianghu_sim/src/living_campaign.rs",
+        consumer_globs=("jianghu_sim/src/sim.rs", "jianghu_sim/src/sim/*.rs"),
+        symbols=(
+            "LivingCampaignState",
+            "BiopicCampaignState",
+            "CircuitCrisisState",
+            "AcousticOcclusionRouter",
+            "SocialDirectorFirewall",
+            "apply_campaign_action",
+            "living_campaign",
+        ),
+        label_en="M105 Living Campaign & Circuit Crises in SimWorld",
+        label_zh="M105 列传战役与路际危机接入 SimWorld",
+    ),
+    WiringProbeSpec(
+        probe_id="m106_outer_bosses_sim",
+        milestone="M106",
+        pillar_code="COMBAT_BOSSES_DUNGEONS",
+        definition_rel="jianghu_world/src/outer_bosses_crypts.rs",
+        consumer_globs=("jianghu_sim/src/sim.rs", "jianghu_sim/src/sim/*.rs"),
+        symbols=(
+            "OuterBossCryptState",
+            "OuterBossSpec",
+            "OuterCityBossCryptPair",
+            "outer_boss_spec_for_region",
+            "build_all_outer_bosses_and_crypts",
+            "outer_bosses_crypts",
+        ),
+        label_en="M106 Outer Bosses & Crypts in SimWorld",
+        label_zh="M106 外域首领与暗窟接入 SimWorld",
+    ),
+    WiringProbeSpec(
+        probe_id="m106_outer_crypts_client",
+        milestone="M106",
+        pillar_code="COMBAT_BOSSES_DUNGEONS",
+        definition_rel="jianghu_world/src/outer_bosses_crypts.rs",
+        consumer_globs=(
+            "jianghu_client/src/tomb_render.rs",
+            "jianghu_client/src/macro_streaming.rs",
+            "jianghu_client/src/macro_interior_render.rs",
+        ),
+        symbols=(
+            "OuterCryptLayout",
+            "SecretCryptEntranceSpec",
+            "CryptSubRoomSpec",
+            "secret_crypt_entrance_for_region",
+            "build_all_outer_bosses_and_crypts",
+            "outer_bosses_crypts",
+        ),
+        label_en="M106 Outer Crypt 3D Streaming in jianghu_client",
+        label_zh="M106 外域暗窟 3D 渲染流接入客户端",
+    ),
+    WiringProbeSpec(
+        probe_id="m102_macro_interiors_client",
+        milestone="M102",
+        pillar_code="WORLD_ATLAS_BREADTH",
+        definition_rel="jianghu_world/src/macro_interiors.rs",
+        consumer_globs=(
+            "jianghu_client/src/macro_streaming.rs",
+            "jianghu_client/src/macro_interior_render.rs",
+            "jianghu_client/src/wave*_render.rs",
+            "jianghu_client/src/wave*_render/**/*.rs",
+        ),
+        symbols=(
+            "build_macro_city_interior",
+            "MacroCityInterior",
+            "CutawayRoomSpec",
+            "macro_interiors",
+        ),
+        label_en="M102 Outer Macro Cutaway Interiors in jianghu_client",
+        label_zh="M102 外域十八城 3D 剖面室内接入客户端",
+    ),
+    WiringProbeSpec(
+        probe_id="m103_apose45_client",
+        milestone="M103",
+        pillar_code="CHARGEN_BIOMECH_V2",
+        definition_rel="jianghu_core/src/resident_dna.rs",
+        consumer_globs=(
+            "jianghu_client/src/chargen_v2.rs",
+            "jianghu_client/src/actors.rs",
+            "jianghu_client/src/actors/*.rs",
+        ),
+        symbols=("APoseCalibration45",),
+        label_en="M103/M106 45-deg A-Pose Calibration in jianghu_client",
+        label_zh="M103/M106 45度A-Pose肩肘校准接入客户端",
+    ),
+    WiringProbeSpec(
+        probe_id="m103_72j_rig_actors",
+        milestone="M103",
+        pillar_code="CHARGEN_BIOMECH_V2",
+        definition_rel="jianghu_client/src/chargen_v2.rs",
+        consumer_globs=("jianghu_client/src/actors.rs", "jianghu_client/src/actors/*.rs"),
+        symbols=("SONG_CITIZEN_72J_RIG_REL_PATH", "song_citizen_72j_base.glb"),
+        label_en="M103 72-Joint Rig Live Spawn in actors.rs",
+        label_zh="M103 72关节骨骼素模接入 actors.rs 实机生成",
+    ),
+    WiringProbeSpec(
+        probe_id="m106_song_strict_chargen",
+        milestone="M106",
+        pillar_code="CHARGEN_BIOMECH_V2",
+        definition_rel="jianghu_core/src/resident_dna.rs",
+        consumer_globs=(
+            "jianghu_client/src/chargen_v2.rs",
+            "jianghu_client/src/actors.rs",
+            "jianghu_client/src/actors/*.rs",
+        ),
+        symbols=("historical_song_strict", "SynthesisOptions"),
+        label_en="M106 Historical Song Strict DNA Synthesis in Client",
+        label_zh="M106 宋代服饰严约束合成接入客户端",
+    ),
+    WiringProbeSpec(
+        probe_id="m49_narrative_exam_runtime",
+        milestone="M49",
+        pillar_code="LIVING_SOCIETY_ECONOMY",
+        definition_rel="jianghu_sim/src/narrative_exam.rs",
+        consumer_globs=(
+            "jianghu_sim/src/sim.rs",
+            "jianghu_sim/src/sim/*.rs",
+            "jianghu_client/src/guoman_story_ui.rs",
+            "jianghu_client/src/main.rs",
+        ),
+        symbols=("narrative_exam", "NarrativeExam"),
+        label_en="M49 Narrative Exam Wiring in Runtime",
+        label_zh="M49 叙事探微模块接入运行态",
+    ),
+)
+
+
 @dataclass
 class SyncCheckResult:
     ok: bool
     violations: list[str] = field(default_factory=list)
     checks_passed: list[str] = field(default_factory=list)
     summary: dict[str, Any] = field(default_factory=dict)
+    wiring: WiringAuditResult | None = None
 
 
 def fmt_pct_x10(bps: int) -> str:
@@ -873,12 +1065,109 @@ def scan_rust_file_for_hardcoded_pct(
     return violations
 
 
+def _expand_consumer_files(rust_crates_dir: Path, globs: tuple[str, ...], def_path: Path) -> list[Path]:
+    found: list[Path] = []
+    seen: set[Path] = set()
+    def_resolved = def_path.resolve() if def_path.exists() else def_path
+    for pattern in globs:
+        if any(ch in pattern for ch in "*?["):
+            matches = sorted(rust_crates_dir.glob(pattern))
+        else:
+            direct = rust_crates_dir / pattern
+            matches = [direct] if direct.is_file() else []
+        for p in matches:
+            if not p.is_file():
+                continue
+            rp = p.resolve()
+            if rp == def_resolved or rp in seen:
+                continue
+            seen.add(rp)
+            found.append(p)
+    return found
+
+
+def run_static_wiring_audit(
+    rust_crates_dir: Path = DEFAULT_RUST_CRATES_DIR,
+    specs: tuple[WiringProbeSpec, ...] = WIRING_PROBE_SPECS,
+) -> WiringAuditResult:
+    """
+    Static cross-crate wiring audit (`SYS-12`): verifies whether claimed shipped Rust
+    modules are actually referenced in live non-test production code of SimWorld /
+    jianghu_client rather than remaining orphaned in standalone modules or bench harnesses.
+    """
+    entries: list[WiringEntryResult] = []
+    file_cache: dict[Path, tuple[str, list[tuple[int, str]]]] = {}
+
+    def _get_sanitized(path: Path) -> tuple[str, list[tuple[int, str]]]:
+        if path not in file_cache:
+            src = path.read_text(encoding="utf-8", errors="replace")
+            file_cache[path] = strip_rust_comments_and_tests(src)
+        return file_cache[path]
+
+    for spec in specs:
+        def_path = rust_crates_dir / spec.definition_rel
+        if not def_path.is_file():
+            entries.append(WiringEntryResult(spec=spec, status="MISSING_DEF"))
+            continue
+
+        consumers = _expand_consumer_files(rust_crates_dir, spec.consumer_globs, def_path)
+        ident_patterns = [
+            (sym, re.compile(rf"\b{re.escape(sym)}\b"))
+            for sym in spec.symbols
+            if "." not in sym
+        ]
+        literal_symbols = [sym for sym in spec.symbols if "." in sym]
+
+        matched_refs: list[tuple[str, int, str]] = []
+        for cpath in consumers:
+            sanitized, strings = _get_sanitized(cpath)
+            try:
+                rel_name = cpath.resolve().relative_to(rust_crates_dir.resolve()).as_posix()
+            except ValueError:
+                rel_name = cpath.name
+
+            for line_no, line in enumerate(sanitized.splitlines(), start=1):
+                for sym, pat in ident_patterns:
+                    if pat.search(line):
+                        matched_refs.append((rel_name, line_no, sym))
+            for line_no, lit in strings:
+                for sym in literal_symbols:
+                    if sym in lit:
+                        matched_refs.append((rel_name, line_no, sym))
+
+        status = "WIRED" if matched_refs else "ORPHANED"
+        entries.append(
+            WiringEntryResult(
+                spec=spec,
+                status=status,
+                matched_refs=matched_refs,
+                scanned_consumer_files=len(consumers),
+            )
+        )
+
+    wired_count = sum(1 for e in entries if e.status == "WIRED")
+    orphaned_count = sum(1 for e in entries if e.status == "ORPHANED")
+    missing_def_count = sum(1 for e in entries if e.status == "MISSING_DEF")
+    ok = orphaned_count == 0 and missing_def_count == 0
+    return WiringAuditResult(
+        ok=ok,
+        entries=entries,
+        wired_count=wired_count,
+        orphaned_count=orphaned_count,
+        missing_def_count=missing_def_count,
+    )
+
+
 def run_progress_sync_check(
     snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
     ledger_md_path: Path = DEFAULT_LEDGER_MD_PATH,
     client_src_dir: Path = DEFAULT_CLIENT_SRC_DIR,
+    *,
+    verify_wiring: bool = False,
+    verify_wiring_report_only: bool = False,
+    rust_crates_dir: Path = DEFAULT_RUST_CRATES_DIR,
 ) -> SyncCheckResult:
-    """Execute all 3 Progress Unification Anti-Drift gates and return a structured result."""
+    """Execute all Progress Unification Anti-Drift gates (plus optional static cross-crate wiring audit)."""
     violations: list[str] = []
     checks_passed: list[str] = []
 
@@ -961,6 +1250,22 @@ def run_progress_sync_check(
             f"Client Zero-Hardcoded-% Anti-Drift OK ({', '.join(scanned_files)}: 0 violations)"
         )
 
+    wiring_result: WiringAuditResult | None = None
+    if verify_wiring or verify_wiring_report_only:
+        wiring_result = run_static_wiring_audit(rust_crates_dir=rust_crates_dir)
+        if wiring_result.ok:
+            checks_passed.append(
+                f"Static Cross-Crate Wiring Audit OK ({wiring_result.wired_count}/{len(wiring_result.entries)} claimed modules wired in live runtime)"
+            )
+        elif verify_wiring:
+            for entry in wiring_result.entries:
+                if entry.status != "WIRED":
+                    violations.append(
+                        f"[Static Wiring Gap / 跨Crate实机接线缺口] `{entry.spec.probe_id}` ({entry.spec.milestone} / {entry.spec.pillar_code}): "
+                        f"status={entry.status} — `{entry.spec.definition_rel}` has 0 live runtime refs in {list(entry.spec.consumer_globs)} "
+                        f"({entry.spec.label_en})"
+                    )
+
     summary = {
         "milestone_tag": snapshot["milestone_tag"],
         "state_hash_hex": snapshot["state_hash_hex"],
@@ -978,12 +1283,15 @@ def run_progress_sync_check(
         "scanned_surfaces": scanned_files,
         "violation_count": len(violations),
     }
+    if wiring_result is not None:
+        summary["wiring_audit"] = wiring_result.to_dict()
 
     return SyncCheckResult(
         ok=len(violations) == 0,
         violations=violations,
         checks_passed=checks_passed,
         summary=summary,
+        wiring=wiring_result,
     )
 
 
@@ -1014,6 +1322,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Directory containing Rust client HUD/showcase source files",
     )
     parser.add_argument(
+        "--rust-crates-root",
+        type=Path,
+        default=DEFAULT_RUST_CRATES_DIR,
+        help="Path to rust/crates directory for --verify-wiring static cross-crate runtime checks",
+    )
+    parser.add_argument(
+        "--verify-wiring",
+        action="store_true",
+        help="Run static cross-crate runtime wiring audit and FAIL (exit 1) if any claimed shipped module is orphaned",
+    )
+    parser.add_argument(
+        "--verify-wiring-report-only",
+        action="store_true",
+        help="Run and print static cross-crate runtime wiring status honestly without failing exit code on orphaned modules",
+    )
+    parser.add_argument(
         "--json-out",
         type=Path,
         default=None,
@@ -1025,11 +1349,30 @@ def main(argv: list[str] | None = None) -> int:
         snapshot_path=args.snapshot,
         ledger_md_path=args.ledger_md,
         client_src_dir=args.client_root,
+        verify_wiring=args.verify_wiring,
+        verify_wiring_report_only=args.verify_wiring_report_only,
+        rust_crates_dir=args.rust_crates_root,
     )
 
     print("=== M101-Unify Progress Anti-Drift Gate (统一进度防漂移门禁) ===")
     for msg in result.checks_passed:
         print(f"  [PASS] {msg}")
+    if result.wiring is not None:
+        w = result.wiring
+        print(
+            f"--- Static Cross-Crate Runtime Wiring Audit (跨Crate实机接线审计): "
+            f"{w.wired_count}/{len(w.entries)} WIRED, {w.orphaned_count} ORPHANED, {w.missing_def_count} MISSING_DEF ---"
+        )
+        for entry in w.entries:
+            ref_s = (
+                f"{entry.matched_refs[0][0]}:{entry.matched_refs[0][1]} ({entry.matched_refs[0][2]}, {len(entry.matched_refs)} refs)"
+                if entry.matched_refs
+                else "0 live runtime refs"
+            )
+            print(
+                f"  [{entry.status:<11}] {entry.spec.probe_id:<28} | {entry.spec.milestone} | "
+                f"{entry.spec.pillar_code:<22} | {ref_s}"
+            )
     for err in result.violations:
         print(f"  [FAIL] {err}")
 
@@ -1042,6 +1385,7 @@ def main(argv: list[str] | None = None) -> int:
                     "checks_passed": result.checks_passed,
                     "violations": result.violations,
                     "summary": result.summary,
+                    "wiring": result.wiring.to_dict() if result.wiring is not None else None,
                 },
                 indent=2,
                 ensure_ascii=False,

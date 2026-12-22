@@ -33,21 +33,21 @@ def wrap(ch, skirt):
     # of the skirt and the short tail of the shirt. No moving head weight.
     ang = np.linspace(-np.pi, np.pi, 57)
     bound, w = section(ch, waist, z0, ang)
-    profile = np.array([(21., -11., .32), (27., 7., .67), (26., 15., .86),
-                        (24., 17., 1.), (21., 17., .70), (19., 15., .45),
-                        (16., 16., .77), (-13., 24., .87), (-17., 24., .41),
-                        (-20., 26., .79), (-24., 27., .98), (-26., 25., .80),
-                        (-27., 19., .60), (-21., 1., .26)])
+    # Snugly cinched folded waist tie hugging the garment waist cleanly (eliminates 5-6cm hula-hoop float!)
+    profile = np.array([(21., -9., .32), (27., 3.5, .67), (26., 7.5, .86),
+                        (24., 8.8, 1.), (21., 8.8, .70), (19., 7.6, .45),
+                        (16., 8.2, .77), (-13., 10.6, .87), (-17., 10.6, .41),
+                        (-20., 11.4, .79), (-24., 11.8, .98), (-26., 10.8, .80),
+                        (-27., 7.8, .60), (-21., -2., .26)])
     h, extra, dye = profile.T[:, :, None]
     a = ang[None, :]
     sag = 4.6*np.cos(a) + 1.8*np.cos(3*a-.43)
     y = waist + h - sag
     r = bound + extra
     if ch.seller:
-        # Allow for an extra fold of cloth on the front only. Keep the
-        # narrower side profile under the moving sleeves.
-        roll = np.array([5., 8.5, 11.2, 16., 16., 16., 16., 16., 11., 0.])
-        r[4:] += roll[:, None]*np.clip((np.cos(a)+.02)*2.6, 0., 1.)
+        # Subtle front apron-tuck fold only (zero floating side overhang at the hips!).
+        roll = np.array([2.0, 3.4, 4.6, 6.2, 6.2, 6.2, 6.2, 5.6, 3.8, 0.])
+        r[4:] += roll[:, None]*np.clip((np.cos(a)-.12)*2.6, 0., 1.)
     p = np.stack((r*np.sin(a), y, z0+r*np.cos(a)), 2)
     uv = np.stack((np.broadcast_to(5.*a/(2.*np.pi), y.shape), (waist-y)/211.), 2)
     belt.add(p, w, uv, dye[:, :, None]*[.97, .89, .81], flip=True, seam=True)
@@ -63,11 +63,10 @@ def wrap(ch, skirt):
         # hem and two slightly darker edges. Tuck the top into the tie.
         q = np.s_[1:21, 24:49]
         p = points[q].copy()
-        p[4:, :, 2] += 9. + 2.4*np.cos(5.*p[4:, :, 0]*np.pi/100.)
-        # Under the wrap the apron follows the radius of the waist.
-        # The visible panel unfolds below the bottom rolled edge.
+        p[4:, :, 2] += 5.5 + 1.8*np.cos(5.*p[4:, :, 0]*np.pi/100.)
+        # Under the wrap the apron follows the radius of the cinched waist.
         az = np.linspace(-np.pi/3., np.pi/3., p.shape[1])
-        tuck = 6. + 1.1*np.cos(5.*p[:4, :, 0]*np.pi/100.)
+        tuck = 3.5 + .9*np.cos(5.*p[:4, :, 0]*np.pi/100.)
         p[:4, :, 0] += tuck*np.sin(az)
         p[:4, :, 2] += tuck*np.cos(az)
         p[0] = p[1] + [0., 5., 0.]

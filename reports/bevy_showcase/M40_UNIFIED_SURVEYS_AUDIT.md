@@ -23,7 +23,7 @@
 
 | Metric | Verified Value |
 |---|---|
-| Video Artifact | [jianghu_m40_unified_surveys.mp4](https://github.com/ForTe13X/jianghu-showcase/releases/download/showcase-2026-12-12-m40/jianghu_m40_unified_surveys.mp4) (`1,080` frames, `36.0 s @ 30 fps`, `1920×1080`, `63.65 MiB`, `16.9 capture fps`, `45` spatial SFX cues) |
+| Video Artifact | [jianghu_m40_unified_surveys.mp4](jianghu_m40_unified_surveys.mp4) (`1,080` frames, `36.0 s @ 30 fps`, `1920×1080`, `63.65 MiB`, `16.9 capture fps`, `45` spatial SFX cues) |
 | Track & Runtime Stability | **`0 / 1,080` track anomalies** (`3` regions, `4` biomes, `elev 0.0..5.5 m`), `Max \|foot_gap\| = 0.000 m`, **`0` runtime/shader/GLB/PNG `ERROR` lines** |
 | Photorealism QA (`M40_UNIFIED_SURVEYS_QA.md`) | Composite **`87.5 / 100`** (`+2.9` vs M39 `84.6`, Detail **`95.4`**, Naturalism **`72.2`**, Lighting **`89.1`**, **`11 / 16` PASS**; Real-SRTM Empire Map `m40_00..02 = 91.5 / 92.2 / 93.2`, ArchViz Hongqiao `m40_05..06 = 91.5 / 91.9`, SRTM Continent `m40_07 = 92.7`, Qilian USGS/FOC `m40_11..12 = 88.5 / 89.6`, Dusk Finale `m40_14..15 = 91.4 / 90.0`) |
 | 100K `SimWorld` Tick (all 6 survey pillars active) | **Mean `0.209 ms/tick`** (`p50 = 0.207 ms`, `p95 = 0.274 ms`, **`98.7%` 60 Hz headroom**; dense SoA RAM **`7.06 MiB`**, `74.0 B/agent` — zero bloat!) |

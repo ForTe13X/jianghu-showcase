@@ -3891,6 +3891,7 @@ impl SettlementScene {
         s.apply_m54_huashan_and_emei();
         s.apply_m56_quanzhou_maritime_port();
         s.apply_m59_songshan_shaolin();
+        s.furnish_archviz_interiors();
         s.market = crate::qinghe::StreetGeometry::compile(&s);
         s
     }
@@ -14556,6 +14557,908 @@ impl SettlementScene {
                 is_taihu: false,
             });
         }
+    }
+
+    /// Deterministically furnishes every walkable cutaway interior room across 1F–3F so all halls
+    /// meet the VIS-26 / A2 ArchViz furnishing density floor (`>= 0.08` props/m²) and have warm
+    /// interior lamp illumination (`light_sources >= 1`) with zero wall clips, zero prop overlaps,
+    /// zero stair/doorway blocks, and zero RNG stream perturbation.
+    fn furnish_archviz_interiors(&mut self) {
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum InteriorTheme {
+            WineBanquet,
+            PalaceTemple,
+            AcademyAlchemy,
+            FortressArmory,
+            EmporiumShop,
+            InnLodge,
+            Apothecary,
+        }
+
+        let pick_theme = |bldg_zh: &str, room_zh: &str| -> InteriorTheme {
+            if (room_zh.contains("药") && !room_zh.contains("火药")) || bldg_zh.contains("药坊")
+            {
+                InteriorTheme::Apothecary
+            } else if room_zh.contains("卧房")
+                || room_zh.contains("旅舍")
+                || bldg_zh.contains("客栈")
+            {
+                InteriorTheme::InnLodge
+            } else if bldg_zh.contains("百货") || room_zh.contains("货栈") {
+                InteriorTheme::EmporiumShop
+            } else if room_zh.contains("王座")
+                || room_zh.contains("宝殿")
+                || room_zh.contains("大殿")
+                || room_zh.contains("望岳")
+                || room_zh.contains("观澜")
+                || room_zh.contains("摘云")
+            {
+                InteriorTheme::PalaceTemple
+            } else if room_zh.contains("书")
+                || room_zh.contains("藏经")
+                || room_zh.contains("典籍")
+                || room_zh.contains("丹")
+                || room_zh.contains("星象")
+            {
+                InteriorTheme::AcademyAlchemy
+            } else if room_zh.contains("酒")
+                || room_zh.contains("茶")
+                || room_zh.contains("宴")
+                || room_zh.contains("歌舞")
+                || room_zh.contains("迎宾")
+                || room_zh.contains("雅")
+                || room_zh.contains("揽月")
+                || bldg_zh.contains("樊楼")
+                || bldg_zh.contains("醉仙")
+            {
+                InteriorTheme::WineBanquet
+            } else {
+                InteriorTheme::FortressArmory
+            }
+        };
+
+        let mut all_rooms: Vec<(BuildingId, u8, &'static str, i32, i32, i32, i32)> = Vec::new();
+        for r in &self.rooms {
+            all_rooms.push((
+                r.building_id,
+                0,
+                r.name_zh,
+                r.min_x,
+                r.max_x,
+                r.min_z,
+                r.max_z,
+            ));
+        }
+        for ur in &self.upper_rooms {
+            all_rooms.push((
+                ur.building_id,
+                ur.floor_level,
+                ur.name_zh,
+                ur.min_x,
+                ur.max_x,
+                ur.min_z,
+                ur.max_z,
+            ));
+        }
+
+        // Furnish smaller sub-rooms first so parent halls enclosing nested sub-rooms inherit
+        // their furnishings cleanly before adding central-bay ensembles.
+        all_rooms.sort_by_key(|r| {
+            let w = i64::from((r.4 - r.3).max(0));
+            let d = i64::from((r.6 - r.5).max(0));
+            (w * d, r.0, r.1, r.3, r.5)
+        });
+
+        for (bid, floor_lvl, rname, min_x, max_x, min_z, max_z) in all_rooms {
+            let Some(bldg) = self.buildings.iter().find(|b| b.id == bid).cloned() else {
+                continue;
+            };
+            if bldg.is_background_shell {
+                continue;
+            }
+            let w_mm = (max_x - min_x).max(0);
+            let d_mm = (max_z - min_z).max(0);
+            let area_m2 = (w_mm as f32 * 0.001) * (d_mm as f32 * 0.001);
+            if area_m2 < 4.0 {
+                continue;
+            }
+            let min_span_mm = w_mm.min(d_mm);
+            let target_props = ((area_m2 * 0.084).ceil() as usize).max(2);
+            let target_lights: usize = if area_m2 >= 140.0 { 2 } else { 1 };
+
+            let mut prop_count = self
+                .props
+                .iter()
+                .filter(|p| {
+                    !p.is_destroyed
+                        && p.floor_level == floor_lvl
+                        && p.x_mm >= min_x - 200
+                        && p.x_mm <= max_x + 200
+                        && p.z_mm >= min_z - 200
+                        && p.z_mm <= max_z + 200
+                        && (p.building_id == Some(bid) || p.building_id.is_none())
+                })
+                .count();
+            let initial_lights = self
+                .lights
+                .iter()
+                .filter(|l| {
+                    l.x_mm >= min_x - 1_500
+                        && l.x_mm <= max_x + 1_500
+                        && l.z_mm >= min_z - 1_500
+                        && l.z_mm <= max_z + 1_500
+                })
+                .count()
+                + self
+                    .props
+                    .iter()
+                    .filter(|p| {
+                        !p.is_destroyed
+                            && p.floor_level == floor_lvl
+                            && p.x_mm >= min_x - 200
+                            && p.x_mm <= max_x + 200
+                            && p.z_mm >= min_z - 200
+                            && p.z_mm <= max_z + 200
+                            && (p.building_id == Some(bid) || p.building_id.is_none())
+                            && matches!(
+                                p.kind,
+                                PropKind::HangingLantern
+                                    | PropKind::BronzeBrazier
+                                    | PropKind::StoneLantern
+                                    | PropKind::AlchemyFurnace
+                                    | PropKind::IncenseCenser
+                            )
+                    })
+                    .count()
+                + usize::from(bldg.has_forge_hearth && floor_lvl == 0);
+            let mut light_count = initial_lights;
+            let mut emitted_point_light = initial_lights > 0;
+
+            if prop_count >= target_props && light_count >= target_lights {
+                continue;
+            }
+
+            let has_explicit_upper_floors = floor_lvl >= 1
+                && self
+                    .floors
+                    .iter()
+                    .any(|f| f.building_id == Some(bid) && f.floor_level == floor_lvl);
+            let base_y_fallback = self.building_base_y_mm(bid) + i32::from(floor_lvl) * 3_450 + 50;
+
+            // --- Pass A: Ensure warm overhead Song silk lanterns (and real PointLight for previously unlit rooms) ---
+            if light_count < target_lights {
+                let mut lantern_slots: Vec<(i32, i32)> = Vec::new();
+                let cx = (min_x + max_x) / 2;
+                let cz = (min_z + max_z) / 2;
+                if target_lights == 1 {
+                    lantern_slots.push((cx, cz));
+                }
+                let cols = if w_mm >= 14_000 {
+                    3
+                } else if w_mm >= 6_000 {
+                    2
+                } else {
+                    1
+                };
+                let rows = if d_mm >= 14_000 {
+                    3
+                } else if d_mm >= 6_000 {
+                    2
+                } else {
+                    1
+                };
+                for r in 0..rows {
+                    let lz = min_z + ((d_mm as i64 * (2 * r + 1)) / (2 * rows)) as i32;
+                    for c in 0..cols {
+                        let lx = min_x + ((w_mm as i64 * (2 * c + 1)) / (2 * cols)) as i32;
+                        lantern_slots.push((lx, lz));
+                    }
+                }
+                for (lx, lz) in lantern_slots {
+                    if light_count >= target_lights {
+                        break;
+                    }
+                    if let Some(floor_y) = self.interior_lantern_floor_y(
+                        &bldg,
+                        floor_lvl,
+                        min_x,
+                        max_x,
+                        min_z,
+                        max_z,
+                        lx,
+                        lz,
+                        2_400,
+                        has_explicit_upper_floors,
+                        base_y_fallback,
+                    ) {
+                        let lid = self.prop_on(
+                            bid,
+                            floor_lvl,
+                            PropKind::HangingLantern,
+                            lx,
+                            lz,
+                            floor_y + 2_450,
+                            0,
+                        );
+                        if !emitted_point_light {
+                            self.lights.push(LanternLightDef {
+                                prop_id: lid,
+                                x_mm: lx,
+                                y_mm: floor_y + 2_350,
+                                z_mm: lz,
+                                rgb: [1.0, 0.72, 0.36],
+                                intensity: 95_000.0,
+                                range_m: 10.5,
+                            });
+                            emitted_point_light = true;
+                        }
+                        prop_count += 1;
+                        light_count += 1;
+                    }
+                }
+            }
+
+            let theme = pick_theme(bldg.name_zh, rname);
+            let is_corridor_or_maze = rname.contains("廊")
+                || rname.contains("箭道")
+                || rname.contains("暗梯")
+                || bldg.name_zh.contains("迷宫");
+
+            // --- Pass B: Cohesive Northern Song Table + Flanking Benches + Tabletop Vessel Ensembles ---
+            if !is_corridor_or_maze && prop_count < target_props && min_span_mm >= 4_600 {
+                let table_kind = if matches!(
+                    theme,
+                    InteriorTheme::WineBanquet | InteriorTheme::PalaceTemple
+                ) && area_m2 >= 180.0
+                {
+                    PropKind::BanquetTable
+                } else {
+                    PropKind::TeaTable
+                };
+                let bench_offset = if table_kind == PropKind::BanquetTable {
+                    1_280
+                } else {
+                    1_150
+                };
+                let tabletop_palette: &[PropKind] = match theme {
+                    InteriorTheme::WineBanquet => &[
+                        PropKind::WineJar,
+                        PropKind::TeaKettleStove,
+                        PropKind::IncenseCenser,
+                    ],
+                    InteriorTheme::PalaceTemple | InteriorTheme::AcademyAlchemy => {
+                        &[PropKind::IncenseCenser, PropKind::TeaKettleStove]
+                    }
+                    InteriorTheme::Apothecary
+                    | InteriorTheme::InnLodge
+                    | InteriorTheme::EmporiumShop => &[
+                        PropKind::TeaKettleStove,
+                        PropKind::IncenseCenser,
+                        PropKind::WineJar,
+                    ],
+                    InteriorTheme::FortressArmory => &[PropKind::IncenseCenser, PropKind::WineJar],
+                };
+
+                let step_x = 4_200i32;
+                let step_z = 3_400i32;
+                let start_x = min_x + 2_400;
+                let end_x = max_x - 2_400;
+                let start_z = min_z + 2_200;
+                let end_z = max_z - 2_200;
+                let mid_x = (bldg.min_x + bldg.max_x) / 2;
+
+                let mut bay_idx = 0usize;
+                let mut z = start_z;
+                while z <= end_z && prop_count < target_props {
+                    let mut x = start_x;
+                    while x <= end_x && prop_count < target_props {
+                        // Preserve a generous central ceremonial promenade in wide halls (>= 14 m)
+                        if w_mm >= 14_000 && (x - mid_x).abs() < 1_900 {
+                            x += step_x;
+                            continue;
+                        }
+                        if let Some(floor_y) = self.interior_solid_floor_y(
+                            &bldg,
+                            floor_lvl,
+                            min_x,
+                            max_x,
+                            min_z,
+                            max_z,
+                            x,
+                            z,
+                            table_kind,
+                            has_explicit_upper_floors,
+                            base_y_fallback,
+                        ) {
+                            self.prop_on(bid, floor_lvl, table_kind, x, z, floor_y, 0);
+                            prop_count += 1;
+
+                            if prop_count < target_props {
+                                let vessel = tabletop_palette[bay_idx % tabletop_palette.len()];
+                                let vx = x + if bay_idx.is_multiple_of(2) { 160 } else { -160 };
+                                let vz = z + 100;
+                                if self.interior_tabletop_clear(
+                                    &bldg, floor_lvl, min_x, max_x, min_z, max_z, vx, vz, vessel,
+                                ) {
+                                    self.prop_on(bid, floor_lvl, vessel, vx, vz, floor_y + 760, 0);
+                                    prop_count += 1;
+                                }
+                            }
+
+                            for side in [-1i32, 1i32] {
+                                if prop_count >= target_props {
+                                    break;
+                                }
+                                let bx = x + side * bench_offset;
+                                if let Some(by) = self.interior_solid_floor_y(
+                                    &bldg,
+                                    floor_lvl,
+                                    min_x,
+                                    max_x,
+                                    min_z,
+                                    max_z,
+                                    bx,
+                                    z,
+                                    PropKind::WoodBench,
+                                    has_explicit_upper_floors,
+                                    base_y_fallback,
+                                ) {
+                                    self.prop_on(
+                                        bid,
+                                        floor_lvl,
+                                        PropKind::WoodBench,
+                                        bx,
+                                        z,
+                                        by,
+                                        16_384,
+                                    );
+                                    prop_count += 1;
+                                }
+                            }
+                            bay_idx += 1;
+                        }
+                        x += step_x;
+                    }
+                    z += step_z;
+                }
+            }
+
+            // --- Pass C: Theme-Matched Song Perimeter & Accent Furniture ---
+            if prop_count < target_props {
+                let accents: &[PropKind] = match theme {
+                    InteriorTheme::WineBanquet => &[
+                        PropKind::InkScreen,
+                        PropKind::WineVat,
+                        PropKind::GuqinStand,
+                        PropKind::BronzeBrazier,
+                        PropKind::JadeDisplayPedestal,
+                        PropKind::ScrollBookshelf,
+                        PropKind::AmphoraCluster,
+                    ],
+                    InteriorTheme::PalaceTemple => &[
+                        PropKind::BronzeBrazier,
+                        PropKind::InkScreen,
+                        PropKind::JadeDisplayPedestal,
+                        PropKind::ScrollBookshelf,
+                        PropKind::GuqinStand,
+                        PropKind::StoneLantern,
+                        PropKind::WeaponRack,
+                    ],
+                    InteriorTheme::AcademyAlchemy => &[
+                        PropKind::ScrollBookshelf,
+                        PropKind::InkScreen,
+                        PropKind::GuqinStand,
+                        PropKind::JadeDisplayPedestal,
+                        PropKind::BronzeBrazier,
+                        PropKind::ApothecaryCabinet,
+                    ],
+                    InteriorTheme::FortressArmory => &[
+                        PropKind::WeaponRack,
+                        PropKind::TimberCrate,
+                        PropKind::BronzeBrazier,
+                        PropKind::CargoBale,
+                        PropKind::WarDrum,
+                        PropKind::StoneLantern,
+                        PropKind::InkScreen,
+                    ],
+                    InteriorTheme::EmporiumShop => &[
+                        PropKind::SilkLoom,
+                        PropKind::ApothecaryCabinet,
+                        PropKind::ScrollBookshelf,
+                        PropKind::CargoBale,
+                        PropKind::TimberCrate,
+                        PropKind::AmphoraCluster,
+                        PropKind::JadeDisplayPedestal,
+                    ],
+                    InteriorTheme::InnLodge => &[
+                        PropKind::InkScreen,
+                        PropKind::ScrollBookshelf,
+                        PropKind::CargoBale,
+                        PropKind::JadeDisplayPedestal,
+                        PropKind::BronzeBrazier,
+                        PropKind::WineVat,
+                    ],
+                    InteriorTheme::Apothecary => &[
+                        PropKind::ApothecaryCabinet,
+                        PropKind::HerbDryingRack,
+                        PropKind::BronzeBrazier,
+                        PropKind::JadeDisplayPedestal,
+                        PropKind::TimberCrate,
+                    ],
+                };
+
+                let step = 1_800i32;
+                let mut candidates: Vec<(i32, i32, i32)> = Vec::new();
+                let mut z = min_z + 1_200;
+                while z <= max_z - 1_200 {
+                    let mut x = min_x + 1_200;
+                    while x <= max_x - 1_200 {
+                        // Prefer wall-hugging perimeter bays first so room centers stay open for movement
+                        let edge_dist = (x - min_x).min(max_x - x).min(z - min_z).min(max_z - z);
+                        candidates.push((edge_dist, x, z));
+                        x += step;
+                    }
+                    z += step;
+                }
+                candidates.sort_by_key(|&(d, x, z)| (d, z, x));
+
+                let mut accent_idx = 0usize;
+                for &(_d, x, z) in &candidates {
+                    if prop_count >= target_props {
+                        break;
+                    }
+                    let kind = accents[accent_idx % accents.len()];
+                    if let Some(floor_y) = self.interior_solid_floor_y(
+                        &bldg,
+                        floor_lvl,
+                        min_x,
+                        max_x,
+                        min_z,
+                        max_z,
+                        x,
+                        z,
+                        kind,
+                        has_explicit_upper_floors,
+                        base_y_fallback,
+                    ) {
+                        let yaw = if (x - min_x) < 2_200 {
+                            16_384
+                        } else if (max_x - x) < 2_200 {
+                            49_152
+                        } else {
+                            0
+                        };
+                        self.prop_on(bid, floor_lvl, kind, x, z, floor_y, yaw);
+                        prop_count += 1;
+                        accent_idx += 1;
+                    }
+                }
+            }
+
+            // --- Pass D: Overhead Song Silk Lantern Bay Grid (completes any compact/corridor room) ---
+            if prop_count < target_props {
+                let mut z = min_z + 1_400;
+                while z <= max_z - 1_400 && prop_count < target_props {
+                    let mut x = min_x + 1_400;
+                    while x <= max_x - 1_400 && prop_count < target_props {
+                        if let Some(floor_y) = self.interior_lantern_floor_y(
+                            &bldg,
+                            floor_lvl,
+                            min_x,
+                            max_x,
+                            min_z,
+                            max_z,
+                            x,
+                            z,
+                            2_000,
+                            has_explicit_upper_floors,
+                            base_y_fallback,
+                        ) {
+                            self.prop_on(
+                                bid,
+                                floor_lvl,
+                                PropKind::HangingLantern,
+                                x,
+                                z,
+                                floor_y + 2_450,
+                                0,
+                            );
+                            prop_count += 1;
+                        }
+                        x += 2_200;
+                    }
+                    z += 2_200;
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn interior_floor_y_at(
+        &self,
+        bid: BuildingId,
+        floor_lvl: u8,
+        x_mm: i32,
+        z_mm: i32,
+        inset_mm: i32,
+        has_explicit_upper_floors: bool,
+        fallback_y: i32,
+    ) -> Option<i32> {
+        if floor_lvl >= 1 {
+            if !has_explicit_upper_floors {
+                return Some(fallback_y);
+            }
+            return self
+                .floors
+                .iter()
+                .filter(|f| {
+                    f.building_id == Some(bid)
+                        && f.floor_level == floor_lvl
+                        && x_mm >= f.min_x + inset_mm
+                        && x_mm <= f.max_x - inset_mm
+                        && z_mm >= f.min_z + inset_mm
+                        && z_mm <= f.max_z - inset_mm
+                })
+                .map(|f| f.y_mm)
+                .max();
+        }
+        if let Some(y) = self
+            .floors
+            .iter()
+            .filter(|f| {
+                f.building_id == Some(bid)
+                    && f.floor_level == 0
+                    && x_mm >= f.min_x
+                    && x_mm <= f.max_x
+                    && z_mm >= f.min_z
+                    && z_mm <= f.max_z
+            })
+            .map(|f| f.y_mm)
+            .max()
+        {
+            return Some(y);
+        }
+        if let Some(y) = self
+            .floors
+            .iter()
+            .filter(|f| {
+                f.floor_level == 0
+                    && x_mm >= f.min_x
+                    && x_mm <= f.max_x
+                    && z_mm >= f.min_z
+                    && z_mm <= f.max_z
+            })
+            .map(|f| f.y_mm)
+            .max()
+        {
+            return Some(y);
+        }
+        Some(fallback_y)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn interior_lantern_floor_y(
+        &self,
+        bldg: &BuildingDef,
+        floor_lvl: u8,
+        min_x: i32,
+        max_x: i32,
+        min_z: i32,
+        max_z: i32,
+        x_mm: i32,
+        z_mm: i32,
+        min_sep_mm: i32,
+        has_explicit_upper_floors: bool,
+        fallback_y: i32,
+    ) -> Option<i32> {
+        let margin = 850;
+        if x_mm < min_x + margin
+            || x_mm > max_x - margin
+            || z_mm < min_z + margin
+            || z_mm > max_z - margin
+            || x_mm < bldg.min_x + margin
+            || x_mm > bldg.max_x - margin
+            || z_mm < bldg.min_z + margin
+            || z_mm > bldg.max_z - margin
+        {
+            return None;
+        }
+        let floor_y = self.interior_floor_y_at(
+            bldg.id,
+            floor_lvl,
+            x_mm,
+            z_mm,
+            500,
+            has_explicit_upper_floors,
+            fallback_y,
+        )?;
+        let wall_clear_sq = 650i64 * 650i64;
+        for w in &self.walls {
+            if w.floor_level != floor_lvl {
+                continue;
+            }
+            let cx = x_mm.clamp(w.min_x, w.max_x);
+            let cz = z_mm.clamp(w.min_z, w.max_z);
+            let dx = i64::from(x_mm - cx);
+            let dz = i64::from(z_mm - cz);
+            if dx * dx + dz * dz < wall_clear_sq {
+                return None;
+            }
+        }
+        for st in &self.stairs {
+            if st.building_id == bldg.id
+                && (st.from_floor == floor_lvl || st.to_floor == floor_lvl)
+                && x_mm >= st.min_x - 500
+                && x_mm <= st.max_x + 500
+                && z_mm >= st.min_z - 500
+                && z_mm <= st.max_z + 500
+            {
+                return None;
+            }
+        }
+        let sep_sq = i64::from(min_sep_mm) * i64::from(min_sep_mm);
+        for p in &self.props {
+            if p.is_destroyed || p.floor_level != floor_lvl || p.kind != PropKind::HangingLantern {
+                continue;
+            }
+            let dx = i64::from(x_mm - p.x_mm);
+            let dz = i64::from(z_mm - p.z_mm);
+            if dx * dx + dz * dz < sep_sq {
+                return None;
+            }
+        }
+        Some(floor_y)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn interior_solid_floor_y(
+        &self,
+        bldg: &BuildingDef,
+        floor_lvl: u8,
+        min_x: i32,
+        max_x: i32,
+        min_z: i32,
+        max_z: i32,
+        x_mm: i32,
+        z_mm: i32,
+        kind: PropKind,
+        has_explicit_upper_floors: bool,
+        fallback_y: i32,
+    ) -> Option<i32> {
+        let r = kind.radius_mm();
+        let margin = (r + 350).max(950);
+        if x_mm < min_x + margin
+            || x_mm > max_x - margin
+            || z_mm < min_z + margin
+            || z_mm > max_z - margin
+            || x_mm < bldg.min_x + 950
+            || x_mm > bldg.max_x - 950
+            || z_mm < bldg.min_z + 950
+            || z_mm > bldg.max_z - 950
+        {
+            return None;
+        }
+        // Keep primary ground-floor building entry thresholds open for effortless walk-in access
+        if floor_lvl == 0 {
+            let mid_x = (bldg.min_x + bldg.max_x) / 2;
+            let mid_z = (bldg.min_z + bldg.max_z) / 2;
+            if (x_mm - mid_x).abs() < 1_500 && (bldg.max_z - z_mm) < 2_800 {
+                return None;
+            }
+            if (z_mm - mid_z).abs() < 1_500
+                && ((x_mm - bldg.min_x) < 2_600 || (bldg.max_x - x_mm) < 2_600)
+            {
+                return None;
+            }
+        }
+        let floor_y = self.interior_floor_y_at(
+            bldg.id,
+            floor_lvl,
+            x_mm,
+            z_mm,
+            650,
+            has_explicit_upper_floors,
+            fallback_y,
+        )?;
+
+        let wall_clear = i64::from(margin);
+        let wall_clear_sq = wall_clear * wall_clear;
+        for w in &self.walls {
+            if w.floor_level != floor_lvl {
+                continue;
+            }
+            let cx = x_mm.clamp(w.min_x, w.max_x);
+            let cz = z_mm.clamp(w.min_z, w.max_z);
+            let dx = i64::from(x_mm - cx);
+            let dz = i64::from(z_mm - cz);
+            if dx * dx + dz * dz < wall_clear_sq {
+                return None;
+            }
+        }
+        for c in &self.columns {
+            if c.building_id != Some(bldg.id) || c.floor_level != floor_lvl {
+                continue;
+            }
+            let min_c = i64::from(r + c.radius_mm + 350);
+            let dx = i64::from(x_mm - c.x_mm);
+            let dz = i64::from(z_mm - c.z_mm);
+            if dx * dx + dz * dz < min_c * min_c {
+                return None;
+            }
+        }
+        for st in &self.stairs {
+            if st.building_id == bldg.id
+                && (st.from_floor == floor_lvl || st.to_floor == floor_lvl)
+                && x_mm >= st.min_x - 1_200
+                && x_mm <= st.max_x + 1_200
+                && z_mm >= st.min_z - 1_200
+                && z_mm <= st.max_z + 1_200
+            {
+                return None;
+            }
+        }
+        for bw in &self.breakable_windows {
+            if bw.building_id != bldg.id || bw.floor_level != floor_lvl {
+                continue;
+            }
+            let dx0 = i64::from(x_mm - bw.x_mm);
+            let dz0 = i64::from(z_mm - bw.z_mm);
+            let lx = bw.x_mm + i32::from(bw.inward_x) * 1_400;
+            let lz = bw.z_mm + i32::from(bw.inward_z) * 1_400;
+            let dx1 = i64::from(x_mm - lx);
+            let dz1 = i64::from(z_mm - lz);
+            if dx0 * dx0 + dz0 * dz0 < 2_000i64 * 2_000i64
+                || dx1 * dx1 + dz1 * dz1 < 1_800i64 * 1_800i64
+            {
+                return None;
+            }
+        }
+        let interact_sq = 1_600i64 * 1_600i64;
+        for ch in &self.chests {
+            let dx = i64::from(x_mm - ch.x_mm);
+            let dz = i64::from(z_mm - ch.z_mm);
+            if dx * dx + dz * dz < interact_sq {
+                return None;
+            }
+        }
+        for lv in &self.maze_levers {
+            let dx = i64::from(x_mm - lv.x_mm);
+            let dz = i64::from(z_mm - lv.z_mm);
+            if dx * dx + dz * dz < interact_sq {
+                return None;
+            }
+        }
+        for pp in &self.pressure_plates {
+            let dx = i64::from(x_mm - pp.x_mm);
+            let dz = i64::from(z_mm - pp.z_mm);
+            if dx * dx + dz * dz < interact_sq {
+                return None;
+            }
+        }
+        for sb in &self.signal_beacons {
+            let dx = i64::from(x_mm - sb.x_mm);
+            let dz = i64::from(z_mm - sb.z_mm);
+            if dx * dx + dz * dz < interact_sq {
+                return None;
+            }
+        }
+        for cn in &self.clue_nodes {
+            let dx = i64::from(x_mm - cn.x_mm);
+            let dz = i64::from(z_mm - cn.z_mm);
+            if dx * dx + dz * dz < interact_sq {
+                return None;
+            }
+        }
+        for rn in &self.resource_nodes {
+            let dx = i64::from(x_mm - rn.x_mm);
+            let dz = i64::from(z_mm - rn.z_mm);
+            if dx * dx + dz * dz < interact_sq {
+                return None;
+            }
+        }
+        for mg in &self.maze_gates {
+            if x_mm >= mg.min_x - 1_500
+                && x_mm <= mg.max_x + 1_500
+                && z_mm >= mg.min_z - 1_500
+                && z_mm <= mg.max_z + 1_500
+            {
+                return None;
+            }
+        }
+        for p in &self.props {
+            if p.is_destroyed || p.floor_level != floor_lvl {
+                continue;
+            }
+            if p.kind == PropKind::DoorLeaf {
+                let dx = i64::from(x_mm - p.x_mm);
+                let dz = i64::from(z_mm - p.z_mm);
+                if dx * dx + dz * dz < 1_900i64 * 1_900i64 {
+                    return None;
+                }
+                continue;
+            }
+            if !p.kind.is_solid() {
+                continue;
+            }
+            let min_sep = i64::from(((r + p.kind.radius_mm()) * 85 / 100).max(1_150));
+            let dx = i64::from(x_mm - p.x_mm);
+            let dz = i64::from(z_mm - p.z_mm);
+            if dx * dx + dz * dz < min_sep * min_sep {
+                return None;
+            }
+        }
+        Some(floor_y)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn interior_tabletop_clear(
+        &self,
+        bldg: &BuildingDef,
+        floor_lvl: u8,
+        min_x: i32,
+        max_x: i32,
+        min_z: i32,
+        max_z: i32,
+        x_mm: i32,
+        z_mm: i32,
+        kind: PropKind,
+    ) -> bool {
+        let r = kind.radius_mm();
+        let margin = (r + 300).max(700);
+        if x_mm < min_x + margin
+            || x_mm > max_x - margin
+            || z_mm < min_z + margin
+            || z_mm > max_z - margin
+        {
+            return false;
+        }
+        let wall_sq = i64::from(margin) * i64::from(margin);
+        for w in &self.walls {
+            if w.floor_level != floor_lvl {
+                continue;
+            }
+            let cx = x_mm.clamp(w.min_x, w.max_x);
+            let cz = z_mm.clamp(w.min_z, w.max_z);
+            let dx = i64::from(x_mm - cx);
+            let dz = i64::from(z_mm - cz);
+            if dx * dx + dz * dz < wall_sq {
+                return false;
+            }
+        }
+        for st in &self.stairs {
+            if st.building_id == bldg.id
+                && (st.from_floor == floor_lvl || st.to_floor == floor_lvl)
+                && x_mm >= st.min_x - 500
+                && x_mm <= st.max_x + 500
+                && z_mm >= st.min_z - 500
+                && z_mm <= st.max_z + 500
+            {
+                return false;
+            }
+        }
+        for p in &self.props {
+            if p.is_destroyed
+                || p.floor_level != floor_lvl
+                || !p.kind.is_solid()
+                || p.kind == PropKind::DoorLeaf
+                || matches!(
+                    p.kind,
+                    PropKind::TeaTable
+                        | PropKind::BanquetTable
+                        | PropKind::ServingCounter
+                        | PropKind::StallTable
+                )
+            {
+                continue;
+            }
+            let min_sep = i64::from(((r + p.kind.radius_mm()) * 85 / 100).max(850));
+            let dx = i64::from(x_mm - p.x_mm);
+            let dz = i64::from(z_mm - p.z_mm);
+            if dx * dx + dz * dz < min_sep * min_sep {
+                return false;
+            }
+        }
+        true
     }
 }
 

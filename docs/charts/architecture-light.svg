@@ -5,9 +5,9 @@
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#0969da"/>
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#0969da">01 · KERNEL</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2328">jianghu_core</text>
-    <line x1="16" y1="63" x2="198" y2="63" stroke="#e6ebf1" stroke-width="1"/>
-    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Fixed-point deterministic math</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">8-ch campaign &amp; 23-circuit DAG</text>
+    <line x1="16" y1="63" x2="198" y2="63" stroke="#d8dee4" stroke-width="1"/>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Integer u64::isqrt &amp; BTreeMap</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">WCAG UserOptions &amp; R70 SSOT</text>
     <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">AVX-512 &amp; Lisp-AOT rules</text>
   </g>
   <line x1="230" y1="75" x2="243" y2="75" stroke="#d0d7de" stroke-width="1.6"/>
@@ -17,10 +17,10 @@
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#8250df"/>
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#8250df">02 · WORLD</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2328">jianghu_world</text>
-    <line x1="16" y1="63" x2="198" y2="63" stroke="#e6ebf1" stroke-width="1"/>
+    <line x1="16" y1="63" x2="198" y2="63" stroke="#d8dee4" stroke-width="1"/>
     <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">23/23 circuits · 31/31 regions</text>
     <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">60 Hz ZeroClip BVH + FurnSDF</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">DSM FEM + SceneBvh critics</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">50/50 ArchViz interiors · FEM</text>
   </g>
   <line x1="470" y1="75" x2="483" y2="75" stroke="#d0d7de" stroke-width="1.6"/>
   <polygon points="487,75 481,71 481,79" fill="#57606a"/>
@@ -29,9 +29,9 @@
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#9a6700"/>
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#9a6700">03 · SIMULATION</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2328">jianghu_sim</text>
-    <line x1="16" y1="63" x2="198" y2="63" stroke="#e6ebf1" stroke-width="1"/>
+    <line x1="16" y1="63" x2="198" y2="63" stroke="#d8dee4" stroke-width="1"/>
     <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">20M CSR &amp; 100K SoA (0.073 ms)</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">32-src acoustics &amp; 8/8 SLM</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">8/8 wired campaign, exams, save</text>
     <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">16 Bosses · 10 Crypts · ACT</text>
   </g>
   <line x1="710" y1="75" x2="723" y2="75" stroke="#d0d7de" stroke-width="1.6"/>
@@ -41,10 +41,10 @@
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#1a7f37"/>
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#1a7f37">04 · CLIENT &amp; QA</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2328">jianghu_client</text>
-    <line x1="16" y1="63" x2="198" y2="63" stroke="#e6ebf1" stroke-width="1"/>
+    <line x1="16" y1="63" x2="198" y2="63" stroke="#d8dee4" stroke-width="1"/>
     <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Guoman Huijuan ↔ Photoreal</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">ZH-default UI · West Lake/Qinghe</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">642 Rust tests · R70 87.8%</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Pingjiang Tu · 70-icon atlas</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">723 Rust + 604 Py · R70 89.4%</text>
   </g>
   <rect x="12" y="152" width="936" height="26" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
   <text x="480" y="169" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">Rust 1.97.1 (Edition 2024)  ·  Bevy 0.20.1 Vulkan  ·  Blender 5.3 BC7/Zstd KTX2  ·  100% Local Offline Binary</text>

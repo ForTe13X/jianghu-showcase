@@ -516,6 +516,14 @@ pub fn sync_character_preview_studio(
     }
 }
 
+/// Computes the responsive `[C]` Character Drawer panel width inside a virtual viewport width,
+/// ensuring comfortable left/right breathing room on every display aspect (`16:10`/`3:2`/`4:3`/`720p`).
+#[cfg(test)]
+#[inline]
+pub(crate) fn drawer_panel_width(virtual_w: f32) -> f32 {
+    (virtual_w * 0.96).min(1240.0)
+}
+
 #[allow(clippy::too_many_lines)]
 pub fn spawn_character_drawer(
     commands: &mut Commands,
@@ -569,7 +577,9 @@ pub fn spawn_character_drawer(
             backdrop
                 .spawn((
                     Node {
-                        width: Val::Px(1240.0),
+                        width: Val::Percent(96.0),
+                        max_width: Val::Px(1240.0),
+                        max_height: Val::Percent(94.0),
                         flex_direction: FlexDirection::Column,
                         border: UiRect::all(Val::Px(1.5)),
                         border_radius: BorderRadius::all(Val::Px(4.0)),
@@ -770,6 +780,8 @@ pub fn spawn_character_drawer(
                             // --- LEFT HALF: Classic Tianlong Babu Paperdoll + Live 3D Hero Preview + Hover Exposition ---
                             body.spawn(Node {
                                 width: Val::Px(492.0),
+                                min_width: Val::Px(420.0),
+                                flex_shrink: 1.0,
                                 flex_direction: FlexDirection::Column,
                                 row_gap: Val::Px(10.0),
                                 ..default()
@@ -3886,5 +3898,38 @@ pub fn update_character_drawer_right(
     for (rm, mut txt) in &mut row_m_q {
         let (_, _, meta, _) = make_row(rm.0);
         txt.0 = meta;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vis18_character_drawer_never_clips_horizontally_across_16_10_3_2_4_3_and_720p() {
+        for (w, h) in [
+            (1024.0_f32, 768.0_f32), // 4:3
+            (1440.0, 960.0),         // 3:2
+            (1280.0, 720.0),         // 16:9 720p
+            (1280.0, 800.0),         // 16:10 Steam Deck
+            (1680.0, 1050.0),        // 16:10
+            (1920.0, 1200.0),        // 16:10 WUXGA
+            (1920.0, 1080.0),        // 16:9 1080p
+            (2560.0, 1600.0),        // 16:10 WQXGA
+            (3840.0, 2160.0),        // 16:9 4K
+        ] {
+            let scale = crate::hud::presentation::design_scale(w, h);
+            let virtual_w = w / scale;
+            let drawer_w = drawer_panel_width(virtual_w);
+            let margin_each_side = (virtual_w - drawer_w) * 0.5;
+            assert!(
+                drawer_w <= virtual_w - 32.0,
+                "drawer ({drawer_w:.1}px) clips or crowds virtual width ({virtual_w:.1}px) at {w}x{h}"
+            );
+            assert!(
+                margin_each_side >= 16.0,
+                "insufficient horizontal margin ({margin_each_side:.1}px) at {w}x{h}"
+            );
+        }
     }
 }

@@ -3,17 +3,20 @@
 //! systems run in normal play and in the recorder.
 
 pub(crate) mod bearing;
+#[allow(dead_code)]
 mod charts;
 mod combat;
 mod dialogue;
 mod ink;
 mod journey;
 mod labels;
+#[allow(dead_code)]
 mod map;
+mod minimap;
 mod notice;
 mod region;
 pub(crate) use notice::Feedback;
-mod presentation;
+pub(crate) mod presentation;
 mod target;
 pub(crate) use target::HudBossWrap;
 
@@ -23,10 +26,10 @@ use bevy::{
     prelude::*,
     text::{FontSize, FontSource},
 };
-use charts::Charts;
 use ink::Ink;
 pub(crate) use ink::pendant;
 use jianghu_world::SettlementScene;
+use minimap::MinimapCharts;
 pub(crate) use presentation::Panel;
 pub(crate) use presentation::Presentation;
 
@@ -156,9 +159,13 @@ mod tests {
         for (w, h) in [
             (640.0_f32, 360.0_f32),
             (960.0, 540.0),
+            (1024.0, 768.0),
             (1280.0_f32, 720.0_f32),
+            (1280.0, 800.0),
+            (1440.0, 960.0),
             (1600.0, 900.0),
             (1920.0, 1080.0),
+            (1920.0, 1200.0),
             (2560.0, 1080.0),
             (3840.0, 2160.0),
         ] {
@@ -406,6 +413,22 @@ impl Palette {
         ));
     }
     fn wash(&self, p: &mut ChildSpawnerCommands, from_right: bool, width: f32, height: f32) {
+        // Subtle obsidian-ink translucent scrim ensures bottom currency (`6420 文`), vitals,
+        // and corner controls remain crisp over bright sunlit plaster, water, or lanterns.
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(-12),
+                right: px(-12),
+                top: px(-6),
+                bottom: px(-6),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.032, 0.052, 0.058, 0.54)),
+            BorderColor::all(Color::srgba(0.76, 0.64, 0.40, 0.22)),
+        ));
         let mut brush = ImageNode::new(self.ink.wash.clone()).with_mode(NodeImageMode::Stretch);
         brush.flip_x = from_right;
         p.spawn((
@@ -443,7 +466,7 @@ pub fn spawn_hud(
         ui: asset_server.load("fonts/noto_sans_sc_ui.otf"),
         ink: Ink::new(images),
     };
-    let charts = Charts::new(images, scene);
+    let charts = MinimapCharts::new(images, scene);
     commands
         .spawn((
             Panel::Street,
@@ -458,7 +481,13 @@ pub fn spawn_hud(
             },
         ))
         .with_children(|root| {
-            map::spawn(root, &palette.ink, &charts);
+            minimap::spawn(
+                root,
+                &palette.title,
+                &palette.ui,
+                &palette.ink.needle,
+                &charts,
+            );
             journey::spawn(root, &palette);
             bearing::spawn(root, &palette, images);
             root.spawn((
@@ -497,7 +526,7 @@ pub fn spawn_hud(
 pub(crate) fn systems() -> ScheduleConfigs<ScheduleSystem> {
     (
         presentation::decide,
-        map::update,
+        minimap::update,
         journey::update,
         journey::debug,
         combat::update,

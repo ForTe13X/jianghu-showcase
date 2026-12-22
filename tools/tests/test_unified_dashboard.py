@@ -744,6 +744,69 @@ class TestGitInventoryAndSiblingParsing(unittest.TestCase):
         self.assertEqual(len(digests), 3)
         self.assertTrue(all(not d.present for d in digests))
 
+    def test_standalone_check_strict_passes_when_external_sibling_reports_absent_and_fails_on_repo_drift(self):
+        """Standalone clean clone without sibling Reports 74/75/76 passes byte-exact check, yet still fails on repo drift."""
+        snap = _build_snapshot()
+        with _make_scratch_dir() as td:
+            root = Path(td) / "standalone_repo"
+            root.mkdir()
+            fx = _populate_clean_fixture(root, snap)
+
+            # Populate a synthetic sibling reports directory for initial generation
+            sib_dir = Path(td) / "sibling_reports"
+            sib_dir.mkdir()
+            (sib_dir / "74-frontier-dual-gpu-slm-acoustics-poc.md").write_text(
+                "**Date:** `2026-12-14`\nSubsystem A `32` Moving Sources | **`0.04 ms`**\n",
+                encoding="utf-8",
+            )
+            (sib_dir / "75-swarm-v17-blakey-cinema-and-cc0-apose-chargen-v21.md").write_text(
+                "**Date:** `2026-12-15`\n`1M` synth in **`240.0 ms`**\n",
+                encoding="utf-8",
+            )
+            (sib_dir / "76-prod-v48-unified-progress-twomode-gameplay-and-gap-closure.md").write_text(
+                "**Date:** `2026-12-15`\n**Verdict:** **`124 / 124 PASS`** Harmonic Balance `96.18 / 100`\n",
+                encoding="utf-8",
+            )
+
+            out_md = fx["reports_dir"] / "UNIFIED_PROJECT_PROGRESS.md"
+            base_args = [
+                "--repo", str(root),
+                "--snapshot", str(fx["snapshot"]),
+                "--ledger-md", str(fx["ledger_md"]),
+                "--policy", str(fx["policy"]),
+                "--reports-dir", str(fx["reports_dir"]),
+                "--client-root", str(fx["client_src"]),
+                "--out", str(out_md),
+            ]
+            buf_gen = io.StringIO()
+            with contextlib.redirect_stdout(buf_gen):
+                rc_gen = upd.main(base_args + ["--sibling-reports-dir", str(sib_dir)])
+            self.assertEqual(rc_gen, 0, buf_gen.getvalue())
+            self.assertIn("**READ-ONLY OK**", out_md.read_text(encoding="utf-8"))
+
+            # Now run `--check --strict` with an ABSENT sibling reports dir (standalone clone) -> MUST PASS!
+            missing_sib = Path(td) / "does_not_exist_sibling"
+            buf_ok = io.StringIO()
+            with contextlib.redirect_stdout(buf_ok):
+                rc_ok = upd.main(base_args + ["--sibling-reports-dir", str(missing_sib), "--check", "--strict"])
+            self.assertEqual(rc_ok, 0, buf_ok.getvalue())
+            self.assertIn("standalone clone mode", buf_ok.getvalue())
+
+            # Negative control: mutate a repo-owned metric (critic report) -> MUST FAIL even in standalone mode!
+            zc = fx["reports_dir"] / "M99_ZEROCLIP_SDF_AUDIT.md"
+            zc.write_text(
+                zc.read_text(encoding="utf-8").replace(
+                    "| Mid-Sit Frame `f19` | `120` tris | **`0` tris** |",
+                    "| Mid-Sit Frame `f19` | `120` tris | **`3` tris** |",
+                ),
+                encoding="utf-8",
+            )
+            buf_fail = io.StringIO()
+            with contextlib.redirect_stdout(buf_fail):
+                rc_fail = upd.main(base_args + ["--sibling-reports-dir", str(missing_sib), "--check", "--strict"])
+            self.assertEqual(rc_fail, 1, "Standalone mode MUST STILL FAIL when a repo-owned metric drifts!")
+            self.assertIn("[FAIL]", buf_fail.getvalue())
+
     def test_commit_invariance_default_survives_commit_and_live_git_flag_is_opt_in(self):
         """Committing UNIFIED_PROJECT_PROGRESS.md must NOT self-invalidate `--check`."""
         snap = _build_snapshot()

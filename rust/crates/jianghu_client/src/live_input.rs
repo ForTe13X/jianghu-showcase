@@ -46,6 +46,7 @@ pub(super) struct Sample {
     next_order: bool,
     next_region: bool,
     next_activity: bool,
+    board_convoy: bool,
     salvage_target: Option<(usize, u64)>,
     slot: Option<Slot>,
 }
@@ -61,6 +62,17 @@ impl Sample {
         }
         if self.next_activity {
             intent.trigger_activity = Some(sim.player.active_activity as u8 % 13 + 1);
+        }
+        if self.board_convoy {
+            let (px, pz) = (sim.player.x_mm, sim.player.z_mm);
+            if let Some(id) = sim.empire_transit.nearest_convoy_in_region(
+                sim.scene.region_at(px, pz),
+                px,
+                pz,
+                12_000,
+            ) {
+                intent.convoy_action = Some((id, 1));
+            }
         }
         if let Some(i) = intent.salvage_stash_idx {
             let stash = &sim.hero_build.stash_gear;
@@ -145,7 +157,7 @@ pub(super) fn keyboard(
     let pressed = |key| keys.just_pressed(key);
     let plain = unmodified(keys);
     let control = ctrl(keys) && !alt(keys) && !keys.any_pressed([SuperLeft, SuperRight]);
-    let load = is_drawer && (ui.load_snapshot || control && pressed(KeyL));
+    let load = (control && pressed(KeyL)) || (is_drawer && ui.load_snapshot);
     let save = (plain || load) && pressed(F5) || is_drawer && ui.save_snapshot;
     let cycle = function_six(keys) == Some(FunctionSix::SelectSlot)
         || load && pressed(F6)
@@ -209,6 +221,7 @@ pub(super) fn keyboard(
         intent.companion_action = first(&[Digit1, Digit2, Digit3]).map(|i| 20 + i);
         intent.banquet_action = pressed(KeyB).then_some(20);
         intent.bounty_action = pressed(KeyJ).then_some(40);
+        sample.board_convoy = pressed(KeyV);
     } else if alt(keys) && !ctrl(keys) && !keys.any_pressed([SuperLeft, SuperRight]) {
         intent.trigger_activity = first(&[
             Digit1,
@@ -279,8 +292,16 @@ impl Slot {
                     let existing = SaveSnapshot::read_from_path(&dest)?;
                     sim.validate_save_snapshot(&existing)?;
                 }
-                sim.export_save_snapshot().write_to_path(&dest)?;
-                sim.push_log(format!("【已存角色与秘境 · 档{n}】世界进度不回溯"), gold);
+                sim.export_world_save_v2().write_to_path(&dest)?;
+                sim.push_log(
+                    format!(
+                        "【已存角色与世界 · 档{n}】{} · 第{}日 {}",
+                        sim.active_region.name_zh(),
+                        sim.day_count,
+                        sim.solar_shichen_zh()
+                    ),
+                    gold,
+                );
             }
             Self::Load(n) => {
                 let source = path(n);
@@ -328,6 +349,7 @@ impl InputBuffer {
                 || sample.intent.cycle_festival
                 || sample.intent.travel_region.is_some()
                 || sample.next_region
+                || sample.board_convoy
         })
     }
 
@@ -449,6 +471,7 @@ impl InputBuffer {
             || input.next_order
             || input.next_region
             || input.next_activity
+            || input.board_convoy
             || input.slot.is_some()
         {
             if self.pending.len() == Self::CAPACITY {

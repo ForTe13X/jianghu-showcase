@@ -263,20 +263,23 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Straight quay distance fallback + true DepthPrepass water column thickness over real submerged bed
     let use_z_bounds = water.bounds_z.x > -500.0;
     let edge_d = min(abs(xz.y - water.bounds_z.x), abs(xz.y - water.bounds_z.y));
-    var water_depth = select(1.15, clamp(edge_d * 0.55 + 0.14, 0.08, 2.2), use_z_bounds);
+    var water_depth = select(1.15, clamp(edge_d * 0.55, 0.0, 2.2), use_z_bounds);
 
     @if(DEPTH_PREPASS) {
         let bed_depth = prepass_depth(in.position, 0u);
-        if bed_depth > 0.0 {
+        if bed_depth > 0.0 && bed_depth < 0.999999 {
             let bed_world = position_ndc_to_world(frag_coord_to_ndc(vec4(in.position.xy, bed_depth, 1.0)));
             let dy = max(in.world_position.y - bed_world.y, 0.0);
             let dist = length(in.world_position.xyz - bed_world);
             let measured = select(dy, dist * 0.65, dy < 0.002 && dist > 0.02);
-            if measured > 0.005 && measured < 18.0 {
+            if measured >= 0.0 && measured < 18.0 {
                 water_depth = measured;
             }
         }
     }
+
+    // Effective shore depth smoothly reaches 0.0 right at sloped banks and straight stone quays
+    let shore_depth = select(water_depth, min(water_depth, edge_d * 0.48), use_z_bounds);
 
     // Beer-Lambert jade/silt volume absorption: red attenuates fast, jade-teal lingers cleanly
     let absorb_scale = select(1.0, water.deep_color.a, water.deep_color.a > 0.05);
@@ -287,7 +290,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let volume_scatter = mix(
         water.deep_color.rgb,
         water.shallow_color.rgb,
-        clamp(exp(-water_depth * 0.58) * 0.85 + swirl_fine * 0.18, 0.0, 1.0),
+        clamp(exp(-water_depth * 0.58) * 0.82 + swirl_fine * 0.16, 0.0, 1.0),
     );
 
     // Shallow underwater bed refraction via `view_transmission_texture` when enabled, or organic silt bed
@@ -315,63 +318,79 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         }
     }
 
-    let water_body = refracted_bed * transmittance + volume_scatter * (vec3(1.0) - transmittance);
+    // Natural wet-silt bank absorption softens the shallows so water blends into stone/earth banks
+    // instead of cutting a sharp luminous cyan seam along the shoreline!
+    let shallow_bank_blend = 1.0 - smoothstep(0.0, 0.38, shore_depth);
+    let silt_tint = vec3(0.068, 0.074, 0.062);
+    let water_body_raw = refracted_bed * transmittance + volume_scatter * (vec3(1.0) - transmittance);
+    let water_body = mix(water_body_raw, mix(water_body_raw * 0.72, silt_tint, 0.45), shallow_bank_blend * 0.75);
 
-    // Schlick Fresnel grazing sky & lantern reflection
+    // Schlick Fresnel grazing sky & lantern reflection (softened right at shallow edge contact)
     let ndotv = max(dot(world_n, pbr.V), 0.001);
     let f0 = 0.024;
-    let fresnel = f0 + (1.0 - f0) * pow(1.0 - ndotv, 5.0);
+    let fresnel = (f0 + (1.0 - f0) * pow(1.0 - ndotv, 5.0)) * smoothstep(0.0, 0.14, shore_depth);
 
     // Noise-warped organic shoreline / quay / alpine rapids foam (`bounds_z.z < 0.08` => serene lotus pool)
     let is_pool = water.bounds_z.z > 0.001 && water.bounds_z.z < 0.08;
-    let shore_warp = (value_noise(xz * 1.20) - 0.5) * 0.14
+    let shore_warp = (value_noise(xz * 1.15) - 0.5) * 0.14
         + (value_noise(xz * 3.10 + vec2(4.1, -2.7)) - 0.5) * 0.06;
-    let organic_depth = max(select(water_depth, min(water_depth, edge_d * 0.42), use_z_bounds) + shore_warp, 0.0);
-    let foam_limit = select(0.32, clamp(water.bounds_z.z * 0.52, 0.16, 0.58), water.bounds_z.z > 0.08);
-    let shore_factor = 1.0 - smoothstep(0.02, foam_limit, organic_depth);
-    let wave_lap = 0.5 + 0.5 * sin(organic_depth * 22.0 - t * 2.8 + n_ts.x * 3.6);
-    let f_tex = value_noise(xz * 3.4 + flow_dir * (t * 0.58)) * 0.65
-        + value_noise(xz * 8.6 - flow_dir * (t * 0.82)) * 0.35;
-    let shore_foam = smoothstep(0.40, 0.78, f_tex + wave_lap * 0.36) * shore_factor;
-    let wet_splash = (1.0 - smoothstep(0.0, 0.09, organic_depth)) * (0.26 + 0.24 * f_tex);
+    let organic_depth = max(shore_depth + shore_warp, 0.0);
+    let foam_limit = select(0.36, clamp(water.bounds_z.z * 0.56, 0.18, 0.62), water.bounds_z.z > 0.08);
+    // Taper foam cleanly to 0 at the hairline shore contact (`0..0.055 m`) so banks never show a hard white stripe
+    let contact_fade = smoothstep(0.0, 0.055, shore_depth);
+    let shore_factor = (1.0 - smoothstep(0.04, foam_limit, organic_depth)) * contact_fade;
+    let wave_lap = 0.5 + 0.5 * sin(organic_depth * 20.0 - t * 2.6 + n_ts.x * 3.4);
+    let f_tex = value_noise(xz * 3.4 + flow_dir * (t * 0.58)) * 0.62
+        + value_noise(xz * 8.6 - flow_dir * (t * 0.82)) * 0.38;
+    let shore_foam = smoothstep(0.46, 0.84, f_tex + wave_lap * 0.30) * shore_factor;
+    let lacy_collar = (1.0 - smoothstep(0.02, 0.16, organic_depth)) * contact_fade * smoothstep(0.48, 0.82, f_tex) * 0.36;
     // Natural alpine rapids whitewater streaks when flowing through curved mountain gorges
     let rapids_foam = select(
-        smoothstep(0.70, 0.92, swirl * 0.55 + swirl_fine * 0.45) * clamp(water.bounds_z.z * 0.55, 0.0, 0.55),
+        smoothstep(0.72, 0.93, swirl * 0.55 + swirl_fine * 0.45)
+            * clamp(water.bounds_z.z * 0.50, 0.0, 0.48)
+            * smoothstep(0.06, 0.30, shore_depth),
         0.0,
         use_z_bounds,
     );
-    let foam = select(clamp(shore_foam + wet_splash + rapids_foam, 0.0, 1.0), 0.0, is_pool);
+    let foam = select(clamp(shore_foam + lacy_collar + rapids_foam, 0.0, 1.0), 0.0, is_pool);
 
-    // Subtle sunlit specular sparkle riding wave crests
+    // Subtle sunlit specular sparkle riding wave crests (faded at shoreline contact)
     let sun_dir = normalize(vec3(0.52, 0.78, 0.34));
     let half_v = normalize(sun_dir + pbr.V);
-    let spec_spark = pow(max(dot(world_n, half_v), 0.0), 120.0) * 2.4 * (1.0 - foam * 0.85);
+    let spec_spark = pow(max(dot(world_n, half_v), 0.0), 120.0) * 1.45 * (1.0 - foam * 0.85) * contact_fade;
 
-    let foam_albedo = vec3(0.84, 0.88, 0.87);
-    let pool_albedo = mix(water_body, mix(water.shallow_color.rgb, water.deep_color.rgb, clamp(water_depth * 0.85, 0.18, 0.72)), 0.42)
-        + vec3(0.04, 0.16, 0.15) * caustic;
-    let lake_body = select(mix(water_body, foam_albedo, foam * 0.76), pool_albedo, is_pool);
+    let foam_albedo = vec3(0.76, 0.79, 0.76);
+    let pool_albedo = mix(water_body, mix(water.shallow_color.rgb, water.deep_color.rgb, clamp(water_depth * 0.85, 0.18, 0.72)), 0.38)
+        + vec3(0.03, 0.11, 0.10) * caustic * contact_fade;
+    let lake_body = select(mix(water_body, foam_albedo, foam * 0.54), pool_albedo, is_pool);
     let final_albedo = mix(lake_body * (1.0 - min(wash.w, 0.62)), foam_albedo, min(wash.z, 0.56));
 
     let base_alpha = clamp(
-        mix(0.56 + 0.38 * (1.0 - transmittance.r), 0.97, fresnel * 0.62 + foam * 0.72),
-        0.38,
-        0.98,
+        mix(0.48 + 0.44 * (1.0 - transmittance.r), 0.96, fresnel * 0.62 + foam * 0.58),
+        0.34,
+        0.96,
     );
-    let edge_feather = smoothstep(0.0, 0.16, organic_depth);
-    let natural_alpha = clamp(base_alpha * mix(0.28, 1.0, edge_feather) + foam * 0.22 * edge_feather, 0.26, 0.98);
-    let alpha = select(natural_alpha, clamp(mix(0.78, 0.94, fresnel * 0.55), 0.76, 0.95), is_pool);
+    // Smooth depth-absorbed shoreline feathering reaches near-zero alpha right at bank contact (eliminates hard seams!)
+    let shore_fade = smoothstep(0.0, 0.24, shore_depth);
+    let pool_fade = smoothstep(0.0, 0.14, water_depth);
+    let natural_alpha = clamp(base_alpha * shore_fade + foam * 0.16 * shore_fade, 0.02, 0.96);
+    let alpha = select(
+        natural_alpha,
+        clamp(mix(0.76, 0.93, fresnel * 0.55) * mix(0.20, 1.0, pool_fade), 0.12, 0.94),
+        is_pool,
+    );
 
     pbr.material.base_color = vec4(final_albedo, alpha);
-    let sparkle = final_albedo * 0.08 + vec3(0.86, 0.95, 0.92) * (spec_spark + caustic * 0.28);
+    // Remove artificial `final_albedo * 0.08` cyan self-emission; keep only subtle sunlit wave-crest sparkle
+    let sparkle = vec3(0.88, 0.92, 0.86) * (spec_spark * 0.45);
     pbr.material.emissive = vec4(select(sparkle, vec3(0.), lake), 1.0);
-    let usual = select(mix(0.055, 0.68, foam), 0.065, is_pool);
+    let usual = select(mix(0.075, 0.72, foam), 0.085, is_pool);
     let wind = 0.128 + 0.049 * swirl_fine + 0.016 * swirl;
     pbr.material.perceptual_roughness = select(usual,wind,lake) + min(wash.z, 0.42);
-    pbr.material.metallic = 0.04;
+    pbr.material.metallic = 0.02;
     // The lake already gets a second (screen space) reflection at
     // grazing incidence. Leave its dielectric reflectance near F0=0.022.
-    pbr.material.reflectance = vec3<f32>(select(clamp(0.46 + fresnel * 0.52, 0.25, 1.0), 0.37, lake));
+    pbr.material.reflectance = vec3<f32>(select(clamp(0.40 + fresnel * 0.48, 0.22, 0.92), 0.37, lake));
 
     var out: FragmentOutput;
     var lit = apply_pbr_lighting(pbr);
@@ -384,6 +403,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let crest_mask = smoothstep(0.46, 1.0, crest);
         let span = 0.68 + (1.22 + 0.88 * swirl_fine) * crest_mask * crest_mask;
         lit = vec4(lake_return(lit.rgb, 0.32, span), lit.a);
+    } else {
+        // Gentle specular shoulder on non-lake canals/rivers prevents harsh cyan-white glare under raking sun
+        lit = vec4(lake_return(lit.rgb, 0.42, 1.35), lit.a);
     }
     @if(VIEW_TRANSMISSION_TEXTURE && DEPTH_PREPASS) {
         if lake {

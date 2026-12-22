@@ -24,8 +24,10 @@ Usage (EN-first / ZH-aux):
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -52,7 +54,9 @@ DEFAULT_LEDGER_MD_PATH = DEFAULT_REPORTS_DIR / "M97_GAP_COMPLETION_LEDGER.md"
 DEFAULT_POLICY_PATH = REPO_ROOT / "tools" / "critic_policy.json"
 DEFAULT_CLIENT_SRC_DIR = REPO_ROOT / "rust" / "crates" / "jianghu_client" / "src"
 DEFAULT_OUTPUT_PATH = DEFAULT_REPORTS_DIR / "UNIFIED_PROJECT_PROGRESS.md"
-DEFAULT_SIBLING_REPORTS_DIR = Path(r"E:\Dev\Bevy\survival-lab-audit\reports")
+DEFAULT_SIBLING_REPORTS_DIR = Path(
+    os.environ.get("JIANGHU_SIBLING_REPORTS_DIR", r"E:\Dev\Bevy\survival-lab-audit\reports")
+)
 
 SIBLING_REPORT_SPECS: tuple[tuple[str, str, str, str], ...] = (
     (
@@ -513,6 +517,89 @@ def _extract_sibling_highlights(report_id: str, text: str) -> tuple[str, list[st
     return date_s, highlights
 
 
+_COMMITTED_SIBLING_ROW_RE = re.compile(
+    r"^\|\s*\*\*(Report \d+)\*\*\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*"
+    r"\*\*(READ-ONLY OK|UNAVAILABLE)\*\*\s*\|\s*(.+?)\s*\|$"
+)
+
+
+def parse_committed_sibling_reports(markdown_text: str) -> list[SiblingReportDigest] | None:
+    """
+    Parse Section 6.1 external sibling report rows from an existing committed dashboard.
+
+    Used strictly by `--check` on standalone clean clones where the external sibling
+    repository (`survival-lab-audit`) is absent on disk, so `--check` still verifies
+    100% byte-exact parity and digest integrity across every repo-owned governance
+    surface without false-failing due to missing external sibling files.
+    """
+    rows_by_id: dict[str, tuple[str, str, bool, list[str]]] = {}
+    for line in markdown_text.splitlines():
+        m = _COMMITTED_SIBLING_ROW_RE.match(line.strip())
+        if not m:
+            continue
+        rid, date_s, filename, avail, hl_raw = m.groups()
+        present = avail == "READ-ONLY OK"
+        highlights = (
+            [tok.strip() for tok in hl_raw.split(";") if tok.strip()]
+            if present and hl_raw.strip() != "(report not present at path)"
+            else []
+        )
+        rows_by_id[rid] = (date_s, filename, present, highlights)
+
+    reconstructed: list[SiblingReportDigest] = []
+    for report_id, expected_filename, title_en, title_zh in SIBLING_REPORT_SPECS:
+        row = rows_by_id.get(report_id)
+        if row is None or row[1] != expected_filename:
+            return None
+        date_s, filename, present, highlights = row
+        reconstructed.append(
+            SiblingReportDigest(
+                report_id=report_id,
+                filename=filename,
+                title_en=title_en,
+                title_zh=title_zh,
+                present=present,
+                date=date_s,
+                parsed_highlights=highlights,
+            )
+        )
+    return reconstructed
+
+
+def compute_dashboard_digest(
+    *,
+    snapshot: dict[str, Any],
+    progress_sync: ps.SyncCheckResult,
+    critic_result: cr.RatchetGateResult,
+    docs_gov: DocsGovernanceSummary,
+    freshness: FreshnessSummary,
+    git_inv: GitBranchInventory,
+    sibling_reports: list[SiblingReportDigest],
+) -> str:
+    """Compute the deterministic 16-hex SHA-256 provenance digest for dashboard inputs."""
+    digest_payload = {
+        "snapshot_hash": snapshot.get("state_hash_hex", ""),
+        "milestone_tag": snapshot.get("milestone_tag", ""),
+        "honest_bps": snapshot.get("rollup", {}).get("honest_overall_bps"),
+        "progress_sync_ok": progress_sync.ok,
+        "progress_sync_violations": progress_sync.violations,
+        "critic_ok": critic_result.ok,
+        "critic_axes": [(ev.rule.section, ev.rule.policy_key, ev.measured, ev.passed) for ev in critic_result.evaluations],
+        "docs_facts": docs_gov.facts,
+        "docs_findings": docs_gov.all_findings,
+        "docs_gaps": docs_gov.roster_gap_details,
+        "freshness_ok": freshness.ok,
+        "freshness_rows": freshness.rows,
+        "git_head": git_inv.head_short,
+        "git_upstream": git_inv.upstream_short,
+        "git_anchor": git_inv.anchor_short,
+        "git_commit_shas": [c.sha_short for c in git_inv.commits],
+        "sibling_present": [(s.report_id, s.present, s.date, s.parsed_highlights) for s in sibling_reports],
+    }
+    digest_bytes = json.dumps(digest_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(digest_bytes).hexdigest()[:16]
+
+
 def collect_sibling_reports(sibling_dir: Path | None) -> list[SiblingReportDigest]:
     """Read-only extraction of verified metrics from sibling Reports 74, 75, 76."""
     digests: list[SiblingReportDigest] = []
@@ -723,27 +810,15 @@ def collect_dashboard_data(
             f"通过 — 全仓 {core_total}/{core_total} 核心治理门禁与活文档零漂移"
         )
 
-    digest_payload = {
-        "snapshot_hash": snapshot.get("state_hash_hex", ""),
-        "milestone_tag": snapshot.get("milestone_tag", ""),
-        "honest_bps": snapshot.get("rollup", {}).get("honest_overall_bps"),
-        "progress_sync_ok": progress_sync.ok,
-        "progress_sync_violations": progress_sync.violations,
-        "critic_ok": critic_result.ok,
-        "critic_axes": [(ev.rule.section, ev.rule.policy_key, ev.measured, ev.passed) for ev in critic_result.evaluations],
-        "docs_facts": docs_gov.facts,
-        "docs_findings": docs_gov.all_findings,
-        "docs_gaps": docs_gov.roster_gap_details,
-        "freshness_ok": freshness.ok,
-        "freshness_rows": freshness.rows,
-        "git_head": git_inv.head_short,
-        "git_upstream": git_inv.upstream_short,
-        "git_anchor": git_inv.anchor_short,
-        "git_commit_shas": [c.sha_short for c in git_inv.commits],
-        "sibling_present": [(s.report_id, s.present, s.date, s.parsed_highlights) for s in sibling_reports],
-    }
-    digest_bytes = json.dumps(digest_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    dashboard_digest = hashlib.sha256(digest_bytes).hexdigest()[:16]
+    dashboard_digest = compute_dashboard_digest(
+        snapshot=snapshot,
+        progress_sync=progress_sync,
+        critic_result=critic_result,
+        docs_gov=docs_gov,
+        freshness=freshness,
+        git_inv=git_inv,
+        sibling_reports=sibling_reports,
+    )
 
     return DashboardData(
         snapshot_valid=snapshot_valid,
@@ -1145,14 +1220,46 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[FAIL] Dashboard missing at {args.out}")
             return 1
         existing = args.out.read_text(encoding="utf-8")
-        if existing != markdown:
-            print(f"[FAIL] Dashboard drift detected at {args.out} (digest={data.dashboard_digest})")
-            return 1
-        print(
-            f"[PASS] Unified Dashboard byte-exact at {args.out} | "
-            f"Verdict={data.overall_verdict_code} | Core={data.core_verdict_code} ({data.core_passed}/{data.core_total}) | "
-            f"Digest={data.dashboard_digest}"
-        )
+        if existing == markdown:
+            print(
+                f"[PASS] Unified Dashboard byte-exact at {args.out} | "
+                f"Verdict={data.overall_verdict_code} | Core={data.core_verdict_code} ({data.core_passed}/{data.core_total}) | "
+                f"Digest={data.dashboard_digest}"
+            )
+        else:
+            # Standalone clean-clone resilience: when external sibling Reports 74/75/76
+            # are absent on disk, preserve ONLY the committed Section 6.1 sibling rows
+            # and verify 100% byte-exact parity + digest across every repo-owned surface.
+            standalone_matched = False
+            standalone_data = data
+            if all(not sr.present for sr in data.sibling_reports):
+                committed_siblings = parse_committed_sibling_reports(existing)
+                if committed_siblings is not None and any(sr.present for sr in committed_siblings):
+                    standalone_digest = compute_dashboard_digest(
+                        snapshot=data.snapshot,
+                        progress_sync=data.progress_sync,
+                        critic_result=data.critic_ratchet,
+                        docs_gov=data.docs_gov,
+                        freshness=data.freshness,
+                        git_inv=data.git_inventory,
+                        sibling_reports=committed_siblings,
+                    )
+                    standalone_data = dataclasses.replace(
+                        data,
+                        sibling_reports=committed_siblings,
+                        dashboard_digest=standalone_digest,
+                    )
+                    if existing == render_dashboard_markdown(standalone_data):
+                        standalone_matched = True
+            if standalone_matched:
+                print(
+                    f"[PASS] Unified Dashboard byte-exact (standalone clone mode: external sibling reports 74/75/76 unavailable) at {args.out} | "
+                    f"Verdict={standalone_data.overall_verdict_code} | Core={standalone_data.core_verdict_code} "
+                    f"({standalone_data.core_passed}/{standalone_data.core_total}) | Digest={standalone_data.dashboard_digest}"
+                )
+            else:
+                print(f"[FAIL] Dashboard drift detected at {args.out} (digest={data.dashboard_digest})")
+                return 1
     else:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(markdown, encoding="utf-8", newline="\n")

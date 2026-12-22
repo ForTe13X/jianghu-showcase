@@ -385,9 +385,9 @@ pub fn init_vfx(
         ..default()
     });
     let white_hot_mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        emissive: LinearRgba::new(11.5, 11.0, 10.2, 1.0),
-        alpha_mode: AlphaMode::Add,
+        base_color: Color::srgba(1.0, 0.96, 0.88, 0.82),
+        emissive: LinearRgba::new(2.85, 2.55, 2.05, 1.0),
+        alpha_mode: AlphaMode::Blend,
         unlit: true,
         cull_mode: None,
         ..default()
@@ -725,6 +725,32 @@ pub fn init_vfx(
     });
 }
 
+/// Hue-preserving soft HDR peak limiter so combat VFX rings, ribbons & shells retain saturated
+/// Song ink/mineral pigment under AgX without clipping plaza arenas to blinding whiteout.
+#[inline]
+pub fn calibrate_vfx_hdr_rgb(rgb: [f32; 3], max_peak: f32) -> [f32; 3] {
+    let limit = max_peak.max(0.25);
+    let r = rgb[0].max(0.0);
+    let g = rgb[1].max(0.0);
+    let b = rgb[2].max(0.0);
+    let peak = r.max(g).max(b);
+    if peak <= limit || peak <= 1e-5 {
+        return [r, g, b];
+    }
+    let scale = limit / peak;
+    [r * scale, g * scale, b * scale]
+}
+
+/// Calibrates transient combat `FlashPointLight` lumens into the physical EV100 envelope
+/// (`16k..140k lm`) so multi-skill strikes accentuate nearby stonework without whiteout flash.
+#[inline]
+pub fn calibrate_vfx_flash_lumens(raw_peak: f32) -> f32 {
+    if raw_peak <= 0.0 {
+        return 0.0;
+    }
+    (raw_peak * 0.36).clamp(16_000.0, 140_000.0)
+}
+
 fn hdr_mat(
     materials: &mut Assets<StandardMaterial>,
     c: [f32; 3],
@@ -732,10 +758,16 @@ fn hdr_mat(
     alpha: f32,
     additive: bool,
 ) -> Handle<StandardMaterial> {
-    const EV_BOOST: f32 = 1.05;
+    let max_hdr = if additive { 3.1 } else { 3.6 };
+    let clamped = calibrate_vfx_hdr_rgb([h[0] * 0.88, h[1] * 0.88, h[2] * 0.88], max_hdr);
+    let eff_alpha = if additive {
+        (alpha * 0.72).clamp(0.08, 0.76)
+    } else {
+        alpha.clamp(0.08, 0.94)
+    };
     materials.add(StandardMaterial {
-        base_color: Color::srgba(c[0], c[1], c[2], alpha),
-        emissive: LinearRgba::new(h[0] * EV_BOOST, h[1] * EV_BOOST, h[2] * EV_BOOST, 1.0),
+        base_color: Color::srgba(c[0], c[1], c[2], eff_alpha),
+        emissive: LinearRgba::new(clamped[0], clamped[1], clamped[2], 1.0),
         alpha_mode: if additive {
             AlphaMode::Add
         } else {
@@ -758,18 +790,42 @@ fn wuxia_brush_mat(
     radial: bool,
     base_cut: f32,
 ) -> Handle<WuxiaVfxMaterial> {
-    const EV_BOOST: f32 = 0.92;
+    let clamped = calibrate_vfx_hdr_rgb(
+        [hdr_rgb[0] * 0.82, hdr_rgb[1] * 0.82, hdr_rgb[2] * 0.82],
+        2.9,
+    );
     wuxia_mats.add(WuxiaVfxMaterial {
         fx: WuxiaVfxParams {
-            core_hdr: Vec4::new(
-                hdr_rgb[0] * EV_BOOST,
-                hdr_rgb[1] * EV_BOOST,
-                hdr_rgb[2] * EV_BOOST,
-                alpha,
-            ),
+            core_hdr: Vec4::new(clamped[0], clamped[1], clamped[2], alpha.clamp(0.10, 0.94)),
             rim_color: Vec4::new(rim_rgb[0], rim_rgb[1], rim_rgb[2], ink_width),
             scroll_params: Vec4::new(scroll[0], scroll[1], scroll[2], 0.0),
             shape_params: Vec4::new(base_cut, if radial { 1.0 } else { 0.0 }, 0.08, 0.0),
+        },
+    })
+}
+
+/// Mode-7 soft Fresnel ink-ribbon translucent energy shell (`wuxia_vfx.wesl`) replacing opaque
+/// additive spheres/domes so combat silhouettes and plaza paving stay crisp and readable.
+#[allow(clippy::too_many_arguments)]
+pub fn wuxia_fresnel_shell_mat(
+    wuxia_mats: &mut Assets<WuxiaVfxMaterial>,
+    hdr_rgb: [f32; 3],
+    alpha: f32,
+    ink_rim_rgb: [f32; 3],
+    ink_width: f32,
+    scroll: [f32; 3],
+    base_cut: f32,
+) -> Handle<WuxiaVfxMaterial> {
+    let clamped = calibrate_vfx_hdr_rgb(
+        [hdr_rgb[0] * 0.72, hdr_rgb[1] * 0.72, hdr_rgb[2] * 0.72],
+        2.4,
+    );
+    wuxia_mats.add(WuxiaVfxMaterial {
+        fx: WuxiaVfxParams {
+            core_hdr: Vec4::new(clamped[0], clamped[1], clamped[2], alpha.clamp(0.16, 0.78)),
+            rim_color: Vec4::new(ink_rim_rgb[0], ink_rim_rgb[1], ink_rim_rgb[2], ink_width),
+            scroll_params: Vec4::new(scroll[0], scroll[1], scroll[2], 0.0),
+            shape_params: Vec4::new(base_cut, 7.0, 0.18, 0.0),
         },
     })
 }
@@ -801,19 +857,20 @@ pub fn drain_and_spawn_vfx(
                 (myth.core_hdr[1] / max_c).clamp(0.15, 1.0),
                 (myth.core_hdr[2] / max_c).clamp(0.15, 1.0),
             );
+            let myth_lumens = calibrate_vfx_flash_lumens(myth.flash_lumens * 0.55);
             commands.spawn((
                 PointLight {
                     color: light_rgb,
-                    intensity: myth.flash_lumens,
-                    range: myth.flash_range_m,
+                    intensity: myth_lumens,
+                    range: myth.flash_range_m.min(18.0),
                     shadow_maps_enabled: false,
                     ..default()
                 },
                 Transform::from_translation(pos + Vec3::Y * 1.45),
                 FlashPointLight {
                     age: 0.0,
-                    lifetime: 0.42,
-                    peak_intensity: myth.flash_lumens,
+                    lifetime: 0.36,
+                    peak_intensity: myth_lumens,
                 },
             ));
         }
@@ -1549,12 +1606,22 @@ pub fn drain_and_spawn_vfx(
                         },
                     ))
                     .with_children(|p| {
-                        let dome_mat = hdr_mat(
+                        // Soft Fresnel ink-ribbon translucent Qi shell (zero whiteout dome!)
+                        let dome_shell = wuxia_fresnel_shell_mat(
+                            &mut wuxia_mats,
+                            [h[0] * 0.65, h[1] * 0.62, h[2] * 0.58],
+                            0.62,
+                            [0.03, 0.025, 0.02],
+                            0.24,
+                            [2.6, 1.8, 4.8],
+                            0.14,
+                        );
+                        let soft_ring_mat = hdr_mat(
                             &mut materials,
                             ev.color_rgb,
-                            [h[0] * 0.55, h[1] * 0.55, h[2] * 0.55],
-                            0.34,
-                            true,
+                            [h[0] * 0.58, h[1] * 0.58, h[2] * 0.58],
+                            0.58,
+                            false,
                         );
                         p.spawn((
                             Mesh3d(assets.decal_quad.clone()),
@@ -1570,23 +1637,33 @@ pub fn drain_and_spawn_vfx(
                         ));
                         p.spawn((
                             Mesh3d(assets.sphere.clone()),
-                            MeshMaterial3d(dome_mat),
-                            Transform::from_xyz(0.0, 0.32, 0.0)
+                            MeshMaterial3d(dome_shell.clone()),
+                            AnimatedWuxiaMat {
+                                handle: dome_shell,
+                                age: 0.0,
+                                lifetime: 0.56,
+                                base_cut: 0.14,
+                            },
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, 0.34, 0.0)
                                 .with_scale(Vec3::new(0.76, 0.58, 0.76)),
                         ));
                         p.spawn((
                             Mesh3d(assets.ring_thick.clone()),
-                            MeshMaterial3d(core_mat.clone()),
+                            MeshMaterial3d(soft_ring_mat.clone()),
+                            NotShadowCaster,
                             Transform::from_xyz(0.0, 0.08, 0.0).with_scale(Vec3::splat(1.04)),
                         ));
                         p.spawn((
-                            Mesh3d(assets.ring_thin.clone()),
+                            Mesh3d(assets.ring_razor.clone()),
                             MeshMaterial3d(assets.white_hot_mat.clone()),
+                            NotShadowCaster,
                             Transform::from_xyz(0.0, 0.44, 0.0).with_scale(Vec3::splat(0.84)),
                         ));
                         p.spawn((
-                            Mesh3d(assets.ring_thin.clone()),
-                            MeshMaterial3d(core_mat.clone()),
+                            Mesh3d(assets.ring_razor.clone()),
+                            MeshMaterial3d(soft_ring_mat),
+                            NotShadowCaster,
                             Transform::from_xyz(0.0, 0.82, 0.0).with_scale(Vec3::splat(0.58)),
                         ));
                     });
@@ -1715,16 +1792,22 @@ pub fn drain_and_spawn_vfx(
                     });
             }
             SimVfxKind::PropShatterPuff => {
-                let soft_puff = hdr_mat(
-                    &mut materials,
-                    ev.color_rgb,
+                let puff_shell = wuxia_fresnel_shell_mat(
+                    &mut wuxia_mats,
                     if ev.empowered {
-                        [4.5, 2.0, 0.5]
+                        [2.4, 1.1, 0.32]
                     } else {
-                        [0.22, 0.18, 0.14]
+                        [
+                            ev.color_rgb[0] * 0.65,
+                            ev.color_rgb[1] * 0.62,
+                            ev.color_rgb[2] * 0.56,
+                        ]
                     },
-                    if ev.empowered { 0.65 } else { 0.34 },
-                    ev.empowered,
+                    if ev.empowered { 0.56 } else { 0.38 },
+                    [0.05, 0.04, 0.035],
+                    0.22,
+                    [2.2, 1.6, 5.2],
+                    0.18,
                 );
                 commands
                     .spawn((
@@ -1751,7 +1834,13 @@ pub fn drain_and_spawn_vfx(
                         ));
                         p.spawn((
                             Mesh3d(assets.sphere.clone()),
-                            MeshMaterial3d(soft_puff),
+                            MeshMaterial3d(puff_shell.clone()),
+                            AnimatedWuxiaMat {
+                                handle: puff_shell,
+                                age: 0.0,
+                                lifetime: 0.22,
+                                base_cut: 0.18,
+                            },
                             NotShadowCaster,
                             Transform::from_scale(Vec3::new(0.45, 0.32, 0.45)),
                         ));
@@ -2625,12 +2714,27 @@ pub fn drain_and_spawn_vfx(
                                 .with_rotation(Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2))
                                 .with_scale(Vec3::new(1.12, beam_len + 0.4, 1.12)),
                         ));
-                        // Blazing muzzle flare core sphere right in front of caster
+                        // Soft Fresnel ink-ribbon muzzle flare shell right in front of caster
+                        let muzzle_shell = wuxia_fresnel_shell_mat(
+                            &mut wuxia_mats,
+                            [2.6, 1.35, 0.48],
+                            0.64,
+                            [0.14, 0.03, 0.02],
+                            0.20,
+                            [4.2, -2.6, 5.4],
+                            0.14,
+                        );
                         b.spawn((
                             Mesh3d(assets.sphere.clone()),
-                            MeshMaterial3d(core_white),
+                            MeshMaterial3d(muzzle_shell.clone()),
+                            AnimatedWuxiaMat {
+                                handle: muzzle_shell,
+                                age: 0.0,
+                                lifetime: 0.42,
+                                base_cut: 0.14,
+                            },
                             NotShadowCaster,
-                            Transform::from_xyz(0.75, 0.0, 0.0).with_scale(Vec3::splat(0.95)),
+                            Transform::from_xyz(0.75, 0.0, 0.0).with_scale(Vec3::splat(0.86)),
                         ));
                         // 6 crisp hollow high-caliber recoil shockwave rings floating clear above floor!
                         for k in 0..6 {
@@ -3597,12 +3701,13 @@ fn spawn_flash(
     range: f32,
     lifetime: f32,
 ) {
-    let scaled_peak = peak * 4.0;
+    let scaled_peak = calibrate_vfx_flash_lumens(peak);
     commands.spawn((
         PointLight {
             color: Color::srgb(rgb[0], rgb[1], rgb[2]),
             intensity: scaled_peak,
-            range,
+            range: range.min(18.0),
+            shadow_maps_enabled: false,
             ..default()
         },
         Transform::from_translation(pos),
@@ -4887,5 +4992,49 @@ pub fn sync_substance_pools(
         assets
             .spawned_pools
             .insert(pool.id, (root_ent, pool.kind, surf_mat, plume_mat_h));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vfx_hdr_calibration_preserves_hue_and_prevents_whiteout() {
+        let clamped = calibrate_vfx_hdr_rgb([11.5, 4.6, 1.15], 3.1);
+        assert!((clamped[0] - 3.1).abs() < 1e-4);
+        // Hue ratios preserved identically (`r:g:b = 10:4:1`)
+        assert!(((clamped[0] / clamped[1]) - (11.5 / 4.6)).abs() < 1e-4);
+        assert!(((clamped[0] / clamped[2]) - (11.5 / 1.15)).abs() < 1e-4);
+
+        let untouched = calibrate_vfx_hdr_rgb([0.6, 1.8, 1.2], 3.1);
+        assert_eq!(untouched, [0.6, 1.8, 1.2]);
+    }
+
+    #[test]
+    fn vfx_flash_lumens_stay_bounded_below_whiteout_envelope() {
+        // Previously `1_050_000 * 4.0 = 4_200_000` lm blinded the entire plaza
+        assert!(calibrate_vfx_flash_lumens(1_050_000.0) <= 140_000.0);
+        assert!(calibrate_vfx_flash_lumens(340_000.0) <= 140_000.0);
+        assert!(calibrate_vfx_flash_lumens(90_000.0) >= 16_000.0);
+        assert_eq!(calibrate_vfx_flash_lumens(0.0), 0.0);
+    }
+
+    #[test]
+    fn fresnel_ink_shell_material_uses_mode_7_and_capped_hdr() {
+        let mut wuxia_mats = Assets::<WuxiaVfxMaterial>::default();
+        let h = wuxia_fresnel_shell_mat(
+            &mut wuxia_mats,
+            [9.0, 6.0, 2.0],
+            0.95,
+            [0.03, 0.02, 0.02],
+            0.24,
+            [2.6, 1.8, 4.8],
+            0.14,
+        );
+        let mat = wuxia_mats.get(&h).unwrap();
+        assert!((mat.fx.shape_params.y - 7.0).abs() < 1e-5);
+        assert!(mat.fx.core_hdr.x <= 2.41);
+        assert!(mat.fx.core_hdr.w <= 0.78);
     }
 }

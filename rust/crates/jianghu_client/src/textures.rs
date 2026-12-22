@@ -215,21 +215,62 @@ impl MaterialExtension for BotaniqWindExt {
 
 pub type BotaniqWindMaterial = ExtendedMaterial<StandardMaterial, BotaniqWindExt>;
 
+use std::path::Path;
+
+use crate::ktx2_runtime::{PbrDiskResolution, active_asset_root, resolve_pbr_asset_path};
+
+/// Startup PBR & prop inventory logged as `[jianghu_pbr]` (`unavailable` must always be `0`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PbrStartupInventory {
+    pub disk_files: usize,
+    pub portable_files: usize,
+    pub procedural_fallbacks: usize,
+    pub unavailable: usize,
+}
+
 #[derive(Clone)]
 pub struct PbrTriple {
     pub diffuse: Handle<Image>,
     pub normal: Handle<Image>,
     pub arm: Handle<Image>,
+    diffuse_from_server: bool,
+    normal_from_server: bool,
+    arm_from_server: bool,
 }
 
 impl PbrTriple {
-    fn load(asset_server: &AssetServer, stem: &str, diff_suffix: &str) -> Self {
-        Self::load_mode(asset_server, stem, diff_suffix, ImageAddressMode::Repeat)
-    }
-
-    fn load_clamped(asset_server: &AssetServer, stem: &str, diff_suffix: &str) -> Self {
+    fn load(
+        asset_server: &AssetServer,
+        images: &mut Assets<Image>,
+        asset_root: &Path,
+        inventory: &mut PbrStartupInventory,
+        stem: &str,
+        diff_suffix: &str,
+    ) -> Self {
         Self::load_mode(
             asset_server,
+            images,
+            asset_root,
+            inventory,
+            stem,
+            diff_suffix,
+            ImageAddressMode::Repeat,
+        )
+    }
+
+    fn load_clamped(
+        asset_server: &AssetServer,
+        images: &mut Assets<Image>,
+        asset_root: &Path,
+        inventory: &mut PbrStartupInventory,
+        stem: &str,
+        diff_suffix: &str,
+    ) -> Self {
+        Self::load_mode(
+            asset_server,
+            images,
+            asset_root,
+            inventory,
             stem,
             diff_suffix,
             ImageAddressMode::ClampToEdge,
@@ -238,40 +279,147 @@ impl PbrTriple {
 
     fn load_mode(
         asset_server: &AssetServer,
+        images: &mut Assets<Image>,
+        asset_root: &Path,
+        inventory: &mut PbrStartupInventory,
         stem: &str,
         diff_suffix: &str,
         mode: ImageAddressMode,
     ) -> Self {
-        let diff_path = if diff_suffix.is_empty() {
-            format!("pbr/{stem}.ktx2")
+        let diff_rel = if diff_suffix.is_empty() {
+            format!("{stem}.ktx2")
         } else {
-            format!("pbr/{stem}-{diff_suffix}.ktx2")
+            format!("{stem}-{diff_suffix}.ktx2")
         };
-        Self {
-            diffuse: load_ktx2(asset_server, diff_path, true, mode),
-            normal: load_ktx2(asset_server, format!("pbr/{stem}-nor_gl.ktx2"), false, mode),
-            arm: load_ktx2(asset_server, format!("pbr/{stem}-arm.ktx2"), false, mode),
-        }
+        let norm_rel = format!("{stem}-nor_gl.ktx2");
+        let arm_rel = format!("{stem}-arm.ktx2");
+        Self::load_resolved(
+            asset_server,
+            images,
+            asset_root,
+            inventory,
+            stem,
+            &diff_rel,
+            &norm_rel,
+            &arm_rel,
+            mode,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn load_custom(
         asset_server: &AssetServer,
+        images: &mut Assets<Image>,
+        asset_root: &Path,
+        inventory: &mut PbrStartupInventory,
         diff: &str,
         norm: &str,
         arm: &str,
         mode: ImageAddressMode,
     ) -> Self {
+        Self::load_resolved(
+            asset_server,
+            images,
+            asset_root,
+            inventory,
+            diff,
+            &format!("{diff}.ktx2"),
+            &format!("{norm}.ktx2"),
+            &format!("{arm}.ktx2"),
+            mode,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn load_resolved(
+        asset_server: &AssetServer,
+        images: &mut Assets<Image>,
+        asset_root: &Path,
+        inventory: &mut PbrStartupInventory,
+        stem: &str,
+        diff_rel: &str,
+        norm_rel: &str,
+        arm_rel: &str,
+        mode: ImageAddressMode,
+    ) -> Self {
+        let diff_res = resolve_pbr_asset_path(asset_root, diff_rel);
+        let norm_res = resolve_pbr_asset_path(asset_root, norm_rel);
+        let arm_res = resolve_pbr_asset_path(asset_root, arm_rel);
+
+        let needs_fallback = matches!(diff_res, PbrDiskResolution::Missing)
+            || matches!(norm_res, PbrDiskResolution::Missing)
+            || matches!(arm_res, PbrDiskResolution::Missing);
+        let mut fallback = needs_fallback.then(|| pbr_fallback::synthesize_pbr_triple(stem, mode));
+
+        let (diffuse, diffuse_from_server) = match diff_res {
+            PbrDiskResolution::NativeDisk(rel) => {
+                inventory.disk_files += 1;
+                (load_ktx2(asset_server, rel, true, mode), true)
+            }
+            PbrDiskResolution::PortableDropIn(rel) => {
+                inventory.portable_files += 1;
+                (load_ktx2(asset_server, rel, true, mode), true)
+            }
+            PbrDiskResolution::Missing => {
+                inventory.procedural_fallbacks += 1;
+                let img = fallback
+                    .as_mut()
+                    .map(|fb| fb.diffuse.clone())
+                    .unwrap_or_else(|| pbr_fallback::synthesize_pbr_triple(stem, mode).diffuse);
+                (images.add(img), false)
+            }
+        };
+        let (normal, normal_from_server) = match norm_res {
+            PbrDiskResolution::NativeDisk(rel) => {
+                inventory.disk_files += 1;
+                (load_ktx2(asset_server, rel, false, mode), true)
+            }
+            PbrDiskResolution::PortableDropIn(rel) => {
+                inventory.portable_files += 1;
+                (load_ktx2(asset_server, rel, false, mode), true)
+            }
+            PbrDiskResolution::Missing => {
+                inventory.procedural_fallbacks += 1;
+                let img = fallback
+                    .as_mut()
+                    .map(|fb| fb.normal.clone())
+                    .unwrap_or_else(|| pbr_fallback::synthesize_pbr_triple(stem, mode).normal);
+                (images.add(img), false)
+            }
+        };
+        let (arm, arm_from_server) = match arm_res {
+            PbrDiskResolution::NativeDisk(rel) => {
+                inventory.disk_files += 1;
+                (load_ktx2(asset_server, rel, false, mode), true)
+            }
+            PbrDiskResolution::PortableDropIn(rel) => {
+                inventory.portable_files += 1;
+                (load_ktx2(asset_server, rel, false, mode), true)
+            }
+            PbrDiskResolution::Missing => {
+                inventory.procedural_fallbacks += 1;
+                let img = fallback
+                    .take()
+                    .map(|fb| fb.arm)
+                    .unwrap_or_else(|| pbr_fallback::synthesize_pbr_triple(stem, mode).arm);
+                (images.add(img), false)
+            }
+        };
         Self {
-            diffuse: load_ktx2(asset_server, format!("pbr/{diff}.ktx2"), true, mode),
-            normal: load_ktx2(asset_server, format!("pbr/{norm}.ktx2"), false, mode),
-            arm: load_ktx2(asset_server, format!("pbr/{arm}.ktx2"), false, mode),
+            diffuse,
+            normal,
+            arm,
+            diffuse_from_server,
+            normal_from_server,
+            arm_from_server,
         }
     }
 
     pub fn is_loaded(&self, asset_server: &AssetServer) -> bool {
-        asset_server.is_loaded_with_dependencies(self.diffuse.id())
-            && asset_server.is_loaded_with_dependencies(self.normal.id())
-            && asset_server.is_loaded_with_dependencies(self.arm.id())
+        (!self.diffuse_from_server || asset_server.is_loaded_with_dependencies(self.diffuse.id()))
+            && (!self.normal_from_server
+                || asset_server.is_loaded_with_dependencies(self.normal.id()))
+            && (!self.arm_from_server || asset_server.is_loaded_with_dependencies(self.arm.id()))
     }
 
     pub fn to_material(
@@ -487,6 +635,8 @@ pub struct ProceduralTextures {
     pub mud_track_a: PbrTriple,
     pub puddle_a: PbrTriple,
     pub water_normal: Handle<Image>,
+    water_normal_from_server: bool,
+    pub pbr_inventory: PbrStartupInventory,
     // Procedural specialty textures & calligraphic alpha masks
     pub celadon_tile: Handle<Image>,
     pub lattice_window: Handle<Image>,
@@ -743,9 +893,11 @@ pub struct ProceduralTextures {
     pub prop_stoneware: Handle<WorldAsset>,
     pub prop_marsh_rug: Handle<WorldAsset>,
     pub prop_river_print: Handle<WorldAsset>,
+    props_from_server: [bool; 4],
 }
 
 mod loading;
+pub(crate) mod pbr_fallback;
 
 /// The geometry survey reads scene zero of the same assets as the
 /// streamed settlement. Keep the local stem and root together here.
@@ -773,117 +925,725 @@ impl ProceduralTextures {
         offscreen: bool,
     ) -> (Self, Result<(), String>) {
         use jianghu_world::linan::fittings::Fixture;
+        let asset_root = active_asset_root();
+        let mut inventory = PbrStartupInventory::default();
         let models = loading::Models::new(asset_server, offscreen);
         let site = |kind| models.load(GltfAssetLabel::Scene(0).from_asset(lake_asset(kind)));
         let glb = |name: &str| {
             models.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{name}.glb")))
         };
-        let prop_glb = |name: &str| {
-            models.load(GltfAssetLabel::Scene(0).from_asset(format!("pbr/props/{name}.glb")))
-        };
+        let load_prop_glb =
+            |name: &str, inventory: &mut PbrStartupInventory| -> (Handle<WorldAsset>, bool) {
+                match resolve_pbr_asset_path(&asset_root, &format!("props/{name}.glb")) {
+                    PbrDiskResolution::NativeDisk(rel) => {
+                        inventory.disk_files += 1;
+                        (models.load(GltfAssetLabel::Scene(0).from_asset(rel)), true)
+                    }
+                    PbrDiskResolution::PortableDropIn(rel) => {
+                        inventory.portable_files += 1;
+                        (models.load(GltfAssetLabel::Scene(0).from_asset(rel)), true)
+                    }
+                    PbrDiskResolution::Missing => {
+                        inventory.procedural_fallbacks += 1;
+                        (
+                            pbr_fallback::synthesize_fallback_prop_world(name, asset_server),
+                            false,
+                        )
+                    }
+                }
+            };
+        let (water_normal, water_normal_from_server) =
+            match resolve_pbr_asset_path(&asset_root, "water-nor_gl.ktx2") {
+                PbrDiskResolution::NativeDisk(rel) => {
+                    inventory.disk_files += 1;
+                    (
+                        load_ktx2(asset_server, rel, false, ImageAddressMode::Repeat),
+                        true,
+                    )
+                }
+                PbrDiskResolution::PortableDropIn(rel) => {
+                    inventory.portable_files += 1;
+                    (
+                        load_ktx2(asset_server, rel, false, ImageAddressMode::Repeat),
+                        true,
+                    )
+                }
+                PbrDiskResolution::Missing => {
+                    inventory.procedural_fallbacks += 1;
+                    (
+                        images.add(pbr_fallback::synthesize_water_normal_image()),
+                        false,
+                    )
+                }
+            };
+        let grass = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "grass_ground",
+            "Diffuse",
+        );
+        let pasture = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "regional-pasture",
+            "Diffuse",
+        );
+        let lawn = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "regional-cut-turf",
+            "Diffuse",
+        );
+        let woodland = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "woodland211-floor",
+            "Diffuse",
+        );
+        let forest_floor = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "forest_floor",
+            "Diffuse",
+        );
+        let forest_litter = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "natural-forest-litter",
+            "Diffuse",
+        );
+        let dry_loam = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "natural-dry-loam",
+            "Diffuse",
+        );
+        let alluvial_silt = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "natural-alluvial-silt",
+            "Diffuse",
+        );
+        let field_loam = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "field-loam",
+            "Diffuse",
+        );
+        let garden_mulch = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "garden-mulch",
+            "Diffuse",
+        );
+        let dirt = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "brown_mud_dry",
+            "Diffuse",
+        );
+        let gravel = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "sandy_gravel",
+            "Diffuse",
+        );
+        let cliff_strata = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_cliff_strata",
+            "Diffuse",
+        );
+        let fortress_ashlar = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "exterior_wall_cladding_02",
+            "Diffuse",
+        );
+        let running_bond_stone = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "mill-running-bond",
+            "Diffuse",
+        );
+        let quarry_tile = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "kitchen129-quarry",
+            "Diffuse",
+        );
+        let terrazzo_marble = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "terrazzo_tiles",
+            "Diffuse",
+        );
+        let celadon_glaze = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_celadon_glaze",
+            "Diffuse",
+        );
+        let flagstone = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "tower-dressed-stone",
+            "Diffuse",
+        );
+        let park_setts = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "park-setts",
+            "Diffuse",
+        );
+        let yard_drain_stone = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "yard-drain-stone",
+            "Diffuse",
+        );
+        let clay_setts = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "corner-clay-setts",
+            "Diffuse",
+        );
+        let slate_yard = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "yard-graded-stone",
+            "Diffuse",
+        );
+        let limestone = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "residential-limestone",
+            "Diffuse",
+        );
+        let wood_floor = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "wood_floor",
+            "Diffuse",
+        );
+        let weathered_plank = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "weathered_plank_siding",
+            "Diffuse",
+        );
+        let oak_plank = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "upper-strip-oak",
+            "Diffuse",
+        );
+        let reading_oak = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "library138-reading-oak",
+            "Diffuse",
+        );
+        let grand_parquet = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "cinema150-block-parquet",
+            "Diffuse",
+        );
+        let inlaid_parquet = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "living128-parquet",
+            "Diffuse",
+        );
+        let plaster_wall = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "auditorium-plaster",
+            "Diffuse",
+        );
+        let limewash = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "upper-limewash",
+            "Diffuse",
+        );
+        let roof_tile = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "roof_tiles",
+            "Diffuse",
+        );
+        let roof_slate = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "roof_slates_02",
+            "Diffuse",
+        );
+        let red_brick = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "red_brick_03",
+            "Diffuse",
+        );
+        let aged_wood = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_lacquer_timber",
+            "Diffuse",
+        );
+        let deep_bark = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "grounded-bark",
+            "Diffuse",
+        );
+        let oak_timber = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "door-timber",
+            "Diffuse",
+        );
+        let door_timber = oak_timber.clone();
+        let linen_fabric = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "person-everyday-knit",
+            "Diffuse",
+        );
+        let woven_twill = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "bank-tobacco-twill",
+            "Diffuse",
+        );
+        let leather = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "person-boot-leather",
+            "Diffuse",
+        );
+        let bare_steel = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_forged_steel",
+            "Diffuse",
+        );
+        let brass = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_verdigris_bronze",
+            "Diffuse",
+        );
+        let weathered_plaster = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_weathered_plaster",
+            "Diffuse",
+        );
+        let mossy_flagstone = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_mossy_flagstone",
+            "Diffuse",
+        );
+        let kawara_tile = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_kawara_tile",
+            "Diffuse",
+        );
+        let brocade_parasol = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song_brocade_parasol",
+            "Diffuse",
+        );
+        let char_song_brocade = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "char_song_brocade",
+            "Diffuse",
+        );
+        let char_shanwen_armor = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "char_shanwen_armor",
+            "Diffuse",
+        );
+        let char_worn_leather = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "char_worn_leather",
+            "Diffuse",
+        );
+        let creature_fur_scales = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "creature_fur_scales",
+            "Diffuse",
+        );
+        let cinema_flagstone = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song-cinema-flagstone",
+            "Diffuse",
+        );
+        let cinema_courtyard = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song-cinema-courtyard",
+            "Diffuse",
+        );
+        let cinema_ashlar_wall = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song-cinema-ashlar-wall",
+            "Diffuse",
+        );
+        let cinema_cliff_granite = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song-cinema-cliff-granite",
+            "Diffuse",
+        );
+        let cinema_glazed_tile = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song-cinema-glazed-tile",
+            "Diffuse",
+        );
+        let cinema_harbor_timber = PbrTriple::load(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "song-cinema-harbor-timber",
+            "Diffuse",
+        );
+        let oak_bark_pbr = PbrTriple::load_custom(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "oak-bark",
+            "oak-normal",
+            "oak-arm",
+            ImageAddressMode::Repeat,
+        );
+        let birch_bark_pbr = PbrTriple::load_custom(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "birch-bark",
+            "birch-normal",
+            "birch-arm",
+            ImageAddressMode::Repeat,
+        );
+        let oak_spray = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "oak-spray",
+            "",
+        );
+        let birch_spray = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "birch-spray",
+            "",
+        );
+        let woodland_bough = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "woodland-bough",
+            "Diffuse",
+        );
+        let prairie_understory = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "prairie-understory",
+            "Diffuse",
+        );
+        let curb_dirt_a = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "curb-gutter-dirt-01",
+            "Diffuse",
+        );
+        let curb_dirt_b = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "curb-gutter-dirt-02",
+            "Diffuse",
+        );
+        let leaf_scatter_a = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "leaf-scatter-01",
+            "Diffuse",
+        );
+        let leaf_scatter_b = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "leaf-scatter-02",
+            "Diffuse",
+        );
+        let plinth_moss_a = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "plinth-moss-01",
+            "Diffuse",
+        );
+        let plinth_damp_a = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "plinth-damp-01",
+            "Diffuse",
+        );
+        let mud_track_a = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "mud-track-01",
+            "Diffuse",
+        );
+        let puddle_a = PbrTriple::load_clamped(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "puddle-01",
+            "Diffuse",
+        );
+        let (prop_market_crates, prop_crates_srv) = load_prop_glb("market-crates", &mut inventory);
+        let (prop_stoneware, prop_stoneware_srv) =
+            load_prop_glb("gallery-stoneware", &mut inventory);
+        let (prop_marsh_rug, prop_rug_srv) = load_prop_glb("marsh-rug", &mut inventory);
+        let (prop_river_print, prop_print_srv) = load_prop_glb("river-print", &mut inventory);
+        let props_from_server = [
+            prop_crates_srv,
+            prop_stoneware_srv,
+            prop_rug_srv,
+            prop_print_srv,
+        ];
+        println!(
+            "[jianghu_pbr] root={} disk_files={} portable_files={} procedural_fallbacks={} unavailable={}",
+            asset_root.display(),
+            inventory.disk_files,
+            inventory.portable_files,
+            inventory.procedural_fallbacks,
+            inventory.unavailable,
+        );
         let textures = Self {
-            grass: PbrTriple::load(asset_server, "grass_ground", "Diffuse"),
-            pasture: PbrTriple::load(asset_server, "regional-pasture", "Diffuse"),
-            lawn: PbrTriple::load(asset_server, "regional-cut-turf", "Diffuse"),
-            woodland: PbrTriple::load(asset_server, "woodland211-floor", "Diffuse"),
-            forest_floor: PbrTriple::load(asset_server, "forest_floor", "Diffuse"),
-            forest_litter: PbrTriple::load(asset_server, "natural-forest-litter", "Diffuse"),
-            dry_loam: PbrTriple::load(asset_server, "natural-dry-loam", "Diffuse"),
-            alluvial_silt: PbrTriple::load(asset_server, "natural-alluvial-silt", "Diffuse"),
-            field_loam: PbrTriple::load(asset_server, "field-loam", "Diffuse"),
-            garden_mulch: PbrTriple::load(asset_server, "garden-mulch", "Diffuse"),
-            dirt: PbrTriple::load(asset_server, "brown_mud_dry", "Diffuse"),
-            gravel: PbrTriple::load(asset_server, "sandy_gravel", "Diffuse"),
-            cliff_strata: PbrTriple::load(asset_server, "song_cliff_strata", "Diffuse"),
-            fortress_ashlar: PbrTriple::load(asset_server, "exterior_wall_cladding_02", "Diffuse"),
-            running_bond_stone: PbrTriple::load(asset_server, "mill-running-bond", "Diffuse"),
-            quarry_tile: PbrTriple::load(asset_server, "kitchen129-quarry", "Diffuse"),
-            terrazzo_marble: PbrTriple::load(asset_server, "terrazzo_tiles", "Diffuse"),
-            celadon_glaze: PbrTriple::load(asset_server, "song_celadon_glaze", "Diffuse"),
-            flagstone: PbrTriple::load(asset_server, "tower-dressed-stone", "Diffuse"),
-            park_setts: PbrTriple::load(asset_server, "park-setts", "Diffuse"),
-            yard_drain_stone: PbrTriple::load(asset_server, "yard-drain-stone", "Diffuse"),
-            clay_setts: PbrTriple::load(asset_server, "corner-clay-setts", "Diffuse"),
-            slate_yard: PbrTriple::load(asset_server, "yard-graded-stone", "Diffuse"),
-            limestone: PbrTriple::load(asset_server, "residential-limestone", "Diffuse"),
-            wood_floor: PbrTriple::load(asset_server, "wood_floor", "Diffuse"),
-            weathered_plank: PbrTriple::load(asset_server, "weathered_plank_siding", "Diffuse"),
-            oak_plank: PbrTriple::load(asset_server, "upper-strip-oak", "Diffuse"),
-            reading_oak: PbrTriple::load(asset_server, "library138-reading-oak", "Diffuse"),
-            grand_parquet: PbrTriple::load(asset_server, "cinema150-block-parquet", "Diffuse"),
-            inlaid_parquet: PbrTriple::load(asset_server, "living128-parquet", "Diffuse"),
-            plaster_wall: PbrTriple::load(asset_server, "auditorium-plaster", "Diffuse"),
-            limewash: PbrTriple::load(asset_server, "upper-limewash", "Diffuse"),
-            roof_tile: PbrTriple::load(asset_server, "roof_tiles", "Diffuse"),
-            roof_slate: PbrTriple::load(asset_server, "roof_slates_02", "Diffuse"),
-            red_brick: PbrTriple::load(asset_server, "red_brick_03", "Diffuse"),
-            aged_wood: PbrTriple::load(asset_server, "song_lacquer_timber", "Diffuse"),
-            deep_bark: PbrTriple::load(asset_server, "grounded-bark", "Diffuse"),
-            oak_timber: PbrTriple::load(asset_server, "door-timber", "Diffuse"),
-            door_timber: PbrTriple::load(asset_server, "door-timber", "Diffuse"),
-            linen_fabric: PbrTriple::load(asset_server, "person-everyday-knit", "Diffuse"),
-            woven_twill: PbrTriple::load(asset_server, "bank-tobacco-twill", "Diffuse"),
-            leather: PbrTriple::load(asset_server, "person-boot-leather", "Diffuse"),
-            bare_steel: PbrTriple::load(asset_server, "song_forged_steel", "Diffuse"),
-            brass: PbrTriple::load(asset_server, "song_verdigris_bronze", "Diffuse"),
-            weathered_plaster: PbrTriple::load(asset_server, "song_weathered_plaster", "Diffuse"),
-            mossy_flagstone: PbrTriple::load(asset_server, "song_mossy_flagstone", "Diffuse"),
-            kawara_tile: PbrTriple::load(asset_server, "song_kawara_tile", "Diffuse"),
-            brocade_parasol: PbrTriple::load(asset_server, "song_brocade_parasol", "Diffuse"),
-            char_song_brocade: PbrTriple::load(asset_server, "char_song_brocade", "Diffuse"),
-            char_shanwen_armor: PbrTriple::load(asset_server, "char_shanwen_armor", "Diffuse"),
-            char_worn_leather: PbrTriple::load(asset_server, "char_worn_leather", "Diffuse"),
-            creature_fur_scales: PbrTriple::load(asset_server, "creature_fur_scales", "Diffuse"),
-            cinema_flagstone: PbrTriple::load(asset_server, "song-cinema-flagstone", "Diffuse"),
-            cinema_courtyard: PbrTriple::load(asset_server, "song-cinema-courtyard", "Diffuse"),
-            cinema_ashlar_wall: PbrTriple::load(asset_server, "song-cinema-ashlar-wall", "Diffuse"),
-            cinema_cliff_granite: PbrTriple::load(
-                asset_server,
-                "song-cinema-cliff-granite",
-                "Diffuse",
-            ),
-            cinema_glazed_tile: PbrTriple::load(asset_server, "song-cinema-glazed-tile", "Diffuse"),
-            cinema_harbor_timber: PbrTriple::load(
-                asset_server,
-                "song-cinema-harbor-timber",
-                "Diffuse",
-            ),
-            oak_bark_pbr: PbrTriple::load_custom(
-                asset_server,
-                "oak-bark",
-                "oak-normal",
-                "oak-arm",
-                ImageAddressMode::Repeat,
-            ),
-            birch_bark_pbr: PbrTriple::load_custom(
-                asset_server,
-                "birch-bark",
-                "birch-normal",
-                "birch-arm",
-                ImageAddressMode::Repeat,
-            ),
-            oak_spray: PbrTriple::load_clamped(asset_server, "oak-spray", ""),
-            birch_spray: PbrTriple::load_clamped(asset_server, "birch-spray", ""),
-            woodland_bough: PbrTriple::load_clamped(asset_server, "woodland-bough", "Diffuse"),
-            prairie_understory: PbrTriple::load_clamped(
-                asset_server,
-                "prairie-understory",
-                "Diffuse",
-            ),
-            curb_dirt_a: PbrTriple::load_clamped(asset_server, "curb-gutter-dirt-01", "Diffuse"),
-            curb_dirt_b: PbrTriple::load_clamped(asset_server, "curb-gutter-dirt-02", "Diffuse"),
-            leaf_scatter_a: PbrTriple::load_clamped(asset_server, "leaf-scatter-01", "Diffuse"),
-            leaf_scatter_b: PbrTriple::load_clamped(asset_server, "leaf-scatter-02", "Diffuse"),
-            plinth_moss_a: PbrTriple::load_clamped(asset_server, "plinth-moss-01", "Diffuse"),
-            plinth_damp_a: PbrTriple::load_clamped(asset_server, "plinth-damp-01", "Diffuse"),
-            mud_track_a: PbrTriple::load_clamped(asset_server, "mud-track-01", "Diffuse"),
-            puddle_a: PbrTriple::load_clamped(asset_server, "puddle-01", "Diffuse"),
-            water_normal: load_ktx2(
-                asset_server,
-                "pbr/water-nor_gl.ktx2".to_owned(),
-                false,
-                ImageAddressMode::Repeat,
-            ),
+            grass,
+            pasture,
+            lawn,
+            woodland,
+            forest_floor,
+            forest_litter,
+            dry_loam,
+            alluvial_silt,
+            field_loam,
+            garden_mulch,
+            dirt,
+            gravel,
+            cliff_strata,
+            fortress_ashlar,
+            running_bond_stone,
+            quarry_tile,
+            terrazzo_marble,
+            celadon_glaze,
+            flagstone,
+            park_setts,
+            yard_drain_stone,
+            clay_setts,
+            slate_yard,
+            limestone,
+            wood_floor,
+            weathered_plank,
+            oak_plank,
+            reading_oak,
+            grand_parquet,
+            inlaid_parquet,
+            plaster_wall,
+            limewash,
+            roof_tile,
+            roof_slate,
+            red_brick,
+            aged_wood,
+            deep_bark,
+            oak_timber,
+            door_timber,
+            linen_fabric,
+            woven_twill,
+            leather,
+            bare_steel,
+            brass,
+            weathered_plaster,
+            mossy_flagstone,
+            kawara_tile,
+            brocade_parasol,
+            char_song_brocade,
+            char_shanwen_armor,
+            char_worn_leather,
+            creature_fur_scales,
+            cinema_flagstone,
+            cinema_courtyard,
+            cinema_ashlar_wall,
+            cinema_cliff_granite,
+            cinema_glazed_tile,
+            cinema_harbor_timber,
+            oak_bark_pbr,
+            birch_bark_pbr,
+            oak_spray,
+            birch_spray,
+            woodland_bough,
+            prairie_understory,
+            curb_dirt_a,
+            curb_dirt_b,
+            leaf_scatter_a,
+            leaf_scatter_b,
+            plinth_moss_a,
+            plinth_damp_a,
+            mud_track_a,
+            puddle_a,
+            water_normal,
+            water_normal_from_server,
+            pbr_inventory: inventory,
             celadon_tile: images.add(make_tiled(512, celadon_tile_px)),
             lattice_window: images.add(make_clamped(512, lattice_px)),
             ink_screen: images.add(make_clamped(512, ink_screen_px)),
@@ -1204,10 +1964,11 @@ impl ProceduralTextures {
                 }
                 .from_asset("models/song_light/song_head.glb"),
             ),
-            prop_market_crates: site(Fixture::Crates),
-            prop_stoneware: prop_glb("gallery-stoneware"),
-            prop_marsh_rug: prop_glb("marsh-rug"),
-            prop_river_print: prop_glb("river-print"),
+            prop_market_crates,
+            prop_stoneware,
+            prop_marsh_rug,
+            prop_river_print,
+            props_from_server,
         };
         (textures, models.finish())
     }
@@ -1290,7 +2051,8 @@ impl ProceduralTextures {
             &self.puddle_a,
         ];
         if triples.iter().any(|t| !t.is_loaded(asset_server))
-            || !asset_server.is_loaded_with_dependencies(self.water_normal.id())
+            || (self.water_normal_from_server
+                && !asset_server.is_loaded_with_dependencies(self.water_normal.id()))
             || self
                 .m39_signage
                 .iter()
@@ -1489,11 +2251,19 @@ impl ProceduralTextures {
             &self.glb_m96_cangzhou_salt_granary_tower,
             &self.glb_m96_luzhou_tea_horse_relay_arch,
             &self.glb_m96_zigong_zhuotong_salt_derrick,
-            &self.prop_market_crates,
-            &self.prop_stoneware,
-            &self.prop_marsh_rug,
-            &self.prop_river_print,
         ];
+        let props = [
+            (&self.prop_market_crates, self.props_from_server[0]),
+            (&self.prop_stoneware, self.props_from_server[1]),
+            (&self.prop_marsh_rug, self.props_from_server[2]),
+            (&self.prop_river_print, self.props_from_server[3]),
+        ];
+        if props
+            .iter()
+            .any(|(h, from_srv)| *from_srv && !asset_server.is_loaded_with_dependencies(h.id()))
+        {
+            return false;
+        }
         scenes
             .iter()
             .all(|h| asset_server.is_loaded_with_dependencies(h.id()))
@@ -2049,4 +2819,70 @@ fn vfx_aura_flare_px(x: u32, y: u32, s: u32) -> [u8; 4] {
     let ray_v = (1.0 - px / (0.14 * (1.0 - py) + 0.012)).clamp(0.0, 1.0) * (1.0 - py).powf(1.8);
     let v = (core * 0.95 + ray_h.max(ray_v) * 0.85).clamp(0.0, 1.0);
     rgba(1.0, 0.97, 0.90, v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_clone_pbr_fallback_has_zero_unavailable_slots_and_instant_readiness() {
+        let scratch = std::env::temp_dir().join(format!(
+            "jianghu_test_clean_clone_textures_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch).expect("create scratch dir");
+
+        let mut app = App::new();
+        app.add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin {
+                file_path: scratch.to_string_lossy().into_owned(),
+                ..default()
+            },
+        ));
+        app.init_asset::<Image>();
+        app.init_asset::<Mesh>();
+        app.init_asset::<StandardMaterial>();
+        app.init_asset::<WorldAsset>();
+        let server = app.world().resource::<AssetServer>().clone();
+        let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+        let mut inv = PbrStartupInventory::default();
+
+        let plaster = PbrTriple::load(
+            &server,
+            &mut images,
+            &scratch,
+            &mut inv,
+            "auditorium-plaster",
+            "Diffuse",
+        );
+        let spray =
+            PbrTriple::load_clamped(&server, &mut images, &scratch, &mut inv, "oak-spray", "");
+        let armor = PbrTriple::load(
+            &server,
+            &mut images,
+            &scratch,
+            &mut inv,
+            "char_shanwen_armor",
+            "Diffuse",
+        );
+        assert_eq!(inv.disk_files, 0);
+        assert_eq!(inv.portable_files, 0);
+        assert_eq!(inv.procedural_fallbacks, 9);
+        assert_eq!(inv.unavailable, 0);
+        assert!(plaster.is_loaded(&server));
+        assert!(spray.is_loaded(&server));
+        assert!(armor.is_loaded(&server));
+        assert!(images.get(&plaster.diffuse).is_some());
+        assert!(images.get(&plaster.normal).is_some());
+        assert!(images.get(&plaster.arm).is_some());
+
+        // Procedural prop WorldAssets build cleanly without touching missing GLBs
+        let prop_handle = pbr_fallback::synthesize_fallback_prop_world("market-crates", &server);
+        assert!(prop_handle != Handle::default());
+
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
 }

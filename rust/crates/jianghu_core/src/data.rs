@@ -1,8 +1,7 @@
 //! Direct UTF-8 JSON loader reading canonical Jianghu content from `godot/labs/**/data/**`.
 
-use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SkillDef {
@@ -62,9 +61,9 @@ pub struct ItemDef {
 
 #[derive(Clone, Debug, Default)]
 pub struct ContentRegistry {
-    pub skills: FxHashMap<String, SkillDef>,
-    pub tiles: FxHashMap<String, TileDef>,
-    pub items: FxHashMap<String, ItemDef>,
+    pub skills: BTreeMap<String, SkillDef>,
+    pub tiles: BTreeMap<String, TileDef>,
+    pub items: BTreeMap<String, ItemDef>,
     pub loaded_from_repo: bool,
 }
 
@@ -159,5 +158,63 @@ mod tests {
             "expected >=30 items, got {}",
             reg.items.len()
         );
+    }
+
+    #[test]
+    fn content_registry_iterates_in_canonical_sorted_key_order() {
+        let mut reg = ContentRegistry::default();
+        for id in ["skill.z", "skill.a", "skill.m"] {
+            reg.skills.insert(
+                id.to_owned(),
+                SkillDef {
+                    id: id.to_owned(),
+                    display_name: id.to_owned(),
+                    school: String::new(),
+                    tags: Vec::new(),
+                    action_type: String::new(),
+                    cooldown: 0,
+                    qi_cost: 0,
+                    range: 0,
+                    power: 0,
+                    damage_type: String::new(),
+                },
+            );
+        }
+        for id in ["tile.z", "tile.a", "tile.m"] {
+            reg.tiles.insert(
+                id.to_owned(),
+                TileDef {
+                    id: id.to_owned(),
+                    display_name: id.to_owned(),
+                    coords: [0, 0],
+                    terrain: String::new(),
+                    tags: Vec::new(),
+                    danger_tier: 0,
+                    law_heat: 0,
+                    bandit_activity: 0,
+                    market_access: 0,
+                    known_pois: Vec::new(),
+                },
+            );
+        }
+        for id in ["item.z", "item.a", "item.m"] {
+            reg.items.insert(
+                id.to_owned(),
+                ItemDef {
+                    id: id.to_owned(),
+                    display_name: id.to_owned(),
+                    slot: String::new(),
+                    kind: String::new(),
+                    tags: Vec::new(),
+                },
+            );
+        }
+
+        let skill_keys: Vec<&str> = reg.skills.keys().map(String::as_str).collect();
+        let tile_keys: Vec<&str> = reg.tiles.keys().map(String::as_str).collect();
+        let item_keys: Vec<&str> = reg.items.keys().map(String::as_str).collect();
+        assert_eq!(skill_keys, ["skill.a", "skill.m", "skill.z"]);
+        assert_eq!(tile_keys, ["tile.a", "tile.m", "tile.z"]);
+        assert_eq!(item_keys, ["item.a", "item.m", "item.z"]);
     }
 }

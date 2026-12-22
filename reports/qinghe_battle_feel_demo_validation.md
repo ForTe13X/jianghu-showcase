@@ -27,7 +27,7 @@ Exact baseline under test: `529e49cdf73bdb1b04e7b305540841e265a2e4ff`, tree
 
 - Focused battle presentation: 12/12 tests, 313 assertions, exit 0.
 - Fresh full GUT: 78 scripts, 2,611/2,611 tests, 31,313 assertions, exit 0; log:
-  `%USERPROFILE%\AppData\Local\Temp\qinghe_battle_feel_demo_full_gut_correction2.log`.
+  `C:\Users\yp\AppData\Local\Temp\qinghe_battle_feel_demo_full_gut_correction2.log`.
 - `check_gd`, `check_rng`, `check_lab_boundary`, import, threshold-0 status freshness and
   `git diff --check` are green.
 - `check_docs` is green after coordinator synchronization of the two README aggregate counters at 117;

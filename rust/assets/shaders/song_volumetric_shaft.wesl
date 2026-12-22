@@ -1,9 +1,13 @@
 // M87 `AFTERLIGHT` Volumetric Sunbeam & Sandalwood Incense Light Shaft Shader
 // Transfers Report 58 Jorge Jimenez Interleaved Gradient Noise (`IGN`) dithering +
-// M85 deterministic `u32` PCG wisps + smooth Fresnel silhouette feathering so diagonal
-// Song interior sunbeams & incense plumes render completely band-free and atmospheric!
+// M85 deterministic `u32` PCG wisps + smooth Fresnel silhouette feathering + `DepthPrepass`
+// soft scene-depth intersection fade so diagonal Song sunbeams & incense plumes have zero hard edges!
 import bevy_pbr::render::forward_io::{FragmentOutput, VertexOutput};
 import bevy_pbr::render::mesh_view_bindings::view;
+import bevy_pbr::render::view_transformations::depth_ndc_to_view_z;
+
+@if(DEPTH_PREPASS)
+import bevy_pbr::prepass::utils::prepass_depth;
 
 struct SongVolumetricShaftParams {
     // rgb = linear light-shaft color tint, a = peak opacity (0.04..0.18)
@@ -54,30 +58,43 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let wn = normalize(in.world_normal);
     let v_dir = normalize(view.world_position - wp);
 
-    // Soft grazing-angle edge fade eliminates hard cylindrical silhouette lines completely
+    // Soft grazing-angle view attenuation reaches zero cleanly inside the cone silhouette
+    // (eliminates hard geometric tube/cone borders from every camera elevation!)
     let ndotv = abs(dot(wn, v_dir));
-    let edge_fade = pow(clamp(ndotv, 0.0, 1.0), fpow);
+    let edge_fade = pow(smoothstep(0.12, 0.96, ndotv), fpow);
 
-    // Smooth longitudinal beam fade at window entry (top) and stone floor contact (bottom)
+    // Smooth longitudinal beam fade at window aperture (top) and floor dissipation (bottom)
     let uv = in.uv;
-    let v_fade = smoothstep(0.0, 0.24, uv.y) * smoothstep(1.0, 0.14, uv.y);
+    let v_fade = smoothstep(0.0, 0.30, uv.y) * smoothstep(1.0, 0.22, uv.y);
+
+    // Soft scene-depth intersection fade against floors, columns, tables, and actors
+    var depth_fade = 1.0;
+    @if(DEPTH_PREPASS) {
+        let scene_depth = prepass_depth(in.position, 0u);
+        if scene_depth > 0.0 {
+            let scene_vz = depth_ndc_to_view_z(scene_depth);
+            let frag_vz = depth_ndc_to_view_z(in.position.z);
+            let delta_z = frag_vz - scene_vz;
+            depth_fade = smoothstep(0.04, 0.85, max(delta_z, 0.0));
+        }
+    }
 
     // Dual-layer floating incense wisps & sunlit dust motes (deterministic u32 PCG)
     let p1 = vec2(wp.x * 0.65 + wp.z * 0.75, wp.y * 0.90) * nscale - vec2(t * 0.08, t * scroll);
     let p2 = vec2(wp.x * -0.55 + wp.z * 0.83, wp.y * 1.45) * (nscale * 1.65) + vec2(t * 0.11, -t * scroll * 1.35);
     let wisp = vnoise(p1) * 0.62 + vnoise(p2) * 0.38;
-    let dust_shimmer = 0.68 + 0.58 * smoothstep(0.28, 0.84, wisp);
+    let dust_shimmer = 0.62 + 0.52 * smoothstep(0.28, 0.84, wisp);
 
     // Distance softness so camera walking straight through a shaft never pops harshly
     let cam_dist = length(view.world_position - wp);
-    let near_fade = smoothstep(0.65, 2.20, cam_dist);
+    let near_fade = smoothstep(0.85, 2.55, cam_dist);
 
     // Jimenez IGN sub-LSB dither removes subtle 8-bit volumetric alpha staircase banding
     let ign = jimenez_ign(in.position.xy) - 0.5;
-    let base_alpha = shaft_cfg.tint_opacity.a * edge_fade * v_fade * dust_shimmer * near_fade;
-    let alpha = clamp(base_alpha + ign * (1.25 / 255.0), 0.0, 0.26);
+    let base_alpha = shaft_cfg.tint_opacity.a * edge_fade * v_fade * depth_fade * dust_shimmer * near_fade;
+    let alpha = clamp(base_alpha + ign * (1.25 / 255.0), 0.0, 0.18);
 
-    let rgb = shaft_cfg.tint_opacity.rgb * (0.92 + 0.18 * wisp);
+    let rgb = shaft_cfg.tint_opacity.rgb * (0.90 + 0.16 * wisp);
     var out: FragmentOutput;
     out.color = vec4<f32>(rgb, alpha);
     return out;

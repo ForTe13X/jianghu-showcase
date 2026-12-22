@@ -1,7 +1,7 @@
 # M51 — Zero-Pop-In Asset Barrier, Woven Song Silk `KeyC`, and Tier 2 Live GPU Autonomous Visual Patrol Audit
 
 - **Date**: 2026-12-13
-- **Showcase Video**: `jianghu_m51_visual_patrol.mp4` *(local capture — see contact sheet)* (`720` frames, `24.0 s @ 30 fps`, `1920×1080`, `48.46 MiB`, AAC `48 kHz` stereo, `148` live spatial SFX cues, `18.4 capture fps`)
+- **Showcase Video**: [jianghu_m51_visual_patrol.mp4](jianghu_m51_visual_patrol.mp4) (`720` frames, `24.0 s @ 30 fps`, `1920×1080`, `48.46 MiB`, AAC `48 kHz` stereo, `148` live spatial SFX cues, `18.4 capture fps`)
 - **Contact Sheets & CV Report**: [m51_contact_sheet.jpg](m51_contact_sheet.jpg) (`921.5 KiB`), [m51_annotated_sheet.jpg](m51_annotated_sheet.jpg) (`917.0 KiB`), [M51_VISUAL_PATROL_QA.md](M51_VISUAL_PATROL_QA.md)
 - **Result**: **PASS — `15 / 16` keyframes PASS (`90.4 / 100` composite, Detail `98.2`, Naturalism `81.4`, Lighting `85.7`, Flat `19.6%`, Neon `0.07%`), `0 / 720` lifetime track anomalies, `68 / 68` Rust unit tests PASS, `0` clippy warnings**
 
