@@ -23,6 +23,45 @@ use crate::{
     world_render::{HarborJunkVis, OverworldGroundSlab, RegionEntityScope},
 };
 
+const GUANGZHOU_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-28.0, -15.0, 0u8, 1.64f32, 0.4f32),
+    (-27.5, -2.5, 0, 1.56, 1.8),
+    (-9.5, -22.5, 0, 1.62, 2.4),
+    (18.0, -23.0, 0, 1.60, 0.9),
+    (31.0, -14.5, 1, 1.52, 1.3),
+    (32.5, -1.5, 0, 1.58, 2.7),
+    (-32.0, 6.0, 1, 1.48, 0.6),
+    (34.0, 8.5, 1, 1.50, 2.1),
+    (2.0, -26.5, 2, 1.56, 1.5),
+    (-20.0, -24.0, 1, 1.48, 3.0),
+];
+
+const TAISHAN_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-11.5, 4.5, 2u8, 1.58f32, 0.5f32),
+    (11.5, 4.5, 2, 1.56, 2.2),
+    (-18.0, 17.5, 3, 1.54, 1.2),
+    (18.0, 17.5, 3, 1.52, 2.8),
+    (-23.5, -18.0, 2, 1.62, 0.8),
+    (26.5, -18.5, 2, 1.60, 1.9),
+    (-9.5, -29.0, 3, 1.66, 0.3),
+    (12.5, -31.0, 2, 1.64, 2.4),
+    (0.0, 26.5, 2, 1.50, 1.4),
+    (-29.0, 2.0, 3, 1.58, 0.7),
+    (29.0, 2.0, 3, 1.58, 2.1),
+];
+
+/// Authoritative `(center_xz, local_tree_specs)` table for Wave-3 outer regions (`R20–R21`).
+#[cfg(test)]
+pub(crate) fn macro_city_tree_specs(
+    region: WorldRegionId,
+) -> Option<crate::botaniq_flora::MacroCityTreeTable> {
+    match region {
+        WorldRegionId::GuangzhouFanfang => Some(((1_600.0, 4_600.0), GUANGZHOU_TREES)),
+        WorldRegionId::TaishanAscent => Some(((3_400.0, -1_500.0), TAISHAN_TREES)),
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_wave3_single_region(
     target: WorldRegionId,
@@ -172,6 +211,14 @@ pub fn spawn_wave3_single_region(
                       kind: u8,
                       scale: f32,
                       yaw: f32| {
+        if crate::botaniq_flora::flora_blocked_by_macro_interior(
+            reg,
+            x,
+            z,
+            crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+        ) {
+            return;
+        }
         let (th, ch, lm) = match kind {
             0 => (&willow_trunk_h, &willow_canopy_h, &banyan_leaf_mat),
             1 => (&peach_trunk_h, &peach_canopy_h, &blossom_leaf_mat),
@@ -401,23 +448,20 @@ pub fn spawn_wave3_single_region(
         }
 
         // Lush subtropical Lingnan banyans, kapok-blossom trees & harbor granite outcrops
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-28.0, -15.0, 0u8, 1.64f32, 0.4f32),
-            (-27.5, -2.5, 0, 1.56, 1.8),
-            (-9.5, -22.5, 0, 1.62, 2.4),
-            (18.0, -23.0, 0, 1.60, 0.9),
-            (31.0, -14.5, 1, 1.52, 1.3),
-            (32.5, -1.5, 0, 1.58, 2.7),
-            (-32.0, 6.0, 1, 1.48, 0.6),
-            (34.0, 8.5, 1, 1.50, 2.1),
-            (2.0, -26.5, 2, 1.56, 1.5),
-            (-20.0, -24.0, 1, 1.48, 3.0),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in GUANGZHOU_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for i in 0..22usize {
             let ux = cx - 38.0 + (i as f32) * 3.6;
             let uz = cz - 27.5 - (i % 3) as f32 * 2.8;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                ux,
+                uz,
+                crate::botaniq_flora::MACRO_INTERIOR_TUFT_MARGIN_M,
+            ) {
+                continue;
+            }
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
@@ -608,19 +652,7 @@ pub fn spawn_wave3_single_region(
         }
 
         // Ancient Gnarled Taishan Greeting Pines & Cliff Cypresses (`泰山迎客松 / 五大夫松`)
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-11.5, 4.5, 2u8, 1.58f32, 0.5f32),
-            (11.5, 4.5, 2, 1.56, 2.2),
-            (-18.0, 17.5, 3, 1.54, 1.2),
-            (18.0, 17.5, 3, 1.52, 2.8),
-            (-23.5, -18.0, 2, 1.62, 0.8),
-            (26.5, -18.5, 2, 1.60, 1.9),
-            (-9.5, -29.0, 3, 1.66, 0.3),
-            (12.5, -31.0, 2, 1.64, 2.4),
-            (0.0, 26.5, 2, 1.50, 1.4),
-            (-29.0, 2.0, 3, 1.58, 0.7),
-            (29.0, 2.0, 3, 1.58, 2.1),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in TAISHAN_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for i in 0..24usize {
@@ -628,6 +660,14 @@ pub fn spawn_wave3_single_region(
             let r = 27.5 + (i % 4) as f32 * 4.5;
             let ux = cx + ang.cos() * r;
             let uz = cz - 4.0 + ang.sin() * r * 0.85;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                ux,
+                uz,
+                crate::botaniq_flora::MACRO_INTERIOR_TUFT_MARGIN_M,
+            ) {
+                continue;
+            }
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),

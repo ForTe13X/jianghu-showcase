@@ -189,8 +189,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // 4. Composite weathered albedo (grounded Northern Song mineral dirt, soot, lime & moss palette)
     let base_rgb = pbr.material.base_color.rgb;
-    let luma = dot(base_rgb, vec3(0.299, 0.587, 0.114));
-    let crevice = clamp(1.0 - smoothstep(0.08, 0.55, luma), 0.0, 1.0);
+    // Evaluate crevice threshold in perceptual sRGB space (`base_color.rgb` is linear!)
+    let lin_luma = max(dot(base_rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+    let luma_srgb = pow(lin_luma, 1.0 / 2.2);
+    let crevice = clamp(1.0 - smoothstep(0.18, 0.52, luma_srgb), 0.0, 1.0);
 
     @if(VERTEX_UVS_B)
     let cover = clay_rolls(wp, wn, pbr.N, in.uv_b);

@@ -17,17 +17,17 @@
       "wall_s": 1.88
     },
     "m76_jiangnan_white_crane": {
-      "bytes": 106292,
-      "tris": 860,
+      "bytes": 408708,
+      "tris": 3952,
       "has_tangents": true,
       "extent_xyz_m": [
-        2.189,
-        0.307,
-        1.58
+        1.451,
+        0.26,
+        1.795
       ],
-      "y_min": -0.095,
-      "y_max": 0.212,
-      "span_max_m": 2.189,
+      "y_min": -0.108,
+      "y_max": 0.152,
+      "span_max_m": 1.795,
       "wall_s": 1.98
     },
     "m76_celestial_jade_dragon": {

@@ -17,6 +17,9 @@ use crate::{
     world_render::OverworldGroundSlab,
 };
 
+/// Spoked wagon wheel outer radius (meters; cylinder scale `1.06` -> radius `0.53 m`).
+pub const COACH_WHEEL_RADIUS_M: f32 = 0.53;
+
 #[derive(Component)]
 pub struct TradeCoachVis {
     pub id: u8,
@@ -27,14 +30,46 @@ pub struct CoachWheelVis {
     pub coach_id: u8,
 }
 
+/// Marker on the harnessed `glb_song_warhorse` pulling each `SimTradeCoach`, enabling
+/// `actors::sync_articulated_npc_and_creature_limbs` to bind and animate its 4 legs + neck + tail
+/// synced directly to `coach.wheel_phase_u16` (zero sliding frozen draft horses!).
+#[derive(Component)]
+pub struct CoachDraftHorseVis {
+    pub coach_id: u8,
+}
+
 #[derive(Component)]
 pub struct RoadTravelerVis {
     pub id: u8,
-    pub base_y: f32,
 }
 
 #[derive(Component)]
 pub struct ScoutPulseRingVis;
+
+/// Evaluates the exact flush ground elevation (meters) for open-road vehicles and travelers,
+/// delegating directly to `SettlementScene::ground_height_mm` (single source of truth for the
+/// `翠溪石桥` `290 mm` stone bridge deck + `1.2 m` north/south approach ramps).
+#[inline]
+pub fn sample_open_road_ground_y_m(scene: &SettlementScene, x_mm: i32, z_mm: i32) -> f32 {
+    m(scene.ground_height_mm(x_mm, z_mm))
+}
+
+/// Evaluates smooth fore/aft terrain pitch (radians) along a coach's heading so all 4 spoked wheels
+/// track stone bridge ramps cleanly without burying or hovering.
+#[inline]
+pub fn compute_coach_slope_pitch_rad(
+    scene: &SettlementScene,
+    x_mm: i32,
+    z_mm: i32,
+    yaw_u16: u16,
+) -> f32 {
+    let heading_rad = (f32::from(yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+    let dx = (heading_rad.cos() * 1_200.0).round() as i32;
+    let dz = (heading_rad.sin() * 1_200.0).round() as i32;
+    let h_front = sample_open_road_ground_y_m(scene, x_mm + dx, z_mm + dz);
+    let h_back = sample_open_road_ground_y_m(scene, x_mm - dx, z_mm - dz);
+    ((h_front - h_back) / 2.4).atan().clamp(-0.24, 0.24)
+}
 
 #[allow(clippy::too_many_lines)]
 pub fn spawn_open_road_world(
@@ -428,11 +463,12 @@ pub fn spawn_open_road_world(
             1 => canopy_indigo.clone(),
             _ => canopy_crimson.clone(),
         };
+        let ground_y = sample_open_road_ground_y_m(scene, coach.x_mm, coach.z_mm);
         commands
             .spawn((
                 OverworldGroundSlab,
                 TradeCoachVis { id: coach.id },
-                Transform::from_xyz(m(coach.x_mm), 0.04, m(coach.z_mm)),
+                Transform::from_xyz(m(coach.x_mm), ground_y, m(coach.z_mm)),
                 Visibility::Visible,
             ))
             .with_children(|p| {
@@ -478,7 +514,7 @@ pub fn spawn_open_road_world(
                         Transform::from_xyz(1.88, 0.82, sz).with_scale(Vec3::new(2.15, 0.09, 0.09)),
                     ));
                 }
-                // 4 Rotating Spoked Wooden Wagon Wheels!
+                // 4 Rotating Spoked Wooden Wagon Wheels flush on ground (`y = COACH_WHEEL_RADIUS_M`)
                 for &(wx, wz) in &[
                     (-1.22f32, -0.84f32),
                     (-1.22, 0.84),
@@ -487,7 +523,7 @@ pub fn spawn_open_road_world(
                 ] {
                     p.spawn((
                         CoachWheelVis { coach_id: coach.id },
-                        Transform::from_xyz(wx, 0.54, wz),
+                        Transform::from_xyz(wx, COACH_WHEEL_RADIUS_M, wz),
                         Visibility::Visible,
                     ))
                     .with_children(|w| {
@@ -497,7 +533,11 @@ pub fn spawn_open_road_world(
                             Transform::from_rotation(Quat::from_rotation_x(
                                 std::f32::consts::FRAC_PI_2,
                             ))
-                            .with_scale(Vec3::new(1.06, 0.14, 1.06)),
+                            .with_scale(Vec3::new(
+                                COACH_WHEEL_RADIUS_M * 2.0,
+                                0.14,
+                                COACH_WHEEL_RADIUS_M * 2.0,
+                            )),
                         ));
                         // Cross spokes so wheel rotation is crisp and readable in motion
                         w.spawn((
@@ -512,12 +552,12 @@ pub fn spawn_open_road_world(
                         ));
                     });
                 }
-                // Harnessed Northern Song Draft Horse pulling out front!
+                // Harnessed Northern Song Draft Horse facing +X between twin wooden draft shafts,
+                // bound by `sync_articulated_npc_and_creature_limbs` via `CoachDraftHorseVis`.
                 p.spawn((
+                    CoachDraftHorseVis { coach_id: coach.id },
                     WorldAssetRoot(tex.glb_song_warhorse.clone()),
-                    Transform::from_xyz(2.42, 0.0, 0.0)
-                        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
-                        .with_scale(Vec3::splat(0.92)),
+                    Transform::from_xyz(2.42, 0.0, 0.0).with_scale(Vec3::splat(0.92)),
                 ));
             });
     }
@@ -530,14 +570,12 @@ pub fn spawn_open_road_world(
             0.78,
             0.02,
         );
+        let tr_ground_y = sample_open_road_ground_y_m(scene, tr.x_mm, tr.z_mm);
         commands
             .spawn((
                 OverworldGroundSlab,
-                RoadTravelerVis {
-                    id: tr.id,
-                    base_y: 0.04,
-                },
-                Transform::from_xyz(m(tr.x_mm), 0.04, m(tr.z_mm)),
+                RoadTravelerVis { id: tr.id },
+                Transform::from_xyz(m(tr.x_mm), tr_ground_y, m(tr.z_mm)),
                 Visibility::Visible,
             ))
             .with_children(|p| {
@@ -687,14 +725,16 @@ pub fn sync_open_road_world(
 ) {
     let sim = &sim_res.0;
     let orw = &sim.open_road;
-    let in_tomb = sim.active_tomb.active_inside;
+    let in_tomb = crate::tomb_render::is_subterranean_active(sim);
 
-    // 1. Sync moving Northern Song Trading Coaches & spinning spoked wheels
+    // 1. Sync moving Northern Song Trading Coaches & spinning spoked wheels (flush on roads & bridges)
     for (vis, mut tf) in &mut coach_q {
         if let Some(c) = orw.coaches.get(vis.id as usize) {
             let yaw = -(c.yaw_u16 as f32 / 65_536.0) * std::f32::consts::TAU;
-            tf.translation = Vec3::new(m(c.x_mm), 0.04, m(c.z_mm));
-            tf.rotation = Quat::from_rotation_y(yaw);
+            let ground_y = sample_open_road_ground_y_m(&sim.scene, c.x_mm, c.z_mm);
+            let slope_pitch = compute_coach_slope_pitch_rad(&sim.scene, c.x_mm, c.z_mm, c.yaw_u16);
+            tf.translation = Vec3::new(m(c.x_mm), ground_y, m(c.z_mm));
+            tf.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(slope_pitch);
         }
     }
     for (wvis, mut tf) in &mut wheel_q {
@@ -704,7 +744,7 @@ pub fn sync_open_road_world(
         }
     }
 
-    // 2. Sync articulated Song Road Travelers (with bobbing walking cadence & alive visibility)
+    // 2. Sync articulated Song Road Travelers with dynamic bridge grounding & natural stride sway
     for (tvis, mut tf, mut vis) in &mut trav_q {
         if let Some(tr) = orw.travelers.get(tvis.id as usize) {
             if !tr.alive || in_tomb {
@@ -713,10 +753,14 @@ pub fn sync_open_road_world(
             }
             *vis = Visibility::Visible;
             let phase = (tr.anim_phase as f32 / 65_536.0) * std::f32::consts::TAU;
-            let bob = phase.sin().abs() * 0.08;
+            let ground_y = sample_open_road_ground_y_m(&sim.scene, tr.x_mm, tr.z_mm);
+            let stride_lift = (phase * 2.0).sin().abs() * 0.028;
+            let stride_lean = phase.sin() * 0.042;
+            let stride_sway = phase.cos() * 0.032;
             let yaw = -(tr.yaw_u16 as f32 / 65_536.0) * std::f32::consts::TAU;
-            tf.translation = Vec3::new(m(tr.x_mm), tvis.base_y + bob, m(tr.z_mm));
-            tf.rotation = Quat::from_rotation_y(yaw + std::f32::consts::FRAC_PI_2);
+            tf.translation = Vec3::new(m(tr.x_mm), ground_y + stride_lift, m(tr.z_mm));
+            tf.rotation = Quat::from_rotation_y(yaw + std::f32::consts::FRAC_PI_2)
+                * Quat::from_euler(EulerRot::XYZ, stride_lean, 0.0, stride_sway);
         }
     }
 
@@ -732,5 +776,47 @@ pub fn sync_open_road_world(
         } else {
             *vis = Visibility::Hidden;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jianghu_core::rng::RngService;
+
+    #[test]
+    fn t3_open_road_creek_bridge_grounding_and_flush_coach_wheels() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let ck = scene
+            .woodland_creeks
+            .first()
+            .expect("open road must include woodland creek bridge");
+        let bx = (ck.bridge_min_x + ck.bridge_max_x) / 2;
+        let bz = (ck.min_z + ck.max_z) / 2;
+
+        // Mid-bridge top deck must elevate coaches/travelers to flush `0.29 m` (290 mm)
+        let bridge_y = sample_open_road_ground_y_m(&scene, bx, bz);
+        assert!(
+            (bridge_y - 0.29).abs() < 0.005,
+            "expected creek bridge deck height ~0.29m, got {bridge_y}"
+        );
+        // Flat road well away from bridge stays flush at `0.0 m`, so wheels at `y=0.53` touch `0.0`!
+        let flat_y = sample_open_road_ground_y_m(&scene, bx, ck.min_z - 10_000);
+        assert!(
+            flat_y.abs() < 0.01,
+            "expected flat road y ~0.0m, got {flat_y}"
+        );
+        assert!((COACH_WHEEL_RADIUS_M - 0.53).abs() < 1e-4);
+
+        // North ramp midpoint pitches coach nose up when heading south (+Z, yaw_u16 = 16384)
+        let north_ramp_mid_z = ck.min_z
+            - jianghu_world::settlement::CREEK_BRIDGE_DECK_PAD_Z_MM
+            - jianghu_world::settlement::CREEK_BRIDGE_RAMP_Z_MM / 2;
+        let ramp_pitch = compute_coach_slope_pitch_rad(&scene, bx, north_ramp_mid_z, 16_384);
+        assert!(
+            ramp_pitch > 0.04,
+            "coach climbing north creek-bridge ramp must pitch nose up, got {ramp_pitch}"
+        );
     }
 }

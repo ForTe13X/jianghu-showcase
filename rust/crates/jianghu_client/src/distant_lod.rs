@@ -542,7 +542,7 @@ pub fn sync_distant_lod(
     mut state: ResMut<DistantLodState>,
 ) {
     let sim = &sim_res.0;
-    if sim.active_tomb.active_inside {
+    if crate::tomb_render::is_subterranean_active(sim) {
         return;
     }
     let Some(mat) = state.material.clone() else {

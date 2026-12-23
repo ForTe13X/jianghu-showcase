@@ -1644,26 +1644,31 @@ impl ProceduralTextures {
             water_normal,
             water_normal_from_server,
             pbr_inventory: inventory,
-            celadon_tile: images.add(make_tiled(512, celadon_tile_px)),
-            lattice_window: images.add(make_clamped(512, lattice_px)),
-            ink_screen: images.add(make_clamped(512, ink_screen_px)),
-            lantern_paper: images.add(make_clamped(192, lantern_paper_px)),
-            foliage_leaf: images.add(make_tiled(512, foliage_px)),
-            decal_wine: images.add(make_clamped(384, decal_wine_px)),
-            decal_scorch: images.add(make_clamped(384, decal_scorch_px)),
-            decal_frost: images.add(make_clamped(384, decal_frost_px)),
-            decal_ink: images.add(make_clamped(384, decal_ink_px)),
-            decal_thunder: images.add(make_clamped(384, decal_thunder_px)),
-            decal_snare: images.add(make_clamped(384, decal_snare_px)),
-            decal_dust: images.add(make_clamped(384, decal_dust_px)),
-            decal_molten_crack: images.add(make_clamped(512, decal_molten_crack_px)),
-            plaza_medallion: images.add(make_clamped(768, plaza_medallion_px)),
-            vfx_bagua_array: images.add(make_clamped(1024, vfx_bagua_array_px)),
-            vfx_flame_plume: images.add(make_clamped(512, vfx_flame_plume_px)),
-            vfx_smoke_wisp: images.add(make_clamped(384, vfx_smoke_wisp_px)),
-            vfx_spark_streak: images.add(make_clamped(256, vfx_spark_streak_px)),
-            vfx_frost_shard: images.add(make_clamped(512, vfx_frost_shard_px)),
-            vfx_aura_flare: images.add(make_clamped(384, vfx_aura_flare_px)),
+            celadon_tile: images.add(make_tiled(PROC_TEX_CELADON_TILE_SIZE, celadon_tile_px)),
+            lattice_window: images.add(make_clamped(PROC_TEX_LATTICE_WINDOW_SIZE, lattice_px)),
+            ink_screen: images.add(make_clamped(PROC_TEX_INK_SCREEN_SIZE, ink_screen_px)),
+            lantern_paper: images.add(make_clamped(PROC_TEX_LANTERN_PAPER_SIZE, lantern_paper_px)),
+            foliage_leaf: images.add(make_tiled(PROC_TEX_FOLIAGE_LEAF_SIZE, foliage_px)),
+            decal_wine: images.add(make_clamped(PROC_TEX_DECAL_SIZE, decal_wine_px)),
+            decal_scorch: images.add(make_clamped(PROC_TEX_DECAL_SIZE, decal_scorch_px)),
+            decal_frost: images.add(make_clamped(PROC_TEX_DECAL_SIZE, decal_frost_px)),
+            decal_ink: images.add(make_clamped(PROC_TEX_DECAL_SIZE, decal_ink_px)),
+            decal_thunder: images.add(make_clamped(PROC_TEX_DECAL_SIZE, decal_thunder_px)),
+            decal_snare: images.add(make_clamped(PROC_TEX_DECAL_SIZE, decal_snare_px)),
+            decal_dust: images.add(make_clamped(PROC_TEX_DECAL_SIZE, decal_dust_px)),
+            decal_molten_crack: images
+                .add(make_clamped(PROC_TEX_DECAL_SIZE, decal_molten_crack_px)),
+            plaza_medallion: images.add(make_clamped(
+                PROC_TEX_PLAZA_MEDALLION_SIZE,
+                plaza_medallion_px,
+            )),
+            vfx_bagua_array: images.add(make_clamped(PROC_TEX_VFX_BAGUA_SIZE, vfx_bagua_array_px)),
+            vfx_flame_plume: images.add(make_clamped(PROC_TEX_VFX_SPRITE_SIZE, vfx_flame_plume_px)),
+            vfx_smoke_wisp: images.add(make_clamped(PROC_TEX_VFX_SPRITE_SIZE, vfx_smoke_wisp_px)),
+            vfx_spark_streak: images
+                .add(make_clamped(PROC_TEX_VFX_SPARK_SIZE, vfx_spark_streak_px)),
+            vfx_frost_shard: images.add(make_clamped(PROC_TEX_VFX_SPRITE_SIZE, vfx_frost_shard_px)),
+            vfx_aura_flare: images.add(make_clamped(PROC_TEX_VFX_SPRITE_SIZE, vfx_aura_flare_px)),
             glb_wine_jar: glb("song_light/wine_jar"),
             glb_wine_vat: glb("song_light/wine_vat"),
             glb_tea_table: glb("song_light/tea_table"),
@@ -2279,7 +2284,23 @@ impl ProceduralTextures {
     }
 }
 
+/// Canonical Power-of-Two procedural texture dimensions (`A6` GPU mipmap & BCn hygiene).
+const PROC_TEX_CELADON_TILE_SIZE: u32 = 512;
+const PROC_TEX_LATTICE_WINDOW_SIZE: u32 = 512;
+const PROC_TEX_INK_SCREEN_SIZE: u32 = 512;
+const PROC_TEX_LANTERN_PAPER_SIZE: u32 = 256;
+const PROC_TEX_FOLIAGE_LEAF_SIZE: u32 = 512;
+const PROC_TEX_DECAL_SIZE: u32 = 512;
+const PROC_TEX_PLAZA_MEDALLION_SIZE: u32 = 1024;
+const PROC_TEX_VFX_BAGUA_SIZE: u32 = 1024;
+const PROC_TEX_VFX_SPRITE_SIZE: u32 = 512;
+const PROC_TEX_VFX_SPARK_SIZE: u32 = 256;
+
 fn make_image(size: u32, mode: ImageAddressMode, f: fn(u32, u32, u32) -> [u8; 4]) -> Image {
+    debug_assert!(
+        size.is_power_of_two(),
+        "procedural texture dimension {size} must be a power of two"
+    );
     let mut data = Vec::with_capacity((size * size * 4) as usize);
     for y in 0..size {
         for x in 0..size {
@@ -2884,5 +2905,158 @@ mod tests {
         assert!(prop_handle != Handle::default());
 
         let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn all_procedural_textures_have_power_of_two_dimensions() {
+        type PixelGen = fn(u32, u32, u32) -> [u8; 4];
+        let specs: &[(&str, u32, ImageAddressMode, PixelGen)] = &[
+            (
+                "celadon_tile",
+                PROC_TEX_CELADON_TILE_SIZE,
+                ImageAddressMode::Repeat,
+                celadon_tile_px,
+            ),
+            (
+                "lattice_window",
+                PROC_TEX_LATTICE_WINDOW_SIZE,
+                ImageAddressMode::ClampToEdge,
+                lattice_px,
+            ),
+            (
+                "ink_screen",
+                PROC_TEX_INK_SCREEN_SIZE,
+                ImageAddressMode::ClampToEdge,
+                ink_screen_px,
+            ),
+            (
+                "lantern_paper",
+                PROC_TEX_LANTERN_PAPER_SIZE,
+                ImageAddressMode::ClampToEdge,
+                lantern_paper_px,
+            ),
+            (
+                "foliage_leaf",
+                PROC_TEX_FOLIAGE_LEAF_SIZE,
+                ImageAddressMode::Repeat,
+                foliage_px,
+            ),
+            (
+                "decal_wine",
+                PROC_TEX_DECAL_SIZE,
+                ImageAddressMode::ClampToEdge,
+                decal_wine_px,
+            ),
+            (
+                "decal_scorch",
+                PROC_TEX_DECAL_SIZE,
+                ImageAddressMode::ClampToEdge,
+                decal_scorch_px,
+            ),
+            (
+                "decal_frost",
+                PROC_TEX_DECAL_SIZE,
+                ImageAddressMode::ClampToEdge,
+                decal_frost_px,
+            ),
+            (
+                "decal_ink",
+                PROC_TEX_DECAL_SIZE,
+                ImageAddressMode::ClampToEdge,
+                decal_ink_px,
+            ),
+            (
+                "decal_thunder",
+                PROC_TEX_DECAL_SIZE,
+                ImageAddressMode::ClampToEdge,
+                decal_thunder_px,
+            ),
+            (
+                "decal_snare",
+                PROC_TEX_DECAL_SIZE,
+                ImageAddressMode::ClampToEdge,
+                decal_snare_px,
+            ),
+            (
+                "decal_dust",
+                PROC_TEX_DECAL_SIZE,
+                ImageAddressMode::ClampToEdge,
+                decal_dust_px,
+            ),
+            (
+                "decal_molten_crack",
+                PROC_TEX_DECAL_SIZE,
+                ImageAddressMode::ClampToEdge,
+                decal_molten_crack_px,
+            ),
+            (
+                "plaza_medallion",
+                PROC_TEX_PLAZA_MEDALLION_SIZE,
+                ImageAddressMode::ClampToEdge,
+                plaza_medallion_px,
+            ),
+            (
+                "vfx_bagua_array",
+                PROC_TEX_VFX_BAGUA_SIZE,
+                ImageAddressMode::ClampToEdge,
+                vfx_bagua_array_px,
+            ),
+            (
+                "vfx_flame_plume",
+                PROC_TEX_VFX_SPRITE_SIZE,
+                ImageAddressMode::ClampToEdge,
+                vfx_flame_plume_px,
+            ),
+            (
+                "vfx_smoke_wisp",
+                PROC_TEX_VFX_SPRITE_SIZE,
+                ImageAddressMode::ClampToEdge,
+                vfx_smoke_wisp_px,
+            ),
+            (
+                "vfx_spark_streak",
+                PROC_TEX_VFX_SPARK_SIZE,
+                ImageAddressMode::ClampToEdge,
+                vfx_spark_streak_px,
+            ),
+            (
+                "vfx_frost_shard",
+                PROC_TEX_VFX_SPRITE_SIZE,
+                ImageAddressMode::ClampToEdge,
+                vfx_frost_shard_px,
+            ),
+            (
+                "vfx_aura_flare",
+                PROC_TEX_VFX_SPRITE_SIZE,
+                ImageAddressMode::ClampToEdge,
+                vfx_aura_flare_px,
+            ),
+        ];
+
+        assert_eq!(
+            specs.len(),
+            20,
+            "all 20 procedural textures must be covered"
+        );
+        for &(name, size, mode, pixel_fn) in specs {
+            assert!(
+                size.is_power_of_two(),
+                "{name} declared size {size} must be power-of-two"
+            );
+            let img = make_image(size, mode, pixel_fn);
+            let ext = img.texture_descriptor.size;
+            assert!(
+                ext.width.is_power_of_two() && ext.height.is_power_of_two(),
+                "{name} image dims {}x{} must be power-of-two",
+                ext.width,
+                ext.height
+            );
+            assert_eq!(ext.width, size);
+            assert_eq!(ext.height, size);
+        }
+
+        let water_n = pbr_fallback::synthesize_water_normal_image();
+        let wext = water_n.texture_descriptor.size;
+        assert!(wext.width.is_power_of_two() && wext.height.is_power_of_two());
     }
 }

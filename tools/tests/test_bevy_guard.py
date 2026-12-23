@@ -294,6 +294,45 @@ run(sys.argv[1:], 7, 256)
             self.assertNotEqual(resolved.drive.upper(), guard.SYSTEM_DRIVE)
             guard.checked(resolved)
 
+    def test_find_ffmpeg_pair_prefers_e_drive_over_c_drive_path(self):
+        """Regression (#169): E:/H: FFmpeg MUST beat a C: PATH binary (e.g. Jellyfin-FFmpeg)."""
+        from tools.art import tool_paths as tp
+
+        e_bin = Path(self.temp.name) / "e_kit_bin"
+        e_bin.mkdir()
+        e_ff = e_bin / "ffmpeg.exe"
+        e_fp = e_bin / "ffprobe.exe"
+        e_ff.write_bytes(b"stub-e-ffmpeg")
+        e_fp.write_bytes(b"stub-e-ffprobe")
+
+        c_fake_ff = Path(r"C:\FakeProgramFiles\Jellyfin-FFmpeg\ffmpeg.exe")
+        c_fake_fp = Path(r"C:\FakeProgramFiles\Jellyfin-FFmpeg\ffprobe.exe")
+
+        orig_is_valid = tp._is_valid_file
+
+        def fake_is_valid(cand):
+            if cand is not None and str(cand).lower() in (
+                str(c_fake_ff).lower(),
+                str(c_fake_fp).lower(),
+            ):
+                return Path(cand)
+            return orig_is_valid(cand)
+
+        env_clean = {k: v for k, v in os.environ.items() if k not in ("JIANGHU_FFMPEG", "JIANGHU_FFPROBE")}
+        env_clean["PATH"] = f"{c_fake_ff.parent}{os.pathsep}{e_bin}"
+
+        with (
+            mock.patch.dict(os.environ, env_clean, clear=True),
+            mock.patch.object(tp, "_iter_validation_roots", return_value=[]),
+            mock.patch.object(tp, "_path_entries_for_exe", side_effect=lambda n: [c_fake_ff if n == "ffmpeg" else c_fake_fp, e_ff if n == "ffmpeg" else e_fp]),
+            mock.patch.object(tp, "_is_valid_file", side_effect=fake_is_valid),
+            mock.patch.object(tp.shutil, "which", side_effect=lambda n: str(c_fake_ff if n == "ffmpeg" else c_fake_fp)),
+        ):
+            ff, fp = guard.find_ffmpeg_pair()
+            self.assertEqual(ff, e_ff)
+            self.assertEqual(fp, e_fp)
+            self.assertNotEqual(ff.drive.upper(), guard.SYSTEM_DRIVE)
+
 
 @unittest.skipUnless(os.name == "nt", "Windows launcher")
 class Publication(unittest.TestCase):

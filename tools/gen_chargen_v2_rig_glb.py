@@ -37,6 +37,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -332,6 +333,79 @@ class MeshPrimitiveBuilder:
             else:
                 normals.append((0.0, 1.0, 0.0))
         return normals
+
+    def compute_smooth_tangents(
+        self, normals: list[tuple[float, float, float]]
+    ) -> list[tuple[float, float, float, float]]:
+        """Compute Lengyel/MikkTSpace-compatible finite unit VEC4 tangents with handedness sign."""
+        n_verts = len(self.positions)
+        tx = [0.0] * n_verts
+        ty = [0.0] * n_verts
+        tz = [0.0] * n_verts
+        bx = [0.0] * n_verts
+        by = [0.0] * n_verts
+        bz = [0.0] * n_verts
+        pos = self.positions
+        uvs = self.uvs
+        idx = self.indices
+
+        for t in range(0, len(idx), 3):
+            ia, ib, ic = idx[t], idx[t + 1], idx[t + 2]
+            ax, ay, az = pos[ia]
+            bxp, byp, bzp = pos[ib]
+            cx, cy, cz = pos[ic]
+            ua, va = uvs[ia]
+            ub, vb = uvs[ib]
+            uc, vc = uvs[ic]
+
+            e1x, e1y, e1z = bxp - ax, byp - ay, bzp - az
+            e2x, e2y, e2z = cx - ax, cy - ay, cz - az
+            du1, dv1 = ub - ua, vb - va
+            du2, dv2 = uc - ua, vc - va
+            det = du1 * dv2 - du2 * dv1
+            if abs(det) < 1e-10:
+                continue
+            inv = 1.0 / det
+            sdir_x = (dv2 * e1x - dv1 * e2x) * inv
+            sdir_y = (dv2 * e1y - dv1 * e2y) * inv
+            sdir_z = (dv2 * e1z - dv1 * e2z) * inv
+            tdir_x = (-du2 * e1x + du1 * e2x) * inv
+            tdir_y = (-du2 * e1y + du1 * e2y) * inv
+            tdir_z = (-du2 * e1z + du1 * e2z) * inv
+            for k in (ia, ib, ic):
+                tx[k] += sdir_x
+                ty[k] += sdir_y
+                tz[k] += sdir_z
+                bx[k] += tdir_x
+                by[k] += tdir_y
+                bz[k] += tdir_z
+
+        tangents: list[tuple[float, float, float, float]] = []
+        for i in range(n_verts):
+            nx, ny, nz = normals[i]
+            # Gram-Schmidt orthogonalize T against N
+            dot_nt = nx * tx[i] + ny * ty[i] + nz * tz[i]
+            ox = tx[i] - nx * dot_nt
+            oy = ty[i] - ny * dot_nt
+            oz = tz[i] - nz * dot_nt
+            olen = math.sqrt(ox * ox + oy * oy + oz * oz)
+            if olen > 1e-8 and math.isfinite(olen):
+                ox, oy, oz = ox / olen, oy / olen, oz / olen
+                # Handedness w = sign(dot(cross(N, T), B))
+                cx_ = ny * oz - nz * oy
+                cy_ = nz * ox - nx * oz
+                cz_ = nx * oy - ny * ox
+                w = -1.0 if (cx_ * bx[i] + cy_ * by[i] + cz_ * bz[i]) < 0.0 else 1.0
+                tangents.append((ox, oy, oz, w))
+            else:
+                # Deterministic orthonormal fallback tangent for pole / degenerate UV vertices
+                ref = (1.0, 0.0, 0.0) if abs(nx) < 0.85 else (0.0, 0.0, 1.0)
+                fx = ref[1] * nz - ref[2] * ny
+                fy = ref[2] * nx - ref[0] * nz
+                fz = ref[0] * ny - ref[1] * nx
+                flen = math.sqrt(fx * fx + fy * fy + fz * fz)
+                tangents.append((fx / flen, fy / flen, fz / flen, 1.0))
+        return tangents
 
 
 def _add_tube_segment(
@@ -994,6 +1068,21 @@ class GlbBufferWriter:
         if rem:
             self.blob.extend(b"\x00" * (4 - rem))
 
+    def append_buffer_view(self, raw_bytes: bytes) -> int:
+        """Append raw binary bytes (such as embedded PNG image payloads) as a 4-byte-aligned bufferView."""
+        self._align4()
+        byte_offset = len(self.blob)
+        self.blob.extend(raw_bytes)
+        bv_idx = len(self.buffer_views)
+        self.buffer_views.append(
+            {
+                "buffer": 0,
+                "byteOffset": byte_offset,
+                "byteLength": len(raw_bytes),
+            }
+        )
+        return bv_idx
+
     def append_accessor(
         self,
         raw_bytes: bytes,
@@ -1042,6 +1131,208 @@ def _vec3_min_max(vecs: list[tuple[float, float, float]]) -> tuple[list[float], 
     ys = [v[1] for v in vecs]
     zs = [v[2] for v in vecs]
     return [min(xs), min(ys), min(zs)], [max(xs), max(ys), max(zs)]
+
+
+# ---------------------------------------------------------------------------
+# Pure-Stdlib Deterministic PoT PNG & Northern Song Citizen PBR Texture Baker
+# ---------------------------------------------------------------------------
+
+PBR_TEX_SIZE = 256
+
+
+def _encode_png_rgb(width: int, height: int, rgb_rows: list[bytes]) -> bytes:
+    """Pure-stdlib deterministic 8-bit RGB PNG encoder (bit-exact across OS/Python versions)."""
+    def chunk(tag: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(tag + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", crc)
+
+    raw = b"".join(b"\x00" + row for row in rgb_rows)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    idat = zlib.compress(raw, level=6)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", idat)
+        + chunk(b"IEND", b"")
+    )
+
+
+def _hash2d_tile(ix: int, iy: int, period: int, seed: int) -> float:
+    x = ix % period
+    y = iy % period
+    h = (x * 374761393 + y * 668265263 + seed * 1442695041) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+    h = (h ^ (h >> 16)) & 0xFFFFFFFF
+    return (h & 0xFFFFFF) / 16777216.0
+
+
+def _vnoise_tile(u: float, v: float, period: int, seed: int) -> float:
+    fx = u * period
+    fy = v * period
+    ix = int(math.floor(fx))
+    iy = int(math.floor(fy))
+    tx = fx - ix
+    ty = fy - iy
+    sx = tx * tx * (3.0 - 2.0 * tx)
+    sy = ty * ty * (3.0 - 2.0 * ty)
+    c00 = _hash2d_tile(ix, iy, period, seed)
+    c10 = _hash2d_tile(ix + 1, iy, period, seed)
+    c01 = _hash2d_tile(ix, iy + 1, period, seed)
+    c11 = _hash2d_tile(ix + 1, iy + 1, period, seed)
+    top = c00 + (c10 - c00) * sx
+    bot = c01 + (c11 - c01) * sx
+    return top + (bot - top) * sy
+
+
+def _fbm_tile(u: float, v: float, base_period: int, seed: int) -> float:
+    n0 = _vnoise_tile(u, v, base_period, seed)
+    n1 = _vnoise_tile(u, v, base_period * 2, seed + 17)
+    n2 = _vnoise_tile(u, v, base_period * 4, seed + 43)
+    return n0 * 0.56 + n1 * 0.30 + n2 * 0.14
+
+
+def _build_sobel_normal_png(heights: list[float], size: int, strength: float) -> bytes:
+    """Convert seamless tileable heightfield into OpenGL (+Y up) tangent-space RGB normal PNG."""
+    rows: list[bytes] = []
+    for y in range(size):
+        ym = (y - 1) % size
+        yp = (y + 1) % size
+        row = bytearray(size * 3)
+        for x in range(size):
+            xm = (x - 1) % size
+            xp = (x + 1) % size
+            tl = heights[ym * size + xm]
+            t = heights[ym * size + x]
+            tr = heights[ym * size + xp]
+            l_ = heights[y * size + xm]
+            r_ = heights[y * size + xp]
+            bl = heights[yp * size + xm]
+            b = heights[yp * size + x]
+            br = heights[yp * size + xp]
+            dx = (tr + 2.0 * r_ + br) - (tl + 2.0 * l_ + bl)
+            dy = (bl + 2.0 * b + br) - (tl + 2.0 * t + tr)
+            gx = _clamp(-dx * strength, -2.4, 2.4)
+            gy = _clamp(dy * strength, -2.4, 2.4)
+            inv = 1.0 / math.sqrt(gx * gx + gy * gy + 1.0)
+            nx, ny, nz = gx * inv, gy * inv, inv
+            o = x * 3
+            row[o] = int(_clamp((nx * 0.5 + 0.5) * 255.0 + 0.5, 0.0, 255.0))
+            row[o + 1] = int(_clamp((ny * 0.5 + 0.5) * 255.0 + 0.5, 0.0, 255.0))
+            row[o + 2] = int(_clamp((nz * 0.5 + 0.5) * 255.0 + 0.5, 0.0, 255.0))
+        rows.append(bytes(row))
+    return _encode_png_rgb(size, size, rows)
+
+
+def _synthesize_song_citizen_pbr_set(kind: str, seed: int) -> tuple[bytes, bytes, bytes]:
+    """Synthesize PoT 256x256 (albedo_png, normal_png, orm_png) with neutral high-key albedo
+    modulation so runtime `ResidentDNA` pigment tinting stays vibrant and faithful."""
+    size = PBR_TEX_SIZE
+    inv = 1.0 / float(size)
+    tau = 2.0 * math.pi
+    alb_rows: list[bytes] = []
+    orm_rows: list[bytes] = []
+    heights: list[float] = [0.5] * (size * size)
+
+    normal_strength = {
+        "skin": 1.15,
+        "silk_robe": 1.85,
+        "silk_sash": 2.10,
+        "leather": 2.35,
+        "hair": 2.05,
+    }[kind]
+
+    for y in range(size):
+        v = (y + 0.5) * inv
+        alb_row = bytearray(size * 3)
+        orm_row = bytearray(size * 3)
+        for x in range(size):
+            u = (x + 0.5) * inv
+            nc = _fbm_tile(u, v, 8, seed)
+            nf = _vnoise_tile(u, v, 32, seed + 91)
+
+            if kind == "skin":
+                pore = _vnoise_tile(u, v, 64, seed + 131)
+                h = 0.50 + (nc - 0.5) * 0.20 + (nf - 0.5) * 0.14 + (pore - 0.5) * 0.12
+                warm = (nc - 0.5) * 0.045
+                val = 0.935 + (nf - 0.5) * 0.055 + (pore - 0.5) * 0.030
+                cr, cg, cb = val + warm * 0.8, val + warm * 0.15, val - warm * 0.55
+                ao = 0.91 + 0.09 * _clamp(h, 0.0, 1.0)
+                rgh = 0.90 + (0.5 - pore) * 0.12 + (0.5 - nc) * 0.06
+                met = 0.0
+            elif kind == "silk_robe":
+                # Authentic Northern Song diagonal silk twill + subtle damask cloud medallion (`暗花团云`)
+                twill = 0.5 + 0.5 * math.sin((u * 48.0 + v * 48.0) * tau)
+                weft = 0.5 + 0.5 * math.sin(v * 64.0 * tau)
+                warp = 0.5 + 0.5 * math.sin(u * 64.0 * tau)
+                weave = twill * 0.42 + weft * 0.30 + warp * 0.28
+                # Seamless 4x4 Song cloud-scroll damask motif
+                du = (u * 4.0) % 1.0 - 0.5
+                dv = (v * 4.0) % 1.0 - 0.5
+                rad = math.sqrt(du * du + dv * dv)
+                ang = math.atan2(dv, du)
+                ring = math.exp(-((rad - 0.26 - 0.045 * math.cos(ang * 4.0)) / 0.075) ** 2)
+                core = math.exp(-((rad / 0.12) ** 2))
+                damask = _clamp(ring * 0.85 + core * 0.55, 0.0, 1.0)
+                drape = 0.5 + 0.5 * math.sin((u * 6.0 + nc * 0.35) * tau)
+                h = 0.42 + weave * 0.24 + damask * 0.20 + (drape - 0.5) * 0.14
+                val = 0.875 + weave * 0.065 + damask * 0.055 + (nc - 0.5) * 0.045
+                cr, cg, cb = val * 1.005, val, val * 0.992
+                ao = 0.82 + 0.12 * weave + 0.06 * damask
+                rgh = 0.96 - damask * 0.14 + (0.5 - weave) * 0.08
+                met = 0.78 + damask * 0.22
+            elif kind == "silk_sash":
+                # Crisp ribbed Song brocade trim & geometric fret border
+                rib = 0.5 + 0.5 * math.sin(v * 56.0 * tau)
+                warp = 0.5 + 0.5 * math.sin(u * 72.0 * tau)
+                fret_u = abs(((u * 8.0) % 1.0) - 0.5)
+                fret_v = abs(((v * 8.0) % 1.0) - 0.5)
+                fret = 1.0 if (0.18 < max(fret_u, fret_v) < 0.28) else 0.0
+                h = 0.38 + rib * 0.26 + warp * 0.14 + fret * 0.22
+                val = 0.855 + rib * 0.065 + fret * 0.085 + (nc - 0.5) * 0.04
+                cr, cg, cb = val * 1.015, val * 0.995, val * 0.965
+                ao = 0.80 + 0.14 * rib + 0.06 * fret
+                rgh = 0.95 - fret * 0.16 + (0.5 - rib) * 0.08
+                met = 0.74 + fret * 0.26
+            elif kind == "leather":
+                # Pebbled full-grain Song boot leather + stitched welt ridge
+                pebble = _vnoise_tile(u, v, 24, seed + 29)
+                grain = _vnoise_tile(u, v, 48, seed + 67)
+                welt = math.exp(-(((v - 0.18) / 0.025) ** 2))
+                stitch = welt * (0.5 + 0.5 * math.sin(u * 40.0 * tau))
+                h = 0.36 + pebble * 0.32 + grain * 0.14 + stitch * 0.22
+                val = 0.82 + pebble * 0.10 + (nc - 0.5) * 0.09 + stitch * 0.06
+                cr, cg, cb = val * 1.02, val * 0.99, val * 0.95
+                ao = 0.78 + 0.18 * pebble + 0.04 * nc
+                rgh = 0.94 - pebble * 0.12 - stitch * 0.08
+                met = 0.85 + 0.15 * pebble
+            else:
+                # Combed obsidian Song hair strands along V with specular sheen bands
+                strand_a = 0.5 + 0.5 * math.sin((u * 80.0 + (nc - 0.5) * 2.2) * tau)
+                strand_b = 0.5 + 0.5 * math.sin((u * 140.0 + (nf - 0.5) * 1.4) * tau)
+                sheen_band = math.exp(-(((v - 0.55) / 0.18) ** 2))
+                h = 0.35 + strand_a * 0.38 + strand_b * 0.18 + (nc - 0.5) * 0.12
+                val = 0.80 + strand_a * 0.11 + strand_b * 0.04 + sheen_band * 0.06
+                cr, cg, cb = val * 0.97, val * 0.985, val * 1.03
+                ao = 0.72 + 0.22 * strand_a + 0.06 * strand_b
+                rgh = 0.96 - sheen_band * 0.16 - strand_a * 0.08
+                met = 0.85 + sheen_band * 0.15
+
+            heights[y * size + x] = _clamp(h, 0.0, 1.0)
+            o = x * 3
+            alb_row[o] = int(_clamp(cr * 255.0 + 0.5, 0.0, 255.0))
+            alb_row[o + 1] = int(_clamp(cg * 255.0 + 0.5, 0.0, 255.0))
+            alb_row[o + 2] = int(_clamp(cb * 255.0 + 0.5, 0.0, 255.0))
+
+            orm_row[o] = int(_clamp(ao * 255.0 + 0.5, 0.0, 255.0))
+            orm_row[o + 1] = int(_clamp(rgh * 255.0 + 0.5, 0.0, 255.0))
+            orm_row[o + 2] = int(_clamp(met * 255.0 + 0.5, 0.0, 255.0))
+        alb_rows.append(bytes(alb_row))
+        orm_rows.append(bytes(orm_row))
+
+    albedo_png = _encode_png_rgb(size, size, alb_rows)
+    normal_png = _build_sobel_normal_png(heights, size, normal_strength)
+    orm_png = _encode_png_rgb(size, size, orm_rows)
+    return albedo_png, normal_png, orm_png
 
 
 def pack_glb_bytes(doc: dict[str, Any], bin_blob: bytes) -> bytes:
@@ -1159,6 +1450,17 @@ def generate_chargen_v2_rig_glb(out_path: Path = DEFAULT_GLB_PATH) -> Path:
             name=f"{pb.name}_NORMAL",
         )
 
+        tangents = pb.compute_smooth_tangents(normals)
+        tan_flat = [c for v in tangents for c in v]
+        tan_acc = writer.append_accessor(
+            struct.pack(f"<{len(tan_flat)}f", *tan_flat),
+            component_type=5126,
+            acc_type="VEC4",
+            count=vcount,
+            target=34962,
+            name=f"{pb.name}_TANGENT",
+        )
+
         uv_flat = [c for v in pb.uvs for c in v]
         uv_acc = writer.append_accessor(
             struct.pack(f"<{len(uv_flat)}f", *uv_flat),
@@ -1224,6 +1526,7 @@ def generate_chargen_v2_rig_glb(out_path: Path = DEFAULT_GLB_PATH) -> Path:
                 "attributes": {
                     "POSITION": pos_acc,
                     "NORMAL": nrm_acc,
+                    "TANGENT": tan_acc,
                     "TEXCOORD_0": uv_acc,
                     "JOINTS_0": jnt_acc,
                     "WEIGHTS_0": wgt_acc,
@@ -1235,54 +1538,60 @@ def generate_chargen_v2_rig_glb(out_path: Path = DEFAULT_GLB_PATH) -> Path:
             }
         )
 
-    # 3. 5 Distinct Northern Song PBR Materials (Museum Saturation S <= 0.60)
-    materials: list[dict[str, Any]] = [
+    # 3. 5 Distinct Northern Song PBR Materials with Embedded PoT 256x256 Albedo/Normal/ORM PNGs
+    samplers: list[dict[str, Any]] = [
         {
-            "name": "SongSkinPBR",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.835, 0.670, 0.560, 1.0],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.58,
-            },
-            "doubleSided": False,
-        },
-        {
-            "name": "SongOuterSilkRobePBR",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.518, 0.659, 0.682, 1.0],  # Ru Celadon 天青汝窑
-                "metallicFactor": 0.04,
-                "roughnessFactor": 0.52,
-            },
-            "doubleSided": False,
-        },
-        {
-            "name": "SongInnerCollarSashPBR",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.620, 0.255, 0.245, 1.0],  # Madder Crimson 茜草绯
-                "metallicFactor": 0.06,
-                "roughnessFactor": 0.48,
-            },
-            "doubleSided": False,
-        },
-        {
-            "name": "SongFootwearLeatherPBR",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.215, 0.190, 0.175, 1.0],  # Lacquer Leather 漆皮
-                "metallicFactor": 0.08,
-                "roughnessFactor": 0.46,
-            },
-            "doubleSided": False,
-        },
-        {
-            "name": "SongHairCoiffurePBR",
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [0.140, 0.138, 0.148, 1.0],  # Ink Pine Obsidian 松烟墨发
-                "metallicFactor": 0.02,
-                "roughnessFactor": 0.44,
-            },
-            "doubleSided": False,
-        },
+            "magFilter": 9729,  # LINEAR
+            "minFilter": 9987,  # LINEAR_MIPMAP_LINEAR
+            "wrapS": 10497,     # REPEAT
+            "wrapT": 10497,     # REPEAT
+        }
     ]
+    images: list[dict[str, Any]] = []
+    textures: list[dict[str, Any]] = []
+
+    def add_png_texture(img_name: str, png_bytes: bytes) -> int:
+        bv_idx = writer.append_buffer_view(png_bytes)
+        img_idx = len(images)
+        images.append(
+            {
+                "name": img_name,
+                "mimeType": "image/png",
+                "bufferView": bv_idx,
+            }
+        )
+        tex_idx = len(textures)
+        textures.append({"sampler": 0, "source": img_idx, "name": img_name})
+        return tex_idx
+
+    mat_specs: list[tuple[str, str, int, list[float], float, float, float]] = [
+        ("SongSkinPBR", "skin", 101, [0.835, 0.670, 0.560, 1.0], 0.0, 0.58, 0.45),
+        ("SongOuterSilkRobePBR", "silk_robe", 202, [0.518, 0.659, 0.682, 1.0], 0.04, 0.52, 0.80),
+        ("SongInnerCollarSashPBR", "silk_sash", 303, [0.620, 0.255, 0.245, 1.0], 0.06, 0.48, 0.85),
+        ("SongFootwearLeatherPBR", "leather", 404, [0.215, 0.190, 0.175, 1.0], 0.08, 0.46, 0.90),
+        ("SongHairCoiffurePBR", "hair", 505, [0.140, 0.138, 0.148, 1.0], 0.02, 0.44, 0.75),
+    ]
+    materials: list[dict[str, Any]] = []
+    for mat_name, kind, seed, base_col, met_f, rgh_f, nrm_scale in mat_specs:
+        alb_png, nrm_png, orm_png = _synthesize_song_citizen_pbr_set(kind, seed)
+        alb_tex = add_png_texture(f"{mat_name}_Albedo", alb_png)
+        nrm_tex = add_png_texture(f"{mat_name}_Normal", nrm_png)
+        orm_tex = add_png_texture(f"{mat_name}_ORM", orm_png)
+        materials.append(
+            {
+                "name": mat_name,
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": base_col,
+                    "baseColorTexture": {"index": alb_tex},
+                    "metallicFactor": met_f,
+                    "roughnessFactor": rgh_f,
+                    "metallicRoughnessTexture": {"index": orm_tex},
+                },
+                "normalTexture": {"index": nrm_tex, "scale": nrm_scale},
+                "occlusionTexture": {"index": orm_tex, "strength": 0.65},
+                "doubleSided": False,
+            }
+        )
 
     doc: dict[str, Any] = {
         "asset": {
@@ -1314,6 +1623,9 @@ def generate_chargen_v2_rig_glb(out_path: Path = DEFAULT_GLB_PATH) -> Path:
             }
         ],
         "materials": materials,
+        "textures": textures,
+        "images": images,
+        "samplers": samplers,
         "accessors": writer.accessors,
         "bufferViews": writer.buffer_views,
         "buffers": [{"byteLength": len(writer.blob)}],

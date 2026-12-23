@@ -1714,6 +1714,9 @@ enum PinKind {
     Crypt,
     Hostile,
     Clue,
+    Convoy,
+    Coach,
+    Horse,
     Officer,
     Boat,
     Gather,
@@ -1730,6 +1733,9 @@ impl PinKind {
             Self::Crypt => (Color::srgb(0.76, 0.28, 0.24), Vec2::splat(6.0), false),
             Self::Hostile => (Color::srgb(0.92, 0.34, 0.22), Vec2::splat(5.0), true),
             Self::Clue => (Color::srgb(0.98, 0.80, 0.20), Vec2::splat(5.0), false),
+            Self::Convoy => (Color::srgb(0.96, 0.78, 0.34), Vec2::new(7.0, 4.5), false),
+            Self::Coach => (Color::srgb(0.86, 0.62, 0.30), Vec2::new(6.0, 4.0), false),
+            Self::Horse => (Color::srgb(0.78, 0.46, 0.26), Vec2::splat(4.5), true),
             Self::Officer => (Color::srgb(0.32, 0.68, 0.90), Vec2::splat(4.5), true),
             Self::Boat => (Color::srgb(0.94, 0.86, 0.70), Vec2::new(6.5, 4.0), true),
             Self::Gather => (Color::srgb(0.40, 0.82, 0.58), Vec2::splat(4.5), true),
@@ -1797,7 +1803,7 @@ impl MinimapPinSet {
                 (z - center_mm.1) as f32 / half_z_mm.max(1.0) * (VIEW_H_PX * 0.5),
             )
         };
-        if !sim.active_tomb.active_inside {
+        if !crate::tomb_render::is_subterranean_active(sim) {
             if sim.active_region == WorldRegionId::QingheTown {
                 self.push(proj(qinghe::CUSTOMER), PinKind::Shop);
             }
@@ -1840,6 +1846,20 @@ impl MinimapPinSet {
             }
             for b in &sim.cruising_boats {
                 self.push(proj((b.x_mm, b.z_mm)), PinKind::Boat);
+            }
+            // T5: Cartographic pins for ridable warhorses, open-road trade coaches & imperial convoys
+            for (hi, h) in sim.horse_mounts.iter().enumerate() {
+                if sim.player.mounted_horse_idx != Some(hi as u8) {
+                    self.push(proj((h.x_mm, h.z_mm)), PinKind::Horse);
+                }
+            }
+            for c in &sim.open_road.coaches {
+                self.push(proj((c.x_mm, c.z_mm)), PinKind::Coach);
+            }
+            for conv in &sim.empire_transit.convoys {
+                if conv.anchor_region == sim.active_region {
+                    self.push(proj((conv.local_x_mm, conv.local_z_mm)), PinKind::Convoy);
+                }
             }
             for cl in &sim.scene.clue_nodes {
                 if cl.floor_level == sim.player.floor_level
@@ -2056,7 +2076,7 @@ pub(super) fn update(
     }
     let w = &sim.0;
     let p = &w.player;
-    let inside_tomb = w.active_tomb.active_inside;
+    let inside_tomb = crate::tomb_render::is_subterranean_active(w);
     let region = w.active_region;
 
     let (handle, grid, half_z_mm) = charts.resolve(&mut images, region, inside_tomb);
@@ -2325,5 +2345,66 @@ mod tests {
                 "minimap too tall at {w}x{h}"
             );
         }
+    }
+
+    #[test]
+    fn t2_t5_minimap_handles_m106_crypt_stele_mode_and_vehicle_pins() {
+        use jianghu_core::ContentRegistry;
+
+        let mut sim = SimWorld::new(42, 64, 8, &ContentRegistry::default());
+
+        // 1. T2: M106 outer crypt switches minimap into subterranean stele-rubbing mode
+        sim.active_region = WorldRegionId::JingdezhenKiln;
+        sim.outer_bosses_crypts.active_crypt_idx = Some(3);
+        assert!(crate::tomb_render::is_subterranean_active(&sim));
+        let zh_title = minimap_region_title(sim.active_region, true, UiLocale::Zh);
+        let en_title = minimap_region_title(sim.active_region, true, UiLocale::En);
+        assert!(zh_title.contains("地宫"), "expected 地宫 in {zh_title}");
+        assert!(en_title.contains("Crypt"), "expected Crypt in {en_title}");
+
+        // 2. T5: Overworld vehicle pins collect warhorses, open-road coaches & active-region convoys
+        sim.outer_bosses_crypts.active_crypt_idx = None;
+        sim.active_region = WorldRegionId::QingheTown;
+        let mut pins = MinimapPinSet::default();
+        if let Some(horse) = sim.horse_mounts.first_mut() {
+            horse.x_mm = 10_000;
+            horse.z_mm = 10_000;
+        }
+        if let Some(coach) = sim.open_road.coaches.first_mut() {
+            coach.x_mm = -12_000;
+            coach.z_mm = 10_000;
+        }
+        if let Some(convoy) = sim.empire_transit.convoys.first_mut() {
+            convoy.anchor_region = WorldRegionId::QingheTown;
+            convoy.local_x_mm = 18_000;
+            convoy.local_z_mm = -16_000;
+        }
+        pins.collect(&sim, (0, 0), 32_000.0, 26_500.0, false);
+        assert!(
+            pins.0.iter().any(|p| p.kind == PinKind::Horse),
+            "unmounted horse must appear on minimap"
+        );
+        assert!(
+            pins.0.iter().any(|p| p.kind == PinKind::Coach),
+            "open-road trade coach must appear on minimap"
+        );
+        assert!(
+            pins.0.iter().any(|p| p.kind == PinKind::Convoy),
+            "active-region imperial convoy must appear on minimap"
+        );
+
+        // Mounting horse 0 suppresses its own Horse pin beneath the player arrow
+        sim.player.mounted_horse_idx = Some(0);
+        for (i, h) in sim.horse_mounts.iter_mut().enumerate() {
+            if i > 0 {
+                h.x_mm = 900_000;
+                h.z_mm = 900_000;
+            }
+        }
+        pins.collect(&sim, (0, 0), 32_000.0, 26_500.0, false);
+        assert!(
+            !pins.0.iter().any(|p| p.kind == PinKind::Horse),
+            "currently mounted horse should not duplicate a Horse pin under the player"
+        );
     }
 }

@@ -32,6 +32,7 @@ pub struct SimTradeCoach {
     pub cargo_zh: &'static str,
     pub route_zh: &'static str,
     pub x_mm: i32,
+    pub y_mm: i32,
     pub z_mm: i32,
     pub yaw_u16: u16,
     pub wheel_phase_u16: u16,
@@ -83,6 +84,7 @@ pub struct SimRoadTraveler {
     pub name_zh: &'static str,
     pub role: RoadRole,
     pub x_mm: i32,
+    pub y_mm: i32,
     pub z_mm: i32,
     pub home_x_mm: i32,
     pub home_z_mm: i32,
@@ -371,6 +373,7 @@ impl OpenRoadWorldState {
                 cargo_zh: "新磨麦面 · 湖丝原茧",
                 route_zh: "杏花村 ↔ 清河市集",
                 x_mm: -2_200,
+                y_mm: 0,
                 z_mm: 46_000,
                 yaw_u16: 49_152, // Heading North toward Qinghe
                 wheel_phase_u16: 0,
@@ -393,6 +396,7 @@ impl OpenRoadWorldState {
                 cargo_zh: "官窑青瓷 · 苏绣茶砖",
                 route_zh: "清河镇 ↔ 十里茶棚 ↔ 姑苏坞",
                 x_mm: 1_500,
+                y_mm: 0,
                 z_mm: 68_000,
                 yaw_u16: 16_384, // Heading South along post-road
                 wheel_phase_u16: 0,
@@ -417,6 +421,7 @@ impl OpenRoadWorldState {
                 cargo_zh: "江南绸缎 · 药材镖箱",
                 route_zh: "清河 ↔ 姑苏急镖（遇袭！）",
                 x_mm: 1_200,
+                y_mm: 0,
                 z_mm: 104_200,
                 yaw_u16: 16_384,
                 wheel_phase_u16: 0,
@@ -442,6 +447,7 @@ impl OpenRoadWorldState {
                 name_zh: "杏花村 · 赵老农",
                 role: RoadRole::VillageElder,
                 x_mm: -17_400,
+                y_mm: 0,
                 z_mm: 61_600,
                 home_x_mm: -17_400,
                 home_z_mm: 61_600,
@@ -463,6 +469,7 @@ impl OpenRoadWorldState {
                 name_zh: "杏花村 · 沈蚕娘",
                 role: RoadRole::SilkWeaver,
                 x_mm: -21_600,
+                y_mm: 0,
                 z_mm: 65_800,
                 home_x_mm: -21_600,
                 home_z_mm: 65_800,
@@ -484,6 +491,7 @@ impl OpenRoadWorldState {
                 name_zh: "晒谷后生 · 田二",
                 role: RoadRole::Farmer,
                 x_mm: -13_200,
+                y_mm: 0,
                 z_mm: 60_800,
                 home_x_mm: -13_200,
                 home_z_mm: 60_800,
@@ -505,6 +513,7 @@ impl OpenRoadWorldState {
                 name_zh: "走乡货郎 · 周拨浪",
                 role: RoadRole::Peddler,
                 x_mm: -6_800,
+                y_mm: 0,
                 z_mm: 63_200,
                 home_x_mm: -10_400,
                 home_z_mm: 63_200,
@@ -527,6 +536,7 @@ impl OpenRoadWorldState {
                 name_zh: "十里茶棚 · 柳大嫂",
                 role: RoadRole::TeaShedHost,
                 x_mm: 13_600,
+                y_mm: 0,
                 z_mm: 77_400,
                 home_x_mm: 13_600,
                 home_z_mm: 77_400,
@@ -548,6 +558,7 @@ impl OpenRoadWorldState {
                 name_zh: "踏青文士 · 陆青崖",
                 role: RoadRole::TouristScholar,
                 x_mm: 9_800,
+                y_mm: 0,
                 z_mm: 76_400,
                 home_x_mm: 9_800,
                 home_z_mm: 76_400,
@@ -569,6 +580,7 @@ impl OpenRoadWorldState {
                 name_zh: "游学才女 · 温若兰",
                 role: RoadRole::TouristScholar,
                 x_mm: 8_800,
+                y_mm: 0,
                 z_mm: 79_800,
                 home_x_mm: 8_800,
                 home_z_mm: 79_800,
@@ -590,6 +602,7 @@ impl OpenRoadWorldState {
                 name_zh: "进香香客 · 郑善信",
                 role: RoadRole::Pilgrim,
                 x_mm: -2_600,
+                y_mm: 0,
                 z_mm: 71_000,
                 home_x_mm: -2_600,
                 home_z_mm: 56_000,
@@ -611,6 +624,7 @@ impl OpenRoadWorldState {
                 name_zh: "官道驿卒 · 急脚递",
                 role: RoadRole::Courier,
                 x_mm: 2_600,
+                y_mm: 0,
                 z_mm: 84_000,
                 home_x_mm: 2_600,
                 home_z_mm: 46_000,
@@ -633,6 +647,7 @@ impl OpenRoadWorldState {
                 name_zh: "写生画师 · 范溪山",
                 role: RoadRole::TouristScholar,
                 x_mm: -6_400,
+                y_mm: 0,
                 z_mm: 91_200,
                 home_x_mm: -6_400,
                 home_z_mm: 91_200,
@@ -654,6 +669,7 @@ impl OpenRoadWorldState {
                 name_zh: "采药山客 · 葛悬壶",
                 role: RoadRole::Pilgrim,
                 x_mm: 7_200,
+                y_mm: 0,
                 z_mm: 91_600,
                 home_x_mm: 7_200,
                 home_z_mm: 91_600,
@@ -676,6 +692,7 @@ impl OpenRoadWorldState {
                 name_zh: "威远镖头 · 雷震山",
                 role: RoadRole::CaravanEscort,
                 x_mm: -1_400,
+                y_mm: 0,
                 z_mm: 103_400,
                 home_x_mm: -1_400,
                 home_z_mm: 103_400,
@@ -697,6 +714,7 @@ impl OpenRoadWorldState {
                 name_zh: "剪径头目 · 过山风",
                 role: RoadRole::Highwayman,
                 x_mm: -2_200,
+                y_mm: 0,
                 z_mm: 106_200,
                 home_x_mm: -2_200,
                 home_z_mm: 106_200,
@@ -718,6 +736,7 @@ impl OpenRoadWorldState {
                 name_zh: "绿林剪径贼 · 甲",
                 role: RoadRole::Highwayman,
                 x_mm: 2_800,
+                y_mm: 0,
                 z_mm: 106_400,
                 home_x_mm: 2_800,
                 home_z_mm: 106_400,
@@ -739,6 +758,7 @@ impl OpenRoadWorldState {
                 name_zh: "绿林剪径贼 · 乙",
                 role: RoadRole::Highwayman,
                 x_mm: 0,
+                y_mm: 0,
                 z_mm: 108_200,
                 home_x_mm: 0,
                 home_z_mm: 108_200,
@@ -761,6 +781,7 @@ impl OpenRoadWorldState {
                 name_zh: "姑苏游人 · 沈玉楼",
                 role: RoadRole::TouristScholar,
                 x_mm: -13_200,
+                y_mm: 0,
                 z_mm: 136_000,
                 home_x_mm: -13_200,
                 home_z_mm: 136_000,
@@ -782,6 +803,7 @@ impl OpenRoadWorldState {
                 name_zh: "姑苏绣商 · 顾掌柜",
                 role: RoadRole::Peddler,
                 x_mm: -16_400,
+                y_mm: 0,
                 z_mm: 148_000,
                 home_x_mm: -16_400,
                 home_z_mm: 148_000,
@@ -803,6 +825,7 @@ impl OpenRoadWorldState {
                 name_zh: "桃林隐僧 · 慧明",
                 role: RoadRole::Pilgrim,
                 x_mm: -26_400,
+                y_mm: 0,
                 z_mm: 176_800,
                 home_x_mm: -26_400,
                 home_z_mm: 176_800,
@@ -1164,6 +1187,17 @@ impl OpenRoadWorldState {
         None
     }
 
+    /// T3: Synchronizes deterministic ground/bridge elevations (`y_mm`) for every open-road
+    /// trade coach and traveler from `SettlementScene::ground_height_mm` (crossing `翠溪石桥` flush at `290 mm`).
+    pub fn sync_ground_elevations(&mut self, scene: &jianghu_world::SettlementScene) {
+        for c in &mut self.coaches {
+            c.y_mm = scene.ground_height_mm(c.x_mm, c.z_mm);
+        }
+        for t in &mut self.travelers {
+            t.y_mm = scene.ground_height_mm(t.x_mm, t.z_mm);
+        }
+    }
+
     pub fn hash_into(&self, h: &mut StateHasher) {
         h.u32(u32::from(self.survival.hunger_bps));
         h.u32(u32::from(self.survival.thirst_bps));
@@ -1226,5 +1260,40 @@ mod tests {
         assert_eq!(isqrt_dist_mm(0, 0), 0);
         assert_eq!(isqrt_dist_mm(-5_000, -12_000), 13_000);
         assert_eq!(isqrt_dist_mm(i64::MIN, i64::MAX), i32::MAX);
+    }
+
+    #[test]
+    fn t3_open_road_coaches_and_couriers_ride_flush_at_290mm_across_creek_bridge() {
+        let mut rng = jianghu_core::RngService::new(42);
+        let scene = jianghu_world::SettlementScene::build_qinghe(&mut rng);
+        let mut road = OpenRoadWorldState::new();
+        let mut coach1_hit_bridge = false;
+        let mut courier_hit_bridge = false;
+        for tick in 1..=1_400 {
+            let _ = road.step(tick, 0, 0, false, false, false);
+            road.sync_ground_elevations(&scene);
+            if road.coaches[1].z_mm >= 91_700 && road.coaches[1].z_mm <= 98_500 {
+                assert_eq!(
+                    road.coaches[1].y_mm,
+                    jianghu_world::settlement::CREEK_BRIDGE_DECK_Y_MM
+                );
+                coach1_hit_bridge = true;
+            }
+            if road.travelers[8].z_mm >= 91_700 && road.travelers[8].z_mm <= 98_500 {
+                assert_eq!(
+                    road.travelers[8].y_mm,
+                    jianghu_world::settlement::CREEK_BRIDGE_DECK_Y_MM
+                );
+                courier_hit_bridge = true;
+            }
+        }
+        assert!(
+            coach1_hit_bridge,
+            "Trade Coach #1 must cross 翠溪石桥 at 290 mm"
+        );
+        assert!(
+            courier_hit_bridge,
+            "Courier #8 must cross 翠溪石桥 at 290 mm"
+        );
     }
 }

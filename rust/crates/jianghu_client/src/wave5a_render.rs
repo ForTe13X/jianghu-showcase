@@ -25,6 +25,46 @@ use crate::{
     world_render::{HarborJunkVis, OverworldGroundSlab, RegionEntityScope},
 };
 
+const JINGDEZHEN_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-22.0f32, 11.0f32, 3u8, 1.50f32, 0.4f32),
+    (22.0, 11.0, 3, 1.52, 2.1),
+    (-24.0, -10.0, 0, 1.56, 1.0),
+    (24.0, -10.0, 1, 1.58, 2.5),
+    (-16.0, -24.0, 1, 1.62, 0.7),
+    (16.0, -24.0, 0, 1.58, 1.8),
+];
+
+const WUCHANG_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-23.0f32, 8.0f32, 3u8, 1.54f32, 0.3f32),
+    (23.0, 8.0, 3, 1.56, 2.4),
+    (-24.0, -10.0, 0, 1.58, 1.2),
+    (24.0, -10.0, 1, 1.58, 2.8),
+    (-16.0, -26.0, 1, 1.66, 0.6),
+    (16.0, -26.0, 2, 1.62, 1.9),
+];
+
+const LUSHAN_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-16.5f32, 7.0f32, 0u8, 1.54f32, 0.5f32),
+    (17.5, 7.5, 1, 1.58, 2.2),
+    (-18.0, -7.5, 1, 1.64, 1.1),
+    (20.0, -9.5, 0, 1.58, 2.6),
+    (-12.0, -21.0, 2, 1.66, 0.8),
+    (12.0, -21.0, 1, 1.64, 1.9),
+];
+
+/// Authoritative `(center_xz, local_tree_specs)` table for Wave-5A outer regions (`R25–R27`).
+#[cfg(test)]
+pub(crate) fn macro_city_tree_specs(
+    region: WorldRegionId,
+) -> Option<crate::botaniq_flora::MacroCityTreeTable> {
+    match region {
+        WorldRegionId::JingdezhenKiln => Some(((3_600.0, 2_400.0), JINGDEZHEN_TREES)),
+        WorldRegionId::WuchangYellowCrane => Some(((-400.0, 1_750.0), WUCHANG_TREES)),
+        WorldRegionId::LushanWhiteDeer => Some(((3_400.0, 4_200.0), LUSHAN_TREES)),
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn spawn_wave5a_single_region(
     target: WorldRegionId,
@@ -149,6 +189,14 @@ pub fn spawn_wave5a_single_region(
                       kind: u8,
                       sc: f32,
                       yaw: f32| {
+        if crate::botaniq_flora::flora_blocked_by_macro_interior(
+            reg,
+            x,
+            z,
+            crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+        ) {
+            return;
+        }
         let (tm, cm, lmat) = &tree_meshes[(kind as usize) % tree_meshes.len()];
         let tf = Transform::from_xyz(x, y, z)
             .with_rotation(Quat::from_rotation_y(yaw))
@@ -296,14 +344,7 @@ pub fn spawn_wave5a_single_region(
                 Transform::from_xyz(cx + lx, cy + 0.04, cz + lz),
             ));
         }
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-22.0f32, 11.0f32, 3u8, 1.50f32, 0.4f32),
-            (22.0, 11.0, 3, 1.52, 2.1),
-            (-24.0, -10.0, 0, 1.56, 1.0),
-            (24.0, -10.0, 1, 1.58, 2.5),
-            (-16.0, -24.0, 1, 1.62, 0.7),
-            (16.0, -24.0, 0, 1.58, 1.8),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in JINGDEZHEN_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for &(lx, ly, lz, inten) in &[
@@ -451,14 +492,7 @@ pub fn spawn_wave5a_single_region(
                 Transform::from_xyz(cx + bx, cy + 0.04, cz + bz).with_scale(Vec3::splat(1.08)),
             ));
         }
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-23.0f32, 8.0f32, 3u8, 1.54f32, 0.3f32),
-            (23.0, 8.0, 3, 1.56, 2.4),
-            (-24.0, -10.0, 0, 1.58, 1.2),
-            (24.0, -10.0, 1, 1.58, 2.8),
-            (-16.0, -26.0, 1, 1.66, 0.6),
-            (16.0, -26.0, 2, 1.62, 1.9),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in WUCHANG_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         commands.spawn((
@@ -572,14 +606,7 @@ pub fn spawn_wave5a_single_region(
                 Transform::from_xyz(cx + bx, cy + 0.04, cz + bz).with_scale(Vec3::splat(1.06)),
             ));
         }
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-16.5f32, 7.0f32, 0u8, 1.54f32, 0.5f32),
-            (17.5, 7.5, 1, 1.58, 2.2),
-            (-18.0, -7.5, 1, 1.64, 1.1),
-            (20.0, -9.5, 0, 1.58, 2.6),
-            (-12.0, -21.0, 2, 1.66, 0.8),
-            (12.0, -21.0, 1, 1.64, 1.9),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in LUSHAN_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         commands.spawn((

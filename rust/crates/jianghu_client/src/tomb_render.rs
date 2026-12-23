@@ -18,7 +18,12 @@ use crate::{
         SongVolumetricShaftMaterial, SongVolumetricShaftParams, VolumetricShaftBeam,
     },
     textures::{ProceduralTextures, SongWeatheredFacadeMaterial},
-    world_render::{OverworldGroundSlab, RegionEntityScope},
+    world_render::{
+        OverworldGroundSlab, RegionEntityScope,
+        world_street_props::{
+            StreetPropAssets, spawn_cargo_cask, spawn_oil_press_vat, spawn_water_cistern,
+        },
+    },
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -221,6 +226,23 @@ pub struct OuterCryptBrazierSpot {
     pub is_sanctum: bool,
 }
 
+/// Unified subterranean state predicate covering BOTH M88 Tombs (`active_tomb.active_inside`)
+/// and M106 Outer Secret Crypts (`outer_bosses_crypts.active_crypt_idx.is_some()`).
+#[inline]
+pub fn is_subterranean_active(sim: &jianghu_sim::SimWorld) -> bool {
+    sim.active_tomb.active_inside || sim.outer_bosses_crypts.active_crypt_idx.is_some()
+}
+
+/// Returns `true` when `kind` uses the sculpted multi-part `world_street_props` assembly
+/// instead of a legacy flat GLB (`A3` unified prop quality across streets, cutaways & crypts).
+#[inline]
+pub const fn uses_sculpted_street_prop(kind: PropKind) -> bool {
+    matches!(
+        kind,
+        PropKind::WaterCistern | PropKind::OilPressVat | PropKind::CargoBale
+    )
+}
+
 /// Complete deterministic 3D room graph layout derived from an M106 `SecretCryptEntranceSpec`.
 #[derive(Clone, Debug)]
 pub struct OuterCryptLayout {
@@ -236,6 +258,17 @@ pub struct OuterCryptLayout {
     pub braziers: Vec<OuterCryptBrazierSpot>,
     pub shortcut_x_mm: i32,
     pub shortcut_z_mm: i32,
+}
+
+impl OuterCryptLayout {
+    /// Returns the deterministic walkable center `(x_mm, floor_y_mm, z_mm)` for `room_idx`
+    /// (`room_idx = 0` aligns with the Entry Vault starting at `entrance_z_mm - 4_000`).
+    #[allow(dead_code)]
+    #[inline]
+    pub fn room_center_mm(&self, room_idx: usize) -> Option<(i32, i32, i32)> {
+        let r = self.rooms.get(room_idx)?;
+        Some((r.center_x_mm(), r.floor_y_mm, r.center_z_mm()))
+    }
 }
 
 /// Deterministically lays out all subterranean chambers, vaulted corridors, warm brazier pools,
@@ -727,22 +760,36 @@ pub fn spawn_outer_crypt_for_region(
     let spec = secret_crypt_entrance_for_region(region)?;
     let layout = build_outer_crypt_layout(&spec);
     let mats = OuterCryptMaterials::from_textures(tex, materials);
-    Some(spawn_outer_crypt_layout(
+    let street_props = StreetPropAssets::build(meshes, materials, tex);
+    Some(spawn_outer_crypt_layout_with_props(
         &layout,
         commands,
         meshes,
         &mats,
         Some(tex),
+        Some(&street_props),
     ))
 }
 
 /// Core deterministic spawner for an M106 `OuterCryptLayout` (usable live or in headless ECS tests).
+#[allow(dead_code)]
 pub fn spawn_outer_crypt_layout(
     layout: &OuterCryptLayout,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     mats: &OuterCryptMaterials,
     tex: Option<&ProceduralTextures>,
+) -> OuterCryptSpawnSummary {
+    spawn_outer_crypt_layout_with_props(layout, commands, meshes, mats, tex, None)
+}
+
+fn spawn_outer_crypt_layout_with_props(
+    layout: &OuterCryptLayout,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    mats: &OuterCryptMaterials,
+    tex: Option<&ProceduralTextures>,
+    street_props: Option<&StreetPropAssets>,
 ) -> OuterCryptSpawnSummary {
     let region = layout.region;
     let floor_y = m(layout.floor_elev_mm);
@@ -758,9 +805,11 @@ pub fn spawn_outer_crypt_layout(
     let mut braziers_spawned = 0usize;
     let mut props_spawned = 0usize;
 
+    // NOTE (`T2`): Do NOT tag `OuterCryptRoot` with `OverworldGroundSlab`, otherwise hiding
+    // overworld slabs when entering an M106 secret crypt would also hide the subterranean rooms!
+    // Tag ONLY the overworld surface `OuterCryptEntranceVis` monument below.
     let root_entity = commands
         .spawn((
-            OverworldGroundSlab,
             RegionEntityScope(region),
             OuterCryptRoot {
                 region,
@@ -773,10 +822,11 @@ pub fn spawn_outer_crypt_layout(
             Visibility::Visible,
         ))
         .with_children(|root| {
-            // 1. Overworld concealed crypt entrance shrine (`隐秘暗窟石门`)
+            // 1. Overworld concealed crypt entrance shrine (`隐秘暗窟石门`) — hidden when underground
             let ex = m(layout.entrance_x_mm);
             let ez = m(layout.entrance_z_mm);
             root.spawn((
+                OverworldGroundSlab,
                 OuterCryptEntranceVis {
                     region,
                     trigger: layout.trigger,
@@ -1023,14 +1073,30 @@ pub fn spawn_outer_crypt_layout(
                 props_spawned += 1;
                 let px = m(prop.x_mm);
                 let pz = m(prop.z_mm);
-                if let Some(t) = tex {
+                if let Some(sp) = street_props
+                    && uses_sculpted_street_prop(prop.kind)
+                {
+                    root.spawn((
+                        OuterCryptPropVis {
+                            region,
+                            prop_id: prop.prop_id,
+                            kind: prop.kind,
+                        },
+                        Transform::from_xyz(px, floor_y, pz).with_scale(Vec3::splat(1.04)),
+                        Visibility::Visible,
+                    ))
+                    .with_children(|p| match prop.kind {
+                        PropKind::WaterCistern => spawn_water_cistern(p, sp),
+                        PropKind::OilPressVat => spawn_oil_press_vat(p, sp),
+                        PropKind::CargoBale => spawn_cargo_cask(p, sp),
+                        _ => {}
+                    });
+                } else if let Some(t) = tex {
                     let glb = match prop.kind {
-                        PropKind::WaterCistern => t.glb_water_cistern.clone(),
-                        PropKind::OilPressVat => t.glb_oil_press_vat.clone(),
                         PropKind::IncenseCenser => t.glb_m87_bronze_incense_censer.clone(),
                         PropKind::WineJar => t.glb_wine_jar.clone(),
                         PropKind::WineVat => t.glb_wine_vat.clone(),
-                        PropKind::TimberCrate | PropKind::CargoBale => t.prop_market_crates.clone(),
+                        PropKind::TimberCrate => t.prop_market_crates.clone(),
                         _ => t.glb_bronze_ding.clone(),
                     };
                     root.spawn((
@@ -1431,10 +1497,10 @@ pub fn sync_tomb_dungeon_scene(
 
     // 0. Clamp subterranean `DistanceFog` whenever inside an M88 tomb OR M106 outer secret crypt
     //    so daytime sky-blue fog never washes out subterranean contrast (`WASHED_OUT_RANGE`).
-    let in_outer_crypt = secret_crypt_entrance_for_region(sim.active_region).is_some_and(|spec| {
-        sim.player.elevation_mm <= spec.surface_elev_mm - MIN_CRYPT_DEPTH_MM / 2
-    });
-    let in_subterranean = tomb.active_inside || in_outer_crypt;
+    let in_subterranean = is_subterranean_active(sim)
+        || secret_crypt_entrance_for_region(sim.active_region).is_some_and(|spec| {
+            sim.player.elevation_mm <= spec.surface_elev_mm - MIN_CRYPT_DEPTH_MM / 2
+        });
     if in_subterranean {
         let sub_fog = subterranean_fog_config();
         for mut fog in &mut fog_q {
@@ -1461,6 +1527,7 @@ pub fn sync_tomb_dungeon_scene(
         let layout = &tomb.layout;
         let meta = layout.site.meta();
         let accent = Color::srgb(meta.accent_rgb[0], meta.accent_rgb[1], meta.accent_rgb[2]);
+        let street_props = StreetPropAssets::build(&mut meshes, &mut materials, &tex);
 
         let root_ent = commands
             .spawn((TombCityRoot, Transform::IDENTITY, Visibility::Visible))
@@ -2145,21 +2212,35 @@ pub fn sync_tomb_dungeon_scene(
                     ));
                 }
 
-                // g) Tactical Substance Props inside Tomb & Boss Vault (Water Cistern / Oil Press Vat!)
+                // g) Tactical Substance Props inside Tomb & Boss Vault (A3 sculpted `world_street_props`!)
                 for (pi, prop) in layout.props.iter().enumerate() {
-                    let glb = match prop.kind {
-                        PropKind::WaterCistern => tex.glb_water_cistern.clone(),
-                        PropKind::OilPressVat => tex.glb_oil_press_vat.clone(),
-                        PropKind::IncenseCenser => tex.glb_incense_censer.clone(),
-                        _ => tex.glb_bronze_ding.clone(),
-                    };
-                    root.spawn((
-                        TombPropVis { idx: pi },
-                        WorldAssetRoot(glb),
-                        Transform::from_xyz(m(prop.x_mm), floor_y, m(prop.z_mm))
-                            .with_rotation(sim_yaw_quat(prop.yaw_u16))
-                            .with_scale(Vec3::splat(1.14)),
-                    ));
+                    if uses_sculpted_street_prop(prop.kind) {
+                        root.spawn((
+                            TombPropVis { idx: pi },
+                            Transform::from_xyz(m(prop.x_mm), floor_y, m(prop.z_mm))
+                                .with_rotation(sim_yaw_quat(prop.yaw_u16))
+                                .with_scale(Vec3::splat(1.08)),
+                            Visibility::Visible,
+                        ))
+                        .with_children(|p| match prop.kind {
+                            PropKind::WaterCistern => spawn_water_cistern(p, &street_props),
+                            PropKind::OilPressVat => spawn_oil_press_vat(p, &street_props),
+                            PropKind::CargoBale => spawn_cargo_cask(p, &street_props),
+                            _ => {}
+                        });
+                    } else {
+                        let glb = match prop.kind {
+                            PropKind::IncenseCenser => tex.glb_incense_censer.clone(),
+                            _ => tex.glb_bronze_ding.clone(),
+                        };
+                        root.spawn((
+                            TombPropVis { idx: pi },
+                            WorldAssetRoot(glb),
+                            Transform::from_xyz(m(prop.x_mm), floor_y, m(prop.z_mm))
+                                .with_rotation(sim_yaw_quat(prop.yaw_u16))
+                                .with_scale(Vec3::splat(1.14)),
+                        ));
+                    }
                 }
 
                 // h) Subterranean Armored Terracotta Tomb Guardians
@@ -2759,5 +2840,78 @@ mod tests {
         assert!(total_ribs >= 111);
         assert!(total_pillars >= 148);
         assert!(total_braziers >= 80);
+    }
+
+    #[test]
+    fn t2_is_subterranean_active_unifies_m106_crypt_visibility_and_room0_alignment() {
+        use jianghu_core::ContentRegistry;
+        use jianghu_world::OUTER_WAVE4_5B_REGIONS;
+
+        let mut sim = jianghu_sim::SimWorld::new(42, 64, 8, &ContentRegistry::default());
+        assert!(!is_subterranean_active(&sim));
+
+        sim.active_tomb.active_inside = true;
+        assert!(is_subterranean_active(&sim));
+        sim.active_tomb.active_inside = false;
+        assert!(!is_subterranean_active(&sim));
+
+        sim.outer_bosses_crypts.active_crypt_idx = Some(0);
+        assert!(
+            is_subterranean_active(&sim),
+            "M106 active_crypt_idx must activate unified subterranean mode"
+        );
+
+        // A3 sculpted prop routing check
+        assert!(uses_sculpted_street_prop(PropKind::WaterCistern));
+        assert!(uses_sculpted_street_prop(PropKind::OilPressVat));
+        assert!(uses_sculpted_street_prop(PropKind::CargoBale));
+        assert!(!uses_sculpted_street_prop(PropKind::IncenseCenser));
+
+        // Verify OuterCryptRoot does NOT carry OverworldGroundSlab (keeps underground rooms visible!)
+        // while OuterCryptEntranceVis DOES carry OverworldGroundSlab (hides surface portal!)
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let mats = {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            OuterCryptMaterials::headless_default(&mut materials)
+        };
+        for &reg in &OUTER_WAVE4_5B_REGIONS {
+            let spec = secret_crypt_entrance_for_region(reg).unwrap();
+            let layout = build_outer_crypt_layout(&spec);
+            let (rx0, ry0, rz0) = layout.room_center_mm(0).expect("Room 0 center");
+            assert_eq!(rx0, spec.entrance_x_mm);
+            assert_eq!(ry0, spec.floor_elev_mm());
+            assert_eq!(
+                rz0,
+                spec.entrance_z_mm - 4_000 - layout.rooms[0].span_z_mm() / 2
+            );
+
+            let summary = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                let mut q = bevy::ecs::world::CommandQueue::default();
+                let sum = {
+                    let mut commands = Commands::new(&mut q, world);
+                    spawn_outer_crypt_layout(&layout, &mut commands, &mut meshes, &mats, None)
+                };
+                q.apply(world);
+                sum
+            });
+            assert!(
+                !world
+                    .entity(summary.root_entity)
+                    .contains::<OverworldGroundSlab>(),
+                "OuterCryptRoot for {reg:?} must NOT carry OverworldGroundSlab"
+            );
+            let entrance_slabs = world
+                .query_filtered::<Entity, (With<OuterCryptEntranceVis>, With<OverworldGroundSlab>)>(
+                )
+                .iter(&world)
+                .count();
+            assert_eq!(
+                entrance_slabs, 1,
+                "Overworld surface entrance for {reg:?} must carry OverworldGroundSlab"
+            );
+            world.despawn(summary.root_entity);
+        }
     }
 }

@@ -1464,6 +1464,87 @@ pub struct WoodlandCreekDef {
     pub bridge_max_x: i32,
 }
 
+/// T3: Exact carved stone-arch post-road bridge deck height (`0.14 + 0.15 = 0.29 m`) matching `open_road_render.rs`.
+pub const CREEK_BRIDGE_DECK_Y_MM: i32 = 290;
+/// T3: Half-extension of the flat stone bridge deck beyond the creek channel (`3.4 m / 2 = 1.7 m`).
+pub const CREEK_BRIDGE_DECK_PAD_Z_MM: i32 = 1_700;
+/// T3: Smooth north/south stone approach ramp length (`1.2 m`) leading onto `翠溪石桥`.
+pub const CREEK_BRIDGE_RAMP_Z_MM: i32 = 1_200;
+
+/// Pre-compiled solid wall AABB inside an M102 outer macro-city cutaway interior (`T1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MacroInteriorWallBox {
+    min_x: i32,
+    max_x: i32,
+    min_z: i32,
+    max_z: i32,
+    floor_y_mm: i32,
+    top_y_mm: i32,
+}
+
+/// Pre-compiled solid prop AABB inside an M102 outer macro-city cutaway interior (`T1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MacroInteriorPropBox {
+    min_x: i32,
+    max_x: i32,
+    min_z: i32,
+    max_z: i32,
+    floor_y_mm: i32,
+}
+
+/// Pre-compiled collision & elevation lookup record for one M102 outer macro-city cutaway flagship.
+#[derive(Clone, Debug)]
+struct MacroInteriorCollisionEntry {
+    interior_idx: usize,
+    region: WorldRegionId,
+    pad_min_x: i32,
+    pad_max_x: i32,
+    pad_min_z: i32,
+    pad_max_z: i32,
+    walls: Vec<MacroInteriorWallBox>,
+    props: Vec<MacroInteriorPropBox>,
+}
+
+/// Subtracts doorway intervals `[cut_lo, cut_hi]` from `[span_min, span_max]`, matching
+/// `jianghu_client::macro_interior_render::segment_wall_around_openings` identically.
+fn segment_macro_wall_around_openings(
+    span_min_mm: i32,
+    span_max_mm: i32,
+    openings: &[(i32, i32)],
+) -> Vec<(i32, i32)> {
+    let mut cuts: Vec<(i32, i32)> = openings
+        .iter()
+        .filter_map(|&(a, b)| {
+            let lo = a.max(span_min_mm);
+            let hi = b.min(span_max_mm);
+            (hi > lo).then_some((lo, hi))
+        })
+        .collect();
+    cuts.sort_unstable_by_key(|&(lo, _)| lo);
+    let mut merged: Vec<(i32, i32)> = Vec::with_capacity(cuts.len());
+    for (lo, hi) in cuts {
+        if let Some(last) = merged.last_mut()
+            && lo <= last.1
+        {
+            last.1 = last.1.max(hi);
+            continue;
+        }
+        merged.push((lo, hi));
+    }
+    let mut segs = Vec::with_capacity(merged.len() + 1);
+    let mut cursor = span_min_mm;
+    for (lo, hi) in merged {
+        if lo - cursor >= 180 {
+            segs.push((cursor, lo));
+        }
+        cursor = cursor.max(hi);
+    }
+    if span_max_mm - cursor >= 180 {
+        segs.push((cursor, span_max_mm));
+    }
+    segs
+}
+
 #[derive(Clone, Debug)]
 pub struct SettlementScene {
     pub buildings: Vec<BuildingDef>,
@@ -1525,6 +1606,9 @@ pub struct SettlementScene {
     pub continent_half_extent_mm: i32,
     /// M24: Real-geomorphology continuous sculpted heightfield & biome ecology for Region 8 (`祁连大漠 · 沧浪雪峰`).
     pub geo_field: GeoTerrainField,
+    /// M102 / T1: Walkable cutaway flagship interiors compiled across all 18 outer macro cities (`R14–R31`).
+    pub macro_interiors: Vec<crate::MacroCityInterior>,
+    macro_interior_collisions: Vec<MacroInteriorCollisionEntry>,
 }
 
 impl SettlementScene {
@@ -1695,6 +1779,8 @@ impl SettlementScene {
             arena_half_extent_mm: 168_000,
             continent_half_extent_mm: crate::continent_pcg::CONTINENT_PLAYABLE_HALF_MM,
             geo_field: GeoTerrainField::empty(),
+            macro_interiors: Vec::new(),
+            macro_interior_collisions: Vec::new(),
         };
 
         // =====================================================================
@@ -3892,8 +3978,320 @@ impl SettlementScene {
         s.apply_m56_quanzhou_maritime_port();
         s.apply_m59_songshan_shaolin();
         s.furnish_archviz_interiors();
+        s.compile_macro_city_interiors();
         s.market = crate::qinghe::StreetGeometry::compile(&s);
         s
+    }
+
+    /// T1: Compiles all 18 outer macro-city M102 cutaway interiors (`R14–R31`) into walkable
+    /// floor plinths, doorway-segmented timber walls, and solid prop AABBs inside `SettlementScene`.
+    fn compile_macro_city_interiors(&mut self) {
+        use crate::{DoorwayWallAxis, WALL_THICKNESS_MM};
+
+        let interiors = crate::build_all_macro_city_interiors();
+        let mut entries = Vec::with_capacity(interiors.len());
+
+        let overlaps_linan_causeway = |min_x: i32, max_x: i32, min_z: i32, max_z: i32| -> bool {
+            let c = crate::linan::CAUSEWAY.rect;
+            max_x > c.left && min_x < c.right && max_z > c.north && min_z < c.south
+        };
+
+        for (idx, spec) in interiors.iter().enumerate() {
+            let shared_wall_owned_by_other = |room: &crate::CutawayRoomSpec, side: u8| -> bool {
+                spec.rooms.iter().any(|other| {
+                    if other.room_id >= room.room_id {
+                        return false;
+                    }
+                    match side {
+                        0 => {
+                            (room.min_z_mm - other.max_z_mm).abs() <= WALL_THICKNESS_MM + 40
+                                && room.min_x_mm < other.max_x_mm
+                                && room.max_x_mm > other.min_x_mm
+                        }
+                        1 => {
+                            (other.min_z_mm - room.max_z_mm).abs() <= WALL_THICKNESS_MM + 40
+                                && room.min_x_mm < other.max_x_mm
+                                && room.max_x_mm > other.min_x_mm
+                        }
+                        2 => {
+                            (room.min_x_mm - other.max_x_mm).abs() <= WALL_THICKNESS_MM + 40
+                                && room.min_z_mm < other.max_z_mm
+                                && room.max_z_mm > other.min_z_mm
+                        }
+                        _ => {
+                            (other.min_x_mm - room.max_x_mm).abs() <= WALL_THICKNESS_MM + 40
+                                && room.min_z_mm < other.max_z_mm
+                                && room.max_z_mm > other.min_z_mm
+                        }
+                    }
+                })
+            };
+
+            let mut walls = Vec::new();
+            for room in &spec.rooms {
+                let ew_openings = |wall_z_mm: i32| -> Vec<(i32, i32)> {
+                    spec.doorways
+                        .iter()
+                        .filter(|d| {
+                            d.axis == DoorwayWallAxis::EastWestWall
+                                && (d.center_z_mm - wall_z_mm).abs() <= WALL_THICKNESS_MM
+                                && d.center_x_mm >= room.min_x_mm
+                                && d.center_x_mm <= room.max_x_mm
+                        })
+                        .map(|d| {
+                            (
+                                d.center_x_mm - d.width_mm / 2,
+                                d.center_x_mm + d.width_mm / 2,
+                            )
+                        })
+                        .collect()
+                };
+                let ns_openings = |wall_x_mm: i32| -> Vec<(i32, i32)> {
+                    spec.doorways
+                        .iter()
+                        .filter(|d| {
+                            d.axis == DoorwayWallAxis::NorthSouthWall
+                                && (d.center_x_mm - wall_x_mm).abs() <= WALL_THICKNESS_MM
+                                && d.center_z_mm >= room.min_z_mm
+                                && d.center_z_mm <= room.max_z_mm
+                        })
+                        .map(|d| {
+                            (
+                                d.center_z_mm - d.width_mm / 2,
+                                d.center_z_mm + d.width_mm / 2,
+                            )
+                        })
+                        .collect()
+                };
+
+                let top_y = room.floor_y_mm + room.ceiling_mm;
+                let mut push_wall = |min_x: i32, max_x: i32, min_z: i32, max_z: i32| {
+                    if spec.region == WorldRegionId::LinanWestLake
+                        && overlaps_linan_causeway(min_x, max_x, min_z, max_z)
+                    {
+                        return;
+                    }
+                    walls.push(MacroInteriorWallBox {
+                        min_x,
+                        max_x,
+                        min_z,
+                        max_z,
+                        floor_y_mm: room.floor_y_mm,
+                        top_y_mm: top_y,
+                    });
+                };
+
+                // North wall (z in [min_z - T, min_z])
+                if !shared_wall_owned_by_other(room, 0) {
+                    let opens = ew_openings(room.min_z_mm);
+                    for (s0, s1) in
+                        segment_macro_wall_around_openings(room.min_x_mm, room.max_x_mm, &opens)
+                    {
+                        push_wall(s0, s1, room.min_z_mm - WALL_THICKNESS_MM, room.min_z_mm);
+                    }
+                }
+                // South wall (z in [max_z, max_z + T])
+                if !shared_wall_owned_by_other(room, 1) {
+                    let opens = ew_openings(room.max_z_mm);
+                    for (s0, s1) in
+                        segment_macro_wall_around_openings(room.min_x_mm, room.max_x_mm, &opens)
+                    {
+                        push_wall(s0, s1, room.max_z_mm, room.max_z_mm + WALL_THICKNESS_MM);
+                    }
+                }
+                // West wall (x in [min_x - T, min_x])
+                if !shared_wall_owned_by_other(room, 2) {
+                    let opens = ns_openings(room.min_x_mm);
+                    for (s0, s1) in
+                        segment_macro_wall_around_openings(room.min_z_mm, room.max_z_mm, &opens)
+                    {
+                        push_wall(room.min_x_mm - WALL_THICKNESS_MM, room.min_x_mm, s0, s1);
+                    }
+                }
+                // East wall (x in [max_x, max_x + T])
+                if !shared_wall_owned_by_other(room, 3) {
+                    let opens = ns_openings(room.max_x_mm);
+                    for (s0, s1) in
+                        segment_macro_wall_around_openings(room.min_z_mm, room.max_z_mm, &opens)
+                    {
+                        push_wall(room.max_x_mm, room.max_x_mm + WALL_THICKNESS_MM, s0, s1);
+                    }
+                }
+            }
+
+            let mut props = Vec::new();
+            for p in &spec.props {
+                if !p.is_solid {
+                    continue;
+                }
+                let min_x = p.x_mm - p.half_w_mm;
+                let max_x = p.x_mm + p.half_w_mm;
+                let min_z = p.z_mm - p.half_d_mm;
+                let max_z = p.z_mm + p.half_d_mm;
+                if spec.region == WorldRegionId::LinanWestLake
+                    && overlaps_linan_causeway(min_x, max_x, min_z, max_z)
+                {
+                    continue;
+                }
+                props.push(MacroInteriorPropBox {
+                    min_x,
+                    max_x,
+                    min_z,
+                    max_z,
+                    floor_y_mm: p.y_mm,
+                });
+            }
+
+            entries.push(MacroInteriorCollisionEntry {
+                interior_idx: idx,
+                region: spec.region,
+                pad_min_x: spec.footprint_min_x_mm - WALL_THICKNESS_MM - 400,
+                pad_max_x: spec.footprint_max_x_mm + WALL_THICKNESS_MM + 400,
+                pad_min_z: spec.footprint_min_z_mm - WALL_THICKNESS_MM - 400,
+                pad_max_z: spec.footprint_max_z_mm + WALL_THICKNESS_MM + 400,
+                walls,
+                props,
+            });
+        }
+
+        self.macro_interiors = interiors;
+        self.macro_interior_collisions = entries;
+    }
+
+    /// T1: Resolves the walkable M102 outer macro-city cutaway interior & room containing `(x_mm, z_mm)`.
+    #[inline]
+    pub fn macro_interior_room_at(
+        &self,
+        x_mm: i32,
+        z_mm: i32,
+    ) -> Option<(&crate::MacroCityInterior, &crate::CutawayRoomSpec)> {
+        for entry in &self.macro_interior_collisions {
+            if x_mm < entry.pad_min_x
+                || x_mm > entry.pad_max_x
+                || z_mm < entry.pad_min_z
+                || z_mm > entry.pad_max_z
+            {
+                continue;
+            }
+            if entry.region == WorldRegionId::LinanWestLake
+                && crate::linan::CAUSEWAY.rect.contains(x_mm, z_mm)
+            {
+                continue;
+            }
+            let spec = &self.macro_interiors[entry.interior_idx];
+            if let Some(room) = spec.rooms.iter().find(|r| r.contains_point_mm(x_mm, z_mm)) {
+                return Some((spec, room));
+            }
+        }
+        None
+    }
+
+    /// T1: Returns the raised plinth / room floor elevation (`room.floor_y_mm` / `base_elev + FLAGSHIP_PLINTH_MM`)
+    /// for any point inside an M102 outer macro-city cutaway room, doorway threshold, or plinth apron.
+    #[inline]
+    pub fn macro_interior_plinth_elev_mm(&self, x_mm: i32, z_mm: i32) -> Option<i32> {
+        for entry in &self.macro_interior_collisions {
+            if x_mm < entry.pad_min_x
+                || x_mm > entry.pad_max_x
+                || z_mm < entry.pad_min_z
+                || z_mm > entry.pad_max_z
+            {
+                continue;
+            }
+            if entry.region == WorldRegionId::LinanWestLake
+                && crate::linan::CAUSEWAY.rect.contains(x_mm, z_mm)
+            {
+                continue;
+            }
+            let spec = &self.macro_interiors[entry.interior_idx];
+            if let Some(room) = spec.rooms.iter().find(|r| r.contains_point_mm(x_mm, z_mm)) {
+                return Some(room.floor_y_mm);
+            }
+            // Smooth threshold crossing through any exterior or interior cutaway doorway
+            for d in &spec.doorways {
+                let (hx, hz) = match d.axis {
+                    crate::DoorwayWallAxis::EastWestWall => {
+                        (d.width_mm / 2 + 240, crate::WALL_THICKNESS_MM + 360)
+                    }
+                    crate::DoorwayWallAxis::NorthSouthWall => {
+                        (crate::WALL_THICKNESS_MM + 360, d.width_mm / 2 + 240)
+                    }
+                };
+                if (x_mm - d.center_x_mm).abs() <= hx && (z_mm - d.center_z_mm).abs() <= hz {
+                    return Some(d.floor_y_mm);
+                }
+            }
+            // Raised stone terrace plinth apron (`+0.36 m` outside footprint, matching `macro_interior_render.rs:491`)
+            if x_mm >= spec.footprint_min_x_mm - 360
+                && x_mm <= spec.footprint_max_x_mm + 360
+                && z_mm >= spec.footprint_min_z_mm - 360
+                && z_mm <= spec.footprint_max_z_mm + 360
+            {
+                return Some(spec.base_elev_mm + crate::FLAGSHIP_PLINTH_MM);
+            }
+        }
+        None
+    }
+
+    /// T1: Resolves segmented wall (respecting `CutawayDoorway` cutouts) and solid prop AABB
+    /// collision across all 18 outer macro-city cutaway interiors (`R14–R31`).
+    pub fn resolve_macro_interior_collision(
+        &self,
+        x_mm: &mut i32,
+        z_mm: &mut i32,
+        radius_mm: i32,
+        cur_elev_mm: i32,
+    ) {
+        for entry in &self.macro_interior_collisions {
+            if *x_mm + radius_mm < entry.pad_min_x
+                || *x_mm - radius_mm > entry.pad_max_x
+                || *z_mm + radius_mm < entry.pad_min_z
+                || *z_mm - radius_mm > entry.pad_max_z
+            {
+                continue;
+            }
+            for w in &entry.walls {
+                if cur_elev_mm > w.top_y_mm - 350 || cur_elev_mm < w.floor_y_mm - 1_600 {
+                    continue;
+                }
+                push_circle_out_of_aabb(x_mm, z_mm, radius_mm, w.min_x, w.max_x, w.min_z, w.max_z);
+            }
+            for p in &entry.props {
+                if (cur_elev_mm - p.floor_y_mm).abs() > 1_200 {
+                    continue;
+                }
+                push_circle_out_of_aabb(x_mm, z_mm, radius_mm, p.min_x, p.max_x, p.min_z, p.max_z);
+            }
+        }
+    }
+
+    /// T3: Pure-integer stone bridge deck (`290 mm`) & smooth north/south approach ramp height
+    /// across `woodland_creeks` (`翠溪石桥`, `z = 95.1 m`), matching `open_road_render.rs:368-372`.
+    #[inline]
+    pub fn creek_bridge_height_mm(&self, x_mm: i32, z_mm: i32) -> Option<i32> {
+        for ck in &self.woodland_creeks {
+            if x_mm < ck.bridge_min_x || x_mm > ck.bridge_max_x {
+                continue;
+            }
+            let deck_min_z = ck.min_z - CREEK_BRIDGE_DECK_PAD_Z_MM;
+            let deck_max_z = ck.max_z + CREEK_BRIDGE_DECK_PAD_Z_MM;
+            if z_mm >= deck_min_z && z_mm <= deck_max_z {
+                return Some(CREEK_BRIDGE_DECK_Y_MM);
+            }
+            let ramp_north_start = deck_min_z - CREEK_BRIDGE_RAMP_Z_MM;
+            if z_mm >= ramp_north_start && z_mm < deck_min_z {
+                return Some(
+                    (CREEK_BRIDGE_DECK_Y_MM * (z_mm - ramp_north_start)) / CREEK_BRIDGE_RAMP_Z_MM,
+                );
+            }
+            let ramp_south_end = deck_max_z + CREEK_BRIDGE_RAMP_Z_MM;
+            if z_mm > deck_max_z && z_mm <= ramp_south_end {
+                return Some(
+                    (CREEK_BRIDGE_DECK_Y_MM * (ramp_south_end - z_mm)) / CREEK_BRIDGE_RAMP_Z_MM,
+                );
+            }
+        }
+        None
     }
 
     /// Resolves which of the 19 playable Northern Song biome regions covers `(x_mm, z_mm)`.
@@ -4161,6 +4559,7 @@ impl SettlementScene {
             push_circle_out_of_aabb(x_mm, z_mm, radius_mm, w.min_x, w.max_x, w.min_z, w.max_z);
         }
         self.resolve_cliff_wall_collision(x_mm, z_mm, radius_mm, cur_elev_mm);
+        self.resolve_macro_interior_collision(x_mm, z_mm, radius_mm, cur_elev_mm);
         self.recover_market_position(x_mm, z_mm, radius_mm, cur_elev_mm);
     }
 
@@ -4256,6 +4655,9 @@ impl SettlementScene {
             if x_mm >= r.min_x && x_mm <= r.max_x && z_mm >= r.min_z && z_mm <= r.max_z {
                 return (r.name_zh, true);
             }
+        }
+        if let Some((_, macro_room)) = self.macro_interior_room_at(x_mm, z_mm) {
+            return (macro_room.role.label_zh(), true);
         }
         if let Some((_, bio)) = self.geo_field.sample_ecology(x_mm, z_mm) {
             return (bio.name_zh(), false);
@@ -4694,6 +5096,8 @@ impl SettlementScene {
             }
         }
         if floor_level == 0 {
+            let elev = self.ground_height_mm(*x_mm, *z_mm);
+            self.resolve_macro_interior_collision(x_mm, z_mm, radius_mm, elev);
             self.recover_market_position(x_mm, z_mm, radius_mm, 0);
         }
         bumped_door
@@ -5258,6 +5662,11 @@ impl SettlementScene {
     #[inline]
     pub fn ground_height_mm(&self, x_mm: i32, z_mm: i32) -> i32 {
         if crate::linan::SITE.contains(x_mm, z_mm) {
+            if !crate::linan::CAUSEWAY.rect.contains(x_mm, z_mm)
+                && let Some(my) = self.macro_interior_plinth_elev_mm(x_mm, z_mm)
+            {
+                return my;
+            }
             return crate::linan::support(x_mm, z_mm).map_or(crate::linan::BED_Y, |s| s.y_mm);
         }
         if let Some(gy) = self.geo_field.sample_height_mm(x_mm, z_mm) {
@@ -5268,6 +5677,12 @@ impl SettlementScene {
             let span = 4_450i64;
             let num = (span * span - dy * dy) * 1_560;
             return 115 + (num / (span * span)) as i32;
+        }
+        if let Some(cy) = self.creek_bridge_height_mm(x_mm, z_mm) {
+            return cy;
+        }
+        if let Some(my) = self.macro_interior_plinth_elev_mm(x_mm, z_mm) {
+            return my;
         }
         if x_mm.abs() > crate::continent_pcg::HERO_HUB_HALF_M * 1_000
             || z_mm.abs() > crate::continent_pcg::HERO_HUB_HALF_M * 1_000
@@ -15503,5 +15918,103 @@ mod tests {
         assert!(scene.curbs.len() >= 80);
         assert!(scene.promenade_lamps.len() >= 30);
         assert!(scene.curved_paths.len() >= 40);
+    }
+
+    #[test]
+    fn t1_m102_cutaway_interiors_are_walkable_elevated_and_colliding_across_all_18_outer_cities() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        assert_eq!(scene.macro_interiors.len(), crate::OUTER_MACRO_REGION_COUNT);
+        let total_rooms: usize = scene.macro_interiors.iter().map(|m| m.rooms.len()).sum();
+        let total_doors: usize = scene.macro_interiors.iter().map(|m| m.doorways.len()).sum();
+        let total_props: usize = scene.macro_interiors.iter().map(|m| m.props.len()).sum();
+        assert_eq!(total_rooms, 44);
+        assert_eq!(total_doors, 52);
+        assert_eq!(total_props, 243);
+
+        for spec in &scene.macro_interiors {
+            let r0 = &spec.rooms[0];
+            let cx = (r0.min_x_mm + r0.max_x_mm) / 2;
+            let cz = (r0.min_z_mm + r0.max_z_mm) / 2;
+            // Raised plinth floor elevation (`room.floor_y_mm`, zero 140-220 mm sinking)
+            assert_eq!(
+                scene.ground_height_mm(cx, cz),
+                r0.floor_y_mm,
+                "{:?} Room 0 ground_height_mm must equal room.floor_y_mm",
+                spec.region
+            );
+            let (lbl, indoors) = scene.room_label_at_floor(cx, cz, 0);
+            assert!(
+                indoors && lbl == r0.role.label_zh(),
+                "{:?} Room 0 must report indoors=true and role label, got ({lbl}, {indoors})",
+                spec.region
+            );
+            // Exterior doorway must allow unobstructed passage of a 320 mm actor circle
+            let ext_door = spec
+                .doorways
+                .iter()
+                .find(|d| d.from_room_id.is_none())
+                .expect("every macro city cutaway must have an exterior doorway");
+            let mut dx = ext_door.center_x_mm;
+            let mut dz = ext_door.center_z_mm;
+            scene.resolve_circle_collision_at_floor(&mut dx, &mut dz, 320, false, 0, None);
+            assert!(
+                (dx - ext_door.center_x_mm).abs() <= 40 && (dz - ext_door.center_z_mm).abs() <= 40,
+                "{:?} exterior doorway blocked actor at ({dx}, {dz}) vs ({}, {})",
+                spec.region,
+                ext_door.center_x_mm,
+                ext_door.center_z_mm
+            );
+            // Solid wall away from doorways must push actor out
+            let mut wx = r0.min_x_mm - crate::WALL_THICKNESS_MM / 2;
+            let mut wz = cz;
+            scene.resolve_circle_collision_at_floor(&mut wx, &mut wz, 320, false, 0, None);
+            assert!(
+                (wx - (r0.min_x_mm - crate::WALL_THICKNESS_MM / 2)).abs() >= 100,
+                "{:?} Room 0 west wall must push actor out",
+                spec.region
+            );
+            // Solid interior prop must push actor out
+            if let Some(prop) = spec.props.iter().find(|p| p.is_solid && p.room_id == 0) {
+                let mut px = prop.x_mm;
+                let mut pz = prop.z_mm;
+                scene.resolve_circle_collision_at_floor(&mut px, &mut pz, 320, false, 0, None);
+                assert!(
+                    px != prop.x_mm || pz != prop.z_mm,
+                    "{:?} solid prop {} must push actor out",
+                    spec.region,
+                    prop.label_en
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn t3_creek_bridge_deck_and_approach_ramps_match_290mm_stone_arch() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        // Center of `翠溪石桥` (z = 95.1 m, x in [-3.8, 3.8] m)
+        assert_eq!(scene.ground_height_mm(0, 95_100), CREEK_BRIDGE_DECK_Y_MM);
+        assert_eq!(
+            scene.ground_height_mm(1_500, 95_000),
+            CREEK_BRIDGE_DECK_Y_MM
+        );
+        assert_eq!(
+            scene.ground_height_mm(2_600, 91_700),
+            CREEK_BRIDGE_DECK_Y_MM
+        );
+        assert_eq!(
+            scene.ground_height_mm(-2_600, 98_500),
+            CREEK_BRIDGE_DECK_Y_MM
+        );
+        // Smooth north & south approach ramps rise monotonically 0 -> 290 mm -> 0
+        let n_mid = scene.ground_height_mm(1_500, 91_100);
+        let s_mid = scene.ground_height_mm(1_500, 99_100);
+        assert!(n_mid > 100 && n_mid < CREEK_BRIDGE_DECK_Y_MM);
+        assert!(s_mid > 100 && s_mid < CREEK_BRIDGE_DECK_Y_MM);
+        // Flat road well before/after bridge and banks beside bridge remain 0 mm
+        assert_eq!(scene.ground_height_mm(1_500, 88_000), 0);
+        assert_eq!(scene.ground_height_mm(1_500, 102_000), 0);
+        assert_eq!(scene.ground_height_mm(8_000, 95_100), 0);
     }
 }

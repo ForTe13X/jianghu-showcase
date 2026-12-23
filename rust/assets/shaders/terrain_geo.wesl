@@ -203,7 +203,8 @@ fn sample_triplanar_rock_n(wp: vec3<f32>, wn: vec3<f32>, freq: f32) -> vec3<f32>
     let ny_rg = textureSample(rock_norm, geo_sampler, wp.xz * freq).rg * 2.0 - 1.0;
     let nz_rg = textureSample(rock_norm, geo_sampler, wp.xy * freq).rg * 2.0 - 1.0;
     let wx = vec3(0.0, nx_rg.y, nx_rg.x) * sign(wn.x);
-    let wy = vec3(ny_rg.x, 0.0, ny_rg.y) * sign(wn.y);
+    // OpenGL nor_gl +Y points along -V (-Z on world XZ plane), matching song_water.wesl!
+    let wy = vec3(ny_rg.x, 0.0, -ny_rg.y) * sign(wn.y);
     let wz = vec3(nz_rg.x, nz_rg.y, 0.0) * sign(wn.z);
     return wx * bw.x + wy * bw.y + wz * bw.z;
 }
@@ -321,17 +322,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     col = mix(col, snow_rgb, snow_mask);
 
     // 5. Crisp hex-tiled photogrammetry normals + Aeolian sand ripples + 3D strata rock normals
-    var surf_n2 = grass_s.normal_xy * hw.x + forest_s.normal_xy * hw.y + sand_s.normal_xy * hw.z;
+    let surf_n2 = grass_s.normal_xy * hw.x + forest_s.normal_xy * hw.y + sand_s.normal_xy * hw.z;
     let wind_dir = normalize(geo.aeolian.xy);
     let ripple_phase = dot(wp.xz, wind_dir) * 13.5 + macro_n * 6.5 + detail_n * 2.8;
     let ripple_d = cos(ripple_phase) * geo.aeolian.z * 0.62 * hw.z * (1.0 - rock_mask) * (1.0 - wet_mask);
-    surf_n2 += wind_dir * ripple_d;
+    // Convert OpenGL nor_gl tangent (x, +Y = -Z) to world XZ before adding world-space Aeolian ripples
+    let surf_xz = vec2(surf_n2.x, -surf_n2.y) + wind_dir * ripple_d;
 
     let rock_n3 = sample_triplanar_rock_n(wp, geom_n, 0.46) * (1.12 + 0.38 * geo.hydrology.w);
     let strata_ny = cos(dip_coord * 6.28318) * 0.28 * rock_mask;
-    let planar_perturb = vec3(surf_n2.x, 0.0, surf_n2.y) * 0.88;
+    let planar_perturb = vec3(surf_xz.x, 0.0, surf_xz.y) * 0.88;
     let combined_perturb = mix(planar_perturb, rock_n3 + vec3(0.0, strata_ny, 0.0), rock_mask);
-    let snow_perturb = vec3(surf_n2.x * 0.36 + (sastrugi - 0.5) * 0.24, 0.0, surf_n2.y * 0.36);
+    let snow_perturb = vec3(surf_xz.x * 0.36 + (sastrugi - 0.5) * 0.24, 0.0, surf_xz.y * 0.36);
     pbr.N = normalize(geom_n + mix(combined_perturb, snow_perturb, snow_mask));
 
     // 6. Physically grounded PBR roughness & reflectance + M62 Report-48 bimodal rain puddles

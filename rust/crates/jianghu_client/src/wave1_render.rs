@@ -193,6 +193,84 @@ pub(crate) fn build_sandstone_mesa_mesh(
     with_tangents(mesh)
 }
 
+const CHENGDU_BAMBOO_GROVES: &[(f32, f32)] = &[
+    (26.5f32, 4.5f32),
+    (29.0, 11.0),
+    (25.0, -4.5),
+    (-26.5, 2.5),
+    (-29.0, 12.0),
+    (-24.5, -7.5),
+];
+
+const CHENGDU_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-28.0f32, 21.0f32, 0u8, 1.46f32, 0.3f32),
+    (29.5, 20.5, 0, 1.46, 1.5),
+    (-15.0, -18.0, 1, 1.08, 0.8),
+    (15.0, -18.0, 1, 1.08, 2.2),
+    (-27.0, -19.0, 2, 1.54, 1.1),
+    (27.0, -19.0, 2, 1.56, 2.4),
+    (-38.0, -14.0, 3, 1.48, 0.6),
+    (38.0, -14.0, 3, 1.48, 1.9),
+    (-38.0, 4.0, 0, 1.50, 2.7),
+    (38.0, 4.0, 0, 1.50, 0.9),
+    (-18.0, -29.0, 2, 1.60, 1.4),
+    (0.0, -30.0, 3, 1.55, 0.4),
+    (18.0, -29.0, 2, 1.60, 2.1),
+    (-32.0, -28.0, 2, 1.62, 0.7),
+    (32.0, -28.0, 2, 1.62, 1.8),
+];
+
+const DUNHUANG_POPLARS: &[(f32, f32, f32, f32)] = &[
+    (12.5f32, -6.8f32, 1.42f32, 0.5f32),
+    (31.8, -5.0, 1.54, 1.4),
+    (33.5, 11.8, 1.46, 2.3),
+    (22.0, 15.6, 1.38, 0.9),
+    (-25.5, 13.5, 1.44, 1.8),
+];
+
+/// Authoritative world-space `(x_m, z_m)` coordinates of all Wave-1 broadleaf trees & bamboo culms (`R14–R16`).
+#[cfg(test)]
+pub(crate) fn macro_city_flora_world_coords(region: WorldRegionId) -> Option<Vec<(f32, f32)>> {
+    match region {
+        WorldRegionId::LinanWestLake => {
+            use lake::grove::{BANK, Growth};
+            let coords = BANK
+                .iter()
+                .filter(|t| !matches!(t.growth, Growth::WeepingWillow | Growth::Bamboo))
+                .map(|t| (m(t.centre.0), m(t.centre.1)))
+                .collect();
+            Some(coords)
+        }
+        WorldRegionId::ChengduBrocade => {
+            let (cx, cz) = (-3_200.0f32, 1_650.0f32);
+            let mut coords =
+                Vec::with_capacity(CHENGDU_TREES.len() + CHENGDU_BAMBOO_GROVES.len() * 7);
+            for &(tx, tz, _, _, _) in CHENGDU_TREES {
+                coords.push((cx + tx, cz + tz));
+            }
+            for &(glx, glz) in CHENGDU_BAMBOO_GROVES {
+                let gx = cx + glx;
+                let gz = cz + glz;
+                for k in 0..7usize {
+                    let ang = k as f32 * 0.90 + (gx * 0.13);
+                    let rad = 0.65 + (k % 3) as f32 * 0.62;
+                    coords.push((gx + ang.cos() * rad, gz + ang.sin() * rad));
+                }
+            }
+            Some(coords)
+        }
+        WorldRegionId::DunhuangMogao => {
+            let (cx, cz) = (-4_800.0f32, -2_100.0f32);
+            let coords = DUNHUANG_POPLARS
+                .iter()
+                .map(|&(tx, tz, _, _)| (cx + tx, cz + tz))
+                .collect();
+            Some(coords)
+        }
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_wave1_single_region(
     target: WorldRegionId,
@@ -550,7 +628,17 @@ pub fn spawn_wave1_single_region(
                     willow_leaf_mat.clone(),
                 ),
             };
-            let tf = Transform::from_xyz(m(tree.centre.0), cy, m(tree.centre.1))
+            let tx = m(tree.centre.0);
+            let tz = m(tree.centre.1);
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                tx,
+                tz,
+                crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+            ) {
+                continue;
+            }
+            let tf = Transform::from_xyz(tx, cy, tz)
                 .with_rotation(Quat::from_rotation_y(m(tree.yaw_mrad)))
                 .with_scale(Vec3::splat(m(tree.scale_permille)));
             commands.spawn((
@@ -572,6 +660,14 @@ pub fn spawn_wave1_single_region(
             let side = if ti < 18 { -45.0f32 } else { 26.0f32 };
             let ox = ((ti % 18) as f32 - 8.5) * 5.8 + (ti as f32 * 1.7).sin() * 1.4;
             let oz = side + (ti as f32 * 2.3).cos() * 3.5;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                cx + ox,
+                cz + oz,
+                crate::botaniq_flora::MACRO_INTERIOR_TUFT_MARGIN_M,
+            ) {
+                continue;
+            }
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
@@ -830,19 +926,22 @@ pub fn spawn_wave1_single_region(
         ));
 
         // 7. Lush Multi-Tiered Wangjiang Emerald Bamboo Groves (`望江翠竹`) + Hibiscus/Peach Trees
-        for &(gx, gz) in &[
-            (cx + 26.5f32, cz + 4.5f32),
-            (cx + 29.0, cz + 11.0),
-            (cx + 25.0, cz - 4.5),
-            (cx - 26.5, cz + 2.5),
-            (cx - 29.0, cz + 12.0),
-            (cx - 24.5, cz - 7.5),
-        ] {
+        for &(glx, glz) in CHENGDU_BAMBOO_GROVES {
+            let gx = cx + glx;
+            let gz = cz + glz;
             for k in 0..7usize {
                 let ang = k as f32 * 0.90 + (gx * 0.13);
                 let rad = 0.65 + (k % 3) as f32 * 0.62;
                 let bx = gx + ang.cos() * rad;
                 let bz = gz + ang.sin() * rad;
+                if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                    reg,
+                    bx,
+                    bz,
+                    crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+                ) {
+                    continue;
+                }
                 let h_sc = 0.88 + (k % 4) as f32 * 0.14;
                 commands.spawn((
                     OverworldGroundSlab,
@@ -880,23 +979,17 @@ pub fn spawn_wave1_single_region(
             }
         }
         // Dense mature 9-11m Sichuan basin trees framing Jiaozi Bureau, brocade looms & riverside (`芙蓉城`)
-        for &(tx, tz, sp, sc, yaw) in &[
-            (cx - 28.0f32, cz + 21.0f32, 0u8, 1.46f32, 0.3f32),
-            (cx + 29.5, cz + 20.5, 0, 1.46, 1.5),
-            (cx - 15.0, cz - 18.0, 1, 1.08, 0.8),
-            (cx + 15.0, cz - 18.0, 1, 1.08, 2.2),
-            (cx - 27.0, cz - 19.0, 2, 1.54, 1.1),
-            (cx + 27.0, cz - 19.0, 2, 1.56, 2.4),
-            (cx - 38.0, cz - 14.0, 3, 1.48, 0.6),
-            (cx + 38.0, cz - 14.0, 3, 1.48, 1.9),
-            (cx - 38.0, cz + 4.0, 0, 1.50, 2.7),
-            (cx + 38.0, cz + 4.0, 0, 1.50, 0.9),
-            (cx - 18.0, cz - 29.0, 2, 1.60, 1.4),
-            (cx + 0.0, cz - 30.0, 3, 1.55, 0.4),
-            (cx + 18.0, cz - 29.0, 2, 1.60, 2.1),
-            (cx - 32.0, cz - 28.0, 2, 1.62, 0.7),
-            (cx + 32.0, cz - 28.0, 2, 1.62, 1.8),
-        ] {
+        for &(ltx, ltz, sp, sc, yaw) in CHENGDU_TREES {
+            let tx = cx + ltx;
+            let tz = cz + ltz;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                tx,
+                tz,
+                crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+            ) {
+                continue;
+            }
             let (bm, lm, lmat) = match sp {
                 1 => (
                     peach_bark_h.clone(),
@@ -940,6 +1033,14 @@ pub fn spawn_wave1_single_region(
         for ti in 0..32usize {
             let ox = ((ti % 16) as f32 - 7.5) * 5.2;
             let oz = if ti < 16 { -24.0f32 } else { 21.8f32 } + (ti as f32 * 1.9).sin() * 1.8;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                cx + ox,
+                cz + oz,
+                crate::botaniq_flora::MACRO_INTERIOR_TUFT_MARGIN_M,
+            ) {
+                continue;
+            }
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
@@ -1165,13 +1266,17 @@ pub fn spawn_wave1_single_region(
         ));
 
         // 8. Mature 9-11m Golden-Leaf Desert Euphrates Poplars (`胡杨`) framing Crescent Spring Oasis
-        for &(tx, tz, sc, yaw) in &[
-            (cx + 12.5f32, cz - 6.8f32, 1.42f32, 0.5f32),
-            (cx + 31.8, cz - 5.0, 1.54, 1.4),
-            (cx + 33.5, cz + 11.8, 1.46, 2.3),
-            (cx + 22.0, cz + 15.6, 1.38, 0.9),
-            (cx - 25.5, cz + 13.5, 1.44, 1.8),
-        ] {
+        for &(ltx, ltz, sc, yaw) in DUNHUANG_POPLARS {
+            let tx = cx + ltx;
+            let tz = cz + ltz;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                tx,
+                tz,
+                crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+            ) {
+                continue;
+            }
             let tf = Transform::from_xyz(tx, cy, tz)
                 .with_rotation(Quat::from_rotation_y(yaw))
                 .with_scale(Vec3::splat(sc));

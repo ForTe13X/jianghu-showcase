@@ -29,6 +29,56 @@ use crate::{
     world_render::{HarborJunkVis, OverworldGroundSlab, RegionEntityScope},
 };
 
+const BIANHE_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-23.0f32, 10.0f32, 3u8, 1.54f32, 0.4f32),
+    (23.5, 10.5, 3, 1.56, 2.3),
+    (-25.0, -5.0, 1, 1.58, 1.2),
+    (24.5, -5.0, 0, 1.54, 2.6),
+    (-21.0, 22.0, 1, 1.60, 0.8),
+    (21.0, 22.0, 3, 1.58, 1.9),
+];
+
+const CANGZHOU_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-23.5f32, 9.5f32, 1u8, 1.56f32, 0.5f32),
+    (23.5, 9.5, 3, 1.54, 2.2),
+    (-24.5, -6.0, 2, 1.60, 1.3),
+    (24.5, -6.0, 1, 1.58, 2.7),
+    (-20.0, 22.0, 1, 1.62, 0.7),
+    (20.0, 22.0, 2, 1.60, 2.0),
+];
+
+const LUZHOU_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-17.5f32, 7.5f32, 0u8, 1.54f32, 0.5f32),
+    (18.0, 7.5, 1, 1.58, 2.2),
+    (-19.5, -8.5, 1, 1.62, 1.1),
+    (20.0, -9.0, 0, 1.58, 2.6),
+    (-13.0, -21.5, 2, 1.66, 0.8),
+    (13.0, -21.5, 1, 1.64, 1.9),
+];
+
+const ZIGONG_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-18.5f32, 8.0f32, 1u8, 1.56f32, 0.4f32),
+    (18.5, 8.0, 2, 1.58, 2.3),
+    (-20.0, -8.5, 2, 1.62, 1.2),
+    (20.0, -9.0, 1, 1.60, 2.6),
+    (-12.5, -21.5, 1, 1.66, 0.7),
+    (12.5, -21.5, 2, 1.64, 1.9),
+];
+
+/// Authoritative `(center_xz, local_tree_specs)` table for Wave-5B outer regions (`R28–R31`).
+#[cfg(test)]
+pub(crate) fn macro_city_tree_specs(
+    region: WorldRegionId,
+) -> Option<crate::botaniq_flora::MacroCityTreeTable> {
+    match region {
+        WorldRegionId::BianheCanalLock => Some(((1_450.0, -1_600.0), BIANHE_TREES)),
+        WorldRegionId::CangzhouSaltGranary => Some(((1_550.0, -3_750.0), CANGZHOU_TREES)),
+        WorldRegionId::LuzhouTeaPost => Some(((4_100.0, 500.0), LUZHOU_TREES)),
+        WorldRegionId::ZigongSaltWell => Some(((-3_400.0, 3_600.0), ZIGONG_TREES)),
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn spawn_wave5b_single_region(
     target: WorldRegionId,
@@ -151,6 +201,14 @@ pub fn spawn_wave5b_single_region(
                       kind: u8,
                       sc: f32,
                       yaw: f32| {
+        if crate::botaniq_flora::flora_blocked_by_macro_interior(
+            reg,
+            x,
+            z,
+            crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+        ) {
+            return;
+        }
         let (tm, cm, lmat) = &tree_meshes[(kind as usize) % tree_meshes.len()];
         let tf = Transform::from_xyz(x, y, z)
             .with_rotation(Quat::from_rotation_y(yaw))
@@ -316,14 +374,7 @@ pub fn spawn_wave5b_single_region(
                 Transform::from_xyz(cx + bx, cy + 0.04, cz + bz).with_scale(Vec3::splat(1.06)),
             ));
         }
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-23.0f32, 10.0f32, 3u8, 1.54f32, 0.4f32),
-            (23.5, 10.5, 3, 1.56, 2.3),
-            (-25.0, -5.0, 1, 1.58, 1.2),
-            (24.5, -5.0, 0, 1.54, 2.6),
-            (-21.0, 22.0, 1, 1.60, 0.8),
-            (21.0, 22.0, 3, 1.58, 1.9),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in BIANHE_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         commands.spawn((
@@ -476,14 +527,7 @@ pub fn spawn_wave5b_single_region(
                 Transform::from_xyz(cx + lx, cy + 0.04, cz + lz),
             ));
         }
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-23.5f32, 9.5f32, 1u8, 1.56f32, 0.5f32),
-            (23.5, 9.5, 3, 1.54, 2.2),
-            (-24.5, -6.0, 2, 1.60, 1.3),
-            (24.5, -6.0, 1, 1.58, 2.7),
-            (-20.0, 22.0, 1, 1.62, 0.7),
-            (20.0, 22.0, 2, 1.60, 2.0),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in CANGZHOU_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         commands.spawn((
@@ -591,14 +635,7 @@ pub fn spawn_wave5b_single_region(
                 Transform::from_xyz(cx + bx, cy + 0.04, cz + bz).with_scale(Vec3::splat(1.06)),
             ));
         }
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-17.5f32, 7.5f32, 0u8, 1.54f32, 0.5f32),
-            (18.0, 7.5, 1, 1.58, 2.2),
-            (-19.5, -8.5, 1, 1.62, 1.1),
-            (20.0, -9.0, 0, 1.58, 2.6),
-            (-13.0, -21.5, 2, 1.66, 0.8),
-            (13.0, -21.5, 1, 1.64, 1.9),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in LUZHOU_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         commands.spawn((
@@ -710,14 +747,7 @@ pub fn spawn_wave5b_single_region(
                 Transform::from_xyz(cx + bx, cy + 0.04, cz + bz).with_scale(Vec3::splat(1.06)),
             ));
         }
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-18.5f32, 8.0f32, 1u8, 1.56f32, 0.4f32),
-            (18.5, 8.0, 2, 1.58, 2.3),
-            (-20.0, -8.5, 2, 1.62, 1.2),
-            (20.0, -9.0, 1, 1.60, 2.6),
-            (-12.5, -21.5, 1, 1.66, 0.7),
-            (12.5, -21.5, 2, 1.64, 1.9),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in ZIGONG_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         commands.spawn((

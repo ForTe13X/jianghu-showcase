@@ -114,24 +114,23 @@ def _first_valid_exe(candidates: list[Path | str | None]) -> Path | None:
     return None
 
 
+def _import_tool_paths():
+    try:
+        from tools.art import tool_paths as tp
+        return tp
+    except ModuleNotFoundError:
+        art_dir = str(TOOLS / "art")
+        if art_dir not in sys.path:
+            sys.path.insert(0, art_dir)
+        import tool_paths as tp  # type: ignore[import-not-found]
+        return tp
+
+
 def find_blender() -> Path | None:
     """Locate Blender portably via BLENDER_EXE / JIANGHU_BLENDER / PATH / standard installs."""
-    candidates: list[Path | str | None] = [
-        os.environ.get("BLENDER_EXE"),
-        os.environ.get("JIANGHU_BLENDER"),
-        shutil.which("blender"),
-        Path(r"D:\Program Files\Blender\blender.exe"),
-        Path(r"E:\Program Files\Blender\blender.exe"),
-    ]
-    for base in (
-        Path(r"D:\Program Files\Blender Foundation"),
-        Path(r"E:\Program Files\Blender Foundation"),
-        Path(r"C:\Program Files\Blender Foundation"),
-    ):
-        if base.is_dir():
-            for exe in sorted(base.glob("Blender*/blender.exe"), reverse=True):
-                candidates.append(exe)
-    return _first_valid_exe(candidates)
+    tp = _import_tool_paths()
+    found = tp.find_blender()
+    return _first_valid_exe([found]) if found is not None else None
 
 
 def find_rust_toolchain() -> tuple[Path | None, Path | None, Path | None]:
@@ -202,16 +201,20 @@ def find_c_toolchain() -> tuple[list[Path], Path | None, Path | None]:
 
 
 def find_ffmpeg_pair() -> tuple[Path | None, Path | None]:
-    """Locate ffmpeg and ffprobe portably via env overrides, PATH, or local kits."""
+    """Locate ffmpeg and ffprobe, prioritizing explicit env vars and E:/H: kits over C: PATH.
+
+    `capture/encoder.rs` requires Windows capture binaries on `E:` or `H:`, so local `E:`/`H:`
+    validation kits and off-`C:` PATH entries MUST beat a `C:` system PATH binary (e.g.
+    Jellyfin-FFmpeg).
+    """
+    tp = _import_tool_paths()
+    ext = ".exe" if os.name == "nt" else ""
+
     explicit_ff = os.environ.get("JIANGHU_FFMPEG", "").strip()
     if explicit_ff:
         ffmpeg = checked_executable(Path(explicit_ff))
     else:
-        ffmpeg = _first_valid_exe([
-            shutil.which("ffmpeg"),
-            Path(r"E:\Jianghu\validation\jianghu-bevy-hardware-20261222\v360\bin\ffmpeg.exe"),
-            Path(r"D:\Tools\ffmpeg\bin\ffmpeg.exe"),
-        ])
+        ffmpeg = _first_valid_exe(tp._ffmpeg_candidates("ffmpeg", include_system_drive=True))
 
     explicit_fp = os.environ.get("JIANGHU_FFPROBE", "").strip()
     if explicit_fp:
@@ -219,12 +222,8 @@ def find_ffmpeg_pair() -> tuple[Path | None, Path | None]:
     else:
         fp_cands: list[Path | str | None] = []
         if ffmpeg is not None:
-            fp_cands.append(ffmpeg.with_name("ffprobe.exe" if os.name == "nt" else "ffprobe"))
-        fp_cands.extend([
-            shutil.which("ffprobe"),
-            Path(r"E:\Jianghu\validation\jianghu-bevy-hardware-20261222\v360\bin\ffprobe.exe"),
-            Path(r"D:\Tools\ffmpeg\bin\ffprobe.exe"),
-        ])
+            fp_cands.append(ffmpeg.with_name(f"ffprobe{ext}"))
+        fp_cands.extend(tp._ffmpeg_candidates("ffprobe", include_system_drive=True))
         ffprobe = _first_valid_exe(fp_cands)
 
     return ffmpeg, ffprobe

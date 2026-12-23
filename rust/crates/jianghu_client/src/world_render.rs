@@ -43,7 +43,7 @@ mod cart;
 mod market;
 mod sky;
 #[path = "world_street_props.rs"]
-mod world_street_props;
+pub(crate) mod world_street_props;
 pub(crate) use sky::sync_festival_sky_lanterns;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6015,7 +6015,7 @@ pub fn sync_settlement_state(
     let active_b = sim.player.active_building;
     let p_floor = sim.player.floor_level;
     let is_archviz = *cam_mode == CameraMode::ArchVizPerspective;
-    let in_tomb = sim.active_tomb.active_inside;
+    let in_tomb = crate::tomb_render::is_subterranean_active(sim);
     for (group, mut vis) in &mut cutaways {
         *vis = if !is_archviz && group.is_hidden(active_b, p_floor) {
             Visibility::Hidden
@@ -6275,7 +6275,7 @@ pub fn sync_m3_atmosphere_and_traffic(
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
     let p = tod.phase.clamp(0.0, 1.0);
-    let in_tomb = sim.active_tomb.active_inside;
+    let in_tomb = crate::tomb_render::is_subterranean_active(sim);
     for mut vis in &mut slab_q {
         *vis = if in_tomb {
             Visibility::Hidden
@@ -6285,17 +6285,20 @@ pub fn sync_m3_atmosphere_and_traffic(
     }
 
     if in_tomb {
-        // M35 Subterranean PCG Tomb-City chiaroscuro torch-lit obsidian/jade cavern cinematography
-        // (Meshingun THE DUNGEONS contrast: deep cool cavern shadows p05 ~16-24 vs blazing amber candle
-        // shrines, cool cyan skylight shafts, glowing jade Bagua arrays & 340k lm Azure Dragon bursts!)
-        let meta = sim.active_tomb.layout.site.meta();
+        // M35/M106 Subterranean PCG Tomb-City & Outer Secret Crypt chiaroscuro torch-lit obsidian/jade
+        // cavern cinematography (deep cool cavern shadows vs warm braziers & glowing jade arrays).
+        let theme_rgb = if sim.active_tomb.active_inside {
+            sim.active_tomb.layout.site.meta().theme_rgb
+        } else {
+            [0.24, 0.34, 0.42]
+        };
         let gi_sky = gi_state.active_cube.sky_ceiling_bounce();
         let gi_warm = gi_state.active_cube.warm_floor_bounce();
         clear.0 = Color::srgb(0.022, 0.036, 0.052);
         ambient.color = Color::srgb(
-            (meta.theme_rgb[0] * 0.85 + gi_warm.x * 0.24 + 0.10).clamp(0.18, 0.44),
-            (meta.theme_rgb[1] * 1.05 + gi_sky.y * 0.28 + 0.14).clamp(0.24, 0.54),
-            (meta.theme_rgb[2] * 1.32 + gi_sky.z * 0.34 + 0.18).clamp(0.30, 0.66),
+            (theme_rgb[0] * 0.85 + gi_warm.x * 0.24 + 0.10).clamp(0.18, 0.44),
+            (theme_rgb[1] * 1.05 + gi_sky.y * 0.28 + 0.14).clamp(0.24, 0.54),
+            (theme_rgb[2] * 1.32 + gi_sky.z * 0.34 + 0.18).clamp(0.30, 0.66),
         );
         ambient.brightness = 340.0;
         if let Ok((mut sun, mut stf)) = sun_q.single_mut() {

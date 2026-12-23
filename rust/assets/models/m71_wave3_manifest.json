@@ -8,21 +8,21 @@
   "assets": [
     {
       "file": "rust/assets/models/m71_wave3/m71_guangzhou_guangta.glb",
-      "size_kib": 744.2,
-      "triangles": 1200,
-      "packed_images": 8,
+      "size_kib": 1783.4,
+      "triangles": 8104,
+      "packed_images": 15,
       "bounds_y": [
-        0,
-        22.428
+        0.0,
+        22.92
       ],
       "key": "m71_guangzhou_guangta",
       "bake_s": 0.97
     },
     {
       "file": "rust/assets/models/m71_wave3/m71_fanfang_bazaar_hall.glb",
-      "size_kib": 917.0,
-      "triangles": 1566,
-      "packed_images": 11,
+      "size_kib": 3254.2,
+      "triangles": 19782,
+      "packed_images": 21,
       "bounds_y": [
         0,
         9.91
@@ -32,9 +32,9 @@
     },
     {
       "file": "rust/assets/models/m71_wave3/m71_arab_dhow_ship.glb",
-      "size_kib": 664.3,
-      "triangles": 576,
-      "packed_images": 8,
+      "size_kib": 1690.7,
+      "triangles": 8836,
+      "packed_images": 15,
       "bounds_y": [
         0,
         10
@@ -44,24 +44,24 @@
     },
     {
       "file": "rust/assets/models/m71_wave3/m71_taishan_nantianmen.glb",
-      "size_kib": 701.7,
-      "triangles": 1206,
-      "packed_images": 9,
+      "size_kib": 3050.4,
+      "triangles": 19066,
+      "packed_images": 21,
       "bounds_y": [
-        0,
-        14.152
+        0.0,
+        14.375
       ],
       "key": "m71_taishan_nantianmen",
       "bake_s": 0.99
     },
     {
       "file": "rust/assets/models/m71_wave3/m71_taishan_fengshan_altar.glb",
-      "size_kib": 744.9,
-      "triangles": 1106,
-      "packed_images": 9,
+      "size_kib": 1805.9,
+      "triangles": 6758,
+      "packed_images": 18,
       "bounds_y": [
-        0,
-        9.005
+        0.0,
+        9.14
       ],
       "key": "m71_taishan_fengshan_altar",
       "bake_s": 1.04

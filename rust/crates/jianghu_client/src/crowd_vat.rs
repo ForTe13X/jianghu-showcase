@@ -1419,7 +1419,7 @@ pub fn sync_song_crowd_vat(
     }
 
     let sim = &sim_res.0;
-    let in_tomb = sim.active_tomb.active_inside;
+    let in_tomb = crate::tomb_render::is_subterranean_active(sim);
     let (cam_pos, proj_is_perspective) = cam_q
         .single()
         .map(|(tf, proj)| {

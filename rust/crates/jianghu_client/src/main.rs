@@ -358,6 +358,9 @@ impl LaunchConfig {
                 "--world-map-coverage-shot" => {
                     cfg.showcase = Some(ShowcaseKind::WorldMapCoverageAtlas)
                 }
+                "--long-exploration-tour" => {
+                    cfg.showcase = Some(ShowcaseKind::LongExplorationOdyssey)
+                }
                 "--life-hud" => {
                     let tab = args
                         .next()
@@ -1759,7 +1762,9 @@ fn step_showcase_offscreen(
         && (director.kind.at_counter()
             || matches!(
                 director.kind,
-                ShowcaseKind::WestLakePassage | ShowcaseKind::WestLakeResident
+                ShowcaseKind::WestLakePassage
+                    | ShowcaseKind::WestLakeResident
+                    | ShowcaseKind::LongExplorationOdyssey
             ))
     {
         cap.start_review_view();
@@ -1951,7 +1956,12 @@ fn step_showcase_offscreen(
         sim.player.x_mm = tx;
         sim.player.z_mm = tz;
         sim.player.floor_level = step.teleport_floor.unwrap_or(0);
-        sim.player.elevation_mm = if sim.active_tomb.active_inside {
+        sim.player.elevation_mm = if let Some(idx) = sim.outer_bosses_crypts.active_crypt_idx {
+            sim.outer_bosses_crypts
+                .crypts
+                .get(usize::from(idx))
+                .map_or(jianghu_world::TOMB_FLOOR_Y_MM, |c| c.floor_elev_mm)
+        } else if sim.active_tomb.active_inside {
             jianghu_world::TOMB_FLOOR_Y_MM
         } else if sim.player.floor_level > 0 {
             let b_base = sim
@@ -2030,6 +2040,7 @@ fn step_showcase_offscreen(
                 jianghu_sim::SongSeason::from_day(sim.day_count),
             ),
         );
+        cap.audio.record_acoustics(tick, sim);
         if matches!(
             director.kind,
             ShowcaseKind::SongFestivalsM82
@@ -2559,16 +2570,19 @@ fn play_live_audio_queue(
     tod: Res<TimeOfDay>,
     bank: Option<ResMut<LiveAudioBank>>,
     bgm_q: Query<Entity, With<BgmTrackPlayer>>,
+    boat_lap_q: Query<Entity, With<audio_synth::BoatWaterLapAmbiencePlayer>>,
 ) {
     let sim = &mut sim_res.0;
     let drained: Vec<_> = sim.audio_queue.drain(..).collect();
-    let desired_theme = ZoneTheme::pick(
+    let desired_theme = ZoneTheme::pick_for_region(
+        sim.active_region,
         m(sim.player.x_mm),
         m(sim.player.z_mm),
         tod.phase,
         sim.player.combo_timer > 0,
     );
     if let Some(mut bank) = bank {
+        audio_synth::sync_live_boat_water_lap(&mut commands, sim, &mut bank, &boat_lap_q);
         if bank.active_theme != desired_theme {
             bank.active_theme = desired_theme;
             for ent in &bgm_q {
@@ -2884,7 +2898,7 @@ fn update_camera(
     rig.look_ahead_xz = rig.look_ahead_xz.lerp(desired_look_ahead, look_ahead_alpha);
     let target_focus = match rig.focus_override {
         Some(xz) => {
-            if sim.active_tomb.active_inside {
+            if tomb_render::is_subterranean_active(sim) {
                 Vec3::new(xz.x, focus_y, xz.y)
             } else {
                 let oy = 0.9
@@ -3007,7 +3021,7 @@ fn update_camera(
                     });
                 }
             }
-            fog.falloff = if sim.player.is_indoors || sim.active_tomb.active_inside {
+            fog.falloff = if sim.player.is_indoors || tomb_render::is_subterranean_active(sim) {
                 FogFalloff::Linear {
                     start: 800.0,
                     end: 3_600.0,

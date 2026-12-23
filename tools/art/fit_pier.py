@@ -314,12 +314,90 @@ def fit(source):
     return pack(meta,buf)
 
 
+def verify_output(saved_raw: bytes, regen_raw: bytes) -> tuple[bool, str]:
+    """Verify saved linan_pier.glb against fresh regeneration.
+
+    Accepts exact byte parity OR exact non-PNG geometry/material/metadata parity
+    with bounded FreeType plaque glyph-edge AA tolerance (<0.25% pixels,
+    mean channel delta <0.05), matching `test_fit_song_light.py`.
+    """
+    if saved_raw == regen_raw:
+        return True, "exact"
+
+    saved_meta, saved_buf = unpack(saved_raw)
+    regen_meta, regen_buf = unpack(regen_raw)
+
+    saved_imgs = saved_meta.get("images") or []
+    regen_imgs = regen_meta.get("images") or []
+    if not saved_imgs or not regen_imgs:
+        return False, "missing inscription image metadata"
+    img_bv_idx = saved_imgs[-1].get("bufferView")
+    if img_bv_idx != regen_imgs[-1].get("bufferView"):
+        return False, "inscription bufferView index drifted"
+
+    def _strip_png_offsets(meta):
+        cleaned = {k: v for k, v in meta.items() if k not in ("buffers", "bufferViews")}
+        bvs = []
+        for idx, bv in enumerate(meta.get("bufferViews", [])):
+            if idx == img_bv_idx:
+                bvs.append({k: v for k, v in bv.items() if k != "byteLength"})
+            elif idx > img_bv_idx:
+                bvs.append({k: v for k, v in bv.items() if k != "byteOffset"})
+            else:
+                bvs.append(bv)
+        cleaned["bufferViews"] = bvs
+        return cleaned
+
+    if _strip_png_offsets(saved_meta) != _strip_png_offsets(regen_meta):
+        return False, "non-PNG glTF JSON metadata drifted"
+
+    for idx, (sbv, rbv) in enumerate(zip(saved_meta["bufferViews"], regen_meta["bufferViews"])):
+        if idx == img_bv_idx:
+            continue
+        s_off = sbv.get("byteOffset", 0)
+        r_off = rbv.get("byteOffset", 0)
+        if saved_buf[s_off : s_off + sbv["byteLength"]] != regen_buf[r_off : r_off + rbv["byteLength"]]:
+            return False, f"non-PNG bufferView {idx} drifted"
+
+    from PIL import Image
+
+    s_bv = saved_meta["bufferViews"][img_bv_idx]
+    r_bv = regen_meta["bufferViews"][img_bv_idx]
+    s_img = Image.open(BytesIO(saved_buf[s_bv["byteOffset"] : s_bv["byteOffset"] + s_bv["byteLength"]]))
+    r_img = Image.open(BytesIO(regen_buf[r_bv["byteOffset"] : r_bv["byteOffset"] + r_bv["byteLength"]]))
+    if s_img.size != (650, 128) or r_img.size != (650, 128) or s_img.mode != r_img.mode:
+        return False, f"inscription image header mismatch ({s_img.size}/{s_img.mode} vs {r_img.size}/{r_img.mode})"
+
+    s_px = list(s_img.getdata())
+    r_px = list(r_img.getdata())
+    total_px = len(s_px)
+    diff_px = 0
+    abs_sum = 0
+    for a, b in zip(s_px, r_px):
+        d = max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2]))
+        if d > 0:
+            diff_px += 1
+            abs_sum += abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2])
+    diff_ratio = diff_px / total_px
+    mean_diff = abs_sum / (total_px * 3)
+    if diff_ratio >= 0.0025 or mean_diff >= 0.05:
+        return (
+            False,
+            f"inscription raster diverged beyond FreeType AA tolerance "
+            f"({diff_px}/{total_px} px, mean_delta={mean_diff:.4f})",
+        )
+    return True, f"geometry-exact + FreeType AA within tolerance ({diff_px}/{total_px} px, mean_delta={mean_diff:.4f})"
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--write",action="store_true")
+    ap.add_argument("--write", action="store_true")
     result = fit(SOURCE.read_bytes())
-    if ap.parse_args().write and (not OUTPUT.is_file() or OUTPUT.read_bytes()!=result):
-        refresh(OUTPUT,result)
-    if not OUTPUT.exists() or OUTPUT.read_bytes() != result:
+    if ap.parse_args().write and (not OUTPUT.is_file() or OUTPUT.read_bytes() != result):
+        refresh(OUTPUT, result)
+    if not OUTPUT.is_file():
         raise SystemExit("run fit_pier.py --write to update the Linan gate")
-    print(f"Verified {OUTPUT.name} ({len(result)} bytes)")
+    ok, detail = verify_output(OUTPUT.read_bytes(), result)
+    if not ok:
+        raise SystemExit(f"run fit_pier.py --write to update the Linan gate ({detail})")
+    print(f"Verified {OUTPUT.name} ({OUTPUT.stat().st_size} bytes, {detail})")

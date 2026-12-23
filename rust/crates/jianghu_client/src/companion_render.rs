@@ -8,7 +8,7 @@ use crate::{
 };
 use bevy::{light::NotShadowCaster, prelude::*};
 use jianghu_sim::{COMPANION_COUNT, CompanionId};
-use jianghu_world::{SettlementScene, TOMB_FLOOR_Y_MM};
+use jianghu_world::SettlementScene;
 
 #[derive(Component)]
 pub struct CompanionActorVis {
@@ -25,6 +25,103 @@ pub struct CompanionComboAuraVis {
     pub idx: usize,
 }
 
+/// Serving-height bottom offset (`y_min` in meters) and trestle footprint for elevated M89/M90
+/// tabletop relic GLBs that start above ground (matching `world_render/market.rs` joinery).
+pub(crate) const GUQIN_ZITHER_SUPPORT_HEIGHT_M: f32 = 0.74;
+pub(crate) const GUQIN_ZITHER_TRESTLE_HALF_XZ: (f32, f32) = (0.70, 0.30);
+pub(crate) const CHAIN_HOOK_STAND_SUPPORT_HEIGHT_M: f32 = 0.07;
+pub(crate) const CHAIN_HOOK_STAND_HALF_XZ: (f32, f32) = (0.50, 0.50);
+pub(crate) const WOK_STAND_SUPPORT_HEIGHT_M: f32 = 0.38;
+pub(crate) const WOK_STAND_TRESTLE_HALF_XZ: (f32, f32) = (0.66, 0.48);
+pub(crate) const CELADON_TUREEN_SUPPORT_HEIGHT_M: f32 = 0.64;
+pub(crate) const CELADON_TUREEN_TRESTLE_HALF_XZ: (f32, f32) = (0.54, 0.54);
+
+/// Builds a grounded Northern Song timber trestle or stepped plinth mesh in local space
+/// (`y in [0.0, support_height]`) so elevated serving-height relic GLBs rest flush on real joinery
+/// at arbitrary world yaw angles without levitating.
+pub(crate) fn build_relic_trestle_mesh(half_w: f32, half_d: f32, support_height: f32) -> Mesh {
+    let h = support_height.max(0.02);
+    let w = half_w.max(0.14);
+    let d = half_d.max(0.14);
+    let mut batch = crate::joinery::Batch::default();
+
+    if h <= 0.12 {
+        // Low stepped Song display plinth matching `market.rs` stand base (`y = 0.0 .. h`).
+        let lower_h = h * 0.48;
+        let upper_h = h - lower_h;
+        batch.block(
+            Vec3::new(0.0, lower_h * 0.5, 0.0),
+            Vec3::new(2.0 * (w + 0.03), lower_h, 2.0 * (d + 0.03)),
+        );
+        batch.block(
+            Vec3::new(0.0, lower_h + upper_h * 0.5, 0.0),
+            Vec3::new(2.0 * w, upper_h, 2.0 * d),
+        );
+        return batch.mesh();
+    }
+
+    let slab_h = 0.064_f32.min(h * 0.35);
+    let leg_top = h - slab_h;
+    batch.block(
+        Vec3::new(0.0, h - slab_h * 0.5, 0.0),
+        Vec3::new(2.0 * w, slab_h, 2.0 * d),
+    );
+
+    let lx = (w - 0.078).max(0.08);
+    let lz = (d - 0.065).max(0.08);
+    let foot_h = 0.034_f32.min(leg_top * 0.20);
+    let neck_h = 0.046_f32.min(leg_top * 0.30);
+    let capital_h = (leg_top - 0.046).max(neck_h + 0.01).min(leg_top - 0.005);
+
+    for dx in [-lx, lx] {
+        for dz in [-lz, lz] {
+            batch.post(
+                Vec3::new(dx, 0.0, dz),
+                &[
+                    (0.0, 0.051),
+                    (foot_h, 0.051),
+                    (neck_h, 0.041),
+                    (capital_h, 0.041),
+                    (leg_top, 0.050),
+                ],
+            );
+        }
+    }
+
+    let stretch_y = (h * 0.18).clamp(0.085, 0.140).min(leg_top - 0.05);
+    for dx in [-lx, lx] {
+        batch.block(
+            Vec3::new(dx, stretch_y, 0.0),
+            Vec3::new(0.052, 0.038, lz * 2.0),
+        );
+    }
+    for dz in [-lz, lz] {
+        batch.block(
+            Vec3::new(0.0, stretch_y, dz),
+            Vec3::new(lx * 2.0, 0.038, 0.048),
+        );
+    }
+
+    let apron_h = (leg_top * 0.24)
+        .clamp(0.048, 0.098)
+        .min((leg_top - stretch_y - 0.03).max(0.03));
+    let apron_y = leg_top - apron_h * 0.5;
+    for dz in [-lz, lz] {
+        batch.block(
+            Vec3::new(0.0, apron_y, dz),
+            Vec3::new(lx * 2.0, apron_h, 0.040),
+        );
+    }
+    for dx in [-lx, lx] {
+        batch.block(
+            Vec3::new(dx, apron_y, 0.0),
+            Vec3::new(0.040, apron_h, lz * 2.0),
+        );
+    }
+
+    batch.mesh()
+}
+
 /// Spawns the 3 named Song companion actors and the 2 sculpted M89 companion relic props at iconic sites.
 pub fn spawn_m89_companions_and_relics(
     commands: &mut Commands,
@@ -33,23 +130,41 @@ pub fn spawn_m89_companions_and_relics(
     tex: &ProceduralTextures,
     scene: &SettlementScene,
 ) {
-    // The market display is part of the shared street plan.
-    for (asset, x, z, yaw, altitude) in [
-        (&tex.glb_m89_guqin_zither_prop, 19.8, 31.6, -0.45, 30_000),
+    let trestle_mat =
+        tex.aged_wood
+            .to_material(materials, Color::srgb(0.46, 0.30, 0.18), 0.72, 0.0);
+    // The Qinghe market display is part of the shared street plan; outer relic sites receive
+    // matching Northern Song timber trestles/plinths under their serving-height GLB origins.
+    for (asset, x, z, yaw, altitude, half_xz, support_h) in [
+        (
+            &tex.glb_m89_guqin_zither_prop,
+            19.8,
+            31.6,
+            -0.45,
+            30_000,
+            GUQIN_ZITHER_TRESTLE_HALF_XZ,
+            GUQIN_ZITHER_SUPPORT_HEIGHT_M,
+        ),
         (
             &tex.glb_m89_iron_chain_hook_weapon,
             -647.2,
             -3_902.5,
             0.25,
             45_000,
+            CHAIN_HOOK_STAND_HALF_XZ,
+            CHAIN_HOOK_STAND_SUPPORT_HEIGHT_M,
         ),
     ] {
         let y = m(scene
             .terrain_height_at((x * 1000.) as i32, (z * 1000.) as i32, altitude)
             .0);
+        let xf = Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw));
+        commands.spawn((WorldAssetRoot(asset.clone()), xf, Visibility::Visible));
+        let trestle_mesh = meshes.add(build_relic_trestle_mesh(half_xz.0, half_xz.1, support_h));
         commands.spawn((
-            WorldAssetRoot(asset.clone()),
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw)),
+            Mesh3d(trestle_mesh),
+            MeshMaterial3d(trestle_mat.clone()),
+            xf,
             Visibility::Visible,
         ));
     }
@@ -147,7 +262,6 @@ pub fn sync_m89_companions_and_auras(
 ) {
     let sim = &sim_res.0;
     let squad = &sim.companion_squad;
-    let in_tomb = sim.active_tomb.active_inside;
 
     for (root, mut vis_c, mut tf, mut vis) in &mut actor_q {
         let Some(member) = squad.members.get(vis_c.idx) else {
@@ -161,14 +275,7 @@ pub fn sync_m89_companions_and_auras(
         *vis = Visibility::Inherited;
         let wx = m(member.x_mm);
         let wz = m(member.z_mm);
-        let ground_y = if in_tomb {
-            m(TOMB_FLOOR_Y_MM)
-        } else {
-            m(sim
-                .scene
-                .terrain_height_at(member.x_mm, member.z_mm, 45_000)
-                .0)
-        };
+        let ground_y = resolve_companion_ground_y_m(sim, member.x_mm, member.z_mm);
         let motion = vis_c
             .facing
             .then(|| Vec2::new(wx, wz) - tf.translation.xz());
@@ -261,9 +368,42 @@ pub fn sync_m89_companions_and_auras(
     }
 }
 
+/// Resolves companion standing floor elevation (`m`), tracking active M88 tomb (`-18.0 m`),
+/// active M106 outer secret crypt (`crypt.floor_elev_mm`, e.g. `-5.0 m` in Jingdezhen), or
+/// overworld terrain elevation.
+#[inline]
+pub(crate) fn resolve_companion_ground_y_m(
+    sim: &jianghu_sim::SimWorld,
+    x_mm: i32,
+    z_mm: i32,
+) -> f32 {
+    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+        m(floor_mm)
+    } else {
+        m(sim.scene.terrain_height_at(x_mm, z_mm, 45_000).0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::mesh::VertexAttributeValues;
+
+    fn mesh_y_bounds(mesh: &Mesh) -> (f32, f32) {
+        let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("trestle mesh missing Float32x3 positions");
+        };
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for &[x, y, z] in pos {
+            assert!(x.is_finite() && y.is_finite() && z.is_finite());
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+        }
+        (min_y, max_y)
+    }
+
     #[test]
     fn linan_cadence_uses_the_complete_render_step_through_a_deflection() {
         let dt = 1. / 30.;
@@ -274,5 +414,85 @@ mod tests {
         assert_eq!(pace(Some(Vec2::ZERO), dt, speed, 2.5), 0.);
         assert_eq!(pace(None, dt, 0., 1.5), 1.5);
         assert_eq!(pace(Some(Vec2::X * 50.), dt, speed, 0.), 0.);
+    }
+
+    #[test]
+    fn companion_relic_trestles_ground_at_zero_and_reach_exact_relic_bottom() {
+        for (name, (hw, hd), h) in [
+            (
+                "guqin_zither",
+                GUQIN_ZITHER_TRESTLE_HALF_XZ,
+                GUQIN_ZITHER_SUPPORT_HEIGHT_M,
+            ),
+            (
+                "chain_hook_stand",
+                CHAIN_HOOK_STAND_HALF_XZ,
+                CHAIN_HOOK_STAND_SUPPORT_HEIGHT_M,
+            ),
+        ] {
+            let mesh = build_relic_trestle_mesh(hw, hd, h);
+            let (min_y, max_y) = mesh_y_bounds(&mesh);
+            assert!(
+                min_y.abs() < 1e-4,
+                "{name} trestle must rest flush on ground y=0, got min_y={min_y}"
+            );
+            assert!(
+                (max_y - h).abs() < 1e-4,
+                "{name} trestle top must reach {h} m, got max_y={max_y}"
+            );
+            assert!(
+                mesh.attribute(Mesh::ATTRIBUTE_NORMAL).is_some(),
+                "{name} missing normals"
+            );
+            assert!(
+                mesh.attribute(Mesh::ATTRIBUTE_UV_0).is_some(),
+                "{name} missing UVs"
+            );
+            assert!(
+                mesh.attribute(Mesh::ATTRIBUTE_TANGENT).is_some(),
+                "{name} missing tangents"
+            );
+        }
+    }
+
+    #[test]
+    fn companion_ground_y_tracks_m106_outer_crypt_and_m88_tomb_floors() {
+        use jianghu_sim::{PlayerIntent, SimWorld, sim::OuterBossCryptIntent};
+        use jianghu_world::{TOMB_FLOOR_Y_MM, WorldRegionId};
+
+        let mut sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.travel_to_region(WorldRegionId::JingdezhenKiln);
+        let crypt_idx = sim
+            .outer_bosses_crypts
+            .index_for_region(WorldRegionId::JingdezhenKiln)
+            .expect("JingdezhenKiln M106 crypt");
+        sim.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::DiscoverCrypt(crypt_idx)),
+            ..Default::default()
+        });
+        sim.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::EnterCrypt(crypt_idx)),
+            ..Default::default()
+        });
+
+        let crypt = &sim.outer_bosses_crypts.crypts[usize::from(crypt_idx)];
+        let y_crypt = resolve_companion_ground_y_m(&sim, sim.player.x_mm, sim.player.z_mm);
+        let expected_crypt_y = m(crypt.floor_elev_mm);
+        assert!(
+            (y_crypt - expected_crypt_y).abs() < 1e-4,
+            "Companion inside M106 outer crypt must stand on crypt floor {expected_crypt_y:.3} m, got {y_crypt:.3} m"
+        );
+
+        sim.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::ExitCrypt),
+            ..Default::default()
+        });
+        sim.active_tomb.active_inside = true;
+        let y_tomb = resolve_companion_ground_y_m(&sim, sim.player.x_mm, sim.player.z_mm);
+        assert!(
+            (y_tomb - m(TOMB_FLOOR_Y_MM)).abs() < 1e-4,
+            "Companion inside M88 tomb must stand on TOMB_FLOOR_Y_MM ({:.3} m), got {y_tomb:.3} m",
+            m(TOMB_FLOOR_Y_MM)
+        );
     }
 }

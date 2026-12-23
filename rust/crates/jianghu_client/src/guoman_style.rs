@@ -766,11 +766,12 @@ pub fn srgb_to_cie_lab_lstar(color: Color) -> f32 {
     (116.0 * fy - 16.0).clamp(0.0, 100.0)
 }
 
-/// Applies reversible painterly figure-ground value & warm sunlit rim separation to hero actor
-/// materials (`w = 0.0` reverts bit-for-bit to `SongPhotoreal` baseline; `ADV-01`).
+/// Applies reversible figure-ground value & sunlit rim separation to hero actor materials
+/// across BOTH `SongPhotoreal` (`w = 0.0`, subtle physical daylight bounce/rim separation) and
+/// `GuomanHuijuan` (`w = 1.0`, richer warm silk-scroll rim separation; `ADV-01`/`A2`).
 ///
 /// Textured GLB hero materials keep their full `1.0` albedo multiplier and gain a bounded, AgX-safe
-/// warm sunlit rim fill; untextured coats also lift cleanly toward `HERO_FOCAL_MAX_SRGB`.
+/// sunlit rim fill; untextured coats also lift cleanly toward `HERO_FOCAL_MAX_SRGB`.
 #[inline]
 pub fn apply_hero_focal_value_lift(
     base_color: Color,
@@ -781,9 +782,9 @@ pub fn apply_hero_focal_value_lift(
     w: f32,
 ) -> (Color, LinearRgba) {
     let t = w.clamp(0.0, 1.0);
-    if t <= 1e-4 {
-        return (base_color, base_emissive);
-    }
+    // Keep subtle physical sky-bounce separation active at `w = 0.0` (SongPhotoreal) while
+    // preserving a strong, distinct Guoman silk-scroll lift at `w = 1.0`.
+    let eff_t = lerp_f32(0.46, 1.0, t);
     let s = base_color.to_srgba();
     let lifted = if has_base_texture {
         Color::srgba(
@@ -793,8 +794,8 @@ pub fn apply_hero_focal_value_lift(
             s.alpha,
         )
     } else {
-        let lift = 0.14 * t;
-        let gain = 1.0 + 0.18 * t;
+        let lift = 0.14 * eff_t;
+        let gain = 1.0 + 0.18 * eff_t;
         Color::srgba(
             (s.red * gain + lift * (0.94 + 0.12 * rim_rgb.x)).min(HERO_FOCAL_MAX_SRGB.max(s.red)),
             (s.green * gain + lift * (0.92 + 0.10 * rim_rgb.y))
@@ -803,31 +804,32 @@ pub fn apply_hero_focal_value_lift(
             s.alpha,
         )
     };
-    let rim_lift = (0.20 + rim_strength.clamp(0.0, 1.0) * 0.72) * t;
+    let rim_lift =
+        (lerp_f32(0.24, 0.28, t) + rim_strength.clamp(0.0, 1.0) * 0.76) * lerp_f32(0.84, 1.0, t);
     let emissive = LinearRgba::new(
-        (base_emissive.red + rim_rgb.x * rim_lift).min(0.60),
-        (base_emissive.green + rim_rgb.y * rim_lift * 0.95).min(0.56),
-        (base_emissive.blue + rim_rgb.z * rim_lift * 0.88).min(0.50),
+        (base_emissive.red + rim_rgb.x * rim_lift).min(0.62),
+        (base_emissive.green + rim_rgb.y * rim_lift * 0.95).min(0.58),
+        (base_emissive.blue + rim_rgb.z * rim_lift * 0.88).min(0.52),
         base_emissive.alpha,
     );
     (lifted, emissive)
 }
 
-/// Calms outdoor cobblestone/flagstone ground planes in `GuomanHuijuan` (`w = 1.0`) for silk-scroll
-/// tonal hierarchy and crisp hero figure-ground separation; reverts bit-for-bit at `w = 0.0` (`ADV-01`).
+/// Calms outdoor cobblestone/flagstone ground planes across BOTH `SongPhotoreal` (`w = 0.0`, subtle
+/// weathered-stone albedo grounding `0.80x`) and `GuomanHuijuan` (`w = 1.0`, ink-scroll slate `0.72x`)
+/// for crisp hero figure-ground separation with deterministic toggle reversibility (`ADV-01`/`A2`).
 #[inline]
 pub fn apply_pavement_grounding(base_color: Color, masonry_chroma_cap: f32, w: f32) -> Color {
     let t = w.clamp(0.0, 1.0);
-    if t <= 1e-4 {
-        return base_color;
-    }
-    let calmed = boost_srgb_chroma(base_color, lerp_f32(1.0, masonry_chroma_cap, t));
+    let chroma_cap = lerp_f32(0.92, masonry_chroma_cap, t);
+    let calmed = boost_srgb_chroma(base_color, chroma_cap);
     let s = calmed.to_srgba();
-    let val_scale = lerp_f32(1.0, 0.72, t);
+    let val_scale = lerp_f32(0.80, 0.72, t);
+    let blue_bias = lerp_f32(1.0, 1.02, t);
     Color::srgba(
         (s.red * val_scale).clamp(0.0, 1.0),
         (s.green * val_scale).clamp(0.0, 1.0),
-        (s.blue * (val_scale * 1.02)).clamp(0.0, 1.0),
+        (s.blue * (val_scale * blue_bias)).clamp(0.0, 1.0),
         s.alpha,
     )
 }
@@ -931,7 +933,7 @@ pub fn apply_art_style_preset(
     let dusk_sq = p * p;
 
     let sim_opt = ctx.sim_res.as_deref().map(|s| &s.0);
-    let in_tomb = sim_opt.is_some_and(|s| s.active_tomb.active_inside);
+    let in_tomb = sim_opt.is_some_and(crate::tomb_render::is_subterranean_active);
     let is_indoors = sim_opt.is_some_and(|s| s.player.is_indoors);
     let in_linan =
         sim_opt.is_some_and(|s| jianghu_world::linan::SITE.contains(s.player.x_mm, s.player.z_mm));
@@ -1380,9 +1382,9 @@ pub fn apply_art_style_preset(
         rgb_u8_to_vec3(guoman.stylized_shader.rim_light_color_rgb),
         w,
     );
-    let hero_rim_base = if is_indoors { 22_000.0 } else { 640_000.0 };
+    let hero_rim_base = if is_indoors { 28_000.0 } else { 1_050_000.0 };
     let hero_rim_intensity = hero_rim_base * (0.65 + rim_strength * 1.55);
-    let hero_rim_range = (2.15 + (5.2 - rim_power).clamp(0.0, 3.0) * 0.75).clamp(2.1, 3.9);
+    let hero_rim_range = (2.70 + (5.2 - rim_power).clamp(0.0, 3.0) * 0.75).clamp(2.6, 4.3);
     for mut pl in &mut rim_lights_q {
         pl.color = Color::srgb(rim_rgb.x, rim_rgb.y, rim_rgb.z);
         pl.intensity = hero_rim_intensity;
@@ -2607,7 +2609,7 @@ mod tests {
                 && hs.blue <= HERO_FOCAL_MAX_SRGB + 1e-4,
             "lifted hero albedo must remain strictly below highlight clip ceiling"
         );
-        assert!(hero_em.red > 0.10 && hero_em.red <= 0.60);
+        assert!(hero_em.red > 0.10 && hero_em.red <= 0.62);
 
         // 2. Live ECS system check on `HeroRigMatBound` + `SongWetPavementMaterial` + clean Photoreal revert
         let mut world = World::new();
@@ -2663,7 +2665,8 @@ mod tests {
         );
         assert!(guo_hero.emissive.red > 0.10);
 
-        // Switch to SongPhotoreal (`w = 0.0`) -> bit-for-bit revert
+        // Switch to SongPhotoreal (`w = 0.0`) -> keeps subtle physical hero separation (>= 8.5 JND)
+        // while staying clearly distinct from GuomanHuijuan and restoring bit-for-bit on round-trip!
         world
             .resource_mut::<ActiveArtStyle>()
             .set_style(ArtStyleOption::SongPhotoreal, true);
@@ -2671,15 +2674,68 @@ mod tests {
         let pho_hero = world
             .resource::<Assets<StandardMaterial>>()
             .get(&hero_rig_h)
-            .unwrap();
+            .unwrap()
+            .clone();
         let pho_wet = world
             .resource::<Assets<SongWetPavementMaterial>>()
             .get(&wet_h)
             .unwrap()
             .base
             .base_color;
-        assert_eq!(pho_hero.base_color, baseline_hero);
-        assert_eq!(pho_hero.emissive, LinearRgba::BLACK);
-        assert_eq!(pho_wet, baseline_paving);
+        let pho_delta_l =
+            (srgb_to_cie_lab_lstar(pho_hero.base_color) - srgb_to_cie_lab_lstar(pho_wet)).abs();
+        assert!(
+            pho_delta_l >= 8.5,
+            "SongPhotoreal hero-vs-wet-paving |ΔL*| must exceed 8.5 JND (got {pho_delta_l:.2})"
+        );
+        assert!(
+            ecs_delta_l > pho_delta_l + 4.0,
+            "GuomanHuijuan ({ecs_delta_l:.2}) must remain distinctly stronger than SongPhotoreal ({pho_delta_l:.2})"
+        );
+        assert!(
+            guo_hero.emissive.red > pho_hero.emissive.red * 1.6,
+            "Guoman hero rim ({:.3}) must remain distinctly stronger than Photoreal ({:.3})",
+            guo_hero.emissive.red,
+            pho_hero.emissive.red
+        );
+        assert_ne!(guo_wet, pho_wet);
+
+        // Round-trip GuomanHuijuan -> SongPhotoreal -> GuomanHuijuan -> SongPhotoreal reverts bit-for-bit!
+        world
+            .resource_mut::<ActiveArtStyle>()
+            .set_style(ArtStyleOption::GuomanHuijuan, true);
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let guo_hero_rt = world
+            .resource::<Assets<StandardMaterial>>()
+            .get(&hero_rig_h)
+            .unwrap()
+            .clone();
+        let guo_wet_rt = world
+            .resource::<Assets<SongWetPavementMaterial>>()
+            .get(&wet_h)
+            .unwrap()
+            .base
+            .base_color;
+        assert_eq!(guo_hero_rt.base_color, guo_hero.base_color);
+        assert_eq!(guo_hero_rt.emissive, guo_hero.emissive);
+        assert_eq!(guo_wet_rt, guo_wet);
+
+        world
+            .resource_mut::<ActiveArtStyle>()
+            .set_style(ArtStyleOption::SongPhotoreal, true);
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let pho_hero_rt = world
+            .resource::<Assets<StandardMaterial>>()
+            .get(&hero_rig_h)
+            .unwrap();
+        let pho_wet_rt = world
+            .resource::<Assets<SongWetPavementMaterial>>()
+            .get(&wet_h)
+            .unwrap()
+            .base
+            .base_color;
+        assert_eq!(pho_hero_rt.base_color, pho_hero.base_color);
+        assert_eq!(pho_hero_rt.emissive, pho_hero.emissive);
+        assert_eq!(pho_wet_rt, pho_wet);
     }
 }

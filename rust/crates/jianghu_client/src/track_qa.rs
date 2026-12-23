@@ -766,27 +766,8 @@ impl LifetimeTrackRecorder {
         let px_m = sim.player.x_mm as f32 * 0.001;
         let py_m = sim.player.elevation_mm as f32 * 0.001;
         let pz_m = sim.player.z_mm as f32 * 0.001;
-        let in_tomb = sim.active_tomb.active_inside;
-        let terrain_mm = if in_tomb {
-            jianghu_world::TOMB_FLOOR_Y_MM
-        } else if sim.festivals.west_pier.walking() {
-            jianghu_world::linan::passage_y(sim.player.z_mm)
-        } else if let Some(boat) = sim
-            .festivals
-            .boat_ride
-            .boarded_boat_idx
-            .and_then(|i| sim.festivals.lantern_boats.get(i as usize))
-        {
-            jianghu_sim::festivals::eval_lantern_boat_deck_mm(boat).1
-        } else {
-            sim.scene
-                .terrain_height_at(
-                    sim.player.x_mm,
-                    sim.player.z_mm,
-                    sim.player.elevation_mm.max(30_000),
-                )
-                .0
-        };
+        let in_tomb = crate::tomb_render::is_subterranean_active(sim);
+        let terrain_mm = resolve_expected_floor_mm(sim);
         let terrain_y_m = terrain_mm as f32 * 0.001;
         let foot_gap_m = py_m - terrain_y_m;
         let (slope_deg, biome_code, biome_zh) = if in_tomb {
@@ -815,17 +796,8 @@ impl LifetimeTrackRecorder {
         if !px_m.is_finite() || !py_m.is_finite() || !pz_m.is_finite() || !cam_pos.is_finite() {
             anomalies.push("NON_FINITE_POS".to_owned());
         }
-        if in_tomb {
-            let ox = sim.active_tomb.layout.origin_x_mm as f32 * 0.001;
-            let oz = sim.active_tomb.layout.origin_z_mm as f32 * 0.001;
-            if (px_m - ox).abs() > 64.0 || pz_m < oz - 72.0 || pz_m > oz + 18.0 {
-                anomalies.push("OUT_OF_BOUNDS".to_owned());
-            }
-        } else {
-            let arena_m = sim.scene.continent_half_extent_mm as f32 * 0.001;
-            if px_m.abs() > arena_m + 0.5 || pz_m.abs() > arena_m + 0.5 {
-                anomalies.push("OUT_OF_BOUNDS".to_owned());
-            }
+        if is_out_of_bounds(sim, px_m, pz_m) {
+            anomalies.push("OUT_OF_BOUNDS".to_owned());
         }
         if !sim.player.is_indoors
             && !sim.player.on_rooftop
@@ -963,5 +935,118 @@ impl Drop for LifetimeTrackRecorder {
         {
             eprintln!("[jianghu_track_qa] {e}");
         }
+    }
+}
+
+/// Resolves the expected walkable floor elevation (`mm`) for telemetry `foot_gap_m`, unifying
+/// M88 Underground Tombs (`-18.0 m`), M106 Outer Secret Crypts (`crypt.floor_elev_mm`),
+/// West Lake gangplank / skiff decks, and overworld terrain.
+#[inline]
+pub(crate) fn resolve_expected_floor_mm(sim: &SimWorld) -> i32 {
+    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+        floor_mm
+    } else if sim.festivals.west_pier.walking() {
+        jianghu_world::linan::passage_y(sim.player.z_mm)
+    } else if let Some(boat) = sim
+        .festivals
+        .boat_ride
+        .boarded_boat_idx
+        .and_then(|i| sim.festivals.lantern_boats.get(i as usize))
+    {
+        jianghu_sim::festivals::eval_lantern_boat_deck_mm(boat).1
+    } else {
+        sim.scene
+            .terrain_height_at(
+                sim.player.x_mm,
+                sim.player.z_mm,
+                sim.player.elevation_mm.max(30_000),
+            )
+            .0
+    }
+}
+
+/// Checks play-space bounds against the active M88 tomb layout, active M106 outer crypt entrance
+/// graph, or overworld continent half-extent.
+#[inline]
+pub(crate) fn is_out_of_bounds(sim: &SimWorld, px_m: f32, pz_m: f32) -> bool {
+    if sim.active_tomb.active_inside {
+        let ox = sim.active_tomb.layout.origin_x_mm as f32 * 0.001;
+        let oz = sim.active_tomb.layout.origin_z_mm as f32 * 0.001;
+        (px_m - ox).abs() > 64.0 || pz_m < oz - 72.0 || pz_m > oz + 18.0
+    } else if let Some(crypt) = sim
+        .outer_bosses_crypts
+        .active_crypt_idx
+        .and_then(|idx| sim.outer_bosses_crypts.crypts.get(usize::from(idx)))
+    {
+        let ox = crypt.entrance_x_mm as f32 * 0.001;
+        let oz = crypt.entrance_z_mm as f32 * 0.001;
+        (px_m - ox).abs() > 64.0 || pz_m < oz - 140.0 || pz_m > oz + 24.0
+    } else {
+        let arena_m = sim.scene.continent_half_extent_mm as f32 * 0.001;
+        px_m.abs() > arena_m + 0.5 || pz_m.abs() > arena_m + 0.5
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jianghu_sim::{PlayerIntent, sim::OuterBossCryptIntent};
+    use jianghu_world::{TOMB_FLOOR_Y_MM, WorldRegionId};
+
+    #[test]
+    fn track_qa_expected_floor_and_bounds_cover_m106_outer_crypt_with_zero_foot_gap() {
+        let mut sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.travel_to_region(WorldRegionId::JingdezhenKiln);
+        let crypt_idx = sim
+            .outer_bosses_crypts
+            .index_for_region(WorldRegionId::JingdezhenKiln)
+            .expect("JingdezhenKiln M106 crypt");
+        sim.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::DiscoverCrypt(crypt_idx)),
+            ..Default::default()
+        });
+        sim.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::EnterCrypt(crypt_idx)),
+            ..Default::default()
+        });
+
+        let expected_floor_mm = resolve_expected_floor_mm(&sim);
+        let foot_gap_m = (sim.player.elevation_mm - expected_floor_mm) as f32 * 0.001;
+        assert_eq!(
+            expected_floor_mm, sim.player.elevation_mm,
+            "M106 crypt telemetry floor must match player crypt floor_elev_mm"
+        );
+        assert!(
+            foot_gap_m.abs() < 1e-6,
+            "M106 crypt foot_gap_m must be 0.000 m, got {foot_gap_m:+.3} m"
+        );
+        assert!(
+            !is_out_of_bounds(
+                &sim,
+                sim.player.x_mm as f32 * 0.001,
+                sim.player.z_mm as f32 * 0.001,
+            ),
+            "Active M106 outer crypt spawn must be inside crypt bounds (zero false OUT_OF_BOUNDS)"
+        );
+
+        // Advancing deeper into Room 1 also stays in-bounds with 0.000 m foot gap
+        sim.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::AdvanceCryptRoom),
+            ..Default::default()
+        });
+        assert_eq!(resolve_expected_floor_mm(&sim), sim.player.elevation_mm);
+        assert!(!is_out_of_bounds(
+            &sim,
+            sim.player.x_mm as f32 * 0.001,
+            sim.player.z_mm as f32 * 0.001,
+        ));
+
+        // M88 tombs still report TOMB_FLOOR_Y_MM (-18.0 m)
+        sim.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::ExitCrypt),
+            ..Default::default()
+        });
+        sim.active_tomb.active_inside = true;
+        assert_eq!(resolve_expected_floor_mm(&sim), TOMB_FLOOR_Y_MM);
     }
 }

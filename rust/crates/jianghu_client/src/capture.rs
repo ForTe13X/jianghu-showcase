@@ -26,7 +26,7 @@ use std::{
 pub const CAPTURE_WIDTH: u32 = 1920;
 pub const CAPTURE_HEIGHT: u32 = 1080;
 const READY_LIMIT: Duration = Duration::from_secs(90);
-const READBACK_LIMIT: Duration = Duration::from_secs(30);
+const READBACK_LIMIT: Duration = Duration::from_secs(120);
 
 // AnimationPlugin advances players and cross-fades in PostUpdate using Time.
 // TimePlugin refreshes the generic clock from the wall clock every First.

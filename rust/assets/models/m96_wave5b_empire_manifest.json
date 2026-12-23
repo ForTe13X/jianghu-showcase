@@ -6,52 +6,52 @@
   "assets": [
     {
       "file": "models/m96_wave5b_empire/m96_bianhe_double_sluice_winch.glb",
-      "bytes": 2286504,
-      "triangles": 1200,
+      "bytes": 2900136,
+      "triangles": 19724,
       "has_tangents": true,
       "y_min_m": 0,
       "dimensions_m": [
-        5.0,
+        4.98,
         5.06,
-        3.0
+        3.095
       ],
       "name": "m96_bianhe_double_sluice_winch"
     },
     {
       "file": "models/m96_wave5b_empire/m96_cangzhou_salt_granary_tower.glb",
-      "bytes": 2377132,
-      "triangles": 1188,
+      "bytes": 3151952,
+      "triangles": 17668,
       "has_tangents": true,
       "y_min_m": 0,
       "dimensions_m": [
-        4.944,
+        4.952,
         5.22,
-        4.827
+        4.795
       ],
       "name": "m96_cangzhou_salt_granary_tower"
     },
     {
       "file": "models/m96_wave5b_empire/m96_luzhou_tea_horse_relay_arch.glb",
-      "bytes": 1997268,
-      "triangles": 1348,
+      "bytes": 3104208,
+      "triangles": 19080,
       "has_tangents": true,
       "y_min_m": 0,
       "dimensions_m": [
-        4.78,
-        5,
-        1.512
+        4.759,
+        5.0,
+        1.518
       ],
       "name": "m96_luzhou_tea_horse_relay_arch"
     },
     {
       "file": "models/m96_wave5b_empire/m96_zigong_zhuotong_salt_derrick.glb",
-      "bytes": 1956432,
-      "triangles": 1232,
+      "bytes": 2801180,
+      "triangles": 15324,
       "has_tangents": true,
       "y_min_m": 0,
       "dimensions_m": [
-        4.08,
-        5.22,
+        4.148,
+        5.26,
         2.246
       ],
       "name": "m96_zigong_zhuotong_salt_derrick"

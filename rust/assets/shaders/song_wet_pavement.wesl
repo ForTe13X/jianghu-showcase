@@ -86,25 +86,27 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     let wp = in.world_position.xz;
     let up_facing = smoothstep(0.55, 0.92, pbr.world_normal.y);
-    // Estimate micro-crown height from material albedo luminance (mortar crevices & plank grooves are darker)
-    let luma = dot(pbr.material.base_color.rgb, vec3(0.299, 0.587, 0.114));
-    let stone_valley = clamp(1.0 - smoothstep(0.08, 0.58, luma), 0.0, 1.0);
+    // Estimate micro-crown height in perceptual sRGB space (`base_color.rgb` is linear!) so only true
+    // mortar crevices & plank grooves classify as recessed valleys instead of entire mid-dark flagstones.
+    let lin_luma = max(dot(pbr.material.base_color.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+    let luma_srgb = pow(lin_luma, 1.0 / 2.2);
+    let stone_valley = clamp(1.0 - smoothstep(0.18, 0.52, luma_srgb), 0.0, 1.0);
 
     // --- M64 Permanent World-Space Surface Aging & Lived-In Patina (active BOTH dry & wet!) ---
     let macro_patina = fbm3(wp * (0.095 * p_scale) + vec2(-6.3, 11.4));
     let silt_noise = fbm3(wp * (0.28 * p_scale) + vec2(17.1, -9.2));
     let moss_field = fbm3(wp * (0.21 * p_scale) + vec2(-21.5, -4.8));
 
-    // 1. Multi-meter tonal aging & foot-traffic wear breakup (eliminates sterile uniform stone plazas!)
-    var aged_rgb = pbr.material.base_color.rgb * mix(0.79, 1.08, macro_patina);
-    // 2. Road dust / clay silt packed into recessed stone mortar joints & plank seams
-    let grime_mask = clamp(smoothstep(0.38, 0.78, silt_noise) * (0.28 + 0.72 * stone_valley), 0.0, 0.72) * up_facing;
+    // 1. Multi-meter tonal aging & foot-traffic wear breakup (calm architectural rest over stone faces)
+    var aged_rgb = pbr.material.base_color.rgb * mix(0.86, 1.06, macro_patina);
+    // 2. Road dust / clay silt concentrated inside recessed stone mortar joints & plank seams
+    let grime_mask = clamp(smoothstep(0.42, 0.80, silt_noise) * (0.14 + 0.86 * stone_valley), 0.0, 0.65) * up_facing;
     let silt_rgb = mix(vec3(0.115, 0.102, 0.084), vec3(0.165, 0.145, 0.112), macro_patina);
-    aged_rgb = mix(aged_rgb, aged_rgb * 0.56 + silt_rgb * 0.44, grime_mask * 0.62);
-    // 3. Organic crevice olive-moss & damp lichen tufts (stronger near joints & damp zones)
-    let moss_mask = smoothstep(0.56, 0.82, moss_field) * (0.22 + 0.78 * stone_valley) * up_facing;
+    aged_rgb = mix(aged_rgb, aged_rgb * 0.60 + silt_rgb * 0.40, grime_mask * 0.56);
+    // 3. Organic crevice olive-moss & damp lichen tufts (anchored inside mortar joints)
+    let moss_mask = smoothstep(0.58, 0.84, moss_field) * (0.10 + 0.90 * stone_valley) * up_facing;
     let moss_rgb = vec3(0.068, 0.118, 0.052);
-    aged_rgb = mix(aged_rgb, moss_rgb, moss_mask * 0.58);
+    aged_rgb = mix(aged_rgb, moss_rgb, moss_mask * 0.54);
     pbr.material.base_color = vec4(aged_rgb, pbr.material.base_color.a);
 
     // 4. Micro-roughness contrast: worn pedestrian stone crowns polish slightly; silty/mossy joints roughen

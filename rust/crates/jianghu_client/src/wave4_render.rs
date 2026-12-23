@@ -21,11 +21,61 @@ use jianghu_sim::SimWorld;
 use jianghu_world::{TreeKind, WorldRegionId};
 
 use crate::{
+    companion_render::{
+        GUQIN_ZITHER_SUPPORT_HEIGHT_M, GUQIN_ZITHER_TRESTLE_HALF_XZ, build_relic_trestle_mesh,
+    },
     foliage_arch::{build_botanical_tree_meshes, build_understory_tuft_mesh, tiled_box_mesh},
     textures::{ProceduralTextures, SongWaterExt, SongWaterMaterial, SongWaterParams},
     wave1_render::{Wave1RegionalCitizenVis, build_tiled_water_plane},
     world_render::{HarborJunkVis, OverworldGroundSlab, RegionEntityScope},
 };
+
+const HENGSHAN_YUELU_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-13.5f32, 13.5f32, 0u8, 1.48f32, 0.4f32),
+    (13.5, 13.5, 0, 1.52, 2.3),
+    (-24.0, -4.0, 0, 1.60, 1.1),
+    (24.0, -4.0, 0, 1.56, 2.9),
+    (-20.0, -20.0, 1, 1.66, 0.7),
+    (20.0, -20.0, 1, 1.64, 1.9),
+    (-27.0, 9.0, 2, 1.50, 0.3),
+    (27.0, 9.0, 2, 1.50, 2.6),
+    (0.0, 23.0, 0, 1.44, 1.5),
+    (-10.0, -24.5, 0, 1.58, 0.9),
+    (10.0, -24.5, 2, 1.62, 2.1),
+];
+
+const JIANMEN_PASS_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-13.8f32, 16.5f32, 2u8, 1.56f32, 0.5f32),
+    (13.8, 16.5, 1, 1.58, 2.2),
+    (-15.5, -2.5, 2, 1.48, 1.2),
+    (15.5, -2.5, 2, 1.50, 2.8),
+    (-11.0, -24.0, 1, 1.66, 0.7),
+    (11.0, -24.0, 1, 1.66, 1.8),
+    (-22.0, 26.0, 2, 1.62, 0.4),
+    (22.0, 26.0, 1, 1.60, 2.4),
+];
+
+const BAIDI_GORGES_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-24.0f32, 7.5f32, 3u8, 1.50f32, 0.4f32),
+    (24.0, 7.5, 3, 1.52, 2.3),
+    (-22.0, -9.0, 0, 1.48, 1.1),
+    (22.0, -9.0, 1, 1.58, 2.6),
+    (-14.0, -24.0, 1, 1.62, 0.7),
+    (14.0, -24.0, 2, 1.64, 1.9),
+];
+
+/// Authoritative `(center_xz, local_tree_specs)` table for Wave-4 outer regions (`R22–R24`).
+#[cfg(test)]
+pub(crate) fn macro_city_tree_specs(
+    region: WorldRegionId,
+) -> Option<crate::botaniq_flora::MacroCityTreeTable> {
+    match region {
+        WorldRegionId::HengshanYuelu => Some(((-400.0, 3_500.0), HENGSHAN_YUELU_TREES)),
+        WorldRegionId::JianmenPass => Some(((-3_600.0, -200.0), JIANMEN_PASS_TREES)),
+        WorldRegionId::BaidiThreeGorges => Some(((-1_850.0, 2_650.0), BAIDI_GORGES_TREES)),
+        _ => None,
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_wave4_single_region(
@@ -175,6 +225,14 @@ pub fn spawn_wave4_single_region(
                       kind: u8,
                       scale: f32,
                       yaw: f32| {
+        if crate::botaniq_flora::flora_blocked_by_macro_interior(
+            reg,
+            x,
+            z,
+            crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+        ) {
+            return;
+        }
         let (th, ch, lm) = match kind {
             0 => (&maple_trunk_h, &maple_canopy_h, &maple_leaf_mat),
             1 => (&pine_trunk_h, &pine_canopy_h, &pine_leaf_mat),
@@ -262,13 +320,30 @@ pub fn spawn_wave4_single_region(
                 .with_rotation(Quat::from_rotation_y(0.38))
                 .with_scale(Vec3::splat(0.86)),
         ));
-        // Scholar recital guqin stand, bronze incense censers, stone guardian lions & academy lanterns
+        // Scholar recital guqin stand on a grounded Song timber trestle (matching its +0.74 m GLB origin),
+        // bronze incense censers, stone guardian lions & academy lanterns
+        let guqin_xf = Transform::from_xyz(cx + 7.2, cy + 0.03, cz - 2.4)
+            .with_rotation(Quat::from_rotation_y(-0.30));
+        let guqin_trestle_mat =
+            tex.aged_wood
+                .to_material(materials, Color::srgb(0.46, 0.30, 0.18), 0.72, 0.0);
+        let guqin_trestle_mesh = meshes.add(build_relic_trestle_mesh(
+            GUQIN_ZITHER_TRESTLE_HALF_XZ.0,
+            GUQIN_ZITHER_TRESTLE_HALF_XZ.1,
+            GUQIN_ZITHER_SUPPORT_HEIGHT_M,
+        ));
         commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(reg),
             WorldAssetRoot(tex.glb_m89_guqin_zither_prop.clone()),
-            Transform::from_xyz(cx + 7.2, cy + 0.03, cz - 2.4)
-                .with_rotation(Quat::from_rotation_y(-0.30)),
+            guqin_xf,
+        ));
+        commands.spawn((
+            OverworldGroundSlab,
+            RegionEntityScope(reg),
+            Mesh3d(guqin_trestle_mesh),
+            MeshMaterial3d(guqin_trestle_mat),
+            guqin_xf,
         ));
         for &sx in &[-3.6f32, 3.6] {
             commands.spawn((
@@ -320,31 +395,29 @@ pub fn spawn_wave4_single_region(
         }
 
         // Autumn Crimson Maples (`岳麓红枫`) & Ancient Hengshan Cypresses framing the courtyard
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-13.5f32, 13.5f32, 0u8, 1.48f32, 0.4f32),
-            (13.5, 13.5, 0, 1.52, 2.3),
-            (-24.0, -4.0, 0, 1.60, 1.1),
-            (24.0, -4.0, 0, 1.56, 2.9),
-            (-20.0, -20.0, 1, 1.66, 0.7),
-            (20.0, -20.0, 1, 1.64, 1.9),
-            (-27.0, 9.0, 2, 1.50, 0.3),
-            (27.0, 9.0, 2, 1.50, 2.6),
-            (0.0, 23.0, 0, 1.44, 1.5),
-            (-10.0, -24.5, 0, 1.58, 0.9),
-            (10.0, -24.5, 2, 1.62, 2.1),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in HENGSHAN_YUELU_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for i in 0..20usize {
             let ang = (i as f32) * 0.314_159;
             let r = 24.0 + (i % 4) as f32 * 3.8;
+            let ux = cx + ang.cos() * r;
+            let uz = cz + ang.sin() * r;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                ux,
+                uz,
+                crate::botaniq_flora::MACRO_INTERIOR_TUFT_MARGIN_M,
+            ) {
+                continue;
+            }
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
                 NotShadowCaster,
                 Mesh3d(tuft_mesh_h.clone()),
                 MeshMaterial3d(tuft_mat.clone()),
-                Transform::from_xyz(cx + ang.cos() * r, cy - 0.02, cz + ang.sin() * r)
+                Transform::from_xyz(ux, cy - 0.02, uz)
                     .with_rotation(Quat::from_rotation_y(ang * 1.7))
                     .with_scale(Vec3::splat(1.16)),
             ));
@@ -498,16 +571,7 @@ pub fn spawn_wave4_single_region(
         ));
 
         // Gnarled Shu Cliff Cypresses & Mountain Pines clinging to the pass terraces
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-13.8f32, 16.5f32, 2u8, 1.56f32, 0.5f32),
-            (13.8, 16.5, 1, 1.58, 2.2),
-            (-15.5, -2.5, 2, 1.48, 1.2),
-            (15.5, -2.5, 2, 1.50, 2.8),
-            (-11.0, -24.0, 1, 1.66, 0.7),
-            (11.0, -24.0, 1, 1.66, 1.8),
-            (-22.0, 26.0, 2, 1.62, 0.4),
-            (22.0, 26.0, 1, 1.60, 2.4),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in JIANMEN_PASS_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for &(lx, ly, lz, inten) in &[
@@ -695,14 +759,7 @@ pub fn spawn_wave4_single_region(
                 Transform::from_xyz(cx + lx, cy + 0.04, cz + lz),
             ));
         }
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-24.0f32, 7.5f32, 3u8, 1.50f32, 0.4f32),
-            (24.0, 7.5, 3, 1.52, 2.3),
-            (-22.0, -9.0, 0, 1.48, 1.1),
-            (22.0, -9.0, 1, 1.58, 2.6),
-            (-14.0, -24.0, 1, 1.62, 0.7),
-            (14.0, -24.0, 2, 1.64, 1.9),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in BAIDI_GORGES_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for &(lx, ly, lz, inten) in &[
@@ -762,5 +819,29 @@ pub fn spawn_wave4_single_region(
                 .with_rotation(Quat::from_rotation_y(-yaw))
                 .with_scale(Vec3::splat(stature)),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::mesh::VertexAttributeValues;
+
+    #[test]
+    fn yuelu_guqin_trestle_supports_full_zither_footprint_at_exact_serving_height() {
+        let (hw, hd) = GUQIN_ZITHER_TRESTLE_HALF_XZ;
+        assert!(hw >= 0.64 && hd >= 0.22);
+        let mesh = build_relic_trestle_mesh(hw, hd, GUQIN_ZITHER_SUPPORT_HEIGHT_M);
+        let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("yuelu guqin trestle missing positions");
+        };
+        let min_y = pos.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+        let max_y = pos.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, f32::max);
+        assert!(min_y.abs() < 1e-4, "trestle must start at y=0, got {min_y}");
+        assert!(
+            (max_y - GUQIN_ZITHER_SUPPORT_HEIGHT_M).abs() < 1e-4,
+            "trestle top {max_y} must equal guqin bottom {GUQIN_ZITHER_SUPPORT_HEIGHT_M}"
+        );
     }
 }

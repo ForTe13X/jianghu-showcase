@@ -171,6 +171,7 @@ pub enum ShowcaseKind {
     QingheStudy,
     QingheReturn,
     WorldMapCoverageAtlas,
+    LongExplorationOdyssey,
 }
 
 impl ShowcaseKind {
@@ -309,6 +310,7 @@ impl ShowcaseDirector {
             ShowcaseKind::QinghePlay | ShowcaseKind::QingheReview => review::SHOP_FRAMES,
             ShowcaseKind::QingheStudy | ShowcaseKind::QingheReturn => 2 * review::SHOP_FRAMES,
             ShowcaseKind::WorldMapCoverageAtlas => 10, // Quick 1080p `[M]` Song Empire Atlas Coverage Snapshot (23 circuits marked on map)
+            ShowcaseKind::LongExplorationOdyssey => 1_800, // 60.0 s @ 30 fps continuous real-PlayerIntent 6-segment exploration tour
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -475,6 +477,7 @@ impl ShowcaseDirector {
             | ShowcaseKind::QingheStudy
             | ShowcaseKind::QingheReturn => "清河 · 张掌柜的荷花酥",
             ShowcaseKind::WorldMapCoverageAtlas => world_map_shot_caption(),
+            ShowcaseKind::LongExplorationOdyssey => "一 · 清河长街 · 步入酒楼跨虹桥",
         };
         Self {
             kind,
@@ -638,6 +641,9 @@ impl ShowcaseDirector {
             ShowcaseKind::QingheStudy => self.qinghe_study(frame, world),
             ShowcaseKind::QingheReturn => self.qinghe_return(frame, world),
             ShowcaseKind::WorldMapCoverageAtlas => self.eval_world_map_coverage_shot(frame),
+            ShowcaseKind::LongExplorationOdyssey => {
+                self.eval_long_exploration_odyssey(frame, world)
+            }
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -15617,6 +15623,466 @@ impl ShowcaseDirector {
         step.intent.set_weather = Some(0);
         step
     }
+
+    /// T6 — 60-Second (`1,800` frames @ `30 fps`) Continuous Real-`PlayerIntent` Exploration Tour
+    /// (`--long-exploration-tour`) spanning 6 cohesive segments and 18 exact keyframes (`tour_01..18.png`):
+    ///   1. `f 0..300` (10s): Qinghe street walking -> walk inside cutaway `清河酒楼` -> exit & cross Hongqiao arch bridge.
+    ///   2. `f 300..690` (13s): Mount warhorse `[R]` -> gallop Qinghe Open Road past `杏花桑麻村`, `十里茶棚`, rolling
+    ///      trade coaches, `翠溪石桥` (`290 mm` deck) -> overland arrival in `姑苏桃花坞`.
+    ///   3. `f 690..1110` (14s): Waypost to `LinanWestLake` -> walk West Pier -> `[V]` board painted skiff ->
+    ///      cruise West Lake -> disembark & cross `20.9 m` Su Causeway arched bridge.
+    ///   4. `f 1110..1410` (10s): Stream `JingdezhenKiln` -> walk through M102 flagship cutaway interior -> observe live convoy.
+    ///   5. `f 1410..1650` (8s): Discover & descend M106 secret underground crypt -> explore vaulted chambers -> exit to daylight.
+    ///   6. `f 1650..1800` (5s): `[F10]` ArchViz perspective depth sweep -> `[M]` Song Empire World Map finale.
+    #[allow(clippy::too_many_lines)]
+    fn eval_long_exploration_odyssey(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        use jianghu_sim::{festivals::WestPier, sim::OuterBossCryptIntent};
+        use jianghu_world::{
+            WorldRegionId, build_macro_city_interior, linan as lake,
+            secret_crypt_entrance_for_region,
+        };
+
+        const TOUR_KEYS: [(u32, &str); 18] = [
+            (45, "tour_01.png"),
+            (150, "tour_02.png"),
+            (265, "tour_03.png"),
+            (350, "tour_04.png"),
+            (475, "tour_05.png"),
+            (520, "tour_06.png"),
+            (670, "tour_07.png"),
+            (760, "tour_08.png"),
+            (895, "tour_09.png"),
+            (985, "tour_10.png"),
+            (1085, "tour_11.png"),
+            (1160, "tour_12.png"),
+            (1260, "tour_13.png"),
+            (1375, "tour_14.png"),
+            (1470, "tour_15.png"),
+            (1565, "tour_16.png"),
+            (1705, "tour_17.png"),
+            (1770, "tour_18.png"),
+        ];
+        let keyframe_name = TOUR_KEYS
+            .iter()
+            .find_map(|&(kf, name)| (kf == f).then(|| name.to_owned()));
+
+        let mut intent = PlayerIntent::default();
+        let mut sim_speed_mult: u8 = 1;
+        let mut zoom: f32 = 1.04;
+        let mut orbit: f32 = 0.0;
+        let time_of_day: f32;
+        let mut world_map_view: Option<(f32, [f32; 2], usize)> = None;
+        let mut archviz_pose: Option<ArchVizPose> = None;
+        let caption: &'static str;
+
+        if f == 0 {
+            intent.set_weather = Some(0);
+        }
+
+        // Real-PlayerIntent stick steering with gentle crowd sidestepping inside Qinghe's
+        // `in_traffic_corridor` (`z in [-2_200, 12_000]`) so the hero glides past patrons & companions.
+        let steer_clear = |w: &SimWorld, tx: i32, tz: i32| -> (i16, i16) {
+            if w.player.z_mm < -2_200 || w.player.z_mm > 12_000 {
+                return steer_full(w, tx, tz);
+            }
+            let dx = f64::from(tx - w.player.x_mm);
+            let dz = f64::from(tz - w.player.z_mm);
+            let dist = dx.hypot(dz);
+            if dist < 240.0 {
+                return (0, 0);
+            }
+            let mut ux = dx / dist;
+            let mut uz = dz / dist;
+            let mut push_x = 0.0f64;
+            let mut push_z = 0.0f64;
+            let mut repel = |ox: i32, oz: i32| {
+                let rx = f64::from(w.player.x_mm - ox);
+                let rz = f64::from(w.player.z_mm - oz);
+                let d = rx.hypot(rz);
+                if d > 1.0 && d < 1_150.0 {
+                    let ahead = -(rx * ux + rz * uz) / d;
+                    if ahead > 0.05 {
+                        let weight = ((1_150.0 - d) / 1_150.0) * 1.15;
+                        let tx_side = -uz;
+                        let tz_side = ux;
+                        push_x += (rx / d + tx_side * 0.75) * weight;
+                        push_z += (rz / d + tz_side * 0.75) * weight;
+                    }
+                }
+            };
+            for i in 0..w.agents.tier0_count {
+                if w.agents.ai_state[i] != jianghu_sim::AI_DEAD {
+                    repel(w.agents.rel_x_mm[i], w.agents.rel_z_mm[i]);
+                }
+            }
+            for m in &w.companion_squad.members {
+                if m.recruited {
+                    repel(m.x_mm, m.z_mm);
+                }
+            }
+            ux += push_x;
+            uz += push_z;
+            let n = ux.hypot(uz).max(1e-6);
+            (
+                ((ux / n) * 1000.0).clamp(-1000.0, 1000.0) as i16,
+                ((uz / n) * 1000.0).clamp(-1000.0, 1000.0) as i16,
+            )
+        };
+
+        if f < 300 {
+            // Segment 1 (`f 0..300`): Qinghe Street -> Walk-In Cutaway Tavern (`清河酒楼`) -> Hongqiao Arch Bridge
+            time_of_day = 0.14 + (f as f32 / 300.0) * 0.06;
+            if f < 58 {
+                caption = "一 · 清河长街 · 步赴清河酒楼门前";
+                zoom = 1.06;
+                let (mx, mz) = steer_clear(w, -5_000, 1_800);
+                intent.move_x = mx;
+                intent.move_z = mz;
+            } else if f < 175 {
+                caption = "一 · 清河酒楼 · 剖面入室暖光与雅座器物";
+                zoom = 0.94;
+                // Enter via west side of paired doors (`x = -5_000`), then stroll east to `(-3_350, -3_150)`
+                // so our companions remain on the west lane and the east doorway lane stays wide open for exit!
+                let target = if f < 120 {
+                    (-5_000, -2_800)
+                } else {
+                    (-3_350, -3_150)
+                };
+                if !w.player.is_indoors && f >= 60 && (f - 60).is_multiple_of(12) {
+                    intent.dash_pressed = true;
+                }
+                if dist_mm(w, target.0, target.1) > 560 {
+                    let (mx, mz) = steer_clear(w, target.0, target.1);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+            } else {
+                caption = "一 · 清河虹桥 · 出楼跨虹桥远眺运河";
+                zoom = 1.08;
+                // Exit cleanly through the open east half of the doorway (`x = -3_200`) -> Hongqiao arch (`x = -4_400`)
+                let target = if w.player.z_mm < 2_200 {
+                    (-3_200, 3_800)
+                } else if w.player.z_mm < 11_000 {
+                    (-4_400, 12_200)
+                } else if w.player.z_mm < 16_000 {
+                    (-4_400, 16_800)
+                } else {
+                    (-4_400, 22_800)
+                };
+                if dist_mm(w, target.0, target.1) > 450 {
+                    let (mx, mz) = steer_clear(w, target.0, target.1);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+            }
+        } else if f < 690 {
+            // Segment 2 (`f 300..690`): Mount Warhorse `[R]` -> 1x Real-Time Open Road Gallop (`杏花村`/`十里茶棚`/`翠溪石桥`) -> `姑苏桃花坞`
+            time_of_day = 0.20 + ((f - 300) as f32 / 390.0) * 0.10;
+            zoom = 1.06;
+            if f < 342 {
+                caption = "二 · 策马南行 · 跨虹桥登乌骓战马";
+                if w.player.mounted_horse_idx.is_none() {
+                    if dist_mm(w, -9_800, 24_200) > 1_800 {
+                        sim_speed_mult = 2;
+                        let (mx, mz) = steer_clear(w, -9_800, 24_200);
+                        intent.move_x = mx;
+                        intent.move_z = mz;
+                    } else if f.is_multiple_of(3) {
+                        intent.toggle_mount = true;
+                    }
+                } else {
+                    let (mx, mz) = steer_clear(w, -4_400, 32_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+            } else {
+                if w.player.mounted_horse_idx.is_none() && f < 680 && f.is_multiple_of(4) {
+                    intent.toggle_mount = true;
+                }
+                // Position-guided highway waypoints sweeping cleanly west around the South Post-Station Inn
+                // (`x in [-6_800, 5_600], z in [62_200, 73_000]`) past `杏花桑麻村`, then across `翠溪石桥` to `姑苏桃花坞`!
+                let (wx, wz, seg_cap) = if w.player.z_mm < 52_000 {
+                    (-4_800, 54_000, "二 · 官道疾驰 · 商队镖车与青州关厢")
+                } else if w.player.z_mm < 60_500 && w.player.x_mm > -8_000 {
+                    (-8_600, 60_500, "二 · 杏花桑麻村 · 绕过南驿客栈策马南下")
+                } else if w.player.z_mm < 75_500 {
+                    (-8_600, 76_500, "二 · 杏花桑麻村 · 官道商旅策马南下")
+                } else if w.player.z_mm < 87_000 {
+                    (0, 88_000, "二 · 十里长亭茶棚 · 驰过驿亭商车")
+                } else if w.player.z_mm < 103_000 {
+                    (0, 104_000, "二 · 翠溪石桥 · 铁蹄稳踏桥面坡度")
+                } else if w.player.z_mm < 123_500 {
+                    (0, 124_500, "二 · 青州官道南段 · 策马沿驰道直赴姑苏")
+                } else if w.player.z_mm < 128_000 && w.player.x_mm > -15_000 {
+                    (-16_000, 126_500, "二 · 姑苏桃花坞 · 策马入城绕行醉仙楼广场")
+                } else if w.player.z_mm < 153_000 {
+                    (-16_000, 155_000, "二 · 姑苏桃花坞 · 驰过醉仙楼西廊石阶")
+                } else {
+                    (0, 158_000, "二 · 姑苏桃花坞 · 陆路直抵醉仙楼前广场")
+                };
+                caption = seg_cap;
+                // Natural 1x real-time 11.7 m/s warhorse gallop lands tour_04..07 squarely at Qinghe Gate,
+                // Xinghua/Tea Shed, Creek Stone Bridge (z=95m), and Suzhou Peach Terrace!
+                if f == 688 && w.player.mounted_horse_idx.is_some() {
+                    intent.toggle_mount = true;
+                } else if dist_mm(w, wx, wz) > 600 {
+                    let (mx, mz) = steer_clear(w, wx, wz);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+            }
+        } else if f < 1110 {
+            // Segment 3 (`f 690..1110`): West Lake Pier Boarding -> Skiff Cruise -> 20.9 m Su Causeway Arched Bridge
+            time_of_day = 0.36 + ((f - 690) as f32 / 420.0) * 0.08;
+            zoom = 1.08;
+            let sf = f - 690;
+            let sailed = w.festivals.boat_ride.rides_completed > 0;
+            if sf == 0 {
+                caption = "三 · 临安西湖 · 驿抵苏堤西码头";
+                intent.travel_region = Some(WorldRegionId::LinanWestLake as u8);
+            } else if !sailed && !w.festivals.west_pier.engaged() {
+                if w.player.x_mm > lake::PIER_X + 700 {
+                    caption = "三 · 苏堤西渡 · 步上木栈码头近画舫";
+                    intent.move_x = -1_000;
+                    if sf > 4 && sf < 58 {
+                        sim_speed_mult = 2;
+                    }
+                } else {
+                    caption = "三 · 登船解缆 · 步入西湖画舫";
+                    intent.interact_pressed = true;
+                }
+            } else if w.festivals.west_pier.engaged() {
+                let on_boat = w.festivals.boat_ride.boarded_boat_idx.is_some();
+                caption = if on_boat {
+                    "三 · 西湖画舫 · 荡舟湖心水声拍岸"
+                } else {
+                    "三 · 苏堤西渡 · 登舟返泊栈桥收展"
+                };
+                if let WestPier::Sailing {
+                    elapsed,
+                    return_requested,
+                } = w.festivals.west_pier
+                {
+                    // Book return berth promptly once sailing so the full circuit docks smoothly before f=1015
+                    if !return_requested && elapsed >= 20 {
+                        intent.interact_pressed = true;
+                    }
+                    // Gentle steering stick intent during mid-lake cruise (drives WASD skiff steering once merged)
+                    if (145..245).contains(&sf) {
+                        intent.move_x = 320;
+                        intent.move_z = -240;
+                    }
+                }
+                let near_key = (60..=80).contains(&sf)
+                    || (195..=215).contains(&sf)
+                    || (286..=305).contains(&sf);
+                if !near_key {
+                    sim_speed_mult = if sf >= 216 { 4 } else { 2 };
+                }
+            } else {
+                caption = "三 · 苏堤长虹石拱桥 · 登桥俯瞰雷峰夕照";
+                // Walk east back to Su Causeway spine (`lake::X`), then north onto the 20.9 m arched bridge (`lake::ARCH`)
+                let near_key = (384..=406).contains(&sf);
+                if w.player.x_mm < lake::X - 180 {
+                    intent.move_x = ((lake::X - w.player.x_mm) * 2).clamp(260, 1_000) as i16;
+                    if !near_key {
+                        sim_speed_mult = 2;
+                    }
+                } else if w.player.z_mm > lake::Z - 16_200 {
+                    intent.move_z = -820;
+                    if !near_key && w.player.z_mm > lake::ARCH.south {
+                        sim_speed_mult = 2;
+                    }
+                }
+            }
+        } else if f < 1410 {
+            // Segment 4 (`f 1110..1410`): Outer Macro City `JingdezhenKiln` M102 Walk-In Cutaway & Imperial Convoy
+            time_of_day = 0.24;
+            zoom = 1.02;
+            let sf = f - 1110;
+            let jdz_interior = build_macro_city_interior(WorldRegionId::JingdezhenKiln);
+            if sf == 0 {
+                caption = "四 · 景德镇御窑 · 流式加载江南东路瓷都";
+                intent.travel_region = Some(WorldRegionId::JingdezhenKiln as u8);
+            } else if let Some(spec) = jdz_interior {
+                let entry_door = spec
+                    .doorways
+                    .first()
+                    .map_or((spec.anchor_x_mm, spec.footprint_max_z_mm), |d| {
+                        (d.center_x_mm, d.center_z_mm)
+                    });
+                let room0 = spec
+                    .rooms
+                    .first()
+                    .map_or((spec.anchor_x_mm, spec.anchor_z_mm), |r| {
+                        ((r.min_x_mm + r.max_x_mm) / 2, (r.min_z_mm + r.max_z_mm) / 2)
+                    });
+                let room1 = spec.rooms.get(1).map_or(room0, |r| {
+                    ((r.min_x_mm + r.max_x_mm) / 2, (r.min_z_mm + r.max_z_mm) / 2)
+                });
+                let convoy_spot = w
+                    .empire_transit
+                    .convoys
+                    .iter()
+                    .find(|c| c.anchor_region == WorldRegionId::JingdezhenKiln)
+                    .map_or((entry_door.0 + 12_000, entry_door.1 + 10_000), |c| {
+                        (c.local_x_mm, c.local_z_mm + 4_500)
+                    });
+                if sf < 75 {
+                    caption = "四 · 景德镇御窑瓷坊 · 步赴宋制剖面旗舰厅堂";
+                    let approach = (entry_door.0, entry_door.1 + 3_200);
+                    if dist_mm(w, approach.0, approach.1) > 480 {
+                        if sf < 40 {
+                            sim_speed_mult = 2;
+                        }
+                        let (mx, mz) = steer_full(w, approach.0, approach.1);
+                        intent.move_x = mx;
+                        intent.move_z = mz;
+                    }
+                } else if sf < 205 {
+                    caption = "四 · M102 剖面室内 · 步入御窑主厅与雕琢器物";
+                    zoom = 0.94;
+                    let target = if sf < 110 {
+                        entry_door
+                    } else if sf < 165 {
+                        room0
+                    } else {
+                        room1
+                    };
+                    if dist_mm(w, target.0, target.1) > 450 {
+                        let (mx, mz) = steer_full(w, target.0, target.1);
+                        intent.move_x = mx;
+                        intent.move_z = mz;
+                    }
+                } else {
+                    caption = "四 · 御窑商埠 · 观大宋水陆漕运商队往来";
+                    zoom = 1.12;
+                    let target = if sf < 235 {
+                        (entry_door.0, entry_door.1 + 4_200)
+                    } else {
+                        convoy_spot
+                    };
+                    if sf < 252 && dist_mm(w, target.0, target.1) > 1_200 {
+                        sim_speed_mult = 2;
+                    }
+                    if dist_mm(w, target.0, target.1) > 900 {
+                        let (mx, mz) = steer_full(w, target.0, target.1);
+                        intent.move_x = mx;
+                        intent.move_z = mz;
+                    }
+                }
+            } else {
+                caption = "四 · 景德镇御窑 · 瓷都巡游";
+            }
+        } else if f < 1650 {
+            // Segment 5 (`f 1410..1650`): M106 Subterranean Secret Crypt Descent, Vault Exploration & Exit
+            time_of_day = 0.28;
+            let sf = f - 1410;
+            zoom = if (34..214).contains(&sf) { 0.74 } else { 0.96 };
+            let crypt_idx = w
+                .outer_bosses_crypts
+                .index_for_region(WorldRegionId::JingdezhenKiln)
+                .unwrap_or(3);
+            let crypt_spec = secret_crypt_entrance_for_region(WorldRegionId::JingdezhenKiln);
+            if sf < 30 {
+                caption = "五 · 暗窟石门 · 寻得景德窑下秘窟入口";
+                if let Some(ref sp) = crypt_spec {
+                    let (mx, mz) = steer_full(w, sp.entrance_x_mm, sp.entrance_z_mm + 1_200);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    if sf < 20 {
+                        sim_speed_mult = 2;
+                    }
+                }
+            } else if sf == 30 {
+                caption = "五 · 启印入窟 · 破除地表秘印潜入地宫";
+                intent.outer_boss_crypt_action =
+                    Some(OuterBossCryptIntent::DiscoverCrypt(crypt_idx));
+            } else if sf == 34 {
+                caption = "五 · 潜入地宫 · 拱券石肋与幽冥火盆明暗";
+                intent.outer_boss_crypt_action = Some(OuterBossCryptIntent::EnterCrypt(crypt_idx));
+            } else if sf < 132 {
+                caption = "五 · 地宫前室 · 拱券石柱与雕琢青铜水缸";
+                if let Some(ref sp) = crypt_spec {
+                    let layout = crate::tomb_render::build_outer_crypt_layout(sp);
+                    if let Some((rx, _, rz)) = layout.room_center_mm(0)
+                        && dist_mm(w, rx, rz) > 450
+                    {
+                        let (mx, mz) = steer_full(w, rx, rz);
+                        intent.move_x = mx;
+                        intent.move_z = mz;
+                    }
+                }
+            } else if sf == 132 {
+                caption = "五 · 深入秘室 · 推演地宫纵深走廊";
+                intent.outer_boss_crypt_action = Some(OuterBossCryptIntent::AdvanceCryptRoom);
+            } else if sf < 214 {
+                caption = "五 · 秘窟圣殿 · 地宫石拓小图与幽光探索";
+                if let Some(ref sp) = crypt_spec {
+                    let layout = crate::tomb_render::build_outer_crypt_layout(sp);
+                    let target_room = usize::from(w.outer_bosses_crypts.active_crypt_room_idx)
+                        .min(layout.rooms.len().saturating_sub(1));
+                    if let Some((rx, _, rz)) = layout.room_center_mm(target_room)
+                        && dist_mm(w, rx, rz) > 450
+                    {
+                        let (mx, mz) = steer_full(w, rx, rz);
+                        intent.move_x = mx;
+                        intent.move_z = mz;
+                    }
+                }
+            } else if sf == 214 {
+                caption = "五 · 归途石龛 · 沿捷径重返天日";
+                intent.outer_boss_crypt_action = Some(OuterBossCryptIntent::ExitCrypt);
+            } else {
+                caption = "五 · 重见天日 · 地表明光与远岫复现";
+                zoom = 1.06;
+            }
+        } else {
+            // Segment 6 (`f 1650..1800`): `[F10]` ArchViz Perspective Depth Sweep + `[M]` Song World Map Finale
+            time_of_day = 0.30;
+            if f < 1740 {
+                caption = "六 · [F10] 建筑透视巡检 · 千里江山景深平扫";
+                let t = (f - 1650) as f32 / 90.0;
+                let px = w.player.x_mm as f32 * 0.001;
+                let py = w.player.elevation_mm as f32 * 0.001;
+                let pz = w.player.z_mm as f32 * 0.001;
+                orbit = t * 0.22;
+                archviz_pose = Some(ArchVizPose {
+                    eye_pos: [px - 8.5 + 12.0 * t, py + 4.4 + 0.8 * t, pz + 11.5 - 2.4 * t],
+                    look_target: [px + 1.5 * t, py + 1.8, pz - 4.0],
+                    fov_deg: 46.0,
+                });
+            } else {
+                caption = world_map_shot_caption();
+                // Select Jiangnan East (`JingdezhenKiln` circuit 13) on the 23-circuit Song Empire Atlas
+                world_map_view = Some((0.39, [-148.0, 2.0], 13));
+                self.world_map_extras = Some((0, true, Some(12)));
+            }
+        }
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: zoom,
+            target_orbit_rad: orbit,
+            time_of_day,
+            day_number: 1,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view,
+            keyframe_name,
+            sim_speed_mult,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge: None,
+            archviz_pose,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -15757,5 +16223,223 @@ mod tests {
             subtitle,
             Some(snap.format_showcase_finale_subtitle().as_str())
         );
+    }
+
+    #[test]
+    fn t6_long_exploration_odyssey_1800_frames_18_keyframes_and_segments_are_deterministic() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 256, 32, &content);
+        let mut director = ShowcaseDirector::new(ShowcaseKind::LongExplorationOdyssey);
+        assert_eq!(director.total_frames, 1_800);
+
+        let mut emitted: Vec<(u32, String)> = Vec::new();
+        let mut saw_indoors_seg1 = false;
+        let mut saw_hongqiao_elev = false;
+        let mut saw_mounted_seg2 = false;
+        let mut max_z_seg2 = 0i32;
+        let mut saw_west_lake_boat = false;
+        let mut saw_west_lake_arch = false;
+        let mut saw_jingdezhen = false;
+        let mut saw_crypt_active = false;
+        let mut saw_crypt_exited = false;
+        let mut saw_archviz_seg6 = false;
+        let mut saw_world_map_seg6 = false;
+        let mut saw_jdz_indoors = false;
+        let mut tour06_pose: Option<(i32, i32, i32)> = None;
+        let mut max_hwy_abs_x_mm = 0i32;
+        let mut crypt_zoom_samples: Vec<(u32, f32)> = Vec::new();
+        let mut prev_pos = (sim.player.x_mm, sim.player.z_mm);
+        let mut stuck_streak = 0u32;
+        let mut stuck_events: Vec<(u32, &'static str, i32, i32, u32)> = Vec::new();
+
+        for frame in 0..director.total_frames {
+            let step = director.evaluate(frame, &sim);
+            assert!(
+                step.teleport_mm.is_none(),
+                "LongExplorationOdyssey must drive gameplay via real PlayerIntent, not teleport_mm (frame {frame})"
+            );
+            let move_requested =
+                (i32::from(step.intent.move_x).abs() + i32::from(step.intent.move_z).abs()) > 400;
+            if let Some(ref key) = step.keyframe_name {
+                emitted.push((frame, key.clone()));
+            }
+            if (1650..1740).contains(&frame) && step.archviz_pose.is_some() {
+                saw_archviz_seg6 = true;
+            }
+            if frame >= 1740 && step.world_map_view.is_some() {
+                saw_world_map_seg6 = true;
+            }
+            // Mirror `main.rs` 30 fps substep loop (`2 * sim_speed_mult` ticks/frame)
+            let substeps = 2 * u32::from(step.sim_speed_mult.clamp(1, 5));
+            for sub in 0..substeps {
+                let intent = if sub == 0 {
+                    step.intent
+                } else {
+                    step.intent.held_only()
+                };
+                sim.step(intent);
+            }
+            let moved_mm =
+                (sim.player.x_mm - prev_pos.0).abs() + (sim.player.z_mm - prev_pos.1).abs();
+            if move_requested && moved_mm < 45 {
+                stuck_streak = stuck_streak.saturating_add(1);
+                if stuck_streak == 24 {
+                    stuck_events.push((
+                        frame,
+                        sim.active_region.name_zh(),
+                        sim.player.x_mm,
+                        sim.player.z_mm,
+                        stuck_streak,
+                    ));
+                }
+            } else {
+                stuck_streak = 0;
+            }
+            prev_pos = (sim.player.x_mm, sim.player.z_mm);
+            if frame < 300 {
+                if sim.player.is_indoors {
+                    saw_indoors_seg1 = true;
+                }
+                if sim.player.elevation_mm > 900 {
+                    saw_hongqiao_elev = true;
+                }
+            } else if frame < 690 {
+                if sim.player.mounted_horse_idx.is_some() {
+                    saw_mounted_seg2 = true;
+                }
+                max_z_seg2 = max_z_seg2.max(sim.player.z_mm);
+                if (90_000..=123_000).contains(&sim.player.z_mm) {
+                    max_hwy_abs_x_mm = max_hwy_abs_x_mm.max(sim.player.x_mm.abs());
+                }
+                if frame == 520 {
+                    tour06_pose = Some((sim.player.x_mm, sim.player.elevation_mm, sim.player.z_mm));
+                }
+            } else if frame < 1110 {
+                if sim.festivals.boat_ride.boarded_boat_idx.is_some() {
+                    saw_west_lake_boat = true;
+                }
+                if frame >= 1030
+                    && sim.active_region == jianghu_world::WorldRegionId::LinanWestLake
+                    && sim.player.elevation_mm > 800
+                {
+                    saw_west_lake_arch = true;
+                }
+            } else if frame < 1410 {
+                if sim.active_region == jianghu_world::WorldRegionId::JingdezhenKiln {
+                    saw_jingdezhen = true;
+                    if sim.player.is_indoors {
+                        saw_jdz_indoors = true;
+                    }
+                }
+            } else if frame < 1650 {
+                if sim.outer_bosses_crypts.active_crypt_idx.is_some() {
+                    saw_crypt_active = true;
+                    if frame == 1470 || frame == 1565 {
+                        crypt_zoom_samples.push((frame, step.target_zoom));
+                    }
+                    assert_eq!(
+                        crate::track_qa::resolve_expected_floor_mm(&sim),
+                        sim.player.elevation_mm,
+                        "Seg 5 crypt frame {frame} must maintain 0.000 m foot gap"
+                    );
+                    assert!(
+                        (crate::actors::resolve_player_render_base_y_m(&sim)
+                            - crate::actors::m(sim.player.elevation_mm))
+                        .abs()
+                            < 1e-4,
+                        "Seg 5 crypt frame {frame} hero Y must not clamp to surface elevation"
+                    );
+                } else if saw_crypt_active {
+                    saw_crypt_exited = true;
+                }
+            }
+        }
+
+        let expected: [(u32, &str); 18] = [
+            (45, "tour_01.png"),
+            (150, "tour_02.png"),
+            (265, "tour_03.png"),
+            (350, "tour_04.png"),
+            (475, "tour_05.png"),
+            (520, "tour_06.png"),
+            (670, "tour_07.png"),
+            (760, "tour_08.png"),
+            (895, "tour_09.png"),
+            (985, "tour_10.png"),
+            (1085, "tour_11.png"),
+            (1160, "tour_12.png"),
+            (1260, "tour_13.png"),
+            (1375, "tour_14.png"),
+            (1470, "tour_15.png"),
+            (1565, "tour_16.png"),
+            (1705, "tour_17.png"),
+            (1770, "tour_18.png"),
+        ];
+        assert_eq!(emitted.len(), expected.len());
+        for ((got_f, got_name), (exp_f, exp_name)) in emitted.iter().zip(expected.iter()) {
+            assert_eq!(*got_f, *exp_f);
+            assert_eq!(got_name, exp_name);
+        }
+
+        assert!(
+            saw_indoors_seg1,
+            "Seg 1 must walk inside Qinghe cutaway tavern"
+        );
+        assert!(saw_hongqiao_elev, "Seg 1 must cross arched Hongqiao bridge");
+        assert!(saw_mounted_seg2, "Seg 2 must mount warhorse via [R]");
+        assert!(
+            max_z_seg2 >= 130_000,
+            "Seg 2 warhorse must gallop past Creek Bridge toward Suzhou (max_z_mm={max_z_seg2})"
+        );
+        assert!(
+            max_hwy_abs_x_mm <= 3_500,
+            "Seg 2 warhorse must remain on the 6.8 m paved highway through z=123 m without cutting across roadside crop rows (max |x|={max_hwy_abs_x_mm} mm)"
+        );
+        let (t6x, t6y, t6z) = tour06_pose.expect("tour_06 pose captured at f=520");
+        assert!(
+            t6x.abs() <= 3_500 && (91_000..=99_500).contains(&t6z) && t6y >= 200,
+            "tour_06.png (f=520) must align directly on Creek Stone Bridge deck (got x={t6x}, y={t6y}, z={t6z} mm)"
+        );
+        assert_eq!(
+            crypt_zoom_samples.len(),
+            2,
+            "Seg 5 must capture both tour_15 (f=1470) and tour_16 (f=1565) while subterranean"
+        );
+        for (cf, cz) in crypt_zoom_samples {
+            assert!(
+                (0.70..=0.78).contains(&cz),
+                "Seg 5 crypt frame {cf} zoom must frame stone chamber tightly (~0.72..0.76), got {cz:.3}"
+            );
+        }
+        assert!(
+            saw_west_lake_boat,
+            "Seg 3 must board West Lake painted skiff"
+        );
+        assert!(
+            saw_west_lake_arch,
+            "Seg 3 must disembark and climb 20.9 m Su Causeway arched bridge"
+        );
+        assert!(saw_jingdezhen, "Seg 4 must stream JingdezhenKiln");
+        assert!(
+            saw_jdz_indoors,
+            "Seg 4 must walk inside JingdezhenKiln M102 cutaway interior"
+        );
+        assert!(
+            stuck_events.is_empty(),
+            "LongExplorationOdyssey must have zero STUCK_MOTION (>=24f) anomalies across 1800 frames, got: {stuck_events:?}"
+        );
+        assert!(
+            saw_crypt_active,
+            "Seg 5 must descend into M106 secret crypt"
+        );
+        assert!(
+            saw_crypt_exited,
+            "Seg 5 must exit M106 crypt back to daylight"
+        );
+        assert!(
+            saw_archviz_seg6,
+            "Seg 6 must sweep [F10] ArchViz perspective"
+        );
+        assert!(saw_world_map_seg6, "Seg 6 must reveal [M] World Map finale");
     }
 }

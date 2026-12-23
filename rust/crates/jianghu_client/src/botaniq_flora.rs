@@ -78,12 +78,751 @@ impl ExclusionRect {
     }
 }
 
+/// `(local_x_m, local_z_m, tree_kind_u8, scale, yaw_rad)` authored broadleaf placement tuple.
+#[cfg(test)]
+pub(crate) type MacroTreeSpec = (f32, f32, u8, f32, f32);
+
+/// `((center_x_m, center_z_m), local_tree_specs)` region broadleaf tree table entry.
+#[cfg(test)]
+pub(crate) type MacroCityTreeTable = ((f32, f32), &'static [MacroTreeSpec]);
+
+/// Minimum horizontal clearance (meters outside outer cutaway masonry walls) between any
+/// broadleaf tree, bamboo grove, or shrub and an M102 outer macro-city cutaway interior (`R14–R31`).
+pub(crate) const MACRO_INTERIOR_FLORA_MARGIN_M: f32 = 3.2;
+
+/// Minimum horizontal clearance (meters outside outer cutaway masonry walls) for low ground
+/// tufts/meadow carpets around an M102 outer macro-city cutaway interior (`R14–R31`).
+pub(crate) const MACRO_INTERIOR_TUFT_MARGIN_M: f32 = 1.2;
+
+/// Returns `true` when world position `(x_m, z_m)` falls inside or within `margin_m` of the outer
+/// masonry walls of any M102 cutaway room (or its enclosing exterior building footprint) in `region`.
+///
+/// Always returns `false` for non-macro regions (e.g. `QingheTown`) where `build_macro_city_interior`
+/// returns `None`.
+#[must_use]
+pub(crate) fn flora_blocked_by_macro_interior(
+    region: WorldRegionId,
+    x_m: f32,
+    z_m: f32,
+    margin_m: f32,
+) -> bool {
+    let Some(interior) = jianghu_world::build_macro_city_interior(region) else {
+        return false;
+    };
+    let safe_margin = margin_m.max(0.0);
+    let fp_min_x = interior.footprint_min_x_mm as f32 * 0.001 - safe_margin;
+    let fp_max_x = interior.footprint_max_x_mm as f32 * 0.001 + safe_margin;
+    let fp_min_z = interior.footprint_min_z_mm as f32 * 0.001 - safe_margin;
+    let fp_max_z = interior.footprint_max_z_mm as f32 * 0.001 + safe_margin;
+    if x_m >= fp_min_x && x_m <= fp_max_x && z_m >= fp_min_z && z_m <= fp_max_z {
+        return true;
+    }
+    let wall_pad = jianghu_world::WALL_THICKNESS_MM as f32 * 0.001 + safe_margin;
+    interior.rooms.iter().any(|room| {
+        let min_x = room.min_x_mm as f32 * 0.001 - wall_pad;
+        let max_x = room.max_x_mm as f32 * 0.001 + wall_pad;
+        let min_z = room.min_z_mm as f32 * 0.001 - wall_pad;
+        let max_z = room.max_z_mm as f32 * 0.001 + wall_pad;
+        x_m >= min_x && x_m <= max_x && z_m >= min_z && z_m <= max_z
+    })
+}
+
+/// Hero Botaniq GLB archetype placed around outer macro-city biomes (`R14–R31`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BotaniqGlbKind {
+    WeepingWillow,
+    BambooGrove,
+    LingnanBanyan,
+    TaishanPine,
+    PeonyShrub,
+    LotusReedCluster,
+}
+
+/// Deterministic world-space placement of a Botaniq flora GLB in an outer macro region.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BotaniqGlbPlacement {
+    pub kind: BotaniqGlbKind,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub scale: f32,
+    pub yaw: f32,
+}
+
+/// Authoritative raw Botaniq GLB placement table for all 18 outer macro cities (`R14–R31`).
+#[allow(clippy::too_many_lines)]
+pub(crate) fn macro_region_botaniq_glb_placements(
+    target: WorldRegionId,
+) -> Vec<BotaniqGlbPlacement> {
+    let mut out = Vec::new();
+    let mut push_local =
+        |kind: BotaniqGlbKind, cx: f32, y: f32, cz: f32, specs: &[(f32, f32, f32, f32)]| {
+            for &(lx, lz, scale, yaw) in specs {
+                out.push(BotaniqGlbPlacement {
+                    kind,
+                    x: cx + lx,
+                    y,
+                    z: cz + lz,
+                    scale,
+                    yaw,
+                });
+            }
+        };
+
+    match target {
+        WorldRegionId::LinanWestLake => {
+            let (cx, cz) = (1_850.0f32, 2_200.0f32);
+            use jianghu_world::linan::{
+                self as lake,
+                grove::{BANK, Growth},
+            };
+            for tree in BANK {
+                let kind = match tree.growth {
+                    Growth::WeepingWillow => BotaniqGlbKind::WeepingWillow,
+                    Growth::Bamboo => BotaniqGlbKind::BambooGrove,
+                    _ => continue,
+                };
+                out.push(BotaniqGlbPlacement {
+                    kind,
+                    x: tree.centre.0 as f32 / 1000.0,
+                    y: lake::SHORE_Y as f32 / 1000.0 - 0.04,
+                    z: tree.centre.1 as f32 / 1000.0,
+                    scale: tree.scale_permille as f32 / 1000.0,
+                    yaw: tree.yaw_mrad as f32 / 1000.0,
+                });
+            }
+            for &(lx, lz, scale, yaw) in &[
+                (-16.0, 23.7, 0.92f32, 0.4f32),
+                (22.1, 19.9, 0.95, 1.9),
+                (-10.65, -13.90, 0.82, 2.6),
+                (10.65, -13.90, 0.80, 0.8),
+            ] {
+                let Some(floor) = lake::support(
+                    lake::X + (lx * 1000.0) as i32,
+                    lake::Z + (lz * 1000.0) as i32,
+                ) else {
+                    continue;
+                };
+                out.push(BotaniqGlbPlacement {
+                    kind: BotaniqGlbKind::PeonyShrub,
+                    x: cx + lx,
+                    y: floor.y_mm as f32 / 1000.0,
+                    z: cz + lz,
+                    scale,
+                    yaw,
+                });
+            }
+        }
+        WorldRegionId::ChengduBrocade => {
+            let (cx, cy, cz) = (-3_200.0f32, 3.20f32, 1_650.0f32);
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy - 0.12,
+                cz,
+                &[
+                    (-30.0, 23.4, 1.08, 0.5),
+                    (-4.0, 23.4, 1.05, 1.7),
+                    (28.0, 23.4, 1.10, 2.4),
+                    (-24.0, 46.6, 1.14, 0.9),
+                    (6.0, 46.6, 1.12, 2.1),
+                    (34.0, 46.6, 1.15, 1.3),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-42.0, -28.0, 1.24, 0.4),
+                    (-26.0, -30.0, 1.28, 1.2),
+                    (-10.0, -32.0, 1.30, 2.1),
+                    (10.0, -32.0, 1.30, 0.8),
+                    (26.0, -30.0, 1.26, 1.9),
+                    (42.0, -28.0, 1.24, 2.7),
+                    (-40.0, -8.0, 1.22, 0.5),
+                    (40.0, -8.0, 1.22, 1.6),
+                    (-40.0, 12.0, 1.20, 2.3),
+                    (40.0, 12.0, 1.20, 1.1),
+                    (-34.0, 52.0, 1.24, 0.7),
+                    (0.0, 54.0, 1.26, 1.8),
+                    (34.0, 52.0, 1.24, 2.9),
+                    (-54.0, -18.0, 1.32, 1.4),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::WeepingWillow,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-38.0, -20.0, 1.18, 0.5),
+                    (38.0, -20.0, 1.22, 1.9),
+                    (-44.0, 18.0, 1.18, 2.4),
+                    (44.0, 18.0, 1.20, 0.8),
+                    (-20.0, 51.0, 1.22, 1.3),
+                    (22.0, 51.0, 1.22, 2.6),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[
+                    (-37.5, 16.0, 0.94, 0.4),
+                    (37.5, 16.0, 0.96, 1.8),
+                    (-37.5, -16.0, 0.92, 2.5),
+                    (37.5, -16.0, 0.90, 1.1),
+                ],
+            );
+        }
+        WorldRegionId::DunhuangMogao => {
+            let (cx, cy, cz) = (-4_800.0f32, 6.40f32, -2_100.0f32);
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy - 0.06,
+                cz,
+                &[
+                    (11.5, 4.5, 1.05, 0.4),
+                    (14.5, -3.5, 1.08, 1.6),
+                    (29.5, -3.0, 1.12, 2.4),
+                    (32.0, 6.0, 1.10, 0.9),
+                    (22.5, 12.5, 1.06, 2.1),
+                    (14.5, 11.8, 1.04, 1.1),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::WeepingWillow,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (35.0, 14.0, 1.08, 0.6),
+                    (38.0, -4.0, 1.12, 2.1),
+                    (-36.0, 16.0, 1.04, 1.2),
+                ],
+            );
+        }
+        WorldRegionId::LuoyangLongmen => {
+            let (cx, cy, cz) = (-1_450.0f32, 2.80f32, -1_600.0f32);
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy - 0.14,
+                cz,
+                &[
+                    (-16.0, 5.2, 1.05, 0.5),
+                    (16.0, 5.2, 1.08, 1.9),
+                    (-28.0, -5.2, 1.12, 2.5),
+                    (28.0, -5.2, 1.14, 0.8),
+                    (-38.0, 5.4, 1.15, 1.2),
+                    (38.0, 5.4, 1.16, 2.7),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[
+                    (35.5, 18.5, 0.96, 0.4),
+                    (-35.5, 18.5, 0.96, 1.8),
+                    (35.5, -13.5, 0.92, 2.6),
+                    (-35.5, -13.5, 0.92, 1.0),
+                    (-10.5, -10.5, 0.86, 0.7),
+                    (10.5, -10.5, 0.88, 2.2),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::WeepingWillow,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-32.0, 12.0, 1.18, 0.4),
+                    (32.0, 12.0, 1.20, 2.1),
+                    (-42.0, 24.0, 1.26, 1.3),
+                    (42.0, 24.0, 1.24, 2.8),
+                    (-34.0, -14.0, 1.22, 0.7),
+                    (34.0, -14.0, 1.22, 1.9),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-29.0, 28.0, 1.20, 0.6),
+                    (29.0, 28.0, 1.22, 1.7),
+                    (-46.0, -8.0, 1.26, 2.5),
+                    (46.0, -8.0, 1.26, 0.9),
+                ],
+            );
+        }
+        WorldRegionId::YangzhouCanal => {
+            let (cx, cy, cz) = (2_100.0f32, 1.20f32, 650.0f32);
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy - 0.12,
+                cz,
+                &[
+                    (-8.4, 12.0, 1.05, 0.4),
+                    (8.4, 12.0, 1.08, 1.8),
+                    (-8.4, -3.5, 1.04, 2.5),
+                    (8.4, -3.5, 1.06, 0.9),
+                    (-8.4, 26.5, 1.12, 1.3),
+                    (8.4, 26.5, 1.10, 2.7),
+                    (-8.4, -26.5, 1.12, 0.6),
+                    (8.4, -26.5, 1.10, 2.0),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::WeepingWillow,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-35.0, -24.0, 1.24, 0.4),
+                    (-37.0, 0.0, 1.20, 1.6),
+                    (-35.0, 24.0, 1.22, 2.8),
+                    (35.0, -24.0, 1.22, 0.9),
+                    (37.0, 0.0, 1.26, 2.1),
+                    (35.0, 24.0, 1.20, 1.3),
+                    (-22.0, -45.0, 1.28, 0.7),
+                    (22.0, -45.0, 1.28, 2.4),
+                    (-24.0, 45.0, 1.26, 1.9),
+                    (24.0, 45.0, 1.26, 0.3),
+                    (-54.0, -14.0, 1.34, 1.1),
+                    (54.0, -14.0, 1.34, 2.6),
+                    (-54.0, 16.0, 1.32, 0.5),
+                    (54.0, 16.0, 1.32, 2.0),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-42.0, -34.0, 1.22, 0.5),
+                    (-44.0, 12.0, 1.24, 1.8),
+                    (42.0, -34.0, 1.22, 2.3),
+                    (44.0, 12.0, 1.24, 0.7),
+                    (-34.0, 38.0, 1.20, 1.5),
+                    (34.0, 38.0, 1.20, 2.9),
+                    (-44.0, -10.0, 1.18, 0.2),
+                    (44.0, -10.0, 1.18, 1.6),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[
+                    (-29.0, 16.0, 0.92, 0.4),
+                    (-29.0, -8.0, 0.90, 1.9),
+                    (29.0, 16.0, 0.94, 2.5),
+                    (29.0, -8.0, 0.92, 0.8),
+                    (-24.0, 34.0, 0.96, 1.3),
+                    (24.0, 34.0, 0.96, 2.7),
+                ],
+            );
+        }
+        WorldRegionId::YanyunPass => {
+            let (cx, cy, cz) = (-650.0f32, 9.80f32, -3_900.0f32);
+            push_local(
+                BotaniqGlbKind::TaishanPine,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-38.0, -24.0, 1.24, 0.4),
+                    (38.0, -24.0, 1.26, 2.2),
+                    (-46.0, -4.0, 1.20, 1.5),
+                    (46.0, -4.0, 1.22, 2.8),
+                    (-36.0, 30.0, 1.18, 0.8),
+                    (36.0, 30.0, 1.18, 1.9),
+                    (-22.0, -34.0, 1.30, 0.3),
+                    (22.0, -34.0, 1.30, 2.5),
+                    (-54.0, 16.0, 1.26, 1.1),
+                    (54.0, 16.0, 1.26, 2.9),
+                ],
+            );
+        }
+        WorldRegionId::GuangzhouFanfang => {
+            let (cx, cy, cz) = (1_600.0f32, 0.80f32, 4_600.0f32);
+            push_local(
+                BotaniqGlbKind::LingnanBanyan,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-38.0, -14.0, 1.24, 0.4),
+                    (-34.0, -28.0, 1.32, 1.7),
+                    (-8.0, -32.0, 1.36, 2.5),
+                    (16.0, -30.0, 1.34, 0.9),
+                    (38.0, -18.0, 1.26, 2.1),
+                    (42.0, -2.0, 1.20, 1.2),
+                    (-46.0, -2.0, 1.22, 2.8),
+                    (-22.0, -46.0, 1.42, 0.6),
+                    (6.0, -48.0, 1.44, 1.8),
+                    (34.0, -44.0, 1.38, 2.9),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-28.0, -25.0, 1.22, 0.5),
+                    (28.0, -25.0, 1.24, 1.9),
+                    (44.0, -28.0, 1.28, 2.6),
+                    (-48.0, -26.0, 1.26, 1.1),
+                    (2.0, -34.0, 1.22, 0.8),
+                    (-16.0, -34.0, 1.20, 2.2),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[
+                    (-26.0, -9.0, 0.94, 0.4),
+                    (27.0, -10.0, 0.96, 1.7),
+                    (-10.0, -21.0, 0.92, 2.4),
+                    (18.0, -21.0, 0.94, 0.9),
+                    (33.0, 1.0, 0.90, 2.1),
+                    (-31.0, 1.0, 0.90, 1.2),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy - 0.10,
+                cz,
+                &[
+                    (-38.0, 5.2, 1.14, 0.6),
+                    (-52.0, 5.5, 1.18, 2.0),
+                    (38.0, 5.2, 1.14, 1.3),
+                    (52.0, 5.5, 1.18, 2.7),
+                ],
+            );
+        }
+        WorldRegionId::TaishanAscent => {
+            let (cx, cy, cz) = (3_400.0f32, 18.50f32, -1_500.0f32);
+            push_local(
+                BotaniqGlbKind::TaishanPine,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-19.0, 8.0, 1.16, 0.4),
+                    (19.0, 8.0, 1.16, 2.7),
+                    (-34.0, -14.0, 1.28, 1.1),
+                    (34.0, -14.0, 1.28, 2.1),
+                    (-36.0, -34.0, 1.34, 0.6),
+                    (36.0, -34.0, 1.34, 2.5),
+                    (-16.0, -40.0, 1.36, 1.5),
+                    (18.0, -40.0, 1.36, 2.9),
+                    (-32.0, 24.0, 1.22, 0.8),
+                    (32.0, 24.0, 1.22, 2.2),
+                    (-48.0, 4.0, 1.30, 1.3),
+                    (48.0, 4.0, 1.30, 2.8),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[
+                    (-29.5, 14.5, 0.92, 0.4),
+                    (29.5, 14.5, 0.92, 1.9),
+                    (-33.5, -20.0, 0.94, 2.4),
+                    (33.5, -20.0, 0.94, 0.9),
+                    (-16.0, -37.5, 0.90, 1.5),
+                    (16.0, -37.5, 0.90, 2.8),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-38.0, 16.0, 1.12, 0.5),
+                    (38.0, 16.0, 1.12, 2.1),
+                    (-28.0, -38.0, 1.18, 1.4),
+                    (28.0, -38.0, 1.18, 2.6),
+                ],
+            );
+        }
+        WorldRegionId::HengshanYuelu => {
+            let (cx, cy, cz) = (-400.0f32, 11.40f32, 3_500.0f32);
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-28.0, 16.0, 1.18, 0.4),
+                    (28.0, 16.0, 1.18, 2.2),
+                    (-30.0, -14.0, 1.24, 1.1),
+                    (30.0, -14.0, 1.24, 2.6),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[
+                    (-11.5, 8.2, 0.92, 0.5),
+                    (11.5, 8.2, 0.92, 1.8),
+                    (-12.5, -5.5, 0.96, 2.5),
+                    (12.5, -5.5, 0.96, 0.9),
+                ],
+            );
+        }
+        WorldRegionId::JianmenPass => {
+            let (cx, cy, cz) = (-3_600.0f32, 14.80f32, -200.0f32);
+            push_local(
+                BotaniqGlbKind::TaishanPine,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-18.5, 12.0, 1.20, 0.6),
+                    (18.5, 12.0, 1.20, 2.4),
+                    (-19.0, -18.0, 1.26, 1.3),
+                    (19.0, -18.0, 1.26, 2.8),
+                ],
+            );
+        }
+        WorldRegionId::BaidiThreeGorges => {
+            let (cx, cy, cz) = (-1_850.0f32, 6.20f32, 2_650.0f32);
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-28.0, 4.0, 1.18, 0.5),
+                    (28.0, 4.0, 1.18, 2.3),
+                    (-26.0, -18.0, 1.22, 1.2),
+                    (26.0, -18.0, 1.22, 2.7),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy + 0.06,
+                cz,
+                &[(-22.0, 14.0, 1.04, 0.4), (22.0, 14.0, 1.04, 2.1)],
+            );
+        }
+        WorldRegionId::JingdezhenKiln => {
+            let (cx, cy, cz) = (3_600.0f32, 4.60f32, 2_400.0f32);
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-28.0, 8.0, 1.18, 0.5),
+                    (28.0, 8.0, 1.18, 2.3),
+                    (-26.0, -18.0, 1.22, 1.1),
+                    (26.0, -18.0, 1.22, 2.6),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy + 0.06,
+                cz,
+                &[(-24.0, 25.0, 1.04, 0.4), (24.0, 25.0, 1.04, 2.1)],
+            );
+        }
+        WorldRegionId::WuchangYellowCrane => {
+            let (cx, cy, cz) = (-400.0f32, 8.40f32, 1_750.0f32);
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-28.0, 4.0, 1.18, 0.4),
+                    (28.0, 4.0, 1.18, 2.2),
+                    (-24.0, -22.0, 1.24, 1.0),
+                    (24.0, -22.0, 1.24, 2.5),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy + 0.06,
+                cz,
+                &[(-24.0, 17.5, 1.04, 0.6), (24.0, 17.5, 1.04, 2.0)],
+            );
+        }
+        WorldRegionId::LushanWhiteDeer => {
+            let (cx, cy, cz) = (3_400.0f32, 12.60f32, 4_200.0f32);
+            push_local(
+                BotaniqGlbKind::TaishanPine,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-28.0, 12.0, 1.20, 0.5),
+                    (28.0, 12.0, 1.20, 2.2),
+                    (-28.0, -14.0, 1.24, 1.1),
+                    (28.0, -14.0, 1.24, 2.6),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[
+                    (-12.0, 8.5, 0.92, 0.5),
+                    (12.0, 8.5, 0.92, 1.8),
+                    (-12.5, -6.0, 0.96, 2.5),
+                    (12.5, -6.0, 0.96, 0.9),
+                ],
+            );
+        }
+        WorldRegionId::BianheCanalLock => {
+            let (cx, cy, cz) = (1_450.0f32, 2.40f32, -1_600.0f32);
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy + 0.06,
+                cz,
+                &[(-24.0, -13.0, 1.06, 0.5), (24.0, -13.0, 1.06, 2.1)],
+            );
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[(-28.0, 14.0, 1.18, 0.4), (28.0, 14.0, 1.18, 2.2)],
+            );
+        }
+        WorldRegionId::CangzhouSaltGranary => {
+            let (cx, cy, cz) = (1_550.0f32, 3.20f32, -3_750.0f32);
+            push_local(
+                BotaniqGlbKind::LotusReedCluster,
+                cx,
+                cy + 0.06,
+                cz,
+                &[(-24.0, -14.0, 1.04, 0.6), (24.0, -14.0, 1.04, 2.0)],
+            );
+            push_local(
+                BotaniqGlbKind::TaishanPine,
+                cx,
+                cy - 0.04,
+                cz,
+                &[(-28.0, 14.0, 1.20, 0.5), (28.0, 14.0, 1.20, 2.3)],
+            );
+        }
+        WorldRegionId::LuzhouTeaPost => {
+            let (cx, cy, cz) = (4_100.0f32, 5.40f32, 500.0f32);
+            push_local(
+                BotaniqGlbKind::TaishanPine,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-28.0, 12.0, 1.20, 0.5),
+                    (28.0, 12.0, 1.20, 2.2),
+                    (-28.0, -14.0, 1.24, 1.1),
+                    (28.0, -14.0, 1.24, 2.6),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[
+                    (-12.0, 8.5, 0.92, 0.5),
+                    (12.0, 8.5, 0.92, 1.8),
+                    (-12.5, -6.5, 0.96, 2.5),
+                    (12.5, -6.5, 0.96, 0.9),
+                ],
+            );
+        }
+        WorldRegionId::ZigongSaltWell => {
+            let (cx, cy, cz) = (-3_400.0f32, 7.60f32, 3_600.0f32);
+            push_local(
+                BotaniqGlbKind::BambooGrove,
+                cx,
+                cy - 0.04,
+                cz,
+                &[
+                    (-26.0, 10.0, 1.26, 0.4),
+                    (26.0, 10.0, 1.26, 2.1),
+                    (-26.0, -14.0, 1.30, 1.0),
+                    (26.0, -14.0, 1.30, 2.5),
+                    (-16.0, -24.0, 1.24, 0.8),
+                    (16.0, -24.0, 1.24, 1.9),
+                ],
+            );
+            push_local(
+                BotaniqGlbKind::PeonyShrub,
+                cx,
+                cy,
+                cz,
+                &[(-12.5, 8.5, 0.92, 0.6), (12.5, 8.5, 0.92, 1.9)],
+            );
+        }
+        _ => {}
+    }
+
+    out
+}
+
+/// Active Botaniq GLB placements for `target` after enforcing M102 cutaway interior clearance.
+pub(crate) fn active_macro_region_botaniq_glb_placements(
+    target: WorldRegionId,
+) -> Vec<BotaniqGlbPlacement> {
+    macro_region_botaniq_glb_placements(target)
+        .into_iter()
+        .filter(|p| {
+            !flora_blocked_by_macro_interior(target, p.x, p.z, MACRO_INTERIOR_FLORA_MARGIN_M)
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy)]
 struct TuftInstance {
     pos: Vec3,
     w: f32,
     h: f32,
     yaw: f32,
     color: [f32; 4],
+}
+
+fn filter_tufts_for_macro_interior(
+    region: WorldRegionId,
+    tufts: &[TuftInstance],
+) -> Vec<TuftInstance> {
+    tufts
+        .iter()
+        .copied()
+        .filter(|t| {
+            !flora_blocked_by_macro_interior(region, t.pos.x, t.pos.z, MACRO_INTERIOR_TUFT_MARGIN_M)
+        })
+        .collect()
 }
 
 /// Merges hundreds of curved 3-plane star-crossed botanical tufts into ONE single GPU-friendly mesh
@@ -148,10 +887,17 @@ fn spawn_batched_carpet(
     tufts: &[TuftInstance],
     scope: Option<WorldRegionId>,
 ) {
-    if tufts.is_empty() {
+    let filtered_owned;
+    let active_tufts = if let Some(reg) = scope {
+        filtered_owned = filter_tufts_for_macro_interior(reg, tufts);
+        filtered_owned.as_slice()
+    } else {
+        tufts
+    };
+    if active_tufts.is_empty() {
         return;
     }
-    let mesh = meshes.add(build_batched_tuft_mesh(tufts));
+    let mesh = meshes.add(build_batched_tuft_mesh(active_tufts));
     if let Some(reg) = scope {
         commands.spawn((
             OverworldGroundSlab,
@@ -299,6 +1045,9 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                      z: f32,
                      scale: f32,
                      yaw: f32| {
+        if flora_blocked_by_macro_interior(target, x, z, MACRO_INTERIOR_FLORA_MARGIN_M) {
+            return;
+        }
         let sway_amp = if glb.id() == tex.glb_m73_botaniq_bamboo_grove.id() {
             0.036
         } else if glb.id() == tex.glb_m73_botaniq_weeping_willow.id() {
@@ -405,51 +1154,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 });
             }
             spawn_batched_carpet(commands, meshes, reed_mat, &reeds, Some(target));
-
-            // The West Lake lotus share a batch with bed-level stems in
-            // west_lake::wetland. Reserve this layer for the moving sedges.
-            use jianghu_world::linan::{
-                self as lake,
-                grove::{BANK, Growth},
-            };
-            for tree in BANK {
-                let asset = match tree.growth {
-                    Growth::WeepingWillow => &tex.glb_m73_botaniq_weeping_willow,
-                    Growth::Bamboo => &tex.glb_m73_botaniq_bamboo_grove,
-                    _ => continue,
-                };
-                spawn_glb(
-                    commands,
-                    asset,
-                    tree.centre.0 as f32 / 1000.,
-                    lake::SHORE_Y as f32 / 1000. - 0.04,
-                    tree.centre.1 as f32 / 1000.,
-                    tree.scale_permille as f32 / 1000.,
-                    tree.yaw_mrad as f32 / 1000.,
-                );
-            }
-            // Keep the soft border below the parapet and off the pavilion.
-            for &(lx, lz, sc, yaw) in &[
-                (-16.0, 23.7, 0.92f32, 0.4f32),
-                (22.1, 19.9, 0.95, 1.9),
-                (-10.65, -13.90, 0.82, 2.6),
-                (10.65, -13.90, 0.80, 0.8),
-            ] {
-                let Some(floor) =
-                    lake::support(lake::X + (lx * 1000.) as i32, lake::Z + (lz * 1000.) as i32)
-                else {
-                    continue;
-                };
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    floor.y_mm as f32 / 1000.,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
 
         // =====================================================================
@@ -499,88 +1203,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 });
             }
             spawn_batched_carpet(commands, meshes, reed_mat, &reeds, Some(target));
-
-            // Hero Botaniq Jinjiang Lotus-Reed clusters along the river banks!
-            for &(lx, lz, sc, yaw) in &[
-                (-30.0, 23.4, 1.08f32, 0.5f32),
-                (-4.0, 23.4, 1.05, 1.7),
-                (28.0, 23.4, 1.10, 2.4),
-                (-24.0, 46.6, 1.14, 0.9),
-                (6.0, 46.6, 1.12, 2.1),
-                (34.0, 46.6, 1.15, 1.3),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy - 0.12,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-
-            // Lush Sichuan Bamboo Forest (`望江翠竹`) encircling Jiaozi Hall & river banks!
-            for &(lx, lz, sc, yaw) in &[
-                (-42.0, -28.0, 1.24f32, 0.4f32),
-                (-26.0, -30.0, 1.28, 1.2),
-                (-10.0, -32.0, 1.30, 2.1),
-                (10.0, -32.0, 1.30, 0.8),
-                (26.0, -30.0, 1.26, 1.9),
-                (42.0, -28.0, 1.24, 2.7),
-                (-40.0, -8.0, 1.22, 0.5),
-                (40.0, -8.0, 1.22, 1.6),
-                (-40.0, 12.0, 1.20, 2.3),
-                (40.0, 12.0, 1.20, 1.1),
-                (-34.0, 52.0, 1.24, 0.7),
-                (0.0, 54.0, 1.26, 1.8),
-                (34.0, 52.0, 1.24, 2.9),
-                (-54.0, -18.0, 1.32, 1.4),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-38.0, -20.0, 1.18f32, 0.5f32),
-                (38.0, -20.0, 1.22, 1.9),
-                (-44.0, 18.0, 1.18, 2.4),
-                (44.0, 18.0, 1.20, 0.8),
-                (-20.0, 51.0, 1.22, 1.3),
-                (22.0, 51.0, 1.22, 2.6),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_weeping_willow,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-37.5, 16.0, 0.94f32, 0.4f32),
-                (37.5, 16.0, 0.96, 1.8),
-                (-37.5, -16.0, 0.92, 2.5),
-                (37.5, -16.0, 0.90, 1.1),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
 
         // =====================================================================
@@ -628,42 +1250,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 });
             }
             spawn_batched_carpet(commands, meshes, reed_mat, &oasis_reeds, Some(target));
-
-            // Hero Botaniq Oasis Reed-Lotus Clusters around Crescent Spring shoreline!
-            for &(lx, lz, sc, yaw) in &[
-                (11.5, 4.5, 1.05f32, 0.4f32),
-                (14.5, -3.5, 1.08, 1.6),
-                (29.5, -3.0, 1.12, 2.4),
-                (32.0, 6.0, 1.10, 0.9),
-                (22.5, 12.5, 1.06, 2.1),
-                (14.5, 11.8, 1.04, 1.1),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy - 0.06,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            // Golden oasis willow & hardy desert groves around Crescent Spring East bank
-            for &(lx, lz, sc, yaw) in &[
-                (35.0, 14.0, 1.08f32, 0.6f32),
-                (38.0, -4.0, 1.12, 2.1),
-                (-36.0, 16.0, 1.04, 1.2),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_weeping_willow,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
 
         // =====================================================================
@@ -712,80 +1298,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 });
             }
             spawn_batched_carpet(commands, meshes, reed_mat, &reeds, Some(target));
-
-            // Hero Botaniq Yi River Lotus-Reed Clusters
-            for &(lx, lz, sc, yaw) in &[
-                (-16.0, 5.2, 1.05f32, 0.5f32),
-                (16.0, 5.2, 1.08, 1.9),
-                (-28.0, -5.2, 1.12, 2.5),
-                (28.0, -5.2, 1.14, 0.8),
-                (-38.0, 5.4, 1.15, 1.2),
-                (38.0, 5.4, 1.16, 2.7),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy - 0.14,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            // Extra sculpted Luoyang Imperial Peony Shrubs on the grassy perimeter (strictly off flagstones & cart lane!)
-            for &(lx, lz, sc, yaw) in &[
-                (35.5, 18.5, 0.96f32, 0.4f32),
-                (-35.5, 18.5, 0.96, 1.8),
-                (35.5, -13.5, 0.92, 2.6),
-                (-35.5, -13.5, 0.92, 1.0),
-                (-10.5, -10.5, 0.86, 0.7),
-                (10.5, -10.5, 0.88, 2.2),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            // Botaniq Weeping Willows & Bamboo Groves on outer river banks & hillsides (clear of central S avenue!)
-            for &(lx, lz, sc, yaw) in &[
-                (-32.0, 12.0, 1.18f32, 0.4f32),
-                (32.0, 12.0, 1.20, 2.1),
-                (-42.0, 24.0, 1.26, 1.3),
-                (42.0, 24.0, 1.24, 2.8),
-                (-34.0, -14.0, 1.22, 0.7),
-                (34.0, -14.0, 1.22, 1.9),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_weeping_willow,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-29.0, 28.0, 1.20f32, 0.6f32),
-                (29.0, 28.0, 1.22, 1.7),
-                (-46.0, -8.0, 1.26, 2.5),
-                (46.0, -8.0, 1.26, 0.9),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
 
         // =====================================================================
@@ -834,94 +1346,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 });
             }
             spawn_batched_carpet(commands, meshes, reed_mat, &reeds, Some(target));
-
-            // Hero Botaniq Lotus-Reed clusters right beside Yangzhou's Twenty-Four Bridge & Pound-Lock!
-            for &(lx, lz, sc, yaw) in &[
-                (-8.4, 12.0, 1.05f32, 0.4f32),
-                (8.4, 12.0, 1.08, 1.8),
-                (-8.4, -3.5, 1.04, 2.5),
-                (8.4, -3.5, 1.06, 0.9),
-                (-8.4, 26.5, 1.12, 1.3),
-                (8.4, 26.5, 1.10, 2.7),
-                (-8.4, -26.5, 1.12, 0.6),
-                (8.4, -26.5, 1.10, 2.0),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy - 0.12,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            // Dense Botaniq Weeping Willow & Emerald Bamboo Groves framing BOTH embankments & North/South horizon!
-            for &(lx, lz, sc, yaw) in &[
-                (-35.0, -24.0, 1.24f32, 0.4f32),
-                (-37.0, 0.0, 1.20, 1.6),
-                (-35.0, 24.0, 1.22, 2.8),
-                (35.0, -24.0, 1.22, 0.9),
-                (37.0, 0.0, 1.26, 2.1),
-                (35.0, 24.0, 1.20, 1.3),
-                (-22.0, -45.0, 1.28, 0.7),
-                (22.0, -45.0, 1.28, 2.4),
-                (-24.0, 45.0, 1.26, 1.9),
-                (24.0, 45.0, 1.26, 0.3),
-                (-54.0, -14.0, 1.34, 1.1),
-                (54.0, -14.0, 1.34, 2.6),
-                (-54.0, 16.0, 1.32, 0.5),
-                (54.0, 16.0, 1.32, 2.0),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_weeping_willow,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-42.0, -34.0, 1.22f32, 0.5f32),
-                (-44.0, 12.0, 1.24, 1.8),
-                (42.0, -34.0, 1.22, 2.3),
-                (44.0, 12.0, 1.24, 0.7),
-                (-34.0, 38.0, 1.20, 1.5),
-                (34.0, 38.0, 1.20, 2.9),
-                (-44.0, -10.0, 1.18, 0.2),
-                (44.0, -10.0, 1.18, 1.6),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            // Sculpted Jiangnan Peony & Garden Shrubs lining the stone promenade borders
-            for &(lx, lz, sc, yaw) in &[
-                (-29.0, 16.0, 0.92f32, 0.4f32),
-                (-29.0, -8.0, 0.90, 1.9),
-                (29.0, 16.0, 0.94, 2.5),
-                (29.0, -8.0, 0.92, 0.8),
-                (-24.0, 34.0, 0.96, 1.3),
-                (24.0, 34.0, 0.96, 2.7),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
 
         // =====================================================================
@@ -948,30 +1372,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &steppe, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &alpine_fl, Some(target));
-
-            // Windswept Botaniq Mountain Pines framing the Great Wall ridge & watchtower flanks!
-            for &(lx, lz, sc, yaw) in &[
-                (-38.0, -24.0, 1.24f32, 0.4f32),
-                (38.0, -24.0, 1.26, 2.2),
-                (-46.0, -4.0, 1.20, 1.5),
-                (46.0, -4.0, 1.22, 2.8),
-                (-36.0, 30.0, 1.18, 0.8),
-                (36.0, 30.0, 1.18, 1.9),
-                (-22.0, -34.0, 1.30, 0.3),
-                (22.0, -34.0, 1.30, 2.5),
-                (-54.0, 16.0, 1.26, 1.1),
-                (54.0, 16.0, 1.26, 2.9),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_taishan_pine,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
 
         // =====================================================================
@@ -1016,83 +1416,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 });
             }
             spawn_batched_carpet(commands, meshes, reed_mat, &shore_reeds, Some(target));
-
-            // Hero Botaniq Aerial-Root Lingnan Banyans (`岭南古榕`) framing the Fanfang Harbor Backdrop!
-            for &(lx, lz, sc, yaw) in &[
-                (-38.0, -14.0, 1.24f32, 0.4f32),
-                (-34.0, -28.0, 1.32, 1.7),
-                (-8.0, -32.0, 1.36, 2.5),
-                (16.0, -30.0, 1.34, 0.9),
-                (38.0, -18.0, 1.26, 2.1),
-                (42.0, -2.0, 1.20, 1.2),
-                (-46.0, -2.0, 1.22, 2.8),
-                (-22.0, -46.0, 1.42, 0.6),
-                (6.0, -48.0, 1.44, 1.8),
-                (34.0, -44.0, 1.38, 2.9),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lingnan_banyan,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            // Subtropical Bamboo Groves, Tropical Hibiscus/Peony Shrubs & Shoreline Lotus-Reeds!
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0, -25.0, 1.22f32, 0.5f32),
-                (28.0, -25.0, 1.24, 1.9),
-                (44.0, -28.0, 1.28, 2.6),
-                (-48.0, -26.0, 1.26, 1.1),
-                (2.0, -34.0, 1.22, 0.8),
-                (-16.0, -34.0, 1.20, 2.2),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-26.0, -9.0, 0.94f32, 0.4f32),
-                (27.0, -10.0, 0.96, 1.7),
-                (-10.0, -21.0, 0.92, 2.4),
-                (18.0, -21.0, 0.94, 0.9),
-                (33.0, 1.0, 0.90, 2.1),
-                (-31.0, 1.0, 0.90, 1.2),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-38.0, 5.2, 1.14f32, 0.6f32),
-                (-52.0, 5.5, 1.18, 2.0),
-                (38.0, 5.2, 1.14, 1.3),
-                (52.0, 5.5, 1.18, 2.7),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy - 0.10,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
 
         // =====================================================================
@@ -1125,67 +1448,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 &alpine_flowers,
                 Some(target),
             );
-
-            // Iconic Windswept Botaniq Taishan Greeting Pines (`泰山迎客苍松`) clinging to summit crags & ridges!
-            for &(lx, lz, sc, yaw) in &[
-                (-19.0, 8.0, 1.16f32, 0.4f32),
-                (19.0, 8.0, 1.16, 2.7),
-                (-34.0, -14.0, 1.28, 1.1),
-                (34.0, -14.0, 1.28, 2.1),
-                (-36.0, -34.0, 1.34, 0.6),
-                (36.0, -34.0, 1.34, 2.5),
-                (-16.0, -40.0, 1.36, 1.5),
-                (18.0, -40.0, 1.36, 2.9),
-                (-32.0, 24.0, 1.22, 0.8),
-                (32.0, 24.0, 1.22, 2.2),
-                (-48.0, 4.0, 1.30, 1.3),
-                (48.0, 4.0, 1.30, 2.8),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_taishan_pine,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            // Alpine rhododendron / cliff peony shrubs & summit bamboo accent groves (strictly on mountain soil/crags!)
-            for &(lx, lz, sc, yaw) in &[
-                (-29.5, 14.5, 0.92f32, 0.4f32),
-                (29.5, 14.5, 0.92, 1.9),
-                (-33.5, -20.0, 0.94, 2.4),
-                (33.5, -20.0, 0.94, 0.9),
-                (-16.0, -37.5, 0.90, 1.5),
-                (16.0, -37.5, 0.90, 2.8),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-38.0, 16.0, 1.12f32, 0.5f32),
-                (38.0, 16.0, 1.12, 2.1),
-                (-28.0, -38.0, 1.18, 1.4),
-                (28.0, -38.0, 1.18, 2.6),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R22: `南岳衡山 · 岳麓书院` — Hunan Bamboo Groves, Peony Courtyard Borders & Scholar Pines!
         WorldRegionId::HengshanYuelu => {
@@ -1206,38 +1468,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0f32, 16.0f32, 1.18f32, 0.4f32),
-                (28.0, 16.0, 1.18, 2.2),
-                (-30.0, -14.0, 1.24, 1.1),
-                (30.0, -14.0, 1.24, 2.6),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-11.5f32, 8.2f32, 0.92f32, 0.5f32),
-                (11.5, 8.2, 0.92, 1.8),
-                (-12.5, -5.5, 0.96, 2.5),
-                (12.5, -5.5, 0.96, 0.9),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R23: `剑门雄关 · 蜀道天梯` — Cliffside Shu Pines & Rocky Pass Bamboo!
         WorldRegionId::JianmenPass => {
@@ -1258,22 +1488,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-18.5f32, 12.0f32, 1.20f32, 0.6f32),
-                (18.5, 12.0, 1.20, 2.4),
-                (-19.0, -18.0, 1.26, 1.3),
-                (19.0, -18.0, 1.26, 2.8),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_taishan_pine,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R24: `白帝孤城 · 瞿塘夔门` — Yangtze Gorge Bamboo, Willows & Riverside Reeds!
         WorldRegionId::BaidiThreeGorges => {
@@ -1297,36 +1511,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0f32, 4.0f32, 1.18f32, 0.5f32),
-                (28.0, 4.0, 1.18, 2.3),
-                (-26.0, -18.0, 1.22, 1.2),
-                (26.0, -18.0, 1.22, 2.7),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-22.0f32, 14.0f32, 1.04f32, 0.4f32),
-                (22.0, 14.0, 1.04, 2.1),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy + 0.06,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R25: `Jingdezhen Imperial Kilns · 景德镇御窑` — Chang River Bamboo, Willows & Shoreline Reeds!
         WorldRegionId::JingdezhenKiln => {
@@ -1350,36 +1534,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0f32, 8.0f32, 1.18f32, 0.5f32),
-                (28.0, 8.0, 1.18, 2.3),
-                (-26.0, -18.0, 1.22, 1.1),
-                (26.0, -18.0, 1.22, 2.6),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-24.0f32, 25.0f32, 1.04f32, 0.4f32),
-                (24.0, 25.0, 1.04, 2.1),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy + 0.06,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R26: `Wuchang Yellow Crane Tower · 武昌黄鹤楼` — Snake Hill Pines, Yangtze Willows & Reeds!
         WorldRegionId::WuchangYellowCrane => {
@@ -1403,36 +1557,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0f32, 4.0f32, 1.18f32, 0.4f32),
-                (28.0, 4.0, 1.18, 2.2),
-                (-24.0, -22.0, 1.24, 1.0),
-                (24.0, -22.0, 1.24, 2.5),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-24.0f32, 17.5f32, 1.04f32, 0.6f32),
-                (24.0, 17.5, 1.04, 2.0),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy + 0.06,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R27: `Lushan White Deer Academy · 庐山白鹿洞` — Cloud-Mist Pines, Bamboo Sanctuary & Peony Borders!
         WorldRegionId::LushanWhiteDeer => {
@@ -1453,38 +1577,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0f32, 12.0f32, 1.20f32, 0.5f32),
-                (28.0, 12.0, 1.20, 2.2),
-                (-28.0, -14.0, 1.24, 1.1),
-                (28.0, -14.0, 1.24, 2.6),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_taishan_pine,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-12.0f32, 8.5f32, 0.92f32, 0.5f32),
-                (12.0, 8.5, 0.92, 1.8),
-                (-12.5, -6.0, 0.96, 2.5),
-                (12.5, -6.0, 0.96, 0.9),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R28: `Bianhe Grand Canal Lock · 汴河运河大闸` — Canal Reeds, Bank Meadows & Willows!
         WorldRegionId::BianheCanalLock => {
@@ -1508,34 +1600,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-24.0f32, -13.0f32, 1.06f32, 0.5f32),
-                (24.0, -13.0, 1.06, 2.1),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy + 0.06,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0f32, 14.0f32, 1.18f32, 0.4f32),
-                (28.0, 14.0, 1.18, 2.2),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R29: `Cangzhou Imperial Salt Granary · 沧州御河盐仓` — River Reeds, Coastal Pines & Salt Meadows!
         WorldRegionId::CangzhouSaltGranary => {
@@ -1559,34 +1623,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-24.0f32, -14.0f32, 1.04f32, 0.6f32),
-                (24.0, -14.0, 1.04, 2.0),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_lotus_reed_cluster,
-                    cx + lx,
-                    cy + 0.06,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0f32, 14.0f32, 1.20f32, 0.5f32),
-                (28.0, 14.0, 1.20, 2.3),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_taishan_pine,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R30: `Luzhou Tea-Horse Imperial Post · 庐州茶马驿城` — Huainan Tea Hills, Pines & Peony Borders!
         WorldRegionId::LuzhouTeaPost => {
@@ -1607,38 +1643,6 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-28.0f32, 12.0f32, 1.20f32, 0.5f32),
-                (28.0, 12.0, 1.20, 2.2),
-                (-28.0, -14.0, 1.24, 1.1),
-                (28.0, -14.0, 1.24, 2.6),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_taishan_pine,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[
-                (-12.0f32, 8.5f32, 0.92f32, 0.5f32),
-                (12.0, 8.5, 0.92, 1.8),
-                (-12.5, -6.5, 0.96, 2.5),
-                (12.5, -6.5, 0.96, 0.9),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         // R31: `Zigong Zhuotong Bamboo Salt Well · 自贡卓筒盐井` — Dense Sichuan Bamboo Canyon & Valley Pines!
         WorldRegionId::ZigongSaltWell => {
@@ -1659,38 +1663,28 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             );
             spawn_batched_carpet(commands, meshes, meadow_mat, &grass, Some(target));
             spawn_batched_carpet(commands, meshes, understory_mat, &flowers, Some(target));
-            for &(lx, lz, sc, yaw) in &[
-                (-26.0f32, 10.0f32, 1.26f32, 0.4f32),
-                (26.0, 10.0, 1.26, 2.1),
-                (-26.0, -14.0, 1.30, 1.0),
-                (26.0, -14.0, 1.30, 2.5),
-                (-16.0, -24.0, 1.24, 0.8),
-                (16.0, -24.0, 1.24, 1.9),
-            ] {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_bamboo_grove,
-                    cx + lx,
-                    cy - 0.04,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
-            for &(lx, lz, sc, yaw) in &[(-12.5f32, 8.5f32, 0.92f32, 0.6f32), (12.5, 8.5, 0.92, 1.9)]
-            {
-                spawn_glb(
-                    commands,
-                    &tex.glb_m73_botaniq_peony_shrub,
-                    cx + lx,
-                    cy,
-                    cz + lz,
-                    sc,
-                    yaw,
-                );
-            }
         }
         _ => {}
+    }
+
+    for placement in active_macro_region_botaniq_glb_placements(target) {
+        let glb = match placement.kind {
+            BotaniqGlbKind::WeepingWillow => &tex.glb_m73_botaniq_weeping_willow,
+            BotaniqGlbKind::BambooGrove => &tex.glb_m73_botaniq_bamboo_grove,
+            BotaniqGlbKind::LingnanBanyan => &tex.glb_m73_botaniq_lingnan_banyan,
+            BotaniqGlbKind::TaishanPine => &tex.glb_m73_botaniq_taishan_pine,
+            BotaniqGlbKind::PeonyShrub => &tex.glb_m73_botaniq_peony_shrub,
+            BotaniqGlbKind::LotusReedCluster => &tex.glb_m73_botaniq_lotus_reed_cluster,
+        };
+        spawn_glb(
+            commands,
+            glb,
+            placement.x,
+            placement.y,
+            placement.z,
+            placement.scale,
+            placement.yaw,
+        );
     }
 }
 
@@ -1882,5 +1876,289 @@ pub fn sync_botaniq_wind_and_seasons(
         let roll = -lean * wdir_x;
         tf.rotation = Quat::from_rotation_y(tree.base_yaw)
             * Quat::from_euler(EulerRot::XYZ, pitch, 0.0, roll);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL_18_OUTER_MACRO_REGIONS: [WorldRegionId; jianghu_world::OUTER_MACRO_REGION_COUNT] = [
+        WorldRegionId::LinanWestLake,
+        WorldRegionId::ChengduBrocade,
+        WorldRegionId::DunhuangMogao,
+        WorldRegionId::LuoyangLongmen,
+        WorldRegionId::YangzhouCanal,
+        WorldRegionId::YanyunPass,
+        WorldRegionId::GuangzhouFanfang,
+        WorldRegionId::TaishanAscent,
+        WorldRegionId::HengshanYuelu,
+        WorldRegionId::JianmenPass,
+        WorldRegionId::BaidiThreeGorges,
+        WorldRegionId::JingdezhenKiln,
+        WorldRegionId::WuchangYellowCrane,
+        WorldRegionId::LushanWhiteDeer,
+        WorldRegionId::BianheCanalLock,
+        WorldRegionId::CangzhouSaltGranary,
+        WorldRegionId::LuzhouTeaPost,
+        WorldRegionId::ZigongSaltWell,
+    ];
+
+    fn wave_broadleaf_flora_world_coords(region: WorldRegionId) -> Vec<(f32, f32)> {
+        if let Some(coords) = crate::wave1_render::macro_city_flora_world_coords(region) {
+            return coords;
+        }
+        let table = crate::wave2_render::macro_city_tree_specs(region)
+            .or_else(|| crate::wave3_render::macro_city_tree_specs(region))
+            .or_else(|| crate::wave4_render::macro_city_tree_specs(region))
+            .or_else(|| crate::wave5a_render::macro_city_tree_specs(region))
+            .or_else(|| crate::wave5b_render::macro_city_tree_specs(region))
+            .unwrap_or_else(|| panic!("expected wave1..wave5b flora table for {region:?}"));
+        let ((cx, cz), specs) = table;
+        specs
+            .iter()
+            .map(|&(tx, tz, _, _, _)| (cx + tx, cz + tz))
+            .collect()
+    }
+
+    /// Independent geometric distance from `(x_m, z_m)` to the outer masonry face of a room
+    /// (`room AABB` expanded by `WALL_THICKNESS_MM`). Negative/zero means inside or on the wall.
+    fn min_clearance_to_macro_rooms_m(region: WorldRegionId, x_m: f32, z_m: f32) -> f32 {
+        let interior = jianghu_world::build_macro_city_interior(region)
+            .expect("outer macro region must have an M102 cutaway interior");
+        let wall_m = jianghu_world::WALL_THICKNESS_MM as f32 * 0.001;
+        let mut best = f32::INFINITY;
+        for room in &interior.rooms {
+            let min_x = room.min_x_mm as f32 * 0.001 - wall_m;
+            let max_x = room.max_x_mm as f32 * 0.001 + wall_m;
+            let min_z = room.min_z_mm as f32 * 0.001 - wall_m;
+            let max_z = room.max_z_mm as f32 * 0.001 + wall_m;
+            let dx = if x_m < min_x {
+                min_x - x_m
+            } else if x_m > max_x {
+                x_m - max_x
+            } else {
+                0.0
+            };
+            let dz = if z_m < min_z {
+                min_z - z_m
+            } else if z_m > max_z {
+                z_m - max_z
+            } else {
+                0.0
+            };
+            let dist = if dx == 0.0 && dz == 0.0 {
+                0.0
+            } else {
+                dx.max(dz)
+            };
+            best = best.min(dist);
+        }
+        best
+    }
+
+    #[test]
+    fn jingdezhen_cutaway_intruders_are_blocked_and_clear_trees_survive() {
+        let reg = WorldRegionId::JingdezhenKiln;
+        // Exact reported tour_13.png offenders:
+        //   - wave5a_render.rs broadleaf tree at (cx + 24.0, cz - 10.0) inside Room 0
+        //   - botaniq_flora.rs bamboo grove at (cx + 26.0, cz - 18.0) grazing east wall (0.8 m)
+        assert!(
+            flora_blocked_by_macro_interior(reg, 3_624.0, 2_390.0, MACRO_INTERIOR_FLORA_MARGIN_M),
+            "Jingdezhen broadleaf intruder (3624, 2390) must be blocked"
+        );
+        assert!(
+            flora_blocked_by_macro_interior(reg, 3_626.0, 2_382.0, MACRO_INTERIOR_FLORA_MARGIN_M),
+            "Jingdezhen east-wall grazing bamboo (3626, 2382) must be blocked"
+        );
+        // Clear exterior scenic tree on the opposite side of the kiln plaza must survive!
+        assert!(
+            !flora_blocked_by_macro_interior(reg, 3_578.0, 2_411.0, MACRO_INTERIOR_FLORA_MARGIN_M),
+            "Jingdezhen clear west-plaza tree (3578, 2411) must NOT be blocked"
+        );
+        // Non-macro core hub must never be falsely blocked.
+        assert!(
+            !flora_blocked_by_macro_interior(
+                WorldRegionId::QingheTown,
+                0.0,
+                0.0,
+                MACRO_INTERIOR_FLORA_MARGIN_M
+            ),
+            "QingheTown has no M102 outer macro interior and must not block flora"
+        );
+
+        // Anti-tautology: confirm the raw authored tables genuinely contain the Jingdezhen
+        // intruders and that the active filter prunes them while keeping exterior placements.
+        let raw_trees = wave_broadleaf_flora_world_coords(reg);
+        assert!(
+            raw_trees
+                .iter()
+                .any(|&(wx, wz)| (wx - 3_624.0).abs() < 1e-3 && (wz - 2_390.0).abs() < 1e-3),
+            "raw Jingdezhen tree table should include (3624.0, 2390.0)"
+        );
+        let surviving_trees: Vec<_> = raw_trees
+            .iter()
+            .filter(|&&(wx, wz)| {
+                !flora_blocked_by_macro_interior(reg, wx, wz, MACRO_INTERIOR_FLORA_MARGIN_M)
+            })
+            .collect();
+        assert!(
+            surviving_trees.len() < raw_trees.len() && surviving_trees.len() >= 4,
+            "Jingdezhen must prune cutaway-intruding trees while preserving clear scenic trees (raw={}, surviving={})",
+            raw_trees.len(),
+            surviving_trees.len()
+        );
+
+        // Also explicitly confirm Wave-1 Chengdu Room-1 peach intruder & Dunhuang west-wall poplar
+        // are caught and pruned by the same shared helper!
+        assert!(
+            flora_blocked_by_macro_interior(
+                WorldRegionId::ChengduBrocade,
+                -3_215.0,
+                1_632.0,
+                MACRO_INTERIOR_FLORA_MARGIN_M
+            ),
+            "Chengdu Room-1 peach intruder (-3215, 1632) must be blocked"
+        );
+        assert!(
+            flora_blocked_by_macro_interior(
+                WorldRegionId::DunhuangMogao,
+                -4_825.5,
+                -2_086.5,
+                MACRO_INTERIOR_FLORA_MARGIN_M
+            ),
+            "Dunhuang west-wall poplar (-4825.5, -2086.5) must be blocked"
+        );
+
+        let raw_glbs = macro_region_botaniq_glb_placements(reg);
+        let active_glbs = active_macro_region_botaniq_glb_placements(reg);
+        assert!(
+            raw_glbs
+                .iter()
+                .any(|p| (p.x - 3_626.0).abs() < 1e-3 && (p.z - 2_382.0).abs() < 1e-3),
+            "raw Jingdezhen Botaniq GLB table should include (3626, 2382)"
+        );
+        assert!(
+            !active_glbs
+                .iter()
+                .any(|p| (p.x - 3_626.0).abs() < 1e-3 && (p.z - 2_382.0).abs() < 1e-3),
+            "active Jingdezhen Botaniq GLBs must prune (3626, 2382)"
+        );
+        assert!(
+            active_glbs.len() >= 4,
+            "Jingdezhen must retain clear outer Botaniq flora (active={})",
+            active_glbs.len()
+        );
+    }
+
+    #[test]
+    fn all_18_outer_macro_cities_have_zero_flora_within_cutaway_clearance() {
+        let mut total_trees_checked = 0usize;
+        let mut total_trees_pruned = 0usize;
+        let mut total_glbs_checked = 0usize;
+        let mut total_glbs_pruned = 0usize;
+
+        for region in ALL_18_OUTER_MACRO_REGIONS {
+            let interior = jianghu_world::build_macro_city_interior(region)
+                .unwrap_or_else(|| panic!("expected M102 interior for {region:?}"));
+            assert!(
+                !interior.rooms.is_empty(),
+                "{region:?} M102 interior must define at least one cutaway room"
+            );
+
+            // 1. Verify all surviving wave1..wave5b broadleaf trees & bamboo culms clear every
+            //    M102 cutaway room by >= 3.2 m across ALL 18 outer cities (R14–R31).
+            let raw_wave_flora = wave_broadleaf_flora_world_coords(region);
+            let mut surviving = 0usize;
+            for &(wx, wz) in &raw_wave_flora {
+                total_trees_checked += 1;
+                if flora_blocked_by_macro_interior(region, wx, wz, MACRO_INTERIOR_FLORA_MARGIN_M) {
+                    total_trees_pruned += 1;
+                    continue;
+                }
+                surviving += 1;
+                let clearance = min_clearance_to_macro_rooms_m(region, wx, wz);
+                assert!(
+                    clearance >= MACRO_INTERIOR_FLORA_MARGIN_M - 1e-3,
+                    "{region:?} surviving wave flora at ({wx:.1}, {wz:.1}) violated clearance: {clearance:.2} m < {} m",
+                    MACRO_INTERIOR_FLORA_MARGIN_M
+                );
+            }
+            assert!(
+                surviving > 0,
+                "{region:?} must retain clear exterior broadleaf/bamboo flora after M102 gating"
+            );
+
+            // 2. Verify all surviving Botaniq GLB placements (trees, bamboo, shrubs, reeds) clear
+            //    every M102 cutaway room by >= 3.2 m across ALL 18 outer cities (R14–R31).
+            let raw_glbs = macro_region_botaniq_glb_placements(region);
+            let active_glbs = active_macro_region_botaniq_glb_placements(region);
+            total_glbs_checked += raw_glbs.len();
+            total_glbs_pruned += raw_glbs.len() - active_glbs.len();
+
+            assert!(
+                !raw_glbs.is_empty(),
+                "{region:?} must define Botaniq GLB placements"
+            );
+            assert!(
+                !active_glbs.is_empty(),
+                "{region:?} must retain clear Botaniq GLB flora outside its M102 cutaway interior"
+            );
+            for p in &active_glbs {
+                let clearance = min_clearance_to_macro_rooms_m(region, p.x, p.z);
+                assert!(
+                    clearance >= MACRO_INTERIOR_FLORA_MARGIN_M - 1e-3,
+                    "{region:?} surviving Botaniq {:?} at ({:.1}, {:.1}) violated clearance: {clearance:.2} m < {} m",
+                    p.kind,
+                    p.x,
+                    p.z,
+                    MACRO_INTERIOR_FLORA_MARGIN_M
+                );
+            }
+        }
+
+        assert!(
+            total_trees_checked >= 150 && total_trees_pruned > 0,
+            "expected wave1..5b 18-city audit to check all outer broadleaf trees/bamboo and prune real intruders (checked={total_trees_checked}, pruned={total_trees_pruned})"
+        );
+        assert!(
+            total_glbs_checked >= 150 && total_glbs_pruned > 0,
+            "expected 18-city Botaniq audit to check all outer GLBs and prune real intruders (checked={total_glbs_checked}, pruned={total_glbs_pruned})"
+        );
+        eprintln!(
+            "[M102_FLORA_18_CITY_AUDIT] wave_flora_checked={total_trees_checked} wave_flora_pruned={total_trees_pruned} botaniq_glb_checked={total_glbs_checked} botaniq_glb_pruned={total_glbs_pruned}"
+        );
+    }
+
+    #[test]
+    fn batched_carpet_tuft_filter_clears_macro_cutaway_floors() {
+        let reg = WorldRegionId::JingdezhenKiln;
+        let interior = jianghu_world::build_macro_city_interior(reg).unwrap();
+        let room0 = &interior.rooms[0];
+        let room_cx = (room0.min_x_mm + room0.max_x_mm) as f32 * 0.0005;
+        let room_cz = (room0.min_z_mm + room0.max_z_mm) as f32 * 0.0005;
+        let sample = [
+            TuftInstance {
+                pos: Vec3::new(room_cx, 4.6, room_cz),
+                w: 1.0,
+                h: 0.6,
+                yaw: 0.0,
+                color: [0.4, 0.6, 0.3, 1.0],
+            },
+            TuftInstance {
+                pos: Vec3::new(3_550.0, 4.6, 2_380.0),
+                w: 1.0,
+                h: 0.6,
+                yaw: 0.5,
+                color: [0.4, 0.6, 0.3, 1.0],
+            },
+        ];
+        let filtered = filter_tufts_for_macro_interior(reg, &sample);
+        assert_eq!(
+            filtered.len(),
+            1,
+            "tuft inside Room 0 must be pruned while exterior meadow tuft survives"
+        );
+        assert!((filtered[0].pos.x - 3_550.0).abs() < 1e-3);
     }
 }

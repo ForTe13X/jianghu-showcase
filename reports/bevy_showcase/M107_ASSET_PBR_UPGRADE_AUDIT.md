@@ -3,7 +3,7 @@
 - **Overall Audit Verdict**: `PASS`
 - **Target Pillar**: `ASSET_PBR_FIDELITY` (closing the 14 non-PoT signage gap, committing the live BC7/BC5 Wave-5 KTX2 pack + manifest, and upgrading all 16 boxy Wave 1–4 *营造法式* landmark GLBs)
 - **Standalone `rust/assets/textures/` PoT Readiness**: **`15/15` PoT (`100.0%`)**, `0` non-PoT flagged (previously `1/15` PoT, `14` non-PoT `m39_signage` PNGs)
-- **Committed Wave-5 KTX2 Pack (`rust/assets/pbr/wave5/`)**: **`PASS`** | `45` deduplicated Zstd-supercompressed KTX2 files (`5,565,688 B` / **`5.31 MiB`** < `8.00 MiB` budget) | `141` deterministic manifest entries (`schema_version=1`) | Formats: `{'BC7_SRGB': 15, 'BC5_UNORM': 15, 'BC7_UNORM': 15}` | Encoders: `toktx v4.4.2` / `ktx version: v4.4.2`
+- **Committed Wave-5 KTX2 Pack (`rust/assets/pbr/wave5/`)**: **`PASS`** | `45` deduplicated Zstd-supercompressed KTX2 files (`5,565,688 B` / **`5.31 MiB`** < `8.00 MiB` budget) | `141` deterministic manifest entries (`schema_version=1`) | Formats: `{'BC7_SRGB': 15, 'BC5_UNORM': 15, 'BC7_UNORM': 15}` | Encoders: `ABSENT` / `ABSENT`
 - **Wave 1–4 Hero Landmark GLB Upgrade**: **`16/16` PASS** | Triangles: `20,434` → **`225,782`** (**`11.05x`** density boost) | Embedded PBR Textures: `93` unique maps (`93/93` PoT, `93/93` Sobel anti-clay, `31/31` tangent normals valid)
 - **Wave 5A/5B Preservation Check**: **`7/7` PASS** (`7,832` → **`115,348` tris**, zero regressions)
 
@@ -23,12 +23,12 @@ All 14 Northern Song shop plaques (*匾额*), wine flags (*酒旗*), couplets (*
 | `rust/assets/textures/m39_signage/couplet_winehouse_r.png` | `signage` | `256×1024` | **YES** | `11` | `0.0353` / `0.0789` (PASS) | `138.4 KiB` |
 | `rust/assets/textures/m39_signage/indoor_scholar_scroll.png` | `signage` | `512×1024` | **YES** | `11` | `0.0244` / `0.0641` (PASS) | `175.4 KiB` |
 | `rust/assets/textures/m39_signage/indoor_tavern_menu_board.png` | `signage` | `1024×1024` | **YES** | `11` | `0.0418` / `0.0940` (PASS) | `424.0 KiB` |
-| `rust/assets/textures/m39_signage/plaque_huichuntang.png` | `signage` | `1024×256` | **YES** | `11` | `0.0364` / `0.0836` (PASS) | `67.9 KiB` |
-| `rust/assets/textures/m39_signage/plaque_jianzhan_teahouse.png` | `signage` | `1024×256` | **YES** | `11` | `0.0385` / `0.0853` (PASS) | `79.4 KiB` |
-| `rust/assets/textures/m39_signage/plaque_night_market.png` | `signage` | `1024×256` | **YES** | `11` | `0.0387` / `0.0868` (PASS) | `76.5 KiB` |
-| `rust/assets/textures/m39_signage/plaque_qinghe_winehouse.png` | `signage` | `1024×256` | **YES** | `11` | `0.0409` / `0.0896` (PASS) | `78.3 KiB` |
-| `rust/assets/textures/m39_signage/plaque_qixia_academy.png` | `signage` | `1024×256` | **YES** | `11` | `0.0396` / `0.0884` (PASS) | `75.2 KiB` |
-| `rust/assets/textures/m39_signage/plaque_smithy.png` | `signage` | `1024×256` | **YES** | `11` | `0.0367` / `0.0819` (PASS) | `75.1 KiB` |
+| `rust/assets/textures/m39_signage/plaque_huichuntang.png` | `signage` | `1024×256` | **YES** | `11` | `0.0320` / `0.0695` (PASS) | `250.1 KiB` |
+| `rust/assets/textures/m39_signage/plaque_jianzhan_teahouse.png` | `signage` | `1024×256` | **YES** | `11` | `0.0341` / `0.0710` (PASS) | `259.4 KiB` |
+| `rust/assets/textures/m39_signage/plaque_night_market.png` | `signage` | `1024×256` | **YES** | `11` | `0.0336` / `0.0712` (PASS) | `258.5 KiB` |
+| `rust/assets/textures/m39_signage/plaque_qinghe_winehouse.png` | `signage` | `1024×256` | **YES** | `11` | `0.0354` / `0.0740` (PASS) | `261.0 KiB` |
+| `rust/assets/textures/m39_signage/plaque_qixia_academy.png` | `signage` | `1024×256` | **YES** | `11` | `0.0346` / `0.0732` (PASS) | `260.6 KiB` |
+| `rust/assets/textures/m39_signage/plaque_smithy.png` | `signage` | `1024×256` | **YES** | `11` | `0.0323` / `0.0684` (PASS) | `212.6 KiB` |
 | `rust/assets/textures/m40_surveys/song_real_dem_relief.png` | `height_survey` | `1024×1024` | **YES** | `11` | `0.0248` / `0.0247` (PASS) | `1768.4 KiB` |
 
 ---

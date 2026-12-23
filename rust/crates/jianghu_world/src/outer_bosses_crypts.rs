@@ -329,6 +329,278 @@ pub struct OuterCityBossCryptPair {
     pub crypt: SecretCryptEntranceSpec,
 }
 
+/// Deterministic walkable subterranean chamber bounds matching client `tomb_render::OuterCryptLayout`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OuterCryptRoomBounds {
+    pub room_id: u8,
+    pub role: CryptRoomRole,
+    pub min_x_mm: i32,
+    pub max_x_mm: i32,
+    pub min_z_mm: i32,
+    pub max_z_mm: i32,
+    pub floor_y_mm: i32,
+    pub ceiling_mm: i32,
+}
+
+impl OuterCryptRoomBounds {
+    #[inline]
+    pub const fn center_x_mm(&self) -> i32 {
+        (self.min_x_mm + self.max_x_mm) / 2
+    }
+
+    #[inline]
+    pub const fn center_z_mm(&self) -> i32 {
+        (self.min_z_mm + self.max_z_mm) / 2
+    }
+
+    #[inline]
+    pub const fn span_x_mm(&self) -> i32 {
+        self.max_x_mm - self.min_x_mm
+    }
+
+    #[inline]
+    pub const fn span_z_mm(&self) -> i32 {
+        self.max_z_mm - self.min_z_mm
+    }
+
+    #[inline]
+    pub const fn contains_inset_mm(&self, x_mm: i32, z_mm: i32, inset_mm: i32) -> bool {
+        let m = if inset_mm < 0 { 0 } else { inset_mm };
+        x_mm >= self.min_x_mm + m
+            && x_mm <= self.max_x_mm - m
+            && z_mm >= self.min_z_mm + m
+            && z_mm <= self.max_z_mm - m
+    }
+}
+
+/// Deterministic walkable vaulted corridor connecting two rooms inside an M106 outer secret crypt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OuterCryptCorridorBounds {
+    pub from_room_id: u8,
+    pub to_room_id: u8,
+    pub min_x_mm: i32,
+    pub max_x_mm: i32,
+    pub min_z_mm: i32,
+    pub max_z_mm: i32,
+    pub floor_y_mm: i32,
+    pub ceiling_mm: i32,
+    pub is_east_west: bool,
+}
+
+impl OuterCryptCorridorBounds {
+    /// Returns true if an actor circle of `radius_mm` is cleanly inside this vaulted corridor
+    /// or its seamless room-threshold doorway apron.
+    #[inline]
+    pub const fn contains_walkable_mm(&self, x_mm: i32, z_mm: i32, radius_mm: i32) -> bool {
+        let r = if radius_mm < 0 { 0 } else { radius_mm };
+        let seam = r + 180;
+        if self.is_east_west {
+            x_mm >= self.min_x_mm - seam
+                && x_mm <= self.max_x_mm + seam
+                && z_mm >= self.min_z_mm + r
+                && z_mm <= self.max_z_mm - r
+        } else {
+            x_mm >= self.min_x_mm + r
+                && x_mm <= self.max_x_mm - r
+                && z_mm >= self.min_z_mm - seam
+                && z_mm <= self.max_z_mm + seam
+        }
+    }
+}
+
+/// Complete deterministic walkable 3D room/corridor graph for an M106 `SecretCryptEntranceSpec`,
+/// shared between `SimWorld` spawn/collision (`T2`) and `tomb_render.rs` geometry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OuterCryptWalkLayout {
+    pub region: WorldRegionId,
+    pub entrance_x_mm: i32,
+    pub entrance_z_mm: i32,
+    pub surface_elev_mm: i32,
+    pub floor_elev_mm: i32,
+    pub rooms: Vec<OuterCryptRoomBounds>,
+    pub corridors: Vec<OuterCryptCorridorBounds>,
+    pub shortcut_x_mm: i32,
+    pub shortcut_z_mm: i32,
+}
+
+impl OuterCryptWalkLayout {
+    /// Canonical subterranean spawn point inside Room 0 (`EntryVault`, north of `entrance_z - 4_000`).
+    #[inline]
+    pub fn spawn_point_mm(&self) -> (i32, i32, i32) {
+        self.room_center_mm(0).unwrap_or((
+            self.entrance_x_mm,
+            self.floor_elev_mm,
+            self.entrance_z_mm - 6_500,
+        ))
+    }
+
+    /// World millimeter center `(x_mm, floor_elev_mm, z_mm)` of subterranean chamber `room_idx`.
+    #[inline]
+    pub fn room_center_mm(&self, room_idx: usize) -> Option<(i32, i32, i32)> {
+        self.rooms
+            .get(room_idx)
+            .map(|r| (r.center_x_mm(), r.floor_y_mm, r.center_z_mm()))
+    }
+
+    /// Pure-integer walkability check across all connected chambers and vaulted corridors.
+    #[inline]
+    pub fn is_walkable(&self, x_mm: i32, z_mm: i32, radius_mm: i32) -> bool {
+        self.rooms
+            .iter()
+            .any(|r| r.contains_inset_mm(x_mm, z_mm, radius_mm))
+            || self
+                .corridors
+                .iter()
+                .any(|c| c.contains_walkable_mm(x_mm, z_mm, radius_mm))
+    }
+
+    /// Returns the index (`0..rooms.len()`) of the chamber containing `(x_mm, z_mm)`, if any.
+    #[inline]
+    pub fn room_index_at(&self, x_mm: i32, z_mm: i32) -> Option<u8> {
+        self.rooms
+            .iter()
+            .position(|r| r.contains_inset_mm(x_mm, z_mm, 0))
+            .map(|idx| idx as u8)
+    }
+
+    /// Clamps `(x_mm, z_mm)` cleanly inside `room_idx` (or Room 0 fallback) respecting `radius_mm`.
+    #[inline]
+    pub fn clamp_to_room(
+        &self,
+        room_idx: usize,
+        x_mm: i32,
+        z_mm: i32,
+        radius_mm: i32,
+    ) -> (i32, i32) {
+        let Some(r) = self.rooms.get(room_idx).or_else(|| self.rooms.first()) else {
+            return (x_mm, z_mm);
+        };
+        let m = radius_mm.max(0);
+        let lo_x = (r.min_x_mm + m).min(r.center_x_mm());
+        let hi_x = (r.max_x_mm - m).max(r.center_x_mm());
+        let lo_z = (r.min_z_mm + m).min(r.center_z_mm());
+        let hi_z = (r.max_z_mm - m).max(r.center_z_mm());
+        (x_mm.clamp(lo_x, hi_x), z_mm.clamp(lo_z, hi_z))
+    }
+}
+
+/// Deterministically builds the walkable subterranean room/corridor layout for an M106 outer crypt,
+/// matching `jianghu_client::tomb_render::build_outer_crypt_layout` millimeter-for-millimeter.
+pub fn build_outer_crypt_walk_layout(spec: &SecretCryptEntranceSpec) -> OuterCryptWalkLayout {
+    let floor_y = spec.floor_elev_mm();
+    let origin_x = spec.entrance_x_mm;
+    let mut cursor_z = spec.entrance_z_mm - 4_000;
+    let corridor_gap_mm = 4_000;
+
+    let mut rooms: Vec<OuterCryptRoomBounds> = Vec::with_capacity(spec.rooms.len());
+    let mut main_spine_indices: Vec<usize> = Vec::new();
+    let mut shortcut_room_idx: Option<usize> = None;
+
+    for sub in &spec.rooms {
+        let sx = sub.span_x_mm.max(MIN_CRYPT_ROOM_SPAN_MM);
+        let sz = sub.span_z_mm.max(MIN_CRYPT_ROOM_SPAN_MM);
+        let ceil = sub.ceiling_mm.max(MIN_CRYPT_CEILING_MM);
+        if sub.role == CryptRoomRole::ShortcutGallery {
+            let max_main_half_x = rooms
+                .iter()
+                .map(|r| (r.max_x_mm - origin_x).max(0))
+                .max()
+                .unwrap_or(5_500);
+            let min_x = origin_x + max_main_half_x + 3_200;
+            let max_x = min_x + sx;
+            let mid_z = if let (Some(first), Some(last)) = (rooms.first(), rooms.last()) {
+                (first.center_z_mm() + last.center_z_mm()) / 2
+            } else {
+                cursor_z - sz / 2
+            };
+            shortcut_room_idx = Some(rooms.len());
+            rooms.push(OuterCryptRoomBounds {
+                room_id: sub.room_id,
+                role: sub.role,
+                min_x_mm: min_x,
+                max_x_mm: max_x,
+                min_z_mm: mid_z - sz / 2,
+                max_z_mm: mid_z + sz / 2,
+                floor_y_mm: floor_y,
+                ceiling_mm: ceil,
+            });
+        } else {
+            let max_z = cursor_z;
+            let min_z = max_z - sz;
+            main_spine_indices.push(rooms.len());
+            rooms.push(OuterCryptRoomBounds {
+                room_id: sub.room_id,
+                role: sub.role,
+                min_x_mm: origin_x - sx / 2,
+                max_x_mm: origin_x + sx / 2,
+                min_z_mm: min_z,
+                max_z_mm: max_z,
+                floor_y_mm: floor_y,
+                ceiling_mm: ceil,
+            });
+            cursor_z = min_z - corridor_gap_mm;
+        }
+    }
+
+    let mut corridors = Vec::new();
+    for pair in main_spine_indices.windows(2) {
+        let a = &rooms[pair[0]];
+        let b = &rooms[pair[1]];
+        let half_w = 1_600;
+        corridors.push(OuterCryptCorridorBounds {
+            from_room_id: a.room_id,
+            to_room_id: b.room_id,
+            min_x_mm: origin_x - half_w,
+            max_x_mm: origin_x + half_w,
+            min_z_mm: b.max_z_mm,
+            max_z_mm: a.min_z_mm,
+            floor_y_mm: floor_y,
+            ceiling_mm: a.ceiling_mm.min(b.ceiling_mm).max(MIN_CRYPT_CEILING_MM),
+            is_east_west: false,
+        });
+    }
+    if let Some(sc_idx) = shortcut_room_idx
+        && let Some(&boss_idx) = main_spine_indices.last()
+    {
+        let sc = &rooms[sc_idx];
+        let boss = &rooms[boss_idx];
+        let cz = sc
+            .center_z_mm()
+            .clamp(boss.min_z_mm + 1_400, boss.max_z_mm - 1_400);
+        corridors.push(OuterCryptCorridorBounds {
+            from_room_id: boss.room_id,
+            to_room_id: sc.room_id,
+            min_x_mm: boss.max_x_mm,
+            max_x_mm: sc.min_x_mm,
+            min_z_mm: cz - 1_400,
+            max_z_mm: cz + 1_400,
+            floor_y_mm: floor_y,
+            ceiling_mm: sc.ceiling_mm.max(MIN_CRYPT_CEILING_MM),
+            is_east_west: true,
+        });
+    }
+
+    let shortcut_room = rooms
+        .iter()
+        .find(|r| r.room_id == spec.exit_shortcut_room_id)
+        .or_else(|| rooms.last());
+    let (shortcut_x_mm, shortcut_z_mm) = shortcut_room.map_or((origin_x, cursor_z), |r| {
+        (r.center_x_mm() + r.span_x_mm() / 3, r.center_z_mm())
+    });
+
+    OuterCryptWalkLayout {
+        region: spec.region,
+        entrance_x_mm: spec.entrance_x_mm,
+        entrance_z_mm: spec.entrance_z_mm,
+        surface_elev_mm: spec.surface_elev_mm,
+        floor_elev_mm: floor_y,
+        rooms,
+        corridors,
+        shortcut_x_mm,
+        shortcut_z_mm,
+    }
+}
+
 // =============================================================================
 // 1. Pure-Integer Deterministic Skilled-vs-Novice Boss Difficulty-Curve Simulator
 // =============================================================================
@@ -3146,5 +3418,80 @@ mod tests {
             r1.novice_win_rate_mean_bps,
             r1.state_hash.short_hex()
         );
+    }
+
+    #[test]
+    fn t2_outer_crypt_walk_layout_aligns_room0_spawn_and_connects_all_chambers_across_all_10_cities()
+     {
+        let pairs = build_all_outer_bosses_and_crypts();
+        assert_eq!(pairs.len(), OUTER_WAVE4_5B_CITY_COUNT);
+        let radius = 320;
+        for pair in &pairs {
+            let layout = build_outer_crypt_walk_layout(&pair.crypt);
+            let (sx, sy, sz) = layout.spawn_point_mm();
+            assert_eq!(sy, pair.crypt.floor_elev_mm());
+            assert!(
+                sz < pair.crypt.entrance_z_mm - 4_000,
+                "{:?} Room 0 spawn z={sz} must lie north of entrance_z - 4_000 ({})",
+                pair.region,
+                pair.crypt.entrance_z_mm - 4_000
+            );
+            assert!(
+                layout.is_walkable(sx, sz, radius),
+                "{:?} Room 0 spawn must be walkable",
+                pair.region
+            );
+            assert_eq!(layout.room_index_at(sx, sz), Some(0));
+            // Old bugged spawn at entrance_z_mm is strictly outside Room 0 (4 m south)
+            assert!(
+                !layout.is_walkable(pair.crypt.entrance_x_mm, pair.crypt.entrance_z_mm, radius),
+                "{:?} surface entrance_z must not be walkable inside subterranean Room 0",
+                pair.region
+            );
+            // Every main-spine chamber must be continuously walkable via its connecting corridor
+            for corr in &layout.corridors {
+                if !corr.is_east_west {
+                    let cx = (corr.min_x_mm + corr.max_x_mm) / 2;
+                    let mut z = corr.max_z_mm + 400;
+                    while z >= corr.min_z_mm - 400 {
+                        assert!(
+                            layout.is_walkable(cx, z, radius),
+                            "{:?} N-S corridor snag at ({cx}, {z})",
+                            pair.region
+                        );
+                        z -= 200;
+                    }
+                    // Outside lateral corridor stone wall must be blocked
+                    assert!(
+                        !layout.is_walkable(
+                            corr.max_x_mm + 400,
+                            (corr.min_z_mm + corr.max_z_mm) / 2,
+                            radius
+                        ),
+                        "{:?} N-S corridor wall must block lateral exit",
+                        pair.region
+                    );
+                } else {
+                    let cz = (corr.min_z_mm + corr.max_z_mm) / 2;
+                    let mut x = corr.min_x_mm - 400;
+                    while x <= corr.max_x_mm + 400 {
+                        assert!(
+                            layout.is_walkable(x, cz, radius),
+                            "{:?} E-W shortcut corridor snag at ({x}, {cz})",
+                            pair.region
+                        );
+                        x += 200;
+                    }
+                }
+            }
+            // Every chamber center is walkable and strictly bounded by its outer walls
+            for (idx, r) in layout.rooms.iter().enumerate() {
+                let (rx, ry, rz) = layout.room_center_mm(idx).unwrap();
+                assert_eq!(ry, layout.floor_elev_mm);
+                assert!(layout.is_walkable(rx, rz, radius));
+                assert_eq!(layout.room_index_at(rx, rz), Some(idx as u8));
+                assert!(!layout.is_walkable(r.min_x_mm - 600, rz, radius));
+            }
+        }
     }
 }

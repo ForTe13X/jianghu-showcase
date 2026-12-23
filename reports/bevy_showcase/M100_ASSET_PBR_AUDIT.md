@@ -4,8 +4,8 @@
 - **Overall Audit Verdict (总评结论)**: `PASS`
 - **Report-70 Gap Addressed (闭环缺口)**: High Gap #3 — `ASSET_PBR_FIDELITY` (`54.0%` baseline depth; Struggle 1 Absorption Gap & Priority #6 KTX2 / Micro-PBR / 6-DoF Settling)
 - **Wave 5A/5B Hero GLB Upgrade (Wave 5A/5B 核心建筑升级)**: **`7/7` PASS** | Total Triangles: `7,832` → **`115,348`** (**`14.73x`** density boost) | All `>= 6` multi-material PBR slots with packed `metallicRoughnessTexture` + Scharr OpenGL Normal + 2D-FFT Albedo
-- **KTX2 Encoder Status (编码器实测状态 — 零粉饰)**: `LIVE_BC7_BC5_ENCODE` | `toktx`: `toktx v4.4.2` (`E:\Tools\ktx\bin\toktx.exe`) | `ktx`: `ktx version: v4.4.2` (`E:\Tools\ktx\bin\ktx.exe`)
-- **KTX2 Cooked & Verified (实机烘焙与头校验)**: `60` KTX2 textures encoded (`BC7` + `BC5` + full mipchain + Zstd) into staging cache + `241/241` existing `rust/assets/pbr/*.ktx2` headers verified
+- **KTX2 Encoder Status (编码器实测状态 — 零粉饰)**: `PLAN_ONLY_ENCODER_ABSENT` | `toktx`: `ABSENT` (`N/A`) | `ktx`: `ABSENT` (`N/A`)
+- **KTX2 Cooked & Verified (实机烘焙与头校验)**: `0` KTX2 textures encoded (`BC7` + `BC5` + full mipchain + Zstd) into staging cache + `0/0` existing `rust/assets/pbr/*.ktx2` headers verified
 - **Offline 6-DoF Alpine Slope Settling (离线 6-DoF 坡面贴合)**: `PASS` across `0°..35°` sweep, curved alpine ridge (`-99.8%` sink clip), 7/7 Wave 5A/5B GLB footprints, and `3/3` anti-tautology negative controls caught
 
 ---
@@ -34,58 +34,58 @@ Every upgraded GLB preserves its exact filename, grounded base (`|y_min| <= 0.02
 ## 2. KTX2 (`BC7`/`BC5`) Mipmap & Micro-PBR Texture Audit
 ## (KTX2 BC7/BC5 多级渐远纹理与微表面 PBR 质检)
 
-- **Existing `rust/assets/pbr/` KTX2 Library**: `241/241` valid KTX2 headers (`201.00 MiB` total, `241/241` PoT, `241/241` full mipchain; formats: `{'VK_FORMAT_BC7_UNORM_BLOCK': 99, 'VK_FORMAT_BC7_SRGB_BLOCK': 80, 'VK_FORMAT_BC5_UNORM_BLOCK': 62}`).
+- **Existing `rust/assets/pbr/` KTX2 Library**: `0/0` valid KTX2 headers (`0.00 MiB` total, `0/0` PoT, `0/0` full mipchain; formats: `{}`).
 - **Wave 5A/5B Embedded PBR Textures**: `45` unique maps across `141` GLB image slots — **`45/45` PoT**, **`45/45` anti-clay Sobel pass**, **`15/15` normal-map unit-length pass** (`mean | ||n|| - 1 | <= 0.025`, `nz > 0` >= `99%`).
 
 ### 2.1 Wave 5A/5B Unique Embedded PBR Texture & KTX2 Cook Table
 
 | Texture Stem | Role | Src Size | PoT | Sobel Mean / Std (Anti-Clay) | Normal Unit Err (Mean/P95) | Target Codec | Cooked KTX2 Format & Mips | VRAM (RGBA8 → BC) | Disk KTX2 |
 |---|---|---:|:---:|:---:|:---:|:---:|:---|---:|---:|
-| `wave5_kiln_brick_normal` | `normal` | `256×256` | YES | `0.0838` / `0.0797` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `71 KiB` |
-| `wave5_kiln_brick_albedo` | `albedo` | `512×512` | YES | `0.0193` / `0.0187` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `269 KiB` |
-| `wave5_kiln_brick_orm` | `orm` | `256×256` | YES | `0.0727` / `0.0886` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `52 KiB` |
-| `wave5_qingbai_porcelain_normal` | `normal` | `256×256` | YES | `0.0070` / `0.0046` (PASS) | `0.0008` / `0.0028` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `75 KiB` |
-| `wave5_qingbai_porcelain_albedo` | `albedo` | `512×512` | YES | `0.0066` / `0.0055` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `224 KiB` |
-| `wave5_qingbai_porcelain_orm` | `orm` | `256×256` | YES | `0.0072` / `0.0048` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `55 KiB` |
-| `wave5_seasoned_timber_normal` | `normal` | `256×256` | YES | `0.0804` / `0.0579` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `75 KiB` |
-| `wave5_seasoned_timber_albedo` | `albedo` | `512×512` | YES | `0.0167` / `0.0163` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `241 KiB` |
-| `wave5_seasoned_timber_orm` | `orm` | `256×256` | YES | `0.0358` / `0.0637` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `39 KiB` |
-| `wave5_cast_iron_normal` | `normal` | `256×256` | YES | `0.0531` / `0.0288` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `76 KiB` |
-| `wave5_cast_iron_albedo` | `albedo` | `512×512` | YES | `0.0104` / `0.0053` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `243 KiB` |
-| `wave5_cast_iron_orm` | `orm` | `256×256` | YES | `0.0296` / `0.0167` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `69 KiB` |
-| `wave5_kiln_ember_normal` | `normal` | `256×256` | YES | `0.0521` / `0.0285` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `76 KiB` |
-| `wave5_kiln_ember_albedo` | `albedo` | `512×512` | YES | `0.0362` / `0.0274` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `268 KiB` |
-| `wave5_kiln_ember_orm` | `orm` | `256×256` | YES | `0.0600` / `0.0393` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `60 KiB` |
-| `wave5_dark_slate_tile_normal` | `normal` | `256×256` | YES | `0.0423` / `0.0381` (PASS) | `0.0019` / `0.0041` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `67 KiB` |
-| `wave5_dark_slate_tile_albedo` | `albedo` | `512×512` | YES | `0.0101` / `0.0052` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `227 KiB` |
-| `wave5_dark_slate_tile_orm` | `orm` | `256×256` | YES | `0.0381` / `0.0171` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `40 KiB` |
-| `wave5_lushan_granite_normal` | `normal` | `256×256` | YES | `0.0735` / `0.0674` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `74 KiB` |
-| `wave5_lushan_granite_albedo` | `albedo` | `512×512` | YES | `0.0196` / `0.0176` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `267 KiB` |
-| `wave5_lushan_granite_orm` | `orm` | `256×256` | YES | `0.0548` / `0.0777` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `51 KiB` |
-| `wave5_tarnished_brass_normal` | `normal` | `256×256` | YES | `0.0260` / `0.0145` (PASS) | `0.0019` / `0.0037` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `76 KiB` |
-| `wave5_tarnished_brass_albedo` | `albedo` | `512×512` | YES | `0.0107` / `0.0059` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `242 KiB` |
-| `wave5_tarnished_brass_orm` | `orm` | `256×256` | YES | `0.0151` / `0.0131` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `57 KiB` |
-| `wave5_oxblood_lacquer_normal` | `normal` | `256×256` | YES | `0.0203` / `0.0111` (PASS) | `0.0019` / `0.0038` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `78 KiB` |
-| `wave5_oxblood_lacquer_albedo` | `albedo` | `512×512` | YES | `0.0083` / `0.0055` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `249 KiB` |
-| `wave5_oxblood_lacquer_orm` | `orm` | `256×256` | YES | `0.0105` / `0.0076` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `50 KiB` |
-| `wave5_chu_bronze_normal` | `normal` | `256×256` | YES | `0.0326` / `0.0181` (PASS) | `0.0019` / `0.0038` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `76 KiB` |
-| `wave5_chu_bronze_albedo` | `albedo` | `512×512` | YES | `0.0104` / `0.0053` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `254 KiB` |
-| `wave5_chu_bronze_orm` | `orm` | `256×256` | YES | `0.0231` / `0.0209` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `63 KiB` |
-| `wave5_canal_ashlar_normal` | `normal` | `256×256` | YES | `0.0645` / `0.0613` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `73 KiB` |
-| `wave5_canal_ashlar_albedo` | `albedo` | `512×512` | YES | `0.0179` / `0.0168` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `242 KiB` |
-| `wave5_canal_ashlar_orm` | `orm` | `256×256` | YES | `0.0459` / `0.0731` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `44 KiB` |
-| `wave5_ochre_roof_tile_normal` | `normal` | `256×256` | YES | `0.0430` / `0.0387` (PASS) | `0.0019` / `0.0041` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `68 KiB` |
-| `wave5_ochre_roof_tile_albedo` | `albedo` | `512×512` | YES | `0.0063` / `0.0033` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `212 KiB` |
-| `wave5_ochre_roof_tile_orm` | `orm` | `256×256` | YES | `0.0362` / `0.0166` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `48 KiB` |
-| `wave5_lattice_paper_normal` | `normal` | `256×256` | YES | `0.0277` / `0.0154` (PASS) | `0.0019` / `0.0038` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `76 KiB` |
-| `wave5_lattice_paper_albedo` | `albedo` | `512×512` | YES | `0.0074` / `0.0038` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `219 KiB` |
-| `wave5_lattice_paper_orm` | `orm` | `256×256` | YES | `0.0126` / `0.0060` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `62 KiB` |
-| `wave5_hemp_salt_normal` | `normal` | `256×256` | YES | `0.0816` / `0.0332` (PASS) | `0.0019` / `0.0040` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `61 KiB` |
-| `wave5_hemp_salt_albedo` | `albedo` | `512×512` | YES | `0.0111` / `0.0055` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `228 KiB` |
-| `wave5_hemp_salt_orm` | `orm` | `256×256` | YES | `0.0331` / `0.0098` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `18 KiB` |
-| `wave5_seasoned_bamboo_normal` | `normal` | `256×256` | YES | `0.0255` / `0.0230` (PASS) | `0.0019` / `0.0038` (OK) | `BC5` | `BC5_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `75 KiB` |
-| `wave5_seasoned_bamboo_albedo` | `albedo` | `512×512` | YES | `0.0151` / `0.0093` (PASS) | — | `BC7` | `BC7_SRGB_BLOCK` · `10` mips · `ZSTANDARD` | `1365→341 KiB` (4.0x) | `256 KiB` |
-| `wave5_seasoned_bamboo_orm` | `orm` | `256×256` | YES | `0.0174` / `0.0219` (PASS) | — | `BC7` | `BC7_UNORM_BLOCK` · `9` mips · `ZSTANDARD` | `341→85 KiB` (4.0x) | `39 KiB` |
+| `wave5_kiln_brick_normal` | `normal` | `256×256` | YES | `0.0838` / `0.0797` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_kiln_brick_albedo` | `albedo` | `512×512` | YES | `0.0193` / `0.0187` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_kiln_brick_orm` | `orm` | `256×256` | YES | `0.0727` / `0.0886` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_qingbai_porcelain_normal` | `normal` | `256×256` | YES | `0.0070` / `0.0046` (PASS) | `0.0008` / `0.0028` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_qingbai_porcelain_albedo` | `albedo` | `512×512` | YES | `0.0066` / `0.0055` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_qingbai_porcelain_orm` | `orm` | `256×256` | YES | `0.0072` / `0.0048` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_seasoned_timber_normal` | `normal` | `256×256` | YES | `0.0804` / `0.0579` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_seasoned_timber_albedo` | `albedo` | `512×512` | YES | `0.0167` / `0.0163` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_seasoned_timber_orm` | `orm` | `256×256` | YES | `0.0358` / `0.0637` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_cast_iron_normal` | `normal` | `256×256` | YES | `0.0531` / `0.0288` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_cast_iron_albedo` | `albedo` | `512×512` | YES | `0.0104` / `0.0053` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_cast_iron_orm` | `orm` | `256×256` | YES | `0.0296` / `0.0167` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_kiln_ember_normal` | `normal` | `256×256` | YES | `0.0521` / `0.0285` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_kiln_ember_albedo` | `albedo` | `512×512` | YES | `0.0362` / `0.0274` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_kiln_ember_orm` | `orm` | `256×256` | YES | `0.0600` / `0.0393` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_dark_slate_tile_normal` | `normal` | `256×256` | YES | `0.0423` / `0.0381` (PASS) | `0.0019` / `0.0041` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_dark_slate_tile_albedo` | `albedo` | `512×512` | YES | `0.0101` / `0.0052` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_dark_slate_tile_orm` | `orm` | `256×256` | YES | `0.0381` / `0.0171` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_lushan_granite_normal` | `normal` | `256×256` | YES | `0.0735` / `0.0674` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_lushan_granite_albedo` | `albedo` | `512×512` | YES | `0.0196` / `0.0176` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_lushan_granite_orm` | `orm` | `256×256` | YES | `0.0548` / `0.0777` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_tarnished_brass_normal` | `normal` | `256×256` | YES | `0.0260` / `0.0145` (PASS) | `0.0019` / `0.0037` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_tarnished_brass_albedo` | `albedo` | `512×512` | YES | `0.0107` / `0.0059` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_tarnished_brass_orm` | `orm` | `256×256` | YES | `0.0151` / `0.0131` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_oxblood_lacquer_normal` | `normal` | `256×256` | YES | `0.0203` / `0.0111` (PASS) | `0.0019` / `0.0038` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_oxblood_lacquer_albedo` | `albedo` | `512×512` | YES | `0.0083` / `0.0055` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_oxblood_lacquer_orm` | `orm` | `256×256` | YES | `0.0105` / `0.0076` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_chu_bronze_normal` | `normal` | `256×256` | YES | `0.0326` / `0.0181` (PASS) | `0.0019` / `0.0038` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_chu_bronze_albedo` | `albedo` | `512×512` | YES | `0.0104` / `0.0053` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_chu_bronze_orm` | `orm` | `256×256` | YES | `0.0231` / `0.0209` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_canal_ashlar_normal` | `normal` | `256×256` | YES | `0.0645` / `0.0613` (PASS) | `0.0019` / `0.0039` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_canal_ashlar_albedo` | `albedo` | `512×512` | YES | `0.0179` / `0.0168` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_canal_ashlar_orm` | `orm` | `256×256` | YES | `0.0459` / `0.0731` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_ochre_roof_tile_normal` | `normal` | `256×256` | YES | `0.0430` / `0.0387` (PASS) | `0.0019` / `0.0041` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_ochre_roof_tile_albedo` | `albedo` | `512×512` | YES | `0.0063` / `0.0033` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_ochre_roof_tile_orm` | `orm` | `256×256` | YES | `0.0362` / `0.0166` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_lattice_paper_normal` | `normal` | `256×256` | YES | `0.0277` / `0.0154` (PASS) | `0.0019` / `0.0038` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_lattice_paper_albedo` | `albedo` | `512×512` | YES | `0.0074` / `0.0038` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_lattice_paper_orm` | `orm` | `256×256` | YES | `0.0126` / `0.0060` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_hemp_salt_normal` | `normal` | `256×256` | YES | `0.0816` / `0.0332` (PASS) | `0.0019` / `0.0040` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_hemp_salt_albedo` | `albedo` | `512×512` | YES | `0.0111` / `0.0055` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_hemp_salt_orm` | `orm` | `256×256` | YES | `0.0331` / `0.0098` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_seasoned_bamboo_normal` | `normal` | `256×256` | YES | `0.0255` / `0.0230` (PASS) | `0.0019` / `0.0038` (OK) | `BC5` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
+| `wave5_seasoned_bamboo_albedo` | `albedo` | `512×512` | YES | `0.0151` / `0.0093` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 10 mips) | `1365→341 KiB` (4.0x) | — |
+| `wave5_seasoned_bamboo_orm` | `orm` | `256×256` | YES | `0.0174` / `0.0219` (PASS) | — | `BC7` | `PLAN_ONLY_NO_ENCODER` (plan: 9 mips) | `341→85 KiB` (4.0x) | — |
 
 ### 2.2 Standalone `rust/assets/textures/` Audit (100% Power-of-Two Closure)
 
@@ -93,21 +93,21 @@ Scanned `15` standalone PNG textures (`15/15` PoT-ready, **`0` non-PoT flagged**
 
 | Source Texture | Role | Src Size | PoT Ready | Cook Target Size | Sobel Mean / Std | KTX2 Cook Status | Disk KTX2 |
 |---|---|---:|:---:|---:|:---:|:---|---:|
-| `rust/assets/textures/m39_signage/banner_chuibing.png` | `signage` | `256×512` | YES | `256×512` | `0.0363` / `0.0821` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `10` mips) | `92 KiB` |
-| `rust/assets/textures/m39_signage/banner_diancha.png` | `signage` | `256×512` | YES | `256×512` | `0.0376` / `0.0780` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `10` mips) | `90 KiB` |
-| `rust/assets/textures/m39_signage/banner_ice_drinks.png` | `signage` | `256×512` | YES | `256×512` | `0.0435` / `0.0917` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `10` mips) | `91 KiB` |
-| `rust/assets/textures/m39_signage/banner_wine_flag.png` | `signage` | `256×512` | YES | `256×512` | `0.0442` / `0.0893` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `10` mips) | `92 KiB` |
-| `rust/assets/textures/m39_signage/couplet_winehouse_l.png` | `signage` | `256×1024` | YES | `256×1024` | `0.0357` / `0.0789` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `179 KiB` |
-| `rust/assets/textures/m39_signage/couplet_winehouse_r.png` | `signage` | `256×1024` | YES | `256×1024` | `0.0353` / `0.0789` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `179 KiB` |
-| `rust/assets/textures/m39_signage/indoor_scholar_scroll.png` | `signage` | `512×1024` | YES | `512×1024` | `0.0244` / `0.0641` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `208 KiB` |
-| `rust/assets/textures/m39_signage/indoor_tavern_menu_board.png` | `signage` | `1024×1024` | YES | `1024×1024` | `0.0418` / `0.0940` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `432 KiB` |
-| `rust/assets/textures/m39_signage/plaque_huichuntang.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0364` / `0.0836` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `85 KiB` |
-| `rust/assets/textures/m39_signage/plaque_jianzhan_teahouse.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0385` / `0.0853` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `94 KiB` |
-| `rust/assets/textures/m39_signage/plaque_night_market.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0387` / `0.0868` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `93 KiB` |
-| `rust/assets/textures/m39_signage/plaque_qinghe_winehouse.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0409` / `0.0896` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `96 KiB` |
-| `rust/assets/textures/m39_signage/plaque_qixia_academy.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0396` / `0.0884` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `94 KiB` |
-| `rust/assets/textures/m39_signage/plaque_smithy.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0367` / `0.0819` | `COOKED_BC7_ZSTD` (`BC7_SRGB_BLOCK`, `11` mips) | `91 KiB` |
-| `rust/assets/textures/m40_surveys/song_real_dem_relief.png` | `height_survey` | `1024×1024` | YES | `1024×1024` | `0.0248` / `0.0247` | `COOKED_BC7_ZSTD` (`BC7_UNORM_BLOCK`, `11` mips) | `1150 KiB` |
+| `rust/assets/textures/m39_signage/banner_chuibing.png` | `signage` | `256×512` | YES | `256×512` | `0.0363` / `0.0821` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/banner_diancha.png` | `signage` | `256×512` | YES | `256×512` | `0.0376` / `0.0780` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/banner_ice_drinks.png` | `signage` | `256×512` | YES | `256×512` | `0.0435` / `0.0917` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/banner_wine_flag.png` | `signage` | `256×512` | YES | `256×512` | `0.0442` / `0.0893` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/couplet_winehouse_l.png` | `signage` | `256×1024` | YES | `256×1024` | `0.0357` / `0.0789` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/couplet_winehouse_r.png` | `signage` | `256×1024` | YES | `256×1024` | `0.0353` / `0.0789` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/indoor_scholar_scroll.png` | `signage` | `512×1024` | YES | `512×1024` | `0.0244` / `0.0641` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/indoor_tavern_menu_board.png` | `signage` | `1024×1024` | YES | `1024×1024` | `0.0418` / `0.0940` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/plaque_huichuntang.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0320` / `0.0695` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/plaque_jianzhan_teahouse.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0341` / `0.0710` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/plaque_night_market.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0336` / `0.0712` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/plaque_qinghe_winehouse.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0354` / `0.0740` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/plaque_qixia_academy.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0346` / `0.0732` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m39_signage/plaque_smithy.png` | `signage` | `1024×256` | YES | `1024×256` | `0.0323` / `0.0684` | `PLAN_ONLY_NO_ENCODER` | — |
+| `rust/assets/textures/m40_surveys/song_real_dem_relief.png` | `height_survey` | `1024×1024` | YES | `1024×1024` | `0.0248` / `0.0247` | `PLAN_ONLY_NO_ENCODER` | — |
 
 ---
 
@@ -137,7 +137,7 @@ Scanned `15` standalone PNG textures (`15/15` PoT-ready, **`0` non-PoT flagged**
 | `m94_lushan_white_deer_stone_gate.glb` | 64 | `16°` | 0.00 | 0.00 | `0.000°` | **PASS** |
 | `m94_yellow_crane_bronze_bell_tower.glb` | 24 | `12°` | 0.00 | 0.00 | `0.000°` | **PASS** |
 | `m96_bianhe_double_sluice_winch.glb` | 32 | `3°` | 0.00 | 0.00 | `0.000°` | **PASS** |
-| `m96_cangzhou_salt_granary_tower.glb` | 20 | `4°` | 0.00 | 0.00 | `0.000°` | **PASS** |
+| `m96_cangzhou_salt_granary_tower.glb` | 16 | `4°` | 0.00 | 0.00 | `0.000°` | **PASS** |
 | `m96_luzhou_tea_horse_relay_arch.glb` | 64 | `10°` | 0.00 | 0.00 | `0.000°` | **PASS** |
 | `m96_zigong_zhuotong_salt_derrick.glb` | 43 | `18°` | 0.00 | 0.00 | `0.000°` | **PASS** |
 

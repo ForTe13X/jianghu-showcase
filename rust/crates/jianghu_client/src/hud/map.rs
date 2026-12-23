@@ -168,7 +168,7 @@ impl Points {
     fn collect(&mut self, sim: &SimWorld, view: View, detail: bool) {
         self.0.clear();
         let mut put = |at: At, feature: Feature| self.pin(view.project(at) * RADIUS, feature);
-        if !sim.active_tomb.active_inside {
+        if !crate::tomb_render::is_subterranean_active(sim) {
             if view.district == District::Town {
                 put(qinghe::CUSTOMER, Feature::Shop);
             }
@@ -238,7 +238,10 @@ pub(super) fn update(
     }
     let w = &sim.0;
     let p = &w.player;
-    let view = View::of((p.x_mm, p.z_mm), w.active_tomb.active_inside);
+    let view = View::of(
+        (p.x_mm, p.z_mm),
+        crate::tomb_render::is_subterranean_active(w),
+    );
     if let Ok(mut img) = paper.single_mut() {
         let handle = charts.select(view.district);
         if img.image != *handle {

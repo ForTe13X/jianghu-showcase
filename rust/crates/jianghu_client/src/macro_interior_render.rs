@@ -18,7 +18,12 @@ use crate::{
     actors::{m, sim_yaw_quat},
     foliage_arch::{spawn_curved_song_roof, tiled_box_mesh},
     textures::ProceduralTextures,
-    world_render::{OverworldGroundSlab, RegionEntityScope},
+    world_render::{
+        OverworldGroundSlab, RegionEntityScope,
+        world_street_props::{
+            StreetPropAssets, spawn_cargo_cask, spawn_oil_press_vat, spawn_water_cistern,
+        },
+    },
 };
 
 /// Top-level marker on a streamed outer-region cutaway flagship interior root (`R14–R31`).
@@ -366,9 +371,7 @@ fn prop_glb_for(tex: &ProceduralTextures, kind: PropKind) -> Option<(Handle<Worl
         PropKind::StoneStupaBrazier => (tex.glb_stone_stupa_brazier.clone(), 0.94),
         PropKind::StoneLantern => (tex.glb_stone_lantern.clone(), 0.92),
         PropKind::HangingLantern | PropKind::StreetLantern => (tex.glb_song_lantern.clone(), 1.0),
-        PropKind::TimberCrate | PropKind::CargoBale => (tex.prop_market_crates.clone(), 0.96),
-        PropKind::WaterCistern => (tex.glb_water_cistern.clone(), 0.94),
-        PropKind::OilPressVat => (tex.glb_oil_press_vat.clone(), 0.94),
+        PropKind::TimberCrate => (tex.prop_market_crates.clone(), 0.96),
         PropKind::HerbDryingRack => (tex.glb_herb_drying_rack.clone(), 0.94),
         PropKind::AmphoraCluster => (tex.glb_amphora_cluster.clone(), 1.0),
         PropKind::MarketParasol => (tex.glb_market_parasol.clone(), 0.92),
@@ -389,24 +392,38 @@ pub fn spawn_macro_city_interior(
 ) -> Option<MacroInteriorSpawnSummary> {
     let spec = build_macro_city_interior(region)?;
     let mats = MacroInteriorMaterials::from_textures(tex, materials);
-    Some(spawn_macro_city_interior_spec(
+    let street_props = StreetPropAssets::build(meshes, materials, tex);
+    Some(spawn_macro_city_interior_spec_with_props(
         &spec,
         commands,
         meshes,
         &mats,
         Some(tex),
+        Some(&street_props),
     ))
 }
 
 /// Core deterministic spawner usable in both live GPU play (with `Some(tex)`) and headless ECS
 /// unit tests (`None`). All entities live under a single `RegionEntityScope(spec.region)` root
 /// so `macro_streaming.rs` LRU eviction cleanly despawns 100% of the cutaway interior.
+#[allow(dead_code)]
 pub fn spawn_macro_city_interior_spec(
     spec: &MacroCityInterior,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     mats: &MacroInteriorMaterials,
     tex: Option<&ProceduralTextures>,
+) -> MacroInteriorSpawnSummary {
+    spawn_macro_city_interior_spec_with_props(spec, commands, meshes, mats, tex, None)
+}
+
+pub(crate) fn spawn_macro_city_interior_spec_with_props(
+    spec: &MacroCityInterior,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    mats: &MacroInteriorMaterials,
+    tex: Option<&ProceduralTextures>,
+    street_props: Option<&StreetPropAssets>,
 ) -> MacroInteriorSpawnSummary {
     let region = spec.region;
     let cube_m = meshes.add(Cuboid::from_length(1.0));
@@ -846,11 +863,11 @@ pub fn spawn_macro_city_interior_spec(
                 );
             });
 
-            // 5. Grounded interior props (`InteriorPropPlacement`) using sculpted GLBs when live
-            //    or accurate Song joinery fallback meshes.
+            // 5. Grounded interior props (`InteriorPropPlacement`) using sculpted `world_street_props`
+            //    for WaterCistern/OilPressVat/CargoBale, sculpted GLBs when live, or Song joinery fallback.
             for prop in &spec.props {
                 props_spawned += 1;
-                spawn_interior_prop(root, &cube_m, &cyl_m, mats, tex, region, prop);
+                spawn_interior_prop(root, &cube_m, &cyl_m, mats, tex, street_props, region, prop);
             }
         })
         .id();
@@ -970,12 +987,14 @@ fn spawn_doorway_frame(
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_interior_prop(
     root: &mut ChildSpawnerCommands,
     cube_m: &Handle<Mesh>,
     cyl_m: &Handle<Mesh>,
     mats: &MacroInteriorMaterials,
     tex: Option<&ProceduralTextures>,
+    street_props: Option<&StreetPropAssets>,
     region: WorldRegionId,
     prop: &InteriorPropPlacement,
 ) {
@@ -985,6 +1004,28 @@ fn spawn_interior_prop(
     let rot = sim_yaw_quat(prop.yaw_u16);
     let w = (m(prop.half_w_mm) * 2.0).max(0.32);
     let d = (m(prop.half_d_mm) * 2.0).max(0.32);
+
+    // A3: Route cistern/oil-vat/cargo-bale to sculpted multi-part `world_street_props` assemblies!
+    if let Some(sp) = street_props
+        && crate::tomb_render::uses_sculpted_street_prop(prop.kind)
+    {
+        root.spawn((
+            MacroCutawayPropVis {
+                region,
+                prop_id: prop.prop_id,
+                kind: prop.kind,
+            },
+            Transform::from_xyz(px, py, pz).with_rotation(rot),
+            Visibility::Visible,
+        ))
+        .with_children(|p| match prop.kind {
+            PropKind::WaterCistern => spawn_water_cistern(p, sp),
+            PropKind::OilPressVat => spawn_oil_press_vat(p, sp),
+            PropKind::CargoBale => spawn_cargo_cask(p, sp),
+            _ => {}
+        });
+        return;
+    }
 
     if let Some(t) = tex
         && let Some((glb, sc)) = prop_glb_for(t, prop.kind)
@@ -1091,4 +1132,53 @@ fn spawn_interior_prop(
             ));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a3_cutaway_interiors_route_cistern_vat_and_cask_to_sculpted_street_props() {
+        assert!(crate::tomb_render::uses_sculpted_street_prop(
+            PropKind::WaterCistern
+        ));
+        assert!(crate::tomb_render::uses_sculpted_street_prop(
+            PropKind::OilPressVat
+        ));
+        assert!(crate::tomb_render::uses_sculpted_street_prop(
+            PropKind::CargoBale
+        ));
+
+        // Verify all 18 outer macro cities spawn cleanly and cover every cutaway room/prop
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let mats = {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            MacroInteriorMaterials::headless_default(&mut materials)
+        };
+        let mut cities = 0usize;
+        let mut total_props = 0usize;
+        for region in WorldRegionId::ALL {
+            let Some(spec) = build_macro_city_interior(region) else {
+                continue;
+            };
+            cities += 1;
+            let sum = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                let mut q = bevy::ecs::world::CommandQueue::default();
+                let s = {
+                    let mut commands = Commands::new(&mut q, world);
+                    spawn_macro_city_interior_spec(&spec, &mut commands, &mut meshes, &mats, None)
+                };
+                q.apply(world);
+                s
+            });
+            assert_eq!(sum.props_spawned, spec.props.len());
+            total_props += sum.props_spawned;
+            world.despawn(sum.root_entity);
+        }
+        assert_eq!(cities, 18);
+        assert!(total_props >= 200);
+    }
 }

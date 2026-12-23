@@ -80,6 +80,22 @@ pub fn spawn_region_imperial_convoys(
     }
 }
 
+/// Computes a waterborne vessel's world rotation by applying hydrostatic `(roll_rad, pitch_rad)`
+/// in the vessel's heading frame (`+X` forward, `+Z` starboard) BEFORE its static mesh-axis
+/// alignment `model_yaw_offset` (e.g. `SongFuchuan`'s `+FRAC_PI_2`), ensuring positive pitch always
+/// lifts the bow and positive roll always banks port-up for every ship mesh regardless of export axis.
+#[inline]
+pub fn compute_waterborne_vessel_rotation(
+    yaw_rad: f32,
+    model_yaw_offset: f32,
+    pitch_rad: f32,
+    roll_rad: f32,
+) -> Quat {
+    Quat::from_rotation_y(-yaw_rad)
+        * Quat::from_euler(EulerRot::XYZ, roll_rad, 0.0, pitch_rad)
+        * Quat::from_rotation_y(model_yaw_offset)
+}
+
 /// Synchronizes every resident imperial convoy entity with deterministic `SimWorld.empire_transit`
 /// positions, applying 4-pontoon Archimedean hydrostatic heave/pitch/roll to Grand Canal barges &
 /// maritime ships and smooth stride gait/axle sway to Silk-Road camel trains & tribute ox-carts.
@@ -139,8 +155,8 @@ pub fn sync_empire_transit_convoys(
                 _ => 0.0,
             };
             tf.translation = Vec3::new(x, base_y + draft + heave, z);
-            tf.rotation = Quat::from_rotation_y(-yaw_rad + model_yaw_offset)
-                * Quat::from_euler(EulerRot::XYZ, roll, 0.0, pitch);
+            tf.rotation =
+                compute_waterborne_vessel_rotation(yaw_rad, model_yaw_offset, pitch, roll);
         } else {
             // Smooth desert camel pacing gait or timber cart rolling axle bounce
             let bob = (ph * 2.0).sin().abs()
@@ -278,5 +294,42 @@ pub fn sync_convoy_ambush_raiders(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn t4_fuchuan_hydrostatic_pitch_and_roll_match_grain_barge_world_axes() {
+        let yaw = 0.42_f32;
+        let pitch = 0.07_f32;
+        let roll = 0.06_f32;
+
+        // GrainBarge bow faces local +X (`model_yaw_offset = 0.0`);
+        // SongFuchuan bow faces local +Z (`model_yaw_offset = +FRAC_PI_2`, since Ry(+PI/2)*Z = +X).
+        let barge_rot = compute_waterborne_vessel_rotation(yaw, 0.0, pitch, 0.0);
+        let fuchuan_rot =
+            compute_waterborne_vessel_rotation(yaw, std::f32::consts::FRAC_PI_2, pitch, 0.0);
+
+        let barge_bow = barge_rot * Vec3::X;
+        let fuchuan_bow = fuchuan_rot * Vec3::Z;
+        assert!(
+            barge_bow.y > 0.05 && (barge_bow - fuchuan_bow).length() < 1e-5,
+            "positive pitch must lift SongFuchuan bow identically to GrainBarge: barge={barge_bow:?} fuchuan={fuchuan_bow:?}"
+        );
+
+        // Starboard vector: for GrainBarge (+X fwd), starboard is +Z; for SongFuchuan (+Z fwd),
+        // Ry(+PI/2)*(-X) = +Z, so starboard is local -X. Both must bank identically on roll.
+        let barge_roll_rot = compute_waterborne_vessel_rotation(yaw, 0.0, 0.0, roll);
+        let fuchuan_roll_rot =
+            compute_waterborne_vessel_rotation(yaw, std::f32::consts::FRAC_PI_2, 0.0, roll);
+        let barge_stbd = barge_roll_rot * Vec3::Z;
+        let fuchuan_stbd = fuchuan_roll_rot * Vec3::NEG_X;
+        assert!(
+            (barge_stbd - fuchuan_stbd).length() < 1e-5 && barge_stbd.y.abs() > 0.04,
+            "positive roll must bank SongFuchuan identically to GrainBarge: barge={barge_stbd:?} fuchuan={fuchuan_stbd:?}"
+        );
     }
 }

@@ -40,6 +40,7 @@ from PIL import Image
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.art.tool_paths import find_ktx_tool, resolve_temp_dir
 from tools.settle_slope_props import run_slope_sweep_and_negative_controls
 from tools.upgrade_wave1_4_hero_glbs import (
     WAVE1_4_BEFORE_BASELINE,
@@ -57,7 +58,7 @@ PBR_KTX2_DIR = REPO_ROOT / "rust" / "assets" / "pbr"
 WAVE5_KTX2_DIR = PBR_KTX2_DIR / "wave5"
 WAVE5_KTX2_MANIFEST = WAVE5_KTX2_DIR / "ktx2_manifest.json"
 WAVE5_KTX2_MAX_TOTAL_BYTES = 8 * 1024 * 1024  # 8 MiB committed KTX2 pack budget
-DEFAULT_COOK_DIR = Path(r"E:\tmp\jianghu\m100_ktx2_cook")
+DEFAULT_COOK_DIR = resolve_temp_dir("jianghu") / "m100_ktx2_cook"
 DEFAULT_AUDIT_MD = REPO_ROOT / "reports" / "bevy_showcase" / "M100_ASSET_PBR_AUDIT.md"
 M107_AUDIT_MD = REPO_ROOT / "reports" / "bevy_showcase" / "M107_ASSET_PBR_UPGRADE_AUDIT.md"
 
@@ -72,12 +73,6 @@ SLOT_EXPECTED_VK_SHORT: dict[str, str] = {
     "orm": "BC7_UNORM",
     "normal": "BC5_UNORM",
 }
-
-KTX_BIN_CANDIDATES = [
-    Path(r"E:\Tools\ktx\bin"),
-    Path(r"H:\Tools\ktx\bin"),
-    Path(r"C:\Program Files\KTX-Software\bin"),
-]
 
 KTX2_MAGIC = b"\xabKTX 20\xbb\r\n\x1a\n"
 
@@ -154,7 +149,7 @@ def _probe_version(exe: Path | None) -> str:
 
 
 def detect_ktx_encoders(*, allow_encoders: bool = True) -> dict[str, Any]:
-    """Honestly probe availability of toktx, ktx, and ktx2check binaries."""
+    """Honestly probe availability of toktx, ktx, and ktx2check binaries via portable tool_paths."""
     if not allow_encoders:
         return {
             "available": False,
@@ -166,26 +161,9 @@ def detect_ktx_encoders(*, allow_encoders: bool = True) -> dict[str, Any]:
             "mode": "PLAN_ONLY_ENCODER_DISABLED",
         }
 
-    search_dirs: list[Path] = []
-    env_dir = os.environ.get("KTX_BIN_DIR")
-    if env_dir:
-        search_dirs.append(Path(env_dir))
-    search_dirs.extend(KTX_BIN_CANDIDATES)
-
-    def find_bin(name: str) -> Path | None:
-        for d in search_dirs:
-            cand = d / f"{name}.exe"
-            if cand.is_file():
-                return cand
-            cand_unix = d / name
-            if cand_unix.is_file():
-                return cand_unix
-        found = shutil.which(name)
-        return Path(found) if found else None
-
-    toktx = find_bin("toktx")
-    ktx = find_bin("ktx")
-    ktx2check = find_bin("ktx2check")
+    toktx = find_ktx_tool("toktx")
+    ktx = find_ktx_tool("ktx")
+    ktx2check = find_ktx_tool("ktx2check")
     avail = (toktx is not None) and (ktx is not None)
     return {
         "available": avail,
@@ -750,8 +728,8 @@ def run_full_ktx2_and_pbr_audit(
     cook_dir: Path = DEFAULT_COOK_DIR,
     allow_encoders: bool = True,
     force_cook: bool = False,
-    write_report_md: Path | None = DEFAULT_AUDIT_MD,
-    write_m107_md: Path | None = M107_AUDIT_MD,
+    write_report_md: Path | None = None,
+    write_m107_md: Path | None = None,
 ) -> dict[str, Any]:
     """Run full Wave 5A/5B + Wave 1-4 GLB + KTX2/Micro-PBR + 6-DoF Slope audit and emit reports."""
     t0 = time.perf_counter()
@@ -820,7 +798,7 @@ def run_full_ktx2_and_pbr_audit(
             seen_hashes[digest] = rec
             glb_tex_entries.append(rec)
 
-    # 4. Audit existing rust/assets/pbr/*.ktx2 headers (read-only)
+    # 4. Audit existing rust/assets/pbr/*.ktx2 and optional pbr/portable/*.ktx2 headers (read-only)
     existing_pbr_summary: dict[str, Any] = {
         "total_files": 0,
         "valid_ktx2": 0,
@@ -829,8 +807,18 @@ def run_full_ktx2_and_pbr_audit(
         "format_counts": {},
         "total_bytes": 0,
     }
-    if PBR_KTX2_DIR.is_dir():
-        for kp in sorted(PBR_KTX2_DIR.glob("*.ktx2")):
+    pbr_scan_dirs = [PBR_KTX2_DIR]
+    portable_pbr_dir = PBR_KTX2_DIR / "portable"
+    if portable_pbr_dir.is_dir():
+        pbr_scan_dirs.append(portable_pbr_dir)
+    seen_pbr_names: set[str] = set()
+    for scan_dir in pbr_scan_dirs:
+        if not scan_dir.is_dir():
+            continue
+        for kp in sorted(scan_dir.glob("*.ktx2")):
+            if kp.name in seen_pbr_names:
+                continue
+            seen_pbr_names.add(kp.name)
             existing_pbr_summary["total_files"] += 1
             try:
                 hdr = parse_ktx2_header(kp)
@@ -1239,20 +1227,32 @@ def render_m107_audit_markdown(m: dict[str, Any]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="M100/M107 KTX2 BC7/BC5 Cooker & Micro-PBR Texture Auditor")
-    parser.add_argument("--audit", action="store_true", help="Run full M100+M107 audit and write Markdown audit reports")
+    parser.add_argument(
+        "--audit",
+        action="store_true",
+        help="Run full read-only M100+M107 audit (pass --write-reports to update tracked Markdown reports)",
+    )
+    parser.add_argument(
+        "--write-reports",
+        action="store_true",
+        help="Opt-in: write updated M100 & M107 Markdown audit reports to --report-md / --m107-md",
+    )
     parser.add_argument("--no-encode", action="store_true", help="Skip toktx/ktx execution and emit deterministic cook plan only")
     parser.add_argument("--force-cook", action="store_true", help="Force re-encoding all KTX2 files ignoring SHA-256 cache")
-    parser.add_argument("--cook-dir", type=str, default=str(DEFAULT_COOK_DIR), help="Staging directory for cooked KTX2 files (must be on E:)")
-    parser.add_argument("--report-md", type=str, default=str(DEFAULT_AUDIT_MD), help="Path to output M100 Markdown audit report")
-    parser.add_argument("--m107-md", type=str, default=str(M107_AUDIT_MD), help="Path to output M107 Markdown audit report")
+    parser.add_argument("--cook-dir", type=str, default=str(DEFAULT_COOK_DIR), help="Staging directory for cooked KTX2 files (off-C:)")
+    parser.add_argument("--report-md", type=str, default=str(DEFAULT_AUDIT_MD), help="Path to output M100 Markdown audit report (requires --write-reports)")
+    parser.add_argument("--m107-md", type=str, default=str(M107_AUDIT_MD), help="Path to output M107 Markdown audit report (requires --write-reports)")
     args = parser.parse_args(argv)
+
+    write_m100 = Path(args.report_md) if (args.write_reports and args.report_md) else None
+    write_m107 = Path(args.m107_md) if (args.write_reports and args.m107_md) else None
 
     manifest = run_full_ktx2_and_pbr_audit(
         cook_dir=Path(args.cook_dir),
         allow_encoders=not args.no_encode,
         force_cook=args.force_cook,
-        write_report_md=Path(args.report_md) if args.report_md else None,
-        write_m107_md=Path(args.m107_md) if args.m107_md else None,
+        write_report_md=write_m100,
+        write_m107_md=write_m107,
     )
     s = manifest["summary"]
     enc = manifest["encoders"]
@@ -1269,10 +1269,10 @@ def main(argv: list[str] | None = None) -> int:
         f"slope_6dof={s['slope_6dof_all_pass']}"
     )
     print(f"[m107_ktx2_pbr] Manifest -> {manifest['manifest_path']}")
-    if args.report_md:
-        print(f"[m107_ktx2_pbr] M100 Audit MD -> {args.report_md}")
-    if args.m107_md:
-        print(f"[m107_ktx2_pbr] M107 Audit MD -> {args.m107_md}")
+    if write_m100 is not None:
+        print(f"[m107_ktx2_pbr] M100 Audit MD -> {write_m100}")
+    if write_m107 is not None:
+        print(f"[m107_ktx2_pbr] M107 Audit MD -> {write_m107}")
     return 0 if s["overall_pass"] else 1
 
 

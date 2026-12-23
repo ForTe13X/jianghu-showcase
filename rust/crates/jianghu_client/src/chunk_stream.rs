@@ -798,7 +798,7 @@ pub fn sync_continent_chunk_streamer(
     mut st: ResMut<ContinentChunkStreamer>,
 ) {
     let sim = &sim_res.0;
-    if sim.active_tomb.active_inside {
+    if crate::tomb_render::is_subterranean_active(sim) {
         return;
     }
     let px_m = sim.player.x_mm as f32 * 0.001;

@@ -75,6 +75,62 @@ pub fn eval_m83_balcony_collapse(collapsed: bool, collapse_ticks: u16) -> (f32, 
     (drop_y, pitch, sc)
 }
 
+const LUOYANG_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-24.0, 7.5, 0u8, 1.50f32, 0.4f32),
+    (-10.5, 6.2, 0, 1.44, 1.2),
+    (10.5, 6.2, 0, 1.48, 2.1),
+    (25.0, 7.2, 0, 1.56, 3.0),
+    (26.5, 19.5, 1, 1.46, 0.8),
+    (-25.5, 20.0, 1, 1.42, 2.5),
+    (-20.0, -7.8, 2, 1.54, 0.6),
+    (20.0, -7.8, 2, 1.58, 1.9),
+    (-30.0, -9.5, 3, 1.52, 2.8),
+    (30.0, -9.5, 3, 1.50, 0.3),
+    (-16.0, 26.0, 2, 1.56, 1.4),
+    (16.0, 26.0, 2, 1.60, 2.2),
+];
+
+const YANGZHOU_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-12.2, 23.0, 0u8, 1.56f32, 0.4f32),
+    (-12.2, 0.5, 0, 1.50, 1.5),
+    (-12.2, -19.5, 0, 1.54, 2.3),
+    (12.2, 24.0, 0, 1.52, 0.9),
+    (12.2, -20.5, 0, 1.58, 2.8),
+    (-26.5, 15.0, 1, 1.46, 0.6),
+    (-26.5, -6.0, 1, 1.44, 2.0),
+    (27.5, 18.0, 1, 1.48, 1.2),
+    (27.5, -14.0, 2, 1.52, 2.6),
+    (-28.0, -24.0, 2, 1.56, 0.3),
+];
+
+const YANYUN_TREES: &[(f32, f32, u8, f32, f32)] = &[
+    (-26.5, -5.0, 2u8, 1.50f32, 0.5f32),
+    (-28.0, 14.0, 3, 1.54, 1.7),
+    (28.0, -6.0, 2, 1.52, 2.4),
+    (27.5, 11.5, 3, 1.48, 0.9),
+    (33.0, 2.0, 2, 1.56, 1.8),
+    (36.0, 15.0, 3, 1.52, 0.6),
+    (-18.0, 25.0, 2, 1.58, 1.3),
+    (18.0, 25.0, 2, 1.56, 2.8),
+    (-32.0, -23.0, 3, 1.60, 0.4),
+    (32.0, -23.0, 3, 1.60, 2.1),
+    (8.0, 29.0, 2, 1.48, 1.1),
+    (-8.0, 29.0, 3, 1.48, 2.5),
+];
+
+/// Authoritative `(center_xz, local_tree_specs)` table for Wave-2 outer regions (`R17–R19`).
+#[cfg(test)]
+pub(crate) fn macro_city_tree_specs(
+    region: WorldRegionId,
+) -> Option<crate::botaniq_flora::MacroCityTreeTable> {
+    match region {
+        WorldRegionId::LuoyangLongmen => Some(((-1_450.0, -1_600.0), LUOYANG_TREES)),
+        WorldRegionId::YangzhouCanal => Some(((2_100.0, 650.0), YANGZHOU_TREES)),
+        WorldRegionId::YanyunPass => Some(((-650.0, -3_900.0), YANYUN_TREES)),
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_wave2_single_region(
     target: WorldRegionId,
@@ -241,6 +297,14 @@ pub fn spawn_wave2_single_region(
                       kind: u8,
                       scale: f32,
                       yaw: f32| {
+        if crate::botaniq_flora::flora_blocked_by_macro_interior(
+            reg,
+            x,
+            z,
+            crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+        ) {
+            return;
+        }
         let (th, ch, lm) = match kind {
             0 => (&willow_trunk_h, &willow_canopy_h, &willow_leaf_mat),
             1 => (&peach_trunk_h, &peach_canopy_h, &peach_leaf_mat),
@@ -460,6 +524,14 @@ pub fn spawn_wave2_single_region(
             .iter()
             .enumerate()
         {
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                cx + px,
+                cz + pz,
+                crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+            ) {
+                continue;
+            }
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
@@ -482,6 +554,14 @@ pub fn spawn_wave2_single_region(
             .iter()
             .enumerate()
             {
+                if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                    reg,
+                    cx + px + fx,
+                    cz + pz + fz,
+                    crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+                ) {
+                    continue;
+                }
                 commands.spawn((
                     OverworldGroundSlab,
                     RegionEntityScope(reg),
@@ -496,20 +576,7 @@ pub fn spawn_wave2_single_region(
         }
 
         // Mature Song willows, peach trees, pines & lush understory tufts framing Yi River & gardens
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-24.0, 7.5, 0u8, 1.50f32, 0.4f32),
-            (-10.5, 6.2, 0, 1.44, 1.2),
-            (10.5, 6.2, 0, 1.48, 2.1),
-            (25.0, 7.2, 0, 1.56, 3.0),
-            (26.5, 19.5, 1, 1.46, 0.8),
-            (-25.5, 20.0, 1, 1.42, 2.5),
-            (-20.0, -7.8, 2, 1.54, 0.6),
-            (20.0, -7.8, 2, 1.58, 1.9),
-            (-30.0, -9.5, 3, 1.52, 2.8),
-            (30.0, -9.5, 3, 1.50, 0.3),
-            (-16.0, 26.0, 2, 1.56, 1.4),
-            (16.0, 26.0, 2, 1.60, 2.2),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in LUOYANG_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for i in 0..24usize {
@@ -517,7 +584,14 @@ pub fn spawn_wave2_single_region(
             let r = 27.0 + (i % 4) as f32 * 4.5;
             let ux = cx + ang.cos() * r;
             let uz = cz + ang.sin() * r * 0.88;
-            if (uz - cz).abs() < 6.0 {
+            if (uz - cz).abs() < 6.0
+                || crate::botaniq_flora::flora_blocked_by_macro_interior(
+                    reg,
+                    ux,
+                    uz,
+                    crate::botaniq_flora::MACRO_INTERIOR_TUFT_MARGIN_M,
+                )
+            {
                 continue;
             }
             commands.spawn((
@@ -780,24 +854,21 @@ pub fn spawn_wave2_single_region(
         }
 
         // Iconic Yangzhou weeping willows & peach blossoms lining the Grand Canal embankments!
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-12.2, 23.0, 0u8, 1.56f32, 0.4f32),
-            (-12.2, 0.5, 0, 1.50, 1.5),
-            (-12.2, -19.5, 0, 1.54, 2.3),
-            (12.2, 24.0, 0, 1.52, 0.9),
-            (12.2, -20.5, 0, 1.58, 2.8),
-            (-26.5, 15.0, 1, 1.46, 0.6),
-            (-26.5, -6.0, 1, 1.44, 2.0),
-            (27.5, 18.0, 1, 1.48, 1.2),
-            (27.5, -14.0, 2, 1.52, 2.6),
-            (-28.0, -24.0, 2, 1.56, 0.3),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in YANGZHOU_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for i in 0..22usize {
             let side = if i % 2 == 0 { -1.0 } else { 1.0 };
             let ux = cx + side * (29.0 + (i % 3) as f32 * 4.2);
             let uz = cz - 30.0 + (i as f32) * 2.8;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                ux,
+                uz,
+                crate::botaniq_flora::MACRO_INTERIOR_TUFT_MARGIN_M,
+            ) {
+                continue;
+            }
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
@@ -1023,20 +1094,7 @@ pub fn spawn_wave2_single_region(
         ));
 
         // Hardy Northern alpine pines, cliff cypresses & golden-dry steppe grass tufts (dense frontier ecology!)
-        for &(tx, tz, kind, sc, yaw) in &[
-            (-26.5, -5.0, 2u8, 1.50f32, 0.5f32),
-            (-28.0, 14.0, 3, 1.54, 1.7),
-            (28.0, -6.0, 2, 1.52, 2.4),
-            (27.5, 11.5, 3, 1.48, 0.9),
-            (33.0, 2.0, 2, 1.56, 1.8),
-            (36.0, 15.0, 3, 1.52, 0.6),
-            (-18.0, 25.0, 2, 1.58, 1.3),
-            (18.0, 25.0, 2, 1.56, 2.8),
-            (-32.0, -23.0, 3, 1.60, 0.4),
-            (32.0, -23.0, 3, 1.60, 2.1),
-            (8.0, 29.0, 2, 1.48, 1.1),
-            (-8.0, 29.0, 3, 1.48, 2.5),
-        ] {
+        for &(tx, tz, kind, sc, yaw) in YANYUN_TREES {
             spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
         }
         for i in 0..24usize {
@@ -1044,6 +1102,14 @@ pub fn spawn_wave2_single_region(
             let r = 27.5 + (i % 4) as f32 * 4.5;
             let ux = cx + ang.cos() * r;
             let uz = cz + 4.0 + ang.sin() * r * 0.85;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                ux,
+                uz,
+                crate::botaniq_flora::MACRO_INTERIOR_TUFT_MARGIN_M,
+            ) {
+                continue;
+            }
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),

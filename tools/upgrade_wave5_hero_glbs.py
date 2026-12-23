@@ -42,15 +42,15 @@ from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODELS_ROOT = REPO_ROOT / "rust" / "assets" / "models"
-TEX_CACHE_DIR = Path(r"E:\tmp\jianghu\m100_wave5_pbr_tex")
-PREVIEW_DIR = Path(r"E:\tmp\jianghu\m100_previews")
 
-BLENDER_CANDIDATES = [
-    Path(r"E:\Tools\blender\blender-5.3.0-windows-x64\blender.exe"),
-    Path(r"H:\Dev\Blender\blender-5.3.0\blender.exe"),
-    Path(r"E:\Tools\Blender\blender.exe"),
-    Path(r"E:\blender\blender.exe"),
-]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools.art.tool_paths import find_blender as _resolve_blender_path, resolve_temp_dir
+
+_TEMP_ROOT = resolve_temp_dir("jianghu")
+TEX_CACHE_DIR = _TEMP_ROOT / "m100_wave5_pbr_tex"
+PREVIEW_DIR = _TEMP_ROOT / "m100_previews"
 
 # Exact verified BEFORE baseline measured directly from the pre-M100 M94/M96 GLBs
 # (origin/main M97 114c2345). Used as immutable reference for AR7 bounding-box parity
@@ -170,13 +170,8 @@ _GLTF_TYPE_COMPONENTS: dict[str, int] = {
 
 
 def find_blender() -> str | None:
-    env_b = os.environ.get("BLENDER_EXE")
-    if env_b and Path(env_b).exists():
-        return env_b
-    for cand in BLENDER_CANDIDATES:
-        if cand.exists():
-            return str(cand)
-    return shutil.which("blender")
+    found = _resolve_blender_path()
+    return str(found) if found is not None else None
 
 
 def read_glb_chunks(path: Path) -> tuple[dict[str, Any], bytes, int]:

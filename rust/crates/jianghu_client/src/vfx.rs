@@ -2916,8 +2916,8 @@ pub fn drain_and_spawn_vfx(
                 );
                 let ground = Vec3::new(
                     pos.x,
-                    if sim.active_tomb.active_inside {
-                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+                        m(floor_mm) + 0.08
                     } else {
                         pos.y.max(0.08)
                     },
@@ -2998,8 +2998,8 @@ pub fn drain_and_spawn_vfx(
                 );
                 let ground = Vec3::new(
                     pos.x,
-                    if sim.active_tomb.active_inside {
-                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+                        m(floor_mm) + 0.08
                     } else {
                         pos.y.max(0.08)
                     },
@@ -3079,8 +3079,8 @@ pub fn drain_and_spawn_vfx(
                 );
                 let ground = Vec3::new(
                     pos.x,
-                    if sim.active_tomb.active_inside {
-                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+                        m(floor_mm) + 0.08
                     } else {
                         pos.y.max(0.08)
                     },
@@ -3143,7 +3143,15 @@ pub fn drain_and_spawn_vfx(
                     0.92,
                     true,
                 );
-                let ground = Vec3::new(pos.x, pos.y.max(0.10), pos.z);
+                let ground = Vec3::new(
+                    pos.x,
+                    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+                        m(floor_mm) + 0.10
+                    } else {
+                        pos.y.max(0.10)
+                    },
+                    pos.z,
+                );
                 for tier in 0..3 {
                     commands.spawn((
                         Mesh3d(assets.ring_razor.clone()),
@@ -3229,8 +3237,8 @@ pub fn drain_and_spawn_vfx(
                 // ascending inside a custom WESL Mode-6 domain-warped volumetric swirling storm tornado!
                 let ground = Vec3::new(
                     pos.x,
-                    if sim.active_tomb.active_inside {
-                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+                        m(floor_mm) + 0.08
                     } else {
                         pos.y.max(0.08)
                     },
@@ -3336,8 +3344,8 @@ pub fn drain_and_spawn_vfx(
                 // Mode-6 volumetric fire/frost/lightning/jade plume + shockwave ring
                 let ground = Vec3::new(
                     pos.x,
-                    if sim.active_tomb.active_inside {
-                        m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.08
+                    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+                        m(floor_mm) + 0.08
                     } else {
                         pos.y.max(0.08)
                     },
@@ -4025,8 +4033,9 @@ pub fn tick_vfx_and_pools(
             continue;
         }
         let r = m(f.radius_mm).max(1.2);
-        let field_base_y = if sim.active_tomb.active_inside {
-            m(jianghu_world::TOMB_FLOOR_Y_MM) + 0.09
+        let field_base_y = if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim)
+        {
+            m(floor_mm) + 0.09
         } else {
             m(sim
                 .scene
@@ -4609,8 +4618,8 @@ pub fn sync_boss_telegraphs(
         };
         let r = m(tg.radius_mm).max(0.8);
         let prog = (f32::from(tg.age_ticks) / f32::from(tg.windup_ticks.max(1))).clamp(0.0, 1.0);
-        let ground_y = if sim.active_tomb.active_inside {
-            m(jianghu_world::TOMB_FLOOR_Y_MM)
+        let ground_y = if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+            m(floor_mm)
         } else {
             m(sim.scene.terrain_height_at(tg.x_mm, tg.z_mm, 50_000).0)
         };

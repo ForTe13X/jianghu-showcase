@@ -6,10 +6,10 @@
   "assets": [
     {
       "file": "song_fuchuan_junk.glb",
-      "size_kib": 204.4,
-      "triangles": 1264,
-      "vertices": 1976,
-      "packed_images": 2,
+      "size_kib": 1708.2,
+      "triangles": 6906,
+      "vertices": 10732,
+      "packed_images": 12,
       "bake_s": 0.83
     },
     {
@@ -30,10 +30,10 @@
     },
     {
       "file": "harbor_crane_and_cargo.glb",
-      "size_kib": 134.4,
-      "triangles": 728,
-      "vertices": 1102,
-      "packed_images": 2,
+      "size_kib": 930.6,
+      "triangles": 1532,
+      "vertices": 2258,
+      "packed_images": 8,
       "bake_s": 0.83
     }
   ]

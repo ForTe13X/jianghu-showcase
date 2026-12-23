@@ -17,49 +17,49 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu M112 key metrics: 31/31 regions across 23/23 circuits (100% Full 3D, AR7 86/86), 89.4% Report-70 honest completion, Grade S critics and Critic Advanced V3, 0.073 ms 20M empire step and 723 Rust tests" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu M113 key metrics: 31/31 regions across 23/23 circuits (100% Full 3D, 18-city cutaways), 89.4% Report-70 honest completion, Grade S critics and 60s 1080p tour, 0.073 ms 20M empire step and 752 Rust tests" width="100%" />
   </picture>
 </p>
 
 <p align="center">
-  <img src="docs/media/showcase-hero.gif" alt="Jianghu CinemaScope highlight reel: Stormveil Citadel Raid twin emerald dragons, Underground Tomb-City 3-mirror optical beam GI, Qinghe Winehouse Tyndall shafts, Lin'an West Lake lantern-boats, Companion Squad bridge crossing, and Mount Tai sword-array ultimate" width="880" />
+  <img src="docs/media/showcase-hero.gif" alt="Jianghu M113 live 1080p Guoman exploration highlight reel: Qinghe Long Street and Winehouse cutaway, Qingzhou overland horse highway and Creek-Bridge, West Lake lantern skiff and Fuchuan, Jingdezhen M102 outer-city cutaway, and 100% Song Empire Atlas" width="880" />
 </p>
 
-> **Snapshot:** Active development runs in private `ForTe13X/Jianghu` and syncs here on `main`. Full-resolution `M112` stills, contact sheets &amp; `1080p` reels live on [**Release `showcase-2026-12-22-m112`**](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-22-m112).
+> **Snapshot:** Active development runs in private `ForTe13X/Jianghu` and syncs here on `main`. Full `1080p` `60s` `M113` exploration reel, stills &amp; proof sheet live on [**Release `showcase-2026-12-22-m113`**](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-22-m113).
 
 ---
 
 ## Gallery
 
-Direct Vulkan captures from the native Rust/Bevy client (`0` shader/runtime errors, **`95.18 / 100` 12-Discipline Grade `S`**, **`94.0 / 100` Visual SOTA `S`**, **`89.4%` Report-70 Honest**).
+Live `M113` Vulkan captures from the native Rust/Bevy client (**`31 / 31` regions**, **`95.18 / 100` 12-Discipline Grade `S`**, **`89.4%` Report-70 Honest**). Retired legacy `M81–M112` media remain archived on GitHub Releases.
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/media/showcase-m112-guoman-craft.gif" alt="M112 Qinghe Long Street Guoman Huijuan to Song Photoreal split wipe, Pingjiang Tu ink-scroll minimap, Heluo ink-wash story scrim, and Yuelu and Jianmen cutscene plates" width="100%" />
+      <img src="docs/media/showcase-m113-qinghe-cutaway.gif" alt="M113 live walkthrough of Qinghe Long Street into the glowing two-floor Winehouse cutaway interior and across Hongqiao crimson bridge" width="100%" />
       <br />
-      <strong><code>M112</code> Guoman Huijuan ↔ Photoreal &amp; Story Scrim</strong><br />
-      Zero-recompile <code>[Ctrl+F8]</code> ink-wash rendering, 31-region <em>Pingjiang Tu</em> minimap, and Heluo branching plates.
+      <strong>Qinghe Long Street, Winehouse Cutaway &amp; Hongqiao</strong><br />
+      Seamless street-to-interior walk, bridge ground-snap, canal boats, sculpted casks, and <em>Pingjiang Tu</em> minimap.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/media/showcase-m97-empire100-dualview.gif" alt="100% Song Empire 23/23 circuits and 31/31 playable regions with ISO Cutaway to ArchViz F10 toggle, Zigong salt well, Dunhuang bazaar, and Su Causeway lantern boats" width="100%" />
+      <img src="docs/media/showcase-m113-highway-skiff.gif" alt="M113 mounted horse and coach highway across Creek-Bridge and autumn maples followed by West Lake Su Causeway skiff crossing past Fuchuan" width="100%" />
       <br />
-      <strong><code>100%</code> Empire (<code>31 / 31</code>) &amp; ISO ↔ ArchViz <code>[F10]</code></strong><br />
-      All 23 circuits in Full 3D (<code>AR7 86/86</code>), <code>&lt;= 3</code> GPU LRU streaming, and live SRTM <code>[M]</code> Atlas.
+      <strong>Overland Horse Highway &amp; West Lake Skiff</strong><br />
+      Unified mounted/coach traversal across Creek-Bridge into live skiff helming across Su Causeway.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/media/showcase-companions-raids.gif" alt="Companion Squad co-op formation, Stormveil Citadel Raid twin dragons and light-sword array, frost shatter, and Mount Tai ultimate" width="100%" />
+      <img src="docs/media/showcase-m113-outer-cities.gif" alt="M113 Jingdezhen Imperial Kilns, flora-cleared M102 outer-city cutaway interior, F10 ArchViz perspective horizon, and 100% Song Empire Atlas" width="100%" />
       <br />
-      <strong>Companion Squads, Citadel Raid &amp; <code>16</code> Bosses</strong><br />
-      Fixed-point squad pathing, co-op combos, 6-tier posture ACT duels, and 10 outer-circuit bosses.
+      <strong>Outer-City Cutaways, <code>[F10]</code> ArchViz &amp; <code>[M]</code> Atlas</strong><br />
+      18/18 outer-city flora-cleared cutaways, live <code>[F10]</code> perspective toggle, and zero-overlap 23-circuit Atlas.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/media/showcase-gi-tombs-interiors.gif" alt="AFTERLIGHT 5-bounce 6-lobe interior GI in Qinghe Winehouse, Jimenez IGN volumetric shafts, Underground Tomb-City 3-mirror optical relay puzzle, and Tomb Guardian boss" width="100%" />
+      <img src="docs/media/showcase-m113-guoman-story.gif" alt="M113 Guoman Huijuan to Song Photoreal split wipe, Heluo ink-wash branching story scrim, and Yuelu and Jianmen cutscene plates" width="100%" />
       <br />
-      <strong>AFTERLIGHT 6-Lobe GI &amp; Tomb Optical Relays</strong><br />
-      5-bounce interior GI, volumetric skylight shafts, weathered Song PBR, and subterranean mirror puzzles.
+      <strong>Guoman ↔ Photoreal <code>[Ctrl+F8]</code> &amp; Story Scrim</strong><br />
+      Zero-recompile ink-wash rendering, Heluo branching choices over live scrim, and hand-painted plates.
     </td>
   </tr>
 </table>
@@ -67,19 +67,19 @@ Direct Vulkan captures from the native Rust/Bevy client (`0` shader/runtime erro
 <table>
   <tr>
     <td width="33.3%" align="center" valign="top">
-      <img src="docs/media/m112-qinghe-guoman.jpg" alt="M112 Qinghe Long Street in Guoman Huijuan mode with Pingjiang Tu minimap, arched bridge, canal boats, sculpted casks, and flying egrets" width="100%" />
+      <img src="docs/media/m113-qinghe-street.jpg" alt="M113 Qinghe Long Street live Guoman Huijuan capture with Pingjiang Tu minimap and market stalls" width="100%" />
       <br />
-      <sub><em>Qinghe Long Street · Guoman &amp; Pingjiang Tu</em></sub>
+      <sub><em>Qinghe Long Street · Guoman Huijuan</em></sub>
     </td>
     <td width="33.3%" align="center" valign="top">
-      <img src="docs/media/m112-guoman-story.jpg" alt="M112 Heluo branching encounter over darkened Qinghe scrim with ink-wash cutscene plate and Lin Wan portrait" width="100%" />
+      <img src="docs/media/m113-jingdezhen-cutaway.jpg" alt="M113 Jingdezhen M102 outer-city cutaway interior with kiln and flora clearance" width="100%" />
+      <br />
+      <sub><em>Jingdezhen · M102 Outer-City Cutaway</em></sub>
+    </td>
+    <td width="33.3%" align="center" valign="top">
+      <img src="docs/media/m113-guoman-story.jpg" alt="M113 Heluo branching encounter over darkened Qinghe scrim with ink-wash cutscene plate and Lin Wan portrait" width="100%" />
       <br />
       <sub><em>Heluo Branching Story · Ink-Wash Scrim</em></sub>
-    </td>
-    <td width="33.3%" align="center" valign="top">
-      <img src="docs/media/m112-yuelu-plate.jpg" alt="M112 Yuelu Academy Stele Duel hand-painted Guoman ink-wash cutscene plate" width="100%" />
-      <br />
-      <sub><em>Yuelu Stele Duel · Guoman Cutscene Plate</em></sub>
     </td>
   </tr>
 </table>
@@ -92,17 +92,17 @@ Direct Vulkan captures from the native Rust/Bevy client (`0` shader/runtime erro
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/critics-benchmarks-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/critics-benchmarks-light.svg">
-    <img src="docs/charts/critics-benchmarks-light.svg" alt="Jianghu M112 12-Discipline Critic scores, Critic Advanced V3, Zen 5 kernel speedups, and 60 Hz runtime telemetry" width="100%" />
+    <img src="docs/charts/critics-benchmarks-light.svg" alt="Jianghu M113 12-Discipline Critic scores, Critic Advanced V3, Zen 5 kernel speedups, and 60 Hz runtime telemetry" width="100%" />
   </picture>
 </p>
 
-- **Stage-2 Unification (`M112`, `8 / 8` wired):** `M105` 8-chapter campaign, `M106` outer bosses &amp; cutaway crypts, `M49` imperial exams, `WorldSaveSnapshot v2`, pure-integer `u64::isqrt` &amp; `BTreeMap` determinism, and clean-clone procedural PBR (`unavailable = 0`).
-- **Craft, Feel &amp; Accessibility (`ADV-01..07`):** 31-region *Pingjiang Tu* minimap, 72j rig + `APose45`, 70-icon `WuxiaIconAtlas`, sculpted street props &amp; roof-clearing egrets, 6-tick input buffer/coyote time, 12% LOD/chunk hysteresis, ±9% SFX jitter, smooth BGM ducking, and `[O]` WCAG 2.2 controls.
+- **Traversal, Cutaways &amp; Asset Craft (`M113`):** 18/18 outer-city `M102` cutaway interiors (`3.2 m` flora clearance), unified `M106`/`M88` subterranean crypts, Hongqiao &amp; Creek-Bridge grounding, unified horse/coach/skiff traversal, grounded relic trestles, and `256 px` PoT PBR across 13 Song GLBs.
+- **Stage-2 Unification &amp; Accessibility (`M112`):** `8/8` wired campaign, outer bosses, imperial exams &amp; `WorldSaveSnapshot v2`, pure-integer `u64::isqrt`/`BTreeMap` determinism, 31-region *Pingjiang Tu* minimap, clean-clone PBR fallbacks (`unavailable = 0`), ±9% SFX jitter, smooth BGM ducking, and `[O]` WCAG 2.2 options.
 - **ZeroClip &amp; Empirical World (`9 / 9` Domain `98.1%`):** Live `60 Hz` skinned `TriangleBvh` + `FurnAffordanceSDF` (`64` actors `97.55 → 0.000 mm` in **`260 µs`**), SRTM DEM (`5,530 m`), 1080 CE `15.89M` census, and *Yingzao Fashi* DSM FEM (`min_FoS = 9.24`).
-- **Deterministic Scale &amp; Verification:** `20M` Empire / `100K` SoA in **`0.073 ms/tick`** (`99.6%` 60 Hz headroom), **`723`** Rust tests (`0` warnings) + **`604`** Python tests, **`21 / 21`** monotonic ratchet, and **`29`-rule Critic Advanced V3**.
+- **Deterministic Scale &amp; Verification:** `20M` Empire / `100K` SoA in **`0.073 ms/tick`** (`99.6%` 60 Hz headroom), **`752`** Rust tests (`0` warnings) + **`615`** Python tests, **`21 / 21`** monotonic ratchet, and **`29`-rule Critic Advanced V3**.
 
 <details>
-<summary><strong>Report-70 Honest Completion Ledger (<code>M112</code> · <code>89.4%</code> Net · Hash <code>52bf21ab222f8b9b</code>)</strong></summary>
+<summary><strong>Report-70 Honest Completion Ledger (<code>89.4%</code> Net · Hash <code>52bf21ab222f8b9b</code>)</strong></summary>
 
 <br />
 
@@ -139,10 +139,10 @@ Direct Vulkan captures from the native Rust/Bevy client (`0` shader/runtime erro
 
 | Dimension | **Jianghu (行者江湖)** | AAA Wuxia RPGs | Indie Wuxia | Soulslikes |
 | :--- | :--- | :--- | :--- | :--- |
-| **World** | **`23/23` circuits (`100%` 3D) · `31/31` regions** + 16 Bosses | Curated hubs | Node maps | Handcrafted zones |
+| **World** | **`23/23` circuits (`100%` 3D) · `31/31` regions** + 18-city cutaways | Curated hubs | Node maps | Handcrafted zones |
 | **Physics &amp; Art** | **Posture ACT + `260 µs` ZeroClip BVH + Guoman ↔ Photoreal** | UE5 melee | 2D / turn-based | Stamina melee |
 | **Verification** | **`9/9` Domain (`98.1%`) · `12/12` S · `29` Critic V3 · `89.4%` R70** | Manual QA | Manual QA | Manual QA |
-| **Runtime** | **Pure Rust/Bevy (`723` tests), `0.073 ms` SoA, `$0` offline** | Commercial | Commercial | Commercial |
+| **Runtime** | **Pure Rust/Bevy (`752` tests), `0.073 ms` SoA, `$0` offline** | Commercial | Commercial | Commercial |
 
 ---
 
@@ -154,7 +154,7 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 # Launch interactive Bevy 0.20 client (ZH-default ISO + Guoman Huijuan)
 ./tools/bevy_dev.ps1 -Action Play -Release
 
-# Verify formatting, 723 release tests, clippy -D warnings, and governance gates
+# Verify formatting, 752 release tests, clippy -D warnings, and governance gates
 ./tools/bevy_dev.ps1 -Action Verify -Release
 python tools/check_progress_sync.py --verify-wiring
 ```
@@ -166,16 +166,15 @@ python tools/check_progress_sync.py --verify-wiring
 ## Archive
 
 <details>
-<summary><strong><code>M112</code> Proof Sheet, Live Festival Demo &amp; Release Archive</strong></summary>
+<summary><strong><code>M113</code> Proof Sheet &amp; Release Archive</strong></summary>
 
 <br />
 
-![M112 6-panel proof sheet: Qinghe Guoman and Photoreal, Heluo story scrim, Yuelu and Jianmen cutscene plates, and zero-overlap 100% Northern Song Empire Atlas](docs/media/showcase-m112-sheet.jpg)
+![M113 6-panel proof sheet: Qinghe Long Street Guoman, Southern Canal and Willow Boats, Market Emporium Archway, Jingdezhen M102 Cutaway Interior, Imperial Porcelain Kilns, and Zero-Overlap 100% Northern Song Empire Atlas](docs/media/showcase-m113-sheet.jpg)
 
-![Living Festivals and Live F12 Resident Anatomy HUD](docs/media/showcase-festivals-anatomy-hud.gif)
-
-- **Latest (`M112`, [`showcase-2026-12-22-m112`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-22-m112)):** Full-res `1080p` `M112` Guoman/Photoreal/Story stills, 6-panel proof sheet, `UNIFIED_PROGRESS_SNAPSHOT.json` &amp; `SHA256SUMS.txt`
+- **Latest (`M113`, [`showcase-2026-12-22-m113`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-22-m113)):** Uncut `60s` `1080p` `M113` Long Exploration Odyssey MP4, 6-panel proof sheet, `1080p` stills, `UNIFIED_PROGRESS_SNAPSHOT.json` &amp; `SHA256SUMS.txt`
 - **Previous:**
+  [`m112`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-22-m112) ·
   [`m110`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-18-m110) ·
   [`m93`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m93) ·
   [`m92`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m92) ·

@@ -169,6 +169,51 @@ pub const SFX_PITCH_MAX_SPEED: f32 = 1.09;
 
 /// Baseline authored linear BGM gain before master volume and ducking attenuation.
 pub const LIVE_BGM_BASE_GAIN: f32 = 0.85;
+/// Baseline linear gain for the outdoor M78 multi-biome nature ambient bed.
+pub const LIVE_BIOME_BASE_GAIN: f32 = 0.36;
+/// Indoor acoustics attenuation multiplier on outdoor ambient beds (`~ -4.2 dB`).
+pub const INDOOR_AMBIENCE_GAIN_MUL: f32 = 0.62;
+/// Subterranean tomb / M106 secret crypt attenuation multiplier on surface ambient beds (`~ -6.4 dB`).
+pub const SUBTERRANEAN_AMBIENCE_GAIN_MUL: f32 = 0.48;
+/// Target linear gain for stereo wooden-hull water-lap ambience while aboard a painted skiff.
+pub const BOAT_WATER_LAP_BASE_GAIN: f32 = 0.32;
+/// Gentle shoreline water-lap gain when standing outdoors on the West Lake pier/causeway.
+pub const WEST_LAKE_SHORE_LAP_GAIN: f32 = 0.14;
+
+/// Returns the deterministic outdoor-ambience attenuation multiplier for indoor cutaway rooms
+/// (`0.62`) and subterranean tombs/M106 crypts (`0.48`), or `1.0` in open air (`T5`).
+#[inline]
+#[must_use]
+pub const fn indoor_acoustics_gain_mul(is_indoors: bool, in_subterranean: bool) -> f32 {
+    if in_subterranean {
+        SUBTERRANEAN_AMBIENCE_GAIN_MUL
+    } else if is_indoors {
+        INDOOR_AMBIENCE_GAIN_MUL
+    } else {
+        1.0
+    }
+}
+
+/// Returns the target stereo boat-hull water-lap ambience gain (`T5`):
+/// full `BOAT_WATER_LAP_BASE_GAIN` (`0.32`) while riding a painted lantern skiff,
+/// gentle `WEST_LAKE_SHORE_LAP_GAIN` (`0.14`) on the open-air West Lake pier/lakefront,
+/// and `0.0` inland or underground.
+#[inline]
+#[must_use]
+pub fn boat_water_lap_gain(sim: &SimWorld) -> f32 {
+    if crate::tomb_render::is_subterranean_active(sim) {
+        return 0.0;
+    }
+    if sim.festivals.boat_ride.boarded_boat_idx.is_some() {
+        return BOAT_WATER_LAP_BASE_GAIN;
+    }
+    if !sim.player.is_indoors
+        && jianghu_world::linan::SITE.contains(sim.player.x_mm, sim.player.z_mm)
+    {
+        return WEST_LAKE_SHORE_LAP_GAIN;
+    }
+    0.0
+}
 /// Target BGM ducking attenuation during active story/dialogue overlay (`-4.5 dB` ≈ `0.596x`).
 pub const BGM_DUCK_DIALOGUE_DB: f32 = -4.5;
 /// Target BGM ducking attenuation during perilous boss telegraph cues (`-5.0 dB` ≈ `0.562x`).
@@ -440,6 +485,10 @@ pub const LIVE_BGM_LOOP_SECS: f32 = 6.4;
 #[derive(Component)]
 pub struct M78BiomeAmbiencePlayer;
 
+/// Marker component for the active live West Lake / painted-skiff boat-hull water-lap ambience player (`T5`).
+#[derive(Component)]
+pub struct BoatWaterLapAmbiencePlayer;
+
 /// Marker & gain state component for the active live BGM player managed by [`sync_live_audio_readonly`].
 #[allow(dead_code)]
 #[derive(Component, Clone, Copy, Debug)]
@@ -550,6 +599,9 @@ pub struct LiveAudioBank {
     pub bgm_ducking: BgmDuckingState,
     clips: HashMap<u8, Handle<AudioSource>>,
     biome_loops: HashMap<M78BiomeSoundscape, Handle<AudioSource>>,
+    boat_water_lap_clip: Handle<AudioSource>,
+    active_indoor_mul: f32,
+    active_boat_lap_gain: f32,
     crane_call_clip: Handle<AudioSource>,
     koi_splash_clip: Handle<AudioSource>,
     deferred_rx: Option<DeferredAudioReceiver>,
@@ -666,6 +718,66 @@ fn synthesize_live_biome_wav(scape: M78BiomeSoundscape) -> Vec<u8> {
     let mut r = vec![0.0f32; frames];
     let timeline = [(0usize, scape)];
     mix_m78_biome_season_bed(&mut l, &mut r, &timeline);
+    for i in 0..fade.min(frames / 2) {
+        let g = i as f32 / fade as f32;
+        l[i] *= g;
+        r[i] *= g;
+        l[frames - 1 - i] *= g;
+        r[frames - 1 - i] *= g;
+    }
+    let (dl, dr) = decimate_2x_stereo(&l, &r);
+    encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
+}
+
+/// Mixes gentle stereo wooden-hull water-lap ripples & occasional soft timber creak (`T5`)
+/// across `[start..start+len)` at `SAMPLE_RATE` (`48 kHz`).
+fn mix_boat_water_lap_bed(l: &mut [f32], r: &mut [f32], start: usize, len: usize, gain: f32) {
+    let end = (start + len).min(l.len()).min(r.len());
+    if start >= end || gain <= 0.0005 {
+        return;
+    }
+    let mut seed = 0xB0A7_7A91_4C23_9F5Du64 ^ (start as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut lp_l = 0.0f32;
+    let mut lp_r = 0.0f32;
+    for i in start..end {
+        let t = i as f32 / SAMPLE_RATE as f32;
+        let n1 = fast_noise(&mut seed);
+        let n2 = fast_noise(&mut seed);
+        // Band-limited lake ripple noise modulated by slow bow/stern lap swells (0.55 Hz & 0.83 Hz)
+        lp_l += (n1 - lp_l) * 0.055;
+        lp_r += (n2 - lp_r) * 0.052;
+        let swell_l = 0.58 + 0.42 * (t * 0.55 * TAU).sin().powi(2);
+        let swell_r = 0.58 + 0.42 * (t * 0.83 * TAU + 1.1).sin().powi(2);
+        // Subtle hull water-slap resonant bubble pulse around ~165 Hz every ~1.6 s
+        let lap_cycle = (t * 0.625).fract();
+        let slap_env = if lap_cycle < 0.22 {
+            (lap_cycle / 0.05).min(1.0) * (-(lap_cycle - 0.05).max(0.0) * 14.0).exp()
+        } else {
+            0.0
+        };
+        let slap =
+            ((t * 158.0 * TAU).sin() * 0.6 + (t * 238.0 * TAU).sin() * 0.4) * slap_env * 0.14;
+        // Soft weathered pine hull creak resonance every ~3.2 s
+        let creak_cycle = (t * 0.3125 + 0.4).fract();
+        let creak = if creak_cycle < 0.14 {
+            let env = (creak_cycle / 0.14 * std::f32::consts::PI).sin();
+            (t * (112.0 + creak_cycle * 46.0) * TAU).sin() * env * 0.045
+        } else {
+            0.0
+        };
+        l[i] += (lp_l * 0.26 * swell_l + slap * 0.85 + creak * 0.7) * gain;
+        r[i] += (lp_r * 0.26 * swell_r + slap * 1.05 - creak * 0.5) * gain;
+    }
+}
+
+/// Synthesizes a seamless `6.4 s @ 24 kHz` stereo wooden-hull water-lap ambient loop WAV (`T5`).
+#[must_use]
+pub fn synthesize_boat_water_lap_wav() -> Vec<u8> {
+    let frames = (LIVE_BGM_LOOP_SECS * SAMPLE_RATE as f32) as usize;
+    let fade = (SAMPLE_RATE / 4) as usize;
+    let mut l = vec![0.0f32; frames];
+    let mut r = vec![0.0f32; frames];
+    mix_boat_water_lap_bed(&mut l, &mut r, 0, frames, 1.0);
     for i in 0..fade.min(frames / 2) {
         let g = i as f32 / fade as f32;
         l[i] *= g;
@@ -801,6 +913,7 @@ impl LiveAudioBank {
 
         let crane_call_clip = sources.reserve_handle();
         let koi_splash_clip = sources.reserve_handle();
+        let boat_water_lap_clip = sources.reserve_handle();
 
         let default_scape =
             M78BiomeSoundscape::for_region(WorldRegionId::QingheTown, SongSeason::Spring);
@@ -825,13 +938,14 @@ impl LiveAudioBank {
                 0.42f32,
             ),
         ];
-        let pending_deferred = deferred_themes.len() + 1 + wildlife_jobs.len() + sfx_jobs.len();
+        let pending_deferred = deferred_themes.len() + 2 + wildlife_jobs.len() + sfx_jobs.len();
 
+        let boat_lap_job = boat_water_lap_clip.clone();
         let (tx, rx) = mpsc::channel::<(Handle<AudioSource>, Vec<u8>)>();
         let worker = std::thread::Builder::new()
             .name("jianghu-audio-synth".to_owned())
             .spawn(move || {
-                // Priority 1: Combat, Dusk & Courtyard BGM themes + initial M78 biome ambient bed
+                // Priority 1: Combat, Dusk & Courtyard BGM themes + initial M78 biome & boat-lap beds
                 for (handle, theme) in deferred_themes {
                     if tx.send((handle, synthesize_live_theme_wav(theme))).is_err() {
                         return;
@@ -839,6 +953,12 @@ impl LiveAudioBank {
                 }
                 if tx
                     .send((default_biome_clip, synthesize_live_biome_wav(default_scape)))
+                    .is_err()
+                {
+                    return;
+                }
+                if tx
+                    .send((boat_lap_job, synthesize_boat_water_lap_wav()))
                     .is_err()
                 {
                     return;
@@ -875,6 +995,9 @@ impl LiveAudioBank {
                     bgm_ducking: BgmDuckingState::default(),
                     clips,
                     biome_loops,
+                    boat_water_lap_clip,
+                    active_indoor_mul: 1.0,
+                    active_boat_lap_gain: 0.0,
                     crane_call_clip,
                     koi_splash_clip,
                     deferred_rx: None,
@@ -917,6 +1040,12 @@ impl LiveAudioBank {
                             .into(),
                     },
                 );
+                let _ = sources.insert(
+                    bank.boat_water_lap_clip.id(),
+                    AudioSource {
+                        bytes: synthesize_boat_water_lap_wav().into(),
+                    },
+                );
                 let mut seed = 0x517c_c1b7_2722_0a95u64;
                 for &(kind, dur) in LIVE_SFX_VARIANTS {
                     if let Some(h) = bank.clips.get(&audio_kind_key(kind)) {
@@ -939,6 +1068,9 @@ impl LiveAudioBank {
             bgm_ducking: BgmDuckingState::default(),
             clips,
             biome_loops,
+            boat_water_lap_clip,
+            active_indoor_mul: 1.0,
+            active_boat_lap_gain: 0.0,
             crane_call_clip,
             koi_splash_clip,
             deferred_rx,
@@ -1094,7 +1226,7 @@ impl LiveAudioBank {
 }
 
 /// Polls deferred startup WAVs and synchronizes the live looping [`M78BiomeSoundscape`] ambient
-/// bed from read-only `&SimWorld` region & season state (zero mutable `SimWorld` access).
+/// bed from read-only `&SimWorld` region, season & indoor/subterranean acoustics state (`T5`).
 pub fn sync_live_audio_bank_and_biome(
     commands: &mut Commands,
     sim: &SimWorld,
@@ -1105,8 +1237,15 @@ pub fn sync_live_audio_bank_and_biome(
     bank.poll_deferred_assets(sources, 8);
     let desired_scape =
         M78BiomeSoundscape::for_region(sim.active_region, SongSeason::from_day(sim.day_count));
-    if bank.active_soundscape != Some(desired_scape) {
+    let desired_indoor_mul = indoor_acoustics_gain_mul(
+        sim.player.is_indoors,
+        crate::tomb_render::is_subterranean_active(sim),
+    );
+    if bank.active_soundscape != Some(desired_scape)
+        || (bank.active_indoor_mul - desired_indoor_mul).abs() > 0.02
+    {
         bank.active_soundscape = Some(desired_scape);
+        bank.active_indoor_mul = desired_indoor_mul;
         for ent in biome_q {
             commands.entity(ent).try_despawn();
         }
@@ -1114,7 +1253,34 @@ pub fn sync_live_audio_bank_and_biome(
         commands.spawn((
             M78BiomeAmbiencePlayer,
             AudioPlayer::new(handle),
-            PlaybackSettings::LOOP.with_volume(Volume::Linear(0.36)),
+            PlaybackSettings::LOOP
+                .with_volume(Volume::Linear(LIVE_BIOME_BASE_GAIN * desired_indoor_mul)),
+        ));
+    }
+}
+
+/// Synchronizes the live West Lake / painted-skiff wooden-hull water-lap ambient bed (`T5`).
+pub fn sync_live_boat_water_lap(
+    commands: &mut Commands,
+    sim: &SimWorld,
+    bank: &mut LiveAudioBank,
+    boat_lap_q: &Query<Entity, With<BoatWaterLapAmbiencePlayer>>,
+) {
+    let desired_gain = boat_water_lap_gain(sim);
+    let changed = (bank.active_boat_lap_gain - desired_gain).abs() > 0.02
+        || (desired_gain > 0.001 && boat_lap_q.is_empty());
+    if !changed {
+        return;
+    }
+    bank.active_boat_lap_gain = desired_gain;
+    for ent in boat_lap_q {
+        commands.entity(ent).try_despawn();
+    }
+    if desired_gain > 0.001 {
+        commands.spawn((
+            BoatWaterLapAmbiencePlayer,
+            AudioPlayer::new(bank.boat_water_lap_clip.clone()),
+            PlaybackSettings::LOOP.with_volume(Volume::Linear(desired_gain)),
         ));
     }
 }
@@ -1142,9 +1308,11 @@ pub fn sync_live_audio_readonly(
         Option<&mut AudioSink>,
     )>,
     biome_q: Query<Entity, With<M78BiomeAmbiencePlayer>>,
+    boat_lap_q: Query<Entity, With<BoatWaterLapAmbiencePlayer>>,
 ) {
     let sim = &sim_res.0;
     sync_live_audio_bank_and_biome(&mut commands, sim, &mut bank, &mut sources, &biome_q);
+    sync_live_boat_water_lap(&mut commands, sim, &mut bank, &boat_lap_q);
 
     let events = cursor.collect_new(sim.tick, &sim.audio_queue, 8);
     let perilous_event = events
@@ -1212,6 +1380,7 @@ pub struct ShowcaseAudioRecorder {
     themes: Vec<(u64, ZoneTheme)>,
     soundscapes: Vec<(u64, M78BiomeSoundscape)>,
     wildlife_cues: Vec<(u64, M78WildlifeCue)>,
+    acoustics: Vec<(u64, bool, bool, f32)>,
     pub festival_bed_gain: f32,
     base_tick: Option<u64>,
     max_rel_tick: u64,
@@ -1224,9 +1393,27 @@ impl ShowcaseAudioRecorder {
             themes: Vec::with_capacity(64),
             soundscapes: Vec::with_capacity(64),
             wildlife_cues: Vec::with_capacity(128),
+            acoustics: Vec::with_capacity(64),
             festival_bed_gain: 0.0,
             base_tick: None,
             max_rel_tick: 0,
+        }
+    }
+
+    /// Records indoor/subterranean acoustic occlusion and West Lake boat-hull water-lap state (`T5`).
+    pub fn record_acoustics(&mut self, current_tick: u64, sim: &SimWorld) {
+        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let rel = current_tick.saturating_sub(base);
+        self.max_rel_tick = self.max_rel_tick.max(rel);
+        let indoors = sim.player.is_indoors;
+        let sub = crate::tomb_render::is_subterranean_active(sim);
+        let boat_gain = boat_water_lap_gain(sim);
+        let same = self
+            .acoustics
+            .last()
+            .is_some_and(|&(_, i, s, g)| i == indoors && s == sub && (g - boat_gain).abs() < 0.02);
+        if !same {
+            self.acoustics.push((rel, indoors, sub, boat_gain));
         }
     }
 
@@ -1304,6 +1491,44 @@ impl ShowcaseAudioRecorder {
         // 1c. M82 Living Song Festival Night Spectacles Bed (`西湖放河灯` bamboo flute & ceremonial drum)
         if self.festival_bed_gain > 0.001 {
             mix_m82_festival_drum_flute_bed(&mut buf_l, &mut buf_r, self.festival_bed_gain);
+        }
+
+        // 1d. T5 Indoor/Subterranean Acoustics Occlusion + Boat-Hull Water-Lap Ambience
+        if !self.acoustics.is_empty() {
+            let mut lp_l = 0.0f32;
+            let mut lp_r = 0.0f32;
+            for (idx, &(rel_tick, indoors, sub, boat_gain)) in self.acoustics.iter().enumerate() {
+                let seg_start = (rel_tick as usize * SAMPLES_PER_SIM_TICK).min(total_frames);
+                let seg_end =
+                    self.acoustics
+                        .get(idx + 1)
+                        .map_or(total_frames, |&(next_rt, _, _, _)| {
+                            (next_rt as usize * SAMPLES_PER_SIM_TICK).min(total_frames)
+                        });
+                if seg_start >= seg_end {
+                    continue;
+                }
+                let gain_mul = indoor_acoustics_gain_mul(indoors, sub);
+                if gain_mul < 0.999 {
+                    // Warm 1-pole indoor wall/vault absorption (~2.5 kHz) + calm gain attenuation
+                    let alpha = if sub { 0.24 } else { 0.34 };
+                    for i in seg_start..seg_end {
+                        lp_l += (buf_l[i] - lp_l) * alpha;
+                        lp_r += (buf_r[i] - lp_r) * alpha;
+                        buf_l[i] = lp_l * gain_mul;
+                        buf_r[i] = lp_r * gain_mul;
+                    }
+                }
+                if boat_gain > 0.001 {
+                    mix_boat_water_lap_bed(
+                        &mut buf_l,
+                        &mut buf_r,
+                        seg_start,
+                        seg_end - seg_start,
+                        boat_gain,
+                    );
+                }
+            }
         }
 
         // 2. Mix every deterministic spatial combat/destruction SFX cue
@@ -3122,6 +3347,90 @@ mod tests {
         assert!(
             post_perilous_duck >= 0.985,
             "LiveBgmPlayer must recover after perilous cue clears (got {post_perilous_duck})"
+        );
+    }
+
+    #[test]
+    fn t5_indoor_acoustics_attenuation_and_boat_hull_water_lap_ambience() {
+        use jianghu_core::ContentRegistry;
+
+        // 1. Pure acoustic attenuation curve: outdoor > indoor > subterranean
+        let out_g = indoor_acoustics_gain_mul(false, false);
+        let in_g = indoor_acoustics_gain_mul(true, false);
+        let sub_g = indoor_acoustics_gain_mul(false, true);
+        assert!((out_g - 1.0).abs() < 1e-6);
+        assert!(in_g > 0.4 && in_g < 0.8);
+        assert!(sub_g > 0.3 && sub_g < in_g);
+
+        // 2. Boat-hull water-lap gain responds cleanly to West Lake pier vs boarded skiff vs inland/crypt
+        let mut sim = SimWorld::new(42, 64, 8, &ContentRegistry::default());
+        assert_eq!(boat_water_lap_gain(&sim), 0.0);
+        sim.player.x_mm = jianghu_world::linan::PIER_X;
+        sim.player.z_mm = jianghu_world::linan::PIER.rect.north + 500;
+        assert!(
+            (boat_water_lap_gain(&sim) - WEST_LAKE_SHORE_LAP_GAIN).abs() < 1e-5,
+            "West Lake pier should play subtle shore lap"
+        );
+        sim.festivals.boat_ride.boarded_boat_idx = Some(0);
+        assert!(
+            (boat_water_lap_gain(&sim) - BOAT_WATER_LAP_BASE_GAIN).abs() < 1e-5,
+            "boarded painted skiff must play full boat-hull water-lap ambience"
+        );
+        sim.outer_bosses_crypts.active_crypt_idx = Some(0);
+        assert_eq!(
+            boat_water_lap_gain(&sim),
+            0.0,
+            "subterranean crypt must silence surface boat lap"
+        );
+
+        // 3. Synthesized boat-hull water-lap loop WAV has valid RIFF header & bounded stereo energy
+        let wav = synthesize_boat_water_lap_wav();
+        assert!(wav.starts_with(b"RIFF"));
+        let n = SAMPLE_RATE as usize * 2;
+        let mut l = vec![0.0f32; n];
+        let mut r = vec![0.0f32; n];
+        mix_boat_water_lap_bed(&mut l, &mut r, 0, n, BOAT_WATER_LAP_BASE_GAIN);
+        let rms = (l.iter().map(|&x| x * x).sum::<f32>() / n as f32).sqrt();
+        let peak = l
+            .iter()
+            .chain(r.iter())
+            .fold(0.0f32, |acc, &x| acc.max(x.abs()));
+        assert!(rms.is_finite() && rms > 0.002, "boat lap silent: {rms}");
+        assert!(peak.is_finite() && peak <= 0.65, "boat lap too hot: {peak}");
+
+        // 4. Live ECS sync adjusts biome volume indoors & spawns BoatWaterLapAmbiencePlayer on boat
+        let mut world = World::new();
+        let mut sim_live = SimWorld::new(42, 64, 8, &ContentRegistry::default());
+        sim_live.player.is_indoors = true;
+        sim_live.festivals.boat_ride.boarded_boat_idx = Some(0);
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+        bank.ensure_all_loaded(&mut sources);
+        world.insert_resource(crate::SimRes(sim_live));
+        world.insert_resource(crate::world_render::TimeOfDay::default());
+        world.insert_resource(sources);
+        world.insert_resource(bank);
+        world.insert_resource(LiveAudioCursor::default());
+        world
+            .run_system_cached(sync_live_audio_readonly)
+            .expect("sync live acoustics");
+        let biome_vol = world
+            .query_filtered::<&PlaybackSettings, With<M78BiomeAmbiencePlayer>>()
+            .single(&world)
+            .expect("biome player")
+            .volume
+            .to_linear();
+        assert!(
+            (biome_vol - LIVE_BIOME_BASE_GAIN * INDOOR_AMBIENCE_GAIN_MUL).abs() < 1e-4,
+            "indoor biome bed must be attenuated (got {biome_vol})"
+        );
+        let boat_players = world
+            .query_filtered::<Entity, With<BoatWaterLapAmbiencePlayer>>()
+            .iter(&world)
+            .count();
+        assert_eq!(
+            boat_players, 1,
+            "boarded boat must spawn BoatWaterLapAmbiencePlayer"
         );
     }
 }

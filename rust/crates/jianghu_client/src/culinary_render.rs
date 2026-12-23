@@ -9,6 +9,10 @@
 use crate::{
     SimRes,
     actors::{build_ring_mesh, m},
+    companion_render::{
+        CELADON_TUREEN_SUPPORT_HEIGHT_M, CELADON_TUREEN_TRESTLE_HALF_XZ,
+        WOK_STAND_SUPPORT_HEIGHT_M, WOK_STAND_TRESTLE_HALF_XZ, build_relic_trestle_mesh,
+    },
     textures::ProceduralTextures,
 };
 use bevy::{light::NotShadowCaster, prelude::*};
@@ -25,15 +29,31 @@ pub fn spawn_m90_culinary_stations(
     tex: &ProceduralTextures,
     scene: &SettlementScene,
 ) {
-    // The Qinghe stands have dedicated trestles in world_render::market.
+    let trestle_mat =
+        tex.aged_wood
+            .to_material(materials, Color::srgb(0.44, 0.29, 0.17), 0.74, 0.0);
+    // The Qinghe stands have dedicated trestles in world_render::market; Qixia & Yanyun culinary
+    // stations receive matching grounded Song timber trestles under their serving-height GLBs.
     {
         let (wx, wz, yaw) = (18.2, 25.8, 0.25);
         let wy = m(scene
             .terrain_height_at((wx * 1000.0) as i32, (wz * 1000.0) as i32, 30_000)
             .0);
+        let wok_xf = Transform::from_xyz(wx, wy, wz).with_rotation(Quat::from_rotation_y(yaw));
         commands.spawn((
             WorldAssetRoot(tex.glb_m90_bronze_wok_ladle_stand.clone()),
-            Transform::from_xyz(wx, wy, wz).with_rotation(Quat::from_rotation_y(yaw)),
+            wok_xf,
+            Visibility::Visible,
+        ));
+        let wok_trestle = meshes.add(build_relic_trestle_mesh(
+            WOK_STAND_TRESTLE_HALF_XZ.0,
+            WOK_STAND_TRESTLE_HALF_XZ.1,
+            WOK_STAND_SUPPORT_HEIGHT_M,
+        ));
+        commands.spawn((
+            Mesh3d(wok_trestle),
+            MeshMaterial3d(trestle_mat.clone()),
+            wok_xf,
             Visibility::Visible,
         ));
         commands.spawn((
@@ -48,6 +68,11 @@ pub fn spawn_m90_culinary_stations(
         ));
     }
 
+    let tureen_trestle = meshes.add(build_relic_trestle_mesh(
+        CELADON_TUREEN_TRESTLE_HALF_XZ.0,
+        CELADON_TUREEN_TRESTLE_HALF_XZ.1,
+        CELADON_TUREEN_SUPPORT_HEIGHT_M,
+    ));
     let tureen_sites: [(f32, f32, f32); 2] = [
         (20.6, 25.8, -0.28),      // Qixia Academy Moon-Gate Lotus Banquet Stand
         (-649.0, -3_901.5, 0.22), // Yanyun Pass Vanguard Feast Stand
@@ -56,9 +81,16 @@ pub fn spawn_m90_culinary_stations(
         let ty = m(scene
             .terrain_height_at((tx * 1000.0) as i32, (tz * 1000.0) as i32, 45_000)
             .0);
+        let tureen_xf = Transform::from_xyz(tx, ty, tz).with_rotation(Quat::from_rotation_y(yaw));
         commands.spawn((
             WorldAssetRoot(tex.glb_m90_celadon_banquet_tureen.clone()),
-            Transform::from_xyz(tx, ty, tz).with_rotation(Quat::from_rotation_y(yaw)),
+            tureen_xf,
+            Visibility::Visible,
+        ));
+        commands.spawn((
+            Mesh3d(tureen_trestle.clone()),
+            MeshMaterial3d(trestle_mat.clone()),
+            tureen_xf,
             Visibility::Visible,
         ));
     }
@@ -104,5 +136,47 @@ pub fn sync_m90_culinary_aroma(
         tf.translation = Vec3::new(wx, wy + 0.14 + prog * 0.28, wz);
         tf.scale = Vec3::new(radius, 1.0, radius);
         tf.rotation = Quat::from_rotation_y(prog * std::f32::consts::TAU * 2.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::mesh::VertexAttributeValues;
+
+    #[test]
+    fn culinary_relic_trestles_match_wok_and_tureen_serving_heights() {
+        for (name, (hw, hd), expected_h, glb_min_half_x, glb_min_half_z) in [
+            (
+                "bronze_wok_ladle_stand",
+                WOK_STAND_TRESTLE_HALF_XZ,
+                WOK_STAND_SUPPORT_HEIGHT_M,
+                0.59,
+                0.422,
+            ),
+            (
+                "celadon_banquet_tureen",
+                CELADON_TUREEN_TRESTLE_HALF_XZ,
+                CELADON_TUREEN_SUPPORT_HEIGHT_M,
+                0.464,
+                0.464,
+            ),
+        ] {
+            assert!(hw >= glb_min_half_x, "{name} trestle too narrow on X");
+            assert!(hd >= glb_min_half_z, "{name} trestle too narrow on Z");
+            let mesh = build_relic_trestle_mesh(hw, hd, expected_h);
+            let Some(VertexAttributeValues::Float32x3(pos)) =
+                mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+            else {
+                panic!("{name} trestle missing positions");
+            };
+            let min_y = pos.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+            let max_y = pos.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, f32::max);
+            assert!(min_y.abs() < 1e-4, "{name} min_y={min_y}");
+            assert!(
+                (max_y - expected_h).abs() < 1e-4,
+                "{name} max_y={max_y} != {expected_h}"
+            );
+        }
     }
 }

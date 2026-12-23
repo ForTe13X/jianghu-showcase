@@ -20,13 +20,13 @@
     },
     {
       "file": "m91_jianmen_cliff_beacon_braziers.glb",
-      "bytes": 2658312,
-      "triangles": 1432,
+      "bytes": 1824276,
+      "triangles": 6764,
       "has_tangents": true,
       "y_min": 0.0,
       "bounds_m": [
         2.16,
-        3.8,
+        3.78,
         2.16
       ],
       "description": "利州路 · 剑门雄关狼烟烽火台 — Shu mountain-pass stepped granite plinth, bolted oak lookout lattice, forged iron wolf-smoke brazier & bronze alarm bell",
@@ -34,8 +34,8 @@
     },
     {
       "file": "m91_yuelu_academy_stele_arch.glb",
-      "bytes": 2193692,
-      "triangles": 1124,
+      "bytes": 1967572,
+      "triangles": 8864,
       "has_tangents": true,
       "y_min": 0.0,
       "bounds_m": [

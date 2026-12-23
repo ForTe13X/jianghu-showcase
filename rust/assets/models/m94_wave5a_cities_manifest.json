@@ -5,8 +5,8 @@
   "assets": [
     {
       "file": "m94_jingdezhen_dragon_kiln_chimney.glb",
-      "bytes": 2473672,
-      "tris": 1496,
+      "bytes": 3195600,
+      "tris": 13700,
       "bounds_m": [
         3.6,
         5.05,
@@ -18,8 +18,8 @@
     },
     {
       "file": "m94_lushan_white_deer_stone_gate.glb",
-      "bytes": 1628328,
-      "tris": 436,
+      "bytes": 2416236,
+      "tris": 10468,
       "bounds_m": [
         4.86,
         4.86,
@@ -31,12 +31,12 @@
     },
     {
       "file": "m94_yellow_crane_bronze_bell_tower.glb",
-      "bytes": 2080412,
-      "tris": 932,
+      "bytes": 3249984,
+      "tris": 19384,
       "bounds_m": [
-        3.414,
+        3.453,
         5.02,
-        3.417
+        3.453
       ],
       "y_min_m": 0,
       "tangents": true,

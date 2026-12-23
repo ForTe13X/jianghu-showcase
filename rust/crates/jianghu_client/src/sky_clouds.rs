@@ -234,7 +234,8 @@ pub fn sync_sky_cloud_dome(
     let b = (1.0 - dusk_sq * 0.64 - sunset * 0.14).clamp(0.12, 1.12);
     let sky_tint = Color::linear_rgb(r * sky_gain, g * sky_gain, b * sky_gain);
 
-    let show_sky = *cam_mode == CameraMode::ArchVizPerspective && !sim.active_tomb.active_inside;
+    let show_sky = *cam_mode == CameraMode::ArchVizPerspective
+        && !crate::tomb_render::is_subterranean_active(sim);
     let desired_vis = if show_sky {
         Visibility::Visible
     } else {

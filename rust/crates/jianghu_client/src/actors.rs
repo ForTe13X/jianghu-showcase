@@ -201,12 +201,20 @@ pub struct NpcLimbArm {
 #[derive(Component)]
 pub struct CreatureRigBound;
 
-/// M34 — Named anatomical limb pivot inside `song_warhorse.glb` / `mountain_tiger.glb`
-/// (`0=leg_fl, 1=leg_fr, 2=leg_bl, 3=leg_br, 4=neck_head, 5=tail`).
+/// Owner of a bound articulated quadruped `CreatureLimbPivot`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreatureLimbOwner {
+    HorseMount(usize),
+    CoachHorse(u8),
+    Wildling(usize),
+}
+
+/// M34/Wave-5 — Named anatomical limb pivot inside `song_warhorse.glb` / `mountain_tiger.glb`
+/// (`0=leg_fl, 1=leg_fr, 2=leg_bl, 3=leg_br, 4=neck_head, 5=tail`), covering ridable warhorses,
+/// harnessed open-road coach draft horses, and wild mountain tigers.
 #[derive(Component)]
 pub struct CreatureLimbPivot {
-    pub is_horse: bool,
-    pub owner_idx: usize,
+    pub owner: CreatureLimbOwner,
     pub part: u8,
     pub rest_rot: Quat,
 }
@@ -2314,12 +2322,7 @@ pub fn sync_player_and_telegraph(
         } else {
             0.0
         };
-        let base_y = if sim.active_tomb.active_inside {
-            m(p.elevation_mm)
-        } else {
-            m(p.elevation_mm
-                .max(sim.scene.ground_height_mm(p.x_mm, p.z_mm)))
-        };
+        let base_y = resolve_player_render_base_y_m(sim);
         ptf.translation = Vec3::new(px, base_y + ground_pad + bob + crouch + ult_lift, pz);
         ptf.rotation = Quat::from_rotation_y(smoother.smoothed_yaw);
     }
@@ -2408,12 +2411,7 @@ pub fn sync_player_and_telegraph(
         }
     }
     if let Ok((mut tr, mut tvis)) = tele_root_q.single_mut() {
-        let base_y = if sim.active_tomb.active_inside {
-            m(p.elevation_mm)
-        } else {
-            m(p.elevation_mm
-                .max(sim.scene.ground_height_mm(p.x_mm, p.z_mm)))
-        };
+        let base_y = resolve_player_render_base_y_m(sim);
         tr.translation = Vec3::new(px, base_y + if p.is_indoors { 0.12 } else { 0.09 }, pz);
         tr.rotation = sim_yaw_quat(p.yaw_u16);
         // M34 root-cause fix: show combat focus aim telegraph ONLY while actively aiming, charging,
@@ -4586,9 +4584,50 @@ pub fn sync_npcs_and_projectiles(
     });
 }
 
+/// Evaluates terrain-slope forward pitch (radians) for a Northern Song warhorse by sampling
+/// `SettlementScene::ground_height_mm` fore and aft (`±0.90 m`) along its heading so hooves track
+/// arched bridges (Hongqiao, West Lake, creek stone bridge) smoothly without clipping or floating.
+#[inline]
+pub fn compute_horse_slope_pitch_rad(
+    scene: &jianghu_world::SettlementScene,
+    x_mm: i32,
+    z_mm: i32,
+    yaw_u16: u16,
+) -> f32 {
+    let heading_rad = (f32::from(yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+    let dx = (heading_rad.cos() * 900.0).round() as i32;
+    let dz = (heading_rad.sin() * 900.0).round() as i32;
+    let h_front = m(scene.ground_height_mm(x_mm + dx, z_mm + dz));
+    let h_back = m(scene.ground_height_mm(x_mm - dx, z_mm - dz));
+    ((h_front - h_back) / 1.8).atan().clamp(-0.34, 0.34)
+}
+
+/// Evaluates the 2-beat diagonal working trot limb rotation delta for a harnessed trade-coach
+/// draft horse driven smoothly by `coach.wheel_phase_u16`.
+#[inline]
+pub fn eval_coach_draft_horse_limb_delta(wheel_phase_u16: u16, part: u8, coach_id: u8) -> Quat {
+    // Diagonal trot phase offsets: FL & BR move together, FR & BL move half-cycle opposite.
+    const TROT_OFFSETS: [f32; 4] = [0.0, std::f32::consts::PI, std::f32::consts::PI, 0.0];
+    // One wheel revolution (~3.33 m) corresponds to ~1.5 equine trot strides.
+    let stride_phase = (f32::from(wheel_phase_u16) / 65_536.0) * std::f32::consts::TAU * 1.5;
+    match part {
+        0..=3 => {
+            let swing = (stride_phase + TROT_OFFSETS[part as usize]).sin() * 0.44;
+            Quat::from_rotation_z(swing)
+        }
+        4 => {
+            // Steady harness head-bob on each trot beat
+            Quat::from_rotation_z((stride_phase * 2.0).cos() * 0.09 - 0.06)
+        }
+        _ => {
+            let swish = (stride_phase + f32::from(coach_id)).sin() * 0.18;
+            Quat::from_euler(EulerRot::XYZ, 0.0, swish, 0.16)
+        }
+    }
+}
+
 /// M33/M34 — Synchronizes ridable Northern Song Warhorses with `SimWorld::horse_mounts`,
-/// and animates all articulated NPC sleeved arms + Blender-pivoted creature limbs (`leg_fl`, `leg_fr`,
-/// `leg_bl`, `leg_br`, `neck_head`, `tail`) for authentic 4-beat gallop & feline stalk/pounce kinematics!
+/// grounding unmounted mounts via `ground_height_mm` and pitching bodies smoothly along bridge slopes.
 pub fn sync_horse_mounts(
     sim_res: Res<crate::SimRes>,
     mut q: Query<(&HorseMountVisual, &mut Transform)>,
@@ -4603,7 +4642,7 @@ pub fn sync_horse_mounts(
         let base_y = if is_ridden {
             m(sim.player.elevation_mm)
         } else {
-            m(sim.scene.terrain_height_at(h.x_mm, h.z_mm, 0).0)
+            m(sim.scene.ground_height_mm(h.x_mm, h.z_mm))
         };
         let gp = (f32::from(h.gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
         let moving = is_ridden && h.speed_mm_s > 400;
@@ -4612,14 +4651,16 @@ pub fn sync_horse_mounts(
         } else {
             (t * 1.8 + hv.idx as f32).sin() * 0.012
         };
-        let pitch = if moving { gp.cos() * 0.08 } else { 0.0 };
+        let gallop_pitch = if moving { gp.cos() * 0.08 } else { 0.0 };
+        let slope_pitch = compute_horse_slope_pitch_rad(&sim.scene, h.x_mm, h.z_mm, h.yaw_u16);
         tf.translation = Vec3::new(m(h.x_mm), base_y + 0.02 + bob, m(h.z_mm));
-        tf.rotation = sim_yaw_quat(h.yaw_u16) * Quat::from_rotation_z(pitch);
+        tf.rotation = sim_yaw_quat(h.yaw_u16) * Quat::from_rotation_z(slope_pitch + gallop_pitch);
     }
 }
 
-/// M34 — Binds named Blender limb pivots (`leg_fl/fr/bl/br`, `neck_head`, `tail`) on warhorses and
-/// wildlings once loaded, then smoothly animates articulated quadruped legs + NPC sleeved arms!
+/// M34/Wave-5 — Binds named Blender limb pivots (`leg_fl/fr/bl/br`, `neck_head`, `tail`) on ridable
+/// warhorses, harnessed open-road coach draft horses, and wildlings once loaded, then smoothly animates
+/// articulated quadruped legs + NPC sleeved arms!
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn sync_articulated_npc_and_creature_limbs(
     mut commands: Commands,
@@ -4627,6 +4668,10 @@ pub fn sync_articulated_npc_and_creature_limbs(
     children_q: Query<&Children>,
     name_q: Query<&Name>,
     unbound_horses: Query<(Entity, &HorseMountVisual), Without<CreatureRigBound>>,
+    unbound_coach_horses: Query<
+        (Entity, &crate::open_road_render::CoachDraftHorseVis),
+        Without<CreatureRigBound>,
+    >,
     unbound_wilds: Query<(Entity, &NpcRoot), Without<CreatureRigBound>>,
     pivot_tf_q: Query<&Transform, (Without<CreatureLimbPivot>, Without<NpcLimbArm>)>,
     mut limb_q: Query<(&CreatureLimbPivot, &mut Transform), Without<NpcLimbArm>>,
@@ -4635,7 +4680,7 @@ pub fn sync_articulated_npc_and_creature_limbs(
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
 
-    // 1. One-time binding of Blender articulated limb pivots on Warhorses & Mountain Tigers
+    // 1. One-time binding of Blender articulated limb pivots on Warhorses, Coach Draft Horses & Tigers
     let part_code = |s: &str| -> Option<u8> {
         match s {
             "leg_fl" => Some(0),
@@ -4656,8 +4701,30 @@ pub fn sync_articulated_npc_and_creature_limbs(
                 && let Ok(ptf) = pivot_tf_q.get(e)
             {
                 commands.entity(e).insert(CreatureLimbPivot {
-                    is_horse: true,
-                    owner_idx: hv.idx,
+                    owner: CreatureLimbOwner::HorseMount(hv.idx),
+                    part,
+                    rest_rot: ptf.rotation,
+                });
+                found_any = true;
+            }
+            if let Ok(kids) = children_q.get(e) {
+                stack.extend(kids.iter());
+            }
+        }
+        if found_any {
+            commands.entity(root_e).insert(CreatureRigBound);
+        }
+    }
+    for (root_e, ch) in &unbound_coach_horses {
+        let mut stack = vec![root_e];
+        let mut found_any = false;
+        while let Some(e) = stack.pop() {
+            if let Ok(nm) = name_q.get(e)
+                && let Some(part) = part_code(nm.as_str())
+                && let Ok(ptf) = pivot_tf_q.get(e)
+            {
+                commands.entity(e).insert(CreatureLimbPivot {
+                    owner: CreatureLimbOwner::CoachHorse(ch.coach_id),
                     part,
                     rest_rot: ptf.rotation,
                 });
@@ -4684,8 +4751,7 @@ pub fn sync_articulated_npc_and_creature_limbs(
                 && let Ok(ptf) = pivot_tf_q.get(e)
             {
                 commands.entity(e).insert(CreatureLimbPivot {
-                    is_horse: false,
-                    owner_idx: nr.idx,
+                    owner: CreatureLimbOwner::Wildling(nr.idx),
                     part,
                     rest_rot: ptf.rotation,
                 });
@@ -4700,92 +4766,102 @@ pub fn sync_articulated_npc_and_creature_limbs(
         }
     }
 
-    // 2. Drive authentic 4-beat transverse gallop on Warhorses & diagonal feline gait on Tigers
+    // 2. Drive authentic 4-beat gallop on Warhorses, 2-beat trot on Coach Horses & feline gait on Tigers
     const GALLOP_OFFSETS: [f32; 4] = [0.0, 1.38, 3.26, 4.65]; // FL, FR, BL, BR
     const STALK_OFFSETS: [f32; 4] = [0.0, std::f32::consts::PI, std::f32::consts::PI, 0.0];
     for (piv, mut tf) in &mut limb_q {
-        let delta = if piv.is_horse {
-            let Some(h) = sim.horse_mounts.get(piv.owner_idx) else {
-                continue;
-            };
-            let moving =
-                sim.player.mounted_horse_idx == Some(piv.owner_idx as u8) && h.speed_mm_s > 400;
-            let gp = (f32::from(h.gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
-            match piv.part {
-                0..=3 => {
-                    if moving {
-                        let ph = gp + GALLOP_OFFSETS[piv.part as usize];
-                        let swing = ph.sin() * 0.62;
-                        Quat::from_rotation_z(swing)
-                    } else {
-                        let shift = (t * 1.1 + piv.owner_idx as f32 + piv.part as f32).sin() * 0.03;
-                        Quat::from_rotation_z(shift)
-                    }
-                }
-                4 => {
-                    // Rhythmic equine neck extension during gallop / calm grazing nod when hitched
-                    if moving {
-                        Quat::from_rotation_z(gp.cos() * 0.16 - 0.10)
-                    } else {
-                        Quat::from_euler(
-                            EulerRot::XYZ,
-                            0.0,
-                            (t * 0.75 + piv.owner_idx as f32).sin() * 0.18,
-                            (t * 1.35 + piv.owner_idx as f32).sin() * 0.12 - 0.08,
-                        )
-                    }
-                }
-                _ => {
-                    // Flowing tail stream at gallop / gentle fly-swish at rest
-                    let lift = if moving { 0.42 } else { 0.06 };
-                    let swish = (t * if moving { 9.0 } else { 2.6 } + piv.owner_idx as f32).sin()
-                        * if moving { 0.22 } else { 0.28 };
-                    Quat::from_euler(EulerRot::XYZ, 0.0, swish, lift)
-                }
-            }
-        } else {
-            let i = piv.owner_idx;
-            if i >= sim.agents.tier0_count || sim.agents.ai_state[i] == AI_DEAD {
-                continue;
-            }
-            let st = sim.agents.anim_state[i];
-            let ph = (f32::from(sim.agents.anim_phase[i]) / 65_536.0) * std::f32::consts::TAU;
-            let moving = matches!(st, ANIM_WALK | ANIM_RUN);
-            let amp = if st == ANIM_RUN {
-                0.60
-            } else if st == ANIM_WALK {
-                0.34
-            } else {
-                0.0
-            };
-            let wind = f32::from(sim.agents.attack_windup[i]) / 16.0;
-            match piv.part {
-                0..=3 => {
-                    if wind > 0.0 {
-                        let pounce = if piv.part < 2 {
-                            0.58 * wind
+        let delta = match piv.owner {
+            CreatureLimbOwner::HorseMount(owner_idx) => {
+                let Some(h) = sim.horse_mounts.get(owner_idx) else {
+                    continue;
+                };
+                let moving =
+                    sim.player.mounted_horse_idx == Some(owner_idx as u8) && h.speed_mm_s > 400;
+                let gp = (f32::from(h.gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
+                match piv.part {
+                    0..=3 => {
+                        if moving {
+                            let ph = gp + GALLOP_OFFSETS[piv.part as usize];
+                            let swing = ph.sin() * 0.62;
+                            Quat::from_rotation_z(swing)
                         } else {
-                            -0.42 * wind
-                        };
-                        Quat::from_rotation_z(pounce)
-                    } else if moving {
-                        Quat::from_rotation_z((ph + STALK_OFFSETS[piv.part as usize]).sin() * amp)
-                    } else {
-                        Quat::IDENTITY
+                            let shift = (t * 1.1 + owner_idx as f32 + piv.part as f32).sin() * 0.03;
+                            Quat::from_rotation_z(shift)
+                        }
+                    }
+                    4 => {
+                        // Rhythmic equine neck extension during gallop / calm grazing nod when hitched
+                        if moving {
+                            Quat::from_rotation_z(gp.cos() * 0.16 - 0.10)
+                        } else {
+                            Quat::from_euler(
+                                EulerRot::XYZ,
+                                0.0,
+                                (t * 0.75 + owner_idx as f32).sin() * 0.18,
+                                (t * 1.35 + owner_idx as f32).sin() * 0.12 - 0.08,
+                            )
+                        }
+                    }
+                    _ => {
+                        // Flowing tail stream at gallop / gentle fly-swish at rest
+                        let lift = if moving { 0.42 } else { 0.06 };
+                        let swish = (t * if moving { 9.0 } else { 2.6 } + owner_idx as f32).sin()
+                            * if moving { 0.22 } else { 0.28 };
+                        Quat::from_euler(EulerRot::XYZ, 0.0, swish, lift)
                     }
                 }
-                4 => {
-                    let nod = if wind > 0.0 {
-                        -0.24 * wind
-                    } else {
-                        (t * 1.6 + i as f32).sin() * 0.10
-                    };
-                    let look = (t * 0.9 + i as f32 * 1.7).sin() * 0.22;
-                    Quat::from_euler(EulerRot::XYZ, 0.0, look, nod)
+            }
+            CreatureLimbOwner::CoachHorse(coach_id) => {
+                let Some(c) = sim.open_road.coaches.get(coach_id as usize) else {
+                    continue;
+                };
+                eval_coach_draft_horse_limb_delta(c.wheel_phase_u16, piv.part, coach_id)
+            }
+            CreatureLimbOwner::Wildling(i) => {
+                if i >= sim.agents.tier0_count || sim.agents.ai_state[i] == AI_DEAD {
+                    continue;
                 }
-                _ => {
-                    let whip = (t * if moving { 6.5 } else { 2.8 } + i as f32).sin() * 0.36;
-                    Quat::from_euler(EulerRot::XYZ, 0.0, whip, 0.15)
+                let st = sim.agents.anim_state[i];
+                let ph = (f32::from(sim.agents.anim_phase[i]) / 65_536.0) * std::f32::consts::TAU;
+                let moving = matches!(st, ANIM_WALK | ANIM_RUN);
+                let amp = if st == ANIM_RUN {
+                    0.60
+                } else if st == ANIM_WALK {
+                    0.34
+                } else {
+                    0.0
+                };
+                let wind = f32::from(sim.agents.attack_windup[i]) / 16.0;
+                match piv.part {
+                    0..=3 => {
+                        if wind > 0.0 {
+                            let pounce = if piv.part < 2 {
+                                0.58 * wind
+                            } else {
+                                -0.42 * wind
+                            };
+                            Quat::from_rotation_z(pounce)
+                        } else if moving {
+                            Quat::from_rotation_z(
+                                (ph + STALK_OFFSETS[piv.part as usize]).sin() * amp,
+                            )
+                        } else {
+                            Quat::IDENTITY
+                        }
+                    }
+                    4 => {
+                        let nod = if wind > 0.0 {
+                            -0.24 * wind
+                        } else {
+                            (t * 1.6 + i as f32).sin() * 0.10
+                        };
+                        let look = (t * 0.9 + i as f32 * 1.7).sin() * 0.22;
+                        Quat::from_euler(EulerRot::XYZ, 0.0, look, nod)
+                    }
+                    _ => {
+                        let whip = (t * if moving { 6.5 } else { 2.8 } + i as f32).sin() * 0.36;
+                        Quat::from_euler(EulerRot::XYZ, 0.0, whip, 0.15)
+                    }
                 }
             }
         };
@@ -4862,26 +4938,22 @@ pub fn sync_mountain_trial_bosses_and_rim_light(
 ) {
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
+    let in_subterranean = crate::tomb_render::is_subterranean_active(sim);
 
     // 1. Track AgX-calibrated Hero Rim-Accent Light tightly near the hero's upper silhouette
     //    so overworld/indoor `guoman_style::apply_art_style_preset` intensity/range actually sculpt
     //    figure-ground separation without being clobbered back to weak ambient levels (`ADV-01`).
     if let Ok((mut rtf, mut rlight)) = rim_q.single_mut() {
         let p = &sim.player;
-        let base_y = if sim.active_tomb.active_inside {
-            m(p.elevation_mm)
-        } else {
-            m(p.elevation_mm
-                .max(sim.scene.ground_height_mm(p.x_mm, p.z_mm)))
-        };
+        let base_y = resolve_player_render_base_y_m(sim);
         rtf.translation = Vec3::new(m(p.x_mm) - 0.18, base_y + 1.48, m(p.z_mm) + 0.18);
-        if sim.active_tomb.active_inside {
+        if in_subterranean {
             rlight.intensity = 2_800.0;
         }
     }
 
-    // 2. Sync Sacred Mountain Grandmaster avatars (hidden while inside underground tombs)
-    let hide_overworld = sim.active_tomb.active_inside;
+    // 2. Sync Sacred Mountain Grandmaster avatars (hidden while inside underground tombs or M106 crypts)
+    let hide_overworld = in_subterranean;
     for (root, mut btf, mut bvis) in &mut boss_q {
         if hide_overworld {
             *bvis = Visibility::Hidden;
@@ -4952,7 +5024,7 @@ pub fn sync_wuxia_legend_bosses(
 ) {
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
-    let hide_overworld = sim.active_tomb.active_inside;
+    let hide_overworld = crate::tomb_render::is_subterranean_active(sim);
     for (root, mut btf, mut bvis) in &mut root_q {
         let b = &sim.wuxia_gauntlet.bosses[root.idx];
         if hide_overworld || !b.engaged || b.hp <= 0 {
@@ -5018,7 +5090,7 @@ pub fn sync_m81_squads_and_lair_props(
     >,
 ) {
     let sim = &sim_res.0;
-    let hide_overworld = sim.active_tomb.active_inside;
+    let hide_overworld = crate::tomb_render::is_subterranean_active(sim);
     let active_lair = sim.squads_lairs.active_lair;
     let t = sim.tick as f32 / 60.0;
 
@@ -5638,4 +5710,184 @@ fn adv05_npc_lod_hysteresis_zero_flicker_on_20_threshold_crossings() {
     );
     assert!(!select_npc_detail_visible_hysteresis(39.0, cutoff, true));
     assert!(select_npc_detail_visible_hysteresis(33.0, cutoff, false));
+}
+
+#[cfg(test)]
+#[test]
+fn t4_warhorse_slope_pitch_climbs_hongqiao_and_west_lake_arch_bridges() {
+    let mut rng = jianghu_core::RngService::new(42);
+    let scene = jianghu_world::SettlementScene::build_qinghe(&mut rng);
+    // Hongqiao arched stone bridge spans x in [-7_000, -1_800], z in [11_250, 20_150] (apex z = 15_700)
+    let bx = -4_400;
+    let bz_south_ramp = 18_200;
+    let bz_north_ramp = 13_200;
+
+    // Heading north (-Z) up the Hongqiao southern ramp pitches nose UP (> 0)
+    let yaw_north = jianghu_core::fixed::atan2_u16(-1_000, 0);
+    let pitch_up = compute_horse_slope_pitch_rad(&scene, bx, bz_south_ramp, yaw_north);
+    assert!(
+        pitch_up > 0.08 && pitch_up <= 0.34,
+        "warhorse climbing Hongqiao south ramp northward must pitch nose up, got {pitch_up:.4}"
+    );
+    // Heading north down the Hongqiao northern ramp pitches nose DOWN (< 0)
+    let pitch_down = compute_horse_slope_pitch_rad(&scene, bx, bz_north_ramp, yaw_north);
+    assert!(
+        (-0.34..-0.08).contains(&pitch_down),
+        "warhorse descending Hongqiao north ramp must pitch nose down, got {pitch_down:.4}"
+    );
+    // West Lake 20.9 m Su Causeway arched bridge also pitches cleanly on approach and descent
+    let lake_x = jianghu_world::linan::X;
+    let lake_south = jianghu_world::linan::ARCH.south - 2_000;
+    let lake_north = jianghu_world::linan::ARCH.north + 2_000;
+    let lake_up = compute_horse_slope_pitch_rad(&scene, lake_x, lake_south, yaw_north);
+    let lake_down = compute_horse_slope_pitch_rad(&scene, lake_x, lake_north, yaw_north);
+    assert!(
+        lake_up > 0.04 && lake_down < -0.04,
+        "West Lake arch bridge must pitch up/down smoothly (up={lake_up:.4}, down={lake_down:.4})"
+    );
+    // Flat street yields near-zero slope pitch
+    let pitch_flat = compute_horse_slope_pitch_rad(&scene, 0, -20_000, yaw_north);
+    assert!(
+        pitch_flat.abs() < 0.02,
+        "flat Qinghe street must keep warhorse level, got {pitch_flat:.4}"
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn t3_coach_draft_horse_trots_with_wheel_phase_and_binds_limbs() {
+    // At quarter-stride phase, FL/BR swing opposite FR/BL (2-beat diagonal working trot)
+    let phase = 10_922u16; // ~pi/2 in stride_phase (= wheel_phase * 1.5)
+    let fl = eval_coach_draft_horse_limb_delta(phase, 0, 0);
+    let fr = eval_coach_draft_horse_limb_delta(phase, 1, 0);
+    let bl = eval_coach_draft_horse_limb_delta(phase, 2, 0);
+    let br = eval_coach_draft_horse_limb_delta(phase, 3, 0);
+    let neck = eval_coach_draft_horse_limb_delta(phase, 4, 0);
+    let tail = eval_coach_draft_horse_limb_delta(phase, 5, 0);
+
+    assert!(fl.angle_between(Quat::IDENTITY) > 0.25);
+    assert!(
+        fl.abs_diff_eq(br, 1e-4),
+        "FL and BR must move in diagonal sync (fl={fl:?}, br={br:?})"
+    );
+    assert!(
+        fr.abs_diff_eq(bl, 1e-4),
+        "FR and BL must move in diagonal sync (fr={fr:?}, bl={bl:?})"
+    );
+    assert!(
+        fl.angle_between(fr) > 0.50,
+        "left and right forelegs must swing in opposite trot phase"
+    );
+    assert!(neck.is_finite() && tail.is_finite());
+
+    // Headless ECS check: CoachDraftHorseVis binds CreatureLimbPivot::owner = CoachHorse(id)
+    let mut world = World::new();
+    let sim = jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+    world.insert_resource(crate::SimRes(sim));
+    let root = world
+        .spawn((
+            crate::open_road_render::CoachDraftHorseVis { coach_id: 0 },
+            Transform::IDENTITY,
+        ))
+        .with_children(|p| {
+            p.spawn((Name::new("leg_fl"), Transform::IDENTITY));
+            p.spawn((Name::new("leg_fr"), Transform::IDENTITY));
+            p.spawn((Name::new("neck_head"), Transform::IDENTITY));
+        })
+        .id();
+    world
+        .run_system_cached(sync_articulated_npc_and_creature_limbs)
+        .expect("bind coach draft horse limbs");
+    assert!(world.entity(root).contains::<CreatureRigBound>());
+    let bound_count = world
+        .query::<&CreatureLimbPivot>()
+        .iter(&world)
+        .filter(|p| p.owner == CreatureLimbOwner::CoachHorse(0))
+        .count();
+    assert_eq!(bound_count, 3, "all 3 named coach-horse joints must bind");
+}
+
+/// Returns the active subterranean floor elevation (`mm`) whenever the player is inside
+/// either an M88 Underground Tomb (`TOMB_FLOOR_Y_MM = -18.0 m`) or an M106 Outer Secret
+/// Crypt (`crypt.floor_elev_mm`, e.g. `-5.0 m` beneath Jingdezhen Kiln).
+#[inline]
+pub(crate) fn active_subterranean_floor_mm(sim: &jianghu_sim::SimWorld) -> Option<i32> {
+    if sim.active_tomb.active_inside {
+        Some(jianghu_world::TOMB_FLOOR_Y_MM)
+    } else {
+        sim.outer_bosses_crypts.active_crypt_idx.map(|idx| {
+            sim.outer_bosses_crypts
+                .crypts
+                .get(usize::from(idx))
+                .map_or(jianghu_world::TOMB_FLOOR_Y_MM, |c| c.floor_elev_mm)
+        })
+    }
+}
+
+/// Resolves the hero's rendered base elevation (`m`): uses `player.elevation_mm` directly while
+/// inside any subterranean space (M88 Tomb or M106 Outer Secret Crypt) so surface terrain
+/// height never clamps the subterranean hero upward through the ceiling.
+#[inline]
+pub(crate) fn resolve_player_render_base_y_m(sim: &jianghu_sim::SimWorld) -> f32 {
+    let p = &sim.player;
+    if crate::tomb_render::is_subterranean_active(sim) {
+        m(p.elevation_mm)
+    } else {
+        m(p.elevation_mm
+            .max(sim.scene.ground_height_mm(p.x_mm, p.z_mm)))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn t4_subterranean_outer_crypt_unifies_player_y_and_floor_elevation() {
+    use jianghu_sim::{PlayerIntent, sim::OuterBossCryptIntent};
+    use jianghu_world::{TOMB_FLOOR_Y_MM, WorldRegionId};
+
+    let mut sim = jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+    assert_eq!(active_subterranean_floor_mm(&sim), None);
+
+    // Travel to JingdezhenKiln (+4.6 m surface), discover & enter its M106 secret crypt (-5.0 m floor)
+    sim.travel_to_region(WorldRegionId::JingdezhenKiln);
+    let crypt_idx = sim
+        .outer_bosses_crypts
+        .index_for_region(WorldRegionId::JingdezhenKiln)
+        .expect("JingdezhenKiln M106 crypt entry");
+    sim.step(PlayerIntent {
+        outer_boss_crypt_action: Some(OuterBossCryptIntent::DiscoverCrypt(crypt_idx)),
+        ..Default::default()
+    });
+    sim.step(PlayerIntent {
+        outer_boss_crypt_action: Some(OuterBossCryptIntent::EnterCrypt(crypt_idx)),
+        ..Default::default()
+    });
+
+    let crypt = &sim.outer_bosses_crypts.crypts[usize::from(crypt_idx)];
+    assert!(crate::tomb_render::is_subterranean_active(&sim));
+    assert!(!sim.active_tomb.active_inside);
+    assert_eq!(
+        active_subterranean_floor_mm(&sim),
+        Some(crypt.floor_elev_mm),
+        "M106 outer crypt must report its own subterranean floor_elev_mm"
+    );
+    assert!(
+        crypt.floor_elev_mm < 0,
+        "Jingdezhen M106 crypt floor must be subterranean (got {} mm)",
+        crypt.floor_elev_mm
+    );
+    let base_y_m = resolve_player_render_base_y_m(&sim);
+    let expected_y_m = m(crypt.floor_elev_mm);
+    assert!(
+        (base_y_m - expected_y_m).abs() < 1e-4,
+        "Hero Y inside M106 crypt must stay at crypt floor {expected_y_m:.3} m instead of clamping to surface terrain, got {base_y_m:.3} m"
+    );
+
+    // Exiting crypt restores overworld grounding; M88 tomb uses TOMB_FLOOR_Y_MM (-18.0 m)
+    sim.step(PlayerIntent {
+        outer_boss_crypt_action: Some(OuterBossCryptIntent::ExitCrypt),
+        ..Default::default()
+    });
+    assert_eq!(active_subterranean_floor_mm(&sim), None);
+    sim.active_tomb.active_inside = true;
+    assert_eq!(active_subterranean_floor_mm(&sim), Some(TOMB_FLOOR_Y_MM));
 }

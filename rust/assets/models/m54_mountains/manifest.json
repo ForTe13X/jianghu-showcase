@@ -38,10 +38,10 @@
     },
     {
       "file": "emei_golden_summit_hall.glb",
-      "size_kib": 594.6,
-      "triangles": 5272,
-      "vertices": 7998,
-      "packed_images": 3,
+      "size_kib": 1452.9,
+      "triangles": 5848,
+      "vertices": 8501,
+      "packed_images": 10,
       "bake_s": 1.16
     },
     {

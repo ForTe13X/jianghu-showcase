@@ -8,21 +8,21 @@
   "assets": [
     {
       "file": "rust/assets/models/m69_wave1/m69_leifeng_pagoda.glb",
-      "size_kib": 958.7,
-      "triangles": 1842,
-      "packed_images": 11,
+      "size_kib": 3981.5,
+      "triangles": 29706,
+      "packed_images": 21,
       "bounds_y": [
-        0,
-        20.6
+        0.0,
+        20.9
       ],
       "key": "m69_leifeng_pagoda",
       "bake_s": 1.06
     },
     {
       "file": "rust/assets/models/m69_wave1/m69_westlake_huafang.glb",
-      "size_kib": 698.3,
-      "triangles": 1280,
-      "packed_images": 8,
+      "size_kib": 2232.4,
+      "triangles": 9820,
+      "packed_images": 18,
       "bounds_y": [
         0,
         4.44
@@ -32,9 +32,9 @@
     },
     {
       "file": "rust/assets/models/m69_wave1/m69_santan_lantern.glb",
-      "size_kib": 258.4,
-      "triangles": 1356,
-      "packed_images": 2,
+      "size_kib": 1568.3,
+      "triangles": 8580,
+      "packed_images": 15,
       "bounds_y": [
         0,
         4.415
@@ -44,9 +44,9 @@
     },
     {
       "file": "rust/assets/models/m69_wave1/m69_jiaozi_bureau_hall.glb",
-      "size_kib": 921.9,
-      "triangles": 1498,
-      "packed_images": 11,
+      "size_kib": 2918.5,
+      "triangles": 17482,
+      "packed_images": 21,
       "bounds_y": [
         0,
         10.235
@@ -56,12 +56,12 @@
     },
     {
       "file": "rust/assets/models/m69_wave1/m69_mogao_cliff_grotto.glb",
-      "size_kib": 741.5,
-      "triangles": 1898,
-      "packed_images": 9,
+      "size_kib": 3209.3,
+      "triangles": 22294,
+      "packed_images": 18,
       "bounds_y": [
-        0,
-        16.5
+        0.0,
+        16.2
       ],
       "key": "m69_mogao_cliff_grotto",
       "bake_s": 1.04

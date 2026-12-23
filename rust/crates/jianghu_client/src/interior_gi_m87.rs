@@ -855,10 +855,11 @@ pub fn sync_m87_afterlight_gi_and_shafts(
     let dusk_sq = p * p;
     let lantern_mul = (0.55 + sunset * 0.95 + dusk_sq * 1.45).clamp(0.45, 2.2);
 
-    // Determine active interior/courtyard GI zone from hero position & tomb state.
+    // Determine active interior/courtyard GI zone from hero position & unified subterranean state.
     let px = sim.player.x_mm as f32 * 0.001;
     let pz = sim.player.z_mm as f32 * 0.001;
-    let active_zone = if sim.active_tomb.active_inside {
+    let in_subterranean = crate::tomb_render::is_subterranean_active(sim);
+    let active_zone = if in_subterranean {
         SongGiZone::UndergroundTombHall
     } else if px < -500.0 && pz < -3_000.0 {
         SongGiZone::YanyunCitadelGallery
@@ -889,7 +890,7 @@ pub fn sync_m87_afterlight_gi_and_shafts(
         p,
         weather_ev_comp,
         indoor_archviz,
-        sim.active_tomb.active_inside,
+        in_subterranean,
         active_sol.cube.sky_occlusion,
     );
 

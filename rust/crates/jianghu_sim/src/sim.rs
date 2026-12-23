@@ -1362,10 +1362,43 @@ pub struct SimHorseMount {
     pub name_zh: &'static str,
     pub coat_style: u8,
     pub x_mm: i32,
+    pub y_mm: i32,
     pub z_mm: i32,
     pub yaw_u16: u16,
     pub speed_mm_s: i32,
     pub gallop_phase_u16: u16,
+}
+
+/// T4: Optional playable free-helm steering state aboard the Lin'an West Lake pleasure skiff.
+/// Remains inactive (`active == false`) during automated cruises (`move_x == 0 && move_z == 0`)
+/// so showcase choreography and deterministic replays stay bit-exact.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WestLakeSkiffHelm {
+    pub active: bool,
+    pub armed: bool,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
+    pub speed_mm_s: i16,
+    pub returning_to_berth: bool,
+}
+
+impl WestLakeSkiffHelm {
+    #[inline]
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn hash_into(&self, h: &mut jianghu_core::StateHasher) {
+        if self.active {
+            h.bytes(b"jianghu.t4.skiff_helm.v1")
+                .i32(self.x_mm)
+                .i32(self.z_mm)
+                .u32(u32::from(self.yaw_u16))
+                .i16(self.speed_mm_s)
+                .u8(u8::from(self.returning_to_berth));
+        }
+    }
 }
 
 /// Independent lingering world-space martial formation spawned by Offerings and `绝学` ultimates.
@@ -1885,6 +1918,8 @@ pub struct SimWorld {
     pub maritime_voyage: crate::maritime_voyage::MaritimeVoyageState,
     /// M60 Deterministic Northern Song Four-Season Living Festivals (`清明 / 端阳 / 中秋 / 元宵`).
     pub festivals: crate::festivals::SongFestivalState,
+    /// T4: Playable West Lake pleasure skiff free-helm state (inactive during automated cruises).
+    pub skiff_helm: WestLakeSkiffHelm,
     /// M72 Deterministic 21-Region Imperial Caravan, Grand Canal Grain Barge & Coastal Maritime Fleet Network.
     pub empire_transit: crate::empire_transit::EmpireTransitNetwork,
     /// M80 Tiered Wuxia Legends Boss Gauntlet (`T1..T5+ APEX`) + Sekiro/Wukong ACT Combat Core.
@@ -2024,6 +2059,7 @@ impl SimWorld {
                 name_zh: h.name_zh,
                 coat_style: h.coat_style,
                 x_mm: h.x_mm,
+                y_mm: scene.ground_height_mm(h.x_mm, h.z_mm),
                 z_mm: h.z_mm,
                 yaw_u16: h.yaw_u16,
                 speed_mm_s: 0,
@@ -2175,6 +2211,7 @@ impl SimWorld {
             mountain_trials: crate::mountain_trials::MountainTrialState::new(),
             maritime_voyage: crate::maritime_voyage::MaritimeVoyageState::new(),
             festivals: crate::festivals::SongFestivalState::new(),
+            skiff_helm: WestLakeSkiffHelm::default(),
             empire_transit: crate::empire_transit::EmpireTransitNetwork::new(),
             wuxia_gauntlet: crate::wuxia_boss_gauntlet::WuxiaBossGauntletState::new(),
             squads_lairs: crate::enemy_squads_lairs::EnemySquadsLairsState::new(),
@@ -2203,6 +2240,7 @@ impl SimWorld {
             tiles_loaded_count: content.tiles.len(),
             items_loaded_count: content.items.len(),
         };
+        world.open_road.sync_ground_elevations(&world.scene);
         world.place_market_residents();
         world.push_journal(MACRO_RUMORS[1].0, MACRO_RUMORS[1].1);
         world.push_journal(MACRO_RUMORS[0].0, MACRO_RUMORS[0].1);
@@ -2719,6 +2757,16 @@ impl SimWorld {
         self.screen_shake_bps = (self.screen_shake_bps * 84) / 100;
         // During a crossing the reducer owns motion. An explicit waypost
         // transfer can still abort the trip without awarding a completed ride.
+        // T4: Preserve live WASD steering inputs while sailing so the player can optionally
+        // take the helm of the West Lake skiff; zero input keeps the automated cruise bit-exact.
+        let skiff_helm_input = if matches!(
+            self.festivals.west_pier,
+            crate::festivals::WestPier::Sailing { .. }
+        ) {
+            (intent.move_x, intent.move_z)
+        } else {
+            (0, 0)
+        };
         if self.festivals.west_pier.engaged() && intent.travel_region.is_none() {
             intent = PlayerIntent {
                 interact_pressed: intent.interact_pressed,
@@ -3623,11 +3671,12 @@ impl SimWorld {
             self.player.z_mm,
             moving_now,
             self.player.mounted_horse_idx.is_some(),
-            self.active_tomb.active_inside,
+            self.active_tomb.active_inside || self.outer_bosses_crypts.active_crypt_idx.is_some(),
         ) {
             self.emit_audio(SimAudioKind::ClueInspect, 0.0, 0.76);
             self.push_log(disc_msg, [0.96, 0.86, 0.46]);
         }
+        self.open_road.sync_ground_elevations(&self.scene);
 
         // --- Soul Sacrifice Offering Deck switching (always responsive, even mid-walk or tail recovery) ---
         if let Some((page, slot)) = intent.select_page_and_slot {
@@ -4081,6 +4130,39 @@ impl SimWorld {
                 .room_name_at(self.player.x_mm, self.player.z_mm);
             self.step_tomb_dungeon();
         } else if let Some(cid) = self.outer_bosses_crypts.active_crypt_idx {
+            let cspec = &outer_boss_crypt_specs()[usize::from(cid)].crypt;
+            let layout = jianghu_world::outer_bosses_crypts::build_outer_crypt_walk_layout(cspec);
+            // T2: Enforce deterministic vaulted-room & corridor walkability collision (matching TombDungeon)
+            if !layout.is_walkable(self.player.x_mm, self.player.z_mm, PLAYER_RADIUS_MM) {
+                let x_ok = layout.is_walkable(self.player.x_mm, prev_z_mm, PLAYER_RADIUS_MM);
+                let z_ok = layout.is_walkable(prev_x_mm, self.player.z_mm, PLAYER_RADIUS_MM);
+                if x_ok && !z_ok {
+                    self.player.z_mm = prev_z_mm;
+                    self.player.vel_z_mm = 0;
+                } else if z_ok && !x_ok {
+                    self.player.x_mm = prev_x_mm;
+                    self.player.vel_x_mm = 0;
+                } else if layout.is_walkable(prev_x_mm, prev_z_mm, PLAYER_RADIUS_MM) {
+                    self.player.x_mm = prev_x_mm;
+                    self.player.z_mm = prev_z_mm;
+                    self.player.vel_x_mm = 0;
+                    self.player.vel_z_mm = 0;
+                } else {
+                    let (cx, cz) = layout.clamp_to_room(
+                        usize::from(self.outer_bosses_crypts.active_crypt_room_idx),
+                        self.player.x_mm,
+                        self.player.z_mm,
+                        PLAYER_RADIUS_MM,
+                    );
+                    self.player.x_mm = cx;
+                    self.player.z_mm = cz;
+                    self.player.vel_x_mm = 0;
+                    self.player.vel_z_mm = 0;
+                }
+            }
+            if let Some(live_room_idx) = layout.room_index_at(self.player.x_mm, self.player.z_mm) {
+                self.outer_bosses_crypts.active_crypt_room_idx = live_room_idx;
+            }
             let floor_y = self.outer_bosses_crypts.crypts[usize::from(cid)].floor_elev_mm;
             if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= floor_y + 160 {
                 self.player.elevation_mm = floor_y;
@@ -4093,8 +4175,7 @@ impl SimWorld {
             self.player.floor_level = 0;
             self.player.is_indoors = true;
             let room_i = usize::from(self.outer_bosses_crypts.active_crypt_room_idx);
-            self.player.room_name_zh = outer_boss_crypt_specs()[usize::from(cid)]
-                .crypt
+            self.player.room_name_zh = cspec
                 .rooms
                 .get(room_i)
                 .map_or("外域暗窟", |r| r.name_zh.as_str());
@@ -4119,7 +4200,8 @@ impl SimWorld {
             let is_elevated_flight = self.player.on_rooftop
                 || self.player.vel_y_mm != 0
                 || airborne_now
-                || (self.player.active_building.is_none() && self.player.elevation_mm >= 1_200);
+                || (self.player.active_building.is_none()
+                    && self.player.elevation_mm >= cur_terrain_y + 1_200);
             if recovered {
                 // No player stride or impulse along an invalid rescue segment.
                 (prev_x_mm, prev_z_mm) = (self.player.x_mm, self.player.z_mm);
@@ -4228,7 +4310,9 @@ impl SimWorld {
                     Some((_, ry, _)) if ry >= terr_y => (ry, true),
                     _ => (terr_y, false),
                 };
-                if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= support_y + 160 {
+                // Snap threshold (`+ 240 mm`) stays strictly above the `airborne_now` threshold (`+ 220 mm`)
+                // so stepping off Hongqiao or sloped bridges never traps the player in a `(160, 220] mm` hover dead zone.
+                if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= support_y + 240 {
                     if self.player.elevation_mm < support_y || self.player.vel_y_mm < 0 {
                         self.player.elevation_mm = support_y;
                         self.player.vel_y_mm = 0;
@@ -4265,10 +4349,15 @@ impl SimWorld {
                 self.player.floor_level = 0;
             }
 
+            let macro_room_opt = self
+                .scene
+                .macro_interior_room_at(self.player.x_mm, self.player.z_mm);
             let (room_zh, indoors) = if self.player.on_rooftop {
                 ("飞檐屋脊", false)
             } else if self.player.vel_y_mm != 0 && self.player.active_building.is_none() {
                 ("凌空轻功", false)
+            } else if let Some((_, macro_room)) = macro_room_opt {
+                (macro_room.role.label_zh(), true)
             } else if let Some(tl) = terr_lbl
                 && self.player.active_building.is_none()
             {
@@ -4283,15 +4372,20 @@ impl SimWorld {
             self.player.room_name_zh = room_zh;
             self.player.is_indoors = indoors;
 
-            // M33: Live warhorse mount sync, 4-beat gallop phase, hoof-dust VFX & rhythmic hoof SFX
+            // M33 / T1 / T4: Live warhorse mount sync, indoor/crypt dismount & ground_height_mm grounding
             if let Some(hi) = self.player.mounted_horse_idx {
                 if indoors
                     || self.player.active_building.is_some()
                     || self.player.floor_level > 0
                     || self.player.on_rooftop
                     || self.active_tomb.active_inside
+                    || self.outer_bosses_crypts.active_crypt_idx.is_some()
                 {
                     self.player.mounted_horse_idx = None;
+                    if let Some(horse) = self.horse_mounts.get_mut(hi as usize) {
+                        horse.speed_mm_s = 0;
+                        horse.y_mm = self.scene.ground_height_mm(horse.x_mm, horse.z_mm);
+                    }
                 } else if let Some(horse) = self.horse_mounts.get_mut(hi as usize) {
                     let spd = isqrt_u64(
                         (i64::from(self.player.vel_x_mm).pow(2)
@@ -4299,6 +4393,7 @@ impl SimWorld {
                             as u64,
                     ) as i32;
                     horse.x_mm = self.player.x_mm;
+                    horse.y_mm = self.player.elevation_mm;
                     horse.z_mm = self.player.z_mm;
                     horse.yaw_u16 = self.player.yaw_u16;
                     horse.speed_mm_s = spd;
@@ -4364,20 +4459,48 @@ impl SimWorld {
                 }
             }
         }
-        // Unconditional post-movement spatial invariants across all branches (tomb, window breach, rooftop, indoors)
-        if self.player.is_indoors
+        // Unconditional post-movement spatial invariants across all branches (tomb, crypt, window breach, rooftop, indoors)
+        if (self.player.is_indoors
             || self.player.active_building.is_some()
             || self.player.floor_level > 0
             || self.player.on_rooftop
             || self.active_tomb.active_inside
+            || self.outer_bosses_crypts.active_crypt_idx.is_some())
+            && let Some(hi) = self.player.mounted_horse_idx.take()
+            && let Some(horse) = self.horse_mounts.get_mut(hi as usize)
         {
-            self.player.mounted_horse_idx = None;
+            horse.speed_mm_s = 0;
+            horse.y_mm = self.scene.ground_height_mm(horse.x_mm, horse.z_mm);
+        }
+        // T4: Keep every unmounted warhorse grounded cleanly on `ground_height_mm` (bridges, ramps, terrain).
+        for (idx, horse) in self.horse_mounts.iter_mut().enumerate() {
+            if self.player.mounted_horse_idx != Some(idx as u8) {
+                horse.speed_mm_s = 0;
+                horse.y_mm = self.scene.ground_height_mm(horse.x_mm, horse.z_mm);
+            }
         }
         if self.player.active_building.is_none() {
             self.player.floor_level = 0;
         }
-        // M56: Step deterministic Northern Song Four-Season & Dynamic Weather engine!
+        // T5: Synchronize `active_region` immediately upon overland region arrival (outside subterranean vaults)
+        // so minimap titles, biome soundscapes, living campaign visits, and region-gated `[V]` prompts switch cleanly.
         let cur_region = self.scene.region_at(self.player.x_mm, self.player.z_mm);
+        if !self.active_tomb.active_inside
+            && self.outer_bosses_crypts.active_crypt_idx.is_none()
+            && cur_region != self.active_region
+        {
+            self.active_region = cur_region;
+            let _ = self.living_campaign.record_region_visit(cur_region as u8);
+            self.push_journal(
+                format!(
+                    "踏入新境 → {}（{}）",
+                    cur_region.name_zh(),
+                    cur_region.circuit_zh()
+                ),
+                [0.62, 0.90, 0.84],
+            );
+        }
+        // M56: Step deterministic Northern Song Four-Season & Dynamic Weather engine!
         if let Some((w_msg, w_rgb)) = self.weather.step_tick(
             self.day_count,
             cur_region,
@@ -4390,10 +4513,14 @@ impl SimWorld {
         if let Some((f_msg, f_rgb)) = self.festivals.step_tick(self.weather.season) {
             self.push_journal(f_msg, f_rgb);
         }
-        if let Some(motion) =
-            self.festivals
-                .advance_west_pier(passenger_start.0, passenger_start.1, &visitors)
-        {
+        if let Some(motion) = self.festivals.advance_west_pier_with_helm(
+            passenger_start.0,
+            passenger_start.1,
+            &mut self.skiff_helm,
+            skiff_helm_input.0,
+            skiff_helm_input.1,
+            &visitors,
+        ) {
             let p = &mut self.player;
             (p.x_mm, p.elevation_mm, p.z_mm) = motion.position;
             (p.vel_x_mm, p.vel_z_mm) = motion.relative;
@@ -4826,18 +4953,6 @@ impl SimWorld {
             }
         }
         self.maybe_auto_awaken_legend_boss_on_vanguard_clear();
-        let new_region = self.scene.region_at(self.player.x_mm, self.player.z_mm);
-        if new_region != self.active_region {
-            self.active_region = new_region;
-            self.push_journal(
-                format!(
-                    "踏入新境 → {}（{}）",
-                    new_region.name_zh(),
-                    new_region.circuit_zh()
-                ),
-                [0.62, 0.90, 0.84],
-            );
-        }
 
         // --- Lingering world-space martial formations (`dc`-persistent fields & ultimates) ---
         self.step_skill_fields();
@@ -5495,6 +5610,17 @@ impl SimWorld {
         };
         let (tx, tz) = arrival.as_ref().map_or((tx, tz), |p| p[0]);
         self.festivals.leave_region();
+        self.skiff_helm.reset();
+        // T2 & T4: Cleanly clear subterranean crypt/tomb state and dismount warhorse on regional travel.
+        self.outer_bosses_crypts.active_crypt_idx = None;
+        self.outer_bosses_crypts.active_crypt_room_idx = 0;
+        self.active_tomb.active_inside = false;
+        if let Some(hi) = self.player.mounted_horse_idx.take()
+            && let Some(horse) = self.horse_mounts.get_mut(hi as usize)
+        {
+            horse.speed_mm_s = 0;
+            horse.y_mm = self.scene.ground_height_mm(horse.x_mm, horse.z_mm);
+        }
         self.player.x_mm = tx;
         self.player.z_mm = tz;
         self.player.floor_level = 0;
@@ -6781,13 +6907,26 @@ impl SimWorld {
         true
     }
 
+    /// T4: Returns the grounded elevation (`mm`) for warhorse `idx` (`player.elevation_mm` when
+    /// ridden, `scene.ground_height_mm(x, z)` when unmounted so bridges and ramps never clip).
+    #[inline]
+    pub fn horse_ground_y_mm(&self, idx: usize) -> i32 {
+        if self.player.mounted_horse_idx == Some(idx as u8) {
+            return self.player.elevation_mm;
+        }
+        self.horse_mounts
+            .get(idx)
+            .map_or(0, |h| self.scene.ground_height_mm(h.x_mm, h.z_mm))
+    }
+
     /// M33 — Mount/dismount nearest Northern Song Warhorse (`KeyR`) or whistle-summon personal steed outdoors.
     pub fn toggle_warhorse_mount(&mut self) -> bool {
         if let Some(hi) = self.player.mounted_horse_idx.take() {
-            let hname = self
-                .horse_mounts
-                .get(hi as usize)
-                .map_or("战马", |h| h.name_zh);
+            let hname = self.horse_mounts.get_mut(hi as usize).map_or("战马", |h| {
+                h.speed_mm_s = 0;
+                h.y_mm = self.scene.ground_height_mm(h.x_mm, h.z_mm);
+                h.name_zh
+            });
             self.emit_audio(SimAudioKind::HorseNeigh, 0.0, 0.62);
             self.push_log(format!("【翻身下马】牵停 {hname}"), [0.88, 0.80, 0.62]);
             return true;
@@ -6797,6 +6936,7 @@ impl SimWorld {
             || self.player.floor_level > 0
             || self.player.on_rooftop
             || self.active_tomb.active_inside
+            || self.outer_bosses_crypts.active_crypt_idx.is_some()
         {
             self.push_log("室内、楼阁、地宫或屋脊无法纵马！", [0.90, 0.62, 0.44]);
             return false;
@@ -6816,6 +6956,7 @@ impl SimWorld {
             // Whistle-summon `照夜玉狮子` (horse 0) right alongside hero outdoors
             if let Some(h0) = self.horse_mounts.first_mut() {
                 h0.x_mm = px;
+                h0.y_mm = self.player.elevation_mm;
                 h0.z_mm = pz;
                 h0.yaw_u16 = self.player.yaw_u16;
                 0
@@ -6825,6 +6966,7 @@ impl SimWorld {
         };
         let hname = self.horse_mounts[idx].name_zh;
         self.horse_mounts[idx].x_mm = px;
+        self.horse_mounts[idx].y_mm = self.player.elevation_mm;
         self.horse_mounts[idx].z_mm = pz;
         self.horse_mounts[idx].yaw_u16 = self.player.yaw_u16;
         self.player.mounted_horse_idx = Some(idx as u8);
@@ -7558,15 +7700,25 @@ impl SimWorld {
                 self.outer_bosses_crypts.return_elev_mm = self.player.elevation_mm;
                 self.outer_bosses_crypts.active_crypt_idx = Some(idx);
                 self.outer_bosses_crypts.active_crypt_room_idx = 0;
-                let c = &self.outer_bosses_crypts.crypts[i];
                 let cspec = &specs[i].crypt;
-                self.player.mounted_horse_idx = None;
-                self.player.x_mm = c.entrance_x_mm;
-                self.player.z_mm = c.entrance_z_mm;
-                self.player.elevation_mm = c.floor_elev_mm;
+                let layout =
+                    jianghu_world::outer_bosses_crypts::build_outer_crypt_walk_layout(cspec);
+                let (sx, sy, sz) = layout.spawn_point_mm();
+                if let Some(hi) = self.player.mounted_horse_idx.take()
+                    && let Some(horse) = self.horse_mounts.get_mut(hi as usize)
+                {
+                    horse.speed_mm_s = 0;
+                    horse.y_mm = self.scene.ground_height_mm(horse.x_mm, horse.z_mm);
+                }
+                self.player.x_mm = sx;
+                self.player.z_mm = sz;
+                self.player.elevation_mm = sy;
                 self.player.vel_x_mm = 0;
                 self.player.vel_y_mm = 0;
                 self.player.vel_z_mm = 0;
+                self.player.on_rooftop = false;
+                self.player.active_building = None;
+                self.player.floor_level = 0;
                 self.player.is_indoors = true;
                 self.player.room_name_zh = cspec
                     .rooms
@@ -7634,6 +7786,16 @@ impl SimWorld {
                 let next_room = room_idx.saturating_add(1);
                 if next_room < room_count {
                     self.outer_bosses_crypts.active_crypt_room_idx = next_room;
+                    let layout =
+                        jianghu_world::outer_bosses_crypts::build_outer_crypt_walk_layout(cspec);
+                    if let Some((rx, ry, rz)) = layout.room_center_mm(usize::from(next_room)) {
+                        self.player.x_mm = rx;
+                        self.player.elevation_mm = ry;
+                        self.player.z_mm = rz;
+                        self.player.vel_x_mm = 0;
+                        self.player.vel_y_mm = 0;
+                        self.player.vel_z_mm = 0;
+                    }
                     self.player.room_name_zh = cspec
                         .rooms
                         .get(usize::from(next_room))
@@ -12608,6 +12770,7 @@ impl SimWorld {
         self.mountain_trials.hash_into(&mut h);
         self.maritime_voyage.hash_into(&mut h);
         self.festivals.hash_into(&mut h);
+        self.skiff_helm.hash_into(&mut h);
         self.empire_transit.hash_into(&mut h);
         self.wuxia_gauntlet.hash_into(&mut h);
         self.squads_lairs.hash_into(&mut h);
@@ -15281,5 +15444,353 @@ mod tests {
             wh.player.vel_y_mm > 0,
             "buffered jump captured during hitstop must fire on tick 0 after hitstop ends"
         );
+    }
+
+    #[test]
+    fn t1_walkable_m102_cutaway_interiors_elevate_collide_and_dismount_warhorses() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(501, 256, 24, &content);
+        w.travel_to_region(WorldRegionId::JingdezhenKiln);
+        let spec = jianghu_world::build_macro_city_interior(WorldRegionId::JingdezhenKiln)
+            .expect("JingdezhenKiln must have an M102 cutaway interior");
+        let ext_door = spec
+            .doorways
+            .iter()
+            .find(|d| d.from_room_id.is_none())
+            .expect("exterior doorway");
+        let r0 = &spec.rooms[0];
+
+        // Mount warhorse outside the South doorway and try riding in through the doorway
+        w.player.x_mm = ext_door.center_x_mm;
+        w.player.z_mm = ext_door.center_z_mm + 2_200;
+        w.player.elevation_mm = w.scene.ground_height_mm(w.player.x_mm, w.player.z_mm);
+        w.player.is_indoors = false;
+        assert!(w.toggle_warhorse_mount(), "must mount warhorse outdoors");
+        let horse_idx = w.player.mounted_horse_idx.expect("mounted");
+
+        // Ride North through the open exterior doorway into Room 0
+        for _ in 0..45 {
+            w.step(PlayerIntent {
+                move_z: -1_000,
+                ..Default::default()
+            });
+            if w.player.is_indoors {
+                break;
+            }
+        }
+        assert!(
+            w.player.is_indoors,
+            "walking through M102 cutaway doorway must enter indoors (pos={}, {})",
+            w.player.x_mm, w.player.z_mm
+        );
+        assert_eq!(w.player.room_name_zh, r0.role.label_zh());
+        assert_eq!(
+            w.player.elevation_mm, r0.floor_y_mm,
+            "player must stand flush on raised flagship plinth floor_y_mm (zero sinking)"
+        );
+        assert_eq!(
+            w.player.mounted_horse_idx, None,
+            "warhorse must dismount automatically upon crossing into M102 cutaway interior"
+        );
+        assert!(
+            !r0.contains_point_mm(
+                w.horse_mounts[usize::from(horse_idx)].x_mm,
+                w.horse_mounts[usize::from(horse_idx)].z_mm
+            ),
+            "dismounted warhorse must remain parked outside the interior room"
+        );
+        assert!(
+            !w.toggle_warhorse_mount(),
+            "mounting a warhorse inside an M102 cutaway hall must be refused"
+        );
+
+        // Walking West into the solid perimeter wall must stop cleanly without clipping out
+        for _ in 0..120 {
+            w.step(PlayerIntent {
+                move_x: -1_000,
+                ..Default::default()
+            });
+        }
+        assert!(
+            w.player.x_mm >= r0.min_x_mm + PLAYER_RADIUS_MM - 20,
+            "M102 cutaway west wall must stop player inside room (x={}, min_x={})",
+            w.player.x_mm,
+            r0.min_x_mm
+        );
+    }
+
+    #[test]
+    fn t2_outer_secret_crypt_spawns_in_room0_collides_advances_and_clears_on_travel() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(502, 256, 24, &content);
+        let pairs = outer_boss_crypt_specs();
+        let j_idx = pairs
+            .iter()
+            .position(|p| p.region == WorldRegionId::JingdezhenKiln)
+            .expect("JingdezhenKiln M106 pair") as u8;
+        let cspec = &pairs[usize::from(j_idx)].crypt;
+        let layout = jianghu_world::outer_bosses_crypts::build_outer_crypt_walk_layout(cspec);
+
+        w.travel_to_region(WorldRegionId::JingdezhenKiln);
+        w.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::DiscoverCrypt(j_idx)),
+            ..Default::default()
+        });
+        w.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::EnterCrypt(j_idx)),
+            ..Default::default()
+        });
+        assert_eq!(w.outer_bosses_crypts.active_crypt_idx, Some(j_idx));
+        let (sx, sy, sz) = layout.spawn_point_mm();
+        assert_eq!(
+            (w.player.x_mm, w.player.elevation_mm, w.player.z_mm),
+            (sx, sy, sz)
+        );
+        assert!(sz < cspec.entrance_z_mm - 4_000);
+        assert!(w.player.is_indoors);
+
+        // Attempt to walk West through the subterranean Room 0 stone wall -> blocked cleanly!
+        for _ in 0..90 {
+            w.step(PlayerIntent {
+                move_x: -1_000,
+                ..Default::default()
+            });
+        }
+        assert!(
+            layout.is_walkable(w.player.x_mm, w.player.z_mm, PLAYER_RADIUS_MM),
+            "player must stay strictly inside walkable crypt bounds"
+        );
+        assert!(w.player.x_mm >= layout.rooms[0].min_x_mm + PLAYER_RADIUS_MM);
+
+        // AdvanceCryptRoom moves player cleanly into Room 1 center
+        w.step(PlayerIntent {
+            outer_boss_crypt_action: Some(OuterBossCryptIntent::AdvanceCryptRoom),
+            ..Default::default()
+        });
+        assert_eq!(w.outer_bosses_crypts.active_crypt_room_idx, 1);
+        let (r1x, r1y, r1z) = layout.room_center_mm(1).expect("Room 1");
+        assert_eq!(
+            (w.player.x_mm, w.player.elevation_mm, w.player.z_mm),
+            (r1x, r1y, r1z)
+        );
+
+        // Region travel cleanly clears subterranean crypt & tomb state (zero cross-region leak!)
+        w.active_tomb.active_inside = true;
+        w.travel_to_region(WorldRegionId::QingheTown);
+        assert_eq!(w.outer_bosses_crypts.active_crypt_idx, None);
+        assert_eq!(w.outer_bosses_crypts.active_crypt_room_idx, 0);
+        assert!(!w.active_tomb.active_inside);
+        assert_eq!(w.active_region, WorldRegionId::QingheTown);
+    }
+
+    #[test]
+    fn t4_warhorse_travel_dismount_grounding_and_playable_west_lake_skiff_free_helm() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(504, 256, 24, &content);
+
+        // 1. Mount warhorse, ride onto `翠溪石桥` (`z=95 m`, `y=290 mm`), dismount -> grounded at 290 mm
+        w.player.x_mm = 0;
+        w.player.z_mm = 95_000;
+        w.player.elevation_mm = w.scene.ground_height_mm(0, 95_000);
+        assert_eq!(
+            w.player.elevation_mm,
+            jianghu_world::settlement::CREEK_BRIDGE_DECK_Y_MM
+        );
+        assert!(w.toggle_warhorse_mount());
+        let hi = w.player.mounted_horse_idx.expect("mounted on bridge");
+        w.step(PlayerIntent::default());
+        assert_eq!(w.horse_mounts[usize::from(hi)].y_mm, 290);
+
+        // Travel while mounted cleanly dismounts and leaves unmounted horse grounded at 290 mm
+        w.travel_to_region(WorldRegionId::LinanWestLake);
+        assert_eq!(w.player.mounted_horse_idx, None);
+        assert_eq!(w.horse_ground_y_mm(usize::from(hi)), 290);
+
+        // 2. Board West Lake pleasure skiff at West Pier, wait for gangplank fold, then steer freely with WASD
+        w.player.x_mm = jianghu_world::linan::PIER_X;
+        w.player.z_mm = jianghu_world::linan::PIER_GATE_Z - 400;
+        w.player.elevation_mm = jianghu_world::linan::PIER.top;
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.festivals.west_pier.engaged());
+        // Walk aboard & fold gangplank with zero WASD
+        for _ in 0..420 {
+            w.step(PlayerIntent::default());
+            if matches!(
+                w.festivals.west_pier,
+                crate::festivals::WestPier::Sailing { elapsed, .. }
+                    if elapsed >= jianghu_world::linan::FOLD_TICKS
+            ) {
+                break;
+            }
+        }
+        assert!(
+            matches!(
+                w.festivals.west_pier,
+                crate::festivals::WestPier::Sailing { elapsed, .. }
+                    if elapsed >= jianghu_world::linan::FOLD_TICKS
+            ),
+            "must reach open-water sailing state"
+        );
+        assert!(
+            !w.skiff_helm.active,
+            "free-helm stays inactive until WASD input"
+        );
+
+        // Hold West-Northwest WASD to take the helm and sail freely across West Lake
+        let start_pos = (w.player.x_mm, w.player.z_mm);
+        for _ in 0..140 {
+            w.step(PlayerIntent {
+                move_x: -1_000,
+                move_z: -600,
+                ..Default::default()
+            });
+            assert!(
+                crate::festivals::WestPier::is_skiff_water_clear(w.player.x_mm, w.player.z_mm),
+                "free-steered skiff must stay strictly within navigable West Lake water ({}, {})",
+                w.player.x_mm,
+                w.player.z_mm
+            );
+        }
+        assert!(w.skiff_helm.active);
+        assert!(
+            w.player.x_mm < start_pos.0 - 2_000,
+            "WASD free-helm must actually steer the skiff westward across the lake"
+        );
+
+        // Press [V] to return to pier, moor, unfold gangplank, and disembark cleanly onto Su Causeway
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert!(w.skiff_helm.returning_to_berth);
+        for _ in 0..900 {
+            w.step(PlayerIntent::default());
+            if !w.festivals.west_pier.engaged() {
+                break;
+            }
+        }
+        assert!(
+            !w.festivals.west_pier.engaged(),
+            "[V] return from free-helm must moor and disembark cleanly"
+        );
+        assert!(!w.skiff_helm.active);
+        assert_eq!(w.festivals.boat_ride.rides_completed, 1);
+    }
+
+    #[test]
+    fn t5_overland_crossing_from_qinghe_to_suzhou_updates_active_region_and_campaign_immediately() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(505, 256, 24, &content);
+        assert_eq!(w.active_region, WorldRegionId::QingheTown);
+
+        // Position just north of Suzhou border (`z = 108_000`) on Open Road and ride south across border
+        w.player.x_mm = 0;
+        w.player.z_mm = 106_500;
+        w.player.elevation_mm = w.scene.ground_height_mm(0, 106_500);
+        assert!(w.toggle_warhorse_mount());
+        for _ in 0..40 {
+            w.step(PlayerIntent {
+                move_z: 1_000,
+                ..Default::default()
+            });
+            if w.active_region == WorldRegionId::SuzhouPeachTerrace {
+                break;
+            }
+        }
+        assert_eq!(
+            w.active_region,
+            WorldRegionId::SuzhouPeachTerrace,
+            "riding overland across z=108m must switch sim.active_region to SuzhouPeachTerrace"
+        );
+        assert!(
+            w.log.iter().any(|j| {
+                j.text.contains("踏入新境")
+                    && j.text.contains(WorldRegionId::SuzhouPeachTerrace.name_zh())
+            }),
+            "overland arrival must record Suzhou transition in journal"
+        );
+        // Riding back north across z=108m switches active_region smoothly back to QingheTown
+        for _ in 0..50 {
+            w.step(PlayerIntent {
+                move_z: -1_000,
+                ..Default::default()
+            });
+            if w.active_region == WorldRegionId::QingheTown {
+                break;
+            }
+        }
+        assert_eq!(
+            w.active_region,
+            WorldRegionId::QingheTown,
+            "riding back north across z=108m must switch active_region back to QingheTown"
+        );
+    }
+
+    #[test]
+    fn hongqiao_walk_off_has_zero_elevation_dead_zone_hover() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(513, 256, 24, &content);
+
+        // 1. Walk & sprint South across Hongqiao arch bridge (`z = 11.25..20.15 m`) onto flat road (`z = 20..24 m`)
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 15_700;
+        w.player.elevation_mm = w.scene.ground_height_mm(-4_400, 15_700);
+        w.player.vel_y_mm = 0;
+        assert!(
+            w.player.elevation_mm >= 1_600,
+            "expected Hongqiao crown >= 1600 mm"
+        );
+
+        let mut dead_zone_frames = 0u32;
+        let mut flat_road_frames = 0u32;
+        for _ in 0..160 {
+            w.step(PlayerIntent {
+                move_z: 1_000,
+                ..Default::default()
+            });
+            let ground_y = w.scene.ground_height_mm(w.player.x_mm, w.player.z_mm);
+            let gap_mm = w.player.elevation_mm - ground_y;
+            if w.player.z_mm > 20_150 {
+                assert_eq!(ground_y, 0, "flat south road past Hongqiao must be 0 mm");
+                if (161..=220).contains(&gap_mm) {
+                    dead_zone_frames += 1;
+                }
+                assert_eq!(
+                    w.player.elevation_mm, 0,
+                    "hero hovered +{gap_mm} mm off flat road at z={} after stepping off Hongqiao",
+                    w.player.z_mm
+                );
+                flat_road_frames += 1;
+                if w.player.z_mm >= 24_000 {
+                    break;
+                }
+            }
+        }
+        assert_eq!(
+            dead_zone_frames, 0,
+            "zero frames may linger in the (160, 220] mm dead zone"
+        );
+        assert!(
+            flat_road_frames >= 20,
+            "must reach and traverse flat road z = 20..24 m (got {flat_road_frames} frames, z={})",
+            w.player.z_mm
+        );
+        assert_eq!(w.player.elevation_mm, 0);
+
+        // 2. Direct regression control across the exact former `(160, 220] mm` dead zone (`191 mm` & endpoints)
+        for &hover_mm in &[161, 191, 220] {
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 22_000;
+            w.player.elevation_mm = hover_mm;
+            w.player.vel_y_mm = 0;
+            w.step(PlayerIntent::default());
+            assert_eq!(
+                w.player.elevation_mm, 0,
+                "former dead-zone hover {hover_mm} mm must snap cleanly to 0 mm on flat road"
+            );
+        }
     }
 }

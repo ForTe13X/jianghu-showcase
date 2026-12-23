@@ -164,9 +164,12 @@ fn recipe_for_stem(stem: &str) -> MaterialRecipe {
             freq: 8,
         };
     }
-    if s.contains("steel") || s.contains("bronze") || s.contains("shanwen") {
-        let (base_rgb, accent_rgb, rough_base, metallic) = if s.contains("bronze") {
-            ([0.44, 0.48, 0.34], [0.62, 0.50, 0.26], 0.36, 0.84)
+    if s.contains("steel") || s.contains("bronze") || s.contains("brass") || s.contains("shanwen") {
+        let (base_rgb, accent_rgb, rough_base, metallic) = if s.contains("brass") {
+            ([0.76, 0.61, 0.30], [0.58, 0.45, 0.21], 0.30, 0.90)
+        } else if s.contains("bronze") {
+            // Warm antique cast Song bronze with subtle patina (never murky greenish!)
+            ([0.62, 0.48, 0.28], [0.46, 0.38, 0.24], 0.36, 0.86)
         } else if s.contains("shanwen") {
             ([0.42, 0.44, 0.48], [0.68, 0.58, 0.34], 0.32, 0.88)
         } else {
@@ -367,9 +370,10 @@ fn recipe_for_stem(stem: &str) -> MaterialRecipe {
         base_rgb,
         accent_rgb,
         rough_base,
-        rough_span: 0.14,
+        rough_span: 0.12,
         metallic: 0.0,
-        normal_strength: 3.1,
+        // Calmed relief (`1.85` vs `3.1`) keeps ashlar & flagstones tactile without noisy high-freq clutter (`A2`)
+        normal_strength: 1.85,
         freq: 8,
     }
 }
@@ -405,27 +409,27 @@ fn sample_material_pixel(
             let jx = lu.min(1.0 - lu);
             let jy = lv.min(1.0 - lv);
             let edge = (jx * 0.5).min(jy);
-            let bevel = (edge / 0.065).clamp(0.0, 1.0);
+            let bevel = (edge / 0.085).clamp(0.0, 1.0);
             let block_var =
                 hash2_seeded(cx.rem_euclid(cols as i32), ry.rem_euclid(rows as i32), seed);
-            let h = (0.18 + 0.62 * bevel + (n_coarse - 0.5) * 0.16 + (n_fine - 0.5) * 0.10)
+            let h = (0.30 + 0.50 * bevel + (n_coarse - 0.5) * 0.13 + (n_fine - 0.5) * 0.06)
                 .clamp(0.0, 1.0);
             let stone_col = mix_c(
                 recipe.base_rgb,
                 recipe.accent_rgb,
-                block_var * 0.65 + n_coarse * 0.35,
+                block_var * 0.45 + n_coarse * 0.35,
             );
             let mortar = [
-                recipe.accent_rgb[0] * 0.58,
-                recipe.accent_rgb[1] * 0.58,
-                recipe.accent_rgb[2] * 0.56,
+                recipe.accent_rgb[0] * 0.74,
+                recipe.accent_rgb[1] * 0.74,
+                recipe.accent_rgb[2] * 0.72,
             ];
             let rgb = mix_c(mortar, stone_col, bevel);
-            let grain = 0.90 + n_fine * 0.14 + (n_micro - 0.5) * 0.08;
-            let ao = (0.52 + 0.48 * bevel * (0.85 + 0.15 * n_coarse)).clamp(0.38, 1.0);
+            let grain = 0.94 + n_fine * 0.09 + (n_micro - 0.5) * 0.05;
+            let ao = (0.64 + 0.36 * bevel * (0.88 + 0.12 * n_coarse)).clamp(0.48, 1.0);
             let rough =
-                (recipe.rough_base + (0.5 - n_coarse) * recipe.rough_span + (1.0 - bevel) * 0.12)
-                    .clamp(0.25, 0.96);
+                (recipe.rough_base + (0.5 - n_coarse) * recipe.rough_span + (1.0 - bevel) * 0.10)
+                    .clamp(0.28, 0.96);
             (
                 h,
                 [rgb[0] * grain, rgb[1] * grain, rgb[2] * grain, 1.0],
@@ -1065,7 +1069,9 @@ mod tests {
             ("char_song_brocade", ImageAddressMode::Repeat, false),
             ("song_forged_steel", ImageAddressMode::Repeat, true),
             ("song_verdigris_bronze", ImageAddressMode::Repeat, true),
+            ("brass", ImageAddressMode::Repeat, true),
             ("char_shanwen_armor", ImageAddressMode::Repeat, true),
+            ("song-cinema-flagstone", ImageAddressMode::Repeat, false),
             ("oak-spray", ImageAddressMode::ClampToEdge, false),
             ("curb-gutter-dirt-01", ImageAddressMode::ClampToEdge, false),
         ];
@@ -1181,6 +1187,47 @@ mod tests {
         assert!(
             max_xy > 0.12,
             "water normal must contain visible wave slope"
+        );
+    }
+
+    #[test]
+    fn brass_and_bronze_fallbacks_are_warm_metallic_and_ashlar_is_calm() {
+        for stem in ["brass", "song_verdigris_bronze"] {
+            let triple = synthesize_pbr_triple(stem, ImageAddressMode::Repeat);
+            let diff = image_bytes(&triple.diffuse);
+            let arm = image_bytes(&triple.arm);
+            let n = (FALLBACK_PBR_SIZE * FALLBACK_PBR_SIZE) as f64;
+            let (mut r_sum, mut g_sum, mut b_sum, mut m_sum) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+            for (d, a) in diff.chunks_exact(4).zip(arm.chunks_exact(4)) {
+                r_sum += f64::from(d[0]);
+                g_sum += f64::from(d[1]);
+                b_sum += f64::from(d[2]);
+                m_sum += f64::from(a[2]);
+            }
+            let (mr, mg, mb, mm) = (r_sum / n, g_sum / n, b_sum / n, m_sum / n);
+            assert!(
+                mr > mg && mg > mb,
+                "{stem} must have warm bronze/brass hue (R={mr:.1} > G={mg:.1} > B={mb:.1}), never greenish"
+            );
+            assert!(mm > 200.0, "{stem} must be metallic (mean={mm:.1})");
+        }
+
+        let flag = synthesize_pbr_triple("song-cinema-flagstone", ImageAddressMode::Repeat);
+        let diff = image_bytes(&flag.diffuse);
+        let n = (FALLBACK_PBR_SIZE * FALLBACK_PBR_SIZE) as f64;
+        let (mut sum, mut sq) = (0.0f64, 0.0f64);
+        for px in diff.chunks_exact(4) {
+            let y =
+                (0.2126 * f64::from(px[0]) + 0.7152 * f64::from(px[1]) + 0.0722 * f64::from(px[2]))
+                    / 255.0;
+            sum += y;
+            sq += y * y;
+        }
+        let mean = sum / n;
+        let std_dev = (sq / n - mean * mean).max(0.0).sqrt();
+        assert!(
+            (0.018..=0.095).contains(&std_dev),
+            "calmed AshlarStone fallback should avoid harsh tiling noise (std_dev={std_dev:.4})"
         );
     }
 }
