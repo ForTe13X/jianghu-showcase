@@ -1,8 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/journey_temple_cliff_v1/capture_journey_preview_v1.gd" id="1_script"]
-
-[node name="TempleCliffCandidateReverseV1" type="Node"]
-script = ExtResource("1_script")
-reverse = true
-caravan_cell = Vector2i(19, 6)

@@ -149,6 +149,16 @@ pub struct AgentStore {
     // Hot planar coordinates relative to origin_chunk for Tier 0/1 AVX2 slices (0 for distant Tier 2 until promoted).
     pub rel_x_mm: Vec<i32>,
     pub rel_z_mm: Vec<i32>,
+    /// Wave-7 (`L8`) 3D ground/floor/stair elevation (`mm`) for character-grade multi-storey rendering.
+    pub elevation_mm: Vec<i32>,
+    /// Wave-7 (`L8`) active interior storey (`0 = 1F/outdoor`, `1 = 2F`, `2 = 3F`).
+    pub floor_level: Vec<u8>,
+    /// Wave-7 (`L8`) active walkable cutaway building ID when indoors (`None` outdoors).
+    pub active_building: Vec<Option<u16>>,
+    /// Wave-7 (`L8`) active `CarriedPropKind as u8` held by living residents & physical logistics carriers.
+    pub carried_prop: Vec<u8>,
+    /// Wave-7 (`L8`) active `LiveActivityGoal as u8` for unified animation & HUD inspection.
+    pub activity_goal: Vec<u8>,
     pub vel_x_mm: Vec<i32>,
     pub vel_z_mm: Vec<i32>,
     pub home_x_mm: Vec<i32>,
@@ -207,6 +217,11 @@ impl AgentStore {
             origin_chunk: QINGHE_ORIGIN_CHUNK,
             rel_x_mm: Vec::with_capacity(total),
             rel_z_mm: Vec::with_capacity(total),
+            elevation_mm: Vec::with_capacity(total),
+            floor_level: Vec::with_capacity(total),
+            active_building: Vec::with_capacity(total),
+            carried_prop: Vec::with_capacity(total),
+            activity_goal: Vec::with_capacity(total),
             vel_x_mm: vec![0; total],
             vel_z_mm: vec![0; total],
             home_x_mm: Vec::with_capacity(total),
@@ -526,37 +541,40 @@ impl AgentStore {
             );
         }
 
-        // 3c. Autonomous Wildlings across meadow lawns, lotus edge, wheat fringe & deep mixed forests!
+        // 3c. Autonomous Wildlings strictly on open outer meadows, lotus banks, wheat fringes & deep forests
+        //     (`>= 4.0 m` outside every Qinghe building footprint, W1 civic venue & urban street!).
         let wildlings: &[(i32, i32, Faction, i16)] = &[
-            // Peaceful grazing sika deer herds (*梅花鹿*) on sunlit south meadow & scholar lawn
-            (-11_800, 34_600, Faction::WildlingDeer, 65),
-            (-14_200, 35_800, Faction::WildlingDeer, 65),
-            (-16_400, 33_900, Faction::WildlingDeer, 65),
-            (-24_800, 36_200, Faction::WildlingDeer, 65),
-            (-26_600, 38_100, Faction::WildlingDeer, 65),
-            (-19_800, 41_000, Faction::WildlingDeer, 65),
-            (3_800, 27_400, Faction::WildlingDeer, 65),
-            (4_400, 37_600, Faction::WildlingDeer, 65),
-            (37_800, 38_400, Faction::WildlingDeer, 65),
-            (40_200, 40_600, Faction::WildlingDeer, 65),
-            // Prowling mountain wolf packs (*苍狼*) in southwest forest & west highland bamboo woods
-            (-42_600, 37_200, Faction::WildlingWolf, 105),
-            (-45_200, 38_900, Faction::WildlingWolf, 115),
-            (-43_800, 41_400, Faction::WildlingWolf, 105),
-            (-48_400, 39_600, Faction::WildlingWolf, 105),
-            (-52_600, 34_200, Faction::WildlingWolf, 105),
-            (-39_400, -16_400, Faction::WildlingWolf, 105),
-            (-42_200, -18_600, Faction::WildlingWolf, 115),
-            (-41_000, -21_200, Faction::WildlingWolf, 105),
+            // Peaceful grazing sika deer herds (*梅花鹿*) on wide-open outer SW & SE meadows
+            // (`>= 6.0 m` outside every Qinghe building, W1 venue, shell & Xinghua farmhouse!)
+            (-42_400, 61_200, Faction::WildlingDeer, 65),
+            (-46_200, 62_800, Faction::WildlingDeer, 65),
+            (-49_800, 61_600, Faction::WildlingDeer, 65),
+            (-53_400, 64_200, Faction::WildlingDeer, 65),
+            (-44_600, 66_400, Faction::WildlingDeer, 65),
+            (-48_800, 67_800, Faction::WildlingDeer, 65),
+            (38_600, 66_200, Faction::WildlingDeer, 65),
+            (43_400, 67_800, Faction::WildlingDeer, 65),
+            (48_200, 66_600, Faction::WildlingDeer, 65),
+            (53_800, 68_400, Faction::WildlingDeer, 65),
+            // Prowling mountain wolf packs (*苍狼*) in deep southwest forest & west highland bamboo woods
+            // (`>= 5.5 m` west of the SW `宋韵合院` compound and strictly outside all urban shells)
+            (-60_400, 29_600, Faction::WildlingWolf, 105),
+            (-63_200, 32_400, Faction::WildlingWolf, 115),
+            (-59_800, 35_800, Faction::WildlingWolf, 105),
+            (-64_600, 37_600, Faction::WildlingWolf, 105),
+            (-61_800, 41_200, Faction::WildlingWolf, 105),
+            (-34_200, -18_400, Faction::WildlingWolf, 105),
+            (-36_400, -21_600, Faction::WildlingWolf, 115),
+            (-33_800, -23_800, Faction::WildlingWolf, 105),
             (-36_800, -25_600, Faction::WildlingWolf, 105),
-            // Territorial wild boars (*山猪*) near wheat terrace fringe & bamboo slope
-            (-36_800, 53_200, Faction::WildlingBoar, 130),
-            (-38_400, 56_800, Faction::WildlingBoar, 130),
-            (-29_400, 44_200, Faction::WildlingBoar, 130),
-            (-24_600, -24_800, Faction::WildlingBoar, 130),
-            (-21_800, -27_400, Faction::WildlingBoar, 130),
-            (-46_200, 2_800, Faction::WildlingBoar, 130),
-            (52_400, 38_600, Faction::WildlingBoar, 130),
+            // Territorial wild boars (*山猪*) on outer wheat fringe, deep NW bamboo slope & far SE woods
+            (-56_200, 54_800, Faction::WildlingBoar, 130),
+            (-58_400, 62_400, Faction::WildlingBoar, 130),
+            (-56_400, 46_200, Faction::WildlingBoar, 130),
+            (-38_400, -40_600, Faction::WildlingBoar, 130),
+            (-34_800, -44_600, Faction::WildlingBoar, 130),
+            (-76_400, -22_600, Faction::WildlingBoar, 130),
+            (66_800, 46_400, Faction::WildlingBoar, 130),
             // M33 Apex Mountain Tigers (`吊睛白额猛虎`) prowling Suzhou orchard wood, Wudang & Qilian woods
             (-29_800, 177_600, Faction::WildlingTiger, 240),
             (-54_600, 44_200, Faction::WildlingTiger, 240),
@@ -567,7 +585,7 @@ impl AgentStore {
             (27_200, 171_800, Faction::WildlingCrane, 55),
             (17_200, 32_600, Faction::WildlingCrane, 55),
             (21_400, 35_200, Faction::WildlingCrane, 55),
-            (172_200, -68_200, Faction::WildlingCrane, 55),
+            (179_400, -72_400, Faction::WildlingCrane, 55),
         ];
         for (idx, &(wx, wz, fac, hp)) in wildlings.iter().enumerate() {
             let pal = match fac {
@@ -716,6 +734,11 @@ impl AgentStore {
                 store.chunk_z.push(cz);
                 store.rel_x_mm.push(lx);
                 store.rel_z_mm.push(lz);
+                store.elevation_mm.push(0);
+                store.floor_level.push(0);
+                store.active_building.push(None);
+                store.carried_prop.push(0);
+                store.activity_goal.push(0);
                 store.home_x_mm.push(lx);
                 store.home_z_mm.push(lz);
                 store.yaw_u16.push((h >> 40) as u16);
@@ -782,8 +805,91 @@ impl AgentStore {
             );
         }
 
+        // Sync initial 3D elevations & interior building bindings for all Tier-0/1 Qinghe agents.
+        for i in 0..store.tier0_count {
+            store.sync_agent_3d_pose(i, scene);
+        }
+        for i in store.tier0_count..store.tier1_end {
+            store.elevation_mm[i] = scene.ground_height_mm(store.rel_x_mm[i], store.rel_z_mm[i]);
+        }
+
         store.rebuild_tier0_spatial();
         store
+    }
+
+    /// Wave-7 (`L8`): Synchronizes an agent's 3D elevation (`mm`), storey (`floor_level`), and
+    /// `active_building` identically to the player using `SettlementScene::sample_stair_and_elevation`.
+    pub fn sync_agent_3d_pose(&mut self, idx: usize, scene: &SettlementScene) {
+        if idx >= self.rel_x_mm.len() {
+            return;
+        }
+        let x = self.rel_x_mm[idx];
+        let z = self.rel_z_mm[idx];
+        let prev_b = self.active_building[idx].map(|b| b as u8);
+        let prev_floor = self.floor_level[idx];
+        let cur_b = scene.building_containing(x, z).map(|b| b.id);
+        self.active_building[idx] = cur_b.map(u16::from);
+        if let Some(bid) = cur_b {
+            let start_floor = if prev_b == Some(bid) { prev_floor } else { 0 };
+            let (new_floor, stair_elev_mm, on_stair) =
+                scene.sample_stair_and_elevation(Some(bid), x, z, start_floor);
+            self.floor_level[idx] = new_floor;
+            let terr_y = scene.ground_height_mm(x, z);
+            self.elevation_mm[idx] = if new_floor > 0 || on_stair {
+                stair_elev_mm
+            } else {
+                scene.building_base_y_mm(bid).max(terr_y)
+            };
+        } else {
+            self.floor_level[idx] = 0;
+            self.elevation_mm[idx] = scene.ground_height_mm(x, z);
+        }
+    }
+
+    /// Client-facing 3D elevation accessor (`mm`).
+    #[inline]
+    pub fn agent_elevation_mm(&self, idx: usize) -> i32 {
+        self.elevation_mm.get(idx).copied().unwrap_or(0)
+    }
+
+    /// Client-facing interior storey accessor (`0 = 1F/outdoor`, `1 = 2F`, `2 = 3F`).
+    #[inline]
+    pub fn agent_floor_level(&self, idx: usize) -> u8 {
+        self.floor_level.get(idx).copied().unwrap_or(0)
+    }
+
+    /// Client-facing cutaway building ID accessor.
+    #[inline]
+    pub fn agent_active_building(&self, idx: usize) -> Option<u16> {
+        self.active_building.get(idx).copied().flatten()
+    }
+
+    /// Client-facing unified carried-prop accessor for both living residents and physical carriers.
+    #[inline]
+    pub fn agent_carried_prop(&self, idx: usize) -> crate::life_sim::CarriedPropKind {
+        crate::life_sim::CarriedPropKind::from_u8(self.carried_prop.get(idx).copied().unwrap_or(0))
+    }
+
+    /// Client-facing unified activity-goal accessor for animation and HUD inspection.
+    #[inline]
+    pub fn agent_activity_goal(&self, idx: usize) -> crate::life_sim::LiveActivityGoal {
+        crate::life_sim::LiveActivityGoal::from_u8(
+            self.activity_goal.get(idx).copied().unwrap_or(0),
+        )
+    }
+
+    /// Updates an agent's unified activity goal and carried 3D prop for client rendering.
+    #[inline]
+    pub fn set_agent_activity(
+        &mut self,
+        idx: usize,
+        goal: crate::life_sim::LiveActivityGoal,
+        prop: crate::life_sim::CarriedPropKind,
+    ) {
+        if idx < self.activity_goal.len() {
+            self.activity_goal[idx] = goal as u8;
+            self.carried_prop[idx] = prop as u8;
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -806,6 +912,11 @@ impl AgentStore {
         self.chunk_z.push(chunk.z);
         self.rel_x_mm.push(rel_x_mm);
         self.rel_z_mm.push(rel_z_mm);
+        self.elevation_mm.push(0);
+        self.floor_level.push(0);
+        self.active_building.push(None);
+        self.carried_prop.push(0);
+        self.activity_goal.push(0);
         self.home_x_mm.push(rel_x_mm);
         self.home_z_mm.push(rel_z_mm);
         self.yaw_u16.push(16_384);
@@ -848,8 +959,8 @@ impl AgentStore {
 
     pub fn approx_dense_bytes(&self) -> usize {
         let n = self.len();
-        // Sum of hot + warm SoA element widths (bytes/agent).
-        n * (4 * 8 + 2 * 8 + 10 + 8 * 2)
+        // Sum of hot + warm SoA element widths (bytes/agent), incl. Wave-7 3D elevation/floor/building/activity.
+        n * (4 * 8 + 2 * 8 + 10 + 8 * 2 + 11)
     }
 
     pub fn rebuild_tier0_spatial(&mut self) {
@@ -880,40 +991,75 @@ impl AgentStore {
         if lo >= hi {
             return;
         }
+        let dt = DT_60HZ_Q16 * buckets as i32;
         integrate_positions_q16(
             &mut self.rel_x_mm[lo..hi],
             &mut self.rel_z_mm[lo..hi],
             &self.vel_x_mm[lo..hi],
             &self.vel_z_mm[lo..hi],
-            DT_60HZ_Q16 * buckets as i32,
+            dt,
         );
-        // Gentle orbital tether back toward home parcel when drifting > 18 m away.
+        // Gentle orbital tether back toward home parcel when drifting > 18 m away,
+        // smooth `turn_towards_u16` heading turns (`0` 1-tick 180° flips, `MOT-02`),
+        // and monotonic displacement-integrated `anim_phase` (`47.5 u16/mm` -> `1.38 m` walk cycle, `N5`).
         for i in lo..hi {
+            let from = (
+                self.rel_x_mm[i] - (self.vel_x_mm[i].wrapping_mul(dt) >> 16),
+                self.rel_z_mm[i] - (self.vel_z_mm[i].wrapping_mul(dt) >> 16),
+            );
+            let cur_spd = (crate::aegis_crowd::isqrt_u64(
+                (i64::from(self.vel_x_mm[i]) * i64::from(self.vel_x_mm[i])
+                    + i64::from(self.vel_z_mm[i]) * i64::from(self.vel_z_mm[i]))
+                    as u64,
+            ) as i32)
+                .clamp(850, 2_400);
+            let mut desired_yaw: Option<u16> = None;
+
             // Sparse far-field buckets normally miss Qinghe entirely.
             // Keep the original Q16 integration and only sweep near the street.
             if let Some(scene) = scene
                 && jianghu_world::qinghe::on_market(self.rel_x_mm[i], self.rel_z_mm[i])
             {
-                let dt = DT_60HZ_Q16 * buckets as i32;
                 let to = (self.rel_x_mm[i], self.rel_z_mm[i]);
-                let from = (
-                    to.0 - (self.vel_x_mm[i].wrapping_mul(dt) >> 16),
-                    to.1 - (self.vel_z_mm[i].wrapping_mul(dt) >> 16),
-                );
                 let at = scene.market_step(from, to, 360, 0);
                 if at != to {
                     (self.rel_x_mm[i], self.rel_z_mm[i]) = at;
-                    (self.vel_x_mm[i], self.vel_z_mm[i]) = (-self.vel_x_mm[i], -self.vel_z_mm[i]);
-                    self.yaw_u16[i] = atan2_u16(self.vel_z_mm[i], self.vel_x_mm[i]);
+                    desired_yaw = Some(atan2_u16(-self.vel_z_mm[i], -self.vel_x_mm[i]));
                 }
             }
             let dx = self.home_x_mm[i] - self.rel_x_mm[i];
             let dz = self.home_z_mm[i] - self.rel_z_mm[i];
             if dx.abs() > 18_000 || dz.abs() > 18_000 {
-                let yaw = atan2_u16(dz, dx);
-                self.vel_x_mm[i] = (cos_bps(yaw) * 1_250) / 10_000;
-                self.vel_z_mm[i] = (sin_bps(yaw) * 1_250) / 10_000;
-                self.yaw_u16[i] = yaw;
+                desired_yaw = Some(atan2_u16(dz, dx));
+            }
+            if let Some(target_yaw) = desired_yaw {
+                // Smooth turnaround capped strictly below 22° (`2_800 u16 ≈ 15.4°`) even per 8-tick bucket!
+                let next_yaw =
+                    crate::life_sim::turn_towards_u16(self.yaw_u16[i], target_yaw, 2_800);
+                self.yaw_u16[i] = next_yaw;
+                let spd = if dx.abs() > 18_000 || dz.abs() > 18_000 {
+                    1_250
+                } else {
+                    cur_spd
+                };
+                self.vel_x_mm[i] = (cos_bps(next_yaw) * spd) / 10_000;
+                self.vel_z_mm[i] = (sin_bps(next_yaw) * spd) / 10_000;
+            } else if self.vel_x_mm[i] != 0 || self.vel_z_mm[i] != 0 {
+                let vel_yaw = atan2_u16(self.vel_z_mm[i], self.vel_x_mm[i]);
+                self.yaw_u16[i] =
+                    crate::life_sim::turn_towards_u16(self.yaw_u16[i], vel_yaw, 2_400);
+            }
+
+            let step_dx = i64::from(self.rel_x_mm[i] - from.0);
+            let step_dz = i64::from(self.rel_z_mm[i] - from.1);
+            let ds_mm =
+                crate::aegis_crowd::isqrt_u64((step_dx * step_dx + step_dz * step_dz) as u64);
+            if ds_mm > 0 {
+                let phase_inc = ((ds_mm * 95) / 2).min(24_000) as u16;
+                self.anim_phase[i] = self.anim_phase[i].wrapping_add(phase_inc);
+                self.anim_state[i] = if cur_spd > 2_800 { ANIM_RUN } else { ANIM_WALK };
+            } else {
+                self.anim_state[i] = ANIM_IDLE;
             }
             self.last_sim_tick[i] = tick;
         }

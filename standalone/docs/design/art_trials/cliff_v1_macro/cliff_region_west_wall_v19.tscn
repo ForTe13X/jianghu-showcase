@@ -1,8 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_curved_shelf_v16.tscn" id="1_base"]
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_west_wall_pixellab_v19.tscn" id="2_wall"]
-
-[node name="CliffRegionWestWallV19" instance=ExtResource("1_base")]
-
-[node name="CliffWestWallPixelLabV19" parent="." instance=ExtResource("2_wall")]

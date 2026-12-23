@@ -670,6 +670,7 @@ pub struct LifetimeTrackRecorder {
     pub ecology_path: PathBuf,
     pub frames_logged: u32,
     pub anomaly_frames: u32,
+    pub teleport_jumps: u32,
     pub regions_visited: BTreeSet<&'static str>,
     pub biomes_visited: BTreeSet<&'static str>,
     pub min_elev_m: f32,
@@ -726,6 +727,7 @@ impl LifetimeTrackRecorder {
             ecology_path,
             frames_logged: 0,
             anomaly_frames: 0,
+            teleport_jumps: 0,
             regions_visited: BTreeSet::new(),
             biomes_visited: BTreeSet::new(),
             min_elev_m: f32::MAX,
@@ -783,14 +785,18 @@ impl LifetimeTrackRecorder {
         let speed_m_s =
             (sim.player.vel_x_mm as f32 * 0.001).hypot(sim.player.vel_z_mm as f32 * 0.001);
 
-        let moved_mm = (sim.player.x_mm - self.prev_pos_mm.0).abs()
-            + (sim.player.z_mm - self.prev_pos_mm.1).abs();
+        let cur_pos_mm = (sim.player.x_mm, sim.player.z_mm);
+        if frame > 0 && !is_continuous_step_valid(self.prev_pos_mm, cur_pos_mm, 12_000) {
+            self.teleport_jumps = self.teleport_jumps.saturating_add(1);
+        }
+        let moved_mm =
+            (cur_pos_mm.0 - self.prev_pos_mm.0).abs() + (cur_pos_mm.1 - self.prev_pos_mm.1).abs();
         if move_requested && moved_mm < 45 {
             self.stuck_streak = self.stuck_streak.saturating_add(1);
         } else {
             self.stuck_streak = 0;
         }
-        self.prev_pos_mm = (sim.player.x_mm, sim.player.z_mm);
+        self.prev_pos_mm = cur_pos_mm;
 
         let mut anomalies = Vec::new();
         if !px_m.is_finite() || !py_m.is_finite() || !pz_m.is_finite() || !cam_pos.is_finite() {
@@ -813,11 +819,12 @@ impl LifetimeTrackRecorder {
         let cam_terr_m = if in_tomb {
             terrain_y_m
         } else {
+            let cam_ceil_mm = ((cam_pos.y * 1000.0) as i32 + 5_000).max(50_000);
             sim.scene
                 .terrain_height_at(
                     (cam_pos.x * 1000.0) as i32,
                     (cam_pos.z * 1000.0) as i32,
-                    30_000,
+                    cam_ceil_mm,
                 )
                 .0 as f32
                 * 0.001
@@ -905,7 +912,7 @@ impl LifetimeTrackRecorder {
         w.flush().map_err(|e| format!("flush track: {e}"))?;
         self.finalized = true;
         println!(
-            "[jianghu_track_qa] logged {} frames -> {} (ecology -> {}) | regions={} | biomes={} | elev={:.1}..{:.1}m | anomaly_frames={}",
+            "[jianghu_track_qa] logged {} frames -> {} (ecology -> {}) | regions={} | biomes={} | elev={:.1}..{:.1}m | teleports={} | anomaly_frames={}",
             self.frames_logged,
             self.log_path.display(),
             self.ecology_path.display(),
@@ -921,6 +928,7 @@ impl LifetimeTrackRecorder {
             } else {
                 0.0
             },
+            self.teleport_jumps,
             self.anomaly_frames
         );
         Ok(())
@@ -959,7 +967,7 @@ pub(crate) fn resolve_expected_floor_mm(sim: &SimWorld) -> i32 {
             .terrain_height_at(
                 sim.player.x_mm,
                 sim.player.z_mm,
-                sim.player.elevation_mm.max(30_000),
+                (sim.player.elevation_mm + 3_000).max(50_000),
             )
             .0
     }
@@ -982,9 +990,23 @@ pub(crate) fn is_out_of_bounds(sim: &SimWorld, px_m: f32, pz_m: f32) -> bool {
         let oz = crypt.entrance_z_mm as f32 * 0.001;
         (px_m - ox).abs() > 64.0 || pz_m < oz - 140.0 || pz_m > oz + 24.0
     } else {
-        let arena_m = sim.scene.continent_half_extent_mm as f32 * 0.001;
+        let arena_m = (sim.scene.continent_half_extent_mm as f32 * 0.001).max(11_800.0);
         px_m.abs() > arena_m + 0.5 || pz_m.abs() > arena_m + 0.5
     }
+}
+
+/// Validates that a single rendered video frame step (`prev_mm -> next_mm`) stays within the
+/// continuous zero-teleport movement envelope (`<= max_step_mm`, e.g. `1_500 mm = 1.5 m`).
+#[inline]
+pub(crate) fn is_continuous_step_valid(
+    prev_mm: (i32, i32),
+    next_mm: (i32, i32),
+    max_step_mm: i32,
+) -> bool {
+    let dx = i64::from(next_mm.0) - i64::from(prev_mm.0);
+    let dz = i64::from(next_mm.1) - i64::from(prev_mm.1);
+    let lim = i64::from(max_step_mm.max(0));
+    dx * dx + dz * dz <= lim * lim
 }
 
 #[cfg(test)]
@@ -1048,5 +1070,44 @@ mod tests {
         });
         sim.active_tomb.active_inside = true;
         assert_eq!(resolve_expected_floor_mm(&sim), TOMB_FLOOR_Y_MM);
+    }
+
+    #[test]
+    fn track_qa_continent_highway_multi_tick_steps_have_zero_oob_or_teleport_anomalies() {
+        let mut sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        // Sample continent highway checkpoints from Qinghe (0, 6m) across seam (248m) to Wuchang (-400, 1750m)
+        for (x_mm, z_mm) in [
+            (0, 6_000),
+            (0, 248_000),
+            (12_000, 312_000),
+            (44_000, 468_000),
+            (-180_000, 1_060_000),
+            (-400_000, 1_750_000),
+            (11_750_000, -11_750_000),
+        ] {
+            sim.player.x_mm = x_mm;
+            sim.player.z_mm = z_mm;
+            sim.player.elevation_mm = sim.scene.terrain_height_at(x_mm, z_mm, 80_000).0;
+            assert!(
+                !is_out_of_bounds(&sim, x_mm as f32 * 0.001, z_mm as f32 * 0.001),
+                "continent coordinate ({x_mm}, {z_mm}) must never trigger OUT_OF_BOUNDS"
+            );
+            assert_eq!(
+                resolve_expected_floor_mm(&sim),
+                sim.player.elevation_mm,
+                "continent terrain floor must match high-altitude player ground at ({x_mm}, {z_mm})"
+            );
+        }
+        // Multi-tick highway gallop steps (<= 1.2..1.45 m/frame) pass zero-teleport check, while teleports fail
+        assert!(is_continuous_step_valid(
+            (0, 248_000),
+            (-300, 249_180),
+            1_500
+        ));
+        assert!(!is_continuous_step_valid(
+            (0, 248_000),
+            (-400_000, 1_750_000),
+            1_500
+        ));
     }
 }

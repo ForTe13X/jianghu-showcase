@@ -1,7 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/temple_v1_macro/temple_courtyard_apron_v14.gd" id="1_script"]
-
-[node name="TempleCourtyardApronV14" type="MeshInstance2D"]
-z_index = -10
-script = ExtResource("1_script")

@@ -1,7 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/burial_v1_macro/burial_forest_mass_v3.gd" id="1_script"]
-
-[node name="ForestMassV3" type="Node2D"]
-y_sort_enabled = true
-script = ExtResource("1_script")

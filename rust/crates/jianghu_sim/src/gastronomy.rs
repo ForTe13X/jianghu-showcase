@@ -1399,6 +1399,9 @@ pub struct GastronomyState {
     pub selected_vessel: SongVessel,
     pub player_culinary_rank: u8, // 1..=9 庖厨造诣
     pub last_cook_log_zh: String,
+    /// Wave-7 (`M115`): When `true`, `step_shichen_supply_chain` skips legacy ex-nihilo top-ups
+    /// and cooks exclusively from physical raw ingredients delivered via `deliver_raw_stock`.
+    pub supply_chain_coupled: bool,
 }
 
 impl Default for GastronomyState {
@@ -1454,6 +1457,7 @@ impl GastronomyState {
             selected_vessel: SongVessel::RuCeladonPlate,
             player_culinary_rank: 5,
             last_cook_log_zh: "清河酒楼开炉：汝窑天青盘盛【蟹酿橙·绝味】92分".to_owned(),
+            supply_chain_coupled: false,
         };
         // Seed 3 flagship creations in the player's tasting ledger so menus open rich immediately!
         g.crafted_creations.push(CookedCreation {
@@ -1655,6 +1659,36 @@ impl GastronomyState {
         Some((price, spec))
     }
 
+    /// Wave-7 (`M115`): Receives real physical raw ingredients from farm/fishery/porter/coach/barge
+    /// deliveries into `raw_stock`, blending lot freshness and syncing winter ice-cellar blocks.
+    pub fn deliver_raw_stock(
+        &mut self,
+        ing: SongIngredientId,
+        qty: u16,
+        lot_freshness_bps: u16,
+    ) -> u16 {
+        if qty == 0 {
+            return 0;
+        }
+        let idx = ing as usize;
+        let prev = u32::from(self.raw_stock[idx]);
+        let add = u32::from(qty);
+        let new_qty = (prev + add).min(u32::from(u16::MAX)) as u16;
+        let fresh = lot_freshness_bps.clamp(6_200, 10_000);
+        self.freshness_bps[idx] = if prev == 0 {
+            fresh
+        } else {
+            ((prev * u32::from(self.freshness_bps[idx]) + add * u32::from(fresh))
+                / (prev + add).max(1)) as u16
+        };
+        self.raw_stock[idx] = new_qty;
+        if ing == SongIngredientId::WinterCellarIce {
+            self.ice_cellar_blocks = self.ice_cellar_blocks.saturating_add(qty).min(48);
+        }
+        self.wholesale_deliveries = self.wholesale_deliveries.saturating_add(1);
+        qty
+    }
+
     /// Advances wholesale supply-chain deliveries, ice-cellar preservation, kitchen restocking,
     /// and shichen societal culinary events (called deterministically at shichen transitions).
     pub fn step_shichen_supply_chain(&mut self, shichen_idx: u8, day: u16, rng: &mut RngService) {
@@ -1692,9 +1726,9 @@ impl GastronomyState {
             self.freshness_bps[i] = self.freshness_bps[i].saturating_sub(decay).max(6_200);
         }
 
-        // 2. Primary production & dawn `晓市` wholesale replenishment (farmers, fishers, crabbers,
-        //    ice-cellar sleds, grain barges, Silk Road spice caravans, orchardists).
-        if matches!(shichen_idx, 0 | 1 | 4) {
+        // 2. Legacy standalone dawn `晓市` replenishment (disabled when `supply_chain_coupled == true`
+        //    so kitchens cook strictly from real physical farm/porter/coach/convoy deliveries!).
+        if !self.supply_chain_coupled && matches!(shichen_idx, 0 | 1 | 4) {
             for i in 0..SONG_INGREDIENT_COUNT {
                 let target = match i {
                     5 | 6 | 12 | 23 => 44u16,

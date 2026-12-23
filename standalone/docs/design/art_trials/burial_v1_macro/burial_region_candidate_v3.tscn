@@ -1,8 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/burial_v1_macro/burial_region_candidate_v2.tscn" id="1_base"]
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/burial_v1_macro/burial_forest_mass_v3.tscn" id="2_forest"]
-
-[node name="BurialRegionCandidateV3" instance=ExtResource("1_base")]
-
-[node name="ForestMassV3" parent="Props" instance=ExtResource("2_forest")]

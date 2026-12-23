@@ -30,7 +30,7 @@ use jianghu_core::{
     SONG_RIG_72_JOINT_COUNT, SongFootwearArch, SongRig72Descriptor, SongSocialClass,
     SongWardrobeDescriptor, StateHash, resident_dna::APoseCalibration45, rng::mix_u64,
 };
-use jianghu_sim::LiveActivityGoal;
+use jianghu_sim::{LiveActivityGoal, RoadRole};
 use std::path::{Path, PathBuf};
 
 /// Minimum guaranteed sole-to-floor clearance in millimeters (`biomech_v11` invariant).
@@ -128,35 +128,881 @@ pub struct NearCameraActorCulled;
 #[derive(Component, Clone, Copy, Debug)]
 pub struct LiveSong72JRigSpawned;
 
+/// Marker placed on socketed actor hand/shoulder role props (e.g. peddler carrying pole, baskets,
+/// pilgrim staff, saber, scholar fan) so `CharGen-ECS` never despawns or dyes them during 72J swap.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct PreservedActorPropChild;
+
 /// Marker placed on cached 72-joint bone entities so procedural `APoseCalibration45` + gait updates
 /// stay strictly disjoint from root `Transform` queries.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Live72JBonePart;
 
-/// Cached 72-joint skeleton bone handles on a `LiveSong72JRigSpawned` entity.
-#[derive(Component, Clone, Copy, Debug, Default)]
+/// Cached 72-joint skeleton bone handles on a `LiveSong72JRigSpawned` entity (`N1` full-body rig).
+#[derive(Component, Clone, Copy, Debug)]
 pub struct Live72JBoneRig {
+    pub pelvis: Option<Entity>,
+    pub pelvis_bind_pos: Vec3,
     pub spine: Option<Entity>,
+    pub spine02: Option<Entity>,
+    pub spine03: Option<Entity>,
+    pub neck01: Option<Entity>,
+    pub head: Option<Entity>,
     pub clav_l: Option<Entity>,
     pub clav_r: Option<Entity>,
     pub arm_l: Option<Entity>,
     pub arm_r: Option<Entity>,
     pub fore_l: Option<Entity>,
     pub fore_r: Option<Entity>,
+    pub hand_l: Option<Entity>,
+    pub hand_r: Option<Entity>,
     pub thigh_l: Option<Entity>,
     pub thigh_r: Option<Entity>,
     pub shin_l: Option<Entity>,
     pub shin_r: Option<Entity>,
+    pub ankle_l: Option<Entity>,
+    pub ankle_r: Option<Entity>,
+    pub foot_ball_l: Option<Entity>,
+    pub foot_ball_r: Option<Entity>,
     pub sleeve_l: Option<Entity>,
     pub sleeve_r: Option<Entity>,
+    pub robe_hem_front: Option<Entity>,
+    pub robe_hem_back: Option<Entity>,
     pub sash: Option<Entity>,
+}
+
+impl Default for Live72JBoneRig {
+    fn default() -> Self {
+        Self {
+            pelvis: None,
+            pelvis_bind_pos: Vec3::new(0.0, 0.90, 0.0),
+            spine: None,
+            spine02: None,
+            spine03: None,
+            neck01: None,
+            head: None,
+            clav_l: None,
+            clav_r: None,
+            arm_l: None,
+            arm_r: None,
+            fore_l: None,
+            fore_r: None,
+            hand_l: None,
+            hand_r: None,
+            thigh_l: None,
+            thigh_r: None,
+            shin_l: None,
+            shin_r: None,
+            ankle_l: None,
+            ankle_r: None,
+            foot_ball_l: None,
+            foot_ball_r: None,
+            sleeve_l: None,
+            sleeve_r: None,
+            robe_hem_front: None,
+            robe_hem_back: None,
+            sash: None,
+        }
+    }
+}
+
+impl Live72JBoneRig {
+    #[inline]
+    pub fn has_any_bound(&self) -> bool {
+        self.pelvis.is_some()
+            || self.spine.is_some()
+            || self.arm_l.is_some()
+            || self.arm_r.is_some()
+            || self.thigh_l.is_some()
+            || self.shin_l.is_some()
+    }
+
+    pub fn all_bone_entities(&self) -> [Option<Entity>; 26] {
+        [
+            self.pelvis,
+            self.spine,
+            self.spine02,
+            self.spine03,
+            self.neck01,
+            self.head,
+            self.clav_l,
+            self.clav_r,
+            self.arm_l,
+            self.arm_r,
+            self.fore_l,
+            self.fore_r,
+            self.hand_l,
+            self.hand_r,
+            self.thigh_l,
+            self.thigh_r,
+            self.shin_l,
+            self.shin_r,
+            self.ankle_l,
+            self.ankle_r,
+            self.foot_ball_l,
+            self.foot_ball_r,
+            self.sleeve_l,
+            self.sleeve_r,
+            self.robe_hem_front,
+            self.robe_hem_back,
+        ]
+    }
 }
 
 /// Optional test/runtime override handle for `song_citizen_72j_base.glb#Scene0` when `AssetServer` is absent.
 #[derive(Resource, Clone)]
 pub struct Song72JRigSceneHandle(pub Handle<WorldAsset>);
 
+/// Twelve distinct stationary/working Northern Song `LiveActivityGoal` gesture loops (`MOT-06` + Wave-7 `W4`)
+/// plus calm neutral idle (`Commuting`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Song72JGestureClass {
+    NeutralIdle,
+    /// `叉手寒暄 · 揖礼论茶` — Song *chashou* respectful bow & alternating conversational gestures.
+    PairedBowConverse,
+    /// `作坊精工 · 掌勺市买` — Workbench/wok crafting & stall-tending hand loop.
+    ArtisanStallCraft,
+    /// `市舶扛包 · 提盒运粮` — Braced two-hand cargo/food-box posture.
+    StevedoreLoadCarry,
+    /// `七汤点茶 · 捧盏品茗` — Left-hand tea-bowl cradle + rapid bamboo-whisk & sip cycle.
+    TeaWhiskSip,
+    /// `合十禅修 · 药庐祈福` — Symmetrical *heshi* prayer clasp & serene bowed head.
+    MonasticPrayerClasp,
+    /// `更鼓巡街 · 驻足瞭望` — Alert watchman hilt-rest & sweeping horizon head-scan.
+    GuardPatrolScan,
+    /// `安寝卧榻 · 客栈歇息` — Genuine supine/reclined rest posture on beds (fixes upright standing sleep!).
+    SleepRestRecline,
+    /// `围桌用膳 · 举箸尝鲜` — Seated dining posture with left bowl cradle & rhythmic chopsticks-to-mouth cycle.
+    SeatedDiningEat,
+    /// `井台盥洗 · 混堂沐浴` — Forward basin/tub lean with energetic two-hand wash & face-splash motion.
+    WashBatheFreshen,
+    /// `净房如厕 · 屏后静便` — Modest deep-squat toiletry posture behind privacy screen holding robe hems.
+    LatrinePrivacyUse,
+    /// `勾栏喝彩 · 拍案叫好` — Upright animated Song theater clapping & stage-watching applause loop.
+    TheaterCheerWatch,
+    /// `肩挑扁担 · 推车运货` — Asymmetric high-shoulder carrying-pole / yoke & haul brace (persists walking).
+    CartPushHaul,
+}
+
+impl Song72JGestureClass {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub const ACTIVE_SIX: [Self; 6] = [
+        Self::PairedBowConverse,
+        Self::ArtisanStallCraft,
+        Self::StevedoreLoadCarry,
+        Self::TeaWhiskSip,
+        Self::MonasticPrayerClasp,
+        Self::GuardPatrolScan,
+    ];
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub const ACTIVE_TWELVE: [Self; 12] = [
+        Self::PairedBowConverse,
+        Self::ArtisanStallCraft,
+        Self::StevedoreLoadCarry,
+        Self::TeaWhiskSip,
+        Self::MonasticPrayerClasp,
+        Self::GuardPatrolScan,
+        Self::SleepRestRecline,
+        Self::SeatedDiningEat,
+        Self::WashBatheFreshen,
+        Self::LatrinePrivacyUse,
+        Self::TheaterCheerWatch,
+        Self::CartPushHaul,
+    ];
+
+    #[inline]
+    #[must_use]
+    pub const fn from_activity_goal(goal: LiveActivityGoal) -> Self {
+        match goal {
+            LiveActivityGoal::GreetingNeighbor | LiveActivityGoal::TeaContestSocial => {
+                Self::PairedBowConverse
+            }
+            LiveActivityGoal::WorkingCraft
+            | LiveActivityGoal::CookingWok
+            | LiveActivityGoal::MarketShopping
+            | LiveActivityGoal::ForeignMerchantTrade
+            | LiveActivityGoal::ApparelPurchase => Self::ArtisanStallCraft,
+            LiveActivityGoal::DocksideStevedore
+            | LiveActivityGoal::DeliveringTakeout
+            | LiveActivityGoal::GranaryRelief => Self::StevedoreLoadCarry,
+            LiveActivityGoal::WhiskingTea => Self::TeaWhiskSip,
+            LiveActivityGoal::MonasticSutra
+            | LiveActivityGoal::ClinicTreatment
+            | LiveActivityGoal::KinSickCare
+            | LiveActivityGoal::TempleWorship => Self::MonasticPrayerClasp,
+            LiveActivityGoal::StreetPatrol | LiveActivityGoal::RainSheltering => {
+                Self::GuardPatrolScan
+            }
+            LiveActivityGoal::SleepingIndoors | LiveActivityGoal::InnLodging => {
+                Self::SleepRestRecline
+            }
+            LiveActivityGoal::DawnBreakfast
+            | LiveActivityGoal::MiddayDining
+            | LiveActivityGoal::NightMarketDining
+            | LiveActivityGoal::HouseholdSupper
+            | LiveActivityGoal::VegetarianRefectory => Self::SeatedDiningEat,
+            LiveActivityGoal::BathingWashing => Self::WashBatheFreshen,
+            LiveActivityGoal::ToiletryRelief => Self::LatrinePrivacyUse,
+            LiveActivityGoal::WatchingTheater | LiveActivityGoal::PerformingStage => {
+                Self::TheaterCheerWatch
+            }
+            LiveActivityGoal::FetchingWater
+            | LiveActivityGoal::NightsoilSanitation
+            | LiveActivityGoal::HaulingLogistics => Self::CartPushHaul,
+            LiveActivityGoal::Commuting => Self::NeutralIdle,
+        }
+    }
+}
+
+/// Maps an open-road `RoadRole` onto its canonical `LiveActivityGoal` for 72J gesture playback.
+#[inline]
+#[must_use]
+pub const fn activity_goal_for_road_role(role: RoadRole) -> LiveActivityGoal {
+    match role {
+        RoadRole::Farmer | RoadRole::SilkWeaver => LiveActivityGoal::WorkingCraft,
+        RoadRole::VillageElder | RoadRole::TouristScholar => LiveActivityGoal::GreetingNeighbor,
+        RoadRole::TeaShedHost => LiveActivityGoal::WhiskingTea,
+        RoadRole::Pilgrim => LiveActivityGoal::MonasticSutra,
+        RoadRole::Peddler => LiveActivityGoal::DocksideStevedore,
+        RoadRole::CaravanEscort | RoadRole::Courier | RoadRole::Highwayman => {
+            LiveActivityGoal::StreetPatrol
+        }
+    }
+}
+
+/// Per-actor displacement-integrated gait & head-gaze state eliminating wall-clock moonwalking
+/// and 1-frame stop snaps on `LiveSong72JRigSpawned` citizens & open-road travelers (`N1`, `MOT-01`).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Live72JGaitState {
+    pub gait_phase_rad: f32,
+    pub stride_envelope: f32,
+    pub last_xz: Option<Vec2>,
+    pub last_sim_tick: u64,
+    pub smoothed_speed_mps: f32,
+    pub look_yaw_rad: f32,
+    pub look_pitch_rad: f32,
+    pub current_look_yaw_rad: f32,
+    pub current_look_pitch_rad: f32,
+    pub carry_load: f32,
+}
+
+impl Default for Live72JGaitState {
+    fn default() -> Self {
+        Self {
+            gait_phase_rad: 0.0,
+            stride_envelope: 0.0,
+            last_xz: None,
+            last_sim_tick: 0,
+            smoothed_speed_mps: 0.0,
+            look_yaw_rad: 0.0,
+            look_pitch_rad: 0.0,
+            current_look_yaw_rad: 0.0,
+            current_look_pitch_rad: 0.0,
+            carry_load: 0.0,
+        }
+    }
+}
+
+impl Live72JGaitState {
+    #[inline]
+    #[must_use]
+    pub fn with_seed_and_load(seed_hash: u64, carry_load: f32) -> Self {
+        let phase = ((seed_hash & 0xFFFF) as f32 / 65_536.0) * std::f32::consts::TAU;
+        Self {
+            gait_phase_rad: phase,
+            carry_load: carry_load.clamp(0.0, 1.0),
+            ..Self::default()
+        }
+    }
+
+    /// Computes effective two-step stride wavelength (meters) from `ResidentDNA` stature, age, & load.
+    #[inline]
+    #[must_use]
+    pub fn effective_stride_length_m(dna: &ResidentDNA, carry_load: f32) -> f32 {
+        let stature_m = (f32::from(dna.height_mm) * 0.001).clamp(1.35, 2.05);
+        let age_scale = if dna.age_years >= 60 {
+            0.86
+        } else if dna.age_years <= 22 {
+            1.04
+        } else {
+            1.0
+        };
+        let load_scale = 1.0 - 0.18 * carry_load.clamp(0.0, 1.0);
+        (0.76 * stature_m * age_scale * load_scale).max(0.45)
+    }
+
+    /// Integrates `gait_phase_rad` strictly from actual horizontal displacement `Δs_m` and updates
+    /// the smooth C¹ `stride_envelope` (`0.0` advance when stopped/blocked — zero moonwalking!).
+    pub fn step_displacement(&mut self, cur_xz: Vec2, sim_tick: u64, dna: &ResidentDNA) {
+        if !cur_xz.is_finite() {
+            return;
+        }
+        let Some(prev_xz) = self.last_xz else {
+            self.last_xz = Some(cur_xz);
+            self.last_sim_tick = sim_tick;
+            return;
+        };
+        let delta_s_m = prev_xz.distance(cur_xz);
+        let tick_delta = sim_tick.saturating_sub(self.last_sim_tick);
+        // Ignore duplicate render frames on a paused/held simulation tick unless transform actually moved.
+        if tick_delta == 0 && delta_s_m <= 1e-5 {
+            let gaze_alpha = 0.22;
+            self.current_look_yaw_rad +=
+                (self.look_yaw_rad.clamp(-0.82, 0.82) - self.current_look_yaw_rad) * gaze_alpha;
+            self.current_look_pitch_rad +=
+                (self.look_pitch_rad.clamp(-0.35, 0.35) - self.current_look_pitch_rad) * gaze_alpha;
+            return;
+        }
+        let dt_s = if tick_delta > 0 {
+            (tick_delta.min(12) as f32) / 60.0
+        } else {
+            1.0 / 60.0
+        };
+        self.last_xz = Some(cur_xz);
+        self.last_sim_tick = sim_tick;
+
+        // Exclude discontinuous teleports (> 3.5 m in one sample).
+        if delta_s_m > 3.5 {
+            self.smoothed_speed_mps = 0.0;
+        } else if delta_s_m > 1.5e-4 {
+            let stride_len_m = Self::effective_stride_length_m(dna, self.carry_load);
+            let d_phase = (delta_s_m / stride_len_m) * std::f32::consts::TAU;
+            self.gait_phase_rad = (self.gait_phase_rad + d_phase).rem_euclid(std::f32::consts::TAU);
+            let inst_speed = delta_s_m / dt_s;
+            let vel_alpha = 1.0 - (-12.0 * dt_s).exp();
+            self.smoothed_speed_mps += (inst_speed - self.smoothed_speed_mps) * vel_alpha;
+            let target_env = (self.smoothed_speed_mps / 1.25).clamp(0.28, 1.0);
+            let env_alpha = 1.0 - (-11.0 * dt_s).exp();
+            self.stride_envelope += (target_env - self.stride_envelope) * env_alpha;
+        } else {
+            // Stationary or blocked against an obstacle: ZERO phase advance, smooth C¹ decay to rest!
+            let decay = (-9.5 * dt_s).exp();
+            self.smoothed_speed_mps *= decay;
+            self.stride_envelope *= decay;
+            if self.stride_envelope < 0.004 {
+                self.stride_envelope = 0.0;
+                self.smoothed_speed_mps = 0.0;
+            }
+        }
+
+        let gaze_alpha = 1.0 - (-10.0 * dt_s).exp();
+        self.current_look_yaw_rad +=
+            (self.look_yaw_rad.clamp(-0.82, 0.82) - self.current_look_yaw_rad) * gaze_alpha;
+        self.current_look_pitch_rad +=
+            (self.look_pitch_rad.clamp(-0.35, 0.35) - self.current_look_pitch_rad) * gaze_alpha;
+    }
+}
+
+/// Full-body 72-joint biomechanical pose covering pelvis double-bounce/sway, counter-twisted spine,
+/// head/neck gaze, `π`-opposed left/right thighs/knees/ankles/forefeet, robe hems, and 6 Song
+/// `LiveActivityGoal` working/social gesture loops (`N1`, `MOT-01`, `MOT-06`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Live72JFullPose {
+    pub pelvis_offset: Vec3,
+    pub pelvis_rot: Quat,
+    pub spine01_rot: Quat,
+    pub spine02_rot: Quat,
+    pub spine03_rot: Quat,
+    pub neck01_rot: Quat,
+    pub head_rot: Quat,
+    pub clavicle_l_z: f32,
+    pub clavicle_r_z: f32,
+    pub arm_l_rot: Quat,
+    pub arm_r_rot: Quat,
+    pub fore_l_rot: Quat,
+    pub fore_r_rot: Quat,
+    pub hand_l_rot: Quat,
+    pub hand_r_rot: Quat,
+    pub hip_abduct_z: f32,
+    pub thigh_l_pitch_x: f32,
+    pub thigh_r_pitch_x: f32,
+    pub shin_l_bend_x: f32,
+    pub shin_r_bend_x: f32,
+    pub ankle_l_pitch_x: f32,
+    pub ankle_r_pitch_x: f32,
+    pub foot_ball_l_pitch_x: f32,
+    pub foot_ball_r_pitch_x: f32,
+    pub sleeve_l_x: f32,
+    pub sleeve_r_x: f32,
+    pub robe_hem_front_x: f32,
+    pub robe_hem_back_x: f32,
+    pub sash_x: f32,
+}
+
+#[inline]
+fn swing_knee_flexion_rad(phi: f32, env: f32, rest_bend: f32) -> f32 {
+    // At phi = 0 (mid-swing forward, d(-sin(phi))/dphi < 0), cos(0) = +1 -> peak ~0.62 rad clearance;
+    // at phi = PI (mid-stance support), cos(PI) = -1 -> minimal ~0.04 rad stance cushion.
+    let swing = (phi.cos() * 0.5 + 0.5).powi(2);
+    rest_bend + (0.58 * swing) * env
+}
+
+#[inline]
+fn gait_ankle_pitch_rad(phi: f32, env: f32) -> f32 {
+    // Heel-strike (phi = PI/2, leg forward): dorsiflexion < 0 (toes up);
+    // Push-off (phi = 3*PI/2, leg back): plantarflexion > 0 (heel lifts).
+    (-0.22 * phi.sin() + 0.05 * (2.0 * phi).cos()) * env
+}
+
+#[inline]
+fn gait_foot_ball_pitch_rad(phi: f32, env: f32) -> f32 {
+    // Forefoot dorsiflexes (-X) during rear push-off (sin(phi) < 0) so toes roll against ground.
+    (-phi.sin()).max(0.0) * -0.22 * env
+}
+
+/// Evaluates the complete 72-joint biomechanical & `LiveActivityGoal` gesture pose.
+#[must_use]
+pub fn eval_full_72j_biomech_pose(
+    a_pose: &APoseCalibration45,
+    dna: &ResidentDNA,
+    gait: &Live72JGaitState,
+    goal: LiveActivityGoal,
+    t: f32,
+) -> Live72JFullPose {
+    let (delta_mrad, deltoid_bps) = a_pose.compute_shoulder_corrective_mrad(1_326);
+    let deltoid_k = (f32::from(deltoid_bps) * 0.0001).clamp(0.0, 1.0);
+    let clav_base_z = (f32::from(a_pose.clavicle_lift_mrad) * 0.001) * (0.28 + 0.16 * deltoid_k);
+    let arm_adduct_z = (f32::from(delta_mrad).max(0.0) * 0.001) * 0.30;
+    let fore_rest_x = -(f32::from(a_pose.elbow_bend_mrad) * 0.001);
+    let hip_abduct_z = (f32::from(a_pose.hip_abduction_mrad) * 0.001) * 0.22;
+
+    let env = gait.stride_envelope.clamp(0.0, 1.0);
+    let load = gait.carry_load.clamp(0.0, 1.0);
+    let is_elder = dna.age_years >= 60;
+    let age_stoop_x = if is_elder { 0.065 } else { 0.0 };
+    let bounce_age = if is_elder {
+        0.78
+    } else if dna.age_years <= 22 {
+        1.06
+    } else {
+        1.0
+    };
+    let phase_seed = ((dna.dna_hash & 0xFFFF) as f32 / 65_536.0) * std::f32::consts::TAU;
+
+    // 1. Opposite-phase (+PI) lower-body bipedal gait kinematics (`MOT-01`)
+    let phi_l = gait.gait_phase_rad;
+    let phi_r = phi_l + std::f32::consts::PI;
+    let thigh_amp = 0.38 * (1.0 - 0.14 * load);
+    // Negative X pitches downward limb forward (+Z); positive X swings limb aft (-Z).
+    let thigh_l_pitch_x = -phi_l.sin() * thigh_amp * env;
+    let thigh_r_pitch_x = -phi_r.sin() * thigh_amp * env;
+
+    let rest_knee = 0.04 + 0.06 * load;
+    let shin_l_bend_x = swing_knee_flexion_rad(phi_l, env, rest_knee);
+    let shin_r_bend_x = swing_knee_flexion_rad(phi_r, env, rest_knee);
+    let ankle_l_pitch_x = gait_ankle_pitch_rad(phi_l, env);
+    let ankle_r_pitch_x = gait_ankle_pitch_rad(phi_r, env);
+    let foot_ball_l_pitch_x = gait_foot_ball_pitch_rad(phi_l, env);
+    let foot_ball_r_pitch_x = gait_foot_ball_pitch_rad(phi_r, env);
+
+    // 2. Pelvis 2*omega vertical double-bounce (>= 0 while walking to preserve sole clearance!),
+    //    lateral stance weight-shift, frontal hip drop, and Spine02 opposite counter-twist!
+    let double_bounce_y = (0.5 + 0.5 * (2.0 * phi_l).cos()) * 0.022 * bounce_age * env;
+    let lateral_shift_x = -phi_l.cos() * 0.018 * env;
+    let idle_sway_x = (t * 0.85 + phase_seed).sin() * 0.005 * (1.0 - env);
+
+    let pelvis_roll_z = phi_l.cos() * 0.032 * env;
+    let pelvis_yaw_y = phi_l.sin() * 0.065 * env;
+
+    let breath_x = (t * 1.45 + phase_seed).sin() * 0.016;
+    let load_lean_x = 0.08 * load;
+    let walk_lean_x = 0.045 * env;
+    let spine_counter_yaw_y = -phi_l.sin() * 0.095 * env;
+
+    // 3. Twelve distinct `LiveActivityGoal` stationary/working/resting gesture loops (`MOT-06` + `W4`)
+    let gesture = Song72JGestureClass::from_activity_goal(goal);
+    let stat_w = 1.0 - env;
+    let wt = t + phase_seed;
+
+    let mut gest_pelvis_y_offset = 0.0f32;
+    let mut gest_pelvis_pitch_x = 0.0f32;
+    let mut gest_pelvis_roll_z = 0.0f32;
+    let mut gest_thigh_l_x = 0.0f32;
+    let mut gest_thigh_r_x = 0.0f32;
+    let mut gest_shin_l_x = 0.0f32;
+    let mut gest_shin_r_x = 0.0f32;
+    let mut gest_spine_x = 0.0f32;
+    let mut gest_spine_y = 0.0f32;
+    let mut gest_head_yaw = 0.0f32;
+    let mut gest_head_pitch = 0.0f32;
+    let gest_arm_l;
+    let gest_arm_r;
+    let mut gest_fore_l_x = fore_rest_x;
+    let mut gest_fore_r_x = fore_rest_x;
+    let mut gest_hand_l = Quat::IDENTITY;
+    let mut gest_hand_r = Quat::IDENTITY;
+    let mut carry_while_walking = load > 0.35;
+
+    match gesture {
+        Song72JGestureClass::NeutralIdle => {
+            let drift = (wt * 0.9).sin() * 0.03;
+            gest_arm_l = Quat::from_rotation_z(-arm_adduct_z) * Quat::from_rotation_x(drift);
+            gest_arm_r = Quat::from_rotation_z(arm_adduct_z) * Quat::from_rotation_x(-drift);
+        }
+        Song72JGestureClass::PairedBowConverse => {
+            // Song *chashou* (`叉手礼`) courteous bow + alternating conversational gesture
+            let bow_wave = ((wt * 1.15).sin() * 0.5 + 0.5).powi(2);
+            let talk_wave = (wt * 2.7).sin();
+            gest_spine_x = 0.20 * bow_wave + 0.08;
+            gest_head_pitch = 0.12 * bow_wave + 0.04 * talk_wave;
+            gest_head_yaw = 0.16 + (wt * 1.3).cos() * 0.12;
+            gest_arm_l = Quat::from_euler(
+                EulerRot::YXZ,
+                0.30,
+                -0.46 - 0.06 * bow_wave,
+                -arm_adduct_z * 0.65,
+            );
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.32,
+                -0.48 + 0.10 * talk_wave,
+                arm_adduct_z * 0.65,
+            );
+            gest_fore_l_x = -1.04;
+            gest_fore_r_x = -0.96 + 0.16 * talk_wave;
+            gest_hand_r = Quat::from_rotation_z(0.18 * talk_wave);
+        }
+        Song72JGestureClass::ArtisanStallCraft => {
+            // Workbench / wok crafting: braced left hand, active rhythmic right-hand tool work
+            let stroke = (wt * 3.1).sin();
+            let stir = (wt * 3.1).cos();
+            gest_spine_x = 0.12;
+            gest_spine_y = 0.08 * stroke;
+            gest_head_pitch = 0.19;
+            gest_head_yaw = -0.10 + 0.08 * stir;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.22, -0.46, -arm_adduct_z * 0.8);
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.18 + 0.16 * stir,
+                -0.68 + 0.22 * stroke,
+                arm_adduct_z * 0.75,
+            );
+            gest_fore_l_x = -0.88;
+            gest_fore_r_x = -0.96 - 0.24 * stroke.abs();
+            gest_hand_r = Quat::from_rotation_x(0.25 * stroke);
+        }
+        Song72JGestureClass::StevedoreLoadCarry => {
+            // Two-hand wide crate/food-box brace at waist/chest (persists smoothly while walking!)
+            carry_while_walking = true;
+            let settle = (wt * 1.6).sin() * 0.025;
+            gest_pelvis_y_offset = -0.04;
+            gest_thigh_l_x = -0.10;
+            gest_thigh_r_x = -0.10;
+            gest_shin_l_x = 0.12;
+            gest_shin_r_x = 0.12;
+            gest_spine_x = 0.10 + settle;
+            gest_head_pitch = -0.06;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.08, -0.44, -arm_adduct_z * 0.48);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.08, -0.44, arm_adduct_z * 0.48);
+            gest_fore_l_x = -1.36;
+            gest_fore_r_x = -1.36;
+            gest_hand_l = Quat::from_rotation_z(-0.24);
+            gest_hand_r = Quat::from_rotation_z(0.24);
+        }
+        Song72JGestureClass::TeaWhiskSip => {
+            // Song *diancha* (`七汤点茶`): left hand cradles bowl high, right hand whisks rapidly & sips
+            let cycle = (wt * 0.55).fract();
+            let sipping = SmoothSip::eval(cycle);
+            let whisk = (wt * 8.4).sin() * (1.0 - sipping);
+            gest_spine_x = 0.06 + 0.04 * sipping;
+            gest_head_pitch = 0.24 - 0.10 * sipping;
+            gest_arm_l = Quat::from_euler(
+                EulerRot::YXZ,
+                0.46,
+                -0.66 - 0.22 * sipping,
+                -arm_adduct_z * 0.65,
+            );
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.22 + 0.10 * whisk,
+                -0.74 - 0.16 * sipping,
+                arm_adduct_z * 0.70,
+            );
+            gest_fore_l_x = -1.36 - 0.16 * sipping;
+            gest_fore_r_x = -1.24 + 0.12 * whisk;
+            gest_hand_r = Quat::from_rotation_y(0.28 * whisk);
+        }
+        Song72JGestureClass::MonasticPrayerClasp => {
+            // Serene *heshi* (`合十`) prayer clasp before heart with slow meditative bow
+            let pray_breath = (wt * 0.95).sin() * 0.5 + 0.5;
+            gest_spine_x = 0.06 + 0.05 * pray_breath;
+            gest_head_pitch = 0.16 + 0.05 * pray_breath;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.52, -0.48, -arm_adduct_z * 0.50);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.52, -0.48, arm_adduct_z * 0.50);
+            gest_fore_l_x = -1.38;
+            gest_fore_r_x = -1.38;
+            gest_hand_l = Quat::from_rotation_y(0.24);
+            gest_hand_r = Quat::from_rotation_y(-0.24);
+        }
+        Song72JGestureClass::GuardPatrolScan => {
+            // Alert watchman stance: left hand poised at waist/hilt, sweeping lookout head-scan
+            let scan = (wt * 1.15).sin();
+            gest_spine_x = -0.035;
+            gest_spine_y = scan * 0.09;
+            gest_head_yaw = scan * 0.46;
+            gest_head_pitch = -0.03;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, -0.18, 0.12, -arm_adduct_z * 0.45);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, 0.08, -0.18, arm_adduct_z * 0.85);
+            gest_fore_l_x = -0.94;
+            gest_fore_r_x = -0.42;
+        }
+        Song72JGestureClass::SleepRestRecline => {
+            // Genuine reclined supine sleep on `InnBed` (`-1.46 rad` X pitch tilts torso horizontal,
+            // face up toward ceiling, pelvis lowered `-0.36 m` onto ~0.54 m mattress height!).
+            let sleep_breath = (wt * 0.55).sin();
+            gest_pelvis_y_offset = -0.36;
+            gest_pelvis_pitch_x = -1.46;
+            gest_pelvis_roll_z = 0.08;
+            gest_thigh_l_x = -0.14;
+            gest_thigh_r_x = -0.22;
+            gest_shin_l_x = 0.16;
+            gest_shin_r_x = 0.28;
+            gest_spine_x = 0.04 + 0.025 * sleep_breath;
+            gest_head_pitch = 0.16;
+            gest_head_yaw = 0.22;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.28, -0.22, -arm_adduct_z * 0.72);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.32, -0.28, arm_adduct_z * 0.72);
+            gest_fore_l_x = -0.82;
+            gest_fore_r_x = -0.94;
+        }
+        Song72JGestureClass::SeatedDiningEat => {
+            // Seated bench dining (`围桌用膳`): hips seated (`-0.26 m`), thighs horizontal, shins down,
+            // left hand cradles bowl while right hand cycles chopsticks to mouth!
+            let bite = ((wt * 1.55).sin() * 0.5 + 0.5).powi(2);
+            gest_pelvis_y_offset = -0.26;
+            gest_thigh_l_x = -1.28;
+            gest_thigh_r_x = -1.28;
+            gest_shin_l_x = 1.24;
+            gest_shin_r_x = 1.24;
+            gest_spine_x = 0.11 + 0.06 * bite;
+            gest_head_pitch = 0.18 - 0.06 * bite;
+            gest_head_yaw = -0.05;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.36, -0.68, -arm_adduct_z * 0.62);
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.24 - 0.12 * bite,
+                -0.58 - 0.34 * bite,
+                arm_adduct_z * 0.66,
+            );
+            gest_fore_l_x = -1.32;
+            gest_fore_r_x = -1.04 - 0.44 * bite;
+            gest_hand_r = Quat::from_rotation_x(-0.22 * bite);
+        }
+        Song72JGestureClass::WashBatheFreshen => {
+            // Hand-washing & bathhouse freshening (`井台盥洗 / 混堂沐浴`): leaning forward over basin/tub
+            // with rhythmic two-hand water-scoop & scrubbing motion.
+            let scrub = (wt * 4.2).sin();
+            let scoop = ((wt * 2.1).sin() * 0.5 + 0.5).powi(2);
+            gest_pelvis_y_offset = -0.06;
+            gest_thigh_l_x = -0.18;
+            gest_thigh_r_x = -0.18;
+            gest_shin_l_x = 0.22;
+            gest_shin_r_x = 0.22;
+            gest_spine_x = 0.24 + 0.05 * scoop;
+            gest_head_pitch = 0.26 - 0.10 * scoop;
+            gest_arm_l = Quat::from_euler(
+                EulerRot::YXZ,
+                0.28 + 0.10 * scrub,
+                -0.76 - 0.18 * scoop,
+                -arm_adduct_z * 0.55,
+            );
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.28 + 0.10 * scrub,
+                -0.76 - 0.18 * scoop,
+                arm_adduct_z * 0.55,
+            );
+            gest_fore_l_x = -1.16 - 0.24 * scoop + 0.16 * scrub;
+            gest_fore_r_x = -1.16 - 0.24 * scoop - 0.16 * scrub;
+            gest_hand_l = Quat::from_rotation_z(0.24 * scrub);
+            gest_hand_r = Quat::from_rotation_z(-0.24 * scrub);
+        }
+        Song72JGestureClass::LatrinePrivacyUse => {
+            // Modest Song privacy-screened squat posture (`净房如厕`) tucked cleanly behind `影壁`
+            gest_pelvis_y_offset = -0.34;
+            gest_thigh_l_x = -1.42;
+            gest_thigh_r_x = -1.42;
+            gest_shin_l_x = 1.56;
+            gest_shin_r_x = 1.56;
+            gest_spine_x = 0.28;
+            gest_head_pitch = 0.20;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.18, -0.42, -arm_adduct_z * 0.85);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.18, -0.42, arm_adduct_z * 0.85);
+            gest_fore_l_x = -0.78;
+            gest_fore_r_x = -0.78;
+        }
+        Song72JGestureClass::TheaterCheerWatch => {
+            // Song *Wazi* opera cheering & applause (`勾栏喝彩`): buoyant chest-high rhythmic clapping
+            // with head tilted up toward raised `StorytellerStage`!
+            let clap = (wt * 5.6).sin() * 0.5 + 0.5;
+            let sway = (wt * 1.4).sin();
+            gest_spine_x = -0.05;
+            gest_spine_y = sway * 0.08;
+            gest_head_pitch = -0.15;
+            gest_head_yaw = sway * 0.16;
+            gest_arm_l = Quat::from_euler(
+                EulerRot::YXZ,
+                0.48 + 0.16 * clap,
+                -0.88 - 0.06 * clap,
+                -arm_adduct_z * 0.42,
+            );
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.48 - 0.16 * clap,
+                -0.88 - 0.06 * clap,
+                arm_adduct_z * 0.42,
+            );
+            gest_fore_l_x = -1.18 - 0.12 * clap;
+            gest_fore_r_x = -1.18 - 0.12 * clap;
+            gest_hand_l = Quat::from_rotation_y(0.28 * clap);
+            gest_hand_r = Quat::from_rotation_y(-0.28 * clap);
+        }
+        Song72JGestureClass::CartPushHaul => {
+            // Asymmetric high-shoulder carrying-pole / yoke & haul brace (`肩挑扁担 / 脚夫运货`):
+            // right hand raised high gripping shoulder yoke pole, left arm counterbalancing (persists walking!)
+            carry_while_walking = true;
+            let heave = (wt * 2.0).sin() * 0.03;
+            gest_spine_x = 0.16 + heave;
+            gest_spine_y = -0.10;
+            gest_head_pitch = -0.06;
+            gest_head_yaw = 0.06;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.14, -0.44, -arm_adduct_z * 0.72);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.12, -1.18, arm_adduct_z * 0.36);
+            gest_fore_l_x = -0.58;
+            gest_fore_r_x = -1.44;
+            gest_hand_r = Quat::from_rotation_x(-0.26);
+        }
+    }
+
+    let pelvis_offset = Vec3::new(
+        lateral_shift_x + idle_sway_x,
+        double_bounce_y + gest_pelvis_y_offset * stat_w,
+        0.0,
+    );
+    let pelvis_rot = Quat::from_euler(
+        EulerRot::YXZ,
+        pelvis_yaw_y,
+        gest_pelvis_pitch_x * stat_w,
+        pelvis_roll_z + gest_pelvis_roll_z * stat_w,
+    );
+    let thigh_l_pitch_x = thigh_l_pitch_x + gest_thigh_l_x * stat_w;
+    let thigh_r_pitch_x = thigh_r_pitch_x + gest_thigh_r_x * stat_w;
+    let shin_l_bend_x = shin_l_bend_x + gest_shin_l_x * stat_w;
+    let shin_r_bend_x = shin_r_bend_x + gest_shin_r_x * stat_w;
+
+    // 4. Blend bipedal counter-arm swing with stationary/carrying upper-body gesture!
+    // When Left thigh swings forward (phi_l.sin() > 0), Right arm swings forward (-X) and Left arm aft (+X).
+    let arm_swing = phi_l.sin() * 0.30 * env;
+    let walk_arm_l = Quat::from_rotation_z(-arm_adduct_z) * Quat::from_rotation_x(arm_swing);
+    let walk_arm_r = Quat::from_rotation_z(arm_adduct_z) * Quat::from_rotation_x(-arm_swing);
+    let walk_fore_l_x = fore_rest_x - (-arm_swing).max(0.0) * 0.32;
+    let walk_fore_r_x = fore_rest_x - arm_swing.max(0.0) * 0.32;
+
+    let arm_gest_blend = if carry_while_walking {
+        (0.72 + 0.28 * stat_w).clamp(0.0, 1.0)
+    } else {
+        stat_w
+    };
+    let arm_l_rot = walk_arm_l.slerp(gest_arm_l, arm_gest_blend);
+    let arm_r_rot = walk_arm_r.slerp(gest_arm_r, arm_gest_blend);
+    let fore_l_x = walk_fore_l_x + (gest_fore_l_x - walk_fore_l_x) * arm_gest_blend;
+    let fore_r_x = walk_fore_r_x + (gest_fore_r_x - walk_fore_r_x) * arm_gest_blend;
+    let fore_l_rot = Quat::from_rotation_x(fore_l_x);
+    let fore_r_rot = Quat::from_rotation_x(fore_r_x);
+    let hand_l_rot = Quat::IDENTITY.slerp(gest_hand_l, arm_gest_blend);
+    let hand_r_rot = Quat::IDENTITY.slerp(gest_hand_r, arm_gest_blend);
+
+    let total_spine_x = age_stoop_x + load_lean_x + walk_lean_x + breath_x + gest_spine_x * stat_w;
+    let spine01_rot = Quat::from_rotation_x(total_spine_x * 0.45);
+    let spine02_rot = Quat::from_euler(
+        EulerRot::YXZ,
+        spine_counter_yaw_y * 0.55 + gest_spine_y * stat_w * 0.5,
+        total_spine_x * 0.35,
+        -pelvis_roll_z * 0.45,
+    );
+    let spine03_rot = Quat::from_euler(
+        EulerRot::YXZ,
+        spine_counter_yaw_y * 0.45 + gest_spine_y * stat_w * 0.5,
+        total_spine_x * 0.20,
+        0.0,
+    );
+
+    // Combine explicit external look-at gaze (passing warhorses/coaches) with gesture head motion
+    let has_explicit_gaze =
+        gait.current_look_yaw_rad.abs() > 0.02 || gait.current_look_pitch_rad.abs() > 0.02;
+    let target_yaw = if has_explicit_gaze {
+        gait.current_look_yaw_rad
+    } else {
+        gest_head_yaw * stat_w - spine_counter_yaw_y * 0.35
+    };
+    let target_pitch = if has_explicit_gaze {
+        gait.current_look_pitch_rad
+    } else {
+        gest_head_pitch * stat_w - walk_lean_x * 0.4
+    };
+    let neck01_rot = Quat::from_euler(EulerRot::YXZ, target_yaw * 0.35, target_pitch * 0.35, 0.0);
+    let head_rot = Quat::from_euler(EulerRot::YXZ, target_yaw * 0.65, target_pitch * 0.65, 0.0);
+
+    // 5. Secondary cloth / wide-sleeve / front-back robe-hem follow-through
+    let breeze = (wt * 2.0).sin() * 0.035;
+    let sleeve_l_x = breeze + arm_swing * 0.38;
+    let sleeve_r_x = -breeze - arm_swing * 0.38;
+    let fwd_knee_kick = (-thigh_l_pitch_x).max(-thigh_r_pitch_x).max(0.0);
+    let aft_leg_trail = thigh_l_pitch_x.max(thigh_r_pitch_x).max(0.0);
+    let robe_hem_front_x = -fwd_knee_kick * 0.55 - breeze.abs() * 0.4;
+    let robe_hem_back_x = aft_leg_trail * 0.48 + breeze * 0.5;
+    let sash_x = breeze * 0.8 + phi_l.sin() * 0.09 * env;
+
+    Live72JFullPose {
+        pelvis_offset,
+        pelvis_rot,
+        spine01_rot,
+        spine02_rot,
+        spine03_rot,
+        neck01_rot,
+        head_rot,
+        clavicle_l_z: clav_base_z,
+        clavicle_r_z: -clav_base_z,
+        arm_l_rot,
+        arm_r_rot,
+        fore_l_rot,
+        fore_r_rot,
+        hand_l_rot,
+        hand_r_rot,
+        hip_abduct_z,
+        thigh_l_pitch_x,
+        thigh_r_pitch_x,
+        shin_l_bend_x,
+        shin_r_bend_x,
+        ankle_l_pitch_x,
+        ankle_r_pitch_x,
+        foot_ball_l_pitch_x,
+        foot_ball_r_pitch_x,
+        sleeve_l_x,
+        sleeve_r_x,
+        robe_hem_front_x,
+        robe_hem_back_x,
+        sash_x,
+    }
+}
+
+struct SmoothSip;
+impl SmoothSip {
+    #[inline]
+    fn eval(cycle01: f32) -> f32 {
+        // Gentle raise-to-sip window across cycle [0.62, 0.92]
+        if !(0.62..=0.92).contains(&cycle01) {
+            0.0
+        } else {
+            let u = (cycle01 - 0.62) / 0.30;
+            (u * std::f32::consts::PI).sin().powi(2)
+        }
+    }
+}
+
 /// Evaluates relaxed `APoseCalibration45` + bipedal walk-cycle joint rotations for a live 72j rig.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Live72JPoseAngles {
     pub clavicle_z: f32,
@@ -171,6 +1017,7 @@ pub struct Live72JPoseAngles {
 }
 
 /// Computes deterministic finite joint angles from pure-integer `APoseCalibration45` and gait state.
+#[allow(dead_code)]
 #[must_use]
 pub fn eval_apose45_72j_pose(
     a_pose: &APoseCalibration45,
@@ -227,7 +1074,6 @@ pub struct ResidentDnaComponent {
     pub sole_clearance_mm: f32,
     pub applied_visuals: bool,
     last_window: Option<u64>,
-    last_xz: Option<Vec2>,
 }
 
 impl ResidentDnaComponent {
@@ -253,7 +1099,6 @@ impl ResidentDnaComponent {
             sole_clearance_mm: biomech.min_sole_y_mm,
             applied_visuals: false,
             last_window: None,
-            last_xz: None,
         }
     }
 }
@@ -1076,14 +1921,18 @@ pub const fn infer_social_class_for_regional(
     citizen_idx: usize,
 ) -> SongSocialClass {
     match goal {
-        LiveActivityGoal::MonasticSutra | LiveActivityGoal::VegetarianRefectory => {
-            SongSocialClass::Monk
-        }
+        LiveActivityGoal::MonasticSutra
+        | LiveActivityGoal::VegetarianRefectory
+        | LiveActivityGoal::TempleWorship => SongSocialClass::Monk,
         LiveActivityGoal::StreetPatrol => SongSocialClass::Constable,
-        LiveActivityGoal::ForeignMerchantTrade | LiveActivityGoal::MarketShopping => {
-            SongSocialClass::Merchant
-        }
-        LiveActivityGoal::DocksideStevedore => SongSocialClass::Peasant,
+        LiveActivityGoal::ForeignMerchantTrade
+        | LiveActivityGoal::MarketShopping
+        | LiveActivityGoal::ApparelPurchase => SongSocialClass::Merchant,
+        LiveActivityGoal::DocksideStevedore
+        | LiveActivityGoal::HaulingLogistics
+        | LiveActivityGoal::NightsoilSanitation
+        | LiveActivityGoal::FetchingWater => SongSocialClass::Peasant,
+        LiveActivityGoal::PerformingStage => SongSocialClass::Performer,
         LiveActivityGoal::TeaContestSocial => {
             if citizen_idx.is_multiple_of(2) {
                 SongSocialClass::Scholar
@@ -1200,6 +2049,46 @@ pub fn derive_dna_for_hm08_rig(
     )
 }
 
+/// Deterministically derives `ResidentDNA` for one of the 18 Northern Song open-road travelers
+/// (`RoadTravelerVis`, `N2`), matching social class, gender presentation, and age to `RoadRole`.
+pub fn derive_dna_for_road_traveler(seed: u64, traveler_id: u8, role: RoadRole) -> ResidentDNA {
+    let cid = 30_000u32.saturating_add(u32::from(traveler_id));
+    let h = mix_u64(seed ^ u64::from(cid).wrapping_mul(0x94D0_49BB_1331_11EB));
+    let social_class = match role {
+        RoadRole::Farmer => SongSocialClass::Peasant,
+        RoadRole::SilkWeaver => SongSocialClass::Artisan,
+        RoadRole::VillageElder | RoadRole::TouristScholar => SongSocialClass::Scholar,
+        RoadRole::TeaShedHost | RoadRole::Peddler => SongSocialClass::Merchant,
+        RoadRole::Pilgrim => SongSocialClass::Monk,
+        RoadRole::CaravanEscort | RoadRole::Courier | RoadRole::Highwayman => {
+            SongSocialClass::Constable
+        }
+    };
+    let gender = match role {
+        RoadRole::SilkWeaver => GenderPresentation::Feminine,
+        RoadRole::Highwayman | RoadRole::CaravanEscort => GenderPresentation::Masculine,
+        _ => match (h >> 5) % 10 {
+            0..=2 => GenderPresentation::Feminine,
+            3..=8 => GenderPresentation::Masculine,
+            _ => GenderPresentation::Androgynous,
+        },
+    };
+    let age_years = match role {
+        RoadRole::VillageElder => (62 + (h % 14)) as u8,
+        RoadRole::Courier => (19 + (h % 16)) as u8,
+        _ => (20 + ((h >> 10) % 42)) as u8,
+    };
+    ResidentDNA::from_seed_with_options(
+        seed,
+        cid,
+        0,
+        social_class,
+        gender,
+        age_years,
+        jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+    )
+}
+
 /// Per-system cached resources for `sync_chargen_v2_residents` (keeps system params <= 16).
 #[derive(Default)]
 pub struct CharGenSyncCache {
@@ -1271,23 +2160,34 @@ pub fn sync_chargen_v2_residents(
         Option<&mut CharGenMorphWeights>,
         Option<&Hm08NpcRig>,
         Option<&SongBiomechV11State>,
-        Option<&Wave1RegionalCitizenVis>,
+        (
+            Option<&Wave1RegionalCitizenVis>,
+            Option<&crate::open_road_render::RoadTravelerVis>,
+            Option<&NpcRoot>,
+        ),
         Option<&Transform>,
         Option<&mut Visibility>,
         Has<NearCameraActorCulled>,
         Has<LiveSong72JRigSpawned>,
+        Has<WorldAssetRoot>,
         Option<&Live72JBoneRig>,
+        Option<&mut Live72JGaitState>,
     )>,
     hierarchy: (Query<&Children>, Query<&Name>, Query<&ChildOf>),
-    tinted_q: Query<Has<CharGenWardrobeTinted>>,
+    tinted_q: (
+        Query<Has<CharGenWardrobeTinted>>,
+        Query<Has<PreservedActorPropChild>>,
+    ),
     mut mat_q: Query<&mut MeshMaterial3d<StandardMaterial>>,
     mut morph_q: Query<(Entity, &mut MorphWeights)>,
     mut bone_tf_q: Query<
         &mut Transform,
         (
             With<Live72JBonePart>,
+            Without<PreservedActorPropChild>,
             Without<ResidentDnaComponent>,
             Without<Wave1RegionalCitizenVis>,
+            Without<crate::open_road_render::RoadTravelerVis>,
             Without<Hm08NpcRig>,
             Without<NpcRoot>,
             Without<Camera3d>,
@@ -1297,6 +2197,7 @@ pub fn sync_chargen_v2_residents(
     let (mut meshes, mut materials, mut images) = assets;
     let (asset_server, override_72j_handle, cam_q) = runtime_env;
     let (children_q, name_q, parents) = hierarchy;
+    let (tinted_q, preserved_prop_q) = tinted_q;
     let sim = &sim_res.0;
     let seed = sim.rng.root_seed();
     let t = sim.tick as f32 / 60.0;
@@ -1375,12 +2276,29 @@ pub fn sync_chargen_v2_residents(
             // Despawn any pre-spawned legacy HM08 scene children before attaching the unified 72j scene.
             if let Ok(kids) = children_q.get(ent) {
                 for kid in kids.iter() {
-                    commands.entity(kid).try_despawn();
+                    if !preserved_prop_q.get(kid).unwrap_or(false) {
+                        commands.entity(kid).try_despawn();
+                    }
                 }
             }
-            commands
-                .entity(ent)
-                .insert((WorldAssetRoot(rig_h.clone()), LiveSong72JRigSpawned));
+            commands.entity(ent).insert((
+                WorldAssetRoot(rig_h.clone()),
+                LiveSong72JRigSpawned,
+                Live72JGaitState::with_seed_and_load(
+                    dna.dna_hash,
+                    if matches!(
+                        goal,
+                        LiveActivityGoal::DocksideStevedore
+                            | LiveActivityGoal::HaulingLogistics
+                            | LiveActivityGoal::FetchingWater
+                            | LiveActivityGoal::NightsoilSanitation
+                    ) {
+                        0.65
+                    } else {
+                        0.0
+                    },
+                ),
+            ));
         }
     }
 
@@ -1493,16 +2411,23 @@ pub fn sync_chargen_v2_residents(
         mut maybe_morph,
         maybe_rig,
         maybe_bio,
-        maybe_regional,
+        (maybe_regional, maybe_traveler, maybe_npc_root),
         maybe_tf,
         maybe_vis,
         is_near_culled,
         is_live_72j,
+        has_world_asset_root,
         maybe_72j_bones,
+        mut maybe_72j_gait,
     ) in &mut bound_q
     {
         if is_live_72j {
             live_72j_spawned_count += 1;
+            if !has_world_asset_root && let Some(ref rig_h) = rig_72j_handle {
+                commands
+                    .entity(root_ent)
+                    .insert(WorldAssetRoot(rig_h.clone()));
+            }
         }
         if comp.a_pose_45.is_valid_45deg_calibration() {
             active_apose45_calibrated += 1;
@@ -1542,6 +2467,9 @@ pub fn sync_chargen_v2_residents(
             let seller = maybe_rig.is_some_and(|r| Some(r.sim_idx) == confectioner);
             let mut stack = vec![(root_ent, false, None)];
             while let Some((desc, parent_organic, parent_cloth)) = stack.pop() {
+                if desc != root_ent && preserved_prop_q.get(desc).unwrap_or(false) {
+                    continue;
+                }
                 let desc_name = name_q.get(desc).ok().map(Name::as_str);
                 let cloth = if seller {
                     desc_name.and_then(Cloth::from_node).or(parent_cloth)
@@ -1647,53 +2575,57 @@ pub fn sync_chargen_v2_residents(
             }
         }
 
-        // Bind & drive live `APoseCalibration45` + bipedal stride poses on `LiveSong72JRigSpawned` citizens
+        // Bind & drive live `APoseCalibration45` + full-body displacement-integrated biomechanics
+        // + 6 `LiveActivityGoal` gesture loops on `LiveSong72JRigSpawned` citizens & road travelers!
         if is_live_72j {
             let bones = if let Some(&cached) = maybe_72j_bones {
                 Some(cached)
             } else {
                 let mut found = Live72JBoneRig::default();
                 for desc in children_q.iter_descendants(root_ent) {
+                    if preserved_prop_q.get(desc).unwrap_or(false) {
+                        continue;
+                    }
                     let Ok(nm) = name_q.get(desc) else {
                         continue;
                     };
                     match nm.as_str() {
+                        "Pelvis" => found.pelvis = Some(desc),
                         "Spine01" => found.spine = Some(desc),
+                        "Spine02" => found.spine02 = Some(desc),
+                        "Spine03" => found.spine03 = Some(desc),
+                        "Neck01" => found.neck01 = Some(desc),
+                        "Head" => found.head = Some(desc),
                         "ClavicleL" => found.clav_l = Some(desc),
                         "ClavicleR" => found.clav_r = Some(desc),
                         "UpperArmL" => found.arm_l = Some(desc),
                         "UpperArmR" => found.arm_r = Some(desc),
                         "ForearmL" => found.fore_l = Some(desc),
                         "ForearmR" => found.fore_r = Some(desc),
+                        "HandL" => found.hand_l = Some(desc),
+                        "HandR" => found.hand_r = Some(desc),
                         "ThighL" => found.thigh_l = Some(desc),
                         "ThighR" => found.thigh_r = Some(desc),
                         "ShinL" => found.shin_l = Some(desc),
                         "ShinR" => found.shin_r = Some(desc),
+                        "AnkleL" => found.ankle_l = Some(desc),
+                        "AnkleR" => found.ankle_r = Some(desc),
+                        "FootBallL" => found.foot_ball_l = Some(desc),
+                        "FootBallR" => found.foot_ball_r = Some(desc),
                         "SleeveDrapeL" => found.sleeve_l = Some(desc),
                         "SleeveDrapeR" => found.sleeve_r = Some(desc),
+                        "RobeHemFront" => found.robe_hem_front = Some(desc),
+                        "RobeHemBack" => found.robe_hem_back = Some(desc),
                         "SashTail" => found.sash = Some(desc),
                         _ => {}
                     }
                 }
-                if found.arm_l.is_some() || found.arm_r.is_some() || found.spine.is_some() {
-                    for b in [
-                        found.spine,
-                        found.clav_l,
-                        found.clav_r,
-                        found.arm_l,
-                        found.arm_r,
-                        found.fore_l,
-                        found.fore_r,
-                        found.thigh_l,
-                        found.thigh_r,
-                        found.shin_l,
-                        found.shin_r,
-                        found.sleeve_l,
-                        found.sleeve_r,
-                        found.sash,
-                    ]
-                    .into_iter()
-                    .flatten()
+                if found.has_any_bound() {
+                    for b in found
+                        .all_bone_entities()
+                        .into_iter()
+                        .chain(std::iter::once(found.sash))
+                        .flatten()
                     {
                         commands.entity(b).insert(Live72JBonePart);
                     }
@@ -1704,89 +2636,220 @@ pub fn sync_chargen_v2_residents(
                 }
             };
             if let Some(b) = bones {
-                let moved = maybe_tf.is_some_and(|tf| {
-                    let cur = Vec2::new(tf.translation.x, tf.translation.z);
-                    let d = comp.last_xz.map_or(0.0, |prev| prev.distance(cur));
-                    comp.last_xz = Some(cur);
-                    d > 0.002 && d < 2.0
-                });
-                let walking = moved || maybe_regional.is_some_and(|v| v.last_walking);
-                let phase =
-                    ((comp.dna.dna_hash & 0xFFFF) as f32 / 65_536.0) * std::f32::consts::TAU;
-                let pose = eval_apose45_72j_pose(&comp.a_pose_45, walking, phase, t);
+                let (goal, live_load) = if let Some(reg) = maybe_regional {
+                    sim.life_sim.regional_citizens.get(reg.citizen_idx).map_or(
+                        (LiveActivityGoal::WorkingCraft, 0.0f32),
+                        |rc| {
+                            let load = if rc.carried_prop != jianghu_sim::CarriedPropKind::None
+                                || matches!(
+                                    rc.goal,
+                                    LiveActivityGoal::DocksideStevedore
+                                        | LiveActivityGoal::HaulingLogistics
+                                        | LiveActivityGoal::FetchingWater
+                                        | LiveActivityGoal::NightsoilSanitation
+                                ) {
+                                0.65
+                            } else {
+                                0.0
+                            };
+                            (rc.goal, load)
+                        },
+                    )
+                } else if let Some(tr_vis) = maybe_traveler {
+                    let g = activity_goal_for_road_role(tr_vis.role);
+                    let load = if matches!(tr_vis.role, RoadRole::Peddler) {
+                        0.65
+                    } else {
+                        0.0
+                    };
+                    (g, load)
+                } else if let Some(npc) = maybe_npc_root {
+                    let g = sim.agents.agent_activity_goal(npc.idx);
+                    let p = sim.agents.agent_carried_prop(npc.idx);
+                    let load = if p != jianghu_sim::CarriedPropKind::None
+                        || matches!(
+                            g,
+                            LiveActivityGoal::DocksideStevedore
+                                | LiveActivityGoal::HaulingLogistics
+                                | LiveActivityGoal::FetchingWater
+                                | LiveActivityGoal::NightsoilSanitation
+                        ) {
+                        0.65
+                    } else {
+                        0.0
+                    };
+                    (g, load)
+                } else {
+                    (LiveActivityGoal::WorkingCraft, 0.0)
+                };
+
+                let gait_snapshot = match maybe_72j_gait.as_deref_mut() {
+                    Some(g) => {
+                        g.carry_load = live_load;
+                        if let Some(tf) = maybe_tf {
+                            g.step_displacement(
+                                Vec2::new(tf.translation.x, tf.translation.z),
+                                sim.tick,
+                                &comp.dna,
+                            );
+                        }
+                        *g
+                    }
+                    None => {
+                        let mut fresh =
+                            Live72JGaitState::with_seed_and_load(comp.dna.dna_hash, live_load);
+                        if let Some(tf) = maybe_tf {
+                            fresh.last_xz = Some(Vec2::new(tf.translation.x, tf.translation.z));
+                            fresh.last_sim_tick = sim.tick;
+                        }
+                        if maybe_regional.is_some_and(|v| v.last_walking) {
+                            fresh.stride_envelope = 0.72;
+                        }
+                        commands.entity(root_ent).insert(fresh);
+                        fresh
+                    }
+                };
+
+                let pose =
+                    eval_full_72j_biomech_pose(&comp.a_pose_45, &comp.dna, &gait_snapshot, goal, t);
+
+                if let Some(e) = b.pelvis
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.translation = b.pelvis_bind_pos + pose.pelvis_offset;
+                    btf.rotation = pose.pelvis_rot;
+                }
                 if let Some(e) = b.spine
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_x(pose.spine_breath_x);
+                    btf.rotation = pose.spine01_rot;
+                }
+                if let Some(e) = b.spine02
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = pose.spine02_rot;
+                }
+                if let Some(e) = b.spine03
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = pose.spine03_rot;
+                }
+                if let Some(e) = b.neck01
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = pose.neck01_rot;
+                }
+                if let Some(e) = b.head
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = pose.head_rot;
                 }
                 if let Some(e) = b.clav_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_z(pose.clavicle_z);
+                    btf.rotation = Quat::from_rotation_z(pose.clavicle_l_z);
                 }
                 if let Some(e) = b.clav_r
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_z(-pose.clavicle_z);
+                    btf.rotation = Quat::from_rotation_z(pose.clavicle_r_z);
                 }
                 if let Some(e) = b.arm_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_z(-pose.arm_adduct_z)
-                        * Quat::from_rotation_x(pose.arm_swing_x);
+                    btf.rotation = pose.arm_l_rot;
                 }
                 if let Some(e) = b.arm_r
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_z(pose.arm_adduct_z)
-                        * Quat::from_rotation_x(-pose.arm_swing_x);
+                    btf.rotation = pose.arm_r_rot;
                 }
                 if let Some(e) = b.fore_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_x(pose.forearm_bend_x);
+                    btf.rotation = pose.fore_l_rot;
                 }
                 if let Some(e) = b.fore_r
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_x(pose.forearm_bend_x);
+                    btf.rotation = pose.fore_r_rot;
+                }
+                if let Some(e) = b.hand_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = pose.hand_l_rot;
+                }
+                if let Some(e) = b.hand_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = pose.hand_r_rot;
                 }
                 if let Some(e) = b.thigh_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
                     btf.rotation = Quat::from_rotation_z(pose.hip_abduct_z)
-                        * Quat::from_rotation_x(-pose.thigh_swing_x);
+                        * Quat::from_rotation_x(pose.thigh_l_pitch_x);
                 }
                 if let Some(e) = b.thigh_r
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
                     btf.rotation = Quat::from_rotation_z(-pose.hip_abduct_z)
-                        * Quat::from_rotation_x(pose.thigh_swing_x);
+                        * Quat::from_rotation_x(pose.thigh_r_pitch_x);
                 }
                 if let Some(e) = b.shin_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_x(pose.shin_bend_x);
+                    btf.rotation = Quat::from_rotation_x(pose.shin_l_bend_x);
                 }
                 if let Some(e) = b.shin_r
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_x(pose.shin_bend_x);
+                    btf.rotation = Quat::from_rotation_x(pose.shin_r_bend_x);
+                }
+                if let Some(e) = b.ankle_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.ankle_l_pitch_x);
+                }
+                if let Some(e) = b.ankle_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.ankle_r_pitch_x);
+                }
+                if let Some(e) = b.foot_ball_l
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.foot_ball_l_pitch_x);
+                }
+                if let Some(e) = b.foot_ball_r
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.foot_ball_r_pitch_x);
                 }
                 if let Some(e) = b.sleeve_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_x(pose.cloth_sway_x);
+                    btf.rotation = Quat::from_rotation_x(pose.sleeve_l_x);
                 }
                 if let Some(e) = b.sleeve_r
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_x(-pose.cloth_sway_x);
+                    btf.rotation = Quat::from_rotation_x(pose.sleeve_r_x);
+                }
+                if let Some(e) = b.robe_hem_front
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.robe_hem_front_x);
+                }
+                if let Some(e) = b.robe_hem_back
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.robe_hem_back_x);
                 }
                 if let Some(e) = b.sash
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_x(pose.cloth_sway_x * 0.7);
+                    btf.rotation = Quat::from_rotation_x(pose.sash_x);
                 }
             }
         }
@@ -2707,5 +3770,397 @@ mod tests {
             Visibility::Hidden,
             "NPC must reappear once camera clears restore distance"
         );
+    }
+
+    #[test]
+    fn mot01_and_mot06_72j_opposite_phase_knees_zero_moonwalk_and_six_activity_gestures() {
+        let dna = derive_dna_for_regional_citizen(42, 3, 14, 1, LiveActivityGoal::WorkingCraft);
+        let a_pose = APoseCalibration45::for_dna(&dna);
+
+        // 1. MOT-01: Zero displacement (stationary or wall-blocked) advances gait_phase_rad by exact 0.0
+        //    (eliminating wall-clock moonwalking!) and decays stride_envelope smoothly without 1-frame snap.
+        let mut gait = Live72JGaitState::with_seed_and_load(0, 0.0);
+        gait.step_displacement(Vec2::new(5.0, 10.0), 1, &dna);
+        for step in 1..=30u64 {
+            gait.step_displacement(Vec2::new(5.0, 10.0 + step as f32 * 0.022), 1 + step, &dna);
+        }
+        assert!(
+            gait.stride_envelope > 0.70 && gait.gait_phase_rad > 0.5,
+            "walking must integrate displacement phase and raise stride envelope"
+        );
+        let phase_at_stop = gait.gait_phase_rad;
+        let env_before_stop = gait.stride_envelope;
+
+        // Next tick with 0.0 m displacement: phase MUST NOT move, envelope decays smoothly (C1, not 0 in 1 tick!)
+        let stop_pos = gait.last_xz.unwrap();
+        gait.step_displacement(stop_pos, 32, &dna);
+        assert_eq!(
+            gait.gait_phase_rad, phase_at_stop,
+            "stationary/blocked citizen must have zero gait phase advance (zero moonwalking)"
+        );
+        assert!(
+            gait.stride_envelope > 0.40 && gait.stride_envelope < env_before_stop,
+            "C1 stop decay must be smooth, not a 1-frame snap to 0 (got {})",
+            gait.stride_envelope
+        );
+        for step in 33..=90u64 {
+            gait.step_displacement(stop_pos, step, &dna);
+        }
+        assert_eq!(gait.gait_phase_rad, phase_at_stop);
+        assert_eq!(gait.stride_envelope, 0.0);
+
+        // 2. Opposite-phase (+PI) knees (`ShinL` vs `ShinR`), ankles, thighs, pelvis 2w bounce & Spine02 counter-twist!
+        let mut walk_gait = Live72JGaitState {
+            gait_phase_rad: 0.0, // Left mid-swing forward, Right mid-stance
+            stride_envelope: 1.0,
+            ..Default::default()
+        };
+        let pose_mid_swing_l =
+            eval_full_72j_biomech_pose(&a_pose, &dna, &walk_gait, LiveActivityGoal::Commuting, 1.0);
+        assert!(
+            pose_mid_swing_l.shin_l_bend_x > 0.50 && pose_mid_swing_l.shin_r_bend_x < 0.12,
+            "Left mid-swing must flex ShinL ({:.3}) while ShinR ({:.3}) stays extended in stance",
+            pose_mid_swing_l.shin_l_bend_x,
+            pose_mid_swing_l.shin_r_bend_x
+        );
+
+        walk_gait.gait_phase_rad = std::f32::consts::PI; // Right mid-swing forward, Left mid-stance
+        let pose_mid_swing_r =
+            eval_full_72j_biomech_pose(&a_pose, &dna, &walk_gait, LiveActivityGoal::Commuting, 1.0);
+        assert!(
+            pose_mid_swing_r.shin_r_bend_x > 0.50 && pose_mid_swing_r.shin_l_bend_x < 0.12,
+            "Right mid-swing must flex ShinR ({:.3}) while ShinL ({:.3}) stays extended in stance",
+            pose_mid_swing_r.shin_r_bend_x,
+            pose_mid_swing_r.shin_l_bend_x
+        );
+
+        walk_gait.gait_phase_rad = std::f32::consts::FRAC_PI_2; // Left heel-strike, Right push-off
+        let pose_strike =
+            eval_full_72j_biomech_pose(&a_pose, &dna, &walk_gait, LiveActivityGoal::Commuting, 1.0);
+        assert!(
+            pose_strike.thigh_l_pitch_x < -0.25 && pose_strike.thigh_r_pitch_x > 0.25,
+            "ThighL and ThighR must swing in opposite phase"
+        );
+        assert!(
+            pose_strike.ankle_l_pitch_x < -0.10 && pose_strike.ankle_r_pitch_x > 0.10,
+            "AnkleL must dorsiflex at heel-strike while AnkleR plantarflexes at push-off"
+        );
+        assert!(
+            pose_strike.foot_ball_r_pitch_x < -0.10,
+            "FootBallR must roll during rear push-off"
+        );
+        assert!(
+            pose_mid_swing_l.pelvis_offset.y > pose_strike.pelvis_offset.y + 0.012
+                && pose_strike.pelvis_offset.y >= 0.0,
+            "Pelvis 2*omega bounce must peak at mid-stance and stay >= 0.0 m"
+        );
+        let pelvis_yaw = pose_strike.pelvis_rot.to_euler(EulerRot::YXZ).0;
+        let spine2_yaw = pose_strike.spine02_rot.to_euler(EulerRot::YXZ).0;
+        assert!(
+            pelvis_yaw * spine2_yaw < 0.0,
+            "Spine02 ({spine2_yaw:.3}) must counter-twist opposite Pelvis ({pelvis_yaw:.3})"
+        );
+
+        // 3. MOT-06: All 6 active `LiveActivityGoal` gesture loops produce pairwise-distinct upper-body poses!
+        let representative_goals = [
+            LiveActivityGoal::GreetingNeighbor,  // PairedBowConverse
+            LiveActivityGoal::WorkingCraft,      // ArtisanStallCraft
+            LiveActivityGoal::DocksideStevedore, // StevedoreLoadCarry
+            LiveActivityGoal::WhiskingTea,       // TeaWhiskSip
+            LiveActivityGoal::MonasticSutra,     // MonasticPrayerClasp
+            LiveActivityGoal::StreetPatrol,      // GuardPatrolScan
+        ];
+        let classes: std::collections::HashSet<Song72JGestureClass> = representative_goals
+            .iter()
+            .map(|&g| Song72JGestureClass::from_activity_goal(g))
+            .collect();
+        assert_eq!(
+            classes.len(),
+            Song72JGestureClass::ACTIVE_SIX.len(),
+            "MOT-06 requires 6 distinct gesture classes"
+        );
+        for expected in Song72JGestureClass::ACTIVE_SIX {
+            assert!(
+                classes.contains(&expected),
+                "Missing MOT-06 gesture class {expected:?}"
+            );
+        }
+
+        let idle_gait = Live72JGaitState::default();
+        let feature_vecs: Vec<[f32; 8]> = representative_goals
+            .iter()
+            .map(|&goal| {
+                let p = eval_full_72j_biomech_pose(&a_pose, &dna, &idle_gait, goal, 0.75);
+                let al = p.arm_l_rot.to_euler(EulerRot::YXZ);
+                let ar = p.arm_r_rot.to_euler(EulerRot::YXZ);
+                let fl = p.fore_l_rot.to_euler(EulerRot::YXZ).1;
+                let fr = p.fore_r_rot.to_euler(EulerRot::YXZ).1;
+                let hd = p.head_rot.to_euler(EulerRot::YXZ);
+                [al.0, al.1, ar.0, ar.1, fl, fr, hd.0, hd.1]
+            })
+            .collect();
+        for i in 0..feature_vecs.len() {
+            assert!(feature_vecs[i].iter().all(|v| v.is_finite()));
+            for j in (i + 1)..feature_vecs.len() {
+                let dist_sq: f32 = feature_vecs[i]
+                    .iter()
+                    .zip(&feature_vecs[j])
+                    .map(|(a, b)| (a - b) * (a - b))
+                    .sum();
+                assert!(
+                    dist_sq.sqrt() >= 0.18,
+                    "Gesture classes {:?} and {:?} are not visually distinct (dist={:.3})",
+                    representative_goals[i],
+                    representative_goals[j],
+                    dist_sq.sqrt()
+                );
+            }
+        }
+
+        // 4. Live ECS check: all new 72J joints bind (`Pelvis`, `Spine02`, `Neck01`, `Head`, `AnkleL/R`,
+        //    `FootBallL/R`, `RobeHemFront/Back`) and preserve Pelvis bind Y (0.90 m)!
+        let mut world = character_world();
+        world.insert_resource(Song72JRigSceneHandle(Handle::default()));
+        let root = world
+            .spawn((
+                Wave1RegionalCitizenVis {
+                    citizen_idx: 0,
+                    archetype: 0,
+                    base_y: 0.0,
+                    last_x: 0.0,
+                    last_z: 0.0,
+                    anim_bound: false,
+                    last_walking: true,
+                },
+                Transform::from_xyz(0.0, 0.0, 0.0),
+                Visibility::Visible,
+            ))
+            .id();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(sync_chargen_v2_residents);
+        schedule.run(&mut world);
+
+        let mut joint_ents = std::collections::HashMap::new();
+        for name in [
+            "Pelvis",
+            "Spine01",
+            "Spine02",
+            "Neck01",
+            "Head",
+            "UpperArmL",
+            "UpperArmR",
+            "ForearmL",
+            "ForearmR",
+            "ThighL",
+            "ThighR",
+            "ShinL",
+            "ShinR",
+            "AnkleL",
+            "AnkleR",
+            "FootBallL",
+            "FootBallR",
+            "RobeHemFront",
+            "RobeHemBack",
+        ] {
+            let tf = if name == "Pelvis" {
+                Transform::from_xyz(0.0, 0.90, 0.0)
+            } else {
+                Transform::IDENTITY
+            };
+            let je = world.spawn((Name::new(name), tf, ChildOf(root))).id();
+            joint_ents.insert(name, je);
+        }
+        schedule.run(&mut world);
+        schedule.run(&mut world);
+
+        let rig = world
+            .entity(root)
+            .get::<Live72JBoneRig>()
+            .expect("Live72JBoneRig must bind");
+        assert!(
+            rig.pelvis.is_some()
+                && rig.spine02.is_some()
+                && rig.neck01.is_some()
+                && rig.head.is_some()
+        );
+        assert!(
+            rig.ankle_l.is_some()
+                && rig.ankle_r.is_some()
+                && rig.foot_ball_l.is_some()
+                && rig.foot_ball_r.is_some()
+        );
+        assert!(rig.robe_hem_front.is_some() && rig.robe_hem_back.is_some());
+
+        // Stationary check (Δs == 0): stride_envelope stays 0.0 -> relaxed symmetrical standing knees.
+        let idle_env = world
+            .entity(root)
+            .get::<Live72JGaitState>()
+            .expect("Live72JGaitState")
+            .stride_envelope;
+        assert!(
+            idle_env <= 1e-4,
+            "Stationary ECS citizen must not moonwalk (env={idle_env})"
+        );
+
+        // Now translate the bound 72J citizen forward over 4 sim steps (~1.8 m/s walk) and verify
+        // positive Pelvis double-bounce (>= 0.90 m bind Y) and opposite-phase ShinL != ShinR flexion!
+        let mut saw_asymmetric_knees = false;
+        for step in 1..=4 {
+            world.resource_mut::<crate::SimRes>().0.tick += 6;
+            world
+                .entity_mut(root)
+                .get_mut::<Transform>()
+                .unwrap()
+                .translation
+                .z = (step as f32) * 0.18;
+            schedule.run(&mut world);
+
+            let pelvis_y = world
+                .entity(joint_ents["Pelvis"])
+                .get::<Transform>()
+                .unwrap()
+                .translation
+                .y;
+            assert!(
+                (0.90..=0.95).contains(&pelvis_y),
+                "Pelvis must preserve 0.90 m bind height + positive bounce (got {pelvis_y})"
+            );
+            let shin_l_rot = world
+                .entity(joint_ents["ShinL"])
+                .get::<Transform>()
+                .unwrap()
+                .rotation;
+            let shin_r_rot = world
+                .entity(joint_ents["ShinR"])
+                .get::<Transform>()
+                .unwrap()
+                .rotation;
+            if shin_l_rot.angle_between(shin_r_rot) > 0.04 {
+                saw_asymmetric_knees = true;
+            }
+        }
+        assert!(
+            saw_asymmetric_knees,
+            "Walking 72J citizen must drive opposite-phase ShinL != ShinR knee flexion (never symmetric pogo-knees)"
+        );
+    }
+
+    #[test]
+    fn w7_all_12_gesture_classes_and_32_activity_goals_produce_distinct_finite_poses_and_reclined_sleep()
+     {
+        let dna = derive_dna_for_regional_citizen(42, 7, 26, 2, LiveActivityGoal::WorkingCraft);
+        let a_pose = APoseCalibration45::canonical();
+        let idle_gait = Live72JGaitState::default();
+
+        // 1. Exhaustive 32/32 `LiveActivityGoal` coverage -> hits all 12/12 `ACTIVE_TWELVE` gesture classes
+        //    and maps `SleepingIndoors` + `InnLodging` to `SleepRestRecline` (never upright `NeutralIdle`!).
+        let mut seen_classes = std::collections::HashSet::new();
+        for raw in 0..LiveActivityGoal::COUNT {
+            let goal = LiveActivityGoal::from_u8(raw as u8);
+            let cls = Song72JGestureClass::from_activity_goal(goal);
+            seen_classes.insert(cls);
+        }
+        for expected in Song72JGestureClass::ACTIVE_TWELVE {
+            assert!(
+                seen_classes.contains(&expected),
+                "Wave-7 32-goal mapping missing gesture class {expected:?}"
+            );
+        }
+        assert_eq!(
+            Song72JGestureClass::from_activity_goal(LiveActivityGoal::SleepingIndoors),
+            Song72JGestureClass::SleepRestRecline
+        );
+        assert_eq!(
+            Song72JGestureClass::from_activity_goal(LiveActivityGoal::InnLodging),
+            Song72JGestureClass::SleepRestRecline
+        );
+
+        // 2. Genuine reclined sleep posture check (`SleepRestRecline` must rotate Pelvis horizontal
+        //    on bed height instead of standing upright!).
+        let sleep_pose = eval_full_72j_biomech_pose(
+            &a_pose,
+            &dna,
+            &idle_gait,
+            LiveActivityGoal::SleepingIndoors,
+            1.25,
+        );
+        let sleep_torso_up_y = (sleep_pose.pelvis_rot * Vec3::Y).y;
+        assert!(
+            sleep_torso_up_y < 0.25,
+            "SleepRestRecline must genuinely recline torso horizontal (up.y={sleep_torso_up_y:.3}, expected < 0.25)"
+        );
+        assert!(
+            sleep_pose.pelvis_offset.y < -0.20 && 0.90 + sleep_pose.pelvis_offset.y > 0.40,
+            "SleepRestRecline must lower Pelvis onto mattress height (offset.y={:.3})",
+            sleep_pose.pelvis_offset.y
+        );
+
+        // 3. All 12/12 `ACTIVE_TWELVE` gesture classes produce strictly finite, pairwise-distinct full-body poses!
+        let representative_12: [LiveActivityGoal; 12] = [
+            LiveActivityGoal::GreetingNeighbor,  // PairedBowConverse
+            LiveActivityGoal::WorkingCraft,      // ArtisanStallCraft
+            LiveActivityGoal::DocksideStevedore, // StevedoreLoadCarry
+            LiveActivityGoal::WhiskingTea,       // TeaWhiskSip
+            LiveActivityGoal::MonasticSutra,     // MonasticPrayerClasp
+            LiveActivityGoal::StreetPatrol,      // GuardPatrolScan
+            LiveActivityGoal::SleepingIndoors,   // SleepRestRecline
+            LiveActivityGoal::MiddayDining,      // SeatedDiningEat
+            LiveActivityGoal::BathingWashing,    // WashBatheFreshen
+            LiveActivityGoal::ToiletryRelief,    // LatrinePrivacyUse
+            LiveActivityGoal::WatchingTheater,   // TheaterCheerWatch
+            LiveActivityGoal::HaulingLogistics,  // CartPushHaul
+        ];
+        let mut features: Vec<[f32; 14]> = Vec::with_capacity(12);
+        for &goal in &representative_12 {
+            let p = eval_full_72j_biomech_pose(&a_pose, &dna, &idle_gait, goal, 0.85);
+            let pel = p.pelvis_rot.to_euler(EulerRot::YXZ);
+            let sp = p.spine01_rot.to_euler(EulerRot::YXZ);
+            let al = p.arm_l_rot.to_euler(EulerRot::YXZ);
+            let ar = p.arm_r_rot.to_euler(EulerRot::YXZ);
+            let fl = p.fore_l_rot.to_euler(EulerRot::YXZ).1;
+            let fr = p.fore_r_rot.to_euler(EulerRot::YXZ).1;
+            let hd = p.head_rot.to_euler(EulerRot::YXZ);
+            let v = [
+                p.pelvis_offset.y * 2.0,
+                pel.1,
+                sp.1,
+                p.thigh_l_pitch_x,
+                p.shin_l_bend_x,
+                al.0,
+                al.1,
+                ar.0,
+                ar.1,
+                fl,
+                fr,
+                hd.0,
+                hd.1,
+                p.thigh_r_pitch_x,
+            ];
+            assert!(
+                v.iter().all(|x| x.is_finite())
+                    && p.pelvis_offset.is_finite()
+                    && p.pelvis_rot.is_finite()
+                    && p.arm_l_rot.is_finite()
+                    && p.arm_r_rot.is_finite(),
+                "Pose for {goal:?} must be strictly finite"
+            );
+            features.push(v);
+        }
+        for i in 0..features.len() {
+            for j in (i + 1)..features.len() {
+                let dist_sq: f32 = features[i]
+                    .iter()
+                    .zip(&features[j])
+                    .map(|(a, b)| (a - b) * (a - b))
+                    .sum();
+                assert!(
+                    dist_sq.sqrt() >= 0.22,
+                    "Wave-7 gesture classes {:?} and {:?} are not visually distinct (dist={:.3})",
+                    representative_12[i],
+                    representative_12[j],
+                    dist_sq.sqrt()
+                );
+            }
+        }
     }
 }

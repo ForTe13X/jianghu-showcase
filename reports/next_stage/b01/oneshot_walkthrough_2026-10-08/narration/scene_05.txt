@@ -1,1 +1,0 @@
-Chen Yu carries the mapped Huiyan profile. Factory initialization consumes its single battle-start charge, and accepted hits use the base one point five multiplier plus the source-matched one point zero delta. This is a deterministic candidate effect, not a random critical roll.

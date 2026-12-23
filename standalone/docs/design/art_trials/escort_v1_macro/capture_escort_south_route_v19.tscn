@@ -1,8 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/escort_v1_macro/capture_escort_south_route_v8.gd" id="1_script"]
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_v1_macro/escort_region_candidate_v19.tscn" id="2_map"]
-
-[node name="CaptureEscortSouthRouteV19" type="Node"]
-script = ExtResource("1_script")
-candidate_scene = ExtResource("2_map")

@@ -1,8 +1,0 @@
-attempt=SceneFlag
-exit_code=-1073741676
-completed=False
-stdout=D:\Documents\Dev\jianghu-standalone-20260924\docs\export_windows_v4_exe_gameplay\SceneFlag.stdout.log
-stderr=D:\Documents\Dev\jianghu-standalone-20260924\docs\export_windows_v4_exe_gameplay\SceneFlag.stderr.log
-avi=D:\Documents\Dev\jianghu-export-v4-exe-scene-runtime\SceneFlag_20261004T020505_c0361dc4\exe_scene_attempt.avi
-exe_sha256=3B2D3F99BD640961AAD1A1A200F0F7233B7DE45B02801CE22D3224DC294D93D1
-pack_sha256=332574B32ABEE449EA40473EDF2DF8E1002632369A103D89080E1A5BB2078C83

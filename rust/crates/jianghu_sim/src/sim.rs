@@ -1168,6 +1168,10 @@ pub struct PlayerIntent {
     /// M49: Imperial Exam Hall / Scholar Pavilion live examination action
     /// (`0..=3` specific venue, `255` = active region's scholar venue).
     pub narrative_exam_action: Option<u8>,
+    /// B8: Pin (`Some(Some(region))`) or clear (`Some(None)`) a distant horizon landmark target without teleporting.
+    pub pin_horizon_landmark: Option<Option<WorldRegionId>>,
+    /// B8: Toggle autonomous overland waypoint pursuit (`pathfollow_engaged`) toward `horizon_nav.active_target`.
+    pub toggle_horizon_pathfollow: bool,
 }
 
 impl PlayerIntent {
@@ -1186,6 +1190,8 @@ impl PlayerIntent {
             || self.outer_boss_crypt_action.is_some()
             || self.story_choice.is_some()
             || self.narrative_exam_action.is_some()
+            || self.pin_horizon_landmark.is_some()
+            || self.toggle_horizon_pathfollow
     }
 
     /// Level inputs may span fixed ticks. Everything else is an edge, including
@@ -1281,6 +1287,8 @@ pub struct PlayerState {
     pub menpai_buffer_ticks: u8,
     pub coyote_ticks: u8,
     pub jumped_from_ground: bool,
+    /// M2: Planted-boot pivot-braking countdown (`8` ticks = `133 ms` on `> 115°` sprint/gallop reversal).
+    pub pivot_brake_ticks: u8,
 }
 
 impl PlayerState {
@@ -1399,6 +1407,111 @@ impl WestLakeSkiffHelm {
                 .u8(u8::from(self.returning_to_berth));
         }
     }
+}
+
+/// B8: Long-Horizon Landmark Pinning & Pure-Integer Waypoint Pursuit State (`天际引标 · 万里寻途`).
+/// Contributes zero bytes to `SimWorld::state_hash()` when `active_target.is_none()` so existing
+/// deterministic replays and golden `StateHash`es remain 100% bit-exact.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HorizonNavState {
+    pub active_target: Option<WorldRegionId>,
+    pub waypoints_mm: Vec<(i32, i32)>,
+    pub cursor: usize,
+    pub remaining_dist_mm: i64,
+    pub bearing_u16: u16,
+    pub pathfollow_engaged: bool,
+}
+
+impl HorizonNavState {
+    /// Resolves the canonical continent arrival gate `(x_mm, z_mm)` for any of the 31 Song regions
+    /// from W6-1's compiled `ContinentWaygraph` (with descriptor fallback, `0` heap allocation).
+    pub fn region_target_center_mm(region: WorldRegionId) -> (i32, i32) {
+        let wg = jianghu_world::continent_waygraph();
+        let nid = wg.destination_node_for_region(region) as usize;
+        if let Some(node) = wg.nodes.get(nid)
+            && node.region == Some(region)
+        {
+            return (node.x_mm, node.z_mm);
+        }
+        for d in &jianghu_world::CORE_HUB_DESCRIPTORS {
+            if d.world_region == Some(region) {
+                return d.anchor_mm;
+            }
+        }
+        for d in &jianghu_world::EXPANSION_MACRO_DESCRIPTORS {
+            if d.world_region == Some(region) {
+                return d.anchor_mm;
+            }
+        }
+        (0, 6_000)
+    }
+
+    pub fn hash_into(&self, h: &mut jianghu_core::StateHasher) {
+        if let Some(target) = self.active_target {
+            h.bytes(b"jianghu.b8.horizon_nav.v1")
+                .u8(target as u8)
+                .u32(self.waypoints_mm.len() as u32)
+                .u32(self.cursor as u32)
+                .u64(self.remaining_dist_mm as u64)
+                .u32(u32::from(self.bearing_u16))
+                .u8(u8::from(self.pathfollow_engaged));
+            for &(wx, wz) in &self.waypoints_mm {
+                h.i32(wx).i32(wz);
+            }
+        }
+    }
+}
+
+/// Pure-integer distance (`mm`) from `(x_mm, z_mm)` to the nearest Northern Song Imperial Post-Road
+/// (`官道`, including the Qinghe–Suzhou South Post-Road and the `±12 km` N-S / E-W continent highways).
+#[inline]
+pub fn imperial_road_distance_mm(x_mm: i32, z_mm: i32) -> i32 {
+    let max_abs = x_mm.abs().max(z_mm.abs());
+    if max_abs <= 248_000 {
+        let d_south = if z_mm >= 14_000 {
+            if x_mm < -5_400 {
+                -5_400 - x_mm
+            } else if x_mm > 4_800 {
+                x_mm - 4_800
+            } else {
+                0
+            }
+        } else {
+            (14_000 - z_mm) + x_mm.abs()
+        };
+        let d_ew = (z_mm - 20_000).abs();
+        return d_south.min(d_ew);
+    }
+    // Pure-integer fixed-point match to `continent_pcg::{north_south_imperial_road_x, east_west_imperial_road_z}`
+    let smooth_fade_bps = |coord_mm: i32| -> i64 {
+        let out = i64::from((coord_mm.abs() - 248_000).clamp(0, 140_000));
+        let t = (out * 10_000) / 140_000;
+        ((t * t) / 10_000) * (30_000 - 2 * t) / 10_000
+    };
+    let fade_ns = smooth_fade_bps(z_mm);
+    let ang_ns_1 = ((i64::from(z_mm) * 43_808) / 1_000_000) as i32 as u16;
+    let ang_ns_2 = ((i64::from(z_mm) * 114_734) / 1_000_000) as i32 as u16;
+    let ns_wave_mm = (i64::from(sin_bps(ang_ns_1)) * 44_000) / 10_000
+        + (i64::from(cos_bps(ang_ns_2)) * 14_000) / 10_000;
+    let ns_x_mm = ((fade_ns * ns_wave_mm) / 10_000) as i32;
+    let d_ns = (x_mm - ns_x_mm).abs();
+
+    let fade_ew = smooth_fade_bps(x_mm);
+    let ang_ew_1 = ((i64::from(x_mm) * 39_635) / 1_000_000) as i32 as u16;
+    let ang_ew_2 = ((i64::from(x_mm) * 99_089) / 1_000_000) as i32 as u16;
+    let ew_wave_mm = (i64::from(sin_bps(ang_ew_1)) * 52_000) / 10_000
+        - (i64::from(cos_bps(ang_ew_2)) * 16_000) / 10_000;
+    let ew_z_mm = 20_000 + ((fade_ew * ew_wave_mm) / 10_000) as i32;
+    let d_ew = (z_mm - ew_z_mm).abs();
+    let d_cardinal = d_ns.min(d_ew);
+
+    // Recognize all 39 W6-1 cubic-Hermite continent spur highways (`O(1)` spatial bucket lookup).
+    if let Some(spur) = jianghu_world::sample_spur_road(x_mm as f32 * 0.001, z_mm as f32 * 0.001) {
+        let d_spur_mm = (spur.dist_m * 1_000.0).round() as i32;
+        return d_cardinal.min(d_spur_mm);
+    }
+
+    d_cardinal
 }
 
 /// Independent lingering world-space martial formation spawned by Offerings and `绝学` ultimates.
@@ -1781,18 +1894,6 @@ pub struct SimBoat {
     pub phase_u16: u16,
 }
 
-/// Closed deterministic farm -> Hongqiao bridge -> cargo pier -> Artisan Lane supply corridor.
-const SUPPLY_LOOP: &[(i32, i32)] = &[
-    (-4_400, 44_200),
-    (-4_400, 22_000),
-    (-4_400, 15_700),
-    (-4_400, 9_600),
-    (6_400, 8_680),
-    (27_800, 6_800),
-    (16_200, 7_600),
-    (-4_400, 8_200),
-];
-
 /// Scheduled deterministic chain-detonation blast from a smashed `PropKind::PowderKeg`.
 #[derive(Clone, Copy, Debug)]
 pub struct PendingKegBlast {
@@ -1819,6 +1920,13 @@ pub struct SimWorld {
     pub agents: AgentStore,
     pub cruising_boats: Vec<SimBoat>,
     pub supply_porters: Vec<(usize, u8)>,
+    /// Wave-7 (`L5`/`L8`) physical `LogisticsJobBoard` door-to-door carriers replacing `SUPPLY_LOOP`.
+    pub porter_carriers: Vec<crate::npc_nav::LiveCarrierAgent>,
+    /// Wave-7 (`L8`) pure-integer 3D door-to-door `SettlementNavGraph` + node occupancy system.
+    pub npc_nav: crate::npc_nav::NpcNavSystem,
+    /// Wave-7 (`L4`/`L5`) unified 7-sector conserved treasuries, BoM venues, logistics, sanitation,
+    /// bathhouse & household pantry supply-chain engine.
+    pub supply_chain: crate::supply_chain::SupplyChainState,
     pub deck: OfferingDeck,
     pub hero_build: HeroBuild,
     pub computed_stats: ComputedStats,
@@ -1947,10 +2055,17 @@ pub struct SimWorld {
     pub story_ledger: StoryLedgerState,
     /// M49 Live Imperial Academy & Narrative Examination Runtime State.
     pub narrative_exam: NarrativeExam,
+    /// B8 Long-Horizon Landmark Pinning & Pure-Integer Waypoint Pursuit State.
+    pub horizon_nav: HorizonNavState,
+    horizon_nav_vault_indices: Vec<usize>,
+    horizon_nav_bridge_crossings: u32,
+    horizon_nav_stuck_ticks: u8,
+    horizon_nav_last_pos: (i32, i32),
     /// M80/M81 bitmask ensuring each lair's vanguard-clear Legend Boss auto-awaken fires cleanly once.
     pub lair_vanguard_boss_triggered_mask: u8,
     aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm>,
     market_walks: Vec<market::Walk>,
+    prev_tier0_pos: Vec<(i32, i32)>,
     query_scratch: Vec<u32>,
     prev_trigger_held: bool,
     prev_charge_stage: u8,
@@ -1982,8 +2097,14 @@ impl SimWorld {
             .collect();
         let mut agents =
             AgentStore::generate(population, visible_crowd_target, &atlas, &scene, &mut rng);
-        let gastronomy = crate::gastronomy::GastronomyState::new();
-        let life_sim = crate::life_sim::LivingWorldRoutineState::bind_to_tier0_agents(&mut agents);
+        let mut npc_nav = crate::npc_nav::NpcNavSystem::from_scene(&scene);
+        let mut gastronomy = crate::gastronomy::GastronomyState::new();
+        gastronomy.supply_chain_coupled = true;
+        let supply_chain = crate::supply_chain::SupplyChainState::new();
+        let mut life_sim =
+            crate::life_sim::LivingWorldRoutineState::bind_to_tier0_agents(&mut agents);
+        life_sim.bind_home_buildings_from_scene(&scene);
+        life_sim.sync_initial_3d_poses_and_routes(&mut agents, &scene, &mut npc_nav);
         let deck = OfferingDeck::from_content(content);
 
         let start_x = -4_300;
@@ -1992,13 +2113,71 @@ impl SimWorld {
         let (room_name_zh, is_indoors) = scene.room_label_at(start_x, start_z);
 
         let mut supply_porters = Vec::new();
+        let mut porter_carriers = Vec::new();
         for i in 0..agents.tier0_count {
             if agents.faction[i] == Faction::Merchant as u8
-                && supply_porters.len() < 6
+                && supply_porters.len() < 4
                 && life_sim.resident_for_agent(i).is_none()
+                && agents.active_building[i].is_none()
+                && agents.rel_x_mm[i].abs() <= 60_000
+                && agents.rel_z_mm[i].abs() <= 60_000
+                && (agents.rel_z_mm[i] >= 5_000 || agents.rel_z_mm[i] <= -16_000)
             {
-                let wp = (supply_porters.len() * 8 / 6) as u8 % SUPPLY_LOOP.len() as u8;
-                supply_porters.push((i, wp));
+                let slot_idx = supply_porters.len();
+                let (kind, goal) = if slot_idx == 2 {
+                    (
+                        crate::supply_chain::CarrierKind::SanitationCarrier,
+                        crate::life_sim::LiveActivityGoal::NightsoilSanitation,
+                    )
+                } else {
+                    (
+                        crate::supply_chain::CarrierKind::FootPorter,
+                        crate::life_sim::LiveActivityGoal::HaulingLogistics,
+                    )
+                };
+                supply_porters.push((i, 0u8));
+                porter_carriers.push(crate::npc_nav::LiveCarrierAgent::new(
+                    i,
+                    1_000 + slot_idx as u32,
+                    kind,
+                ));
+                agents.set_agent_activity(i, goal, crate::life_sim::CarriedPropKind::None);
+            }
+        }
+        // Fill remaining logistics & sanitation carrier slots up to 6 (4 FootPorters + 2 SanitationCarriers)
+        // scanning from the tail of Tier-0 so front-plaza civilians remain untouched.
+        for i in (0..agents.tier0_count).rev() {
+            if supply_porters.len() >= 6 {
+                break;
+            }
+            if (agents.faction[i] == Faction::Civilian as u8
+                || agents.faction[i] == Faction::Merchant as u8)
+                && life_sim.resident_for_agent(i).is_none()
+                && !supply_porters.iter().any(|&(a, _)| a == i)
+                && agents.active_building[i].is_none()
+                && agents.rel_x_mm[i].abs() <= 60_000
+                && agents.rel_z_mm[i].abs() <= 60_000
+                && (agents.rel_z_mm[i] >= 5_000 || agents.rel_z_mm[i] <= -16_000)
+            {
+                let slot_idx = supply_porters.len();
+                let (kind, goal) = if slot_idx == 2 || slot_idx >= 5 {
+                    (
+                        crate::supply_chain::CarrierKind::SanitationCarrier,
+                        crate::life_sim::LiveActivityGoal::NightsoilSanitation,
+                    )
+                } else {
+                    (
+                        crate::supply_chain::CarrierKind::FootPorter,
+                        crate::life_sim::LiveActivityGoal::HaulingLogistics,
+                    )
+                };
+                supply_porters.push((i, 0u8));
+                porter_carriers.push(crate::npc_nav::LiveCarrierAgent::new(
+                    i,
+                    1_000 + slot_idx as u32,
+                    kind,
+                ));
+                agents.set_agent_activity(i, goal, crate::life_sim::CarriedPropKind::None);
             }
         }
         let cruising_boats = vec![
@@ -2084,6 +2263,9 @@ impl SimWorld {
             agents,
             cruising_boats,
             supply_porters,
+            porter_carriers,
+            npc_nav,
+            supply_chain,
             deck,
             hero_build,
             computed_stats,
@@ -2147,6 +2329,7 @@ impl SimWorld {
                 menpai_buffer_ticks: 0,
                 coyote_ticks: COYOTE_TIME_TICKS,
                 jumped_from_ground: false,
+                pivot_brake_ticks: 0,
             },
             skill_fields: Vec::with_capacity(MAX_SKILL_FIELDS),
             boss_telegraphs: Vec::with_capacity(MAX_BOSS_TELEGRAPHS),
@@ -2230,9 +2413,15 @@ impl SimWorld {
             outer_bosses_crypts: OuterBossCryptState::new(),
             story_ledger: StoryLedgerState::default(),
             narrative_exam: NarrativeExam::default(),
+            horizon_nav: HorizonNavState::default(),
+            horizon_nav_vault_indices: Vec::new(),
+            horizon_nav_bridge_crossings: 0,
+            horizon_nav_stuck_ticks: 0,
+            horizon_nav_last_pos: (start_x, start_z),
             lair_vanguard_boss_triggered_mask: 0,
             aegis_wall_boxes,
             market_walks: Vec::with_capacity(48),
+            prev_tier0_pos: Vec::with_capacity(visible_crowd_target.max(96)),
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
@@ -3348,6 +3537,15 @@ impl SimWorld {
         if let Some(exam_venue) = intent.narrative_exam_action {
             self.apply_narrative_exam_action(exam_venue);
         }
+        if let Some(pin_cmd) = intent.pin_horizon_landmark {
+            self.set_horizon_landmark_pin(pin_cmd);
+        }
+        if intent.toggle_horizon_pathfollow {
+            self.toggle_horizon_pathfollow();
+        }
+        if self.horizon_nav.active_target.is_some() {
+            self.step_horizon_nav_pursuit(&mut intent);
+        }
         if let Some(lc_act) = intent.living_campaign_action {
             self.apply_living_campaign_action(lc_act);
         }
@@ -3625,6 +3823,11 @@ impl SimWorld {
             }
             self.gastronomy
                 .step_shichen_supply_chain(cur_shichen, self.day_count, &mut self.rng);
+            let _ = self
+                .supply_chain
+                .supply_coupled_gastronomy(&mut self.gastronomy);
+            self.supply_chain
+                .mirror_to_ontology_and_society(&mut self.ontology_supply, &mut self.society);
             self.trade_supply.step_shichen_trade(cur_shichen);
             let active_circuit = match self.scene.region_at(self.player.x_mm, self.player.z_mm) {
                 WorldRegionId::BianjingMetro => 1,       // 开封府界
@@ -3665,10 +3868,12 @@ impl SimWorld {
             );
         }
         let moving_now = (i32::from(intent.move_x).abs() + i32::from(intent.move_z).abs()) > 250;
-        if let Some(disc_msg) = self.open_road.step(
+        if let Some(disc_msg) = self.open_road.step_with_velocity(
             self.tick,
             self.player.x_mm,
             self.player.z_mm,
+            self.player.vel_x_mm,
+            self.player.vel_z_mm,
             moving_now,
             self.player.mounted_horse_idx.is_some(),
             self.active_tomb.active_inside || self.outer_bosses_crypts.active_crypt_idx.is_some(),
@@ -3677,6 +3882,9 @@ impl SimWorld {
             self.push_log(disc_msg, [0.96, 0.86, 0.46]);
         }
         self.open_road.sync_ground_elevations(&self.scene);
+        for (_cid, comm, qty) in self.open_road.drain_coach_deliveries() {
+            self.supply_chain.ingest_coach_delivery(comm, qty);
+        }
 
         // --- Soul Sacrifice Offering Deck switching (always responsive, even mid-walk or tail recovery) ---
         if let Some((page, slot)) = intent.select_page_and_slot {
@@ -3711,11 +3919,41 @@ impl SimWorld {
             }
         }
 
-        // --- Aim focus (right stick / cursor ray) ---
+        // --- Aim focus & smooth capped yaw turning (`MOT-02`: `<= 360°/s` peaceful, `<= 540°/s` combat, speed-tapered equine turns!) ---
+        let pre_planar_spd = isqrt_u64(
+            (i64::from(self.player.vel_x_mm) * i64::from(self.player.vel_x_mm)
+                + i64::from(self.player.vel_z_mm) * i64::from(self.player.vel_z_mm))
+                as u64,
+        ) as i32;
+        let horse_turn_cap_u16: u16 = if pre_planar_spd < 2_200 {
+            // Stationary / slow-walk warhorse turns briskly on the spot (< 22°/tick `MOT-02` cap)
+            3_200
+        } else {
+            let t_bps = ((pre_planar_spd - 2_200).clamp(0, 14_300) * 10_000) / 14_300;
+            (1_080 - (480 * t_bps) / 10_000) as u16
+        };
+        let in_combat_turn = intent.aim_x.abs() > 80
+            || intent.aim_z.abs() > 80
+            || self.player.action_ticks > 0
+            || intent.guard_held
+            || intent.trigger_held
+            || intent.dash_pressed
+            || self.player.dash_ticks > 0;
         if intent.aim_x.abs() > 80 || intent.aim_z.abs() > 80 {
-            self.player.yaw_u16 = atan2_u16(i32::from(intent.aim_z), i32::from(intent.aim_x));
+            let aim_yaw = atan2_u16(i32::from(intent.aim_z), i32::from(intent.aim_x));
+            self.player.yaw_u16 =
+                crate::life_sim::turn_towards_u16(self.player.yaw_u16, aim_yaw, 1_638);
         } else if intent.move_x.abs() > 120 || intent.move_z.abs() > 120 {
-            self.player.yaw_u16 = atan2_u16(i32::from(intent.move_z), i32::from(intent.move_x));
+            let move_yaw = atan2_u16(i32::from(intent.move_z), i32::from(intent.move_x));
+            let turn_cap = if self.player.mounted_horse_idx.is_some() {
+                horse_turn_cap_u16
+            } else if in_combat_turn {
+                1_638
+            } else {
+                1_092
+            };
+            self.player.yaw_u16 =
+                crate::life_sim::turn_towards_u16(self.player.yaw_u16, move_yaw, turn_cap);
         }
 
         // --- Qinggong Dash (`A` / Space) with ADV-04 6-tick input buffering & ink-cyan afterimages ---
@@ -3749,6 +3987,7 @@ impl SimWorld {
             self.player.dash_ticks = 11;
             self.player.dash_cd = 22;
             self.player.action_ticks = 0;
+            self.player.pivot_brake_ticks = 0;
             self.deck.charging = false;
             self.deck.charge_ticks = 0;
             self.emit_audio(SimAudioKind::Dash, 0.0, 0.58);
@@ -3930,6 +4169,7 @@ impl SimWorld {
                 self.player.air_jumps_used = 0;
                 self.player.coyote_ticks = 0;
                 self.player.jumped_from_ground = true;
+                self.player.pivot_brake_ticks = 0;
                 self.player.on_rooftop = false;
                 self.player.vel_x_mm += (cos_bps(leap_yaw) * 3_200) / 10_000;
                 self.player.vel_z_mm += (sin_bps(leap_yaw) * 3_200) / 10_000;
@@ -3983,11 +4223,15 @@ impl SimWorld {
             self.player.coyote_ticks = self.player.coyote_ticks.saturating_sub(1);
         }
 
-        // --- Planar Player Movement ---
+        // --- Planar Player Movement (M2: Pure-Integer Accel/Decel, 8-Tick Pivot-Brake, Terrain-Grade Speed & Highway Gallop) ---
         let airborne_now = self.player.vel_y_mm != 0
             || (self.player.active_building.is_none()
                 && self.player.elevation_mm > cur_floor_y + 220);
+        let mx = i32::from(intent.move_x);
+        let mz = i32::from(intent.move_z);
+        let mag = isqrt_u64((mx * mx + mz * mz) as u64) as i32;
         if self.player.dash_ticks > 0 {
+            self.player.pivot_brake_ticks = 0;
             self.player.dash_ticks -= 1;
             let spd = 15_800;
             self.player.vel_x_mm = (cos_bps(self.player.dash_yaw_u16) * spd) / 10_000;
@@ -4008,9 +4252,14 @@ impl SimWorld {
                 );
             }
         } else {
-            let mx = i32::from(intent.move_x);
-            let mz = i32::from(intent.move_z);
-            let mag = isqrt_u64((mx * mx + mz * mz) as u64) as i32;
+            let is_mounted = self.player.mounted_horse_idx.is_some();
+            let on_post_road = is_mounted
+                && (imperial_road_distance_mm(self.player.x_mm, self.player.z_mm) <= 8_000
+                    || self
+                        .scene
+                        .is_on_continent_bridge(self.player.x_mm, self.player.z_mm, 0)
+                    || (self.horizon_nav.pathfollow_engaged
+                        && self.player.x_mm.abs().max(self.player.z_mm.abs()) >= 24_000));
             let raw_speed = if self.player.action_ticks > 0 {
                 2_200
             } else if guarding {
@@ -4021,38 +4270,216 @@ impl SimWorld {
                 (6_800 * qg.rooftop_speed_bps) / 10_000
             } else if airborne_now {
                 (7_400 * qg.rooftop_speed_bps) / 11_000
-            } else if self.player.mounted_horse_idx.is_some() {
-                11_700
+            } else if is_mounted {
+                if on_post_road { 16_500 } else { 11_700 }
             } else {
                 6_800
             };
+            let cur_spd = isqrt_u64(
+                (i64::from(self.player.vel_x_mm) * i64::from(self.player.vel_x_mm)
+                    + i64::from(self.player.vel_z_mm) * i64::from(self.player.vel_z_mm))
+                    as u64,
+            ) as i32;
             if mag > 80 {
+                // Pure-integer terrain-grade speed modulation (`-22%` steep uphill, `+8%` gentle downhill)
+                let grade_bps: i32 = if !airborne_now
+                    && !self.player.is_indoors
+                    && !self.active_tomb.active_inside
+                    && self.outer_bosses_crypts.active_crypt_idx.is_none()
+                    && self.player.active_building.is_none()
+                    && !jianghu_world::linan::SITE.contains(self.player.x_mm, self.player.z_mm)
+                {
+                    let ux_bps = (mx * 10_000) / mag;
+                    let uz_bps = (mz * 10_000) / mag;
+                    let y_here = self
+                        .scene
+                        .ground_height_mm(self.player.x_mm, self.player.z_mm);
+                    let y_ahead = self.scene.ground_height_mm(
+                        self.player.x_mm + (ux_bps * 1_000) / 10_000,
+                        self.player.z_mm + (uz_bps * 1_000) / 10_000,
+                    );
+                    let dy_mm = y_ahead - y_here;
+                    if dy_mm > 30 && dy_mm <= 750 {
+                        10_000 - ((dy_mm - 30).min(420) * 2_200) / 420
+                    } else if (-750..=-25).contains(&dy_mm) {
+                        10_000 + ((-dy_mm - 25).min(220) * 800) / 220
+                    } else {
+                        10_000
+                    }
+                } else {
+                    10_000
+                };
+                let graded_speed = ((i64::from(raw_speed) * i64::from(grade_bps)) / 10_000) as i32;
                 let clamped = mag.min(1_000);
-                let spd = (raw_speed * clamped) / 1_000;
+                let spd = (graded_speed * clamped) / 1_000;
                 if airborne_now {
+                    self.player.pivot_brake_ticks = 0;
                     // Preserve smooth aerial leap momentum while steering toward desired roof/window
                     let tx = (mx * spd) / mag;
                     let tz = (mz * spd) / mag;
                     self.player.vel_x_mm = (self.player.vel_x_mm * 72 + tx * 28) / 100;
                     self.player.vel_z_mm = (self.player.vel_z_mm * 72 + tz * 28) / 100;
                 } else {
-                    self.player.vel_x_mm = (mx * spd) / mag;
-                    self.player.vel_z_mm = (mz * spd) / mag;
+                    // Check `> 115°` (`cos(115°) ≈ -0.4226`) direction-reversal 8-tick pivot-plant brake
+                    let dot = i64::from(self.player.vel_x_mm) * i64::from(mx)
+                        + i64::from(self.player.vel_z_mm) * i64::from(mz);
+                    let oppose_115 = cur_spd >= 3_600
+                        && dot < -((i64::from(cur_spd) * i64::from(mag) * 4_226) / 10_000);
+                    if self.player.pivot_brake_ticks == 0 && oppose_115 {
+                        self.player.pivot_brake_ticks = 8;
+                    }
+                    if self.player.pivot_brake_ticks > 0 {
+                        self.player.pivot_brake_ticks -= 1;
+                        let brake_step = if is_mounted { 960 } else { 860 };
+                        if cur_spd <= brake_step {
+                            self.player.vel_x_mm = 0;
+                            self.player.vel_z_mm = 0;
+                        } else {
+                            let rem = cur_spd - brake_step;
+                            self.player.vel_x_mm =
+                                ((i64::from(self.player.vel_x_mm) * i64::from(rem))
+                                    / i64::from(cur_spd)) as i32;
+                            self.player.vel_z_mm =
+                                ((i64::from(self.player.vel_z_mm) * i64::from(rem))
+                                    / i64::from(cur_spd)) as i32;
+                        }
+                    } else if is_mounted {
+                        let (tx, tz) = if cur_spd >= 5_200 {
+                            // High-speed warhorse carves smooth equine arcs along speed-capped yaw
+                            (
+                                (cos_bps(self.player.yaw_u16) * spd) / 10_000,
+                                (sin_bps(self.player.yaw_u16) * spd) / 10_000,
+                            )
+                        } else {
+                            ((mx * spd) / mag, (mz * spd) / mag)
+                        };
+                        let dvx = tx - self.player.vel_x_mm;
+                        let dvz = tz - self.player.vel_z_mm;
+                        let dv_norm = isqrt_u64(
+                            (i64::from(dvx) * i64::from(dvx) + i64::from(dvz) * i64::from(dvz))
+                                as u64,
+                        ) as i32;
+                        // Heavy warhorse canter push-off (`4.2 m/s`) + smooth canter->gallop (`13.2 m/s²`)
+                        // and weighty equine rein-in deceleration (`25.2 m/s²`).
+                        let is_braking = spd < cur_spd
+                            || (i64::from(self.player.vel_x_mm) * i64::from(dvx)
+                                + i64::from(self.player.vel_z_mm) * i64::from(dvz)
+                                < 0);
+                        let max_dv = if is_braking {
+                            420
+                        } else if cur_spd < 4_200 {
+                            (4_400 - cur_spd).clamp(220, 4_200)
+                        } else {
+                            220
+                        };
+                        if dv_norm <= max_dv {
+                            self.player.vel_x_mm = tx;
+                            self.player.vel_z_mm = tz;
+                        } else {
+                            self.player.vel_x_mm +=
+                                ((i64::from(dvx) * i64::from(max_dv)) / i64::from(dv_norm)) as i32;
+                            self.player.vel_z_mm +=
+                                ((i64::from(dvz) * i64::from(max_dv)) / i64::from(dv_norm)) as i32;
+                        }
+                    } else {
+                        // Agile wuxia footwork: decompose current planar velocity into forward
+                        // parallel & lateral-slip components so 90° doorway/stall cuts plant cleanly
+                        // without ice-skate drift while preserving genuine multi-tick sprint startup
+                        // (`4.4 -> 5.0 -> 5.6 -> 6.2 -> 6.8 m/s`, `-100 mm`) balanced by crisp
+                        // 3-tick heel-plant stopping (`+106 mm`).
+                        const FOOT_LAUNCH_MM_S: i32 = 4_400;
+                        const FOOT_ACCEL_STEP: i32 = 600;
+                        const FOOT_CUT_DECEL_STEP: i32 = 2_400;
+
+                        let ux_bps = (mx * 10_000) / mag;
+                        let uz_bps = (mz * 10_000) / mag;
+                        let vx = self.player.vel_x_mm;
+                        let vz = self.player.vel_z_mm;
+                        let v_par = ((i64::from(vx) * i64::from(ux_bps)
+                            + i64::from(vz) * i64::from(uz_bps))
+                            / 10_000) as i32;
+                        let v_par_x = ((i64::from(v_par) * i64::from(ux_bps)) / 10_000) as i32;
+                        let v_par_z = ((i64::from(v_par) * i64::from(uz_bps)) / 10_000) as i32;
+                        let v_lat_x = vx - v_par_x;
+                        let v_lat_z = vz - v_par_z;
+                        let v_lat_mag = isqrt_u64(
+                            (i64::from(v_lat_x) * i64::from(v_lat_x)
+                                + i64::from(v_lat_z) * i64::from(v_lat_z))
+                                as u64,
+                        ) as i32;
+
+                        let max_par_dv = if spd > v_par {
+                            if v_par < 0 {
+                                FOOT_CUT_DECEL_STEP
+                            } else if v_par < FOOT_LAUNCH_MM_S {
+                                (FOOT_LAUNCH_MM_S - v_par).clamp(FOOT_ACCEL_STEP, FOOT_LAUNCH_MM_S)
+                            } else {
+                                FOOT_ACCEL_STEP
+                            }
+                        } else {
+                            FOOT_CUT_DECEL_STEP
+                        };
+                        let new_v_par = v_par + (spd - v_par).clamp(-max_par_dv, max_par_dv);
+                        let (new_lat_x, new_lat_z) = if v_lat_mag <= FOOT_CUT_DECEL_STEP {
+                            (0, 0)
+                        } else {
+                            let rem = v_lat_mag - FOOT_CUT_DECEL_STEP;
+                            (
+                                ((i64::from(v_lat_x) * i64::from(rem)) / i64::from(v_lat_mag))
+                                    as i32,
+                                ((i64::from(v_lat_z) * i64::from(rem)) / i64::from(v_lat_mag))
+                                    as i32,
+                            )
+                        };
+
+                        let mut nvx = ((i64::from(new_v_par) * i64::from(ux_bps)) / 10_000) as i32
+                            + new_lat_x;
+                        let mut nvz = ((i64::from(new_v_par) * i64::from(uz_bps)) / 10_000) as i32
+                            + new_lat_z;
+                        let cap_spd = spd.max(cur_spd);
+                        let new_spd = isqrt_u64(
+                            (i64::from(nvx) * i64::from(nvx) + i64::from(nvz) * i64::from(nvz))
+                                as u64,
+                        ) as i32;
+                        if new_spd > cap_spd && new_spd > 0 {
+                            nvx =
+                                ((i64::from(nvx) * i64::from(cap_spd)) / i64::from(new_spd)) as i32;
+                            nvz =
+                                ((i64::from(nvz) * i64::from(cap_spd)) / i64::from(new_spd)) as i32;
+                        }
+                        self.player.vel_x_mm = nvx;
+                        self.player.vel_z_mm = nvz;
+                    }
                 }
-                self.player.move_yaw_u16 = atan2_u16(mz, mx);
-                if self.player.action_ticks == 0 && !guarding {
-                    self.player.anim_state = if spd > 5_000 { ANIM_RUN } else { ANIM_WALK };
-                    self.player.anim_phase = self.player.anim_phase.wrapping_add((spd / 3) as u16);
+                if self.player.vel_x_mm != 0 || self.player.vel_z_mm != 0 {
+                    let v_yaw = atan2_u16(self.player.vel_z_mm, self.player.vel_x_mm);
+                    let myaw_cap = if is_mounted {
+                        horse_turn_cap_u16
+                    } else {
+                        1_638
+                    };
+                    self.player.move_yaw_u16 = crate::life_sim::turn_towards_u16(
+                        self.player.move_yaw_u16,
+                        v_yaw,
+                        myaw_cap,
+                    );
                 }
             } else if airborne_now {
+                self.player.pivot_brake_ticks = 0;
                 self.player.vel_x_mm = (self.player.vel_x_mm * 94) / 100;
                 self.player.vel_z_mm = (self.player.vel_z_mm * 94) / 100;
             } else {
-                self.player.vel_x_mm = (self.player.vel_x_mm * 55) / 100;
-                self.player.vel_z_mm = (self.player.vel_z_mm * 55) / 100;
-                if self.player.action_ticks == 0 && !guarding {
-                    self.player.anim_state = ANIM_IDLE;
-                    self.player.anim_phase = self.player.anim_phase.wrapping_add(480);
+                self.player.pivot_brake_ticks = 0;
+                let decel_step = if is_mounted { 420 } else { 2_400 };
+                if cur_spd <= decel_step {
+                    self.player.vel_x_mm = 0;
+                    self.player.vel_z_mm = 0;
+                } else {
+                    let rem = cur_spd - decel_step;
+                    self.player.vel_x_mm = ((i64::from(self.player.vel_x_mm) * i64::from(rem))
+                        / i64::from(cur_spd)) as i32;
+                    self.player.vel_z_mm = ((i64::from(self.player.vel_z_mm) * i64::from(rem))
+                        / i64::from(cur_spd)) as i32;
                 }
             }
         }
@@ -4069,8 +4496,10 @@ impl SimWorld {
         let mut prev_z_mm = self.player.z_mm;
         // Yield to intended motion even on the tick the hero has to stop.
         let mut approach_velocity = (self.player.vel_x_mm, self.player.vel_z_mm);
-        self.player.x_mm += (self.player.vel_x_mm * DT_60HZ_Q16) >> 16;
-        self.player.z_mm += (self.player.vel_z_mm * DT_60HZ_Q16) >> 16;
+        let intended_x_mm = prev_x_mm + ((self.player.vel_x_mm * DT_60HZ_Q16) >> 16);
+        let intended_z_mm = prev_z_mm + ((self.player.vel_z_mm * DT_60HZ_Q16) >> 16);
+        self.player.x_mm = intended_x_mm;
+        self.player.z_mm = intended_z_mm;
         let prev_elev_mm = self.player.elevation_mm;
         if airborne_now || self.player.vel_y_mm != 0 {
             self.player.elevation_mm += (self.player.vel_y_mm * DT_60HZ_Q16) >> 16;
@@ -4387,26 +4816,33 @@ impl SimWorld {
                         horse.y_mm = self.scene.ground_height_mm(horse.x_mm, horse.z_mm);
                     }
                 } else if let Some(horse) = self.horse_mounts.get_mut(hi as usize) {
-                    let spd = isqrt_u64(
-                        (i64::from(self.player.vel_x_mm).pow(2)
-                            + i64::from(self.player.vel_z_mm).pow(2))
+                    let post_dx = self.player.x_mm - prev_x_mm;
+                    let post_dz = self.player.z_mm - prev_z_mm;
+                    let actual_ds = isqrt_u64(
+                        (i64::from(post_dx) * i64::from(post_dx)
+                            + i64::from(post_dz) * i64::from(post_dz))
                             as u64,
                     ) as i32;
+                    let spd = actual_ds * 60;
                     horse.x_mm = self.player.x_mm;
                     horse.y_mm = self.player.elevation_mm;
                     horse.z_mm = self.player.z_mm;
-                    horse.yaw_u16 = self.player.yaw_u16;
+                    horse.yaw_u16 = crate::life_sim::turn_towards_u16(
+                        horse.yaw_u16,
+                        self.player.yaw_u16,
+                        horse_turn_cap_u16,
+                    );
                     horse.speed_mm_s = spd;
-                    if spd > 400 {
+                    if actual_ds > 6 {
                         horse.gallop_phase_u16 = horse
                             .gallop_phase_u16
-                            .wrapping_add(((spd / 4) as u16).clamp(900, 3_200));
+                            .wrapping_add(((actual_ds * 15) as u16).clamp(1, 3_600));
                         if self.player.gallop_step_cd == 0 {
                             self.player.gallop_step_cd = if spd > 8_000 { 13 } else { 19 };
                             let px = self.player.x_mm;
                             let py = self.player.elevation_mm;
                             let pz = self.player.z_mm;
-                            let yaw = self.player.yaw_u16;
+                            let yaw = horse.yaw_u16;
                             self.emit_audio(SimAudioKind::HorseGallop, 0.0, 0.52);
                             self.emit_vfx(
                                 SimVfxKind::HoofDustPuff,
@@ -4456,6 +4892,50 @@ impl SimWorld {
                     );
                 } else if !self.player.on_rooftop {
                     self.push_journal(format!("跃出室外 → {room_zh}"), [0.68, 0.88, 0.96]);
+                }
+            }
+        }
+        // M2 / MOT-01: Post-collision actual world displacement `Δs_mm` strictly governs
+        // post-collision `vel_x_mm / vel_z_mm` and `player.anim_phase` (`0` stride advance when blocked!).
+        if !breached_window
+            && !self.festivals.west_pier.engaged()
+            && self.festivals.boat_ride.boarded_boat_idx.is_none()
+        {
+            let actual_dx_mm = self.player.x_mm - prev_x_mm;
+            let actual_dz_mm = self.player.z_mm - prev_z_mm;
+            if self.player.x_mm != intended_x_mm || self.player.z_mm != intended_z_mm {
+                // Clamp post-collision velocity without ever turning a market landing/glide
+                // correction (`vel == 0`) into a synthetic launch impulse!
+                let clamp_post_vel = |pre_v: i32, disp_v: i32| -> i32 {
+                    if pre_v == 0 || (pre_v > 0 && disp_v <= 0) || (pre_v < 0 && disp_v >= 0) {
+                        0
+                    } else if pre_v > 0 {
+                        pre_v.min(disp_v)
+                    } else {
+                        pre_v.max(disp_v)
+                    }
+                };
+                self.player.vel_x_mm = clamp_post_vel(self.player.vel_x_mm, actual_dx_mm * 60);
+                self.player.vel_z_mm = clamp_post_vel(self.player.vel_z_mm, actual_dz_mm * 60);
+            }
+            let actual_ds_mm = isqrt_u64(
+                (i64::from(actual_dx_mm) * i64::from(actual_dx_mm)
+                    + i64::from(actual_dz_mm) * i64::from(actual_dz_mm)) as u64,
+            ) as i32;
+            let eff_spd_mm_s = actual_ds_mm * 60;
+            if self.player.dash_ticks == 0 && self.player.action_ticks == 0 && !guarding {
+                if actual_ds_mm > 0 {
+                    self.player.anim_state = if eff_spd_mm_s > 5_000 {
+                        ANIM_RUN
+                    } else {
+                        ANIM_WALK
+                    };
+                    self.player.anim_phase = self
+                        .player
+                        .anim_phase
+                        .wrapping_add(((actual_ds_mm * 20).clamp(1, 4_200)) as u16);
+                } else {
+                    self.player.anim_state = ANIM_IDLE;
                 }
             }
         }
@@ -4549,6 +5029,19 @@ impl SimWorld {
         }
         // M72/M74: Step 21-Region Imperial Caravan/Barge/Fleet Network & live convoy ambush raiders!
         self.empire_transit.step_tick(self.weather.regime);
+        for (_id, _reg, mc, comm, qty, is_exp) in self.empire_transit.drain_cargo_deliveries() {
+            // Ingest physical convoy cargo into `supply_chain.venues` & `trade_supply`; keep
+            // `ontology_supply` raw-stock strictly under Base-Stock `on_hand + on_order` control
+            // (with live sector craft mirrored via `mirror_to_ontology_and_society`) for 0 bullwhip.
+            self.supply_chain.ingest_convoy_delivery(
+                mc,
+                comm,
+                qty,
+                is_exp,
+                Some(&mut self.trade_supply),
+                None,
+            );
+        }
         let (raider_hit, raider_dmg) = self
             .empire_transit
             .step_ambush_tick(self.player.x_mm, self.player.z_mm);
@@ -5636,6 +6129,7 @@ impl SimWorld {
         self.player.menpai_buffer_ticks = 0;
         self.player.coyote_ticks = COYOTE_TIME_TICKS;
         self.player.jumped_from_ground = false;
+        self.player.pivot_brake_ticks = 0;
         self.player.on_rooftop = false;
         self.player.active_building = self.scene.building_containing(tx, tz).map(|b| b.id);
         let (room_zh, indoors) = self.scene.room_label_at_floor(tx, tz, 0);
@@ -8800,7 +9294,7 @@ impl SimWorld {
             let dz = pz - g.z_mm;
             let dist = isqrt_u64((i64::from(dx).pow(2) + i64::from(dz).pow(2)) as u64) as i32;
             if dist < 9_500 && dist > 1_350 {
-                g.yaw_u16 = atan2_u16(dz, dx);
+                g.yaw_u16 = crate::life_sim::turn_towards_u16(g.yaw_u16, atan2_u16(dz, dx), 1_638);
                 let step_mm = if g.is_elite { 66 } else { 52 };
                 let nx = g.x_mm + (dx * step_mm) / dist.max(1);
                 let nz = g.z_mm + (dz * step_mm) / dist.max(1);
@@ -8871,7 +9365,8 @@ impl SimWorld {
                         b.poise = b.max_poise;
                     }
                 } else if vault_open && dist < 16_500 {
-                    b.yaw_u16 = atan2_u16(dz, dx);
+                    b.yaw_u16 =
+                        crate::life_sim::turn_towards_u16(b.yaw_u16, atan2_u16(dz, dx), 1_638);
                     if dist > 2_800 {
                         let spd = if b.phase >= 2 { 68 } else { 52 };
                         let nx = b.x_mm + (dx * spd) / dist.max(1);
@@ -11737,6 +12232,16 @@ impl SimWorld {
         let mut incoming_hits = 0i32;
         let mut deflected = false;
 
+        // Wave-7 (`L5`): Auto-generate real physical replenishment & nightsoil carrier orders every 120 ticks.
+        if self.tick.is_multiple_of(120) {
+            let _ = self.supply_chain.jobs.auto_generate_replenishment_orders(
+                self.tick,
+                &self.supply_chain.venues,
+                &self.supply_chain.sanitation,
+                &self.supply_chain.bathhouse,
+            );
+        }
+
         for i in 0..t0 {
             if self.agents.ai_state[i] == AI_DEAD {
                 self.agents.vel_x_mm[i] = (self.agents.vel_x_mm[i] * 78) / 100;
@@ -11815,7 +12320,11 @@ impl SimWorld {
                             .iter()
                             .any(|t| t.caster_idx == i as u32);
                     if !casting_tg {
-                        self.agents.yaw_u16[i] = yaw_to_p;
+                        self.agents.yaw_u16[i] = crate::life_sim::turn_towards_u16(
+                            self.agents.yaw_u16[i],
+                            yaw_to_p,
+                            1_638,
+                        );
                     }
                     if casting_tg {
                         // Commit heading and plant stance while telegraph danger ring charges
@@ -11941,30 +12450,37 @@ impl SimWorld {
                             _ => 3_450,
                         };
                         let s = (spd * speed_scale) / 100;
-                        desire_vx = (cos_bps(yaw_to_p) * s) / 10_000;
-                        desire_vz = (sin_bps(yaw_to_p) * s) / 10_000;
+                        let chase_yaw = self.agents.yaw_u16[i];
+                        desire_vx = (cos_bps(chase_yaw) * s) / 10_000;
+                        desire_vz = (sin_bps(chase_yaw) * s) / 10_000;
                         self.agents.ai_state[i] = AI_CHASE;
                         self.agents.anim_state[i] = ANIM_RUN;
-                        self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(1_550);
                     }
                 } else if matches!(
                     fac,
                     Faction::WildlingWolf | Faction::WildlingBoar | Faction::WildlingTiger
                 ) {
-                    // Wildlings roam naturally around their forest/terrace lair when unprovoked.
+                    // Wildlings roam naturally around their outer forest/terrace lair when unprovoked,
+                    // strictly staying clear of all Qinghe building footprints (`>= 2.0 m`).
                     let cycle = ((self.tick / 140) + (self.agents.seed_id[i] & 0x1F)) as u16;
                     let ang = cycle.wrapping_mul(9_421);
-                    let tx = self.agents.home_x_mm[i] + (cos_bps(ang) * 5_800) / 10_000;
-                    let tz = self.agents.home_z_mm[i] + (sin_bps(ang) * 4_600) / 10_000;
+                    let raw_tx = self.agents.home_x_mm[i] + (cos_bps(ang) * 4_000) / 10_000;
+                    let raw_tz = self.agents.home_z_mm[i] + (sin_bps(ang) * 3_400) / 10_000;
+                    let (tx, tz) = if point_near_any_building(&self.scene, raw_tx, raw_tz, 2_000) {
+                        (self.agents.home_x_mm[i], self.agents.home_z_mm[i])
+                    } else {
+                        (raw_tx, raw_tz)
+                    };
                     let gx = tx - ax;
                     let gz = tz - az;
                     if gx.abs() + gz.abs() > 600 {
                         let yaw = atan2_u16(gz, gx);
-                        self.agents.yaw_u16[i] = yaw;
-                        desire_vx = (cos_bps(yaw) * 1_900) / 10_000;
-                        desire_vz = (sin_bps(yaw) * 1_900) / 10_000;
+                        let smooth_yaw =
+                            crate::life_sim::turn_towards_u16(self.agents.yaw_u16[i], yaw, 1_020);
+                        self.agents.yaw_u16[i] = smooth_yaw;
+                        desire_vx = (cos_bps(smooth_yaw) * 1_900) / 10_000;
+                        desire_vz = (sin_bps(smooth_yaw) * 1_900) / 10_000;
                         self.agents.anim_state[i] = ANIM_WALK;
-                        self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(1_100);
                     }
                 } else {
                     if self.guards_court(i, fac) && self.alerted(i) {
@@ -11977,55 +12493,91 @@ impl SimWorld {
             } else if self.agents.ai_state[i] == AI_FLEE {
                 if d2p < 24_000 * 24_000 {
                     let away = atan2_u16(-dzp, -dxp);
-                    self.agents.yaw_u16[i] = away;
-                    desire_vx = (cos_bps(away) * 4_100) / 10_000;
-                    desire_vz = (sin_bps(away) * 4_100) / 10_000;
+                    let smooth_away =
+                        crate::life_sim::turn_towards_u16(self.agents.yaw_u16[i], away, 1_480);
+                    self.agents.yaw_u16[i] = smooth_away;
+                    desire_vx = (cos_bps(smooth_away) * 4_100) / 10_000;
+                    desire_vz = (sin_bps(smooth_away) * 4_100) / 10_000;
                     self.agents.anim_state[i] = ANIM_RUN;
-                    self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(1_900);
                 } else {
                     self.agents.ai_state[i] = AI_PATROL;
                 }
-            } else if let Some(slot) = self.supply_porters.iter_mut().find(|(idx, _)| *idx == i) {
-                // Policy-compliant grain/herb porter shuttling farm <-> Hongqiao <-> piers <-> Artisan Lane
-                let (tx, tz) = SUPPLY_LOOP[slot.1 as usize];
-                let gx = tx - ax;
-                let gz = tz - az;
-                if gx.abs() + gz.abs() < 1_450 {
-                    slot.1 = ((slot.1 as usize + 1) % SUPPLY_LOOP.len()) as u8;
-                } else {
-                    let yaw = atan2_u16(gz, gx);
-                    self.agents.yaw_u16[i] = yaw;
-                    desire_vx = (cos_bps(yaw) * 1_950) / 10_000;
-                    desire_vz = (sin_bps(yaw) * 1_950) / 10_000;
-                    self.agents.anim_state[i] = ANIM_WALK;
-                    self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(980);
+            } else if let Some(c_pos) = self.porter_carriers.iter().position(|c| c.agent_idx == i) {
+                // Wave-7 (`L5`/`L8`): Real physical `LogisticsJobBoard` door-to-door carrier!
+                let (cvx, cvz) = self.npc_nav.step_single_carrier(
+                    &mut self.porter_carriers[c_pos],
+                    &mut self.agents,
+                    &mut self.supply_chain,
+                    &self.scene,
+                );
+                if let Some(sp) = self.supply_porters.get_mut(c_pos) {
+                    sp.1 = self.porter_carriers[c_pos].carried_prop as u8;
                 }
+                desire_vx = cvx;
+                desire_vz = cvz;
             } else if self.life_sim.resident_for_agent(i).is_some() {
-                // M39: Driven cleanly by `LivingWorldRoutineState::step_tick` (road-graph pathing,
-                // smooth arrival braking, dawn/noon/night culinary dining, takeout delivery & chats)!
+                // M39/Wave-7: Driven cleanly by `LivingWorldRoutineState::step_with_world`!
                 continue;
-            } else {
-                // M39 Smooth circadian strolling for remaining unbound peaceful citizens:
-                // longer calm dwell windows (`420` ticks = 7s), smooth capped turning (`turn_towards_u16`),
-                // and graceful arrival deceleration so ZERO townspeople twitch or snap!
+            } else if matches!(fac, Faction::WildlingDeer | Faction::WildlingCrane) {
+                // Wave-7b: Dedicated outer-meadow / lotus-bank grazing patrol for peaceful wildlife
+                // (never falls through to urban `calm_district_stroll_target` or building footprints!).
                 let base_hx = self.agents.home_x_mm[i];
                 let base_hz = self.agents.home_z_mm[i];
-                let (shift_x, shift_z, span_x, span_z) = match (fac, self.solar_hour_bps) {
-                    (Faction::SixDoorsConstable, 7_800..=10_000) => (0, 2_400, 6_400, 3_600),
-                    (Faction::Merchant, 0..=3_800) => (0, 600, 2_200, 1_400),
-                    (Faction::Civilian, 3_000..=5_400) if (-20_000..=24_000).contains(&base_hx) => {
-                        ((-4_200 - base_hx) / 4, (2_800 - base_hz) / 4, 4_200, 2_400)
+                let cycle = ((self.tick / 220) + (self.agents.seed_id[i] & 0x1F)) as u16;
+                if cycle.is_multiple_of(3) {
+                    self.agents.anim_state[i] = ANIM_IDLE;
+                    self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(240);
+                } else {
+                    let (rx, rz, walk_spd) = if fac == Faction::WildlingDeer {
+                        (3_200, 2_600, 1_100)
+                    } else {
+                        (2_000, 1_800, 900)
+                    };
+                    let ang = cycle.wrapping_mul(10_729);
+                    let raw_tx = base_hx + (cos_bps(ang) * rx) / 10_000;
+                    let raw_tz = base_hz + (sin_bps(ang) * rz) / 10_000;
+                    let (tx, tz) = if point_near_any_building(&self.scene, raw_tx, raw_tz, 2_000) {
+                        (base_hx, base_hz)
+                    } else {
+                        (raw_tx, raw_tz)
+                    };
+                    let gx = tx - ax;
+                    let gz = tz - az;
+                    let dist_manh = gx.abs() + gz.abs();
+                    if dist_manh > 650 {
+                        let target_yaw = atan2_u16(gz, gx);
+                        let smooth_yaw = crate::life_sim::turn_towards_u16(
+                            self.agents.yaw_u16[i],
+                            target_yaw,
+                            580,
+                        );
+                        self.agents.yaw_u16[i] = smooth_yaw;
+                        let spd = (walk_spd * dist_manh.clamp(700, 2_000)) / 2_000;
+                        desire_vx = (cos_bps(smooth_yaw) * spd) / 10_000;
+                        desire_vz = (sin_bps(smooth_yaw) * spd) / 10_000;
+                        self.agents.anim_state[i] = ANIM_WALK;
+                    } else {
+                        self.agents.anim_state[i] = ANIM_IDLE;
+                        self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(240);
                     }
-                    (Faction::Scholar, 4_800..=7_799) if base_hz > 18_000 => {
-                        ((19_500 - base_hx) / 4, (33_000 - base_hz) / 4, 4_600, 2_800)
-                    }
-                    (_, 7_800..=10_000) => (0, 0, 750, 650),
-                    _ => (0, 0, 4_600, 2_400),
+                }
+            } else {
+                // Wave-7 (`L8`): Migrated off `cycle * 11_213` onto calm `SettlementNavGraph`
+                // street-junction strolling with smooth capped turning (`MOT-02`) & arrival braking!
+                let base_hx = self.agents.home_x_mm[i];
+                let base_hz = self.agents.home_z_mm[i];
+                let (tx, tz) = if matches!(self.solar_hour_bps, 7_800..=10_000)
+                    && fac != Faction::SixDoorsConstable
+                {
+                    (base_hx, base_hz)
+                } else {
+                    self.npc_nav.calm_district_stroll_target(
+                        base_hx,
+                        base_hz,
+                        self.agents.seed_id[i],
+                        self.tick,
+                    )
                 };
-                let cycle = ((self.tick / 420) + (self.agents.seed_id[i] & 0x1F)) as u16;
-                let ang = cycle.wrapping_mul(11_213);
-                let tx = base_hx + shift_x + (cos_bps(ang) * span_x) / 10_000;
-                let tz = base_hz + shift_z + (sin_bps(ang) * span_z) / 10_000;
                 let gx = tx - ax;
                 let gz = tz - az;
                 let dist_manh = gx.abs() + gz.abs();
@@ -12038,21 +12590,45 @@ impl SimWorld {
                     desire_vx = (cos_bps(smooth_yaw) * spd) / 10_000;
                     desire_vz = (sin_bps(smooth_yaw) * spd) / 10_000;
                     self.agents.anim_state[i] = ANIM_WALK;
-                    self.agents.anim_phase[i] =
-                        self.agents.anim_phase[i].wrapping_add(((spd * 50) / 100) as u16);
                 } else {
                     self.agents.anim_state[i] = ANIM_IDLE;
                     self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(280);
                 }
             }
 
-            // M86 Pure Fixed-Point `AEGIS` 4-Pass Joint Active-Set CBF + ISO/TS 15066 Moving-Pedestrian
-            // Speed & Separation Monitoring (`SSM`) preventing shoulder-clipping AND wall-pushing!
-            let mut nbs = [crate::aegis_crowd::NeighborPedestrian::default(); 6];
+            // M86 / MOT-05 Pure Fixed-Point `AEGIS` 4-Pass Joint Active-Set CBF + Warhorse/Hero Crowd Parting!
+            let hero_is_mounted = self.player.mounted_horse_idx.is_some();
+            let hero_on_street = !self.active_tomb.active_inside
+                && self.outer_bosses_crypts.active_crypt_idx.is_none()
+                && self.player.floor_level == 0
+                && !self.player.on_rooftop;
+            let hero_detect_r2: i64 = if hero_is_mounted {
+                9_000 * 9_000
+            } else {
+                4_200 * 4_200
+            };
+            let mut nbs = [crate::aegis_crowd::NeighborPedestrian::default(); 7];
             let mut nb_len = 0usize;
+            let mut cavalry_near = false;
+            if hero_on_street && !is_hostile && d2p <= hero_detect_r2 {
+                nbs[0] = crate::aegis_crowd::NeighborPedestrian {
+                    x_mm: px,
+                    z_mm: pz,
+                    vx_mm: approach_velocity.0,
+                    vz_mm: approach_velocity.1,
+                    extra_radius_mm: if hero_is_mounted { 1_080 } else { 260 },
+                };
+                nb_len = 1;
+                cavalry_near = hero_is_mounted;
+            }
+            let my_floor = self.agents.floor_level[i];
             self.agents.spatial.query_rect(ax, az, 1_900, |other_u32| {
                 let o = other_u32 as usize;
-                if o == i || nb_len >= nbs.len() || self.agents.ai_state[o] == AI_DEAD {
+                if o == i
+                    || nb_len >= nbs.len()
+                    || self.agents.ai_state[o] == AI_DEAD
+                    || self.agents.floor_level[o] != my_floor
+                {
                     return;
                 }
                 nbs[nb_len] = crate::aegis_crowd::NeighborPedestrian {
@@ -12060,6 +12636,7 @@ impl SimWorld {
                     z_mm: self.agents.rel_z_mm[o],
                     vx_mm: self.agents.vel_x_mm[o],
                     vz_mm: self.agents.vel_z_mm[o],
+                    extra_radius_mm: 0,
                 };
                 nb_len += 1;
             });
@@ -12085,21 +12662,44 @@ impl SimWorld {
             }
             let max_spd = if self.agents.anim_state[i] == ANIM_RUN {
                 4_200
+            } else if cavalry_near {
+                3_600
             } else {
                 2_200
             };
-            let safe_v = crate::aegis_crowd::AegisCrowdShield::project_safe_velocity(
+            let in_doorway = self
+                .porter_carriers
+                .iter()
+                .find(|c| c.agent_idx == i)
+                .is_some_and(|c| c.path.near_doorway());
+            let safe_v = crate::aegis_crowd::AegisCrowdShield::project_safe_velocity_doorway_aware(
                 ax,
                 az,
                 desire_vx,
                 desire_vz,
                 max_spd,
+                in_doorway,
                 &nbs[..nb_len],
                 &near_walls[..wall_len],
                 &mut self.aegis_metrics,
             );
-            self.agents.vel_x_mm[i] = (self.agents.vel_x_mm[i] * 80 + safe_v.vx_mm() * 20) / 100;
-            self.agents.vel_z_mm[i] = (self.agents.vel_z_mm[i] * 80 + safe_v.vz_mm() * 20) / 100;
+            if cavalry_near && safe_v.intervened() {
+                self.agents.vel_x_mm[i] =
+                    (self.agents.vel_x_mm[i] * 45 + safe_v.vx_mm() * 55) / 100;
+                self.agents.vel_z_mm[i] =
+                    (self.agents.vel_z_mm[i] * 45 + safe_v.vz_mm() * 55) / 100;
+                if safe_v.vx_mm().abs() + safe_v.vz_mm().abs() > 260 {
+                    let step_yaw = atan2_u16(safe_v.vz_mm(), safe_v.vx_mm());
+                    self.agents.yaw_u16[i] =
+                        crate::life_sim::turn_towards_u16(self.agents.yaw_u16[i], step_yaw, 1_020);
+                    self.agents.anim_state[i] = ANIM_WALK;
+                }
+            } else {
+                self.agents.vel_x_mm[i] =
+                    (self.agents.vel_x_mm[i] * 80 + safe_v.vx_mm() * 20) / 100;
+                self.agents.vel_z_mm[i] =
+                    (self.agents.vel_z_mm[i] * 80 + safe_v.vz_mm() * 20) / 100;
+            }
         }
 
         // M39 Step all 32 live real-world Northern Song living residents right before batch integration!
@@ -12115,7 +12715,7 @@ impl SimWorld {
             Default::default()
         };
         let customer = self.approaching_shop();
-        self.life_sim.step_with_visitors(
+        self.life_sim.step_with_world(
             self.tick,
             self.day_count,
             cur_shichen,
@@ -12124,11 +12724,114 @@ impl SimWorld {
             &mut self.rng,
             &party,
             customer,
+            Some(&mut self.supply_chain),
+            Some(&mut self.npc_nav),
+            Some(&self.scene),
         );
-        // M45 Step 1 live town citizen's 13-thinker Desiring-Function every 90 ticks (1.5 s)
-        // coupling live weather, grain price flux & circadian shichen into emergent Song whispers!
+        self.life_sim.constrain_outer_citizens_with_scene(
+            &self.scene,
+            self.active_region,
+            px,
+            pz,
+            approach_velocity.0,
+            approach_velocity.1,
+            self.player.mounted_horse_idx.is_some(),
+        );
+        // MOT-05: Apply predictive `AEGIS` warhorse crowd-parting to Qinghe's 32 bound `life_sim`
+        // street residents whenever a mounted warhorse approaches on the street!
+        if self.player.mounted_horse_idx.is_some()
+            && !self.active_tomb.active_inside
+            && self.outer_bosses_crypts.active_crypt_idx.is_none()
+            && self.player.floor_level == 0
+            && !self.player.on_rooftop
+        {
+            let horse_nb = [crate::aegis_crowd::NeighborPedestrian {
+                x_mm: px,
+                z_mm: pz,
+                vx_mm: approach_velocity.0,
+                vz_mm: approach_velocity.1,
+                extra_radius_mm: 1_080,
+            }];
+            for r in &self.life_sim.residents {
+                if r.is_confectioner()
+                    || matches!(
+                        r.goal,
+                        crate::life_sim::LiveActivityGoal::SleepingIndoors
+                            | crate::life_sim::LiveActivityGoal::InnLodging
+                    )
+                    || self.agents.agent_floor_level(r.agent_idx) > 0
+                {
+                    continue;
+                }
+                let ai = r.agent_idx;
+                if ai >= t0 || self.agents.ai_state[ai] == AI_DEAD {
+                    continue;
+                }
+                let ax = self.agents.rel_x_mm[ai];
+                let az = self.agents.rel_z_mm[ai];
+                let d2 = i64::from(px - ax).pow(2) + i64::from(pz - az).pow(2);
+                if d2 > 9_000i64 * 9_000 {
+                    continue;
+                }
+                // Never push residents into the Bian Canal water band (`11_400..=20_000`) unless on Hongqiao!
+                let mut near_walls = [crate::aegis_crowd::SolidBox2dMm {
+                    min_x_mm: 0,
+                    max_x_mm: 0,
+                    min_z_mm: 0,
+                    max_z_mm: 0,
+                }; 2];
+                let mut wall_len = 0usize;
+                for w in &self.aegis_wall_boxes {
+                    if wall_len >= near_walls.len() {
+                        break;
+                    }
+                    if ax >= w.min_x_mm - 1_500
+                        && ax <= w.max_x_mm + 1_500
+                        && az >= w.min_z_mm - 1_500
+                        && az <= w.max_z_mm + 1_500
+                    {
+                        near_walls[wall_len] = *w;
+                        wall_len += 1;
+                    }
+                }
+                let safe_v = crate::aegis_crowd::AegisCrowdShield::project_safe_velocity(
+                    ax,
+                    az,
+                    self.agents.vel_x_mm[ai],
+                    self.agents.vel_z_mm[ai],
+                    3_600,
+                    &horse_nb,
+                    &near_walls[..wall_len],
+                    &mut self.aegis_metrics,
+                );
+                if safe_v.intervened() {
+                    let next_z = az + safe_v.vz_mm() / 60;
+                    let in_canal =
+                        (11_400..=20_000).contains(&next_z) && !(-6_000..=-2_800).contains(&ax);
+                    self.agents.vel_x_mm[ai] = safe_v.vx_mm();
+                    if !in_canal {
+                        self.agents.vel_z_mm[ai] = safe_v.vz_mm();
+                    }
+                    if safe_v.vx_mm().abs() + safe_v.vz_mm().abs() > 260 {
+                        let syaw = atan2_u16(self.agents.vel_z_mm[ai], self.agents.vel_x_mm[ai]);
+                        self.agents.yaw_u16[ai] =
+                            crate::life_sim::turn_towards_u16(self.agents.yaw_u16[ai], syaw, 1_020);
+                    }
+                }
+            }
+        }
+        // M45 / Wave-7 (`L6`): Bidirectionally couple `desiring_residents[slot]` <-> `life_sim.residents[slot]`!
         let slot = ((self.tick / 90) as usize) % crate::life_sim::LIVING_RESIDENT_COUNT;
         if self.tick.is_multiple_of(90) && self.tick > 0 && slot < self.life_sim.residents.len() {
+            let r_snap = &self.life_sim.residents[slot];
+            self.desiring_residents[slot].sync_from_live_resident(
+                r_snap.copper_wen,
+                r_snap.stress_bps,
+                r_snap.fatigue_bps,
+                r_snap.health_bps,
+                r_snap.craft_skill_bps,
+                r_snap.apparel_wear_bps,
+            );
             let temp_c_tenths = match self.life_sim.weather {
                 crate::life_sim::AmbientWeather::ClearMild => 210,
                 crate::life_sim::AmbientWeather::SummerHeat => 315,
@@ -12141,12 +12844,18 @@ impl SimWorld {
                 temp_c_tenths,
                 shichen: cur_shichen,
                 venue_open: (2..=10).contains(&cur_shichen),
-                has_winter_cloak: true,
+                has_winter_cloak: r_snap.has_winter_cloak,
             };
             let dec = self.desiring_residents[slot].step_autonomous_day(self.day_count, &ctx);
             self.desiring_decisions[slot] = dec;
             self.desiring_steps_total = self.desiring_steps_total.saturating_add(1);
-            let res_name = self.life_sim.residents[slot].name_zh;
+            // Feed 13-thinker decision straight back into live resident discretionary steering!
+            let live_r = &mut self.life_sim.residents[slot];
+            live_r.desiring_chosen = dec.chosen;
+            if self.desiring_residents[slot].conatus_bps >= 6_500 {
+                live_r.stress_bps = live_r.stress_bps.saturating_sub(120);
+            }
+            let res_name = live_r.name_zh;
             let con_pct = self.desiring_residents[slot].conatus_bps / 100;
             let dig_pct = self.desiring_residents[slot].couture_dignity_bps / 100;
             self.push_journal(
@@ -12165,9 +12874,19 @@ impl SimWorld {
         if self.tick.is_multiple_of(180) && self.tick > 0 {
             let supply_day = (self.tick / 180) as u16;
             self.ontology_supply.step_supply_day(supply_day, None);
+            let _ = self
+                .supply_chain
+                .supply_coupled_gastronomy(&mut self.gastronomy);
+            self.supply_chain
+                .mirror_to_ontology_and_society(&mut self.ontology_supply, &mut self.society);
         }
 
         // Batch AVX2 + inline-asm velocity integration across all active Tier 0 agents.
+        self.prev_tier0_pos.clear();
+        for i in 0..t0 {
+            self.prev_tier0_pos
+                .push((self.agents.rel_x_mm[i], self.agents.rel_z_mm[i]));
+        }
         self.propose_market_steps();
         integrate_positions_q16(
             &mut self.agents.rel_x_mm[..t0],
@@ -12179,17 +12898,64 @@ impl SimWorld {
         self.finish_market_steps(player_start, approach_velocity);
         let mut walkers = self.market_walks.iter().peekable();
         for i in 0..t0 {
-            if walkers.peek().is_some_and(|w| w.slot == i) {
+            let is_market_walker = if walkers.peek().is_some_and(|w| w.slot == i) {
                 walkers.next();
-                continue;
-            }
+                true
+            } else {
+                false
+            };
             if self.agents.ai_state[i] != AI_DEAD {
                 let mut x = self.agents.rel_x_mm[i];
                 let mut z = self.agents.rel_z_mm[i];
-                self.scene
-                    .resolve_circle_collision(&mut x, &mut z, AGENT_RADIUS_MM, false);
-                self.agents.rel_x_mm[i] = x;
-                self.agents.rel_z_mm[i] = z;
+                if !is_market_walker {
+                    let allow_smooth_door =
+                        self.life_sim.resident_for_agent(i).is_some() || self.is_porter(i);
+                    let mut elev = self.agents.elevation_mm[i];
+                    let mut fl = self.agents.floor_level[i];
+                    let mut bldg = self.agents.active_building[i];
+                    let _ = self.npc_nav.step_npc_character_physics(
+                        &self.scene,
+                        &mut x,
+                        &mut z,
+                        &mut elev,
+                        &mut fl,
+                        &mut bldg,
+                        AGENT_RADIUS_MM,
+                        allow_smooth_door,
+                    );
+                    let fac_post = Faction::from_u8(self.agents.faction[i]);
+                    if is_wildling_faction(fac_post)
+                        && push_wildling_out_of_buildings(&self.scene, &mut x, &mut z, 1_200)
+                    {
+                        fl = 0;
+                        bldg = None;
+                        elev = self.scene.ground_height_mm(x, z);
+                        self.agents.vel_x_mm[i] = 0;
+                        self.agents.vel_z_mm[i] = 0;
+                    }
+                    self.agents.rel_x_mm[i] = x;
+                    self.agents.rel_z_mm[i] = z;
+                    self.agents.elevation_mm[i] = elev;
+                    self.agents.floor_level[i] = fl;
+                    self.agents.active_building[i] = bldg;
+                } else {
+                    self.agents.sync_agent_3d_pose(i, &self.scene);
+                }
+                // Post-collision displacement-locked `anim_phase` for all unbound walking/running Tier-0 NPCs (`MOT-01`).
+                if self.life_sim.resident_for_agent(i).is_none()
+                    && matches!(self.agents.anim_state[i], ANIM_WALK | ANIM_RUN)
+                {
+                    let (px0, pz0) = self.prev_tier0_pos[i];
+                    let dx = i64::from(x - px0);
+                    let dz = i64::from(z - pz0);
+                    let ds = isqrt_u64((dx * dx + dz * dz) as u64) as i32;
+                    if ds > 0 {
+                        self.agents.anim_phase[i] = self.agents.anim_phase[i]
+                            .wrapping_add(((ds * 32).clamp(1, 2_800)) as u16);
+                    } else {
+                        self.agents.anim_state[i] = ANIM_IDLE;
+                    }
+                }
             }
         }
         self.agents.rebuild_tier0_spatial();
@@ -12660,6 +13426,672 @@ impl SimWorld {
         id
     }
 
+    /// B8: Returns the count of stone-arch & core-hub bridges traversed by the active horizon route.
+    pub fn horizon_route_bridge_crossings(&self) -> u32 {
+        self.horizon_nav_bridge_crossings
+    }
+
+    /// B8: Pins (`Some(region)`) or clears (`None`) a distant horizon landmark navigation target,
+    /// building a 100% pure-integer obstacle-and-grade-aware overland waypoint route without teleporting.
+    pub fn set_horizon_landmark_pin(&mut self, target: Option<WorldRegionId>) {
+        match target {
+            None => {
+                self.horizon_nav = HorizonNavState::default();
+                self.horizon_nav_vault_indices.clear();
+                self.horizon_nav_bridge_crossings = 0;
+                self.horizon_nav_stuck_ticks = 0;
+                self.push_log(
+                    "【天际引标】已取消远方地标引路。".to_owned(),
+                    [0.76, 0.82, 0.88],
+                );
+            }
+            Some(reg) => {
+                let was_engaged = self.horizon_nav.pathfollow_engaged;
+                let (waypoints, vault_indices, bridge_crossings) =
+                    self.plan_horizon_route_with_meta((self.player.x_mm, self.player.z_mm), reg);
+                let (dest_x, dest_z) = waypoints
+                    .last()
+                    .copied()
+                    .unwrap_or_else(|| HorizonNavState::region_target_center_mm(reg));
+                let bearing = atan2_u16(dest_z - self.player.z_mm, dest_x - self.player.x_mm);
+                let rem = Self::compute_remaining_route_dist_mm(
+                    (self.player.x_mm, self.player.z_mm),
+                    &waypoints,
+                    0,
+                    (dest_x, dest_z),
+                );
+                self.horizon_nav = HorizonNavState {
+                    active_target: Some(reg),
+                    waypoints_mm: waypoints,
+                    cursor: 0,
+                    remaining_dist_mm: rem,
+                    bearing_u16: bearing,
+                    pathfollow_engaged: was_engaged,
+                };
+                self.horizon_nav_vault_indices = vault_indices;
+                self.horizon_nav_bridge_crossings = bridge_crossings;
+                self.horizon_nav_stuck_ticks = 0;
+                self.horizon_nav_last_pos = (self.player.x_mm, self.player.z_mm);
+                self.push_log(
+                    format!(
+                        "【天际引标 · 锁定】{}（距此 {}.{} km）",
+                        reg.name_zh(),
+                        rem / 1_000_000,
+                        (rem % 1_000_000) / 100_000
+                    ),
+                    [0.98, 0.84, 0.42],
+                );
+            }
+        }
+    }
+
+    /// B8: Toggles autonomous overland waypoint pursuit (`pathfollow_engaged`) toward `active_target`.
+    pub fn toggle_horizon_pathfollow(&mut self) {
+        let Some(reg) = self.horizon_nav.active_target else {
+            return;
+        };
+        self.horizon_nav.pathfollow_engaged = !self.horizon_nav.pathfollow_engaged;
+        self.horizon_nav_stuck_ticks = 0;
+        self.horizon_nav_last_pos = (self.player.x_mm, self.player.z_mm);
+        if self.horizon_nav.pathfollow_engaged
+            && (self.horizon_nav.waypoints_mm.is_empty()
+                || self.horizon_nav.cursor >= self.horizon_nav.waypoints_mm.len())
+        {
+            let (waypoints, vault_indices, bridge_crossings) =
+                self.plan_horizon_route_with_meta((self.player.x_mm, self.player.z_mm), reg);
+            self.horizon_nav.waypoints_mm = waypoints;
+            self.horizon_nav_vault_indices = vault_indices;
+            self.horizon_nav_bridge_crossings = bridge_crossings;
+            self.horizon_nav.cursor = 0;
+        }
+        let msg = if self.horizon_nav.pathfollow_engaged {
+            format!("【天际寻途 · 启程】循官道驰赴 {}！", reg.name_zh())
+        } else {
+            "【天际寻途 · 手动】已交还手动策马操控。".to_owned()
+        };
+        self.push_log(msg, [0.94, 0.86, 0.50]);
+    }
+
+    fn compute_remaining_route_dist_mm(
+        pos: (i32, i32),
+        waypoints: &[(i32, i32)],
+        cursor: usize,
+        fallback_dest: (i32, i32),
+    ) -> i64 {
+        let seg_dist = |a: (i32, i32), b: (i32, i32)| -> i64 {
+            let dx = i64::from(b.0) - i64::from(a.0);
+            let dz = i64::from(b.1) - i64::from(a.1);
+            isqrt_u64((dx * dx + dz * dz) as u64) as i64
+        };
+        if cursor >= waypoints.len() {
+            return seg_dist(pos, fallback_dest);
+        }
+        let mut total = seg_dist(pos, waypoints[cursor]);
+        for pair in waypoints[cursor..].windows(2) {
+            total += seg_dist(pair[0], pair[1]);
+        }
+        total
+    }
+
+    #[inline]
+    fn is_overland_point_clear(&self, x_mm: i32, z_mm: i32, clearance_mm: i32) -> bool {
+        let mut px = x_mm;
+        let mut pz = z_mm;
+        self.scene
+            .resolve_circle_collision(&mut px, &mut pz, clearance_mm, false);
+        if px != x_mm || pz != z_mm {
+            return false;
+        }
+        let y = self.scene.ground_height_mm(x_mm, z_mm);
+        self.scene
+            .resolve_cliff_wall_collision(&mut px, &mut pz, clearance_mm, y);
+        px == x_mm && pz == z_mm
+    }
+
+    fn is_overland_segment_clear(&self, a: (i32, i32), b: (i32, i32), clearance_mm: i32) -> bool {
+        let dx = i64::from(b.0) - i64::from(a.0);
+        let dz = i64::from(b.1) - i64::from(a.1);
+        let dist = isqrt_u64((dx * dx + dz * dz) as u64) as i64;
+        let steps = (dist / 1_600).clamp(1, 64);
+        let mut prev_y = self.scene.ground_height_mm(a.0, a.1);
+        for s in 1..=steps {
+            let x = (i64::from(a.0) + (dx * s) / steps) as i32;
+            let z = (i64::from(a.1) + (dz * s) / steps) as i32;
+            if !self.is_overland_point_clear(x, z, clearance_mm) {
+                return false;
+            }
+            let y = self.scene.ground_height_mm(x, z);
+            if (y - prev_y).abs() > 1_850 {
+                return false;
+            }
+            prev_y = y;
+        }
+        true
+    }
+
+    /// Hierarchical Pure-Integer Overland Route Planner (`0` floats, `0` `HashMap`):
+    /// Delegates directly to W6-1's `jianghu_world::plan_long_horizon_route_mm` (56-node
+    /// `ContinentWaygraph`, 39 cubic-Hermite spur highways, parted sightline corridors, and
+    /// stone-arch river-gorge bridges), stitching local `PLAYER_RADIUS_MM` Core Hub A* onto the
+    /// hub exit gate whenever a tight town-courtyard start needs extra wall/cliff clearance.
+    pub fn plan_horizon_route_mm(
+        &self,
+        start_mm: (i32, i32),
+        target_region: WorldRegionId,
+    ) -> Vec<(i32, i32)> {
+        self.plan_horizon_route_with_meta(start_mm, target_region).0
+    }
+
+    fn plan_horizon_route_with_meta(
+        &self,
+        start_mm: (i32, i32),
+        target_region: WorldRegionId,
+    ) -> (Vec<(i32, i32)>, Vec<usize>, u32) {
+        let plan = jianghu_world::plan_long_horizon_route_mm(
+            &self.scene,
+            start_mm.0,
+            start_mm.1,
+            target_region,
+        );
+        let mut waypoints = plan.waypoints_mm;
+        let mut vault_indices = plan.vault_indices;
+        let bridge_crossings = plan.bridge_crossings;
+
+        let hub_bound = 248_000;
+        let start_in_hub = start_mm.0.abs() <= hub_bound && start_mm.1.abs() <= hub_bound;
+        if start_in_hub && waypoints.len() >= 2 {
+            // Find the hub exit index (first waypoint reaching/leaving the ±244 m Core Hub boundary).
+            let gate_idx = waypoints
+                .iter()
+                .position(|&(x, z)| x.abs() >= 244_000 || z.abs() >= 244_000)
+                .unwrap_or(waypoints.len() - 1);
+            let hub_clear = waypoints[..=gate_idx]
+                .windows(2)
+                .all(|pair| self.is_overland_segment_clear(pair[0], pair[1], PLAYER_RADIUS_MM));
+            if !hub_clear {
+                let gate_wp = waypoints[gate_idx];
+                let hub_leg = self.plan_hub_astar_mm(start_mm, gate_wp);
+                if !hub_leg.is_empty() {
+                    let mut stitched = Vec::with_capacity(hub_leg.len() + waypoints.len());
+                    stitched.push(start_mm);
+                    for wp in hub_leg {
+                        if stitched.last().copied() != Some(wp) {
+                            stitched.push(wp);
+                        }
+                    }
+                    let tail_start = stitched.len();
+                    for &wp in waypoints.iter().skip(gate_idx + 1) {
+                        if stitched.last().copied() != Some(wp) {
+                            stitched.push(wp);
+                        }
+                    }
+                    let mut shifted_vaults = Vec::new();
+                    for vi in vault_indices {
+                        if vi > gate_idx {
+                            shifted_vaults.push(tail_start + (vi - gate_idx - 1));
+                        }
+                    }
+                    waypoints = stitched;
+                    vault_indices = shifted_vaults;
+                }
+            }
+        }
+
+        // Drop duplicate start coordinate at index 0 so cursor 0 aims immediately forward.
+        if waypoints.len() >= 2
+            && (waypoints[0].0 - start_mm.0).abs() <= 1_000
+            && (waypoints[0].1 - start_mm.1).abs() <= 1_000
+        {
+            waypoints.remove(0);
+            vault_indices.retain_mut(|vi| {
+                if *vi > 0 {
+                    *vi -= 1;
+                    true
+                } else {
+                    false
+                }
+            });
+        }
+        if waypoints.is_empty() {
+            waypoints.push(HorizonNavState::region_target_center_mm(target_region));
+        }
+
+        // Count distinct Core Hub bridges + W6-1 stone-arch `ContinentBridgeSpan`s crossed by route segments.
+        let mut crossed_ids: std::collections::BTreeSet<u16> = std::collections::BTreeSet::new();
+        let mut prev_pt = start_mm;
+        for &wp in &waypoints {
+            let min_z = prev_pt.1.min(wp.1);
+            let max_z = prev_pt.1.max(wp.1);
+            let mid_x = (prev_pt.0 + wp.0) / 2;
+            if min_z <= 15_700 && max_z >= 15_700 && mid_x.abs() <= 45_000 {
+                crossed_ids.insert(60_001);
+            }
+            if min_z <= 95_100 && max_z >= 95_100 && mid_x.abs() <= 12_000 {
+                crossed_ids.insert(60_002);
+            }
+            for num in [0i32, 1, 2, 3, 4] {
+                let sx = prev_pt.0 + ((wp.0 - prev_pt.0) * num) / 4;
+                let sz = prev_pt.1 + ((wp.1 - prev_pt.1) * num) / 4;
+                for br in &self.scene.continent_bridges {
+                    if br.covers_walkable_mm(sx, sz, PLAYER_RADIUS_MM) {
+                        crossed_ids.insert(br.id);
+                    }
+                }
+            }
+            prev_pt = wp;
+        }
+        let bridge_crossings = bridge_crossings.max(crossed_ids.len() as u32);
+
+        (waypoints, vault_indices, bridge_crossings)
+    }
+
+    fn plan_hub_astar_mm(&self, start: (i32, i32), goal: (i32, i32)) -> Vec<(i32, i32)> {
+        use std::cmp::Reverse;
+        use std::collections::BinaryHeap;
+
+        let cell_mm: i32 = 4_000;
+        let pad_mm: i32 = 36_000;
+        let min_x = ((start.0.min(goal.0) - pad_mm).max(-256_000) / cell_mm) * cell_mm;
+        let max_x = ((start.0.max(goal.0) + pad_mm).min(256_000) / cell_mm) * cell_mm;
+        let min_z = ((start.1.min(goal.1) - pad_mm).max(-256_000) / cell_mm) * cell_mm;
+        let max_z = ((start.1.max(goal.1) + pad_mm).min(256_000) / cell_mm) * cell_mm;
+        let cols = (((max_x - min_x) / cell_mm) + 1).max(2) as usize;
+        let rows = (((max_z - min_z) / cell_mm) + 1).max(2) as usize;
+        let total = cols * rows;
+        if total > 32_000 {
+            return vec![goal];
+        }
+
+        let to_grid = |p: (i32, i32)| -> (usize, usize) {
+            let cx = ((p.0 - min_x + cell_mm / 2) / cell_mm).clamp(0, cols as i32 - 1) as usize;
+            let cz = ((p.1 - min_z + cell_mm / 2) / cell_mm).clamp(0, rows as i32 - 1) as usize;
+            (cx, cz)
+        };
+        let to_world = |gx: usize, gz: usize| -> (i32, i32) {
+            (min_x + gx as i32 * cell_mm, min_z + gz as i32 * cell_mm)
+        };
+
+        let (mut sx, mut sz) = to_grid(start);
+        let (mut gx, mut gz) = to_grid(goal);
+        let clearance = PLAYER_RADIUS_MM + 220;
+
+        let mut walkable = vec![false; total];
+        let mut heights = vec![0i32; total];
+        for r in 0..rows {
+            for c in 0..cols {
+                let idx = r * cols + c;
+                let (wx, wz) = to_world(c, r);
+                walkable[idx] = self.is_overland_point_clear(wx, wz, clearance);
+                heights[idx] = self.scene.ground_height_mm(wx, wz);
+            }
+        }
+        // Snap start/goal grid cells to nearest walkable cell if sitting right against a curb
+        let snap_walkable = |cx0: usize, cz0: usize| -> (usize, usize) {
+            if walkable[cz0 * cols + cx0] {
+                return (cx0, cz0);
+            }
+            for rad in 1..=5isize {
+                for dz in -rad..=rad {
+                    for dx in -rad..=rad {
+                        let nx = cx0 as isize + dx;
+                        let nz = cz0 as isize + dz;
+                        if nx >= 0
+                            && nz >= 0
+                            && (nx as usize) < cols
+                            && (nz as usize) < rows
+                            && walkable[nz as usize * cols + nx as usize]
+                        {
+                            return (nx as usize, nz as usize);
+                        }
+                    }
+                }
+            }
+            (cx0, cz0)
+        };
+        (sx, sz) = snap_walkable(sx, sz);
+        (gx, gz) = snap_walkable(gx, gz);
+        let start_idx = sz * cols + sx;
+        let goal_idx = gz * cols + gx;
+
+        let heur = |c: usize, r: usize| -> i64 {
+            let dx = (c as i64 - gx as i64).abs();
+            let dz = (r as i64 - gz as i64).abs();
+            let diag = dx.min(dz);
+            let straight = dx.max(dz) - diag;
+            diag * 5_657 + straight * 4_000
+        };
+
+        let mut g_score = vec![i64::MAX; total];
+        let mut came_from = vec![u32::MAX; total];
+        let mut heap: BinaryHeap<(Reverse<i64>, Reverse<usize>)> = BinaryHeap::new();
+        g_score[start_idx] = 0;
+        heap.push((Reverse(heur(sx, sz)), Reverse(start_idx)));
+
+        let mut best_reached = start_idx;
+        let mut best_h = heur(sx, sz);
+
+        const DIRS: [(isize, isize, i64); 8] = [
+            (0, 1, 4_000),
+            (0, -1, 4_000),
+            (1, 0, 4_000),
+            (-1, 0, 4_000),
+            (1, 1, 5_657),
+            (-1, 1, 5_657),
+            (1, -1, 5_657),
+            (-1, -1, 5_657),
+        ];
+
+        while let Some((Reverse(_f), Reverse(cur))) = heap.pop() {
+            if cur == goal_idx {
+                best_reached = cur;
+                break;
+            }
+            let cr = cur / cols;
+            let cc = cur % cols;
+            let ch = heur(cc, cr);
+            if ch < best_h {
+                best_h = ch;
+                best_reached = cur;
+            }
+            let cur_g = g_score[cur];
+            let (wx0, wz0) = to_world(cc, cr);
+            let y0 = heights[cur];
+
+            for &(dc, dr, step_cost) in &DIRS {
+                let nc = cc as isize + dc;
+                let nr = cr as isize + dr;
+                if nc < 0 || nr < 0 || (nc as usize) >= cols || (nr as usize) >= rows {
+                    continue;
+                }
+                let nc_u = nc as usize;
+                let nr_u = nr as usize;
+                let nidx = nr_u * cols + nc_u;
+                if !walkable[nidx] {
+                    continue;
+                }
+                // Prevent diagonal corner-cutting across walls or canal parapets
+                if dc != 0
+                    && dr != 0
+                    && (!walkable[cr * cols + nc_u] || !walkable[nr_u * cols + cc])
+                {
+                    continue;
+                }
+                let y1 = heights[nidx];
+                let dy = (y1 - y0).abs();
+                if dy > 1_900 {
+                    continue;
+                }
+                let (wx1, wz1) = to_world(nc_u, nr_u);
+                let mid = ((wx0 + wx1) / 2, (wz0 + wz1) / 2);
+                if !self.is_overland_point_clear(mid.0, mid.1, clearance) {
+                    continue;
+                }
+                let road_bonus = if imperial_road_distance_mm(wx1, wz1) <= 6_500 {
+                    0i64
+                } else {
+                    700i64
+                };
+                let tentative_g = cur_g + step_cost + i64::from(dy) * 2 + road_bonus;
+                if tentative_g < g_score[nidx] {
+                    g_score[nidx] = tentative_g;
+                    came_from[nidx] = cur as u32;
+                    let f = tentative_g + heur(nc_u, nr_u);
+                    heap.push((Reverse(f), Reverse(nidx)));
+                }
+            }
+        }
+
+        let mut raw_pts = Vec::new();
+        let mut trace = best_reached;
+        while trace != u32::MAX as usize {
+            let r = trace / cols;
+            let c = trace % cols;
+            raw_pts.push(to_world(c, r));
+            if trace == start_idx {
+                break;
+            }
+            trace = came_from[trace] as usize;
+        }
+        raw_pts.reverse();
+        if raw_pts.last().copied() != Some(goal) {
+            raw_pts.push(goal);
+        }
+
+        // Pure-integer line-of-sight string-pulling simplification (`<= 32 m` max chord so post-road stays tight)
+        let mut simplified = Vec::with_capacity(raw_pts.len());
+        let mut anchor_pos = start;
+        let mut i = 0usize;
+        while i < raw_pts.len() {
+            let mut furthest = i;
+            for (j, &cand) in raw_pts.iter().enumerate().skip(i + 1) {
+                let d2 = i64::from(cand.0 - anchor_pos.0).pow(2)
+                    + i64::from(cand.1 - anchor_pos.1).pow(2);
+                if d2 <= 32_000i64 * 32_000
+                    && self.is_overland_segment_clear(anchor_pos, cand, clearance)
+                {
+                    furthest = j;
+                } else if d2 > 32_000i64 * 32_000 {
+                    break;
+                }
+            }
+            let chosen = raw_pts[furthest];
+            simplified.push(chosen);
+            anchor_pos = chosen;
+            i = furthest + 1;
+        }
+        if simplified.is_empty() {
+            simplified.push(goal);
+        }
+        simplified
+    }
+
+    /// B8: Per-tick live bearing/distance refresh + pure-integer lookahead waypoint pursuit
+    /// with instant manual WASD override, dynamic coach/wall avoidance, and automatic `轻功` ridge-vault.
+    fn step_horizon_nav_pursuit(&mut self, intent: &mut PlayerIntent) {
+        let Some(target_reg) = self.horizon_nav.active_target else {
+            return;
+        };
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        let dest = self
+            .horizon_nav
+            .waypoints_mm
+            .last()
+            .copied()
+            .unwrap_or_else(|| HorizonNavState::region_target_center_mm(target_reg));
+        self.horizon_nav.bearing_u16 = atan2_u16(dest.1 - pz, dest.0 - px);
+
+        if self.active_tomb.active_inside
+            || self.outer_bosses_crypts.active_crypt_idx.is_some()
+            || self.festivals.west_pier.engaged()
+        {
+            self.horizon_nav.pathfollow_engaged = false;
+            self.horizon_nav.remaining_dist_mm = Self::compute_remaining_route_dist_mm(
+                (px, pz),
+                &self.horizon_nav.waypoints_mm,
+                self.horizon_nav.cursor,
+                dest,
+            );
+            return;
+        }
+
+        // Instant manual WASD override: touching the movement stick hands control back immediately!
+        if self.horizon_nav.pathfollow_engaged
+            && (intent.move_x.abs() > 120 || intent.move_z.abs() > 120)
+        {
+            self.horizon_nav.pathfollow_engaged = false;
+            self.horizon_nav_stuck_ticks = 0;
+        }
+
+        // Advance cursor across reached waypoints (tighter inside Core Hub & on river bridges so
+        // warhorses track bridge centerlines cleanly without cutting parapet corners).
+        let is_mounted = self.player.mounted_horse_idx.is_some();
+        let in_hub_or_bridge = (px.abs() <= 248_000 && pz.abs() <= 248_000)
+            || self.scene.is_on_continent_bridge(px, pz, 0);
+        let reach_r: i64 = match (is_mounted, in_hub_or_bridge) {
+            (true, true) => 2_400,
+            (true, false) => 4_200,
+            (false, true) => 1_800,
+            (false, false) => 2_600,
+        };
+        while self.horizon_nav.cursor + 1 < self.horizon_nav.waypoints_mm.len() {
+            let wp = self.horizon_nav.waypoints_mm[self.horizon_nav.cursor];
+            let dx = i64::from(wp.0 - px);
+            let dz = i64::from(wp.1 - pz);
+            if dx * dx + dz * dz <= reach_r * reach_r {
+                self.horizon_nav.cursor += 1;
+            } else {
+                break;
+            }
+        }
+
+        self.horizon_nav.remaining_dist_mm = Self::compute_remaining_route_dist_mm(
+            (px, pz),
+            &self.horizon_nav.waypoints_mm,
+            self.horizon_nav.cursor,
+            dest,
+        );
+
+        if !self.horizon_nav.pathfollow_engaged {
+            return;
+        }
+
+        // Check final landmark arrival (`<= 7.5 m` from final waypoint or target anchor inside region)
+        let final_wp = self
+            .horizon_nav
+            .waypoints_mm
+            .last()
+            .copied()
+            .unwrap_or(dest);
+        let dfx = i64::from(final_wp.0 - px);
+        let dfz = i64::from(final_wp.1 - pz);
+        let dist_final_mm = isqrt_u64((dfx * dfx + dfz * dfz) as u64) as i64;
+        if dist_final_mm <= 7_200 {
+            self.horizon_nav.cursor = self.horizon_nav.waypoints_mm.len();
+            self.horizon_nav.pathfollow_engaged = false;
+            self.horizon_nav_stuck_ticks = 0;
+            self.push_log(
+                format!("【天际引标 · 抵达】已纵马驰抵 {}！", target_reg.name_zh()),
+                [0.62, 0.96, 0.82],
+            );
+            return;
+        }
+
+        if self.horizon_nav.cursor >= self.horizon_nav.waypoints_mm.len() {
+            let (waypoints, vault_indices, bridge_crossings) =
+                self.plan_horizon_route_with_meta((px, pz), target_reg);
+            self.horizon_nav.waypoints_mm = waypoints;
+            self.horizon_nav_vault_indices = vault_indices;
+            self.horizon_nav_bridge_crossings = bridge_crossings;
+            self.horizon_nav.cursor = 0;
+        }
+
+        // Pure-pursuit lookahead target along the active W6-1 waypoint chain
+        let cur_wp = self.horizon_nav.waypoints_mm[self.horizon_nav.cursor];
+        let tight_track =
+            in_hub_or_bridge || self.scene.is_on_continent_bridge(cur_wp.0, cur_wp.1, 0);
+        let lookahead_mm: i64 = match (is_mounted, tight_track) {
+            (true, true) => 3_600,
+            (true, false) => 7_500,
+            (false, true) => 2_400,
+            (false, false) => 4_500,
+        };
+        let mut lx = cur_wp.0;
+        let mut lz = cur_wp.1;
+        let d_cur =
+            isqrt_u64((i64::from(lx - px).pow(2) + i64::from(lz - pz).pow(2)) as u64) as i64;
+        if d_cur < lookahead_mm && self.horizon_nav.cursor + 1 < self.horizon_nav.waypoints_mm.len()
+        {
+            let next_wp = self.horizon_nav.waypoints_mm[self.horizon_nav.cursor + 1];
+            let seg_dx = i64::from(next_wp.0 - lx);
+            let seg_dz = i64::from(next_wp.1 - lz);
+            let seg_len = isqrt_u64((seg_dx * seg_dx + seg_dz * seg_dz) as u64) as i64;
+            if seg_len > 1 {
+                let extra = (lookahead_mm - d_cur).min(seg_len);
+                lx += ((seg_dx * extra) / seg_len) as i32;
+                lz += ((seg_dz * extra) / seg_len) as i32;
+            }
+        }
+
+        let mut steer_yaw = atan2_u16(lz - pz, lx - px);
+
+        // Dynamic trade-coach & local obstacle tangential avoidance
+        for coach in &self.open_road.coaches {
+            let cdx = coach.x_mm - px;
+            let cdz = coach.z_mm - pz;
+            let cd2 = i64::from(cdx) * i64::from(cdx) + i64::from(cdz) * i64::from(cdz);
+            if cd2 > 0 && cd2 <= 7_200i64 * 7_200 {
+                let fwd_x = cos_bps(steer_yaw);
+                let fwd_z = sin_bps(steer_yaw);
+                let ahead = (i64::from(cdx) * i64::from(fwd_x) + i64::from(cdz) * i64::from(fwd_z))
+                    / 10_000;
+                let lat = (-i64::from(cdx) * i64::from(fwd_z) + i64::from(cdz) * i64::from(fwd_x))
+                    / 10_000;
+                if ahead > -800 && lat.abs() < 2_600 {
+                    let deflect: u16 = if lat >= 0 { 59_400 } else { 6_136 }; // ±33.7°
+                    steer_yaw = steer_yaw.wrapping_add(deflect);
+                    break;
+                }
+            }
+        }
+
+        let probe_x = px + (cos_bps(steer_yaw) * 1_900) / 10_000;
+        let probe_z = pz + (sin_bps(steer_yaw) * 1_900) / 10_000;
+        if !self.is_overland_point_clear(probe_x, probe_z, PLAYER_RADIUS_MM + 120) {
+            for &offset in &[
+                5_461u16, 60_075u16, 10_922u16, 54_614u16, 16_384u16, 49_152u16,
+            ] {
+                let cand_yaw = steer_yaw.wrapping_add(offset);
+                let cx = px + (cos_bps(cand_yaw) * 1_900) / 10_000;
+                let cz = pz + (sin_bps(cand_yaw) * 1_900) / 10_000;
+                if self.is_overland_point_clear(cx, cz, PLAYER_RADIUS_MM + 120) {
+                    steer_yaw = cand_yaw;
+                    break;
+                }
+            }
+        }
+
+        // Stuck & steep-ridge detection -> automatic `轻功` ridge-vault (on foot) or local replan
+        let moved_mm =
+            (px - self.horizon_nav_last_pos.0).abs() + (pz - self.horizon_nav_last_pos.1).abs();
+        self.horizon_nav_last_pos = (px, pz);
+        if moved_mm < 35 {
+            self.horizon_nav_stuck_ticks = self.horizon_nav_stuck_ticks.saturating_add(1);
+        } else {
+            self.horizon_nav_stuck_ticks = 0;
+        }
+        let y_here = self.scene.ground_height_mm(px, pz);
+        let y_ahead = self.scene.ground_height_mm(probe_x, probe_z);
+        let scheduled_vault = self
+            .horizon_nav_vault_indices
+            .contains(&self.horizon_nav.cursor);
+        if !is_mounted
+            && (scheduled_vault
+                || (y_ahead - y_here >= 550 && y_ahead - y_here <= 4_500)
+                || self.horizon_nav_stuck_ticks == 8)
+        {
+            intent.jump_pressed = true;
+        }
+        if self.horizon_nav_stuck_ticks >= 28 {
+            let (waypoints, vault_indices, bridge_crossings) =
+                self.plan_horizon_route_with_meta((px, pz), target_reg);
+            self.horizon_nav.waypoints_mm = waypoints;
+            self.horizon_nav_vault_indices = vault_indices;
+            self.horizon_nav_bridge_crossings = bridge_crossings;
+            self.horizon_nav.cursor = 0;
+            self.horizon_nav_stuck_ticks = 0;
+        }
+
+        // Proportional arrival throttle inside the final 10 m so arrival stops gracefully
+        let throttle = if dist_final_mm < 10_500 {
+            ((dist_final_mm * 1_000) / 10_500).clamp(320, 1_000) as i32
+        } else {
+            1_000
+        };
+        intent.move_x = ((cos_bps(steer_yaw) * throttle) / 10_000).clamp(-1_000, 1_000) as i16;
+        intent.move_z = ((sin_bps(steer_yaw) * throttle) / 10_000).clamp(-1_000, 1_000) as i16;
+    }
+
     pub fn metrics(&self) -> SimMetrics {
         SimMetrics {
             backend: active_backend(),
@@ -12701,6 +14133,8 @@ impl SimWorld {
         for i in 0..self.agents.tier0_count {
             h.i32(self.agents.rel_x_mm[i])
                 .i32(self.agents.rel_z_mm[i])
+                .i32(self.agents.elevation_mm[i])
+                .u8(self.agents.floor_level[i])
                 .i16(self.agents.hp[i])
                 .u8(self.agents.ai_state[i]);
         }
@@ -12765,6 +14199,11 @@ impl SimWorld {
             dr.hash_into(&mut h);
         }
         self.ontology_supply.hash_into(&mut h);
+        self.supply_chain.hash_into(&mut h);
+        self.npc_nav.hash_into(&mut h);
+        for c in &self.porter_carriers {
+            c.hash_into(&mut h);
+        }
         self.mountain_ordeal.hash_into(&mut h);
         self.weather.hash_into(&mut h);
         self.mountain_trials.hash_into(&mut h);
@@ -12784,6 +14223,9 @@ impl SimWorld {
         self.outer_bosses_crypts.hash_into(&mut h);
         self.story_ledger.hash_into(&mut h);
         self.narrative_exam.hash_into(&mut h);
+        if self.horizon_nav.active_target.is_some() {
+            self.horizon_nav.hash_into(&mut h);
+        }
         h.u8(self.lair_vanguard_boss_triggered_mask);
         h.u64(self.aegis_metrics.cbf_interventions_total)
             .u32(self.aegis_metrics.los_verified_sightings)
@@ -12828,6 +14270,96 @@ impl SimWorld {
 #[inline]
 fn fac_is_human(raw: u8) -> bool {
     !Faction::from_u8(raw).is_wildling()
+}
+
+#[inline]
+fn is_wildling_faction(fac: Faction) -> bool {
+    fac.is_wildling()
+}
+
+/// Pure-integer check whether `(x_mm, z_mm)` falls within `margin_mm` of any Qinghe building or
+/// rural farmhouse footprint (used to keep grazing/prowling wildlings strictly in outer clearings).
+fn point_near_any_building(scene: &SettlementScene, x_mm: i32, z_mm: i32, margin_mm: i32) -> bool {
+    for b in &scene.buildings {
+        if x_mm >= b.min_x - margin_mm
+            && x_mm <= b.max_x + margin_mm
+            && z_mm >= b.min_z - margin_mm
+            && z_mm <= b.max_z + margin_mm
+        {
+            return true;
+        }
+    }
+    for fh in &scene.rural_farmhouses {
+        let hw = fh.width_mm / 2 + margin_mm;
+        let hd = fh.depth_mm / 2 + margin_mm;
+        if x_mm >= fh.x_mm - hw
+            && x_mm <= fh.x_mm + hw
+            && z_mm >= fh.z_mm - hd
+            && z_mm <= fh.z_mm + hd
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Hard post-integration exclusion ensuring no wildling (grazing, prowling, chasing, or fleeing)
+/// can ever penetrate any `scene.buildings` or `scene.rural_farmhouses` footprint (`0` floats).
+fn push_wildling_out_of_buildings(
+    scene: &SettlementScene,
+    x_mm: &mut i32,
+    z_mm: &mut i32,
+    margin_mm: i32,
+) -> bool {
+    let mut pushed = false;
+    let push_box = |x: &mut i32, z: &mut i32, x0: i32, x1: i32, z0: i32, z1: i32| -> bool {
+        if *x >= x0 && *x <= x1 && *z >= z0 && *z <= z1 {
+            let d_left = *x - x0;
+            let d_right = x1 - *x;
+            let d_top = *z - z0;
+            let d_bot = z1 - *z;
+            let m = d_left.min(d_right).min(d_top).min(d_bot);
+            if m == d_left {
+                *x = x0 - 1;
+            } else if m == d_right {
+                *x = x1 + 1;
+            } else if m == d_top {
+                *z = z0 - 1;
+            } else {
+                *z = z1 + 1;
+            }
+            true
+        } else {
+            false
+        }
+    };
+    for b in &scene.buildings {
+        if push_box(
+            x_mm,
+            z_mm,
+            b.min_x - margin_mm,
+            b.max_x + margin_mm,
+            b.min_z - margin_mm,
+            b.max_z + margin_mm,
+        ) {
+            pushed = true;
+        }
+    }
+    for fh in &scene.rural_farmhouses {
+        let hw = fh.width_mm / 2 + margin_mm;
+        let hd = fh.depth_mm / 2 + margin_mm;
+        if push_box(
+            x_mm,
+            z_mm,
+            fh.x_mm - hw,
+            fh.x_mm + hw,
+            fh.z_mm - hd,
+            fh.z_mm + hd,
+        ) {
+            pushed = true;
+        }
+    }
+    pushed
 }
 
 #[cfg(test)]
@@ -13545,6 +15077,8 @@ mod tests {
             bounty_action: Some(40),
             start_legend_duel: Some(0),
             convoy_action: Some((1, 1)),
+            pin_horizon_landmark: Some(Some(WorldRegionId::WuchangYellowCrane)),
+            toggle_horizon_pathfollow: true,
             ..levels
         };
         assert_eq!(first.held_only(), levels);
@@ -15792,5 +17326,861 @@ mod tests {
                 "former dead-zone hover {hover_mm} mm must snap cleanly to 0 mm on flat road"
             );
         }
+    }
+
+    #[test]
+    fn mot01_wall_blocked_hero_and_warhorse_advance_zero_stride_phase_and_pivot_brake() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(601, 256, 24, &content);
+
+        // 1. Place hero in an open plaza (`(-4_400, 24_000)`) and verify fixed-point acceleration ramp
+        //    (no 1-tick `0 -> 6,800 mm/s` velocity snap!) plus `> 115°` 8-tick pivot-plant braking.
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 24_000;
+        w.player.elevation_mm = w.scene.ground_height_mm(-4_400, 24_000);
+        w.player.vel_x_mm = 0;
+        w.player.vel_z_mm = 0;
+        w.step(PlayerIntent {
+            move_z: 1_000,
+            ..Default::default()
+        });
+        assert!(
+            w.player.vel_z_mm > 0 && w.player.vel_z_mm < 6_000,
+            "M2 on-foot tick-1 acceleration must launch below full sprint (< 6,000 mm/s), never snap to 6,800: got {}",
+            w.player.vel_z_mm
+        );
+        for _ in 0..20 {
+            w.step(PlayerIntent {
+                move_z: 1_000,
+                ..Default::default()
+            });
+        }
+        assert!(
+            w.player.vel_z_mm >= 6_500,
+            "hero must reach full sprint after ~16 ticks: got {}",
+            w.player.vel_z_mm
+        );
+        // Command a 180° reversal -> must arm 8-tick pivot-plant brake instead of 1-tick `-6,800` flip!
+        w.step(PlayerIntent {
+            move_z: -1_000,
+            ..Default::default()
+        });
+        assert!(
+            w.player.pivot_brake_ticks >= 7 && w.player.vel_z_mm >= 0,
+            "180° sprint reversal must engage 8-tick pivot-plant braking without 1-tick sign flip (ticks={}, vz={})",
+            w.player.pivot_brake_ticks,
+            w.player.vel_z_mm
+        );
+
+        // 2. MOT-01 Wall-contact test (on foot inside Jingdezhen M102 room against West solid wall):
+        //    once flush against the wall (`Δs_world == 0`), `player.anim_phase` advances by EXACTLY `0`!
+        w.travel_to_region(WorldRegionId::JingdezhenKiln);
+        let spec = jianghu_world::build_macro_city_interior(WorldRegionId::JingdezhenKiln)
+            .expect("JingdezhenKiln M102 spec");
+        let r0 = &spec.rooms[0];
+        w.player.x_mm = r0.min_x_mm + PLAYER_RADIUS_MM + 40;
+        w.player.z_mm = (r0.min_z_mm + r0.max_z_mm) / 2;
+        w.player.elevation_mm = r0.floor_y_mm;
+        for _ in 0..12 {
+            w.step(PlayerIntent {
+                move_x: -1_000,
+                ..Default::default()
+            });
+        }
+        let wall_x = w.player.x_mm;
+        let phase_at_wall = w.player.anim_phase;
+        for _ in 0..30 {
+            w.step(PlayerIntent {
+                move_x: -1_000,
+                ..Default::default()
+            });
+            assert_eq!(w.player.x_mm, wall_x);
+            assert_eq!(
+                w.player.vel_x_mm, 0,
+                "post-collision velocity must be 0 when blocked by solid wall"
+            );
+            assert_eq!(
+                w.player.anim_phase, phase_at_wall,
+                "MOT-01 violated: player.anim_phase advanced while blocked against wall (Δs == 0)"
+            );
+        }
+
+        // 3. MOT-01 Mounted warhorse wall-contact test: `horse.gallop_phase_u16` advances by `0` when blocked!
+        w.travel_to_region(WorldRegionId::QingheTown);
+        let wall = w
+            .scene
+            .walls
+            .iter()
+            .find(|wl| wl.floor_level == 0 && !wl.is_stone_parapet && (wl.max_z - wl.min_z) > 2_000)
+            .cloned()
+            .expect("exterior ground-floor wall");
+        w.player.x_mm = wall.max_x + PLAYER_RADIUS_MM + 30;
+        w.player.z_mm = (wall.min_z + wall.max_z) / 2;
+        w.player.elevation_mm = w.scene.ground_height_mm(w.player.x_mm, w.player.z_mm);
+        w.player.active_building = None;
+        w.player.is_indoors = false;
+        assert!(w.toggle_warhorse_mount());
+        let hi = usize::from(w.player.mounted_horse_idx.expect("mounted"));
+        for _ in 0..16 {
+            w.step(PlayerIntent {
+                move_x: -1_000,
+                ..Default::default()
+            });
+        }
+        let hx_blocked = w.player.x_mm;
+        let gphase_blocked = w.horse_mounts[hi].gallop_phase_u16;
+        for _ in 0..20 {
+            w.step(PlayerIntent {
+                move_x: -1_000,
+                ..Default::default()
+            });
+            if w.player.x_mm == hx_blocked && w.player.z_mm == (wall.min_z + wall.max_z) / 2 {
+                assert_eq!(
+                    w.horse_mounts[hi].gallop_phase_u16, gphase_blocked,
+                    "MOT-01 violated: warhorse gallop_phase_u16 advanced while blocked (Δs == 0)"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mot02_angular_yaw_rate_has_zero_single_tick_snaps_above_22_degrees() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(602, 512, 64, &content);
+        // 22 degrees in u16 full-circle units (`65_536 * 22 / 360 = 4_004`).
+        const MAX_SINGLE_TICK_YAW_U16: u16 = 4_004;
+
+        w.player.x_mm = 0;
+        w.player.z_mm = 42_000;
+        w.player.elevation_mm = w.scene.ground_height_mm(0, 42_000);
+        assert!(w.toggle_warhorse_mount());
+        let hi = usize::from(w.player.mounted_horse_idx.expect("mounted"));
+
+        for tick in 0..240u32 {
+            let prev_hero_yaw = w.player.yaw_u16;
+            let prev_horse_yaw = w.horse_mounts[hi].yaw_u16;
+            let prev_t0_yaws: Vec<u16> = w.agents.yaw_u16[..w.agents.tier0_count].to_vec();
+            let prev_t1_yaws: Vec<u16> =
+                w.agents.yaw_u16[w.agents.tier0_count..w.agents.tier1_end].to_vec();
+            let prev_cit_yaws: Vec<u16> = w
+                .life_sim
+                .regional_citizens
+                .iter()
+                .map(|c| c.yaw_u16)
+                .collect();
+            let prev_road_yaws: Vec<u16> =
+                w.open_road.travelers.iter().map(|t| t.yaw_u16).collect();
+            let prev_comp_yaws: [u16; 3] = [
+                w.companion_squad.members[0].yaw_u16,
+                w.companion_squad.members[1].yaw_u16,
+                w.companion_squad.members[2].yaw_u16,
+            ];
+
+            // Aggressively whip stick 180° every 45 ticks at full gallop to stress angular rate caps!
+            let (mx, mz) = match (tick / 45) % 4 {
+                0 => (0, 1_000),
+                1 => (0, -1_000),
+                2 => (1_000, 0),
+                _ => (-1_000, 0),
+            };
+            w.step(PlayerIntent {
+                move_x: mx,
+                move_z: mz,
+                ..Default::default()
+            });
+
+            let yaw_delta = |a: u16, b: u16| (b.wrapping_sub(a) as i16).unsigned_abs();
+            assert!(
+                yaw_delta(prev_hero_yaw, w.player.yaw_u16) <= MAX_SINGLE_TICK_YAW_U16,
+                "Hero snapped yaw > 22° in 1 tick at t={tick}: Δ={}",
+                yaw_delta(prev_hero_yaw, w.player.yaw_u16)
+            );
+            assert!(
+                yaw_delta(prev_horse_yaw, w.horse_mounts[hi].yaw_u16) <= MAX_SINGLE_TICK_YAW_U16,
+                "Warhorse snapped yaw > 22° in 1 tick at t={tick}: Δ={}",
+                yaw_delta(prev_horse_yaw, w.horse_mounts[hi].yaw_u16)
+            );
+            for (i, &py) in prev_t0_yaws.iter().enumerate() {
+                if w.agents.ai_state[i] != AI_DEAD {
+                    assert!(
+                        yaw_delta(py, w.agents.yaw_u16[i]) <= MAX_SINGLE_TICK_YAW_U16,
+                        "Tier-0 agent #{i} snapped yaw > 22° in 1 tick at t={tick}: Δ={}",
+                        yaw_delta(py, w.agents.yaw_u16[i])
+                    );
+                }
+            }
+            for (k, &py) in prev_t1_yaws.iter().enumerate() {
+                let idx = w.agents.tier0_count + k;
+                assert!(
+                    yaw_delta(py, w.agents.yaw_u16[idx]) <= MAX_SINGLE_TICK_YAW_U16,
+                    "Tier-1 district agent #{idx} snapped yaw > 22° in 1 tick at t={tick}: Δ={}",
+                    yaw_delta(py, w.agents.yaw_u16[idx])
+                );
+            }
+            for (ci, &py) in prev_cit_yaws.iter().enumerate() {
+                assert!(
+                    yaw_delta(py, w.life_sim.regional_citizens[ci].yaw_u16)
+                        <= MAX_SINGLE_TICK_YAW_U16,
+                    "RegionalCitizen #{ci} snapped yaw > 22° in 1 tick at t={tick}"
+                );
+            }
+            for (ti, &py) in prev_road_yaws.iter().enumerate() {
+                assert!(
+                    yaw_delta(py, w.open_road.travelers[ti].yaw_u16) <= MAX_SINGLE_TICK_YAW_U16,
+                    "RoadTraveler #{ti} snapped yaw > 22° in 1 tick at t={tick}"
+                );
+            }
+            for (ci, &py) in prev_comp_yaws.iter().enumerate() {
+                assert!(
+                    yaw_delta(py, w.companion_squad.members[ci].yaw_u16) <= MAX_SINGLE_TICK_YAW_U16,
+                    "Companion #{ci} snapped yaw > 22° in 1 tick at t={tick}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mot05_galloping_warhorse_parts_aegis_townsfolk_and_open_road_travelers_cleanly() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(605, 512, 64, &content);
+
+        // 1. Position two peaceful Tier-0 civilians directly ahead on Qinghe's Hongqiao South Avenue
+        //    (`x ≈ -4_400`, `z = 31.0 m` and `z = 38.0 m`) and gallop warhorse South from `z = 21.5 m`!
+        let civ_slots: Vec<usize> = (0..w.agents.tier0_count)
+            .filter(|&i| {
+                w.agents.faction[i] == Faction::Civilian as u8
+                    && w.life_sim.resident_for_agent(i).is_none()
+            })
+            .take(2)
+            .collect();
+        assert_eq!(civ_slots.len(), 2);
+        w.agents.rel_x_mm[civ_slots[0]] = -4_260;
+        w.agents.rel_z_mm[civ_slots[0]] = 31_000;
+        w.agents.home_x_mm[civ_slots[0]] = -4_260;
+        w.agents.home_z_mm[civ_slots[0]] = 31_000;
+        w.agents.vel_x_mm[civ_slots[0]] = 0;
+        w.agents.vel_z_mm[civ_slots[0]] = 0;
+
+        w.agents.rel_x_mm[civ_slots[1]] = -4_540;
+        w.agents.rel_z_mm[civ_slots[1]] = 38_000;
+        w.agents.home_x_mm[civ_slots[1]] = -4_540;
+        w.agents.home_z_mm[civ_slots[1]] = 38_000;
+        w.agents.vel_x_mm[civ_slots[1]] = 0;
+        w.agents.vel_z_mm[civ_slots[1]] = 0;
+        w.agents.rebuild_tier0_spatial();
+
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 21_500;
+        w.player.elevation_mm = w.scene.ground_height_mm(-4_400, 21_500);
+        w.player.yaw_u16 = 16_384; // due South (+Z)
+        assert!(w.toggle_warhorse_mount());
+        let hi = usize::from(w.player.mounted_horse_idx.expect("mounted"));
+        w.horse_mounts[hi].yaw_u16 = 16_384;
+
+        let yields_before = w.aegis_metrics.ssm_yields_total;
+        let mut min_aegis_dist_mm = i64::MAX;
+        for _ in 0..180 {
+            w.step(PlayerIntent {
+                move_z: 1_000,
+                ..Default::default()
+            });
+            for &ci in &civ_slots {
+                let dx = i64::from(w.agents.rel_x_mm[ci] - w.player.x_mm);
+                let dz = i64::from(w.agents.rel_z_mm[ci] - w.player.z_mm);
+                let d = isqrt_u64((dx * dx + dz * dz) as u64) as i64;
+                min_aegis_dist_mm = min_aegis_dist_mm.min(d);
+            }
+            if w.player.z_mm >= 46_000 {
+                break;
+            }
+        }
+        assert!(
+            w.player.z_mm >= 46_000,
+            "warhorse must gallop cleanly down South Avenue past z=46 m, got z={}",
+            w.player.z_mm
+        );
+        assert!(
+            w.aegis_metrics.ssm_yields_total > yields_before,
+            "AEGIS townsfolk must record >= 1 predictive warhorse yield event"
+        );
+        assert!(
+            min_aegis_dist_mm >= 1_150,
+            "MOT-05 failed: galloping warhorse clipped AEGIS civilian (min_dist={min_aegis_dist_mm} mm < 1150 mm)"
+        );
+
+        // 2. Station a peaceful OpenRoad traveler right along the Creek Stone Bridge centerline (`(120, 95_000)`)
+        //    and gallop South from `z = 76.0 m -> 102.0 m` across `翠溪石桥`!
+        let tr_idx = w
+            .open_road
+            .travelers
+            .iter()
+            .position(|t| !t.role.is_hostile())
+            .expect("peaceful road traveler");
+        w.open_road.travelers[tr_idx].x_mm = 120;
+        w.open_road.travelers[tr_idx].z_mm = 95_000;
+        w.open_road.travelers[tr_idx].home_x_mm = 120;
+        w.open_road.travelers[tr_idx].home_z_mm = 95_000;
+        w.open_road.travelers[tr_idx].patrol_x_mm = 120;
+        w.open_road.travelers[tr_idx].patrol_z_mm = 95_400;
+
+        w.player.x_mm = 0;
+        w.player.z_mm = 76_000;
+        w.player.elevation_mm = w.scene.ground_height_mm(0, 76_000);
+        w.horse_mounts[hi].x_mm = 0;
+        w.horse_mounts[hi].z_mm = 76_000;
+        w.horse_mounts[hi].yaw_u16 = 16_384;
+
+        let road_yields_before = w.open_road.traveler_yield_events;
+        let mut min_road_dist_mm = i64::MAX;
+        for _ in 0..180 {
+            w.step(PlayerIntent {
+                move_z: 1_000,
+                ..Default::default()
+            });
+            let rdx = i64::from(w.open_road.travelers[tr_idx].x_mm - w.player.x_mm);
+            let rdz = i64::from(w.open_road.travelers[tr_idx].z_mm - w.player.z_mm);
+            let rd = isqrt_u64((rdx * rdx + rdz * rdz) as u64) as i64;
+            min_road_dist_mm = min_road_dist_mm.min(rd);
+            if w.player.z_mm >= 102_000 {
+                break;
+            }
+        }
+        assert!(
+            w.player.z_mm >= 102_000,
+            "warhorse must gallop cleanly across Creek Stone Bridge past z=102 m, got z={}",
+            w.player.z_mm
+        );
+        assert!(
+            w.open_road.traveler_yield_events > road_yields_before,
+            "OpenRoad travelers must record >= 1 predictive lateral shoulder-yield event"
+        );
+        assert!(
+            min_road_dist_mm >= 1_150,
+            "MOT-05 failed: galloping warhorse clipped OpenRoad traveler (min_dist={min_road_dist_mm} mm < 1150 mm)"
+        );
+    }
+
+    #[test]
+    fn n4_companions_hold_qinggong_escort_formation_across_kilometer_warhorse_gallop() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(604, 256, 24, &content);
+
+        // Start at the South Imperial Post-Road continent portal (`(0, 252_000)`) with all 3 companions recruited
+        w.player.x_mm = 0;
+        w.player.z_mm = 252_000;
+        w.player.elevation_mm = w.scene.ground_height_mm(0, 252_000);
+        w.player.yaw_u16 = 16_384;
+        w.companion_squad
+            .recruit_all(0, 252_000, WorldRegionId::QingheTown);
+        for m in &mut w.companion_squad.members {
+            let (fx, fz) =
+                crate::companion_squad::formation_site(m.id, w.companion_squad.order, 0, 252_000);
+            m.x_mm = fx;
+            m.z_mm = fz;
+        }
+        assert!(w.toggle_warhorse_mount());
+        let hi = usize::from(w.player.mounted_horse_idx.expect("mounted"));
+        w.horse_mounts[hi].yaw_u16 = 16_384;
+        w.set_horizon_landmark_pin(Some(WorldRegionId::WuchangYellowCrane));
+        w.horizon_nav.pathfollow_engaged = true;
+
+        // Gallop > 1.0 km South at full `16.5 m/s` Imperial Post-Road highway gallop (`4,300` ticks)
+        let mut max_single_tick_comp_step_mm = 0i64;
+        for _ in 0..4_300 {
+            let prev_c: [(i32, i32); 3] = [
+                (
+                    w.companion_squad.members[0].x_mm,
+                    w.companion_squad.members[0].z_mm,
+                ),
+                (
+                    w.companion_squad.members[1].x_mm,
+                    w.companion_squad.members[1].z_mm,
+                ),
+                (
+                    w.companion_squad.members[2].x_mm,
+                    w.companion_squad.members[2].z_mm,
+                ),
+            ];
+            w.step(PlayerIntent::default());
+            for (ci, &(px0, pz0)) in prev_c.iter().enumerate() {
+                let m = &w.companion_squad.members[ci];
+                let step_d = isqrt_u64(
+                    (i64::from(m.x_mm - px0).pow(2) + i64::from(m.z_mm - pz0).pow(2)) as u64,
+                ) as i64;
+                max_single_tick_comp_step_mm = max_single_tick_comp_step_mm.max(step_d);
+            }
+        }
+
+        let net_dist_mm = isqrt_u64(
+            (i64::from(w.player.x_mm).pow(2) + i64::from(w.player.z_mm - 252_000).pow(2)) as u64,
+        );
+        assert!(
+            net_dist_mm >= 1_050_000,
+            "warhorse must cover > 1.0 km overland on Imperial Post-Road, got {net_dist_mm} mm (pos=({}, {}))",
+            w.player.x_mm,
+            w.player.z_mm
+        );
+        assert!(
+            max_single_tick_comp_step_mm <= 400,
+            "companions must sprint smoothly via qinggong with zero teleport pops (max step={max_single_tick_comp_step_mm} mm)"
+        );
+        for m in &w.companion_squad.members {
+            let d_hero = isqrt_u64(
+                (i64::from(m.x_mm - w.player.x_mm).pow(2)
+                    + i64::from(m.z_mm - w.player.z_mm).pow(2)) as u64,
+            ) as i64;
+            assert!(
+                d_hero <= 6_500,
+                "companion {:?} fell out of mounted-escort formation after 1 km gallop: dist={d_hero} mm",
+                m.id
+            );
+        }
+    }
+
+    #[test]
+    fn b8_horizon_nav_state_routes_and_pursues_from_qinghe_to_wuchang_with_wasd_override() {
+        let content = ContentRegistry::default();
+        let run = || {
+            let mut w = SimWorld::new(608, 256, 24, &content);
+            // Verify unpinned world hash matches a clean world (`0` hash bytes when `active_target.is_none()`)
+            let unpinned_hash = w.state_hash();
+            assert_eq!(w.horizon_nav.active_target, None);
+
+            // Place hero at Qinghe Town canonical anchor `(0, 6_000)`, mount warhorse, and pin `WuchangYellowCrane (-400_000, 1_750_000)`!
+            w.player.x_mm = 0;
+            w.player.z_mm = 6_000;
+            w.player.elevation_mm = w.scene.ground_height_mm(0, 6_000);
+            assert!(w.toggle_warhorse_mount());
+
+            w.step(PlayerIntent {
+                pin_horizon_landmark: Some(Some(WorldRegionId::WuchangYellowCrane)),
+                toggle_horizon_pathfollow: true,
+                ..Default::default()
+            });
+            assert_eq!(
+                w.horizon_nav.active_target,
+                Some(WorldRegionId::WuchangYellowCrane)
+            );
+            assert!(w.horizon_nav.pathfollow_engaged);
+            assert!(
+                w.horizon_nav.waypoints_mm.len() >= 12,
+                "W6-1 ContinentWaygraph route from Qinghe (0, 6_000) to Wuchang must include hub bridges + spur highway waypoints, got {}",
+                w.horizon_nav.waypoints_mm.len()
+            );
+            assert!(
+                w.horizon_route_bridge_crossings() >= 2,
+                "route must cross Hongqiao + Creek Bridge (+ continent stone-arch river bridges), got {}",
+                w.horizon_route_bridge_crossings()
+            );
+            assert!(
+                w.horizon_nav.remaining_dist_mm > 1_700_000,
+                "initial remaining distance must exceed 1.7 km, got {}",
+                w.horizon_nav.remaining_dist_mm
+            );
+            assert_ne!(w.state_hash(), unpinned_hash);
+
+            // Verify W6-1 spur highway post-road recognition gives 16.5 m/s boost along Wuchang spur
+            let spur_wp = w.horizon_nav.waypoints_mm[w.horizon_nav.waypoints_mm.len() / 2];
+            assert!(
+                imperial_road_distance_mm(spur_wp.0, spur_wp.1) <= 8_000,
+                "mid-route Wuchang spur waypoint {:?} must register on W6-1 imperial spur highway (d={} mm)",
+                spur_wp,
+                imperial_road_distance_mm(spur_wp.0, spur_wp.1)
+            );
+
+            // Verify instant manual WASD override disengages pathfollow while keeping landmark pinned
+            w.step(PlayerIntent {
+                move_x: -500,
+                ..Default::default()
+            });
+            assert!(
+                !w.horizon_nav.pathfollow_engaged,
+                "manual WASD input must immediately disengage horizon pathfollow"
+            );
+            assert_eq!(
+                w.horizon_nav.active_target,
+                Some(WorldRegionId::WuchangYellowCrane)
+            );
+
+            // Re-engage autonomous pursuit and ride 100% physically (zero teleports!) all the way to Wuchang Yellow Crane!
+            w.step(PlayerIntent {
+                toggle_horizon_pathfollow: true,
+                ..Default::default()
+            });
+            assert!(w.horizon_nav.pathfollow_engaged);
+
+            let mut crossed_hongqiao = false;
+            let mut crossed_creek_bridge = false;
+            let mut unbridged_river_ticks = 0u32;
+            let mut max_tick_step_mm = 0i64;
+            for _ in 0..9_500 {
+                let prev = (w.player.x_mm, w.player.z_mm);
+                w.step(PlayerIntent::default());
+                let step_mm = isqrt_u64(
+                    (i64::from(w.player.x_mm - prev.0).pow(2)
+                        + i64::from(w.player.z_mm - prev.1).pow(2)) as u64,
+                ) as i64;
+                max_tick_step_mm = max_tick_step_mm.max(step_mm);
+                if (12_000..=19_500).contains(&w.player.z_mm) {
+                    crossed_hongqiao = true;
+                }
+                if (91_700..=98_500).contains(&w.player.z_mm) {
+                    crossed_creek_bridge = true;
+                }
+                if w.player.x_mm.abs() > 248_000 || w.player.z_mm.abs() > 248_000 {
+                    let xm = w.player.x_mm as f32 * 0.001;
+                    let zm = w.player.z_mm as f32 * 0.001;
+                    if jianghu_world::macro_expansion_pad_elev(xm, zm).is_none()
+                        && !w.scene.is_on_continent_bridge(
+                            w.player.x_mm,
+                            w.player.z_mm,
+                            PLAYER_RADIUS_MM,
+                        )
+                    {
+                        let geo = jianghu_world::sample_song_macro_geology(
+                            w.scene.seed,
+                            xm.round() as i32,
+                            zm.round() as i32,
+                        );
+                        if geo.is_water {
+                            unbridged_river_ticks += 1;
+                        }
+                    }
+                }
+                if !w.horizon_nav.pathfollow_engaged
+                    && w.active_region == WorldRegionId::WuchangYellowCrane
+                {
+                    break;
+                }
+            }
+
+            assert!(
+                crossed_hongqiao,
+                "route from Qinghe north bank (0, 6_000) must physically cross Hongqiao Rainbow Bridge"
+            );
+            assert!(
+                crossed_creek_bridge,
+                "route must physically cross Open-Road Creek Stone Bridge (z ≈ 95.1 m)"
+            );
+            assert_eq!(
+                unbridged_river_ticks, 0,
+                "W6-1 spur/bridge pursuit must incur 0 unbridged river collisions"
+            );
+            assert!(
+                max_tick_step_mm <= 320,
+                "zero teleports permitted during 1.8 km overland pursuit (max tick step={max_tick_step_mm} mm)"
+            );
+            assert_eq!(
+                w.active_region,
+                WorldRegionId::WuchangYellowCrane,
+                "must arrive overland inside WuchangYellowCrane (ended at ({}, {}), region={:?})",
+                w.player.x_mm,
+                w.player.z_mm,
+                w.active_region
+            );
+            let wuchang_gate =
+                HorizonNavState::region_target_center_mm(WorldRegionId::WuchangYellowCrane);
+            let d_wuchang = isqrt_u64(
+                (i64::from(w.player.x_mm - wuchang_gate.0).pow(2)
+                    + i64::from(w.player.z_mm - wuchang_gate.1).pow(2)) as u64,
+            );
+            assert!(
+                d_wuchang <= 12_000,
+                "must halt right at Wuchang Yellow Crane approach plaza gate {:?}, dist={d_wuchang} mm",
+                wuchang_gate
+            );
+            w.state_hash()
+        };
+        assert_eq!(
+            run(),
+            run(),
+            "HorizonNavState pursuit must be 100% bit-exact deterministic"
+        );
+    }
+
+    #[test]
+    fn m2_on_foot_corner_cut_and_balanced_stop_keep_shop_and_pier_approaches_crisp() {
+        let content = ContentRegistry::default();
+
+        // 1. Qinghe Long Street `KeyS -> KeyD -> KeyW` 90° stall cut must stay <= 116 mm/tick
+        //    and finish squarely inside `in_shop_front()` (zero ice-skate overshoot!).
+        let mut q = SimWorld::new(42, 100_000, 96, &content);
+        let step_checked = |w: &mut SimWorld, mx: i16, mz: i16| {
+            let a = (w.player.x_mm, w.player.z_mm);
+            w.step(PlayerIntent {
+                move_x: mx,
+                move_z: mz,
+                ..Default::default()
+            });
+            let b = (w.player.x_mm, w.player.z_mm);
+            let d2 = a.0.abs_diff(b.0).pow(2) + a.1.abs_diff(b.1).pow(2);
+            assert!(
+                d2 <= 116 * 116,
+                "on-foot tick step exceeded 116 mm during corner cut: {a:?} -> {b:?}"
+            );
+        };
+        for _ in 0..22 {
+            if q.player.z_mm >= jianghu_world::qinghe::STREET_Z {
+                break;
+            }
+            step_checked(&mut q, 0, 1_000);
+        }
+        for _ in 0..260 {
+            if q.player.x_mm >= jianghu_world::qinghe::X - 98 {
+                break;
+            }
+            step_checked(&mut q, 1_000, 0);
+        }
+        for _ in 0..24 {
+            if q.player.z_mm <= 6_425 {
+                break;
+            }
+            step_checked(&mut q, 0, -1_000);
+        }
+        step_checked(&mut q, 0, 0);
+        assert!(
+            q.in_shop_front(),
+            "90° stall cut must land squarely inside in_shop_front(), got ({}, {})",
+            q.player.x_mm,
+            q.player.z_mm
+        );
+
+        // 2. Lin'an West Lake 124-tick West pier walk + neutral stop must stay within 20 mm of the
+        //    pre-momentum 124-tick travel (`linan::X - 124 * 114`) so `pier_step` alignment still
+        //    completes in the exact same 4 ticks (zero frame drift on boarding gangway shots!).
+        let mut l = SimWorld::new(42, 1_200, 96, &content);
+        l.step(PlayerIntent {
+            travel_region: Some(WorldRegionId::LinanWestLake as u8),
+            ..Default::default()
+        });
+        for _ in 0..124 {
+            l.step(PlayerIntent {
+                move_x: -1_000,
+                ..Default::default()
+            });
+        }
+        for _ in 0..16 {
+            l.step(PlayerIntent::default());
+        }
+        let baseline_x = jianghu_world::linan::X - 124 * 114;
+        let drift_from_baseline = (l.player.x_mm - baseline_x).abs();
+        let pier_err = (l.player.x_mm - jianghu_world::linan::PIER_X).abs();
+        let pier_align_ticks = (pier_err + jianghu_world::linan::PIER_STEP_MM - 1)
+            / jianghu_world::linan::PIER_STEP_MM;
+        assert!(
+            drift_from_baseline <= 20 && pier_align_ticks <= 4,
+            "balanced on-foot start/stop must match baseline pier alignment (<= 20 mm drift, <= 4 ticks), got drift={drift_from_baseline} mm, pier_err={pier_err} mm ({pier_align_ticks} ticks)"
+        );
+    }
+
+    #[test]
+    fn w7_simworld_unifies_supply_chain_3d_npc_nav_2f_inn_desiring_and_determinism() {
+        let content = ContentRegistry::default();
+        let mut wa = SimWorld::new(7_777, 512, 96, &content);
+        let mut wb = SimWorld::new(7_777, 512, 96, &content);
+
+        // 1. Live supply-chain coupling, Tick-0 3D poses & doorway-valid routes, indoor dwellings & carriers
+        assert!(wa.gastronomy.supply_chain_coupled);
+        assert!(wa.porter_carriers.len() >= 4);
+        assert!(
+            wa.porter_carriers
+                .iter()
+                .any(|c| c.carrier_kind == crate::supply_chain::CarrierKind::FootPorter)
+        );
+        assert!(
+            wa.porter_carriers
+                .iter()
+                .any(|c| c.carrier_kind == crate::supply_chain::CarrierKind::SanitationCarrier)
+        );
+        assert!(
+            wa.porter_carriers
+                .iter()
+                .all(|c| wa.life_sim.resident_for_agent(c.agent_idx).is_none())
+        );
+        assert!(
+            wa.life_sim
+                .households
+                .iter()
+                .all(|h| h.home_building_id.is_some())
+        );
+        for r in &wa.life_sim.residents {
+            let ai = r.agent_idx;
+            let expected_b = wa
+                .scene
+                .building_containing(wa.agents.rel_x_mm[ai], wa.agents.rel_z_mm[ai])
+                .map(|b| u16::from(b.id));
+            assert_eq!(
+                wa.agents.agent_active_building(ai),
+                expected_b,
+                "Tick-0 resident {} must have synced active_building",
+                r.name_zh
+            );
+            if !r.is_confectioner()
+                && (expected_b.is_some()
+                    || matches!(
+                        r.target_venue,
+                        crate::life_sim::TownVenue::HousingWest
+                            | crate::life_sim::TownVenue::HousingEast
+                            | crate::life_sim::TownVenue::PublicBathhouse
+                            | crate::life_sim::TownVenue::WatermillGranary
+                            | crate::life_sim::TownVenue::TextileWorkshop
+                            | crate::life_sim::TownVenue::WaziTheater
+                            | crate::life_sim::TownVenue::WinehouseInn2F
+                    ))
+            {
+                assert!(
+                    !r.nav_path.is_empty(),
+                    "Tick-0 indoor/cutaway resident {} must start with a doorway-valid 3D nav_path",
+                    r.name_zh
+                );
+            }
+        }
+
+        // 2. Step both worlds identically across 600 ticks (shichen & 90-tick desiring sync + 180-tick ontology sync)
+        for _ in 0..600 {
+            wa.step(PlayerIntent::default());
+            wb.step(PlayerIntent::default());
+        }
+        assert_eq!(
+            wa.state_hash(),
+            wb.state_hash(),
+            "Wave-7 unified SimWorld must remain bit-exact deterministic"
+        );
+        assert!(wa.desiring_steps_total >= 6);
+        assert!(wa.npc_nav.paths_planned_total > 0);
+        assert_eq!(wa.ontology_supply.total_bullwhip_overshoots, 0);
+        assert!(wa.ontology_supply.total_crafted_finished > 0);
+
+        // 3. Autonomous 2F stair ascent via REAL `SimWorld::step` ticks (zero manual x += 45!):
+        //    Trigger nighttime bedtime so `朱行商` (bound to `WinehouseInn2F`) autonomously walks
+        //    through `清河酒楼`'s doorway, climbs `StairDef`, and reaches `floor_level == 1, elev >= 3_450`!
+        let (guest_ri, guest_agent) = wa
+            .life_sim
+            .residents
+            .iter()
+            .enumerate()
+            .find(|(_, r)| r.home_venue == crate::life_sim::TownVenue::WinehouseInn2F)
+            .map(|(ri, r)| (ri, r.agent_idx))
+            .expect("2F inn guest");
+        // Station `朱行商` outside `清河酒楼` main south doorway apron & advance to night (`shichen 10`)
+        wa.agents.rel_x_mm[guest_agent] = -3_500;
+        wa.agents.rel_z_mm[guest_agent] = 2_600;
+        wa.agents.vel_x_mm[guest_agent] = 0;
+        wa.agents.vel_z_mm[guest_agent] = 0;
+        wa.agents.sync_agent_3d_pose(guest_agent, &wa.scene);
+        wa.life_sim.residents[guest_ri].dwell_ticks = 0;
+        wa.life_sim.residents[guest_ri].wp_idx = wa.life_sim.residents[guest_ri].wp_len;
+        wa.life_sim.residents[guest_ri].nav_path = crate::npc_nav::NpcPath3d::default();
+        wa.set_solar_clock(1, 0.85);
+        let mut reached_2f = false;
+        for _ in 0..2_400 {
+            wa.step(PlayerIntent::default());
+            if wa.agents.agent_floor_level(guest_agent) == 1
+                && wa.agents.agent_elevation_mm(guest_agent) >= 3_450
+                && wa.agents.agent_active_building(guest_agent) == Some(0)
+            {
+                reached_2f = true;
+                break;
+            }
+        }
+        assert!(
+            reached_2f,
+            "朱行商 must autonomously enter 清河酒楼 and climb stairs to 2F via real SimWorld::step (pos=({},{}), floor={}, elev={}, bldg={:?}, goal={:?}, wp={}/{})",
+            wa.agents.rel_x_mm[guest_agent],
+            wa.agents.rel_z_mm[guest_agent],
+            wa.agents.agent_floor_level(guest_agent),
+            wa.agents.agent_elevation_mm(guest_agent),
+            wa.agents.agent_active_building(guest_agent),
+            wa.life_sim.residents[guest_ri].goal,
+            wa.life_sim.residents[guest_ri].nav_path.idx,
+            wa.life_sim.residents[guest_ri].nav_path.len,
+        );
+        assert!(wa.npc_nav.stair_transitions_total >= 1);
+    }
+
+    #[test]
+    fn w7b_wildlife_spawns_and_patrols_stay_strictly_outside_all_buildings() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(7_702, 512, 96, &content);
+
+        // 1. At Tick 0, every wildling must spawn >= 4.0 m outside every Qinghe building & farmhouse
+        //    and strictly off the urban market avenue (`x in -64..64 m, z in 2.0..10.5 m`).
+        let mut wildling_indices = Vec::new();
+        let mut violations = Vec::new();
+        for i in 0..w.agents.tier0_count {
+            let fac = Faction::from_u8(w.agents.faction[i]);
+            if !fac.is_wildling() {
+                continue;
+            }
+            wildling_indices.push(i);
+            let x = w.agents.rel_x_mm[i];
+            let z = w.agents.rel_z_mm[i];
+            if w.agents.agent_active_building(i).is_some()
+                || point_near_any_building(&w.scene, x, z, 4_000)
+                || ((-64_000..=64_000).contains(&x) && (2_000..=10_500).contains(&z))
+            {
+                violations.push(format!("wildling {i} ({fac:?}) at ({x},{z})"));
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "wildlings spawned within 4.0 m of building/farmhouse or on urban street: {}",
+            violations.join("; ")
+        );
+        assert!(
+            wildling_indices.len() >= 25,
+            "expected full Qinghe wildlife roster, got {}",
+            wildling_indices.len()
+        );
+
+        // 2. Adversarially test a fleeing deer right beside `清泉混堂` doorway — hard exclusion must
+        //    keep it strictly outside the building footprint!
+        let deer_idx = wildling_indices
+            .iter()
+            .copied()
+            .find(|&i| Faction::from_u8(w.agents.faction[i]) == Faction::WildlingDeer)
+            .expect("sika deer");
+        w.agents.rel_x_mm[deer_idx] = -20_800;
+        w.agents.rel_z_mm[deer_idx] = 42_500; // right outside 清泉混堂 south door (`z=41_600`)
+        w.agents.ai_state[deer_idx] = AI_FLEE;
+
+        // 3. Simulate 1,800 live ticks and assert ZERO wildlings ever step inside any building!
+        for tick in 0..1_800u32 {
+            w.step(PlayerIntent::default());
+            for &i in &wildling_indices {
+                let x = w.agents.rel_x_mm[i];
+                let z = w.agents.rel_z_mm[i];
+                assert!(
+                    w.scene.building_containing(x, z).is_none()
+                        && w.agents.agent_active_building(i).is_none(),
+                    "tick {tick}: wildling {i} ({:?}) entered a building footprint at ({x},{z})",
+                    Faction::from_u8(w.agents.faction[i])
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn w7b_staggered_need_cadence_ticks_latrine_and_theater_within_60s_living_day_tour() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(42, 512, 96, &content);
+        // Simulate 60.0s @ 30fps (1,800 frames × 2 sim substeps = 3,600 ticks, solar 0.24 -> 0.79)
+        for frame in 0..1_800u32 {
+            let solar = 0.24 + (0.55 * (frame as f32 / 1_800.0));
+            w.set_solar_clock(1, solar);
+            w.step(PlayerIntent::default());
+            w.step(PlayerIntent::default());
+        }
+        assert_eq!(w.life_sim.total_street_relief_violations, 0);
+        assert!(
+            w.life_sim.total_toiletry_visits_live >= 1,
+            "staggered bladder cadence must produce >= 1 live latrine visit during 60s day tour, got {}",
+            w.life_sim.total_toiletry_visits_live
+        );
+        assert!(
+            w.life_sim.total_theater_visits_live >= 1,
+            "staggered leisure cadence must produce >= 1 live theater visit during 60s day tour, got {}",
+            w.life_sim.total_theater_visits_live
+        );
     }
 }

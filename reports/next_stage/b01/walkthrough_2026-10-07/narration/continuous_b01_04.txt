@@ -1,1 +1,0 @@
-A fixed seed drives the source skill hit chance through the existing actor-local random stream. On contact, the reducer applies fixed-median damage divided by five, then the defender's shield, poise loss, and the sixty-tick stun candidate. This is one success trace, not a hit-rate sample.

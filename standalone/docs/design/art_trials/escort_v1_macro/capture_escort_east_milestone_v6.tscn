@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/escort_v1_macro/capture_escort_east_milestone_v6.gd" id="1_script"]
-
-[node name="CaptureEscortEastMilestoneV6" type="Node"]
-script = ExtResource("1_script")

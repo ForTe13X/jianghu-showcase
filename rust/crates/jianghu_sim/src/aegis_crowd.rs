@@ -74,12 +74,15 @@ impl SafeCrowdVelocity {
 }
 
 /// Neighbor kinematics snapshot passed into the fixed-point ISO/TS 15066 SSM constraint builder.
+/// `extra_radius_mm` expands personal-space & predictive lateral crowd-parting corridors for
+/// sprinting heroes (`~260 mm`) and galloping Northern Song warhorses (`~1_080 mm`, `MOT-05`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NeighborPedestrian {
     pub x_mm: i32,
     pub z_mm: i32,
     pub vx_mm: i32,
     pub vz_mm: i32,
+    pub extra_radius_mm: i32,
 }
 
 /// Linearized fixed-point half-space velocity barrier constraint:
@@ -111,6 +114,9 @@ impl AegisCrowdShield {
     pub const BODY_RADIUS_MM: i32 = 340;
     /// Static safety margin (`140 mm` -> `820 mm` target center-to-center personal space).
     pub const PERSONAL_SPACE_MM: i32 = 820;
+    /// Tighter doorway passing separation (`680 mm` = 2× body radius) so two NPCs never jam inside
+    /// `>= 1,400 mm` Song building doorways while maintaining strict zero-clipping clearance.
+    pub const DOORWAY_PERSONAL_SPACE_MM: i32 = 680;
     /// Reaction/stopping lookahead horizon in milliseconds (`240 ms`).
     pub const SSM_REACT_MS: i64 = 240;
 
@@ -127,10 +133,68 @@ impl AegisCrowdShield {
         solid_walls: &[SolidBox2dMm],
         metrics: &mut AegisCrowdMetrics,
     ) -> SafeCrowdVelocity {
+        Self::project_safe_velocity_with_margin(
+            ax_mm,
+            az_mm,
+            desire_vx_mm,
+            desire_vz_mm,
+            max_speed_mm,
+            Self::PERSONAL_SPACE_MM,
+            neighbors,
+            solid_walls,
+            metrics,
+        )
+    }
+
+    /// Wave-7 (`L8`) doorway-aware CBF projection relaxing personal space from `820 mm` down to
+    /// `680 mm` (`2 × BODY_RADIUS_MM`) inside doorway thresholds so entering/exiting residents
+    /// smoothly pass each other through `>= 1,400 mm` Song doorways without deadlocking.
+    #[allow(clippy::too_many_arguments)]
+    pub fn project_safe_velocity_doorway_aware(
+        ax_mm: i32,
+        az_mm: i32,
+        desire_vx_mm: i32,
+        desire_vz_mm: i32,
+        max_speed_mm: i32,
+        in_doorway: bool,
+        neighbors: &[NeighborPedestrian],
+        solid_walls: &[SolidBox2dMm],
+        metrics: &mut AegisCrowdMetrics,
+    ) -> SafeCrowdVelocity {
+        let personal_space = if in_doorway {
+            Self::DOORWAY_PERSONAL_SPACE_MM
+        } else {
+            Self::PERSONAL_SPACE_MM
+        };
+        Self::project_safe_velocity_with_margin(
+            ax_mm,
+            az_mm,
+            desire_vx_mm,
+            desire_vz_mm,
+            max_speed_mm,
+            personal_space,
+            neighbors,
+            solid_walls,
+            metrics,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn project_safe_velocity_with_margin(
+        ax_mm: i32,
+        az_mm: i32,
+        desire_vx_mm: i32,
+        desire_vz_mm: i32,
+        max_speed_mm: i32,
+        personal_space_mm: i32,
+        neighbors: &[NeighborPedestrian],
+        solid_walls: &[SolidBox2dMm],
+        metrics: &mut AegisCrowdMetrics,
+    ) -> SafeCrowdVelocity {
         let mut constraints = [HalfSpaceCbf::default(); MAX_ACTIVE_CBF_CONSTRAINTS];
         let mut c_len = 0usize;
 
-        // 1. Moving-pedestrian ISO/TS 15066 Speed & Separation Monitoring (`SSM`) half-spaces
+        // 1. Moving-pedestrian & Warhorse/Hero ISO/TS 15066 Speed & Separation Monitoring (`SSM`) half-spaces
         for nb in neighbors {
             if c_len >= MAX_ACTIVE_CBF_CONSTRAINTS {
                 break;
@@ -138,14 +202,101 @@ impl AegisCrowdShield {
             let rx = i64::from(ax_mm - nb.x_mm);
             let rz = i64::from(az_mm - nb.z_mm);
             let d2 = (rx * rx + rz * rz) as u64;
-            if d2 == 0 || d2 > 2_400 * 2_400 {
+            let extra_r = i64::from(nb.extra_radius_mm.max(0));
+            let detect_r: i64 = if extra_r >= 600 {
+                9_000
+            } else if extra_r > 0 {
+                4_200
+            } else {
+                2_400
+            };
+            if d2 == 0 || d2 > (detect_r * detect_r) as u64 {
                 continue;
             }
             let dist = isqrt_u64(d2).max(1) as i64;
-            let clear_mm = (dist as i32) - Self::BODY_RADIUS_MM * 2;
+            let clear_mm = (dist as i32) - (Self::BODY_RADIUS_MM * 2 + nb.extra_radius_mm.max(0));
             if metrics.min_pair_clearance_mm == 0 || clear_mm < metrics.min_pair_clearance_mm {
                 metrics.min_pair_clearance_mm = clear_mm;
             }
+
+            if extra_r > 0 {
+                let nb_spd2 = (i64::from(nb.vx_mm) * i64::from(nb.vx_mm)
+                    + i64::from(nb.vz_mm) * i64::from(nb.vz_mm))
+                    as u64;
+                let nb_spd = isqrt_u64(nb_spd2) as i64;
+                let safe_corridor = i64::from(personal_space_mm) + extra_r;
+                if nb_spd >= 1_800 {
+                    // Predictive closing-speed lateral step-aside (`MOT-05`): push perpendicularly
+                    // off the warhorse/hero's travel corridor well before impact!
+                    let ahead_mm = (rx * i64::from(nb.vx_mm) + rz * i64::from(nb.vz_mm)) / nb_spd;
+                    let px_q14 = ((-i64::from(nb.vz_mm) * 16_384) / nb_spd) as i32;
+                    let pz_q14 = ((i64::from(nb.vx_mm) * 16_384) / nb_spd) as i32;
+                    let lat_mm = (rx * i64::from(px_q14) + rz * i64::from(pz_q14)) / 16_384;
+                    if ahead_mm >= -600
+                        && ahead_mm <= detect_r
+                        && lat_mm.abs() < safe_corridor + 380
+                    {
+                        let mut side_sign: i32 = if lat_mm > 40 {
+                            1
+                        } else if lat_mm < -40 {
+                            -1
+                        } else if ((ax_mm ^ az_mm) & 1) == 0 {
+                            1
+                        } else {
+                            -1
+                        };
+                        // Check solid walls on the chosen flank so townsfolk never step into a wall.
+                        let side_blocked = |s: i32| {
+                            let tx = ax_mm + ((i64::from(px_q14 * s) * 1_250) / 16_384) as i32;
+                            let tz = az_mm + ((i64::from(pz_q14 * s) * 1_250) / 16_384) as i32;
+                            solid_walls.iter().any(|w| {
+                                tx >= w.min_x_mm - 420
+                                    && tx <= w.max_x_mm + 420
+                                    && tz >= w.min_z_mm - 420
+                                    && tz <= w.max_z_mm + 420
+                            })
+                        };
+                        if side_blocked(side_sign) && !side_blocked(-side_sign) {
+                            side_sign = -side_sign;
+                        }
+                        let tta_ms = ((ahead_mm.max(220) * 1_000) / nb_spd).clamp(180, 1_400);
+                        let signed_lat = lat_mm * i64::from(side_sign);
+                        let deficit_mm = (safe_corridor + 180 - signed_lat).max(0);
+                        let req_v_lat = ((deficit_mm * 1_000) / tta_ms + 550)
+                            .clamp(450, i64::from(max_speed_mm))
+                            as i32;
+                        constraints[c_len] = HalfSpaceCbf {
+                            nx_q14: px_q14 * side_sign,
+                            nz_q14: pz_q14 * side_sign,
+                            min_vn_mm: req_v_lat,
+                            is_wall: false,
+                        };
+                        c_len += 1;
+                        if c_len >= MAX_ACTIVE_CBF_CONSTRAINTS {
+                            break;
+                        }
+                    }
+                }
+                if dist < safe_corridor + 320 {
+                    let nx_q14 = ((rx * 16_384) / dist) as i32;
+                    let nz_q14 = ((rz * 16_384) / dist) as i32;
+                    let nb_vn = (i64::from(nb.vx_mm) * i64::from(nx_q14)
+                        + i64::from(nb.vz_mm) * i64::from(nz_q14))
+                        / 16_384;
+                    let h_mm = dist - safe_corridor;
+                    let min_vn = (nb_vn.max(0) - (h_mm * 3))
+                        .clamp(-max_speed_mm as i64, max_speed_mm as i64);
+                    constraints[c_len] = HalfSpaceCbf {
+                        nx_q14,
+                        nz_q14,
+                        min_vn_mm: min_vn as i32,
+                        is_wall: false,
+                    };
+                    c_len += 1;
+                }
+                continue;
+            }
+
             // Unit normal pointing from neighbor -> self in Q14 (`16_384 = 1.0`)
             let nx_q14 = ((rx * 16_384) / dist) as i32;
             let nz_q14 = ((rz * 16_384) / dist) as i32;
@@ -155,7 +306,7 @@ impl AegisCrowdShield {
                 + i64::from(nb.vz_mm) * i64::from(nz_q14))
                 / 16_384;
             let closing_bonus = (nb_vn.max(0) * Self::SSM_REACT_MS) / 1_000;
-            let safe_d = i64::from(Self::PERSONAL_SPACE_MM) + closing_bonus.min(720);
+            let safe_d = i64::from(personal_space_mm) + closing_bonus.min(720);
             let h_mm = dist - safe_d;
             // CBF condition: `v_self · n >= v_nb · n - alpha * h` (alpha = 2.5 s^-1 -> `* 5 / 2`)
             let min_vn = (nb_vn - (h_mm * 5) / 2).clamp(-max_speed_mm as i64, max_speed_mm as i64);
@@ -573,6 +724,7 @@ mod tests {
                 z_mm: bz,
                 vx_mm: -1_600,
                 vz_mm: 0,
+                ..Default::default()
             }];
             let safe = AegisCrowdShield::project_safe_velocity(
                 ax,
@@ -614,6 +766,7 @@ mod tests {
             z_mm: 520,
             vx_mm: 0,
             vz_mm: -1_400,
+            ..Default::default()
         }];
         let safe = AegisCrowdShield::project_safe_velocity(
             0,

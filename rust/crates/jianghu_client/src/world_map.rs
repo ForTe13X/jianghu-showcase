@@ -1576,7 +1576,7 @@ pub struct WorldMapState {
     pub filter: MapCategory,
     pub tier_filter: CoverageTierFilter,
     pub selected_landmark: Option<usize>,
-    pub pinned_landmark: Option<usize>,
+    pub pinned_landmark: Option<WorldRegionId>,
     pub selected_circuit: Option<usize>,
     pub selected_quest: Option<usize>,
     dragging: bool,
@@ -1602,7 +1602,7 @@ impl Default for WorldMapState {
             filter: MapCategory::All,
             tier_filter: CoverageTierFilter::All,
             selected_landmark: Some(11), // Default showcase focus: Desert Crescent Oasis (`瀚海月牙泉`)
-            pinned_landmark: Some(11),
+            pinned_landmark: None,
             selected_circuit: Some(0),
             selected_quest: None,
             dragging: false,
@@ -3112,14 +3112,8 @@ pub fn handle_world_map_input(
                     map.open = false;
                     consumed_click = true;
                 }
-                if nav.is_some()
-                    && let Some(sel) = map.selected_landmark
-                {
-                    map.pinned_landmark = if map.pinned_landmark == Some(sel) {
-                        None
-                    } else {
-                        Some(sel)
-                    };
+                if nav.is_some() {
+                    let _ = toggle_pinned_horizon_region(&mut map, empire_mode);
                     consumed_click = true;
                 }
                 if travel.is_some() {
@@ -3145,7 +3139,6 @@ pub fn handle_world_map_input(
             for (node, tf, vis, lp) in &landmark_q {
                 if *vis != Visibility::Hidden && node.contains_point(*tf, pc) {
                     map.selected_landmark = Some(lp.0);
-                    map.pinned_landmark = Some(lp.0);
                     let lm = REGIONAL_LANDMARKS[lp.0];
                     map.target_pan_m = Vec2::new(lm.x_m, lm.z_m);
                     consumed_click = true;
@@ -3714,10 +3707,21 @@ pub fn update_world_map_ui(
     }
 
     // Update Vermilion Dashed Courier Route Line (`驿路导航`)
-    let route_endpoints = if !empire_mode && let Some(pin_idx) = map.pinned_landmark {
-        let lm = REGIONAL_LANDMARKS[pin_idx.min(REGIONAL_LANDMARKS.len() - 1)];
-        Some((project_reg(hero_x, hero_z), project_reg(lm.x_m, lm.z_m)))
-    } else if empire_mode && let Some(c_idx) = map.selected_circuit {
+    let route_endpoints = if !empire_mode && let Some(pin_reg) = map.pinned_landmark {
+        let (tx_m, tz_m) =
+            if let Some(lm) = REGIONAL_LANDMARKS.iter().find(|lm| lm.region == pin_reg) {
+                (lm.x_m, lm.z_m)
+            } else {
+                let (ax_mm, az_mm) = region_horizon_anchor_mm(pin_reg);
+                (ax_mm as f32 * 0.001, az_mm as f32 * 0.001)
+            };
+        Some((project_reg(hero_x, hero_z), project_reg(tx_m, tz_m)))
+    } else if empire_mode
+        && let Some(c_idx) = map
+            .pinned_landmark
+            .map(region_to_circuit_idx)
+            .or(map.selected_circuit)
+    {
         let c_idx = c_idx.min(SONG_CIRCUITS.len() - 1);
         let c = SONG_CIRCUITS[c_idx];
         let anchor = survey_pack
@@ -4289,10 +4293,11 @@ pub fn update_world_map_ui(
                 }
             };
         } else if c_nav.is_some() {
-            text.0 = if map.pinned_landmark == map.selected_landmark && !empire_mode {
-                locale.0.pick("取消", "Clear")
+            let cur_target = current_selected_region(&map, empire_mode);
+            text.0 = if map.pinned_landmark.is_some() && map.pinned_landmark == cur_target {
+                locale.0.pick("取消天际引标", "Clear Horizon")
             } else {
-                locale.0.pick("导航", "Route")
+                locale.0.pick("天际引标 · 寻路", "Lock Horizon")
             };
         } else if c_travel.is_some() {
             text.0 = if empire_mode {
@@ -4359,6 +4364,66 @@ pub fn update_world_map_ui(
             }
         }
     }
+}
+
+/// Resolves the canonical world-space center `(x_mm, z_mm)` for any of the 31 playable
+/// `WorldRegionId`s directly from `jianghu_world::RegionRegistry::canonical()`.
+pub fn region_horizon_anchor_mm(region: WorldRegionId) -> (i32, i32) {
+    static ANCHORS: std::sync::OnceLock<[(i32, i32); 31]> = std::sync::OnceLock::new();
+    let table = ANCHORS.get_or_init(|| {
+        let mut arr = [(0i32, 0i32); 31];
+        let reg = jianghu_world::RegionRegistry::canonical();
+        for desc in &reg.descriptors {
+            if let Some(wr) = desc.world_region {
+                let idx = wr as usize;
+                if idx < arr.len() {
+                    arr[idx] = desc.anchor_mm;
+                }
+            }
+        }
+        arr
+    });
+    table.get(region as usize).copied().unwrap_or((0, 0))
+}
+
+/// Maps a legacy `REGIONAL_LANDMARKS` index to its `WorldRegionId`.
+#[inline]
+pub fn regional_landmark_region(idx: usize) -> Option<WorldRegionId> {
+    REGIONAL_LANDMARKS.get(idx).map(|lm| lm.region)
+}
+
+/// Resolves the currently highlighted `WorldRegionId` in either 23-circuit Empire mode
+/// (quest pin or circuit target) or Regional scroll mode (`REGIONAL_LANDMARKS`).
+#[inline]
+pub fn current_selected_region(map: &WorldMapState, empire_mode: bool) -> Option<WorldRegionId> {
+    if empire_mode {
+        if let Some(q_idx) = map.selected_quest {
+            Some(EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)].region)
+        } else {
+            map.selected_circuit
+                .map(|c_idx| circuit_fast_travel_target(c_idx.min(22) as u8).0)
+        }
+    } else {
+        map.selected_landmark
+            .and_then(|sel| REGIONAL_LANDMARKS.get(sel.min(REGIONAL_LANDMARKS.len() - 1)))
+            .map(|lm| lm.region)
+    }
+}
+
+/// Locks or clears `WorldMapState::pinned_landmark` for the currently selected region
+/// without triggering fast-travel teleportation.
+#[inline]
+pub fn toggle_pinned_horizon_region(
+    map: &mut WorldMapState,
+    empire_mode: bool,
+) -> Option<WorldRegionId> {
+    let cand = current_selected_region(map, empire_mode)?;
+    map.pinned_landmark = if map.pinned_landmark == Some(cand) {
+        None
+    } else {
+        Some(cand)
+    };
+    map.pinned_landmark
 }
 
 #[cfg(test)]
@@ -4719,5 +4784,48 @@ mod tests {
                 "raw English word leaked into UiLocale::Zh string: `{sample}`"
             );
         }
+    }
+
+    #[test]
+    fn w6_world_map_locks_all_31_horizon_landmarks_without_teleport() {
+        for reg in WorldRegionId::ALL {
+            let (ax, az) = region_horizon_anchor_mm(reg);
+            assert!(
+                ax.abs() <= 11_800_000 && az.abs() <= 11_800_000,
+                "region {reg:?} horizon anchor ({ax}, {az}) must lie inside playable continent"
+            );
+        }
+        assert_eq!(
+            region_horizon_anchor_mm(WorldRegionId::WuchangYellowCrane),
+            (-400_000, 1_750_000)
+        );
+
+        let mut map = WorldMapState::default();
+        assert_eq!(map.pinned_landmark, None);
+
+        // Lock WuchangYellowCrane in 23-circuit Empire mode (Circuit 15) without fast-travel teleport
+        map.zoom = 0.42;
+        map.selected_quest = None;
+        map.selected_circuit = Some(15);
+        assert_eq!(
+            current_selected_region(&map, true),
+            Some(WorldRegionId::WuchangYellowCrane)
+        );
+        assert_eq!(
+            toggle_pinned_horizon_region(&mut map, true),
+            Some(WorldRegionId::WuchangYellowCrane)
+        );
+        assert_eq!(map.pinned_landmark, Some(WorldRegionId::WuchangYellowCrane));
+        // Clicking again clears the horizon lock cleanly
+        assert_eq!(toggle_pinned_horizon_region(&mut map, true), None);
+        assert_eq!(map.pinned_landmark, None);
+
+        // Regional mode lock & clear also resolve WorldRegionId directly
+        map.zoom = 1.25;
+        map.selected_landmark = Some(0);
+        let expected_reg = regional_landmark_region(0);
+        assert!(expected_reg.is_some());
+        assert_eq!(toggle_pinned_horizon_region(&mut map, false), expected_reg);
+        assert_eq!(map.pinned_landmark, expected_reg);
     }
 }

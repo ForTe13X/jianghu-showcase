@@ -25,6 +25,13 @@ use crate::{
     world_render::{HarborJunkVis, OverworldGroundSlab, RegionEntityScope},
 };
 
+/// Hero scale for Wuchang's towering Yellow Crane main pagoda (`20.9 m * 1.35 ~= 28.2 m`) so
+/// the `320..190 m` horizon skyline proxy dissolves seamlessly into the real 3D landmark (`V5b`).
+pub const WUCHANG_YELLOW_CRANE_PAGODA_SCALE: f32 = 1.35;
+/// Local XZ offset `(dx_m, dz_m)` of Wuchang's `1.35×` Yellow Crane Pagoda relative to the city
+/// anchor `(-400, 1750)`, keeping `>= 3.2 m` clean clearance north of the M102 cutaway hall (`V2b`).
+pub const WUCHANG_YELLOW_CRANE_PAGODA_OFFSET_XZ_M: (f32, f32) = (-11.5, -28.5);
+
 const JINGDEZHEN_TREES: &[(f32, f32, u8, f32, f32)] = &[
     (-22.0f32, 11.0f32, 3u8, 1.50f32, 0.4f32),
     (22.0, 11.0, 3, 1.52, 2.1),
@@ -432,12 +439,14 @@ pub fn spawn_wave5a_single_region(
             Transform::from_xyz(cx + 0.5, cy + 0.04, cz - 3.5)
                 .with_rotation(Quat::from_rotation_y(0.16)),
         ));
-        // Towering 3-tier Yellow Crane main pagoda behind on Snake Hill bluff!
+        // Towering 3-tier Yellow Crane main pagoda behind on Snake Hill bluff (`~28.2 m`, `V5b`/`V2b`)!
+        let (pagoda_dx, pagoda_dz) = WUCHANG_YELLOW_CRANE_PAGODA_OFFSET_XZ_M;
         commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(reg),
             WorldAssetRoot(tex.glb_m69_leifeng_pagoda.clone()),
-            Transform::from_xyz(cx - 11.5, cy + 0.04, cz - 17.5).with_scale(Vec3::splat(0.76)),
+            Transform::from_xyz(cx + pagoda_dx, cy + 0.04, cz + pagoda_dz)
+                .with_scale(Vec3::splat(WUCHANG_YELLOW_CRANE_PAGODA_SCALE)),
         ));
         commands.spawn((
             OverworldGroundSlab,
@@ -660,5 +669,50 @@ pub fn spawn_wave5a_single_region(
                 .with_rotation(Quat::from_rotation_y(-yaw))
                 .with_scale(Vec3::splat(stature)),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v5b_wuchang_yellow_crane_pagoda_scale_matches_skyline_monument() {
+        const {
+            assert!(WUCHANG_YELLOW_CRANE_PAGODA_SCALE >= 1.30);
+        }
+        let approx_height_m = 20.9_f32 * WUCHANG_YELLOW_CRANE_PAGODA_SCALE;
+        assert!(
+            approx_height_m >= 27.5,
+            "Wuchang Yellow Crane real 3D pagoda must reach >= 27.5m (got {approx_height_m:.2}m)"
+        );
+    }
+
+    #[test]
+    fn v2b_wuchang_yellow_crane_pagoda_footprint_clears_m102_cutaway_interior() {
+        let interior = jianghu_world::build_macro_city_interior(WorldRegionId::WuchangYellowCrane)
+            .expect("Wuchang M102 cutaway interior");
+        let (dx, dz) = WUCHANG_YELLOW_CRANE_PAGODA_OFFSET_XZ_M;
+        let pagoda_x = -400.0_f32 + dx;
+        let pagoda_z = 1_750.0_f32 + dz;
+        // `glb_m69_leifeng_pagoda` base plinth is 11.3 × 11.3 m at scale 1.0 -> half-width 7.63 m at 1.35×
+        let half_w = 11.3_f32 * 0.5 * WUCHANG_YELLOW_CRANE_PAGODA_SCALE;
+        let p_min_x = pagoda_x - half_w;
+        let p_max_x = pagoda_x + half_w;
+        let p_min_z = pagoda_z - half_w;
+        let p_max_z = pagoda_z + half_w;
+
+        let b_min_x = interior.footprint_min_x_mm as f32 / 1_000.0;
+        let b_max_x = interior.footprint_max_x_mm as f32 / 1_000.0;
+        let b_min_z = interior.footprint_min_z_mm as f32 / 1_000.0;
+        let b_max_z = interior.footprint_max_z_mm as f32 / 1_000.0;
+
+        let sep_x = (p_min_x - b_max_x).max(b_min_x - p_max_x).max(0.0);
+        let sep_z = (p_min_z - b_max_z).max(b_min_z - p_max_z).max(0.0);
+        let clearance_m = sep_x.hypot(sep_z);
+        assert!(
+            clearance_m >= 2.5,
+            "Wuchang 1.35x Yellow Crane Pagoda plinth ({p_min_x:.2}..{p_max_x:.2}, {p_min_z:.2}..{p_max_z:.2}) must maintain >= 2.5m clearance from M102 interior ({b_min_x:.2}..{b_max_x:.2}, {b_min_z:.2}..{b_max_z:.2}), got {clearance_m:.2}m"
+        );
     }
 }

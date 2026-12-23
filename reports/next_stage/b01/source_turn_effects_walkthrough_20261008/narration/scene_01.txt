@@ -1,1 +1,0 @@
-This chapter reviews the detached B zero one source-turn candidate. The selected mapping uses thirty realtime ticks for each legacy turn. Godot's in-game viewport supplies every image, and the open three by three arena remains an isolated test fixture.

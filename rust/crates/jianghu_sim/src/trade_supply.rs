@@ -432,6 +432,44 @@ impl EmpireTradeSupplyState {
         }
     }
 
+    /// Wave-7 (`M115`): Receives real cargo delivered by an `empire_transit::ImperialConvoy`,
+    /// adjusting stock, import/export trade balance, 2% `过税` transit duty, and dynamic scarcity prices.
+    pub fn receive_convoy_cargo(
+        &mut self,
+        commodity: MacroCommodity,
+        qty: u16,
+        is_export: bool,
+    ) -> u64 {
+        if qty == 0 {
+            return 0;
+        }
+        let idx = commodity as usize;
+        let moved = if is_export {
+            let take = qty.min(self.stock[idx]);
+            self.stock[idx] -= take;
+            take
+        } else {
+            let cap = self.target_par[idx].saturating_mul(2).max(60);
+            let room = cap.saturating_sub(self.stock[idx]);
+            let add = qty.min(room);
+            self.stock[idx] += add;
+            add
+        };
+        if moved == 0 {
+            return 0;
+        }
+        let val = u64::from(moved) * u64::from(commodity.base_price_wen());
+        if is_export {
+            self.export_value_wen = self.export_value_wen.saturating_add(val);
+        } else {
+            self.import_value_wen = self.import_value_wen.saturating_add(val);
+        }
+        let duty = (val * 2 / 100).max(1);
+        self.commercial_tax_treasury_wen = self.commercial_tax_treasury_wen.saturating_add(duty);
+        self.recompute_price_elasticity();
+        val
+    }
+
     pub fn trade_balance_wen(&self) -> i64 {
         self.export_value_wen as i64 - self.import_value_wen as i64
     }

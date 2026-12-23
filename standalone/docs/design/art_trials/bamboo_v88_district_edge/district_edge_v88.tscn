@@ -1,7 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v88_district_edge/district_edge_v88.gd" id="1_script"]
-
-[node name="DistrictEdgeV88" type="Node2D"]
-script = ExtResource("1_script")
-metadata/preview_only = true

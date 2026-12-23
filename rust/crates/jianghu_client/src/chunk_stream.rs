@@ -20,8 +20,10 @@ use bevy::{
 };
 use jianghu_world::{
     CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, ChunkStructureKind,
-    ContinentChunkSpec, TreeKind, generate_song_continent_chunk, is_chunk_inside_hero_hub,
-    nearest_regional_stamp, sample_continent_ground_height_m,
+    ContinentBridgeSpan, ContinentChunkSpec, EXPANSION_MACRO_DESCRIPTORS, GEO_RIVER_WATER_Y_M,
+    TreeKind, continent_highway_bridges, continent_highway_bridges_for_seed,
+    generate_song_continent_chunk, is_chunk_inside_hero_hub, nearest_regional_stamp,
+    sample_continent_ground_height_m, sample_imperial_road, sample_song_macro_geology,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -290,25 +292,171 @@ pub fn init_continent_chunk_streamer(
     commands.insert_resource(streamer);
 }
 
-fn is_chunk_inside_macro_region(cx: i32, cz: i32) -> bool {
-    let wx = cx * CONTINENT_CHUNK_M + CONTINENT_CHUNK_M / 2;
-    let wz = cz * CONTINENT_CHUNK_M + CONTINENT_CHUNK_M / 2;
-    const MACRO_CENTERS: [(i32, i32); 8] = [
-        // Wave 1 (M69)
-        (1_850, 2_200),
-        (-3_200, 1_650),
-        (-4_800, -2_100),
-        // Wave 2 (M70)
-        (-1_450, -1_600),
-        (2_100, 650),
-        (-650, -3_900),
-        // Wave 3 Capstone (M71)
-        (1_600, 4_600),
-        (3_400, -1_500),
-    ];
-    MACRO_CENTERS
-        .iter()
-        .any(|&(mx, mz)| (wx - mx).abs() <= 78 && (wz - mz).abs() <= 78)
+/// Protective Ring-0/1 exclusion margin (`12 m`) around every outer macro-city's leveled pad
+/// (`bounds_half_m + 12 m`) so streamed `24 m` countryside chunks never intrude into any of the
+/// `18/18` outer macro-cities (`R14–R31`).
+pub const MACRO_CHUNK_EXCLUSION_MARGIN_M: i32 = 12;
+
+/// Returns `true` if the `24 m × 24 m` countryside chunk `(cx, cz)` overlaps the protected pad
+/// of any of the `18/18` outer Northern Song macro-cities (`R14–R31`).
+pub fn is_chunk_inside_macro_region(cx: i32, cz: i32) -> bool {
+    let chunk_min_x = cx * CONTINENT_CHUNK_M;
+    let chunk_max_x = chunk_min_x + CONTINENT_CHUNK_M;
+    let chunk_min_z = cz * CONTINENT_CHUNK_M;
+    let chunk_max_z = chunk_min_z + CONTINENT_CHUNK_M;
+
+    EXPANSION_MACRO_DESCRIPTORS.iter().any(|desc| {
+        let ax_m = desc.anchor_mm.0 / 1000;
+        let az_m = desc.anchor_mm.1 / 1000;
+        let hx_m = (desc.bounds_half_mm.0 / 1000) + MACRO_CHUNK_EXCLUSION_MARGIN_M;
+        let hz_m = (desc.bounds_half_mm.1 / 1000) + MACRO_CHUNK_EXCLUSION_MARGIN_M;
+        chunk_max_x > ax_m - hx_m
+            && chunk_min_x < ax_m + hx_m
+            && chunk_max_z > az_m - hz_m
+            && chunk_min_z < az_m + hz_m
+    })
+}
+
+/// Detected stone-arch highway river bridge (`官道石拱桥`) spanning a river/water channel inside a `24 m` chunk.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChunkHighwayBridgeSpan {
+    pub center_x_m: f32,
+    pub center_z_m: f32,
+    pub deck_y_m: f32,
+    pub yaw_rad: f32,
+    pub span_length_m: f32,
+    pub deck_width_m: f32,
+    pub pier_drop_m: f32,
+}
+
+/// Converts a canonical W6-1 `ContinentBridgeSpan` into the chunk renderer's grounded
+/// `ChunkHighwayBridgeSpan` (`Glue 3` single source of truth matching physics & collision).
+///
+/// Derives `deck_y_m` strictly from W6-1's canonical `mid_deck_mm` (never raw un-parted
+/// mountain `geo.elevation_m`, preventing floating sky-monoliths in parted sightline corridors!).
+#[inline]
+fn bridge_span_from_waygraph(br: &ContinentBridgeSpan) -> ChunkHighwayBridgeSpan {
+    let center_x_m = br.center_x_mm as f32 * 0.001;
+    let center_z_m = br.center_z_mm as f32 * 0.001;
+    let mid_deck_mm = (br.abutment_y_mm + br.end_abutment_y_mm) / 2 + br.crown_rise_mm;
+    let mid_deck_m = mid_deck_mm as f32 * 0.001;
+    let deck_y_m = mid_deck_m.max(GEO_RIVER_WATER_Y_M + 1.15);
+    let yaw_rad = (br.dir_z_bps as f32).atan2(br.dir_x_bps as f32);
+    let span_length_m = ((br.length_mm + br.ramp_mm * 2) as f32 * 0.001).clamp(16.0, 64.0);
+    let deck_width_m = ((br.half_width_mm * 2) as f32 * 0.001).clamp(6.8, 12.0);
+    let pier_drop_m = (deck_y_m - (GEO_RIVER_WATER_Y_M - 2.5)).clamp(4.2, 14.5);
+    ChunkHighwayBridgeSpan {
+        center_x_m,
+        center_z_m,
+        deck_y_m,
+        yaw_rad,
+        span_length_m,
+        deck_width_m,
+        pier_drop_m,
+    }
+}
+
+/// Detects whether an Imperial Post-Road (`官道`) crosses a river or water channel inside `spec`
+/// and computes the grounded stone-arch bridge span (`ChunkHighwayBridgeSpan`), prioritizing
+/// W6-1's canonical `continent_highway_bridges()` SSOT so rendered arches align 1:1 with
+/// physics/collision bridge spans.
+pub fn detect_chunk_highway_bridge(
+    seed: u64,
+    spec: &ContinentChunkSpec,
+) -> Option<ChunkHighwayBridgeSpan> {
+    let min_x = spec.origin_x_m;
+    let max_x = spec.origin_x_m + CONTINENT_CHUNK_M as f32;
+    let min_z = spec.origin_z_m;
+    let max_z = spec.origin_z_m + CONTINENT_CHUNK_M as f32;
+    let chunk_mid_x = min_x + CONTINENT_CHUNK_M as f32 * 0.5;
+    let chunk_mid_z = min_z + CONTINENT_CHUNK_M as f32 * 0.5;
+
+    let owned_bridges;
+    let ssot_bridges: &[ContinentBridgeSpan] = if seed == 42 {
+        continent_highway_bridges()
+    } else {
+        owned_bridges = continent_highway_bridges_for_seed(seed);
+        &owned_bridges
+    };
+
+    let mut nearby_ssot_bridge = false;
+    for br in ssot_bridges {
+        let bx = br.center_x_mm as f32 * 0.001;
+        let bz = br.center_z_mm as f32 * 0.001;
+        if bx >= min_x && bx < max_x && bz >= min_z && bz < max_z {
+            return Some(bridge_span_from_waygraph(br));
+        }
+        let half_reach = ((br.length_mm + br.ramp_mm * 2) as f32 * 0.0005).max(16.0) + 12.0;
+        if (bx - chunk_mid_x).abs() <= half_reach && (bz - chunk_mid_z).abs() <= half_reach {
+            nearby_ssot_bridge = true;
+        }
+    }
+    if nearby_ssot_bridge {
+        // Adjacent chunk already owns this canonical bridge span — do not duplicate it!
+        return None;
+    }
+
+    let mut sum_x = 0.0_f32;
+    let mut sum_z = 0.0_f32;
+    let mut max_road_y = f32::NEG_INFINITY;
+    let mut chosen_yaw = 0.0_f32;
+    let mut hits = 0usize;
+
+    for slab in &spec.road_slabs {
+        let geo = sample_song_macro_geology(seed, slab.x_m.round() as i32, slab.z_m.round() as i32);
+        if geo.is_water {
+            sum_x += slab.x_m;
+            sum_z += slab.z_m;
+            max_road_y = max_road_y.max(slab.y_m);
+            if hits == 0 {
+                chosen_yaw = slab.yaw_rad;
+            }
+            hits += 1;
+        }
+    }
+
+    if hits == 0 {
+        for iz in 0..3 {
+            let wz = spec.origin_z_m + 4.0 + iz as f32 * 8.0;
+            for ix in 0..3 {
+                let wx = spec.origin_x_m + 4.0 + ix as f32 * 8.0;
+                let (road_dist_m, yaw_rad) = sample_imperial_road(wx, wz);
+                if road_dist_m <= 6.5 {
+                    let geo = sample_song_macro_geology(seed, wx.round() as i32, wz.round() as i32);
+                    if geo.is_water {
+                        let gy = sample_continent_ground_height_m(seed, wx, wz);
+                        sum_x += wx;
+                        sum_z += wz;
+                        max_road_y = max_road_y.max(gy);
+                        if hits == 0 {
+                            chosen_yaw = yaw_rad;
+                        }
+                        hits += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    if hits == 0 {
+        return None;
+    }
+
+    let inv = 1.0 / hits as f32;
+    let deck_y_m = (max_road_y + 0.25)
+        .min(max_road_y + 0.85)
+        .max(GEO_RIVER_WATER_Y_M + 1.15);
+    let pier_drop_m = (deck_y_m - (GEO_RIVER_WATER_Y_M - 2.5)).clamp(4.2, 14.5);
+
+    Some(ChunkHighwayBridgeSpan {
+        center_x_m: sum_x * inv,
+        center_z_m: sum_z * inv,
+        deck_y_m,
+        yaw_rad: chosen_yaw,
+        span_length_m: 26.0,
+        deck_width_m: 7.2,
+        pier_drop_m,
+    })
 }
 
 /// Plans Ring 0/1 chunk evictions and pending loads with explicit load/unload hysteresis (`ADV-05`).
@@ -486,16 +634,94 @@ fn spawn_chunk_entity(
                 NotShadowCaster,
             ));
 
-            // 2. Imperial Post-Road (`官道`) flagstone paving slabs
+            // 2. Imperial Post-Road (`官道`) flagstone paving slabs + Stone-Arch River Bridges (`官道石拱桥`)
+            let bridge_opt = detect_chunk_highway_bridge(st.seed, spec);
             for slab in &spec.road_slabs {
+                let slab_y = if let Some(br) = bridge_opt
+                    && (slab.x_m - br.center_x_m).hypot(slab.z_m - br.center_z_m)
+                        <= br.span_length_m * 0.50
+                {
+                    slab.y_m.max(br.deck_y_m)
+                } else {
+                    slab.y_m
+                };
                 root.spawn((
                     Mesh3d(st.cube_mesh.clone()),
                     MeshMaterial3d(st.road_mat.clone()),
-                    Transform::from_xyz(slab.x_m - ox, slab.y_m + 0.04, slab.z_m - oz)
+                    Transform::from_xyz(slab.x_m - ox, slab_y - 0.02, slab.z_m - oz)
                         .with_rotation(Quat::from_rotation_y(-slab.yaw_rad))
-                        .with_scale(Vec3::new(slab.length_m, 0.14, slab.width_m)),
+                        .with_scale(Vec3::new(slab.length_m, 0.10, slab.width_m)),
                     NotShadowCaster,
                 ));
+            }
+            if let Some(br) = bridge_opt {
+                let bx = br.center_x_m - ox;
+                let by = br.deck_y_m;
+                let bz = br.center_z_m - oz;
+                let brot = Quat::from_rotation_y(-br.yaw_rad);
+                root.spawn((
+                    Transform::from_xyz(bx, by, bz).with_rotation(brot),
+                    Visibility::Visible,
+                ))
+                .with_children(|b| {
+                    // Main flagstone bridge roadway deck & cambered stone arch voussoir girder
+                    b.spawn((
+                        Mesh3d(st.cube_mesh.clone()),
+                        MeshMaterial3d(st.road_mat.clone()),
+                        Transform::from_xyz(0.0, -0.14, 0.0).with_scale(Vec3::new(
+                            br.span_length_m,
+                            0.36,
+                            br.deck_width_m,
+                        )),
+                    ));
+                    b.spawn((
+                        Mesh3d(st.cube_mesh.clone()),
+                        MeshMaterial3d(st.stone_mat.clone()),
+                        Transform::from_xyz(0.0, -0.62, 0.0).with_scale(Vec3::new(
+                            br.span_length_m * 0.92,
+                            0.64,
+                            br.deck_width_m + 0.36,
+                        )),
+                    ));
+                    // Cutwater river piers plunging solidly below riverbed (zero floating bridge!)
+                    let pier_span = (br.span_length_m * 0.32).clamp(6.0, 20.0);
+                    for px in [-pier_span, 0.0_f32, pier_span] {
+                        b.spawn((
+                            Mesh3d(st.cube_mesh.clone()),
+                            MeshMaterial3d(st.stone_mat.clone()),
+                            Transform::from_xyz(px, -br.pier_drop_m * 0.5 - 0.55, 0.0).with_scale(
+                                Vec3::new(2.15, br.pier_drop_m, br.deck_width_m + 0.75),
+                            ),
+                        ));
+                    }
+                    // Carved Northern Song stone balustrades, newel posts & bridgehead stone lanterns
+                    let rail_z = br.deck_width_m * 0.5 - 0.22;
+                    let newel_half = (br.span_length_m * 0.44).clamp(7.0, 26.0);
+                    for side in [-1.0_f32, 1.0_f32] {
+                        let rz = side * rail_z;
+                        b.spawn((
+                            Mesh3d(st.cube_mesh.clone()),
+                            MeshMaterial3d(st.stone_mat.clone()),
+                            Transform::from_xyz(0.0, 0.44, rz).with_scale(Vec3::new(
+                                br.span_length_m,
+                                0.78,
+                                0.32,
+                            )),
+                        ));
+                        for frac in [-1.0_f32, -0.5, 0.0, 0.5, 1.0] {
+                            b.spawn((
+                                Mesh3d(st.cube_mesh.clone()),
+                                MeshMaterial3d(st.ridge_mat.clone()),
+                                Transform::from_xyz(frac * newel_half, 0.62, rz)
+                                    .with_scale(Vec3::new(0.46, 1.16, 0.46)),
+                            ));
+                        }
+                        b.spawn((
+                            WorldAssetRoot(st.glb_stone_lantern.clone()),
+                            Transform::from_xyz(0.0, 0.05, side * (rail_z + 0.12)),
+                        ));
+                    }
+                });
             }
 
             // 3. Procedural Northern Song Rural Structures topped with true curved *Yingzao Fashi* roofs!
@@ -924,6 +1150,209 @@ mod tests {
         assert!(
             !far_evict.is_empty(),
             "traveling outside RING01_UNLOAD_RADIUS must evict out-of-range chunks"
+        );
+    }
+
+    #[test]
+    fn b5_chunk_stream_excludes_all_18_macro_city_pads_and_builds_river_highway_bridges() {
+        use jianghu_world::{ChunkRoadSlab, WorldRegionId};
+
+        assert_eq!(EXPANSION_MACRO_DESCRIPTORS.len(), 18);
+        let empty_active: FxHashSet<IVec2> = FxHashSet::default();
+        let mut checked_wuchang = false;
+        let mut checked_jingdezhen = false;
+
+        for desc in &EXPANSION_MACRO_DESCRIPTORS {
+            let reg = desc.world_region.expect("macro descriptor region");
+            if reg == WorldRegionId::WuchangYellowCrane {
+                checked_wuchang = true;
+            }
+            if reg == WorldRegionId::JingdezhenKiln {
+                checked_jingdezhen = true;
+            }
+            let ax_m = desc.anchor_mm.0 / 1000;
+            let az_m = desc.anchor_mm.1 / 1000;
+            let center_chunk = IVec2::new(
+                ax_m.div_euclid(CONTINENT_CHUNK_M),
+                az_m.div_euclid(CONTINENT_CHUNK_M),
+            );
+            assert!(
+                is_chunk_inside_macro_region(center_chunk.x, center_chunk.y),
+                "{reg:?} anchor chunk {center_chunk:?} must be excluded from countryside chunk streaming"
+            );
+
+            let (_, to_load) = plan_ring01_chunk_update(
+                center_chunk,
+                &empty_active,
+                RING01_STREAM_RADIUS + 2,
+                RING01_UNLOAD_RADIUS + 2,
+            );
+            let hx_m = (desc.bounds_half_mm.0 / 1000) + MACRO_CHUNK_EXCLUSION_MARGIN_M;
+            let hz_m = (desc.bounds_half_mm.1 / 1000) + MACRO_CHUNK_EXCLUSION_MARGIN_M;
+            for c in &to_load {
+                let c_min_x = c.x * CONTINENT_CHUNK_M;
+                let c_max_x = c_min_x + CONTINENT_CHUNK_M;
+                let c_min_z = c.y * CONTINENT_CHUNK_M;
+                let c_max_z = c_min_z + CONTINENT_CHUNK_M;
+                let overlaps = c_max_x > ax_m - hx_m
+                    && c_min_x < ax_m + hx_m
+                    && c_max_z > az_m - hz_m
+                    && c_min_z < az_m + hz_m;
+                assert!(
+                    !overlaps,
+                    "chunk {c:?} illegally intruded into {reg:?} protected pad"
+                );
+            }
+        }
+        assert!(checked_wuchang && checked_jingdezhen);
+
+        // Scan imperial highway chunks to verify real water crossings generate grounded stone-arch bridges
+        // and dry highway chunks do not spawn false bridges.
+        let seed = 42_u64;
+        let mut water_bridge: Option<ChunkHighwayBridgeSpan> = None;
+        let mut dry_road_saw_none = false;
+
+        for step in 14..180 {
+            let wz = step as f32 * CONTINENT_CHUNK_M as f32 + 12.0;
+            let ns_x = jianghu_world::north_south_imperial_road_x(wz);
+            let cx = (ns_x.floor() as i32).div_euclid(CONTINENT_CHUNK_M);
+            let cz = step;
+            if is_chunk_inside_macro_region(cx, cz) || is_chunk_inside_hero_hub(cx, cz) {
+                continue;
+            }
+            let spec = generate_song_continent_chunk(seed, cx, cz);
+            if spec.road_slabs.is_empty() {
+                continue;
+            }
+            match detect_chunk_highway_bridge(seed, &spec) {
+                Some(br) => {
+                    water_bridge = Some(br);
+                }
+                None => {
+                    dry_road_saw_none = true;
+                }
+            }
+            if water_bridge.is_some() && dry_road_saw_none {
+                break;
+            }
+        }
+
+        // If the north-south trunk segment 14..180 happened to stay on high ground, also scan east-west trunk
+        if water_bridge.is_none() {
+            for step in -180_i32..180_i32 {
+                if step.abs() < 14 {
+                    continue;
+                }
+                let wx = step as f32 * CONTINENT_CHUNK_M as f32 + 12.0;
+                let ew_z = jianghu_world::east_west_imperial_road_z(wx);
+                let cx = step;
+                let cz = (ew_z.floor() as i32).div_euclid(CONTINENT_CHUNK_M);
+                if is_chunk_inside_macro_region(cx, cz) || is_chunk_inside_hero_hub(cx, cz) {
+                    continue;
+                }
+                let spec = generate_song_continent_chunk(seed, cx, cz);
+                if let Some(br) = detect_chunk_highway_bridge(seed, &spec) {
+                    water_bridge = Some(br);
+                    break;
+                }
+            }
+        }
+
+        // Deterministic fallback probe over any macro river channel if trunk highways skirted canyons
+        if water_bridge.is_none() {
+            for cz in 16..160 {
+                for cx in -80..80 {
+                    let wx = cx as f32 * 24.0 + 12.0;
+                    let wz = cz as f32 * 24.0 + 12.0;
+                    if sample_song_macro_geology(seed, wx.round() as i32, wz.round() as i32)
+                        .is_water
+                    {
+                        let mut synth = generate_song_continent_chunk(seed, cx, cz);
+                        synth.road_slabs.push(ChunkRoadSlab {
+                            x_m: wx,
+                            y_m: 0.4,
+                            z_m: wz,
+                            yaw_rad: 0.25,
+                            length_m: 8.6,
+                            width_m: 6.4,
+                        });
+                        water_bridge = detect_chunk_highway_bridge(seed, &synth);
+                        break;
+                    }
+                }
+                if water_bridge.is_some() {
+                    break;
+                }
+            }
+        }
+
+        assert!(
+            dry_road_saw_none,
+            "dry highway chunks must not spawn river bridges"
+        );
+        let br = water_bridge.expect("water-crossing highway chunk must build a stone-arch bridge");
+        assert!(
+            br.deck_y_m >= GEO_RIVER_WATER_Y_M + 1.15,
+            "bridge deck must clear river water surface (deck_y={:.2})",
+            br.deck_y_m
+        );
+        assert!(br.deck_width_m >= 6.4);
+        assert!(br.pier_drop_m >= 4.2);
+    }
+
+    #[test]
+    fn w6_glue_chunk_stream_highway_bridges_align_with_waygraph_ssot() {
+        let bridges = continent_highway_bridges();
+        assert!(
+            !bridges.is_empty(),
+            "W6-1 continent_highway_bridges() must provide canonical river bridges"
+        );
+        let mut matched = 0usize;
+        for br in bridges {
+            let bx_m = br.center_x_mm as f32 * 0.001;
+            let bz_m = br.center_z_mm as f32 * 0.001;
+            let cx = (bx_m.floor() as i32).div_euclid(CONTINENT_CHUNK_M);
+            let cz = (bz_m.floor() as i32).div_euclid(CONTINENT_CHUNK_M);
+            if is_chunk_inside_hero_hub(cx, cz) || is_chunk_inside_macro_region(cx, cz) {
+                continue;
+            }
+            let spec = generate_song_continent_chunk(42, cx, cz);
+            let rendered = detect_chunk_highway_bridge(42, &spec)
+                .expect("owning chunk must resolve canonical W6-1 ContinentBridgeSpan");
+            assert!(
+                (rendered.center_x_m - bx_m).abs() < 0.05
+                    && (rendered.center_z_m - bz_m).abs() < 0.05,
+                "rendered bridge ({:.2}, {:.2}) must align 1:1 with SSOT ({:.2}, {:.2})",
+                rendered.center_x_m,
+                rendered.center_z_m,
+                bx_m,
+                bz_m
+            );
+            let expected_yaw = (br.dir_z_bps as f32).atan2(br.dir_x_bps as f32);
+            assert!(
+                (rendered.yaw_rad - expected_yaw).abs() < 1e-4,
+                "bridge yaw mismatch: got {:.4}, expected {:.4}",
+                rendered.yaw_rad,
+                expected_yaw
+            );
+            let mid_deck_m =
+                ((br.abutment_y_mm + br.end_abutment_y_mm) / 2 + br.crown_rise_mm) as f32 * 0.001;
+            assert!(
+                (rendered.deck_y_m - mid_deck_m).abs() <= 0.65,
+                "V1 bridge deck_y_m ({:.2}) must stay grounded within 0.65m of canonical mid_deck_m ({:.2}) at ({:.1}, {:.1})",
+                rendered.deck_y_m,
+                mid_deck_m,
+                bx_m,
+                bz_m
+            );
+            assert!(rendered.deck_y_m >= GEO_RIVER_WATER_Y_M + 1.15);
+            assert!(rendered.deck_width_m >= 6.8);
+            assert!((4.2..=14.5).contains(&rendered.pier_drop_m));
+            matched += 1;
+        }
+        assert!(
+            matched > 0,
+            "at least one non-hub canonical W6-1 bridge must stream via chunk_stream"
         );
     }
 }

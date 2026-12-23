@@ -1,1 +1,0 @@
-At tick thirty, Chen Yu gains six Qi and the detached Jin'gang candidate gains four. Jin'gang's control toughness decays by fifteen, from thirty five to twenty. The capture starts both Qi values below their caps so the source turn increase is visible.

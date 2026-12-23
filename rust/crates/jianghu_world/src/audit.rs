@@ -145,6 +145,79 @@ fn check_room_staging(
         let ok = has(|k| matches!(k, PropKind::InnBed));
         return (ok, "卧房须配架子床(InnBed)");
     }
+    if room_zh.contains("净房") || room_zh.contains("茅厕") || building_zh.contains("净房") {
+        let ok = has(|k| matches!(k, PropKind::TimberLatrineStall))
+            && has(|k| matches!(k, PropKind::WashBasinStand | PropKind::WaterCistern));
+        return (
+            ok,
+            "净房须配木格隔间(TimberLatrineStall)与净手盆架(WashBasinStand)",
+        );
+    }
+    if room_zh.contains("混堂")
+        || room_zh.contains("汤池")
+        || room_zh.contains("更衣")
+        || building_zh.contains("浴堂")
+    {
+        let ok = has(|k| {
+            matches!(
+                k,
+                PropKind::BathSteamTub | PropKind::WashBasinStand | PropKind::TeaTable
+            )
+        });
+        return (ok, "公共浴堂须配木浴池(BathSteamTub)/净手架/茶歇案");
+    }
+    if room_zh.contains("水磨") || room_zh.contains("粮囤") || building_zh.contains("粮仓") {
+        let ok = has(|k| {
+            matches!(
+                k,
+                PropKind::WatermillStone | PropKind::GranarySackStack | PropKind::TimberCrate
+            )
+        });
+        return (
+            ok,
+            "水磨粮仓须配石碾(WatermillStone)或粮袋垛(GranarySackStack)",
+        );
+    }
+    if room_zh.contains("织锦") || room_zh.contains("布铺") || building_zh.contains("布庄") {
+        let ok = has(|k| {
+            matches!(
+                k,
+                PropKind::SilkLoom | PropKind::ClothBoltRack | PropKind::ServingCounter
+            )
+        });
+        return (ok, "织染布庄须配织机(SilkLoom)/布匹架(ClothBoltRack)/柜台");
+    }
+    if room_zh.contains("勾栏")
+        || room_zh.contains("戏台")
+        || room_zh.contains("茗座")
+        || building_zh.contains("瓦舍")
+    {
+        let ok = has(|k| {
+            matches!(
+                k,
+                PropKind::StorytellerStage
+                    | PropKind::TheaterBenchRow
+                    | PropKind::ServingCounter
+                    | PropKind::TeaTable
+            )
+        });
+        return (
+            ok,
+            "勾栏瓦舍须配戏台(StorytellerStage)/看凳(TheaterBenchRow)/茶案",
+        );
+    }
+    if room_zh.contains("堂屋") || building_zh.contains("民居") {
+        let ok = has(|k| {
+            matches!(
+                k,
+                PropKind::TeaTable
+                    | PropKind::WoodBench
+                    | PropKind::InnBed
+                    | PropKind::TeaKettleStove
+            )
+        });
+        return (ok, "民居堂屋须配桌凳/茶灶或床榻");
+    }
     if room_zh.contains("打铁") || building_zh.contains("打铁") {
         let ok = has(|k| {
             matches!(
@@ -1766,5 +1839,292 @@ mod tests {
         scene.rooms.truncate(orig_rooms_len);
         scene.props.truncate(orig_props_len);
         scene.lights.truncate(orig_lights_len);
+    }
+
+    #[test]
+    fn w7_living_civic_infrastructure_audit_passes_all_capabilities_and_protected_corridors() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let report = audit_living_civic_infrastructure(&scene);
+        assert!(
+            report.all_passed,
+            "M115 living civic infrastructure audit failed: {:?}",
+            report.issues
+        );
+        assert_eq!(
+            report.covered_capabilities,
+            crate::SiteCapability::ALL.len()
+        );
+        assert_eq!(report.w1_venues_verified, 8);
+        assert_eq!(report.protected_corridor_collisions, 0);
+        assert_eq!(report.narrow_doorways, 0);
+        assert_eq!(report.partition_doorway_overlaps, 0);
+        assert_eq!(report.mound_or_path_overlaps, 0);
+        assert_eq!(
+            report.outer_cities_with_3_annexes,
+            crate::OUTER_MACRO_REGION_COUNT
+        );
+    }
+}
+
+/// Wave-7 (`M115`) Deterministic Urban Civic Completeness & Corridor Safety Audit Report.
+#[derive(Clone, Debug)]
+pub struct CivicInfrastructureAuditReport {
+    pub all_passed: bool,
+    pub covered_capabilities: usize,
+    pub total_capabilities: usize,
+    pub w1_venues_verified: usize,
+    pub protected_corridor_collisions: usize,
+    pub narrow_doorways: usize,
+    pub partition_doorway_overlaps: usize,
+    pub mound_or_path_overlaps: usize,
+    pub outer_cities_with_3_annexes: usize,
+    pub issues: Vec<String>,
+}
+
+/// Audits that every living-world `SiteCapability` has `>= 1` reachable doorway (`>= 1,400 mm` wide)
+/// in Qinghe, that all 8 W1 cutaway venues maintain `0` collisions against protected Qinghe/Odyssey/
+/// Qixia corridors, and that all `18/18` outer macro cities carry 3 disjoint `MacroCivicAnnex`es.
+pub fn audit_living_civic_infrastructure(
+    scene: &SettlementScene,
+) -> CivicInfrastructureAuditReport {
+    use crate::{SiteCapability, WorldRegionId};
+
+    let mut issues = Vec::new();
+    let total_capabilities = SiteCapability::ALL.len();
+    let mut covered_capabilities = 0usize;
+    let mut narrow_doorways = 0usize;
+    let mut partition_doorway_overlaps = 0usize;
+    let mut mound_or_path_overlaps = 0usize;
+
+    let graph = crate::SettlementNavGraph::from_scene(scene);
+    let hub_seed = graph.nearest_node(-4_400, 7_500, 0);
+
+    // 1. Every need capability has >= 1 reachable Qinghe venue with >= 1,400 mm doorway (when indoor)
+    //    AND a direct `SettlementNavGraph::nearest_capability_node` match!
+    for cap in SiteCapability::ALL {
+        let venues = scene.civic_venues_for_capability(WorldRegionId::QingheTown, cap);
+        if venues.is_empty() {
+            issues.push(format!(
+                "Missing Qinghe civic venue for capability {:?}",
+                cap
+            ));
+            continue;
+        }
+        let has_cap_node = graph
+            .nearest_capability_node(WorldRegionId::QingheTown, cap, 0, 0)
+            .is_some();
+        if !has_cap_node {
+            issues.push(format!(
+                "Missing SettlementNavGraph capability node in Qinghe for {:?}",
+                cap
+            ));
+        }
+        let mut any_reachable = false;
+        for v in venues {
+            if v.building_id.is_some() && v.doorway_width_mm < 1_400 {
+                narrow_doorways += 1;
+                issues.push(format!(
+                    "Venue {} doorway too narrow ({} mm < 1400 mm)",
+                    v.name_zh, v.doorway_width_mm
+                ));
+            }
+            if let Some(seed_n) = hub_seed
+                && let Some(goal_n) =
+                    graph.nearest_node(v.anchor_x_mm, v.anchor_z_mm, v.floor_level)
+                && graph.plan_path_between_nodes(seed_n, goal_n).is_some()
+            {
+                any_reachable = true;
+            }
+        }
+        if any_reachable && has_cap_node {
+            covered_capabilities += 1;
+        } else if !any_reachable {
+            issues.push(format!(
+                "Capability {:?} has no nav-reachable Qinghe venue",
+                cap
+            ));
+        }
+    }
+
+    // 2. Verify all 8 W1 cutaway buildings exist and have 0 collisions with protected corridors
+    const W1_EXPECTED_NAMES: [&str; 8] = [
+        "安居坊民居甲",
+        "安居坊民居乙",
+        "北坊净房井台",
+        "锦绣织染布庄",
+        "清河水磨粮仓",
+        "清河瓦舍 · 勾栏戏台",
+        "清泉混堂 · 公共浴堂",
+        "南岸净房井台",
+    ];
+    let protected_boxes: [(&str, i32, i32, i32, i32); 5] = [
+        ("Qinghe Long Street", -18_800, 29_800, -1_000, 14_100),
+        ("Qinghe Confectionery", 16_000, 21_200, 3_000, 7_800),
+        ("Qinghe Canal", -248_000, 248_000, 11_800, 19_600),
+        (
+            "Hongqiao / Odyssey South Route",
+            -11_000,
+            3_000,
+            11_000,
+            62_000,
+        ),
+        ("Qixia Lotus Pond", 11_500, 27_500, 27_500, 40_500),
+    ];
+
+    let mut w1_venues_verified = 0usize;
+    let mut protected_corridor_collisions = 0usize;
+    for expected in W1_EXPECTED_NAMES {
+        let Some(b) = scene
+            .buildings
+            .iter()
+            .find(|b| !b.is_background_shell && b.name_zh == expected)
+        else {
+            issues.push(format!("Missing walkable W1 building: {expected}"));
+            continue;
+        };
+        w1_venues_verified += 1;
+        for &(pname, px0, px1, pz0, pz1) in &protected_boxes {
+            let ov_x = b.min_x.max(px0) < b.max_x.min(px1);
+            let ov_z = b.min_z.max(pz0) < b.max_z.min(pz1);
+            if ov_x && ov_z {
+                protected_corridor_collisions += 1;
+                issues.push(format!(
+                    "W1 building {expected} overlaps protected zone {pname}"
+                ));
+            }
+        }
+
+        // 2b. Verify zero partition-wall doorway overlaps & real circle-collision walkthrough (`out -> door -> in`)
+        let doors = crate::site_nav::detect_building_doorways(scene, b);
+        for (dx, dz, out_x, out_z, in_x, in_z, dw) in doors {
+            let half_w = dw / 2;
+            for w in &scene.walls {
+                if w.building_id != Some(b.id) || w.floor_level != 0 || !w.is_partition {
+                    continue;
+                }
+                let ov_x = w.max_x >= dx - half_w - 500 && w.min_x <= dx + half_w + 500;
+                let ov_z = w.max_z >= dz - 1_200 && w.min_z <= dz + 1_200;
+                if ov_x && ov_z {
+                    partition_doorway_overlaps += 1;
+                    issues.push(format!(
+                        "W1 building {expected} doorway ({dx}, {dz}) obstructed by partition wall [{},{}]x[{},{}]",
+                        w.min_x, w.max_x, w.min_z, w.max_z
+                    ));
+                }
+            }
+            for (tag, sx, sz) in [("out", out_x, out_z), ("door", dx, dz), ("in", in_x, in_z)] {
+                let mut rx = sx;
+                let mut rz = sz;
+                scene.resolve_circle_collision_at_floor(&mut rx, &mut rz, 280, true, 0, Some(b.id));
+                let disp = (rx - sx).abs().max((rz - sz).abs());
+                if disp > 40 {
+                    partition_doorway_overlaps += 1;
+                    issues.push(format!(
+                        "W1 building {expected} doorway {tag} ({sx}, {sz}) blocked by collision (disp {disp} mm -> {rx}, {rz})"
+                    ));
+                }
+            }
+        }
+
+        // 2c. Verify zero terrain mound or curbed road-path intrusions inside W1 building footprint
+        for m in &scene.mounds {
+            let cx = m.x_mm.clamp(b.min_x, b.max_x) - m.x_mm;
+            let cz = m.z_mm.clamp(b.min_z, b.max_z) - m.z_mm;
+            let rx = m.rx_mm.max(1) as f64;
+            let rz = m.rz_mm.max(1) as f64;
+            let norm = (cx as f64 / rx).powi(2) + (cz as f64 / rz).powi(2);
+            if norm < 1.0 {
+                mound_or_path_overlaps += 1;
+                issues.push(format!(
+                    "W1 building {expected} overlapped by terrain mound at ({}, {})",
+                    m.x_mm, m.z_mm
+                ));
+            }
+        }
+        for cp in &scene.curved_paths {
+            if !cp.is_curbed {
+                continue;
+            }
+            let c = i64::from(jianghu_core::cos_bps(cp.yaw_u16).abs());
+            let s = i64::from(jianghu_core::sin_bps(cp.yaw_u16).abs());
+            let hl = i64::from(cp.length_mm) / 2;
+            let hw = i64::from(cp.width_mm) / 2;
+            let hx = ((hl * c + hw * s) / 10_000) as i32;
+            let hz = ((hl * s + hw * c) / 10_000) as i32;
+            if cp.cx_mm + hx > b.min_x
+                && cp.cx_mm - hx < b.max_x
+                && cp.cz_mm + hz > b.min_z
+                && cp.cz_mm - hz < b.max_z
+            {
+                mound_or_path_overlaps += 1;
+                issues.push(format!(
+                    "W1 building {expected} overlapped by curbed path at ({}, {}) [{}x{}]",
+                    cp.cx_mm, cp.cz_mm, cp.length_mm, cp.width_mm
+                ));
+            }
+        }
+    }
+
+    // 2d. Also verify the shifted east heyuan (`min_x >= 65_000, max_z <= -21_000`) is free of mounds
+    for b in scene
+        .buildings
+        .iter()
+        .filter(|b| !b.is_background_shell && b.min_x >= 65_000 && b.max_z <= -21_000)
+    {
+        for m in &scene.mounds {
+            let cx = m.x_mm.clamp(b.min_x, b.max_x) - m.x_mm;
+            let cz = m.z_mm.clamp(b.min_z, b.max_z) - m.z_mm;
+            let rx = m.rx_mm.max(1) as f64;
+            let rz = m.rz_mm.max(1) as f64;
+            let norm = (cx as f64 / rx).powi(2) + (cz as f64 / rz).powi(2);
+            if norm < 1.0 {
+                mound_or_path_overlaps += 1;
+                issues.push(format!(
+                    "Shifted east heyuan {} overlapped by terrain mound at ({}, {})",
+                    b.name_zh, m.x_mm, m.z_mm
+                ));
+            }
+        }
+    }
+
+    // 3. Verify all 18/18 outer macro cities carry 3 exterior civic annexes
+    let mut outer_cities_with_3_annexes = 0usize;
+    for interior in &scene.macro_interiors {
+        let cnt = scene
+            .macro_civic_annexes
+            .iter()
+            .filter(|a| a.region == interior.region)
+            .count();
+        if cnt == 3 {
+            outer_cities_with_3_annexes += 1;
+        } else {
+            issues.push(format!(
+                "Outer macro city {:?} has {cnt} civic annexes (expected 3)",
+                interior.region
+            ));
+        }
+    }
+
+    let all_passed = issues.is_empty()
+        && covered_capabilities == total_capabilities
+        && w1_venues_verified == 8
+        && protected_corridor_collisions == 0
+        && narrow_doorways == 0
+        && partition_doorway_overlaps == 0
+        && mound_or_path_overlaps == 0
+        && outer_cities_with_3_annexes == crate::OUTER_MACRO_REGION_COUNT;
+
+    CivicInfrastructureAuditReport {
+        all_passed,
+        covered_capabilities,
+        total_capabilities,
+        w1_venues_verified,
+        protected_corridor_collisions,
+        narrow_doorways,
+        partition_doorway_overlaps,
+        mound_or_path_overlaps,
+        outer_cities_with_3_annexes,
+        issues,
     }
 }

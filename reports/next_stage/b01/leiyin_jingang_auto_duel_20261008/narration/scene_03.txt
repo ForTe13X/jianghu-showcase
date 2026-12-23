@@ -1,1 +1,0 @@
-The full trace spans two thousand seven hundred eighty seven realtime ticks. It records one hundred twenty seven actions, one hundred twenty two hits, thirty nine misses, and thirty eight Qi regeneration events. Chen Yu deals one hundred sixty damage; Jin'gang deals one hundred twenty. The repeated reducer test reproduces the same final state hash.

@@ -1,1 +1,0 @@
-The owner-selected candidate mapping uses thirty realtime ticks per legacy turn. At the same boundary, Chen Yu regenerates six Qi, Jin'gang regenerates four, and Jin'gang's toughness meter loses fifteen. A focused reducer regression checks both effects together on tick thirty and again on tick sixty without moving RNG streams.

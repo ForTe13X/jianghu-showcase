@@ -1,9 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/escort_roof_mask_v3/capture_escort_west_forage_v3_gate_blend.gd" id="1_script"]
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/escort_roof_mask_v3/escort_region_whole_candidate_v3_gate_blend.tscn" id="2_map"]
-
-[node name="CaptureEscortWestForageV3GateBlend" type="Node"]
-script = ExtResource("1_script")
-candidate_scene = ExtResource("2_map")
-capture_save_dir = "user://escort_v3_gate_blend_west_forage_saves"

@@ -1,1 +1,0 @@
-This fixed seed, detached B zero one duel uses Chen Yu and Jin'gang on an open three by three board. The Godot game viewport supplies every frame. Source portal endpoints and inner walls remain unknown, so world entry stays closed.

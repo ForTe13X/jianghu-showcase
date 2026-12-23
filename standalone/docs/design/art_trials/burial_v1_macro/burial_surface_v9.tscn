@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/burial_v1_macro/burial_surface_v9.gd" id="1_script"]
-
-[node name="BurialSurfaceV9" type="Node2D"]
-script = ExtResource("1_script")

@@ -1,8 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/maps/ruined_temple_region_v1.tscn" id="1_site"]
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_meadow_masses_v21.tscn" id="2_meadow"]
-
-[node name="TempleRegionCandidateV21" instance=ExtResource("1_site")]
-
-[node name="MeadowMassesV21" parent="WoodlandGround" instance=ExtResource("2_meadow")]

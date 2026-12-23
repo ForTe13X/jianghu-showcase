@@ -1,8 +1,0 @@
-{
-  "character_id": "7e59a5a7-4fa8-4e98-a8b8-cd59ca37dd50",
-  "name": "jianghu_world_map_traveler",
-  "generated_on": "2026-09-19",
-  "canvas": [64, 64],
-  "directions": ["south", "east", "north", "west", "south-east", "north-east", "north-west", "south-west"],
-  "runtime_role": "presentation-only player location marker and route-facing cue"
-}

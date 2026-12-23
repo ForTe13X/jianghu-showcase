@@ -1,8 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_west_wall_v19.tscn" id="1_base"]
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_lower_south_overlay_v40.tscn" id="2_ground"]
-
-[node name="CliffRegionGroundV40" instance=ExtResource("1_base")]
-
-[node name="CliffLowerSouthOverlayV40" parent="." instance=ExtResource("2_ground")]

@@ -33,8 +33,38 @@ use crate::{
     world_render::{ActiveRegionResidency, RegionEntityScope, WaterHandles},
 };
 
-/// Hard GPU residency cap across the 8 `24 km × 24 km` continent expansion macro-regions (`R14–R21`).
+/// Hard GPU residency cap across the 18 `24 km × 24 km` continent expansion macro-regions (`R14–R31`).
 pub const MAX_RESIDENT_MACROS: usize = 3;
+/// Overland pre-streaming radius (`450 m`) so approaching travellers pre-spawn the target macro-city
+/// ahead of the `420..300 m` horizon-monument crossfade band with zero geometry pop-in.
+pub const MACRO_PRESTREAM_RADIUS_M: f32 = 450.0;
+
+/// Finds the closest outer continent macro-city (`R14–R31`) whose anchor lies within
+/// `prestream_radius_m` (Euclidean 2D distance in meters) of `(x_mm, z_mm)`.
+pub fn nearest_prestream_macro_region(
+    x_mm: i32,
+    z_mm: i32,
+    prestream_radius_m: f32,
+) -> Option<(WorldRegionId, f32)> {
+    let px_m = x_mm as f32 * 0.001;
+    let pz_m = z_mm as f32 * 0.001;
+    let mut best: Option<(WorldRegionId, f32)> = None;
+    for desc in &jianghu_world::EXPANSION_MACRO_DESCRIPTORS {
+        let Some(reg) = desc.world_region else {
+            continue;
+        };
+        if !reg.is_continent_macro() {
+            continue;
+        }
+        let ax_m = desc.anchor_mm.0 as f32 * 0.001;
+        let az_m = desc.anchor_mm.1 as f32 * 0.001;
+        let dist_m = Vec2::new(px_m - ax_m, pz_m - az_m).length();
+        if dist_m <= prestream_radius_m && best.is_none_or(|(_, best_d)| dist_m < best_d) {
+            best = Some((reg, dist_m));
+        }
+    }
+    best
+}
 
 /// Pure deterministic LRU planner enforcing `resident_order.len() <= MAX_RESIDENT_MACROS` at all times.
 #[derive(Clone, Debug, Default)]
@@ -51,7 +81,6 @@ impl MacroRegionLruCache {
         self.resident_order.len()
     }
 
-    #[cfg(test)]
     #[inline]
     pub fn is_resident(&self, region: WorldRegionId) -> bool {
         self.resident_order.contains(&region)
@@ -110,7 +139,18 @@ pub fn sync_dynamic_macro_region_streaming(
     scoped_q: Query<(Entity, &RegionEntityScope)>,
 ) {
     let active = sim.0.scene.region_at(sim.0.player.x_mm, sim.0.player.z_mm);
-    let (to_spawn, to_evict) = streamer.lru.ensure_region(active);
+    let target_macro = if active.is_continent_macro() {
+        Some(active)
+    } else {
+        nearest_prestream_macro_region(
+            sim.0.player.x_mm,
+            sim.0.player.z_mm,
+            MACRO_PRESTREAM_RADIUS_M,
+        )
+        .map(|(reg, _)| reg)
+    };
+    let (to_spawn, to_evict) =
+        target_macro.map_or((None, None), |reg| streamer.lru.ensure_region(reg));
 
     if let Some(evicted) = to_evict {
         let mut despawned = 0u64;
@@ -531,5 +571,59 @@ mod tests {
         assert!(total_lamps_seen >= 88);
         assert_eq!(lru.resident_count(), MAX_RESIDENT_MACROS);
         assert_eq!(lru.evictions_total, 15);
+    }
+
+    #[test]
+    fn b1_macro_prestream_triggers_at_450m_and_preserves_max_3_lru_cap() {
+        const {
+            assert!(MACRO_PRESTREAM_RADIUS_M >= 450.0);
+        }
+        // Wuchang Yellow Crane Tower anchor: (-400 m, +1750 m)
+        assert_eq!(
+            nearest_prestream_macro_region(-400_000, 1_285_000, MACRO_PRESTREAM_RADIUS_M),
+            None,
+            "465m north of Wuchang must not prestream yet"
+        );
+
+        let (pre_reg, pre_dist) =
+            nearest_prestream_macro_region(-400_000, 1_302_000, MACRO_PRESTREAM_RADIUS_M)
+                .expect("448m north of Wuchang must trigger 450m overland prestream");
+        assert_eq!(pre_reg, WorldRegionId::WuchangYellowCrane);
+        assert!((pre_dist - 448.0).abs() < 0.5);
+
+        let mut lru = MacroRegionLruCache::default();
+        assert_eq!(
+            lru.ensure_region(pre_reg),
+            (Some(WorldRegionId::WuchangYellowCrane), None)
+        );
+        assert!(lru.is_resident(WorldRegionId::WuchangYellowCrane));
+
+        // Walking across the 420->300m crossfade band and into the city hits resident cache (zero pop!)
+        for z_mm in [1_330_000, 1_390_000, 1_450_000, 1_670_000, 1_750_000] {
+            let (reg, _) = nearest_prestream_macro_region(-400_000, z_mm, MACRO_PRESTREAM_RADIUS_M)
+                .expect("approaching Wuchang remains inside prestream radius");
+            assert_eq!(reg, WorldRegionId::WuchangYellowCrane);
+            assert_eq!(lru.ensure_region(reg), (None, None));
+        }
+        assert_eq!(lru.spawns_total, 1);
+        assert_eq!(lru.evictions_total, 0);
+
+        // Pre-streaming across 6 outer macro-cities strictly preserves MAX_RESIDENT_MACROS = 3!
+        for desc in jianghu_world::EXPANSION_MACRO_DESCRIPTORS.iter().take(6) {
+            let expected = desc.world_region.unwrap();
+            let approach_z_mm = desc.anchor_mm.1 - 445_000;
+            let (found, dist) = nearest_prestream_macro_region(
+                desc.anchor_mm.0,
+                approach_z_mm,
+                MACRO_PRESTREAM_RADIUS_M,
+            )
+            .expect("445m approach must match target macro-city");
+            assert_eq!(found, expected);
+            assert!(dist <= MACRO_PRESTREAM_RADIUS_M);
+            let _ = lru.ensure_region(found);
+            assert!(lru.resident_count() <= MAX_RESIDENT_MACROS);
+        }
+        assert_eq!(lru.resident_count(), MAX_RESIDENT_MACROS);
+        assert_eq!(lru.peak_resident_macros, MAX_RESIDENT_MACROS);
     }
 }

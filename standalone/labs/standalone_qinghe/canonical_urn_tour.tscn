@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://labs/standalone_qinghe/canonical_urn_tour.gd" id="1_tour"]
-
-[node name="CanonicalUrnTour" type="Node"]
-script = ExtResource("1_tour")

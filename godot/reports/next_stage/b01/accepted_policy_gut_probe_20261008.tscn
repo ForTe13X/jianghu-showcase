@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://reports/next_stage/b01/accepted_policy_gut_probe_20261008.gd" id="1"]
-
-[node name="B01AcceptedPolicyGutProbe" type="Node"]
-script = ExtResource("1")

@@ -88,6 +88,16 @@ impl DistantCellKey {
 }
 
 mod hillside;
+#[path = "horizon_landmarks.rs"]
+pub(crate) mod horizon_landmarks;
+#[allow(unused_imports)]
+pub use horizon_landmarks::{
+    ActiveHorizonBeaconTarget, BuiltHorizonLandmarkMeshes, HORIZON_PROXY_CROSSFADE_START_M,
+    HORIZON_PROXY_MAX_DIST_M, HORIZON_PROXY_MIN_DIST_M, HorizonBeaconSpire, HorizonLandmarkClass,
+    HorizonLandmarkProxy, HorizonLandmarkSpec, HorizonLandmarkSyncParams, HorizonLandmarksState,
+    HorizonWindRibbonWisp, WUCHANG_YELLOW_CRANE_MIN_SPIRE_M, all_18_horizon_landmark_specs,
+    build_horizon_landmark_meshes, compute_horizon_proxy_opacity, resolve_beacon_target_world_pos,
+};
 
 pub struct BuiltDistantCell {
     pub key: DistantCellKey,
@@ -490,6 +500,8 @@ pub fn init_distant_lod(
         RING3_HORIZON_DIAMETER_M, state.total_triangles
     );
     commands.insert_resource(state);
+    commands.init_resource::<ActiveHorizonBeaconTarget>();
+    commands.init_resource::<HorizonLandmarksState>();
 }
 
 // Preserve the bank's short fog on people and props. Only the distant
@@ -540,11 +552,20 @@ pub fn sync_distant_lod(
     mut meshes: ResMut<Assets<Mesh>>,
     mut macro_materials: ResMut<Assets<SongMacroTerrainMaterial>>,
     mut state: ResMut<DistantLodState>,
+    mut horizon_params: horizon_landmarks::HorizonLandmarkSyncParams<'_, '_>,
 ) {
     let sim = &sim_res.0;
     if crate::tomb_render::is_subterranean_active(sim) {
+        horizon_landmarks::hide_horizon_landmarks_subterranean(&mut horizon_params);
         return;
     }
+    horizon_landmarks::sync_horizon_landmarks(
+        &mut commands,
+        sim,
+        *cam_mode,
+        &mut meshes,
+        &mut horizon_params,
+    );
     let Some(mat) = state.material.clone() else {
         return;
     };

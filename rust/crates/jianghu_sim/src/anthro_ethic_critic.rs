@@ -149,33 +149,48 @@ pub fn compute_gini(values: &[u64]) -> f64 {
 #[inline]
 fn goal_to_time_bucket(goal: LiveActivityGoal, is_moving: bool) -> usize {
     if is_moving
-        && goal != LiveActivityGoal::DeliveringTakeout
-        && goal != LiveActivityGoal::StreetPatrol
+        && !matches!(
+            goal,
+            LiveActivityGoal::DeliveringTakeout
+                | LiveActivityGoal::StreetPatrol
+                | LiveActivityGoal::NightsoilSanitation
+                | LiveActivityGoal::HaulingLogistics
+        )
     {
         return 3; // Commuting / physical transit between venues
     }
     match goal {
-        LiveActivityGoal::SleepingIndoors => 0,
+        LiveActivityGoal::SleepingIndoors | LiveActivityGoal::InnLodging => 0,
         LiveActivityGoal::WorkingCraft
         | LiveActivityGoal::CookingWok
         | LiveActivityGoal::WhiskingTea
         | LiveActivityGoal::DeliveringTakeout
         | LiveActivityGoal::StreetPatrol
         | LiveActivityGoal::DocksideStevedore
-        | LiveActivityGoal::ForeignMerchantTrade => 1,
+        | LiveActivityGoal::ForeignMerchantTrade
+        | LiveActivityGoal::NightsoilSanitation
+        | LiveActivityGoal::PerformingStage
+        | LiveActivityGoal::HaulingLogistics => 1,
         LiveActivityGoal::DawnBreakfast
         | LiveActivityGoal::MiddayDining
         | LiveActivityGoal::ClinicTreatment
         | LiveActivityGoal::GranaryRelief
-        | LiveActivityGoal::VegetarianRefectory => 2,
-        LiveActivityGoal::Commuting | LiveActivityGoal::MarketShopping => 3,
+        | LiveActivityGoal::VegetarianRefectory
+        | LiveActivityGoal::ToiletryRelief
+        | LiveActivityGoal::BathingWashing
+        | LiveActivityGoal::FetchingWater => 2,
+        LiveActivityGoal::Commuting
+        | LiveActivityGoal::MarketShopping
+        | LiveActivityGoal::ApparelPurchase => 3,
         LiveActivityGoal::HouseholdSupper
         | LiveActivityGoal::KinSickCare
         | LiveActivityGoal::GreetingNeighbor
-        | LiveActivityGoal::MonasticSutra => 4,
+        | LiveActivityGoal::MonasticSutra
+        | LiveActivityGoal::TempleWorship => 4,
         LiveActivityGoal::TeaContestSocial
         | LiveActivityGoal::NightMarketDining
-        | LiveActivityGoal::RainSheltering => 5,
+        | LiveActivityGoal::RainSheltering
+        | LiveActivityGoal::WatchingTheater => 5,
     }
 }
 
@@ -568,7 +583,33 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     let scene = SettlementScene::build_qinghe(&mut rng);
     let mut agents = AgentStore::generate(1_200, 180, &atlas, &scene, &mut rng);
     let mut gastro = GastronomyState::new();
+    gastro.supply_chain_coupled = true;
+    let mut supply_chain = crate::supply_chain::SupplyChainState::new();
+    let mut npc_nav = crate::npc_nav::NpcNavSystem::from_scene(&scene);
     let mut life = LivingWorldRoutineState::bind_to_tier0_agents(&mut agents);
+    life.bind_home_buildings_from_scene(&scene);
+    life.sync_initial_3d_poses_and_routes(&mut agents, &scene, &mut npc_nav);
+    let mut carriers = Vec::new();
+    for i in 0..agents.tier0_count {
+        if agents.faction[i] == jianghu_core::Faction::Merchant as u8
+            && life.resident_for_agent(i).is_none()
+            && agents.active_building[i].is_none()
+            && agents.rel_x_mm[i].abs() <= 60_000
+            && agents.rel_z_mm[i].abs() <= 60_000
+            && carriers.len() < 4
+        {
+            let kind = if carriers.len() >= 2 {
+                crate::supply_chain::CarrierKind::SanitationCarrier
+            } else {
+                crate::supply_chain::CarrierKind::FootPorter
+            };
+            carriers.push(crate::npc_nav::LiveCarrierAgent::new(
+                i,
+                2_000 + carriers.len() as u32,
+                kind,
+            ));
+        }
+    }
 
     // -------------------------------------------------------------------------
     // Phase A: Full 24-hour (12 shichen × 480 ticks = 5,760 ticks) live trace
@@ -608,12 +649,42 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
         let shichen = ((tick / ticks_per_shichen) % 12) as u8;
         if tick.is_multiple_of(ticks_per_shichen) {
             gastro.step_shichen_supply_chain(shichen, 1, &mut rng);
+            let _ = supply_chain.supply_coupled_gastronomy(&mut gastro);
         }
-        life.step_tick(tick, 1, shichen, &mut agents, &mut gastro, &mut rng);
+        if tick.is_multiple_of(120) {
+            let _ = supply_chain.jobs.auto_generate_replenishment_orders(
+                tick,
+                &supply_chain.venues,
+                &supply_chain.sanitation,
+                &supply_chain.bathhouse,
+            );
+        }
+        for c in &mut carriers {
+            let (cvx, cvz) = npc_nav.step_single_carrier(c, &mut agents, &mut supply_chain, &scene);
+            let ci = c.agent_idx;
+            agents.vel_x_mm[ci] = cvx;
+            agents.vel_z_mm[ci] = cvz;
+            agents.rel_x_mm[ci] += cvx / 60;
+            agents.rel_z_mm[ci] += cvz / 60;
+        }
+        life.step_with_world(
+            tick,
+            1,
+            shichen,
+            &mut agents,
+            &mut gastro,
+            &mut rng,
+            &Default::default(),
+            false,
+            Some(&mut supply_chain),
+            Some(&mut npc_nav),
+            Some(&scene),
+        );
         for r in &life.residents {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
             agents.rel_z_mm[i] += agents.vel_z_mm[i] / 60;
+            agents.sync_agent_3d_pose(i, &scene);
         }
 
         // Track goal switches & ping-pong oscillations (< 15 s = 900 ticks back to prev_prev_venue)
@@ -635,7 +706,7 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
 
         if tick.is_multiple_of(60) {
             let mut frame = Vec::with_capacity(life.residents.len());
-            let mut goal_counts = [0u32; 22];
+            let mut goal_counts = [0u32; LiveActivityGoal::COUNT];
             for (ri, r) in life.residents.iter().enumerate() {
                 let i = r.agent_idx;
                 let ax = agents.rel_x_mm[i];
@@ -643,7 +714,11 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
                 let ayaw = agents.yaw_u16[i];
                 let speed_est = agents.vel_x_mm[i].abs() + agents.vel_z_mm[i].abs();
                 let is_moving = speed_est > 220;
-                let is_awake = r.goal != LiveActivityGoal::SleepingIndoors;
+                let is_sleeping = matches!(
+                    r.goal,
+                    LiveActivityGoal::SleepingIndoors | LiveActivityGoal::InnLodging
+                );
+                let is_awake = !is_sleeping;
 
                 let b = goal_to_time_bucket(r.goal, is_moving);
                 live_buckets[b] += 1.0;
@@ -654,21 +729,25 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
                     && !r.is_nocturnal
                 {
                     night_non_nocturnal_total += 1;
-                    if r.goal == LiveActivityGoal::SleepingIndoors {
+                    if is_sleeping {
                         night_non_nocturnal_sleeping += 1;
                     }
                 }
                 if matches!(shichen, 2 | 3) && (tick % ticks_per_shichen) >= 1_200 && r.is_nocturnal
                 {
                     nocturnal_day_total += 1;
-                    if r.goal == LiveActivityGoal::SleepingIndoors {
+                    if is_sleeping {
                         nocturnal_day_sleeping += 1;
                     }
                 }
 
                 // Canal/Bridge discipline: Qinghe canal water spans `z in (12_000, 19_400)`
-                // while Hongqiao Bridge spans `x in [-8_800, 400]`
-                if az > 12_000 && az < 19_400 && !(-8_800..=400).contains(&ax) {
+                // crossed cleanly across all real `scene.bridges` (West Timber, Hongqiao, East Stone).
+                let on_bridge = scene
+                    .bridges
+                    .iter()
+                    .any(|br| ax >= br.min_x - 450 && ax <= br.max_x + 450);
+                if az > 12_000 && az < 19_400 && !on_bridge {
                     canal_wade_violations += 1;
                 }
 
@@ -699,7 +778,7 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
                 last_pos[ri] = cur_pose;
 
                 if is_awake {
-                    goal_counts[(r.goal as usize).min(21)] += 1;
+                    goal_counts[(r.goal as usize).min(LiveActivityGoal::COUNT - 1)] += 1;
                 }
                 frame.push((ax, az, r.household_id, is_awake));
             }
@@ -829,7 +908,19 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
         }
     }
     for t in 0..2_400u64 {
-        life.step_tick(20_000 + t, 2, 4, &mut agents, &mut gastro, &mut rng);
+        life.step_with_world(
+            20_000 + t,
+            2,
+            4,
+            &mut agents,
+            &mut gastro,
+            &mut rng,
+            &Default::default(),
+            false,
+            Some(&mut supply_chain),
+            Some(&mut npc_nav),
+            Some(&scene),
+        );
         for r in &life.residents {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
@@ -911,6 +1002,10 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     if unparented_children > 0 {
         p2_fail.push(format!("unparented_children={unparented_children}"));
     }
+    let indoor_dwellings_bound = life.households.iter().all(|h| h.home_building_id.is_some());
+    if !indoor_dwellings_bound {
+        p2_fail.push("households missing indoor W1 dwelling building binding".to_owned());
+    }
     let p2_ok = p2_fail.is_empty();
     let p2_score = if p2_ok { 9_820 } else { 6_500 };
 
@@ -949,7 +1044,19 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     // 3B. Live Rain-Squall Perturbation Test (verify >= 85% non-guild citizens shelter within 180t!)
     life.weather_override = Some(AmbientWeather::LightRain);
     for t in 0..180u64 {
-        life.step_tick(7_000 + t, 2, 4, &mut agents, &mut gastro, &mut rng);
+        life.step_with_world(
+            7_000 + t,
+            2,
+            4,
+            &mut agents,
+            &mut gastro,
+            &mut rng,
+            &Default::default(),
+            false,
+            Some(&mut supply_chain),
+            Some(&mut npc_nav),
+            Some(&scene),
+        );
         for r in &life.residents {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
@@ -964,6 +1071,7 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
                 && !r.is_takeout_runner
                 && !r.is_nocturnal
                 && r.goal != LiveActivityGoal::SleepingIndoors
+                && r.goal != LiveActivityGoal::InnLodging
                 && r.goal != LiveActivityGoal::ClinicTreatment
                 && r.goal != LiveActivityGoal::GranaryRelief
         })
@@ -986,7 +1094,19 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
         }
     }
     for t in 0..1_440u64 {
-        life.step_tick(24_000 + t, 2, 3, &mut agents, &mut gastro, &mut rng);
+        life.step_with_world(
+            24_000 + t,
+            2,
+            3,
+            &mut agents,
+            &mut gastro,
+            &mut rng,
+            &Default::default(),
+            false,
+            Some(&mut supply_chain),
+            Some(&mut npc_nav),
+            Some(&scene),
+        );
         for r in &life.residents {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
@@ -1019,6 +1139,18 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     if hot_dish_eaters < 3 {
         p3_fail.push(format!("hot_dish_eaters={hot_dish_eaters} < 3"));
     }
+    if life.total_street_relief_violations > 0 {
+        p3_fail.push(format!(
+            "street_relief_violations={}",
+            life.total_street_relief_violations
+        ));
+    }
+    if life.total_toiletry_visits_live == 0 {
+        p3_fail.push("toiletry_visits==0 over 24h".to_owned());
+    }
+    if life.total_baths_taken_live == 0 {
+        p3_fail.push("baths_taken==0 over 24h".to_owned());
+    }
     let p3_ok = p3_fail.is_empty();
     let p3_score = if p3_ok { 9_860 } else { 6_400 };
 
@@ -1028,7 +1160,7 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     // 4A. Destitution Welfare Perturbation Test + Bit-Exact Copper Conservation!
     let probe_idx = 18usize.min(life.residents.len().saturating_sub(1));
     let probe_hh = life.residents[probe_idx].household_id as usize;
-    let copper_before_welfare = total_conserved_copper(&life, &gastro);
+    let copper_before_welfare = total_conserved_copper(&life, &gastro, &supply_chain, &carriers);
     // Transfer probe resident's pocket + household savings into yamen treasury (conserved!)
     // to simulate an impoverished flood refugee needing Song `常平仓 / 居养院` aid!
     let drain_res = life.residents[probe_idx].copper_wen.saturating_sub(6);
@@ -1045,14 +1177,26 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     life.residents[probe_idx].dwell_ticks = 0;
     let relief_before = life.total_granary_relief_events;
     for t in 0..2_400u64 {
-        life.step_tick(28_000 + t, 3, 2, &mut agents, &mut gastro, &mut rng);
+        life.step_with_world(
+            28_000 + t,
+            3,
+            2,
+            &mut agents,
+            &mut gastro,
+            &mut rng,
+            &Default::default(),
+            false,
+            Some(&mut supply_chain),
+            Some(&mut npc_nav),
+            Some(&scene),
+        );
         for r in &life.residents {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
             agents.rel_z_mm[i] += agents.vel_z_mm[i] / 60;
         }
     }
-    let copper_after_welfare = total_conserved_copper(&life, &gastro);
+    let copper_after_welfare = total_conserved_copper(&life, &gastro, &supply_chain, &carriers);
     let welfare_fired = life.total_granary_relief_events > relief_before;
     let welfare_conserved = copper_before_welfare == copper_after_welfare;
     let starvation_prevented = life.residents[probe_idx].hunger_bps < 7_200;
@@ -1190,6 +1334,12 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     }
     if min_slot_sep_mm < 1_000 {
         p5_fail.push(format!("min_slot_sep_mm={min_slot_sep_mm} < 1000"));
+    }
+    if supply_chain.jobs.total_orders_delivered == 0 {
+        p5_fail.push("physical carrier orders_delivered==0 over 24h".to_owned());
+    }
+    if life.total_theater_visits_live + life.total_worship_visits_live == 0 {
+        p5_fail.push("discretionary theater/worship visits==0 over 24h".to_owned());
     }
     let p5_ok = p5_fail.is_empty();
     let p5_score = if p5_ok {
@@ -1347,7 +1497,12 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     }
 }
 
-fn total_conserved_copper(life: &LivingWorldRoutineState, gastro: &GastronomyState) -> u64 {
+fn total_conserved_copper(
+    life: &LivingWorldRoutineState,
+    gastro: &GastronomyState,
+    supply_chain: &crate::supply_chain::SupplyChainState,
+    carriers: &[crate::npc_nav::LiveCarrierAgent],
+) -> u64 {
     life.residents
         .iter()
         .map(|r| u64::from(r.copper_wen))
@@ -1359,6 +1514,8 @@ fn total_conserved_copper(life: &LivingWorldRoutineState, gastro: &GastronomySta
             .sum::<u64>()
         + u64::from(life.yamen_tax_treasury_wen)
         + u64::from(gastro.guild_kitchen_copper)
+        + supply_chain.treasuries.total_copper()
+        + carriers.iter().map(|c| u64::from(c.purse_wen)).sum::<u64>()
 }
 
 #[cfg(test)]
@@ -1374,15 +1531,24 @@ mod tests {
                 r1.report_hash, r2.report_hash,
                 "M67 critic must be bit-exact deterministic for seed {seed}"
             );
-            for p in &r1.pillars {
-                assert!(
-                    p.passed,
-                    "Pillar {} failed (seed={seed}): {:?} | obs={}",
-                    p.pillar.code(),
-                    p.failure_reasons,
-                    p.observation
-                );
-            }
+            let failed: Vec<String> = r1
+                .pillars
+                .iter()
+                .filter(|p| !p.passed)
+                .map(|p| {
+                    format!(
+                        "{}: {:?} | obs={}",
+                        p.pillar.code(),
+                        p.failure_reasons,
+                        p.observation
+                    )
+                })
+                .collect();
+            assert!(
+                failed.is_empty(),
+                "Failed pillars (seed={seed}):\n{}",
+                failed.join("\n")
+            );
             assert_eq!(r1.passed_count, 6);
             assert!(r1.overall_score_bps >= 9_400);
         }

@@ -1,7 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/bandit_v1_macro/bandit_forest_v4.gd" id="1_script"]
-
-[node name="BanditForestV4" type="Node2D"]
-y_sort_enabled = true
-script = ExtResource("1_script")

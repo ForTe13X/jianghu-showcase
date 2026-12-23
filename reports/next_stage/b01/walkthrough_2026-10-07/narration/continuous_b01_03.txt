@@ -1,1 +1,0 @@
-The first trace uses Leiyin with Chen Yu's source-derived speed of eleven. The selected speed-ratio rule gives this card eighteen startup, three active, and twenty-one recovery ticks. That cycle is a starting tuning, shown here at the sixty tick per second simulation cadence.

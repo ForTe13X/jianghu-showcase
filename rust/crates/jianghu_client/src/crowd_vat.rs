@@ -59,8 +59,9 @@ use bevy::{
 };
 use jianghu_sim::agents::{AI_DEAD, ANIM_IDLE, ANIM_RUN};
 use jianghu_world::{
-    GEO_OASIS_WATER_Y_M, SettlementScene, TreeKind, WorldRegionId, linan, river_center_z,
-    river_half_width,
+    CONTINENT_PLAYABLE_HALF_MM, GEO_OASIS_WATER_Y_M, HERO_HUB_HALF_M, SettlementScene, TreeKind,
+    WorldRegionId, linan, river_center_z, river_half_width, sample_imperial_road,
+    sample_song_macro_geology,
 };
 
 use crate::{SimRes, world_render::CameraMode};
@@ -78,6 +79,11 @@ pub const VAT_TIER1_FULL_RADIUS_M: f32 = 135.0;
 pub const VAT_TIER2_CULL_RADIUS_M: f32 = 185.0;
 /// Smooth fade margin (`m`) approaching the outer arena extent to prevent hard boundary pop-out.
 pub const VAT_ARENA_EDGE_FADE_M: f32 = 14.0;
+/// Half-extent (`m`) of the dynamic VAT crowd window centered on `(focus_x, focus_z)` (`N5`).
+pub const VAT_MOVING_ARENA_HALF_M: f32 = 246.0;
+/// Toroidal lattice period (`mm`, `720 m` = `±360 m` > `185 m` cull radius) projecting Tier-1
+/// crowd life seamlessly across kilometer-scale continent rides with zero boundary pops (`N5`).
+pub const VAT_TOROIDAL_LATTICE_PERIOD_MM: i32 = 720_000;
 /// Minimum radial tree-trunk clearance (`mm`) for VAT citizens (`>= 1.05 m` for weeping willows).
 pub const VAT_WILLOW_TRUNK_CLEAR_MM: i32 = 1_050;
 pub const VAT_TREE_TRUNK_BASE_CLEAR_MM: i32 = 780;
@@ -980,11 +986,93 @@ pub struct SongCrowdVatState {
     vat_nrm_tex: Option<Handle<Image>>,
     vat_params: VatParams,
     batches: Vec<VatBatchSlot>,
+    instance_phase_cycles: Vec<f32>,
+    last_sim_anim_phase: Vec<u16>,
+    last_integrated_tick: Option<u64>,
+    pub active_arena_center_xz_m: [f32; 2],
     pub visible_vat_citizens: usize,
     pub active_gpu_batches: usize,
     pub culled_near_camera: usize,
     pub culled_water_foliage: usize,
     pub culled_tier2_horizon: usize,
+}
+
+/// Evaluates arena-edge clearance (`m`) inside the moving `(focus_x_m, focus_z_m) ± 246 m` VAT
+/// window, bounded only by the outer playable continent border (`±11.8 km`, `N5`).
+#[inline]
+#[must_use]
+pub fn vat_moving_arena_edge_clearance_m(
+    x_m: f32,
+    z_m: f32,
+    focus_x_m: f32,
+    focus_z_m: f32,
+    continent_half_m: f32,
+) -> f32 {
+    let local_clear = (VAT_MOVING_ARENA_HALF_M - (x_m - focus_x_m).abs())
+        .min(VAT_MOVING_ARENA_HALF_M - (z_m - focus_z_m).abs());
+    let world_clear = (continent_half_m - x_m.abs()).min(continent_half_m - z_m.abs());
+    local_clear.min(world_clear)
+}
+
+/// Projects a Tier-1 agent coordinate `(raw_x_mm, raw_z_mm)` onto the toroidal `720 m` lattice
+/// centered on `(focus_x_mm, focus_z_mm)`. Because the `±360 m` wrap seam lies strictly outside
+/// `VAT_TIER2_CULL_RADIUS_M` (`185 m`), every visible citizen (`< 185 m`) preserves continuous
+/// motion across `(0, 0)`, the `248 m` hub seam, countryside villages, and outer cities (`N5`).
+#[inline]
+#[must_use]
+pub fn wrap_tier1_agent_to_moving_arena_mm(
+    raw_x_mm: i32,
+    raw_z_mm: i32,
+    focus_x_mm: i32,
+    focus_z_mm: i32,
+) -> (i32, i32) {
+    let half = VAT_TOROIDAL_LATTICE_PERIOD_MM / 2;
+    let wx = focus_x_mm.saturating_add(
+        raw_x_mm
+            .saturating_sub(focus_x_mm)
+            .saturating_add(half)
+            .rem_euclid(VAT_TOROIDAL_LATTICE_PERIOD_MM)
+            - half,
+    );
+    let wz = focus_z_mm.saturating_add(
+        raw_z_mm
+            .saturating_sub(focus_z_mm)
+            .saturating_add(half)
+            .rem_euclid(VAT_TOROIDAL_LATTICE_PERIOD_MM)
+            - half,
+    );
+    (wx, wz)
+}
+
+/// Advances a VAT citizen's normalized clip cycle `[0.0, 1.0)` monotonically without multiplying
+/// wall-clock `t_sec` by changing `cycles_per_sec` (eliminating speed-change leg strobing, `N5`).
+#[inline]
+#[must_use]
+pub fn step_monotonic_vat_phase_cycle(
+    prev_cycle01: f32,
+    prev_sim_phase_u16: u16,
+    cur_sim_phase_u16: u16,
+    dt_sec: f32,
+    cycles_per_sec: f32,
+    is_locomotion_clip: bool,
+) -> f32 {
+    let dt = if dt_sec.is_finite() {
+        dt_sec.clamp(0.0, 0.25)
+    } else {
+        0.0
+    };
+    let rate = if cycles_per_sec.is_finite() {
+        cycles_per_sec.clamp(0.0, 4.0)
+    } else {
+        0.0
+    };
+    let sim_delta_u16 = cur_sim_phase_u16.wrapping_sub(prev_sim_phase_u16);
+    let delta_cycles = if is_locomotion_clip && sim_delta_u16 > 0 && sim_delta_u16 < 16_384 {
+        f32::from(sim_delta_u16) / 65_536.0
+    } else {
+        dt * rate
+    };
+    (prev_cycle01 + delta_cycles).rem_euclid(1.0)
 }
 
 #[inline]
@@ -1204,6 +1292,67 @@ pub fn vat_citizen_blocked_by_water_or_foliage(
     }
 
     false
+}
+
+/// Explicit local macro-city harbor/river/canal water-plane AABBs `(min_x_mm, max_x_mm, min_z_mm, max_z_mm)`
+/// inside flattened outer macro pads where `sample_song_macro_geology.is_water` is `false` (`V6b`).
+const MACRO_CITY_WATER_EXCLUSION_BOXES_MM: &[(i32, i32, i32, i32)] = &[
+    // R15 Chengdu Jinjiang River (`(-3200, 1650 + 35)`, `192 × 24.5 m`)
+    (-3_298_000, -3_102_000, 1_671_000, 1_699_000),
+    // R16 Dunhuang Crescent Oasis (`(-4800 + 22, -2100 + 4)`, `23.5 × 17.5 m`)
+    (-4_791_000, -4_765_000, -2_106_000, -2_086_000),
+    // R17 Luoyang Yi River (`(-1450, -1600)`, `68 × 8.8 m`)
+    (-1_486_000, -1_414_000, -1_606_000, -1_594_000),
+    // R18 Yangzhou Grand Canal (`(2100, 650)`, `18.6 × 78 m`)
+    (2_089_000, 2_111_000, 609_000, 691_000),
+    // R20 Guangzhou Pearl River Harbor (`(1600, 4600 + 25)`, `78 × 42 m`)
+    (1_559_000, 1_641_000, 4_602_000, 4_648_000),
+    // R24 Baidi Three Gorges Yangtze (`(-1850, 2650 + 44)`, `154 × 66 m`)
+    (-1_930_000, -1_770_000, 2_659_000, 2_729_000),
+    // R25 Jingdezhen Chang River (`(3600, 2400 + 50)`, `148 × 52 m`)
+    (3_522_000, 3_678_000, 2_422_000, 2_480_000),
+    // R26 Wuchang Yangtze-Han Confluence (`(-400, 1750 + 46.5)`, `156 × 62 m`)
+    (-482_000, -318_000, 1_765_000, 1_832_000),
+    // R28 Bianhe Canal Lock (`(1450, -1600 - 39)`, `156 × 56 m`)
+    (1_369_000, 1_531_000, -1_669_000, -1_609_000),
+    // R29 Cangzhou Yuhe Canal (`(1550, -3750 - 40)`, `156 × 56 m`)
+    (1_469_000, 1_631_000, -3_820_000, -3_760_000),
+];
+
+#[inline]
+fn is_inside_macro_city_water_mm(x_mm: i32, z_mm: i32) -> bool {
+    let linan_water = jianghu_world::linan::WATER;
+    if x_mm >= linan_water.left - 2_000
+        && x_mm <= linan_water.right + 2_000
+        && z_mm >= linan_water.north - 2_000
+        && z_mm <= linan_water.south + 2_000
+    {
+        return true;
+    }
+    MACRO_CITY_WATER_EXCLUSION_BOXES_MM
+        .iter()
+        .any(|&(min_x, max_x, min_z, max_z)| {
+            x_mm >= min_x && x_mm <= max_x && z_mm >= min_z && z_mm <= max_z
+        })
+}
+
+/// Overland continent river/lake & macro-city harbor water exclusion beyond the `±248 m` core hub
+/// (exempting dry imperial highway bridges).
+#[inline]
+#[must_use]
+pub fn vat_citizen_blocked_by_continent_water(seed: u64, x_mm: i32, z_mm: i32) -> bool {
+    let hub_half_mm = HERO_HUB_HALF_M * 1_000;
+    if x_mm.abs() <= hub_half_mm && z_mm.abs() <= hub_half_mm {
+        return false;
+    }
+    if is_inside_macro_city_water_mm(x_mm, z_mm) {
+        return true;
+    }
+    let x_m = x_mm as f32 * 0.001;
+    let z_m = z_mm as f32 * 0.001;
+    let (road_dist_m, _) = sample_imperial_road(x_m, z_m);
+    road_dist_m > 5.5
+        && sample_song_macro_geology(seed, x_m.round() as i32, z_m.round() as i32).is_water
 }
 
 fn compute_batch_aabb(list: &[CrowdInstance]) -> Aabb {
@@ -1437,20 +1586,41 @@ pub fn sync_song_crowd_vat(
     let focus_z = cam_pos
         .map(|p| p.z)
         .unwrap_or_else(|| sim.player.z_mm as f32 * 0.001);
+    state.active_arena_center_xz_m = [focus_x, focus_z];
+    let focus_x_mm = (focus_x * 1_000.0).round() as i32;
+    let focus_z_mm = (focus_z * 1_000.0).round() as i32;
 
     let mut culled_near_camera = 0usize;
     let mut culled_water_foliage = 0usize;
     let mut culled_tier2_horizon = 0usize;
     let mut instances = Vec::new();
     if !in_tomb {
-        let t_sec = sim.tick as f32 / 60.0;
         let agents = &sim.agents;
-        let arena_m = sim.scene.arena_half_extent_mm as f32 * 0.001 - 2.0;
+        let continent_half_m = CONTINENT_PLAYABLE_HALF_MM as f32 * 0.001 - 2.0;
+        let hub_half_mm = HERO_HUB_HALF_M * 1_000;
 
         // Render ALL live Tier-1 District Song agents (`tier0_count..tier1_end`, up to `4,096`)
         // via GPU-instanced VAT batches while Tier-0 (`0..tier0_count`) stays full articulated ECS!
         let start = agents.tier0_count;
         let end = agents.tier1_end.min(agents.rel_x_mm.len());
+
+        if state.instance_phase_cycles.len() < end {
+            let old_len = state.instance_phase_cycles.len();
+            state.instance_phase_cycles.resize(end, 0.0);
+            state.last_sim_anim_phase.resize(end, 0);
+            for idx in old_len..end {
+                let init_u16 = agents.anim_phase.get(idx).copied().unwrap_or(0);
+                state.instance_phase_cycles[idx] =
+                    (f32::from(init_u16) / 65_536.0 + (idx as f32) * 0.045625).rem_euclid(1.0);
+                state.last_sim_anim_phase[idx] = init_u16;
+            }
+        }
+        let dt_sec = match state.last_integrated_tick {
+            Some(prev) if sim.tick >= prev => (sim.tick.saturating_sub(prev).min(12) as f32) / 60.0,
+            _ => 0.0,
+        };
+        state.last_integrated_tick = Some(sim.tick);
+
         instances.reserve((end.saturating_sub(start)).min(MAX_GPU_VAT_CITIZENS));
         for i in start..end {
             if instances.len() >= MAX_GPU_VAT_CITIZENS {
@@ -1459,11 +1629,16 @@ pub fn sync_song_crowd_vat(
             if agents.ai_state[i] == AI_DEAD {
                 continue;
             }
-            let x_mm = agents.rel_x_mm[i];
-            let z_mm = agents.rel_z_mm[i];
+            let (x_mm, z_mm) = wrap_tier1_agent_to_moving_arena_mm(
+                agents.rel_x_mm[i],
+                agents.rel_z_mm[i],
+                focus_x_mm,
+                focus_z_mm,
+            );
             let x = x_mm as f32 * 0.001;
             let z = z_mm as f32 * 0.001;
-            let arena_edge_clearance = (arena_m - x.abs()).min(arena_m - z.abs());
+            let arena_edge_clearance =
+                vat_moving_arena_edge_clearance_m(x, z, focus_x, focus_z, continent_half_m);
             let dist_from_focus = (x - focus_x).hypot(z - focus_z);
             let Some((tier_scale, lod_tier, fade_u8)) =
                 vat_tier1_to_tier2_transition(dist_from_focus, arena_edge_clearance)
@@ -1471,12 +1646,18 @@ pub fn sync_song_crowd_vat(
                 culled_tier2_horizon += 1;
                 continue;
             };
-            // Enforce shoreline, canal, pond, creek, harbor, willow-trunk, boulder & shell exclusions.
-            if vat_citizen_blocked_by_water_or_foliage(&sim.scene, x_mm, z_mm) {
+            // Enforce shoreline, canal, pond, creek, harbor, continent river, willow-trunk & boulder exclusions.
+            if vat_citizen_blocked_by_water_or_foliage(&sim.scene, x_mm, z_mm)
+                || vat_citizen_blocked_by_continent_water(sim.rng.root_seed(), x_mm, z_mm)
+            {
                 culled_water_foliage += 1;
                 continue;
             }
-            let y = sim.scene.terrain_height_at(x_mm, z_mm, 30_000).0 as f32 * 0.001;
+            let y = if x_mm.abs() <= hub_half_mm && z_mm.abs() <= hub_half_mm {
+                sim.scene.terrain_height_at(x_mm, z_mm, 30_000).0 as f32 * 0.001
+            } else {
+                sim.scene.ground_height_mm(x_mm, z_mm) as f32 * 0.001
+            };
             let world_pos = Vec3::new(x, y, z);
             let Some(near_cam_scale) =
                 vat_near_camera_scale_factor(world_pos, cam_pos, is_perspective)
@@ -1497,15 +1678,25 @@ pub fn sync_song_crowd_vat(
             } else {
                 1usize
             };
-            let phase_off = (i as f32) * 0.73;
-            // M39 Velocity-locked silky VAT playback scaled dynamically to frames_per_clip (32f/clip)!
+            // M39/N5 Monotonic velocity-locked VAT playback (zero `t_sec * cycles_per_sec` phase jump)!
             let cycles_per_sec = match clip_idx {
                 0 => 0.26,
                 1 => (speed_mps / 1.38).clamp(0.45, 1.55),
                 2 => (speed_mps / 2.60).clamp(0.75, 1.85),
                 _ => 0.36,
             };
-            let f_in_clip = (t_sec * cycles_per_sec * fpc_f + phase_off).rem_euclid(fpc_f);
+            let cur_sim_phase = agents.anim_phase.get(i).copied().unwrap_or(0);
+            let next_cycle01 = step_monotonic_vat_phase_cycle(
+                state.instance_phase_cycles[i],
+                state.last_sim_anim_phase[i],
+                cur_sim_phase,
+                dt_sec,
+                cycles_per_sec,
+                matches!(clip_idx, 1 | 2),
+            );
+            state.instance_phase_cycles[i] = next_cycle01;
+            state.last_sim_anim_phase[i] = cur_sim_phase;
+            let f_in_clip = (next_cycle01 * fpc_f).rem_euclid(fpc_f);
             let f0 = f_in_clip.floor();
             let f1 = (f0 + 1.0) % fpc_f;
             let base_row = (clip_idx * frames_per_clip) as f32;
@@ -1751,5 +1942,115 @@ mod tests {
         let (edge_mid, _, _) =
             vat_tier1_to_tier2_transition(20.0, VAT_ARENA_EDGE_FADE_M * 0.5).unwrap();
         assert!(edge_mid > 0.3 && edge_mid < 0.9);
+    }
+
+    #[test]
+    fn n5_monotonic_vat_phase_eliminates_speed_change_jumps_and_moving_arena_follows_continent() {
+        // 1. Changing locomotion speed at large elapsed time (e.g. t = 240s) MUST NOT jump phase!
+        //    (Under legacy `t_sec * cycles_per_sec`, Δrate = 1.10 Hz @ 240s jumped 264 cycles!)
+        let mut cycle = 0.37f32;
+        let dt = 1.0 / 60.0;
+        for step in 0..180u32 {
+            let rate = match step {
+                0..=59 => 0.55,   // slow stroll
+                60..=119 => 1.65, // sudden brisk sprint
+                _ => 0.45,        // decelerate back to slow walk
+            };
+            let next = step_monotonic_vat_phase_cycle(cycle, 100, 100, dt, rate, true);
+            let fwd_delta = (next - cycle).rem_euclid(1.0);
+            assert!(
+                fwd_delta > 0.0 && fwd_delta <= (dt * rate) + 1e-5,
+                "VAT phase jumped discontinuously at step {step}: prev={cycle:.4}, next={next:.4}, delta={fwd_delta:.4}"
+            );
+            cycle = next;
+        }
+        // Paused frame (dt = 0, sim anim_phase unchanged) advances by exact 0.0
+        assert_eq!(
+            step_monotonic_vat_phase_cycle(cycle, 100, 100, 0.0, 1.45, true),
+            cycle
+        );
+        // Sim-driven `agents.anim_phase` increment integrates directly without double-counting dt
+        let sim_stepped = step_monotonic_vat_phase_cycle(0.25, 1_000, 2_638, dt, 1.45, true);
+        assert!((sim_stepped - (0.25 + 1_638.0 / 65_536.0)).abs() < 1e-5);
+
+        // 2. Moving continent arena window follows `(focus_x, focus_z)` smoothly past ±246 m
+        //    (e.g. Cuiping Tea Shed at z=312 m and Wuchang Yellow Crane at (-400, +1750 m))!
+        let continent_half_m = CONTINENT_PLAYABLE_HALF_MM as f32 * 0.001 - 2.0;
+
+        // Every visible citizen (< 185 m from focus) preserves exact coordinates across z = 248 m seam
+        for focus_z_mm in [0, 158_000, 248_000, 312_000, 468_000] {
+            let raw_x = 18_000;
+            let raw_z = focus_z_mm + 45_000; // 45 m ahead of rider (< 185 m)
+            if raw_z <= 560_000 {
+                assert_eq!(
+                    wrap_tier1_agent_to_moving_arena_mm(raw_x, raw_z, 12_000, focus_z_mm),
+                    (raw_x, raw_z),
+                    "visible citizen within 185 m must never jump across hub seam at focus_z={focus_z_mm}"
+                );
+            }
+        }
+
+        // At Wuchang Yellow Crane (-400 m, +1750 m), moving arena keeps background crowd alive!
+        let wuchang_focus = (-400_000, 1_750_000);
+        let (wx_mm, wz_mm) = wrap_tier1_agent_to_moving_arena_mm(
+            120_000,
+            -210_000,
+            wuchang_focus.0,
+            wuchang_focus.1,
+        );
+        let wx = wx_mm as f32 * 0.001;
+        let wz = wz_mm as f32 * 0.001;
+        let dist = (wx - (-400.0)).hypot(wz - 1_750.0);
+        let clear = vat_moving_arena_edge_clearance_m(wx, wz, -400.0, 1_750.0, continent_half_m);
+        assert!(
+            (wx - (-400.0)).abs() <= 360.0 && (wz - 1_750.0).abs() <= 360.0,
+            "toroidal wrap must project Tier-1 citizen around Wuchang focus: ({wx}, {wz})"
+        );
+        if dist < 130.0 {
+            assert!(
+                clear > VAT_ARENA_EDGE_FADE_M,
+                "moving arena must grant full clearance inside Wuchang, got {clear}"
+            );
+            assert!(vat_tier1_to_tier2_transition(dist, clear).is_some());
+        }
+
+        // Beyond ±11.8 km continent outer border is still cleanly culled
+        let oob_clear = vat_moving_arena_edge_clearance_m(
+            continent_half_m + 5.0,
+            0.0,
+            continent_half_m,
+            0.0,
+            continent_half_m,
+        );
+        assert!(oob_clear < 0.0);
+        assert!(vat_tier1_to_tier2_transition(5.0, oob_clear).is_none());
+    }
+
+    #[test]
+    fn v6b_macro_city_water_planes_block_vat_crowd_spawns_while_quays_stay_walkable() {
+        // Wuchang Yangtze water south of seawall (`z in [1765.5, 1827.5]`) must block 100% of VAT spawns
+        for &(x_mm, z_mm) in &[
+            (-400_000, 1_772_000),
+            (-450_000, 1_795_000),
+            (-350_000, 1_820_000),
+            // Jingdezhen Chang River, Baidi Yangtze Gorge, and Lin'an West Lake water planes
+            (3_600_000, 2_450_000),
+            (-1_850_000, 2_690_000),
+            (
+                jianghu_world::linan::WATER.left + 12_000,
+                jianghu_world::linan::WATER.north + 12_000,
+            ),
+        ] {
+            assert!(
+                vat_citizen_blocked_by_continent_water(42, x_mm, z_mm),
+                "macro-city water coordinate ({x_mm}, {z_mm}) must block VAT crowd spawns"
+            );
+        }
+
+        // Dry Wuchang Yellow Crane courtyard north of seawall (`z = 1744 m`) remains cleanly walkable!
+        assert!(
+            !vat_citizen_blocked_by_continent_water(42, -400_000, 1_744_000),
+            "Wuchang dry plaza terrace must remain open for VAT crowds"
+        );
     }
 }

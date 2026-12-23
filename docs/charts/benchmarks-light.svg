@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="340" viewBox="0 0 960 340" role="img" aria-label="Jianghu world scale, simulation capabilities, and CPU kernel performance">
+  <rect width="960" height="340" fill="none"/>
+  <rect x="12" y="8" width="462" height="324" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="32" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#57606a">WORLD &amp; SIMULATION SPECS</text>
+  <rect x="366" y="23" width="88" height="22" rx="11" fill="#dafbe1"/>
+  <text x="410" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#1a7f37">31 REGIONS</text>
+  <line x1="32" y1="54" x2="454" y2="54" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="38" cy="76" r="3.5" fill="#0969da"/>
+  <text x="50" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Playable World</text>
+  <text x="454" y="80" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">23 provinces · 31 regions</text>
+  <line x1="32" y1="97" x2="454" y2="97" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="38" cy="114" r="3.5" fill="#0969da"/>
+  <text x="50" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Terrain &amp; Census</text>
+  <text x="454" y="118" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">5,530 m SRTM · 15.89M homes</text>
+  <line x1="32" y1="135" x2="454" y2="135" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="38" cy="152" r="3.5" fill="#8250df"/>
+  <text x="50" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Walk-In Cutaways</text>
+  <text x="454" y="156" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">18 cities, inns &amp; crypts</text>
+  <line x1="32" y1="173" x2="454" y2="173" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="38" cy="190" r="3.5" fill="#8250df"/>
+  <text x="50" y="194" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Living NPC Routines</text>
+  <text x="454" y="194" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">Door-to-door jobs &amp; trade</text>
+  <line x1="32" y1="211" x2="454" y2="211" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="38" cy="228" r="3.5" fill="#1a7f37"/>
+  <text x="50" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Skinned Collision (64)</text>
+  <text x="454" y="232" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">260 µs · 0.00 mm clip</text>
+  <line x1="32" y1="249" x2="454" y2="249" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="38" cy="266" r="3.5" fill="#9a6700"/>
+  <text x="50" y="270" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Live Art Style Toggle</text>
+  <text x="454" y="270" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">Ink-wash ↔ Photoreal PBR</text>
+  <line x1="32" y1="287" x2="454" y2="287" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="38" cy="304" r="3.5" fill="#9a6700"/>
+  <text x="50" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Determinism &amp; Offline</text>
+  <text x="454" y="308" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">Pure integer · 0 cloud deps</text>
+  <rect x="486" y="8" width="462" height="324" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="506" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#57606a">CPU KERNEL SPEEDUPS &amp; RUNTIME</text>
+  <rect x="844" y="23" width="84" height="22" rx="11" fill="#ddf4ff"/>
+  <text x="886" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#0969da">BIT-EXACT</text>
+  <line x1="506" y1="54" x2="928" y2="54" stroke="#d8dee4" stroke-width="1"/>
+  <text x="506" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">TimingWheel Scheduler</text>
+  <rect x="676" y="71" width="176" height="9" rx="4.5" fill="#eaeef2"/>
+  <rect x="676" y="71" width="176.0" height="9" rx="4.5" fill="#1a7f37"/>
+  <text x="928" y="80" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1f2328">42–60×</text>
+  <text x="506" y="107" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">AVX-512 VBMI Permute</text>
+  <rect x="676" y="98" width="176" height="9" rx="4.5" fill="#eaeef2"/>
+  <rect x="676" y="98" width="82.1" height="9" rx="4.5" fill="#0969da"/>
+  <text x="928" y="107" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1f2328">22–28×</text>
+  <text x="506" y="134" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">AOT-Compiled Rules</text>
+  <rect x="676" y="125" width="176" height="9" rx="4.5" fill="#eaeef2"/>
+  <rect x="676" y="125" width="36.1" height="9" rx="4.5" fill="#8250df"/>
+  <text x="928" y="134" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1f2328">12×</text>
+  <text x="506" y="161" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">AVX2 / VNNI Spatial AoE</text>
+  <rect x="676" y="152" width="176" height="9" rx="4.5" fill="#eaeef2"/>
+  <rect x="676" y="152" width="30.5" height="9" rx="4.5" fill="#9a6700"/>
+  <text x="928" y="161" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1f2328">4.5–10×</text>
+  <line x1="506" y1="186" x2="928" y2="186" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="512" cy="203" r="3.5" fill="#1a7f37"/>
+  <text x="524" y="207" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">20M Empire / 100K Active Tick</text>
+  <text x="928" y="207" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">0.073 ms (99.6% 60 Hz free)</text>
+  <line x1="506" y1="220" x2="928" y2="220" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="512" cy="237" r="3.5" fill="#0969da"/>
+  <text x="524" y="241" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Overland &amp; River Travel</text>
+  <text x="928" y="241" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">Horse, coach, skiff · 9 km sky</text>
+  <line x1="506" y1="254" x2="928" y2="254" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="512" cy="271" r="3.5" fill="#8250df"/>
+  <text x="524" y="275" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Audio &amp; Accessibility</text>
+  <text x="928" y="275" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">Procedural SFX · WCAG 2.2</text>
+  <line x1="506" y1="288" x2="928" y2="288" stroke="#d8dee4" stroke-width="1"/>
+  <circle cx="512" cy="305" r="3.5" fill="#9a6700"/>
+  <text x="524" y="309" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Automated Rust Test Suite</text>
+  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">831 tests · 0 warnings</text>
+</svg>

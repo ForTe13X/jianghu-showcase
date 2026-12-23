@@ -27,11 +27,13 @@ pub mod maritime_voyage;
 pub mod mountain_ordeal;
 pub mod mountain_trials;
 pub mod narrative_exam;
+pub mod npc_nav;
 pub mod ontology_supply;
 pub mod open_road;
 pub mod playtester;
 pub mod sim;
 pub mod society;
+pub mod supply_chain;
 pub mod survey_calibration;
 pub mod timing_wheel;
 pub mod trade_supply;
@@ -87,8 +89,9 @@ pub use domain_reality::{
     DomainCheckResult, DomainDiscipline, DomainRealityReport, run_domain_reality_audit,
 };
 pub use empire_transit::{
-    ActiveConvoyAmbush, ConvoyAmbushRaider, ConvoyInteractOutcome, ConvoyStatus,
-    EMPIRE_CONVOY_COUNT, EmpireTransitNetwork, ImperialConvoy, TransitMode, TransitVisualKind,
+    ActiveConvoyAmbush, ConvoyAmbushRaider, ConvoyCargoManifest, ConvoyInteractOutcome,
+    ConvoyStatus, EMPIRE_CONVOY_COUNT, EmpireTransitNetwork, ImperialConvoy, PendingConvoyDelivery,
+    TransitMode, TransitVisualKind,
 };
 pub use enemy_squads_lairs::{
     COVER_PER_LAIR, EnemySquadArchetype, EnemySquadsLairsState, GUARDS_PER_LAIR, LairCoverKind,
@@ -152,10 +155,13 @@ pub use mountain_trials::{
 pub use narrative_exam::{
     EXAM_INVARIANT_COUNT, NarrativeExamCheck, NarrativeLifeExamReport, run_m49_narrative_life_exam,
 };
+pub use npc_nav::{
+    LiveCarrierAgent, MAX_NPC_WAYPOINTS, NpcNavSystem, NpcPath3d, NpcWaypoint3d, SiteNodeOccupancy,
+};
 pub use ontology_supply::{OntologySupplyState, TransitShipment};
 pub use open_road::{
-    CoachState, OpenRoadWorldState, OpenWorldPoi, RoadRole, SimRoadTraveler, SimTradeCoach,
-    TravelSurvivalState,
+    CoachCargoManifest, CoachState, OpenRoadWorldState, OpenWorldPoi, RoadRole, SimRoadTraveler,
+    SimTradeCoach, TravelSurvivalState,
 };
 pub use playtester::{
     AutonomousPlayerBot, AutonomousPlaytestSuiteReport, DefectOracleKind, DefectReproCapsule,
@@ -175,6 +181,13 @@ pub use society::{
     LifeStage, MultiCohortTrackReport, RoutinePhase, SocialInteractionRecord, SongCitizen,
     SongOccupation, SongSocietyState, SupplyChainLedger, audit_lifetime_commonsense,
     audit_multi_cohort_lifetime_tracks,
+};
+pub use supply_chain::{
+    BathhouseResourceLedger, CarrierKind, CarrierOrder, CarrierOrderStatus, CarrierPropKind,
+    HOUSEHOLD_PANTRY_COUNT, HouseholdPantryLedger, HouseholdPantrySlot, LogisticsJobBoard,
+    MAX_CARRIER_ORDERS, SECTOR_COUNT, SUPPLY_COMMODITY_COUNT, SUPPLY_VENUE_COUNT,
+    SanitationCycleLedger, SectorBomRecipe, SectorKind, SectorTreasuries, SupplyChainState,
+    SupplyCommodity, SupplyVenueId, VenueStockLedger,
 };
 pub use survey_calibration::{SurveyCalibrationReport, SurveyPillarCheck, SurveyRuntimeState};
 pub use timing_wheel::{DEFAULT_WHEEL_SLOTS, HashedTimingWheel};

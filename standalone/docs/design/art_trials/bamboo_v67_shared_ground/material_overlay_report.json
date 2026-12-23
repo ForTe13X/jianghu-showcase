@@ -1,9 +1,0 @@
-{
-  "source": "docs/design/art_trials/bamboo_v62_district_plane/pixellab_district_ground_688x384.png",
-  "labels": "docs/design/art_trials/bamboo_v62_district_plane/district_material_labels.png",
-  "road_nonzero_alpha_pixels": 67017,
-  "water_nonzero_alpha_pixels": 35751,
-  "district_pixels": 264192,
-  "remaining_opaque_district_rectangle": false,
-  "status": "candidate segmentation; inspect all road and water contacts in Godot"
-}

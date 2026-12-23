@@ -1,5 +1,0 @@
-# Cliff north-contact blueprint V3
-
-`CLIFF_NORTH_CONTACT_BLUEPRINT_V3.png` is planning evidence. It places a 192px contextual PixelLab extension above the native 688×384 Cliff district painting at world (680,384), keeping the painting itself at scale 1. The west cliff wall continues upward, the central ravine remains deep and nonwalkable, and the eastern shrine roof/rear rock continues without inventing another terrace. No action anchor or collision changes are planned.
-
-PixelLab accepts at most 512×512 for the standard masked inpaint used here, so the first 512px section covers source x0–511 with a full-height mask above the master. A second 512px section would overlap x176–511 and generate only the remaining 176px on the east, using the first result as preserved context. Each output needs an exact outside-mask comparison and native/whole-region inspection before integration. The top outer border must taper into the dark void rather than forming another straight line. The blueprint itself must never be used as a runtime texture.

@@ -1,8 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_region_ledge_v5.tscn" id="1_base"]
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/cliff_v1_macro/cliff_route_tone_v6.tscn" id="2_tone"]
-
-[node name="CliffRegionMaterialV6" instance=ExtResource("1_base")]
-
-[node name="CliffRouteToneV6" parent="." instance=ExtResource("2_tone")]

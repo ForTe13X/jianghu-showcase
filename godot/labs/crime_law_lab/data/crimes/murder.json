@@ -1,9 +1,0 @@
-{
-	"schema_version": 1,
-	"id": "crime.murder",
-	"display_name": "杀人",
-	"wanted_delta": 100,
-	"law_heat_delta": 3000,
-	"bounty_delta": 500,
-	"tags": ["murder"]
-}

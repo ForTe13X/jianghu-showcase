@@ -1,31 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="126" viewBox="0 0 960 126" role="img" aria-label="Jianghu M113 key metrics">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="126" viewBox="0 0 960 126" role="img" aria-label="Jianghu key capabilities and performance metrics">
   <rect width="960" height="126" fill="none"/>
   <g transform="translate(12,8)">
     <rect width="222" height="110" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
     <rect x="16" y="1" width="44" height="3" rx="1.5" fill="#58a6ff"/>
-    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#8b949e">EMPIRE ATLAS · M113</text>
-    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#e6edf3">31 / 31</text>
-    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">23/23 100% 3D · 18-city cutaways</text>
+    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#8b949e">WORLD SCALE</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#e6edf3">31 Regions</text>
+    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">23 Song provinces · seamless 3D</text>
   </g>
   <g transform="translate(250,8)">
     <rect width="222" height="110" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
     <rect x="16" y="1" width="44" height="3" rx="1.5" fill="#3fb950"/>
-    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#8b949e">HONEST COMPLETION</text>
-    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#e6edf3">89.4%</text>
-    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">R70 ledger · 0 Crit / 0 High</text>
+    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#8b949e">SIMULATION</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#e6edf3">0.073 ms</text>
+    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">100K active · 20M empire tick</text>
   </g>
   <g transform="translate(488,8)">
     <rect width="222" height="110" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
     <rect x="16" y="1" width="44" height="3" rx="1.5" fill="#a371f7"/>
-    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#8b949e">CRITICS &amp; ADV V3</text>
-    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#e6edf3">Grade S</text>
-    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">95.2 (12/12) · 60s 1080p tour</text>
+    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#8b949e">ART &amp; PHYSICS</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#e6edf3">2 Art Modes</text>
+    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Ink-wash ↔ Photoreal · 260 µs</text>
   </g>
   <g transform="translate(726,8)">
     <rect width="222" height="110" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
     <rect x="16" y="1" width="44" height="3" rx="1.5" fill="#d29922"/>
-    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#8b949e">20M EMPIRE · 752 TESTS</text>
-    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#e6edf3">0.073 ms</text>
-    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">21/21 ratchet · 260 µs ZeroClip</text>
+    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#8b949e">CODEBASE</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#e6edf3">831 Tests</text>
+    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Pure Rust + Bevy 0.20 · offline</text>
   </g>
 </svg>

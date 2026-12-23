@@ -1,7 +1,0 @@
-[gd_scene format=3]
-
-[ext_resource type="Script" path="res://labs/standalone_qinghe/evidence/bamboo_v56_region_to_herbalist/capture_bamboo_v56_region_to_herbalist.gd" id="1_runner"]
-
-[node name="CaptureBambooNorthEntryFullRegionV56" type="Node"]
-script = ExtResource("1_runner")
-

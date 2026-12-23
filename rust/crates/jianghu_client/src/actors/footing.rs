@@ -131,10 +131,125 @@ impl LakeFeet {
 
 // Surface selection belongs to the actor. Another character on shore
 // must never acquire the player's gangway or the boat below their feet.
+// Outside `LinanWestLake` (`lake::support == None`), `LocalGroundPatch`
+// samples `SettlementScene::ground_height_mm` + 2D central-difference
+// terrain slope across all 31 regions (Hongqiao arch, Creek Stone Bridge,
+// Open-Road hills, continent highways, and all 18 outer macro cities).
+const PATCH_HALF_CELLS: isize = 3;
+const PATCH_GRID_N: usize = (PATCH_HALF_CELLS as usize) * 2 + 1; // 7x7 = ±0.66 m
+const PATCH_STEP_M: f32 = 0.22;
+
+#[derive(Clone, Copy)]
+pub(crate) struct LocalGroundPatch {
+    center_x_m: f32,
+    center_z_m: f32,
+    heights_m: [[f32; PATCH_GRID_N]; PATCH_GRID_N],
+}
+
+impl LocalGroundPatch {
+    pub(crate) fn from_scene(
+        scene: &jianghu_world::SettlementScene,
+        center_x_m: f32,
+        center_z_m: f32,
+    ) -> Self {
+        let mut heights_m = [[0.0f32; PATCH_GRID_N]; PATCH_GRID_N];
+        for (ix, row) in heights_m.iter_mut().enumerate() {
+            let ox = (ix as isize - PATCH_HALF_CELLS) as f32 * PATCH_STEP_M;
+            let x_mm = ((center_x_m + ox) * 1000.0).round() as i32;
+            for (iz, cell) in row.iter_mut().enumerate() {
+                let oz = (iz as isize - PATCH_HALF_CELLS) as f32 * PATCH_STEP_M;
+                let z_mm = ((center_z_m + oz) * 1000.0).round() as i32;
+                *cell = super::m(scene.ground_height_mm(x_mm, z_mm));
+            }
+        }
+        Self {
+            center_x_m,
+            center_z_m,
+            heights_m,
+        }
+    }
+
+    pub(crate) fn flat(center_x_m: f32, center_z_m: f32, y_m: f32) -> Self {
+        Self {
+            center_x_m,
+            center_z_m,
+            heights_m: [[y_m; PATCH_GRID_N]; PATCH_GRID_N],
+        }
+    }
+
+    pub(crate) fn height_at(&self, x_m: f32, z_m: f32) -> f32 {
+        let max_idx = (PATCH_GRID_N - 1) as f32;
+        let fx = (((x_m - self.center_x_m) / PATCH_STEP_M) + PATCH_HALF_CELLS as f32)
+            .clamp(0.0, max_idx);
+        let fz = (((z_m - self.center_z_m) / PATCH_STEP_M) + PATCH_HALF_CELLS as f32)
+            .clamp(0.0, max_idx);
+        let x0 = (fx.floor() as usize).min(PATCH_GRID_N - 1);
+        let z0 = (fz.floor() as usize).min(PATCH_GRID_N - 1);
+        let x1 = (x0 + 1).min(PATCH_GRID_N - 1);
+        let z1 = (z0 + 1).min(PATCH_GRID_N - 1);
+        let tx = fx - x0 as f32;
+        let tz = fz - z0 as f32;
+        let h00 = self.heights_m[x0][z0];
+        let h10 = self.heights_m[x1][z0];
+        let h01 = self.heights_m[x0][z1];
+        let h11 = self.heights_m[x1][z1];
+        let hx0 = h00 + (h10 - h00) * tx;
+        let hx1 = h01 + (h11 - h01) * tx;
+        hx0 + (hx1 - hx0) * tz
+    }
+
+    pub(crate) fn tilt_at(&self, x_m: f32, z_m: f32) -> Quat {
+        let dz_rise = self.height_at(x_m, z_m + 0.18) - self.height_at(x_m, z_m - 0.18);
+        let dx_rise = self.height_at(x_m + 0.18, z_m) - self.height_at(x_m - 0.18, z_m);
+        // Guard against vertical stone plinth curbs (>240 mm over 360 mm) tilting ankles sideways.
+        let gx = if dx_rise.abs() <= 0.24 {
+            dx_rise / 0.36
+        } else {
+            0.0
+        };
+        let gz = if dz_rise.abs() <= 0.24 {
+            dz_rise / 0.36
+        } else {
+            0.0
+        };
+        if gx == 0.0 && gz == 0.0 {
+            return Quat::IDENTITY;
+        }
+        let normal = Vec3::new(-gx, 1.0, -gz).normalize();
+        Quat::from_rotation_arc(Vec3::Y, normal)
+    }
+}
+
+/// Evaluates foot clearance (`point.y - ground_y_m`) anywhere across all 31 regions:
+/// prefers measured `linan::support` inside West Lake and falls back seamlessly to
+/// `SettlementScene::ground_height_mm` everywhere else (`M3`).
+#[cfg(test)]
+#[must_use]
+pub(crate) fn gap_in_scene(point: Vec3, scene: &jianghu_world::SettlementScene) -> f32 {
+    if let Some(g) = gap(point) {
+        return g;
+    }
+    let x_mm = (point.x * 1000.0).round() as i32;
+    let z_mm = (point.z * 1000.0).round() as i32;
+    point.y - super::m(scene.ground_height_mm(x_mm, z_mm))
+}
+
+/// Evaluates surface slope rotation anywhere across all 31 regions via central differences (`±180 mm`).
+#[cfg(test)]
+#[must_use]
+pub(crate) fn tilt_in_scene(x_m: f32, z_mm: i32, scene: &jianghu_world::SettlementScene) -> Quat {
+    let x_mm = (x_m * 1000.0).round() as i32;
+    if lake::support(x_mm, z_mm).is_some() {
+        return Floor::Ground.tilt(x_m, z_mm);
+    }
+    LocalGroundPatch::from_scene(scene, x_m, z_mm as f32 * 0.001).tilt_at(x_m, z_mm as f32 * 0.001)
+}
+
 #[derive(Clone, Copy, Default)]
 enum Floor {
     #[default]
     Ground,
+    Terrain(LocalGroundPatch),
     Gangway,
     Sailing {
         centre: Vec3,
@@ -143,27 +258,46 @@ enum Floor {
 }
 
 impl Floor {
-    fn hero(sim: &jianghu_sim::SimWorld) -> Self {
-        let pier = sim.festivals.west_pier;
-        if pier.walking() {
-            Self::Gangway
-        } else if pier.engaged() {
-            let tf = crate::m76_atmosphere_wildlife::lake_skiff_transform(
-                &sim.festivals.lantern_boats[0],
-                sim.tick as f32 / 60.,
-            );
-            Self::Sailing {
-                centre: tf.transform_point(Vec3::Y * super::m(lake::SKIFF_FLOOR)),
-                orientation: tf.rotation,
+    fn for_actor(sim: &jianghu_sim::SimWorld, origin: Vec3, is_hero: bool) -> Self {
+        if sim.active_region == WorldRegionId::LinanWestLake {
+            if is_hero {
+                let pier = sim.festivals.west_pier;
+                if pier.walking() {
+                    return Self::Gangway;
+                } else if pier.engaged() {
+                    let tf = crate::m76_atmosphere_wildlife::lake_skiff_transform(
+                        &sim.festivals.lantern_boats[0],
+                        sim.tick as f32 / 60.,
+                    );
+                    return Self::Sailing {
+                        centre: tf.transform_point(Vec3::Y * super::m(lake::SKIFF_FLOOR)),
+                        orientation: tf.rotation,
+                    };
+                }
             }
-        } else {
-            Self::Ground
+            let x_mm = (origin.x * 1000.0).round() as i32;
+            let z_mm = (origin.z * 1000.0).round() as i32;
+            if lake::support(x_mm, z_mm).is_some() {
+                return Self::Ground;
+            }
         }
+        if crate::tomb_render::is_subterranean_active(sim) {
+            let y_m = super::active_subterranean_floor_mm(sim).map_or(origin.y, super::m);
+            return Self::Terrain(LocalGroundPatch::flat(origin.x, origin.z, y_m));
+        }
+        Self::Terrain(LocalGroundPatch::from_scene(&sim.scene, origin.x, origin.z))
     }
 
     fn gap(self, p: Vec3) -> Option<f32> {
         match self {
             Self::Ground => gap(p),
+            Self::Terrain(patch) => {
+                if let Some(g) = gap(p) {
+                    Some(g)
+                } else {
+                    Some(p.y - patch.height_at(p.x, p.z))
+                }
+            }
             Self::Gangway => {
                 let (x, z) = ((p.x * 1000.).round() as i32, (p.z * 1000.).round() as i32);
                 if z >= lake::PLANK[3].0 {
@@ -193,6 +327,18 @@ impl Floor {
         let rise = match self {
             Self::Ground if (x - super::m(lake::X)).abs() > super::m(lake::DECK_HALF) => 0,
             Self::Ground => lake::deck_y(z + 180) - lake::deck_y(z - 180),
+            Self::Terrain(patch) => {
+                let x_mm = (x * 1000.0).round() as i32;
+                if lake::support(x_mm, z).is_some() {
+                    if (x - super::m(lake::X)).abs() > super::m(lake::DECK_HALF) {
+                        0
+                    } else {
+                        lake::deck_y(z + 180) - lake::deck_y(z - 180)
+                    }
+                } else {
+                    return patch.tilt_at(x, z as f32 * 0.001);
+                }
+            }
             Self::Gangway => lake::passage_y(z + 180) - lake::passage_y(z - 180),
             Self::Sailing { orientation, .. } => {
                 return Quat::from_rotation_arc(Vec3::Y, orientation * Vec3::Y);
@@ -1037,6 +1183,7 @@ pub(crate) fn plant_lake_feet(
         &AnimationPlayer,
         &AnimationTransitions,
     )>,
+    hero_bones: Query<(Entity, &super::HeroBoneJoint)>,
     (kids, parents, names): (Query<&Children>, Query<&ChildOf>, Query<&Name>),
     (skins, meshes, poses): (
         sole::Skin,
@@ -1045,17 +1192,22 @@ pub(crate) fn plant_lake_feet(
     ),
     mut transforms: ParamSet<(TransformHelper, Query<&mut Transform>)>,
 ) {
+    // M1 Post-`AnimationPlayer` Hero Bone Authority Pass (runs after `AnimationSystems` and before
+    // `TransformSystems::Propagate` across all 31 regions):
+    // - FullOverride when `mounted` (seated cavalry saddle pose), `airborne`/`dash`/`guard`/
+    //   `charging`/`strike`/`ultimate`/`ActivityKind != None`.
+    // - Strictly additive upper-body slope-lean, turn-bank & landmark/target gaze on
+    //   `Spine`/`Chest`/`Neck`/`Head` during ordinary ground `idle`/`walk`/`run`, leaving `Hips`
+    //   + legs 100% owned by `AnimationPlayer` + 2-bone `footing` below!
+    {
+        let mut tfs = transforms.p1();
+        super::apply_post_anim_hero_bone_poses(&hero_bones, &mut tfs);
+    }
+
     let lake = sim.0.active_region == WorldRegionId::LinanWestLake;
+    let hero_xz = Vec2::new(super::m(sim.0.player.x_mm), super::m(sim.0.player.z_mm));
     for (mut rig, nodes, player, transitions) in &mut rigs {
-        if !lake && !rig.is_hero() {
-            continue;
-        }
         rig.before = None;
-        rig.floor = if lake && rig.is_hero() {
-            Floor::hero(&sim.0)
-        } else {
-            Floor::Ground
-        };
         if rig.joints.is_none() {
             rig.joints = Joints::bind(rig.root, &kids, &names);
         }
@@ -1064,9 +1216,9 @@ pub(crate) fn plant_lake_feet(
                 sole::Sole::bind(rig.root, j.legs, &kids, &names, &skins, &meshes, &poses)
             });
         }
-        if !lake {
-            // Only read the current soles for local hero occlusion elsewhere.
-            // A later visit must acquire fresh bridge or boat contacts.
+        // Disable ground foot-pinning cleanly when the hero is mounted on a warhorse or in a
+        // full-body martial / aerial / seated activity override pose (`M1` / `M3`).
+        if rig.is_hero() && super::hero_footing_disabled(&sim.0) {
             rig.plants = [Plant::default(); 2];
             rig.travel = Travel::default();
             rig.transfer = Transfer::default();
@@ -1074,18 +1226,28 @@ pub(crate) fn plant_lake_feet(
             continue;
         }
         let Some(joints) = rig.joints else { continue };
-        if let Ok(body) = transforms.p0().compute_global_transform(rig.root) {
-            let point = body.translation().xz();
-            // The first pass may begin after a simulation step (e.g. a
-            // streamed region). Preserve its real initial velocity when
-            // no previous visual root was available for differencing.
-            if rig.travel.last.is_none() && rig.is_hero() && dt.seconds > 0. {
-                let p = &sim.0.player;
-                let v = Vec2::new(super::m(p.vel_x_mm), super::m(p.vel_z_mm));
-                rig.travel.last = Some(point - v * dt.seconds);
-            }
-            rig.travel.advance(point, dt.seconds);
+        let Ok(body) = transforms.p0().compute_global_transform(rig.root) else {
+            continue;
+        };
+        let body_pos = body.translation();
+        if !lake && !rig.is_hero() && body_pos.xz().distance_squared(hero_xz) > 32.0 * 32.0 {
+            rig.plants = [Plant::default(); 2];
+            rig.travel = Travel::default();
+            rig.transfer = Transfer::default();
+            rig.landing = stop::Landing::default();
+            continue;
         }
+        rig.floor = Floor::for_actor(&sim.0, body_pos, rig.is_hero());
+        let point = body_pos.xz();
+        // The first pass may begin after a simulation step (e.g. a
+        // streamed region). Preserve its real initial velocity when
+        // no previous visual root was available for differencing.
+        if rig.travel.last.is_none() && rig.is_hero() && dt.seconds > 0. {
+            let p = &sim.0.player;
+            let v = Vec2::new(super::m(p.vel_x_mm), super::m(p.vel_z_mm));
+            rig.travel.last = Some(point - v * dt.seconds);
+        }
+        rig.travel.advance(point, dt.seconds);
         let main = if rig.is_hero() {
             None
         } else {
@@ -2094,6 +2256,123 @@ mod tests {
                     assert!((-0.001..0.009).contains(&g), "{dir} / {k} gap {g}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn mot01_31_region_footing_supports_hongqiao_creek_bridge_and_outer_cities() {
+        let sim = jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        let scene = &sim.scene;
+
+        // 1. Qinghe Hongqiao Arch Bridge north ramp (x = -4.4 m, z = +13.2 m -> rising arch > 0)
+        //    Verify `lake::support` is None here, yet `Floor::Terrain` & `gap_in_scene`/`tilt_in_scene`
+        //    resolve the real stone arch height and pitch the ankle onto the uphill bridge grade!
+        assert!(lake::support(-4_400, 13_200).is_none());
+        let hq_y = super::super::m(scene.ground_height_mm(-4_400, 13_200));
+        assert!(
+            hq_y > 0.50 && hq_y < 1.70,
+            "Hongqiao arch ramp must be elevated above canal quay, got {hq_y:.3} m"
+        );
+        let hq_origin = Vec3::new(-4.4, hq_y, 13.2);
+        let hq_floor = Floor::for_actor(&sim, hq_origin, true);
+        let hq_gap = hq_floor.gap(hq_origin + Vec3::Y * 0.08).unwrap();
+        assert!(
+            (hq_gap - 0.08).abs() < 0.004
+                && (gap_in_scene(hq_origin + Vec3::Y * 0.08, scene) - 0.08).abs() < 0.004,
+            "Hongqiao 31-region gap must match 0.08 m ankle height, got {hq_gap:.4} m"
+        );
+        let hq_tilt = tilt_in_scene(-4.4, 13_200, scene);
+        let hq_up = hq_tilt * Vec3::Y;
+        // At z = 13.2 m (south of north abutment z = 11.25 m, ascending toward crown z = 15.7 m),
+        // dh/dz > 0 so surface normal tilts northward (-Z)!
+        assert!(
+            hq_up.z < -0.05 && hq_tilt.angle_between(Quat::IDENTITY) > 0.05,
+            "Hongqiao north ramp must tilt ankle normal northward (-Z), got normal={hq_up:?}"
+        );
+
+        // Solve full 2-bone IK + sole contact on Hongqiao north ramp!
+        let ankle = hq_origin + Vec3::new(0.0, 0.08, 0.18);
+        let boot = sole::Sole::fixture(&[
+            ankle + Vec3::new(0.0, -0.08, -0.11),
+            ankle + Vec3::new(0.0, -0.08, 0.16),
+        ]);
+        let leg = Leg {
+            hip: hq_origin + Vec3::Y * 0.91,
+            knee: hq_origin + Vec3::new(0.0, 0.54, 0.24),
+            ankle,
+            rotations: [Quat::IDENTITY; 3],
+            skin: boot.posed([Mat4::IDENTITY; 2]),
+        };
+        let goal = leg
+            .target(hq_origin, Vec3::Z, None, 0, &mut Plant::default(), hq_floor)
+            .expect("Hongqiao ramp target must solve");
+        let down = Vec3::NEG_Y * leg.drop_needed(goal.0).max(0.0);
+        let [ra, rb, rc] = leg
+            .solve(down, goal, Quat::IDENTITY, Vec3::Z)
+            .expect("Hongqiao 2-bone leg IK must solve");
+        let solved_knee = leg.hip + down + ra * (leg.knee - leg.hip);
+        let solved_ankle = solved_knee + ra * rb * (ankle - leg.knee);
+        assert!(solved_ankle.distance(goal.0) < 0.001);
+        for sample in leg.skin.ends() {
+            let g = hq_floor
+                .gap(solved_ankle + (ra * rb * rc) * (sample - ankle))
+                .unwrap();
+            assert!(
+                (-0.002..0.012).contains(&g),
+                "Hongqiao planted sole end must sit flush on sloped stone arch, got gap={g:.4} m"
+            );
+        }
+
+        // 2. Open-Road Creek Stone Bridge (`翠溪石桥`, resolved directly from `scene.woodland_creeks`)
+        assert!(
+            !scene.woodland_creeks.is_empty(),
+            "SettlementScene must populate Open-Road woodland_creeks"
+        );
+        let ck = &scene.woodland_creeks[0];
+        let cb_x_mm = (ck.bridge_min_x + ck.bridge_max_x) / 2;
+        let cb_x_m = cb_x_mm as f32 * 0.001;
+        let cb_crown_z_mm = (ck.min_z + ck.max_z) / 2;
+        let cb_crown_y = super::super::m(scene.ground_height_mm(cb_x_mm, cb_crown_z_mm));
+        assert!(
+            cb_crown_y >= 0.20,
+            "Creek Stone Bridge crown must resolve elevated stone deck (>= 0.20 m), got {cb_crown_y:.3} m"
+        );
+        let cb_ramp_z_mm = (ck.min_z - 3_500..ck.min_z)
+            .step_by(50)
+            .find(|&z| {
+                matches!(
+                    scene.creek_bridge_height_mm(cb_x_mm, z),
+                    Some(h) if (70..=210).contains(&h)
+                )
+            })
+            .expect("Creek Stone Bridge must have a sloped north approach ramp");
+        let cb_ramp_z_m = cb_ramp_z_mm as f32 * 0.001;
+        let cb_ramp_y = super::super::m(scene.ground_height_mm(cb_x_mm, cb_ramp_z_mm));
+        let cb_floor = Floor::for_actor(&sim, Vec3::new(cb_x_m, cb_ramp_y, cb_ramp_z_m), true);
+        assert!(
+            cb_floor
+                .gap(Vec3::new(cb_x_m, cb_ramp_y, cb_ramp_z_m))
+                .unwrap()
+                .abs()
+                < 0.005
+        );
+        let cb_tilt = cb_floor.tilt(cb_x_m, cb_ramp_z_mm);
+        assert!(
+            cb_tilt.angle_between(Quat::IDENTITY) > 0.01,
+            "Creek Stone Bridge approach ramp must produce non-zero slope tilt"
+        );
+
+        // 3. Outer Macro Cities (e.g. JingdezhenKiln R25 + WuchangYellowCrane R26)
+        for (wx, wz, min_y) in [(3_600.0f32, 2_400.0f32, 4.0f32), (-400.0, 1_750.0, 7.5)] {
+            let wy =
+                super::super::m(scene.ground_height_mm((wx * 1000.0) as i32, (wz * 1000.0) as i32));
+            assert!(
+                wy >= min_y,
+                "Outer macro city ({wx}, {wz}) must resolve plateau elevation >= {min_y} m, got {wy:.2} m"
+            );
+            let ofloor = Floor::for_actor(&sim, Vec3::new(wx, wy, wz), true);
+            let ogap = ofloor.gap(Vec3::new(wx, wy + 0.05, wz)).unwrap();
+            assert!((ogap - 0.05).abs() < 0.003);
         }
     }
 }

@@ -1,9 +1,0 @@
-{
-	"schema_version": 1,
-	"id": "crime.robbery",
-	"display_name": "劫掠",
-	"wanted_delta": 50,
-	"law_heat_delta": 1500,
-	"bounty_delta": 150,
-	"tags": ["robbery"]
-}

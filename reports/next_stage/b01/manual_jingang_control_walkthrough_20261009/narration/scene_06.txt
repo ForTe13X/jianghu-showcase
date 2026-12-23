@@ -1,1 +1,0 @@
-The candidate uses an open three by three board because the source defines zone footprints and contact edges but not the cell portal endpoints or interior walls. The scene does not start a world battle, touch a save, or settle rewards. B zero one world entry and B zero two remain closed until authoritative arena geometry is available.

@@ -55,15 +55,15 @@ fn hash01(mut x: u32) -> f32 {
 }
 
 #[derive(Clone, Copy)]
-struct ExclusionRect {
-    min_x: f32,
-    max_x: f32,
-    min_z: f32,
-    max_z: f32,
+pub(crate) struct ExclusionRect {
+    pub(crate) min_x: f32,
+    pub(crate) max_x: f32,
+    pub(crate) min_z: f32,
+    pub(crate) max_z: f32,
 }
 
 impl ExclusionRect {
-    const fn new(min_x: f32, max_x: f32, min_z: f32, max_z: f32) -> Self {
+    pub(crate) const fn new(min_x: f32, max_x: f32, min_z: f32, max_z: f32) -> Self {
         Self {
             min_x,
             max_x,
@@ -73,9 +73,122 @@ impl ExclusionRect {
     }
 
     #[inline]
-    fn contains(&self, lx: f32, lz: f32) -> bool {
+    pub(crate) fn contains(&self, lx: f32, lz: f32) -> bool {
         lx >= self.min_x && lx <= self.max_x && lz >= self.min_z && lz <= self.max_z
     }
+}
+
+/// Minimum horizontal margin (meters) added outside every Qinghe `BuildingDef` footprint for
+/// Botaniq meadow tufts, wildflowers & low shrubs so zero foliage pokes through interior floors.
+pub(crate) const QINGHE_BUILDING_TUFT_MARGIN_M: f32 = 0.8;
+
+/// Minimum horizontal margin (meters) added outside every Qinghe `BuildingDef` footprint for
+/// full-canopy Botaniq weeping willows & bamboo groves so canopies never clip into rooms or roofs.
+pub(crate) const QINGHE_BUILDING_TREE_MARGIN_M: f32 = 2.5;
+
+const QINGHE_HERO_LOTUS_REEDS: &[(f32, f32, f32, f32, f32)] = &[
+    (-16.5, -0.20, 13.0, 0.95, 0.4),
+    (-28.0, -0.20, 18.6, 1.02, 1.7),
+    (16.5, -0.20, 13.0, 0.95, 2.5),
+    (28.0, -0.20, 18.6, 1.02, 0.9),
+    (-42.0, -0.20, 13.2, 1.08, 1.3),
+    (42.0, -0.20, 13.2, 1.08, 2.8),
+    (15.2, 0.02, 31.2, 0.82, 0.6), // Qixia Scholar Garden Lotus Pond!
+    (23.2, 0.02, 36.8, 0.85, 2.1),
+    (22.8, 0.02, 30.8, 0.80, 1.4),
+];
+
+const QINGHE_HERO_WILLOWS: &[(f32, f32, f32, f32)] = &[
+    (-36.0, 10.2, 1.12, 0.5),
+    (36.0, 10.2, 1.14, 2.1),
+    (-46.0, 21.8, 1.18, 1.3),
+    (46.0, 21.8, 1.16, 2.8),
+    (-52.0, -12.0, 1.22, 0.8),
+    (52.0, -12.0, 1.22, 1.9),
+];
+
+const QINGHE_HERO_BAMBOO_GROVES: &[(f32, f32, f32, f32)] = &[
+    (32.5, 34.0, 1.14, 0.6),
+    (32.5, 42.5, 1.18, 1.9),
+    (-42.0, -26.0, 1.20, 2.5),
+    (-48.0, -16.0, 1.18, 0.9),
+    (48.0, 32.0, 1.22, 1.4),
+];
+
+const QINGHE_HERO_PEONY_SHRUBS: &[(f32, f32, f32, f32)] = &[
+    (13.5, 28.5, 0.88, 0.4),
+    (25.5, 28.5, 0.88, 1.8),
+    (13.5, 40.5, 0.90, 2.6),
+    (25.5, 40.5, 0.90, 0.9),
+];
+
+/// Builds Qinghe Core Hub Botaniq exclusion rectangles combining core paved plaza, Grand Canal,
+/// imperial post-road, and EVERY `BuildingDef` in Qinghe (`|x| <= 120 m`, `|z| <= 120 m`)
+/// expanded by `margin_m`.
+pub(crate) fn qinghe_flora_exclusion_rects(
+    buildings: &[jianghu_world::BuildingDef],
+    margin_m: f32,
+) -> Vec<ExclusionRect> {
+    let pad = margin_m.max(0.0);
+    let mut rects = Vec::with_capacity(3 + buildings.len());
+    rects.push(ExclusionRect::new(-38.0, 38.0, -24.0, 44.0)); // Core Qinghe town & Qixia courtyard
+    rects.push(ExclusionRect::new(-85.0, 85.0, 10.5, 21.0)); // Grand Canal shipping corridor
+    rects.push(ExclusionRect::new(-8.0, 8.0, -68.0, 72.0)); // Main N-S imperial post-road
+    for b in buildings {
+        let min_x = b.min_x as f32 * 0.001;
+        let max_x = b.max_x as f32 * 0.001;
+        let min_z = b.min_z as f32 * 0.001;
+        let max_z = b.max_z as f32 * 0.001;
+        if max_x < -120.0 || min_x > 120.0 || max_z < -120.0 || min_z > 120.0 {
+            continue;
+        }
+        rects.push(ExclusionRect::new(
+            min_x - pad,
+            max_x + pad,
+            min_z - pad,
+            max_z + pad,
+        ));
+    }
+    rects
+}
+
+/// Returns `true` if world `(x_m, z_m)` falls inside or within `margin_m` of ANY Qinghe building.
+#[inline]
+pub(crate) fn point_inside_qinghe_building(
+    buildings: &[jianghu_world::BuildingDef],
+    x_m: f32,
+    z_m: f32,
+    margin_m: f32,
+) -> bool {
+    let pad = margin_m.max(0.0);
+    buildings.iter().any(|b| {
+        let min_x = b.min_x as f32 * 0.001 - pad;
+        let max_x = b.max_x as f32 * 0.001 + pad;
+        let min_z = b.min_z as f32 * 0.001 - pad;
+        let max_z = b.max_z as f32 * 0.001 + pad;
+        x_m >= min_x && x_m <= max_x && z_m >= min_z && z_m <= max_z
+    })
+}
+
+/// Generates Qinghe Core Hub Botaniq meadow grass & wildflower carpets with dynamic exclusion
+/// against every `BuildingDef` footprint in `SettlementScene::build_qinghe`.
+fn generate_qinghe_botaniq_carpets(
+    buildings: &[jianghu_world::BuildingDef],
+) -> (Vec<TuftInstance>, Vec<TuftInstance>) {
+    let excl = qinghe_flora_exclusion_rects(buildings, QINGHE_BUILDING_TUFT_MARGIN_M);
+    scatter_region_meadow_and_understory(
+        7300,
+        0.0,
+        0.0,
+        0.0,
+        74.0,
+        820,
+        300,
+        &excl,
+        &[[0.36, 0.62, 0.28], [0.46, 0.68, 0.30], [0.28, 0.54, 0.26]],
+        &[[0.88, 0.58, 0.66], [0.90, 0.78, 0.36], [0.46, 0.74, 0.42]],
+        (0.42, 0.96),
+    )
 }
 
 /// `(local_x_m, local_z_m, tree_kind_u8, scale, yaw_rad)` authored broadleaf placement tuple.
@@ -1735,40 +1848,20 @@ pub fn spawn_core_hub_botaniq_enrichment(
         },
     });
 
-    // Exclude Qinghe central paved plaza, buildings, Grand Canal (`z 11..20`), and Qixia Pond
-    let excl = [
-        ExclusionRect::new(-38.0, 38.0, -24.0, 44.0), // Core Qinghe town & Qixia courtyard
-        ExclusionRect::new(-85.0, 85.0, 10.5, 21.0),  // Grand Canal shipping corridor
-        ExclusionRect::new(-8.0, 8.0, -68.0, 72.0),   // Main N-S imperial post-road
-    ];
-    let (grass, flowers) = scatter_region_meadow_and_understory(
-        7300,
-        0.0,
-        0.0,
-        0.0,
-        74.0,
-        820,
-        300,
-        &excl,
-        &[[0.36, 0.62, 0.28], [0.46, 0.68, 0.30], [0.28, 0.54, 0.26]],
-        &[[0.88, 0.58, 0.66], [0.90, 0.78, 0.36], [0.46, 0.74, 0.42]],
-        (0.42, 0.96),
-    );
+    // Exclude Qinghe central paved plaza, Grand Canal (`z 11..20`), post-road, and EVERY
+    // `BuildingDef` footprint in `SettlementScene::build_qinghe` (including all 8 W1 civic venues!)
+    let mut qinghe_rng = jianghu_core::RngService::new(42);
+    let qinghe_scene = jianghu_world::SettlementScene::build_qinghe(&mut qinghe_rng);
+    let qinghe_buildings = &qinghe_scene.buildings;
+    let (grass, flowers) = generate_qinghe_botaniq_carpets(qinghe_buildings);
     spawn_batched_carpet(commands, meshes, meadow_mat, &grass, None);
     spawn_batched_carpet(commands, meshes, flower_mat, &flowers, None);
 
     // Qinghe Canal & Qixia Lotus Pond Botaniq Hero Lotus-Reed Clusters!
-    for &(x, y, z, sc, yaw) in &[
-        (-16.5, -0.20, 13.0, 0.95f32, 0.4f32),
-        (-28.0, -0.20, 18.6, 1.02, 1.7),
-        (16.5, -0.20, 13.0, 0.95, 2.5),
-        (28.0, -0.20, 18.6, 1.02, 0.9),
-        (-42.0, -0.20, 13.2, 1.08, 1.3),
-        (42.0, -0.20, 13.2, 1.08, 2.8),
-        (15.2, 0.02, 31.2, 0.82, 0.6), // Qixia Scholar Garden Lotus Pond!
-        (23.2, 0.02, 36.8, 0.85, 2.1),
-        (22.8, 0.02, 30.8, 0.80, 1.4),
-    ] {
+    for &(x, y, z, sc, yaw) in QINGHE_HERO_LOTUS_REEDS {
+        if point_inside_qinghe_building(qinghe_buildings, x, z, QINGHE_BUILDING_TUFT_MARGIN_M) {
+            continue;
+        }
         commands.spawn((
             OverworldGroundSlab,
             WorldAssetRoot(tex.glb_m73_botaniq_lotus_reed_cluster.clone()),
@@ -1779,14 +1872,10 @@ pub fn spawn_core_hub_botaniq_enrichment(
     }
 
     // Qinghe Canal Weeping Willows, Qixia Bamboo Groves & Sculpted Garden Peony Shrubs!
-    for &(x, z, sc, yaw) in &[
-        (-36.0, 10.2, 1.12f32, 0.5f32),
-        (36.0, 10.2, 1.14, 2.1),
-        (-46.0, 21.8, 1.18, 1.3),
-        (46.0, 21.8, 1.16, 2.8),
-        (-52.0, -12.0, 1.22, 0.8),
-        (52.0, -12.0, 1.22, 1.9),
-    ] {
+    for &(x, z, sc, yaw) in QINGHE_HERO_WILLOWS {
+        if point_inside_qinghe_building(qinghe_buildings, x, z, QINGHE_BUILDING_TREE_MARGIN_M) {
+            continue;
+        }
         commands.spawn((
             OverworldGroundSlab,
             BotaniqWindTree {
@@ -1800,13 +1889,10 @@ pub fn spawn_core_hub_botaniq_enrichment(
                 .with_scale(Vec3::splat(sc)),
         ));
     }
-    for &(x, z, sc, yaw) in &[
-        (32.5, 34.0, 1.14f32, 0.6f32),
-        (32.5, 42.5, 1.18, 1.9),
-        (-42.0, -26.0, 1.20, 2.5),
-        (-48.0, -16.0, 1.18, 0.9),
-        (48.0, 32.0, 1.22, 1.4),
-    ] {
+    for &(x, z, sc, yaw) in QINGHE_HERO_BAMBOO_GROVES {
+        if point_inside_qinghe_building(qinghe_buildings, x, z, QINGHE_BUILDING_TREE_MARGIN_M) {
+            continue;
+        }
         commands.spawn((
             OverworldGroundSlab,
             BotaniqWindTree {
@@ -1820,12 +1906,10 @@ pub fn spawn_core_hub_botaniq_enrichment(
                 .with_scale(Vec3::splat(sc)),
         ));
     }
-    for &(x, z, sc, yaw) in &[
-        (13.5, 28.5, 0.88f32, 0.4f32),
-        (25.5, 28.5, 0.88, 1.8),
-        (13.5, 40.5, 0.90, 2.6),
-        (25.5, 40.5, 0.90, 0.9),
-    ] {
+    for &(x, z, sc, yaw) in QINGHE_HERO_PEONY_SHRUBS {
+        if point_inside_qinghe_building(qinghe_buildings, x, z, QINGHE_BUILDING_TUFT_MARGIN_M) {
+            continue;
+        }
         commands.spawn((
             OverworldGroundSlab,
             WorldAssetRoot(tex.glb_m73_botaniq_peony_shrub.clone()),
@@ -2160,5 +2244,88 @@ mod tests {
             "tuft inside Room 0 must be pruned while exterior meadow tuft survives"
         );
         assert!((filtered[0].pos.x - 3_550.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn w7b_qinghe_botaniq_flora_excludes_all_8_w1_building_footprints() {
+        let mut rng = jianghu_core::RngService::new(42);
+        let scene = jianghu_world::SettlementScene::build_qinghe(&mut rng);
+        let w1_names = [
+            "安居坊民居甲",
+            "安居坊民居乙",
+            "北坊净房井台",
+            "锦绣织染布庄",
+            "清河水磨粮仓",
+            "清河瓦舍 · 勾栏戏台",
+            "清泉混堂 · 公共浴堂",
+            "南岸净房井台",
+        ];
+        for needle in w1_names {
+            assert!(
+                scene.buildings.iter().any(|b| b.name_zh.contains(needle)),
+                "SettlementScene::build_qinghe must include W1 building matching '{needle}'"
+            );
+        }
+
+        let (grass, flowers) = generate_qinghe_botaniq_carpets(&scene.buildings);
+        assert!(
+            grass.len() >= 400 && flowers.len() >= 150,
+            "Qinghe outer meadow must remain lush after dynamic building exclusion (grass={}, flowers={})",
+            grass.len(),
+            flowers.len()
+        );
+        for tuft in grass.iter().chain(flowers.iter()) {
+            assert!(
+                !point_inside_qinghe_building(
+                    &scene.buildings,
+                    tuft.pos.x,
+                    tuft.pos.z,
+                    QINGHE_BUILDING_TUFT_MARGIN_M - 1e-3,
+                ),
+                "Qinghe Botaniq tuft at ({:.2}, {:.2}) intruded inside a building footprint!",
+                tuft.pos.x,
+                tuft.pos.z
+            );
+        }
+
+        // Fixed hero bamboo grove at (48.0, 32.0) sits inside `清河瓦舍` and willow at (52.0, -12.0)
+        // sits 0.8 m from `锦绣织染布庄`; verify dynamic building filter catches BOTH!
+        assert!(
+            point_inside_qinghe_building(
+                &scene.buildings,
+                48.0,
+                32.0,
+                QINGHE_BUILDING_TREE_MARGIN_M,
+            ),
+            "bamboo grove (48.0, 32.0) inside Qinghe Theater must be pruned"
+        );
+        assert!(
+            point_inside_qinghe_building(
+                &scene.buildings,
+                52.0,
+                -12.0,
+                QINGHE_BUILDING_TREE_MARGIN_M,
+            ),
+            "willow (52.0, -12.0) adjacent to Silk Workshop must be pruned"
+        );
+        let surviving_willows = QINGHE_HERO_WILLOWS
+            .iter()
+            .filter(|&&(x, z, _, _)| {
+                !point_inside_qinghe_building(&scene.buildings, x, z, QINGHE_BUILDING_TREE_MARGIN_M)
+            })
+            .count();
+        let surviving_bamboo = QINGHE_HERO_BAMBOO_GROVES
+            .iter()
+            .filter(|&&(x, z, _, _)| {
+                !point_inside_qinghe_building(&scene.buildings, x, z, QINGHE_BUILDING_TREE_MARGIN_M)
+            })
+            .count();
+        assert!(
+            surviving_willows >= 3
+                && surviving_willows < QINGHE_HERO_WILLOWS.len()
+                && surviving_bamboo >= 3
+                && surviving_bamboo < QINGHE_HERO_BAMBOO_GROVES.len(),
+            "building filter must prune intruding hero trees while retaining scenic exterior willows/bamboo (willows={surviving_willows}, bamboo={surviving_bamboo})"
+        );
     }
 }

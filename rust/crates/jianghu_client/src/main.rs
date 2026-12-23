@@ -151,8 +151,8 @@ use world_render::{
 };
 use wuxia_mythos::{M35OverlayState, spawn_m35_overlays, sync_m35_overlays};
 use wuxia_overlay::{
-    spawn_wuxia_overlay, update_buff_tray, update_cinemascope_overlay,
-    update_world_nameplates_and_popups,
+    LivingActivityTagsState, spawn_wuxia_overlay, update_buff_tray, update_cinemascope_overlay,
+    update_living_activity_tags, update_world_nameplates_and_popups,
 };
 
 #[derive(Component)]
@@ -179,6 +179,7 @@ pub struct LaunchConfig {
     frames_dir: PathBuf,
     track_log: Option<PathBuf>,
     initial_camera_mode: CameraMode,
+    initial_horizon_chase: bool,
     cli_view_mode_override: Option<CameraMode>,
     cli_art_style_override: Option<jianghu_core::user_options::ArtStyleOption>,
     story_encounter_id: Option<String>,
@@ -210,6 +211,7 @@ impl LaunchConfig {
             frames_dir: PathBuf::from("../reports/raw/bevy_showcase/frames"),
             track_log: None,
             initial_camera_mode: CameraMode::IsometricOrtho,
+            initial_horizon_chase: false,
             cli_view_mode_override: None,
             cli_art_style_override: None,
             story_encounter_id: None,
@@ -361,6 +363,14 @@ impl LaunchConfig {
                 "--long-exploration-tour" => {
                     cfg.showcase = Some(ShowcaseKind::LongExplorationOdyssey)
                 }
+                "--horizon-odyssey-tour" => {
+                    cfg.showcase = Some(ShowcaseKind::HorizonOdyssey);
+                    cfg.show_hud = true;
+                }
+                "--living-day-tour" => {
+                    cfg.showcase = Some(ShowcaseKind::LivingDayEcosystem);
+                    cfg.show_hud = true;
+                }
                 "--life-hud" => {
                     let tab = args
                         .next()
@@ -410,11 +420,20 @@ impl LaunchConfig {
                 }
                 "--camera-mode" | "--view-mode" => {
                     if let Some(v) = args.next() {
-                        let parsed = match v.to_ascii_lowercase().as_str() {
-                            "archviz" | "perspective" | "realestate" | "dev" | "showcase" => {
+                        let lower = v.to_ascii_lowercase();
+                        let parsed = match lower.as_str() {
+                            "horizon" | "chase" | "horizon-chase" => {
+                                cfg.initial_horizon_chase = true;
                                 CameraMode::ArchVizPerspective
                             }
-                            _ => CameraMode::IsometricOrtho,
+                            "archviz" | "perspective" | "realestate" | "dev" | "showcase" => {
+                                cfg.initial_horizon_chase = false;
+                                CameraMode::ArchVizPerspective
+                            }
+                            _ => {
+                                cfg.initial_horizon_chase = false;
+                                CameraMode::IsometricOrtho
+                            }
                         };
                         cfg.initial_camera_mode = parsed;
                         cfg.cli_view_mode_override = Some(parsed);
@@ -507,6 +526,11 @@ pub(crate) struct CameraRig {
     pub(crate) archviz_eye_offset_y: f32,
     archviz_pitch_deg: f32,
     pub(crate) archviz_fov_deg: f32,
+    pub(crate) horizon_chase_active: bool,
+    chase_heading_xz: Vec2,
+    indoor_blend: f32,
+    chase_arm_m: f32,
+    indoor_clamp_offset: Vec3,
     aim_world_dir: Vec2,
     look_ahead_xz: Vec2,
     lock_on_active: bool,
@@ -529,6 +553,11 @@ impl CameraRig {
             archviz_eye_offset_y: 0.0,
             archviz_pitch_deg: 0.0,
             archviz_fov_deg: f32::from(jianghu_core::ARCHVIZ_FOV_DEFAULT_DEG),
+            horizon_chase_active: false,
+            chase_heading_xz: Vec2::Y,
+            indoor_blend: 0.0,
+            chase_arm_m: HORIZON_CHASE_BACK_M,
+            indoor_clamp_offset: Vec3::ZERO,
             aim_world_dir: Vec2::X,
             look_ahead_xz: Vec2::ZERO,
             lock_on_active: false,
@@ -678,9 +707,14 @@ fn main() -> AppExit {
             )
         };
     let initial_art_style = guoman_style::ActiveArtStyle::new(startup_options.options.art_style);
-    let initial_camera_mode = options_menu::view_mode_to_camera(startup_options.options.view_mode);
+    let initial_camera_mode = if cfg.initial_horizon_chase {
+        CameraMode::ArchVizPerspective
+    } else {
+        options_menu::view_mode_to_camera(startup_options.options.view_mode)
+    };
     let initial_cinema_active = startup_options.options.cinemascope_239;
     let mut initial_rig = CameraRig::new(start_focus);
+    initial_rig.horizon_chase_active = cfg.initial_horizon_chase;
     if cfg.showcase.is_none() {
         let init_z = f32::from(startup_options.options.iso_zoom_bps) / 10_000.0;
         initial_rig.zoom = init_z;
@@ -930,7 +964,7 @@ fn main() -> AppExit {
                     guoman_style::apply_art_style_preset,
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
-                    sync_distant_lod,
+                    (sync_horizon_beacon_target, sync_distant_lod).chain(),
                     sync_botaniq_wind_and_seasons,
                     sync_m76_atmosphere_and_wildlife,
                     sync_m82_song_festivals,
@@ -951,6 +985,7 @@ fn main() -> AppExit {
                 (
                     update_buff_tray,
                     update_world_nameplates_and_popups,
+                    update_living_activity_tags,
                     update_character_paperdoll,
                     update_character_drawer_left,
                     update_character_drawer_right,
@@ -1030,7 +1065,7 @@ fn main() -> AppExit {
                     guoman_style::apply_art_style_preset,
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
-                    sync_distant_lod,
+                    (sync_horizon_beacon_target, sync_distant_lod).chain(),
                     sync_botaniq_wind_and_seasons,
                     sync_m76_atmosphere_and_wildlife,
                     sync_m82_song_festivals,
@@ -1051,6 +1086,7 @@ fn main() -> AppExit {
                 (
                     update_buff_tray,
                     update_world_nameplates_and_popups,
+                    update_living_activity_tags,
                     update_character_paperdoll,
                     update_character_drawer_left,
                     update_character_drawer_right,
@@ -1158,7 +1194,7 @@ fn main() -> AppExit {
                     guoman_style::apply_art_style_preset,
                     sync_sky_cloud_dome,
                     sync_continent_chunk_streamer,
-                    sync_distant_lod,
+                    (sync_horizon_beacon_target, sync_distant_lod).chain(),
                     sync_botaniq_wind_and_seasons,
                     sync_m76_atmosphere_and_wildlife,
                     sync_m82_song_festivals,
@@ -1180,6 +1216,7 @@ fn main() -> AppExit {
                 (
                     update_buff_tray,
                     update_world_nameplates_and_popups,
+                    update_living_activity_tags,
                     update_character_paperdoll,
                     update_character_drawer_left,
                     update_character_drawer_right,
@@ -1632,6 +1669,7 @@ struct ShowcaseUiAux<'w> {
     locale: ResMut<'w, ActiveUiLocale>,
     cinema: ResMut<'w, CinemaScopeState>,
     anatomy_hud: ResMut<'w, anatomy_hud::SongAnatomyHudState>,
+    living_tags: ResMut<'w, LivingActivityTagsState>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1765,11 +1803,13 @@ fn step_showcase_offscreen(
                 ShowcaseKind::WestLakePassage
                     | ShowcaseKind::WestLakeResident
                     | ShowcaseKind::LongExplorationOdyssey
+                    | ShowcaseKind::HorizonOdyssey
+                    | ShowcaseKind::LivingDayEcosystem
             ))
     {
         cap.start_review_view();
     }
-    let step = director.evaluate(frame, sim);
+    let mut step = director.evaluate(frame, sim);
     if let Some(loc) = director.locale_override {
         ui_aux.locale.0 = loc;
     }
@@ -1821,7 +1861,7 @@ fn step_showcase_offscreen(
             world_map.selected_circuit = Some(msel);
         } else {
             world_map.selected_landmark = Some(msel);
-            world_map.pinned_landmark = Some(msel);
+            world_map.pinned_landmark = world_map::regional_landmark_region(msel);
         }
         if let Some((tf_u8, show_q, q_sel)) = director.world_map_extras {
             world_map.tier_filter = world_map::CoverageTierFilter::from_u8(tf_u8);
@@ -1830,6 +1870,14 @@ fn step_showcase_offscreen(
         }
     } else {
         world_map.open = false;
+    }
+    if let Some(pin_opt) = director.pinned_horizon_override {
+        world_map.pinned_landmark = pin_opt;
+    }
+    if step.intent.pin_horizon_landmark.is_none()
+        && sim.horizon_nav.active_target != world_map.pinned_landmark
+    {
+        step.intent.pin_horizon_landmark = Some(world_map.pinned_landmark);
     }
     if let Some(tab_idx) = step.drawer_tab {
         drawer.tab = match tab_idx {
@@ -1988,9 +2036,11 @@ fn step_showcase_offscreen(
         ui_aux.anatomy_hud.open = false;
         ui_aux.anatomy_hud.showcase_force = false;
     }
+    ui_aux.living_tags.showcase_active = director.kind == ShowcaseKind::LivingDayEcosystem;
     rig.focus_override = step.camera_focus_override.map(Vec2::from_array);
     rig.archviz_pose = step.archviz_pose;
-    *cam_mode = if step.archviz_pose.is_some() {
+    rig.horizon_chase_active = director.horizon_chase_override;
+    *cam_mode = if step.archviz_pose.is_some() || director.horizon_chase_override {
         CameraMode::ArchVizPerspective
     } else {
         CameraMode::IsometricOrtho
@@ -2001,8 +2051,26 @@ fn step_showcase_offscreen(
         rig.snap_camera = true;
     }
     let speed_mult = u32::from(step.sim_speed_mult.clamp(1, 5));
-    let substeps = (60 / cap.fps).max(1) * speed_mult;
+    let substeps = director.exact_substeps_override.map_or_else(
+        || (60 / cap.fps).max(1) * speed_mult,
+        |n| u32::from(n.max(1)),
+    );
+    let max_disp_mm = director.max_frame_disp_mm_override;
+    let start_pos_mm = (sim.player.x_mm, sim.player.z_mm);
+    let mut prev_tick_pos_mm = start_pos_mm;
     for sub in 0..substeps {
+        if sub > 0
+            && let Some(cap_mm) = max_disp_mm
+            && showcase::would_exceed_frame_disp_cap(
+                start_pos_mm,
+                (sim.player.x_mm, sim.player.z_mm),
+                prev_tick_pos_mm,
+                cap_mm,
+            )
+        {
+            break;
+        }
+        prev_tick_pos_mm = (sim.player.x_mm, sim.player.z_mm);
         let mut sub_intent = step.intent;
         if step.lock_on_target
             && let Some((tx, tz, _)) = sim.nearest_combat_target_mm(22_000)
@@ -2087,6 +2155,8 @@ struct LiveAuxParams<'w, 's> {
     active_art_style: Option<ResMut<'w, guoman_style::ActiveArtStyle>>,
     story_overlay: Option<Res<'w, guoman_story_ui::StoryOverlayState>>,
     options_state: Option<Res<'w, options_menu::UserOptionsState>>,
+    world_map: Option<Res<'w, WorldMapState>>,
+    last_pushed_horizon_pin: Local<'s, Option<Option<jianghu_world::WorldRegionId>>>,
     view_mode_btn_q: Query<
         'w,
         's,
@@ -2263,7 +2333,25 @@ fn step_interactive_live(
         }
     }
     let mut consumed_hud_click = false;
-    let mut toggle_view_mode = keys.just_pressed(KeyCode::F10);
+    let alt_held = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
+    let toggle_horizon_chase = keys.just_pressed(KeyCode::F10) && alt_held;
+    let mut toggle_view_mode = keys.just_pressed(KeyCode::F10) && !alt_held;
+    if toggle_horizon_chase {
+        rig.counter_view.dismiss();
+        rig.archviz_pose = None;
+        rig.horizon_chase_active = !rig.horizon_chase_active;
+        if rig.horizon_chase_active {
+            let base = rig.aim_world_dir.normalize_or(Vec2::Y);
+            let seeded_3d = Quat::from_rotation_y(rig.orbit_rad) * Vec3::new(base.x, 0.0, base.y);
+            rig.chase_heading_xz = Vec2::new(seeded_3d.x, seeded_3d.z).normalize_or(Vec2::Y);
+        }
+        *aux.cam_mode = if rig.horizon_chase_active {
+            CameraMode::ArchVizPerspective
+        } else {
+            CameraMode::IsometricOrtho
+        };
+        aux.m35_overlay.archviz_mode = false;
+    }
     if !ui_modal
         && !aux.cinema.hud_clean
         && !aux.anatomy_hud.open
@@ -2283,6 +2371,7 @@ fn step_interactive_live(
     }
     if toggle_view_mode {
         rig.counter_view.dismiss();
+        rig.horizon_chase_active = false;
         *aux.cam_mode = aux.cam_mode.toggle();
         rig.archviz_pose = None;
         // Coordinated M97/M104A Dual-Mode preset honoring `UserOptions::archviz_card_policy`:
@@ -2370,9 +2459,13 @@ fn step_interactive_live(
     }
     tod.phase += (tod.target_phase - tod.phase) * (dt * 2.8).min(1.0);
 
-    // Build screen-relative planar basis from current isometric-oblique camera orbit
-    let offset = Quat::from_rotation_y(rig.counter_view.bearing(rig.orbit_rad)) * CAMERA_OFFSET;
-    let forward = Vec2::new(-offset.x, -offset.z).normalize_or_zero();
+    // Build screen-relative planar basis from active over-shoulder horizon chase or isometric orbit
+    let forward = if rig.horizon_chase_active && aux.cam_mode.is_archviz() {
+        rig.chase_heading_xz.normalize_or(Vec2::NEG_Y)
+    } else {
+        let offset = Quat::from_rotation_y(rig.counter_view.bearing(rig.orbit_rad)) * CAMERA_OFFSET;
+        Vec2::new(-offset.x, -offset.z).normalize_or_zero()
+    };
     let right = Vec2::new(-forward.y, forward.x);
 
     let mut raw_move = Vec2::ZERO;
@@ -2391,19 +2484,25 @@ fn step_interactive_live(
         }
     }
 
-    let mut aim = rig.aim_world_dir;
+    let live_horizon_chase = rig.horizon_chase_active && aux.cam_mode.is_archviz();
+    let mut aim = if live_horizon_chase {
+        resolve_horizon_chase_live_aim(raw_move, forward, rig.aim_world_dir, rig.orbit_rad).0
+    } else {
+        rig.aim_world_dir
+    };
     if !ui_modal
+        && !live_horizon_chase
         && let (Ok(win), Ok((cam, cam_tf))) = (window_q.single(), cam_q.single())
         && let Some(cursor) = win.cursor_position()
         && let Ok(ray) = cam.viewport_to_world(cam_tf, cursor)
-        && ray.direction.y.abs() > 1e-4
+        && let Some(hit_dir) = resolve_cursor_ground_aim(
+            ray.origin,
+            ray.direction.as_vec3(),
+            Vec2::new(m(sim.player.x_mm), m(sim.player.z_mm)),
+            m(sim.player.elevation_mm),
+        )
     {
-        let hit_t = (0.9 - ray.origin.y) / ray.direction.y;
-        let hit = ray.origin + ray.direction * hit_t;
-        let delta = Vec2::new(hit.x - m(sim.player.x_mm), hit.z - m(sim.player.z_mm));
-        if delta.length_squared() > 0.04 {
-            aim = delta.normalize();
-        }
+        aim = hit_dir;
     }
 
     let ui_act = std::mem::take(&mut *pending_ui);
@@ -2515,12 +2614,31 @@ fn step_interactive_live(
     if raw_move.length_squared() > 1.0 {
         raw_move = raw_move.normalize();
     }
-    rig.aim_world_dir = aim;
+    if live_horizon_chase {
+        rig.aim_world_dir =
+            resolve_horizon_chase_live_aim(raw_move, forward, rig.aim_world_dir, rig.orbit_rad).1;
+    } else {
+        rig.aim_world_dir = aim;
+    }
     if !ui_modal {
         intent.move_x = (raw_move.x * 1000.0) as i16;
         intent.move_z = (raw_move.y * 1000.0) as i16;
         intent.aim_x = (aim.x * 1000.0) as i16;
         intent.aim_z = (aim.y * 1000.0) as i16;
+    }
+    let pinned_horizon = aux.world_map.as_deref().and_then(|m| m.pinned_landmark);
+    if pinned_horizon != sim.horizon_nav.active_target
+        && *aux.last_pushed_horizon_pin != Some(pinned_horizon)
+    {
+        intent.pin_horizon_landmark = Some(pinned_horizon);
+        *aux.last_pushed_horizon_pin = Some(pinned_horizon);
+    }
+    if !ui_modal
+        && plain
+        && keys.just_pressed(KeyCode::KeyH)
+        && (pinned_horizon.is_some() || sim.horizon_nav.active_target.is_some())
+    {
+        intent.toggle_horizon_pathfollow = true;
     }
     if !aux.input.sample(sample, context, consumed_hud_click) {
         sim.push_log("【输入繁忙】本次操作未执行", [0.98, 0.44, 0.34]);
@@ -2547,6 +2665,9 @@ fn step_interactive_live(
         }
         rig.tick_units -= 1_000_000_000;
         ran += 1;
+    }
+    if ran > 0 {
+        *aux.last_pushed_horizon_pin = None;
     }
     aux.dt_step.seconds = ran as f32 / 60.0;
     aux.dt_step.move_requested = raw_move.length_squared() > 0.16;
@@ -2611,6 +2732,532 @@ pub const CAMERA_DEAD_ZONE_RADIUS_M: f32 = 0.42;
 /// `far / near = 30_000:1 <= 40_000:1` (`ADV-06`).
 pub const ARCHVIZ_PERSP_NEAR_M: f32 = 0.15;
 pub const ARCHVIZ_PERSP_FAR_M: f32 = 4_500.0;
+
+/// Over-Shoulder Horizon Chase Perspective depth & framing constants (`B3` / `ADV-06`):
+/// `near = 0.20 m`, `far = 6_000.0 m` (`far / near = 30_000:1 <= 40_000:1`),
+/// `eye = focus - fwd * 4.8 m + up * 2.35 m`, `+3°` skyline pitch, `5_800 m` atmospheric haze.
+pub const HORIZON_CHASE_NEAR_M: f32 = 0.20;
+pub const HORIZON_CHASE_FAR_M: f32 = 6_000.0;
+pub const HORIZON_CHASE_FOG_START_M: f32 = 420.0;
+pub const HORIZON_CHASE_FOG_END_M: f32 = 5_800.0;
+pub const HORIZON_CHASE_BACK_M: f32 = 4.8;
+pub const HORIZON_CHASE_UP_M: f32 = 2.35;
+pub const HORIZON_CHASE_SHOULDER_RIGHT_M: f32 = 0.36;
+pub const HORIZON_CHASE_PITCH_DEG: f32 = 3.0;
+pub const HORIZON_CHASE_FOV_DEG: f32 = 52.0;
+/// Wave-6b (`V2`/`V3`): Smooth indoor boom targets, room interior clamp margins, and outdoor
+/// spring-arm minimum pull-in distance (`0` hard cuts).
+pub const HORIZON_CHASE_INDOOR_BACK_M: f32 = 1.95;
+pub const HORIZON_CHASE_INDOOR_UP_M: f32 = 1.12;
+pub const HORIZON_CHASE_INDOOR_PITCH_DEG: f32 = -5.5;
+pub const HORIZON_CHASE_INDOOR_ROOM_INSET_M: f32 = 0.55;
+pub const HORIZON_CHASE_INDOOR_MAX_CEIL_OFFSET_M: f32 = 2.45;
+pub const HORIZON_CHASE_MIN_ARM_M: f32 = 1.75;
+/// Wave-7b (`#436`): Wider Song roof eave margin (`0.95 m`) and indoor minimum horizontal
+/// pullback (`1.35 m`) preventing `-75°` doorway-wall shoulder pin.
+pub const HORIZON_CHASE_EAVE_MARGIN_M: f32 = 0.95;
+pub const HORIZON_CHASE_INDOOR_MIN_HORIZ_M: f32 = 1.35;
+pub const HORIZON_CHASE_INDOOR_MAX_DOWN_PITCH_DEG: f32 = 26.0;
+
+/// Computes the playable Over-Shoulder Horizon Chase camera `(eye, look_target, fov_deg)`
+/// with smooth outdoor-to-indoor boom blending (`indoor_blend in 0..=1`), `zoom`, and
+/// ray-aligned spring-arm pull factor `arm_pull_scale in 0.25..=1.0` (`V2`/`V3`).
+#[inline]
+pub fn eval_horizon_chase_pose_blended(
+    focus: Vec3,
+    forward_xz: Vec2,
+    indoor_blend: f32,
+    zoom: f32,
+    arm_pull_scale: f32,
+) -> (Vec3, Vec3, f32) {
+    let dir2 = if forward_xz.length_squared() > 1e-4 {
+        forward_xz.normalize()
+    } else {
+        Vec2::new(0.0, 1.0)
+    };
+    let t = indoor_blend.clamp(0.0, 1.0);
+    let dist_scale = zoom.clamp(0.75, 1.45);
+    let fwd = Vec3::new(dir2.x, 0.0, dir2.y);
+    let right = Vec3::new(-dir2.y, 0.0, dir2.x);
+    let base_back_m =
+        HORIZON_CHASE_BACK_M * dist_scale * (1.0 - t) + HORIZON_CHASE_INDOOR_BACK_M * t;
+    let base_up_m = HORIZON_CHASE_UP_M + (HORIZON_CHASE_INDOOR_UP_M - HORIZON_CHASE_UP_M) * t;
+    let base_shoulder_m = HORIZON_CHASE_SHOULDER_RIGHT_M * (1.0 - 0.35 * t);
+    let pitch_deg =
+        HORIZON_CHASE_PITCH_DEG + (HORIZON_CHASE_INDOOR_PITCH_DEG - HORIZON_CHASE_PITCH_DEG) * t;
+    let pull = arm_pull_scale.clamp(0.25, 1.0);
+    let eye = focus + (-fwd * base_back_m + right * base_shoulder_m + Vec3::Y * base_up_m) * pull;
+    let pitch_rad = pitch_deg.to_radians();
+    let look_dist = 48.0;
+    let look = eye + fwd * (look_dist * pitch_rad.cos()) + Vec3::Y * (look_dist * pitch_rad.sin());
+    (eye, look, HORIZON_CHASE_FOV_DEG)
+}
+
+/// Computes the playable Over-Shoulder Horizon Chase camera `(eye, look_target, fov_deg)`
+/// from damped hero `focus`, smoothed `forward_xz`, and `zoom` (`B3`).
+#[inline]
+pub fn eval_horizon_chase_pose(focus: Vec3, forward_xz: Vec2, zoom: f32) -> (Vec3, Vec3, f32) {
+    eval_horizon_chase_pose_blended(focus, forward_xz, 0.0, zoom, 1.0)
+}
+
+/// Resolves the inset `(min_b, max_b)` interior AABB (in world meters) for the active M102
+/// macro-city room or core-hub building containing the player, clamping the ceiling below
+/// hanging lanterns (`floor_y + 2.45 m`) and inset `0.55 m` from interior walls (`V2`).
+pub fn active_indoor_camera_bounds_m(
+    scene: &jianghu_world::SettlementScene,
+    player_x_mm: i32,
+    player_z_mm: i32,
+    player_elev_mm: i32,
+    active_building: Option<u8>,
+) -> Option<(Vec3, Vec3)> {
+    let inset = HORIZON_CHASE_INDOOR_ROOM_INSET_M;
+    let make_clamped = |min_x: f32,
+                        max_x: f32,
+                        min_z: f32,
+                        max_z: f32,
+                        floor_y: f32,
+                        ceil_m: f32|
+     -> (Vec3, Vec3) {
+        let (x0, x1) = if min_x + inset <= max_x - inset {
+            (min_x + inset, max_x - inset)
+        } else {
+            let mid = (min_x + max_x) * 0.5;
+            (mid, mid)
+        };
+        let (z0, z1) = if min_z + inset <= max_z - inset {
+            (min_z + inset, max_z - inset)
+        } else {
+            let mid = (min_z + max_z) * 0.5;
+            (mid, mid)
+        };
+        let y0 = floor_y + 0.85;
+        let y1 = (floor_y + HORIZON_CHASE_INDOOR_MAX_CEIL_OFFSET_M)
+            .min(floor_y + ceil_m - 0.60)
+            .max(y0);
+        (Vec3::new(x0, y0, z0), Vec3::new(x1, y1, z1))
+    };
+
+    // 1. Check all 18 outer-region M102 cutaway rooms first (exact match, then doorway threshold)
+    for tol in [0i32, 350i32] {
+        for mi in &scene.macro_interiors {
+            if player_x_mm < mi.footprint_min_x_mm - 500
+                || player_x_mm > mi.footprint_max_x_mm + 500
+                || player_z_mm < mi.footprint_min_z_mm - 500
+                || player_z_mm > mi.footprint_max_z_mm + 500
+            {
+                continue;
+            }
+            for room in &mi.rooms {
+                if player_x_mm >= room.min_x_mm - tol
+                    && player_x_mm <= room.max_x_mm + tol
+                    && player_z_mm >= room.min_z_mm - tol
+                    && player_z_mm <= room.max_z_mm + tol
+                {
+                    return Some(make_clamped(
+                        m(room.min_x_mm),
+                        m(room.max_x_mm),
+                        m(room.min_z_mm),
+                        m(room.max_z_mm),
+                        m(room.floor_y_mm),
+                        m(room.ceiling_mm),
+                    ));
+                }
+            }
+        }
+    }
+
+    // 2. Fallback to Core Hub buildings (Qinghe, Suzhou, Bianjing, etc.), clamping strictly inside
+    //    the active interior room (`upper_rooms` on 2F+ or `rooms` on 1F) when available so interior
+    //    partition walls never occlude the Horizon Chase indoor boom.
+    let b_opt = active_building
+        .and_then(|bid| scene.buildings.iter().find(|b| b.id == bid))
+        .or_else(|| scene.building_containing(player_x_mm, player_z_mm));
+    if let Some(b) = b_opt {
+        let floor_y = m(player_elev_mm);
+        let ceil_m = m(b.wall_height_mm.max(3_200));
+        if player_elev_mm >= 2_400 {
+            for tol in [0i32, 350i32] {
+                if let Some(ur) = scene.upper_rooms.iter().find(|r| {
+                    r.building_id == b.id
+                        && player_x_mm >= r.min_x - tol
+                        && player_x_mm <= r.max_x + tol
+                        && player_z_mm >= r.min_z - tol
+                        && player_z_mm <= r.max_z + tol
+                }) {
+                    return Some(make_clamped(
+                        m(ur.min_x),
+                        m(ur.max_x),
+                        m(ur.min_z),
+                        m(ur.max_z),
+                        floor_y,
+                        ceil_m,
+                    ));
+                }
+            }
+        } else {
+            for tol in [0i32, 350i32] {
+                if let Some(r) = scene.rooms.iter().find(|r| {
+                    r.building_id == b.id
+                        && player_x_mm >= r.min_x - tol
+                        && player_x_mm <= r.max_x + tol
+                        && player_z_mm >= r.min_z - tol
+                        && player_z_mm <= r.max_z + tol
+                }) {
+                    return Some(make_clamped(
+                        m(r.min_x),
+                        m(r.max_x),
+                        m(r.min_z),
+                        m(r.max_z),
+                        floor_y,
+                        ceil_m,
+                    ));
+                }
+            }
+        }
+        return Some(make_clamped(
+            m(b.min_x),
+            m(b.max_x),
+            m(b.min_z),
+            m(b.max_z),
+            floor_y,
+            ceil_m,
+        ));
+    }
+    None
+}
+
+/// Clamps an indoor Horizon Chase `eye` strictly inside the active room AABB `[min_b, max_b]`
+/// and shifts laterally along the open interior axis whenever a wall compresses horizontal boom
+/// distance `< 1.35 m`, lowering `eye.y` (`focus.y + 0.55..0.95 m`) and bounding downward pitch
+/// (`<= 26°`) so doorway/wall clamping never aims `-75°` straight down onto the hero's scalp (`W7b`).
+#[inline]
+pub fn clamp_horizon_chase_eye_indoors(
+    eye: Vec3,
+    look: Vec3,
+    focus: Vec3,
+    min_b: Vec3,
+    max_b: Vec3,
+) -> (Vec3, Vec3) {
+    let mut clamped_eye = eye.clamp(min_b, max_b);
+    let wall_clamped = (clamped_eye - eye).length_squared() > 1e-4;
+
+    // When clamping against a room wall compresses horizontal pullback `< 1.35 m`, shift laterally
+    // toward the room's wider open interior side inside `[min_b, max_b]` for clean 3/4 framing.
+    let horiz = Vec2::new(clamped_eye.x - focus.x, clamped_eye.z - focus.z);
+    let mut horiz_dist = horiz.length();
+    if horiz_dist < HORIZON_CHASE_INDOOR_MIN_HORIZ_M {
+        let desired_r = HORIZON_CHASE_INDOOR_MIN_HORIZ_M + 0.12;
+        let orig_back = Vec2::new(eye.x - focus.x, eye.z - focus.z);
+        let pin_z = orig_back.y.abs() >= orig_back.x.abs();
+        if pin_z {
+            let need_x = (desired_r * desired_r - horiz.y * horiz.y).max(0.0).sqrt();
+            let space_pos = (max_b.x - focus.x).max(0.0);
+            let space_neg = (focus.x - min_b.x).max(0.0);
+            let target_x = if space_pos >= space_neg {
+                (focus.x + need_x).min(max_b.x)
+            } else {
+                (focus.x - need_x).max(min_b.x)
+            };
+            clamped_eye.x = target_x.clamp(min_b.x, max_b.x);
+        } else {
+            let need_z = (desired_r * desired_r - horiz.x * horiz.x).max(0.0).sqrt();
+            let space_pos = (max_b.z - focus.z).max(0.0);
+            let space_neg = (focus.z - min_b.z).max(0.0);
+            let target_z = if space_pos >= space_neg {
+                (focus.z + need_z).min(max_b.z)
+            } else {
+                (focus.z - need_z).max(min_b.z)
+            };
+            clamped_eye.z = target_z.clamp(min_b.z, max_b.z);
+        }
+        horiz_dist = Vec2::new(clamped_eye.x - focus.x, clamped_eye.z - focus.z).length();
+    }
+
+    // Keep indoor eye lower when close to hero (`focus.y + 0.55..0.95 m`) so we never tower over scalp.
+    if wall_clamped || horiz_dist < HORIZON_CHASE_INDOOR_MIN_HORIZ_M + 0.45 {
+        let t = ((horiz_dist - 0.55) / 1.25).clamp(0.0, 1.0);
+        let max_above_focus = 0.55 + 0.40 * t;
+        clamped_eye.y = clamped_eye
+            .y
+            .min(focus.y + max_above_focus)
+            .clamp(min_b.y, max_b.y);
+    }
+
+    if (clamped_eye - eye).length_squared() <= 1e-4 {
+        return (clamped_eye, look);
+    }
+
+    let orig_fwd_xz = Vec2::new(look.x - eye.x, look.z - eye.z).normalize_or_zero();
+    let aim_target = focus + Vec3::Y * 0.42 + Vec3::new(orig_fwd_xz.x, 0.0, orig_fwd_xz.y) * 2.2;
+    let raw_dir = (aim_target - clamped_eye).normalize_or((look - eye).normalize_or(Vec3::Z));
+    let min_dir_y = -HORIZON_CHASE_INDOOR_MAX_DOWN_PITCH_DEG.to_radians().sin();
+    let look_dir = if raw_dir.y < min_dir_y {
+        let xz =
+            Vec2::new(raw_dir.x, raw_dir.z).normalize_or(if orig_fwd_xz.length_squared() > 1e-4 {
+                orig_fwd_xz
+            } else {
+                Vec2::Y
+            });
+        let cos_p = (1.0 - min_dir_y * min_dir_y).max(0.0).sqrt();
+        Vec3::new(xz.x * cos_p, min_dir_y, xz.y * cos_p)
+    } else {
+        raw_dir
+    };
+    (clamped_eye, clamped_eye + look_dir * 12.0)
+}
+
+#[inline]
+fn ray_aabb_enter_t(origin: Vec3, dir: Vec3, min_b: Vec3, max_b: Vec3, max_t: f32) -> Option<f32> {
+    if origin.x >= min_b.x
+        && origin.x <= max_b.x
+        && origin.y >= min_b.y
+        && origin.y <= max_b.y
+        && origin.z >= min_b.z
+        && origin.z <= max_b.z
+    {
+        return None;
+    }
+    let mut tmin = 0.0f32;
+    let mut tmax = max_t;
+    for (o, d, lo, hi) in [
+        (origin.x, dir.x, min_b.x, max_b.x),
+        (origin.y, dir.y, min_b.y, max_b.y),
+        (origin.z, dir.z, min_b.z, max_b.z),
+    ] {
+        if d.abs() < 1e-6 {
+            if o < lo || o > hi {
+                return None;
+            }
+        } else {
+            let inv = 1.0 / d;
+            let mut t1 = (lo - o) * inv;
+            let mut t2 = (hi - o) * inv;
+            if t1 > t2 {
+                std::mem::swap(&mut t1, &mut t2);
+            }
+            tmin = tmin.max(t1);
+            tmax = tmax.min(t2);
+            if tmin > tmax {
+                return None;
+            }
+        }
+    }
+    (tmin > 0.0 && tmin < max_t).then_some(tmin)
+}
+
+#[inline]
+fn ray_sphere_enter_t(
+    origin: Vec3,
+    dir: Vec3,
+    center: Vec3,
+    radius: f32,
+    max_t: f32,
+) -> Option<f32> {
+    let oc = origin - center;
+    let b = oc.dot(dir);
+    let c = oc.length_squared() - radius * radius;
+    let disc = b * b - c;
+    if disc < 0.0 {
+        return None;
+    }
+    let s = disc.sqrt();
+    let t0 = -b - s;
+    let t1 = -b + s;
+    if t0 > 0.0 && t0 < max_t {
+        Some(t0)
+    } else if t0 <= 0.0 && t1 > 0.0 {
+        // Ray starts inside or eye lands inside canopy sphere — pull in to minimum arm
+        Some(0.0)
+    } else {
+        None
+    }
+}
+
+/// Evaluates outdoor Horizon Chase spring-arm pull-in distance (`min_arm_m..=desired_len`) along
+/// `focus -> desired_eye` against `scene.buildings`, exterior `scene.macro_interiors` walls, and
+/// `scene.trees` canopy spheres so roadside eaves and foliage canopies never block the camera (`V3`).
+pub fn resolve_horizon_chase_spring_arm_m(
+    scene: &jianghu_world::SettlementScene,
+    focus: Vec3,
+    desired_eye: Vec3,
+    min_arm_m: f32,
+) -> f32 {
+    let arm_vec = desired_eye - focus;
+    let desired_len = arm_vec.length();
+    if desired_len <= min_arm_m + 1e-4 {
+        return desired_len;
+    }
+    let dir = arm_vec / desired_len;
+    let mut best_t = desired_len;
+    let pad_xz = desired_len + 4.5;
+
+    // 1. Core Hub building AABBs (`+0.95 m` Song eave margin)
+    let eave = HORIZON_CHASE_EAVE_MARGIN_M;
+    for b in &scene.buildings {
+        let min_x = m(b.min_x) - eave;
+        let max_x = m(b.max_x) + eave;
+        let min_z = m(b.min_z) - eave;
+        let max_z = m(b.max_z) + eave;
+        if focus.x < min_x - pad_xz
+            || focus.x > max_x + pad_xz
+            || focus.z < min_z - pad_xz
+            || focus.z > max_z + pad_xz
+        {
+            continue;
+        }
+        let base_y = m(scene.building_base_y_mm(b.id));
+        let top_y = base_y + m(b.ridge_height_mm.max(b.wall_height_mm)) + eave;
+        if let Some(hit_t) = ray_aabb_enter_t(
+            focus,
+            dir,
+            Vec3::new(min_x, base_y, min_z),
+            Vec3::new(max_x, top_y, max_z),
+            best_t,
+        ) {
+            best_t = best_t.min((hit_t - 0.18).max(min_arm_m));
+        }
+    }
+
+    // 2. Outer macro-city building exterior shells (`+0.95 m` Song eave margin)
+    for mi in &scene.macro_interiors {
+        let min_x = m(mi.footprint_min_x_mm) - eave;
+        let max_x = m(mi.footprint_max_x_mm) + eave;
+        let min_z = m(mi.footprint_min_z_mm) - eave;
+        let max_z = m(mi.footprint_max_z_mm) + eave;
+        if focus.x < min_x - pad_xz
+            || focus.x > max_x + pad_xz
+            || focus.z < min_z - pad_xz
+            || focus.z > max_z + pad_xz
+        {
+            continue;
+        }
+        let base_y = m(mi.base_elev_mm);
+        if let Some(hit_t) = ray_aabb_enter_t(
+            focus,
+            dir,
+            Vec3::new(min_x, base_y, min_z),
+            Vec3::new(max_x, base_y + 6.5, max_z),
+            best_t,
+        ) {
+            best_t = best_t.min((hit_t - 0.18).max(min_arm_m));
+        }
+    }
+
+    // 2b. Market stall awnings (`scene.stalls`, overhead canvas canopies `base_y + 1.75..3.85 m`)
+    for st in &scene.stalls {
+        let min_x = m(st.x_mm - st.half_w_mm) - 0.50;
+        let max_x = m(st.x_mm + st.half_w_mm) + 0.50;
+        let min_z = m(st.z_mm - st.half_d_mm) - 0.50;
+        let max_z = m(st.z_mm + st.half_d_mm) + 0.50;
+        if focus.x < min_x - pad_xz
+            || focus.x > max_x + pad_xz
+            || focus.z < min_z - pad_xz
+            || focus.z > max_z + pad_xz
+        {
+            continue;
+        }
+        let base_y = m(scene.ground_height_mm(st.x_mm, st.z_mm));
+        if let Some(hit_t) = ray_aabb_enter_t(
+            focus,
+            dir,
+            Vec3::new(min_x, base_y + 1.75, min_z),
+            Vec3::new(max_x, base_y + 3.85, max_z),
+            best_t,
+        ) {
+            best_t = best_t.min((hit_t - 0.22).max(min_arm_m));
+        }
+    }
+
+    // 2c. Festive street archways (`glb_m47_lantern_arch`, incl. Hongqiao North `ARCH` `(-4.4, 10.8)`
+    //     & South Arch `(-4.2, 20.6)`) overhead lintel/roof canopy AABBs (`y = base_y + 2.55..7.20 m`).
+    let arch_north = jianghu_world::qinghe::layout::ARCH;
+    for (ax, az, half_w, half_d) in [
+        (m(arch_north.0), m(arch_north.1), 3.45f32, 1.35f32),
+        (-4.2f32, 20.6f32, 3.45f32, 1.35f32),
+        (0.0f32, 162.8f32, 3.45f32, 1.35f32),
+        (111.0f32, 95.8f32, 3.95f32, 1.55f32),
+    ] {
+        if (ax - focus.x).abs() > pad_xz + half_w || (az - focus.z).abs() > pad_xz + half_d {
+            continue;
+        }
+        let base_y = m(scene.ground_height_mm((ax * 1000.0) as i32, (az * 1000.0) as i32));
+        if let Some(hit_t) = ray_aabb_enter_t(
+            focus,
+            dir,
+            Vec3::new(ax - half_w, base_y + 2.55, az - half_d),
+            Vec3::new(ax + half_w, base_y + 7.20, az + half_d),
+            best_t,
+        ) {
+            best_t = best_t.min((hit_t - 0.25).max(min_arm_m));
+        }
+    }
+
+    // 3. Roadside & village tree canopy spheres (`r ~ 2.4 m` around `base_y + 3.4 m`, plus lower
+    //    drooping broadleaf/willow crown `base_y + 2.3 m`)
+    for tree in &scene.trees {
+        let tx = m(tree.x_mm);
+        let tz = m(tree.z_mm);
+        if (tx - focus.x).abs() > pad_xz || (tz - focus.z).abs() > pad_xz {
+            continue;
+        }
+        let sc = (tree.scale_bps as f32 * 0.0001).clamp(0.75, 1.55);
+        let base_y = m(scene.ground_height_mm(tree.x_mm, tree.z_mm));
+        for (cy_off, rad) in [(3.4 * sc, 2.4 * sc), (2.3 * sc, 1.9 * sc)] {
+            let center = Vec3::new(tx, base_y + cy_off, tz);
+            if let Some(hit_t) = ray_sphere_enter_t(focus, dir, center, rad, best_t) {
+                best_t = best_t.min((hit_t - 0.25).max(min_arm_m));
+            }
+        }
+    }
+
+    best_t.clamp(min_arm_m, desired_len)
+}
+
+/// Intersects a cursor viewport ray with the hero's waist ground plane (`0.9 + player_elev_m`),
+/// strictly rejecting upward/behind-camera intersections (`hit_t <= 0.0`) so sky cursors never
+/// flip aim 180° backward.
+#[inline]
+pub fn resolve_cursor_ground_aim(
+    ray_origin: Vec3,
+    ray_dir: Vec3,
+    player_pos_xz: Vec2,
+    player_elev_m: f32,
+) -> Option<Vec2> {
+    if ray_dir.y.abs() <= 1e-4 {
+        return None;
+    }
+    let plane_y = 0.9 + player_elev_m;
+    let hit_t = (plane_y - ray_origin.y) / ray_dir.y;
+    if hit_t <= 0.0 || !hit_t.is_finite() {
+        return None;
+    }
+    let hit = ray_origin + ray_dir * hit_t;
+    let delta = Vec2::new(hit.x - player_pos_xz.x, hit.z - player_pos_xz.y);
+    (delta.length_squared() > 0.04).then(|| delta.normalize())
+}
+
+/// Resolves live Horizon Chase `(intent_aim_xz, next_aim_world_dir)` from WASD `raw_move`,
+/// current chase `forward`, stored `current_aim_world`, and `orbit_rad`. When moving, stores the
+/// un-orbited movement direction into `aim_world_dir` so `update_camera`'s `+orbit_rad` rotation
+/// produces zero double-rotation or runaway spin; when idle, preserves `current_aim_world` so
+/// `[` / `]` orbits cleanly around the hero.
+#[inline]
+pub fn resolve_horizon_chase_live_aim(
+    raw_move: Vec2,
+    forward: Vec2,
+    current_aim_world: Vec2,
+    orbit_rad: f32,
+) -> (Vec2, Vec2) {
+    if raw_move.length_squared() > 0.04 {
+        let move_dir = raw_move.normalize();
+        let unorbited_3d =
+            Quat::from_rotation_y(-orbit_rad) * Vec3::new(move_dir.x, 0.0, move_dir.y);
+        let unorbited = Vec2::new(unorbited_3d.x, unorbited_3d.z).normalize_or(move_dir);
+        (move_dir, unorbited)
+    } else {
+        (forward.normalize_or(current_aim_world), current_aim_world)
+    }
+}
 
 /// Computes exact frame-rate-independent exponential smoothing factor `1 - exp(-rate * dt)`.
 /// Returns `0.0` when `dt_s <= 0.0` or `rate <= 0.0` so held-tick readbacks stay frozen.
@@ -2872,6 +3519,480 @@ fn adv06_archviz_perspective_depth_ratio_within_40000_limit() {
     }
 }
 
+#[test]
+fn adv06_horizon_chase_perspective_depth_ratio_30000_and_zero_mounted_snap() {
+    const {
+        assert!(HORIZON_CHASE_NEAR_M >= 0.15);
+    }
+    let ratio = HORIZON_CHASE_FAR_M / HORIZON_CHASE_NEAR_M;
+    assert!(
+        (ratio - 30_000.0).abs() < 1e-3 && ratio <= 40_000.0,
+        "Horizon Chase far/near ratio {ratio:.1} must equal 30,000 <= 40,000:1"
+    );
+
+    let focus = Vec3::new(0.0, 1.8, 15.7);
+    let (eye, look, fov_deg) = eval_horizon_chase_pose(focus, Vec2::new(0.0, 1.0), 1.0);
+    assert!((fov_deg - HORIZON_CHASE_FOV_DEG).abs() < 1e-4);
+    assert!(
+        (eye.z - (15.7 - HORIZON_CHASE_BACK_M)).abs() < 1e-4
+            && (eye.y - (1.8 + HORIZON_CHASE_UP_M)).abs() < 1e-4,
+        "unexpected over-shoulder eye offset: {eye:?}"
+    );
+    let view_vec = (look - eye).normalize();
+    let pitch_deg = view_vec.y.asin().to_degrees();
+    assert!(
+        (pitch_deg - HORIZON_CHASE_PITCH_DEG).abs() < 0.05,
+        "expected +3 deg skyline pitch, got {pitch_deg:.3} deg"
+    );
+
+    let mut world = World::new();
+    let mut sim = jianghu_sim::SimWorld::new(42, 512, 96, &ContentRegistry::default());
+    // Move hero 18 m ahead (exceeds legacy 12 m threshold, must NOT snap in Horizon Chase!)
+    let init_focus = Vec3::new(0.0, 0.9, 6.0);
+    sim.player.x_mm = 0;
+    sim.player.z_mm = 24_000;
+    sim.player.mounted_horse_idx = Some(1);
+    let mut rig = CameraRig::new(init_focus);
+    rig.horizon_chase_active = true;
+    world.insert_resource(rig);
+    world.insert_resource(SimRes(sim));
+    world.insert_resource(FrameSimDelta {
+        seconds: 1. / 30.,
+        move_requested: true,
+    });
+    world.insert_resource(CameraMode::ArchVizPerspective);
+    let cam_ent = world
+        .spawn((
+            Camera3d::default(),
+            IsDefaultUiCamera,
+            Transform::default(),
+            Projection::default(),
+            DistanceFog::default(),
+        ))
+        .id();
+    world.run_system_cached(update_camera).unwrap();
+    let damped_focus = world.resource::<CameraRig>().focus;
+    assert!(
+        damped_focus.z > 6.0 && damped_focus.z < 23.5,
+        "Horizon Chase mounted focus must damp smoothly without 12 m snap (got z={:.3})",
+        damped_focus.z
+    );
+    match world.get::<Projection>(cam_ent).unwrap() {
+        Projection::Perspective(persp) => {
+            assert!((persp.near - HORIZON_CHASE_NEAR_M).abs() < 1e-5);
+            assert!((persp.far - HORIZON_CHASE_FAR_M).abs() < 1e-3);
+            assert!((persp.far / persp.near - 30_000.0).abs() < 1.0);
+        }
+        other => panic!("expected Perspective projection in Horizon Chase mode, got {other:?}"),
+    }
+    match &world.get::<DistanceFog>(cam_ent).unwrap().falloff {
+        FogFalloff::Linear { start, end } => {
+            assert!((*start - HORIZON_CHASE_FOG_START_M).abs() < 1e-3);
+            assert!((*end - HORIZON_CHASE_FOG_END_M).abs() < 1e-3);
+        }
+        other => panic!("expected 5800 m linear horizon haze, got {other:?}"),
+    }
+}
+
+/// Synchronizes `[M]` World Map's `WorldMapState::pinned_landmark` with W6-5's 3D Horizon
+/// Beacon Spire / `引路灵风` target (`distant_lod::ActiveHorizonBeaconTarget`) before
+/// `sync_distant_lod` runs each frame.
+pub(crate) fn sync_horizon_beacon_target(
+    world_map: Res<WorldMapState>,
+    mut beacon: Option<ResMut<distant_lod::ActiveHorizonBeaconTarget>>,
+) {
+    if let Some(ref mut b) = beacon
+        && b.0 != world_map.pinned_landmark
+    {
+        b.0 = world_map.pinned_landmark;
+    }
+}
+
+#[test]
+fn w6_glue_horizon_beacon_target_syncs_with_world_map_pinned_landmark() {
+    use jianghu_world::WorldRegionId;
+
+    let mut world = World::new();
+    world.insert_resource(WorldMapState::default());
+    world.init_resource::<distant_lod::ActiveHorizonBeaconTarget>();
+
+    world
+        .run_system_cached(sync_horizon_beacon_target)
+        .expect("initial beacon sync");
+    assert_eq!(
+        world.resource::<distant_lod::ActiveHorizonBeaconTarget>().0,
+        None
+    );
+
+    world.resource_mut::<WorldMapState>().pinned_landmark = Some(WorldRegionId::WuchangYellowCrane);
+    world
+        .run_system_cached(sync_horizon_beacon_target)
+        .expect("locked beacon sync");
+    assert_eq!(
+        world.resource::<distant_lod::ActiveHorizonBeaconTarget>().0,
+        Some(WorldRegionId::WuchangYellowCrane)
+    );
+
+    world.resource_mut::<WorldMapState>().pinned_landmark = None;
+    world
+        .run_system_cached(sync_horizon_beacon_target)
+        .expect("cleared beacon sync");
+    assert_eq!(
+        world.resource::<distant_lod::ActiveHorizonBeaconTarget>().0,
+        None
+    );
+}
+
+#[test]
+fn w6_horizon_chase_live_aim_and_sky_raycast_prevent_180_flip_and_orbit_spin() {
+    // 1. Sky ray (`ray_dir.y > 0`) above Horizon Chase camera (`eye.y = 3.25 m`) must return None (never flip 180°!)
+    assert_eq!(
+        resolve_cursor_ground_aim(
+            Vec3::new(0.0, 3.25, 0.0),
+            Vec3::new(0.0, 0.12, 1.0).normalize(),
+            Vec2::new(0.0, 4.8),
+            0.0,
+        ),
+        None
+    );
+    // Downward ray at Wuchang elevation (+8.4 m) hits accurately ahead of the player
+    let hit = resolve_cursor_ground_aim(
+        Vec3::new(0.0, 11.65, 0.0),
+        Vec3::new(0.0, -0.25, 1.0).normalize(),
+        Vec2::new(0.0, 4.8),
+        8.4,
+    )
+    .expect("downward ray on +8.4 m Wuchang plateau must resolve forward");
+    assert!(
+        hit.y > 0.99 && hit.x.abs() < 1e-4,
+        "expected +Z aim, got {hit:?}"
+    );
+
+    // 2. Un-orbited WASD with non-zero `orbit_rad` produces zero runaway drift across 60 frames
+    let mut world = World::new();
+    let sim = jianghu_sim::SimWorld::new(42, 64, 8, &ContentRegistry::default());
+    let mut rig = CameraRig::new(Vec3::new(0.0, 0.9, 6.0));
+    rig.horizon_chase_active = true;
+    rig.orbit_rad = std::f32::consts::FRAC_PI_4;
+    rig.target_orbit_rad = std::f32::consts::FRAC_PI_4;
+    let init_fwd = Vec2::new(0.0, 1.0);
+    rig.chase_heading_xz = init_fwd;
+    rig.aim_world_dir =
+        resolve_horizon_chase_live_aim(init_fwd, init_fwd, Vec2::X, rig.orbit_rad).1;
+    world.insert_resource(rig);
+    world.insert_resource(SimRes(sim));
+    world.insert_resource(FrameSimDelta {
+        seconds: 1. / 60.,
+        move_requested: true,
+    });
+    world.insert_resource(CameraMode::ArchVizPerspective);
+    world.spawn((
+        Camera3d::default(),
+        IsDefaultUiCamera,
+        Transform::default(),
+        Projection::default(),
+        DistanceFog::default(),
+    ));
+
+    for _ in 0..60 {
+        {
+            let mut r = world.resource_mut::<CameraRig>();
+            let fwd = r.chase_heading_xz.normalize_or(Vec2::Y);
+            let (_, next_aim_world) =
+                resolve_horizon_chase_live_aim(fwd, fwd, r.aim_world_dir, r.orbit_rad);
+            r.aim_world_dir = next_aim_world;
+        }
+        world.run_system_cached(update_camera).unwrap();
+    }
+    let after_move = world.resource::<CameraRig>().chase_heading_xz;
+    assert!(
+        after_move.dot(init_fwd) > 0.9999,
+        "steady W press with non-zero orbit_rad must not drift or spin (got {after_move:?})"
+    );
+
+    // 3. Releasing WASD and pressing `]` (+45 deg orbit) smoothly converges to rotated heading with zero spin
+    world.resource_mut::<CameraRig>().target_orbit_rad += std::f32::consts::FRAC_PI_4;
+    world.resource_mut::<FrameSimDelta>().move_requested = false;
+    for _ in 0..120 {
+        {
+            let mut r = world.resource_mut::<CameraRig>();
+            let fwd = r.chase_heading_xz.normalize_or(Vec2::Y);
+            let (_, next_aim_world) =
+                resolve_horizon_chase_live_aim(Vec2::ZERO, fwd, r.aim_world_dir, r.orbit_rad);
+            r.aim_world_dir = next_aim_world;
+        }
+        world.run_system_cached(update_camera).unwrap();
+    }
+    let orbited = world.resource::<CameraRig>().chase_heading_xz;
+    let expected_3d =
+        Quat::from_rotation_y(std::f32::consts::FRAC_PI_4) * Vec3::new(init_fwd.x, 0.0, init_fwd.y);
+    let expected = Vec2::new(expected_3d.x, expected_3d.z).normalize();
+    assert!(
+        orbited.dot(expected) > 0.995,
+        "idle +45 deg orbit must converge cleanly to {expected:?}, got {orbited:?}"
+    );
+}
+
+#[test]
+fn w6b_horizon_chase_indoor_boom_clamps_inside_wuchang_room_aabb() {
+    use jianghu_world::{WorldRegionId, build_macro_city_interior};
+
+    let mut world = World::new();
+    let mut sim = jianghu_sim::SimWorld::new(42, 64, 8, &ContentRegistry::default());
+    let spec = build_macro_city_interior(WorldRegionId::WuchangYellowCrane)
+        .expect("WuchangYellowCrane M102 interior must exist");
+    let room1 = &spec.rooms[1]; // `内轩书斋`
+    let cx = (room1.min_x_mm + room1.max_x_mm) / 2;
+    let cz = (room1.min_z_mm + room1.max_z_mm) / 2;
+    sim.active_region = WorldRegionId::WuchangYellowCrane;
+    sim.player.x_mm = cx;
+    sim.player.z_mm = cz;
+    sim.player.elevation_mm = room1.floor_y_mm;
+    sim.player.is_indoors = true;
+
+    let (min_b, max_b) = active_indoor_camera_bounds_m(
+        &sim.scene,
+        sim.player.x_mm,
+        sim.player.z_mm,
+        sim.player.elevation_mm,
+        sim.player.active_building,
+    )
+    .expect("active_indoor_camera_bounds_m must resolve Wuchang 内轩书斋 room AABB");
+    assert!(
+        min_b.x >= m(room1.min_x_mm) + 0.54 && max_b.x <= m(room1.max_x_mm) - 0.54,
+        "room X inset mismatch: [{}, {}] vs [{}, {}]",
+        min_b.x,
+        max_b.x,
+        m(room1.min_x_mm),
+        m(room1.max_x_mm)
+    );
+    assert!(
+        max_b.y <= m(room1.floor_y_mm) + HORIZON_CHASE_INDOOR_MAX_CEIL_OFFSET_M + 1e-4,
+        "indoor ceiling clamp must stay below hanging lanterns (max_y={})",
+        max_b.y
+    );
+
+    let mut rig = CameraRig::new(Vec3::new(m(cx), m(room1.floor_y_mm) + 0.9, m(cz)));
+    rig.horizon_chase_active = true;
+    rig.chase_heading_xz = Vec2::new(0.7, 0.7).normalize();
+    rig.aim_world_dir = rig.chase_heading_xz;
+    world.insert_resource(rig);
+    world.insert_resource(SimRes(sim));
+    world.insert_resource(FrameSimDelta {
+        seconds: 1. / 30.,
+        move_requested: false,
+    });
+    world.insert_resource(CameraMode::ArchVizPerspective);
+    let cam = world
+        .spawn((
+            Camera3d::default(),
+            IsDefaultUiCamera,
+            Transform::default(),
+            Projection::default(),
+            DistanceFog::default(),
+        ))
+        .id();
+
+    let mut prev_eye: Option<Vec3> = None;
+    let mut max_frame_step_m = 0.0f32;
+    for _ in 0..45 {
+        world.run_system_cached(update_camera).unwrap();
+        let cur_eye = world.get::<Transform>(cam).unwrap().translation;
+        if let Some(p) = prev_eye {
+            max_frame_step_m = max_frame_step_m.max((cur_eye - p).length());
+        }
+        prev_eye = Some(cur_eye);
+    }
+    let eye = world.get::<Transform>(cam).unwrap().translation;
+    let rig_after = world.resource::<CameraRig>();
+    assert!(
+        max_frame_step_m < 1.25,
+        "outdoor->indoor Horizon Chase transition must be C1 smooth with 0 hard cuts (max_step={max_frame_step_m:.3} m)"
+    );
+    assert!(
+        rig_after.indoor_blend > 0.95 && rig_after.chase_arm_m <= 2.15,
+        "indoor Horizon Chase boom must smoothly damp toward 1.95 m (blend={:.3}, arm={:.3})",
+        rig_after.indoor_blend,
+        rig_after.chase_arm_m
+    );
+    assert!(
+        eye.x >= min_b.x - 1e-2
+            && eye.x <= max_b.x + 1e-2
+            && eye.z >= min_b.z - 1e-2
+            && eye.z <= max_b.z + 1e-2
+            && eye.y <= max_b.y + 1e-2,
+        "indoor Horizon Chase eye {eye:?} must stay strictly inside Wuchang room [{min_b:?}..{max_b:?}]"
+    );
+}
+
+#[test]
+fn w6b_horizon_chase_outdoor_spring_arm_pulls_in_around_canopy_and_building() {
+    let sim = jianghu_sim::SimWorld::new(42, 64, 8, &ContentRegistry::default());
+
+    // 1. Wide-open sky/field returns full 4.8 m boom
+    let open_focus = Vec3::new(-400.0, 9.3, 1_760.0);
+    let open_eye = open_focus + Vec3::new(0.0, 2.35, -HORIZON_CHASE_BACK_M);
+    let open_arm = resolve_horizon_chase_spring_arm_m(
+        &sim.scene,
+        open_focus,
+        open_eye,
+        HORIZON_CHASE_MIN_ARM_M,
+    );
+    assert!(
+        (open_arm - (open_eye - open_focus).length()).abs() < 1e-3,
+        "unobstructed open space must keep full boom, got {open_arm:.3}"
+    );
+
+    // 2. Blocking tree canopy sphere along `focus -> eye` pulls spring-arm in cleanly (`>= 1.75 m`)
+    let tree = &sim.scene.trees[0];
+    let tx = m(tree.x_mm);
+    let tz = m(tree.z_mm);
+    let ty = m(sim.scene.ground_height_mm(tree.x_mm, tree.z_mm));
+    let tree_focus = Vec3::new(tx, ty + 1.0, tz + 3.6);
+    let tree_eye = Vec3::new(tx, ty + 3.35, tz - 1.2);
+    let tree_arm = resolve_horizon_chase_spring_arm_m(
+        &sim.scene,
+        tree_focus,
+        tree_eye,
+        HORIZON_CHASE_MIN_ARM_M,
+    );
+    assert!(
+        tree_arm >= HORIZON_CHASE_MIN_ARM_M && tree_arm < (tree_eye - tree_focus).length() - 0.8,
+        "blocking tree canopy must pull spring-arm in cleanly (>= 1.75 m), got {tree_arm:.3}"
+    );
+
+    // 3. Blocking building AABB (`清河酒楼`) along `focus -> eye` pulls spring-arm in cleanly (`>= 1.75 m`)
+    let b = &sim.scene.buildings[0];
+    let bx = (m(b.min_x) + m(b.max_x)) * 0.5;
+    let bldg_focus = Vec3::new(bx, 1.0, m(b.max_z) + 2.8);
+    let bldg_eye = Vec3::new(bx, 3.35, m(b.max_z) - 2.0);
+    let bldg_arm = resolve_horizon_chase_spring_arm_m(
+        &sim.scene,
+        bldg_focus,
+        bldg_eye,
+        HORIZON_CHASE_MIN_ARM_M,
+    );
+    assert!(
+        bldg_arm >= HORIZON_CHASE_MIN_ARM_M && bldg_arm < (bldg_eye - bldg_focus).length() - 0.8,
+        "blocking building AABB must pull spring-arm in cleanly (>= 1.75 m), got {bldg_arm:.3}"
+    );
+
+    // 4. Wave-7b (`#436`): Widened 0.95 m building eave, market stall canopy (`scene.stalls`),
+    //    and Hongqiao North `ARCH` (`(-4.4, 10.8)`) all pull spring-arm in cleanly.
+    let eave_focus = Vec3::new(m(b.min_x) - 0.75, 1.0, m(b.max_z) + 2.8);
+    let eave_eye = Vec3::new(m(b.min_x) - 0.75, 3.35, m(b.max_z) - 2.0);
+    let eave_arm = resolve_horizon_chase_spring_arm_m(
+        &sim.scene,
+        eave_focus,
+        eave_eye,
+        HORIZON_CHASE_MIN_ARM_M,
+    );
+    assert!(
+        eave_arm < (eave_eye - eave_focus).length() - 0.5,
+        "0.95 m building eave overhang must pull spring-arm in cleanly, got {eave_arm:.3}"
+    );
+
+    let st = sim.scene.stalls.first().expect("Qinghe must have stalls");
+    let sx = m(st.x_mm);
+    let sz = m(st.z_mm);
+    let sy = m(sim.scene.ground_height_mm(st.x_mm, st.z_mm));
+    let stall_focus = Vec3::new(sx, sy + 0.9, sz + m(st.half_d_mm) + 1.8);
+    let stall_eye = Vec3::new(sx, sy + 3.25, sz - 0.8);
+    let stall_arm = resolve_horizon_chase_spring_arm_m(
+        &sim.scene,
+        stall_focus,
+        stall_eye,
+        HORIZON_CHASE_MIN_ARM_M,
+    );
+    assert!(
+        stall_arm >= HORIZON_CHASE_MIN_ARM_M
+            && stall_arm < (stall_eye - stall_focus).length() - 0.5,
+        "market stall awning must pull spring-arm in cleanly, got {stall_arm:.3}"
+    );
+
+    let arch = jianghu_world::qinghe::layout::ARCH;
+    let arch_focus = Vec3::new(m(arch.0), 2.55, m(arch.1) + 4.9);
+    let arch_eye = Vec3::new(m(arch.0) - 0.3, 4.90, m(arch.1));
+    let arch_arm = resolve_horizon_chase_spring_arm_m(
+        &sim.scene,
+        arch_focus,
+        arch_eye,
+        HORIZON_CHASE_MIN_ARM_M,
+    );
+    assert!(
+        arch_arm >= HORIZON_CHASE_MIN_ARM_M && arch_arm < (arch_eye - arch_focus).length() - 0.5,
+        "Hongqiao North ARCH lintel must pull spring-arm in cleanly, got {arch_arm:.3}"
+    );
+
+    // 5. Wave-7b (`#436`): Indoor doorway-wall clamp shifts laterally (`horiz >= 1.30 m`), keeps eye low,
+    //    and bounds downward pitch strictly >= -28° (never -75° straight down onto scalp!).
+    let room_min = Vec3::new(47.75, 0.90, -10.65);
+    let room_max = Vec3::new(52.65, 2.50, -2.75);
+    let door_focus = Vec3::new(50.70, 0.95, -3.25); // 1.05 m inside south doorway wall
+    let (raw_eye, raw_look, _) =
+        eval_horizon_chase_pose_blended(door_focus, Vec2::new(0.0, -1.0), 1.0, 1.0, 1.0);
+    let (ceye, clook) =
+        clamp_horizon_chase_eye_indoors(raw_eye, raw_look, door_focus, room_min, room_max);
+    let hdist = Vec2::new(ceye.x - door_focus.x, ceye.z - door_focus.z).length();
+    let pitch_deg = (clook - ceye).normalize().y.asin().to_degrees();
+    assert!(
+        hdist >= 1.30,
+        "doorway wall clamp must shift laterally to keep horizontal distance >= 1.30 m (got {hdist:.3})"
+    );
+    assert!(
+        ceye.y <= door_focus.y + 0.96,
+        "clamped indoor eye must stay lower than focus+0.96 m (got y={:.3})",
+        ceye.y
+    );
+    assert!(
+        pitch_deg >= -28.0,
+        "clamped indoor doorway camera must never pitch -75° down onto scalp (got {pitch_deg:.1}°)"
+    );
+}
+
+#[test]
+fn w7_ecs_schedule_initializes_hud_overlay_anatomy_camera_with_zero_b0001_conflicts() {
+    let mut world = World::new();
+    let sim = jianghu_sim::SimWorld::new(42, 64, 8, &ContentRegistry::default());
+    world.insert_resource(CameraRig::new(Vec3::new(0.0, 0.9, 6.0)));
+    world.insert_resource(SimRes(sim));
+    world.insert_resource(FrameSimDelta {
+        seconds: 1.0 / 60.0,
+        move_requested: false,
+    });
+    world.insert_resource(CameraMode::ArchVizPerspective);
+    world.insert_resource(hud::Presentation::default());
+    world.insert_resource(hud::ActiveUiLocale::default());
+    world.insert_resource(hud::QuickBar::default());
+    world.insert_resource(hud::Feedback::default());
+    world.insert_resource(hud::HudDebugState::default());
+    world.insert_resource(hud::HudHpEaseState::default());
+    world.insert_resource(UiScale(1.0));
+    world.insert_resource(Assets::<Image>::default());
+    world.insert_resource(wuxia_overlay::PopupPool::default());
+    world.insert_resource(LivingActivityTagsState::default());
+    world.insert_resource(anatomy_hud::SongAnatomyHudState::default());
+    world.insert_resource(biomech_v11::SongBiomechV11Telemetry::default());
+    world.insert_resource(character_ui::CharacterDrawerState::default());
+    world.insert_resource(WorldMapState::default());
+    world.insert_resource(CinemaScopeState::default());
+
+    let mut schedule = Schedule::default();
+    schedule.add_systems(
+        (
+            update_camera,
+            hud::systems(),
+            update_world_nameplates_and_popups,
+            update_living_activity_tags,
+            anatomy_hud::sync_song_anatomy_hud,
+        )
+            .chain(),
+    );
+    schedule
+        .initialize(&mut world)
+        .expect("Wave-7 UI/HUD/Overlay/Camera schedule must initialize with 0 B0001 conflicts");
+}
+
 fn update_camera(
     sim_res: Res<SimRes>,
     cam_mode: Res<CameraMode>,
@@ -2916,31 +4037,68 @@ fn update_camera(
         ),
     };
     // Reacquire the focus at a discrete change of support. Never sweep
-    // through the lake, or across the whole continent after travel.
-    if rig.snap_camera
-        || (rig.focus.y - target_focus.y).abs() > 6.0
-        || (rig.focus.xz() - target_focus.xz()).length_squared() > 12. * 12.
-    {
+    // through the lake, or across the whole continent after fast-travel, while keeping
+    // high-speed mounted & Horizon Chase rides 100% free of 12 m camera focus snaps (`B9`).
+    let high_speed_chase = rig.horizon_chase_active || sim.player.mounted_horse_idx.is_some();
+    let snap_xz_m = if high_speed_chase { 96.0 } else { 12.0 };
+    let snap_y_m = if high_speed_chase { 28.0 } else { 6.0 };
+    let snapped_now = rig.snap_camera
+        || (rig.focus.y - target_focus.y).abs() > snap_y_m
+        || (rig.focus.xz() - target_focus.xz()).length_squared() > snap_xz_m * snap_xz_m;
+    if snapped_now {
         rig.focus = target_focus;
         rig.counter_view = default();
         rig.zoom = rig.target_zoom;
         rig.orbit_rad = rig.target_orbit_rad;
+        rig.indoor_blend = if sim.player.is_indoors { 1.0 } else { 0.0 };
+        rig.chase_arm_m = if sim.player.is_indoors {
+            HORIZON_CHASE_INDOOR_BACK_M
+        } else {
+            HORIZON_CHASE_BACK_M * rig.zoom.clamp(0.75, 1.45)
+        };
+        rig.indoor_clamp_offset = Vec3::ZERO;
+        if rig.aim_world_dir.length_squared() > 0.01 {
+            rig.chase_heading_xz = rig.aim_world_dir.normalize();
+        }
         rig.snap_camera = false;
     } else {
-        let dead_zone = if rig.focus_override.is_some() {
+        let dead_zone = if rig.focus_override.is_some() || rig.horizon_chase_active {
             0.0
         } else {
             CAMERA_DEAD_ZONE_RADIUS_M
         };
+        let damp_rate = if rig.horizon_chase_active {
+            CAMERA_DAMP_RATE * 2.2
+        } else {
+            CAMERA_DAMP_RATE
+        };
         rig.focus = step_camera_focus_damped(
             rig.focus,
             target_focus,
-            CAMERA_DAMP_RATE,
+            damp_rate,
             dt_step.seconds,
             dead_zone,
         );
         rig.zoom += (rig.target_zoom - rig.zoom) * alpha;
         rig.orbit_rad += (rig.target_orbit_rad - rig.orbit_rad) * alpha;
+    }
+    if rig.horizon_chase_active {
+        let vel_dir = Vec2::new(sim.player.vel_x_mm as f32, sim.player.vel_z_mm as f32);
+        let desired_dir = if rig.aim_world_dir.length_squared() > 0.04 {
+            rig.aim_world_dir.normalize()
+        } else if vel_dir.length_squared() > 25_000.0 {
+            vel_dir.normalize()
+        } else {
+            rig.chase_heading_xz
+        };
+        let rot = Quat::from_rotation_y(rig.orbit_rad);
+        let orbited_3d = rot * Vec3::new(desired_dir.x, 0.0, desired_dir.y);
+        let orbited = Vec2::new(orbited_3d.x, orbited_3d.z).normalize_or(rig.chase_heading_xz);
+        let heading_alpha = exp_damp_alpha(4.2, dt_step.seconds);
+        rig.chase_heading_xz = rig
+            .chase_heading_xz
+            .lerp(orbited, heading_alpha)
+            .normalize_or(orbited);
     }
 
     let (shake_scale_pct, reduce_motion) = options_state
@@ -2965,6 +4123,161 @@ fn update_camera(
             rig.counter_view = default();
             (focus, zoom)
         };
+        if *cam_mode == CameraMode::ArchVizPerspective
+            && rig.horizon_chase_active
+            && rig.archviz_pose.is_none()
+        {
+            // Wave-6b (`V2`/`V3`): Smooth C¹ indoor boom blend + ray-aligned outdoor spring-arm pull-in
+            let target_indoor = if sim.player.is_indoors { 1.0 } else { 0.0 };
+            if snapped_now {
+                rig.indoor_blend = target_indoor;
+            } else {
+                rig.indoor_blend +=
+                    (target_indoor - rig.indoor_blend) * exp_damp_alpha(6.5, dt_step.seconds);
+            }
+            let base_arm = HORIZON_CHASE_BACK_M * zoom.clamp(0.75, 1.45) * (1.0 - rig.indoor_blend)
+                + HORIZON_CHASE_INDOOR_BACK_M * rig.indoor_blend;
+            let focus_shaken = focus + shake * 0.45;
+            let safe_arm = if sim.player.is_indoors || tomb_render::is_subterranean_active(sim) {
+                base_arm
+            } else {
+                let (probe_eye, _, _) = eval_horizon_chase_pose_blended(
+                    focus_shaken,
+                    rig.chase_heading_xz,
+                    rig.indoor_blend,
+                    zoom,
+                    1.0,
+                );
+                let probe_len = (probe_eye - focus_shaken).length();
+                if probe_len > 1e-4 {
+                    let safe_len = resolve_horizon_chase_spring_arm_m(
+                        &sim.scene,
+                        focus_shaken,
+                        probe_eye,
+                        HORIZON_CHASE_MIN_ARM_M,
+                    );
+                    (base_arm * (safe_len / probe_len))
+                        .clamp(HORIZON_CHASE_MIN_ARM_M.min(base_arm), base_arm)
+                } else {
+                    base_arm
+                }
+            };
+            if snapped_now {
+                rig.chase_arm_m = safe_arm;
+            } else {
+                let arm_rate = if safe_arm < rig.chase_arm_m {
+                    18.0
+                } else {
+                    5.0
+                };
+                rig.chase_arm_m +=
+                    (safe_arm - rig.chase_arm_m) * exp_damp_alpha(arm_rate, dt_step.seconds);
+            }
+            let pull_scale = if base_arm > 1e-4 {
+                (rig.chase_arm_m / base_arm).clamp(0.25, 1.0)
+            } else {
+                1.0
+            };
+            let (mut eye, mut look, fov_deg) = eval_horizon_chase_pose_blended(
+                focus_shaken,
+                rig.chase_heading_xz,
+                rig.indoor_blend,
+                zoom,
+                pull_scale,
+            );
+            if !tomb_render::is_subterranean_active(sim) && !sim.player.is_indoors {
+                let cam_ground_m = m(sim
+                    .scene
+                    .terrain_height_at(
+                        (eye.x * 1000.0) as i32,
+                        (eye.z * 1000.0) as i32,
+                        ((eye.y * 1000.0) as i32 + 12_000).max(50_000),
+                    )
+                    .0);
+                let outdoor_clearance = (1.85 * pull_scale).max(1.15);
+                let min_clearance =
+                    outdoor_clearance * (1.0 - rig.indoor_blend) + 0.85 * rig.indoor_blend;
+                if eye.y < cam_ground_m + min_clearance {
+                    let lift = (cam_ground_m + min_clearance) - eye.y;
+                    eye.y += lift;
+                    look.y += lift * 0.72;
+                }
+            }
+            let target_clamp_offset = if sim.player.is_indoors
+                && let Some((min_b, max_b)) = active_indoor_camera_bounds_m(
+                    &sim.scene,
+                    sim.player.x_mm,
+                    sim.player.z_mm,
+                    sim.player.elevation_mm,
+                    sim.player.active_building,
+                ) {
+                let (clamped_eye, _) =
+                    clamp_horizon_chase_eye_indoors(eye, look, focus_shaken, min_b, max_b);
+                clamped_eye - eye
+            } else {
+                Vec3::ZERO
+            };
+            if snapped_now {
+                rig.indoor_clamp_offset = target_clamp_offset;
+            } else {
+                rig.indoor_clamp_offset = rig
+                    .indoor_clamp_offset
+                    .lerp(target_clamp_offset, exp_damp_alpha(14.0, dt_step.seconds));
+            }
+            if rig.indoor_clamp_offset.length_squared() > 1e-6 {
+                let clamped_eye = eye + rig.indoor_clamp_offset;
+                let reaim_alpha = (rig.indoor_clamp_offset.length() / 0.35).clamp(0.0, 1.0);
+                let fwd_xz = rig.chase_heading_xz.normalize_or(Vec2::Y);
+                let aim_target =
+                    focus_shaken + Vec3::Y * 0.42 + Vec3::new(fwd_xz.x, 0.0, fwd_xz.y) * 2.2;
+                let raw_dir =
+                    (aim_target - clamped_eye).normalize_or(Vec3::new(fwd_xz.x, -0.15, fwd_xz.y));
+                let min_dir_y = -HORIZON_CHASE_INDOOR_MAX_DOWN_PITCH_DEG.to_radians().sin();
+                let safe_dir = if raw_dir.y < min_dir_y {
+                    let xz = Vec2::new(raw_dir.x, raw_dir.z).normalize_or(fwd_xz);
+                    let cos_p = (1.0 - min_dir_y * min_dir_y).max(0.0).sqrt();
+                    Vec3::new(xz.x * cos_p, min_dir_y, xz.y * cos_p)
+                } else {
+                    raw_dir
+                };
+                let reaim_look = clamped_eye + safe_dir * 12.0;
+                look = (look + rig.indoor_clamp_offset).lerp(reaim_look, reaim_alpha);
+                eye = clamped_eye;
+            }
+            tf.translation = eye;
+            tf.look_at(look, Vec3::Y);
+            if shake_roll.abs() > 1e-6 {
+                tf.rotate_local_z(shake_roll * 0.5);
+            }
+            let want_fov = fov_deg.to_radians();
+            match proj.as_mut() {
+                Projection::Perspective(p) => {
+                    p.fov = want_fov;
+                    p.near = HORIZON_CHASE_NEAR_M;
+                    p.far = HORIZON_CHASE_FAR_M;
+                }
+                _ => {
+                    *proj = Projection::Perspective(PerspectiveProjection {
+                        fov: want_fov,
+                        near: HORIZON_CHASE_NEAR_M,
+                        far: HORIZON_CHASE_FAR_M,
+                        ..default()
+                    });
+                }
+            }
+            fog.falloff = if tomb_render::is_subterranean_active(sim) {
+                FogFalloff::Linear {
+                    start: 800.0,
+                    end: 3_600.0,
+                }
+            } else {
+                FogFalloff::Linear {
+                    start: HORIZON_CHASE_FOG_START_M,
+                    end: HORIZON_CHASE_FOG_END_M,
+                }
+            };
+            return;
+        }
         if *cam_mode == CameraMode::ArchVizPerspective {
             let minimum = if phase == jianghu_sim::sim::confection::Sale::Ready {
                 24.

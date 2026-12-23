@@ -1177,7 +1177,14 @@ pub fn apply_art_style_preset(
                     );
                     f_rgb = lake_rgb.lerp(f_rgb, 0.55 * w);
                 }
-                fog.color = Color::srgba(f_rgb.x, f_rgb.y, f_rgb.z, 1.0);
+                let fog_alpha = if !is_indoors && cam_is_archviz && !in_linan {
+                    // Northern Song *青绿山水* aerial perspective ink-wash veil: keeps >= 12%
+                    // silhouette contrast on distant 1.8..5.8 km mountain ridges & skyline pagodas!
+                    0.88
+                } else {
+                    1.0
+                };
+                fog.color = Color::srgba(f_rgb.x, f_rgb.y, f_rgb.z, fog_alpha);
 
                 let dir_photo = photo.atmosphere.fog_directional_rgba;
                 let dir_guoman = guoman.atmosphere.fog_directional_rgba;
@@ -1214,6 +1221,13 @@ pub fn apply_art_style_preset(
                     f32::from(guoman.atmosphere.fog_end_m),
                     w,
                 );
+                fog.falloff = FogFalloff::Linear { start, end };
+            } else if !is_indoors && cam_is_archviz && !in_linan {
+                // Wave-6 B3 Long-Horizon Song Ink-Wash (*青绿山水*) Perspective Aerial Haze:
+                // Extends perspective outdoor sightlines from ~500 m out to 5.8..6.2 km so
+                // Wuchang Yellow Crane Tower (1.8 km) and outer skyline monuments read clearly!
+                let start = lerp_f32(520.0, 440.0, w);
+                let end = lerp_f32(6_200.0, 5_800.0, w);
                 fog.falloff = FogFalloff::Linear { start, end };
             }
         }
@@ -2737,5 +2751,81 @@ mod tests {
         assert_eq!(pho_hero_rt.base_color, pho_hero.base_color);
         assert_eq!(pho_hero_rt.emissive, pho_hero.emissive);
         assert_eq!(pho_wet_rt, pho_wet);
+    }
+
+    #[test]
+    fn b3_perspective_horizon_fog_extends_beyond_5km_while_preserving_ortho_presets() {
+        let mut world = World::new();
+        world.insert_resource(GuomanArtStyleLibrary::default());
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(TimeOfDay {
+            phase: 0.10,
+            target_phase: 0.10,
+        });
+        world.insert_resource(CameraMode::IsometricOrtho);
+        world.spawn((SunLight, DirectionalLight::default(), Transform::default()));
+        let cam = world
+            .spawn((Camera3d::default(), DistanceFog::default()))
+            .id();
+
+        // 1. IsometricOrtho preserves exact JSON atmosphere fog bounds (`guoman.atmosphere`)
+        let expected_start = f32::from(
+            GuomanArtStyleLibrary::default()
+                .guoman()
+                .atmosphere
+                .fog_start_m,
+        );
+        let expected_end = f32::from(
+            GuomanArtStyleLibrary::default()
+                .guoman()
+                .atmosphere
+                .fog_end_m,
+        );
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let ortho_guo_fog = world.get::<DistanceFog>(cam).unwrap().clone();
+        match ortho_guo_fog.falloff {
+            FogFalloff::Linear { start, end } => {
+                assert!((start - expected_start).abs() < 1e-3);
+                assert!((end - expected_end).abs() < 1e-3);
+            }
+            other => panic!("expected linear ortho fog, got {other:?}"),
+        }
+        assert!((ortho_guo_fog.color.alpha() - 1.0).abs() < 1e-4);
+
+        // 2. ArchVizPerspective extends outdoor horizon sightlines to >= 5.8 km with shan-shui veil!
+        *world.resource_mut::<CameraMode>() = CameraMode::ArchVizPerspective;
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let persp_guo_fog = world.get::<DistanceFog>(cam).unwrap().clone();
+        match persp_guo_fog.falloff {
+            FogFalloff::Linear { start, end } => {
+                assert!(
+                    start >= 400.0 && end >= 5_800.0,
+                    "Guoman perspective horizon fog must extend >= 5.8 km (got {start}..{end})"
+                );
+            }
+            other => panic!("expected linear perspective horizon fog, got {other:?}"),
+        }
+        assert!(
+            (0.80..0.95).contains(&persp_guo_fog.color.alpha()),
+            "shan-shui aerial veil must preserve distant silhouette legibility (alpha={})",
+            persp_guo_fog.color.alpha()
+        );
+
+        // 3. SongPhotoreal in ArchVizPerspective also extends >= 6.0 km and remains distinct from Guoman!
+        world
+            .resource_mut::<ActiveArtStyle>()
+            .set_style(ArtStyleOption::SongPhotoreal, true);
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let persp_pho_fog = world.get::<DistanceFog>(cam).unwrap().clone();
+        match persp_pho_fog.falloff {
+            FogFalloff::Linear { start, end } => {
+                assert!(
+                    start >= 500.0 && end >= 6_200.0,
+                    "Photoreal perspective horizon fog must extend >= 6.2 km (got {start}..{end})"
+                );
+            }
+            other => panic!("expected linear perspective horizon fog, got {other:?}"),
+        }
+        assert_ne!(persp_guo_fog.color, persp_pho_fog.color);
     }
 }

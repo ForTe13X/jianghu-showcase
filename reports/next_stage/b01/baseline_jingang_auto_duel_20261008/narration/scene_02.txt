@@ -1,1 +1,0 @@
-The candidate deck maps Chen Yu's four source slots to two cards each: Hengsao, Hantan, Liuye, and Pofeng. Three cards are selected for the automatic-policy trace; Jin'gang remains the NPC. These card counts and action profiles are tuning choices.

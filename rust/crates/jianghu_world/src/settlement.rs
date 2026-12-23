@@ -266,6 +266,15 @@ pub enum PropKind {
     HorseHitchingPost,
     JadeDisplayPedestal,
     FirewoodStack,
+    // M115 / W1: 8 Northern Song living-world civic, sanitation, industry & entertainment fixtures (`PropKind 48..55`)
+    TimberLatrineStall,
+    BathSteamTub,
+    WashBasinStand,
+    WatermillStone,
+    GranarySackStack,
+    ClothBoltRack,
+    TheaterBenchRow,
+    NightsoilWaterYoke,
 }
 
 impl PropKind {
@@ -279,18 +288,24 @@ impl PropKind {
             | Self::StoneGuardianLion
             | Self::StoneWell
             | Self::HorseHitchingPost
-            | Self::JadeDisplayPedestal => SubstanceKind::CarvedStone,
+            | Self::JadeDisplayPedestal
+            | Self::WatermillStone => SubstanceKind::CarvedStone,
             Self::BronzeBrazier
             | Self::AlchemyFurnace
             | Self::BronzeBellStand
             | Self::WaterCistern
-            | Self::IncenseCenser => SubstanceKind::CastBronze,
+            | Self::IncenseCenser
+            | Self::WashBasinStand => SubstanceKind::CastBronze,
             Self::ForgeAnvil | Self::WeaponRack => SubstanceKind::WroughtIron,
             Self::PowderKeg => SubstanceKind::BlackPowder,
-            Self::Haystack | Self::FirewoodStack => SubstanceKind::DriedThatch,
-            Self::HangingLantern | Self::StreetLantern | Self::MarketParasol | Self::InkScreen => {
-                SubstanceKind::WovenSilk
+            Self::Haystack | Self::FirewoodStack | Self::GranarySackStack => {
+                SubstanceKind::DriedThatch
             }
+            Self::HangingLantern
+            | Self::StreetLantern
+            | Self::MarketParasol
+            | Self::InkScreen
+            | Self::ClothBoltRack => SubstanceKind::WovenSilk,
             Self::FruitOrchardTree => SubstanceKind::RipeOrchardFruit,
             _ => SubstanceKind::SeasonedTimber,
         }
@@ -302,7 +317,11 @@ impl PropKind {
                 Some(SubstanceKind::FermentedLiquor)
             }
             Self::OilPressVat => Some(SubstanceKind::LampOil),
-            Self::WaterCistern | Self::StoneWell => Some(SubstanceKind::PureWater),
+            Self::WaterCistern
+            | Self::StoneWell
+            | Self::BathSteamTub
+            | Self::WashBasinStand
+            | Self::NightsoilWaterYoke => Some(SubstanceKind::PureWater),
             Self::PowderKeg => Some(SubstanceKind::BlackPowder),
             Self::IncenseCenser | Self::HerbDryingRack | Self::ApothecaryCabinet => {
                 Some(SubstanceKind::HerbalResin)
@@ -311,8 +330,12 @@ impl PropKind {
                 Some(SubstanceKind::CoalCharcoal)
             }
             Self::JadeDisplayPedestal => Some(SubstanceKind::CrystallineJade),
-            Self::SilkLoom | Self::CargoBale => Some(SubstanceKind::WovenSilk),
-            Self::FirewoodStack | Self::Haystack => Some(SubstanceKind::DriedThatch),
+            Self::SilkLoom | Self::CargoBale | Self::ClothBoltRack => {
+                Some(SubstanceKind::WovenSilk)
+            }
+            Self::FirewoodStack | Self::Haystack | Self::GranarySackStack => {
+                Some(SubstanceKind::DriedThatch)
+            }
             Self::FruitOrchardTree => Some(SubstanceKind::RipeOrchardFruit),
             _ => None,
         }
@@ -335,7 +358,11 @@ impl PropKind {
             | Self::GuqinStand
             | Self::StorytellerStage
             | Self::SilkLoom
-            | Self::HerbDryingRack => PropMaterial::LacquerWood,
+            | Self::HerbDryingRack
+            | Self::TimberLatrineStall
+            | Self::BathSteamTub
+            | Self::ClothBoltRack
+            | Self::TheaterBenchRow => PropMaterial::LacquerWood,
             Self::InkScreen | Self::MarketParasol => PropMaterial::PaperScreen,
             Self::BambooClump | Self::TrainingDummy | Self::FruitOrchardTree => {
                 PropMaterial::Bamboo
@@ -351,7 +378,9 @@ impl PropKind {
             | Self::WaterCistern
             | Self::IncenseCenser
             | Self::HorseHitchingPost
-            | Self::JadeDisplayPedestal => PropMaterial::IronBrazier,
+            | Self::JadeDisplayPedestal
+            | Self::WashBasinStand
+            | Self::WatermillStone => PropMaterial::IronBrazier,
             Self::HangingLantern | Self::StreetLantern => PropMaterial::SilkLantern,
             Self::TimberCrate
             | Self::ArcheryTarget
@@ -361,7 +390,9 @@ impl PropKind {
             | Self::SiegeBallista
             | Self::AmphoraCluster
             | Self::OilPressVat
-            | Self::FirewoodStack => PropMaterial::TimberCrate,
+            | Self::FirewoodStack
+            | Self::GranarySackStack
+            | Self::NightsoilWaterYoke => PropMaterial::TimberCrate,
             Self::WeaponRack => PropMaterial::WeaponRack,
             Self::DoorLeaf => PropMaterial::TimberDoor,
         }
@@ -397,7 +428,14 @@ impl PropKind {
             Self::WaterCistern | Self::JadeDisplayPedestal => 48,
             Self::SilkLoom | Self::IncenseCenser => 66,
             Self::HorseHitchingPost => 120,
-            Self::StoneWell => 185,
+            Self::StoneWell | Self::WatermillStone => 185,
+            Self::TimberLatrineStall => 65,
+            Self::BathSteamTub => 85,
+            Self::WashBasinStand => 46,
+            Self::GranarySackStack => 52,
+            Self::ClothBoltRack => 56,
+            Self::TheaterBenchRow => 50,
+            Self::NightsoilWaterYoke => 42,
         }
     }
 
@@ -449,6 +487,14 @@ impl PropKind {
             Self::HorseHitchingPost => 580,
             Self::JadeDisplayPedestal => 560,
             Self::FirewoodStack => 680,
+            Self::TimberLatrineStall => 680,
+            Self::BathSteamTub => 880,
+            Self::WashBasinStand => 460,
+            Self::WatermillStone => 960,
+            Self::GranarySackStack => 620,
+            Self::ClothBoltRack => 640,
+            Self::TheaterBenchRow => 620,
+            Self::NightsoilWaterYoke => 480,
         }
     }
 
@@ -485,6 +531,14 @@ impl PropKind {
             Self::HerbDryingRack | Self::TeaKettleStove | Self::SilkLoom => 380,
             Self::IncenseCenser | Self::HorseHitchingPost | Self::StoneWell => 460,
             Self::JadeDisplayPedestal => 760,
+            Self::TimberLatrineStall => 350,
+            Self::BathSteamTub => 420,
+            Self::WashBasinStand => 240,
+            Self::WatermillStone => 680,
+            Self::GranarySackStack => 260,
+            Self::ClothBoltRack => 360,
+            Self::TheaterBenchRow => 280,
+            Self::NightsoilWaterYoke => 200,
         }
     }
 
@@ -1547,6 +1601,9 @@ fn segment_macro_wall_around_openings(
 
 #[derive(Clone, Debug)]
 pub struct SettlementScene {
+    /// Root world seed (`rng.root_seed()`), driving deterministic `24 km × 24 km` continent ground
+    /// elevation, river-gorge bridges, and chunk structure collision (`B7`).
+    pub seed: u64,
     pub buildings: Vec<BuildingDef>,
     pub rooms: Vec<RoomDef>,
     pub upper_rooms: Vec<UpperRoomDef>,
@@ -1609,6 +1666,12 @@ pub struct SettlementScene {
     /// M102 / T1: Walkable cutaway flagship interiors compiled across all 18 outer macro cities (`R14–R31`).
     pub macro_interiors: Vec<crate::MacroCityInterior>,
     macro_interior_collisions: Vec<MacroInteriorCollisionEntry>,
+    /// M115 / W2: Exterior Northern Song civic annexes (`净房井台`, `官仓货栈`, `茶歇戏坪`) across all 18 outer cities.
+    pub macro_civic_annexes: Vec<crate::MacroCivicAnnex>,
+    /// M115 / W1+W2: Unified single-source-of-truth civic venue registry across Qinghe Hub + all 18 outer cities.
+    pub civic_venues: Vec<crate::CivicVenueAnchor>,
+    /// M114 / B4: Stone-arch highway bridges spanning incised continent rivers along 18-city spurs.
+    pub continent_bridges: Vec<crate::ContinentBridgeSpan>,
 }
 
 impl SettlementScene {
@@ -1616,7 +1679,9 @@ impl SettlementScene {
     pub const CANAL_HALF_LENGTH_MM: i32 = 248_000;
 
     pub fn build_qinghe(rng: &mut RngService) -> Self {
+        let root_seed = rng.root_seed();
         let mut s = Self {
+            seed: root_seed,
             buildings: Vec::new(),
             rooms: Vec::new(),
             upper_rooms: Vec::new(),
@@ -1781,6 +1846,11 @@ impl SettlementScene {
             geo_field: GeoTerrainField::empty(),
             macro_interiors: Vec::new(),
             macro_interior_collisions: Vec::new(),
+            macro_civic_annexes: Vec::new(),
+            civic_venues: Vec::new(),
+            continent_bridges: crate::horizon_waygraph::continent_highway_bridges_for_seed(
+                root_seed,
+            ),
         };
 
         // =====================================================================
@@ -3343,7 +3413,7 @@ impl SettlementScene {
             (-9_600, 46_800, -9_600, 71_600, false),
             (-24_400, -200, -13_800, -200, true),
             (23_600, -18_600, 42_400, -18_600, true),
-            (-30_500, 22_000, -10_200, 22_000, false),
+            (-17_200, 22_000, -10_200, 22_000, false),
         ] {
             s.fences.push(FenceDef {
                 x0_mm: x0,
@@ -3407,10 +3477,10 @@ impl SettlementScene {
                 TerrainMoundStyle::ForestRidge,
             ),
             (
-                78_000,
+                96_000,
                 -26_000,
-                23_000,
-                19_000,
+                12_000,
+                18_000,
                 4_400,
                 TerrainMoundStyle::LoessSlope,
             ),
@@ -3977,8 +4047,11 @@ impl SettlementScene {
         s.apply_m54_huashan_and_emei();
         s.apply_m56_quanzhou_maritime_port();
         s.apply_m59_songshan_shaolin();
+        s.apply_m115_living_civic_infrastructure();
         s.furnish_archviz_interiors();
         s.compile_macro_city_interiors();
+        s.macro_civic_annexes = crate::macro_interiors::build_all_macro_civic_annexes();
+        s.civic_venues = crate::site_nav::build_civic_venue_registry(&s);
         s.market = crate::qinghe::StreetGeometry::compile(&s);
         s
     }
@@ -4355,6 +4428,16 @@ impl SettlementScene {
         if (x_mm - (-3_400_000)).abs() <= 145_000 && (z_mm - 3_600_000).abs() <= 145_000 {
             return WorldRegionId::ZigongSaltWell;
         }
+        if self.geo_field.contains_mm(x_mm, z_mm) {
+            return WorldRegionId::QilianWilds;
+        }
+        // B6: Bound all Core Hero Hub sub-region quadrant predicates strictly within `±248_000 mm`
+        // (`HERO_HUB_HALF_M * 1_000`) so overland continent travel (> 248 m) is never mislabeled
+        // as EmeiCloudSummit, HuashanPrecipice, WindcliffCitadel, or NorthernFrontier!
+        let hub_half_mm = crate::continent_pcg::HERO_HUB_HALF_M * 1_000;
+        if x_mm.abs() > hub_half_mm || z_mm.abs() > hub_half_mm {
+            return WorldRegionId::QingheTown;
+        }
         if (-242_000..=-174_000).contains(&x_mm) && (-224_000..=-136_000).contains(&z_mm) {
             return WorldRegionId::SongshanShaolin;
         }
@@ -4366,9 +4449,6 @@ impl SettlementScene {
         }
         if x_mm >= 164_000 && z_mm >= 112_000 {
             return WorldRegionId::EmeiCloudSummit;
-        }
-        if self.geo_field.contains_mm(x_mm, z_mm) {
-            return WorldRegionId::QilianWilds;
         }
         if (-60_000..=60_000).contains(&x_mm) && z_mm >= 108_000 {
             return WorldRegionId::SuzhouPeachTerrace;
@@ -4662,7 +4742,7 @@ impl SettlementScene {
         if let Some((_, bio)) = self.geo_field.sample_ecology(x_mm, z_mm) {
             return (bio.name_zh(), false);
         }
-        if (-60_000..=60_000).contains(&x_mm) && z_mm >= 108_000 {
+        if (-60_000..=60_000).contains(&x_mm) && (108_000..=248_000).contains(&z_mm) {
             return (
                 if x_mm < -20_000 && z_mm > 158_000 {
                     "百果桃林 · 丰收果园"
@@ -4794,6 +4874,16 @@ impl SettlementScene {
                 false,
             );
         }
+        // M91 Wave 4 Frontier Continent Macro-Regions (`南岳衡山`, `剑门雄关`, `白帝孤城`)
+        if (-500_000..=-300_000).contains(&x_mm) && (3_400_000..=3_600_000).contains(&z_mm) {
+            return ("南岳衡山 · 岳麓书院坪", false);
+        }
+        if (-3_700_000..=-3_500_000).contains(&x_mm) && (-300_000..=-100_000).contains(&z_mm) {
+            return ("剑门雄关 · 蜀道天梯坪", false);
+        }
+        if (-1_950_000..=-1_750_000).contains(&x_mm) && (2_550_000..=2_750_000).contains(&z_mm) {
+            return ("白帝孤城 · 瞿塘夔门台", false);
+        }
         // M94 Wave 5A Continent Macro-Regions (`景德镇御窑`, `武昌黄鹤楼`, `庐山白鹿洞`)
         if (3_500_000..=3_700_000).contains(&x_mm) && (2_300_000..=2_500_000).contains(&z_mm) {
             return ("景德镇御窑 · 龙窑青白瓷坪", false);
@@ -4803,6 +4893,25 @@ impl SettlementScene {
         }
         if (3_300_000..=3_500_000).contains(&x_mm) && (4_100_000..=4_300_000).contains(&z_mm) {
             return ("庐山白鹿洞 · 书院溪桥坪", false);
+        }
+        // M96 Wave 5B Continent Macro-Regions (`汴河运河大闸`, `沧州御河盐仓`, `庐州茶马驿城`, `自贡卓筒盐井`)
+        if (1_350_000..=1_550_000).contains(&x_mm) && (-1_700_000..=-1_500_000).contains(&z_mm) {
+            return ("汴河运河大闸 · 漕运水关", false);
+        }
+        if (1_450_000..=1_650_000).contains(&x_mm) && (-3_850_000..=-3_650_000).contains(&z_mm) {
+            return ("沧州御河盐仓 · 铁狮官署", false);
+        }
+        if (4_000_000..=4_200_000).contains(&x_mm) && (400_000..=600_000).contains(&z_mm) {
+            return ("庐州茶马驿城 · 徽商官道", false);
+        }
+        if (-3_500_000..=-3_300_000).contains(&x_mm) && (3_500_000..=3_700_000).contains(&z_mm) {
+            return ("自贡卓筒盐井 · 蜀南竹涧", false);
+        }
+        // V4: Strictly bound all Hero Hub sub-zone predicates within `±248_000 mm`
+        // (`HERO_HUB_HALF_M * 1_000`) so outer continent travel never reports `华山` / `武当` / etc.!
+        let hub_half_mm = crate::continent_pcg::HERO_HUB_HALF_M * 1_000;
+        if x_mm.abs() > hub_half_mm || z_mm.abs() > hub_half_mm {
+            return (self.continent_overland_label_zh(x_mm, z_mm), false);
         }
         if (16_000..=94_000).contains(&x_mm) && (-218_000..=-138_000).contains(&z_mm) {
             return (
@@ -4922,6 +5031,93 @@ impl SettlementScene {
             return ("南岸草甸", false);
         }
         ("清河长街", false)
+    }
+
+    /// V4: Authentic Northern Song overland location badge outside the `±248 m` Qinghe Hero Hub
+    /// and outside the 18 outer macro-city plazas: prioritizes nearby countryside `HeroStampDef`,
+    /// then active `ContinentWaygraph` spur / imperial post-roads, then regional macro biome.
+    fn continent_overland_label_zh(&self, x_mm: i32, z_mm: i32) -> &'static str {
+        let x_m = x_mm as f32 * 0.001;
+        let z_m = z_mm as f32 * 0.001;
+
+        // 1. Nearby countryside Hero Stamp (e.g. `翠屏茶寮 · 南驿外亭`, `姑苏烟雨渡 · 运河官津`)
+        let (nearest_stamp, stamp_dist_m) = crate::continent_pcg::nearest_regional_stamp(x_m, z_m);
+        if nearest_stamp.kind != crate::continent_pcg::StampKind::MacroExpansionRegion
+            && stamp_dist_m <= nearest_stamp.plateau_radius_m + 38.0
+        {
+            return nearest_stamp.name_zh;
+        }
+
+        // 2. Active continent spur highway or main N-S / E-W Song Imperial Post-Road
+        if let Some(spur) = crate::horizon_waygraph::sample_spur_road(x_m, z_m) {
+            let target_reg = crate::horizon_waygraph::continent_waygraph()
+                .spurs
+                .get(spur.spur_id as usize)
+                .and_then(|s| s.target_region);
+            return match target_reg {
+                Some(WorldRegionId::WuchangYellowCrane) => {
+                    if z_m >= 620.0 {
+                        "荆湖官道 · 江汉驰道"
+                    } else {
+                        "江南官道 · 青石驿路"
+                    }
+                }
+                Some(
+                    WorldRegionId::LinanWestLake
+                    | WorldRegionId::YangzhouCanal
+                    | WorldRegionId::JingdezhenKiln
+                    | WorldRegionId::LushanWhiteDeer
+                    | WorldRegionId::LuzhouTeaPost,
+                ) => "江南官道 · 青石驿路",
+                Some(WorldRegionId::GuangzhouFanfang | WorldRegionId::HengshanYuelu) => {
+                    "岭南湘楚官道 · 梅关驿路"
+                }
+                Some(
+                    WorldRegionId::ChengduBrocade
+                    | WorldRegionId::JianmenPass
+                    | WorldRegionId::BaidiThreeGorges
+                    | WorldRegionId::ZigongSaltWell,
+                ) => "蜀道金牛官道 · 秦巴栈道",
+                Some(WorldRegionId::DunhuangMogao) => "河西丝路官道 · 阳关古道",
+                Some(WorldRegionId::YanyunPass | WorldRegionId::CangzhouSaltGranary) => {
+                    "燕云御河官道 · 边关驰道"
+                }
+                Some(
+                    WorldRegionId::LuoyangLongmen
+                    | WorldRegionId::BianheCanalLock
+                    | WorldRegionId::TaishanAscent,
+                ) => "中原汴洛官道 · 皇家御道",
+                _ => "大宋官道 · 青石驿路",
+            };
+        }
+        let (road_d, _) = crate::continent_pcg::sample_imperial_road(x_m, z_m);
+        if road_d <= 24.0 {
+            return if z_m >= 620.0 && (-650.0..=160.0).contains(&x_m) {
+                "荆湖官道 · 江汉驰道"
+            } else {
+                "大宋官道 · 青石驿路"
+            };
+        }
+
+        // 3. Regional off-road wilderness / macro biome label
+        if z_m >= 620.0 && (-680.0..=160.0).contains(&x_m) {
+            return "荆湖烟原 · 江汉古道";
+        }
+        let geo = crate::geology::sample_song_macro_geology(
+            self.seed,
+            x_m.round() as i32,
+            z_m.round() as i32,
+        );
+        match geo.biome {
+            crate::geology::SongMacroBiome::JiangnanAlluvial => "江南水乡 · 烟雨泽国",
+            crate::geology::SongMacroBiome::CentralPlainsLoam => "中原沃野 · 汴洛郊原",
+            crate::geology::SongMacroBiome::RiverGorge => "大江峡谷 · 激流古渡",
+            crate::geology::SongMacroBiome::BambooHighland => "翠微竹岭 · 荆楚丘壑",
+            crate::geology::SongMacroBiome::SubalpineConifer => "苍松岭道 · 峻岳林原",
+            crate::geology::SongMacroBiome::RedrockBadlands => "丹霞赤壁 · 西陲荒原",
+            crate::geology::SongMacroBiome::HexiRainShadowDesert => "河西大漠 · 鸣沙戈壁",
+            crate::geology::SongMacroBiome::AlpineSnowPeak => "昆仑雪岭 · 寒峰冰原",
+        }
     }
 
     /// Slides a planar circle `(x_mm, z_mm, radius_mm)` outside walls, canal water, lotus pond,
@@ -5096,6 +5292,7 @@ impl SettlementScene {
             }
         }
         if floor_level == 0 {
+            self.resolve_continent_overland_collision(x_mm, z_mm, radius_mm);
             let elev = self.ground_height_mm(*x_mm, *z_mm);
             self.resolve_macro_interior_collision(x_mm, z_mm, radius_mm, elev);
             self.recover_market_position(x_mm, z_mm, radius_mm, 0);
@@ -5687,13 +5884,130 @@ impl SettlementScene {
         if x_mm.abs() > crate::continent_pcg::HERO_HUB_HALF_M * 1_000
             || z_mm.abs() > crate::continent_pcg::HERO_HUB_HALF_M * 1_000
         {
-            return crate::continent_pcg::sample_continent_ground_height_mm(
-                42,
+            let mut h = crate::continent_pcg::sample_continent_ground_height_mm(
+                self.seed,
                 x_mm as f32 * 0.001,
                 z_mm as f32 * 0.001,
             );
+            if let Some(by) = self.continent_bridge_height_mm(x_mm, z_mm) {
+                h = h.max(by);
+            }
+            return h;
         }
         0
+    }
+
+    /// M114 / B4: Pure-integer stone-arch highway bridge deck + approach ramp elevation (`mm`).
+    #[inline]
+    pub fn continent_bridge_height_mm(&self, x_mm: i32, z_mm: i32) -> Option<i32> {
+        let mut best: Option<i32> = None;
+        for b in &self.continent_bridges {
+            if (x_mm - b.center_x_mm).abs() > b.length_mm + b.ramp_mm + b.half_width_mm
+                || (z_mm - b.center_z_mm).abs() > b.length_mm + b.ramp_mm + b.half_width_mm
+            {
+                continue;
+            }
+            if let Some(y) = b.sample_deck_height_mm(x_mm, z_mm) {
+                best = Some(best.map_or(y, |cur| cur.max(y)));
+            }
+        }
+        best
+    }
+
+    /// Returns `true` when an actor circle of `radius_mm` at `(x_mm, z_mm)` stands on a stone-arch highway bridge.
+    #[inline]
+    pub fn is_on_continent_bridge(&self, x_mm: i32, z_mm: i32, radius_mm: i32) -> bool {
+        self.continent_bridges.iter().any(|b| {
+            (x_mm - b.center_x_mm).abs() <= b.length_mm + b.ramp_mm + b.half_width_mm
+                && (z_mm - b.center_z_mm).abs() <= b.length_mm + b.ramp_mm + b.half_width_mm
+                && b.covers_walkable_mm(x_mm, z_mm, radius_mm)
+        })
+    }
+
+    /// M114 / B7: Deterministic $O(1)$ continent chunk structure AABB & unbridged-river walkability collision.
+    pub fn resolve_continent_overland_collision(
+        &self,
+        x_mm: &mut i32,
+        z_mm: &mut i32,
+        radius_mm: i32,
+    ) {
+        let hub_half_mm = crate::continent_pcg::HERO_HUB_HALF_M * 1_000;
+        if x_mm.abs() <= hub_half_mm && z_mm.abs() <= hub_half_mm {
+            return;
+        }
+        if crate::linan::SITE.contains(*x_mm, *z_mm) || self.geo_field.contains_mm(*x_mm, *z_mm) {
+            return;
+        }
+
+        // 1. O(1) Ring 0/1 procedural structure AABB collision across the active 24 m chunk (& immediate border neighbor)
+        let chunk_mm = crate::continent_pcg::CONTINENT_CHUNK_M * 1_000;
+        let cx0 = (*x_mm - radius_mm - 3_800).div_euclid(chunk_mm);
+        let cx1 = (*x_mm + radius_mm + 3_800).div_euclid(chunk_mm);
+        let cz0 = (*z_mm - radius_mm - 3_800).div_euclid(chunk_mm);
+        let cz1 = (*z_mm + radius_mm + 3_800).div_euclid(chunk_mm);
+        for cz in cz0..=cz1 {
+            for cx in cx0..=cx1 {
+                for aabb in
+                    crate::continent_pcg::continent_chunk_structure_aabbs_mm(self.seed, cx, cz)
+                {
+                    push_circle_out_of_aabb(
+                        x_mm, z_mm, radius_mm, aabb[0], aabb[1], aabb[2], aabb[3],
+                    );
+                }
+            }
+        }
+
+        // 2. O(1) Unbridged incised river walkability guard (skipped on macro city pads & stone-arch highway bridges)
+        let x_m = *x_mm as f32 * 0.001;
+        let z_m = *z_mm as f32 * 0.001;
+        if crate::continent_pcg::macro_expansion_pad_elev(x_m, z_m).is_some()
+            || self.is_on_continent_bridge(*x_mm, *z_mm, radius_mm)
+        {
+            return;
+        }
+        let geo = crate::geology::sample_song_macro_geology(
+            self.seed,
+            x_m.round() as i32,
+            z_m.round() as i32,
+        );
+        if geo.is_water {
+            const BANK_PROBES_MM: &[(i32, i32)] = &[
+                (2_000, 0),
+                (-2_000, 0),
+                (0, 2_000),
+                (0, -2_000),
+                (2_000, 2_000),
+                (-2_000, 2_000),
+                (2_000, -2_000),
+                (-2_000, -2_000),
+                (5_000, 0),
+                (-5_000, 0),
+                (0, 5_000),
+                (0, -5_000),
+                (5_000, 5_000),
+                (-5_000, 5_000),
+                (5_000, -5_000),
+                (-5_000, -5_000),
+                (10_000, 0),
+                (-10_000, 0),
+                (0, 10_000),
+                (0, -10_000),
+            ];
+            for &(ox, oz) in BANK_PROBES_MM {
+                let px = *x_mm + ox;
+                let pz = *z_mm + oz;
+                let pgeo = crate::geology::sample_song_macro_geology(
+                    self.seed,
+                    (px as f32 * 0.001).round() as i32,
+                    (pz as f32 * 0.001).round() as i32,
+                );
+                if !pgeo.is_water || self.is_on_continent_bridge(px, pz, radius_mm) {
+                    *x_mm = px;
+                    *z_mm = pz;
+                    break;
+                }
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -5942,54 +6256,14 @@ impl SettlementScene {
     }
 
     fn build_m3_urbanism(&mut self, trng: &mut jianghu_core::RngStream) {
-        // 1. Replace 6 formerly monolithic rectangles with multi-wing walled *heyuan* compounds
+        // 1. M3 multi-wing walled *heyuan* compounds (M115 upgrades the 3 inner residential/watermill
+        //    plots into walkable cutaway buildings and shifts the east artisan heyuan cleanly to
+        //    `[66..82, -35.5..-22.2]` to open Artisan Lane for `锦绣织染布庄`!)
         self.add_heyuan_compound(
-            -30_600,
-            -13_400,
-            22_800,
-            34_400,
-            false,
-            false,
-            [0.33, 0.30, 0.27],
-            [0.26, 0.32, 0.34],
-            [0.89, 0.85, 0.77],
-            [0.46, 0.22, 0.14],
-            TreeKind::Maple,
-            TreeKind::Ginkgo,
-        );
-        self.add_heyuan_compound(
-            -15_400,
-            4_200,
-            -40_200,
-            -25_200,
-            true,
-            false,
-            [0.28, 0.33, 0.40],
-            [0.31, 0.35, 0.34],
-            [0.91, 0.87, 0.78],
-            [0.52, 0.20, 0.14],
-            TreeKind::Ginkgo,
-            TreeKind::Maple,
-        );
-        self.add_heyuan_compound(
-            12_600,
-            29_400,
-            -40_000,
-            -25_600,
-            false,
-            true,
-            [0.24, 0.30, 0.37],
-            [0.32, 0.29, 0.26],
-            [0.88, 0.85, 0.79],
-            [0.22, 0.29, 0.38],
-            TreeKind::Pine,
-            TreeKind::Ginkgo,
-        );
-        self.add_heyuan_compound(
-            47_200,
-            63_400,
-            -14_800,
-            -1_400,
+            66_000,
+            82_000,
+            -35_500,
+            -22_200,
             true,
             false,
             [0.34, 0.28, 0.25],
@@ -6200,22 +6474,23 @@ impl SettlementScene {
             });
         }
 
-        // 5. Sweeping curved stone-curbed scenic park & meadow promenades (breaking strict grid lines)
+        // 5. Sweeping curved stone-curbed scenic park & meadow promenades (breaking strict grid lines;
+        //    routed cleanly along the 2.0 m lane between `清河水磨粮仓` and `清泉混堂 · 公共浴堂`!)
         self.add_curved_path(
             (-7_500, 26_200),
-            (-14_500, 36_800),
-            (-29_800, 39_600),
+            (-12_800, 33_000),
+            (-32_000, 33_000),
             14,
-            1_950,
+            1_750,
             15,
             true,
         );
         self.add_curved_path(
-            (-14_500, 36_800),
-            (-11_200, 39_800),
-            (-14_200, 42_600),
+            (-12_800, 33_000),
+            (-12_200, 38_200),
+            (-12_800, 42_600),
             6,
-            1_650,
+            1_550,
             15,
             true,
         );
@@ -14974,6 +15249,1672 @@ impl SettlementScene {
         }
     }
 
+    /// Queries all `CivicVenueAnchor` entries in `region` offering `cap`.
+    pub fn civic_venues_for_capability(
+        &self,
+        region: WorldRegionId,
+        cap: crate::SiteCapability,
+    ) -> Vec<&crate::CivicVenueAnchor> {
+        self.civic_venues
+            .iter()
+            .filter(|v| v.region == region && v.has_capability(cap))
+            .collect()
+    }
+
+    /// Finds the nearest `CivicVenueAnchor` in `region` providing `cap` using pure-integer distance.
+    pub fn nearest_civic_venue(
+        &self,
+        region: WorldRegionId,
+        cap: crate::SiteCapability,
+        x_mm: i32,
+        z_mm: i32,
+    ) -> Option<&crate::CivicVenueAnchor> {
+        self.civic_venues
+            .iter()
+            .filter(|v| v.region == region && v.has_capability(cap))
+            .min_by_key(|v| {
+                let dx = i64::from(v.anchor_x_mm - x_mm);
+                let dz = i64::from(v.anchor_z_mm - z_mm);
+                (dx * dx + dz * dz, v.id)
+            })
+    }
+
+    /// Removes only stray vegetation, rocks, wild bamboo, overlapping terrain mounds, and
+    /// curbed path segments inside a new civic building footprint (plus its south doorway apron),
+    /// preserving all existing buildings, stalls, canal infrastructure, and protected corridors.
+    fn clear_civic_footprint(&mut self, min_x: i32, max_x: i32, min_z: i32, max_z: i32) {
+        let pad = 650;
+        let south_apron = 2_200;
+        self.trees.retain(|t| {
+            !(t.x_mm >= min_x - pad
+                && t.x_mm <= max_x + pad
+                && t.z_mm >= min_z - pad
+                && t.z_mm <= max_z + south_apron)
+        });
+        self.rocks.retain(|r| {
+            !(r.x_mm >= min_x - pad
+                && r.x_mm <= max_x + pad
+                && r.z_mm >= min_z - pad
+                && r.z_mm <= max_z + south_apron)
+        });
+        self.ground_cover.retain(|g| {
+            !(g.x_mm >= min_x - pad
+                && g.x_mm <= max_x + pad
+                && g.z_mm >= min_z - pad
+                && g.z_mm <= max_z + pad)
+        });
+        self.mounds.retain(|m| {
+            !(m.x_mm + m.rx_mm >= min_x
+                && m.x_mm - m.rx_mm <= max_x
+                && m.z_mm + m.rz_mm >= min_z
+                && m.z_mm - m.rz_mm <= max_z)
+        });
+        self.curved_paths.retain(|p| {
+            let c = i64::from(jianghu_core::cos_bps(p.yaw_u16).abs());
+            let s = i64::from(jianghu_core::sin_bps(p.yaw_u16).abs());
+            let hl = i64::from(p.length_mm) / 2;
+            let hw = i64::from(p.width_mm) / 2;
+            let hx = ((hl * c + hw * s) / 10_000) as i32;
+            let hz = ((hl * s + hw * c) / 10_000) as i32;
+            !(p.cx_mm + hx > min_x
+                && p.cx_mm - hx < max_x
+                && p.cz_mm + hz > min_z
+                && p.cz_mm - hz < max_z)
+        });
+        self.props.retain(|p| {
+            !(p.building_id.is_none()
+                && p.kind == PropKind::BambooClump
+                && p.x_mm >= min_x - pad
+                && p.x_mm <= max_x + pad
+                && p.z_mm >= min_z - pad
+                && p.z_mm <= max_z + south_apron)
+        });
+    }
+
+    /// Wave-7 (`M115` / `W1`): Adds 8 walkable, data-driven Northern Song cutaway civic venues
+    /// in Qinghe Core Hub covering Housing, Food/Watermill/Granary, Silk Textile Workshop,
+    /// Opera Theater (`勾栏瓦舍`), Public Bathhouse (`清泉混堂`), and North/South Public Latrines
+    /// (`净房井台`) — strictly zero-collision against Long Street, Confectionery, Canal, Hongqiao/
+    /// Odyssey south route, Qixia Lotus Garden, and all existing cutaway buildings.
+    fn apply_m115_living_civic_infrastructure(&mut self) {
+        let t = 340i32;
+        let next_bid = |scene: &Self| -> BuildingId {
+            scene
+                .buildings
+                .iter()
+                .map(|b| b.id)
+                .max()
+                .map_or(0, |m| m.saturating_add(1))
+        };
+
+        // Helper to emit perimeter walls with a clear south doorway `(door_x0..door_x1)` and
+        // optional north doorway `(n_door_x0..n_door_x1)` plus lattice windows for ArchViz lighting.
+        #[allow(clippy::too_many_arguments)]
+        let emit_cutaway_shell = |scene: &mut Self,
+                                  bid: BuildingId,
+                                  min_x: i32,
+                                  max_x: i32,
+                                  min_z: i32,
+                                  max_z: i32,
+                                  wh: i32,
+                                  south_door: (i32, i32),
+                                  north_door: Option<(i32, i32)>| {
+            // North wall
+            if let Some((nx0, nx1)) = north_door {
+                scene.wall(
+                    Some(bid),
+                    min_x,
+                    nx0,
+                    min_z,
+                    min_z + t,
+                    wh,
+                    false,
+                    false,
+                    true,
+                    false,
+                    false,
+                );
+                scene.wall(
+                    Some(bid),
+                    nx1,
+                    max_x,
+                    min_z,
+                    min_z + t,
+                    wh,
+                    false,
+                    false,
+                    true,
+                    false,
+                    false,
+                );
+            } else {
+                scene.wall(
+                    Some(bid),
+                    min_x,
+                    max_x,
+                    min_z,
+                    min_z + t,
+                    wh,
+                    false,
+                    false,
+                    true,
+                    false,
+                    false,
+                );
+            }
+            // West wall (windowed)
+            scene.wall(
+                Some(bid),
+                min_x,
+                min_x + t,
+                min_z,
+                max_z,
+                wh,
+                false,
+                false,
+                true,
+                false,
+                false,
+            );
+            // East wall (cutaway + windowed)
+            scene.wall(
+                Some(bid),
+                max_x - t,
+                max_x,
+                min_z,
+                max_z,
+                wh,
+                true,
+                false,
+                true,
+                false,
+                false,
+            );
+            // South front wall split cleanly around doorway (`>= 2,000 mm` clear width!)
+            scene.wall(
+                Some(bid),
+                min_x,
+                south_door.0,
+                max_z - t,
+                max_z,
+                wh,
+                true,
+                false,
+                false,
+                false,
+                false,
+            );
+            scene.wall(
+                Some(bid),
+                south_door.1,
+                max_x,
+                max_z - t,
+                max_z,
+                wh,
+                true,
+                false,
+                false,
+                false,
+                false,
+            );
+        };
+
+        // =====================================================================
+        // 1. 安居坊民居甲 (West Residential Dwelling: `[-14.5..-2.5, -34.5..-25.0]`)
+        // =====================================================================
+        self.clear_civic_footprint(-14_500, -2_500, -34_500, -25_000);
+        let b_home_w = next_bid(self);
+        self.buildings.push(BuildingDef {
+            id: b_home_w,
+            name_zh: "安居坊民居甲",
+            district_zh: "安居坊",
+            banner_text: "安居坊",
+            min_x: -14_500,
+            max_x: -2_500,
+            min_z: -34_500,
+            max_z: -25_000,
+            wall_height_mm: 3_250,
+            ridge_height_mm: 5_250,
+            has_upper_gallery: false,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.28, 0.33, 0.40],
+            plaster_tint: [0.91, 0.88, 0.80],
+            trim_tint: [0.46, 0.24, 0.16],
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_home_w,
+            name_zh: "西坊民居堂屋",
+            min_x: -14_500,
+            max_x: -8_000,
+            min_z: -34_500,
+            max_z: -25_000,
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_home_w,
+            name_zh: "西厢卧房",
+            min_x: -8_000,
+            max_x: -2_500,
+            min_z: -34_500,
+            max_z: -25_000,
+        });
+        self.floor(
+            -14_350,
+            -8_000,
+            -34_350,
+            -25_150,
+            48,
+            FloorStyle::OakParlorPlank,
+        );
+        self.floor(
+            -8_000,
+            -2_650,
+            -34_350,
+            -25_150,
+            52,
+            FloorStyle::CeladonParlorTile,
+        );
+        self.floor(
+            -13_200,
+            -9_200,
+            -25_000,
+            -23_100,
+            16,
+            FloorStyle::CourtyardStone,
+        );
+        emit_cutaway_shell(
+            self,
+            b_home_w,
+            -14_500,
+            -2_500,
+            -34_500,
+            -25_000,
+            3_250,
+            (-12_300, -10_100),
+            None,
+        );
+        // Interior partition between hall & bedroom with wide `2.6 m` central doorway (`>= 1.99 m` clear of south door!)
+        self.wall(
+            Some(b_home_w),
+            -8_110,
+            -7_890,
+            -34_160,
+            -31_000,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.wall(
+            Some(b_home_w),
+            -8_110,
+            -7_890,
+            -28_400,
+            -25_340,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.prop_sized(
+            Some(b_home_w),
+            PropKind::DoorLeaf,
+            -11_200,
+            -25_000,
+            48,
+            0,
+            1_720,
+            180,
+        );
+        // Room 1 (`西坊民居堂屋`, 61.75 m², 8 props -> 0.130/m²)
+        self.prop(Some(b_home_w), PropKind::TeaTable, -11_200, -29_600, 48, 0);
+        self.prop(
+            Some(b_home_w),
+            PropKind::WoodBench,
+            -12_300,
+            -29_600,
+            48,
+            16_384,
+        );
+        self.prop(
+            Some(b_home_w),
+            PropKind::WoodBench,
+            -10_100,
+            -29_600,
+            48,
+            16_384,
+        );
+        self.prop(
+            Some(b_home_w),
+            PropKind::TeaKettleStove,
+            -12_800,
+            -32_800,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_home_w),
+            PropKind::WaterCistern,
+            -9_600,
+            -32_800,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_home_w),
+            PropKind::ScrollBookshelf,
+            -11_200,
+            -33_100,
+            48,
+            0,
+        );
+        self.prop_with_light(
+            Some(b_home_w),
+            PropKind::HangingLantern,
+            -11_200,
+            -29_600,
+            2_550,
+            0,
+            [1.0, 0.76, 0.42],
+            64_000.0,
+            9.5,
+        );
+        // Room 2 (`西厢卧房`, 52.25 m², 7 props -> 0.134/m²)
+        self.prop(Some(b_home_w), PropKind::InnBed, -4_200, -32_600, 52, 0);
+        self.prop(Some(b_home_w), PropKind::InnBed, -4_200, -27_000, 52, 0);
+        self.prop(
+            Some(b_home_w),
+            PropKind::InkScreen,
+            -6_400,
+            -32_600,
+            52,
+            16_384,
+        );
+        self.prop(
+            Some(b_home_w),
+            PropKind::WashBasinStand,
+            -6_400,
+            -26_800,
+            52,
+            0,
+        );
+        self.prop(Some(b_home_w), PropKind::TeaTable, -4_800, -29_800, 52, 0);
+        self.prop(
+            Some(b_home_w),
+            PropKind::IncenseCenser,
+            -4_800,
+            -29_800,
+            820,
+            0,
+        );
+        self.prop_with_light(
+            Some(b_home_w),
+            PropKind::HangingLantern,
+            -5_200,
+            -29_800,
+            2_550,
+            0,
+            [1.0, 0.74, 0.40],
+            58_000.0,
+            9.0,
+        );
+
+        // =====================================================================
+        // 2. 安居坊民居乙 (East Residential Dwelling: `[+12.6..+25.6, -34.5..-25.0]`)
+        // =====================================================================
+        self.clear_civic_footprint(12_600, 25_600, -34_500, -25_000);
+        let b_home_e = next_bid(self);
+        self.buildings.push(BuildingDef {
+            id: b_home_e,
+            name_zh: "安居坊民居乙",
+            district_zh: "安居坊",
+            banner_text: "东坊民居",
+            min_x: 12_600,
+            max_x: 25_600,
+            min_z: -34_500,
+            max_z: -25_000,
+            wall_height_mm: 3_250,
+            ridge_height_mm: 5_250,
+            has_upper_gallery: false,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.24, 0.30, 0.37],
+            plaster_tint: [0.89, 0.86, 0.79],
+            trim_tint: [0.24, 0.31, 0.38],
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_home_e,
+            name_zh: "东坊民居堂屋",
+            min_x: 12_600,
+            max_x: 19_600,
+            min_z: -34_500,
+            max_z: -25_000,
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_home_e,
+            name_zh: "东厢卧房",
+            min_x: 19_600,
+            max_x: 25_600,
+            min_z: -34_500,
+            max_z: -25_000,
+        });
+        self.floor(
+            12_750,
+            19_600,
+            -34_350,
+            -25_150,
+            48,
+            FloorStyle::OakParlorPlank,
+        );
+        self.floor(
+            19_600,
+            25_450,
+            -34_350,
+            -25_150,
+            52,
+            FloorStyle::CeladonParlorTile,
+        );
+        self.floor(
+            14_000,
+            18_000,
+            -25_000,
+            -23_100,
+            16,
+            FloorStyle::CourtyardStone,
+        );
+        emit_cutaway_shell(
+            self,
+            b_home_e,
+            12_600,
+            25_600,
+            -34_500,
+            -25_000,
+            3_250,
+            (14_900, 17_100),
+            None,
+        );
+        self.wall(
+            Some(b_home_e),
+            19_490,
+            19_710,
+            -34_160,
+            -31_000,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.wall(
+            Some(b_home_e),
+            19_490,
+            19_710,
+            -28_400,
+            -25_340,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.prop_sized(
+            Some(b_home_e),
+            PropKind::DoorLeaf,
+            16_000,
+            -25_000,
+            48,
+            0,
+            1_720,
+            180,
+        );
+        // Room 1 (`东坊民居堂屋`, 66.5 m², 8 props -> 0.120/m²)
+        self.prop(Some(b_home_e), PropKind::TeaTable, 16_000, -29_600, 48, 0);
+        self.prop(
+            Some(b_home_e),
+            PropKind::WoodBench,
+            14_900,
+            -29_600,
+            48,
+            16_384,
+        );
+        self.prop(
+            Some(b_home_e),
+            PropKind::WoodBench,
+            17_100,
+            -29_600,
+            48,
+            16_384,
+        );
+        self.prop(
+            Some(b_home_e),
+            PropKind::TeaKettleStove,
+            14_200,
+            -32_800,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_home_e),
+            PropKind::WaterCistern,
+            17_800,
+            -32_800,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_home_e),
+            PropKind::ScrollBookshelf,
+            16_000,
+            -33_100,
+            48,
+            0,
+        );
+        self.prop_with_light(
+            Some(b_home_e),
+            PropKind::HangingLantern,
+            16_000,
+            -29_600,
+            2_550,
+            0,
+            [1.0, 0.76, 0.42],
+            64_000.0,
+            9.5,
+        );
+        // Room 2 (`东厢卧房`, 57.0 m², 7 props -> 0.123/m²)
+        self.prop(Some(b_home_e), PropKind::InnBed, 23_800, -32_600, 52, 0);
+        self.prop(Some(b_home_e), PropKind::InnBed, 23_800, -27_000, 52, 0);
+        self.prop(
+            Some(b_home_e),
+            PropKind::InkScreen,
+            21_400,
+            -32_600,
+            52,
+            16_384,
+        );
+        self.prop(
+            Some(b_home_e),
+            PropKind::WashBasinStand,
+            21_400,
+            -26_800,
+            52,
+            0,
+        );
+        self.prop(Some(b_home_e), PropKind::TeaTable, 22_800, -29_800, 52, 0);
+        self.prop(
+            Some(b_home_e),
+            PropKind::IncenseCenser,
+            22_800,
+            -29_800,
+            820,
+            0,
+        );
+        self.prop_with_light(
+            Some(b_home_e),
+            PropKind::HangingLantern,
+            22_600,
+            -29_800,
+            2_550,
+            0,
+            [1.0, 0.74, 0.40],
+            58_000.0,
+            9.0,
+        );
+        // Preserve lush residential courtyard canopy north of the two dwellings
+        for &(tx, tz, kind) in &[
+            (-11_000, -37_400, TreeKind::Ginkgo),
+            (-5_000, -37_400, TreeKind::Maple),
+            (16_000, -37_400, TreeKind::Pine),
+            (22_500, -37_400, TreeKind::Ginkgo),
+        ] {
+            self.trees.push(TreeDef {
+                x_mm: tx,
+                z_mm: tz,
+                scale_bps: 7_800,
+                kind,
+            });
+        }
+
+        // =====================================================================
+        // 3. 北坊净房井台 (North Public Latrine & Wash-Well: `[-23.8..-16.2, -33.0..-25.0]`)
+        // =====================================================================
+        self.clear_civic_footprint(-23_800, -16_200, -33_000, -24_000);
+        let b_lat_n = next_bid(self);
+        self.buildings.push(BuildingDef {
+            id: b_lat_n,
+            name_zh: "北坊净房井台",
+            district_zh: "安居坊",
+            banner_text: "北坊净房",
+            min_x: -23_800,
+            max_x: -16_200,
+            min_z: -33_000,
+            max_z: -25_000,
+            wall_height_mm: 3_200,
+            ridge_height_mm: 4_850,
+            has_upper_gallery: false,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.27, 0.32, 0.34],
+            plaster_tint: [0.87, 0.85, 0.80],
+            trim_tint: [0.30, 0.28, 0.24],
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_lat_n,
+            name_zh: "北坊净房",
+            min_x: -23_800,
+            max_x: -16_200,
+            min_z: -33_000,
+            max_z: -25_000,
+        });
+        self.floor(
+            -23_650,
+            -16_350,
+            -32_850,
+            -25_150,
+            48,
+            FloorStyle::ConstableSlate,
+        );
+        self.floor(
+            -23_600,
+            -16_400,
+            -25_000,
+            -23_100,
+            16,
+            FloorStyle::CourtyardStone,
+        );
+        emit_cutaway_shell(
+            self,
+            b_lat_n,
+            -23_800,
+            -16_200,
+            -33_000,
+            -25_000,
+            3_200,
+            (-21_000, -19_000),
+            None,
+        );
+        self.prop_sized(
+            Some(b_lat_n),
+            PropKind::DoorLeaf,
+            -20_000,
+            -25_000,
+            48,
+            0,
+            1_720,
+            180,
+        );
+        // 3× privacy-screened latrine stalls + `影壁` screen + wash-basin + cistern + nightsoil yoke (9 props / 60.8 m² = 0.148/m²)
+        self.prop(
+            Some(b_lat_n),
+            PropKind::TimberLatrineStall,
+            -22_200,
+            -31_400,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_lat_n),
+            PropKind::TimberLatrineStall,
+            -20_000,
+            -31_400,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_lat_n),
+            PropKind::TimberLatrineStall,
+            -17_800,
+            -31_400,
+            48,
+            0,
+        );
+        self.prop(Some(b_lat_n), PropKind::InkScreen, -20_000, -28_400, 48, 0);
+        self.prop(
+            Some(b_lat_n),
+            PropKind::WashBasinStand,
+            -22_200,
+            -26_800,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_lat_n),
+            PropKind::WaterCistern,
+            -17_800,
+            -26_800,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_lat_n),
+            PropKind::NightsoilWaterYoke,
+            -17_800,
+            -29_200,
+            48,
+            16_384,
+        );
+        self.prop_with_light(
+            Some(b_lat_n),
+            PropKind::HangingLantern,
+            -20_000,
+            -29_600,
+            2_500,
+            0,
+            [1.0, 0.78, 0.46],
+            54_000.0,
+            8.5,
+        );
+        // Outdoor public wash-well right outside the west apron of North Latrine
+        self.prop(None, PropKind::StoneWell, -22_600, -23_800, 16, 0);
+
+        // =====================================================================
+        // 4. 锦绣织染布庄 (Silk Loom & Tailor Workshop: `[+47.2..+58.6, -11.2..-2.2]`)
+        // =====================================================================
+        self.clear_civic_footprint(47_200, 58_600, -11_200, -2_200);
+        let b_silk = next_bid(self);
+        self.buildings.push(BuildingDef {
+            id: b_silk,
+            name_zh: "锦绣织染布庄",
+            district_zh: "百工巷",
+            banner_text: "锦绣布庄",
+            min_x: 47_200,
+            max_x: 58_600,
+            min_z: -11_200,
+            max_z: -2_200,
+            wall_height_mm: 3_250,
+            ridge_height_mm: 5_350,
+            has_upper_gallery: false,
+            is_background_shell: false,
+            use_slate_roof: false,
+            has_forge_hearth: false,
+            roof_tint: [0.30, 0.28, 0.36],
+            plaster_tint: [0.92, 0.88, 0.80],
+            trim_tint: [0.44, 0.22, 0.24],
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_silk,
+            name_zh: "织锦机房",
+            min_x: 47_200,
+            max_x: 53_200,
+            min_z: -11_200,
+            max_z: -2_200,
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_silk,
+            name_zh: "绸缎布铺",
+            min_x: 53_200,
+            max_x: 58_600,
+            min_z: -11_200,
+            max_z: -2_200,
+        });
+        self.floor(
+            47_350,
+            53_200,
+            -11_050,
+            -2_350,
+            50,
+            FloorStyle::OakParlorPlank,
+        );
+        self.floor(
+            53_200,
+            58_450,
+            -11_050,
+            -2_350,
+            54,
+            FloorStyle::CeladonParlorTile,
+        );
+        self.floor(46_800, 59_000, -2_200, 1_400, 22, FloorStyle::ClaySettsLane);
+        emit_cutaway_shell(
+            self,
+            b_silk,
+            47_200,
+            58_600,
+            -11_200,
+            -2_200,
+            3_250,
+            (49_600, 51_800),
+            None,
+        );
+        self.wall(
+            Some(b_silk),
+            53_090,
+            53_310,
+            -10_860,
+            -8_000,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.wall(
+            Some(b_silk),
+            53_090,
+            53_310,
+            -5_200,
+            -2_540,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.prop_sized(
+            Some(b_silk),
+            PropKind::DoorLeaf,
+            50_700,
+            -2_200,
+            50,
+            0,
+            1_720,
+            180,
+        );
+        // Room 1 (`织锦机房`, 54.0 m², 7 props -> 0.130/m²)
+        self.prop(Some(b_silk), PropKind::SilkLoom, 49_000, -9_400, 50, 0);
+        self.prop(Some(b_silk), PropKind::SilkLoom, 49_000, -6_000, 50, 0);
+        self.prop(
+            Some(b_silk),
+            PropKind::ClothBoltRack,
+            51_600,
+            -9_400,
+            50,
+            16_384,
+        );
+        self.prop(Some(b_silk), PropKind::CargoBale, 51_600, -6_400, 50, 0);
+        self.prop(Some(b_silk), PropKind::WaterCistern, 48_500, -3_800, 50, 0);
+        self.prop_with_light(
+            Some(b_silk),
+            PropKind::HangingLantern,
+            50_200,
+            -6_800,
+            2_550,
+            0,
+            [1.0, 0.78, 0.44],
+            66_000.0,
+            9.5,
+        );
+        // Room 2 (`绸缎布铺`, 48.6 m², 7 props -> 0.144/m²)
+        self.prop(
+            Some(b_silk),
+            PropKind::ServingCounter,
+            56_200,
+            -9_400,
+            54,
+            0,
+        );
+        self.prop(
+            Some(b_silk),
+            PropKind::ClothBoltRack,
+            56_800,
+            -6_600,
+            54,
+            16_384,
+        );
+        self.prop(
+            Some(b_silk),
+            PropKind::ClothBoltRack,
+            56_800,
+            -4_000,
+            54,
+            16_384,
+        );
+        self.prop(Some(b_silk), PropKind::TeaTable, 54_800, -5_600, 54, 0);
+        self.prop(Some(b_silk), PropKind::WoodBench, 54_800, -4_500, 54, 0);
+        self.prop(
+            Some(b_silk),
+            PropKind::InkScreen,
+            54_800,
+            -9_400,
+            54,
+            16_384,
+        );
+        self.prop_with_light(
+            Some(b_silk),
+            PropKind::HangingLantern,
+            55_900,
+            -6_600,
+            2_550,
+            0,
+            [1.0, 0.76, 0.42],
+            64_000.0,
+            9.5,
+        );
+
+        // =====================================================================
+        // 5. 清河水磨粮仓 (Watermill & Granary: `[-30.0..-18.0, +22.6..+32.0]`)
+        // =====================================================================
+        self.clear_civic_footprint(-30_000, -18_000, 22_600, 32_000);
+        let b_mill = next_bid(self);
+        self.buildings.push(BuildingDef {
+            id: b_mill,
+            name_zh: "清河水磨粮仓",
+            district_zh: "清河水岸",
+            banner_text: "水磨粮仓",
+            min_x: -30_000,
+            max_x: -18_000,
+            min_z: 22_600,
+            max_z: 32_000,
+            wall_height_mm: 3_300,
+            ridge_height_mm: 5_450,
+            has_upper_gallery: false,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.33, 0.30, 0.27],
+            plaster_tint: [0.88, 0.84, 0.75],
+            trim_tint: [0.44, 0.26, 0.16],
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_mill,
+            name_zh: "水磨碾房",
+            min_x: -30_000,
+            max_x: -23_800,
+            min_z: 22_600,
+            max_z: 32_000,
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_mill,
+            name_zh: "官仓粮囤",
+            min_x: -23_800,
+            max_x: -18_000,
+            min_z: 22_600,
+            max_z: 32_000,
+        });
+        self.floor(
+            -29_850,
+            -23_800,
+            22_750,
+            31_850,
+            50,
+            FloorStyle::ConstableSlate,
+        );
+        self.floor(
+            -23_800,
+            -18_150,
+            22_750,
+            31_850,
+            52,
+            FloorStyle::OakParlorPlank,
+        );
+        self.floor(
+            -30_200,
+            -17_800,
+            20_800,
+            22_600,
+            22,
+            FloorStyle::CourtyardStone,
+        );
+        self.floor(
+            -30_200,
+            -17_800,
+            32_000,
+            34_000,
+            16,
+            FloorStyle::ClaySettsLane,
+        );
+        emit_cutaway_shell(
+            self,
+            b_mill,
+            -30_000,
+            -18_000,
+            22_600,
+            32_000,
+            3_300,
+            (-27_400, -25_000),
+            Some((-27_400, -25_000)),
+        );
+        self.wall(
+            Some(b_mill),
+            -23_910,
+            -23_690,
+            22_940,
+            25_800,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.wall(
+            Some(b_mill),
+            -23_910,
+            -23_690,
+            28_600,
+            31_660,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.prop_sized(
+            Some(b_mill),
+            PropKind::DoorLeaf,
+            -26_200,
+            22_600,
+            50,
+            0,
+            1_720,
+            180,
+        );
+        self.prop_sized(
+            Some(b_mill),
+            PropKind::DoorLeaf,
+            -26_200,
+            32_000,
+            50,
+            0,
+            1_720,
+            180,
+        );
+        // Room 1 (`水磨碾房`, 58.28 m², 8 props -> 0.137/m²)
+        self.prop(
+            Some(b_mill),
+            PropKind::WatermillStone,
+            -28_200,
+            25_400,
+            50,
+            0,
+        );
+        self.prop(
+            Some(b_mill),
+            PropKind::WatermillStone,
+            -28_200,
+            29_200,
+            50,
+            0,
+        );
+        self.prop(
+            Some(b_mill),
+            PropKind::GranarySackStack,
+            -25_000,
+            25_800,
+            50,
+            0,
+        );
+        self.prop(
+            Some(b_mill),
+            PropKind::GranarySackStack,
+            -25_000,
+            28_600,
+            50,
+            0,
+        );
+        self.prop(Some(b_mill), PropKind::TimberCrate, -28_400, 27_300, 50, 0);
+        self.prop_with_light(
+            Some(b_mill),
+            PropKind::HangingLantern,
+            -26_800,
+            27_200,
+            2_550,
+            0,
+            [1.0, 0.74, 0.38],
+            66_000.0,
+            9.5,
+        );
+        // Room 2 (`官仓粮囤`, 54.52 m², 7 props -> 0.128/m²)
+        self.prop(
+            Some(b_mill),
+            PropKind::GranarySackStack,
+            -19_800,
+            24_600,
+            52,
+            0,
+        );
+        self.prop(
+            Some(b_mill),
+            PropKind::GranarySackStack,
+            -19_800,
+            27_400,
+            52,
+            0,
+        );
+        self.prop(
+            Some(b_mill),
+            PropKind::GranarySackStack,
+            -19_800,
+            30_000,
+            52,
+            0,
+        );
+        self.prop(
+            Some(b_mill),
+            PropKind::ServingCounter,
+            -22_000,
+            24_600,
+            52,
+            0,
+        );
+        self.prop(Some(b_mill), PropKind::CargoBale, -22_000, 27_400, 52, 0);
+        self.prop(Some(b_mill), PropKind::TimberCrate, -22_000, 30_000, 52, 0);
+        self.prop_with_light(
+            Some(b_mill),
+            PropKind::HangingLantern,
+            -20_900,
+            27_300,
+            2_550,
+            0,
+            [1.0, 0.74, 0.38],
+            64_000.0,
+            9.5,
+        );
+
+        // =====================================================================
+        // 6. 清河瓦舍 · 勾栏戏台 (Opera & Storyteller Theater: `[+37.8..+50.0, +30.8..+40.8]`)
+        //    Cleanly east of Qixia Garden East Wall (`36.22 m`) and south of Fishery Quay (`27.2 m`)!
+        // =====================================================================
+        self.clear_civic_footprint(37_800, 50_000, 30_800, 40_800);
+        let b_theater = next_bid(self);
+        self.buildings.push(BuildingDef {
+            id: b_theater,
+            name_zh: "清河瓦舍 · 勾栏戏台",
+            district_zh: "瓦舍戏坊",
+            banner_text: "勾栏瓦舍",
+            min_x: 37_800,
+            max_x: 50_000,
+            min_z: 30_800,
+            max_z: 40_800,
+            wall_height_mm: 3_450,
+            ridge_height_mm: 5_900,
+            has_upper_gallery: true,
+            is_background_shell: false,
+            use_slate_roof: false,
+            has_forge_hearth: false,
+            roof_tint: [0.36, 0.24, 0.22],
+            plaster_tint: [0.92, 0.87, 0.78],
+            trim_tint: [0.58, 0.18, 0.14],
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_theater,
+            name_zh: "勾栏戏台正厅",
+            min_x: 37_800,
+            max_x: 45_400,
+            min_z: 30_800,
+            max_z: 40_800,
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_theater,
+            name_zh: "瓦舍茗座阁",
+            min_x: 45_400,
+            max_x: 50_000,
+            min_z: 30_800,
+            max_z: 40_800,
+        });
+        self.floor(
+            37_950,
+            45_400,
+            30_950,
+            40_650,
+            52,
+            FloorStyle::OakParlorPlank,
+        );
+        self.floor(
+            45_400,
+            49_850,
+            30_950,
+            40_650,
+            56,
+            FloorStyle::CeladonParlorTile,
+        );
+        self.floor(
+            37_400,
+            50_400,
+            40_800,
+            42_000,
+            18,
+            FloorStyle::CourtyardStone,
+        );
+        emit_cutaway_shell(
+            self,
+            b_theater,
+            37_800,
+            50_000,
+            30_800,
+            40_800,
+            3_450,
+            (40_300, 42_900),
+            None,
+        );
+        self.wall(
+            Some(b_theater),
+            45_290,
+            45_510,
+            31_140,
+            34_200,
+            2_750,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.wall(
+            Some(b_theater),
+            45_290,
+            45_510,
+            37_200,
+            40_460,
+            2_750,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.prop_sized(
+            Some(b_theater),
+            PropKind::DoorLeaf,
+            41_600,
+            40_800,
+            52,
+            0,
+            1_720,
+            180,
+        );
+        // Room 1 (`勾栏戏台正厅`, 76.0 m², 9 props -> 0.118/m²)
+        self.prop(
+            Some(b_theater),
+            PropKind::StorytellerStage,
+            41_600,
+            33_400,
+            52,
+            0,
+        );
+        self.prop(Some(b_theater), PropKind::WarDrum, 39_200, 33_400, 52, 0);
+        self.prop(Some(b_theater), PropKind::GuqinStand, 44_000, 33_400, 52, 0);
+        self.prop(
+            Some(b_theater),
+            PropKind::TheaterBenchRow,
+            39_600,
+            37_600,
+            52,
+            0,
+        );
+        self.prop(
+            Some(b_theater),
+            PropKind::TheaterBenchRow,
+            41_600,
+            37_600,
+            52,
+            0,
+        );
+        self.prop(
+            Some(b_theater),
+            PropKind::TheaterBenchRow,
+            43_600,
+            37_600,
+            52,
+            0,
+        );
+        self.prop_with_light(
+            Some(b_theater),
+            PropKind::HangingLantern,
+            41_600,
+            35_600,
+            2_700,
+            0,
+            [1.0, 0.72, 0.34],
+            84_000.0,
+            11.0,
+        );
+        self.prop(
+            Some(b_theater),
+            PropKind::HangingLantern,
+            39_600,
+            39_000,
+            2_700,
+            0,
+        );
+        // Room 2 (`瓦舍茗座阁`, 46.0 m², 6 props -> 0.130/m²)
+        self.prop(
+            Some(b_theater),
+            PropKind::ServingCounter,
+            47_700,
+            32_600,
+            56,
+            0,
+        );
+        self.prop(
+            Some(b_theater),
+            PropKind::TeaKettleStove,
+            47_700,
+            32_600,
+            860,
+            0,
+        );
+        self.prop(Some(b_theater), PropKind::TeaTable, 47_600, 35_800, 56, 0);
+        self.prop(Some(b_theater), PropKind::WoodBench, 47_600, 36_900, 56, 0);
+        self.prop(Some(b_theater), PropKind::WineVat, 48_200, 38_800, 56, 0);
+        self.prop_with_light(
+            Some(b_theater),
+            PropKind::HangingLantern,
+            47_700,
+            35_800,
+            2_700,
+            0,
+            [1.0, 0.74, 0.38],
+            64_000.0,
+            9.5,
+        );
+
+        // =====================================================================
+        // 7. 清泉混堂 · 公共浴堂 (Public Bathhouse: `[-26.8..-14.8, +34.0..+41.6]`)
+        // =====================================================================
+        self.clear_civic_footprint(-26_800, -14_800, 34_000, 41_600);
+        let b_bath = next_bid(self);
+        self.buildings.push(BuildingDef {
+            id: b_bath,
+            name_zh: "清泉混堂 · 公共浴堂",
+            district_zh: "南岸草甸",
+            banner_text: "清泉混堂",
+            min_x: -26_800,
+            max_x: -14_800,
+            min_z: 34_000,
+            max_z: 41_600,
+            wall_height_mm: 3_250,
+            ridge_height_mm: 5_200,
+            has_upper_gallery: false,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.24, 0.33, 0.36],
+            plaster_tint: [0.90, 0.89, 0.84],
+            trim_tint: [0.22, 0.36, 0.38],
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_bath,
+            name_zh: "混堂汤池阁",
+            min_x: -26_800,
+            max_x: -20_600,
+            min_z: 34_000,
+            max_z: 41_600,
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_bath,
+            name_zh: "浴堂更衣茶室",
+            min_x: -20_600,
+            max_x: -14_800,
+            min_z: 34_000,
+            max_z: 41_600,
+        });
+        self.floor(
+            -26_650,
+            -20_600,
+            34_150,
+            41_450,
+            50,
+            FloorStyle::CeladonParlorTile,
+        );
+        self.floor(
+            -20_600,
+            -14_950,
+            34_150,
+            41_450,
+            52,
+            FloorStyle::OakParlorPlank,
+        );
+        emit_cutaway_shell(
+            self,
+            b_bath,
+            -26_800,
+            -14_800,
+            34_000,
+            41_600,
+            3_250,
+            (-19_000, -16_600),
+            None,
+        );
+        self.wall(
+            Some(b_bath),
+            -20_710,
+            -20_490,
+            34_340,
+            36_400,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.wall(
+            Some(b_bath),
+            -20_710,
+            -20_490,
+            39_000,
+            41_260,
+            2_650,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.prop_sized(
+            Some(b_bath),
+            PropKind::DoorLeaf,
+            -17_800,
+            41_600,
+            52,
+            0,
+            1_720,
+            180,
+        );
+        // Room 1 (`混堂汤池阁`, 47.12 m², 7 props -> 0.149/m²)
+        self.prop(Some(b_bath), PropKind::BathSteamTub, -24_800, 36_200, 50, 0);
+        self.prop(Some(b_bath), PropKind::BathSteamTub, -24_800, 39_400, 50, 0);
+        self.prop(
+            Some(b_bath),
+            PropKind::WashBasinStand,
+            -22_200,
+            36_000,
+            50,
+            0,
+        );
+        self.prop_with_light(
+            Some(b_bath),
+            PropKind::BronzeBrazier,
+            -22_200,
+            38_400,
+            50,
+            0,
+            [1.0, 0.56, 0.22],
+            76_000.0,
+            9.5,
+        );
+        self.prop(Some(b_bath), PropKind::InkScreen, -22_200, 40_000, 50, 0);
+        self.prop(
+            Some(b_bath),
+            PropKind::HangingLantern,
+            -23_600,
+            37_800,
+            2_550,
+            0,
+        );
+        // Room 2 (`浴堂更衣茶室`, 44.08 m², 7 props -> 0.159/m²)
+        self.prop(Some(b_bath), PropKind::TeaTable, -17_400, 36_000, 52, 0);
+        self.prop(
+            Some(b_bath),
+            PropKind::WoodBench,
+            -16_300,
+            36_000,
+            52,
+            16_384,
+        );
+        self.prop(
+            Some(b_bath),
+            PropKind::TeaKettleStove,
+            -17_400,
+            36_000,
+            820,
+            0,
+        );
+        self.prop(
+            Some(b_bath),
+            PropKind::WashBasinStand,
+            -19_200,
+            38_600,
+            52,
+            0,
+        );
+        self.prop(
+            Some(b_bath),
+            PropKind::FirewoodStack,
+            -16_000,
+            38_800,
+            52,
+            0,
+        );
+        self.prop_with_light(
+            Some(b_bath),
+            PropKind::HangingLantern,
+            -17_600,
+            37_800,
+            2_550,
+            0,
+            [1.0, 0.76, 0.42],
+            60_000.0,
+            9.0,
+        );
+
+        // =====================================================================
+        // 8. 南岸净房井台 (South Public Latrine & Wash-Well: `[+51.6..+59.2, +34.8..+40.8]`)
+        // =====================================================================
+        self.clear_civic_footprint(51_600, 59_200, 33_000, 40_800);
+        let b_lat_s = next_bid(self);
+        self.buildings.push(BuildingDef {
+            id: b_lat_s,
+            name_zh: "南岸净房井台",
+            district_zh: "瓦舍戏坊",
+            banner_text: "南岸净房",
+            min_x: 51_600,
+            max_x: 59_200,
+            min_z: 34_800,
+            max_z: 40_800,
+            wall_height_mm: 3_200,
+            ridge_height_mm: 4_850,
+            has_upper_gallery: false,
+            is_background_shell: false,
+            use_slate_roof: true,
+            has_forge_hearth: false,
+            roof_tint: [0.27, 0.32, 0.34],
+            plaster_tint: [0.87, 0.85, 0.80],
+            trim_tint: [0.30, 0.28, 0.24],
+        });
+        self.rooms.push(RoomDef {
+            building_id: b_lat_s,
+            name_zh: "南岸净房",
+            min_x: 51_600,
+            max_x: 59_200,
+            min_z: 34_800,
+            max_z: 40_800,
+        });
+        self.floor(
+            51_750,
+            59_050,
+            34_950,
+            40_650,
+            48,
+            FloorStyle::ConstableSlate,
+        );
+        self.floor(
+            51_200,
+            59_600,
+            40_800,
+            42_000,
+            16,
+            FloorStyle::CourtyardStone,
+        );
+        emit_cutaway_shell(
+            self,
+            b_lat_s,
+            51_600,
+            59_200,
+            34_800,
+            40_800,
+            3_200,
+            (54_400, 56_400),
+            None,
+        );
+        self.prop_sized(
+            Some(b_lat_s),
+            PropKind::DoorLeaf,
+            55_400,
+            40_800,
+            48,
+            0,
+            1_720,
+            180,
+        );
+        // 3× privacy-screened latrine stalls + `影壁` + wash-basin + nightsoil yoke (8 props / 45.6 m² = 0.175/m²)
+        self.prop(
+            Some(b_lat_s),
+            PropKind::TimberLatrineStall,
+            53_200,
+            36_300,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_lat_s),
+            PropKind::TimberLatrineStall,
+            55_400,
+            36_300,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_lat_s),
+            PropKind::TimberLatrineStall,
+            57_600,
+            36_300,
+            48,
+            0,
+        );
+        self.prop(Some(b_lat_s), PropKind::InkScreen, 55_400, 38_050, 48, 0);
+        self.prop(
+            Some(b_lat_s),
+            PropKind::WashBasinStand,
+            53_200,
+            38_800,
+            48,
+            0,
+        );
+        self.prop(
+            Some(b_lat_s),
+            PropKind::NightsoilWaterYoke,
+            57_600,
+            38_800,
+            48,
+            16_384,
+        );
+        self.prop_with_light(
+            Some(b_lat_s),
+            PropKind::HangingLantern,
+            55_400,
+            37_600,
+            2_500,
+            0,
+            [1.0, 0.78, 0.46],
+            54_000.0,
+            8.5,
+        );
+        // Outdoor public wash-well right on the open south apron of South Latrine (clear of doorway & walls!)
+        self.prop(None, PropKind::StoneWell, 52_400, 42_000, 16, 0);
+    }
+
     /// Deterministically furnishes every walkable cutaway interior room across 1F–3F so all halls
     /// meet the VIS-26 / A2 ArchViz furnishing density floor (`>= 0.08` props/m²) and have warm
     /// interior lamp illumination (`light_sources >= 1`) with zero wall clips, zero prop overlaps,
@@ -16016,5 +17957,39 @@ mod tests {
         assert_eq!(scene.ground_height_mm(1_500, 88_000), 0);
         assert_eq!(scene.ground_height_mm(1_500, 102_000), 0);
         assert_eq!(scene.ground_height_mm(8_000, 95_100), 0);
+    }
+
+    #[test]
+    fn w7b_all_door_leaves_are_thin_panels_not_1600mm_blocks() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let doors: Vec<&PropDef> = scene
+            .props
+            .iter()
+            .filter(|p| p.kind == PropKind::DoorLeaf)
+            .collect();
+        assert!(
+            doors.len() >= 15,
+            "expected at least 15 DoorLeaf props (6 core hub + 9 W1 civic), got {}",
+            doors.len()
+        );
+        for d in doors {
+            assert!(
+                (120..=240).contains(&d.depth_mm),
+                "DoorLeaf at ({}, {}) building {:?} must be a thin 120..=240 mm panel, got depth_mm={}",
+                d.x_mm,
+                d.z_mm,
+                d.building_id,
+                d.depth_mm
+            );
+            assert!(
+                (1_000..=2_400).contains(&d.width_mm),
+                "DoorLeaf at ({}, {}) building {:?} must have human-scale door width, got width_mm={}",
+                d.x_mm,
+                d.z_mm,
+                d.building_id,
+                d.width_mm
+            );
+        }
     }
 }

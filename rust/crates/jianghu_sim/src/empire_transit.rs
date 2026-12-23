@@ -16,7 +16,28 @@ use jianghu_core::hash::{StateHash, StateHasher};
 use jianghu_core::{RngService, RngStreamId};
 use jianghu_world::{WorldRegionId, linan};
 
+use crate::supply_chain::SupplyCommodity;
+use crate::trade_supply::MacroCommodity;
 use crate::weather::WeatherRegime;
+
+/// Wave-7 (`M115`): Physical inter-regional cargo manifest carried by each `ImperialConvoy`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConvoyCargoManifest {
+    pub macro_commodity: MacroCommodity,
+    pub supply_commodity: SupplyCommodity,
+    pub qty: u16,
+    pub is_export_outbound: bool,
+}
+
+/// Completed convoy docking delivery emitted for `EmpireTradeSupplyState` / `SupplyChainState`.
+pub type PendingConvoyDelivery = (
+    u8,
+    WorldRegionId,
+    MacroCommodity,
+    SupplyCommodity,
+    u16,
+    bool,
+);
 
 pub const EMPIRE_CONVOY_COUNT: usize = 12;
 
@@ -96,6 +117,8 @@ pub struct ImperialConvoy {
     pub status: ConvoyStatus,
     pub deliveries_completed: u32,
     pub pause_ticks: u16,
+    /// Wave-7 (`M115`): Physical cargo manifest unloaded upon completing each macro corridor leg.
+    pub cargo_manifest: ConvoyCargoManifest,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -150,6 +173,8 @@ pub struct EmpireTransitNetwork {
     /// M74 Live Playable Convoy Escort Ambush Combat (`押镖实战 · 绿林劫镖伏击`).
     pub active_ambush: Option<ActiveConvoyAmbush>,
     pub live_ambushes_cleared: u32,
+    /// Wave-7 (`M115`): Queue of real macro-leg cargo unload events ready for trade/supply-chain ingest.
+    pub pending_cargo_deliveries: Vec<PendingConvoyDelivery>,
 }
 
 impl Default for EmpireTransitNetwork {
@@ -224,6 +249,81 @@ fn build_convoy(
     let ldz = lane_end_mm.1 - lane_start_mm.1;
     let local_yaw_u16 = atan2_u16(ldz, ldx);
 
+    let cargo_manifest = match id {
+        0 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::HuaiSaltGrain,
+            supply_commodity: SupplyCommodity::RawGrain,
+            qty: 12,
+            is_export_outbound: false,
+        },
+        1 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::HuaiSaltGrain,
+            supply_commodity: SupplyCommodity::RawGrain,
+            qty: 10,
+            is_export_outbound: false,
+        },
+        2 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::SuzhouSongJin,
+            supply_commodity: SupplyCommodity::RawSilk,
+            qty: 8,
+            is_export_outbound: false,
+        },
+        3 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::ImperialPorcelain,
+            supply_commodity: SupplyCommodity::WovenCloth,
+            qty: 6,
+            is_export_outbound: false,
+        },
+        4 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::KhotanJade,
+            supply_commodity: SupplyCommodity::RawSilk,
+            qty: 6,
+            is_export_outbound: false,
+        },
+        5 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::SilkRoadSpices,
+            supply_commodity: SupplyCommodity::WildHerbs,
+            qty: 6,
+            is_export_outbound: false,
+        },
+        6 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::FujianTeaCakes,
+            supply_commodity: SupplyCommodity::RawSilk,
+            qty: 8,
+            is_export_outbound: true,
+        },
+        7 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::RefinedSteel,
+            supply_commodity: SupplyCommodity::IronOre,
+            qty: 8,
+            is_export_outbound: false,
+        },
+        8 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::WinterIceTimber,
+            supply_commodity: SupplyCommodity::CharcoalFuel,
+            qty: 10,
+            is_export_outbound: false,
+        },
+        9 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::WinterIceTimber,
+            supply_commodity: SupplyCommodity::CharcoalFuel,
+            qty: 8,
+            is_export_outbound: false,
+        },
+        10 => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::SilkRoadSpices,
+            supply_commodity: SupplyCommodity::WildHerbs,
+            qty: 8,
+            is_export_outbound: false,
+        },
+        _ => ConvoyCargoManifest {
+            macro_commodity: MacroCommodity::ImperialPorcelain,
+            supply_commodity: SupplyCommodity::WovenCloth,
+            qty: 8,
+            is_export_outbound: true,
+        },
+    };
+
     ImperialConvoy {
         id,
         name_zh,
@@ -252,6 +352,7 @@ fn build_convoy(
         status: ConvoyStatus::EnRoute,
         deliveries_completed: 0,
         pause_ticks: 0,
+        cargo_manifest,
     }
 }
 
@@ -494,6 +595,7 @@ impl EmpireTransitNetwork {
             convoy_passages_taken: 0,
             active_ambush: None,
             live_ambushes_cleared: 0,
+            pending_cargo_deliveries: Vec::with_capacity(16),
         }
     }
 
@@ -543,6 +645,22 @@ impl EmpireTransitNetwork {
             let macro_step = (((eff_speed_mm_s.max(500) as u32) * 10) / 2_000).max(4) as u16;
             let next_macro = u32::from(c.macro_progress_bps) + u32::from(macro_step);
             if next_macro >= 10_000 {
+                let arrived_region = if c.macro_outbound {
+                    c.dest_region
+                } else {
+                    c.origin_region
+                };
+                let is_export = c.cargo_manifest.is_export_outbound && c.macro_outbound;
+                if self.pending_cargo_deliveries.len() < 64 {
+                    self.pending_cargo_deliveries.push((
+                        c.id,
+                        arrived_region,
+                        c.cargo_manifest.macro_commodity,
+                        c.cargo_manifest.supply_commodity,
+                        c.cargo_manifest.qty,
+                        is_export,
+                    ));
+                }
                 c.macro_progress_bps = 0;
                 c.macro_outbound = !c.macro_outbound;
                 c.deliveries_completed = c.deliveries_completed.saturating_add(1);
@@ -616,6 +734,11 @@ impl EmpireTransitNetwork {
             }
         }
         self.active_weather_holds = holds;
+    }
+
+    /// Wave-7 (`M115`): Drains completed macro convoy cargo deliveries for real stock ingestion.
+    pub fn drain_cargo_deliveries(&mut self) -> Vec<PendingConvoyDelivery> {
+        std::mem::take(&mut self.pending_cargo_deliveries)
     }
 
     pub fn active_count_in_region(&self, region: WorldRegionId) -> usize {

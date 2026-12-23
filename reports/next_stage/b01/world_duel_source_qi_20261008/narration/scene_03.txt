@@ -1,1 +1,0 @@
-The real encounter supplies six Qi per turn for Chen Yu and five for the rival. This frame shows both actors at ten Qi just before the update. Reaching tick thirty does not apply it until the next reducer step, which makes the boundary visible.

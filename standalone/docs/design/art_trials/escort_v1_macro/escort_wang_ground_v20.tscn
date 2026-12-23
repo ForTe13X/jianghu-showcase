@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/escort_v1_macro/escort_wang_ground_v20.gd" id="1_script"]
-
-[node name="EscortWangGroundV20" type="MeshInstance2D"]
-script = ExtResource("1_script")

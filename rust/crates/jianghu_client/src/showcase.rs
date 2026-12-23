@@ -172,6 +172,8 @@ pub enum ShowcaseKind {
     QingheReturn,
     WorldMapCoverageAtlas,
     LongExplorationOdyssey,
+    HorizonOdyssey,
+    LivingDayEcosystem,
 }
 
 impl ShowcaseKind {
@@ -235,6 +237,29 @@ pub struct ShowcaseDirector {
     pub anatomy_hud_override: Option<(usize, usize)>,
     /// M93 Optional `[M]` Worldview Map interactive filter & quest pin override `(tier_filter_u8, show_quests, selected_quest_idx)`.
     pub world_map_extras: Option<(u8, bool, Option<usize>)>,
+    /// M114 Wave-6 Over-Shoulder Horizon Chase Perspective override (`0` hard camera cuts).
+    pub horizon_chase_override: bool,
+    /// M114 Wave-6 Pinned Horizon Landmark override (`Some(Some(region))` locks compass chevron without opening `[M]`).
+    pub pinned_horizon_override: Option<Option<jianghu_world::WorldRegionId>>,
+    /// M114 Wave-6 Exact per-frame substep ceiling & maximum horizontal displacement cap (`mm`) for zero-teleport continent rides.
+    pub exact_substeps_override: Option<u8>,
+    pub max_frame_disp_mm_override: Option<i32>,
+    /// M114 Wave-6 Glue 4 cached `ContinentWaygraph` spur-highway & stone-arch bridge route for `HorizonOdyssey`.
+    horizon_odyssey_route: Vec<(i32, i32)>,
+    horizon_odyssey_vaults: Vec<usize>,
+    horizon_odyssey_cursor: usize,
+    horizon_odyssey_in_act4: bool,
+    /// M115 Wave-7 (`W6`) cached `SettlementNavGraph` state for zero-cut `--living-day-tour`.
+    living_day_stage: usize,
+    living_day_route: Vec<(i32, i32, bool)>,
+    living_day_cursor: usize,
+    living_day_dwell_frames: u32,
+    living_day_last_pos: (i32, i32),
+    living_day_stuck_frames: u8,
+    living_day_detour_frames: u8,
+    living_day_detour_sign: i8,
+    living_day_visited_venues: Vec<&'static str>,
+    living_day_kf_next: usize,
     /// M51 Tier 2 Live GPU-Rendered Autonomous Visual Patrol bot cohort (5 personas).
     pub m51_bots: [AutonomousPlayerBot; 5],
     /// M55 Live Mountain Pilgrim Climber bot driving authentic Huashan & Emei stair ascents.
@@ -311,6 +336,8 @@ impl ShowcaseDirector {
             ShowcaseKind::QingheStudy | ShowcaseKind::QingheReturn => 2 * review::SHOP_FRAMES,
             ShowcaseKind::WorldMapCoverageAtlas => 10, // Quick 1080p `[M]` Song Empire Atlas Coverage Snapshot (23 circuits marked on map)
             ShowcaseKind::LongExplorationOdyssey => 1_800, // 60.0 s @ 30 fps continuous real-PlayerIntent 6-segment exploration tour
+            ShowcaseKind::HorizonOdyssey => 1_800, // 60.0 s @ 30 fps 100% zero-cut, zero-teleport Qinghe -> Wuchang Yellow Crane Horizon Odyssey
+            ShowcaseKind::LivingDayEcosystem => 1_800, // 60.0 s @ 30 fps 100% zero-cut, zero-teleport Qinghe Living-Day Civic Ecosystem Tour (`M115`)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -478,6 +505,8 @@ impl ShowcaseDirector {
             | ShowcaseKind::QingheReturn => "清河 · 张掌柜的荷花酥",
             ShowcaseKind::WorldMapCoverageAtlas => world_map_shot_caption(),
             ShowcaseKind::LongExplorationOdyssey => "一 · 清河长街 · 步入酒楼跨虹桥",
+            ShowcaseKind::HorizonOdyssey => "一 · 清河虹桥远眺 · 锁定天际武昌黄鹤楼",
+            ShowcaseKind::LivingDayEcosystem => "一 · 卯时晨起 · 安居坊民居甲与清河民生百态",
         };
         Self {
             kind,
@@ -495,6 +524,24 @@ impl ShowcaseDirector {
             cinema_override: None,
             anatomy_hud_override: None,
             world_map_extras: None,
+            horizon_chase_override: false,
+            pinned_horizon_override: None,
+            exact_substeps_override: None,
+            max_frame_disp_mm_override: None,
+            horizon_odyssey_route: Vec::new(),
+            horizon_odyssey_vaults: Vec::new(),
+            horizon_odyssey_cursor: 0,
+            horizon_odyssey_in_act4: false,
+            living_day_stage: 0,
+            living_day_route: Vec::new(),
+            living_day_cursor: 0,
+            living_day_dwell_frames: 0,
+            living_day_last_pos: (0, 0),
+            living_day_stuck_frames: 0,
+            living_day_detour_frames: 0,
+            living_day_detour_sign: 1,
+            living_day_visited_venues: Vec::new(),
+            living_day_kf_next: 0,
             m51_bots: [
                 AutonomousPlayerBot::new(PlaytestPersona::ExplorerParkourist, 5101),
                 AutonomousPlayerBot::new(PlaytestPersona::CombatMenpaiFuzzer, 5102),
@@ -510,6 +557,10 @@ impl ShowcaseDirector {
         self.locale_override = None;
         self.cinema_override = None;
         self.world_map_extras = None;
+        self.horizon_chase_override = false;
+        self.pinned_horizon_override = None;
+        self.exact_substeps_override = None;
+        self.max_frame_disp_mm_override = None;
         let step = match self.kind {
             ShowcaseKind::CombatAndWorld => eval_combat_showcase(frame, world),
             ShowcaseKind::CrowdLodOverview => eval_crowd_showcase(frame),
@@ -644,6 +695,8 @@ impl ShowcaseDirector {
             ShowcaseKind::LongExplorationOdyssey => {
                 self.eval_long_exploration_odyssey(frame, world)
             }
+            ShowcaseKind::HorizonOdyssey => self.eval_horizon_odyssey(frame, world),
+            ShowcaseKind::LivingDayEcosystem => self.eval_living_day_ecosystem(frame, world),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -15735,18 +15788,19 @@ impl ShowcaseDirector {
             if f < 58 {
                 caption = "一 · 清河长街 · 步赴清河酒楼门前";
                 zoom = 1.06;
-                let (mx, mz) = steer_clear(w, -5_000, 1_800);
+                let (mx, mz) = steer_clear(w, -3_400, 1_800);
                 intent.move_x = mx;
                 intent.move_z = mz;
             } else if f < 175 {
                 caption = "一 · 清河酒楼 · 剖面入室暖光与雅座器物";
                 zoom = 0.94;
-                // Enter via west side of paired doors (`x = -5_000`), then stroll east to `(-3_350, -3_150)`
-                // so our companions remain on the west lane and the east doorway lane stays wide open for exit!
+                // Enter via the clear east half of the paired doorway (`x = -3_300`, clear of
+                // westbound tavern patrons at `x ≈ -5.4 m`), stroll deep into the hall past the
+                // doorway traffic corridor (`z <= -3.6 m`), then angle cleanly for the exit lane.
                 let target = if f < 120 {
-                    (-5_000, -2_800)
+                    (-3_300, -3_800)
                 } else {
-                    (-3_350, -3_150)
+                    (-4_600, -3_600)
                 };
                 if !w.player.is_indoors && f >= 60 && (f - 60).is_multiple_of(12) {
                     intent.dash_pressed = true;
@@ -15759,9 +15813,9 @@ impl ShowcaseDirector {
             } else {
                 caption = "一 · 清河虹桥 · 出楼跨虹桥远眺运河";
                 zoom = 1.08;
-                // Exit cleanly through the open east half of the doorway (`x = -3_200`) -> Hongqiao arch (`x = -4_400`)
+                // Exit cleanly through the open doorway lane -> Hongqiao arch (`x = -4_400`)
                 let target = if w.player.z_mm < 2_200 {
-                    (-3_200, 3_800)
+                    (-4_400, 3_800)
                 } else if w.player.z_mm < 11_000 {
                     (-4_400, 12_200)
                 } else if w.player.z_mm < 16_000 {
@@ -16083,6 +16137,1158 @@ impl ShowcaseDirector {
             archviz_pose,
         }
     }
+
+    /// M114 Wave-6 (`B9`) — 60.0-Second (`1,800` frames @ `30 fps`) 100% Zero-Cut, Zero-Teleport
+    /// Continuous Horizon Odyssey (`--horizon-odyssey-tour`) from Qinghe Hongqiao `( -4.4, +15.7 m )`
+    /// across `1.78 km` of seamless streaming Song continent into `WuchangYellowCrane` (`(-400, +1,750 m)`):
+    ///   - Act 1 (`f 0..180`, 6s): Climb Qinghe Hongqiao arch, sight & lock `WuchangYellowCrane`
+    ///     (`◆ 武昌黄鹤楼 · 1.78 km` on sliding compass), descend south stairs to tethered `乌骓战马` & mount `[R]`.
+    ///   - Act 2 (`f 180..480`, 10s): Ride south out Qinghe gate, across `翠溪石桥` (`z = 95 m`, yielding
+    ///     open-road travelers & trade coaches), and past `姑苏桃花坞` (`z = 158 m`) toward the `z = 248 m` seam.
+    ///   - Act 3 (`f 480..1450`, 32.3s): Cross `z = 248 m` continent seam, pass `翠屏茶寮 (12, 312 m)` and
+    ///     `姑苏烟雨渡 (44, 468 m)`, follow the Imperial Post-Road / parted Jiangnan sightline valley across
+    ///     the continent (`<= 1.43 m/frame`, `0` teleports, `0` camera snaps) as Yellow Crane Pagoda grows
+    ///     from `1.78 km` skyline silhouette into full 3D Wuchang architecture!
+    ///   - Act 4 (`f 1450..1800`, 11.7s): Ride down Wuchang central avenue, dismount `[R]`, walk across
+    ///     Yellow Crane plaza through `"西厅南大门"` into Wuchang's M102 cutaway hall (`is_indoors = true`).
+    #[allow(clippy::too_many_lines)]
+    fn eval_horizon_odyssey(&mut self, f: u32, w: &SimWorld) -> ShowcaseStep {
+        use jianghu_world::{
+            WorldRegionId, build_macro_city_interior, plan_long_horizon_route_mm,
+            sample_imperial_road,
+        };
+
+        const ODYSSEY_KEYS: [(u32, &str); 18] = [
+            (65, "odyssey_01.png"),
+            (110, "odyssey_02.png"),
+            (160, "odyssey_03.png"),
+            (215, "odyssey_04.png"),
+            (290, "odyssey_05.png"),
+            (355, "odyssey_06.png"),
+            (445, "odyssey_07.png"),
+            (540, "odyssey_08.png"),
+            (660, "odyssey_09.png"),
+            (795, "odyssey_10.png"),
+            (930, "odyssey_11.png"),
+            (1065, "odyssey_12.png"),
+            (1200, "odyssey_13.png"),
+            (1335, "odyssey_14.png"),
+            (1455, "odyssey_15.png"),
+            (1560, "odyssey_16.png"),
+            (1675, "odyssey_17.png"),
+            (1775, "odyssey_18.png"),
+        ];
+        let keyframe_name = ODYSSEY_KEYS
+            .iter()
+            .find_map(|&(kf, name)| (kf == f).then(|| name.to_owned()));
+
+        self.horizon_chase_override = true;
+        // Glue 4: lock `WuchangYellowCrane` on frame 1 so the entire 60s MP4 showcases BOTH the
+        // sliding gold compass chevron AND W6-5's 3D `天际引标` spire + `引路灵风` wind ribbons!
+        if f >= 1 {
+            self.pinned_horizon_override = Some(Some(WorldRegionId::WuchangYellowCrane));
+        } else {
+            self.pinned_horizon_override = Some(None);
+        }
+
+        let mut intent = PlayerIntent::default();
+        if f == 0 {
+            intent.set_weather = Some(0);
+            self.horizon_odyssey_route.clear();
+            self.horizon_odyssey_vaults.clear();
+            self.horizon_odyssey_cursor = 0;
+            self.horizon_odyssey_in_act4 = false;
+        } else if f == 1 {
+            intent.pin_horizon_landmark = Some(Some(WorldRegionId::WuchangYellowCrane));
+        }
+        let time_of_day = 0.18 + (f as f32 / 1_800.0) * 0.18;
+        let zoom: f32;
+        let mut orbit: f32 = 0.0;
+        let caption: &'static str;
+
+        // Smooth camera aim helper pointing toward `(ax_mm, az_mm)` so Over-Shoulder Horizon Chase
+        // keeps `武昌黄鹤楼` (-400 m, +1750 m) framed steadily on the southern skyline.
+        let aim_toward = |w: &SimWorld, ax_mm: i32, az_mm: i32| -> (i16, i16) {
+            let dx = f64::from(ax_mm - w.player.x_mm);
+            let dz = f64::from(az_mm - w.player.z_mm);
+            let d = dx.hypot(dz).max(1.0);
+            (
+                ((dx / d) * 1000.0).clamp(-1000.0, 1000.0) as i16,
+                ((dz / d) * 1000.0).clamp(-1000.0, 1000.0) as i16,
+            )
+        };
+
+        // Crowd-aware steering inside Qinghe (`z in [-2_200, 26_000]`) + obstacle sidestepping overland
+        let steer_odyssey = |w: &SimWorld, tx: i32, tz: i32, on_waygraph: bool| -> (i16, i16) {
+            let dx = f64::from(tx - w.player.x_mm);
+            let dz = f64::from(tz - w.player.z_mm);
+            let dist = dx.hypot(dz);
+            if dist < 240.0 {
+                return (0, 0);
+            }
+            let mut ux = dx / dist;
+            let mut uz = dz / dist;
+            if w.player.z_mm >= -2_200 && w.player.z_mm <= 26_000 {
+                let mut push_x = 0.0f64;
+                let mut push_z = 0.0f64;
+                for i in 0..w.agents.tier0_count {
+                    if w.agents.ai_state[i] != jianghu_sim::AI_DEAD {
+                        let rx = f64::from(w.player.x_mm - w.agents.rel_x_mm[i]);
+                        let rz = f64::from(w.player.z_mm - w.agents.rel_z_mm[i]);
+                        let d = rx.hypot(rz);
+                        if d > 1.0 && d < 1_050.0 {
+                            let ahead = -(rx * ux + rz * uz) / d;
+                            if ahead > 0.05 {
+                                let wt = ((1_050.0 - d) / 1_050.0) * 1.1;
+                                push_x += (rx / d - uz * 0.7) * wt;
+                                push_z += (rz / d + ux * 0.7) * wt;
+                            }
+                        }
+                    }
+                }
+                ux += push_x;
+                uz += push_z;
+            } else if !on_waygraph && w.player.z_mm > 475_000 && w.player.z_mm < 1_620_000 {
+                let spur_present = sample_imperial_road(-180.0, 1_060.0).0 < 120.0;
+                if spur_present {
+                    let px_m = w.player.x_mm as f32 * 0.001;
+                    let pz_m = w.player.z_mm as f32 * 0.001;
+                    let d0 = sample_imperial_road(px_m, pz_m).0;
+                    if (2.5..64.0).contains(&d0) {
+                        let perp_x = -uz as f32;
+                        let perp_z = ux as f32;
+                        let dl = sample_imperial_road(px_m - perp_x * 6.0, pz_m - perp_z * 6.0).0;
+                        let dr = sample_imperial_road(px_m + perp_x * 6.0, pz_m + perp_z * 6.0).0;
+                        let grad = ((dl - dr) / 12.0).clamp(-0.55, 0.55) as f64;
+                        ux += perp_x as f64 * grad * 0.65;
+                        uz += perp_z as f64 * grad * 0.65;
+                    }
+                }
+            }
+            let n = ux.hypot(uz).max(1e-6);
+            (
+                ((ux / n) * 1000.0).clamp(-1000.0, 1000.0) as i16,
+                ((uz / n) * 1000.0).clamp(-1000.0, 1000.0) as i16,
+            )
+        };
+
+        let wuchang_anchor = (-400_000, 1_750_000);
+        let plaza_target = (-400_000, 1_743_500);
+
+        if f >= 180 && (dist_mm(w, plaza_target.0, plaza_target.1) <= 5_500 || f >= 1620) {
+            self.horizon_odyssey_in_act4 = true;
+        }
+
+        if f < 180 {
+            // Act 1 (`f 0..180`, Wave-6b `V6a`): Climb over Qinghe Hongqiao Arch (`elev = 1_675 mm`)
+            // and advance cleanly past the `z = 20.6 m` Cailou archway & market stalls onto the
+            // open tree-free South Avenue (`z ~ 28 m`) so `odyssey_01/02` frame the unobstructed
+            // southern valley + `天际引标`, then walk to the tethered warhorse & mount `[R]`.
+            if f < 62 {
+                caption = "一 · 清河虹桥登顶 · 极目南天一镜无剪辑";
+                zoom = 0.96;
+                self.exact_substeps_override = Some(4);
+                self.max_frame_disp_mm_override = Some(950);
+                let wp = if w.player.z_mm < 11_800 {
+                    (-4_400, 12_200)
+                } else if w.player.z_mm < 15_600 {
+                    (-4_400, 16_000)
+                } else if w.player.z_mm < 21_200 {
+                    (-4_400, 21_600)
+                } else if w.player.z_mm < 26_200 {
+                    (-2_200, 26_800)
+                } else {
+                    (-4_200, 28_400)
+                };
+                if dist_mm(w, wp.0, wp.1) > 400 {
+                    let (mx, mz) = steer_odyssey(w, wp.0, wp.1, false);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                let (ax, az) = aim_toward(w, wuchang_anchor.0, wuchang_anchor.1);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+            } else if f < 116 {
+                caption = "一 · 天际引标锁定 · 远眺 1.78 公里外武昌黄鹤楼";
+                zoom = 0.92;
+                self.exact_substeps_override = Some(2);
+                if dist_mm(w, -4_200, 29_200) > 420 {
+                    let (mx, mz) = steer_odyssey(w, -4_200, 29_200, false);
+                    intent.move_x = mx / 2;
+                    intent.move_z = mz / 2;
+                }
+                let (ax, az) = aim_toward(w, wuchang_anchor.0, wuchang_anchor.1);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+            } else {
+                caption = "一 · 步下虹桥南阶 · 赴系马桩登乌骓战马";
+                zoom = 0.98;
+                self.exact_substeps_override = Some(3);
+                self.max_frame_disp_mm_override = Some(950);
+                let wp = (-10_400, 24_200);
+                if w.player.mounted_horse_idx.is_none() {
+                    if dist_mm(w, wp.0, wp.1) <= 1_900 && f >= 166 && f.is_multiple_of(2) {
+                        intent.toggle_mount = true;
+                    } else {
+                        let (mx, mz) = steer_odyssey(w, wp.0, wp.1, false);
+                        intent.move_x = mx;
+                        intent.move_z = mz;
+                    }
+                }
+                let (ax, az) = aim_toward(w, wuchang_anchor.0, wuchang_anchor.1);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+            }
+        } else if !self.horizon_odyssey_in_act4 {
+            // Acts 2 & 3: Continuous Zero-Cut Overland Horseback Odyssey (`1.78 km`) strictly
+            // following W6-1's `plan_long_horizon_route_mm` spur highway & stone-arch bridges!
+            if w.player.mounted_horse_idx.is_none() && f < 240 {
+                if dist_mm(w, -10_400, 24_200) > 1_800 {
+                    self.exact_substeps_override = Some(3);
+                    let (mx, mz) = steer_odyssey(w, -10_400, 24_200, false);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                } else if f.is_multiple_of(2) {
+                    intent.toggle_mount = true;
+                }
+                caption = "二 · 翻身上马 [R] · 乌骓铁骑启程南征";
+                zoom = 1.02;
+            } else {
+                // Lazily plan W6-1's canonical `ContinentWaygraph` spur-highway & stone-arch bridge
+                // route once crossing into the south continent seam (`z >= 242 m`).
+                if w.player.z_mm >= 242_000 && self.horizon_odyssey_route.is_empty() {
+                    let plan = plan_long_horizon_route_mm(
+                        &w.scene,
+                        w.player.x_mm,
+                        w.player.z_mm,
+                        WorldRegionId::WuchangYellowCrane,
+                    );
+                    self.horizon_odyssey_route = plan.waypoints_mm;
+                    self.horizon_odyssey_vaults = plan.vault_indices;
+                    self.horizon_odyssey_cursor = 0;
+                }
+
+                let mut on_waygraph = false;
+                let mut vault_here = false;
+                let (wx, wz, seg_cap, seg_zoom) = if !self.horizon_odyssey_route.is_empty()
+                    && self.horizon_odyssey_cursor < self.horizon_odyssey_route.len()
+                {
+                    on_waygraph = true;
+                    // Advance cursor across reached waypoints (`<= 7.5 m`), and skip behind if a
+                    // lookahead waypoint is closer (prevents warhorse turn-radius orbiting).
+                    while self.horizon_odyssey_cursor < self.horizon_odyssey_route.len() {
+                        let cur_wp = self.horizon_odyssey_route[self.horizon_odyssey_cursor];
+                        let cur_d = dist_mm(w, cur_wp.0, cur_wp.1);
+                        if cur_d <= 7_500 {
+                            if self
+                                .horizon_odyssey_vaults
+                                .contains(&self.horizon_odyssey_cursor)
+                            {
+                                vault_here = true;
+                            }
+                            self.horizon_odyssey_cursor += 1;
+                            continue;
+                        }
+                        if self.horizon_odyssey_cursor + 1 < self.horizon_odyssey_route.len() {
+                            let next_wp =
+                                self.horizon_odyssey_route[self.horizon_odyssey_cursor + 1];
+                            if dist_mm(w, next_wp.0, next_wp.1) + 1_200 < cur_d {
+                                self.horizon_odyssey_cursor += 1;
+                                continue;
+                            }
+                        }
+                        break;
+                    }
+
+                    let (tx, tz) = if self.horizon_odyssey_cursor < self.horizon_odyssey_route.len()
+                    {
+                        let wp = self.horizon_odyssey_route[self.horizon_odyssey_cursor];
+                        if self
+                            .horizon_odyssey_vaults
+                            .contains(&self.horizon_odyssey_cursor)
+                            && dist_mm(w, wp.0, wp.1) <= 5_000
+                        {
+                            vault_here = true;
+                        }
+                        wp
+                    } else {
+                        plaza_target
+                    };
+                    let (cap, zm) = if w.player.z_mm < 325_000 {
+                        ("三 · 翠屏茶寮 · 掠过京东东路南驿外亭", 1.08)
+                    } else if w.player.z_mm < 485_000 {
+                        ("三 · 姑苏烟雨渡 · 运河官津远望江南群峰", 1.10)
+                    } else if w.player.z_mm < 820_000 {
+                        ("三 · 江南官道 · 飞跨石拱溪桥穿行层峦峡谷", 1.10)
+                    } else if w.player.z_mm < 1_160_000 {
+                        ("三 · 荆湖官道 · 黄鹤楼飞檐轮廓于天际渐显", 1.08)
+                    } else if w.player.z_mm < 1_480_000 {
+                        ("三 · 450 米无感预流式 · 远景剪影无缝化入精雕楼阁", 1.06)
+                    } else if w.player.z_mm < 1_655_000 {
+                        ("三 · 抵临武昌北阙 · 巍峨黄鹤楼拔地入云", 1.02)
+                    } else {
+                        ("四 · 武昌江汉御街 · 策马缓步入黄鹤楼前广场", 0.98)
+                    };
+                    (tx, tz, cap, zm)
+                } else if w.player.z_mm < 33_000 && w.player.x_mm < -3_800 {
+                    (0, 34_000, "二 · 策马入清河中轴大道 · 驰向南关门", 1.03)
+                } else if w.player.z_mm < 52_000 {
+                    (
+                        -2_400,
+                        54_000,
+                        "二 · 出清河关厢 · 街市行人避让与侠侣随行",
+                        1.04,
+                    )
+                } else if w.player.z_mm < 60_500 && w.player.x_mm > -8_000 {
+                    (
+                        -8_600,
+                        60_500,
+                        "二 · 杏花桑麻村 · 绕南驿客栈驰入青州官道",
+                        1.05,
+                    )
+                } else if w.player.z_mm < 76_000 {
+                    (
+                        -8_600,
+                        77_000,
+                        "二 · 十里长亭茶棚 · 担夫行客侧身礼让战马",
+                        1.05,
+                    )
+                } else if w.player.z_mm < 100_000 {
+                    (
+                        0,
+                        102_000,
+                        "二 · 翠溪石桥 · 铁蹄与北宋商队镖车并驰过桥",
+                        1.02,
+                    )
+                } else if w.player.z_mm < 146_000 && w.player.x_mm < 34_500 {
+                    // Wave-6b (`V6a`): Gentle ~44° southeast arc keeps southern horizon & Suzhou
+                    // pavilions framed instead of turning 90° east toward Emei's cliff/clouds.
+                    (
+                        42_000,
+                        136_000,
+                        "二 · 青州官道南段 · 循天际引标疾驰赴姑苏",
+                        1.05,
+                    )
+                } else if w.player.z_mm < 166_000 {
+                    (
+                        43_000,
+                        174_000,
+                        "二 · 姑苏桃花坞 · 策马掠过醉仙楼东畔",
+                        1.04,
+                    )
+                } else if w.player.z_mm < 245_000 {
+                    (
+                        0,
+                        248_000,
+                        "三 · 跨越大陆无缝接缝 · 零加载直入万里江山",
+                        1.08,
+                    )
+                } else {
+                    (
+                        plaza_target.0,
+                        plaza_target.1,
+                        "四 · 武昌江汉御街 · 策马缓步入黄鹤楼前广场",
+                        0.98,
+                    )
+                };
+                caption = seg_cap;
+                zoom = seg_zoom;
+
+                // Closed-loop tick pacing + strict 1.43 m/frame displacement cap (`<= 1.50 m` zero-teleport invariant!)
+                let rem_to_plaza_mm = dist_mm(w, plaza_target.0, plaza_target.1);
+                let substeps = if f < 205 || rem_to_plaza_mm < 22_000 {
+                    3
+                } else if f < 225 || rem_to_plaza_mm < 55_000 {
+                    5
+                } else if on_waygraph {
+                    9
+                } else {
+                    7
+                };
+                self.exact_substeps_override = Some(substeps);
+                self.max_frame_disp_mm_override = Some(1_430);
+
+                if rem_to_plaza_mm > 900 {
+                    let (mx, mz) = steer_odyssey(w, wx, wz, on_waygraph);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    let spd_sq =
+                        i64::from(w.player.vel_x_mm).pow(2) + i64::from(w.player.vel_z_mm).pow(2);
+                    if vault_here || (f > 250 && spd_sq < 1_200_000 && f.is_multiple_of(15)) {
+                        intent.jump_pressed = true;
+                    }
+                }
+                // Keep `aim_x/aim_z == 0` while mounted so W6-2's high-speed warhorse carves smooth
+                // equine arcs along `move_x/move_z` (instead of pulling `yaw_u16` sideways off bridges).
+            }
+        } else {
+            // Act 4: Dismount at Wuchang Plaza & Walk Through South Entrance into M102 Cutaway Hall!
+            let wuchang_spec = build_macro_city_interior(WorldRegionId::WuchangYellowCrane);
+            let entry_door = wuchang_spec
+                .as_ref()
+                .and_then(|s| s.doorways.first())
+                .map_or((-419_470, 1_739_600), |d| (d.center_x_mm, d.center_z_mm));
+            let room0 = wuchang_spec
+                .as_ref()
+                .and_then(|s| s.rooms.first())
+                .map_or((-419_470, 1_736_000), |r| {
+                    ((r.min_x_mm + r.max_x_mm) / 2, (r.min_z_mm + r.max_z_mm) / 2)
+                });
+            let room1 = wuchang_spec
+                .as_ref()
+                .and_then(|s| s.rooms.get(1))
+                .map_or((-412_530, 1_736_000), |r| {
+                    ((r.min_x_mm + r.max_x_mm) / 2, (r.min_z_mm + r.max_z_mm) / 2)
+                });
+            let int_door = wuchang_spec
+                .as_ref()
+                .and_then(|s| s.doorways.get(1))
+                .map_or((-416_000, 1_736_000), |d| (d.center_x_mm, d.center_z_mm));
+            let south_apron = (entry_door.0, entry_door.1 + 2_400);
+
+            if w.player.mounted_horse_idx.is_some() {
+                // Always pull up south of the pavilion along the clear central avenue (`x = -400 m`) before dismounting `[R]`!
+                if w.player.z_mm < entry_door.1 + 2_600 && f < 1680 {
+                    caption = "四 · 抵达武昌黄鹤楼 · 驰入江汉诗渡南广场";
+                    zoom = 0.98;
+                    self.exact_substeps_override = Some(6);
+                    self.max_frame_disp_mm_override = Some(1_400);
+                    let (mx, mz) = steer_odyssey(w, -400_000, entry_door.1 + 3_800, false);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                } else {
+                    caption = "四 · 勒马卸鞍 [R] · 漫步武昌黄鹤江汉街坊";
+                    zoom = 0.95;
+                    self.exact_substeps_override = Some(2);
+                    if f.is_multiple_of(2) {
+                        intent.toggle_mount = true;
+                    }
+                    let (ax, az) = aim_toward(w, entry_door.0, entry_door.1);
+                    intent.aim_x = ax;
+                    intent.aim_z = az;
+                }
+            } else if !w.player.is_indoors {
+                caption = "四 · 步赴黄鹤茶诗楼 · 经西厅南大门无缝入室";
+                zoom = 0.92;
+                self.exact_substeps_override = Some(3);
+                self.max_frame_disp_mm_override = Some(900);
+                let wp = if w.player.z_mm < entry_door.1 + 1_600
+                    && (w.player.x_mm - entry_door.0).abs() > 1_100
+                {
+                    // Clear south of the pavilion exterior wall first
+                    (w.player.x_mm.max(-402_000), entry_door.1 + 3_200)
+                } else if (w.player.x_mm - entry_door.0).abs() > 850 {
+                    // Walk west across the open south plaza to align squarely with the front doorway
+                    south_apron
+                } else {
+                    // Walk straight north through the front doorway into Room 0 (`江汉汇流品茗诗堂`)
+                    room0
+                };
+                let (mx, mz) = steer_full(w, wp.0, wp.1);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                let (ax, az) = aim_toward(w, room0.0, room0.1);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+            } else if f < 1730 {
+                caption = "四 · 步入江汉汇流品茗诗堂 · 一镜到底无缝入室";
+                zoom = 0.88;
+                self.exact_substeps_override = Some(2);
+                let wp = if w.player.x_mm < int_door.0 - 500 && f >= 1665 {
+                    int_door
+                } else if f >= 1665 {
+                    room1
+                } else {
+                    room0
+                };
+                if dist_mm(w, wp.0, wp.1) > 380 {
+                    let (mx, mz) = steer_full(w, wp.0, wp.1);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+                let (ax, az) = aim_toward(w, room1.0, room1.1 - 3_000);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+            } else {
+                caption = "四 · 抵达 · 武昌黄鹤楼 · 千里江山一镜贯通";
+                zoom = 0.96;
+                self.exact_substeps_override = Some(2);
+                let sweep_t = (f - 1730) as f32 / 70.0;
+                orbit = sweep_t * 0.28;
+                let (ax, az) = aim_toward(w, wuchang_anchor.0, wuchang_anchor.1);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+            }
+        }
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: zoom,
+            target_orbit_rad: orbit,
+            time_of_day,
+            day_number: 1,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge: None,
+            archviz_pose: None,
+        }
+    }
+
+    /// Wave-7 / 7b (`M115` / `W6`) — 60.0 s (`1,800` frames @ `30 fps`) 100% Zero-Cut,
+    /// Zero-Teleport, Zero-Combat Qinghe Living-Day Civic Ecosystem Tour (`--living-day-tour`).
+    ///
+    /// Walks smoothly through all 8 W1 civic buildings (stepping `~2.6–3.4 m` past each doorway
+    /// into clear open interior centers facing sculpted fixtures), observes `清河酒楼` cleanly
+    /// from sunlit Long Street (avoiding the indoor bandit boss room so `HP == full`, `0` aggro),
+    /// crosses `清河虹桥` twice (midday & golden dusk), briefly opens `[F12]` Tab 1 on `living_13`
+    /// & Tab 2 on `living_14` before closing cleanly, and finishes dusk inside peaceful `安居坊民居乙`.
+    fn eval_living_day_ecosystem(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        use jianghu_world::SiteNodeKind;
+
+        let f = frame.min(1_799);
+        self.locale_override = Some(jianghu_core::UiLocale::Zh);
+        self.horizon_chase_override = true;
+
+        // Smooth continuous diurnal cycle from dawn (0.24) through noon (0.52) to golden dusk (0.79)
+        let time_of_day = 0.24 + 0.55 * (f as f32 / 1_799.0);
+
+        struct LivingStage {
+            venue_code: &'static str,
+            dwell_frames: u32,
+            walk_caption: &'static str,
+            dwell_caption: &'static str,
+            /// Outdoor observation target when observing a terrace instead of stepping indoors.
+            outdoor_goal_mm: Option<(i32, i32)>,
+            /// Optional clear prop-free interior waypoints `~2.6–3.4 m` past `t_in` facing fixtures.
+            interior_stops_mm: &'static [(i32, i32)],
+            /// Absolute world look target `(x_mm, z_mm)` showcasing sculpted room fixtures.
+            look_target_mm: (i32, i32),
+        }
+        const STAGES: [LivingStage; 9] = [
+            LivingStage {
+                venue_code: "venue.qinghe.winehouse_inn",
+                dwell_frames: 34,
+                walk_caption: "一 · 卯时开市 · 漫步清河长街观清河酒楼与晓市人流",
+                dwell_caption: "一 · 清河酒楼南阶 · 长街晨烟、食盒跑堂与百业人流",
+                outdoor_goal_mm: Some((4_800, 8_200)),
+                interior_stops_mm: &[],
+                look_target_mm: (-3_000, -4_000),
+            },
+            LivingStage {
+                venue_code: "venue.qinghe.housing_west",
+                dwell_frames: 40,
+                walk_caption: "二 · 辰初晨起 · 循东坊官巷步入安居坊民居甲",
+                dwell_caption: "二 · 安居坊民居甲 · 宋民晨起整装与家户炊烟",
+                outdoor_goal_mm: None,
+                interior_stops_mm: &[(-9_600, -27_600)],
+                look_target_mm: (-11_200, -31_200),
+            },
+            LivingStage {
+                venue_code: "venue.qinghe.latrine_north",
+                dwell_frames: 38,
+                walk_caption: "三 · 移步西侧 · 探访北坊净房井台与夜香环卫",
+                dwell_caption: "三 · 北坊净房井台 · 影壁隔间、井台净手与夜香扁担",
+                outdoor_goal_mm: None,
+                interior_stops_mm: &[(-18_400, -27_400)],
+                look_target_mm: (-21_200, -30_600),
+            },
+            LivingStage {
+                venue_code: "venue.qinghe.textile_workshop",
+                dwell_frames: 40,
+                walk_caption: "四 · 巳时百工 · 穿百工巷赴锦绣织染布庄",
+                dwell_caption: "四 · 锦绣织染布庄 · 宋锦织机、染布架与寒衣工坊",
+                outdoor_goal_mm: None,
+                interior_stops_mm: &[(50_800, -5_100)],
+                look_target_mm: (49_000, -8_800),
+            },
+            LivingStage {
+                venue_code: "venue.qinghe.watermill_granary",
+                dwell_frames: 40,
+                walk_caption: "五 · 午时过虹桥 · 赴南岸清河水磨粮仓观实货转运",
+                dwell_caption: "五 · 清河水磨粮仓 · 水磨石碾、粗麻粮袋与转运脚夫",
+                outdoor_goal_mm: None,
+                interior_stops_mm: &[(-26_000, 25_600)],
+                look_target_mm: (-27_600, 29_200),
+            },
+            LivingStage {
+                venue_code: "venue.qinghe.public_bathhouse",
+                dwell_frames: 40,
+                walk_caption: "六 · 未时沐浴 · 沿水岸小道步入清泉混堂浴堂",
+                dwell_caption: "六 · 清泉混堂 · 柏木汤池氤氲与炭薪清水账簿",
+                outdoor_goal_mm: None,
+                interior_stops_mm: &[(-19_200, 37_700), (-22_000, 37_300)],
+                look_target_mm: (-24_800, 37_800),
+            },
+            LivingStage {
+                venue_code: "venue.qinghe.wazi_theater",
+                dwell_frames: 40,
+                walk_caption: "七 · 申时听戏 · 穿南岸广场步入清河瓦舍勾栏戏台",
+                dwell_caption: "七 · 清河瓦舍 · 北向阶梯看座与宋代勾栏戏台",
+                outdoor_goal_mm: None,
+                interior_stops_mm: &[(41_600, 38_200)],
+                look_target_mm: (41_600, 32_400),
+            },
+            LivingStage {
+                venue_code: "venue.qinghe.latrine_south",
+                dwell_frames: 58,
+                walk_caption: "八 · 酉初巡检 · 赴南岸净房井台核验民生与七行账簿",
+                dwell_caption: "八 · 南岸净房井台 · [F12] 实时民生需求与百业供应链",
+                outdoor_goal_mm: None,
+                interior_stops_mm: &[(53_600, 38_600)],
+                look_target_mm: (56_400, 36_000),
+            },
+            LivingStage {
+                venue_code: "venue.qinghe.housing_east",
+                dwell_frames: 900,
+                walk_caption: "九 · 酉时暮归 · 踏清河虹桥灯火返安居坊东宅",
+                dwell_caption: "九 · 安居坊民居乙 · 清河暮色灯火与十二时辰闭环百业江湖",
+                outdoor_goal_mm: None,
+                interior_stops_mm: &[(17_600, -27_600)],
+                look_target_mm: (16_000, -31_200),
+            },
+        ];
+
+        let stage_idx = self.living_day_stage.min(STAGES.len() - 1);
+        let stage = &STAGES[stage_idx];
+
+        let dist_mm = |ax: i32, az: i32, bx: i32, bz: i32| -> i32 {
+            let dx = i64::from(bx - ax);
+            let dz = i64::from(bz - az);
+            (dx * dx + dz * dz).unsigned_abs().isqrt() as i32
+        };
+
+        let target_venue = w
+            .scene
+            .civic_venues
+            .iter()
+            .find(|v| v.code == stage.venue_code);
+        let fallback_anchor =
+            target_venue.map_or((-4_400, 6_000), |v| (v.anchor_x_mm, v.anchor_z_mm));
+
+        // Plan a strictly peaceful outdoor street/bridge route plus clean doorway entry/exit:
+        // - Leaves current building via its own `in_id -> out_id`
+        // - Outdoor A* traverses ONLY peaceful street/bridge nodes (preferring Qinghe Hongqiao &
+        //   east Six-Doors/Yamen alleys, strictly avoiding the bamboo-grove ambush alley `x=-13.1 m`
+        //   and West Bandit Outpost `x <= -28 m, z <= -18 m` so `HP == full`, `0` boss aggro!)
+        // - Steps cleanly through `out_id -> in_id` and `~2.6–3.4 m` into clear interior center.
+        if self.living_day_route.is_empty() && self.living_day_dwell_frames == 0 {
+            use std::cmp::Ordering;
+            use std::collections::BinaryHeap;
+
+            let graph = &w.npc_nav.graph;
+            let px = w.player.x_mm;
+            let pz = w.player.z_mm;
+            let cur_b = w.player.active_building;
+
+            let is_peaceful_outdoor = |x_mm: i32, z_mm: i32| -> bool {
+                // Avoid bamboo-grove ambushers along West Winehouse alley (`x=-13.1 m, z=-16..+1 m`)
+                let bamboo_ambush =
+                    (-22_000..=-11_500).contains(&x_mm) && (-16_500..=1_000).contains(&z_mm);
+                // Avoid `x=8.2 m` alley mouth obstructed by the Breakfast stall (`x=6.54..9.46 m, z=3.5..5.4 m`)
+                // & hugging the winehouse court so N-S crossings use the authoritative `x=20.5 m` / `x=44.3 m` avenues!
+                let breakfast_alley =
+                    (6_000..=10_500).contains(&x_mm) && (-16_500..=5_500).contains(&z_mm);
+                // Avoid West Bandit Outpost stockade (`x <= -28 m, z <= -18 m`)
+                let west_stockade = x_mm <= -28_000 && z_mm <= -18_000;
+                // Avoid southwest forest wolf pack (`x <= -30 m, z >= 28 m`) so Stage 5 uses Hongqiao South Ave
+                let west_forest_wolves = x_mm <= -30_000 && z_mm >= 28_000;
+                // Avoid M80/M81 Shen Tanhua boss lair (`(12.0, 42.5 m)`, `11.5 m` wake radius) so Stage 6
+                // takes the scenic South Canal Quay (`z = 21.2 m`) + Qixia East Alley (`x = 37.0 m`)!
+                let shen_tanhua_lair = (-1_000..=26_000).contains(&x_mm) && z_mm >= 30_000;
+                !bamboo_ambush
+                    && !breakfast_alley
+                    && !west_stockade
+                    && !west_forest_wolves
+                    && !shen_tanhua_lair
+            };
+
+            let find_door_pair = |bid: u8| -> Option<(u16, u16)> {
+                let mut pairs: Vec<(u16, u16, i32)> = Vec::new();
+                for in_node in graph.nodes.iter().filter(|n| {
+                    n.floor_level == 0
+                        && n.building_id == Some(bid)
+                        && n.kind == SiteNodeKind::DoorwayPortal
+                }) {
+                    if let Some(out_id) = graph.adj[usize::from(in_node.id)].iter().find_map(|e| {
+                        let nb = &graph.nodes[usize::from(e.to)];
+                        (nb.building_id.is_none() && nb.kind == SiteNodeKind::DoorwayPortal)
+                            .then_some(nb.id)
+                    }) {
+                        pairs.push((in_node.id, out_id, in_node.x_mm));
+                    }
+                }
+                pairs.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+                pairs.first().map(|&(in_id, out_id, _)| (in_id, out_id))
+            };
+
+            let mut route: Vec<(i32, i32, bool)> = Vec::new();
+
+            // 1. If currently indoors in another building, exit cleanly through its own doorway
+            let start_outdoor = if let Some(bid) = cur_b {
+                if stage.outdoor_goal_mm.is_none()
+                    && Some(bid) == target_venue.and_then(|tv| tv.building_id)
+                {
+                    None
+                } else if let Some((in_id, out_id)) = find_door_pair(bid) {
+                    let ni = &graph.nodes[usize::from(in_id)];
+                    let no = &graph.nodes[usize::from(out_id)];
+                    // If inside deep room of 2-room bathhouse, step back through partition doorway first
+                    if Some(bid)
+                        == w.scene
+                            .civic_venues
+                            .iter()
+                            .find(|v| v.code == "venue.qinghe.public_bathhouse")
+                            .and_then(|v| v.building_id)
+                        && px < -20_600
+                    {
+                        route.push((-19_200, 37_700, false));
+                    }
+                    route.push((ni.x_mm, ni.z_mm, true));
+                    route.push((no.x_mm, no.z_mm, true));
+                    Some(out_id)
+                } else {
+                    graph
+                        .nodes
+                        .iter()
+                        .filter(|n| {
+                            n.floor_level == 0
+                                && n.building_id.is_none()
+                                && n.kind == SiteNodeKind::StreetJunction
+                                && (n.z_mm < 15_700) == (pz < 15_700)
+                                && is_peaceful_outdoor(n.x_mm, n.z_mm)
+                        })
+                        .min_by_key(|n| (dist_mm(px, pz, n.x_mm, n.z_mm), n.id))
+                        .map(|n| n.id)
+                }
+            } else {
+                graph
+                    .nodes
+                    .iter()
+                    .filter(|n| {
+                        n.floor_level == 0
+                            && n.building_id.is_none()
+                            && n.kind == SiteNodeKind::StreetJunction
+                            && (n.z_mm < 15_700) == (pz < 15_700)
+                            && is_peaceful_outdoor(n.x_mm, n.z_mm)
+                    })
+                    .min_by_key(|n| (dist_mm(px, pz, n.x_mm, n.z_mm), n.id))
+                    .map(|n| n.id)
+            };
+
+            // 2. Resolve outdoor target node (`t_out`) + optional doorway entry (`t_in`)
+            let (target_out_node, target_in_node) = if let Some((ox, oz)) = stage.outdoor_goal_mm {
+                let nearest_street = graph
+                    .nodes
+                    .iter()
+                    .filter(|n| {
+                        n.floor_level == 0
+                            && n.building_id.is_none()
+                            && n.kind == SiteNodeKind::StreetJunction
+                            && (n.z_mm < 15_700) == (oz < 15_700)
+                            && is_peaceful_outdoor(n.x_mm, n.z_mm)
+                    })
+                    .min_by_key(|n| (dist_mm(ox, oz, n.x_mm, n.z_mm), n.id))
+                    .map(|n| n.id);
+                (nearest_street, None)
+            } else if let Some((t_in, t_out)) = target_venue
+                .and_then(|tv| tv.building_id)
+                .and_then(find_door_pair)
+            {
+                (Some(t_out), Some(t_in))
+            } else {
+                (None, None)
+            };
+
+            if let (Some(s_out), Some(t_out)) = (start_outdoor, target_out_node) {
+                let n_count = graph.nodes.len();
+                let mut g_score = vec![i64::MAX / 4; n_count];
+                let mut came_from = vec![u16::MAX; n_count];
+
+                #[derive(Clone, Copy, Eq, PartialEq)]
+                struct OpenNode {
+                    f: i64,
+                    g: i64,
+                    id: u16,
+                }
+                impl Ord for OpenNode {
+                    fn cmp(&self, other: &Self) -> Ordering {
+                        other
+                            .f
+                            .cmp(&self.f)
+                            .then_with(|| other.g.cmp(&self.g))
+                            .then_with(|| other.id.cmp(&self.id))
+                    }
+                }
+                impl PartialOrd for OpenNode {
+                    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+                        Some(self.cmp(other))
+                    }
+                }
+
+                let goal_n = &graph.nodes[usize::from(t_out)];
+                let h = |id: u16| -> i64 {
+                    let n = &graph.nodes[usize::from(id)];
+                    i64::from(dist_mm(n.x_mm, n.z_mm, goal_n.x_mm, goal_n.z_mm))
+                };
+                let mut open = BinaryHeap::new();
+                g_score[usize::from(s_out)] = 0;
+                open.push(OpenNode {
+                    f: h(s_out),
+                    g: 0,
+                    id: s_out,
+                });
+
+                let mut found = false;
+                while let Some(cur) = open.pop() {
+                    if cur.id == t_out {
+                        found = true;
+                        break;
+                    }
+                    if cur.g > g_score[usize::from(cur.id)] {
+                        continue;
+                    }
+                    for e in &graph.adj[usize::from(cur.id)] {
+                        let nb = &graph.nodes[usize::from(e.to)];
+                        let allowed = nb.floor_level == 0
+                            && nb.building_id.is_none()
+                            && is_peaceful_outdoor(nb.x_mm, nb.z_mm)
+                            && (nb.kind == SiteNodeKind::StreetJunction
+                                || (nb.kind == SiteNodeKind::BridgePortal
+                                    && (nb.x_mm + 4_400).abs() <= 3_500)
+                                || e.to == t_out);
+                        if !allowed {
+                            continue;
+                        }
+                        let ng = cur.g + e.cost_mm;
+                        if ng < g_score[usize::from(e.to)] {
+                            g_score[usize::from(e.to)] = ng;
+                            came_from[usize::from(e.to)] = cur.id;
+                            open.push(OpenNode {
+                                f: ng + h(e.to),
+                                g: ng,
+                                id: e.to,
+                            });
+                        }
+                    }
+                }
+
+                if found {
+                    let mut rev = Vec::new();
+                    let mut cur = t_out;
+                    while cur != u16::MAX {
+                        rev.push(cur);
+                        if cur == s_out {
+                            break;
+                        }
+                        cur = came_from[usize::from(cur)];
+                    }
+                    rev.reverse();
+                    for nid in rev {
+                        let n = &graph.nodes[usize::from(nid)];
+                        let is_door = n.kind == SiteNodeKind::DoorwayPortal;
+                        if route
+                            .last()
+                            .is_none_or(|&(lx, lz, _)| dist_mm(lx, lz, n.x_mm, n.z_mm) > 250)
+                        {
+                            route.push((n.x_mm, n.z_mm, is_door));
+                        }
+                    }
+                }
+                if let Some((ox, oz)) = stage.outdoor_goal_mm {
+                    if route
+                        .last()
+                        .is_none_or(|&(lx, lz, _)| dist_mm(lx, lz, ox, oz) > 250)
+                    {
+                        route.push((ox, oz, false));
+                    }
+                } else if let Some(t_in) = target_in_node {
+                    let ni = &graph.nodes[usize::from(t_in)];
+                    route.push((ni.x_mm, ni.z_mm, true));
+                    for &(ix, iz) in stage.interior_stops_mm {
+                        route.push((ix, iz, false));
+                    }
+                }
+            } else if let Some((ox, oz)) = stage.outdoor_goal_mm {
+                route.push((ox, oz, false));
+            } else if let Some(t_in) = target_in_node {
+                let ni = &graph.nodes[usize::from(t_in)];
+                route.push((ni.x_mm, ni.z_mm, true));
+                for &(ix, iz) in stage.interior_stops_mm {
+                    route.push((ix, iz, false));
+                }
+            } else {
+                route.push((fallback_anchor.0, fallback_anchor.1, false));
+            }
+
+            self.living_day_route = route;
+            self.living_day_cursor = 0;
+            self.living_day_stuck_frames = 0;
+            self.living_day_detour_frames = 0;
+            self.living_day_last_pos = (px, pz);
+        }
+
+        // Advance waypoint cursor whenever reaching current node (tight `420 mm` centerline alignment
+        // prevents cutting narrow alley corners into building eaves!).
+        while self.living_day_cursor < self.living_day_route.len() {
+            let (wx, wz, is_door) = self.living_day_route[self.living_day_cursor];
+            let thresh = if is_door { 450 } else { 420 };
+            if dist_mm(w.player.x_mm, w.player.z_mm, wx, wz) <= thresh {
+                self.living_day_cursor += 1;
+            } else {
+                break;
+            }
+        }
+
+        let mut intent = PlayerIntent::default();
+        let mut caption = stage.walk_caption;
+        let zoom = if w.player.is_indoors { 0.90 } else { 0.98 };
+        let mut orbit = 0.0f32;
+
+        let arrived = self.living_day_cursor >= self.living_day_route.len();
+        if arrived {
+            if !self.living_day_visited_venues.contains(&stage.venue_code) {
+                self.living_day_visited_venues.push(stage.venue_code);
+            }
+            self.living_day_dwell_frames = self.living_day_dwell_frames.saturating_add(1);
+            caption = stage.dwell_caption;
+            self.exact_substeps_override = Some(2);
+            self.max_frame_disp_mm_override = Some(850);
+
+            // Smoothly aim straight at the room's sculpted showcase fixtures during dwell
+            let (ax, az) = aim_at(w, stage.look_target_mm.0, stage.look_target_mm.1);
+            intent.aim_x = ax;
+            intent.aim_z = az;
+            let dwell_t =
+                (self.living_day_dwell_frames as f32 / stage.dwell_frames.max(1) as f32).min(1.0);
+            orbit = (dwell_t - 0.5) * 0.20;
+
+            if self.living_day_dwell_frames >= stage.dwell_frames
+                && self.living_day_stage + 1 < STAGES.len()
+            {
+                self.living_day_stage += 1;
+                self.living_day_route.clear();
+                self.living_day_cursor = 0;
+                self.living_day_dwell_frames = 0;
+            }
+        } else {
+            let (wx, wz, is_door) = self.living_day_route[self.living_day_cursor];
+            let wp_dist = dist_mm(w.player.x_mm, w.player.z_mm, wx, wz);
+            let near_door = is_door && wp_dist < 2_400;
+
+            let dx = f64::from(wx - w.player.x_mm);
+            let dz = f64::from(wz - w.player.z_mm);
+            let d = dx.hypot(dz).max(1.0);
+            let mut ux = dx / d;
+            let mut uz = dz / d;
+
+            // Deterministic wall-aware stuck-detour recovery (`5`-frame progress check -> picks the
+            // open-air diagonal side via `resolve_circle_collision_at_floor`, zero wall-rubbing!).
+            let moved_mm = dist_mm(
+                self.living_day_last_pos.0,
+                self.living_day_last_pos.1,
+                w.player.x_mm,
+                w.player.z_mm,
+            );
+            if moved_mm < 110 {
+                self.living_day_stuck_frames = self.living_day_stuck_frames.saturating_add(1);
+                if self.living_day_stuck_frames >= 5 {
+                    self.living_day_stuck_frames = 0;
+                    self.living_day_detour_frames = 6;
+                    let probe = 1_100.0;
+                    let lx = w.player.x_mm + ((ux * 0.55 - uz * 0.84) * probe) as i32;
+                    let lz = w.player.z_mm + ((uz * 0.55 + ux * 0.84) * probe) as i32;
+                    let rx = w.player.x_mm + ((ux * 0.55 + uz * 0.84) * probe) as i32;
+                    let rz = w.player.z_mm + ((uz * 0.55 - ux * 0.84) * probe) as i32;
+                    let mut rlx = lx;
+                    let mut rlz = lz;
+                    let _ = w.scene.resolve_circle_collision_at_floor(
+                        &mut rlx,
+                        &mut rlz,
+                        380,
+                        false,
+                        w.player.floor_level,
+                        w.player.active_building,
+                    );
+                    let mut rrx = rx;
+                    let mut rrz = rz;
+                    let _ = w.scene.resolve_circle_collision_at_floor(
+                        &mut rrx,
+                        &mut rrz,
+                        380,
+                        false,
+                        w.player.floor_level,
+                        w.player.active_building,
+                    );
+                    let err_l = dist_mm(lx, lz, rlx, rlz)
+                        + if jianghu_world::qinghe::wine_court(rlx, rlz) {
+                            50_000
+                        } else {
+                            0
+                        };
+                    let err_r = dist_mm(rx, rz, rrx, rrz)
+                        + if jianghu_world::qinghe::wine_court(rrx, rrz) {
+                            50_000
+                        } else {
+                            0
+                        };
+                    self.living_day_detour_sign = if err_l < err_r {
+                        1
+                    } else if err_r < err_l {
+                        -1
+                    } else {
+                        -self.living_day_detour_sign
+                    };
+                }
+            } else {
+                self.living_day_stuck_frames = 0;
+                self.living_day_last_pos = (w.player.x_mm, w.player.z_mm);
+            }
+
+            if self.living_day_detour_frames > 0 {
+                self.living_day_detour_frames -= 1;
+                let s = f64::from(self.living_day_detour_sign);
+                let (px, pz) = (-uz * s, ux * s);
+                ux = -ux * 0.15 + px * 0.99;
+                uz = -uz * 0.15 + pz * 0.99;
+            }
+
+            let n = ux.hypot(uz).max(1e-6);
+            intent.move_x = ((ux / n) * 1000.0).clamp(-1000.0, 1000.0) as i16;
+            intent.move_z = ((uz / n) * 1000.0).clamp(-1000.0, 1000.0) as i16;
+            intent.aim_x = intent.move_x;
+            intent.aim_z = intent.move_z;
+
+            // Brisk continuous outdoor pacing (`<= 1.25 m/frame << 1.50 m/frame`) & gentle doorway stepping
+            let substeps = if near_door || w.player.is_indoors || wp_dist < 1_400 {
+                2
+            } else if wp_dist > 3_200 {
+                7
+            } else {
+                5
+            };
+            self.exact_substeps_override = Some(substeps);
+            self.max_frame_disp_mm_override = Some(1_250);
+        }
+
+        // Briefly toggle `[F12]` open during Stage 7 (`南岸净房井台`) mid-dwell:
+        // Tab 1 (live physiological needs) -> `living_13.png`, Tab 2 (7-sector supply chain) -> `living_14.png`,
+        // then close cleanly before leaving Stage 7 (`0` obstruction on all other 16 keyframes!).
+        self.anatomy_hud_override = if stage_idx == 7 && arrived {
+            if (8..32).contains(&self.living_day_dwell_frames) {
+                Some((0, 0))
+            } else if (32..54).contains(&self.living_day_dwell_frames) {
+                Some((1, 0))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        // Dynamic settled mid-dwell & landmark keyframes (`living_01.png..living_18.png`), covering
+        // ALL 8 W1 civic venues + Hongqiao + Long Street + `[F12]` Tab 1/2 with deterministic deadlines.
+        let kf_trigger = match self.living_day_kf_next {
+            0 => (stage_idx == 0 && arrived && self.living_day_dwell_frames >= 16) || f >= 120,
+            1 => (stage_idx == 1 && !w.player.is_indoors && w.player.z_mm <= -8_000) || f >= 240,
+            2 => (stage_idx == 1 && arrived && self.living_day_dwell_frames >= 18) || f >= 360,
+            3 => (stage_idx == 2 && arrived && self.living_day_dwell_frames >= 18) || f >= 480,
+            4 => (stage_idx == 3 && !w.player.is_indoors && w.player.x_mm >= 30_000) || f >= 600,
+            5 => (stage_idx == 3 && arrived && self.living_day_dwell_frames >= 18) || f >= 720,
+            6 => {
+                (stage_idx == 4 && w.player.elevation_mm > 900 && w.player.z_mm >= 14_800)
+                    || f >= 860
+            }
+            7 => (stage_idx == 4 && arrived && self.living_day_dwell_frames >= 18) || f >= 980,
+            8 => (stage_idx == 5 && !w.player.is_indoors && w.player.z_mm >= 32_500) || f >= 1_090,
+            9 => (stage_idx == 5 && arrived && self.living_day_dwell_frames >= 18) || f >= 1_195,
+            10 => (stage_idx == 6 && !w.player.is_indoors && w.player.x_mm >= 12_000) || f >= 1_300,
+            11 => (stage_idx == 6 && arrived && self.living_day_dwell_frames >= 18) || f >= 1_400,
+            12 => (stage_idx == 7 && arrived && self.living_day_dwell_frames >= 20) || f >= 1_480,
+            13 => (stage_idx == 7 && arrived && self.living_day_dwell_frames >= 42) || f >= 1_530,
+            14 => {
+                (stage_idx == 8
+                    && !w.player.is_indoors
+                    && w.player.x_mm <= 32_000
+                    && w.player.z_mm > 20_000)
+                    || f >= 1_610
+            }
+            15 => {
+                (stage_idx == 8 && w.player.elevation_mm > 900 && w.player.z_mm <= 16_800)
+                    || f >= 1_675
+            }
+            16 => {
+                (stage_idx == 8 && !w.player.is_indoors && w.player.z_mm <= -10_000) || f >= 1_735
+            }
+            17 => (stage_idx == 8 && arrived && self.living_day_dwell_frames >= 22) || f >= 1_780,
+            _ => false,
+        };
+        let keyframe_name = if kf_trigger && self.living_day_kf_next < 18 {
+            self.living_day_kf_next += 1;
+            if self.living_day_kf_next == 13 && self.anatomy_hud_override.is_none() {
+                self.anatomy_hud_override = Some((0, 0));
+            } else if self.living_day_kf_next == 14 && self.anatomy_hud_override.is_none() {
+                self.anatomy_hud_override = Some((1, 0));
+            }
+            Some(format!("living_{:02}.png", self.living_day_kf_next))
+        } else {
+            None
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: zoom,
+            target_orbit_rad: orbit,
+            time_of_day,
+            day_number: 1,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge: None,
+            archviz_pose: None,
+        }
+    }
+}
+
+/// Pure-integer substep displacement guard ensuring multi-tick continent rides never exceed
+/// `cap_mm` (e.g. `1_430 mm = 1.43 m <= 1.50 m`) in a single rendered video frame, regardless
+/// of whether warhorses run at `11.7 m/s` or `16.5 m/s` post-road boost.
+#[inline]
+pub fn would_exceed_frame_disp_cap(
+    start_mm: (i32, i32),
+    cur_mm: (i32, i32),
+    prev_tick_mm: (i32, i32),
+    cap_mm: i32,
+) -> bool {
+    let dx_tot = (i64::from(cur_mm.0) - i64::from(start_mm.0)).unsigned_abs();
+    let dz_tot = (i64::from(cur_mm.1) - i64::from(start_mm.1)).unsigned_abs();
+    let so_far_mm = (dx_tot * dx_tot + dz_tot * dz_tot).isqrt() as i32;
+
+    let dx_last = (i64::from(cur_mm.0) - i64::from(prev_tick_mm.0)).unsigned_abs();
+    let dz_last = (i64::from(cur_mm.1) - i64::from(prev_tick_mm.1)).unsigned_abs();
+    let est_next_mm = ((dx_last * dx_last + dz_last * dz_last).isqrt() as i32).max(200);
+
+    so_far_mm + est_next_mm > cap_mm
 }
 
 #[cfg(test)]
@@ -16441,5 +17647,550 @@ mod tests {
             "Seg 6 must sweep [F10] ArchViz perspective"
         );
         assert!(saw_world_map_seg6, "Seg 6 must reveal [M] World Map finale");
+    }
+
+    #[test]
+    fn w6_horizon_odyssey_1800_frames_zero_cuts_zero_teleports_reaches_wuchang_indoors() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 256, 32, &content);
+        let mut director = ShowcaseDirector::new(ShowcaseKind::HorizonOdyssey);
+        assert_eq!(director.total_frames, 1_800);
+        assert_eq!(sim.active_region, jianghu_world::WorldRegionId::QingheTown);
+
+        let mut emitted: Vec<(u32, String)> = Vec::new();
+        let mut travel_region_count = 0usize;
+        let mut teleport_count = 0usize;
+        let mut camera_mode_cuts = 0usize;
+        let mut max_step_m = 0.0f32;
+        let mut max_step_frame = 0u32;
+        let mut saw_hongqiao_crest = false;
+        let mut saw_pinned_wuchang = false;
+        let mut saw_mounted = false;
+        let mut saw_creek_bridge = false;
+        let mut saw_continent_seam = false;
+        let mut saw_cuiping_stamp = false;
+        let mut saw_gusu_ferry_stamp = false;
+        let mut saw_wuchang_region = false;
+        let mut saw_wuchang_indoors = false;
+        let mut stuck_streak = 0u32;
+        let mut stuck_events: Vec<(u32, i32, i32)> = Vec::new();
+        let mut oob_frames = 0usize;
+
+        let mut trace_pts: Vec<(u32, i32, i32, bool, usize, usize)> = Vec::new();
+        let mut first_dismount: Option<(u32, i32, i32, bool, Option<u8>, bool)> = None;
+        let mut prev_mounted = false;
+        for frame in 0..director.total_frames {
+            let start_pos = (sim.player.x_mm, sim.player.z_mm);
+            let step = director.evaluate(frame, &sim);
+            if frame % 180 == 0 || frame == 179 || frame == 240 || frame == 1619 {
+                trace_pts.push((
+                    frame,
+                    sim.player.x_mm,
+                    sim.player.z_mm,
+                    sim.player.mounted_horse_idx.is_some(),
+                    director.horizon_odyssey_cursor,
+                    director.horizon_odyssey_route.len(),
+                ));
+            }
+            if step.intent.travel_region.is_some() {
+                travel_region_count += 1;
+            }
+            if step.teleport_mm.is_some() {
+                teleport_count += 1;
+            }
+            if !director.horizon_chase_override
+                || step.archviz_pose.is_some()
+                || step.world_map_view.is_some()
+            {
+                camera_mode_cuts += 1;
+            }
+            if director.pinned_horizon_override
+                == Some(Some(jianghu_world::WorldRegionId::WuchangYellowCrane))
+            {
+                saw_pinned_wuchang = true;
+            }
+            if frame == 1 {
+                assert_eq!(
+                    director.pinned_horizon_override,
+                    Some(Some(jianghu_world::WorldRegionId::WuchangYellowCrane)),
+                    "Glue 4: HorizonOdyssey must lock WuchangYellowCrane on frame 1 so the 60s MP4 showcases compass chevron + 3D beacon spire + wind ribbons from the start"
+                );
+            }
+            if let Some(ref key) = step.keyframe_name {
+                emitted.push((frame, key.clone()));
+            }
+
+            let move_requested =
+                (i32::from(step.intent.move_x).abs() + i32::from(step.intent.move_z).abs()) > 400;
+            let max_substeps = director
+                .exact_substeps_override
+                .map_or(2 * u32::from(step.sim_speed_mult.clamp(1, 5)), |n| {
+                    u32::from(n.max(1))
+                });
+            let cap_mm = director.max_frame_disp_mm_override;
+            let mut prev_tick_pos = start_pos;
+            for sub in 0..max_substeps {
+                if sub > 0
+                    && let Some(c_mm) = cap_mm
+                    && would_exceed_frame_disp_cap(
+                        start_pos,
+                        (sim.player.x_mm, sim.player.z_mm),
+                        prev_tick_pos,
+                        c_mm,
+                    )
+                {
+                    break;
+                }
+                prev_tick_pos = (sim.player.x_mm, sim.player.z_mm);
+                let sub_intent = if sub == 0 {
+                    step.intent
+                } else {
+                    step.intent.held_only()
+                };
+                sim.step(sub_intent);
+            }
+            if frame == 1 {
+                assert_eq!(
+                    sim.horizon_nav.active_target,
+                    Some(jianghu_world::WorldRegionId::WuchangYellowCrane),
+                    "Glue 4: SimWorld horizon_nav must lock WuchangYellowCrane on frame 1"
+                );
+            }
+
+            let end_pos = (sim.player.x_mm, sim.player.z_mm);
+            let dx_m = (end_pos.0 - start_pos.0) as f32 * 0.001;
+            let dz_m = (end_pos.1 - start_pos.1) as f32 * 0.001;
+            let step_m = dx_m.hypot(dz_m);
+            if step_m > max_step_m {
+                max_step_m = step_m;
+                max_step_frame = frame;
+            }
+            assert!(
+                crate::track_qa::is_continuous_step_valid(start_pos, end_pos, 1_500),
+                "frame {frame} exceeded 1.50 m continuous step cap: {step_m:.3} m ({start_pos:?} -> {end_pos:?})"
+            );
+            if crate::track_qa::is_out_of_bounds(
+                &sim,
+                end_pos.0 as f32 * 0.001,
+                end_pos.1 as f32 * 0.001,
+            ) {
+                oob_frames += 1;
+            }
+
+            let moved_l1 = (end_pos.0 - start_pos.0).abs() + (end_pos.1 - start_pos.1).abs();
+            if move_requested && moved_l1 < 45 {
+                stuck_streak = stuck_streak.saturating_add(1);
+                if stuck_streak == 24 {
+                    stuck_events.push((frame, end_pos.0, end_pos.1));
+                }
+            } else {
+                stuck_streak = 0;
+            }
+
+            if frame < 140 && sim.player.elevation_mm > 900 {
+                saw_hongqiao_crest = true;
+            }
+            if sim.player.mounted_horse_idx.is_some() {
+                saw_mounted = true;
+            }
+            let cur_mounted = sim.player.mounted_horse_idx.is_some();
+            if prev_mounted && !cur_mounted && first_dismount.is_none() {
+                first_dismount = Some((
+                    frame,
+                    sim.player.x_mm,
+                    sim.player.z_mm,
+                    sim.player.is_indoors,
+                    sim.player.active_building,
+                    sim.player.on_rooftop,
+                ));
+            }
+            prev_mounted = cur_mounted;
+            if (91_000..=99_500).contains(&end_pos.1) && sim.player.elevation_mm >= 200 {
+                saw_creek_bridge = true;
+            }
+            if (245_000..=265_000).contains(&end_pos.1) {
+                saw_continent_seam = true;
+            }
+            if (end_pos.0 - 12_000).abs() <= 24_000 && (end_pos.1 - 312_000).abs() <= 24_000 {
+                saw_cuiping_stamp = true;
+            }
+            if (end_pos.0 - 44_000).abs() <= 32_000 && (end_pos.1 - 468_000).abs() <= 32_000 {
+                saw_gusu_ferry_stamp = true;
+            }
+            if sim.active_region == jianghu_world::WorldRegionId::WuchangYellowCrane {
+                saw_wuchang_region = true;
+                if sim.player.is_indoors {
+                    saw_wuchang_indoors = true;
+                }
+            }
+        }
+
+        assert_eq!(
+            travel_region_count, 0,
+            "HorizonOdyssey must emit 0 travel_region teleports"
+        );
+        assert_eq!(
+            teleport_count, 0,
+            "HorizonOdyssey must emit 0 teleport_mm jumps"
+        );
+        assert_eq!(
+            camera_mode_cuts, 0,
+            "HorizonOdyssey must maintain continuous Horizon Chase camera with 0 cuts"
+        );
+        assert_eq!(
+            oob_frames, 0,
+            "HorizonOdyssey must have 0 OUT_OF_BOUNDS frames"
+        );
+        assert!(
+            max_step_m <= 1.50,
+            "HorizonOdyssey max frame-to-frame player step must be <= 1.50 m, got {max_step_m:.3} m at frame {max_step_frame}"
+        );
+        assert_eq!(emitted.len(), 18);
+        for (i, (_, name)) in emitted.iter().enumerate() {
+            assert_eq!(name, &format!("odyssey_{:02}.png", i + 1));
+        }
+        assert!(
+            saw_hongqiao_crest,
+            "Act 1 must climb atop Qinghe Hongqiao arch crest"
+        );
+        assert!(
+            saw_pinned_wuchang,
+            "Act 1 must lock WuchangYellowCrane as Horizon Landmark"
+        );
+        assert!(saw_mounted, "Act 2 must mount Qinghe warhorse via [R]");
+        assert!(
+            saw_creek_bridge,
+            "Act 2 must ride across 290 mm Creek Stone Bridge"
+        );
+        assert!(
+            saw_continent_seam,
+            "Act 3 must cross z=248 m continent boundary continuously"
+        );
+        assert!(
+            saw_cuiping_stamp,
+            "Act 3 must pass Cuiping Wayside Tea Shed (12, 312 m)"
+        );
+        assert!(
+            saw_gusu_ferry_stamp,
+            "Act 3 must pass Gusu Rainy Ferry Wharf (44, 468 m)"
+        );
+        assert!(
+            director.horizon_odyssey_route.len() >= 20,
+            "Glue 4: HorizonOdyssey must plan and follow W6-1 plan_long_horizon_route_mm waypoints, got {}",
+            director.horizon_odyssey_route.len()
+        );
+        assert!(
+            saw_wuchang_region,
+            "Act 4 must physically arrive in WuchangYellowCrane overland (end pos=({}, {}), region={:?}, mounted={}, dismount={:?}, route_cur={}/{}, stuck={:?}, max_step={:.3}@f{}, trace={:?})",
+            sim.player.x_mm,
+            sim.player.z_mm,
+            sim.active_region,
+            sim.player.mounted_horse_idx.is_some(),
+            first_dismount,
+            director.horizon_odyssey_cursor,
+            director.horizon_odyssey_route.len(),
+            stuck_events,
+            max_step_m,
+            max_step_frame,
+            trace_pts
+        );
+        assert!(
+            saw_wuchang_indoors,
+            "Act 4 must dismount and walk inside WuchangYellowCrane M102 cutaway hall (end pos=({}, {}), indoors={})",
+            sim.player.x_mm, sim.player.z_mm, sim.player.is_indoors
+        );
+        assert!(
+            stuck_events.is_empty(),
+            "HorizonOdyssey must have 0 STUCK_MOTION (>=24f) anomalies across 1,800 frames, got {stuck_events:?}"
+        );
+    }
+
+    #[test]
+    fn w7_living_day_ecosystem_tour_1800_frames_zero_teleports_visits_all_civic_districts() {
+        let content = jianghu_core::ContentRegistry::default();
+        // Match full live release binary (`512` agents, `96` crowd) so combat aggro & body-blocking match 1:1!
+        let mut sim = SimWorld::new(42, 512, 96, &content);
+        let initial_hp = sim.player.hp;
+        // Detect whether Track W7b-2's indoor-wildling relocation is merged into `jianghu_sim`.
+        // On merged `swarm/m115-living-world`, zero boars spawn inside W1 latrine buildings so HP stays
+        // strictly `initial_hp`; even on pre-merge base commits, bandit/boss/lair/wolf hits must be 0.
+        let has_legacy_indoor_boar = (0..sim.agents.tier0_count).any(|i| {
+            jianghu_core::Faction::from_u8(sim.agents.faction[i])
+                == jianghu_core::Faction::WildlingBoar
+                && sim
+                    .scene
+                    .building_containing(sim.agents.rel_x_mm[i], sim.agents.rel_z_mm[i])
+                    .is_some()
+        });
+        let mut director = ShowcaseDirector::new(ShowcaseKind::LivingDayEcosystem);
+        assert_eq!(director.total_frames, 1_800);
+
+        let mut emitted: Vec<(u32, String, usize, bool)> = Vec::new();
+        let mut teleport_count = 0usize;
+        let mut travel_region_count = 0usize;
+        let mut camera_mode_cuts = 0usize;
+        let mut oob_frames = 0usize;
+        let mut max_step_m = 0.0f32;
+        let mut max_step_frame = 0u32;
+        let mut max_elev_mm = i32::MIN;
+        let mut saw_hongqiao_crest = false;
+        let mut saw_indoors = false;
+        let mut saw_f12_tab1_living13 = false;
+        let mut saw_f12_tab2_living14 = false;
+        let mut saw_f12_closed_after = false;
+        let mut stuck_streak = 0u32;
+        let mut stuck_events: Vec<(u32, i32, i32, usize)> = Vec::new();
+        let mut non_boar_hp_drops: Vec<(u32, usize, i32, i32, i32, i32, String)> = Vec::new();
+        let mut bandit_or_boss_alerted = false;
+        let mut prev_hp = initial_hp;
+
+        for frame in 0..director.total_frames {
+            let start_pos = (sim.player.x_mm, sim.player.z_mm);
+            let step = director.evaluate(frame, &sim);
+            if step.teleport_mm.is_some() {
+                teleport_count += 1;
+            }
+            if step.intent.travel_region.is_some() {
+                travel_region_count += 1;
+            }
+            if !director.horizon_chase_override
+                || step.archviz_pose.is_some()
+                || step.world_map_view.is_some()
+            {
+                camera_mode_cuts += 1;
+            }
+            if let Some(ref key) = step.keyframe_name {
+                if key == "living_13.png" && director.anatomy_hud_override == Some((0, 0)) {
+                    saw_f12_tab1_living13 = true;
+                }
+                if key == "living_14.png" && director.anatomy_hud_override == Some((1, 0)) {
+                    saw_f12_tab2_living14 = true;
+                }
+                if key == "living_15.png" && director.anatomy_hud_override.is_none() {
+                    saw_f12_closed_after = true;
+                }
+                emitted.push((
+                    frame,
+                    key.clone(),
+                    director.living_day_stage,
+                    sim.player.is_indoors,
+                ));
+            }
+
+            let move_requested =
+                (i32::from(step.intent.move_x).abs() + i32::from(step.intent.move_z).abs()) > 400;
+            let max_substeps = director
+                .exact_substeps_override
+                .map_or(2 * u32::from(step.sim_speed_mult.clamp(1, 5)), |n| {
+                    u32::from(n.max(1))
+                });
+            let cap_mm = director.max_frame_disp_mm_override;
+            let mut prev_tick_pos = start_pos;
+            for sub in 0..max_substeps {
+                if sub > 0
+                    && let Some(c_mm) = cap_mm
+                    && would_exceed_frame_disp_cap(
+                        start_pos,
+                        (sim.player.x_mm, sim.player.z_mm),
+                        prev_tick_pos,
+                        c_mm,
+                    )
+                {
+                    break;
+                }
+                prev_tick_pos = (sim.player.x_mm, sim.player.z_mm);
+                let sub_intent = if sub == 0 {
+                    step.intent
+                } else {
+                    step.intent.held_only()
+                };
+                sim.step(sub_intent);
+            }
+            sim.set_solar_clock(step.day_number, step.time_of_day);
+
+            let end_pos = (sim.player.x_mm, sim.player.z_mm);
+            let step_m = ((end_pos.0 - start_pos.0) as f32 * 0.001)
+                .hypot((end_pos.1 - start_pos.1) as f32 * 0.001);
+            if step_m > max_step_m {
+                max_step_m = step_m;
+                max_step_frame = frame;
+            }
+            assert!(
+                crate::track_qa::is_continuous_step_valid(start_pos, end_pos, 1_500),
+                "LivingDayEcosystem frame {frame} exceeded 1.50 m step cap: {step_m:.3} m"
+            );
+            if crate::track_qa::is_out_of_bounds(
+                &sim,
+                end_pos.0 as f32 * 0.001,
+                end_pos.1 as f32 * 0.001,
+            ) {
+                oob_frames += 1;
+            }
+            if sim.player.elevation_mm > max_elev_mm {
+                max_elev_mm = sim.player.elevation_mm;
+            }
+            if sim.player.elevation_mm > 900 {
+                saw_hongqiao_crest = true;
+            }
+            if sim.player.is_indoors {
+                saw_indoors = true;
+            }
+            if sim.squads_lairs.lairs_awakened_mask != 0
+                || sim.squads_lairs.active_lair.is_some()
+                || !sim.boss_telegraphs.is_empty()
+                || (0..sim.agents.tier0_count).any(|i| {
+                    jianghu_core::Faction::from_u8(sim.agents.faction[i])
+                        == jianghu_core::Faction::BlackwindBandit
+                        && matches!(sim.agents.ai_state[i], 2 | 3)
+                })
+            {
+                bandit_or_boss_alerted = true;
+            }
+            if sim.player.hp < prev_hp {
+                let mut best: Option<(i64, usize)> = None;
+                for i in 0..sim.agents.tier0_count {
+                    let fac = jianghu_core::Faction::from_u8(sim.agents.faction[i]);
+                    if matches!(
+                        fac,
+                        jianghu_core::Faction::BlackwindBandit
+                            | jianghu_core::Faction::WildlingWolf
+                            | jianghu_core::Faction::WildlingBoar
+                            | jianghu_core::Faction::WildlingTiger
+                    ) {
+                        let dx = i64::from(sim.agents.rel_x_mm[i] - sim.player.x_mm);
+                        let dz = i64::from(sim.agents.rel_z_mm[i] - sim.player.z_mm);
+                        let d2 = dx * dx + dz * dz;
+                        if best.is_none_or(|(bd2, _)| d2 < bd2) {
+                            best = Some((d2, i));
+                        }
+                    }
+                }
+                let is_legacy_boar_hit = has_legacy_indoor_boar
+                    && best.is_some_and(|(d2, i)| {
+                        d2 <= 3_500i64 * 3_500i64
+                            && jianghu_core::Faction::from_u8(sim.agents.faction[i])
+                                == jianghu_core::Faction::WildlingBoar
+                    });
+                if !is_legacy_boar_hit && non_boar_hp_drops.len() < 12 {
+                    let attacker = if let Some((d2, i)) = best {
+                        let fac = jianghu_core::Faction::from_u8(sim.agents.faction[i]);
+                        let title = sim.agents.cold.get(&(i as u32)).map_or("", |c| c.title_zh);
+                        format!(
+                            "idx={i} fac={fac:?} title={title} pos=({},{}) home=({},{}) dist={:.1}m",
+                            sim.agents.rel_x_mm[i],
+                            sim.agents.rel_z_mm[i],
+                            sim.agents.home_x_mm[i],
+                            sim.agents.home_z_mm[i],
+                            (d2 as f64).sqrt() * 0.001
+                        )
+                    } else {
+                        "lair_or_env".to_string()
+                    };
+                    non_boar_hp_drops.push((
+                        frame,
+                        director.living_day_stage,
+                        sim.player.x_mm,
+                        sim.player.z_mm,
+                        prev_hp,
+                        sim.player.hp,
+                        attacker,
+                    ));
+                }
+                prev_hp = sim.player.hp;
+            } else {
+                prev_hp = sim.player.hp;
+            }
+            let moved_l1 = (end_pos.0 - start_pos.0).abs() + (end_pos.1 - start_pos.1).abs();
+            if move_requested && moved_l1 < 45 {
+                stuck_streak = stuck_streak.saturating_add(1);
+                if stuck_streak == 24 {
+                    stuck_events.push((frame, end_pos.0, end_pos.1, director.living_day_stage));
+                }
+            } else {
+                stuck_streak = 0;
+            }
+        }
+
+        assert_eq!(
+            teleport_count, 0,
+            "LivingDayEcosystem must emit 0 teleports"
+        );
+        assert_eq!(
+            travel_region_count, 0,
+            "LivingDayEcosystem must emit 0 region travel teleports"
+        );
+        assert_eq!(
+            camera_mode_cuts, 0,
+            "LivingDayEcosystem must keep 0 camera mode cuts"
+        );
+        assert_eq!(oob_frames, 0, "LivingDayEcosystem must have 0 OOB frames");
+        assert!(
+            !bandit_or_boss_alerted && non_boar_hp_drops.is_empty(),
+            "LivingDayEcosystem under 512 agents must trigger 0 bandit/boss/lair/wolf aggro or hits (alerted={bandit_or_boss_alerted}, drops={non_boar_hp_drops:?}, hp={}/{initial_hp})",
+            sim.player.hp
+        );
+        assert_eq!(
+            sim.player.hp, initial_hp,
+            "LivingDayEcosystem under 512 agents must finish with full HP (got {} vs {initial_hp})",
+            sim.player.hp
+        );
+        assert!(
+            max_step_m <= 1.50,
+            "LivingDayEcosystem max step must be <= 1.50 m, got {max_step_m:.3} m @ f={max_step_frame}"
+        );
+        assert_eq!(emitted.len(), 18, "emitted={emitted:?}");
+        for (i, (_, name, _, _)) in emitted.iter().enumerate() {
+            assert_eq!(name, &format!("living_{:02}.png", i + 1));
+        }
+        assert!(
+            saw_hongqiao_crest,
+            "must cross Qinghe Hongqiao arch crest (max_elev_mm={max_elev_mm}, visited={:?}, final_stage={}, end_pos=({}, {}), stuck={:?})",
+            director.living_day_visited_venues,
+            director.living_day_stage,
+            sim.player.x_mm,
+            sim.player.z_mm,
+            stuck_events
+        );
+        assert!(
+            saw_indoors,
+            "must walk smoothly inside civic cutaway interiors"
+        );
+        assert!(
+            saw_f12_tab1_living13 && saw_f12_tab2_living14 && saw_f12_closed_after,
+            "must toggle [F12] Tab 1 on living_13, Tab 2 on living_14, and close cleanly by living_15 (emitted={emitted:?})"
+        );
+        for required_venue in [
+            "venue.qinghe.housing_west",
+            "venue.qinghe.latrine_north",
+            "venue.qinghe.winehouse_inn",
+            "venue.qinghe.textile_workshop",
+            "venue.qinghe.watermill_granary",
+            "venue.qinghe.public_bathhouse",
+            "venue.qinghe.wazi_theater",
+            "venue.qinghe.latrine_south",
+            "venue.qinghe.housing_east",
+        ] {
+            assert!(
+                director.living_day_visited_venues.contains(&required_venue),
+                "LivingDayEcosystem must visit `{required_venue}`, visited={:?}, final_stage={}, end_pos=({}, {}), stuck={:?}, emitted={emitted:?}",
+                director.living_day_visited_venues,
+                director.living_day_stage,
+                sim.player.x_mm,
+                sim.player.z_mm,
+                stuck_events
+            );
+        }
+        // Verify indoor keyframes land squarely inside all 8 W1 cutaway venues!
+        for &kf_idx in &[2usize, 3, 5, 7, 9, 11, 12, 13, 17] {
+            assert!(
+                emitted[kf_idx].3,
+                "keyframe {} must be captured indoors at settled mid-dwell (emitted={emitted:?})",
+                emitted[kf_idx].1
+            );
+        }
+        assert!(
+            stuck_events.is_empty(),
+            "LivingDayEcosystem must have 0 STUCK_MOTION (>=24f) events under 512 agents, got {stuck_events:?}"
+        );
     }
 }

@@ -1,8 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="PackedScene" path="res://labs/skeleton_lab/screens/encounter/maps/bandit_camp.tscn" id="1_base"]
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/bandit_v1_macro/bandit_wang_ground_v2.tscn" id="2_ground"]
-
-[node name="BanditRegionCandidateV2" instance=ExtResource("1_base")]
-
-[node name="WangGroundV2" parent="." instance=ExtResource("2_ground")]

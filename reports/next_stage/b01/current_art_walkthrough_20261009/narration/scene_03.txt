@@ -1,1 +1,0 @@
-The captured trace spans two thousand four hundred thirty seven realtime ticks, with one game-view frame per tick. It records one hundred fifteen actions, one hundred thirteen hits, twenty seven misses, and seventeen Qi regeneration events. The repeated reducer test produces the same final state hash.

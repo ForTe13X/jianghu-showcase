@@ -789,6 +789,44 @@ impl SongSocietyState {
         Self::compute_total_copper(&self.citizens, &self.ledger)
     }
 
+    /// Wave-7 (`M115`): Mirrors live physical Qinghe `VenueStockLedger` totals into `self.ledger`
+    /// so every society/critic panel reflects one consistent economy while preserving bit-exact
+    /// `SongSocietyState` copper conservation (`total_copper() == initial_total_copper`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn mirror_live_supply_chain(
+        &mut self,
+        raw_grain: i32,
+        milled_flour: i32,
+        cooked_meals: i32,
+        fresh_carp: i32,
+        iron_ore: i32,
+        charcoal: i32,
+        wrought_steel: i32,
+        forged_blades: i32,
+        wild_herbs: i32,
+        healing_elixirs: i32,
+        raw_silk: i32,
+        woven_brocade: i32,
+        seasonal_robes: i32,
+        closed_loop_transfers: u64,
+    ) {
+        self.ledger.raw_grain = raw_grain.max(0);
+        self.ledger.milled_flour = milled_flour.max(0);
+        self.ledger.cooked_meals = cooked_meals.max(0);
+        self.ledger.fresh_carp = fresh_carp.max(0);
+        self.ledger.iron_ore = iron_ore.max(0);
+        self.ledger.charcoal = charcoal.max(0);
+        self.ledger.wrought_steel = wrought_steel.max(0);
+        self.ledger.forged_blades = forged_blades.max(0);
+        self.ledger.wild_herbs = wild_herbs.max(0);
+        self.ledger.healing_elixirs = healing_elixirs.max(0);
+        self.ledger.raw_silk = raw_silk.max(0);
+        self.ledger.woven_brocade = woven_brocade.max(0);
+        self.ledger.seasonal_robes = seasonal_robes.max(0);
+        self.ledger.closed_loop_transfers =
+            self.ledger.closed_loop_transfers.max(closed_loop_transfers);
+    }
+
     /// Whole minutes since the start of 卯时 at 05:00. Out-of-range
     /// observations saturate at the last minute of the same day.
     const fn minutes_after_dawn(solar_hour_bps: u16) -> u16 {

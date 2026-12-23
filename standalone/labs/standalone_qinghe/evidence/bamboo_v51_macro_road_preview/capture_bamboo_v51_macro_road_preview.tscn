@@ -1,6 +1,0 @@
-[gd_scene format=3]
-
-[ext_resource type="Script" path="res://labs/standalone_qinghe/evidence/bamboo_v51_macro_road_preview/capture_bamboo_v51_macro_road_preview.gd" id="1_runner"]
-
-[node name="CaptureBambooMacroRoadV51" type="Node"]
-script = ExtResource("1_runner")

@@ -210,6 +210,75 @@ fn clear_pier(slot: usize, p: (i32, i32), passenger: (i32, i32)) -> (i32, i32) {
     (x + side * 48, z)
 }
 
+/// Pure-integer clearance probe along unit direction `(ux_bps, uz_bps)` for West Lake deadlock
+/// escape (`0` floats, `0` `HashMap`), checking both walkable shore/causeway/bridge bounds and
+/// exact `visitors.escort` body separation against the leader, siblings, and residents.
+fn lake_escape_ray_clear(
+    from: (i32, i32),
+    ux_bps: i32,
+    uz_bps: i32,
+    dist_mm: i32,
+    nbs: &[NeighborPedestrian],
+) -> bool {
+    let probe = (
+        from.0 + ((i64::from(ux_bps) * i64::from(dist_mm)) / 10_000) as i32,
+        from.1 + ((i64::from(uz_bps) * i64::from(dist_mm)) / 10_000) as i32,
+    );
+    if lake::constrain_step(from, probe, lake::BODY) != probe {
+        return false;
+    }
+    nbs.iter().enumerate().all(|(ni, nb)| {
+        let gap = if ni == 0 {
+            lake::BODY + 400 + 12
+        } else {
+            lake::BODY * 2 + 12
+        };
+        let q = (nb.x_mm, nb.z_mm);
+        jianghu_world::people_clear(from, probe, q, q, gap)
+    })
+}
+
+/// Ranks deterministic angular sidestep headings (`±45°, ±90°, ±135°, 180°`) around `goal_yaw`
+/// by open corridor depth (`120..1_100 mm`) first and smallest angular deviation second.
+fn rank_lake_escape_yaws(
+    from: (i32, i32),
+    goal_yaw: u16,
+    nbs: &[NeighborPedestrian],
+) -> [(u16, u8); 7] {
+    const OFFSETS_U16: [u16; 7] = [
+        8_192,  // +45°
+        57_344, // -45°
+        16_384, // +90°
+        49_152, // -90°
+        24_576, // +135°
+        40_960, // -135°
+        32_768, // 180° step-back
+    ];
+    const PROBE_DEPTHS_MM: [i32; 4] = [120, 360, 720, 1_100];
+
+    let mut ranked: [(u16, u8, u8); 7] = [(0, 0, 0); 7];
+    for (rank, &offset) in OFFSETS_U16.iter().enumerate() {
+        let cand_yaw = goal_yaw.wrapping_add(offset);
+        let ux = jianghu_core::fixed::cos_bps(cand_yaw);
+        let uz = jianghu_core::fixed::sin_bps(cand_yaw);
+        let mut clear_depth = 0u8;
+        for &d in &PROBE_DEPTHS_MM {
+            if lake_escape_ray_clear(from, ux, uz, d, nbs) {
+                clear_depth += 1;
+            } else {
+                break;
+            }
+        }
+        ranked[rank] = (cand_yaw, clear_depth, (7 - rank) as u8);
+    }
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.2.cmp(&a.2)));
+    let mut out = [(0u16, 0u8); 7];
+    for i in 0..7 {
+        out[i] = (ranked[i].0, ranked[i].1);
+    }
+    out
+}
+
 pub(crate) fn formation_site(id: CompanionId, order: SquadOrder, hx: i32, hz: i32) -> (i32, i32) {
     let (ox, oz) = id.formation_offset_mm(order);
     let normal = (hx + ox, hz + oz);
@@ -360,21 +429,37 @@ pub struct CompanionMember {
 
 impl CompanionMember {
     pub(crate) fn update_gait(&mut self, hero_x_mm: i32, hero_z_mm: i32) {
+        self.update_gait_at_tick(0, hero_x_mm, hero_z_mm);
+    }
+
+    pub(crate) fn update_gait_at_tick(&mut self, tick: u64, hero_x_mm: i32, hero_z_mm: i32) {
         let move_spd = isqrt_u64(
             (i64::from(self.vx_mm) * i64::from(self.vx_mm)
                 + i64::from(self.vz_mm) * i64::from(self.vz_mm)) as u64,
         ) as u32;
         if move_spd > 180 {
-            self.stride_phase_u16 = self
-                .stride_phase_u16
-                .wrapping_add(((move_spd / 28).min(900)) as u16);
-            self.yaw_u16 = jianghu_core::fixed::atan2_u16(self.vz_mm, self.vx_mm);
+            let phase_inc = if move_spd > 7_500 {
+                (move_spd / 24).min(1_450)
+            } else {
+                (move_spd / 28).min(900)
+            } as u16;
+            self.stride_phase_u16 = self.stride_phase_u16.wrapping_add(phase_inc);
+            let target_yaw = jianghu_core::fixed::atan2_u16(self.vz_mm, self.vx_mm);
+            self.yaw_u16 = crate::life_sim::turn_towards_u16(self.yaw_u16, target_yaw, 1_080);
         } else {
-            // Face gently toward hero when idle
+            // Relaxed perimeter watch + gentle hero eye-contact when halted (`0` 1-tick yaw snaps!)
             let hx = hero_x_mm - self.x_mm;
             let hz = hero_z_mm - self.z_mm;
             if hx.abs() + hz.abs() > 200 {
-                self.yaw_u16 = jianghu_core::fixed::atan2_u16(hz, hx);
+                let to_hero = jianghu_core::fixed::atan2_u16(hz, hx);
+                let watch_phase = ((tick / 240) + u64::from(self.id as u8) * 2) % 3;
+                let watch_offset: u16 = match watch_phase {
+                    1 => 5_800,
+                    2 => 59_736, // -5_800 mod 65_536
+                    _ => 0,
+                };
+                let target_yaw = to_hero.wrapping_add(watch_offset);
+                self.yaw_u16 = crate::life_sim::turn_towards_u16(self.yaw_u16, target_yaw, 520);
             }
         }
     }
@@ -412,11 +497,17 @@ pub struct CompanionSquadState {
     pub active_combo_timer: u16,
     pub last_banter_zh: String,
     trail: WalkingTrail,
+    stall_ticks: [u8; COMPANION_COUNT],
+    escape_ticks: [u8; COMPANION_COUNT],
+    escape_yaw_u16: [u16; COMPANION_COUNT],
 }
 
 impl CompanionSquadState {
     pub(crate) fn wait_at_pier(&mut self, tick: u64, leader: (i32, i32), visitors: &mut Walkers) {
         self.advance_timers(tick);
+        self.stall_ticks = [0; COMPANION_COUNT];
+        self.escape_ticks = [0; COMPANION_COUNT];
+        self.escape_yaw_u16 = [0; COMPANION_COUNT];
         visitors.reserve(self, false);
         for (i, m) in self.members.iter_mut().enumerate() {
             m.vx_mm = 0;
@@ -491,6 +582,9 @@ impl CompanionSquadState {
             region_syncs_total: 0,
             banter_count: 0,
             trail: WalkingTrail::default(),
+            stall_ticks: [0; COMPANION_COUNT],
+            escape_ticks: [0; COMPANION_COUNT],
+            escape_yaw_u16: [0; COMPANION_COUNT],
             aegis_safe_steps: 0,
             active_combo_kind: None,
             active_combo_timer: 0,
@@ -570,6 +664,9 @@ impl CompanionSquadState {
     ) {
         self.region_syncs_total = self.region_syncs_total.saturating_add(1);
         self.trail.points.clear();
+        self.stall_ticks = [0; COMPANION_COUNT];
+        self.escape_ticks = [0; COMPANION_COUNT];
+        self.escape_yaw_u16 = [0; COMPANION_COUNT];
         for m in &mut self.members {
             if !m.recruited {
                 continue;
@@ -723,8 +820,23 @@ impl CompanionSquadState {
             self.trail.observe(leader);
         } else if !in_lake {
             self.trail.points.clear();
+            self.stall_ticks = [0; COMPANION_COUNT];
+            self.escape_ticks = [0; COMPANION_COUNT];
+            self.escape_yaw_u16 = [0; COMPANION_COUNT];
         }
-        let max_speed_mm_s: i32 = 4_200; // brisk wuxia formation pace
+        let hero_spd_mm_s = isqrt_u64(
+            (i64::from(hero_vx_mm) * i64::from(hero_vx_mm)
+                + i64::from(hero_vz_mm) * i64::from(hero_vz_mm)) as u64,
+        ) as i32;
+        let hero_in_market =
+            reserve_market && jianghu_world::qinghe::traffic_area(hero_x_mm, hero_z_mm);
+        let base_max_speed_mm_s: i32 = if !in_lake && !hero_in_market && hero_spd_mm_s > 7_200 {
+            // N4: Smooth `轻功` mounted-escort cloud-sprint scaling (up to 15.5–17.2 m/s matching
+            // Imperial Post-Road gallop) outside narrow town arcades so companions hold formation!
+            (hero_spd_mm_s + 1_100).clamp(4_200, 17_200)
+        } else {
+            4_200 // brisk wuxia formation pace (<= 70 mm/tick inside Qinghe market)
+        };
         for idx in 0..COMPANION_COUNT {
             let m = &mut self.members[idx];
             if !m.recruited {
@@ -734,6 +846,8 @@ impl CompanionSquadState {
             if on_water {
                 m.vx_mm = 0;
                 m.vz_mm = 0;
+                self.stall_ticks[idx] = 0;
+                self.escape_ticks[idx] = 0;
                 continue;
             }
             let goal = if in_lake {
@@ -790,13 +904,25 @@ impl CompanionSquadState {
             }
             let dist_sq = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
             let dist_mm = isqrt_u64(dist_sq as u64) as i32;
+            let mounted_escort =
+                !in_lake && !hero_in_market && !local(m.x_mm, m.z_mm) && hero_spd_mm_s > 7_200;
+            let max_speed_mm_s = if mounted_escort {
+                (base_max_speed_mm_s + (dist_mm - 1_200).max(0) / 2).clamp(4_200, 17_800)
+            } else {
+                4_200
+            };
 
             // Only explicit travel and recruitment place companions at
             // a new origin. Losing a lane target as the leader turns is
             // still ordinary movement, however far behind this actor is.
 
             let (des_vx, des_vz) = if dist_mm > 280 {
-                let spd = (dist_mm * 3).min(max_speed_mm_s);
+                let raw_chase = (dist_mm * 3).min(max_speed_mm_s);
+                let spd = if mounted_escort {
+                    (hero_spd_mm_s + (dist_mm - 350).max(0) * 2).clamp(raw_chase, max_speed_mm_s)
+                } else {
+                    raw_chase
+                };
                 (
                     ((i64::from(dx) * i64::from(spd)) / i64::from(dist_mm)) as i32,
                     ((i64::from(dz) * i64::from(spd)) / i64::from(dist_mm)) as i32,
@@ -813,6 +939,7 @@ impl CompanionSquadState {
                 z_mm: hero_z_mm,
                 vx_mm: hero_vx_mm,
                 vz_mm: hero_vz_mm,
+                ..Default::default()
             };
             nb_len += 1;
             for (j, &(sx, sz, svx, svz, srec)) in snap_pos.iter().enumerate() {
@@ -822,6 +949,7 @@ impl CompanionSquadState {
                         z_mm: sz,
                         vx_mm: svx,
                         vz_mm: svz,
+                        ..Default::default()
                     };
                     nb_len += 1;
                 }
@@ -875,18 +1003,89 @@ impl CompanionSquadState {
                 // neighbour sprints round a bend. Budget the *combined*
                 // response, then sweep it against the occupied routes.
                 // Keep the original wall projection near legacy walls.
-                let target = if nw_len == 0 {
-                    let wanted =
-                        make_room(idx, from, leader, (hero_vx_mm, hero_vz_mm), &nbs[1..nb_len])
-                            .map_or((m.vx_mm, m.vz_mm), |q| {
-                                ((q.0 - from.0) * 60, (q.1 - from.1) * 60)
-                            });
-                    let v = lake_stride(previous, wanted);
-                    (from.0 + v.0 / 60, from.1 + v.1 / 60)
+                if nw_len == 0 {
+                    let yield_step =
+                        make_room(idx, from, leader, (hero_vx_mm, hero_vz_mm), &nbs[1..nb_len]);
+                    if dist_mm <= 280 {
+                        self.stall_ticks[idx] = 0;
+                        self.escape_ticks[idx] = 0;
+                    }
+                    // Allow early exit from an active deadlock detour once cleared past the wedge
+                    // and a direct 800 mm corridor toward the goal has opened.
+                    if self.escape_ticks[idx] > 0 && self.escape_ticks[idx] <= 10 && dist_mm > 280 {
+                        let g_ux = ((i64::from(dx) * 10_000) / i64::from(dist_mm)) as i32;
+                        let g_uz = ((i64::from(dz) * 10_000) / i64::from(dist_mm)) as i32;
+                        if lake_escape_ray_clear(from, g_ux, g_uz, 800, &nbs[..nb_len]) {
+                            self.escape_ticks[idx] = 0;
+                        }
+                    }
+
+                    if yield_step.is_none() && self.escape_ticks[idx] > 0 {
+                        self.escape_ticks[idx] -= 1;
+                        let eyaw = self.escape_yaw_u16[idx];
+                        let esc_spd = max_speed_mm_s.min(3_600);
+                        let escape_wanted = (
+                            (jianghu_core::fixed::cos_bps(eyaw) * esc_spd) / 10_000,
+                            (jianghu_core::fixed::sin_bps(eyaw) * esc_spd) / 10_000,
+                        );
+                        let v = lake_stride(previous, escape_wanted);
+                        let esc_target = (from.0 + v.0 / 60, from.1 + v.1 / 60);
+                        visitors.escort(idx, m, leader, esc_target);
+                        if m.x_mm == from.0 && m.z_mm == from.1 {
+                            self.escape_ticks[idx] = 0;
+                            self.stall_ticks[idx] = self.stall_ticks[idx].saturating_add(1);
+                        } else {
+                            self.stall_ticks[idx] = 0;
+                        }
+                    } else {
+                        let wanted = yield_step.map_or((m.vx_mm, m.vz_mm), |q| {
+                            ((q.0 - from.0) * 60, (q.1 - from.1) * 60)
+                        });
+                        let v = lake_stride(previous, wanted);
+                        let target = (from.0 + v.0 / 60, from.1 + v.1 / 60);
+                        visitors.escort(idx, m, leader, target);
+
+                        let moved = m.x_mm != from.0 || m.z_mm != from.1;
+                        if moved || dist_mm <= 280 {
+                            self.stall_ticks[idx] = 0;
+                            if yield_step.is_some() && moved {
+                                self.escape_ticks[idx] = 0;
+                            }
+                        } else if yield_step.is_none() {
+                            self.stall_ticks[idx] = self.stall_ticks[idx].saturating_add(1);
+                            if self.stall_ticks[idx] >= 3 {
+                                // Break 3-body crowd deadlocks deterministically: probe open
+                                // sidestep headings (±45°, ±90°, ±135°, 180°) via `lake_stride`
+                                // + `visitors.escort` and latch brief hysteresis so the escort
+                                // clears halted residents into open causeway without oscillating.
+                                let goal_yaw = jianghu_core::fixed::atan2_u16(dz, dx);
+                                let candidates =
+                                    rank_lake_escape_yaws(from, goal_yaw, &nbs[..nb_len]);
+                                let esc_spd = max_speed_mm_s.min(3_600);
+                                for &(cand_yaw, clear_depth) in &candidates {
+                                    if clear_depth == 0 {
+                                        break;
+                                    }
+                                    let escape_wanted = (
+                                        (jianghu_core::fixed::cos_bps(cand_yaw) * esc_spd) / 10_000,
+                                        (jianghu_core::fixed::sin_bps(cand_yaw) * esc_spd) / 10_000,
+                                    );
+                                    let ev = lake_stride(previous, escape_wanted);
+                                    let esc_target = (from.0 + ev.0 / 60, from.1 + ev.1 / 60);
+                                    visitors.escort(idx, m, leader, esc_target);
+                                    if m.x_mm != from.0 || m.z_mm != from.1 {
+                                        self.escape_yaw_u16[idx] = cand_yaw;
+                                        self.escape_ticks[idx] = 26;
+                                        self.stall_ticks[idx] = 0;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else {
-                    to
-                };
-                visitors.escort(idx, m, leader, target);
+                    visitors.escort(idx, m, leader, to);
+                }
             } else if reserve_market && m.market_step().is_some() {
                 self.aegis_safe_steps = self.aegis_safe_steps.saturating_add(1);
                 continue;
@@ -895,7 +1094,7 @@ impl CompanionSquadState {
             }
             self.aegis_safe_steps = self.aegis_safe_steps.saturating_add(1);
 
-            m.update_gait(hero_x_mm, hero_z_mm);
+            m.update_gait_at_tick(tick, hero_x_mm, hero_z_mm);
         }
 
         // Occasional Song townsfolk social banter every ~600 ticks (10s) via named RngService stream
@@ -925,7 +1124,7 @@ impl CompanionSquadState {
                 h.i32(x).i32(z);
             }
         }
-        for m in &self.members {
+        for (i, m) in self.members.iter().enumerate() {
             h.u8(u8::from(m.recruited))
                 .i32(m.x_mm)
                 .i32(m.z_mm)
@@ -936,6 +1135,11 @@ impl CompanionSquadState {
                 .u8(m.region as u8);
             if lake::SITE.contains(m.x_mm, m.z_mm) {
                 h.i32(m.vx_mm).i32(m.vz_mm);
+            }
+            if self.stall_ticks[i] > 0 || self.escape_ticks[i] > 0 {
+                h.u8(self.stall_ticks[i])
+                    .u8(self.escape_ticks[i])
+                    .u32(u32::from(self.escape_yaw_u16[i]));
             }
         }
     }
@@ -1165,5 +1369,210 @@ mod tests {
             h.finish()
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn linan_wedged_companion_escapes_two_halted_residents_and_reaches_leader() {
+        let run = || {
+            let content = jianghu_core::ContentRegistry::default();
+            let mut sim = crate::sim::SimWorld::new(42, 1_200, 96, &content);
+            sim.step(crate::sim::PlayerIntent {
+                travel_region: Some(WorldRegionId::LinanWestLake as u8),
+                ..Default::default()
+            });
+
+            // Reproduce the exact #320 3-body crowd wedge on Su Causeway: two halted residents
+            // forming a 1,477 mm (< 2 * 760 mm) south pocket while open causeway lies north.
+            let mut blockers = Vec::new();
+            for r in &sim.life_sim.regional_citizens {
+                if r.region == WorldRegionId::LinanWestLake {
+                    let mut c = r.clone();
+                    if blockers.is_empty() {
+                        c.x_mm = 1_841_868;
+                        c.z_mm = 2_210_650;
+                        blockers.push(c);
+                    } else if blockers.len() == 1 {
+                        c.x_mm = 1_843_240;
+                        c.z_mm = 2_211_198;
+                        blockers.push(c);
+                        break;
+                    }
+                }
+            }
+            assert_eq!(blockers.len(), 2);
+
+            let mut squad =
+                CompanionSquadState::new(lake::X, lake::Z + 11_800, WorldRegionId::LinanWestLake);
+            for m in &mut squad.members {
+                m.recruited = false;
+            }
+            let m0 = &mut squad.members[0];
+            m0.recruited = true;
+            m0.x_mm = 1_842_693;
+            m0.z_mm = 2_210_585;
+            m0.vx_mm = 0;
+            m0.vz_mm = 0;
+
+            let leader = (1_849_200, 2_211_800);
+            let mut rng = RngService::new(42);
+            let mut metrics = AegisCrowdMetrics::default();
+            let mut prev_v = (0, 0);
+            let mut escaped_by_tick = None;
+
+            for tick in 1..=260u64 {
+                let mut visitors = Walkers::residents(&blockers);
+                let prev_pos = (squad.members[0].x_mm, squad.members[0].z_mm);
+                squad.step_in_crowd(
+                    tick,
+                    leader.0,
+                    leader.1,
+                    0,
+                    0,
+                    &[],
+                    &mut metrics,
+                    &mut rng,
+                    &mut visitors,
+                    false,
+                );
+                let m = &squad.members[0];
+                let pos = (m.x_mm, m.z_mm);
+                let cur_v = (m.vx_mm, m.vz_mm);
+                assert!(
+                    lake::walkable(pos.0, pos.1, lake::BODY),
+                    "tick {tick}: escaped off walkable lake surface at {pos:?}"
+                );
+                for b in &blockers {
+                    assert!(
+                        jianghu_world::people_clear(
+                            prev_pos,
+                            pos,
+                            (b.x_mm, b.z_mm),
+                            (b.x_mm, b.z_mm),
+                            lake::BODY * 2 + 12,
+                        ),
+                        "tick {tick}: clipped halted resident at ({}, {})",
+                        b.x_mm,
+                        b.z_mm
+                    );
+                }
+                assert!(
+                    prev_v.0 * cur_v.0 + prev_v.1 * cur_v.1 >= -1_000_000,
+                    "tick {tick}: sudden velocity flip {prev_v:?} -> {cur_v:?}"
+                );
+                assert!(
+                    distance(cur_v, prev_v) <= 400,
+                    "tick {tick}: velocity delta exceeded smooth stride {prev_v:?} -> {cur_v:?}"
+                );
+                prev_v = cur_v;
+                if escaped_by_tick.is_none() && pos.0 > 1_843_800 {
+                    escaped_by_tick = Some(tick);
+                }
+            }
+
+            assert!(
+                escaped_by_tick.is_some_and(|t| t <= 90),
+                "companion must escape 3-body wedge promptly (got escaped_by={escaped_by_tick:?}, end=({}, {}))",
+                squad.members[0].x_mm,
+                squad.members[0].z_mm
+            );
+            let final_dist = distance((squad.members[0].x_mm, squad.members[0].z_mm), leader);
+            assert!(
+                final_dist <= 3_500,
+                "escaped companion must rejoin leader on causeway, final dist={final_dist} mm (pos=({}, {}))",
+                squad.members[0].x_mm,
+                squad.members[0].z_mm
+            );
+
+            let mut h = StateHash::builder();
+            squad.hash_into(&mut h);
+            h.finish()
+        };
+        assert_eq!(
+            run(),
+            run(),
+            "deadlock escape must be bit-exact deterministic"
+        );
+    }
+
+    #[test]
+    fn linan_west_lake_live_inputs_all_three_companions_clear_causeway_and_cross_arch() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut world = crate::sim::SimWorld::new(42, 1_200, 96, &content);
+        world.step(crate::sim::PlayerIntent {
+            travel_region: Some(WorldRegionId::LinanWestLake as u8),
+            ..Default::default()
+        });
+
+        let mut party_crossed = [false; COMPANION_COUNT];
+        let mut prev_vel = [(0, 0); COMPANION_COUNT];
+        let mut peak_dv = [0i32; COMPANION_COUNT];
+
+        for f in 0..1_280u32 {
+            let p = &world.player;
+            let mut intent = crate::sim::PlayerIntent::default();
+            if f == 0 {
+                intent.set_weather = Some(0);
+            }
+            if f < 62 {
+                intent.move_x = -1_000;
+            }
+            if f == 86 || f == 500 {
+                intent.interact_pressed = true;
+            }
+            if (869..942).contains(&f) && p.x_mm < lake::X - 40 {
+                intent.move_x = ((lake::X - p.x_mm) * 2).clamp(150, 1_000) as i16;
+            }
+            if f >= 950 && p.z_mm > lake::Z - 16_650 {
+                intent.move_z = -441;
+            }
+            world.set_solar_clock(1, 0.46);
+            for sub in 0..2 {
+                world.step(if sub == 0 { intent } else { intent.held_only() });
+                for (i, m) in world.companion_squad.members.iter().enumerate() {
+                    let cur = (m.vx_mm, m.vz_mm);
+                    let prev = std::mem::replace(&mut prev_vel[i], cur);
+                    assert!(
+                        prev.0 * cur.0 + prev.1 * cur.1 >= -1_000_000,
+                        "frame {f} sub {sub}: companion {i} velocity flip {prev:?} -> {cur:?}"
+                    );
+                    peak_dv[i] = peak_dv[i].max(distance(cur, prev));
+                    assert!(
+                        lake::walkable(m.x_mm, m.z_mm, lake::BODY),
+                        "frame {f}: companion {i} left walkable lake surface at ({}, {})",
+                        m.x_mm,
+                        m.z_mm
+                    );
+                    if lake::ARCH.contains(m.x_mm, m.z_mm) {
+                        party_crossed[i] = true;
+                    }
+                }
+            }
+            if f == 1_242 {
+                for (i, m) in world.companion_squad.members.iter().enumerate() {
+                    assert!(
+                        (m.x_mm - lake::X).abs() <= 2_600 && m.z_mm <= lake::ARCH_SOUTH,
+                        "frame 1242: companion {i} trailed behind arch bridge at ({}, {}) (player=({}, {}))",
+                        m.x_mm,
+                        m.z_mm,
+                        world.player.x_mm,
+                        world.player.z_mm
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            party_crossed,
+            [true; COMPANION_COUNT],
+            "all 3 companions must clear causeway residents and cross Su Causeway Arch Bridge (end positions={:?})",
+            world
+                .companion_squad
+                .members
+                .each_ref()
+                .map(|m| (m.x_mm, m.z_mm))
+        );
+        assert!(
+            peak_dv.iter().all(|&d| d < 2_100),
+            "companion velocity deltas must remain smooth (< 2100 mm/s), got {peak_dv:?}"
+        );
     }
 }

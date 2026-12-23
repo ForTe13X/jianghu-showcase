@@ -4,10 +4,10 @@
 //! Northern Song *青绿山水* golden-hour / dusk atmospheric palettes and driven deterministically by
 //! `SimRes` (`sim.tick`) + `TimeOfDay` + `CameraMode`.
 //!
-//! Renders an inward-facing smooth UV sphere (`radius = 6.5 km`) centered on the active `Camera3d`
-//! every frame so it surrounds the viewer seamlessly in `CameraMode::ArchVizPerspective` (both
-//! interior window sightlines and sweeping alpine/river horizons), while staying cleanly hidden in
-//! `CameraMode::IsometricOrtho` and subterranean PCG tombs.
+//! Renders an inward-facing smooth UV sphere (`radius = 9.0 km`) centered on the active `Camera3d`
+//! every frame so it surrounds the viewer seamlessly in `CameraMode::ArchVizPerspective` (covering the
+//! full `6.14 km` Ring-3 geology horizon and `6.4 km` skyline monuments without premature dome clipping),
+//! while staying cleanly hidden in `CameraMode::IsometricOrtho` and subterranean PCG tombs.
 
 use std::f32::consts::{PI, TAU};
 
@@ -25,6 +25,10 @@ use crate::{
     SimRes,
     world_render::{CameraMode, TimeOfDay},
 };
+
+/// Sky & cumulus hemisphere radius (`9.0 km`), safely enclosing the `6.14 km` Ring-3 terrain clipmap
+/// and `6.4 km` Wave-6 Northern Song skyline monuments (`R14–R31`).
+pub const SKY_CLOUD_DOME_RADIUS_M: f32 = 9_000.0;
 
 #[derive(Component)]
 pub struct SkyCloudDome;
@@ -256,7 +260,7 @@ pub fn sync_sky_cloud_dome(
         }
     }
 
-    let mesh = meshes.add(build_sky_dome_mesh(6_500.0));
+    let mesh = meshes.add(build_sky_dome_mesh(SKY_CLOUD_DOME_RADIUS_M));
     let tex = images.add(build_sky_dome_image());
     let mat = materials.add(StandardMaterial {
         base_color: sky_tint,
@@ -279,4 +283,32 @@ pub fn sync_sky_cloud_dome(
         .id();
     state.entity = Some(ent);
     state.material = Some(mat);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::mesh::VertexAttributeValues;
+
+    #[test]
+    fn b5_sky_cloud_dome_radius_covers_9km_horizon() {
+        const {
+            assert!(SKY_CLOUD_DOME_RADIUS_M >= 9_000.0);
+        }
+        let mesh = build_sky_dome_mesh(SKY_CLOUD_DOME_RADIUS_M);
+        let Some(VertexAttributeValues::Float32x3(positions)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("sky dome missing ATTRIBUTE_POSITION");
+        };
+        assert!(!positions.is_empty());
+        assert!(mesh.indices().is_some_and(|i| i.len() >= 1_000));
+        for p in positions {
+            let r = Vec3::from_array(*p).length();
+            assert!(
+                (r - SKY_CLOUD_DOME_RADIUS_M).abs() < 0.5,
+                "sky dome vertex radius must equal {SKY_CLOUD_DOME_RADIUS_M}m (got {r}m)"
+            );
+        }
+    }
 }

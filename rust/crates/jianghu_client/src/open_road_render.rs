@@ -12,6 +12,10 @@ use jianghu_world::SettlementScene;
 
 use crate::{
     actors::{build_ring_mesh, m},
+    chargen_v2::{
+        self, CharGenMorphWeights, Live72JBonePart, Live72JBoneRig, Live72JGaitState,
+        LiveSong72JRigSpawned, PreservedActorPropChild, ResidentDnaComponent,
+    },
     foliage_arch::spawn_curved_song_roof,
     textures::ProceduralTextures,
     world_render::OverworldGroundSlab,
@@ -38,9 +42,80 @@ pub struct CoachDraftHorseVis {
     pub coach_id: u8,
 }
 
-#[derive(Component)]
+#[derive(Component, Clone, Copy, Debug)]
 pub struct RoadTravelerVis {
     pub id: u8,
+    pub role: RoadRole,
+}
+
+/// Socketed Northern Song role prop attached to a rigged 72J `RoadTravelerVis` (`N2`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoadTravelerPropKind {
+    CarryingPole,
+    PeddlerBasket { side_z: i8 },
+    PilgrimStaff,
+    DrawnSaber,
+    FoldingFan,
+}
+
+#[derive(Component, Clone, Copy, Debug)]
+pub struct RoadTravelerPropVis {
+    pub traveler_id: u8,
+    pub kind: RoadTravelerPropKind,
+    pub socketed_to_bone: bool,
+}
+
+/// Computes bounded local head-look `(yaw_rad, pitch_rad)` for an open-road traveler toward the
+/// closest passing mounted warhorse, player, or rolling `SimTradeCoach` within peripheral sight.
+#[must_use]
+pub fn compute_traveler_head_look_rad(
+    tr_xz_m: Vec2,
+    tr_sim_yaw_rad: f32,
+    hero_xz_m: Vec2,
+    hero_mounted: bool,
+    coach_positions_xz_m: &[Vec2],
+) -> (f32, f32) {
+    let fwd = Vec2::new(tr_sim_yaw_rad.cos(), tr_sim_yaw_rad.sin());
+    // In 72J mesh space (+Z forward, +X left), world left is (sin(yaw), -cos(yaw)).
+    let left = Vec2::new(tr_sim_yaw_rad.sin(), -tr_sim_yaw_rad.cos());
+
+    let mut best_score = f32::MAX;
+    let mut best_yaw = 0.0f32;
+    let mut best_pitch = 0.0f32;
+
+    let hero_radius = if hero_mounted { 9.5 } else { 4.8 };
+    let mut consider = |target_xz: Vec2, max_dist: f32, pitch_bias: f32, priority_scale: f32| {
+        let delta = target_xz - tr_xz_m;
+        let dist = delta.length();
+        if !(0.35..=max_dist).contains(&dist) {
+            return;
+        }
+        let local_fwd = delta.dot(fwd);
+        // Keep head turns within natural +-122 deg frontal/peripheral field (no owl neck twists).
+        if local_fwd < -0.53 * dist {
+            return;
+        }
+        let local_left = delta.dot(left);
+        let score = dist * priority_scale;
+        if score < best_score {
+            best_score = score;
+            best_yaw = local_left.atan2(local_fwd.max(0.20)).clamp(-0.78, 0.78);
+            let proximity = (1.0 - dist / max_dist).clamp(0.25, 1.0);
+            best_pitch = (pitch_bias * proximity).clamp(-0.28, 0.22);
+        }
+    };
+
+    consider(
+        hero_xz_m,
+        hero_radius,
+        if hero_mounted { -0.12 } else { -0.02 },
+        if hero_mounted { 0.75 } else { 1.0 },
+    );
+    for &coach_xz in coach_positions_xz_m {
+        consider(coach_xz, 8.8, -0.06, 0.90);
+    }
+
+    (best_yaw, best_pitch)
 }
 
 #[derive(Component)]
@@ -69,6 +144,186 @@ pub fn compute_coach_slope_pitch_rad(
     let h_front = sample_open_road_ground_y_m(scene, x_mm + dx, z_mm + dz);
     let h_back = sample_open_road_ground_y_m(scene, x_mm - dx, z_mm - dz);
     ((h_front - h_back) / 2.4).atan().clamp(-0.24, 0.24)
+}
+
+struct TravelerPropAssets {
+    cube: Handle<Mesh>,
+    cyl: Handle<Mesh>,
+    sphere: Handle<Mesh>,
+    timber_mat: Handle<StandardMaterial>,
+    thatch_mat: Handle<StandardMaterial>,
+    brass_mat: Handle<StandardMaterial>,
+    steel_mat: Handle<StandardMaterial>,
+    plaster_mat: Handle<StandardMaterial>,
+}
+
+fn spawn_open_road_travelers(
+    commands: &mut Commands,
+    props: &TravelerPropAssets,
+    scene: &SettlementScene,
+    sim: &SimWorld,
+) {
+    let root_seed = sim.rng.root_seed();
+    for tr in &sim.open_road.travelers {
+        let dna = chargen_v2::derive_dna_for_road_traveler(root_seed, tr.id, tr.role);
+        let comp = ResidentDnaComponent::from_dna(dna, Vec3::ONE);
+        let morph = CharGenMorphWeights::from_dna_and_facs(&comp.dna, &comp.facs_24);
+        let bio = chargen_v2::calibrate_biomech_for_dna(&dna, f32::from(tr.id) * 0.67);
+        let carry_load = if tr.role == RoadRole::Peddler {
+            0.75
+        } else {
+            0.0
+        };
+        let mut gait = Live72JGaitState::with_seed_and_load(dna.dna_hash, carry_load);
+        gait.last_xz = Some(Vec2::new(m(tr.x_mm), m(tr.z_mm)));
+        gait.last_sim_tick = sim.tick;
+
+        let tr_ground_y = sample_open_road_ground_y_m(scene, tr.x_mm, tr.z_mm);
+        let sim_yaw = (f32::from(tr.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+        commands
+            .spawn((
+                OverworldGroundSlab,
+                RoadTravelerVis {
+                    id: tr.id,
+                    role: tr.role,
+                },
+                LiveSong72JRigSpawned,
+                comp,
+                morph,
+                bio,
+                gait,
+                Transform::from_xyz(m(tr.x_mm), tr_ground_y, m(tr.z_mm))
+                    .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 - sim_yaw))
+                    .with_scale(comp.applied_scale),
+                Visibility::Visible,
+            ))
+            .with_children(|p| {
+                // Socketed role-authentic Northern Song props (`PreservedActorPropChild` protects
+                // props from garment dyeing or 72J scene-swap cleanup).
+                match tr.role {
+                    RoadRole::Peddler => {
+                        // Traditional Song shoulder carrying pole (`货郎扁担`) + twin swaying bamboo baskets
+                        p.spawn((
+                            PreservedActorPropChild,
+                            RoadTravelerPropVis {
+                                traveler_id: tr.id,
+                                kind: RoadTravelerPropKind::CarryingPole,
+                                socketed_to_bone: false,
+                            },
+                            Mesh3d(props.cube.clone()),
+                            MeshMaterial3d(props.timber_mat.clone()),
+                            Transform::from_xyz(0.06, 1.40, 0.0)
+                                .with_scale(Vec3::new(0.055, 0.050, 1.84)),
+                        ));
+                        for &(side_z, bz) in &[(-1i8, -0.82f32), (1i8, 0.82f32)] {
+                            p.spawn((
+                                PreservedActorPropChild,
+                                RoadTravelerPropVis {
+                                    traveler_id: tr.id,
+                                    kind: RoadTravelerPropKind::PeddlerBasket { side_z },
+                                    socketed_to_bone: false,
+                                },
+                                Transform::from_xyz(0.06, 0.92, bz),
+                                Visibility::Inherited,
+                            ))
+                            .with_children(|bk| {
+                                bk.spawn((
+                                    PreservedActorPropChild,
+                                    Mesh3d(props.cyl.clone()),
+                                    MeshMaterial3d(props.thatch_mat.clone()),
+                                    Transform::from_scale(Vec3::new(0.38, 0.36, 0.38)),
+                                ));
+                                bk.spawn((
+                                    PreservedActorPropChild,
+                                    Mesh3d(props.cyl.clone()),
+                                    MeshMaterial3d(props.timber_mat.clone()),
+                                    Transform::from_xyz(0.0, 0.30, 0.0)
+                                        .with_scale(Vec3::new(0.025, 0.36, 0.025)),
+                                ));
+                            });
+                        }
+                    }
+                    RoadRole::Pilgrim => {
+                        // Pilgrim wooden walking staff (`行脚锡杖`) with brass ring finial
+                        p.spawn((
+                            PreservedActorPropChild,
+                            RoadTravelerPropVis {
+                                traveler_id: tr.id,
+                                kind: RoadTravelerPropKind::PilgrimStaff,
+                                socketed_to_bone: false,
+                            },
+                            Transform::from_xyz(-0.28, 0.94, 0.24),
+                            Visibility::Inherited,
+                        ))
+                        .with_children(|st| {
+                            st.spawn((
+                                PreservedActorPropChild,
+                                Mesh3d(props.cyl.clone()),
+                                MeshMaterial3d(props.timber_mat.clone()),
+                                Transform::from_scale(Vec3::new(0.045, 1.84, 0.045)),
+                            ));
+                            st.spawn((
+                                PreservedActorPropChild,
+                                Mesh3d(props.sphere.clone()),
+                                MeshMaterial3d(props.brass_mat.clone()),
+                                Transform::from_xyz(0.0, 0.94, 0.0).with_scale(Vec3::splat(0.095)),
+                            ));
+                        });
+                    }
+                    RoadRole::Highwayman | RoadRole::CaravanEscort => {
+                        // Drawn forged steel Song saber blade + brass handguard (`腰刀`)
+                        p.spawn((
+                            PreservedActorPropChild,
+                            RoadTravelerPropVis {
+                                traveler_id: tr.id,
+                                kind: RoadTravelerPropKind::DrawnSaber,
+                                socketed_to_bone: false,
+                            },
+                            Transform::from_xyz(-0.30, 1.02, 0.28).with_rotation(Quat::from_euler(
+                                EulerRot::XYZ,
+                                0.52,
+                                0.0,
+                                0.18,
+                            )),
+                            Visibility::Inherited,
+                        ))
+                        .with_children(|sb| {
+                            sb.spawn((
+                                PreservedActorPropChild,
+                                Mesh3d(props.cube.clone()),
+                                MeshMaterial3d(props.steel_mat.clone()),
+                                Transform::from_xyz(0.0, 0.36, 0.0)
+                                    .with_scale(Vec3::new(0.035, 0.82, 0.085)),
+                            ));
+                            sb.spawn((
+                                PreservedActorPropChild,
+                                Mesh3d(props.cyl.clone()),
+                                MeshMaterial3d(props.brass_mat.clone()),
+                                Transform::from_xyz(0.0, -0.05, 0.0)
+                                    .with_scale(Vec3::new(0.13, 0.03, 0.13)),
+                            ));
+                        });
+                    }
+                    RoadRole::TouristScholar => {
+                        // Ivory & bamboo folding scholar fan (`折扇`)
+                        p.spawn((
+                            PreservedActorPropChild,
+                            RoadTravelerPropVis {
+                                traveler_id: tr.id,
+                                kind: RoadTravelerPropKind::FoldingFan,
+                                socketed_to_bone: false,
+                            },
+                            Mesh3d(props.cube.clone()),
+                            MeshMaterial3d(props.plaster_mat.clone()),
+                            Transform::from_xyz(-0.26, 1.12, 0.24)
+                                .with_rotation(Quat::from_rotation_z(0.36))
+                                .with_scale(Vec3::new(0.26, 0.20, 0.024)),
+                        ));
+                    }
+                    _ => {}
+                }
+            });
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -117,11 +372,6 @@ pub fn spawn_open_road_world(
     let steel_mat =
         tex.bare_steel
             .to_material(materials, Color::srgb(0.72, 0.74, 0.78), 0.34, 0.88);
-    let skin_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.82, 0.66, 0.54),
-        perceptual_roughness: 0.76,
-        ..default()
-    });
     let lamp_glow = materials.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.84, 0.42),
         emissive: LinearRgba::new(4.2, 2.4, 0.62, 1.0),
@@ -562,110 +812,18 @@ pub fn spawn_open_road_world(
             });
     }
 
-    // 6. 18 Living Articulated Northern Song Road Travelers (`SimRoadTraveler`)
-    for tr in &sim.open_road.travelers {
-        let robe_mat = tex.linen_fabric.to_material(
-            materials,
-            Color::srgb(tr.robe_rgb[0], tr.robe_rgb[1], tr.robe_rgb[2]),
-            0.78,
-            0.02,
-        );
-        let tr_ground_y = sample_open_road_ground_y_m(scene, tr.x_mm, tr.z_mm);
-        commands
-            .spawn((
-                OverworldGroundSlab,
-                RoadTravelerVis { id: tr.id },
-                Transform::from_xyz(m(tr.x_mm), tr_ground_y, m(tr.z_mm)),
-                Visibility::Visible,
-            ))
-            .with_children(|p| {
-                // Sculpted Song robe torso + head
-                p.spawn((
-                    Mesh3d(tex.mesh_song_robe.clone()),
-                    MeshMaterial3d(robe_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::splat(1.04)),
-                ));
-                p.spawn((
-                    Mesh3d(tex.mesh_song_head.clone()),
-                    MeshMaterial3d(skin_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::splat(1.04)),
-                ));
-                // Role-authentic Song headgear & hand prop silhouettes!
-                match tr.role {
-                    RoadRole::Farmer
-                    | RoadRole::Peddler
-                    | RoadRole::CaravanEscort
-                    | RoadRole::Highwayman => {
-                        // Conical bamboo douli hat (`斗笠`)
-                        p.spawn((
-                            Mesh3d(cone.clone()),
-                            MeshMaterial3d(thatch_mat.clone()),
-                            Transform::from_xyz(0.0, 1.82, 0.0)
-                                .with_scale(Vec3::new(0.76, 0.24, 0.76)),
-                        ));
-                    }
-                    RoadRole::TouristScholar | RoadRole::Courier => {
-                        // Song black silk scholar cap (`幞头`)
-                        p.spawn((
-                            Mesh3d(cube.clone()),
-                            MeshMaterial3d(timber_mat.clone()),
-                            Transform::from_xyz(0.0, 1.80, 0.0)
-                                .with_scale(Vec3::new(0.32, 0.20, 0.32)),
-                        ));
-                    }
-                    _ => {}
-                }
-                match tr.role {
-                    RoadRole::Peddler => {
-                        // Traditional Song shoulder carrying pole (`货郎扁担`) + twin wicker baskets
-                        p.spawn((
-                            Mesh3d(cube.clone()),
-                            MeshMaterial3d(timber_mat.clone()),
-                            Transform::from_xyz(0.0, 1.38, 0.0)
-                                .with_scale(Vec3::new(0.07, 0.07, 1.85)),
-                        ));
-                        for &bz in &[-0.84f32, 0.84] {
-                            p.spawn((
-                                Mesh3d(cyl.clone()),
-                                MeshMaterial3d(thatch_mat.clone()),
-                                Transform::from_xyz(0.0, 0.92, bz)
-                                    .with_scale(Vec3::new(0.42, 0.44, 0.42)),
-                            ));
-                        }
-                    }
-                    RoadRole::Pilgrim => {
-                        // Pilgrim wooden walking staff
-                        p.spawn((
-                            Mesh3d(cyl.clone()),
-                            MeshMaterial3d(timber_mat.clone()),
-                            Transform::from_xyz(0.36, 0.96, 0.22)
-                                .with_scale(Vec3::new(0.055, 1.92, 0.055)),
-                        ));
-                    }
-                    RoadRole::Highwayman | RoadRole::CaravanEscort => {
-                        // Drawn forged steel saber blade
-                        p.spawn((
-                            Mesh3d(cube.clone()),
-                            MeshMaterial3d(steel_mat.clone()),
-                            Transform::from_xyz(0.48, 1.08, 0.34)
-                                .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.55, 0.0, -0.3))
-                                .with_scale(Vec3::new(0.06, 0.96, 0.12)),
-                        ));
-                    }
-                    RoadRole::TouristScholar => {
-                        // Ivory folding scholar fan (`折扇`)
-                        p.spawn((
-                            Mesh3d(cube.clone()),
-                            MeshMaterial3d(plaster_mat.clone()),
-                            Transform::from_xyz(0.36, 1.12, 0.24)
-                                .with_rotation(Quat::from_rotation_z(-0.4))
-                                .with_scale(Vec3::new(0.28, 0.24, 0.03)),
-                        ));
-                    }
-                    _ => {}
-                }
-            });
-    }
+    // 6. 18 Living 72-Joint Rigged Northern Song Road Travelers (`SimRoadTraveler`, `N2`)
+    let traveler_props = TravelerPropAssets {
+        cube: cube.clone(),
+        cyl: cyl.clone(),
+        sphere: sphere.clone(),
+        timber_mat: timber_mat.clone(),
+        thatch_mat: thatch_mat.clone(),
+        brass_mat: brass_mat.clone(),
+        steel_mat: steel_mat.clone(),
+        plaster_mat: plaster_mat.clone(),
+    };
+    spawn_open_road_travelers(commands, &traveler_props, scene, sim);
 
     // 7. Stoneshard Tracker Sense Scan Ring (`望气寻踪`)
     let scout_mat = materials.add(StandardMaterial {
@@ -688,12 +846,15 @@ pub fn spawn_open_road_world(
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn sync_open_road_world(
+    mut commands: Commands,
     sim_res: Res<crate::SimRes>,
     mut coach_q: Query<
         (&TradeCoachVis, &mut Transform),
         (
             Without<CoachWheelVis>,
             Without<RoadTravelerVis>,
+            Without<RoadTravelerPropVis>,
+            Without<Live72JBonePart>,
             Without<ScoutPulseRingVis>,
         ),
     >,
@@ -702,14 +863,34 @@ pub fn sync_open_road_world(
         (
             Without<TradeCoachVis>,
             Without<RoadTravelerVis>,
+            Without<RoadTravelerPropVis>,
+            Without<Live72JBonePart>,
             Without<ScoutPulseRingVis>,
         ),
     >,
     mut trav_q: Query<
-        (&RoadTravelerVis, &mut Transform, &mut Visibility),
+        (
+            &RoadTravelerVis,
+            &mut Transform,
+            &mut Visibility,
+            Option<&mut Live72JGaitState>,
+            Option<&Live72JBoneRig>,
+        ),
         (
             Without<TradeCoachVis>,
             Without<CoachWheelVis>,
+            Without<RoadTravelerPropVis>,
+            Without<Live72JBonePart>,
+            Without<ScoutPulseRingVis>,
+        ),
+    >,
+    mut prop_q: Query<
+        (Entity, &mut RoadTravelerPropVis, &mut Transform),
+        (
+            Without<TradeCoachVis>,
+            Without<CoachWheelVis>,
+            Without<RoadTravelerVis>,
+            Without<Live72JBonePart>,
             Without<ScoutPulseRingVis>,
         ),
     >,
@@ -720,6 +901,8 @@ pub fn sync_open_road_world(
             Without<TradeCoachVis>,
             Without<CoachWheelVis>,
             Without<RoadTravelerVis>,
+            Without<RoadTravelerPropVis>,
+            Without<Live72JBonePart>,
         ),
     >,
 ) {
@@ -728,6 +911,10 @@ pub fn sync_open_road_world(
     let in_tomb = crate::tomb_render::is_subterranean_active(sim);
 
     // 1. Sync moving Northern Song Trading Coaches & spinning spoked wheels (flush on roads & bridges)
+    let mut coach_positions_xz = Vec::with_capacity(orw.coaches.len());
+    for c in &orw.coaches {
+        coach_positions_xz.push(Vec2::new(m(c.x_mm), m(c.z_mm)));
+    }
     for (vis, mut tf) in &mut coach_q {
         if let Some(c) = orw.coaches.get(vis.id as usize) {
             let yaw = -(c.yaw_u16 as f32 / 65_536.0) * std::f32::consts::TAU;
@@ -744,23 +931,103 @@ pub fn sync_open_road_world(
         }
     }
 
-    // 2. Sync articulated Song Road Travelers with dynamic bridge grounding & natural stride sway
-    for (tvis, mut tf, mut vis) in &mut trav_q {
+    // 2. Sync 72J-rigged Song Road Travelers: flush bridge/terrain grounding, forward-aligned heading,
+    //    head-look toward passing warhorses/coaches, and socketed role-prop pendulum physics (`N2`)!
+    let hero_xz = Vec2::new(m(sim.player.x_mm), m(sim.player.z_mm));
+    let hero_mounted = sim.player.mounted_horse_idx.is_some();
+    let mut traveler_prop_drivers: [(f32, f32, Option<Entity>); 32] = [(0.0, 0.0, None); 32];
+
+    for (tvis, mut tf, mut vis, maybe_gait, maybe_bones) in &mut trav_q {
         if let Some(tr) = orw.travelers.get(tvis.id as usize) {
             if !tr.alive || in_tomb {
                 *vis = Visibility::Hidden;
                 continue;
             }
             *vis = Visibility::Visible;
-            let phase = (tr.anim_phase as f32 / 65_536.0) * std::f32::consts::TAU;
+            let tx = m(tr.x_mm);
+            let tz = m(tr.z_mm);
             let ground_y = sample_open_road_ground_y_m(&sim.scene, tr.x_mm, tr.z_mm);
-            let stride_lift = (phase * 2.0).sin().abs() * 0.028;
-            let stride_lean = phase.sin() * 0.042;
-            let stride_sway = phase.cos() * 0.032;
-            let yaw = -(tr.yaw_u16 as f32 / 65_536.0) * std::f32::consts::TAU;
-            tf.translation = Vec3::new(m(tr.x_mm), ground_y + stride_lift, m(tr.z_mm));
-            tf.rotation = Quat::from_rotation_y(yaw + std::f32::consts::FRAC_PI_2)
-                * Quat::from_euler(EulerRot::XYZ, stride_lean, 0.0, stride_sway);
+            let sim_yaw = (f32::from(tr.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+            tf.translation = Vec3::new(tx, ground_y, tz);
+            tf.rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 - sim_yaw);
+
+            let (look_yaw, look_pitch) = compute_traveler_head_look_rad(
+                Vec2::new(tx, tz),
+                sim_yaw,
+                hero_xz,
+                hero_mounted,
+                &coach_positions_xz,
+            );
+            let mut phase_rad = 0.0f32;
+            let mut env = 0.0f32;
+            if let Some(mut gait) = maybe_gait {
+                gait.look_yaw_rad = look_yaw;
+                gait.look_pitch_rad = look_pitch;
+                phase_rad = gait.gait_phase_rad;
+                env = gait.stride_envelope;
+            }
+            if (tvis.id as usize) < traveler_prop_drivers.len() {
+                let hand_r = maybe_bones.and_then(|b| b.hand_r);
+                traveler_prop_drivers[tvis.id as usize] = (phase_rad, env, hand_r);
+            }
+        }
+    }
+
+    // 2b. Socket handheld props onto live 72J `HandR` once glTF bones instantiate, and drive
+    //     elastic stride-coupled basket sway on peddler carrying poles (zero motion when stopped!).
+    for (prop_ent, mut pvis, mut ptf) in &mut prop_q {
+        let Some(&(phase_rad, env, hand_r)) = traveler_prop_drivers.get(pvis.traveler_id as usize)
+        else {
+            continue;
+        };
+        match pvis.kind {
+            RoadTravelerPropKind::CarryingPole => {
+                let bounce_y = (2.0 * phase_rad).cos() * 0.014 * env;
+                let pitch_x = (2.0 * phase_rad).sin() * 0.025 * env;
+                ptf.translation = Vec3::new(0.06, 1.40 + bounce_y, 0.0);
+                ptf.rotation = Quat::from_rotation_x(pitch_x);
+            }
+            RoadTravelerPropKind::PeddlerBasket { side_z } => {
+                let s = f32::from(side_z);
+                let bz = 0.82 * s;
+                // Elastic counter-bounce & pendulum sway proportional to displacement stride_envelope
+                let bounce_y = -(2.0 * phase_rad + s * 0.45).cos() * 0.026 * env;
+                let swing_x = (phase_rad + s * 0.6).sin() * 0.085 * env;
+                let swing_z = (2.0 * phase_rad).sin() * 0.045 * s * env;
+                ptf.translation = Vec3::new(0.06, 0.92 + bounce_y, bz);
+                ptf.rotation = Quat::from_euler(EulerRot::XYZ, swing_x, 0.0, swing_z);
+            }
+            RoadTravelerPropKind::PilgrimStaff => {
+                if !pvis.socketed_to_bone
+                    && let Some(hr) = hand_r
+                {
+                    commands.entity(prop_ent).insert(ChildOf(hr));
+                    ptf.translation = Vec3::new(0.0, -0.10, 0.06);
+                    ptf.rotation = Quat::from_rotation_x(0.32);
+                    pvis.socketed_to_bone = true;
+                }
+            }
+            RoadTravelerPropKind::DrawnSaber => {
+                if !pvis.socketed_to_bone
+                    && let Some(hr) = hand_r
+                {
+                    commands.entity(prop_ent).insert(ChildOf(hr));
+                    ptf.translation = Vec3::new(0.0, -0.04, 0.08);
+                    ptf.rotation = Quat::from_euler(EulerRot::XYZ, 0.68, 0.0, 0.12);
+                    pvis.socketed_to_bone = true;
+                }
+            }
+            RoadTravelerPropKind::FoldingFan => {
+                if !pvis.socketed_to_bone
+                    && let Some(hr) = hand_r
+                {
+                    commands.entity(prop_ent).insert(ChildOf(hr));
+                    ptf.translation = Vec3::new(0.0, -0.04, 0.10);
+                    pvis.socketed_to_bone = true;
+                }
+                let flutter = if pvis.socketed_to_bone { 0.22 } else { 0.36 };
+                ptf.rotation = Quat::from_rotation_z(flutter + (phase_rad * 0.5).sin() * 0.08);
+            }
         }
     }
 
@@ -817,6 +1084,154 @@ mod tests {
         assert!(
             ramp_pitch > 0.04,
             "coach climbing north creek-bridge ramp must pitch nose up, got {ramp_pitch}"
+        );
+    }
+
+    #[test]
+    fn n2_open_road_travelers_upgrade_to_rigged_72j_props_and_track_passing_warhorses() {
+        use jianghu_core::ContentRegistry;
+
+        let sim = SimWorld::new(42, 400, 32, &ContentRegistry::default());
+        assert_eq!(sim.open_road.travelers.len(), 18);
+
+        // 1. Verify every open-road traveler receives valid historical 72J ResidentDNA + role goal
+        let mut unique_hashes = std::collections::HashSet::new();
+        for tr in &sim.open_road.travelers {
+            let dna = chargen_v2::derive_dna_for_road_traveler(sim.rng.root_seed(), tr.id, tr.role);
+            assert!(
+                dna.first_coherence_issue().is_none(),
+                "Traveler {} ({:?}) breached Song attire coherence",
+                tr.id,
+                tr.role
+            );
+            unique_hashes.insert(dna.dna_hash);
+        }
+        assert_eq!(
+            unique_hashes.len(),
+            18,
+            "All 18 open-road travelers must receive unique 72J ResidentDNA profiles"
+        );
+
+        // 2. Verify head-look tracks a passing warhorse/coach on left or right and ignores targets behind back!
+        // Traveler at (0, 95) walking due south (+Z, sim_yaw = PI/2 -> local +X left is +X world!)
+        let tr_pos = Vec2::new(0.0, 95.0);
+        let south_yaw = std::f32::consts::FRAC_PI_2;
+        let (yaw_left_horse, pitch_horse) = compute_traveler_head_look_rad(
+            tr_pos,
+            south_yaw,
+            Vec2::new(2.4, 98.0), // Passing warhorse to traveler's left-front (+X, +Z)
+            true,
+            &[],
+        );
+        assert!(
+            yaw_left_horse > 0.25 && yaw_left_horse <= 0.78,
+            "Traveler must turn head toward passing left warhorse (got {yaw_left_horse})"
+        );
+        assert!(
+            pitch_horse < -0.04,
+            "Traveler must glance slightly upward toward mounted rider (got {pitch_horse})"
+        );
+
+        let (yaw_right_coach, _) = compute_traveler_head_look_rad(
+            tr_pos,
+            south_yaw,
+            Vec2::new(100.0, 100.0),
+            false,
+            &[Vec2::new(-2.6, 97.5)], // Rolling coach passing on right (-X, +Z)
+        );
+        assert!(
+            (-0.78..-0.25).contains(&yaw_right_coach),
+            "Traveler must turn head toward passing right trade coach (got {yaw_right_coach})"
+        );
+
+        // Target directly behind traveler (-Z) or > 10 m away produces 0.0 head twist
+        let (yaw_behind, _) =
+            compute_traveler_head_look_rad(tr_pos, south_yaw, Vec2::new(0.0, 90.0), true, &[]);
+        assert_eq!(
+            yaw_behind, 0.0,
+            "Must never twist neck backward like an owl"
+        );
+
+        // 3. ECS spawn + CharGen 72J scene-attach + handheld bone socketing verification
+        let mut world = World::new();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let images = Assets::<Image>::default();
+        let props = TravelerPropAssets {
+            cube: meshes.add(Cuboid::from_length(1.0)),
+            cyl: meshes.add(Cylinder::new(0.5, 1.0)),
+            sphere: meshes.add(Sphere::new(0.5)),
+            timber_mat: materials.add(StandardMaterial::default()),
+            thatch_mat: materials.add(StandardMaterial::default()),
+            brass_mat: materials.add(StandardMaterial::default()),
+            steel_mat: materials.add(StandardMaterial::default()),
+            plaster_mat: materials.add(StandardMaterial::default()),
+        };
+        world.insert_resource(meshes);
+        world.insert_resource(materials);
+        world.insert_resource(images);
+        world.insert_resource(chargen_v2::CharGenV2Telemetry::default());
+        world.insert_resource(chargen_v2::Song72JRigSceneHandle(Handle::default()));
+        world.insert_resource(crate::SimRes(sim));
+
+        let mut spawn_sched = Schedule::default();
+        spawn_sched.add_systems(move |mut commands: Commands, sim_res: Res<crate::SimRes>| {
+            spawn_open_road_travelers(&mut commands, &props, &sim_res.0.scene, &sim_res.0);
+        });
+        spawn_sched.run(&mut world);
+
+        let traveler_count = world
+            .query_filtered::<Entity, (
+                With<RoadTravelerVis>,
+                With<LiveSong72JRigSpawned>,
+                With<ResidentDnaComponent>,
+                With<Live72JGaitState>,
+            )>()
+            .iter(&world)
+            .count();
+        assert_eq!(
+            traveler_count, 18,
+            "All 18 RoadTravelerVis entities must carry LiveSong72JRigSpawned + ResidentDnaComponent + Live72JGaitState"
+        );
+
+        let prop_kinds: Vec<RoadTravelerPropKind> = world
+            .query_filtered::<&RoadTravelerPropVis, With<PreservedActorPropChild>>()
+            .iter(&world)
+            .map(|p| p.kind)
+            .collect();
+        assert!(prop_kinds.contains(&RoadTravelerPropKind::CarryingPole));
+        assert!(prop_kinds.contains(&RoadTravelerPropKind::PeddlerBasket { side_z: -1 }));
+        assert!(prop_kinds.contains(&RoadTravelerPropKind::PeddlerBasket { side_z: 1 }));
+        assert!(prop_kinds.contains(&RoadTravelerPropKind::PilgrimStaff));
+        assert!(prop_kinds.contains(&RoadTravelerPropKind::DrawnSaber));
+        assert!(prop_kinds.contains(&RoadTravelerPropKind::FoldingFan));
+        let initial_prop_count = prop_kinds.len();
+
+        // Run CharGen-ECS + sync_open_road_world: attaches WorldAssetRoot(72j) and preserves all role props!
+        let mut schedule = Schedule::default();
+        schedule.add_systems((chargen_v2::sync_chargen_v2_residents, sync_open_road_world));
+        schedule.run(&mut world);
+        schedule.run(&mut world);
+
+        let attached_72j = world
+            .query_filtered::<Entity, (
+                With<RoadTravelerVis>,
+                With<LiveSong72JRigSpawned>,
+                With<WorldAssetRoot>,
+            )>()
+            .iter(&world)
+            .count();
+        assert_eq!(
+            attached_72j, 18,
+            "All 18 open-road travelers must attach 72J WorldAssetRoot"
+        );
+        let surviving_props = world
+            .query_filtered::<Entity, With<RoadTravelerPropVis>>()
+            .iter(&world)
+            .count();
+        assert_eq!(
+            surviving_props, initial_prop_count,
+            "72J rig attach must preserve 100% of socketed role props"
         );
     }
 }

@@ -1,9 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v65_upper_east_seam/bamboo_upper_skirt_preview_v65.gd" id="1_script"]
-
-[node name="EastBridgeMacroV66" type="Node2D"]
-script = ExtResource("1_script")
-east_bridge_enabled = true
-camera_center = Vector2(1024, 576)
-camera_zoom = Vector2(0.3, 0.3)

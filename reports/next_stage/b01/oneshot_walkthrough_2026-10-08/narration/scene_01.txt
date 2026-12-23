@@ -1,1 +1,0 @@
-This addendum extends the B zero one duel review with Chen Yu's one-shot candidate build. The gameplay image comes from Godot's own viewport. Both scenarios run through the realtime reducer in an isolated playtest, with no canonical world state attached.

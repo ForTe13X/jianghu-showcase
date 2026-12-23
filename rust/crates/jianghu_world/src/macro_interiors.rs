@@ -2186,6 +2186,14 @@ pub const fn interior_prop_half_extents_mm(kind: PropKind) -> (i32, i32) {
         PropKind::BronzeBrazier | PropKind::IncenseCenser => (380, 380),
         PropKind::WineJar => (300, 300),
         PropKind::HangingLantern => (240, 240),
+        PropKind::TimberLatrineStall => (640, 560),
+        PropKind::BathSteamTub => (840, 620),
+        PropKind::WashBasinStand => (440, 440),
+        PropKind::WatermillStone => (920, 920),
+        PropKind::GranarySackStack => (600, 520),
+        PropKind::ClothBoltRack => (620, 420),
+        PropKind::TheaterBenchRow => (600, 320),
+        PropKind::NightsoilWaterYoke => (460, 420),
         _ => (420, 420),
     }
 }
@@ -3780,4 +3788,502 @@ mod tests {
         assert_eq!(r1.live_chunk_tree_intrusions, 0);
         assert!(r1.negative_controls.all_passed);
     }
+
+    #[test]
+    fn w7_w2_all_18_outer_macro_cities_have_disjoint_civic_annexes_clear_of_halls_pagodas_and_water()
+     {
+        let interiors = build_all_macro_city_interiors();
+        let annexes = build_all_macro_civic_annexes();
+        assert_eq!(
+            annexes.len(),
+            OUTER_MACRO_REGION_COUNT * 3,
+            "all 18 outer macro cities must emit exactly 3 civic annexes (54 total)"
+        );
+
+        let aabb_gap = |a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)| -> i32 {
+            let gx = (a.0 - b.1).max(b.0 - a.1).max(0);
+            let gz = (a.2 - b.3).max(b.2 - a.3).max(0);
+            gx.max(gz)
+        };
+
+        for interior in &interiors {
+            let city_annexes: Vec<&MacroCivicAnnex> = annexes
+                .iter()
+                .filter(|a| a.region == interior.region)
+                .collect();
+            assert_eq!(
+                city_annexes.len(),
+                3,
+                "{:?} must have Sanitation, SupplyDepot, and LeisureStage annexes",
+                interior.region
+            );
+            let hall_box = (
+                interior.footprint_min_x_mm,
+                interior.footprint_max_x_mm,
+                interior.footprint_min_z_mm,
+                interior.footprint_max_z_mm,
+            );
+            let zone = MACRO_PAD_EXCLUSION_ZONES
+                .iter()
+                .find(|z| z.region == interior.region)
+                .expect("macro pad zone");
+            let monument_box = (
+                interior.anchor_x_mm - 9_000,
+                interior.anchor_x_mm + 9_000,
+                interior.anchor_z_mm - 9_000,
+                interior.anchor_z_mm + 9_000,
+            );
+
+            for (i, a) in city_annexes.iter().enumerate() {
+                assert!(
+                    a.props.len() >= 4,
+                    "{} must carry >= 4 curated civic props",
+                    a.code
+                );
+                let ab = a.footprint_box_mm();
+
+                // 1. Inside flat architectural plateau with rim margin
+                for &(cx, cz) in &[(ab.0, ab.2), (ab.1, ab.2), (ab.0, ab.3), (ab.1, ab.3)] {
+                    let dx = i64::from(cx - zone.pad_center_x_mm);
+                    let dz = i64::from(cz - zone.pad_center_z_mm);
+                    let dist = isqrt_u64((dx * dx + dz * dz) as u64) as i32;
+                    assert!(
+                        dist <= zone.plateau_radius_mm - 2_000,
+                        "{} corner ({cx}, {cz}) exceeded plateau rim ({dist} > {})",
+                        a.code,
+                        zone.plateau_radius_mm - 2_000
+                    );
+                }
+
+                // 2. >= 3.0 m disjoint from M102 cutaway flagship hall
+                let hall_gap = aabb_gap(ab, hall_box);
+                assert!(
+                    hall_gap >= MACRO_CIVIC_ANNEX_CLEARANCE_MM,
+                    "{} too close to M102 hall (gap={hall_gap} mm < 3000 mm)",
+                    a.code
+                );
+
+                // 3. >= 3.0 m disjoint from centerpiece monument (and Wuchang Yellow Crane pagoda!)
+                let mon_gap = aabb_gap(ab, monument_box);
+                assert!(
+                    mon_gap >= MACRO_CIVIC_ANNEX_CLEARANCE_MM,
+                    "{} too close to centerpiece monument (gap={mon_gap} mm < 3000 mm)",
+                    a.code
+                );
+                if interior.region == WorldRegionId::WuchangYellowCrane {
+                    let pagoda_real = (-422_500, -400_500, 1_710_500, 1_732_500);
+                    let pagoda_proxy = (-422_500, -400_500, 1_721_500, 1_743_500);
+                    assert!(
+                        aabb_gap(ab, pagoda_real) >= MACRO_CIVIC_ANNEX_CLEARANCE_MM
+                            && aabb_gap(ab, pagoda_proxy) >= MACRO_CIVIC_ANNEX_CLEARANCE_MM,
+                        "{} collided with Wuchang Yellow Crane Pagoda footprint",
+                        a.code
+                    );
+                }
+
+                // 4. >= 3.0 m disjoint from ALL macro-city water planes (and dry West Lake bank!)
+                for &(wmin_x, wmax_x, wmin_z, wmax_z) in macro_city_water_boxes_mm() {
+                    let wgap = aabb_gap(ab, (wmin_x, wmax_x, wmin_z, wmax_z));
+                    assert!(
+                        wgap >= MACRO_CIVIC_ANNEX_CLEARANCE_MM,
+                        "{} too close to macro water plane (gap={wgap} mm < 3000 mm)",
+                        a.code
+                    );
+                }
+                if interior.region == WorldRegionId::LinanWestLake {
+                    assert!(
+                        crate::linan::support(a.center_x_mm, a.center_z_mm).is_some(),
+                        "{} must stand on a dry West Lake bank",
+                        a.code
+                    );
+                }
+
+                // 5. >= 3.0 m disjoint from sibling annexes in the same city
+                for b in &city_annexes[(i + 1)..] {
+                    let sib_gap = aabb_gap(ab, b.footprint_box_mm());
+                    assert!(
+                        sib_gap >= MACRO_CIVIC_ANNEX_CLEARANCE_MM,
+                        "{} and {} overlapped (gap={sib_gap} mm < 3000 mm)",
+                        a.code,
+                        b.code
+                    );
+                }
+            }
+        }
+    }
+}
+
+// =============================================================================
+// 6. Wave-7 (`W2`): Exterior Civic Annexes (`净房井台`, `官仓货栈`, `茶歇戏坪`)
+//    Across All 18 Outer Macro Cities (`R14–R31`)
+// =============================================================================
+
+/// Minimum AABB separation (`3.0 m`) between any outer macro-city civic annex and M102 halls,
+/// centerpiece pagodas, water planes, or sibling annexes.
+pub const MACRO_CIVIC_ANNEX_CLEARANCE_MM: i32 = 3_000;
+
+/// Functional archetype of an exterior Northern Song civic annex on an outer macro-city pad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum MacroAnnexKind {
+    /// Privacy-screened public latrine stalls + wash-well + nightsoil yoke (`净房井台`).
+    SanitationWellPavilion = 0,
+    /// Grain/commodity granary & carrier cargo depot (`官仓货栈`).
+    SupplyGranaryDepot = 1,
+    /// Open-air storyteller stage, opera benches & tea kettle corner (`茶歇戏坪`).
+    LeisureTeaStage = 2,
+}
+
+impl MacroAnnexKind {
+    pub const fn code_suffix(self) -> &'static str {
+        match self {
+            Self::SanitationWellPavilion => "sanitation_well",
+            Self::SupplyGranaryDepot => "supply_granary",
+            Self::LeisureTeaStage => "leisure_stage",
+        }
+    }
+
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::SanitationWellPavilion => "净房井台",
+            Self::SupplyGranaryDepot => "官仓货栈",
+            Self::LeisureTeaStage => "茶歇戏坪",
+        }
+    }
+
+    pub const fn half_extents_mm(self) -> (i32, i32) {
+        match self {
+            Self::SanitationWellPavilion => (3_000, 2_600),
+            Self::SupplyGranaryDepot => (3_200, 2_600),
+            Self::LeisureTeaStage => (3_200, 2_600),
+        }
+    }
+}
+
+/// Deterministic exterior fixture inside a `MacroCivicAnnex`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MacroAnnexProp {
+    pub kind: PropKind,
+    pub label_zh: &'static str,
+    pub x_mm: i32,
+    pub y_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
+    pub is_solid: bool,
+}
+
+/// Pad-verified exterior Northern Song civic annex spawned on each of the 18 outer macro cities.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MacroCivicAnnex {
+    pub region: WorldRegionId,
+    pub region_index: u8,
+    pub kind: MacroAnnexKind,
+    pub code: String,
+    pub name_zh: String,
+    pub center_x_mm: i32,
+    pub center_z_mm: i32,
+    pub base_elev_mm: i32,
+    pub half_w_mm: i32,
+    pub half_d_mm: i32,
+    pub entry_x_mm: i32,
+    pub entry_z_mm: i32,
+    pub props: Vec<MacroAnnexProp>,
+}
+
+impl MacroCivicAnnex {
+    #[inline]
+    pub const fn footprint_box_mm(&self) -> (i32, i32, i32, i32) {
+        (
+            self.center_x_mm - self.half_w_mm,
+            self.center_x_mm + self.half_w_mm,
+            self.center_z_mm - self.half_d_mm,
+            self.center_z_mm + self.half_d_mm,
+        )
+    }
+}
+
+/// Shared SSOT of local harbor/river/canal/lake water-plane AABBs across outer macro pads (`mm`).
+pub const fn macro_city_water_boxes_mm() -> &'static [(i32, i32, i32, i32)] {
+    &[
+        // R14 Lin'an West Lake `linan::WATER`
+        (
+            crate::linan::WATER.left,
+            crate::linan::WATER.right,
+            crate::linan::WATER.north,
+            crate::linan::WATER.south,
+        ),
+        // R15 Chengdu Jinjiang River
+        (-3_298_000, -3_102_000, 1_671_000, 1_699_000),
+        // R16 Dunhuang Crescent Oasis
+        (-4_791_000, -4_765_000, -2_106_000, -2_086_000),
+        // R17 Luoyang Yi River
+        (-1_486_000, -1_414_000, -1_606_000, -1_594_000),
+        // R18 Yangzhou Grand Canal
+        (2_089_000, 2_111_000, 609_000, 691_000),
+        // R20 Guangzhou Pearl River Harbor
+        (1_559_000, 1_641_000, 4_602_000, 4_648_000),
+        // R24 Baidi Three Gorges Yangtze
+        (-1_930_000, -1_770_000, 2_659_000, 2_729_000),
+        // R25 Jingdezhen Chang River
+        (3_522_000, 3_678_000, 2_422_000, 2_480_000),
+        // R26 Wuchang Yangtze-Han Confluence
+        (-482_000, -318_000, 1_765_000, 1_832_000),
+        // R28 Bianhe Canal Lock
+        (1_369_000, 1_531_000, -1_669_000, -1_609_000),
+        // R29 Cangzhou Yuhe Canal
+        (1_469_000, 1_631_000, -3_820_000, -3_760_000),
+    ]
+}
+
+/// Verified per-city dry-plaza offsets `(dx_mm, dz_mm)` from `(anchor_x_mm, anchor_z_mm)` for
+/// `[SanitationWellPavilion, SupplyGranaryDepot, LeisureTeaStage]`, keeping `>= 3.0 m` clearance
+/// from all M102 halls, centerpiece pagodas (including Wuchang `(-411.5, 1721.5)`), and water planes.
+const fn macro_annex_offsets_mm(region: WorldRegionId) -> [(i32, i32); 3] {
+    match region {
+        // R14 Lin'an: Dry North Bank (z <= -40m) & South Bank (z >= +22m), clearing `linan::WATER` & M102 (+18, +16)
+        WorldRegionId::LinanWestLake => [(-36_000, -56_000), (36_000, -56_000), (-36_000, 50_000)],
+        // R15 Chengdu: River south (z in +21..+49m), M102 NW (-16, -14) -> North/East dry terrace
+        WorldRegionId::ChengduBrocade => [(36_000, -30_000), (48_000, -10_000), (-44_000, -26_000)],
+        // R16 Dunhuang: Oasis (+9..+35, -6..+14), M102 SW (-18, +14) -> NW/NE/SE dry plaza
+        WorldRegionId::DunhuangMogao => [(42_000, -30_000), (-42_000, -28_000), (42_000, 32_000)],
+        // R17 Luoyang: Yi River (-36..+36, -6..+6), M102 SW (-14, +20) -> NE/NW/SE dry banks
+        WorldRegionId::LuoyangLongmen => [(40_000, -28_000), (-40_000, -28_000), (40_000, 28_000)],
+        // R18 Yangzhou: Canal (-11..+11, -41..+41), M102 SE (+20, +14) -> West bank & NE bank
+        WorldRegionId::YangzhouCanal => [(-36_000, -28_000), (-36_000, 28_000), (40_000, -28_000)],
+        // R19 Yanyun: Dry frontier garrison, M102 SE (+16, +16)
+        WorldRegionId::YanyunPass => [(-38_000, -28_000), (38_000, -28_000), (-38_000, 28_000)],
+        // R20 Guangzhou: Pearl Harbor south (+2..+48m), M102 NE (+16, -18) -> North/NW/NE terrace
+        WorldRegionId::GuangzhouFanfang => [(-38_000, -32_000), (42_000, -32_000), (0, -48_000)],
+        // R21 Taishan: Dry summit plaza, M102 SW (-16, +16)
+        WorldRegionId::TaishanAscent => [(38_000, -28_000), (-38_000, -28_000), (38_000, 28_000)],
+        // R22 Hengshan: Dry academy terrace, M102 NE (+16, -16)
+        WorldRegionId::HengshanYuelu => [(-38_000, -28_000), (-38_000, 28_000), (38_000, 28_000)],
+        // R23 Jianmen: Dry mountain pass, M102 SW (-16, +16)
+        WorldRegionId::JianmenPass => [(38_000, -28_000), (-38_000, -28_000), (38_000, 28_000)],
+        // R24 Baidi: Yangtze south (+9..+79m), M102 NE (+16, -16) -> North bluff
+        WorldRegionId::BaidiThreeGorges => [(-40_000, -32_000), (42_000, -32_000), (0, -48_000)],
+        // R25 Jingdezhen: Chang River south (+22..+80m), M102 NE (+18, -14) -> North & NW kiln terrace
+        WorldRegionId::JingdezhenKiln => [(-40_000, -32_000), (44_000, -32_000), (-40_000, -8_000)],
+        // R26 Wuchang: Yangtze south (+15..+82m), M102 NW (-16, -14), Pagoda (-11.5, -28.5/-17.5)
+        // -> East dry promenade & Far-West dry terrace (zero overlap with pagoda, M102 hall, or Yangtze!)
+        WorldRegionId::WuchangYellowCrane => {
+            [(34_000, -24_000), (34_000, -4_000), (-46_000, -24_000)]
+        }
+        // R27 Lushan: Dry mountain academy, M102 NW (-16, -14)
+        WorldRegionId::LushanWhiteDeer => [(38_000, -28_000), (38_000, 28_000), (-38_000, 28_000)],
+        // R28 Bianhe: Canal north (-69..-9m), M102 SW (-16, +14) -> South bank
+        WorldRegionId::BianheCanalLock => [(36_000, 26_000), (-42_000, 26_000), (10_000, 46_000)],
+        // R29 Cangzhou: Canal north (-70..-10m), M102 SE (+16, +14) -> South bank
+        WorldRegionId::CangzhouSaltGranary => {
+            [(-38_000, 26_000), (42_000, 26_000), (-10_000, 46_000)]
+        }
+        // R30 Luzhou: Dry tea-horse post, M102 NW (-16, -14)
+        WorldRegionId::LuzhouTeaPost => [(38_000, -28_000), (38_000, 28_000), (-38_000, 28_000)],
+        // R31 Zigong: Dry brine-well terrace, M102 SE (+16, +14)
+        WorldRegionId::ZigongSaltWell => [(-38_000, -28_000), (38_000, -28_000), (-38_000, 28_000)],
+        _ => [(36_000, -28_000), (-36_000, -28_000), (36_000, 28_000)],
+    }
+}
+
+fn build_annex_props(kind: MacroAnnexKind, cx: i32, cz: i32, y_mm: i32) -> Vec<MacroAnnexProp> {
+    match kind {
+        MacroAnnexKind::SanitationWellPavilion => vec![
+            MacroAnnexProp {
+                kind: PropKind::InkScreen,
+                label_zh: "砖砌影壁屏",
+                x_mm: cx,
+                y_mm,
+                z_mm: cz + 1_350,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::TimberLatrineStall,
+                label_zh: "木格净房甲",
+                x_mm: cx - 1_250,
+                y_mm,
+                z_mm: cz - 1_050,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::TimberLatrineStall,
+                label_zh: "木格净房乙",
+                x_mm: cx + 1_250,
+                y_mm,
+                z_mm: cz - 1_050,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::StoneWell,
+                label_zh: "青石净手井台",
+                x_mm: cx - 1_850,
+                y_mm,
+                z_mm: cz + 1_550,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::WashBasinStand,
+                label_zh: "铜盆净手架",
+                x_mm: cx + 1_750,
+                y_mm,
+                z_mm: cz + 1_550,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::NightsoilWaterYoke,
+                label_zh: "倾脚挑水担",
+                x_mm: cx + 2_250,
+                y_mm,
+                z_mm: cz - 150,
+                yaw_u16: 16_384,
+                is_solid: true,
+            },
+        ],
+        MacroAnnexKind::SupplyGranaryDepot => vec![
+            MacroAnnexProp {
+                kind: PropKind::GranarySackStack,
+                label_zh: "官仓粮袋垛甲",
+                x_mm: cx - 1_650,
+                y_mm,
+                z_mm: cz - 1_050,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::GranarySackStack,
+                label_zh: "官仓粮袋垛乙",
+                x_mm: cx + 1_650,
+                y_mm,
+                z_mm: cz - 1_050,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::ServingCounter,
+                label_zh: "货栈司算柜台",
+                x_mm: cx,
+                y_mm,
+                z_mm: cz - 1_250,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::TimberCrate,
+                label_zh: "漕运商货木箱",
+                x_mm: cx - 1_750,
+                y_mm,
+                z_mm: cz + 1_150,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::CargoBale,
+                label_zh: "茶丝货捆",
+                x_mm: cx + 1_750,
+                y_mm,
+                z_mm: cz + 1_150,
+                yaw_u16: 16_384,
+                is_solid: true,
+            },
+        ],
+        MacroAnnexKind::LeisureTeaStage => vec![
+            MacroAnnexProp {
+                kind: PropKind::StorytellerStage,
+                label_zh: "说书戏台",
+                x_mm: cx,
+                y_mm,
+                z_mm: cz - 1_200,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::TheaterBenchRow,
+                label_zh: "看戏长凳甲",
+                x_mm: cx - 1_450,
+                y_mm,
+                z_mm: cz + 1_300,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::TheaterBenchRow,
+                label_zh: "看戏长凳乙",
+                x_mm: cx + 1_450,
+                y_mm,
+                z_mm: cz + 1_300,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::TeaKettleStove,
+                label_zh: "茶歇铜壶炉",
+                x_mm: cx - 2_350,
+                y_mm,
+                z_mm: cz - 100,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+            MacroAnnexProp {
+                kind: PropKind::StoneLantern,
+                label_zh: "戏坪石灯",
+                x_mm: cx + 2_350,
+                y_mm,
+                z_mm: cz - 100,
+                yaw_u16: 0,
+                is_solid: true,
+            },
+        ],
+    }
+}
+
+/// Builds the 3 deterministic exterior civic annexes (`净房井台`, `官仓货栈`, `茶歇戏坪`)
+/// for one outer macro city (`R14–R31`). Returns empty `Vec` for core hub regions (`R01–R13`).
+pub fn build_macro_civic_annexes_for_region(region: WorldRegionId) -> Vec<MacroCivicAnnex> {
+    let Some(seed) = OUTER_MACRO_CITY_SEEDS.iter().find(|s| s.region == region) else {
+        return Vec::new();
+    };
+    let offsets = macro_annex_offsets_mm(region);
+    let kinds = [
+        MacroAnnexKind::SanitationWellPavilion,
+        MacroAnnexKind::SupplyGranaryDepot,
+        MacroAnnexKind::LeisureTeaStage,
+    ];
+    let mut out = Vec::with_capacity(3);
+    for (idx, kind) in kinds.into_iter().enumerate() {
+        let (dx, dz) = offsets[idx];
+        let cx = seed.anchor_x_mm + dx;
+        let cz = seed.anchor_z_mm + dz;
+        let (half_w_mm, half_d_mm) = kind.half_extents_mm();
+        let code = format!("annex.{}.{}", seed.region_code, kind.code_suffix());
+        let name_zh = format!("{} · {}", seed.region_name_zh, kind.label_zh());
+        out.push(MacroCivicAnnex {
+            region: seed.region,
+            region_index: seed.region_index,
+            kind,
+            code,
+            name_zh,
+            center_x_mm: cx,
+            center_z_mm: cz,
+            base_elev_mm: seed.base_elev_mm,
+            half_w_mm,
+            half_d_mm,
+            entry_x_mm: cx,
+            entry_z_mm: cz + half_d_mm + 900,
+            props: build_annex_props(kind, cx, cz, seed.base_elev_mm),
+        });
+    }
+    out
+}
+
+/// Builds all `54` deterministic exterior civic annexes (`3` per city × `18` outer macro cities).
+pub fn build_all_macro_civic_annexes() -> Vec<MacroCivicAnnex> {
+    let mut out = Vec::with_capacity(OUTER_MACRO_REGION_COUNT * 3);
+    for seed in &OUTER_MACRO_CITY_SEEDS {
+        out.extend(build_macro_civic_annexes_for_region(seed.region));
+    }
+    out
 }

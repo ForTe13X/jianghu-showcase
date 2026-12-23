@@ -46,6 +46,57 @@ mod sky;
 pub(crate) mod world_street_props;
 pub(crate) use sky::sync_festival_sky_lanterns;
 
+/// Gossamer mountain cloud-mist material alphas (`[gold_top, amber_mid, chasm_mist]`) for Emei &
+/// Huashan so horizontal valley vistas read as delicate ink-wash mist rather than solid spheres (`V6c`).
+pub const EMEI_CLOUD_PUFF_ALPHAS: [f32; 3] = [0.26, 0.24, 0.22];
+/// Vertical elevation lift (`+4.0 m`) raising Emei/Huashan cloud ribbons above Suzhou sightlines (`V6c`).
+pub const EMEI_CLOUD_PUFF_Y_LIFT_M: f32 = 4.0;
+/// Vertical squash factor flattening spherical cloud puffs into layered Song mountain mist strata (`V6c`).
+pub const EMEI_CLOUD_PUFF_Y_FLATTEN: f32 = 0.45;
+
+/// Maximum rendered thickness (meters) of a `PropKind::DoorLeaf` timber panel so a mis-sized
+/// prop can never turn into a 1.6 m solid cube or extrude its brass knob into a horizontal spear.
+pub(crate) const MAX_DOOR_LEAF_DEPTH_M: f32 = 0.24;
+
+/// Horizontal walk-up distance (meters) within which a `DoorLeaf` on the player's floor swings
+/// open / hides automatically across BOTH IsometricOrtho and Horizon Chase (`ArchVizPerspective`).
+pub(crate) const DOOR_AUTO_OPEN_RADIUS_M: f32 = 2.4;
+
+#[inline]
+pub(crate) fn clamped_door_leaf_depth_m(raw_depth_m: f32) -> f32 {
+    raw_depth_m.clamp(0.06, MAX_DOOR_LEAF_DEPTH_M)
+}
+
+#[inline]
+pub(crate) fn clamped_door_knob_depth_m(raw_depth_m: f32) -> f32 {
+    clamped_door_leaf_depth_m(raw_depth_m) + 0.05
+}
+
+/// Returns `true` when an intact `PropKind::DoorLeaf` should hide/open for unobstructed walk-in
+/// and interior visibility (applies in BOTH IsometricOrtho and Horizon Chase / ArchVizPerspective).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn should_hide_door_leaf(
+    prop_building: Option<BuildingId>,
+    prop_floor: u8,
+    prop_x_mm: i32,
+    prop_z_mm: i32,
+    active_building: Option<BuildingId>,
+    player_floor: u8,
+    player_x_mm: i32,
+    player_z_mm: i32,
+) -> bool {
+    if prop_floor != player_floor {
+        return false;
+    }
+    if prop_building.is_some() && prop_building == active_building {
+        return true;
+    }
+    let dx_m = (player_x_mm - prop_x_mm) as f32 * 0.001;
+    let dz_m = (player_z_mm - prop_z_mm) as f32 * 0.001;
+    dx_m.hypot(dz_m) < DOOR_AUTO_OPEN_RADIUS_M
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CutawayRule {
     /// Building roof assembly: hidden whenever the player is inside `building_id`.
@@ -2738,28 +2789,28 @@ pub fn spawn_settlement(
     // 8. Multi-Layer Volumetric Golden Sea of Clouds (`金顶云海` at Mt. Emei & Valley Mist beneath Huashan `苍龙岭`)
     //    + Gossamer Concentric Emei Buddha's Halo (`峨眉佛光` / Brocken Spectre optical rings) off `舍身崖`!
     let cloud_gold_top_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.00, 0.87, 0.66, 0.78),
-        emissive: LinearRgba::new(0.56, 0.36, 0.16, 1.0),
-        perceptual_roughness: 0.96,
+        base_color: Color::srgba(1.00, 0.90, 0.74, EMEI_CLOUD_PUFF_ALPHAS[0]),
+        emissive: LinearRgba::new(0.22, 0.15, 0.08, 1.0),
+        perceptual_roughness: 0.98,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
     let cloud_amber_mid_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.95, 0.82, 0.72, 0.72),
-        emissive: LinearRgba::new(0.32, 0.24, 0.22, 1.0),
+        base_color: Color::srgba(0.95, 0.86, 0.78, EMEI_CLOUD_PUFF_ALPHAS[1]),
+        emissive: LinearRgba::new(0.14, 0.11, 0.10, 1.0),
         perceptual_roughness: 0.98,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
     let cloud_mist_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.84, 0.90, 0.96, 0.52),
-        emissive: LinearRgba::new(0.16, 0.21, 0.28, 1.0),
+        base_color: Color::srgba(0.84, 0.90, 0.96, EMEI_CLOUD_PUFF_ALPHAS[2]),
+        emissive: LinearRgba::new(0.08, 0.11, 0.14, 1.0),
         perceptual_roughness: 0.98,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
     let cloud_puff_mesh = meshes.add(Sphere::new(1.0).mesh().ico(3).unwrap());
-    // Emei Golden Sea of Clouds (`y = 20..28 m`, rolling backlit amber-gold billows beneath `舍身崖` @ `36.0 m`!)
+    // Emei Golden Sea of Clouds (`y = 25..32 m`, gossamer flattened ink-wash mountain mist beneath `舍身崖`, `V6c`)
     for (ci, (cx, cy, cz, rx, ry, rz)) in [
         (201.0f32, 23.2f32, 99.0f32, 16.0f32, 4.8f32, 13.0f32),
         (184.0, 25.4, 102.0, 17.5, 5.8, 14.0),
@@ -2789,10 +2840,16 @@ pub fn spawn_settlement(
             OverworldGroundSlab,
             Mesh3d(cloud_puff_mesh.clone()),
             MeshMaterial3d(mat),
-            Transform::from_xyz(*cx, *cy, *cz).with_scale(Vec3::new(*rx, *ry, *rz)),
+            Transform::from_xyz(*cx, *cy + EMEI_CLOUD_PUFF_Y_LIFT_M, *cz).with_scale(Vec3::new(
+                *rx * 1.12,
+                *ry * EMEI_CLOUD_PUFF_Y_FLATTEN,
+                *rz * 1.12,
+            )),
+            bevy::light::NotShadowCaster,
+            bevy::light::NotShadowReceiver,
         ));
     }
-    // Huashan Cool Granite Chasm Cloud-Mist (`y = 14..19 m` swirling beneath `苍龙岭`!)
+    // Huashan Cool Granite Chasm Cloud-Mist (`y = 20..24 m`, gossamer flattened mist beneath `苍龙岭`, `V6c`)
     for (cx, cy, cz, rx, ry, rz) in [
         (-216.0f32, 16.5f32, 142.0f32, 14.0f32, 3.6f32, 14.0f32),
         (-188.0, 16.0, 144.0, 14.0, 3.4, 14.0),
@@ -2804,7 +2861,13 @@ pub fn spawn_settlement(
             OverworldGroundSlab,
             Mesh3d(cloud_puff_mesh.clone()),
             MeshMaterial3d(cloud_mist_mat.clone()),
-            Transform::from_xyz(cx, cy, cz).with_scale(Vec3::new(rx, ry, rz)),
+            Transform::from_xyz(cx, cy + EMEI_CLOUD_PUFF_Y_LIFT_M, cz).with_scale(Vec3::new(
+                rx * 1.12,
+                ry * EMEI_CLOUD_PUFF_Y_FLATTEN,
+                rz * 1.12,
+            )),
+            bevy::light::NotShadowCaster,
+            bevy::light::NotShadowReceiver,
         ));
     }
     // Gossamer Atmospheric Emei Buddha's Halo (`峨眉佛光` / Brocken Spectre delicate concentric optical rings!)
@@ -4049,6 +4112,7 @@ pub fn spawn_settlement(
         ..default()
     });
     let street_props = world_street_props::StreetPropAssets::build(meshes, materials, tex);
+    let civic_fixtures = CivicFixtureAssets::build(meshes, materials, tex);
     for (idx, prop) in scene.props.iter().enumerate() {
         let base_pos = Vec3::new(m(prop.x_mm), m(prop.y_mm), m(prop.z_mm));
         let rot = yaw_to_quat(prop.yaw_u16);
@@ -4250,19 +4314,18 @@ pub fn spawn_settlement(
                     }
                 }
                 PropKind::DoorLeaf => {
+                    let door_d = clamped_door_leaf_depth_m(d);
+                    let knob_z = clamped_door_knob_depth_m(d);
                     p.spawn((
                         Mesh3d(cube_m.clone()),
                         MeshMaterial3d(door_timber_mat.clone()),
-                        Transform::from_xyz(0.0, 1.38, 0.0).with_scale(Vec3::new(w, 2.76, d)),
+                        Transform::from_xyz(0.0, 1.38, 0.0).with_scale(Vec3::new(w, 2.76, door_d)),
                     ));
                     p.spawn((
                         Mesh3d(sphere_m.clone()),
                         MeshMaterial3d(ridge_gold_mat.clone()),
-                        Transform::from_xyz(0.0, 1.32, 0.0).with_scale(Vec3::new(
-                            0.14,
-                            0.14,
-                            d + 0.05,
-                        )),
+                        Transform::from_xyz(0.0, 1.32, 0.0)
+                            .with_scale(Vec3::new(0.14, 0.14, knob_z)),
                     ));
                 }
                 PropKind::ForgeAnvil => {
@@ -4605,6 +4668,16 @@ pub fn spawn_settlement(
                         WorldAssetRoot(tex.glb_firewood_stack.clone()),
                         Transform::from_scale(Vec3::splat(1.14)),
                     ));
+                }
+                PropKind::TimberLatrineStall
+                | PropKind::BathSteamTub
+                | PropKind::WashBasinStand
+                | PropKind::WatermillStone
+                | PropKind::GranarySackStack
+                | PropKind::ClothBoltRack
+                | PropKind::TheaterBenchRow
+                | PropKind::NightsoilWaterYoke => {
+                    let _ = spawn_civic_fixture_prop(p, prop.kind, &civic_fixtures);
                 }
             });
 
@@ -6014,6 +6087,8 @@ pub fn sync_settlement_state(
 
     let active_b = sim.player.active_building;
     let p_floor = sim.player.floor_level;
+    let px_mm = sim.player.x_mm;
+    let pz_mm = sim.player.z_mm;
     let is_archviz = *cam_mode == CameraMode::ArchVizPerspective;
     let in_tomb = crate::tomb_render::is_subterranean_active(sim);
     for (group, mut vis) in &mut cutaways {
@@ -6033,11 +6108,25 @@ pub fn sync_settlement_state(
     }
     for (tag, mut vis, mut tf) in &mut intact_q {
         let prop = &sim.scene.props[tag.prop_idx];
-        let hide_cutaway_prop = !is_archviz
-            && matches!(prop.kind, PropKind::HangingLantern | PropKind::DoorLeaf)
-            && prop.building_id.is_some()
-            && prop.building_id == active_b
-            && prop.floor_level == p_floor;
+        let hide_cutaway_prop = match prop.kind {
+            PropKind::DoorLeaf => should_hide_door_leaf(
+                prop.building_id,
+                prop.floor_level,
+                prop.x_mm,
+                prop.z_mm,
+                active_b,
+                p_floor,
+                px_mm,
+                pz_mm,
+            ),
+            PropKind::HangingLantern => {
+                !is_archviz
+                    && prop.building_id.is_some()
+                    && prop.building_id == active_b
+                    && prop.floor_level == p_floor
+            }
+            _ => false,
+        };
         let hide_upper_prop = !is_archviz
             && prop.floor_level > 0
             && (active_b != prop.building_id || p_floor < prop.floor_level);
@@ -7123,6 +7212,704 @@ fn spawn_m24_geological_terrain(
     (river_mat, oasis_mat, terrain_mat)
 }
 
+/// Shared tangent-bearing procedural meshes & calibrated Northern Song PBR materials for the
+/// 8 Wave-7 living-world civic fixtures (`PropKind 48..55`), reused across both Qinghe
+/// (`world_render.rs`) and all 18 outer macro cities (`macro_interior_render.rs`).
+pub(crate) struct CivicFixtureAssets {
+    pub cube: Handle<Mesh>,
+    pub cyl: Handle<Mesh>,
+    pub sphere: Handle<Mesh>,
+    pub ring: Handle<Mesh>,
+    pub cedar_wood: Handle<StandardMaterial>,
+    pub lacquer_wood: Handle<StandardMaterial>,
+    pub aged_timber: Handle<StandardMaterial>,
+    pub bamboo_pole: Handle<StandardMaterial>,
+    pub iron_hoop: Handle<StandardMaterial>,
+    pub hammered_bronze: Handle<StandardMaterial>,
+    pub mill_granite: Handle<StandardMaterial>,
+    pub mill_groove_stone: Handle<StandardMaterial>,
+    pub burlap_sack: Handle<StandardMaterial>,
+    pub linen_towel: Handle<StandardMaterial>,
+    pub silk_indigo: Handle<StandardMaterial>,
+    pub silk_cinnabar: Handle<StandardMaterial>,
+    pub silk_celadon: Handle<StandardMaterial>,
+    pub silk_ochre: Handle<StandardMaterial>,
+    pub warm_bath_water: Handle<StandardMaterial>,
+    pub steam_wisp: Handle<StandardMaterial>,
+    pub flour_dust: Handle<StandardMaterial>,
+}
+
+/// Builds a unit-diameter (`1.0 m` XZ), unit-height (`1.0 m` Y) tangent-bearing torus hoop/rim
+/// mesh so `Transform::with_scale(Vec3::new(dia_x, thickness_y_m, dia_z))` maps 1:1 to meters!
+fn build_unit_height_ring_mesh() -> Mesh {
+    let mut mesh: Mesh = Torus::new(0.45, 0.50).into();
+    mesh.scale_by(Vec3::new(1.0, 20.0, 1.0));
+    with_tangents(mesh)
+}
+
+impl CivicFixtureAssets {
+    pub(crate) fn build(
+        meshes: &mut Assets<Mesh>,
+        materials: &mut Assets<StandardMaterial>,
+        tex: &ProceduralTextures,
+    ) -> Self {
+        Self {
+            cube: meshes.add(with_tangents(Cuboid::from_length(1.0).into())),
+            cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
+            sphere: meshes.add(with_tangents(Sphere::new(0.5).mesh().ico(2).unwrap())),
+            ring: meshes.add(build_unit_height_ring_mesh()),
+            cedar_wood: tex.oak_plank.to_material(
+                materials,
+                Color::srgb(0.74, 0.56, 0.36),
+                0.70,
+                0.02,
+            ),
+            lacquer_wood: tex.door_timber.to_material(
+                materials,
+                Color::srgb(0.44, 0.24, 0.15),
+                0.56,
+                0.05,
+            ),
+            aged_timber: tex.aged_wood.to_material(
+                materials,
+                Color::srgb(0.38, 0.27, 0.18),
+                0.78,
+                0.02,
+            ),
+            bamboo_pole: tex.oak_plank.to_material(
+                materials,
+                Color::srgb(0.76, 0.66, 0.38),
+                0.58,
+                0.03,
+            ),
+            iron_hoop: tex.roof_slate.to_material(
+                materials,
+                Color::srgb(0.20, 0.21, 0.23),
+                0.48,
+                0.78,
+            ),
+            hammered_bronze: tex.brass.to_material(
+                materials,
+                Color::srgb(0.68, 0.50, 0.26),
+                0.34,
+                0.76,
+            ),
+            mill_granite: tex.limestone.to_material(
+                materials,
+                Color::srgb(0.58, 0.57, 0.54),
+                0.86,
+                0.03,
+            ),
+            mill_groove_stone: tex.cinema_flagstone.to_material(
+                materials,
+                Color::srgb(0.45, 0.44, 0.42),
+                0.88,
+                0.02,
+            ),
+            burlap_sack: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.74, 0.65, 0.48),
+                0.90,
+                0.0,
+            ),
+            linen_towel: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.86, 0.83, 0.76),
+                0.84,
+                0.0,
+            ),
+            silk_indigo: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.18, 0.30, 0.48),
+                0.62,
+                0.02,
+            ),
+            silk_cinnabar: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.68, 0.22, 0.18),
+                0.60,
+                0.02,
+            ),
+            silk_celadon: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.42, 0.62, 0.54),
+                0.58,
+                0.02,
+            ),
+            silk_ochre: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.80, 0.68, 0.42),
+                0.62,
+                0.02,
+            ),
+            warm_bath_water: materials.add(StandardMaterial {
+                base_color: Color::srgba(0.18, 0.48, 0.46, 0.82),
+                perceptual_roughness: 0.12,
+                reflectance: 0.65,
+                alpha_mode: AlphaMode::Blend,
+                ..default()
+            }),
+            steam_wisp: materials.add(StandardMaterial {
+                base_color: Color::srgba(0.92, 0.95, 0.97, 0.24),
+                emissive: LinearRgba::new(0.12, 0.13, 0.14, 1.0),
+                perceptual_roughness: 0.96,
+                alpha_mode: AlphaMode::Blend,
+                unlit: true,
+                ..default()
+            }),
+            flour_dust: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.90, 0.86, 0.76),
+                perceptual_roughness: 0.95,
+                ..default()
+            }),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn headless_default(
+        meshes: &mut Assets<Mesh>,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Self {
+        let mut solid = |r: f32, g: f32, b: f32, rough: f32, metal: f32| {
+            materials.add(StandardMaterial {
+                base_color: Color::srgb(r, g, b),
+                perceptual_roughness: rough,
+                metallic: metal,
+                ..default()
+            })
+        };
+        Self {
+            cube: meshes.add(with_tangents(Cuboid::from_length(1.0).into())),
+            cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
+            sphere: meshes.add(with_tangents(Sphere::new(0.5).mesh().ico(2).unwrap())),
+            ring: meshes.add(build_unit_height_ring_mesh()),
+            cedar_wood: solid(0.74, 0.56, 0.36, 0.70, 0.02),
+            lacquer_wood: solid(0.44, 0.24, 0.15, 0.56, 0.05),
+            aged_timber: solid(0.38, 0.27, 0.18, 0.78, 0.02),
+            bamboo_pole: solid(0.76, 0.66, 0.38, 0.58, 0.03),
+            iron_hoop: solid(0.20, 0.21, 0.23, 0.48, 0.78),
+            hammered_bronze: solid(0.68, 0.50, 0.26, 0.34, 0.76),
+            mill_granite: solid(0.58, 0.57, 0.54, 0.86, 0.03),
+            mill_groove_stone: solid(0.45, 0.44, 0.42, 0.88, 0.02),
+            burlap_sack: solid(0.74, 0.65, 0.48, 0.90, 0.0),
+            linen_towel: solid(0.86, 0.83, 0.76, 0.84, 0.0),
+            silk_indigo: solid(0.18, 0.30, 0.48, 0.62, 0.02),
+            silk_cinnabar: solid(0.68, 0.22, 0.18, 0.60, 0.02),
+            silk_celadon: solid(0.42, 0.62, 0.54, 0.58, 0.02),
+            silk_ochre: solid(0.80, 0.68, 0.42, 0.62, 0.02),
+            flour_dust: solid(0.90, 0.86, 0.76, 0.95, 0.0),
+            warm_bath_water: materials.add(StandardMaterial {
+                base_color: Color::srgba(0.18, 0.48, 0.46, 0.82),
+                perceptual_roughness: 0.12,
+                alpha_mode: AlphaMode::Blend,
+                ..default()
+            }),
+            steam_wisp: materials.add(StandardMaterial {
+                base_color: Color::srgba(0.92, 0.95, 0.97, 0.24),
+                alpha_mode: AlphaMode::Blend,
+                unlit: true,
+                ..default()
+            }),
+        }
+    }
+}
+
+/// Returns `true` when `kind` is one of the 8 Wave-7 living-world civic fixtures (`PropKind 48..55`).
+#[inline]
+pub(crate) const fn is_civic_fixture_prop(kind: PropKind) -> bool {
+    matches!(
+        kind,
+        PropKind::TimberLatrineStall
+            | PropKind::BathSteamTub
+            | PropKind::WashBasinStand
+            | PropKind::WatermillStone
+            | PropKind::GranarySackStack
+            | PropKind::ClothBoltRack
+            | PropKind::TheaterBenchRow
+            | PropKind::NightsoilWaterYoke
+    )
+}
+
+/// Spawns a grounded, multi-part Northern Song PBR assembly for `PropKind 48..55` under `p`
+/// and returns the number of child mesh primitives spawned.
+pub(crate) fn spawn_civic_fixture_prop(
+    p: &mut ChildSpawnerCommands,
+    kind: PropKind,
+    a: &CivicFixtureAssets,
+) -> usize {
+    let mut parts = 0usize;
+    let mut part = |mesh: &Handle<Mesh>, mat: &Handle<StandardMaterial>, tf: Transform| {
+        p.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), tf));
+        parts += 1;
+    };
+
+    match kind {
+        PropKind::TimberLatrineStall => {
+            // Slatted cedar floorboard platform (grounded flush on y = 0.0)
+            part(
+                &a.cube,
+                &a.aged_timber,
+                Transform::from_xyz(0.0, 0.05, 0.0).with_scale(Vec3::new(1.22, 0.10, 1.18)),
+            );
+            // Four corner mortised posts
+            for &(sx, sz) in &[
+                (-0.56f32, -0.54f32),
+                (0.56, -0.54),
+                (-0.56, 0.54),
+                (0.56, 0.54),
+            ] {
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 1.01, sz).with_scale(Vec3::new(0.08, 2.02, 0.08)),
+                );
+            }
+            // Rear and side timber privacy walls
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 0.92, -0.54).with_scale(Vec3::new(1.08, 1.62, 0.06)),
+            );
+            for sx in [-0.56f32, 0.56] {
+                part(
+                    &a.cube,
+                    &a.cedar_wood,
+                    Transform::from_xyz(sx, 0.92, 0.0).with_scale(Vec3::new(0.06, 1.62, 1.04)),
+                );
+            }
+            // Carved Song ventilation transom bar + top cornice cap
+            part(
+                &a.cube,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.0, 1.84, 0.54).with_scale(Vec3::new(1.12, 0.08, 0.07)),
+            );
+            part(
+                &a.cube,
+                &a.aged_timber,
+                Transform::from_xyz(0.0, 2.02, 0.0).with_scale(Vec3::new(1.26, 0.09, 1.22)),
+            );
+            // Slatted front privacy swing door + bronze latch
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(-0.08, 0.92, 0.54)
+                    .with_rotation(Quat::from_rotation_y(0.14))
+                    .with_scale(Vec3::new(0.84, 1.48, 0.05)),
+            );
+            part(
+                &a.cube,
+                &a.hammered_bronze,
+                Transform::from_xyz(0.28, 0.96, 0.57).with_scale(Vec3::new(0.08, 0.04, 0.04)),
+            );
+            // Interior lidded cedar bench box
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 0.30, -0.26).with_scale(Vec3::new(0.96, 0.42, 0.44)),
+            );
+            part(
+                &a.cube,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.0, 0.53, -0.26).with_scale(Vec3::new(0.98, 0.05, 0.46)),
+            );
+        }
+        PropKind::BathSteamTub => {
+            // Circular stone drainage base pad
+            part(
+                &a.cyl,
+                &a.mill_granite,
+                Transform::from_xyz(0.0, 0.04, 0.0).with_scale(Vec3::new(1.48, 0.08, 1.48)),
+            );
+            // Coopered honey-cedar stave soaking tub body + carved top rim lip
+            part(
+                &a.cyl,
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 0.45, 0.0).with_scale(Vec3::new(1.42, 0.78, 1.42)),
+            );
+            part(
+                &a.ring,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.0, 0.83, 0.0).with_scale(Vec3::new(1.42, 0.16, 1.42)),
+            );
+            // Forged-iron tension barrel hoops
+            for hy in [0.28f32, 0.62] {
+                part(
+                    &a.ring,
+                    &a.iron_hoop,
+                    Transform::from_xyz(0.0, hy, 0.0).with_scale(Vec3::new(1.45, 0.09, 1.45)),
+                );
+            }
+            // Stepped two-tier cedar entry footstool on +Z front
+            part(
+                &a.cube,
+                &a.aged_timber,
+                Transform::from_xyz(0.0, 0.12, 0.82).with_scale(Vec3::new(0.54, 0.24, 0.30)),
+            );
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 0.24, 0.72).with_scale(Vec3::new(0.50, 0.44, 0.20)),
+            );
+            // Warm emerald-jade soaking bathwater surface
+            p.spawn((
+                Mesh3d(a.cyl.clone()),
+                MeshMaterial3d(a.warm_bath_water.clone()),
+                bevy::light::NotShadowCaster,
+                Transform::from_xyz(0.0, 0.74, 0.0).with_scale(Vec3::new(1.26, 0.04, 1.26)),
+            ));
+            parts += 1;
+            // Gossamer rising steam wisps above the hot soaking tub
+            for &(ox, oy, oz, sx, sy, sz) in &[
+                (-0.14f32, 0.96f32, 0.06f32, 0.86f32, 0.18f32, 0.78f32),
+                (0.16, 1.18, -0.08, 0.74, 0.20, 0.68),
+                (-0.04, 1.42, 0.02, 0.58, 0.22, 0.54),
+            ] {
+                p.spawn((
+                    Mesh3d(a.sphere.clone()),
+                    MeshMaterial3d(a.steam_wisp.clone()),
+                    bevy::light::NotShadowCaster,
+                    bevy::light::NotShadowReceiver,
+                    Transform::from_xyz(ox, oy, oz).with_scale(Vec3::new(sx, sy, sz)),
+                ));
+                parts += 1;
+            }
+        }
+        PropKind::WashBasinStand => {
+            // Front two tapered legs (`0.80 m`) + rear two tall towel-rail posts (`1.44 m`)
+            for sx in [-0.22f32, 0.22] {
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 0.40, 0.20).with_scale(Vec3::new(0.055, 0.80, 0.055)),
+                );
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 0.72, -0.20).with_scale(Vec3::new(0.055, 1.44, 0.055)),
+                );
+            }
+            // Lower cross-stretcher shelf + cedar soapberry dish
+            part(
+                &a.cube,
+                &a.aged_timber,
+                Transform::from_xyz(0.0, 0.24, 0.0).with_scale(Vec3::new(0.46, 0.04, 0.42)),
+            );
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(0.08, 0.30, 0.04).with_scale(Vec3::new(0.16, 0.08, 0.12)),
+            );
+            // Basin cradle ring + hammered bronze washbasin bowl + rolled rim + clear water
+            part(
+                &a.ring,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::new(0.50, 0.08, 0.50)),
+            );
+            part(
+                &a.cyl,
+                &a.hammered_bronze,
+                Transform::from_xyz(0.0, 0.82, 0.0).with_scale(Vec3::new(0.50, 0.14, 0.50)),
+            );
+            part(
+                &a.ring,
+                &a.hammered_bronze,
+                Transform::from_xyz(0.0, 0.88, 0.0).with_scale(Vec3::new(0.54, 0.07, 0.54)),
+            );
+            // Carved hardwood towel rail + draped bleached-linen hand towel
+            part(
+                &a.cube,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.0, 1.42, -0.20).with_scale(Vec3::new(0.66, 0.055, 0.06)),
+            );
+            part(
+                &a.cube,
+                &a.linen_towel,
+                Transform::from_xyz(0.0, 1.18, -0.18).with_scale(Vec3::new(0.34, 0.44, 0.035)),
+            );
+            p.spawn((
+                Mesh3d(a.cyl.clone()),
+                MeshMaterial3d(a.warm_bath_water.clone()),
+                bevy::light::NotShadowCaster,
+                Transform::from_xyz(0.0, 0.87, 0.0).with_scale(Vec3::new(0.42, 0.02, 0.42)),
+            ));
+            parts += 1;
+        }
+        PropKind::WatermillStone => {
+            // Heavy circular dressed granite pedestal plinth
+            part(
+                &a.cyl,
+                &a.mill_granite,
+                Transform::from_xyz(0.0, 0.18, 0.0).with_scale(Vec3::new(1.66, 0.36, 1.66)),
+            );
+            // Wooden flour-catching trough rim + pale milled flour bed
+            part(
+                &a.ring,
+                &a.aged_timber,
+                Transform::from_xyz(0.0, 0.40, 0.0).with_scale(Vec3::new(1.62, 0.18, 1.62)),
+            );
+            part(
+                &a.cyl,
+                &a.flour_dust,
+                Transform::from_xyz(0.0, 0.38, 0.0).with_scale(Vec3::new(1.50, 0.04, 1.50)),
+            );
+            // Grooved lower bedstone + dark seam groove + upper runner stone
+            part(
+                &a.cyl,
+                &a.mill_granite,
+                Transform::from_xyz(0.0, 0.50, 0.0).with_scale(Vec3::new(1.28, 0.26, 1.28)),
+            );
+            part(
+                &a.cyl,
+                &a.mill_groove_stone,
+                Transform::from_xyz(0.0, 0.64, 0.0).with_scale(Vec3::new(1.30, 0.04, 1.30)),
+            );
+            part(
+                &a.cyl,
+                &a.mill_granite,
+                Transform::from_xyz(0.0, 0.79, 0.0).with_scale(Vec3::new(1.26, 0.28, 1.26)),
+            );
+            // Cast-bronze central spindle & iron rynd hub
+            part(
+                &a.cyl,
+                &a.hammered_bronze,
+                Transform::from_xyz(0.0, 0.98, 0.0).with_scale(Vec3::new(0.24, 0.20, 0.24)),
+            );
+            // Timber grain-feed hopper + side support yokes
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 1.20, 0.0).with_scale(Vec3::new(0.46, 0.32, 0.46)),
+            );
+            for sx in [-0.42f32, 0.42] {
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 1.06, 0.0).with_scale(Vec3::new(0.06, 0.42, 0.08)),
+                );
+            }
+            // Radial hardwood sweep arm + turned grip handle
+            part(
+                &a.cube,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.44, 0.90, 0.0).with_scale(Vec3::new(1.54, 0.09, 0.09)),
+            );
+            part(
+                &a.cyl,
+                &a.bamboo_pole,
+                Transform::from_xyz(1.14, 1.01, 0.0).with_scale(Vec3::new(0.055, 0.26, 0.055)),
+            );
+        }
+        PropKind::GranarySackStack => {
+            // Raised damp-proof timber dunnage skids + plank deck
+            for sz in [-0.38f32, 0.0, 0.38] {
+                part(
+                    &a.cube,
+                    &a.aged_timber,
+                    Transform::from_xyz(0.0, 0.045, sz).with_scale(Vec3::new(1.24, 0.09, 0.10)),
+                );
+            }
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 0.115, 0.0).with_scale(Vec3::new(1.26, 0.05, 1.00)),
+            );
+            // Tier 1: three plump burlap grain sacks
+            for &(ox, oz, yaw) in &[
+                (-0.32f32, -0.20f32, 0.12f32),
+                (0.28, -0.18, -0.15),
+                (-0.08, 0.24, 0.08),
+            ] {
+                part(
+                    &a.sphere,
+                    &a.burlap_sack,
+                    Transform::from_xyz(ox, 0.30, oz)
+                        .with_rotation(Quat::from_rotation_y(yaw))
+                        .with_scale(Vec3::new(0.56, 0.34, 0.44)),
+                );
+            }
+            // Tier 2: two cross-stacked burlap sacks
+            for &(ox, oz, yaw) in &[(-0.18f32, -0.02f32, 1.48f32), (0.20, 0.02, 1.62)] {
+                part(
+                    &a.sphere,
+                    &a.burlap_sack,
+                    Transform::from_xyz(ox, 0.56, oz)
+                        .with_rotation(Quat::from_rotation_y(yaw))
+                        .with_scale(Vec3::new(0.52, 0.30, 0.40)),
+                );
+            }
+            // Tier 3: upright tied top grain sack + hemp tie collar
+            part(
+                &a.cyl,
+                &a.burlap_sack,
+                Transform::from_xyz(0.0, 0.86, -0.02).with_scale(Vec3::new(0.36, 0.40, 0.34)),
+            );
+            part(
+                &a.ring,
+                &a.aged_timber,
+                Transform::from_xyz(0.0, 1.03, -0.02).with_scale(Vec3::new(0.22, 0.06, 0.22)),
+            );
+            // Wooden Song grain-measure scoop box (`斗`) + pale grain top
+            part(
+                &a.cube,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.42, 0.24, 0.32).with_scale(Vec3::new(0.26, 0.20, 0.26)),
+            );
+            part(
+                &a.cube,
+                &a.flour_dust,
+                Transform::from_xyz(0.42, 0.345, 0.32).with_scale(Vec3::new(0.21, 0.02, 0.21)),
+            );
+        }
+        PropKind::ClothBoltRack => {
+            // Twin footed Song hardwood display rack uprights + top cornice bar
+            for sx in [-0.62f32, 0.62] {
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 0.04, 0.0).with_scale(Vec3::new(0.10, 0.08, 0.68)),
+                );
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 0.83, 0.0).with_scale(Vec3::new(0.08, 1.58, 0.08)),
+                );
+            }
+            part(
+                &a.cube,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.0, 1.64, 0.0).with_scale(Vec3::new(1.44, 0.09, 0.10)),
+            );
+            // Three horizontal dowel support bars
+            for by in [0.46f32, 0.92, 1.38] {
+                part(
+                    &a.cyl,
+                    &a.aged_timber,
+                    Transform::from_xyz(0.0, by, 0.0)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::new(0.045, 1.24, 0.045)),
+                );
+            }
+            // Four rolled Song mineral-dye silk bolts (indigo, ochre, cinnabar, celadon)
+            for &(ox, oy, oz, len, mat_idx) in &[
+                (-0.28f32, 0.46f32, 0.0f32, 0.52f32, 0usize),
+                (0.28, 0.46, 0.0, 0.52, 3),
+                (0.0, 0.92, 0.0, 1.08, 1),
+                (0.0, 1.38, 0.0, 1.08, 2),
+            ] {
+                let mat = match mat_idx {
+                    0 => &a.silk_indigo,
+                    1 => &a.silk_cinnabar,
+                    2 => &a.silk_celadon,
+                    _ => &a.silk_ochre,
+                };
+                part(
+                    &a.cyl,
+                    mat,
+                    Transform::from_xyz(ox, oy, oz)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::new(0.19, len, 0.19)),
+                );
+            }
+            // Draped silk fabric swatches cascading down the front of the rack
+            part(
+                &a.cube,
+                &a.silk_cinnabar,
+                Transform::from_xyz(-0.26, 0.64, 0.10).with_scale(Vec3::new(0.34, 0.56, 0.025)),
+            );
+            part(
+                &a.cube,
+                &a.silk_celadon,
+                Transform::from_xyz(0.24, 1.08, 0.10).with_scale(Vec3::new(0.38, 0.60, 0.025)),
+            );
+        }
+        PropKind::TheaterBenchRow => {
+            // Three mortised trestle leg supports + lower foot-stretcher rail
+            for sx in [-0.68f32, 0.0, 0.68] {
+                part(
+                    &a.cube,
+                    &a.aged_timber,
+                    Transform::from_xyz(sx, 0.22, 0.0).with_scale(Vec3::new(0.08, 0.44, 0.36)),
+                );
+            }
+            part(
+                &a.cube,
+                &a.aged_timber,
+                Transform::from_xyz(0.0, 0.14, 0.0).with_scale(Vec3::new(1.44, 0.06, 0.07)),
+            );
+            // Broad beveled Song theater seat plank + decorative front apron (facing `-Z` toward stage!)
+            part(
+                &a.cube,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.0, 0.46, 0.0).with_scale(Vec3::new(1.74, 0.07, 0.38)),
+            );
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 0.40, -0.16).with_scale(Vec3::new(1.66, 0.06, 0.03)),
+            );
+            // Rear backrest stiles, carved top rail, and rear tea-cup ledge on `+Z` so audience faces `-Z` stage
+            for sx in [-0.68f32, 0.68] {
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 0.64, 0.17).with_scale(Vec3::new(0.07, 0.36, 0.055)),
+                );
+            }
+            part(
+                &a.cube,
+                &a.lacquer_wood,
+                Transform::from_xyz(0.0, 0.78, 0.17).with_scale(Vec3::new(1.74, 0.08, 0.055)),
+            );
+            part(
+                &a.cube,
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 0.62, 0.22).with_scale(Vec3::new(1.66, 0.04, 0.10)),
+            );
+        }
+        PropKind::NightsoilWaterYoke => {
+            // Low timber ground resting cradle
+            part(
+                &a.cube,
+                &a.aged_timber,
+                Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(0.54, 0.06, 0.24)),
+            );
+            // Twin iron-hooped lidded cedar buckets suspended at both ends of the bamboo yoke
+            for sx in [-0.52f32, 0.52] {
+                part(
+                    &a.cyl,
+                    &a.cedar_wood,
+                    Transform::from_xyz(sx, 0.22, 0.0).with_scale(Vec3::new(0.34, 0.44, 0.34)),
+                );
+                for hy in [0.12f32, 0.33] {
+                    part(
+                        &a.ring,
+                        &a.iron_hoop,
+                        Transform::from_xyz(sx, hy, 0.0).with_scale(Vec3::new(0.36, 0.045, 0.36)),
+                    );
+                }
+                part(
+                    &a.cyl,
+                    &a.aged_timber,
+                    Transform::from_xyz(sx, 0.455, 0.0).with_scale(Vec3::new(0.36, 0.04, 0.36)),
+                );
+                part(
+                    &a.cyl,
+                    &a.burlap_sack,
+                    Transform::from_xyz(sx, 0.62, 0.0).with_scale(Vec3::new(0.022, 0.32, 0.022)),
+                );
+            }
+            // Seasoned arched bamboo carrying pole (`扁担`)
+            part(
+                &a.cube,
+                &a.bamboo_pole,
+                Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::new(1.44, 0.048, 0.072)),
+            );
+        }
+        _ => {}
+    }
+    parts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7196,5 +7983,178 @@ mod tests {
             saw_distinct_inner_outer,
             "Outer wrist wing must flex independently with phase lag relative to inner wing"
         );
+    }
+
+    #[test]
+    fn v6c_emei_and_huashan_cloud_puffs_are_gossamer_and_flattened() {
+        const {
+            assert!(EMEI_CLOUD_PUFF_Y_LIFT_M >= 4.0);
+            assert!(EMEI_CLOUD_PUFF_Y_FLATTEN <= 0.55);
+        }
+        for alpha in EMEI_CLOUD_PUFF_ALPHAS {
+            assert!(
+                (0.22..=0.28).contains(&alpha),
+                "cloud puff alpha must be gossamer 0.22..=0.28 (got {alpha})"
+            );
+        }
+    }
+
+    #[test]
+    fn w7_civic_fixture_props_48_to_55_spawn_grounded_multipart_pbr_assemblies() {
+        // Verify normalized `build_unit_height_ring_mesh()` has exact 1.0 m Y-height & tangents
+        let ring = build_unit_height_ring_mesh();
+        let ring_pos = ring
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .and_then(|a| a.as_float3())
+            .expect("ring positions");
+        let (mut ry_min, mut ry_max) = (f32::INFINITY, f32::NEG_INFINITY);
+        for p in ring_pos {
+            ry_min = ry_min.min(p[1]);
+            ry_max = ry_max.max(p[1]);
+        }
+        assert!(
+            ((ry_max - ry_min) - 1.0).abs() < 0.05,
+            "normalized ring Y-height must be ~1.0m (got {:.3}m)",
+            ry_max - ry_min
+        );
+        assert!(ring.attribute(Mesh::ATTRIBUTE_TANGENT).is_some());
+
+        let civic_kinds = [
+            PropKind::TimberLatrineStall,
+            PropKind::BathSteamTub,
+            PropKind::WashBasinStand,
+            PropKind::WatermillStone,
+            PropKind::GranarySackStack,
+            PropKind::ClothBoltRack,
+            PropKind::TheaterBenchRow,
+            PropKind::NightsoilWaterYoke,
+        ];
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let assets = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            CivicFixtureAssets::headless_default(&mut meshes, &mut materials)
+        });
+
+        for kind in civic_kinds {
+            assert!(
+                is_civic_fixture_prop(kind),
+                "{kind:?} must be recognized as a Wave-7 civic fixture"
+            );
+            let mut spawned_parts = 0usize;
+            let root = {
+                let mut q = bevy::ecs::world::CommandQueue::default();
+                let id = {
+                    let mut commands = Commands::new(&mut q, &world);
+                    commands
+                        .spawn((Transform::IDENTITY, Visibility::Visible))
+                        .with_children(|p| {
+                            spawned_parts = spawn_civic_fixture_prop(p, kind, &assets);
+                        })
+                        .id()
+                };
+                q.apply(&mut world);
+                id
+            };
+            assert!(
+                spawned_parts >= 8,
+                "{kind:?} must build a sculpted multi-part assembly (>= 8 parts, got {spawned_parts})"
+            );
+            let children: Vec<Entity> = world
+                .get::<Children>(root)
+                .expect("civic fixture children")
+                .iter()
+                .collect();
+            assert_eq!(children.len(), spawned_parts);
+
+            let mut min_bottom = f32::INFINITY;
+            let mut max_top = f32::NEG_INFINITY;
+            for child in children {
+                let tf = world.get::<Transform>(child).expect("child mesh transform");
+                assert!(
+                    tf.translation.is_finite() && tf.scale.is_finite() && tf.rotation.is_finite(),
+                    "{kind:?} child transform must be finite"
+                );
+                let half_y = ((tf.rotation * Vec3::X).y.abs() * tf.scale.x.abs()
+                    + (tf.rotation * Vec3::Y).y.abs() * tf.scale.y.abs()
+                    + (tf.rotation * Vec3::Z).y.abs() * tf.scale.z.abs())
+                    * 0.5;
+                let bottom = tf.translation.y - half_y;
+                let top = tf.translation.y + half_y;
+                min_bottom = min_bottom.min(bottom);
+                max_top = max_top.max(top);
+                if kind == PropKind::TheaterBenchRow && tf.translation.y > 0.65 {
+                    assert!(
+                        tf.translation.z > 0.10,
+                        "TheaterBenchRow backrest must sit on +Z rear so audience faces -Z stage (z={:.3})",
+                        tf.translation.z
+                    );
+                }
+            }
+            assert!(
+                (-0.05..=0.16).contains(&min_bottom),
+                "{kind:?} must sit grounded flush on floor y=0 (min_bottom={min_bottom:.3})"
+            );
+            assert!(
+                max_top >= 0.70,
+                "{kind:?} must have authentic human-scale height (max_top={max_top:.3})"
+            );
+            world.despawn(root);
+        }
+    }
+
+    #[test]
+    fn w7b_door_leaf_clamps_knob_spear_and_opens_within_240cm_in_horizon_chase() {
+        // 1. Even if a malformed prop passes 1.6 m depth, door leaf & brass knob Z stay thin.
+        assert!((clamped_door_leaf_depth_m(1.60) - MAX_DOOR_LEAF_DEPTH_M).abs() < 1e-5);
+        assert!(clamped_door_knob_depth_m(1.60) <= 0.29 + 1e-5);
+        assert!((clamped_door_leaf_depth_m(0.18) - 0.18).abs() < 1e-5);
+        assert!((clamped_door_knob_depth_m(0.18) - 0.23).abs() < 1e-5);
+
+        // 2. Inside the building on the same floor: door opens/hides regardless of distance or camera mode.
+        assert!(should_hide_door_leaf(
+            Some(9),
+            0,
+            41_600,
+            40_800,
+            Some(9),
+            0,
+            41_600,
+            34_000,
+        ));
+        // 3. Approaching from outside within 2.4 m on the same floor: door auto-opens cleanly.
+        assert!(should_hide_door_leaf(
+            Some(9),
+            0,
+            41_600,
+            40_800,
+            None,
+            0,
+            41_600,
+            42_900,
+        ));
+        // 4. Outside and >= 2.4 m away: exterior door stays closed/visible from street view.
+        assert!(!should_hide_door_leaf(
+            Some(9),
+            0,
+            41_600,
+            40_800,
+            None,
+            0,
+            41_600,
+            44_000,
+        ));
+        // 5. Different floor (e.g. player upstairs on 2F directly above 1F doorway): 1F door untouched.
+        assert!(!should_hide_door_leaf(
+            Some(9),
+            0,
+            41_600,
+            40_800,
+            Some(9),
+            1,
+            41_600,
+            40_800,
+        ));
     }
 }

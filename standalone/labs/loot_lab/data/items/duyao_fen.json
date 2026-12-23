@@ -1,9 +1,0 @@
-{
-	"schema_version": 1,
-	"id": "item.consumable.duyao_fen",
-	"display_name": "毒药粉",
-	"item_type": "consumable",
-	"rarity": "uncommon",
-	"base_value": 35,
-	"tags": ["herb", "illegal"]
-}

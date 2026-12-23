@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://labs/standalone_qinghe/evidence/bamboo_bezier_curve_route_v3/capture_bamboo_bezier_curve_route_v3.gd" id="1_runner"]
-
-[node name="CaptureBambooBezierCurveRouteV3" type="Node"]
-script = ExtResource("1_runner")

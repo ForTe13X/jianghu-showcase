@@ -3,6 +3,7 @@
 use crate::{
     FrameSimDelta, SimRes,
     actors::m,
+    anatomy_hud::SongAnatomyHudState,
     hud::{ActiveUiLocale, Presentation, set_text_if_changed},
     ui_icons::WuxiaIconAtlas,
     world_render::CinemaScopeState,
@@ -12,8 +13,14 @@ use bevy::{
     text::{FontSize, FontSource},
 };
 use jianghu_core::Faction;
-use jianghu_sim::{AI_DEAD, DamagePopupKind, SimDamagePopup};
+use jianghu_sim::{
+    AI_DEAD, CarrierKind, DamagePopupKind, LiveCarrierAgent, SimDamagePopup, SimWorld,
+    SupplyChainState, SupplyCommodity,
+};
 const MAX_NAMEPLATES: usize = 6;
+const MAX_LIVING_TAGS: usize = 6;
+pub const LIVING_TAG_RANGE_M: f32 = 24.0;
+const LIVING_TAG_HALF_W: f32 = 64.0;
 const MAX_POPUPS: usize = 18;
 const MAX_BUFF_SLOTS: usize = 5;
 const PLATE_HALF_W: f32 = 50.0;
@@ -54,6 +61,17 @@ pub struct NpcPlateTitle(pub usize);
 pub struct NpcPlateName(pub usize);
 #[derive(Component)]
 pub struct DamagePopupNode(pub usize);
+/// Wave-7 (`W5`): Clean overhead `<name> · <goal_zh>` pills for nearest `<= 6` living residents &
+/// carriers within `24 m` — strictly visible ONLY when `[F12]` inspector is open or `--living-day-tour`
+/// is active so normal play/combat keeps `0` extra clutter and `ui_overlaps == 0`.
+#[derive(Resource, Default, Clone, Copy, Debug)]
+pub struct LivingActivityTagsState {
+    pub showcase_active: bool,
+}
+#[derive(Component)]
+pub struct LivingTagRoot(pub usize);
+#[derive(Component)]
+pub struct LivingTagText(pub usize);
 #[derive(Component)]
 pub struct CinemaScopeBar;
 #[derive(Component)]
@@ -216,6 +234,7 @@ pub fn spawn_wuxia_overlay(
     images: &mut Assets<Image>,
 ) {
     commands.insert_resource(PopupPool::default());
+    commands.insert_resource(LivingActivityTagsState::default());
     let font: Handle<Font> = asset_server.load("fonts/noto_serif_sc_song.ttf");
     let ui_font: Handle<Font> = asset_server.load("fonts/noto_sans_sc_ui.otf");
     let shadow = ink_shadow();
@@ -321,6 +340,37 @@ pub fn spawn_wuxia_overlay(
                     shadow,
                     Visibility::Hidden,
                 ));
+            }
+
+            // 4. Wave-7 (`W5`): Clean translucent overhead living-resident & carrier activity pills
+            //    (hidden during normal play/combat; visible only when `F12` or `--living-day-tour` active).
+            for idx in 0..MAX_LIVING_TAGS {
+                layer
+                    .spawn((
+                        LivingTagRoot(idx),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            min_width: Val::Px(LIVING_TAG_HALF_W * 2.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.032, 0.046, 0.056, 0.78)),
+                        BorderColor::all(Color::srgba(0.76, 0.86, 0.74, 0.58)),
+                        Visibility::Hidden,
+                    ))
+                    .with_children(|pill| {
+                        pill.spawn((
+                            LivingTagText(idx),
+                            Text::new(""),
+                            font_px(&ui_font, 9.6),
+                            TextColor(Color::srgb(0.95, 0.96, 0.90)),
+                            shadow,
+                        ));
+                    });
             }
         });
 
@@ -669,6 +719,8 @@ pub fn update_world_nameplates_and_popups(
     ui: Res<Presentation>,
     ui_scale: Res<UiScale>,
     mut pool: ResMut<PopupPool>,
+    anatomy: Option<Res<SongAnatomyHudState>>,
+    living_tags: Option<Res<LivingActivityTagsState>>,
     cam_q: Query<(&Camera, &GlobalTransform), (With<Camera3d>, With<IsDefaultUiCamera>)>,
     camera: Res<crate::world_render::CameraMode>,
     mut hero_root_q: Query<
@@ -746,8 +798,11 @@ pub fn update_world_nameplates_and_popups(
         None
     };
     let labels = ui.nameplates(camera.is_archviz());
-    let suppress_plates =
-        !labels || (sim.agents.tier0_count > 300 && merchant.is_none()) || sim.tick == 0;
+    let living_tags_active = anatomy.as_deref().is_some_and(|a| a.open)
+        || living_tags.as_deref().is_some_and(|t| t.showcase_active);
+    let suppress_plates = !labels
+        || ((sim.agents.tier0_count > 300 || living_tags_active) && merchant.is_none())
+        || sim.tick == 0;
     let inset = if ui.cinema { 0.1278 * ui_h } else { 0. };
     let in_safe_frame = |vp: Vec2| {
         let left = vp.x;
@@ -826,7 +881,7 @@ pub fn update_world_nameplates_and_popups(
             .ok()
             .map(|v| v * inv_ui);
         let boss_bar = sim.nearest_awake_boss(15_500).is_some();
-        let merchant_only = sim.agents.tier0_count > 300;
+        let merchant_only = sim.agents.tier0_count > 300 || living_tags_active;
         let cap = if ui.guide {
             MAX_NAMEPLATES
         } else if ui.deck {
@@ -988,6 +1043,232 @@ pub fn update_world_nameplates_and_popups(
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct LivingTagCandidate {
+    pub agent_idx: usize,
+    pub label: String,
+    pub world_pos: Vec3,
+    pub dist_sq_m: f32,
+}
+
+fn carrier_tag_label_zh(carrier: &LiveCarrierAgent, supply: &SupplyChainState) -> String {
+    const FOOT_PORTER_NAMES: [&str; 6] =
+        ["周货郎", "陈脚夫", "吴挑夫", "赵运夫", "李担夫", "郑力夫"];
+    const SANITATION_NAMES: [&str; 4] = ["孙夜香", "钱清夫", "冯扫街", "曹净夫"];
+    const TAKEOUT_NAMES: [&str; 4] = ["小顺子", "阿福儿", "王跑堂", "林小二"];
+    let idx = carrier.carrier_id as usize;
+    let name = match carrier.carrier_kind {
+        CarrierKind::SanitationCarrier => SANITATION_NAMES[idx % SANITATION_NAMES.len()],
+        CarrierKind::TakeoutRunner => TAKEOUT_NAMES[idx % TAKEOUT_NAMES.len()],
+        _ => FOOT_PORTER_NAMES[idx % FOOT_PORTER_NAMES.len()],
+    };
+    let goal = if let Some(oid) = carrier.active_order_id {
+        if let Some(order) = supply.jobs.orders.iter().find(|o| o.id == oid) {
+            if carrier.carrying {
+                match order.commodity {
+                    SupplyCommodity::RawGrain | SupplyCommodity::MilledFlour => "运粮",
+                    SupplyCommodity::CookedMeals | SupplyCommodity::FreshCarp => "送膳",
+                    SupplyCommodity::RawSilk
+                    | SupplyCommodity::WovenCloth
+                    | SupplyCommodity::WinterCloaks => "运锦",
+                    SupplyCommodity::IronOre
+                    | SupplyCommodity::CharcoalFuel
+                    | SupplyCommodity::WroughtSteel
+                    | SupplyCommodity::ForgedBlades => "运炭铁",
+                    SupplyCommodity::WildHerbs | SupplyCommodity::HealingElixirs => "运药",
+                    SupplyCommodity::CleanWater | SupplyCommodity::Soapberry => "运清水",
+                    SupplyCommodity::NightsoilCompost => "运夜香",
+                }
+            } else {
+                "赴仓提货"
+            }
+        } else {
+            "转运"
+        }
+    } else {
+        "候单"
+    };
+    format!("{name} · {goal}")
+}
+
+/// Collects nearby living residents & physical `porter_carriers` within `max_dist_m` on matching
+/// indoor/outdoor visibility layer, sorted deterministically by squared distance to the player.
+pub fn collect_living_activity_candidates(
+    sim: &SimWorld,
+    max_dist_m: f32,
+) -> Vec<LivingTagCandidate> {
+    let px = m(sim.player.x_mm);
+    let pz = m(sim.player.z_mm);
+    let max_dist_sq = max_dist_m * max_dist_m;
+    let mut out = Vec::with_capacity(16);
+
+    let mut try_push = |agent_idx: usize, label: String| {
+        if agent_idx >= sim.agents.tier0_count || sim.agents.ai_state[agent_idx] == AI_DEAD {
+            return;
+        }
+        let ax = sim.agents.rel_x_mm[agent_idx];
+        let az = sim.agents.rel_z_mm[agent_idx];
+        let nx = m(ax);
+        let nz = m(az);
+        let dx = nx - px;
+        let dz = nz - pz;
+        let dist_sq = dx * dx + dz * dz;
+        if dist_sq > max_dist_sq {
+            return;
+        }
+        let npc_building = sim.scene.building_containing(ax, az).map(|b| b.id);
+        if npc_building != sim.player.active_building {
+            return;
+        }
+        let base_mm = sim
+            .agents
+            .agent_elevation_mm(agent_idx)
+            .max(sim.scene.terrain_height_at(ax, az, 20_000).0);
+        out.push(LivingTagCandidate {
+            agent_idx,
+            label,
+            world_pos: Vec3::new(nx, m(base_mm) + 2.32, nz),
+            dist_sq_m: dist_sq,
+        });
+    };
+
+    for res in &sim.life_sim.residents {
+        try_push(
+            res.agent_idx,
+            format!("{} · {}", res.name_zh, res.goal.label_zh()),
+        );
+    }
+    for carrier in &sim.porter_carriers {
+        try_push(
+            carrier.agent_idx,
+            carrier_tag_label_zh(carrier, &sim.supply_chain),
+        );
+    }
+
+    out.sort_by(|a, b| {
+        a.dist_sq_m
+            .total_cmp(&b.dist_sq_m)
+            .then_with(|| a.agent_idx.cmp(&b.agent_idx))
+    });
+    out
+}
+
+/// Deterministic screen-space non-overlapping placement for up to `cap` (`<= 6`) overhead tags,
+/// keeping clear of the `[F12]` inspector card, minimap, compass, and cinema mattes.
+pub fn place_non_overlapping_living_tags(
+    projected: &[(Vec2, String)],
+    ui_w: f32,
+    ui_h: f32,
+    inset: f32,
+    f12_open: bool,
+    cap: usize,
+) -> Vec<(Vec2, String)> {
+    let mut placed: Vec<(Vec2, String)> = Vec::with_capacity(cap.min(MAX_LIVING_TAGS));
+    let safe = |vp: Vec2| {
+        let left = vp.x;
+        let top = vp.y - inset;
+        let bottom = ui_h - inset - vp.y;
+        let clear_f12 = !f12_open || !(left < 660.0 + LIVING_TAG_HALF_W && top > 96.0);
+        (LIVING_TAG_HALF_W + 12.0..=(ui_w - LIVING_TAG_HALF_W - 12.0)).contains(&left)
+            && top > 44.0
+            && bottom > 96.0
+            && !(left > ui_w - 224.0 && top < 216.0)
+            && !(left < 420.0 && top < 110.0)
+            && clear_f12
+    };
+    for (vp, label) in projected {
+        if placed.len() >= cap.min(MAX_LIVING_TAGS) {
+            break;
+        }
+        let mut pos = *vp;
+        let overlaps = |p: Vec2, existing: &[(Vec2, String)]| {
+            existing
+                .iter()
+                .any(|(ep, _)| (ep.x - p.x).abs() < 132.0 && (ep.y - p.y).abs() < 26.0)
+        };
+        if overlaps(pos, &placed) {
+            let nudged = Vec2::new(pos.x, pos.y - 28.0);
+            if safe(nudged) && !overlaps(nudged, &placed) {
+                pos = nudged;
+            } else {
+                continue;
+            }
+        }
+        if safe(pos) {
+            placed.push((pos, label.clone()));
+        }
+    }
+    placed
+}
+
+/// Wave-7 (`W5`): Updates overhead `<name> · <goal_zh>` living activity pills strictly when
+/// `[F12]` inspector is open OR `--living-day-tour` is active; hides all pills during normal play.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_living_activity_tags(
+    sim_res: Res<SimRes>,
+    ui: Res<Presentation>,
+    ui_scale: Res<UiScale>,
+    anatomy: Option<Res<SongAnatomyHudState>>,
+    tags_state: Option<Res<LivingActivityTagsState>>,
+    cam_q: Query<(&Camera, &GlobalTransform), (With<Camera3d>, With<IsDefaultUiCamera>)>,
+    mut root_q: Query<(&LivingTagRoot, &mut Node, &mut Visibility), Without<LivingTagText>>,
+    mut text_q: Query<(&LivingTagText, &mut Text), Without<LivingTagRoot>>,
+) {
+    let f12_open = anatomy.as_deref().is_some_and(|a| a.open);
+    let tour_active = tags_state.as_deref().is_some_and(|t| t.showcase_active);
+    let active = f12_open || tour_active;
+    if !active {
+        for (_, _, mut vis) in &mut root_q {
+            vis.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    }
+
+    let Ok((cam, cam_tf)) = cam_q.single() else {
+        for (_, _, mut vis) in &mut root_q {
+            vis.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    };
+    let inv_ui = 1.0 / ui_scale.0.max(0.5);
+    let vp_size = cam
+        .logical_viewport_size()
+        .unwrap_or(Vec2::new(1920.0, 1080.0))
+        * inv_ui;
+    let inset = if ui.cinema { 0.1278 * vp_size.y } else { 0.0 };
+
+    let candidates = collect_living_activity_candidates(&sim_res.0, LIVING_TAG_RANGE_M);
+    let mut projected = Vec::with_capacity(candidates.len());
+    for c in candidates {
+        if let Ok(vp_raw) = cam.world_to_viewport(cam_tf, c.world_pos) {
+            projected.push((vp_raw * inv_ui, c.label));
+        }
+    }
+    let placed = place_non_overlapping_living_tags(
+        &projected,
+        vp_size.x,
+        vp_size.y,
+        inset,
+        f12_open,
+        MAX_LIVING_TAGS,
+    );
+
+    for (tag, mut node, mut vis) in &mut root_q {
+        if let Some((vp, _)) = placed.get(tag.0) {
+            node.left = Val::Px(vp.x - LIVING_TAG_HALF_W);
+            node.top = Val::Px(vp.y - 20.0);
+            vis.set_if_neq(Visibility::Visible);
+        } else {
+            vis.set_if_neq(Visibility::Hidden);
+        }
+    }
+    for (tag, mut txt) in &mut text_q {
+        if let Some((_, label)) = placed.get(tag.0) {
+            set_text_if_changed(&mut txt, label);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1065,5 +1346,131 @@ mod tests {
         // Proves SimWorld::damage_popups is NEVER drained/mutated by the overlay system
         assert_eq!(world.resource::<SimRes>().0.damage_popups.len(), before_len);
         assert_eq!(world.resource::<PopupPool>().observed_len, before_len);
+    }
+
+    #[test]
+    fn w7_living_activity_tags_hidden_in_normal_play_and_non_overlapping_when_active() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 256, 32, &jianghu_core::ContentRegistry::default());
+        for _ in 0..20 {
+            sim.step(jianghu_sim::PlayerIntent::default());
+        }
+        // Position player outdoors on Long Street near living residents & carriers
+        sim.player.x_mm = 0;
+        sim.player.z_mm = 7_500;
+        sim.player.active_building = None;
+        let cands = collect_living_activity_candidates(&sim, LIVING_TAG_RANGE_M);
+        assert!(
+            !cands.is_empty(),
+            "expected nearby Qinghe living residents/carriers within 24 m of Long Street"
+        );
+        for c in &cands {
+            assert!(
+                c.label.contains(" · "),
+                "living activity tag must follow `<name> · <goal_zh>` format: `{}`",
+                c.label
+            );
+            assert!(
+                !c.label.contains('#'),
+                "living activity tag must use authentic Song names, zero `#` debug IDs: `{}`",
+                c.label
+            );
+            assert!(c.dist_sq_m <= LIVING_TAG_RANGE_M * LIVING_TAG_RANGE_M + 1e-3);
+        }
+        // Verify carrier label formatting directly across all physical carriers (zero `#` debug IDs)
+        assert!(!sim.porter_carriers.is_empty());
+        for carrier in &sim.porter_carriers {
+            let lbl = carrier_tag_label_zh(carrier, &sim.supply_chain);
+            assert!(
+                lbl.contains(" · ") && !lbl.contains('#'),
+                "bad carrier tag `{lbl}`"
+            );
+        }
+
+        // Verify non-overlapping screen-space placement (<= 6 tags, 0 overlaps, respects F12 exclusion)
+        let synthetic: Vec<(Vec2, String)> = (0..10)
+            .map(|i| {
+                (
+                    Vec2::new(820.0 + (i % 3) as f32 * 40.0, 320.0 + (i / 3) as f32 * 12.0),
+                    format!("宋民#{i} · 赶路"),
+                )
+            })
+            .collect();
+        let placed = place_non_overlapping_living_tags(&synthetic, 1920.0, 1080.0, 0.0, true, 6);
+        assert!(!placed.is_empty() && placed.len() <= MAX_LIVING_TAGS);
+        for i in 0..placed.len() {
+            assert!(
+                placed[i].0.x >= 660.0 + LIVING_TAG_HALF_W,
+                "living tag must stay clear of open [F12] card: {:?}",
+                placed[i]
+            );
+            for j in (i + 1)..placed.len() {
+                let dx = (placed[i].0.x - placed[j].0.x).abs();
+                let dy = (placed[i].0.y - placed[j].0.y).abs();
+                assert!(
+                    dx >= 132.0 || dy >= 26.0,
+                    "living tags must never overlap: {:?} vs {:?}",
+                    placed[i],
+                    placed[j]
+                );
+            }
+        }
+
+        // Verify ECS Schedule::initialize zero-B0001 + hidden during normal play + legacy plate dedup
+        let mut world = World::new();
+        sim.tick = 20;
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: false,
+        });
+        world.insert_resource(Presentation::default());
+        world.insert_resource(UiScale(1.0));
+        world.insert_resource(PopupPool::default());
+        world.insert_resource(crate::world_render::CameraMode::IsometricOrtho);
+        world.insert_resource(SongAnatomyHudState::default());
+        world.insert_resource(LivingActivityTagsState::default());
+        let pill = world
+            .spawn((LivingTagRoot(0), Node::default(), Visibility::Visible))
+            .id();
+        world.spawn((LivingTagText(0), Text::new("test")));
+        let legacy_plate = world
+            .spawn((NpcPlateRoot(0), Node::default(), Visibility::Visible))
+            .id();
+        world.spawn((
+            Camera3d::default(),
+            IsDefaultUiCamera,
+            Camera::default(),
+            GlobalTransform::default(),
+        ));
+
+        let mut schedule = Schedule::default();
+        schedule.add_systems(
+            (
+                update_world_nameplates_and_popups,
+                update_living_activity_tags,
+            )
+                .chain(),
+        );
+        schedule.initialize(&mut world).expect(
+            "nameplate + living_activity_tags schedule must initialize with 0 B0001 conflicts",
+        );
+        schedule.run(&mut world);
+        assert_eq!(
+            *world.get::<Visibility>(pill).unwrap(),
+            Visibility::Hidden,
+            "living activity tags must stay strictly Hidden during normal play/combat"
+        );
+
+        // When living tags are active, non-speaker legacy NPC nameplates must stay Hidden (0 overlap!)
+        world
+            .resource_mut::<LivingActivityTagsState>()
+            .showcase_active = true;
+        schedule.run(&mut world);
+        assert_eq!(
+            *world.get::<Visibility>(legacy_plate).unwrap(),
+            Visibility::Hidden,
+            "legacy NPC role nameplates must stay Hidden while living activity tags are active"
+        );
     }
 }

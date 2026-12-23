@@ -1,1 +1,0 @@
-The source per-skill hit chance still uses the deterministic actor-local hit stream. Guaranteed critical damage does not draw from deck or effect randomness, and it does not add a separate critical roll. The capture report records the battle seeds, candidate critical events, and the content bundle used for the take.

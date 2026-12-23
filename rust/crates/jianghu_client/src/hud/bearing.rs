@@ -5,19 +5,30 @@ use super::{
     GUOMAN_COMPASS_WIDTH_PX as WIDTH, HudBossWrap, Palette, Presentation, ink, set_text_if_changed,
 };
 use crate::{
-    LaunchConfig, PlayCamera,
+    LaunchConfig, PlayCamera, SimRes,
     guoman_style::{ActiveArtStyle, GuomanArtStyleLibrary},
     options_menu::UserOptionsState,
     showcase::ShowcaseDirector,
+    world_map::{WorldMapState, region_horizon_anchor_mm},
 };
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 use jianghu_core::user_options::ArtStyleOption;
+use jianghu_world::WorldRegionId;
 
 #[derive(Component)]
 pub(super) struct Strip;
 
 #[derive(Component)]
 pub(super) struct Mark(usize);
+
+#[derive(Component)]
+pub(super) struct HorizonChevron;
+
+#[derive(Component)]
+pub(super) struct HorizonReadout;
+
+#[derive(Component)]
+pub(super) struct HorizonReadoutText;
 
 pub(super) fn width(virtual_width: f32) -> f32 {
     // Reserve the full title, seal and gap and the feathered wash.
@@ -85,6 +96,53 @@ pub(super) fn spawn(
                     super::ink_shadow(),
                 ));
             }
+            strip.spawn((
+                HorizonChevron,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: percent(50),
+                    margin: UiRect::left(px(-10)),
+                    top: px(HEIGHT - 12.),
+                    width: px(20),
+                    display: Display::None,
+                    ..default()
+                },
+                Text::new("◆"),
+                super::font_px(&palette.title, 13.),
+                TextLayout::justify(Justify::Center),
+                TextColor(Color::srgba(1.0, 0.78, 0.28, 0.98)),
+                super::ink_shadow(),
+            ));
+            strip
+                .spawn((
+                    HorizonReadout,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: percent(50),
+                        margin: UiRect::left(px(-98)),
+                        top: px(HEIGHT + 2.),
+                        width: px(196),
+                        padding: UiRect::axes(px(7), px(2)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(9)),
+                        display: Display::None,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.04, 0.08, 0.10, 0.84)),
+                    BorderColor::all(Color::srgba(0.94, 0.74, 0.34, 0.78)),
+                ))
+                .with_children(|pill| {
+                    pill.spawn((
+                        HorizonReadoutText,
+                        Text::new(""),
+                        super::font_px(&palette.ui, 12.),
+                        TextLayout::justify(Justify::Center),
+                        TextColor(Color::srgba(1.0, 0.91, 0.66, 0.98)),
+                        super::ink_shadow(),
+                    ));
+                });
         });
 }
 
@@ -117,6 +175,108 @@ pub(crate) fn directions(compass: &crate::guoman_style::CompassConfig, english: 
     ]
 }
 
+/// Computes world-space bearing (in quarter-turns matching `heading`, where `-Z` North = `0.0`,
+/// `+X` East = `1.0`, `+Z` South = `2.0`) and Euclidean horizontal distance (`m`) to a landmark.
+#[inline]
+pub(crate) fn landmark_bearing_and_dist_m(
+    from_mm: (i32, i32),
+    target_mm: (i32, i32),
+) -> (f32, f32) {
+    let dx_m = (target_mm.0 - from_mm.0) as f32 * 0.001;
+    let dz_m = (target_mm.1 - from_mm.1) as f32 * 0.001;
+    let dist_m = dx_m.hypot(dz_m);
+    if dist_m <= 1e-3 {
+        return (0.0, 0.0);
+    }
+    let bearing = (dx_m.atan2(-dz_m) / std::f32::consts::FRAC_PI_2).rem_euclid(4.0);
+    (bearing, dist_m)
+}
+
+/// Projects a pinned horizon landmark's bearing onto the sliding compass strip of width `span`,
+/// returning `(chevron_x_px, pill_x_px, clamped_to_rim)`.
+#[inline]
+pub(crate) fn project_horizon_chevron(
+    target_bearing: f32,
+    camera_yaw: f32,
+    span: f32,
+) -> (f32, f32, bool) {
+    let delta = (target_bearing - camera_yaw + 2.).rem_euclid(4.) - 2.;
+    let raw_x = 0.25 * span * delta;
+    let max_chev = (0.42 * span).max(12.0);
+    let max_pill = (0.5 * span - 98.0).max(0.0);
+    let chev_x = raw_x.clamp(-max_chev, max_chev);
+    let pill_x = raw_x.clamp(-max_pill, max_pill);
+    let clamped = (raw_x - chev_x).abs() > 0.5;
+    (chev_x, pill_x, clamped)
+}
+
+/// Formats the live Horizon Landmark compass readout (`◆ 武昌黄鹤楼 · 1.78 km` -> `860 m` -> `抵达`).
+pub(crate) fn format_horizon_readout(region: WorldRegionId, dist_m: f32, english: bool) -> String {
+    let title = if english {
+        region.name_en()
+    } else {
+        region.name_zh()
+    };
+    if dist_m <= 105.0 {
+        if english {
+            format!("◆ Arrived · {title}")
+        } else {
+            format!("◆ 抵达 · {title}")
+        }
+    } else if dist_m >= 1_000.0 {
+        format!("◆ {title} · {:.2} km", dist_m * 0.001)
+    } else {
+        format!("◆ {title} · {:.0} m", dist_m.max(1.0))
+    }
+}
+
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub(super) struct HorizonCompassParams<'w, 's> {
+    sim_res: Option<Res<'w, SimRes>>,
+    world_map: Option<Res<'w, WorldMapState>>,
+    chev_q: Query<
+        'w,
+        's,
+        (
+            &'static mut Node,
+            &'static mut Text,
+            &'static mut UiTransform,
+        ),
+        (
+            With<HorizonChevron>,
+            Without<Strip>,
+            Without<Mark>,
+            Without<HorizonReadout>,
+            Without<HorizonReadoutText>,
+        ),
+    >,
+    pill_q: Query<
+        'w,
+        's,
+        (&'static mut Node, &'static mut UiTransform),
+        (
+            With<HorizonReadout>,
+            Without<Strip>,
+            Without<Mark>,
+            Without<HorizonChevron>,
+            Without<HorizonReadoutText>,
+        ),
+    >,
+    pill_txt_q: Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<HorizonReadoutText>,
+            Without<Strip>,
+            Without<Mark>,
+            Without<HorizonChevron>,
+            Without<HorizonReadout>,
+        ),
+    >,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn update(
     active: Res<ActiveArtStyle>,
@@ -124,27 +284,46 @@ pub(super) fn update(
     ui: Res<Presentation>,
     options: Res<UserOptionsState>,
     director: Option<Res<ShowcaseDirector>>,
+    mut horizon: HorizonCompassParams,
     cfg: Res<LaunchConfig>,
     scale: Res<UiScale>,
     windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<&Transform, PlayCamera>,
     bosses: Query<&Visibility, With<HudBossWrap>>,
-    mut strips: Query<&mut Node, With<Strip>>,
-    mut labels: Query<(
-        &Mark,
-        &mut Text,
-        &mut UiTransform,
-        &mut TextColor,
-        &mut TextShadow,
-    )>,
+    mut strips: Query<
+        &mut Node,
+        (
+            With<Strip>,
+            Without<Mark>,
+            Without<HorizonChevron>,
+            Without<HorizonReadout>,
+            Without<HorizonReadoutText>,
+        ),
+    >,
+    mut labels: Query<
+        (
+            &Mark,
+            &mut Text,
+            &mut UiTransform,
+            &mut TextColor,
+            &mut TextShadow,
+        ),
+        (
+            Without<Strip>,
+            Without<HorizonChevron>,
+            Without<HorizonReadout>,
+            Without<HorizonReadoutText>,
+        ),
+    >,
 ) {
     let Ok(mut strip) = strips.single_mut() else {
         return;
     };
     let boss = bosses.iter().any(|v| !matches!(v, Visibility::Hidden));
     let span = width(windows.single().map_or(cfg.width as f32, Window::width) / scale.0);
+    let pinned_region = horizon.world_map.as_deref().and_then(|m| m.pinned_landmark);
     let yaw = cameras.single().ok().and_then(heading).filter(|_| {
-        active.style == ArtStyleOption::GuomanHuijuan
+        (active.style == ArtStyleOption::GuomanHuijuan || pinned_region.is_some())
             && span >= 108.
             && visible(&ui, options.open, boss, director.is_some(), cfg.show_hud)
     });
@@ -180,6 +359,52 @@ pub(super) fn update(
         }
         if xy.translation.x != px(x) {
             xy.translation.x = px(x);
+        }
+    }
+
+    if let (Some(target_reg), Some(sim)) = (pinned_region, horizon.sim_res.as_deref()) {
+        let target_mm = region_horizon_anchor_mm(target_reg);
+        let (target_bearing, dist_m) =
+            landmark_bearing_and_dist_m((sim.0.player.x_mm, sim.0.player.z_mm), target_mm);
+        let (chev_x, pill_x, clamped) = project_horizon_chevron(target_bearing, yaw, span);
+        if let Ok((mut cnode, mut ctxt, mut cxy)) = horizon.chev_q.single_mut() {
+            if cnode.display != Display::Flex {
+                cnode.display = Display::Flex;
+            }
+            let glyph = if clamped && chev_x < 0.0 {
+                "◂◆"
+            } else if clamped && chev_x > 0.0 {
+                "◆▸"
+            } else {
+                "◆"
+            };
+            set_text_if_changed(&mut ctxt, glyph);
+            if cxy.translation.x != px(chev_x) {
+                cxy.translation.x = px(chev_x);
+            }
+        }
+        if let Ok((mut pnode, mut pxy)) = horizon.pill_q.single_mut() {
+            if pnode.display != Display::Flex {
+                pnode.display = Display::Flex;
+            }
+            if pxy.translation.x != px(pill_x) {
+                pxy.translation.x = px(pill_x);
+            }
+        }
+        if let Ok(mut ptxt) = horizon.pill_txt_q.single_mut() {
+            let line = format_horizon_readout(target_reg, dist_m, ui.english);
+            set_text_if_changed(&mut ptxt, &line);
+        }
+    } else {
+        if let Ok((mut cnode, _, _)) = horizon.chev_q.single_mut()
+            && cnode.display != Display::None
+        {
+            cnode.display = Display::None;
+        }
+        if let Ok((mut pnode, _)) = horizon.pill_q.single_mut()
+            && pnode.display != Display::None
+        {
+            pnode.display = Display::None;
         }
     }
 }
@@ -261,5 +486,69 @@ mod tests {
         ui.hidden = false;
         ui.serving = true;
         assert!(!visible(&ui, false, false, true, true));
+    }
+
+    #[test]
+    fn w6_horizon_landmark_chevron_slides_continuously_and_formats_km_m_arrival() {
+        let hongqiao = (-4_400, 15_700);
+        let wuchang = region_horizon_anchor_mm(WorldRegionId::WuchangYellowCrane);
+        assert_eq!(wuchang, (-400_000, 1_750_000));
+
+        let (bearing, dist_m) = landmark_bearing_and_dist_m(hongqiao, wuchang);
+        // Wuchang lies SSW of Qinghe Hongqiao (~1.78 km, bearing slightly > 2.0 south)
+        assert!(
+            (dist_m - 1_778.8).abs() < 2.0,
+            "expected ~1778.8 m to Wuchang, got {dist_m:.2}"
+        );
+        assert!(
+            (2.0..2.3).contains(&bearing),
+            "expected SSW bearing in (2.0..2.3), got {bearing:.3}"
+        );
+        assert_eq!(
+            format_horizon_readout(WorldRegionId::WuchangYellowCrane, dist_m, false),
+            "◆ 武昌黄鹤楼 · 1.78 km"
+        );
+        assert_eq!(
+            format_horizon_readout(WorldRegionId::WuchangYellowCrane, 860.0, false),
+            "◆ 武昌黄鹤楼 · 860 m"
+        );
+        assert_eq!(
+            format_horizon_readout(WorldRegionId::WuchangYellowCrane, 42.0, false),
+            "◆ 抵达 · 武昌黄鹤楼"
+        );
+        assert_eq!(
+            format_horizon_readout(WorldRegionId::WuchangYellowCrane, 42.0, true),
+            "◆ Arrived · Yellow Crane Tower"
+        );
+
+        // Facing dead-on target centers chevron at x = 0 and never overflows compass span
+        let (cx0, px0, clamped0) = project_horizon_chevron(bearing, bearing, WIDTH);
+        assert!(cx0.abs() < 1e-4 && px0.abs() < 1e-4 && !clamped0);
+
+        // Sweeping camera smoothly around the horizon produces bounded, jump-free motion
+        let mut prev_x: Option<f32> = None;
+        for deg in -90..=90 {
+            let cam_yaw = bearing + (deg as f32).to_radians() / std::f32::consts::FRAC_PI_2;
+            let (cx, px_off, _) = project_horizon_chevron(bearing, cam_yaw, WIDTH);
+            assert!(cx.abs() <= 0.42 * WIDTH + 1e-3);
+            assert!(px_off.abs() + 98.0 <= 0.5 * WIDTH + 1e-3);
+            if let Some(last) = prev_x {
+                assert!(
+                    (cx - last).abs() <= 3.5,
+                    "chevron jumped across 1 deg step: {last} -> {cx}"
+                );
+            }
+            prev_x = Some(cx);
+        }
+    }
+
+    #[test]
+    fn w6_bearing_update_system_initializes_without_b0001_query_conflict() {
+        let mut world = World::new();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(update);
+        schedule
+            .initialize(&mut world)
+            .expect("hud::bearing::update must have strictly disjoint ECS queries");
     }
 }

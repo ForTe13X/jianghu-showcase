@@ -1,9 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/temple_v1_macro/capture_temple_action_normal_v1.gd" id="1_script"]
-
-[node name="CaptureTempleTrailClueNormalV1" type="Node"]
-script = ExtResource("1_script")
-candidate_save_dir = "user://temple_trail_clue_normal_v1_saves"
-action_id = "trail_clue"
-approach = PackedVector2Array(1016, 810, 900, 810, 700, 810, 560, 800, 420, 700, 360, 500, 370, 300)

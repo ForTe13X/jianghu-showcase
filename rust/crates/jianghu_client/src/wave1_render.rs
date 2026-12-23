@@ -32,7 +32,11 @@ use west_lake::m;
 
 use crate::{
     SimRes,
-    actors::Hm08AnimLibrary,
+    actors::{
+        ALL_CARRIED_PROP_KINDS, CarriedPropPalette, Hm08AnimLibrary,
+        compute_carried_prop_transform, spawn_carried_prop_geometry,
+    },
+    chargen_v2::PreservedActorPropChild,
     foliage_arch::{
         build_bamboo_spray_card, build_botanical_tree_meshes, build_understory_tuft_mesh,
         tiled_box_mesh, with_tangents,
@@ -75,6 +79,53 @@ pub struct Wave1RegionalCitizenVis {
     pub last_z: f32,
     pub anim_bound: bool,
     pub last_walking: bool,
+}
+
+/// Marker on outer-city `Wave1RegionalCitizenVis` roots once all 9 sculpted `CarriedPropKind`
+/// assemblies have been lazily attached inside a `-FRAC_PI_2` `PreservedActorPropChild` pivot (`W4`).
+#[derive(Component)]
+pub struct RegionalCarriedPropsBound;
+
+/// Coordinate-frame pivot (`-FRAC_PI_2` around Y) mapping `+X`-forward `NpcRoot` carried-prop
+/// sockets onto `+Z`-forward `Wave1RegionalCitizenVis` space across all 18 outer macro-cities.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegionalCarriedPropPivot;
+
+/// One sculpted carried 3D prop attached to an outer-city `RegionalCitizenLive` (`R15–R31`).
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegionalCarriedPropVisual {
+    pub citizen_idx: usize,
+    pub kind: jianghu_sim::CarriedPropKind,
+}
+
+/// Spawns all 9 sculpted Northern Song `CarriedPropKind` visual assemblies onto an outer-city
+/// `Wave1RegionalCitizenVis` root inside a `PreservedActorPropChild` pivot rotated `-FRAC_PI_2`
+/// so every prop aligns identically with the `+Z` forward citizen rig while surviving 72J swaps!
+pub fn spawn_regional_carried_props(
+    commands: &mut Commands,
+    root_e: Entity,
+    citizen_idx: usize,
+    pal: &CarriedPropPalette,
+) {
+    commands.entity(root_e).with_children(|root| {
+        root.spawn((
+            RegionalCarriedPropPivot,
+            PreservedActorPropChild,
+            Transform::from_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2)),
+            Visibility::Inherited,
+        ))
+        .with_children(|pivot| {
+            for kind in ALL_CARRIED_PROP_KINDS {
+                let mut prop_root = pivot.spawn((
+                    RegionalCarriedPropVisual { citizen_idx, kind },
+                    PreservedActorPropChild,
+                    compute_carried_prop_transform(kind, 0, false),
+                    Visibility::Hidden,
+                ));
+                spawn_carried_prop_geometry(&mut prop_root, kind, pal, None);
+            }
+        });
+    });
 }
 
 /// Builds a crisp world-scale UV-tiled water plane mesh with tangents so `SongWaterMaterial`
@@ -1378,30 +1429,48 @@ pub(crate) fn regional_height(region: WorldRegionId, y: i32) -> f32 {
     }
 }
 
-fn regional_rotation(region: WorldRegionId, yaw: f32) -> Quat {
-    // HM08's forward vector is +Z, while simulation yaw zero is +X.
-    let offset = if region == WorldRegionId::LinanWestLake {
-        std::f32::consts::FRAC_PI_2
-    } else {
-        0.
-    };
-    Quat::from_rotation_y(offset - yaw)
+pub(crate) fn regional_rotation(_region: WorldRegionId, yaw: f32) -> Quat {
+    // Both HM08 and `song_citizen_72j_base.glb` face +Z in mesh bind space, while simulation
+    // yaw zero faces +X (`vel = (cos(yaw), 0, sin(yaw))`). Applying `FRAC_PI_2 - yaw` across
+    // all 31 regions eliminates the 90-degree sideways crab-walk in outer cities (`MOT-03`).
+    Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 - yaw)
 }
 
-/// Regional HM08 actors share this projection across the streamed waves.
+/// Evaluates the world-space horizontal forward unit vector `(x, z)` of a regional citizen mesh
+/// (`+Z` bind forward) for `region` and simulation heading `yaw_u16` (`MOT-03`).
+#[allow(dead_code)]
+#[must_use]
+pub fn regional_citizen_mesh_forward_xz(region: WorldRegionId, yaw_u16: u16) -> Vec2 {
+    let yaw = (f32::from(yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+    let fwd = regional_rotation(region, yaw) * Vec3::Z;
+    Vec2::new(fwd.x, fwd.z).normalize_or_zero()
+}
+
+/// Regional HM08 / 72J actors share this projection across all 18 streamed outer macro-cities.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_wave1_regional_citizens(
     mut commands: Commands,
     sim: Res<SimRes>,
     dt_step: Res<crate::FrameSimDelta>,
     hm08_lib: Option<Res<Hm08AnimLibrary>>,
     (names, children_q): (Query<&Name>, Query<&Children>),
+    mut prop_assets: (
+        Option<ResMut<Assets<Mesh>>>,
+        Option<ResMut<Assets<StandardMaterial>>>,
+        Local<Option<CarriedPropPalette>>,
+    ),
     mut anim_q: Query<(&mut AnimationPlayer, Option<&mut AnimationTransitions>)>,
     mut q: Query<(
         Entity,
         &mut Wave1RegionalCitizenVis,
         &mut Transform,
         Option<&mut LakeResident>,
+        Has<RegionalCarriedPropsBound>,
     )>,
+    mut prop_q: Query<
+        (&RegionalCarriedPropVisual, &mut Transform, &mut Visibility),
+        Without<Wave1RegionalCitizenVis>,
+    >,
 ) {
     // No new simulation sample during readback or between real-time ticks.
     // A duplicate transform is not an instruction to blend back to idle.
@@ -1410,7 +1479,8 @@ pub fn sync_wave1_regional_citizens(
     }
     let citizens = &sim.0.life_sim.regional_citizens;
     let dt = dt_step.seconds.max(1.0 / 60.0);
-    for (root_e, mut vis, mut tf, mut identity) in &mut q {
+    let (ref mut meshes_opt, ref mut materials_opt, ref mut pal_cache) = prop_assets;
+    for (root_e, mut vis, mut tf, mut identity, has_carried_props) in &mut q {
         if let Some(stable) = identity.as_deref()
             && citizens.get(vis.citizen_idx).map(|c| c.id) != Some(stable.0)
         {
@@ -1431,6 +1501,20 @@ pub fn sync_wave1_regional_citizens(
         vis.base_y = regional_height(rc.region, rc.y_mm);
         tf.translation = Vec3::new(x, vis.base_y, z);
         tf.rotation = regional_rotation(rc.region, yaw);
+
+        // Wave-7 (`W4`): Lazily attach sculpted carried-prop assemblies across all 18 outer macro-cities
+        // while keeping `LinanWestLake` (`LakeResident`) bit-exact & untouched!
+        if identity.is_none()
+            && rc.region != WorldRegionId::LinanWestLake
+            && !has_carried_props
+            && let (Some(meshes), Some(materials)) =
+                (meshes_opt.as_deref_mut(), materials_opt.as_deref_mut())
+        {
+            let pal =
+                pal_cache.get_or_insert_with(|| CarriedPropPalette::from_assets(meshes, materials));
+            spawn_regional_carried_props(&mut commands, root_e, vis.citizen_idx, pal);
+            commands.entity(root_e).insert(RegionalCarriedPropsBound);
+        }
 
         // Bind & play real HM08 skeletal Idle(0) / Walk(1) clips once glTF scene descendants spawn!
         let Some(lib) = hm08_lib.as_ref() else {
@@ -1532,5 +1616,243 @@ pub fn sync_wave1_regional_citizens(
                 }
             }
         }
+    }
+
+    // Wave-7 (`W4`): Toggle & animate carried 3D props across all outer-city `RegionalCitizenLive`
+    // residents visiting `MacroCivicAnnex`es (hiding props while resting/sleeping, bathing, or in latrine stalls).
+    for (prop_vis, mut ptf, mut pvis) in &mut prop_q {
+        let Some(rc) = citizens.get(prop_vis.citizen_idx) else {
+            *pvis = Visibility::Hidden;
+            continue;
+        };
+        let suppress = crate::actors::suppresses_carried_prop(rc.goal);
+        let show = !suppress
+            && rc.carried_prop != jianghu_sim::CarriedPropKind::None
+            && rc.carried_prop == prop_vis.kind;
+        *pvis = if show {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if show {
+            let moving = rc.speed_mm_s > 60;
+            *ptf = compute_carried_prop_transform(prop_vis.kind, rc.gait_phase_u16, moving);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jianghu_core::ContentRegistry;
+    use jianghu_sim::SimWorld;
+
+    #[test]
+    fn mot03_outer_macro_cities_align_mesh_forward_with_velocity_across_all_31_regions() {
+        // Every single region (including all 18 outer macro cities R14..R31) and every heading
+        // around the 360-deg circle must satisfy `cos(mesh_fwd, vel_xz) >= 0.92` (zero crab-walk!).
+        assert_eq!(WorldRegionId::ALL.len(), 31);
+        for region in WorldRegionId::ALL {
+            for step in 0..16u32 {
+                let yaw_u16 = ((step * 4_096) & 0xFFFF) as u16;
+                let yaw_rad = (f32::from(yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+                let vel_dir = Vec2::new(yaw_rad.cos(), yaw_rad.sin());
+                let mesh_fwd = regional_citizen_mesh_forward_xz(region, yaw_u16);
+                let align_cos = mesh_fwd.dot(vel_dir);
+                assert!(
+                    align_cos >= 0.92,
+                    "MOT-03 crab-walk detected in {region:?} at yaw_u16={yaw_u16}: cos={align_cos:.4}"
+                );
+            }
+        }
+
+        // End-to-end ECS verification on outer macro citizens (e.g. WuchangYellowCrane & JingdezhenKiln)
+        let mut world = World::new();
+        let mut sim = SimWorld::new(42, 400, 64, &ContentRegistry::default());
+        assert!(!sim.life_sim.regional_citizens.is_empty());
+        sim.life_sim.regional_citizens[0].region = WorldRegionId::WuchangYellowCrane;
+        sim.life_sim.regional_citizens[0].x_mm = -400_000;
+        sim.life_sim.regional_citizens[0].z_mm = 1_750_000;
+        // Heading due south (+Z, yaw_u16 = 16384 -> vel_dir = (0, +1))
+        sim.life_sim.regional_citizens[0].yaw_u16 = 16_384;
+
+        let e = world
+            .spawn((
+                Wave1RegionalCitizenVis {
+                    citizen_idx: 0,
+                    archetype: 0,
+                    base_y: 8.42,
+                    last_x: -400.0,
+                    last_z: 1_749.5,
+                    anim_bound: false,
+                    last_walking: true,
+                },
+                Transform::from_xyz(-400.0, 8.42, 1_749.5),
+            ))
+            .id();
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(crate::FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: false,
+        });
+
+        world
+            .run_system_cached(sync_wave1_regional_citizens)
+            .expect("sync_wave1_regional_citizens");
+
+        let rot = world.entity(e).get::<Transform>().unwrap().rotation;
+        let fwd = (rot * Vec3::Z).xz().normalize_or_zero();
+        assert!(
+            fwd.dot(Vec2::new(0.0, 1.0)) >= 0.99,
+            "Wuchang citizen walking +Z must face +Z (got {fwd:?})"
+        );
+    }
+
+    #[test]
+    fn w7_outer_macro_citizens_carry_all_props_across_18_cities_with_zero_crab_walk() {
+        use jianghu_sim::{CarriedPropKind as K, LiveActivityGoal as G};
+
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+
+        let mut sim = SimWorld::new(42, 400, 64, &ContentRegistry::default());
+        assert!(sim.life_sim.regional_citizens.len() >= 3);
+
+        // Citizen 0: Wuchang outer macro-city resident hauling `GrainFlourSack` south (+Z)
+        sim.life_sim.regional_citizens[0].region = WorldRegionId::WuchangYellowCrane;
+        sim.life_sim.regional_citizens[0].goal = G::HaulingLogistics;
+        sim.life_sim.regional_citizens[0].carried_prop = K::GrainFlourSack;
+        sim.life_sim.regional_citizens[0].speed_mm_s = 1_200;
+        sim.life_sim.regional_citizens[0].yaw_u16 = 16_384; // due +Z
+
+        // Citizen 1: Chengdu outer macro-city resident fetching water with `WaterBucketYoke`
+        sim.life_sim.regional_citizens[1].region = WorldRegionId::ChengduBrocade;
+        sim.life_sim.regional_citizens[1].goal = G::FetchingWater;
+        sim.life_sim.regional_citizens[1].carried_prop = K::WaterBucketYoke;
+        sim.life_sim.regional_citizens[1].speed_mm_s = 1_100;
+        sim.life_sim.regional_citizens[1].yaw_u16 = 0; // due +X
+
+        // Citizen 2: LinanWestLake resident (`LakeResident`) must stay 100% untouched!
+        sim.life_sim.regional_citizens[2].region = WorldRegionId::LinanWestLake;
+        sim.life_sim.regional_citizens[2].carried_prop = K::WaterBucketYoke;
+        let lake_id = sim.life_sim.regional_citizens[2].id;
+
+        let e_wuchang = world
+            .spawn((
+                Wave1RegionalCitizenVis {
+                    citizen_idx: 0,
+                    archetype: 2,
+                    base_y: 8.42,
+                    last_x: 0.0,
+                    last_z: 0.0,
+                    anim_bound: false,
+                    last_walking: true,
+                },
+                Transform::IDENTITY,
+                Visibility::Visible,
+            ))
+            .id();
+        let e_chengdu = world
+            .spawn((
+                Wave1RegionalCitizenVis {
+                    citizen_idx: 1,
+                    archetype: 0,
+                    base_y: 3.22,
+                    last_x: 0.0,
+                    last_z: 0.0,
+                    anim_bound: false,
+                    last_walking: true,
+                },
+                Transform::IDENTITY,
+                Visibility::Visible,
+            ))
+            .id();
+        let e_lake = world
+            .spawn((
+                Wave1RegionalCitizenVis {
+                    citizen_idx: 2,
+                    archetype: 1,
+                    base_y: 1.50,
+                    last_x: 0.0,
+                    last_z: 0.0,
+                    anim_bound: false,
+                    last_walking: false,
+                },
+                LakeResident::new(lake_id, None),
+                Transform::IDENTITY,
+                Visibility::Visible,
+            ))
+            .id();
+
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(crate::FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: false,
+        });
+
+        let mut sched = Schedule::default();
+        sched.add_systems(sync_wave1_regional_citizens);
+        // Pass 1 lazily attaches the 9 sculpted carried-prop assemblies; pass 2 toggles visibility & transforms!
+        sched.run(&mut world);
+        sched.run(&mut world);
+
+        assert!(
+            world
+                .entity(e_wuchang)
+                .contains::<RegionalCarriedPropsBound>()
+        );
+        assert!(
+            world
+                .entity(e_chengdu)
+                .contains::<RegionalCarriedPropsBound>()
+        );
+        assert!(
+            !world.entity(e_lake).contains::<RegionalCarriedPropsBound>(),
+            "LinanWestLake LakeResident must remain bit-exact untouched"
+        );
+
+        let visible_props: Vec<(usize, K)> = world
+            .query::<(&RegionalCarriedPropVisual, &Visibility)>()
+            .iter(&world)
+            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .map(|(p, _)| (p.citizen_idx, p.kind))
+            .collect();
+        assert_eq!(visible_props.len(), 2);
+        assert!(visible_props.contains(&(0, K::GrainFlourSack)));
+        assert!(visible_props.contains(&(1, K::WaterBucketYoke)));
+
+        // Switching citizen 0 to `SleepingIndoors` and citizen 1 to `BathingWashing` hides their carried props!
+        world.resource_mut::<SimRes>().0.life_sim.regional_citizens[0].goal = G::SleepingIndoors;
+        sched.run(&mut world);
+        let visible_after_sleep: Vec<(usize, K)> = world
+            .query::<(&RegionalCarriedPropVisual, &Visibility)>()
+            .iter(&world)
+            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .map(|(p, _)| (p.citizen_idx, p.kind))
+            .collect();
+        assert_eq!(visible_after_sleep, vec![(1, K::WaterBucketYoke)]);
+
+        world.resource_mut::<SimRes>().0.life_sim.regional_citizens[1].goal = G::BathingWashing;
+        sched.run(&mut world);
+        let visible_after_bath = world
+            .query::<(&RegionalCarriedPropVisual, &Visibility)>()
+            .iter(&world)
+            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .count();
+        assert_eq!(
+            visible_after_bath, 0,
+            "BathingWashing must suppress carried props so buckets never clip steam tubs"
+        );
+
+        // Confirm universal `+FRAC_PI_2 - yaw` alignment remains crab-walk free (`cos >= 0.99`)
+        let wuchang_fwd = (world.entity(e_wuchang).get::<Transform>().unwrap().rotation * Vec3::Z)
+            .xz()
+            .normalize_or_zero();
+        let chengdu_fwd = (world.entity(e_chengdu).get::<Transform>().unwrap().rotation * Vec3::Z)
+            .xz()
+            .normalize_or_zero();
+        assert!(wuchang_fwd.dot(Vec2::new(0.0, 1.0)) >= 0.99);
+        assert!(chengdu_fwd.dot(Vec2::new(1.0, 0.0)) >= 0.99);
     }
 }

@@ -66,13 +66,13 @@
     },
     {
       "file": "m85_oiled_paper_umbrella.glb",
-      "bytes": 370104,
-      "triangles": 840,
+      "bytes": 423328,
+      "triangles": 2116,
       "has_tangents": true,
       "y_min": 0,
-      "width_m": 0.926,
+      "width_m": 0.92,
       "height_m": 0.945,
-      "depth_m": 0.926
+      "depth_m": 0.92
     },
     {
       "file": "m85_song_pipa_lute.glb",

@@ -17,10 +17,10 @@ use bevy::{
 use jianghu_core::{Faction, UiLocale};
 use jianghu_sim::{AI_DEAD, SimWorld, festivals::eval_lantern_boat_deck_mm};
 use jianghu_world::{
-    CulturalArchetype, FloorStyle, GEO_OASIS_CX_M, GEO_OASIS_CZ_M, RegionPackDescriptor,
-    RegionRegistry, RegionalClimate, SettlementScene, VenueArchetype, WorldRegionId,
-    build_macro_city_interior, linan, outer_boss_spec_for_region, qinghe, river_center_z,
-    river_half_width, sample_continent_ground_height_m, sample_imperial_road,
+    CivicVenueKind, CulturalArchetype, FloorStyle, GEO_OASIS_CX_M, GEO_OASIS_CZ_M,
+    RegionPackDescriptor, RegionRegistry, RegionalClimate, SettlementScene, VenueArchetype,
+    WorldRegionId, build_macro_city_interior, linan, outer_boss_spec_for_region, qinghe,
+    river_center_z, river_half_width, sample_continent_ground_height_m, sample_imperial_road,
     secret_crypt_entrance_for_region,
 };
 
@@ -44,6 +44,8 @@ const VIEW_ASPECT: f32 = VIEW_W_PX / VIEW_H_PX;
 
 const ARROW_SIZE_PX: f32 = 20.0;
 const MARKER_CAP: usize = 22;
+const CIVIC_PIN_CAP: usize = 12;
+const CIVIC_PIN_SIZE_PX: f32 = 13.0;
 
 const CORE_SIDE: i32 = 1024;
 const CORE_MM_PER_PX: i32 = 500; // 512 m x 512 m (±256 m covering all R01–R13)
@@ -1705,6 +1707,114 @@ pub(super) struct MinimapArrow;
 #[derive(Component)]
 pub(super) struct MinimapPin(usize);
 
+/// Wave-7 (`W5`): Crisp Song cartographic single-glyph civic venue stamp (`宿`/`厕`/`浴`/`戏`/`磨`/`布`/`医`/`仓`)
+/// driven directly from `SettlementScene::civic_venues`.
+#[derive(Component)]
+pub(super) struct MinimapCivicPin(usize);
+
+#[derive(Component)]
+pub(super) struct MinimapCivicGlyph(usize);
+
+fn civic_pin_priority_and_color(kind: CivicVenueKind) -> (u8, Color) {
+    match kind {
+        CivicVenueKind::HousingDwelling => (0, Color::srgba(0.68, 0.44, 0.22, 0.94)), // 宿
+        CivicVenueKind::PublicLatrine | CivicVenueKind::MacroSanitationAnnex => {
+            (1, Color::srgba(0.24, 0.54, 0.50, 0.94)) // 厕
+        }
+        CivicVenueKind::PublicBathhouse => (2, Color::srgba(0.20, 0.50, 0.64, 0.94)), // 浴
+        CivicVenueKind::OperaTheater | CivicVenueKind::MacroLeisureStageAnnex => {
+            (3, Color::srgba(0.74, 0.24, 0.20, 0.94)) // 戏
+        }
+        CivicVenueKind::WatermillGranary | CivicVenueKind::MacroSupplyDepotAnnex => {
+            (4, Color::srgba(0.64, 0.48, 0.20, 0.94)) // 磨 / 仓
+        }
+        CivicVenueKind::TextileWorkshop => (5, Color::srgba(0.32, 0.42, 0.68, 0.94)), // 布
+        CivicVenueKind::ApothecaryClinic => (6, Color::srgba(0.24, 0.56, 0.36, 0.94)), // 医
+        CivicVenueKind::TavernInn => (7, Color::srgba(0.76, 0.42, 0.18, 0.94)),       // 酒
+        CivicVenueKind::BlacksmithSmithy => (8, Color::srgba(0.46, 0.36, 0.32, 0.92)), // 铁
+        CivicVenueKind::SixDoorsYamen => (9, Color::srgba(0.26, 0.44, 0.64, 0.92)),   // 衙
+        CivicVenueKind::ScholarAcademy => (10, Color::srgba(0.34, 0.50, 0.42, 0.92)), // 书
+        CivicVenueKind::CanalWharf => (11, Color::srgba(0.28, 0.54, 0.60, 0.92)),     // 渡
+        CivicVenueKind::WashWell => (12, Color::srgba(0.24, 0.58, 0.58, 0.92)),       // 井
+        CivicVenueKind::MacroCutawayHall => (13, Color::srgba(0.70, 0.52, 0.22, 0.92)), // 阁
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct CivicPinEntry {
+    pub(super) kind: CivicVenueKind,
+    pub(super) glyph_zh: &'static str,
+    pub(super) prio: u8,
+    pub(super) offset_px: Vec2,
+    pub(super) dist_sq: f32,
+}
+
+#[derive(Default)]
+pub(super) struct MinimapCivicPinSet(pub(super) Vec<CivicPinEntry>);
+
+impl MinimapCivicPinSet {
+    pub(super) fn collect_from_scene(
+        &mut self,
+        scene: &SettlementScene,
+        active_region: WorldRegionId,
+        inside_tomb: bool,
+        center_mm: (i32, i32),
+        half_x_mm: f32,
+        half_z_mm: f32,
+    ) {
+        self.0.clear();
+        if inside_tomb {
+            return;
+        }
+        let half_w = VIEW_W_PX * 0.5 - 7.5;
+        let half_h = VIEW_H_PX * 0.5 - 7.5;
+        let mut cands: Vec<CivicPinEntry> = Vec::new();
+        for v in &scene.civic_venues {
+            let region_ok = if active_region.is_continent_macro() {
+                v.region == active_region
+            } else {
+                !v.region.is_continent_macro()
+            };
+            if !region_ok {
+                continue;
+            }
+            let offset_px = Vec2::new(
+                (v.anchor_x_mm - center_mm.0) as f32 / half_x_mm.max(1.0) * (VIEW_W_PX * 0.5),
+                (v.anchor_z_mm - center_mm.1) as f32 / half_z_mm.max(1.0) * (VIEW_H_PX * 0.5),
+            );
+            if offset_px.x.abs() > half_w || offset_px.y.abs() > half_h {
+                continue;
+            }
+            let (prio, _) = civic_pin_priority_and_color(v.kind);
+            cands.push(CivicPinEntry {
+                kind: v.kind,
+                glyph_zh: v.kind.minimap_glyph_zh(),
+                prio,
+                offset_px,
+                dist_sq: offset_px.length_squared(),
+            });
+        }
+        cands.sort_by(|a, b| {
+            a.prio
+                .cmp(&b.prio)
+                .then_with(|| a.dist_sq.total_cmp(&b.dist_sq))
+        });
+        for c in cands {
+            if self.0.len() >= CIVIC_PIN_CAP {
+                break;
+            }
+            if self
+                .0
+                .iter()
+                .any(|e| e.offset_px.distance_squared(c.offset_px) < 169.0)
+            {
+                continue;
+            }
+            self.0.push(c);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum PinKind {
     PierBoat,
@@ -2019,6 +2129,33 @@ pub(super) fn spawn(
                             Visibility::Hidden,
                         ));
                     }
+                    // Wave-7 (`W5`): Crisp Song cartographic single-glyph civic venue stamps
+                    for i in (0..CIVIC_PIN_CAP).rev() {
+                        vp.spawn((
+                            MinimapCivicPin(i),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                width: px(CIVIC_PIN_SIZE_PX),
+                                height: px(CIVIC_PIN_SIZE_PX),
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(2.5)),
+                                ..default()
+                            },
+                            BorderColor::all(Color::srgba(0.06, 0.08, 0.08, 0.92)),
+                            BackgroundColor(Color::NONE),
+                            Visibility::Hidden,
+                        ))
+                        .with_children(|pin| {
+                            pin.spawn((
+                                MinimapCivicGlyph(i),
+                                Text::new(""),
+                                font_px(title_font, 8.2),
+                                TextColor(CREAM),
+                            ));
+                        });
+                    }
                     // Live rotating player directional chevron
                     vp.spawn((
                         MinimapArrow,
@@ -2057,9 +2194,30 @@ pub(super) fn update(
     mut images: ResMut<Assets<Image>>,
     mut charts: ResMut<MinimapCharts>,
     mut paper: Query<&mut ImageNode, With<MinimapPaper>>,
-    mut title: Query<&mut Text, (With<MinimapTitle>, Without<MinimapNorthGlyph>)>,
-    mut north: Query<&mut Text, (With<MinimapNorthGlyph>, Without<MinimapTitle>)>,
-    mut arrow: Query<(&mut Node, &mut UiTransform), (With<MinimapArrow>, Without<MinimapPin>)>,
+    mut title: Query<
+        &mut Text,
+        (
+            With<MinimapTitle>,
+            Without<MinimapNorthGlyph>,
+            Without<MinimapCivicGlyph>,
+        ),
+    >,
+    mut north: Query<
+        &mut Text,
+        (
+            With<MinimapNorthGlyph>,
+            Without<MinimapTitle>,
+            Without<MinimapCivicGlyph>,
+        ),
+    >,
+    mut arrow: Query<
+        (&mut Node, &mut UiTransform),
+        (
+            With<MinimapArrow>,
+            Without<MinimapPin>,
+            Without<MinimapCivicPin>,
+        ),
+    >,
     mut marks: Query<
         (
             &MinimapPin,
@@ -2067,9 +2225,23 @@ pub(super) fn update(
             &mut Node,
             &mut BackgroundColor,
         ),
-        Without<MinimapArrow>,
+        (Without<MinimapArrow>, Without<MinimapCivicPin>),
+    >,
+    mut civic_pins: Query<
+        (
+            &MinimapCivicPin,
+            &mut Visibility,
+            &mut Node,
+            &mut BackgroundColor,
+        ),
+        (Without<MinimapArrow>, Without<MinimapPin>),
+    >,
+    mut civic_glyphs: Query<
+        (&MinimapCivicGlyph, &mut Text),
+        (Without<MinimapTitle>, Without<MinimapNorthGlyph>),
     >,
     mut pins: Local<MinimapPinSet>,
+    mut civic_set: Local<MinimapCivicPinSet>,
 ) {
     if !ui.compass() {
         return;
@@ -2155,6 +2327,35 @@ pub(super) fn update(
             node.width = px(size.x);
             node.height = px(size.y);
             node.border_radius = radius;
+        }
+    }
+
+    civic_set.collect_from_scene(
+        &w.scene,
+        region,
+        inside_tomb,
+        center_mm,
+        half_x_mm,
+        actual_half_z_mm,
+    );
+    for (id, mut vis, mut node, mut bg) in &mut civic_pins {
+        let Some(c) = civic_set.0.get(id.0) else {
+            vis.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        vis.set_if_neq(Visibility::Inherited);
+        let (_, color) = civic_pin_priority_and_color(c.kind);
+        let x = px(VIEW_W_PX * 0.5 + c.offset_px.x - CIVIC_PIN_SIZE_PX * 0.5);
+        let y = px(VIEW_H_PX * 0.5 + c.offset_px.y - CIVIC_PIN_SIZE_PX * 0.5);
+        bg.set_if_neq(BackgroundColor(color));
+        if node.left != x || node.top != y {
+            node.left = x;
+            node.top = y;
+        }
+    }
+    for (id, mut txt) in &mut civic_glyphs {
+        if let Some(c) = civic_set.0.get(id.0) {
+            set_text_if_changed(&mut txt, c.glyph_zh);
         }
     }
 }
@@ -2406,5 +2607,105 @@ mod tests {
             !pins.0.iter().any(|p| p.kind == PinKind::Horse),
             "currently mounted horse should not duplicate a Horse pin under the player"
         );
+    }
+
+    #[test]
+    fn w7_minimap_civic_venue_pins_render_song_glyphs_from_scene_with_zero_overlaps() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        assert!(
+            !scene.civic_venues.is_empty(),
+            "SettlementScene::civic_venues must be populated"
+        );
+
+        let mut observed_glyphs = HashSet::new();
+        // Sample across Qinghe north residential, Artisan Lane, south watermill/bathhouse, south theater/latrine, and Wuchang outer city
+        let probes = [
+            (
+                WorldRegionId::QingheTown,
+                (-8_000, -24_000),
+                32_000.0,
+                26_500.0,
+            ),
+            (
+                WorldRegionId::QingheTown,
+                (36_000, -8_000),
+                32_000.0,
+                26_500.0,
+            ),
+            (
+                WorldRegionId::QingheTown,
+                (-20_000, 32_000),
+                32_000.0,
+                26_500.0,
+            ),
+            (
+                WorldRegionId::QingheTown,
+                (46_000, 36_000),
+                32_000.0,
+                26_500.0,
+            ),
+            (
+                WorldRegionId::WuchangYellowCrane,
+                descriptor_for_region(WorldRegionId::WuchangYellowCrane).anchor_mm,
+                54_000.0,
+                44_000.0,
+            ),
+        ];
+        let mut civic = MinimapCivicPinSet::default();
+        for (region, center, hx, hz) in probes {
+            civic.collect_from_scene(&scene, region, false, center, hx, hz);
+            assert!(
+                !civic.0.is_empty(),
+                "expected civic venue pins for {region:?} around {center:?}"
+            );
+            assert!(civic.0.len() <= CIVIC_PIN_CAP);
+            for (i, pin) in civic.0.iter().enumerate() {
+                assert_eq!(pin.glyph_zh, pin.kind.minimap_glyph_zh());
+                observed_glyphs.insert(pin.glyph_zh);
+                for other in &civic.0[(i + 1)..] {
+                    assert!(
+                        pin.offset_px.distance_squared(other.offset_px) >= 168.9,
+                        "minimap civic pins must not overlap: {:?} vs {:?}",
+                        pin,
+                        other
+                    );
+                }
+            }
+        }
+        for required in ["宿", "厕", "浴", "戏", "磨", "布", "医", "仓"] {
+            assert!(
+                observed_glyphs.contains(required),
+                "expected Song cartographic civic glyph `{required}` across Qinghe + outer city probes, got {observed_glyphs:?}"
+            );
+        }
+
+        // Subterranean tomb mode must hide surface civic venue pins cleanly
+        civic.collect_from_scene(
+            &scene,
+            WorldRegionId::QingheTown,
+            true,
+            (0, 0),
+            32_000.0,
+            26_500.0,
+        );
+        assert!(civic.0.is_empty());
+
+        // Verify ECS Schedule::initialize zero-B0001 query conflict on `minimap::update`
+        let mut world = World::new();
+        let sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        let mut images = Assets::<Image>::default();
+        let charts = MinimapCharts::new(&mut images, &sim.scene);
+        world.insert_resource(crate::SimRes(sim));
+        world.insert_resource(Presentation::default());
+        world.insert_resource(ActiveUiLocale::default());
+        world.insert_resource(images);
+        world.insert_resource(charts);
+
+        let mut schedule = Schedule::default();
+        schedule.add_systems(update);
+        schedule
+            .initialize(&mut world)
+            .expect("minimap::update must initialize with 0 B0001 query conflicts");
     }
 }

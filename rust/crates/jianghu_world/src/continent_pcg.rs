@@ -406,25 +406,32 @@ pub fn east_west_imperial_road_z(x_m: f32) -> f32 {
     20.0 + fade * ((x_m * 0.0038).sin() * 52.0 - (x_m * 0.0095).cos() * 16.0)
 }
 
-/// Distance (in meters) and tangent angle (radians, `atan2(dz, dx)`) to the nearest Song Imperial Post-Road.
+/// Distance (in meters) and tangent angle (radians, `atan2(dz, dx)`) to the nearest Song Imperial
+/// Post-Road (including both N-S/E-W trunk axes and all 18-city cubic-Hermite `ContinentWaygraph` spurs).
 #[inline]
 pub fn sample_imperial_road(x_m: f32, z_m: f32) -> (f32, f32) {
     let ns_x = north_south_imperial_road_x(z_m);
     let d_ns = (x_m - ns_x).abs();
     let ew_z = east_west_imperial_road_z(x_m);
     let d_ew = (z_m - ew_z).abs();
-    if d_ns <= d_ew {
+    let (mut best_d, mut best_yaw) = if d_ns <= d_ew {
         let dx_dz = (north_south_imperial_road_x(z_m + 2.0)
             - north_south_imperial_road_x(z_m - 2.0))
             * 0.25;
-        let yaw = 1.0_f32.atan2(dx_dz);
-        (d_ns, yaw)
+        (d_ns, 1.0_f32.atan2(dx_dz))
     } else {
         let dz_dx =
             (east_west_imperial_road_z(x_m + 2.0) - east_west_imperial_road_z(x_m - 2.0)) * 0.25;
-        let yaw = dz_dx.atan2(1.0);
-        (d_ew, yaw)
+        (d_ew, dz_dx.atan2(1.0))
+    };
+
+    if let Some(spur) = crate::horizon_waygraph::sample_spur_road(x_m, z_m)
+        && spur.dist_m < best_d
+    {
+        best_d = spur.dist_m;
+        best_yaw = spur.yaw_rad;
     }
+    (best_d, best_yaw)
 }
 
 /// Finds the nearest regional `HeroStampDef` outside the core Qinghe Hero Hub (`index >= 1`).
@@ -502,25 +509,27 @@ fn finish_height(seed: u64, x_m: f32, z_m: f32, mut elev: f32) -> f32 {
         max_abs,
     );
 
-    // Gentle Imperial Post-Road grade smoothing so roads stay rideable on horseback
-    let (road_d, _) = sample_imperial_road(x_m, z_m);
-    if road_d < 14.0 {
-        let road_w = 1.0 - smoothstep(4.2, 14.0, road_d);
-        // Clamp steep mountain spikes along imperial highways to gentle rolling pass grades
-        let target_road_h = elev.min(24.0) * 0.65 + 0.15;
-        elev = elev * (1.0 - road_w * 0.65) + target_road_h * (road_w * 0.65);
+    // 1. Exact inner pad return for all 18 outer macro cities (bit-exact with `macro_expansion_pad_elev`)
+    for stamp in &SONG_HERO_STAMPS[1..] {
+        if stamp.kind == StampKind::MacroExpansionRegion {
+            let d = (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m);
+            if d <= stamp.plateau_radius_m {
+                return macro_pad_height(stamp.id);
+            }
+        }
     }
 
-    // Flatten architectural pads at regional Hero Stamps (villages, tea-sheds, ferries, hidden tombs, Wave-1 macro-regions)
+    // 2. Part intervening karst/mesa ridges along long-horizon monument sightline cones (`B2`)
+    elev = crate::horizon_waygraph::apply_parted_sightline_corridors(x_m, z_m, elev);
+
+    // 3. Flatten architectural pads & outer skirts at regional Hero Stamps (applied BEFORE spur
+    //    highway grading so the 18-city pre-relaxed highway roadbed retains strict <= 10 deg authority!)
     for stamp in &SONG_HERO_STAMPS[1..] {
         let d = (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m);
         if stamp.kind == StampKind::MacroExpansionRegion {
             let outer = stamp.plateau_radius_m + 280.0;
             if d < outer {
                 let target_h = macro_pad_height(stamp.id);
-                if d <= stamp.plateau_radius_m {
-                    return target_h;
-                }
                 let pad_w = 1.0 - smoothstep(stamp.plateau_radius_m, outer, d);
                 elev = elev * (1.0 - pad_w) + target_h * pad_w;
             }
@@ -528,15 +537,41 @@ fn finish_height(seed: u64, x_m: f32, z_m: f32, mut elev: f32) -> f32 {
             let outer = stamp.plateau_radius_m + 18.0;
             if d < outer {
                 let pad_w = 1.0 - smoothstep(stamp.plateau_radius_m * 0.65, outer, d);
-                let center_h = sample_song_macro_geology(
-                    seed,
-                    stamp.center_x_m.round() as i32,
-                    stamp.center_z_m.round() as i32,
-                )
-                .elevation_m
-                .clamp(0.4, 22.0);
+                let center_h = if let Some(sp) =
+                    crate::horizon_waygraph::sample_spur_road(stamp.center_x_m, stamp.center_z_m)
+                    && sp.dist_m <= 16.0
+                {
+                    sp.target_elev_m
+                } else {
+                    sample_song_macro_geology(
+                        seed,
+                        stamp.center_x_m.round() as i32,
+                        stamp.center_z_m.round() as i32,
+                    )
+                    .elevation_m
+                    .clamp(0.4, 22.0)
+                };
                 elev = elev * (1.0 - pad_w) + center_h * pad_w;
             }
+        }
+    }
+
+    // 4. Longitudinal <= 10 deg highway grade & bridge embankment smoothing across all 18-city spurs (`B4`)
+    if let Some(spur) = crate::horizon_waygraph::sample_spur_road(x_m, z_m) {
+        let outer_w = if spur.over_bridge { 11.5 } else { 30.0 };
+        if spur.dist_m < outer_w {
+            let w = 1.0 - smoothstep(8.0, outer_w, spur.dist_m);
+            elev = elev * (1.0 - w) + spur.target_elev_m * w;
+        }
+    } else {
+        // Legacy N-S / E-W trunk post-road grade smoothing outside spur corridors
+        let ns_d = (x_m - north_south_imperial_road_x(z_m)).abs();
+        let ew_d = (z_m - east_west_imperial_road_z(x_m)).abs();
+        let trunk_d = ns_d.min(ew_d);
+        if trunk_d < 14.0 {
+            let road_w = 1.0 - smoothstep(4.2, 14.0, trunk_d);
+            let target_road_h = elev.min(24.0) * 0.65 + 0.15;
+            elev = elev * (1.0 - road_w * 0.65) + target_road_h * (road_w * 0.65);
         }
     }
 
@@ -752,6 +787,47 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
                 length_m: 8.6,
                 width_m: 6.4,
             });
+        }
+    }
+    // Also place paved `官道` flagstones projected directly onto 18-city `ContinentWaygraph` spur
+    // highway centerlines (`V5a`: zero grid stair-stepping, smooth `9.2 m × 6.6 m` overlapping ribbon).
+    if macro_expansion_pad_elev(center_x, center_z).is_none() {
+        let max_x = origin_x_m + CONTINENT_CHUNK_M as f32;
+        let max_z = origin_z_m + CONTINENT_CHUNK_M as f32;
+        for gz in 0..6 {
+            for gx in 0..6 {
+                let px = origin_x_m + 2.0 + gx as f32 * 4.0;
+                let pz = origin_z_m + 2.0 + gz as f32 * 4.0;
+                if let Some(spur) = crate::horizon_waygraph::sample_spur_road(px, pz)
+                    && spur.dist_m <= 4.5
+                {
+                    let qx = spur.closest_x_m;
+                    let qz = spur.closest_z_m;
+                    if qx < origin_x_m
+                        || qx >= max_x
+                        || qz < origin_z_m
+                        || qz >= max_z
+                        || qx.abs().max(qz.abs()) <= HERO_HUB_HALF_M as f32 + 1.0
+                        || macro_expansion_pad_elev(qx, qz).is_some()
+                    {
+                        continue;
+                    }
+                    if !road_slabs
+                        .iter()
+                        .any(|r| (r.x_m - qx).hypot(r.z_m - qz) < 5.6)
+                    {
+                        let y = sample_continent_ground_height_m(seed, qx, qz);
+                        road_slabs.push(ChunkRoadSlab {
+                            x_m: qx,
+                            y_m: y,
+                            z_m: qz,
+                            yaw_rad: spur.yaw_rad,
+                            length_m: 9.2,
+                            width_m: 6.6,
+                        });
+                    }
+                }
+            }
         }
     }
 
@@ -1052,7 +1128,7 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
             continue;
         }
         let (rd, _) = sample_imperial_road(tx, tz);
-        if rd < 5.6 {
+        if rd < 10.5 {
             continue;
         }
         let tx_mm = (tx * 1_000.0).round() as i32;
@@ -1131,7 +1207,7 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
             continue;
         }
         let (rd, _) = sample_imperial_road(rx, rz);
-        if rd < 5.0 {
+        if rd < 6.0 {
             continue;
         }
         // M102: Suppress any continent-PCG pebble/boulder inside all 18 outer macro architectural pads
@@ -1211,7 +1287,7 @@ pub fn sample_unsuppressed_continent_pebbles_mm(
             continue;
         }
         let (rd, _) = sample_imperial_road(rx, rz);
-        if rd < 5.0 {
+        if rd < 6.0 {
             continue;
         }
         out.push(crate::macro_interiors::PebbleCandidateMm {
@@ -1220,6 +1296,195 @@ pub fn sample_unsuppressed_continent_pebbles_mm(
         });
     }
     out
+}
+
+/// Fast $O(1)$ deterministic structure collision AABB generator (`[min_x_mm, max_x_mm, min_z_mm, max_z_mm]`)
+/// for Ring 0/1 chunk `(cx, cz)`, avoiding full `7×7` terrain mesh / tree / rock synthesis during 60 Hz physics (`B7`).
+pub fn continent_chunk_structure_aabbs_mm(seed: u64, cx: i32, cz: i32) -> Vec<[i32; 4]> {
+    if is_chunk_inside_hero_hub(cx, cz) {
+        return Vec::new();
+    }
+    let origin_x_m = (cx * CONTINENT_CHUNK_M) as f32;
+    let origin_z_m = (cz * CONTINENT_CHUNK_M) as f32;
+    let center_x = origin_x_m + CONTINENT_CHUNK_M as f32 * 0.5;
+    let center_z = origin_z_m + CONTINENT_CHUNK_M as f32 * 0.5;
+    if macro_expansion_pad_elev(center_x, center_z).is_some() {
+        return Vec::new();
+    }
+
+    let chunk_seed =
+        mix_u64(seed ^ (u64::from(cx as u32) << 32) ^ u64::from(cz as u32) ^ 0x504E_67C0_u64);
+    let mut aabbs = Vec::new();
+    let mut push_structure = |kind: ChunkStructureKind, x_m: f32, z_m: f32, scale: f32| {
+        let xm = (x_m * 1_000.0).round() as i32;
+        let zm = (z_m * 1_000.0).round() as i32;
+        let s_bps = (scale * 1_000.0).round() as i32;
+        match kind {
+            ChunkStructureKind::RuralFarmhouse => {
+                let hw = (3_600 * s_bps) / 1_000;
+                let hd = (2_900 * s_bps) / 1_000;
+                aabbs.push([xm - hw, xm + hw, zm - hd, zm + hd]);
+            }
+            ChunkStructureKind::WaysideTeaShed => {
+                let hw = (2_400 * s_bps) / 1_000;
+                let hd = (2_200 * s_bps) / 1_000;
+                aabbs.push([xm - hw, xm + hw, zm - hd, zm + hd]);
+            }
+            ChunkStructureKind::FrontierWatchtower => {
+                let hw = (2_600 * s_bps) / 1_000;
+                aabbs.push([xm - hw, xm + hw, zm - hw, zm + hw]);
+            }
+            ChunkStructureKind::HiddenTombEntrance => {
+                let hw = (2_500 * s_bps) / 1_000;
+                let hd = (2_300 * s_bps) / 1_000;
+                aabbs.push([xm - hw, xm + hw, zm - hd, zm + hd]);
+            }
+            ChunkStructureKind::StoneMilestone => {
+                let hw = (480 * s_bps) / 1_000;
+                aabbs.push([xm - hw, xm + hw, zm - hw, zm + hw]);
+            }
+            ChunkStructureKind::StonePaifang => {
+                // Split stone archway into left/right pillars so the central carriageway stays open!
+                let pier_off = (2_450 * s_bps) / 1_000;
+                let pier_r = (520 * s_bps) / 1_000;
+                aabbs.push([
+                    xm - pier_off - pier_r,
+                    xm - pier_off + pier_r,
+                    zm - pier_r,
+                    zm + pier_r,
+                ]);
+                aabbs.push([
+                    xm + pier_off - pier_r,
+                    xm + pier_off + pier_r,
+                    zm - pier_r,
+                    zm + pier_r,
+                ]);
+            }
+            ChunkStructureKind::TimberDock => {
+                // Walkable pier deck — not a solid blocker
+            }
+        }
+    };
+
+    let mut matched_stamp = false;
+    for stamp in &SONG_HERO_STAMPS[1..] {
+        if stamp.center_x_m >= origin_x_m
+            && stamp.center_x_m < origin_x_m + CONTINENT_CHUNK_M as f32
+            && stamp.center_z_m >= origin_z_m
+            && stamp.center_z_m < origin_z_m + CONTINENT_CHUNK_M as f32
+        {
+            matched_stamp = true;
+            match stamp.kind {
+                StampKind::WaysideTeaShed => {
+                    push_structure(
+                        ChunkStructureKind::WaysideTeaShed,
+                        stamp.center_x_m,
+                        stamp.center_z_m,
+                        1.08,
+                    );
+                    push_structure(
+                        ChunkStructureKind::StoneMilestone,
+                        stamp.center_x_m - 6.5,
+                        stamp.center_z_m - 3.5,
+                        1.0,
+                    );
+                }
+                StampKind::RuralSongVillage => {
+                    push_structure(
+                        ChunkStructureKind::RuralFarmhouse,
+                        stamp.center_x_m - 4.5,
+                        stamp.center_z_m - 4.0,
+                        1.05,
+                    );
+                    push_structure(
+                        ChunkStructureKind::RuralFarmhouse,
+                        stamp.center_x_m + 5.8,
+                        stamp.center_z_m + 3.6,
+                        0.96,
+                    );
+                    push_structure(
+                        ChunkStructureKind::StonePaifang,
+                        stamp.center_x_m,
+                        stamp.center_z_m + 8.5,
+                        0.95,
+                    );
+                }
+                StampKind::HiddenTombEntrance => {
+                    push_structure(
+                        ChunkStructureKind::HiddenTombEntrance,
+                        stamp.center_x_m,
+                        stamp.center_z_m,
+                        1.15,
+                    );
+                }
+                StampKind::RiverFerryWharf => {
+                    push_structure(
+                        ChunkStructureKind::WaysideTeaShed,
+                        stamp.center_x_m - 7.0,
+                        stamp.center_z_m - 4.5,
+                        0.95,
+                    );
+                }
+                StampKind::ImperialPostStation
+                | StampKind::FrontierWatchPass
+                | StampKind::DesertCaravanserai => {
+                    push_structure(
+                        ChunkStructureKind::FrontierWatchtower,
+                        stamp.center_x_m - 5.5,
+                        stamp.center_z_m - 4.5,
+                        1.05,
+                    );
+                    push_structure(
+                        ChunkStructureKind::RuralFarmhouse,
+                        stamp.center_x_m + 5.2,
+                        stamp.center_z_m + 2.5,
+                        1.08,
+                    );
+                }
+                StampKind::HandcraftedHeroHub | StampKind::MacroExpansionRegion => {}
+            }
+            break;
+        }
+    }
+
+    if !matched_stamp {
+        let center_geo =
+            sample_song_macro_geology(seed, center_x.round() as i32, center_z.round() as i32);
+        let (road_center_d, _) = sample_imperial_road(center_x, center_z);
+        if !center_geo.is_water && center_geo.elevation_m < 145.0 {
+            let roll = hash_f32(chunk_seed, 0xA110);
+            if (7.5..=18.0).contains(&road_center_d) {
+                if roll < 0.22 {
+                    let px = center_x + (hash_f32(chunk_seed, 0xA111) - 0.5) * 6.0;
+                    let pz = center_z + (hash_f32(chunk_seed, 0xA112) - 0.5) * 6.0;
+                    let (rd, _) = sample_imperial_road(px, pz);
+                    if rd >= 6.8 && px.abs().max(pz.abs()) > HERO_HUB_HALF_M as f32 + 10.0 {
+                        let kind = if roll < 0.09 {
+                            ChunkStructureKind::WaysideTeaShed
+                        } else {
+                            ChunkStructureKind::RuralFarmhouse
+                        };
+                        let sc = 0.94 + hash_f32(chunk_seed, 0xA113) * 0.14;
+                        push_structure(kind, px, pz, sc);
+                    }
+                } else if roll < 0.42 {
+                    push_structure(ChunkStructureKind::StoneMilestone, center_x, center_z, 1.0);
+                }
+            } else if road_center_d > 26.0 && roll < 0.035 && center_geo.elevation_m > 12.0 {
+                push_structure(
+                    ChunkStructureKind::HiddenTombEntrance,
+                    center_x,
+                    center_z,
+                    1.0,
+                );
+            } else if road_center_d > 18.0 && roll > 0.88 && center_geo.elevation_m < 65.0 {
+                let sc = 0.92 + hash_f32(chunk_seed, 0xB220) * 0.16;
+                push_structure(ChunkStructureKind::RuralFarmhouse, center_x, center_z, sc);
+            }
+        }
+    }
+
+    aabbs
 }
 
 #[cfg(test)]

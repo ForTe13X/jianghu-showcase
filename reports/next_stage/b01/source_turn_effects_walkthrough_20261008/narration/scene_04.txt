@@ -1,1 +1,0 @@
-The third chance roll passes and adds forty, reaching one hundred. This attempt applies the control effect, then resets the toughness meter to zero. The selected two legacy turn duration maps to sixty realtime ticks at the current thirty tick cadence.

@@ -1,1 +1,0 @@
-The first trace removes the target's Jin'gang bodyguard source identity. Its first Benlei copy has a target condition, so the playback avoids that card. The second Benlei copy stays unconditional. The reducer's focused test also verifies that the conditional copy is rejected when its selected target lacks the exact source status.

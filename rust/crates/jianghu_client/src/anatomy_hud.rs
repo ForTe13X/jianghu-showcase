@@ -18,7 +18,10 @@ use bevy::{
     prelude::*,
     text::{FontSize, FontSource},
 };
-use jianghu_sim::{LIVING_RESIDENT_COUNT, SongShichenBudget};
+use jianghu_sim::{
+    CarriedPropKind, CarrierOrderStatus, HOUSEHOLD_PANTRY_COUNT, LIVING_RESIDENT_COUNT, SectorKind,
+    SongShichenBudget, SupplyCommodity, SupplyVenueId,
+};
 
 use crate::{
     SimRes, biomech_v11::SongBiomechV11Telemetry, character_ui::CharacterDrawerState,
@@ -75,6 +78,33 @@ fn ascii_gauge(pct_0_100: u16) -> String {
     }
     s.push(']');
     s
+}
+
+fn mini_gauge(pct_0_100: u16) -> String {
+    let filled = ((pct_0_100.min(100) as usize * 6) + 50) / 100;
+    let mut s = String::with_capacity(8);
+    s.push('[');
+    for i in 0..6 {
+        s.push(if i < filled { '#' } else { '-' });
+    }
+    s.push(']');
+    s
+}
+
+/// Concise Song-Chinese label for a live resident's carried supply or hand prop.
+pub const fn carried_prop_label_zh(prop: CarriedPropKind) -> &'static str {
+    match prop {
+        CarriedPropKind::None => "空手",
+        CarriedPropKind::LacquerFoodBox => "朱漆食盒",
+        CarriedPropKind::MarketBasket => "竹编菜篮",
+        CarriedPropKind::TeaTray => "建盏茶盘",
+        CarriedPropKind::WineFlagon => "泥封酒坛",
+        CarriedPropKind::HerbSatchel => "采药竹篓",
+        CarriedPropKind::WaterBucketYoke => "水桶扁担",
+        CarriedPropKind::GrainFlourSack => "粮袋面囊",
+        CarriedPropKind::ClothBoltRoll => "宋锦布卷",
+        CarriedPropKind::WatchmanLanternGong => "更锣提灯",
+    }
 }
 
 /// Spawns the translucent Song-ink glass `F12` Editorial Resident Anatomy HUD (hidden by default).
@@ -239,31 +269,97 @@ pub fn format_song_anatomy_tab(
             let dig_pct = des.couture_dignity_bps / 100;
             let craft_pct = res.craft_skill_bps / 100;
             let vit_pct = res.health_bps / 100;
+            // Wave-7 (`W5`): 7 live homeostatic & desire gauges (0..=100%, higher = satisfied)
+            let sat_pct = 100u16.saturating_sub(res.hunger_bps / 100);
+            let hyd_pct = 100u16.saturating_sub(res.thirst_bps / 100);
+            let ene_pct = 100u16.saturating_sub(res.fatigue_bps / 100);
+            let bld_pct = 100u16.saturating_sub(res.bladder_bps / 100);
+            let hyg_pct = (res.hygiene_bps / 100).min(100);
+            let lei_pct = 100u16.saturating_sub(res.leisure_bps / 100);
+            let app_pct = (res.apparel_wear_bps / 100).min(100);
+            let floor_lvl = sim.agents.agent_floor_level(res.agent_idx);
+            let elev_m = sim.agents.agent_elevation_mm(res.agent_idx) as f32 * 0.001;
+            let nav_rem = res.nav_path.len.saturating_sub(res.nav_path.idx);
+            let live_prop = {
+                let agent_prop = sim.agents.agent_carried_prop(res.agent_idx);
+                if agent_prop != CarriedPropKind::None {
+                    agent_prop
+                } else {
+                    res.carried_prop
+                }
+            };
+            let hh_idx = usize::from(res.household_id);
+            let hh_name = sim
+                .life_sim
+                .households
+                .get(hh_idx)
+                .map_or("清河民户", |h| h.name_zh);
+            let hh_rent = sim
+                .life_sim
+                .households
+                .get(hh_idx)
+                .map_or(0, |h| h.rent_paid_count);
+            let pantry = sim.supply_chain.pantries.slots[hh_idx % HOUSEHOLD_PANTRY_COUNT];
+            let cloak_tag = if res.has_winter_cloak { "+寒氅" } else { "" };
             format!(
-                "主导驱力: {}  ->  择定组构: {} ({})\n\
-                 自存 Conatus: {} {:3}%   国风雅韵: {} {:3}%\n\
-                 匠艺纯青度  : {} {:3}%   康健体力: {} {:3}%\n\
-                 私囊铜钱: {} 文 (日俸 {} 文)  ·  餐膳 {} 次 · 见闻 {} 条\n\
+                "当前活动: {} -> {} | {}F({:.2}m) | 寻路余 {}/{} | 器物: {}\n\
+                 十三哲驱力: {} -> {} (实选:{}, {})\n\
+                 饱腹 {} {:3}%  解渴 {} {:3}%  精力 {} {:3}%\n\
+                 如厕 {} {:3}%  洁净 {} {:3}%  消遣 {} {:3}%\n\
+                 衣着 {} {:3}%{}  自存 {} {:3}%  康健 {} {:3}%\n\
+                 匠艺 {} {:3}%  雅韵 {} {:3}%  私囊 {}文 (日俸{}文)\n\
+                 家户[{}]: 粮{} 薪{} 茶{} · 家宴{}次 · 房租{}期 · 餐{} 厕{} 浴{} 戏{}\n\
                  手记: {}",
+                res.goal.label_zh(),
+                res.target_venue.name_zh(),
+                floor_lvl + 1,
+                elev_m,
+                nav_rem,
+                res.nav_path.len,
+                carried_prop_label_zh(live_prop),
                 dec.driver.name_zh(),
                 dec.chosen.name_zh(),
+                res.desiring_chosen.name_zh(),
                 if dec.commonsense_valid {
                     "常识合律"
                 } else {
                     "受限"
                 },
-                ascii_gauge(con_pct),
+                mini_gauge(sat_pct),
+                sat_pct,
+                mini_gauge(hyd_pct),
+                hyd_pct,
+                mini_gauge(ene_pct),
+                ene_pct,
+                mini_gauge(bld_pct),
+                bld_pct,
+                mini_gauge(hyg_pct),
+                hyg_pct,
+                mini_gauge(lei_pct),
+                lei_pct,
+                mini_gauge(app_pct),
+                app_pct,
+                cloak_tag,
+                mini_gauge(con_pct),
                 con_pct,
-                ascii_gauge(dig_pct),
-                dig_pct,
-                ascii_gauge(craft_pct),
-                craft_pct,
-                ascii_gauge(vit_pct),
+                mini_gauge(vit_pct),
                 vit_pct,
+                mini_gauge(craft_pct),
+                craft_pct,
+                mini_gauge(dig_pct),
+                dig_pct,
                 res.copper_wen,
                 des.daily_wage_wen,
+                hh_name,
+                pantry.grain_units,
+                pantry.fuel_units,
+                pantry.tea_units,
+                pantry.suppers_cooked,
+                hh_rent.max(pantry.rent_paid_count as u16),
                 res.meals_bought,
-                res.rumors_heard,
+                res.toiletry_visits,
+                res.baths_taken,
+                res.theater_visits,
                 if res.latest_diary_zh.is_empty() {
                     "清河坊市安居乐业"
                 } else {
@@ -272,6 +368,64 @@ pub fn format_song_anatomy_tab(
             )
         }
         1 => {
+            let sc = &sim.supply_chain;
+            let tr = &sc.treasuries;
+            let vs = &sc.venues;
+            let san = &sc.sanitation;
+            let bath = &sc.bathhouse;
+            let ls = &sim.life_sim;
+            let mill_grain =
+                vs.venue_qty(SupplyVenueId::WatermillGranary, SupplyCommodity::RawGrain);
+            let mill_flour = vs.venue_qty(
+                SupplyVenueId::WatermillGranary,
+                SupplyCommodity::MilledFlour,
+            );
+            let tav_flour =
+                vs.venue_qty(SupplyVenueId::TavernKitchen, SupplyCommodity::MilledFlour);
+            let tav_meals =
+                vs.venue_qty(SupplyVenueId::TavernKitchen, SupplyCommodity::CookedMeals);
+            let tex_silk = vs.venue_qty(SupplyVenueId::TextileWorkshop, SupplyCommodity::RawSilk);
+            let tex_cloth =
+                vs.venue_qty(SupplyVenueId::TextileWorkshop, SupplyCommodity::WovenCloth);
+            let tex_cloaks = vs.venue_qty(
+                SupplyVenueId::TextileWorkshop,
+                SupplyCommodity::WinterCloaks,
+            );
+            let sm_ore = vs.venue_qty(SupplyVenueId::IronSmithy, SupplyCommodity::IronOre);
+            let sm_steel = vs.venue_qty(SupplyVenueId::IronSmithy, SupplyCommodity::WroughtSteel);
+            let sm_blades = vs.venue_qty(SupplyVenueId::IronSmithy, SupplyCommodity::ForgedBlades);
+            let ap_herbs = vs.venue_qty(SupplyVenueId::ApothecaryHall, SupplyCommodity::WildHerbs);
+            let ap_elixirs = vs.venue_qty(
+                SupplyVenueId::ApothecaryHall,
+                SupplyCommodity::HealingElixirs,
+            );
+            let active_orders = sc
+                .jobs
+                .orders
+                .iter()
+                .filter(|o| {
+                    matches!(
+                        o.status,
+                        CarrierOrderStatus::Open
+                            | CarrierOrderStatus::Claimed
+                            | CarrierOrderStatus::InTransit
+                    )
+                })
+                .count();
+            let in_transit = sc
+                .jobs
+                .orders
+                .iter()
+                .filter(|o| o.status == CarrierOrderStatus::InTransit)
+                .count();
+            let busy_porters = sim
+                .porter_carriers
+                .iter()
+                .filter(|c| c.carrying || c.active_order_id.is_some())
+                .count();
+            let lat_clean_pct = san.latrine_cleanliness_bps / 100;
+            let farm_fert_pct = san.farm_fertility_bps / 100;
+            let boiler_pct = bath.boiler_heat_bps / 100;
             let total_stock: u32 = sim
                 .gastronomy
                 .dish_stock
@@ -279,125 +433,143 @@ pub fn format_song_anatomy_tab(
                 .map(|&v| u32::from(v))
                 .sum();
             let stocked_dishes = sim.gastronomy.dish_stock.iter().filter(|&&v| v > 0).count();
-            let total_ing: u32 = sim.gastronomy.raw_stock.iter().map(|&v| u32::from(v)).sum();
-            let mean_fresh_pct: u32 = if sim.gastronomy.freshness_bps.is_empty() {
-                95
-            } else {
-                sim.gastronomy
-                    .freshness_bps
-                    .iter()
-                    .map(|&v| u32::from(v))
-                    .sum::<u32>()
-                    / (sim.gastronomy.freshness_bps.len() as u32 * 100)
-            };
             let flux_pct = (10_000 + i32::from(sim.daily_market_flux_bps)) / 100;
-            let ice_pct = ((stocked_dishes * 100) / sim.gastronomy.dish_stock.len().max(1)) as u16;
             let cm = &sim.culinary_mastery;
             let bt = &sim.banquet_tournament;
             let bb = &sim.bounty_board;
-            let heat_pct = cm.heat_cursor_bps / 100;
             let rep_pct = cm.tavern_reputation_bps / 100;
-            let guild_rep_pct = bb.guild_reputation_bps / 100;
             let (guild_en, guild_zh) = bb.standing_title();
-            let b_lead = bb.contracts[usize::from(bb.active_slot.unwrap_or(0)).min(3)];
-            let active_dish =
-                jianghu_sim::REGIONAL_SPECIALTY_DISHES[cm.active_specialty_id as usize % 6].name_zh;
             if locale == jianghu_core::UiLocale::Zh {
                 format!(
-                    "宋宴冷链库存: {} 份 ({}/{}) · 原料 {} 件 (鲜度 {}%)\n\
-                     神级庖厨: {} · 「{}」 · 火候 {} {:3}%\n\
-                     御宴大会: {} ({}) · 均分 {}.{} · 御赐珍香 {}/3 · 侠侣加成 +{}\n\
-                     御榜悬赏: {} {:3}% | 接取 {}/4 | 完成 {} (+{}文) | #{} [{}] {} ({}/{})\n\
-                     酒楼声望: {} {:3}% ({}) · 精通 {}/6 · 粮价 {}% · 菜谱覆盖 {} {:3}%\n\
-                     实录: {}",
+                    "七行库藏 (守恒总铜 {}文 · 商税 {}文):\n\
+                     庖{} 药{} 铁{} 织{} 浴{} 戏{} 官仓{}\n\
+                     百业库存: 水磨粮仓(粮{}/面{}) -> 酒楼(面{}/膳{}) · 宋宴冷链{}份({}/{})\n\
+                     工坊库存: 锦绣织染布庄(丝{}/布{}/氅{}) · 玄铁打铁铺(矿{}/钢{}/刃{}) · 回春堂药坊(草{}/丹{})\n\
+                     实货转运: 运单活跃{}(在途{}) · 累计送达{}单({}件) · 脚夫在勤{}/{}\n\
+                     净房循环: 净房洁净度 {} {:3}% (存污{}/{}) · 夜香肥田 运{} 肥{} 农肥{}%\n\
+                     清泉混堂: 炭薪{} 清水{} 皂荚{} · 汤温{:3}% · 接待{}人次 · 粮价{}%\n\
+                     日度民生: 餐膳{} 如厕{}(违纪{}) 沐浴{} 听戏{} 寒衣{} 投宿{} 房租{} | 御榜{}({}/4) 声望{} {:3}%",
+                    tr.total_copper(),
+                    tr.total_tax_collected_wen,
+                    tr.balance(SectorKind::Kitchen),
+                    tr.balance(SectorKind::Apothecary),
+                    tr.balance(SectorKind::Smithy),
+                    tr.balance(SectorKind::Textile),
+                    tr.balance(SectorKind::Bathhouse),
+                    tr.balance(SectorKind::Theater),
+                    tr.balance(SectorKind::YamenGranary),
+                    mill_grain,
+                    mill_flour,
+                    tav_flour,
+                    tav_meals,
                     total_stock,
                     stocked_dishes,
                     sim.gastronomy.dish_stock.len(),
-                    total_ing,
-                    mean_fresh_pct,
-                    cm.stage.label_zh(),
-                    active_dish,
-                    ascii_gauge(heat_pct),
-                    heat_pct,
-                    bt.venue.name_zh(),
-                    bt.last_rank.title_zh(),
-                    bt.last_avg_score_bps / 100,
-                    (bt.last_avg_score_bps % 100) / 10,
-                    bt.heirlooms_collected(),
-                    bt.last_companion_bonus_bps / 100,
-                    guild_zh,
-                    guild_rep_pct,
-                    bb.active_count(),
-                    bb.completed_total,
-                    bb.total_bounty_wen,
-                    bb.board_refresh_epoch,
-                    b_lead.kind.glyph(),
-                    b_lead.kind.name_zh(),
-                    b_lead.progress_cur,
-                    b_lead.progress_req,
-                    ascii_gauge(rep_pct),
-                    rep_pct,
-                    cm.reputation_title_zh(),
-                    cm.mastered_count(),
+                    tex_silk,
+                    tex_cloth,
+                    tex_cloaks,
+                    sm_ore,
+                    sm_steel,
+                    sm_blades,
+                    ap_herbs,
+                    ap_elixirs,
+                    active_orders,
+                    in_transit,
+                    sc.jobs.total_orders_delivered,
+                    sc.jobs.total_units_hauled,
+                    busy_porters,
+                    sim.porter_carriers.len(),
+                    mini_gauge(lat_clean_pct),
+                    lat_clean_pct,
+                    san.latrine_waste_units,
+                    san.latrine_capacity,
+                    san.nightsoil_hauled_total,
+                    san.compost_delivered_total,
+                    farm_fert_pct,
+                    bath.charcoal_units,
+                    bath.water_units,
+                    bath.soapberry_units,
+                    boiler_pct,
+                    bath.bathers_served_total,
                     flux_pct,
-                    ascii_gauge(ice_pct),
-                    ice_pct,
-                    if bt.tournaments_completed > 0
-                        || bt.phase != jianghu_sim::BanquetMatchPhase::Idle
-                    {
-                        bt.last_verdict_zh.as_str()
-                    } else {
-                        cm.last_tasting_log_zh.as_str()
-                    },
+                    ls.total_meals_bought_live,
+                    ls.total_toiletry_visits_live,
+                    ls.total_street_relief_violations,
+                    ls.total_baths_taken_live,
+                    ls.total_theater_visits_live,
+                    ls.total_cloaks_bought_live,
+                    ls.total_inn_nights_live,
+                    ls.total_rent_payments_live,
+                    guild_zh,
+                    bb.active_count(),
+                    mini_gauge(rep_pct),
+                    rep_pct,
                 )
             } else {
                 format!(
-                    "Cold-Chain Stock · 宋宴冷链: {} dishes ({}/{}) · {} raw (fresh {}%)\n\
-                     Culinary M90 · 庖厨: {} · 「{}」 · Heat {} {:3}%\n\
-                     Banquet M92 · 御宴: {} ({}) · Avg {}.{} · Spices {}/3 · Squad +{}\n\
-                     Bounty M95 · 御榜: {} ({}) {:3}% | Active {}/4 | Done {} (+{}w) | #{} [{}] {} ({}/{})\n\
-                     Guild Rep: {} {:3}% ({}) · Dishes {}/6 · Grain {}% · Cov {} {:3}%\n\
-                     Log: {}",
+                    "7 Sector Treasuries · 七行库藏 ({}w total, {}w tax):\n\
+                     Kit:{} Apo:{} Smi:{} Tex:{} Bat:{} The:{} Yam:{}\n\
+                     Supply Chain · 水磨粮仓({}g/{}f) -> 酒楼({}f/{}m) | Cold-Chain {}({}/{})\n\
+                     Workshops: 锦绣织染布庄({}s/{}c/{}k) | 玄铁打铁铺({}/{}/{}) | 回春堂药坊({}/{})\n\
+                     Logistics · 转运: {} active ({} transit) | {} done ({} units) | Porters {}/{}\n\
+                     Sanitation · 净房洁净度 {} {:3}% ({}/{}) | 夜香肥田 haul {} comp {} fert {}%\n\
+                     Bathhouse · 清泉混堂: Coal {} Water {} Soap {} | Boiler {:3}% | Served {}\n\
+                     Daily Life: Meals {} Latrine {}(v:{}) Bath {} Opera {} Cloak {} Inn {} Rent {} | {} ({}) {} {:3}% | {}",
+                    tr.total_copper(),
+                    tr.total_tax_collected_wen,
+                    tr.balance(SectorKind::Kitchen),
+                    tr.balance(SectorKind::Apothecary),
+                    tr.balance(SectorKind::Smithy),
+                    tr.balance(SectorKind::Textile),
+                    tr.balance(SectorKind::Bathhouse),
+                    tr.balance(SectorKind::Theater),
+                    tr.balance(SectorKind::YamenGranary),
+                    mill_grain,
+                    mill_flour,
+                    tav_flour,
+                    tav_meals,
                     total_stock,
                     stocked_dishes,
                     sim.gastronomy.dish_stock.len(),
-                    total_ing,
-                    mean_fresh_pct,
-                    cm.stage.label_zh(),
-                    active_dish,
-                    ascii_gauge(heat_pct),
-                    heat_pct,
-                    bt.venue.name_zh(),
-                    bt.last_rank.title_zh(),
-                    bt.last_avg_score_bps / 100,
-                    (bt.last_avg_score_bps % 100) / 10,
-                    bt.heirlooms_collected(),
-                    bt.last_companion_bonus_bps / 100,
+                    tex_silk,
+                    tex_cloth,
+                    tex_cloaks,
+                    sm_ore,
+                    sm_steel,
+                    sm_blades,
+                    ap_herbs,
+                    ap_elixirs,
+                    active_orders,
+                    in_transit,
+                    sc.jobs.total_orders_delivered,
+                    sc.jobs.total_units_hauled,
+                    busy_porters,
+                    sim.porter_carriers.len(),
+                    mini_gauge(lat_clean_pct),
+                    lat_clean_pct,
+                    san.latrine_waste_units,
+                    san.latrine_capacity,
+                    san.nightsoil_hauled_total,
+                    san.compost_delivered_total,
+                    farm_fert_pct,
+                    bath.charcoal_units,
+                    bath.water_units,
+                    bath.soapberry_units,
+                    boiler_pct,
+                    bath.bathers_served_total,
+                    ls.total_meals_bought_live,
+                    ls.total_toiletry_visits_live,
+                    ls.total_street_relief_violations,
+                    ls.total_baths_taken_live,
+                    ls.total_theater_visits_live,
+                    ls.total_cloaks_bought_live,
+                    ls.total_inn_nights_live,
+                    ls.total_rent_payments_live,
                     guild_en,
                     guild_zh,
-                    guild_rep_pct,
-                    bb.active_count(),
-                    bb.completed_total,
-                    bb.total_bounty_wen,
-                    bb.board_refresh_epoch,
-                    b_lead.kind.glyph(),
-                    b_lead.kind.name_en(),
-                    b_lead.progress_cur,
-                    b_lead.progress_req,
                     ascii_gauge(rep_pct),
                     rep_pct,
-                    cm.reputation_title_zh(),
-                    cm.mastered_count(),
-                    flux_pct,
-                    ascii_gauge(ice_pct),
-                    ice_pct,
-                    if bt.tournaments_completed > 0
-                        || bt.phase != jianghu_sim::BanquetMatchPhase::Idle
-                    {
-                        bt.last_verdict_zh.as_str()
-                    } else {
-                        cm.last_tasting_log_zh.as_str()
-                    },
+                    bt.venue.name_zh(),
                 )
             }
         }
@@ -635,5 +807,78 @@ mod tests {
                 "VIS-20: Tab 5 EN must list all open moderate gaps including [{g_idx}]"
             );
         }
+    }
+
+    #[test]
+    fn w7_anatomy_hud_tab1_needs_and_tab2_supply_chain_render_live_telemetry() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = jianghu_sim::SimWorld::new(42, 256, 32, &content);
+        for _ in 0..30 {
+            sim.step(jianghu_sim::PlayerIntent::default());
+        }
+        let bio = SongBiomechV11Telemetry::default();
+
+        // Tab 1: all 7 physiological & desire gauges + goal + venue + 3D floor/elev + nav_path + prop + household
+        let (_, _, tab1) = format_song_anatomy_tab(&sim, &bio, 0, 0, jianghu_core::UiLocale::Zh);
+        for token in [
+            "饱腹",
+            "解渴",
+            "精力",
+            "如厕",
+            "洁净",
+            "消遣",
+            "衣着",
+            "寻路余",
+            "器物:",
+            "实选:",
+            "家户[",
+            "房租",
+        ] {
+            assert!(
+                tab1.contains(token),
+                "W7 Tab 1 must include live telemetry token `{token}`:\n{tab1}"
+            );
+        }
+        let res0 = &sim.life_sim.residents[0];
+        assert!(
+            tab1.contains(res0.goal.label_zh()),
+            "W7 Tab 1 must include live goal label `{}`",
+            res0.goal.label_zh()
+        );
+        assert!(
+            tab1.contains(res0.target_venue.name_zh()),
+            "W7 Tab 1 must include live destination venue `{}`",
+            res0.target_venue.name_zh()
+        );
+
+        // Tab 2: 7 conserved sector treasuries, venue stocks, logistics board, sanitation & bathhouse ledgers, daily counters
+        let (_, _, tab2_zh) = format_song_anatomy_tab(&sim, &bio, 1, 0, jianghu_core::UiLocale::Zh);
+        for token in [
+            "七行库藏",
+            "水磨粮仓",
+            "酒楼",
+            "锦绣织染布庄",
+            "玄铁打铁铺",
+            "回春堂药坊",
+            "实货转运",
+            "脚夫在勤",
+            "净房洁净度",
+            "夜香肥田",
+            "清泉混堂",
+            "炭薪",
+            "清水",
+            "皂荚",
+            "日度民生",
+        ] {
+            assert!(
+                tab2_zh.contains(token),
+                "W7 Tab 2 (Zh) must include live supply-chain token `{token}`:\n{tab2_zh}"
+            );
+        }
+        let (_, _, tab2_en) = format_song_anatomy_tab(&sim, &bio, 1, 0, jianghu_core::UiLocale::En);
+        assert!(tab2_en.contains("7 Sector Treasuries"));
+        assert!(tab2_en.contains("净房洁净度"));
+        assert!(tab2_en.contains("清泉混堂"));
+        assert!(!tab1.contains('\u{2014}') && !tab2_zh.contains('\u{2014}'));
     }
 }

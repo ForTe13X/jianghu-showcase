@@ -4,8 +4,20 @@
 //!
 //! Pure deterministic integer/basis-point simulation (zero Bevy deps, zero OS floats/RNG).
 
+use crate::supply_chain::SupplyCommodity;
 use jianghu_core::fixed::{atan2_u16, cos_bps, sin_bps};
 use jianghu_core::hash::StateHasher;
+
+/// Wave-7 (`M115`): Physical cargo load/unload manifest carried by a `SimTradeCoach`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CoachCargoManifest {
+    pub commodity: SupplyCommodity,
+    pub qty: u16,
+    pub origin_wp_idx: usize,
+    pub dest_wp_idx: usize,
+    pub loaded: bool,
+    pub deliveries_completed: u32,
+}
 
 /// Exact deterministic integer Euclidean distance (`floor(sqrt(dx^2 + dz^2))`) in millimeters,
 /// saturating cleanly to `i32::MAX` without floating-point math or overflow.
@@ -41,6 +53,8 @@ pub struct SimTradeCoach {
     pub wp_idx: usize,
     pub pause_ticks: u16,
     pub waypoints: Vec<(i32, i32)>,
+    /// Wave-7 (`M115`): Real physical village<->town cargo manifest loaded/unloaded at stops.
+    pub cargo_manifest: CoachCargoManifest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +194,13 @@ pub struct OpenRoadWorldState {
     pub active_banner_zh: Option<&'static str>,
     pub active_sub_zh: Option<&'static str>,
     pub banner_ticks: u16,
+    /// MOT-05 deterministic counter of predictive roadside shoulder-yield events (`±1.8 m` step-aside).
+    pub traveler_yield_events: u32,
+    traveler_rest_ticks: [u16; 24],
+    traveler_yield_ticks: [u8; 24],
+    last_player_pos_mm: Option<(i32, i32)>,
+    /// Wave-7 (`M115`): Physical cargo unload events emitted when rolling coaches reach town depots.
+    pub pending_coach_deliveries: Vec<(u8, SupplyCommodity, u16)>,
 }
 
 impl Default for OpenRoadWorldState {
@@ -389,6 +410,14 @@ impl OpenRoadWorldState {
                     (-1_800, 62_800),
                     (-11_400, 63_000),
                 ],
+                cargo_manifest: CoachCargoManifest {
+                    commodity: SupplyCommodity::MilledFlour,
+                    qty: 6,
+                    origin_wp_idx: 5, // Apricot Village loading yard (-11_400, 63_000)
+                    dest_wp_idx: 2,   // Qinghe South Gate market dropoff (-1_800, 24_800)
+                    loaded: true,
+                    deliveries_completed: 0,
+                },
             },
             SimTradeCoach {
                 id: 1,
@@ -414,6 +443,14 @@ impl OpenRoadWorldState {
                     (1_500, 122_000),
                     (1_500, 78_600),
                 ],
+                cargo_manifest: CoachCargoManifest {
+                    commodity: SupplyCommodity::RawSilk,
+                    qty: 5,
+                    origin_wp_idx: 4, // Suzhou silk wharf (-15_000, 162_000)
+                    dest_wp_idx: 0,   // Qinghe South Post-Road dropoff (1_500, 46_000)
+                    loaded: true,
+                    deliveries_completed: 0,
+                },
             },
             SimTradeCoach {
                 id: 2,
@@ -435,6 +472,14 @@ impl OpenRoadWorldState {
                     (-15_000, 126_000),
                     (-15_000, 166_000),
                 ],
+                cargo_manifest: CoachCargoManifest {
+                    commodity: SupplyCommodity::WildHerbs,
+                    qty: 6,
+                    origin_wp_idx: 0,
+                    dest_wp_idx: 3,
+                    loaded: true,
+                    deliveries_completed: 0,
+                },
             },
         ];
 
@@ -855,7 +900,17 @@ impl OpenRoadWorldState {
             active_banner_zh: None,
             active_sub_zh: None,
             banner_ticks: 0,
+            traveler_yield_events: 0,
+            traveler_rest_ticks: [0; 24],
+            traveler_yield_ticks: [0; 24],
+            last_player_pos_mm: None,
+            pending_coach_deliveries: Vec::with_capacity(16),
         }
+    }
+
+    /// Wave-7 (`M115`): Drains completed village<->town `SimTradeCoach` cargo deliveries.
+    pub fn drain_coach_deliveries(&mut self) -> Vec<(u8, SupplyCommodity, u16)> {
+        std::mem::take(&mut self.pending_coach_deliveries)
     }
 
     pub fn discovered_count(&self) -> usize {
@@ -1036,6 +1091,30 @@ impl OpenRoadWorldState {
         mounted: bool,
         in_tomb: bool,
     ) -> Option<String> {
+        let (pvx, pvz) = if let Some((lx, lz)) = self.last_player_pos_mm {
+            (
+                (px - lx).clamp(-350, 350) * 60,
+                (pz - lz).clamp(-350, 350) * 60,
+            )
+        } else {
+            (0, 0)
+        };
+        self.step_with_velocity(tick, px, pz, pvx, pvz, moving, mounted, in_tomb)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_with_velocity(
+        &mut self,
+        tick: u64,
+        px: i32,
+        pz: i32,
+        pvx_mm_s: i32,
+        pvz_mm_s: i32,
+        moving: bool,
+        mounted: bool,
+        in_tomb: bool,
+    ) -> Option<String> {
+        self.last_player_pos_mm = Some((px, pz));
         if self.banner_ticks > 0 {
             self.banner_ticks -= 1;
             if self.banner_ticks == 0 {
@@ -1105,59 +1184,201 @@ impl OpenRoadWorldState {
             if dist <= step_mm + 120 {
                 coach.x_mm = tx;
                 coach.z_mm = tz;
+                let reached_wp = coach.wp_idx % coach.waypoints.len();
+                if reached_wp == coach.cargo_manifest.origin_wp_idx {
+                    coach.cargo_manifest.loaded = true;
+                } else if reached_wp == coach.cargo_manifest.dest_wp_idx
+                    && coach.cargo_manifest.loaded
+                {
+                    coach.cargo_manifest.loaded = false;
+                    coach.cargo_manifest.deliveries_completed =
+                        coach.cargo_manifest.deliveries_completed.saturating_add(1);
+                    if self.pending_coach_deliveries.len() < 32 {
+                        self.pending_coach_deliveries.push((
+                            coach.id,
+                            coach.cargo_manifest.commodity,
+                            coach.cargo_manifest.qty,
+                        ));
+                    }
+                }
                 // Brief realistic stop at Ten-Li Tea-Shed or Apricot Village loading yard
                 if (coach.id == 1 && tz == 78_600) || (coach.id == 0 && tx == -11_400) {
                     coach.pause_ticks = 90;
                 }
                 coach.wp_idx = (coach.wp_idx + 1) % coach.waypoints.len();
             } else {
-                coach.yaw_u16 = atan2_u16(dz, dx);
+                let target_yaw = atan2_u16(dz, dx);
+                coach.yaw_u16 = crate::life_sim::turn_towards_u16(coach.yaw_u16, target_yaw, 720);
                 coach.x_mm += (cos_bps(coach.yaw_u16) * step_mm) / 10_000;
                 coach.z_mm += (sin_bps(coach.yaw_u16) * step_mm) / 10_000;
                 coach.wheel_phase_u16 = coach.wheel_phase_u16.wrapping_add(1_380);
             }
         }
 
+        // Snapshot rolling coaches + player warhorse for predictive `8.0 m` roadside shoulder-yielding (`MOT-05`).
+        let mut threats = [(0i32, 0i32, 0i32, 0i32, false); 5];
+        let mut threat_len = 0usize;
+        if !in_tomb && mounted {
+            threats[threat_len] = (px, pz, pvx_mm_s, pvz_mm_s, true);
+            threat_len += 1;
+        }
+        for coach in &self.coaches {
+            if coach.state == CoachState::Rolling && threat_len < threats.len() {
+                let cvx = (cos_bps(coach.yaw_u16) * coach.speed_mm_s) / 10_000;
+                let cvz = (sin_bps(coach.yaw_u16) * coach.speed_mm_s) / 10_000;
+                threats[threat_len] = (coach.x_mm, coach.z_mm, cvx, cvz, false);
+                threat_len += 1;
+            }
+        }
+
         // 3. Step all 18 articulated Northern Song Road Travelers & Roadside Highwaymen
-        for tr in &mut self.travelers {
+        for (ti, tr) in self.travelers.iter_mut().enumerate() {
             if !tr.alive {
                 continue;
             }
             if tr.hit_flash > 0 {
                 tr.hit_flash -= 1;
             }
-            let (tx, tz) = if tr.role.is_hostile() {
-                // Highwaymen close in on hero when player enters the forest ambush pass (`10 m` aggro)!
-                let d_hero_sq = i64::from(px - tr.x_mm) * i64::from(px - tr.x_mm)
-                    + i64::from(pz - tr.z_mm) * i64::from(pz - tr.z_mm);
-                if !in_tomb && d_hero_sq <= 11_000i64 * 11_000i64 && d_hero_sq > 1_900i64 * 1_900i64
-                {
-                    (px, pz)
+            let slot = ti.min(self.traveler_rest_ticks.len() - 1);
+            let prev_x = tr.x_mm;
+            let prev_z = tr.z_mm;
+
+            // Predictive `8.0 m` lateral shoulder-yielding (`±1.8 m` step-aside) for peaceful travelers
+            let mut yielded_this_tick = false;
+            if !tr.role.is_hostile() {
+                let mut best_threat: Option<(i32, i32, i32, i32, i32)> = None;
+                for &(vx_pos, vz_pos, vvx, vvz, _is_horse) in &threats[..threat_len] {
+                    let rx = tr.x_mm - vx_pos;
+                    let rz = tr.z_mm - vz_pos;
+                    let d = isqrt_dist_mm(i64::from(rx), i64::from(rz));
+                    if d > 8_000 {
+                        continue;
+                    }
+                    let v_spd = isqrt_dist_mm(i64::from(vvx), i64::from(vvz));
+                    let (fwd_x_bps, fwd_z_bps) = if v_spd >= 450 {
+                        ((vvx * 10_000) / v_spd, (vvz * 10_000) / v_spd)
+                    } else {
+                        (0, 10_000)
+                    };
+                    let ahead_mm = ((i64::from(rx) * i64::from(fwd_x_bps)
+                        + i64::from(rz) * i64::from(fwd_z_bps))
+                        / 10_000) as i32;
+                    let perp_x_bps = -fwd_z_bps;
+                    let perp_z_bps = fwd_x_bps;
+                    let lat_mm = ((i64::from(rx) * i64::from(perp_x_bps)
+                        + i64::from(rz) * i64::from(perp_z_bps))
+                        / 10_000) as i32;
+                    if ahead_mm >= -1_400
+                        && lat_mm.abs() < 2_050
+                        && best_threat.is_none_or(|b| d < b.0)
+                    {
+                        best_threat = Some((d, perp_x_bps, perp_z_bps, lat_mm, vx_pos));
+                    }
+                }
+                if let Some((_d, perp_x_bps, perp_z_bps, lat_mm, threat_x)) = best_threat {
+                    yielded_this_tick = true;
+                    if self.traveler_yield_ticks[slot] == 0 {
+                        self.traveler_yield_events = self.traveler_yield_events.saturating_add(1);
+                    }
+                    self.traveler_yield_ticks[slot] = 24;
+                    let side = if lat_mm > 60 {
+                        1
+                    } else if lat_mm < -60 {
+                        -1
+                    } else if (tr.id & 1) == 0 {
+                        1
+                    } else {
+                        -1
+                    };
+                    let sx_bps = perp_x_bps * side;
+                    let sz_bps = perp_z_bps * side;
+                    if lat_mm.abs() < 1_850 {
+                        let yield_step = 68;
+                        let mut nx = tr.x_mm + (sx_bps * yield_step) / 10_000;
+                        let nz = tr.z_mm + (sz_bps * yield_step) / 10_000;
+                        // Stay safely within `翠溪石桥` balustrade width when yielding on the stone bridge!
+                        if (89_500..=100_700).contains(&nz) {
+                            nx = nx.clamp(-3_500, 3_500);
+                        }
+                        let step_yaw = atan2_u16(nz - tr.z_mm, nx - tr.x_mm);
+                        tr.yaw_u16 = crate::life_sim::turn_towards_u16(tr.yaw_u16, step_yaw, 1_060);
+                        tr.x_mm = nx;
+                        tr.z_mm = nz;
+                    } else {
+                        let watch_yaw = atan2_u16(0, threat_x - tr.x_mm);
+                        tr.yaw_u16 = crate::life_sim::turn_towards_u16(tr.yaw_u16, watch_yaw, 920);
+                    }
+                }
+            }
+            if !yielded_this_tick && self.traveler_yield_ticks[slot] > 0 {
+                self.traveler_yield_ticks[slot] -= 1;
+            }
+
+            if !yielded_this_tick {
+                if !tr.role.is_hostile() && self.traveler_rest_ticks[slot] > 0 {
+                    self.traveler_rest_ticks[slot] -= 1;
+                    continue;
+                }
+                let (tx, tz) = if tr.role.is_hostile() {
+                    // Highwaymen close in on hero when player enters the forest ambush pass (`10 m` aggro)!
+                    let d_hero_sq = i64::from(px - tr.x_mm) * i64::from(px - tr.x_mm)
+                        + i64::from(pz - tr.z_mm) * i64::from(pz - tr.z_mm);
+                    if !in_tomb
+                        && d_hero_sq <= 11_000i64 * 11_000i64
+                        && d_hero_sq > 1_900i64 * 1_900i64
+                    {
+                        (px, pz)
+                    } else if tr.going_to_patrol {
+                        (tr.patrol_x_mm, tr.patrol_z_mm)
+                    } else {
+                        (tr.home_x_mm, tr.home_z_mm)
+                    }
                 } else if tr.going_to_patrol {
                     (tr.patrol_x_mm, tr.patrol_z_mm)
                 } else {
                     (tr.home_x_mm, tr.home_z_mm)
-                }
-            } else if tr.going_to_patrol {
-                (tr.patrol_x_mm, tr.patrol_z_mm)
-            } else {
-                (tr.home_x_mm, tr.home_z_mm)
-            };
+                };
 
-            let dx = tx - tr.x_mm;
-            let dz = tz - tr.z_mm;
-            let dist = isqrt_dist_mm(
-                i64::from(tx) - i64::from(tr.x_mm),
-                i64::from(tz) - i64::from(tr.z_mm),
+                let dx = tx - tr.x_mm;
+                let dz = tz - tr.z_mm;
+                let dist = isqrt_dist_mm(
+                    i64::from(tx) - i64::from(tr.x_mm),
+                    i64::from(tz) - i64::from(tr.z_mm),
+                );
+                let step_mm = (tr.speed_mm_s / 60).max(12);
+                if dist <= step_mm + 160 {
+                    tr.going_to_patrol = !tr.going_to_patrol;
+                    if !tr.role.is_hostile() {
+                        // Calm rest dwell at Ten-Li Tea Shed (`12.4, 78.6 m`) or Apricot Village Well (`-15.8, 62.4 m`)
+                        let near_stop = RoadStop::at(tr.x_mm, tr.z_mm).is_some();
+                        self.traveler_rest_ticks[slot] = if near_stop {
+                            120 + u16::from(tr.id % 5) * 15
+                        } else {
+                            36
+                        };
+                    }
+                } else {
+                    let want_yaw = atan2_u16(dz, dx);
+                    let max_turn = if tr.role.is_hostile() { 1_560 } else { 980 };
+                    tr.yaw_u16 = crate::life_sim::turn_towards_u16(tr.yaw_u16, want_yaw, max_turn);
+                    let eff_step = if dist < 1_200 && !tr.role.is_hostile() {
+                        ((step_mm * dist.max(360)) / 1_200).max(8)
+                    } else {
+                        step_mm
+                    };
+                    tr.x_mm += (cos_bps(tr.yaw_u16) * eff_step) / 10_000;
+                    tr.z_mm += (sin_bps(tr.yaw_u16) * eff_step) / 10_000;
+                }
+            }
+
+            let actual_ds = isqrt_dist_mm(
+                i64::from(tr.x_mm) - i64::from(prev_x),
+                i64::from(tr.z_mm) - i64::from(prev_z),
             );
-            let step_mm = (tr.speed_mm_s / 60).max(12);
-            if dist <= step_mm + 160 {
-                tr.going_to_patrol = !tr.going_to_patrol;
-            } else {
-                tr.yaw_u16 = atan2_u16(dz, dx);
-                tr.x_mm += (cos_bps(tr.yaw_u16) * step_mm) / 10_000;
-                tr.z_mm += (sin_bps(tr.yaw_u16) * step_mm) / 10_000;
-                tr.anim_phase = tr.anim_phase.wrapping_add(1_120);
+            if actual_ds > 0 {
+                tr.anim_phase = tr
+                    .anim_phase
+                    .wrapping_add(((actual_ds * 38).min(2_800)) as u16);
             }
         }
 

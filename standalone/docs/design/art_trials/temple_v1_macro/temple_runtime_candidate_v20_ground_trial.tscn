@@ -1,9 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="PackedScene" path="res://docs/design/art_trials/temple_v1_macro/temple_runtime_candidate_v19.tscn" id="1_site"]
-[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_woodland_ground_trial_512.png" id="2_ground"]
-
-[node name="RuinedTempleCandidateV20GroundTrial" instance=ExtResource("1_site")]
-
-[node name="WoodlandGround" parent="."]
-texture = ExtResource("2_ground")

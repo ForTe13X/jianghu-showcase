@@ -212,6 +212,43 @@ impl OntologySupplyState {
         }
     }
 
+    /// Wave-7 (`M115`): Mirrors physical Qinghe raw carrier/convoy arrivals and live sector craft
+    /// throughput into the 4-layer ontology BoM network without inducing bullwhip overshoots.
+    pub fn mirror_live_sector_throughput(
+        &mut self,
+        sector_outputs: &[u32; 7],
+        delivered_raw_deltas: &[(u8, u16)],
+    ) {
+        for &(raw_id, qty) in delivered_raw_deltas {
+            let rid = usize::from(raw_id);
+            if rid < RAW_MATERIAL_COUNT && qty > 0 {
+                // Cap mirrored delivery strictly below the 1.35× bullwhip guard ceiling.
+                let ceiling = (self.raw_target[rid] * 130) / 100;
+                if self.raw_stock[rid] < ceiling {
+                    let add = u32::from(qty).min(ceiling - self.raw_stock[rid]);
+                    self.raw_stock[rid] += add;
+                    self.total_shipments_delivered += 1;
+                }
+            }
+        }
+        // Mirror active live sector craft outputs into one representative finished supply per sector
+        // using strict mass-conserving `craft_finished` (zero phantom goods!).
+        const SECTOR_REPRESENTATIVE_SUPPLIES: [usize; 4] = [
+            16, // Kitchen -> GastronomyBanquet
+            24, // Apothecary -> MedicineAlchemy
+            42, // Smithy -> MartialTravelGear
+            0,  // Textile -> CoutureGarment
+        ];
+        for (si, &supply_id) in SECTOR_REPRESENTATIVE_SUPPLIES.iter().enumerate() {
+            if sector_outputs[si] > 0
+                && supply_id < FINISHED_SUPPLY_COUNT
+                && self.finished_stock[supply_id] < 8
+            {
+                let _ = self.craft_finished(supply_id);
+            }
+        }
+    }
+
     pub fn hash_into(&self, h: &mut StateHasher) {
         h.u32(u32::from(self.day_cursor))
             .u64(self.total_crafted_inter)

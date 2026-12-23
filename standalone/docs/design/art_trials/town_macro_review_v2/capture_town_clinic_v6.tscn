@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/town_macro_review_v2/capture_town_clinic_v6.gd" id="1_runner"]
-
-[node name="CaptureTownClinicV6" type="Node"]
-script = ExtResource("1_runner")

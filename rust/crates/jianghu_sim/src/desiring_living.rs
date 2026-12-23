@@ -946,6 +946,81 @@ impl CompactSongResident {
         decision
     }
 
+    /// Wave-7 (`L6`): Feeds live `LivingResident` physical/economic reality into the 13-thinker
+    /// `CompactSongResident` brain before evaluating a discretionary desiring decision (zero heap,
+    /// zero POD size change).
+    pub fn sync_from_live_resident(
+        &mut self,
+        copper_wen: u32,
+        stress_bps: u16,
+        fatigue_bps: u16,
+        health_bps: u16,
+        craft_skill_bps: u16,
+        apparel_wear_bps: u16,
+    ) {
+        self.copper_wen = copper_wen.min(i32::MAX as u32) as i32;
+        self.burnout_bps =
+            ((u32::from(self.burnout_bps) + u32::from(stress_bps)) / 2).clamp(500, 9_500) as u16;
+        self.sleep_debt_h10 = (fatigue_bps / 150).min(60);
+        self.sick_days = if health_bps < 7_400 { 1 } else { 0 };
+        self.skill_mastery_bps = self.skill_mastery_bps.max(craft_skill_bps).min(10_000);
+        self.couture_dignity_bps =
+            ((u32::from(self.couture_dignity_bps) * 2 + u32::from(apparel_wear_bps)) / 3)
+                .clamp(1_200, 9_800) as u16;
+    }
+
+    /// Wave-7 (`L6`): Maps a grounded 13-thinker `SongDesiringDecision` onto a concrete live
+    /// discretionary `LiveActivityGoal` (`WatchingTheater`, `TeaContestSocial`, `TempleWorship`,
+    /// `ApparelPurchase`, `BathingWashing`, or `WorkingCraft`), genuinely steering `LivingResident`!
+    pub const fn recommend_discretionary_goal(
+        decision: SongDesiringDecision,
+        leisure_bps: u16,
+        hygiene_bps: u16,
+        apparel_wear_bps: u16,
+        has_winter_cloak: bool,
+        is_cold_weather: bool,
+    ) -> crate::life_sim::LiveActivityGoal {
+        use crate::life_sim::LiveActivityGoal;
+        if (is_cold_weather && !has_winter_cloak) || apparel_wear_bps < 5_400 {
+            return LiveActivityGoal::ApparelPurchase;
+        }
+        match decision.chosen {
+            SongAssemblageKind::GuofengAestheticImmersion => {
+                if apparel_wear_bps < 6_800 {
+                    LiveActivityGoal::ApparelPurchase
+                } else {
+                    LiveActivityGoal::WatchingTheater
+                }
+            }
+            SongAssemblageKind::CareOfTheSelfRest => {
+                if hygiene_bps < 6_200 {
+                    LiveActivityGoal::BathingWashing
+                } else if leisure_bps >= 5_800 {
+                    LiveActivityGoal::TempleWorship
+                } else {
+                    LiveActivityGoal::TeaContestSocial
+                }
+            }
+            SongAssemblageKind::MutualRecognitionFeast => {
+                if leisure_bps >= 6_200 {
+                    LiveActivityGoal::WatchingTheater
+                } else {
+                    LiveActivityGoal::TeaContestSocial
+                }
+            }
+            SongAssemblageKind::AmorFatiSelfOvercoming => LiveActivityGoal::TempleWorship,
+            SongAssemblageKind::PrestigeTrophyChase => {
+                if apparel_wear_bps < 7_200 {
+                    LiveActivityGoal::ApparelPurchase
+                } else {
+                    LiveActivityGoal::WatchingTheater
+                }
+            }
+            SongAssemblageKind::MatterShapingCraft => LiveActivityGoal::WorkingCraft,
+            SongAssemblageKind::RessentimentIntrigue => LiveActivityGoal::TeaContestSocial,
+        }
+    }
+
     pub fn hash_into(&self, h: &mut StateHasher) {
         h.u32(self.id)
             .i32(self.copper_wen)

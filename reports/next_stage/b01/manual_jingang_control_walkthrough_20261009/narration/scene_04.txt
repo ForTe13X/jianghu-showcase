@@ -1,1 +1,0 @@
-The route records seven Leiyin control attempts. The candidate gate adds forty toughness per attempt against a threshold of one hundred, while the fifteen-point decay runs every source-turn boundary. Every attempt in this trace is resisted, and the route does not establish that every possible command sequence will be resisted.

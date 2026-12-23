@@ -1,5 +1,0 @@
-# User-provided scene-first implementation plan
-
-The original [ZIP](jianghu_scene_first_implementation_v1.zip) was copied from the user's temporary file-preview path into this standalone project on 2026-10-04. SHA-256: `1DF4699C47B7BC5D77ECBF98B92707558C41F9C38E6294726EB54DCF270A1429`. Its [extracted plan](jianghu_scene_first_plan_v1/01_IMPLEMENTATION_PLAN.md), [scene contracts](jianghu_scene_first_plan_v1/02_SCENE_CONTRACTS.md), [acceptance matrix A01–A40](jianghu_scene_first_plan_v1/03_ACCEPTANCE_AND_ROLLBACK.md), and [asset pipeline](jianghu_scene_first_plan_v1/06_ASSET_PIPELINE.md) are retained byte-for-byte as reference material.
-
-The plan distinguishes rule correctness, ordinary-input interaction correctness, and content-production reuse. Its M0/M1/M2/M3 milestones and A01–A40 gates remain the reference for the full reimplementation objective. Current work is tracked in the [remaining-work audit](../STANDALONE_REIMPLEMENTATION_REMAINING.md); the presence of this archived plan or a passing visual trial does not itself close an acceptance gate.

@@ -1,9 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/temple_v1_macro/capture_temple_world_entry_v1.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://docs/design/art_trials/temple_v1_macro/temple_midpoint_candidate_608x208.png" id="2_midpoint"]
-
-[node name="CaptureTempleWorldEntryMidpointCandidateV1" type="Node"]
-script = ExtResource("1_script")
-candidate_save_dir = "user://temple_world_entry_midpoint_v1b_saves"
-temple_midpoint_candidate = ExtResource("2_midpoint")

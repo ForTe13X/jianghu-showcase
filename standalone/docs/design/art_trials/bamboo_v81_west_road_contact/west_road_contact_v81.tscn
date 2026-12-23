@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://docs/design/art_trials/bamboo_v81_west_road_contact/west_road_contact_v81.gd" id="1_script"]
-
-[node name="WestRoadContactV81" type="Node2D"]
-script = ExtResource("1_script")
