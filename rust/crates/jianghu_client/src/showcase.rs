@@ -174,6 +174,7 @@ pub enum ShowcaseKind {
     LongExplorationOdyssey,
     HorizonOdyssey,
     LivingDayEcosystem,
+    SotaCombatVfx,
 }
 
 impl ShowcaseKind {
@@ -338,6 +339,7 @@ impl ShowcaseDirector {
             ShowcaseKind::LongExplorationOdyssey => 1_800, // 60.0 s @ 30 fps continuous real-PlayerIntent 6-segment exploration tour
             ShowcaseKind::HorizonOdyssey => 1_800, // 60.0 s @ 30 fps 100% zero-cut, zero-teleport Qinghe -> Wuchang Yellow Crane Horizon Odyssey
             ShowcaseKind::LivingDayEcosystem => 1_800, // 60.0 s @ 30 fps 100% zero-cut, zero-teleport Qinghe Living-Day Civic Ecosystem Tour (`M115`)
+            ShowcaseKind::SotaCombatVfx => 600, // 10.0 s @ 60 fps SOTA physics combat & real-time VFX graduation stub (populated in U2–U4)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -507,6 +509,9 @@ impl ShowcaseDirector {
             ShowcaseKind::LongExplorationOdyssey => "一 · 清河长街 · 步入酒楼跨虹桥",
             ShowcaseKind::HorizonOdyssey => "一 · 清河虹桥远眺 · 锁定天际武昌黄鹤楼",
             ShowcaseKind::LivingDayEcosystem => "一 · 卯时晨起 · 安居坊民居甲与清河民生百态",
+            ShowcaseKind::SotaCombatVfx => {
+                "SOTA 物理剑术与实时特效演武 · Physics Combat & Real-Time VFX"
+            }
         };
         Self {
             kind,
@@ -697,6 +702,7 @@ impl ShowcaseDirector {
             }
             ShowcaseKind::HorizonOdyssey => self.eval_horizon_odyssey(frame, world),
             ShowcaseKind::LivingDayEcosystem => self.eval_living_day_ecosystem(frame, world),
+            ShowcaseKind::SotaCombatVfx => self.eval_sota_combat_vfx_stub(frame, world),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -17271,6 +17277,51 @@ impl ShowcaseDirector {
             drawer_open: false,
             drawer_tab: None,
             ensure_full_rage: false,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge: None,
+            archviz_pose: None,
+        }
+    }
+
+    /// Wave U1 graduation stub for `--showcase-sota-combat-vfx` (populated in Waves U2–U4 with
+    /// full Layer-A melee physics, 8-pose animation/ragdoll, and WESL VFX/PBD graduation).
+    fn eval_sota_combat_vfx_stub(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        let mut intent = PlayerIntent::default();
+        let (mx, mz) = steer_to(world, -1_200, 6_000);
+        let (ax, az) = aim_at(world, 2_200, 5_600);
+        intent.move_x = mx;
+        intent.move_z = mz;
+        intent.aim_x = ax;
+        intent.aim_z = az;
+        intent.select_page_and_slot = Some((0, ((frame / 120) % 3) as u8));
+        intent.trigger_held = (frame % 60) >= 18 && (frame % 60) < 34;
+
+        let keyframe_name = (frame % 37 == 12 && frame / 37 < 16)
+            .then(|| format!("sota_vfx_{:02}.png", frame / 37));
+        let caption = match frame {
+            0..150 => "演武一 · 物理剑术交锋 · Physics Blade Bind & Guard",
+            150..300 => "演武二 · 截剑与水墨波峰 · Zwerchhau & Masked WPO Slash",
+            300..450 => "演武三 · 烈焰裂地与破阵 · Pyro 6-Way & POM Fissure",
+            _ => "演武四 · 八卦沙阵与终势 · Chladni PBD & Martial Finale",
+        };
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 0.94,
+            target_orbit_rad: (frame as f32 / 600.0) * 0.45,
+            time_of_day: 0.14,
+            day_number: 1,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: true,
             world_map_view: None,
             keyframe_name,
             sim_speed_mult: 1,

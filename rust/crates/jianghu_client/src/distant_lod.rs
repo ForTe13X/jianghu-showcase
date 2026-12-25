@@ -649,20 +649,7 @@ pub fn sync_distant_lod(
                 };
                 let built = build_distant_cell_cpu(seed, key);
                 let tri = built.triangle_count;
-                let ent = commands
-                    .spawn((
-                        DistantLodCellEntity,
-                        OverworldGroundSlab,
-                        Mesh3d(meshes.add(built.mesh)),
-                        MeshMaterial3d(mat.clone()),
-                        Transform::from_xyz(
-                            built.world_origin.x as f32,
-                            0.0,
-                            built.world_origin.y as f32,
-                        ),
-                        NotShadowCaster,
-                    ))
-                    .id();
+                let ent = install(&mut commands, &mut meshes, &mat, built);
                 state.spawned.insert((ring, cell), (key, ent));
                 state.total_committed_cells += 1;
                 state.total_triangles += tri;
@@ -839,5 +826,38 @@ mod tests {
             .filter(|c| c.0 == LodRing::Ring2 && c.2 != 0)
             .count();
         assert_eq!(bordered, 60);
+    }
+
+    #[test]
+    fn w12_fast_travel_install_preserves_woodland_child_entity() {
+        let built = build_distant_cell_cpu(
+            42,
+            DistantCellKey {
+                ring: LodRing::Ring2,
+                cell: IVec2::new(21, 23),
+                border_mask: 0,
+            },
+        );
+        assert!(
+            built.woodland.is_some(),
+            "Ring-2 forested cell (21, 23) must carry woodland mesh"
+        );
+        let mut world = World::new();
+        let mut meshes = Assets::<Mesh>::default();
+        let mat: Handle<SongMacroTerrainMaterial> = Handle::default();
+        let mut q = bevy::ecs::world::CommandQueue::default();
+        let root = {
+            let mut commands = Commands::new(&mut q, &world);
+            install(&mut commands, &mut meshes, &mat, built)
+        };
+        q.apply(&mut world);
+        let children = world
+            .get::<Children>(root)
+            .expect("install() must attach woodland child entity to Ring-2 cell");
+        assert_eq!(
+            children.len(),
+            1,
+            "forested Ring-2 cell installed on fast-travel must preserve its woodland child"
+        );
     }
 }

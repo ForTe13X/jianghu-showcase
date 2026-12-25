@@ -1092,6 +1092,140 @@ pub fn sample_song_macro_geology(seed: u64, x_m: i32, z_m: i32) -> SongMacroGeol
     }
 }
 
+/// Pure-integer hash returning `0..=10_000` bps for deterministic 2D lattice noise (`0` floats).
+#[inline]
+fn int_lattice_bps(seed: u64, salt: u64, ix: i32, iz: i32) -> i64 {
+    let k = seed
+        ^ salt
+        ^ (u64::from(ix as u32).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        ^ (u64::from(iz as u32).wrapping_mul(0xBF58_476D_1CE4_E5B9));
+    (jianghu_core::rng::mix_u64(k) % 10_001) as i64
+}
+
+/// Pure-integer smooth bilinear value noise on `cell_m` grid returning `0..=10_000` bps.
+#[inline]
+fn int_value_noise_bps(seed: u64, salt: u64, x_m: i32, z_m: i32, cell_m: i32) -> i64 {
+    let cell = cell_m.max(1);
+    let ix = x_m.div_euclid(cell);
+    let iz = z_m.div_euclid(cell);
+    let fx = i64::from(x_m.rem_euclid(cell)) * 1_000 / i64::from(cell);
+    let fz = i64::from(z_m.rem_euclid(cell)) * 1_000 / i64::from(cell);
+    // Cubic Hermite smoothstep in per-mille: `t*t*(3 - 2*t)` scaled cleanly to `0..=1_000`.
+    let sx = (fx * fx * (3_000 - 2 * fx)) / 1_000_000;
+    let sz = (fz * fz * (3_000 - 2 * fz)) / 1_000_000;
+    let a = int_lattice_bps(seed, salt, ix, iz);
+    let b = int_lattice_bps(seed, salt, ix + 1, iz);
+    let c = int_lattice_bps(seed, salt, ix, iz + 1);
+    let d = int_lattice_bps(seed, salt, ix + 1, iz + 1);
+    let top = a + ((b - a) * sx) / 1_000;
+    let bot = c + ((d - c) * sx) / 1_000;
+    (top + ((bot - top) * sz) / 1_000).clamp(0, 10_000)
+}
+
+/// Deterministic pure-integer 2-octave forest grove density field (`0..=10_000` bps) creating
+/// organic clumped Song woodland groves and open sunlit meadow glades (`0` floats, `0` `.sqrt()`).
+#[inline]
+pub fn sample_forest_grove_density_bps(seed: u64, x_m: i32, z_m: i32) -> u16 {
+    const SALT_MACRO_GROVE: u64 = 0x5712_F04E_5701;
+    const SALT_DETAIL_GLADE: u64 = 0x5712_F04E_5702;
+    let broad = int_value_noise_bps(seed, SALT_MACRO_GROVE, x_m, z_m, 96);
+    let detail = int_value_noise_bps(seed, SALT_DETAIL_GLADE, x_m, z_m, 36);
+    let blended = (broad * 68 + detail * 32) / 100;
+    blended.clamp(0, 10_000) as u16
+}
+
+/// Deterministically selects a habitat-matched Northern Song woodland or ornamental `TreeKind`
+/// from continental biome, elevation, moisture (`0..=10_000` bps), temperature (°C), and integer hash.
+#[inline]
+pub fn pick_song_biome_tree_kind(
+    biome: SongMacroBiome,
+    elev_m: i32,
+    moisture_bps: u16,
+    temp_c: i32,
+    hash: u64,
+) -> TreeKind {
+    let roll = (hash % 100) as u8;
+    match biome {
+        SongMacroBiome::BambooHighland => {
+            if elev_m >= 95 {
+                match roll {
+                    0..=34 => TreeKind::Pine,
+                    35..=59 => TreeKind::CliffCypress,
+                    60..=79 => TreeKind::Maple,
+                    80..=91 => TreeKind::Birch,
+                    _ => TreeKind::Ginkgo,
+                }
+            } else {
+                match roll {
+                    0..=27 => TreeKind::Pine,
+                    28..=49 => TreeKind::Maple,
+                    50..=67 => TreeKind::Birch,
+                    68..=81 => TreeKind::CliffCypress,
+                    82..=91 => TreeKind::Ginkgo,
+                    _ => TreeKind::PeachBlossom,
+                }
+            }
+        }
+        SongMacroBiome::SubalpineConifer => {
+            if temp_c <= 6 || elev_m >= 210 {
+                match roll {
+                    0..=52 => TreeKind::Pine,
+                    53..=84 => TreeKind::CliffCypress,
+                    _ => TreeKind::Birch,
+                }
+            } else {
+                match roll {
+                    0..=39 => TreeKind::Pine,
+                    40..=67 => TreeKind::CliffCypress,
+                    68..=84 => TreeKind::Birch,
+                    _ => TreeKind::Maple,
+                }
+            }
+        }
+        SongMacroBiome::JiangnanAlluvial => {
+            if moisture_bps >= 7_800 {
+                match roll {
+                    0..=33 => TreeKind::Willow,
+                    34..=55 => TreeKind::PeachBlossom,
+                    56..=74 => TreeKind::Ginkgo,
+                    75..=89 => TreeKind::Maple,
+                    _ => TreeKind::Pine,
+                }
+            } else {
+                match roll {
+                    0..=24 => TreeKind::Willow,
+                    25..=47 => TreeKind::PeachBlossom,
+                    48..=69 => TreeKind::Ginkgo,
+                    70..=87 => TreeKind::Maple,
+                    _ => TreeKind::Pine,
+                }
+            }
+        }
+        SongMacroBiome::CentralPlainsLoam => match roll {
+            0..=23 => TreeKind::Ginkgo,
+            24..=45 => TreeKind::Maple,
+            46..=63 => TreeKind::PeachBlossom,
+            64..=79 => TreeKind::Willow,
+            80..=91 => TreeKind::Pine,
+            _ => TreeKind::Birch,
+        },
+        SongMacroBiome::RiverGorge => match roll {
+            0..=37 => TreeKind::Willow,
+            38..=63 => TreeKind::Pine,
+            64..=83 => TreeKind::Maple,
+            _ => TreeKind::CliffCypress,
+        },
+        SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => {
+            if elev_m >= 55 && roll >= 80 {
+                TreeKind::CliffCypress
+            } else {
+                TreeKind::HuYangPoplar
+            }
+        }
+        SongMacroBiome::AlpineSnowPeak => TreeKind::CliffCypress,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1198,5 +1332,41 @@ mod tests {
         assert!(m.biome_pct[GeoBiome::DesertDune as usize] > 10.0);
         assert!(m.biome_pct[GeoBiome::DesertOasis as usize] > 0.5);
         assert!(m.biome_pct[GeoBiome::MontaneConifer as usize] > 3.0);
+    }
+
+    #[test]
+    fn w12_forest_grove_noise_and_biome_species_are_deterministic_and_diverse() {
+        let mut min_bps = u16::MAX;
+        let mut max_bps = 0u16;
+        for z in (-600..=600).step_by(32) {
+            for x in (-600..=600).step_by(32) {
+                let d1 = sample_forest_grove_density_bps(42, x, z);
+                let d2 = sample_forest_grove_density_bps(42, x, z);
+                assert_eq!(d1, d2);
+                assert!(d1 <= 10_000);
+                min_bps = min_bps.min(d1);
+                max_bps = max_bps.max(d1);
+            }
+        }
+        assert!(
+            max_bps - min_bps >= 3_500,
+            "grove noise must create both open glades and dense woodlands (min={min_bps}, max={max_bps})"
+        );
+
+        let mut jiangnan_kinds = [false; 8];
+        for i in 0..120u64 {
+            let k = pick_song_biome_tree_kind(
+                SongMacroBiome::JiangnanAlluvial,
+                22,
+                8_200,
+                19,
+                jianghu_core::rng::mix_u64(42 ^ i),
+            );
+            jiangnan_kinds[k as usize] = true;
+        }
+        assert!(jiangnan_kinds[TreeKind::Willow as usize]);
+        assert!(jiangnan_kinds[TreeKind::PeachBlossom as usize]);
+        assert!(jiangnan_kinds[TreeKind::Ginkgo as usize]);
+        assert!(jiangnan_kinds[TreeKind::Maple as usize]);
     }
 }

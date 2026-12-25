@@ -183,8 +183,9 @@ impl MaterialExtension for SongMacroTerrainExt {
 
 pub type SongMacroTerrainMaterial = ExtendedMaterial<StandardMaterial, SongMacroTerrainExt>;
 
-/// M74 Dynamic Wind-Driven Botaniq 5-Stratum Vegetation Sway & Four-Season Foliage Material:
-/// Root-locked dual-octave world-space wind gusts + seasonal hue/frost palette coupling.
+/// M74 / Wave-12 (`M120`) Dynamic Wind-Driven Botaniq Vegetation Sway, Hero/Horse Trampling &
+/// Four-Season Foliage Material:
+/// Root-locked dual-octave world-space wind gusts + radial footstep trampling + seasonal coupling.
 #[derive(ShaderType, Clone, Debug)]
 pub struct BotaniqWindParams {
     /// `x = time_sec, y = wind_strength (0.2..1.35), z = wind_dir_x, w = wind_dir_z`
@@ -193,10 +194,57 @@ pub struct BotaniqWindParams {
     pub season_params: Vec4,
 }
 
+/// Packed GPU uniform uploaded at `@binding(100)` for `botaniq_wind.wesl` (extends
+/// `BotaniqWindParams` with live hero/horse `trample_pos_radius` without breaking callers).
+#[derive(ShaderType, Clone, Copy, Debug, PartialEq)]
+pub struct BotaniqWindGpuUniform {
+    pub wind_params: Vec4,
+    pub season_params: Vec4,
+    pub trample_pos_radius: Vec4,
+}
+
+static BOTANIQ_TRAMPLE_X: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static BOTANIQ_TRAMPLE_Y: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static BOTANIQ_TRAMPLE_Z: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static BOTANIQ_TRAMPLE_R: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Updates the shared world-space hero/horse grass trampling sphere `(x, y, z, radius_m)` read by
+/// `BotaniqWindGpuUniform::from(&BotaniqWindExt)` every frame.
+#[inline]
+pub fn set_botaniq_trample_pos_radius(v: Vec4) {
+    use std::sync::atomic::Ordering;
+    BOTANIQ_TRAMPLE_X.store(v.x.to_bits(), Ordering::Relaxed);
+    BOTANIQ_TRAMPLE_Y.store(v.y.to_bits(), Ordering::Relaxed);
+    BOTANIQ_TRAMPLE_Z.store(v.z.to_bits(), Ordering::Relaxed);
+    BOTANIQ_TRAMPLE_R.store(v.w.to_bits(), Ordering::Relaxed);
+}
+
+/// Reads the current world-space hero/horse grass trampling sphere `(x, y, z, radius_m)`.
+#[inline]
+pub fn current_botaniq_trample_pos_radius() -> Vec4 {
+    use std::sync::atomic::Ordering;
+    Vec4::new(
+        f32::from_bits(BOTANIQ_TRAMPLE_X.load(Ordering::Relaxed)),
+        f32::from_bits(BOTANIQ_TRAMPLE_Y.load(Ordering::Relaxed)),
+        f32::from_bits(BOTANIQ_TRAMPLE_Z.load(Ordering::Relaxed)),
+        f32::from_bits(BOTANIQ_TRAMPLE_R.load(Ordering::Relaxed)),
+    )
+}
+
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[uniform(100, BotaniqWindGpuUniform)]
 pub struct BotaniqWindExt {
-    #[uniform(100)]
     pub wind_cfg: BotaniqWindParams,
+}
+
+impl From<&BotaniqWindExt> for BotaniqWindGpuUniform {
+    fn from(ext: &BotaniqWindExt) -> Self {
+        Self {
+            wind_params: ext.wind_cfg.wind_params,
+            season_params: ext.wind_cfg.season_params,
+            trample_pos_radius: current_botaniq_trample_pos_radius(),
+        }
+    }
 }
 
 impl MaterialExtension for BotaniqWindExt {
@@ -697,6 +745,101 @@ fn load_ktx2(
         .load(path)
 }
 
+/// Wave-12 (`M120`): Loads a `512×512` PoT RGBA cutout botanical card PNG (`pbr/<file>`) with
+/// clean-clone disk check and deterministic procedural grass-blade / wildflower fallback.
+fn load_botaniq_card_png(
+    asset_server: &AssetServer,
+    images: &mut Assets<Image>,
+    asset_root: &Path,
+    inventory: &mut PbrStartupInventory,
+    filename: &str,
+    is_srgb: bool,
+    is_wildflower: bool,
+) -> (Handle<Image>, bool) {
+    let rel_disk = format!("pbr/{filename}");
+    if asset_root.join(&rel_disk).is_file() {
+        inventory.disk_files += 1;
+        return (
+            load_ktx2(
+                asset_server,
+                rel_disk,
+                is_srgb,
+                ImageAddressMode::ClampToEdge,
+            ),
+            true,
+        );
+    }
+    inventory.procedural_fallbacks += 1;
+    let img = if !is_srgb {
+        make_image(256, ImageAddressMode::ClampToEdge, |x, y, s| {
+            let u = x as f32 / s as f32;
+            let v = y as f32 / s as f32;
+            let nx = ((u * 22.0).sin() * 0.14).clamp(-0.5, 0.5);
+            let ny = (0.08 + (1.0 - v) * 0.12).clamp(-0.5, 0.5);
+            let nz = (1.0 - nx * nx - ny * ny).max(0.25).sqrt();
+            [
+                ((nx * 0.5 + 0.5) * 255.0) as u8,
+                ((ny * 0.5 + 0.5) * 255.0) as u8,
+                ((nz * 0.5 + 0.5) * 255.0) as u8,
+                255,
+            ]
+        })
+    } else if is_wildflower {
+        make_image(256, ImageAddressMode::ClampToEdge, |x, y, s| {
+            let u = x as f32 / s as f32;
+            let v = y as f32 / s as f32;
+            let rise = 1.0 - v;
+            let mut alpha = 0.0f32;
+            let mut rgb = [78u8, 122, 62];
+            for i in 0..7usize {
+                let fi = i as f32;
+                let cx = 0.16 + fi * 0.11 + (rise * 2.2 + fi).sin() * 0.04 * rise;
+                let half_w = 0.022 * (1.0 - rise * 0.65);
+                if (u - cx).abs() < half_w && rise < 0.84 {
+                    alpha = 1.0;
+                    rgb = [66, (108.0 + rise * 48.0) as u8, 54];
+                }
+                let bx = 0.16 + fi * 0.11 + (1.7 + fi).sin() * 0.04;
+                let by = 0.20 + (fi * 0.17).sin().abs() * 0.24;
+                let d = (u - bx).hypot(v - by);
+                if d < 0.052 {
+                    alpha = 1.0;
+                    rgb = match i % 3 {
+                        0 => [232, 198, 92],
+                        1 => [238, 232, 214],
+                        _ => [138, 152, 214],
+                    };
+                }
+            }
+            [rgb[0], rgb[1], rgb[2], if alpha > 0.5 { 255 } else { 0 }]
+        })
+    } else {
+        make_image(256, ImageAddressMode::ClampToEdge, |x, y, s| {
+            let u = x as f32 / s as f32;
+            let v = y as f32 / s as f32;
+            let rise = 1.0 - v;
+            let mut hit = false;
+            let mut g_shade = 0.0f32;
+            for i in 0..11usize {
+                let fi = i as f32;
+                let base_x = 0.10 + fi * 0.08;
+                let arch = (fi - 5.0) * 0.014 * rise * rise;
+                let tip_h = 0.68 + ((fi * 1.7).sin() * 0.5 + 0.5) * 0.26;
+                let half_w = 0.028 * (1.0 - (rise / tip_h).clamp(0.0, 1.0)).powf(0.75);
+                if rise <= tip_h && (u - (base_x + arch)).abs() < half_w {
+                    hit = true;
+                    g_shade = 0.55 + 0.45 * rise;
+                }
+            }
+            let r = (74.0 * g_shade + 22.0) as u8;
+            let g = (132.0 * g_shade + 32.0) as u8;
+            let b = (56.0 * g_shade + 18.0) as u8;
+            [r, g, b, if hit { 255 } else { 0 }]
+        })
+    };
+    (images.add(img), false)
+}
+
 #[derive(Resource)]
 #[allow(dead_code)]
 pub struct ProceduralTextures {
@@ -963,6 +1106,19 @@ pub struct ProceduralTextures {
     pub glb_m73_botaniq_bamboo_grove: Handle<WorldAsset>,
     pub glb_m73_botaniq_peony_shrub: Handle<WorldAsset>,
     pub glb_m73_botaniq_lotus_reed_cluster: Handle<WorldAsset>,
+    // Wave-12 (`M120`) Botaniq Seasonal Tree, Understory Shrub & Wildflower Hero GLBs (6 GLBs)
+    pub glb_m120_song_maple: Handle<WorldAsset>,
+    pub glb_m120_golden_ginkgo: Handle<WorldAsset>,
+    pub glb_m120_peach_blossom: Handle<WorldAsset>,
+    pub glb_m120_camellia_shrub: Handle<WorldAsset>,
+    pub glb_m120_woodland_fern: Handle<WorldAsset>,
+    pub glb_m120_wildflower_sedge: Handle<WorldAsset>,
+    // Wave-12 (`M120`) 512×512 PoT RGBA Cutout Grass Blade & Wildflower Spray PBR Cards
+    pub botaniq_grass_blades_albedo: Handle<Image>,
+    pub botaniq_grass_blades_normal: Handle<Image>,
+    pub botaniq_wildflower_spray_albedo: Handle<Image>,
+    pub botaniq_wildflower_spray_normal: Handle<Image>,
+    botaniq_cards_from_server: [bool; 4],
     // M76 Sculpted Celestial Jade-Gold Dragon VFX + Ambient Song Red-Crowned Crane & Pond Koi GLBs
     pub glb_m76_celestial_jade_dragon: Handle<WorldAsset>,
     pub glb_m76_jiangnan_white_crane: Handle<WorldAsset>,
@@ -1693,6 +1849,43 @@ impl ProceduralTextures {
             "puddle-01",
             "Diffuse",
         );
+        let (botaniq_grass_blades_albedo, grass_alb_srv) = load_botaniq_card_png(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "botaniq_grass_blades_albedo.png",
+            true,
+            false,
+        );
+        let (botaniq_grass_blades_normal, grass_nrm_srv) = load_botaniq_card_png(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "botaniq_grass_blades_normal.png",
+            false,
+            false,
+        );
+        let (botaniq_wildflower_spray_albedo, wf_alb_srv) = load_botaniq_card_png(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "botaniq_wildflower_spray_albedo.png",
+            true,
+            true,
+        );
+        let (botaniq_wildflower_spray_normal, wf_nrm_srv) = load_botaniq_card_png(
+            asset_server,
+            images,
+            &asset_root,
+            &mut inventory,
+            "botaniq_wildflower_spray_normal.png",
+            false,
+            true,
+        );
+        let botaniq_cards_from_server = [grass_alb_srv, grass_nrm_srv, wf_alb_srv, wf_nrm_srv];
         let (prop_market_crates, prop_crates_srv) = load_prop_glb("market-crates", &mut inventory);
         let (prop_stoneware, prop_stoneware_srv) =
             load_prop_glb("gallery-stoneware", &mut inventory);
@@ -1990,6 +2183,17 @@ impl ProceduralTextures {
             glb_m73_botaniq_bamboo_grove: glb("m73_botaniq/m73_botaniq_bamboo_grove"),
             glb_m73_botaniq_peony_shrub: glb("m73_botaniq/m73_botaniq_peony_shrub"),
             glb_m73_botaniq_lotus_reed_cluster: glb("m73_botaniq/m73_botaniq_lotus_reed_cluster"),
+            glb_m120_song_maple: glb("m120_botaniq/song_maple_tree"),
+            glb_m120_golden_ginkgo: glb("m120_botaniq/golden_ginkgo_tree"),
+            glb_m120_peach_blossom: glb("m120_botaniq/peach_blossom_tree"),
+            glb_m120_camellia_shrub: glb("m120_botaniq/camellia_tea_shrub"),
+            glb_m120_woodland_fern: glb("m120_botaniq/woodland_fern_azalea"),
+            glb_m120_wildflower_sedge: glb("m120_botaniq/wildflower_sedge_cluster"),
+            botaniq_grass_blades_albedo,
+            botaniq_grass_blades_normal,
+            botaniq_wildflower_spray_albedo,
+            botaniq_wildflower_spray_normal,
+            botaniq_cards_from_server,
             glb_m76_celestial_jade_dragon: glb("m76_celestial_wildlife/m76_celestial_jade_dragon"),
             glb_m76_jiangnan_white_crane: glb("m76_celestial_wildlife/m76_jiangnan_white_crane"),
             glb_m76_pond_koi_carp: glb("m76_celestial_wildlife/m76_pond_koi_carp"),
@@ -2347,6 +2551,12 @@ impl ProceduralTextures {
             &self.glb_m73_botaniq_bamboo_grove,
             &self.glb_m73_botaniq_peony_shrub,
             &self.glb_m73_botaniq_lotus_reed_cluster,
+            &self.glb_m120_song_maple,
+            &self.glb_m120_golden_ginkgo,
+            &self.glb_m120_peach_blossom,
+            &self.glb_m120_camellia_shrub,
+            &self.glb_m120_woodland_fern,
+            &self.glb_m120_wildflower_sedge,
             &self.glb_m76_celestial_jade_dragon,
             &self.glb_m76_jiangnan_white_crane,
             &self.glb_m76_pond_koi_carp,
@@ -2408,6 +2618,30 @@ impl ProceduralTextures {
             (&self.prop_river_print, self.props_from_server[3]),
         ];
         if props
+            .iter()
+            .any(|(h, from_srv)| *from_srv && !asset_server.is_loaded_with_dependencies(h.id()))
+        {
+            return false;
+        }
+        let botaniq_cards = [
+            (
+                &self.botaniq_grass_blades_albedo,
+                self.botaniq_cards_from_server[0],
+            ),
+            (
+                &self.botaniq_grass_blades_normal,
+                self.botaniq_cards_from_server[1],
+            ),
+            (
+                &self.botaniq_wildflower_spray_albedo,
+                self.botaniq_cards_from_server[2],
+            ),
+            (
+                &self.botaniq_wildflower_spray_normal,
+                self.botaniq_cards_from_server[3],
+            ),
+        ];
+        if botaniq_cards
             .iter()
             .any(|(h, from_srv)| *from_srv && !asset_server.is_loaded_with_dependencies(h.id()))
         {
@@ -3451,5 +3685,52 @@ mod tests {
             chop_px[0] > chop_px[2].saturating_add(60),
             "shanshui ink screen must include carved cinnabar chop seal: {chop_px:?}"
         );
+    }
+
+    #[test]
+    fn w12_botaniq_wind_trampling_uniform_and_m120_assets_present() {
+        // 1. Live atomic hero/horse trample sphere propagates cleanly into GPU uniform layout
+        let probe = Vec4::new(12.5, 1.25, -8.75, 1.35);
+        set_botaniq_trample_pos_radius(probe);
+        let ext = BotaniqWindExt {
+            wind_cfg: BotaniqWindParams {
+                wind_params: Vec4::new(4.2, 0.65, 0.84, 0.54),
+                season_params: Vec4::new(2.0, 0.25, 1.0, 0.15),
+            },
+        };
+        let gpu = BotaniqWindGpuUniform::from(&ext);
+        assert_eq!(gpu.wind_params, ext.wind_cfg.wind_params);
+        assert_eq!(gpu.season_params, ext.wind_cfg.season_params);
+        assert_eq!(gpu.trample_pos_radius, probe);
+        set_botaniq_trample_pos_radius(Vec4::ZERO);
+
+        // 2. Verify botaniq_wind.wesl declares trample_pos_radius and root-locked compute_trample_offset
+        let asset_root = active_asset_root();
+        let shader = std::fs::read_to_string(asset_root.join("shaders/botaniq_wind.wesl"))
+            .expect("botaniq_wind.wesl must exist");
+        assert!(
+            shader.contains("trample_pos_radius: vec4<f32>")
+                && shader.contains("fn compute_trample_offset"),
+            "botaniq_wind.wesl must declare trample_pos_radius uniform and compute_trample_offset"
+        );
+
+        // 3. Verify all 6 W12-A m120_botaniq GLBs and 4 PBR card PNGs exist on disk
+        for rel in [
+            "models/m120_botaniq/song_maple_tree.glb",
+            "models/m120_botaniq/golden_ginkgo_tree.glb",
+            "models/m120_botaniq/peach_blossom_tree.glb",
+            "models/m120_botaniq/camellia_tea_shrub.glb",
+            "models/m120_botaniq/woodland_fern_azalea.glb",
+            "models/m120_botaniq/wildflower_sedge_cluster.glb",
+            "pbr/botaniq_grass_blades_albedo.png",
+            "pbr/botaniq_grass_blades_normal.png",
+            "pbr/botaniq_wildflower_spray_albedo.png",
+            "pbr/botaniq_wildflower_spray_normal.png",
+        ] {
+            assert!(
+                asset_root.join(rel).is_file(),
+                "W12-A Botaniq asset missing on disk: {rel}"
+            );
+        }
     }
 }

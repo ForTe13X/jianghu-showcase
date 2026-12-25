@@ -1,5 +1,6 @@
 ﻿param(
-    [ValidateSet('GuardCheck','MediaCheck','CaptureCheck','ContinuityM97','WestLakeReview','WestLakeResident','QinghePlay','QingheReview','QingheStudy','QingheReturn','Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','GapAuditM97','ZeroClipAuditM99','AssetPbrAuditM100','ProgressUnifyM101','BlindPlaytestM101','MacroInteriorsM102','CharGenRigM103','SpecPlaneM104','UnifiedDashboardM104','LivingCampaignM105','OuterBossesCryptsM106','AssetPbrM107','PlaytestHuman','GuomanAssetsM110','GuomanShots','CriticM53','Play','PlayArchViz','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','ShowcaseM94','ShowcaseM95','ShowcaseM96','ShowcaseM97','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('GuardCheck','MediaCheck','CaptureCheck','PocLab','PocBench','ContinuityM97','WestLakeReview','WestLakeResident','QinghePlay','QingheReview','QingheStudy','QingheReturn','Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','GapAuditM97','ZeroClipAuditM99','AssetPbrAuditM100','ProgressUnifyM101','BlindPlaytestM101','MacroInteriorsM102','CharGenRigM103','SpecPlaneM104','UnifiedDashboardM104','LivingCampaignM105','OuterBossesCryptsM106','AssetPbrM107','PlaytestHuman','GuomanAssetsM110','GuomanShots','CriticM53','Play','PlayArchViz','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','ShowcaseM94','ShowcaseM95','ShowcaseM96','ShowcaseM97','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('r0','r1','r2','r3','r4')][string]$PocScenario = 'r0',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -78,9 +79,8 @@ function Resolve-JianghuBlender {
     if ($env:JIANGHU_BLENDER) { [void]$candidates.Add($env:JIANGHU_BLENDER) }
     $cmd = Get-Command blender -ErrorAction SilentlyContinue
     if ($cmd -and $cmd.Source) { [void]$candidates.Add($cmd.Source) }
-    [void]$candidates.Add('D:\Program Files\Blender\blender.exe')
     [void]$candidates.Add('E:\Program Files\Blender\blender.exe')
-    foreach ($base in @('D:\Program Files\Blender Foundation', 'E:\Program Files\Blender Foundation', 'C:\Program Files\Blender Foundation')) {
+    foreach ($base in @('E:\Program Files\Blender Foundation', 'C:\Program Files\Blender Foundation')) {
         if (Test-Path -LiteralPath $base -PathType Container) {
             foreach ($exe in (Get-ChildItem -LiteralPath $base -Filter 'blender.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Sort-Object FullName -Descending)) {
                 [void]$candidates.Add($exe.FullName)
@@ -180,8 +180,12 @@ $scenes = @{
     QingheReturn = @{ Stem='qinghe_return'; Flag='--qinghe-shop-return'; Views=20; Grid='4x5' }
 }
 $sceneReview = $scenes.ContainsKey($Action)
-if ($ReviewArtStyle -and -not $sceneReview) {
-    throw 'ReviewArtStyle applies only to West Lake and Qinghe scene reviews.'
+$isPocAction = $Action -in @('PocLab', 'PocBench')
+if ($ReviewArtStyle -and -not $sceneReview -and -not $isPocAction) {
+    throw 'ReviewArtStyle applies only to West Lake, Qinghe scene reviews, PocLab, and PocBench.'
+}
+if ($Action -eq 'PocLab' -and -not $PSBoundParameters.ContainsKey('RecordFps')) {
+    $RecordFps = 60
 }
 if ($sceneReview) {
     $reviewRate = if ($Action -in @('QingheStudy','QingheReturn')) { 60 } else { 30 }
@@ -191,12 +195,12 @@ if ($sceneReview) {
     }
 }
 if ($ReviewDir) {
-    if (($Action -ne 'ShowcaseM97' -and -not $sceneReview) -or $RecordVideo -or $FramesDir -or $ContactSheet) {
-        throw 'ReviewDir replaces all output paths for a scene review or ShowcaseM97.'
+    if (($Action -ne 'ShowcaseM97' -and -not $sceneReview -and -not $isPocAction) -or $RecordVideo -or $FramesDir -or $ContactSheet) {
+        throw 'ReviewDir replaces all output paths for a scene review, ShowcaseM97, PocLab, or PocBench.'
     }
     $ReviewDir = Resolve-JianghuPath $ReviewDir
     if (Test-Path -LiteralPath $ReviewDir) { throw 'ReviewDir must be a new folder to preserve previous evidence.' }
-    $stem = if ($sceneReview) { $scenes[$Action].Stem } else { 'm97' }
+    $stem = if ($sceneReview) { $scenes[$Action].Stem } elseif ($isPocAction) { 'poc' } else { 'm97' }
     $RecordVideo = Join-Path $ReviewDir "$stem.mp4"
     $FramesDir = Join-Path $ReviewDir 'frames'
     $ContactSheet = Join-Path $ReviewDir "${stem}_contact_sheet.jpg"
@@ -277,7 +281,7 @@ try {
     Write-Host "[bevy_dev] $Action | up to $LogicalCpus logical CPU(s) | job limit $JobMemoryMiB MiB | $TimeoutSeconds s per command"
     # Do not spend a full render only to discover a missing critic dependency.
     $sheetOnly = @('Showcase', 'ShowcaseCrowd', 'ShowcaseLife', 'ShowcaseQinggong', 'ShowcaseCitadel')
-    if ($Action -eq 'MediaCheck' -or ($Action -like 'Showcase*' -and $Action -notin $sheetOnly)) {
+    if ($Action -eq 'MediaCheck' -or $Action -eq 'PocLab' -or ($Action -like 'Showcase*' -and $Action -notin $sheetOnly)) {
         & $runner @guardOptions preflight
         if ($LASTEXITCODE -ne 0) { throw "Media preflight failed before rendering" }
         if ($Action -eq 'MediaCheck') { return }
@@ -287,7 +291,67 @@ try {
             Invoke-JianghuGuardTests
         }
         'CaptureCheck' {
+            Invoke-Cargo @('test', '-p', 'jianghu_capture', $optOff, '--', '--include-ignored', '--test-threads=1')
             Invoke-Cargo @('test', '-p', 'jianghu_client', $optOff, 'capture::', '--', '--include-ignored', '--test-threads=1')
+        }
+        'PocBench' {
+            $outRoot = if ($ReviewDir) { $ReviewDir } else { Resolve-JianghuPath (Join-Path $repoRoot "reports\raw\poc_$PocScenario") }
+            $null = [IO.Directory]::CreateDirectory($outRoot)
+            $benchJson = Join-Path $outRoot 'bench_poc.json'
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_poc', '--', '--repo-root', $repoRoot, '--bench-scenario', $PocScenario, '--bench-out', $benchJson)
+            Write-Host "[bevy_dev] POC bench written: $benchJson"
+        }
+        'PocLab' {
+            if (-not $ReviewDir -and (-not $RecordVideo -or -not $FramesDir -or -not $ContactSheet)) {
+                throw 'PocLab requires -ReviewDir (new off-C: directory) or explicit -RecordVideo/-FramesDir/-ContactSheet.'
+            }
+            $outRoot = if ($ReviewDir) { $ReviewDir } else { [IO.Path]::GetDirectoryName($RecordVideo) }
+            Initialize-CaptureDirectories $RecordVideo $FramesDir $ContactSheet
+            $benchJson = Join-Path $outRoot 'bench_poc.json'
+            $trackLog = Join-Path $FramesDir 'track_log.jsonl'
+            $criticMd = Join-Path $outRoot 'critic.md'
+            $criticJson = Join-Path $outRoot 'critic.json'
+            $gatesJson = Join-Path $outRoot 'poc_gates.json'
+            $pocArt = if ($ReviewArtStyle) { $ReviewArtStyle.ToLowerInvariant() } else { 'song_photoreal' }
+
+            # 1. Headless deterministic solver & KPI benchmark (`bench_poc.json`).
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_poc', '--', '--repo-root', $repoRoot, '--bench-scenario', $PocScenario, '--bench-out', $benchJson)
+            Write-Host "[bevy_dev] POC headless bench written: $benchJson"
+
+            # 2. Native RTX 4090 offscreen capture (`poc.mp4` + `frames/poc_*.png` + `frames/track_log.jsonl` + `frames/qa/burst_*/*.png`).
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_poc', '--', '--repo-root', $repoRoot, '--scenario', $PocScenario, '--art-style', $pocArt, '--width', "$Width", '--height', "$Height", '--record', $RecordVideo, '--record-fps', "$RecordFps", '--frames-dir', $FramesDir, '--track-log', $trackLog)
+
+            # 3. 4x4 high-quality contact sheet (`-q:v 2`).
+            Write-ContactSheet $FramesDir 'poc_%02d.png' 'scale=480:270:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=0x101418,tile=4x4:padding=4:margin=4:color=0x101418' $ContactSheet
+
+            # 4. Guarded off-C: SOTA Visual Critic V3 (`--strict-advanced` + explicit `--burst-dir` for qa/burst_*).
+            $criticArgs = @(
+                (Join-Path $repoRoot 'tools\sota_visual_critic.py'),
+                '--frames-dir', $FramesDir,
+                '--pattern', 'poc_*.png',
+                '--track-log', $trackLog,
+                '--video', $RecordVideo,
+                '--art-style', $pocArt,
+                '--target-fps', "$RecordFps",
+                '--strict-advanced',
+                '--label', "POC $PocScenario ($pocArt)",
+                '--out-md', $criticMd,
+                '--out-json', $criticJson
+            )
+            $qaRoot = Join-Path $FramesDir 'qa'
+            if (Test-Path -LiteralPath $qaRoot -PathType Container) {
+                foreach ($bdir in (Get-ChildItem -LiteralPath $qaRoot -Directory -Filter 'burst_*' | Sort-Object Name)) {
+                    $criticArgs += @('--burst-dir', $bdir.FullName)
+                }
+            }
+            & $runner @guardOptions python @criticArgs
+            if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
+            Write-Host "[bevy_dev] POC critic written: $criticMd"
+
+            # 5. Guarded off-C: POC hard exit-gate checker (`check_poc_gates.py`).
+            & $runner @guardOptions python (Join-Path $repoRoot 'tools\check_poc_gates.py') --round $PocScenario --bench-json $benchJson --track-log $trackLog --critic-json $criticJson --out-json $gatesJson
+            if ($LASTEXITCODE -ne 0) { throw "check_poc_gates.py failed for round $PocScenario (see $gatesJson)" }
+            Write-Host "[bevy_dev] POC gates PASSED: $gatesJson"
         }
         'ContinuityM97' {
             if (-not $RecordVideo -or -not $FramesDir) { throw 'Supply both -RecordVideo and -FramesDir for the same M97 run.' }

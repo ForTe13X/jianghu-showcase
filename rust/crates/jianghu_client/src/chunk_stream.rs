@@ -19,7 +19,7 @@ use bevy::{
     prelude::*,
 };
 use jianghu_world::{
-    CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, ChunkRoadSlab,
+    CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, ChunkRoadSlab, ChunkShrubKind,
     ChunkStructureKind, ChunkStructurePlacement, ChunkTravelerPlacement, ContinentBridgeSpan,
     ContinentChunkSpec, EXPANSION_MACRO_DESCRIPTORS, GEO_RIVER_WATER_Y_M, TreeKind,
     continent_highway_bridges, continent_highway_bridges_for_seed, generate_song_continent_chunk,
@@ -30,9 +30,16 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     SimRes,
+    botaniq_flora::{
+        BotaniqWindTree, SharedBotaniqWindMats,
+        grass_lawn::{
+            GRASS_ALPHA_CUTOFF, build_curved_grass_batch_mesh, generate_chunk_verge_grass,
+            grass_visibility_range, shrub_visibility_range,
+        },
+    },
     foliage_arch::{
-        build_botanical_tree_meshes, build_curved_song_roof_mesh, build_song_hip_ridges_mesh,
-        build_understory_tuft_mesh, with_tangents,
+        TREE_SILHOUETTE_VARIANTS, build_botanical_tree_meshes_variant, build_curved_song_roof_mesh,
+        build_song_hip_ridges_mesh, with_tangents,
     },
     textures::{PbrTriple, ProceduralTextures, SongMaterialFactory},
     world_render::OverworldGroundSlab,
@@ -74,10 +81,10 @@ pub struct ContinentChunkStreamer {
     bark_mat: Handle<StandardMaterial>,
     birch_bark_mat: Handle<StandardMaterial>,
     rock_mat: Handle<StandardMaterial>,
-    grass_tuft_mat: Handle<StandardMaterial>,
+    grass_verge_fallback_mat: Handle<StandardMaterial>,
+    flower_verge_fallback_mat: Handle<StandardMaterial>,
     tree_foliage_mats: [Handle<StandardMaterial>; 8],
-    tree_meshes: [(Handle<Mesh>, Handle<Mesh>); 8],
-    grass_tuft_mesh: Handle<Mesh>,
+    tree_meshes: [[(Handle<Mesh>, Handle<Mesh>); TREE_SILHOUETTE_VARIANTS]; 8],
     farmhouse_roof_mesh: Handle<Mesh>,
     farmhouse_ridge_mesh: Handle<Mesh>,
     teashed_roof_mesh: Handle<Mesh>,
@@ -93,6 +100,15 @@ pub struct ContinentChunkStreamer {
     glb_tomb_arch: Handle<WorldAsset>,
     glb_stone_lantern: Handle<WorldAsset>,
     glb_hitching_post: Handle<WorldAsset>,
+    // Wave-12 (`M120`) Botaniq seasonal tree & understory shrub GLBs
+    glb_m120_song_maple: Handle<WorldAsset>,
+    glb_m120_golden_ginkgo: Handle<WorldAsset>,
+    glb_m120_peach_blossom: Handle<WorldAsset>,
+    glb_m120_camellia_shrub: Handle<WorldAsset>,
+    glb_m120_woodland_fern: Handle<WorldAsset>,
+    glb_m120_wildflower_sedge: Handle<WorldAsset>,
+    glb_m73_peony_shrub: Handle<WorldAsset>,
+    glb_m73_lotus_reed: Handle<WorldAsset>,
     /// HM08 Northern Song character GLBs spawned at regional village/tea-shed stamps!
     hm08_traveler_glbs: [Handle<WorldAsset>; 5],
 }
@@ -217,14 +233,6 @@ pub fn init_continent_chunk_streamer(
     let rock_mat =
         tex.cliff_strata
             .to_material(materials, Color::srgb(0.54, 0.52, 0.48), 0.88, 0.0);
-    // Softened muted olive-loam understory tuft material (`ODY-V17`, avoids flat neon-green tree decals)
-    let grass_tuft_mat = make_spray_mat(
-        materials,
-        &tex.prairie_understory,
-        [0.38, 0.44, 0.29],
-        0.42,
-        0.22,
-    );
 
     let tree_foliage_mats = [
         make_spray_mat(materials, &tex.birch_spray, [0.44, 0.52, 0.36], 0.34, 0.42), // Willow
@@ -249,6 +257,31 @@ pub fn init_continent_chunk_streamer(
         make_spray_mat(materials, &tex.birch_spray, [0.82, 0.58, 0.64], 0.34, 0.44), // PeachBlossom
     ];
 
+    let grass_verge_fallback_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(tex.botaniq_grass_blades_albedo.clone()),
+        normal_map_texture: Some(tex.botaniq_grass_blades_normal.clone()),
+        perceptual_roughness: 0.84,
+        reflectance: 0.24,
+        diffuse_transmission: 0.42,
+        alpha_mode: AlphaMode::Mask(GRASS_ALPHA_CUTOFF),
+        cull_mode: None,
+        double_sided: true,
+        ..default()
+    });
+    let flower_verge_fallback_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(tex.botaniq_wildflower_spray_albedo.clone()),
+        normal_map_texture: Some(tex.botaniq_wildflower_spray_normal.clone()),
+        perceptual_roughness: 0.78,
+        reflectance: 0.24,
+        diffuse_transmission: 0.42,
+        alpha_mode: AlphaMode::Mask(GRASS_ALPHA_CUTOFF),
+        cull_mode: None,
+        double_sided: true,
+        ..default()
+    });
+
     let all_kinds = [
         TreeKind::Willow,
         TreeKind::Pine,
@@ -260,8 +293,10 @@ pub fn init_continent_chunk_streamer(
         TreeKind::PeachBlossom,
     ];
     let tree_meshes = all_kinds.map(|k| {
-        let (tr, ca) = build_botanical_tree_meshes(k);
-        (meshes.add(tr), meshes.add(ca))
+        std::array::from_fn(|v| {
+            let (tr, ca) = build_botanical_tree_meshes_variant(k, v as u8);
+            (meshes.add(tr), meshes.add(ca))
+        })
     });
 
     // Authentic curved upturned *Yingzao Fashi* Song hip roofs for streamed rural architecture!
@@ -292,10 +327,10 @@ pub fn init_continent_chunk_streamer(
         bark_mat,
         birch_bark_mat,
         rock_mat,
-        grass_tuft_mat,
+        grass_verge_fallback_mat,
+        flower_verge_fallback_mat,
         tree_foliage_mats,
         tree_meshes,
-        grass_tuft_mesh: meshes.add(build_understory_tuft_mesh()),
         farmhouse_roof_mesh,
         farmhouse_ridge_mesh,
         teashed_roof_mesh,
@@ -311,6 +346,14 @@ pub fn init_continent_chunk_streamer(
         glb_tomb_arch: tex.glb_tomb_portal_arch.clone(),
         glb_stone_lantern: tex.glb_stone_lantern.clone(),
         glb_hitching_post: tex.glb_horse_hitching_post.clone(),
+        glb_m120_song_maple: tex.glb_m120_song_maple.clone(),
+        glb_m120_golden_ginkgo: tex.glb_m120_golden_ginkgo.clone(),
+        glb_m120_peach_blossom: tex.glb_m120_peach_blossom.clone(),
+        glb_m120_camellia_shrub: tex.glb_m120_camellia_shrub.clone(),
+        glb_m120_woodland_fern: tex.glb_m120_woodland_fern.clone(),
+        glb_m120_wildflower_sedge: tex.glb_m120_wildflower_sedge.clone(),
+        glb_m73_peony_shrub: tex.glb_m73_botaniq_peony_shrub.clone(),
+        glb_m73_lotus_reed: tex.glb_m73_botaniq_lotus_reed_cluster.clone(),
         hm08_traveler_glbs: [
             tex.glb_m38_heroine_linwan.clone(),
             tex.glb_m38_scholar_su.clone(),
@@ -736,10 +779,42 @@ pub fn resolve_chunk_traveler_ground_y(
     y
 }
 
+/// Wave-12 (`M120`): Computes steep-slope trunk grounding sink offset (`m`), whether a steep
+/// conifer needs a mossy granite root-collar boulder (`slope > 24°` on `Pine` / `CliffCypress`),
+/// and the local downhill unit vector in XZ.
+#[must_use]
+pub fn compute_tree_slope_grounding(
+    seed: u64,
+    x_m: f32,
+    z_m: f32,
+    kind: TreeKind,
+    scale: f32,
+) -> (f32, bool, Vec2) {
+    const D: f32 = 0.8;
+    let hx0 = sample_continent_ground_height_m(seed, x_m - D, z_m);
+    let hx1 = sample_continent_ground_height_m(seed, x_m + D, z_m);
+    let hz0 = sample_continent_ground_height_m(seed, x_m, z_m - D);
+    let hz1 = sample_continent_ground_height_m(seed, x_m, z_m + D);
+    let dh_dx = (hx1 - hx0) / (2.0 * D);
+    let dh_dz = (hz1 - hz0) / (2.0 * D);
+    let slope_tan = dh_dx.hypot(dh_dz);
+    let slope_deg = slope_tan.atan().to_degrees();
+    let trunk_radius = 0.36 * scale.max(0.5);
+    let sink_y = if slope_deg > 18.0 {
+        -(slope_tan * trunk_radius + 0.18)
+    } else {
+        -0.10
+    };
+    let needs_collar = slope_deg > 24.0 && matches!(kind, TreeKind::Pine | TreeKind::CliffCypress);
+    let downhill = Vec2::new(-dh_dx, -dh_dz).normalize_or_zero();
+    (sink_y, needs_collar, downhill)
+}
+
 fn spawn_chunk_entity(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     st: &ContinentChunkStreamer,
+    shared_wind: Option<&SharedBotaniqWindMats>,
     spec: &ContinentChunkSpec,
 ) -> Entity {
     let terrain_mesh = meshes.add(build_chunk_terrain_mesh(spec, st.seed));
@@ -1071,37 +1146,146 @@ fn spawn_chunk_entity(
                 }
             }
 
-            // 4. Authentic 8-Species Botanical Twisting Multi-Limb Trees + Alpha-Cutout Leaf Spray Cards!
-            for tr in &spec.trees {
+            // 4. Authentic 8-Species Botanical Twisting Multi-Limb Trees (3 silhouette variants +
+            //    W12-A `m120_botaniq` seasonal GLBs + slope grounding & mossy granite root-collars!)
+            for (ti, tr) in spec.trees.iter().enumerate() {
                 let lx = tr.x_m - ox;
                 let ly = tr.y_m;
                 let lz = tr.z_m - oz;
-                let ki = tree_kind_index(tr.kind);
-                let (ref trunk_m, ref canopy_m) = st.tree_meshes[ki];
-                let bark = if tr.kind == TreeKind::Birch {
-                    st.birch_bark_mat.clone()
-                } else {
-                    st.bark_mat.clone()
+                let (sink_y, needs_collar, downhill) =
+                    compute_tree_slope_grounding(st.seed, tr.x_m, tr.z_m, tr.kind, tr.scale);
+                let hash_v = (tr.x_m.to_bits().wrapping_mul(31)
+                    ^ tr.z_m.to_bits().wrapping_mul(17))
+                .wrapping_add(ti as u32);
+                let hero_glb = match tr.kind {
+                    TreeKind::Maple if hash_v % 5 < 2 => Some(&st.glb_m120_song_maple),
+                    TreeKind::Ginkgo if hash_v % 5 < 2 => Some(&st.glb_m120_golden_ginkgo),
+                    TreeKind::PeachBlossom if hash_v % 5 < 2 => Some(&st.glb_m120_peach_blossom),
+                    _ => None,
                 };
-                let tf = Transform::from_xyz(lx, ly - 0.10, lz)
-                    .with_rotation(Quat::from_rotation_y(tr.yaw_rad))
-                    .with_scale(Vec3::splat(tr.scale * 0.96));
-                root.spawn((Mesh3d(trunk_m.clone()), MeshMaterial3d(bark), tf));
+                if let Some(glb) = hero_glb {
+                    root.spawn((
+                        BotaniqWindTree {
+                            base_yaw: tr.yaw_rad,
+                            sway_amp: 0.022,
+                            phase: tr.x_m * 0.17 + tr.z_m * 0.13,
+                        },
+                        WorldAssetRoot(glb.clone()),
+                        Transform::from_xyz(lx, ly + sink_y, lz)
+                            .with_rotation(Quat::from_rotation_y(tr.yaw_rad))
+                            .with_scale(Vec3::splat(tr.scale * 0.96)),
+                    ));
+                } else {
+                    let ki = tree_kind_index(tr.kind);
+                    let variant = (hash_v as usize) % TREE_SILHOUETTE_VARIANTS;
+                    let (ref trunk_m, ref canopy_m) = st.tree_meshes[ki][variant];
+                    let bark = if tr.kind == TreeKind::Birch {
+                        st.birch_bark_mat.clone()
+                    } else {
+                        st.bark_mat.clone()
+                    };
+                    let tf = Transform::from_xyz(lx, ly + sink_y, lz)
+                        .with_rotation(Quat::from_rotation_y(tr.yaw_rad))
+                        .with_scale(Vec3::splat(tr.scale * 0.96));
+                    root.spawn((Mesh3d(trunk_m.clone()), MeshMaterial3d(bark), tf));
+                    if let Some(sw) = shared_wind {
+                        root.spawn((
+                            Mesh3d(canopy_m.clone()),
+                            MeshMaterial3d(sw.tree_mat(tr.kind)),
+                            tf,
+                        ));
+                    } else {
+                        root.spawn((
+                            Mesh3d(canopy_m.clone()),
+                            MeshMaterial3d(st.tree_foliage_mats[ki].clone()),
+                            tf,
+                        ));
+                    }
+                }
+                if needs_collar {
+                    // Mossy granite root-collar boulder anchoring steep cliffside pines & cypresses
+                    let b_sc = Vec3::new(0.88, 0.56, 0.78) * tr.scale.clamp(0.75, 1.35);
+                    root.spawn((
+                        Mesh3d(st.rock_mesh.clone()),
+                        MeshMaterial3d(st.rock_mat.clone()),
+                        Transform::from_xyz(
+                            lx + downhill.x * 0.36,
+                            ly + sink_y + 0.08,
+                            lz + downhill.y * 0.36,
+                        )
+                        .with_rotation(Quat::from_rotation_y(tr.yaw_rad + 0.7))
+                        .with_scale(b_sc),
+                    ));
+                }
+            }
+
+            // 4b. Wave-12 (`M120`): Habitat-derived understory shrubs & riparian reeds (`spec.shrubs`)
+            //     using W12-A `m120_botaniq/*.glb` + M73 Botaniq GLBs (`NotShadowCaster`, `180..240 m`).
+            for sh in &spec.shrubs {
+                let sx = sh.x_mm as f32 * 0.001;
+                let sy = sh.y_mm as f32 * 0.001;
+                let sz = sh.z_mm as f32 * 0.001;
+                let sc = (sh.scale_bps as f32 / 10_000.0).clamp(0.55, 1.45);
+                let yaw = sh.yaw_u16 as f32 / 65_536.0 * std::f32::consts::TAU;
+                let glb = match sh.kind {
+                    ChunkShrubKind::CamelliaTeaShrub => &st.glb_m120_camellia_shrub,
+                    ChunkShrubKind::WoodlandFernAzalea => &st.glb_m120_woodland_fern,
+                    ChunkShrubKind::WildflowerSedge => &st.glb_m120_wildflower_sedge,
+                    ChunkShrubKind::RiverReedClump => &st.glb_m73_lotus_reed,
+                    ChunkShrubKind::PeonyCourtyardShrub => &st.glb_m73_peony_shrub,
+                };
                 root.spawn((
-                    Mesh3d(canopy_m.clone()),
-                    MeshMaterial3d(st.tree_foliage_mats[ki].clone()),
-                    tf,
-                ));
-                // Pair subtle muted understory grass tufts near tree bases (`ODY-V17`)
-                let tuft_sc = 0.78 + ((tr.yaw_rad.sin() * 0.5 + 0.5) * 0.22);
-                root.spawn((
-                    Mesh3d(st.grass_tuft_mesh.clone()),
-                    MeshMaterial3d(st.grass_tuft_mat.clone()),
-                    Transform::from_xyz(lx + 0.68, ly - 0.04, lz - 0.48)
-                        .with_rotation(Quat::from_rotation_y(tr.yaw_rad + 1.1))
-                        .with_scale(Vec3::new(tuft_sc, tuft_sc * 0.85, tuft_sc)),
+                    WorldAssetRoot(glb.clone()),
+                    Transform::from_xyz(sx - ox, sy - 0.06, sz - oz)
+                        .with_rotation(Quat::from_rotation_y(yaw))
+                        .with_scale(Vec3::splat(sc)),
                     NotShadowCaster,
+                    shrub_visibility_range(),
                 ));
+            }
+
+            // 4c. Wave-12 (`M120`): 1-draw-call GPU curved multi-blade verge grass & wildflowers
+            //     populating `spec.verge_zones` (`5.2..11.5 m` shoulders, riparian belts, grove edges)!
+            let (verge_grass, verge_flowers) = generate_chunk_verge_grass(st.seed, spec);
+            if !verge_grass.is_empty() {
+                let gm = meshes.add(build_curved_grass_batch_mesh(&verge_grass));
+                if let Some(sw) = shared_wind {
+                    root.spawn((
+                        Mesh3d(gm),
+                        MeshMaterial3d(sw.grass_blade_mat.clone()),
+                        Transform::IDENTITY,
+                        NotShadowCaster,
+                        grass_visibility_range(),
+                    ));
+                } else {
+                    root.spawn((
+                        Mesh3d(gm),
+                        MeshMaterial3d(st.grass_verge_fallback_mat.clone()),
+                        Transform::IDENTITY,
+                        NotShadowCaster,
+                        grass_visibility_range(),
+                    ));
+                }
+            }
+            if !verge_flowers.is_empty() {
+                let fm = meshes.add(build_curved_grass_batch_mesh(&verge_flowers));
+                if let Some(sw) = shared_wind {
+                    root.spawn((
+                        Mesh3d(fm),
+                        MeshMaterial3d(sw.wildflower_spray_mat.clone()),
+                        Transform::IDENTITY,
+                        NotShadowCaster,
+                        grass_visibility_range(),
+                    ));
+                } else {
+                    root.spawn((
+                        Mesh3d(fm),
+                        MeshMaterial3d(st.flower_verge_fallback_mat.clone()),
+                        Transform::IDENTITY,
+                        NotShadowCaster,
+                        grass_visibility_range(),
+                    ));
+                }
             }
 
             // 5. Grounded Natural Stratified Field Rocks (compact scale so boulders never obstruct cameras)
@@ -1152,6 +1336,7 @@ pub fn sync_continent_chunk_streamer(
     sim_res: Res<SimRes>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut st: ResMut<ContinentChunkStreamer>,
+    shared_wind: Option<Res<SharedBotaniqWindMats>>,
 ) {
     let sim = &sim_res.0;
     if crate::tomb_render::is_subterranean_active(sim) {
@@ -1190,7 +1375,13 @@ pub fn sync_continent_chunk_streamer(
             continue;
         }
         let spec = generate_song_continent_chunk(st.seed, coord.x, coord.y);
-        let ent = spawn_chunk_entity(&mut commands, &mut meshes, &st, &spec);
+        let ent = spawn_chunk_entity(
+            &mut commands,
+            &mut meshes,
+            &st,
+            shared_wind.as_deref(),
+            &spec,
+        );
         st.active_chunks.insert(coord, ent);
         st.total_streamed_in += 1;
         committed += 1;
@@ -1607,6 +1798,43 @@ mod tests {
         assert!(
             (max_u - 6.0).abs() < 1e-4 && (max_v - 2.0).abs() < 1e-4,
             "highway top-face UVs must tile 6.0x2.0 instead of stretched 1x1 (got {max_u:.2}x{max_v:.2})"
+        );
+    }
+
+    #[test]
+    fn w12_steep_slope_grounding_sinks_trunks_and_adds_conifer_collar_boulder() {
+        let seed = 42u64;
+        // Probe mountain flanks around Taishan / Jianmen / Lushan to verify real steep slope triggers
+        let mut steep_sink_found = false;
+        let mut conifer_collar_found = false;
+        let mut flat_ground_found = false;
+        for gx in -120..=120 {
+            let x = 3_400.0 + gx as f32 * 4.0;
+            let z = -1_500.0 + (gx % 25) as f32 * 18.0;
+            let (sink_p, collar_p, _) =
+                compute_tree_slope_grounding(seed, x, z, TreeKind::Pine, 1.0);
+            let (_, collar_m, _) = compute_tree_slope_grounding(seed, x, z, TreeKind::Maple, 1.0);
+            assert!(
+                !collar_m,
+                "broadleaf Maple must never trigger cliffside conifer root-collar boulder"
+            );
+            if (sink_p - (-0.10)).abs() < 1e-5 {
+                flat_ground_found = true;
+            }
+            if sink_p < -0.28 {
+                steep_sink_found = true;
+            }
+            if collar_p {
+                conifer_collar_found = true;
+                assert!(
+                    sink_p < -0.32,
+                    "steep >24° conifer must also sink trunk deeply into slope (got {sink_p:.3})"
+                );
+            }
+        }
+        assert!(
+            flat_ground_found && steep_sink_found && conifer_collar_found,
+            "slope grounding must cover flat (-0.10 m), >18° deep sink, and >24° conifer root-collar boulders (flat={flat_ground_found}, steep={steep_sink_found}, collar={conifer_collar_found})"
         );
     }
 }

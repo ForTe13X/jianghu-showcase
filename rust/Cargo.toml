@@ -4,8 +4,10 @@ members = [
     "crates/jianghu_core",
     "crates/jianghu_world",
     "crates/jianghu_sim",
+    "crates/jianghu_capture",
     "crates/jianghu_client",
     "crates/jianghu_bench",
+    "crates/jianghu_poc",
 ]
 
 [workspace.package]
@@ -26,6 +28,7 @@ bytemuck = { version = "1.25.2", features = ["derive"] }
 jianghu_core = { path = "crates/jianghu_core" }
 jianghu_world = { path = "crates/jianghu_world" }
 jianghu_sim = { path = "crates/jianghu_sim" }
+jianghu_capture = { path = "crates/jianghu_capture" }
 
 [profile.dev]
 opt-level = 1

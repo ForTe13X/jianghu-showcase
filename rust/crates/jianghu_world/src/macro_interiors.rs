@@ -219,6 +219,44 @@ pub struct InteriorPropPlacement {
     pub is_solid: bool,
 }
 
+/// Carved Song granite stone planter bed framing exterior courtyard bamboo/ornamental flora
+/// (`竹影石砌花池`) on an outer macro-city hall apron so Phase-2 rendering (`W12-C`) grounds
+/// courtyard bamboo inside a recessed soil bed rather than emerging from bare stone slabs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CourtyardPlanterBed {
+    pub planter_id: u8,
+    pub flora_kind: PropKind,
+    pub label_en: String,
+    pub label_zh: String,
+    pub x_mm: i32,
+    pub y_mm: i32,
+    pub z_mm: i32,
+    /// Outer carved stone curb half-width along X (`mm`, e.g. `900` = `1.8 m` square curb).
+    pub curb_half_w_mm: i32,
+    /// Outer carved stone curb half-depth along Z (`mm`).
+    pub curb_half_d_mm: i32,
+    /// Inner recessed dark-soil bed half-width along X (`mm`, strictly `< curb_half_w_mm`).
+    pub soil_half_w_mm: i32,
+    /// Inner recessed dark-soil bed half-depth along Z (`mm`, strictly `< curb_half_d_mm`).
+    pub soil_half_d_mm: i32,
+    /// Carved stone rim height above plaza grade (`mm`, e.g. `320`).
+    pub curb_height_mm: i32,
+    pub yaw_u16: u16,
+}
+
+impl CourtyardPlanterBed {
+    /// Axis-aligned outer stone-curb footprint `(min_x, max_x, min_z, max_z)` in millimeters.
+    #[inline]
+    pub const fn footprint_box_mm(&self) -> (i32, i32, i32, i32) {
+        (
+            self.x_mm - self.curb_half_w_mm,
+            self.x_mm + self.curb_half_w_mm,
+            self.z_mm - self.curb_half_d_mm,
+            self.z_mm + self.curb_half_d_mm,
+        )
+    }
+}
+
 /// Complete walkable multi-room cutaway flagship interior for one outer macro city (`R14–R31`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacroCityInterior {
@@ -243,6 +281,9 @@ pub struct MacroCityInterior {
     pub rooms: Vec<CutawayRoomSpec>,
     pub doorways: Vec<CutawayDoorway>,
     pub props: Vec<InteriorPropPlacement>,
+    /// Wave-12 (`W12-B`): Carved stone courtyard soil beds framing flanking bamboo outside the hall.
+    #[serde(default)]
+    pub courtyard_planters: Vec<CourtyardPlanterBed>,
 }
 
 /// Zero-allocation exclusion zone protecting an outer macro city's architectural pad AND
@@ -2629,6 +2670,13 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
         push_ceiling_lantern(&mut props, &mut next_prop_id, room);
     }
 
+    let fp_min_x = bx + ox0;
+    let fp_max_x = bx + ox1;
+    let fp_min_z = bz + oz0;
+    let fp_max_z = bz + oz1;
+    let courtyard_planters =
+        build_courtyard_planters_for_hall(seed, fp_min_x, fp_max_x, fp_min_z, fp_max_z, &doorways);
+
     MacroCityInterior {
         region: seed.region,
         region_index: seed.region_index,
@@ -2643,14 +2691,176 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
         anchor_x_mm: seed.anchor_x_mm,
         anchor_z_mm: seed.anchor_z_mm,
         base_elev_mm: seed.base_elev_mm,
-        footprint_min_x_mm: bx + ox0,
-        footprint_max_x_mm: bx + ox1,
-        footprint_min_z_mm: bz + oz0,
-        footprint_max_z_mm: bz + oz1,
+        footprint_min_x_mm: fp_min_x,
+        footprint_max_x_mm: fp_max_x,
+        footprint_min_z_mm: fp_min_z,
+        footprint_max_z_mm: fp_max_z,
         rooms,
         doorways,
         props,
+        courtyard_planters,
     }
+}
+
+/// Builds 2 deterministic flanking carved stone courtyard bamboo planter beds (`竹影石砌花池`)
+/// outside an outer macro flagship hall, clearing exterior doorways (`>= 1.4 m`), hall outer walls
+/// (`>= 0.6 m`), civic annexes (`>= 1.5 m`), water planes (`>= 1.0 m`), and plateau rims.
+fn build_courtyard_planters_for_hall(
+    seed: &MacroCitySeed,
+    fp_min_x: i32,
+    fp_max_x: i32,
+    fp_min_z: i32,
+    fp_max_z: i32,
+    doorways: &[CutawayDoorway],
+) -> Vec<CourtyardPlanterBed> {
+    const CURB_HALF_W_MM: i32 = 900;
+    const CURB_HALF_D_MM: i32 = 900;
+    const SOIL_HALF_W_MM: i32 = 720;
+    const SOIL_HALF_D_MM: i32 = 720;
+    const CURB_HEIGHT_MM: i32 = 320;
+    const WALL_GAP_MM: i32 = 750;
+    const DOOR_CLEAR_MM: i32 = 1_450;
+
+    let entry = doorways
+        .iter()
+        .find(|d| d.from_room_id.is_none())
+        .or_else(|| doorways.first());
+    let (door_x, door_half_w) = entry.map_or(((fp_min_x + fp_max_x) / 2, 1_100), |d| {
+        (d.center_x_mm, d.width_mm / 2)
+    });
+    let flank_dx = door_half_w + DOOR_CLEAR_MM + CURB_HALF_W_MM;
+    let annexes = build_macro_civic_annexes_for_region(seed.region);
+
+    let aabb_gap = |a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)| -> i32 {
+        let gx = (a.0 - b.1).max(b.0 - a.1).max(0);
+        let gz = (a.2 - b.3).max(b.2 - a.3).max(0);
+        gx.max(gz)
+    };
+
+    let candidate_valid = |cx: i32, cz: i32| -> bool {
+        let pb = (
+            cx - CURB_HALF_W_MM,
+            cx + CURB_HALF_W_MM,
+            cz - CURB_HALF_D_MM,
+            cz + CURB_HALF_D_MM,
+        );
+        // Must clear outer hall footprint by >= 600 mm.
+        if aabb_gap(pb, (fp_min_x, fp_max_x, fp_min_z, fp_max_z)) < 600 {
+            return false;
+        }
+        // Must clear exterior doorway opening by >= 1_400 mm horizontally if on south facade.
+        if let Some(d) = entry
+            && (cz - d.center_z_mm).abs() < 3_000
+        {
+            let door_box = (
+                d.center_x_mm - d.width_mm / 2,
+                d.center_x_mm + d.width_mm / 2,
+                d.center_z_mm - 200,
+                d.center_z_mm + 200,
+            );
+            if aabb_gap(pb, door_box) < 1_400 {
+                return false;
+            }
+        }
+        // Inside plateau rim with >= 2.0 m margin.
+        for &(kx, kz) in &[(pb.0, pb.2), (pb.1, pb.2), (pb.0, pb.3), (pb.1, pb.3)] {
+            let dx = i64::from(kx - seed.anchor_x_mm);
+            let dz = i64::from(kz - seed.anchor_z_mm);
+            let dist = isqrt_u64((dx * dx + dz * dz) as u64) as i32;
+            if dist > seed.plateau_radius_mm - 2_000 {
+                return false;
+            }
+            if seed.region == WorldRegionId::LinanWestLake
+                && crate::linan::support(kx, kz).is_none()
+            {
+                return false;
+            }
+        }
+        // Must clear macro water boxes by >= 1.0 m.
+        for &(wx0, wx1, wz0, wz1) in macro_city_water_boxes_mm() {
+            if aabb_gap(pb, (wx0, wx1, wz0, wz1)) < 1_000 {
+                return false;
+            }
+        }
+        // Must clear all 3 exterior civic annexes by >= 1.5 m.
+        for annex in &annexes {
+            if aabb_gap(pb, annex.footprint_box_mm()) < 1_500 {
+                return false;
+            }
+        }
+        true
+    };
+
+    let south_z = fp_max_z + WALL_GAP_MM + CURB_HALF_D_MM;
+    let south_bank_z = south_z + 1_500;
+    let north_z = fp_min_z - WALL_GAP_MM - CURB_HALF_D_MM;
+    let south_pair = [(door_x - flank_dx, south_z), (door_x + flank_dx, south_z)];
+    let south_bank_pair = [
+        (door_x - flank_dx, south_bank_z),
+        (door_x + flank_dx, south_bank_z),
+    ];
+    let north_pair = [(door_x - flank_dx, north_z), (door_x + flank_dx, north_z)];
+    let chosen_pair = if south_pair.iter().all(|&(cx, cz)| candidate_valid(cx, cz)) {
+        south_pair
+    } else if south_bank_pair
+        .iter()
+        .all(|&(cx, cz)| candidate_valid(cx, cz))
+    {
+        south_bank_pair
+    } else if north_pair.iter().all(|&(cx, cz)| candidate_valid(cx, cz)) {
+        north_pair
+    } else {
+        // Fallback: flank East/West facades mid-depth.
+        let mid_z = (fp_min_z + fp_max_z) / 2;
+        [
+            (fp_min_x - WALL_GAP_MM - CURB_HALF_W_MM, mid_z),
+            (fp_max_x + WALL_GAP_MM + CURB_HALF_W_MM, mid_z),
+        ]
+    };
+
+    let labels = [
+        (
+            "Courtyard Bamboo Stone Planter West",
+            "竹影石砌花池甲",
+            0u16,
+        ),
+        (
+            "Courtyard Bamboo Stone Planter East",
+            "竹影石砌花池乙",
+            16_384u16,
+        ),
+    ];
+
+    chosen_pair
+        .into_iter()
+        .zip(labels)
+        .enumerate()
+        .map(
+            |(idx, ((x_mm, z_mm), (label_en, label_zh, yaw_u16)))| CourtyardPlanterBed {
+                planter_id: idx as u8,
+                flora_kind: PropKind::BambooClump,
+                label_en: label_en.to_owned(),
+                label_zh: label_zh.to_owned(),
+                x_mm,
+                y_mm: seed.base_elev_mm,
+                z_mm,
+                curb_half_w_mm: CURB_HALF_W_MM,
+                curb_half_d_mm: CURB_HALF_D_MM,
+                soil_half_w_mm: SOIL_HALF_W_MM,
+                soil_half_d_mm: SOIL_HALF_D_MM,
+                curb_height_mm: CURB_HEIGHT_MM,
+                yaw_u16,
+            },
+        )
+        .collect()
+}
+
+/// Returns the deterministic carved stone courtyard bamboo planter beds for an outer macro city
+/// (`R14–R31`), or empty `Vec` for core hub regions (`R01–R13`).
+pub fn build_courtyard_planter_beds_for_region(region: WorldRegionId) -> Vec<CourtyardPlanterBed> {
+    build_macro_city_interior(region)
+        .map(|interior| interior.courtyard_planters)
+        .unwrap_or_default()
 }
 
 /// Builds all 18 outer macro-city walkable cutaway interiors (`R14–R31`) deterministically.
@@ -3419,6 +3629,19 @@ pub fn compute_m102_state_hash(
             hb.i32(p.half_d_mm);
             hb.u8(u8::from(p.is_solid));
         }
+        hb.u32(interior.courtyard_planters.len() as u32);
+        for bed in &interior.courtyard_planters {
+            hb.u8(bed.planter_id);
+            hb.i32(bed.x_mm);
+            hb.i32(bed.y_mm);
+            hb.i32(bed.z_mm);
+            hb.i32(bed.curb_half_w_mm);
+            hb.i32(bed.curb_half_d_mm);
+            hb.i32(bed.soil_half_w_mm);
+            hb.i32(bed.soil_half_d_mm);
+            hb.i32(bed.curb_height_mm);
+            hb.u32(u32::from(bed.yaw_u16));
+        }
         hb.u8(u8::from(audit.passed));
         hb.i32(audit.min_prop_clearance_mm);
         hb.i32(audit.min_wall_clearance_mm);
@@ -3931,6 +4154,135 @@ mod tests {
             annex_issues.join("\n")
         );
     }
+
+    #[test]
+    fn w12_macro_courtyard_bamboo_planter_beds_clear_doorways_annexes_and_water() {
+        let interiors = build_all_macro_city_interiors();
+        assert_eq!(interiors.len(), OUTER_MACRO_REGION_COUNT);
+        assert!(
+            build_courtyard_planter_beds_for_region(WorldRegionId::QingheTown).is_empty(),
+            "Qinghe core hub should return empty macro planter list"
+        );
+
+        let aabb_gap = |a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)| -> i32 {
+            let gx = (a.0 - b.1).max(b.0 - a.1).max(0);
+            let gz = (a.2 - b.3).max(b.2 - a.3).max(0);
+            gx.max(gz)
+        };
+
+        for interior in &interiors {
+            assert_eq!(
+                interior.courtyard_planters.len(),
+                2,
+                "{:?}: expected 2 flanking stone courtyard bamboo planters",
+                interior.region
+            );
+            assert_eq!(
+                build_courtyard_planter_beds_for_region(interior.region),
+                interior.courtyard_planters,
+                "{:?}: helper must match MacroCityInterior::courtyard_planters deterministically",
+                interior.region
+            );
+
+            let hall_box = (
+                interior.footprint_min_x_mm,
+                interior.footprint_max_x_mm,
+                interior.footprint_min_z_mm,
+                interior.footprint_max_z_mm,
+            );
+            let zone = MACRO_PAD_EXCLUSION_ZONES
+                .iter()
+                .find(|z| z.region == interior.region)
+                .expect("macro pad zone");
+            let annexes = build_macro_civic_annexes_for_region(interior.region);
+            let entry = interior
+                .doorways
+                .iter()
+                .find(|d| d.from_room_id.is_none())
+                .expect("exterior doorway");
+
+            for bed in &interior.courtyard_planters {
+                assert_eq!(bed.flora_kind, PropKind::BambooClump);
+                assert!(bed.curb_half_w_mm > bed.soil_half_w_mm && bed.soil_half_w_mm > 0);
+                assert!(bed.curb_half_d_mm > bed.soil_half_d_mm && bed.soil_half_d_mm > 0);
+                assert!(bed.curb_height_mm >= 250);
+
+                let pb = bed.footprint_box_mm();
+                let wall_gap = aabb_gap(pb, hall_box);
+                assert!(
+                    wall_gap >= 600,
+                    "{:?} planter {} clipped hall wall (gap={wall_gap} mm)",
+                    interior.region,
+                    bed.planter_id
+                );
+                let door_box = (
+                    entry.center_x_mm - entry.width_mm / 2,
+                    entry.center_x_mm + entry.width_mm / 2,
+                    entry.center_z_mm - 200,
+                    entry.center_z_mm + 200,
+                );
+                let door_gap = aabb_gap(pb, door_box);
+                assert!(
+                    door_gap >= 1_400,
+                    "{:?} planter {} too close to entrance doorway (gap={door_gap} mm)",
+                    interior.region,
+                    bed.planter_id
+                );
+                for &(kx, kz) in &[(pb.0, pb.2), (pb.1, pb.2), (pb.0, pb.3), (pb.1, pb.3)] {
+                    let dx = i64::from(kx - zone.pad_center_x_mm);
+                    let dz = i64::from(kz - zone.pad_center_z_mm);
+                    let dist = isqrt_u64((dx * dx + dz * dz) as u64) as i32;
+                    assert!(
+                        dist <= zone.plateau_radius_mm - 2_000,
+                        "{:?} planter corner exceeded plateau rim",
+                        interior.region
+                    );
+                    if interior.region == WorldRegionId::LinanWestLake {
+                        assert!(
+                            crate::linan::support(kx, kz).is_some(),
+                            "Lin'an planter corner ({kx},{kz}) must rest on dry bank"
+                        );
+                    }
+                }
+                for &(wx0, wx1, wz0, wz1) in macro_city_water_boxes_mm() {
+                    let wgap = aabb_gap(pb, (wx0, wx1, wz0, wz1));
+                    assert!(
+                        wgap >= 1_000,
+                        "{:?} planter {} too close to water plane (gap={wgap} mm)",
+                        interior.region,
+                        bed.planter_id
+                    );
+                }
+                for annex in &annexes {
+                    let agap = aabb_gap(pb, annex.footprint_box_mm());
+                    assert!(
+                        agap >= 1_500,
+                        "{:?} planter {} collided with annex {} (gap={agap} mm)",
+                        interior.region,
+                        bed.planter_id,
+                        annex.code
+                    );
+                }
+            }
+
+            // Wave-12 (`W12-B`): Verify outer macro `LeisureTeaStage` `StorytellerStage` faces
+            // south (`+Z`) toward audience `TheaterBenchRow` benches (`yaw_u16 == 32_768`).
+            let tea_stage = annexes
+                .iter()
+                .find(|a| a.kind == MacroAnnexKind::LeisureTeaStage)
+                .expect("LeisureTeaStage annex");
+            let stage_prop = tea_stage
+                .props
+                .iter()
+                .find(|p| p.kind == PropKind::StorytellerStage)
+                .expect("StorytellerStage prop");
+            assert_eq!(
+                stage_prop.yaw_u16, 32_768,
+                "{:?} LeisureTeaStage StorytellerStage must face +Z audience benches (yaw_u16=32768)",
+                interior.region
+            );
+        }
+    }
 }
 
 // =============================================================================
@@ -4221,7 +4573,9 @@ fn build_annex_props(kind: MacroAnnexKind, cx: i32, cz: i32, y_mm: i32) -> Vec<M
                 x_mm: cx,
                 y_mm,
                 z_mm: cz - 1_200,
-                yaw_u16: 0,
+                // Wave-12 (`W12-B`): `storyteller_stage.glb` local `-Z` is audience front; rotate
+                // 180 deg (`32_768`) so front steps & plaque face `+Z` benches at `cz + 1_300`.
+                yaw_u16: 32_768,
                 is_solid: true,
             },
             MacroAnnexProp {

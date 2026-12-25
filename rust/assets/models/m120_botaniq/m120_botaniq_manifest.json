@@ -1,0 +1,152 @@
+{
+  "milestone": "M120",
+  "pack": "m120_botaniq",
+  "pipeline": "Deterministic Blender 5.2.2 LTS Botaniq Northern Song Flora GLB & PBR Card Bakery",
+  "asset_count": 6,
+  "pbr_cards": [
+    "rust/assets/pbr/botaniq_grass_blades_albedo.png",
+    "rust/assets/pbr/botaniq_grass_blades_normal.png",
+    "rust/assets/pbr/botaniq_wildflower_spray_albedo.png",
+    "rust/assets/pbr/botaniq_wildflower_spray_normal.png"
+  ],
+  "assets": [
+    {
+      "key": "song_maple_tree",
+      "file": "song_maple_tree.glb",
+      "label_en": "Song Autumn Maple",
+      "label_zh": "江南秋枫",
+      "bytes": 578176,
+      "size_kib": 564.6,
+      "triangles": 538,
+      "verts": 655,
+      "materials": 2,
+      "packed_images": 6,
+      "mask_materials": 1,
+      "orm_b_max": 0,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "y_max": 6.789,
+      "bounds_m": [
+        6.267,
+        6.789,
+        5.906
+      ],
+      "sha256_16": "b41c99da35f68294"
+    },
+    {
+      "key": "golden_ginkgo_tree",
+      "file": "golden_ginkgo_tree.glb",
+      "label_en": "Song Golden Ginkgo",
+      "label_zh": "大宋金杏",
+      "bytes": 543900,
+      "size_kib": 531.2,
+      "triangles": 593,
+      "verts": 726,
+      "materials": 2,
+      "packed_images": 6,
+      "mask_materials": 1,
+      "orm_b_max": 0,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "y_max": 7.76,
+      "bounds_m": [
+        5.12,
+        7.76,
+        4.817
+      ],
+      "sha256_16": "627d8a1a24d7b7e1"
+    },
+    {
+      "key": "peach_blossom_tree",
+      "file": "peach_blossom_tree.glb",
+      "label_en": "Song Peach Blossom",
+      "label_zh": "姑苏桃花",
+      "bytes": 549460,
+      "size_kib": 536.6,
+      "triangles": 538,
+      "verts": 655,
+      "materials": 2,
+      "packed_images": 6,
+      "mask_materials": 1,
+      "orm_b_max": 0,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "y_max": 5.549,
+      "bounds_m": [
+        5.877,
+        5.549,
+        5.148
+      ],
+      "sha256_16": "84d7a744f1db2809"
+    },
+    {
+      "key": "camellia_tea_shrub",
+      "file": "camellia_tea_shrub.glb",
+      "label_en": "Camellia Tea Shrub",
+      "label_zh": "山茶绿篱",
+      "bytes": 507860,
+      "size_kib": 496.0,
+      "triangles": 290,
+      "verts": 329,
+      "materials": 2,
+      "packed_images": 6,
+      "mask_materials": 1,
+      "orm_b_max": 0,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "y_max": 1.17,
+      "bounds_m": [
+        2.198,
+        1.17,
+        2.271
+      ],
+      "sha256_16": "d8dea47b27302da4"
+    },
+    {
+      "key": "woodland_fern_azalea",
+      "file": "woodland_fern_azalea.glb",
+      "label_en": "Woodland Fern & Azalea",
+      "label_zh": "林下蕨鹃",
+      "bytes": 167752,
+      "size_kib": 163.8,
+      "triangles": 248,
+      "verts": 264,
+      "materials": 2,
+      "packed_images": 6,
+      "mask_materials": 2,
+      "orm_b_max": 0,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "y_max": 0.844,
+      "bounds_m": [
+        1.921,
+        0.844,
+        1.966
+      ],
+      "sha256_16": "a6eefc69156427c6"
+    },
+    {
+      "key": "wildflower_sedge_cluster",
+      "file": "wildflower_sedge_cluster.glb",
+      "label_en": "Wildflower Sedge Cluster",
+      "label_zh": "野菊莎草",
+      "bytes": 213512,
+      "size_kib": 208.5,
+      "triangles": 224,
+      "verts": 252,
+      "materials": 2,
+      "packed_images": 6,
+      "mask_materials": 2,
+      "orm_b_max": 0,
+      "has_tangents": true,
+      "y_min": 0.0,
+      "y_max": 0.778,
+      "bounds_m": [
+        1.322,
+        0.778,
+        1.35
+      ],
+      "sha256_16": "b91c5887946a667e"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+[package]
+name = "jianghu_capture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = [
+    "2d",
+    "3d",
+    "ui",
+    "audio",
+    "wav",
+    "jpeg",
+] }
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true

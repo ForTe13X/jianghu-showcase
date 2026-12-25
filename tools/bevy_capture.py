@@ -85,6 +85,18 @@ def _dispose(stage: Path):
     # Never recursively delete. Leave an interrupted rollback or an unknown
     # directory intact for inspection, including a still-running writer.
     try:
+        qa_stage = stage / "qa"
+        if qa_stage.is_dir():
+            for sub in qa_stage.iterdir():
+                if not sub.is_dir() or not sub.name.startswith("burst_"):
+                    continue
+                for item in sub.iterdir():
+                    if item.name.startswith("previous-") or not checked(item).is_file():
+                        continue
+                    if item.suffix == ".png":
+                        item.unlink()
+                sub.rmdir()
+            qa_stage.rmdir()
         for item in stage.iterdir():
             if item.name.startswith("previous-") or not checked(item).is_file():
                 continue
@@ -161,11 +173,38 @@ def record(argv, run):
             if any(p.name not in names for p in folder.glob(prefix + "*.png")):
                 raise ValueError(f"extra keyframes in {folder} for {prefix}, use a separate FramesDir")
         pairs = [(stage / n, folder / n) for n in (*SIDECARS, *sorted(names))]
+        # Atomically stage and publish `qa/burst_*/*.png` consecutive-frame QA bursts alongside keyframes.
+        qa_stage = stage / "qa"
+        burst_dirs_to_create: list[Path] = []
+        burst_count = 0
+        if qa_stage.is_dir():
+            for bdir in sorted(qa_stage.iterdir()):
+                if not bdir.is_dir() or not bdir.name.startswith("burst_"):
+                    continue
+                checked(bdir)
+                staged_burst = sorted(bdir.glob("*.png"))
+                if not staged_burst:
+                    continue
+                dest_bdir = checked(folder / "qa" / bdir.name)
+                staged_names = {p.name for p in staged_burst}
+                if dest_bdir.is_dir():
+                    if any(p.name not in staged_names for p in dest_bdir.glob("*.png")):
+                        raise ValueError(
+                            f"extra burst frames in {dest_bdir}, use a separate FramesDir"
+                        )
+                else:
+                    burst_dirs_to_create.append(dest_bdir)
+                for png in staged_burst:
+                    pairs.append((png, dest_bdir / png.name))
+                    burst_count += 1
         pairs.append((video, movie))
         for src, dest in pairs:
             checked(dest)
             if not require_file(src).stat().st_size:
                 raise ValueError(f"empty capture file {src}")
+        for dest_bdir in burst_dirs_to_create:
+            dest_bdir.mkdir(parents=True, exist_ok=True)
         _replace(pairs)
-        print(f"[bevy_guard] published {count} frames and {len(names)} keyframes: {movie}")
+        burst_note = f" and {burst_count} burst frames" if burst_count else ""
+        print(f"[bevy_guard] published {count} frames and {len(names)} keyframes{burst_note}: {movie}")
         return 0

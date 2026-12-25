@@ -15,11 +15,13 @@
 
 use crate::{
     geology::{
-        SONG_CONTINENT_HALF_M, SongMacroBiome, SongMacroGeologySample, sample_song_macro_geology,
+        SONG_CONTINENT_HALF_M, SongMacroBiome, SongMacroGeologySample, pick_song_biome_tree_kind,
+        sample_forest_grove_density_bps, sample_song_macro_geology,
     },
     settlement::TreeKind,
 };
 use jianghu_core::rng::mix_u64;
+use serde::{Deserialize, Serialize};
 
 /// Ring 0/1 procedural chunk side length in meters (matches `CHUNK_SIZE_M = 24`).
 pub const CONTINENT_CHUNK_M: i32 = 24;
@@ -644,6 +646,53 @@ pub struct ChunkTravelerPlacement {
     pub seed: u64,
 }
 
+/// Wave-12 (`M120`): Habitat-derived continental understory shrub, fern, sedge & reed taxonomy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ChunkShrubKind {
+    CamelliaTeaShrub = 0,
+    WoodlandFernAzalea = 1,
+    WildflowerSedge = 2,
+    RiverReedClump = 3,
+    PeonyCourtyardShrub = 4,
+}
+
+/// Wave-12 (`M120`): Deterministic pure-integer understory shrub or riparian reed placement (`mm`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChunkShrubPlacement {
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub y_mm: i32,
+    pub yaw_u16: u16,
+    pub scale_bps: u16,
+    pub kind: ChunkShrubKind,
+}
+
+/// Wave-12 (`M120`): Habitat verge envelope classification for Phase-2 GPU grass/reed scatter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ChunkVergeKind {
+    /// Roadside grass/wildflower shoulder strip `5.2..=11.5 m` off imperial road centerlines.
+    HighwayShoulder = 0,
+    /// Riparian reed & wetland grass belt hugging river/stream banks.
+    RiparianReedBelt = 1,
+    /// Woodland grove edge / sunlit glade understory meadow strip.
+    WoodlandUnderstoryEdge = 2,
+}
+
+/// Wave-12 (`M120`): Deterministic pure-integer verge/meadow envelope exported on `ContinentChunkSpec`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChunkVergeZone {
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub y_mm: i32,
+    pub half_w_mm: i32,
+    pub half_l_mm: i32,
+    pub yaw_u16: u16,
+    pub density_bps: u16,
+    pub kind: ChunkVergeKind,
+}
+
 /// Complete deterministic Ring 0/1 (`24 m × 24 m`) procedural Northern Song countryside chunk.
 #[derive(Clone, Debug)]
 pub struct ContinentChunkSpec {
@@ -663,6 +712,10 @@ pub struct ContinentChunkSpec {
     pub trees: Vec<ChunkTreePlacement>,
     pub rocks: Vec<ChunkRockPlacement>,
     pub travelers: Vec<ChunkTravelerPlacement>,
+    /// Wave-12 (`M120`): Habitat-derived understory shrubs, roadside wildflowers & riparian reeds.
+    pub shrubs: Vec<ChunkShrubPlacement>,
+    /// Wave-12 (`M120`): Roadside shoulders (`5.2..=11.5 m`), riparian reed belts & grove fringes.
+    pub verge_zones: Vec<ChunkVergeZone>,
 }
 
 /// Returns true if the `24 m` chunk `(cx, cz)` lies strictly inside the handcrafted `±248 m` Qinghe hub.
@@ -737,6 +790,8 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
     let mut trees = Vec::new();
     let mut rocks = Vec::new();
     let mut travelers = Vec::new();
+    let mut shrubs = Vec::new();
+    let mut verge_zones = Vec::new();
 
     // Skip spawning procedural buildings/trees strictly inside the handcrafted Hero Hub
     if is_chunk_inside_hero_hub(cx, cz) {
@@ -755,6 +810,8 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
             trees,
             rocks,
             travelers,
+            shrubs,
+            verge_zones,
         };
     }
 
@@ -1107,89 +1164,425 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
     if in_macro_pad {
         structures.clear();
     }
+    // Precompute millimeter footprints for chunk structures so tree canopy clearance (`>= 4.5 m`
+    // beyond exterior wall) and shrub clearance (`>= 2.6 m` beyond wall) run in pure integer math.
+    let structure_clearance_mm = |s: &ChunkStructurePlacement, canopy_pad_mm: i32| -> i64 {
+        let base_half_mm: i64 = match s.kind {
+            ChunkStructureKind::RuralFarmhouse => 3_600,
+            ChunkStructureKind::TimberDock => 3_200,
+            ChunkStructureKind::StonePaifang => 3_000,
+            ChunkStructureKind::FrontierWatchtower => 2_600,
+            ChunkStructureKind::HiddenTombEntrance => 2_500,
+            ChunkStructureKind::WaysideTeaShed => 2_400,
+            ChunkStructureKind::StoneMilestone => 500,
+        };
+        let scaled = (base_half_mm * (s.scale * 1_000.0).round() as i64) / 1_000;
+        if s.kind == ChunkStructureKind::StoneMilestone {
+            scaled + i64::from(canopy_pad_mm)
+        } else {
+            (scaled + i64::from(canopy_pad_mm)).max(7_800)
+        }
+    };
+    let clears_structures_mm = |px_mm: i32, pz_mm: i32, pad_mm: i32| -> bool {
+        for s in &structures {
+            let sx_mm = (s.x_m * 1_000.0).round() as i32;
+            let sz_mm = (s.z_m * 1_000.0).round() as i32;
+            let req = structure_clearance_mm(s, pad_mm);
+            let dx = i64::from(px_mm - sx_mm);
+            let dz = i64::from(pz_mm - sz_mm);
+            if dx * dx + dz * dz < req * req {
+                return false;
+            }
+        }
+        true
+    };
+
+    let grove_bps =
+        sample_forest_grove_density_bps(seed, center_x.round() as i32, center_z.round() as i32);
     let tree_budget: usize = if in_macro_pad {
         0
     } else {
         match center_geo.biome {
-            SongMacroBiome::BambooHighland => 8,
-            SongMacroBiome::SubalpineConifer => 7,
-            SongMacroBiome::JiangnanAlluvial | SongMacroBiome::CentralPlainsLoam => 6,
-            SongMacroBiome::RiverGorge => 4,
-            SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => 2,
+            SongMacroBiome::BambooHighland => 16 + ((usize::from(grove_bps) * 8) / 10_000),
+            SongMacroBiome::SubalpineConifer => 15 + ((usize::from(grove_bps) * 8) / 10_000),
+            SongMacroBiome::JiangnanAlluvial => 14 + ((usize::from(grove_bps) * 9) / 10_000),
+            SongMacroBiome::CentralPlainsLoam => 14 + ((usize::from(grove_bps) * 8) / 10_000),
+            SongMacroBiome::RiverGorge => 6 + ((usize::from(grove_bps) * 4) / 10_000),
+            SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => {
+                1 + usize::from(grove_bps >= 5_500)
+            }
             SongMacroBiome::AlpineSnowPeak => 0,
         }
     };
-    for ti in 0..tree_budget {
-        let salt = 0x72EE_0000 + ti as u64 * 17;
-        let tx = origin_x_m + 1.5 + hash_f32(chunk_seed, salt) * (CONTINENT_CHUNK_M as f32 - 3.0);
-        let tz =
-            origin_z_m + 1.5 + hash_f32(chunk_seed, salt + 1) * (CONTINENT_CHUNK_M as f32 - 3.0);
-        if tx.abs().max(tz.abs()) <= HERO_HUB_HALF_M as f32 + 4.0 {
+
+    // Stratified pure-integer grove placement: guarantees forested-biome chunks emit `14..=24`
+    // organic clumped woodland trees with `>= 2.4 m` pairwise trunk clearance, `>= 10.5 m` highway
+    // centerline clearance, `>= 4.5 m` building-canopy clearance, and `0` macro-pad / water clips!
+    const TREE_CANOPY_BUILDING_PAD_MM: i32 = 4_500;
+    const MIN_TRUNK_SPACING_MM: i64 = 2_400;
+    let max_tree_attempts = tree_budget.saturating_mul(4);
+    let origin_x_mm = cx * CONTINENT_CHUNK_M * 1_000;
+    let origin_z_mm = cz * CONTINENT_CHUNK_M * 1_000;
+    let chunk_span_mm = CONTINENT_CHUNK_M * 1_000;
+    let hub_guard_mm = (HERO_HUB_HALF_M + 4) * 1_000;
+    let mut placed_tree_mm: [(i32, i32); 24] = [(0, 0); 24];
+    for attempt in 0..max_tree_attempts {
+        if trees.len() >= tree_budget || trees.len() >= placed_tree_mm.len() {
+            break;
+        }
+        let salt = 0x72EE_0000_u64.wrapping_add((attempt as u64).wrapping_mul(17));
+        let h0 = mix_u64(chunk_seed ^ salt);
+        let h1 = mix_u64(chunk_seed ^ salt.wrapping_add(1));
+        let h2 = mix_u64(chunk_seed ^ salt.wrapping_add(2));
+        let h3 = mix_u64(chunk_seed ^ salt.wrapping_add(3));
+        // Stratified 5×5 sub-cell sweep on first pass for lush full-grove coverage, then free jitter.
+        let (tx_mm, tz_mm) = if attempt < 25 {
+            let cell_x = (attempt % 5) as i32;
+            let cell_z = (attempt / 5) as i32;
+            let cell_w = (chunk_span_mm - 2_400) / 5;
+            let jx = (h0 % (cell_w.max(1) as u64)) as i32;
+            let jz = (h1 % (cell_w.max(1) as u64)) as i32;
+            (
+                origin_x_mm + 1_200 + cell_x * cell_w + jx,
+                origin_z_mm + 1_200 + cell_z * cell_w + jz,
+            )
+        } else {
+            let span = (chunk_span_mm - 2_400).max(1) as u64;
+            (
+                origin_x_mm + 1_200 + (h0 % span) as i32,
+                origin_z_mm + 1_200 + (h1 % span) as i32,
+            )
+        };
+        if tx_mm.abs().max(tz_mm.abs()) <= hub_guard_mm {
             continue;
         }
+        let tx = tx_mm as f32 * 0.001;
+        let tz = tz_mm as f32 * 0.001;
         let (rd, _) = sample_imperial_road(tx, tz);
         if rd < 10.5 {
             continue;
         }
-        let tx_mm = (tx * 1_000.0).round() as i32;
-        let tz_mm = (tz * 1_000.0).round() as i32;
-        if crate::macro_interiors::suppresses_continent_pebble(tx_mm, tz_mm) {
-            continue;
-        }
-        if structures
-            .iter()
-            .any(|s| (tx - s.x_m).hypot(tz - s.z_m) < 7.8)
+        if macro_expansion_pad_elev(tx, tz).is_some()
+            || crate::macro_interiors::suppresses_continent_pebble(tx_mm, tz_mm)
         {
             continue;
         }
+        if !clears_structures_mm(tx_mm, tz_mm, TREE_CANOPY_BUILDING_PAD_MM) {
+            continue;
+        }
+        let local_geo = sample_song_macro_geology(seed, tx_mm / 1_000, tz_mm / 1_000);
+        if local_geo.is_water || local_geo.biome == SongMacroBiome::AlpineSnowPeak {
+            continue;
+        }
+        // Organic grove-vs-glade clumping on the first pass (reject ~25% of deepest glade pockets
+        // so woodlands breathe naturally while still hitting target forest density on retries).
+        let local_grove_bps = sample_forest_grove_density_bps(seed, tx_mm / 1_000, tz_mm / 1_000);
+        if attempt < tree_budget && local_grove_bps < 2_200 && h2.is_multiple_of(4) {
+            continue;
+        }
+        let mut trunk_clear = true;
+        for &(ox, oz) in &placed_tree_mm[..trees.len()] {
+            let dx = i64::from(tx_mm - ox);
+            let dz = i64::from(tz_mm - oz);
+            if dx * dx + dz * dz < MIN_TRUNK_SPACING_MM * MIN_TRUNK_SPACING_MM {
+                trunk_clear = false;
+                break;
+            }
+        }
+        if !trunk_clear {
+            continue;
+        }
         let ty = sample_continent_ground_height_m(seed, tx, tz);
-        let kind = match center_geo.biome {
-            SongMacroBiome::BambooHighland => {
-                if ti % 3 == 0 {
-                    TreeKind::Pine
-                } else if ti % 3 == 1 {
-                    TreeKind::CliffCypress
-                } else {
-                    TreeKind::Birch
-                }
-            }
-            SongMacroBiome::SubalpineConifer => {
-                if ti % 2 == 0 {
-                    TreeKind::Pine
-                } else {
-                    TreeKind::CliffCypress
-                }
-            }
-            SongMacroBiome::JiangnanAlluvial => {
-                if ti % 3 == 0 {
-                    TreeKind::Willow
-                } else if ti % 3 == 1 {
-                    TreeKind::PeachBlossom
-                } else {
-                    TreeKind::Ginkgo
-                }
-            }
-            SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => {
-                TreeKind::HuYangPoplar
-            }
-            _ => {
-                if ti % 3 == 0 {
-                    TreeKind::Willow
-                } else if ti % 3 == 1 {
-                    TreeKind::Pine
-                } else {
-                    TreeKind::PeachBlossom
-                }
-            }
-        };
+        let moisture_bps = (local_geo.moisture_01 * 10_000.0).clamp(0.0, 10_000.0) as u16;
+        let kind = pick_song_biome_tree_kind(
+            local_geo.biome,
+            ty.round() as i32,
+            moisture_bps,
+            local_geo.temperature_c.round() as i32,
+            h2,
+        );
+        let scale_bps = 820 + (h2 >> 16) % 481; // 0.82..=1.30
+        let yaw_u16 = (h3 & 0xFFFF) as u16;
+        placed_tree_mm[trees.len()] = (tx_mm, tz_mm);
         trees.push(ChunkTreePlacement {
             kind,
             x_m: tx,
             y_m: ty,
             z_m: tz,
-            scale: 0.82 + hash_f32(chunk_seed, salt + 2) * 0.48,
-            yaw_rad: hash_f32(chunk_seed, salt + 3) * std::f32::consts::TAU,
+            scale: scale_bps as f32 * 0.001,
+            yaw_rad: (yaw_u16 as f32) * (std::f32::consts::TAU / 65_536.0),
         });
+    }
+
+    // 5b. Wave-12 (`M120`): Deterministic Understory Shrubs, Roadside Verges (`5.2..=11.5 m`),
+    //     and Riparian Reed Belts (pure-integer `mm`, strictly outside roads, buildings & macro pads).
+    if !in_macro_pad && center_geo.biome != SongMacroBiome::AlpineSnowPeak {
+        // (i) Highway shoulder verge zones (`5.2..=11.5 m` off imperial road/spur centerlines)
+        for (slab_idx, slab) in road_slabs.iter().enumerate() {
+            let perp_x = -slab.yaw_rad.sin();
+            let perp_z = slab.yaw_rad.cos();
+            let yaw_u16 = (((slab.yaw_rad.rem_euclid(std::f32::consts::TAU))
+                / std::f32::consts::TAU)
+                * 65_536.0) as u16;
+            for side in [-1.0f32, 1.0f32] {
+                // Center verge strip at `8.35 m` off road centerline (`half_w = 3_150 mm` -> spans `5.2..=11.5 m`)
+                let vx = slab.x_m + perp_x * side * 8.35;
+                let vz = slab.z_m + perp_z * side * 8.35;
+                let vx_mm = (vx * 1_000.0).round() as i32;
+                let vz_mm = (vz * 1_000.0).round() as i32;
+                if vx_mm.abs().max(vz_mm.abs()) <= hub_guard_mm
+                    || macro_expansion_pad_elev(vx, vz).is_some()
+                    || crate::macro_interiors::suppresses_continent_pebble(vx_mm, vz_mm)
+                    || !clears_structures_mm(vx_mm, vz_mm, 2_600)
+                {
+                    continue;
+                }
+                let (rd, _) = sample_imperial_road(vx, vz);
+                if !(5.2..=11.5).contains(&rd) {
+                    continue;
+                }
+                let vgeo = sample_song_macro_geology(seed, vx_mm / 1_000, vz_mm / 1_000);
+                if vgeo.is_water || vgeo.biome == SongMacroBiome::AlpineSnowPeak {
+                    continue;
+                }
+                let vy_mm = sample_continent_ground_height_mm(seed, vx, vz);
+                let density_bps = match vgeo.biome {
+                    SongMacroBiome::JiangnanAlluvial | SongMacroBiome::BambooHighland => 8_400,
+                    SongMacroBiome::CentralPlainsLoam | SongMacroBiome::SubalpineConifer => 7_400,
+                    SongMacroBiome::RiverGorge => 7_800,
+                    _ => 3_800,
+                };
+                verge_zones.push(ChunkVergeZone {
+                    x_mm: vx_mm,
+                    z_mm: vz_mm,
+                    y_mm: vy_mm,
+                    half_w_mm: 3_150,
+                    half_l_mm: ((slab.length_m * 500.0).round() as i32).clamp(2_800, 4_800),
+                    yaw_u16,
+                    density_bps,
+                    kind: ChunkVergeKind::HighwayShoulder,
+                });
+
+                // Place 1–2 roadside wildflower/camellia shrubs along each valid shoulder verge
+                for sub in 0..2u64 {
+                    let sh_h = mix_u64(
+                        chunk_seed
+                            ^ 0x5B0B_1000
+                            ^ ((slab_idx as u64) << 8)
+                            ^ (if side > 0.0 { 0x40 } else { 0 })
+                            ^ sub,
+                    );
+                    let along_off = ((sh_h % 4_800) as i32) - 2_400;
+                    let lat_off = (((sh_h >> 16) % 3_200) as i32) - 1_600;
+                    let fwd_x = slab.yaw_rad.cos();
+                    let fwd_z = slab.yaw_rad.sin();
+                    let sx_mm = vx_mm
+                        + ((fwd_x * along_off as f32) + (perp_x * lat_off as f32)).round() as i32;
+                    let sz_mm = vz_mm
+                        + ((fwd_z * along_off as f32) + (perp_z * lat_off as f32)).round() as i32;
+                    let sx = sx_mm as f32 * 0.001;
+                    let sz = sz_mm as f32 * 0.001;
+                    let (srd, _) = sample_imperial_road(sx, sz);
+                    if !(5.2..=11.5).contains(&srd)
+                        || sx_mm.abs().max(sz_mm.abs()) <= hub_guard_mm
+                        || macro_expansion_pad_elev(sx, sz).is_some()
+                        || crate::macro_interiors::suppresses_continent_pebble(sx_mm, sz_mm)
+                        || !clears_structures_mm(sx_mm, sz_mm, 2_400)
+                    {
+                        continue;
+                    }
+                    let sy_mm = sample_continent_ground_height_mm(seed, sx, sz);
+                    let kind = match (sh_h >> 32) % 4 {
+                        0 => ChunkShrubKind::WildflowerSedge,
+                        1 => ChunkShrubKind::CamelliaTeaShrub,
+                        2 if !structures.is_empty() => ChunkShrubKind::PeonyCourtyardShrub,
+                        _ => ChunkShrubKind::WildflowerSedge,
+                    };
+                    shrubs.push(ChunkShrubPlacement {
+                        x_mm: sx_mm,
+                        z_mm: sz_mm,
+                        y_mm: sy_mm,
+                        yaw_u16: ((sh_h >> 40) & 0xFFFF) as u16,
+                        scale_bps: (8_200 + ((sh_h >> 24) % 3_200)) as u16,
+                        kind,
+                    });
+                }
+            }
+        }
+
+        // (ii) Riparian reed belts on stream/river margins (`RiverGorge` or low wet banks)
+        if center_geo.biome == SongMacroBiome::RiverGorge || center_geo.moisture_01 >= 0.72 {
+            let mut has_water_corner = false;
+            let mut dry_bank: Option<(i32, i32, i32)> = None;
+            for gz in 0..CONTINENT_CHUNK_GRID {
+                for gx in 0..CONTINENT_CHUNK_GRID {
+                    let wx_mm = origin_x_mm + (gx as i32) * 4_000;
+                    let wz_mm = origin_z_mm + (gz as i32) * 4_000;
+                    let g = sample_song_macro_geology(seed, wx_mm / 1_000, wz_mm / 1_000);
+                    if g.is_water {
+                        has_water_corner = true;
+                    } else if g.elevation_m <= 6.5 && dry_bank.is_none() {
+                        let y_mm = sample_continent_ground_height_mm(
+                            seed,
+                            wx_mm as f32 * 0.001,
+                            wz_mm as f32 * 0.001,
+                        );
+                        dry_bank = Some((wx_mm, wz_mm, y_mm));
+                    }
+                }
+            }
+            if has_water_corner
+                && let Some((bx_mm, bz_mm, by_mm)) = dry_bank
+                && bx_mm.abs().max(bz_mm.abs()) > hub_guard_mm
+                && !crate::macro_interiors::suppresses_continent_pebble(bx_mm, bz_mm)
+            {
+                verge_zones.push(ChunkVergeZone {
+                    x_mm: bx_mm,
+                    z_mm: bz_mm,
+                    y_mm: by_mm,
+                    half_w_mm: 3_600,
+                    half_l_mm: 5_200,
+                    yaw_u16: ((chunk_seed >> 20) & 0xFFFF) as u16,
+                    density_bps: 8_600,
+                    kind: ChunkVergeKind::RiparianReedBelt,
+                });
+                for ri in 0..5u64 {
+                    let rh = mix_u64(chunk_seed ^ 0x4EED_0000 ^ ri.wrapping_mul(29));
+                    let rx_mm = bx_mm + ((rh % 5_600) as i32) - 2_800;
+                    let rz_mm = bz_mm + (((rh >> 16) % 5_600) as i32) - 2_800;
+                    let rx = rx_mm as f32 * 0.001;
+                    let rz = rz_mm as f32 * 0.001;
+                    let (rrd, _) = sample_imperial_road(rx, rz);
+                    if rrd < 5.2
+                        || rx_mm.abs().max(rz_mm.abs()) <= hub_guard_mm
+                        || macro_expansion_pad_elev(rx, rz).is_some()
+                        || crate::macro_interiors::suppresses_continent_pebble(rx_mm, rz_mm)
+                    {
+                        continue;
+                    }
+                    let ry_mm = sample_continent_ground_height_mm(seed, rx, rz);
+                    shrubs.push(ChunkShrubPlacement {
+                        x_mm: rx_mm,
+                        z_mm: rz_mm,
+                        y_mm: ry_mm,
+                        yaw_u16: ((rh >> 32) & 0xFFFF) as u16,
+                        scale_bps: (8_600 + ((rh >> 48) % 3_000)) as u16,
+                        kind: ChunkShrubKind::RiverReedClump,
+                    });
+                }
+            }
+        }
+
+        // (iii) Forested understory shrubs & grove edge meadows around placed trees
+        let shrub_budget: usize = match center_geo.biome {
+            SongMacroBiome::BambooHighland | SongMacroBiome::JiangnanAlluvial => {
+                12 + ((usize::from(grove_bps) * 8) / 10_000)
+            }
+            SongMacroBiome::SubalpineConifer | SongMacroBiome::CentralPlainsLoam => {
+                10 + ((usize::from(grove_bps) * 6) / 10_000)
+            }
+            SongMacroBiome::RiverGorge => 8,
+            SongMacroBiome::HexiRainShadowDesert | SongMacroBiome::RedrockBadlands => 3,
+            SongMacroBiome::AlpineSnowPeak => 0,
+        };
+        if trees.len() >= 10 {
+            let cy_mm = sample_continent_ground_height_mm(seed, center_x, center_z);
+            let cx_mm = center_x.round() as i32 * 1_000;
+            let cz_mm = center_z.round() as i32 * 1_000;
+            if cx_mm.abs().max(cz_mm.abs()) > hub_guard_mm
+                && !crate::macro_interiors::suppresses_continent_pebble(cx_mm, cz_mm)
+            {
+                verge_zones.push(ChunkVergeZone {
+                    x_mm: cx_mm,
+                    z_mm: cz_mm,
+                    y_mm: cy_mm,
+                    half_w_mm: 9_600,
+                    half_l_mm: 9_600,
+                    yaw_u16: ((chunk_seed >> 12) & 0xFFFF) as u16,
+                    density_bps: (5_200 + (grove_bps / 3)).min(9_500),
+                    kind: ChunkVergeKind::WoodlandUnderstoryEdge,
+                });
+            }
+        }
+        let mut understory_placed = 0usize;
+        for si in 0..(shrub_budget.saturating_mul(2)) {
+            if understory_placed >= shrub_budget {
+                break;
+            }
+            let sh = mix_u64(chunk_seed ^ 0x5B0B_7000 ^ (si as u64).wrapping_mul(31));
+            let (sx_mm, sz_mm) = if !trees.is_empty() && (sh & 3) != 0 {
+                // Anchor 75% of understory shrubs near canopy driplines (`1.5..=4.0 m` off a tree trunk)
+                let anchor = &trees[(sh as usize) % trees.len()];
+                let ax_mm = (anchor.x_m * 1_000.0).round() as i32;
+                let az_mm = (anchor.z_m * 1_000.0).round() as i32;
+                let ang_u16 = ((sh >> 12) & 0xFFFF) as u16;
+                let dist_mm = 1_500 + (((sh >> 28) % 2_500) as i32);
+                let ox = (jianghu_core::cos_bps(ang_u16) * dist_mm) / 10_000;
+                let oz = (jianghu_core::sin_bps(ang_u16) * dist_mm) / 10_000;
+                (
+                    (ax_mm + ox).clamp(origin_x_mm + 900, origin_x_mm + chunk_span_mm - 900),
+                    (az_mm + oz).clamp(origin_z_mm + 900, origin_z_mm + chunk_span_mm - 900),
+                )
+            } else {
+                let span = (chunk_span_mm - 1_800).max(1) as u64;
+                (
+                    origin_x_mm + 900 + (sh % span) as i32,
+                    origin_z_mm + 900 + ((sh >> 20) % span) as i32,
+                )
+            };
+            if sx_mm.abs().max(sz_mm.abs()) <= hub_guard_mm {
+                continue;
+            }
+            let sx = sx_mm as f32 * 0.001;
+            let sz = sz_mm as f32 * 0.001;
+            let (srd, _) = sample_imperial_road(sx, sz);
+            if srd < 5.2
+                || macro_expansion_pad_elev(sx, sz).is_some()
+                || crate::macro_interiors::suppresses_continent_pebble(sx_mm, sz_mm)
+                || !clears_structures_mm(sx_mm, sz_mm, 2_600)
+            {
+                continue;
+            }
+            let sgeo = sample_song_macro_geology(seed, sx_mm / 1_000, sz_mm / 1_000);
+            if sgeo.is_water || sgeo.biome == SongMacroBiome::AlpineSnowPeak {
+                continue;
+            }
+            let sy_mm = sample_continent_ground_height_mm(seed, sx, sz);
+            let kind = match sgeo.biome {
+                SongMacroBiome::BambooHighland | SongMacroBiome::SubalpineConifer => {
+                    match (sh >> 40) % 4 {
+                        0 | 1 => ChunkShrubKind::WoodlandFernAzalea,
+                        2 => ChunkShrubKind::CamelliaTeaShrub,
+                        _ => ChunkShrubKind::WildflowerSedge,
+                    }
+                }
+                SongMacroBiome::JiangnanAlluvial => match (sh >> 40) % 5 {
+                    0 | 1 => ChunkShrubKind::CamelliaTeaShrub,
+                    2 => ChunkShrubKind::WildflowerSedge,
+                    3 => ChunkShrubKind::WoodlandFernAzalea,
+                    _ => ChunkShrubKind::PeonyCourtyardShrub,
+                },
+                SongMacroBiome::RiverGorge => match (sh >> 40) % 3 {
+                    0 => ChunkShrubKind::RiverReedClump,
+                    1 => ChunkShrubKind::WoodlandFernAzalea,
+                    _ => ChunkShrubKind::WildflowerSedge,
+                },
+                _ => match (sh >> 40) % 3 {
+                    0 => ChunkShrubKind::WildflowerSedge,
+                    1 => ChunkShrubKind::CamelliaTeaShrub,
+                    _ => ChunkShrubKind::WoodlandFernAzalea,
+                },
+            };
+            shrubs.push(ChunkShrubPlacement {
+                x_mm: sx_mm,
+                z_mm: sz_mm,
+                y_mm: sy_mm,
+                yaw_u16: ((sh >> 48) & 0xFFFF) as u16,
+                scale_bps: (7_800 + ((sh >> 32) % 3_800)) as u16,
+                kind,
+            });
+            understory_placed += 1;
+        }
     }
 
     let rock_budget: usize = match center_geo.biome {
@@ -1249,6 +1642,8 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
         trees,
         rocks,
         travelers,
+        shrubs,
+        verge_zones,
     }
 }
 
@@ -1641,5 +2036,182 @@ mod tests {
                 assert!(rd >= 5.5, "tree spawned inside imperial road (d={rd:.2} m)");
             }
         }
+    }
+
+    #[test]
+    fn w12_forested_chunks_emit_dense_groves_shrubs_verges_with_zero_road_or_building_clips() {
+        let mut forested_verified = 0usize;
+        let mut highway_verges_seen = 0usize;
+        let mut riparian_belts_seen = 0usize;
+        let mut seen_kinds = [false; 8];
+        let mut seen_shrub_kinds = [false; 5];
+
+        // Sample across Jiangnan, Central Plains, Bamboo Highlands, and Highway corridors
+        for cz in (-28..=36).step_by(4) {
+            for cx in (-28..=28).step_by(4) {
+                if is_chunk_inside_hero_hub(cx, cz) {
+                    continue;
+                }
+                let ch = generate_song_continent_chunk(42, cx, cz);
+                let is_forested = matches!(
+                    ch.dominant_biome,
+                    SongMacroBiome::BambooHighland
+                        | SongMacroBiome::SubalpineConifer
+                        | SongMacroBiome::JiangnanAlluvial
+                        | SongMacroBiome::CentralPlainsLoam
+                );
+                let in_pad = macro_expansion_pad_elev(
+                    ch.origin_x_m + CONTINENT_CHUNK_M as f32 * 0.5,
+                    ch.origin_z_m + CONTINENT_CHUNK_M as f32 * 0.5,
+                )
+                .is_some();
+
+                // Verify EVERY emitted tree clears roads (`>= 10.5 m`), buildings (`>= 4.5 m` beyond wall), and macro pads
+                for t in &ch.trees {
+                    seen_kinds[t.kind as usize] = true;
+                    let (rd, _) = sample_imperial_road(t.x_m, t.z_m);
+                    assert!(
+                        rd >= 10.5,
+                        "tree ({:.1},{:.1}) violated >= 10.5 m highway clearance (rd={rd:.2})",
+                        t.x_m,
+                        t.z_m
+                    );
+                    let tx_mm = (t.x_m * 1_000.0).round() as i32;
+                    let tz_mm = (t.z_m * 1_000.0).round() as i32;
+                    assert!(
+                        !crate::macro_interiors::suppresses_continent_pebble(tx_mm, tz_mm),
+                        "tree ({tx_mm},{tz_mm}) intruded onto macro pad"
+                    );
+                    for s in &ch.structures {
+                        let wall_half = match s.kind {
+                            ChunkStructureKind::RuralFarmhouse => 3.6 * s.scale,
+                            ChunkStructureKind::TimberDock => 3.2 * s.scale,
+                            ChunkStructureKind::StonePaifang => 3.0 * s.scale,
+                            ChunkStructureKind::FrontierWatchtower => 2.6 * s.scale,
+                            ChunkStructureKind::HiddenTombEntrance => 2.5 * s.scale,
+                            ChunkStructureKind::WaysideTeaShed => 2.4 * s.scale,
+                            ChunkStructureKind::StoneMilestone => 0.5 * s.scale,
+                        };
+                        let dist = (t.x_m - s.x_m).hypot(t.z_m - s.z_m);
+                        assert!(
+                            dist + 0.02 >= wall_half + 4.5,
+                            "tree ({:.1},{:.1}) too close to {:?} ({:.1},{:.1}): dist={dist:.2} < {:.2}",
+                            t.x_m,
+                            t.z_m,
+                            s.kind,
+                            s.x_m,
+                            s.z_m,
+                            wall_half + 4.5
+                        );
+                    }
+                }
+
+                // Verify unobstructed forested chunks hit `14..=24` trees + understory shrubs!
+                let (center_rd, _) = sample_imperial_road(
+                    ch.origin_x_m + CONTINENT_CHUNK_M as f32 * 0.5,
+                    ch.origin_z_m + CONTINENT_CHUNK_M as f32 * 0.5,
+                );
+                if is_forested
+                    && !in_pad
+                    && ch.structures.is_empty()
+                    && center_rd > 24.0
+                    && ch.origin_x_m.abs().min(ch.origin_z_m.abs()) > 300.0
+                    && !ch.trees.is_empty()
+                {
+                    let all_dry = (0..CONTINENT_CHUNK_GRID).all(|gz| {
+                        (0..CONTINENT_CHUNK_GRID).all(|gx| {
+                            let g = sample_song_macro_geology(
+                                42,
+                                ch.origin_x_m as i32 + (gx as i32) * 4,
+                                ch.origin_z_m as i32 + (gz as i32) * 4,
+                            );
+                            !g.is_water && g.biome != SongMacroBiome::AlpineSnowPeak
+                        })
+                    });
+                    if all_dry {
+                        assert!(
+                            (14..=24).contains(&ch.trees.len()),
+                            "unobstructed forested chunk ({cx},{cz}) {:?} must emit 14..=24 trees, got {}",
+                            ch.dominant_biome,
+                            ch.trees.len()
+                        );
+                        assert!(
+                            !ch.shrubs.is_empty(),
+                            "forested chunk ({cx},{cz}) must emit understory shrubs"
+                        );
+                        forested_verified += 1;
+                    }
+                }
+
+                for sh in &ch.shrubs {
+                    seen_shrub_kinds[sh.kind as usize] = true;
+                    let (rd, _) =
+                        sample_imperial_road(sh.x_mm as f32 * 0.001, sh.z_mm as f32 * 0.001);
+                    assert!(
+                        rd >= 5.15,
+                        "shrub ({},{}) encroached onto paved imperial road (rd={rd:.2})",
+                        sh.x_mm,
+                        sh.z_mm
+                    );
+                    assert!(!crate::macro_interiors::suppresses_continent_pebble(
+                        sh.x_mm, sh.z_mm
+                    ));
+                }
+                for vz in &ch.verge_zones {
+                    match vz.kind {
+                        ChunkVergeKind::HighwayShoulder => {
+                            let (rd, _) = sample_imperial_road(
+                                vz.x_mm as f32 * 0.001,
+                                vz.z_mm as f32 * 0.001,
+                            );
+                            assert!(
+                                (5.2..=11.5).contains(&rd),
+                                "HighwayShoulder verge must sit in 5.2..=11.5 m band, got rd={rd:.2}"
+                            );
+                            highway_verges_seen += 1;
+                        }
+                        ChunkVergeKind::RiparianReedBelt => riparian_belts_seen += 1,
+                        ChunkVergeKind::WoodlandUnderstoryEdge => {}
+                    }
+                }
+            }
+        }
+
+        // Also sample directly along the South Imperial Post-Road (`cx = 0, cz = 12..=22`)
+        for cz in 12..=22 {
+            let ch = generate_song_continent_chunk(42, 0, cz);
+            for sh in &ch.shrubs {
+                seen_shrub_kinds[sh.kind as usize] = true;
+            }
+            for vz in &ch.verge_zones {
+                if vz.kind == ChunkVergeKind::HighwayShoulder {
+                    highway_verges_seen += 1;
+                }
+            }
+        }
+
+        assert!(
+            forested_verified >= 10,
+            "expected >= 10 unobstructed forested chunks verified, got {forested_verified}"
+        );
+        assert!(
+            highway_verges_seen >= 8,
+            "expected >= 8 highway shoulder verge zones, got {highway_verges_seen}"
+        );
+        assert!(
+            seen_kinds[TreeKind::Maple as usize]
+                && seen_kinds[TreeKind::Ginkgo as usize]
+                && seen_kinds[TreeKind::PeachBlossom as usize]
+                && seen_kinds[TreeKind::Pine as usize],
+            "continental forest must mix Maple, Ginkgo, PeachBlossom & Pine species: {seen_kinds:?}"
+        );
+        assert!(
+            seen_shrub_kinds[ChunkShrubKind::CamelliaTeaShrub as usize]
+                && seen_shrub_kinds[ChunkShrubKind::WoodlandFernAzalea as usize]
+                && seen_shrub_kinds[ChunkShrubKind::WildflowerSedge as usize],
+            "chunks must populate CamelliaTeaShrub, WoodlandFernAzalea & WildflowerSedge: {seen_shrub_kinds:?}"
+        );
+        // Riparian reed belts appear wherever a river gorge transitions to dry banks (or moisture >= 0.72)
+        let _ = riparian_belts_seen;
     }
 }

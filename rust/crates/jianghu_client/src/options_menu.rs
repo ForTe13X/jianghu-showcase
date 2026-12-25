@@ -275,6 +275,7 @@ pub enum OptionsRowKind {
     DebugHud,
     WeatherOverride,
     CrowdBudget,
+    VfxGpuPbdTier,
     AudioMaster,
     AudioMute,
     ScreenShake,
@@ -284,7 +285,7 @@ pub enum OptionsRowKind {
 }
 
 impl OptionsRowKind {
-    pub const LEFT_COLUMN: [Self; 8] = [
+    pub const LEFT_COLUMN: [Self; 9] = [
         Self::ViewMode,
         Self::ArtStyle,
         Self::Locale,
@@ -293,6 +294,7 @@ impl OptionsRowKind {
         Self::ArchVizEye,
         Self::CinemaScope,
         Self::ArchVizCardPolicy,
+        Self::VfxGpuPbdTier,
     ];
 
     pub const RIGHT_COLUMN: [Self; 9] = [
@@ -353,6 +355,10 @@ impl OptionsRowKind {
             (Self::CrowdBudget, UiLocale::Zh) => "宋民群体预算",
             (Self::CrowdBudget, UiLocale::Bilingual) => "Crowd Budget · 人群预算",
 
+            (Self::VfxGpuPbdTier, UiLocale::En) => "GPU PBD Sand VFX (Opt-In)",
+            (Self::VfxGpuPbdTier, UiLocale::Zh) => "GPU 粒子沙阵特效（选配）",
+            (Self::VfxGpuPbdTier, UiLocale::Bilingual) => "GPU PBD VFX · 粒子沙阵",
+
             (Self::AudioMaster, UiLocale::En) => "Master Audio Volume",
             (Self::AudioMaster, UiLocale::Zh) => "主音频音量",
             (Self::AudioMaster, UiLocale::Bilingual) => "Master Audio · 主音量",
@@ -392,6 +398,7 @@ impl OptionsRowKind {
             Self::DebugHud => format_bool_label(opts.show_debug_hud, locale).to_owned(),
             Self::WeatherOverride => opts.weather_override.label(locale).to_owned(),
             Self::CrowdBudget => opts.crowd_budget.label(locale).to_owned(),
+            Self::VfxGpuPbdTier => opts.vfx_gpu_pbd_tier.label(locale).to_owned(),
             Self::AudioMaster => format_audio_pct(opts.audio_master_pct, opts.audio_muted, locale),
             Self::AudioMute => match (opts.audio_muted, locale) {
                 (true, UiLocale::En) => "Muted".to_owned(),
@@ -431,6 +438,9 @@ pub fn apply_row_cycle(options: &mut UserOptions, row: OptionsRowKind) {
             options.weather_override = options.weather_override.next();
         }
         OptionsRowKind::CrowdBudget => options.crowd_budget = options.crowd_budget.next(),
+        OptionsRowKind::VfxGpuPbdTier => {
+            options.vfx_gpu_pbd_tier = options.vfx_gpu_pbd_tier.next();
+        }
         OptionsRowKind::AudioMaster => options.cycle_audio_master_next(),
         OptionsRowKind::AudioMute => options.audio_muted = !options.audio_muted,
         OptionsRowKind::ScreenShake => options.cycle_screen_shake_next(),
@@ -1698,7 +1708,9 @@ pub fn update_options_menu_ui(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jianghu_core::{ArchVizEyePreset, ContentRegistry, CrowdBudgetOption};
+    use jianghu_core::{
+        ArchVizEyePreset, ContentRegistry, CrowdBudgetOption, user_options::GpuPbdTier,
+    };
     use jianghu_world::audit_interior_archviz;
 
     fn make_test_env() -> (
@@ -1846,6 +1858,7 @@ mod tests {
             screen_shake_pct: 50,
             reduce_motion: true,
             high_contrast_ui: true,
+            vfx_gpu_pbd_tier: GpuPbdTier::Low64k,
         };
         save_options_to_disk(&path, &saved).expect("must persist cleanly on E:\\tmp\\jianghu");
 
@@ -2128,7 +2141,8 @@ mod tests {
             .chain(OptionsRowKind::RIGHT_COLUMN.iter())
             .copied()
             .collect();
-        assert_eq!(all_rows.len(), 17);
+        assert_eq!(all_rows.len(), 18);
+        assert!(all_rows.contains(&OptionsRowKind::VfxGpuPbdTier));
         for row in [
             OptionsRowKind::ScreenShake,
             OptionsRowKind::ReduceMotion,
@@ -2164,11 +2178,13 @@ mod tests {
         assert_eq!(state.options.screen_shake_pct, 50);
         assert!((state.options.effective_shake_scale() - 0.50).abs() < 1e-6);
 
-        // Toggle ReduceMotion ON (forces effective_shake_scale -> 0.0) & HighContrastUi ON
+        // Toggle ReduceMotion ON (forces effective_shake_scale -> 0.0), HighContrastUi ON, & GPU PBD tier
         apply_row_cycle(&mut state.options, OptionsRowKind::ReduceMotion);
         apply_row_cycle(&mut state.options, OptionsRowKind::HighContrastUi);
+        apply_row_cycle(&mut state.options, OptionsRowKind::VfxGpuPbdTier);
         assert!(state.options.reduce_motion);
         assert!(state.options.high_contrast_ui);
+        assert_eq!(state.options.vfx_gpu_pbd_tier, GpuPbdTier::Low64k);
         assert_eq!(state.options.effective_shake_scale(), 0.0);
         assert!(
             OptionsRowKind::ScreenShake

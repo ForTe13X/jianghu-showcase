@@ -3304,11 +3304,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "jianghu_capture"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "image",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jianghu_client"
 version = "0.1.0"
 dependencies = [
  "bevy",
  "image",
+ "jianghu_capture",
  "jianghu_core",
  "jianghu_sim",
  "jianghu_world",
@@ -3323,6 +3334,20 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "jianghu_poc"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "blake3",
+ "image",
+ "jianghu_capture",
+ "jianghu_core",
+ "jianghu_world",
  "serde",
  "serde_json",
 ]

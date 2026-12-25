@@ -190,7 +190,6 @@ def find_c_toolchain() -> tuple[list[Path], Path | None, Path | None]:
     # Check GNU/MinGW toolchain (e.g. Strawberry Perl C toolchain or PATH gcc)
     mingw_cands: list[Path | str | None] = [
         Path(os.environ["JIANGHU_MINGW_BIN"]) / "gcc.exe" if os.environ.get("JIANGHU_MINGW_BIN") else None,
-        Path(r"D:\Strawberry\c\bin\gcc.exe"),
         Path(r"E:\Strawberry\c\bin\gcc.exe"),
         shutil.which("gcc"),
     ]
@@ -406,7 +405,7 @@ def command(tool: str, args: list[str]) -> list[str]:
                     sdk = Path(sdk_raw)
                     require_executable(sdk / "um" / "x64" / "kernel32.lib")
                     require_executable(sdk / "ucrt" / "x64" / "ucrt.lib")
-        if "--record" in args or "capture::" in args:
+        if "--record" in args or "capture::" in args or "jianghu_capture" in args:
             ff = os.environ.get("JIANGHU_FFMPEG", "").strip()
             fp = os.environ.get("JIANGHU_FFPROBE", "").strip()
             if not ff or not fp:
@@ -439,6 +438,18 @@ def command(tool: str, args: list[str]) -> list[str]:
     raise ValueError(f"unknown tool {tool!r}")
 
 
+def _detect_cargo_bin(args: list[str]) -> str:
+    """Resolve the target binary name (`jianghu_poc` or `jianghu_client`) from Cargo CLI args."""
+    cargo_args = args[: args.index("--")] if "--" in args else args
+    for flag in ("--bin", "-p", "--package"):
+        for i, tok in enumerate(cargo_args):
+            if tok == flag and i + 1 < len(cargo_args):
+                return cargo_args[i + 1]
+            if tok.startswith(f"{flag}="):
+                return tok.split("=", 1)[1]
+    return "jianghu_client"
+
+
 def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
     sys.path.insert(0, str(TOOLS))
     from bevy_windows_job import run
@@ -466,7 +477,8 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
             # record has redirected both paths into fresh staging directories.
             trace = Path(cmd[cmd.index("--frames-dir") + 1]) / TRACK
             target = Path(os.environ.get("CARGO_TARGET_DIR", str(REPO / "rust" / "target")))
-            clients = tuple(target / mode / "jianghu_client.exe" for mode in ("release", "debug"))
+            bin_name = _detect_cargo_bin(list(args))
+            clients = tuple(target / mode / f"{bin_name}.exe" for mode in ("release", "debug"))
             progress = CaptureProgress(trace, clients)
             return run(
                 cmd, int(timeout), int(memory), linker_helper=helper, progress=progress,

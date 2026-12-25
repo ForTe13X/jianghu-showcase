@@ -18,21 +18,281 @@
 //! Every macro-region entity is tagged with `RegionEntityScope(target)` so M71's strict `<= 3` GPU
 //! residency LRU streamer despawns 100% of a region's botanical ecosystem atomically on eviction!
 
-use bevy::{
-    asset::RenderAssetUsages,
-    light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology},
-    prelude::*,
-};
-use jianghu_world::WorldRegionId;
+#[path = "grass_lawn.rs"]
+pub(crate) mod grass_lawn;
+
+use bevy::{light::NotShadowCaster, prelude::*};
+use jianghu_world::{GEO_RIVER_WATER_Y_M, TreeKind, WorldRegionId};
 use std::f32::consts::TAU;
 
 use crate::{
     SimRes,
-    foliage_arch::with_tangents,
-    textures::{BotaniqWindExt, BotaniqWindMaterial, BotaniqWindParams, ProceduralTextures},
+    textures::{
+        BotaniqWindExt, BotaniqWindMaterial, BotaniqWindParams, PbrTriple, ProceduralTextures,
+        set_botaniq_trample_pos_radius,
+    },
     world_render::{OverworldGroundSlab, RegionEntityScope},
 };
+
+/// Foliage slot upgraded cleanly from startup `StandardMaterial` placeholders to live
+/// `BotaniqWindMaterial` (`botaniq_wind.wesl`) on frame 1 inside `sync_botaniq_wind_and_seasons`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindFoliageSlot {
+    Tree(TreeKind),
+    Grass,
+    Wildflower,
+    Reed,
+    Fern,
+    #[allow(dead_code)]
+    Bamboo,
+}
+
+/// Marker attached during `spawn_settlement` so procedural tree canopies and Qinghe groundcover
+/// bind directly to `SharedBotaniqWindMats` without modifying `main.rs` startup signatures.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct PendingWindFoliage(pub WindFoliageSlot);
+
+/// Wave-12 (`M120`): Shared live `BotaniqWindMaterial` pool (`botaniq_wind.wesl`) driving wind
+/// sway, hero/horse footstep trampling, backlit translucency, and 4-season shift across ALL 8
+/// procedural `TreeKind` canopies, curved multi-blade lawns, wildflower sprays, reeds, and ferns.
+#[derive(Resource, Clone)]
+pub struct SharedBotaniqWindMats {
+    pub grass_blade_mat: Handle<BotaniqWindMaterial>,
+    pub wildflower_spray_mat: Handle<BotaniqWindMaterial>,
+    pub reed_mat: Handle<BotaniqWindMaterial>,
+    pub fern_mat: Handle<BotaniqWindMaterial>,
+    pub bamboo_spray_mat: Handle<BotaniqWindMaterial>,
+    pub tree_canopy_mats: [Handle<BotaniqWindMaterial>; 8],
+}
+
+impl SharedBotaniqWindMats {
+    #[inline]
+    pub const fn tree_index(kind: TreeKind) -> usize {
+        match kind {
+            TreeKind::Willow => 0,
+            TreeKind::Pine => 1,
+            TreeKind::Maple => 2,
+            TreeKind::Ginkgo => 3,
+            TreeKind::Birch => 4,
+            TreeKind::HuYangPoplar => 5,
+            TreeKind::CliffCypress => 6,
+            TreeKind::PeachBlossom => 7,
+        }
+    }
+
+    pub fn build(
+        wind_materials: &mut Assets<BotaniqWindMaterial>,
+        tex: &ProceduralTextures,
+    ) -> Self {
+        let make_card = |mats: &mut Assets<BotaniqWindMaterial>,
+                         albedo: &Handle<Image>,
+                         normal: &Handle<Image>,
+                         tint: Color,
+                         rough: f32,
+                         cutoff: f32,
+                         bend_scale: f32,
+                         flower_preserve: f32| {
+            mats.add(BotaniqWindMaterial {
+                base: StandardMaterial {
+                    base_color: tint,
+                    base_color_texture: Some(albedo.clone()),
+                    normal_map_texture: Some(normal.clone()),
+                    perceptual_roughness: rough,
+                    reflectance: 0.24,
+                    diffuse_transmission: 0.42,
+                    alpha_mode: AlphaMode::Mask(cutoff),
+                    double_sided: true,
+                    cull_mode: None,
+                    ..default()
+                },
+                extension: BotaniqWindExt {
+                    wind_cfg: BotaniqWindParams {
+                        wind_params: Vec4::new(0.0, 0.30, 0.84, 0.54),
+                        season_params: Vec4::new(0.0, 0.0, bend_scale, flower_preserve),
+                    },
+                },
+            })
+        };
+        let make_tree = |mats: &mut Assets<BotaniqWindMaterial>,
+                         triple: &PbrTriple,
+                         tint: [f32; 3],
+                         cutoff: f32,
+                         trans: f32,
+                         bend_scale: f32,
+                         flower_preserve: f32| {
+            mats.add(BotaniqWindMaterial {
+                base: StandardMaterial {
+                    base_color: Color::srgb(tint[0], tint[1], tint[2]),
+                    base_color_texture: Some(triple.diffuse.clone()),
+                    normal_map_texture: None,
+                    occlusion_texture: Some(triple.arm.clone()),
+                    perceptual_roughness: 0.84,
+                    reflectance: 0.24,
+                    diffuse_transmission: trans,
+                    alpha_mode: AlphaMode::Mask(cutoff),
+                    double_sided: true,
+                    cull_mode: None,
+                    ..default()
+                },
+                extension: BotaniqWindExt {
+                    wind_cfg: BotaniqWindParams {
+                        wind_params: Vec4::new(0.0, 0.30, 0.84, 0.54),
+                        season_params: Vec4::new(0.0, 0.0, bend_scale, flower_preserve),
+                    },
+                },
+            })
+        };
+
+        let grass_blade_mat = make_card(
+            wind_materials,
+            &tex.botaniq_grass_blades_albedo,
+            &tex.botaniq_grass_blades_normal,
+            Color::WHITE,
+            0.84,
+            grass_lawn::GRASS_ALPHA_CUTOFF,
+            1.00,
+            0.12,
+        );
+        let wildflower_spray_mat = make_card(
+            wind_materials,
+            &tex.botaniq_wildflower_spray_albedo,
+            &tex.botaniq_wildflower_spray_normal,
+            Color::WHITE,
+            0.78,
+            grass_lawn::GRASS_ALPHA_CUTOFF,
+            0.88,
+            0.94,
+        );
+        let reed_mat = make_card(
+            wind_materials,
+            &tex.botaniq_grass_blades_albedo,
+            &tex.botaniq_grass_blades_normal,
+            Color::srgb(0.90, 0.96, 0.84),
+            0.80,
+            grass_lawn::GRASS_ALPHA_CUTOFF,
+            1.42,
+            0.18,
+        );
+        let fern_mat = make_card(
+            wind_materials,
+            &tex.botaniq_grass_blades_albedo,
+            &tex.botaniq_grass_blades_normal,
+            Color::srgb(0.80, 0.94, 0.80),
+            0.82,
+            grass_lawn::GRASS_ALPHA_CUTOFF,
+            0.85,
+            0.22,
+        );
+        let bamboo_spray_mat = make_tree(
+            wind_materials,
+            &tex.birch_spray,
+            [0.34, 0.48, 0.32],
+            0.36,
+            0.42,
+            0.72,
+            0.15,
+        );
+        let tree_canopy_mats = [
+            make_tree(
+                wind_materials,
+                &tex.birch_spray,
+                [0.44, 0.52, 0.36],
+                0.34,
+                0.42,
+                0.58,
+                0.15,
+            ), // Willow
+            make_tree(
+                wind_materials,
+                &tex.woodland_bough,
+                [0.30, 0.40, 0.30],
+                0.36,
+                0.36,
+                0.36,
+                0.10,
+            ), // Pine
+            make_tree(
+                wind_materials,
+                &tex.oak_spray,
+                [0.68, 0.30, 0.20],
+                0.34,
+                0.44,
+                0.48,
+                0.68,
+            ), // Maple
+            make_tree(
+                wind_materials,
+                &tex.birch_spray,
+                [0.76, 0.64, 0.30],
+                0.34,
+                0.44,
+                0.48,
+                0.72,
+            ), // Ginkgo
+            make_tree(
+                wind_materials,
+                &tex.birch_spray,
+                [0.58, 0.64, 0.38],
+                0.36,
+                0.42,
+                0.52,
+                0.20,
+            ), // Birch
+            make_tree(
+                wind_materials,
+                &tex.oak_spray,
+                [0.80, 0.58, 0.22],
+                0.34,
+                0.42,
+                0.46,
+                0.75,
+            ), // HuYangPoplar
+            make_tree(
+                wind_materials,
+                &tex.woodland_bough,
+                [0.24, 0.35, 0.28],
+                0.36,
+                0.36,
+                0.34,
+                0.10,
+            ), // CliffCypress
+            make_tree(
+                wind_materials,
+                &tex.birch_spray,
+                [0.82, 0.58, 0.64],
+                0.34,
+                0.44,
+                0.50,
+                0.92,
+            ), // PeachBlossom
+        ];
+        Self {
+            grass_blade_mat,
+            wildflower_spray_mat,
+            reed_mat,
+            fern_mat,
+            bamboo_spray_mat,
+            tree_canopy_mats,
+        }
+    }
+
+    #[inline]
+    pub fn tree_mat(&self, kind: TreeKind) -> Handle<BotaniqWindMaterial> {
+        self.tree_canopy_mats[Self::tree_index(kind)].clone()
+    }
+
+    #[inline]
+    pub fn for_slot(&self, slot: WindFoliageSlot) -> Handle<BotaniqWindMaterial> {
+        match slot {
+            WindFoliageSlot::Tree(kind) => self.tree_mat(kind),
+            WindFoliageSlot::Grass => self.grass_blade_mat.clone(),
+            WindFoliageSlot::Wildflower => self.wildflower_spray_mat.clone(),
+            WindFoliageSlot::Reed => self.reed_mat.clone(),
+            WindFoliageSlot::Fern => self.fern_mat.clone(),
+            WindFoliageSlot::Bamboo => self.bamboo_spray_mat.clone(),
+        }
+    }
+}
 
 /// M74 Wind-Driven Canopy Sway marker attached to hero Botaniq trees & bamboo groves
 /// (rotates gently around ground root pivot with zero vertical displacement!).
@@ -957,61 +1217,6 @@ fn filter_tufts_for_macro_interior(
         .collect()
 }
 
-/// Merges hundreds of curved 3-plane star-crossed botanical tufts into ONE single GPU-friendly mesh
-/// with skyward-biased smooth normals, vertex color variation, and valid tangents (`1` draw call!).
-fn build_batched_tuft_mesh(tufts: &[TuftInstance]) -> Mesh {
-    let mut positions: Vec<[f32; 3]> = Vec::with_capacity(tufts.len() * 12);
-    let mut normals: Vec<[f32; 3]> = Vec::with_capacity(tufts.len() * 12);
-    let mut uvs: Vec<[f32; 2]> = Vec::with_capacity(tufts.len() * 12);
-    let mut colors: Vec<[f32; 4]> = Vec::with_capacity(tufts.len() * 12);
-    let mut indices: Vec<u32> = Vec::with_capacity(tufts.len() * 18);
-
-    for t in tufts {
-        let hw = t.w * 0.5;
-        let h = t.h;
-        for plane in 0..3usize {
-            let ang = t.yaw + (plane as f32) * (std::f32::consts::PI / 3.0);
-            let ca = ang.cos();
-            let sa = ang.sin();
-            // Gentle outward splay for organic crown volume (zero rigid X-cards!)
-            let nx = -sa * 0.14;
-            let nz = ca * 0.14;
-            let base = positions.len() as u32;
-            let p0 = t.pos + Vec3::new(-ca * hw, 0.0, -sa * hw);
-            let p1 = t.pos + Vec3::new(ca * hw, 0.0, sa * hw);
-            let p2 = t.pos + Vec3::new(ca * hw * 1.16 + nx, h, sa * hw * 1.16 + nz);
-            let p3 = t.pos + Vec3::new(-ca * hw * 1.16 + nx, h, -sa * hw * 1.16 + nz);
-            positions.extend_from_slice(&[
-                p0.to_array(),
-                p1.to_array(),
-                p2.to_array(),
-                p3.to_array(),
-            ]);
-            // Soft skyward-biased botanical normals eliminate harsh card shading seams!
-            let n_bot = Vec3::new(nx * 0.6, 0.94, nz * 0.6).normalize().to_array();
-            let n_top = Vec3::new(nx * 0.35, 0.98, nz * 0.35).normalize().to_array();
-            normals.extend_from_slice(&[n_bot, n_bot, n_top, n_top]);
-            uvs.extend_from_slice(&[[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]);
-            // Subtle ambient-occlusion darkening at tuft base -> brighter sunlit tips!
-            let c_bot = [t.color[0] * 0.72, t.color[1] * 0.74, t.color[2] * 0.70, 1.0];
-            let c_top = t.color;
-            colors.extend_from_slice(&[c_bot, c_bot, c_top, c_top]);
-            indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-        }
-    }
-
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
-    mesh.insert_indices(Indices::U32(indices));
-    with_tangents(mesh)
-}
-
 fn spawn_batched_carpet(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -1029,28 +1234,30 @@ fn spawn_batched_carpet(
     if active_tufts.is_empty() {
         return;
     }
-    let mesh = meshes.add(build_batched_tuft_mesh(active_tufts));
-    if let Some(reg) = scope {
-        commands.spawn((
-            OverworldGroundSlab,
-            RegionEntityScope(reg),
-            NotShadowCaster,
-            Mesh3d(mesh),
-            MeshMaterial3d(mat),
-            Transform::IDENTITY,
-        ));
-    } else {
-        commands.spawn((
-            OverworldGroundSlab,
-            NotShadowCaster,
-            Mesh3d(mesh),
-            MeshMaterial3d(mat),
-            Transform::IDENTITY,
-        ));
-    }
+    // Lift legacy dark-green TuftInstance RGB (`0.54 + 0.46 * c`) for pre-painted W12-A botanical
+    // cards so all 18 outer macro cities stay lush sunlit green while keeping regional hue shifts.
+    let lift = |c: f32| (0.54 + 0.46 * c).clamp(0.54, 1.0);
+    let curved: Vec<grass_lawn::CurvedBladeTuft> = active_tufts
+        .iter()
+        .map(|t| {
+            let tip = [lift(t.color[0]), lift(t.color[1]), lift(t.color[2])];
+            grass_lawn::CurvedBladeTuft {
+                pos: t.pos,
+                width: t.w,
+                height: t.h,
+                yaw: t.yaw,
+                lean: 0.17,
+                tip_color: tip,
+                terrain_tint: [tip[0] * 0.72, tip[1] * 0.74, tip[2] * 0.70],
+            }
+        })
+        .collect();
+    let _ = grass_lawn::spawn_curved_grass_batch(commands, meshes, mat, &curved, scope);
 }
 
 /// Generates deterministic dense non-clipping meadow grass & fern/wildflower scatter around `(cx, cy, cz)`.
+/// For outer macro cities (`|cx| > 240 || |cz| > 240`), samples REAL continental terrain slope
+/// height (`sample_continent_ground_height_m`) instead of flat `cy - 0.04`!
 #[allow(clippy::too_many_arguments)]
 fn scatter_region_meadow_and_understory(
     seed_base: u32,
@@ -1067,9 +1274,30 @@ fn scatter_region_meadow_and_understory(
 ) -> (Vec<TuftInstance>, Vec<TuftInstance>) {
     let mut grass = Vec::with_capacity(grass_target);
     let mut flowers = Vec::with_capacity(flower_target);
+    let is_outer_macro = cx.abs() > 240.0 || cz.abs() > 240.0;
+    let sample_ground_y = |wx: f32, wz: f32, default_y: f32| -> Option<f32> {
+        if !is_outer_macro {
+            return Some(default_y);
+        }
+        if jianghu_world::sample_imperial_road(wx, wz).0 < grass_lawn::HIGHWAY_SHOULDER_CLEARANCE_M
+        {
+            return None;
+        }
+        let y = jianghu_world::sample_continent_ground_height_m(42, wx, wz);
+        if y <= GEO_RIVER_WATER_Y_M + 0.10 {
+            return None;
+        }
+        let yx = jianghu_world::sample_continent_ground_height_m(42, wx + 0.9, wz);
+        let yz = jianghu_world::sample_continent_ground_height_m(42, wx, wz + 0.9);
+        let slope_tan = ((yx - y) / 0.9).hypot((yz - y) / 0.9);
+        if slope_tan > 0.78 {
+            return None;
+        }
+        Some(y)
+    };
 
     let mut attempt = 0u32;
-    while grass.len() < grass_target && attempt < (grass_target as u32) * 7 {
+    while grass.len() < grass_target && attempt < (grass_target as u32) * 8 {
         attempt += 1;
         let h1 = hash01(seed_base.wrapping_add(attempt.wrapping_mul(3)));
         let h2 = hash01(seed_base.wrapping_add(attempt.wrapping_mul(3) + 1));
@@ -1079,14 +1307,18 @@ fn scatter_region_meadow_and_understory(
         if exclusions.iter().any(|r| r.contains(lx, lz)) {
             continue;
         }
-        // Subtle organic meadow clumping: bias slightly toward outer hillsides & plaza edges
+        let wx = cx + lx;
+        let wz = cz + lz;
+        let Some(wy) = sample_ground_y(wx, wz, cy) else {
+            continue;
+        };
         let pal = grass_palette[(attempt as usize) % grass_palette.len()];
         let v_var = 0.86 + h3 * 0.28;
-        let w = 0.95 + hash01(seed_base ^ (attempt * 17)) * 0.95;
+        let w = 0.82 + hash01(seed_base ^ (attempt * 17)) * 0.76;
         let h = grass_h_range.0
             + hash01(seed_base ^ (attempt * 29)) * (grass_h_range.1 - grass_h_range.0);
         grass.push(TuftInstance {
-            pos: Vec3::new(cx + lx, cy - 0.04, cz + lz),
+            pos: Vec3::new(wx, wy, wz),
             w,
             h,
             yaw: h3 * TAU,
@@ -1101,7 +1333,7 @@ fn scatter_region_meadow_and_understory(
 
     let mut f_att = 0u32;
     let f_seed = seed_base ^ 0x464C_5752;
-    while flowers.len() < flower_target && f_att < (flower_target as u32) * 8 {
+    while flowers.len() < flower_target && f_att < (flower_target as u32) * 9 {
         f_att += 1;
         let h1 = hash01(f_seed.wrapping_add(f_att.wrapping_mul(5)));
         let h2 = hash01(f_seed.wrapping_add(f_att.wrapping_mul(5) + 1));
@@ -1111,12 +1343,17 @@ fn scatter_region_meadow_and_understory(
         if exclusions.iter().any(|r| r.contains(lx, lz)) {
             continue;
         }
+        let wx = cx + lx;
+        let wz = cz + lz;
+        let Some(wy) = sample_ground_y(wx, wz, cy) else {
+            continue;
+        };
         let pal = flower_palette[(f_att as usize) % flower_palette.len()];
         let v_var = 0.90 + h3 * 0.22;
         flowers.push(TuftInstance {
-            pos: Vec3::new(cx + lx, cy - 0.02, cz + lz),
-            w: 0.72 + h3 * 0.56,
-            h: 0.52 + hash01(f_seed ^ (f_att * 31)) * 0.48,
+            pos: Vec3::new(wx, wy, wz),
+            w: 0.62 + h3 * 0.48,
+            h: 0.44 + hash01(f_seed ^ (f_att * 31)) * 0.42,
             yaw: h3 * TAU,
             color: [
                 (pal[0] * v_var).min(1.0),
@@ -1140,19 +1377,21 @@ pub fn spawn_macro_region_botaniq_ecosystem(
     wind_materials: &mut Assets<BotaniqWindMaterial>,
     tex: &ProceduralTextures,
 ) {
-    let make_carpet_mat = |wind_materials: &mut Assets<BotaniqWindMaterial>,
-                           spray: &crate::textures::PbrTriple,
-                           rough: f32,
-                           bend_scale: f32,
-                           flower_preserve: f32| {
+    let make_card_mat = |wind_materials: &mut Assets<BotaniqWindMaterial>,
+                         albedo: &Handle<Image>,
+                         normal: &Handle<Image>,
+                         rough: f32,
+                         bend_scale: f32,
+                         flower_preserve: f32| {
         wind_materials.add(BotaniqWindMaterial {
             base: StandardMaterial {
                 base_color: Color::WHITE,
-                base_color_texture: Some(spray.diffuse.clone()),
-                occlusion_texture: Some(spray.arm.clone()),
+                base_color_texture: Some(albedo.clone()),
+                normal_map_texture: Some(normal.clone()),
                 perceptual_roughness: rough,
+                reflectance: 0.24,
                 diffuse_transmission: 0.42,
-                alpha_mode: AlphaMode::Mask(0.34),
+                alpha_mode: AlphaMode::Mask(grass_lawn::GRASS_ALPHA_CUTOFF),
                 double_sided: true,
                 cull_mode: None,
                 ..default()
@@ -1166,9 +1405,30 @@ pub fn spawn_macro_region_botaniq_ecosystem(
         })
     };
 
-    let meadow_mat = make_carpet_mat(wind_materials, &tex.prairie_understory, 0.84, 1.00, 0.15);
-    let understory_mat = make_carpet_mat(wind_materials, &tex.birch_spray, 0.78, 0.85, 0.92);
-    let reed_mat = make_carpet_mat(wind_materials, &tex.prairie_understory, 0.80, 1.42, 0.20);
+    let meadow_mat = make_card_mat(
+        wind_materials,
+        &tex.botaniq_grass_blades_albedo,
+        &tex.botaniq_grass_blades_normal,
+        0.84,
+        1.00,
+        0.15,
+    );
+    let understory_mat = make_card_mat(
+        wind_materials,
+        &tex.botaniq_wildflower_spray_albedo,
+        &tex.botaniq_wildflower_spray_normal,
+        0.78,
+        0.85,
+        0.92,
+    );
+    let reed_mat = make_card_mat(
+        wind_materials,
+        &tex.botaniq_grass_blades_albedo,
+        &tex.botaniq_grass_blades_normal,
+        0.80,
+        1.42,
+        0.20,
+    );
 
     let spawn_glb = |commands: &mut Commands,
                      glb: &Handle<WorldAsset>,
@@ -1176,14 +1436,19 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                      y: f32,
                      z: f32,
                      scale: f32,
-                     yaw: f32| {
+                     yaw: f32,
+                     is_understory_shrub: bool| {
         if flora_blocked_by_macro_interior(target, x, z, MACRO_INTERIOR_FLORA_MARGIN_M) {
             return;
         }
         let sway_amp = if glb.id() == tex.glb_m73_botaniq_bamboo_grove.id() {
             0.036
-        } else if glb.id() == tex.glb_m73_botaniq_weeping_willow.id() {
-            0.026
+        } else if glb.id() == tex.glb_m73_botaniq_weeping_willow.id()
+            || glb.id() == tex.glb_m120_song_maple.id()
+            || glb.id() == tex.glb_m120_golden_ginkgo.id()
+            || glb.id() == tex.glb_m120_peach_blossom.id()
+        {
+            0.024
         } else if glb.id() == tex.glb_m73_botaniq_taishan_pine.id()
             || glb.id() == tex.glb_m73_botaniq_lingnan_banyan.id()
         {
@@ -1199,6 +1464,9 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 .with_rotation(Quat::from_rotation_y(yaw))
                 .with_scale(Vec3::splat(scale)),
         ));
+        if is_understory_shrub {
+            ent.insert((NotShadowCaster, grass_lawn::shrub_visibility_range()));
+        }
         if sway_amp > 0.0 {
             ent.insert(BotaniqWindTree {
                 base_yaw: yaw,
@@ -1799,14 +2067,48 @@ pub fn spawn_macro_region_botaniq_ecosystem(
         _ => {}
     }
 
-    for placement in active_macro_region_botaniq_glb_placements(target) {
-        let glb = match placement.kind {
-            BotaniqGlbKind::WeepingWillow => &tex.glb_m73_botaniq_weeping_willow,
-            BotaniqGlbKind::BambooGrove => &tex.glb_m73_botaniq_bamboo_grove,
-            BotaniqGlbKind::LingnanBanyan => &tex.glb_m73_botaniq_lingnan_banyan,
-            BotaniqGlbKind::TaishanPine => &tex.glb_m73_botaniq_taishan_pine,
-            BotaniqGlbKind::PeonyShrub => &tex.glb_m73_botaniq_peony_shrub,
-            BotaniqGlbKind::LotusReedCluster => &tex.glb_m73_botaniq_lotus_reed_cluster,
+    for (idx, placement) in active_macro_region_botaniq_glb_placements(target)
+        .into_iter()
+        .enumerate()
+    {
+        // Mix Wave-12 (`M120`) seasonal Song maple / golden ginkgo / peach blossom / camellia /
+        // woodland fern / wildflower sedge GLBs organically into macro-region groves while keeping
+        // the exact verified clearance footprint (`active_macro_region_botaniq_glb_placements`)!
+        let (glb, is_shrub) = match placement.kind {
+            BotaniqGlbKind::WeepingWillow => {
+                if idx % 4 == 2 {
+                    (&tex.glb_m120_peach_blossom, false)
+                } else {
+                    (&tex.glb_m73_botaniq_weeping_willow, false)
+                }
+            }
+            BotaniqGlbKind::BambooGrove => (&tex.glb_m73_botaniq_bamboo_grove, false),
+            BotaniqGlbKind::LingnanBanyan => {
+                if idx % 3 == 1 {
+                    (&tex.glb_m120_song_maple, false)
+                } else {
+                    (&tex.glb_m73_botaniq_lingnan_banyan, false)
+                }
+            }
+            BotaniqGlbKind::TaishanPine => {
+                if idx % 4 == 3 {
+                    (&tex.glb_m120_golden_ginkgo, false)
+                } else {
+                    (&tex.glb_m73_botaniq_taishan_pine, false)
+                }
+            }
+            BotaniqGlbKind::PeonyShrub => match idx % 3 {
+                0 => (&tex.glb_m120_camellia_shrub, true),
+                1 => (&tex.glb_m120_woodland_fern, true),
+                _ => (&tex.glb_m73_botaniq_peony_shrub, true),
+            },
+            BotaniqGlbKind::LotusReedCluster => {
+                if idx % 3 == 1 {
+                    (&tex.glb_m120_wildflower_sedge, true)
+                } else {
+                    (&tex.glb_m73_botaniq_lotus_reed_cluster, true)
+                }
+            }
         };
         spawn_glb(
             commands,
@@ -1816,65 +2118,121 @@ pub fn spawn_macro_region_botaniq_ecosystem(
             placement.z,
             placement.scale,
             placement.yaw,
+            is_shrub,
         );
     }
 }
 
-/// Core Hub (`清河镇 · 虹桥 · 栖霞书院`) Botaniq Enrichment — adds dense meadow grass, canal reeds,
-/// lotus pond blooms, weeping willows, bamboo groves & sculpted peony gardens at startup!
+/// Core Hub (`清河镇 · 虹桥 · 栖霞书院`) Botaniq Enrichment — inserts `SharedBotaniqWindMats`,
+/// populates manicured curved multi-blade Qinghe lawns + low plinth moss skirts, outer meadow
+/// carpets, canal lotus-reeds, willows, bamboo groves, and Wave-12 seasonal trees & shrubs!
 pub fn spawn_core_hub_botaniq_enrichment(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     wind_materials: &mut Assets<BotaniqWindMaterial>,
     tex: &ProceduralTextures,
 ) {
-    let meadow_mat = wind_materials.add(BotaniqWindMaterial {
-        base: StandardMaterial {
-            base_color: Color::WHITE,
-            base_color_texture: Some(tex.prairie_understory.diffuse.clone()),
-            occlusion_texture: Some(tex.prairie_understory.arm.clone()),
-            perceptual_roughness: 0.84,
-            diffuse_transmission: 0.42,
-            alpha_mode: AlphaMode::Mask(0.34),
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        },
-        extension: BotaniqWindExt {
-            wind_cfg: BotaniqWindParams {
-                wind_params: Vec4::new(0.0, 0.30, 0.84, 0.54),
-                season_params: Vec4::new(0.0, 0.0, 1.00, 0.15),
-            },
-        },
-    });
-    let flower_mat = wind_materials.add(BotaniqWindMaterial {
-        base: StandardMaterial {
-            base_color: Color::WHITE,
-            base_color_texture: Some(tex.birch_spray.diffuse.clone()),
-            occlusion_texture: Some(tex.birch_spray.arm.clone()),
-            perceptual_roughness: 0.78,
-            diffuse_transmission: 0.42,
-            alpha_mode: AlphaMode::Mask(0.34),
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        },
-        extension: BotaniqWindExt {
-            wind_cfg: BotaniqWindParams {
-                wind_params: Vec4::new(0.0, 0.30, 0.84, 0.54),
-                season_params: Vec4::new(0.0, 0.0, 0.85, 0.92),
-            },
-        },
-    });
+    let shared_mats = SharedBotaniqWindMats::build(wind_materials, tex);
+    commands.insert_resource(shared_mats.clone());
 
-    // Exclude Qinghe central paved plaza, Grand Canal (`z 11..20`), post-road, and EVERY
-    // `BuildingDef` footprint in `SettlementScene::build_qinghe` (including all 8 W1 civic venues!)
     let mut qinghe_rng = jianghu_core::RngService::new(42);
     let qinghe_scene = jianghu_world::SettlementScene::build_qinghe(&mut qinghe_rng);
     let qinghe_buildings = &qinghe_scene.buildings;
+
+    // 1. Wave-12 (`M120`) Manicured Qinghe lawns (Qixia Lotus Garden, canal greenbanks, park
+    //    aprons) + low plinth moss/sedge skirts (`h <= 0.16 m`, `0.22..0.48 m` outboard) in 1 draw call!
+    let (manicured_grass, manicured_flowers) =
+        grass_lawn::generate_qinghe_manicured_lawns_and_skirts(&qinghe_scene);
+    let _ = grass_lawn::spawn_curved_grass_batch(
+        commands,
+        meshes,
+        shared_mats.grass_blade_mat.clone(),
+        &manicured_grass,
+        None,
+    );
+    let _ = grass_lawn::spawn_curved_grass_batch(
+        commands,
+        meshes,
+        shared_mats.wildflower_spray_mat.clone(),
+        &manicured_flowers,
+        None,
+    );
+
+    // 2. Outer Qinghe rolling meadow & wildflower carpets on W12-A curved blade cards!
     let (grass, flowers) = generate_qinghe_botaniq_carpets(qinghe_buildings);
-    spawn_batched_carpet(commands, meshes, meadow_mat, &grass, None);
-    spawn_batched_carpet(commands, meshes, flower_mat, &flowers, None);
+    spawn_batched_carpet(
+        commands,
+        meshes,
+        shared_mats.grass_blade_mat.clone(),
+        &grass,
+        None,
+    );
+    spawn_batched_carpet(
+        commands,
+        meshes,
+        shared_mats.wildflower_spray_mat.clone(),
+        &flowers,
+        None,
+    );
+
+    // 3. Wave-12 (`M120`) Qinghe garden/park seasonal hero trees & understory shrubs (strictly
+    //    checked against `QingheLawnExclusions` & `QINGHE_BUILDING_TREE_MARGIN_M`).
+    let lawn_excl = grass_lawn::QingheLawnExclusions::from_scene(&qinghe_scene);
+    let qinghe_m120_trees: &[(&Handle<WorldAsset>, f32, f32, f32, f32)] = &[
+        (&tex.glb_m120_song_maple, -29.5, 29.5, 0.96, 0.7),
+        (&tex.glb_m120_golden_ginkgo, 33.8, -21.5, 0.94, 2.1),
+        (&tex.glb_m120_peach_blossom, 11.2, 34.5, 0.92, 1.3),
+        (&tex.glb_m120_peach_blossom, 28.4, 25.8, 0.90, 2.9),
+    ];
+    for &(glb, x, z, sc, yaw) in qinghe_m120_trees {
+        if point_inside_qinghe_building(qinghe_buildings, x, z, QINGHE_BUILDING_TREE_MARGIN_M)
+            || lawn_excl.is_blocked_for_lawn(&qinghe_scene, x, z)
+        {
+            continue;
+        }
+        let y = qinghe_scene
+            .terrain_height_at((x * 1000.0) as i32, (z * 1000.0) as i32, 30_000)
+            .0 as f32
+            * 0.001;
+        commands.spawn((
+            OverworldGroundSlab,
+            BotaniqWindTree {
+                base_yaw: yaw,
+                sway_amp: 0.022,
+                phase: x * 0.17 + z * 0.13,
+            },
+            WorldAssetRoot(glb.clone()),
+            Transform::from_xyz(x, y - 0.04, z)
+                .with_rotation(Quat::from_rotation_y(yaw))
+                .with_scale(Vec3::splat(sc)),
+        ));
+    }
+    let qinghe_m120_shrubs: &[(&Handle<WorldAsset>, f32, f32, f32, f32)] = &[
+        (&tex.glb_m120_camellia_shrub, 12.2, 26.4, 0.84, 0.5),
+        (&tex.glb_m120_camellia_shrub, 27.6, 38.2, 0.86, 2.0),
+        (&tex.glb_m120_woodland_fern, -24.5, 31.2, 0.88, 1.1),
+        (&tex.glb_m120_woodland_fern, 31.0, -23.2, 0.85, 2.7),
+        (&tex.glb_m120_wildflower_sedge, -18.8, 22.8, 0.90, 0.9),
+        (&tex.glb_m120_wildflower_sedge, 24.4, 22.5, 0.92, 1.8),
+    ];
+    for &(glb, x, z, sc, yaw) in qinghe_m120_shrubs {
+        if lawn_excl.is_blocked_for_lawn(&qinghe_scene, x, z) {
+            continue;
+        }
+        let y = qinghe_scene
+            .terrain_height_at((x * 1000.0) as i32, (z * 1000.0) as i32, 30_000)
+            .0 as f32
+            * 0.001;
+        commands.spawn((
+            OverworldGroundSlab,
+            NotShadowCaster,
+            grass_lawn::shrub_visibility_range(),
+            WorldAssetRoot(glb.clone()),
+            Transform::from_xyz(x, y - 0.02, z)
+                .with_rotation(Quat::from_rotation_y(yaw))
+                .with_scale(Vec3::splat(sc)),
+        ));
+    }
 
     // Qinghe Canal & Qixia Lotus Pond Botaniq Hero Lotus-Reed Clusters!
     for &(x, y, z, sc, yaw) in QINGHE_HERO_LOTUS_REEDS {
@@ -1883,6 +2241,8 @@ pub fn spawn_core_hub_botaniq_enrichment(
         }
         commands.spawn((
             OverworldGroundSlab,
+            NotShadowCaster,
+            grass_lawn::shrub_visibility_range(),
             WorldAssetRoot(tex.glb_m73_botaniq_lotus_reed_cluster.clone()),
             Transform::from_xyz(x, y, z)
                 .with_rotation(Quat::from_rotation_y(yaw))
@@ -1931,6 +2291,8 @@ pub fn spawn_core_hub_botaniq_enrichment(
         }
         commands.spawn((
             OverworldGroundSlab,
+            NotShadowCaster,
+            grass_lawn::shrub_visibility_range(),
             WorldAssetRoot(tex.glb_m73_botaniq_peony_shrub.clone()),
             Transform::from_xyz(x, 0.0, z)
                 .with_rotation(Quat::from_rotation_y(yaw))
@@ -1939,16 +2301,40 @@ pub fn spawn_core_hub_botaniq_enrichment(
     }
 }
 
-/// M74 Live Wind Gust & Four-Season Botanical Synchronizer:
-/// Updates all `BotaniqWindMaterial` GPU uniforms (wind gusts, season tint, rain sheen) AND
-/// smoothly tilts `BotaniqWindTree` canopies around their root pivot in unison with `WeatherRegime`.
+/// M74 / Wave-12 (`M120`) Live Wind Gust, Hero/Horse Grass Trampling & Four-Season Botanical
+/// Synchronizer:
+/// Updates all `BotaniqWindMaterial` GPU uniforms (wind gusts, season tint, rain sheen, live
+/// hero/horse trampling sphere), binds any pending `world_render` foliage onto `SharedBotaniqWindMats`,
+/// and smoothly tilts `BotaniqWindTree` canopies around their root pivot in unison with `WeatherRegime`.
 pub fn sync_botaniq_wind_and_seasons(
+    mut commands: Commands,
     sim_res: Res<SimRes>,
+    shared_wind: Option<Res<SharedBotaniqWindMats>>,
     mut wind_materials: ResMut<Assets<BotaniqWindMaterial>>,
     mut tree_q: Query<(&BotaniqWindTree, &mut Transform)>,
+    pending_q: Query<(Entity, &PendingWindFoliage)>,
 ) {
+    if let Some(shared) = shared_wind.as_deref() {
+        for (ent, pending) in &pending_q {
+            commands
+                .entity(ent)
+                .remove::<(MeshMaterial3d<StandardMaterial>, PendingWindFoliage)>()
+                .insert(MeshMaterial3d(shared.for_slot(pending.0)));
+        }
+    }
+
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
+    let hero_x = sim.player.x_mm as f32 * 0.001;
+    let hero_y = sim.player.elevation_mm as f32 * 0.001;
+    let hero_z = sim.player.z_mm as f32 * 0.001;
+    let trample_r = if sim.player.mounted_horse_idx.is_some() {
+        1.35f32
+    } else {
+        1.05f32
+    };
+    set_botaniq_trample_pos_radius(Vec4::new(hero_x, hero_y, hero_z, trample_r));
+
     let season_u8 = if sim.festivals.manual_override_ticks > 0 {
         sim.festivals.active as u8
     } else {
@@ -2345,6 +2731,52 @@ mod tests {
                 && surviving_bamboo >= 3
                 && surviving_bamboo < QINGHE_HERO_BAMBOO_GROVES.len(),
             "building filter must prune intruding hero trees while retaining scenic exterior willows/bamboo (willows={surviving_willows}, bamboo={surviving_bamboo})"
+        );
+    }
+
+    #[test]
+    fn w12_outer_macro_meadow_samples_real_terrain_slope_height() {
+        // Lushan White Deer hillside (`3400, 4200`) has significant slope around the leveled pad;
+        // verify tufts follow real `sample_continent_ground_height_m` instead of flat `cy - 0.04`!
+        let (cx, cy, cz) = (3_400.0f32, 12.60f32, 4_200.0f32);
+        let excl = [ExclusionRect::new(-32.0, 32.0, -28.0, 28.0)];
+        let (grass, flowers) = scatter_region_meadow_and_understory(
+            9424,
+            cx,
+            cy,
+            cz,
+            82.0,
+            240,
+            80,
+            &excl,
+            &[[0.34, 0.56, 0.28]],
+            &[[0.88, 0.62, 0.68]],
+            (0.36, 0.84),
+        );
+        assert!(
+            grass.len() >= 100 && flowers.len() >= 30,
+            "outer macro city sloped meadow must populate lush tufts (grass={}, flowers={})",
+            grass.len(),
+            flowers.len()
+        );
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for t in grass.iter().chain(flowers.iter()) {
+            let expected_y = jianghu_world::sample_continent_ground_height_m(42, t.pos.x, t.pos.z);
+            assert!(
+                (t.pos.y - expected_y).abs() < 1e-4,
+                "outer macro tuft at ({:.1}, {:.1}) must sit at real terrain y={expected_y:.3}, got {:.3}",
+                t.pos.x,
+                t.pos.z,
+                t.pos.y
+            );
+            min_y = min_y.min(t.pos.y);
+            max_y = max_y.max(t.pos.y);
+        }
+        assert!(
+            max_y - min_y > 0.5,
+            "Lushan sloped meadow tufts must follow real hillside relief rather than flat cy (span={:.3} m)",
+            max_y - min_y
         );
     }
 }

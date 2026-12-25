@@ -4051,6 +4051,7 @@ impl SettlementScene {
         s.apply_m59_songshan_shaolin();
         s.apply_m115_living_civic_infrastructure();
         s.furnish_archviz_interiors();
+        s.populate_w12_qinghe_courtyard_lawns();
         s.compile_macro_city_interiors();
         s.macro_civic_annexes = crate::macro_interiors::build_all_macro_civic_annexes();
         s.civic_venues = crate::site_nav::build_civic_venue_registry(&s);
@@ -16541,13 +16542,15 @@ impl SettlementScene {
             180,
         );
         // Room 1 (`勾栏戏台正厅`, 76.0 m², 9 props -> 0.118/m²)
+        // Wave-12 (`M120` / `#685` polish #2): `storyteller_stage.glb` audience front is local `-Z`,
+        // so `yaw_u16 = 32_768` (180°) faces `+Z` straight toward the `TheaterBenchRow` audience at `z = 37_600`!
         self.prop(
             Some(b_theater),
             PropKind::StorytellerStage,
             41_600,
             33_400,
             52,
-            0,
+            32_768,
         );
         self.prop(Some(b_theater), PropKind::WarDrum, 39_200, 33_400, 52, 0);
         self.prop(Some(b_theater), PropKind::GuqinStand, 44_000, 33_400, 52, 0);
@@ -16990,6 +16993,226 @@ impl SettlementScene {
             });
             !(clips_building || on_paved_lane)
         });
+    }
+
+    /// Wave-12 (`M120`): Authoritative pure-integer check returning `true` when `(x_mm, z_mm)` inside
+    /// Qinghe Core lies on any paved street, courtyard stone, bridge deck, river apron, pier, or
+    /// walkable building footprint (shared by `populate_w12_qinghe_courtyard_lawns` and Phase-2 GPU grass).
+    pub fn is_qinghe_paved_or_interior_mm(&self, x_mm: i32, z_mm: i32) -> bool {
+        const BLDG_PAD_MM: i32 = 650;
+        const PAVE_PAD_MM: i32 = 250;
+        if self.buildings.iter().any(|b| {
+            x_mm >= b.min_x - BLDG_PAD_MM
+                && x_mm <= b.max_x + BLDG_PAD_MM
+                && z_mm >= b.min_z - BLDG_PAD_MM
+                && z_mm <= b.max_z + BLDG_PAD_MM
+        }) {
+            return true;
+        }
+        if self.bridges.iter().any(|b| {
+            x_mm >= b.min_x - 600
+                && x_mm <= b.max_x + 600
+                && z_mm >= self.canal_min_z - 2_600
+                && z_mm <= self.canal_max_z + 2_600
+        }) {
+            return true;
+        }
+        if self.piers.iter().any(|p| {
+            x_mm >= p.min_x - 450
+                && x_mm <= p.max_x + 450
+                && z_mm >= p.min_z - 450
+                && z_mm <= p.max_z + 450
+        }) {
+            return true;
+        }
+        if self.floors.iter().any(|f| {
+            f.building_id.is_none()
+                && f.floor_level == 0
+                && matches!(
+                    f.style,
+                    FloorStyle::FlagstoneStreet
+                        | FloorStyle::ClaySettsLane
+                        | FloorStyle::CourtyardStone
+                        | FloorStyle::ConstableSlate
+                        | FloorStyle::BridgeTimber
+                        | FloorStyle::RiverApron
+                )
+                && x_mm >= f.min_x - PAVE_PAD_MM
+                && x_mm <= f.max_x + PAVE_PAD_MM
+                && z_mm >= f.min_z - PAVE_PAD_MM
+                && z_mm <= f.max_z + PAVE_PAD_MM
+        }) {
+            return true;
+        }
+        // Protect Qinghe Long Street market arcade (`z in [4_200..=11_400]`) cleanly
+        (-18_000..=29_000).contains(&x_mm) && (4_200..=11_400).contains(&z_mm)
+    }
+
+    /// Wave-12 (`M120`): Sanitizes legacy Qinghe Core groundcover against all finished buildings &
+    /// paved lanes and populates lush, deterministic `GroundCoverDef` lawn, fern, wildflower & reed
+    /// clusters strictly inside true soil/garden/park beds (`0` RNG drift, `0` pavement/interior clips).
+    fn populate_w12_qinghe_courtyard_lawns(&mut self) {
+        let qinghe_walls: Vec<(i32, i32, i32, i32)> = self
+            .walls
+            .iter()
+            .filter(|w| {
+                w.floor_level == 0
+                    && w.max_x >= -80_000
+                    && w.min_x <= 80_000
+                    && w.max_z >= -60_000
+                    && w.min_z <= 75_000
+            })
+            .map(|w| (w.min_x - 320, w.max_x + 320, w.min_z - 320, w.max_z + 320))
+            .collect();
+        let qinghe_props: Vec<(i32, i32, i64)> = self
+            .props
+            .iter()
+            .filter(|p| {
+                !p.is_destroyed
+                    && p.kind.is_solid()
+                    && p.floor_level == 0
+                    && p.building_id.is_none()
+                    && p.x_mm.abs() <= 80_000
+                    && p.z_mm >= -60_000
+                    && p.z_mm <= 75_000
+            })
+            .map(|p| {
+                let r = i64::from(p.kind.radius_mm() + 300);
+                (p.x_mm, p.z_mm, r * r)
+            })
+            .collect();
+        let pond = self.pond.clone();
+        let canal_min_z = self.canal_min_z;
+        let canal_max_z = self.canal_max_z;
+
+        let is_valid_soil_point = |scene: &Self, x_mm: i32, z_mm: i32| -> bool {
+            if scene.is_qinghe_paved_or_interior_mm(x_mm, z_mm) {
+                return false;
+            }
+            if z_mm >= canal_min_z - 550 && z_mm <= canal_max_z + 550 {
+                return false;
+            }
+            if x_mm >= pond.min_x - 500
+                && x_mm <= pond.max_x + 500
+                && z_mm >= pond.min_z - 500
+                && z_mm <= pond.max_z + 500
+            {
+                return false;
+            }
+            if qinghe_walls
+                .iter()
+                .any(|&(x0, x1, z0, z1)| x_mm >= x0 && x_mm <= x1 && z_mm >= z0 && z_mm <= z1)
+            {
+                return false;
+            }
+            if qinghe_props.iter().any(|&(px, pz, r2)| {
+                let dx = i64::from(x_mm - px);
+                let dz = i64::from(z_mm - pz);
+                dx * dx + dz * dz < r2
+            }) {
+                return false;
+            }
+            true
+        };
+
+        // 1. Prune any legacy non-water Qinghe Core groundcover that clips finished paved lanes or interiors
+        let mut sanitized = Vec::with_capacity(self.ground_cover.len() + 420);
+        for g in &self.ground_cover {
+            let in_qinghe_core =
+                (-75_000..=75_000).contains(&g.x_mm) && (-55_000..=72_000).contains(&g.z_mm);
+            let is_water_flora = matches!(
+                g.kind,
+                GroundCoverKind::RiverReed
+                    | GroundCoverKind::LotusPad
+                    | GroundCoverKind::LotusBloom
+            );
+            if in_qinghe_core && !is_water_flora && !is_valid_soil_point(self, g.x_mm, g.z_mm) {
+                continue;
+            }
+            sanitized.push(g.clone());
+        }
+        self.ground_cover = sanitized;
+
+        // 2. Populate lush deterministic lawn/garden/park clusters strictly inside Qinghe's true soil beds
+        //    (x0, x1, z0, z1, count, salt, prefer_ferns)
+        const SOIL_ZONES: [(i32, i32, i32, i32, usize, u64, bool); 5] = [
+            // Qixia Lotus Garden interior & surrounding scholar manicured lawn
+            (6_600, 35_400, 23_000, 41_600, 110, 0x1201_0001, false),
+            (2_400, 55_600, 21_400, 58_000, 120, 0x1201_0002, false),
+            // Southern meadow terrace lawn (deer habitat beside south road)
+            (-31_600, 1_100, 21_400, 45_600, 95, 0x1201_0003, false),
+            // Medicinal herb & garden lawn behind Huichun Apothecary
+            (22_400, 43_600, -28_600, -14_400, 65, 0x1201_0004, true),
+            // West & Northeast woodland/park aprons framing Qinghe town perimeter
+            (-58_000, -14_400, -40_000, 600, 75, 0x1201_0005, true),
+        ];
+
+        for &(x0, x1, z0, z1, budget, salt, prefer_ferns) in &SOIL_ZONES {
+            let span_x = (x1 - x0).max(1) as u64;
+            let span_z = (z1 - z0).max(1) as u64;
+            let mut placed = 0usize;
+            for attempt in 0..(budget * 3) {
+                if placed >= budget {
+                    break;
+                }
+                let h = jianghu_core::rng::mix_u64(
+                    0x51A0_120B_u64 ^ salt ^ (attempt as u64).wrapping_mul(0x9E37_79B9),
+                );
+                let gx = x0 + (h % span_x) as i32;
+                let gz = z0 + ((h >> 20) % span_z) as i32;
+                if !is_valid_soil_point(self, gx, gz) {
+                    continue;
+                }
+                let kind = if prefer_ferns {
+                    match (h >> 40) % 10 {
+                        0..=4 => GroundCoverKind::WoodlandFern,
+                        5..=7 => GroundCoverKind::LawnTuft,
+                        8 => GroundCoverKind::WildflowerWhite,
+                        _ => GroundCoverKind::WildflowerIndigo,
+                    }
+                } else {
+                    match (h >> 40) % 10 {
+                        0..=5 => GroundCoverKind::LawnTuft,
+                        6 => GroundCoverKind::WildflowerGold,
+                        7 => GroundCoverKind::WildflowerWhite,
+                        8 => GroundCoverKind::WildflowerIndigo,
+                        _ => GroundCoverKind::WoodlandFern,
+                    }
+                };
+                self.ground_cover.push(GroundCoverDef {
+                    x_mm: gx,
+                    z_mm: gz,
+                    y_mm: 10,
+                    scale_bps: 7_800 + ((h >> 48) % 5_600) as i32,
+                    yaw_u16: ((h >> 32) & 0xFFFF) as u16,
+                    kind,
+                });
+                placed += 1;
+            }
+        }
+
+        // 3. Qixia Lotus Pond shore reed fringe (strictly along wet bank edges, clear of causeway & gazebo)
+        for i in 0..32u64 {
+            let h = jianghu_core::rng::mix_u64(0x1201_4EED_u64 ^ i.wrapping_mul(37));
+            let side = i % 4;
+            let (rx, rz) = match side {
+                0 => (pond.min_x + 350, pond.min_z + 1_000 + (h % 11_000) as i32),
+                1 => (pond.max_x - 350, pond.min_z + 1_000 + (h % 11_000) as i32),
+                2 => (pond.min_x + 900 + (h % 14_200) as i32, pond.min_z + 350),
+                _ => (pond.min_x + 900 + (h % 14_200) as i32, pond.max_z - 350),
+            };
+            if (17_800..=21_200).contains(&rx) {
+                continue;
+            }
+            self.ground_cover.push(GroundCoverDef {
+                x_mm: rx,
+                z_mm: rz,
+                y_mm: -130,
+                scale_bps: 8_400 + ((h >> 24) % 4_200) as i32,
+                yaw_u16: ((h >> 32) & 0xFFFF) as u16,
+                kind: GroundCoverKind::RiverReed,
+            });
+        }
     }
 
     /// Deterministically furnishes every walkable cutaway interior room across 1F–3F so all halls
@@ -18256,6 +18479,97 @@ mod tests {
         assert!(
             canal_willows >= 10,
             "riparian canal weeping willows must remain intact (got {canal_willows})"
+        );
+    }
+
+    #[test]
+    fn w12_qinghe_courtyard_lawns_clear_pavements_and_goulan_stage_faces_audience() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+
+        // 1. Goulan Hall `StorytellerStage` faces `+Z` (`yaw_u16 == 32_768`) straight toward audience benches (`z = 37_600`)
+        let theater = scene
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("勾栏") || b.name_zh.contains("瓦舍"))
+            .expect("Qinghe Goulan Theater building exists");
+        let stage = scene
+            .props
+            .iter()
+            .find(|p| p.building_id == Some(theater.id) && p.kind == PropKind::StorytellerStage)
+            .expect("Qinghe Goulan StorytellerStage exists");
+        assert_eq!(
+            stage.yaw_u16, 32_768,
+            "Qinghe Goulan StorytellerStage must face +Z audience benches (yaw_u16 == 32_768), got {}",
+            stage.yaw_u16
+        );
+        let bench_z = scene
+            .props
+            .iter()
+            .find(|p| p.building_id == Some(theater.id) && p.kind == PropKind::TheaterBenchRow)
+            .expect("Qinghe Goulan TheaterBenchRow exists")
+            .z_mm;
+        assert!(
+            bench_z > stage.z_mm,
+            "audience benches (z={bench_z}) must sit south (+Z) of stage (z={})",
+            stage.z_mm
+        );
+
+        // 2. Every Qinghe Core non-water `GroundCoverDef` stays strictly off paved roads, bridges, plazas & interiors!
+        let mut qixia_lawn_count = 0usize;
+        let mut apothecary_lawn_count = 0usize;
+        let mut south_meadow_count = 0usize;
+        for g in &scene.ground_cover {
+            let in_qinghe =
+                (-75_000..=75_000).contains(&g.x_mm) && (-55_000..=72_000).contains(&g.z_mm);
+            if !in_qinghe {
+                continue;
+            }
+            let is_water_flora = matches!(
+                g.kind,
+                GroundCoverKind::RiverReed
+                    | GroundCoverKind::LotusPad
+                    | GroundCoverKind::LotusBloom
+            );
+            if !is_water_flora {
+                assert!(
+                    !scene.is_qinghe_paved_or_interior_mm(g.x_mm, g.z_mm),
+                    "Qinghe groundcover {:?} at ({},{}) clipped paved street/bridge/interior!",
+                    g.kind,
+                    g.x_mm,
+                    g.z_mm
+                );
+            }
+            if (6_600..=35_400).contains(&g.x_mm)
+                && (23_000..=41_600).contains(&g.z_mm)
+                && !is_water_flora
+            {
+                qixia_lawn_count += 1;
+            }
+            if (22_400..=43_600).contains(&g.x_mm)
+                && (-28_600..=-14_400).contains(&g.z_mm)
+                && !is_water_flora
+            {
+                apothecary_lawn_count += 1;
+            }
+            if (-31_600..=1_100).contains(&g.x_mm)
+                && (21_400..=45_600).contains(&g.z_mm)
+                && !is_water_flora
+            {
+                south_meadow_count += 1;
+            }
+        }
+        assert!(
+            qixia_lawn_count >= 60,
+            "Qixia Lotus Garden manicured lawn must be richly populated (>= 60, got {qixia_lawn_count})"
+        );
+        assert!(
+            apothecary_lawn_count >= 25,
+            "Apothecary herb lawn must be populated (>= 25, got {apothecary_lawn_count})"
+        );
+        assert!(
+            south_meadow_count >= 50,
+            "Southern meadow lawn must be populated (>= 50, got {south_meadow_count})"
         );
     }
 }

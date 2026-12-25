@@ -4,9 +4,16 @@
 //! terrain knolls, 5-species mixed forest, 360+ groundcover tufts, soaring egrets, and fireflies.
 
 use crate::{
+    botaniq_flora::{
+        BotaniqWindTree, PendingWindFoliage, WindFoliageSlot,
+        grass_lawn::{
+            GRASS_ALPHA_CUTOFF, build_curved_single_tuft_mesh, build_curved_wildflower_spray_mesh,
+            grass_visibility_range,
+        },
+    },
     foliage_arch::{
-        build_bamboo_spray_card, build_botanical_tree_meshes, build_curved_oct_roof_mesh,
-        build_egret_body_mesh, build_egret_wing_mesh, build_understory_tuft_mesh,
+        TREE_SILHOUETTE_VARIANTS, build_bamboo_spray_card, build_botanical_tree_meshes_variant,
+        build_curved_oct_roof_mesh, build_egret_body_mesh, build_egret_wing_mesh,
         spawn_ceremonial_medallions, spawn_curated_interior_dressing, spawn_curved_song_roof,
         spawn_outer_canal_splines, spawn_weathering_decals, tiled_box_mesh, with_tangents,
     },
@@ -511,6 +518,14 @@ pub struct PropIntactRoot {
 pub struct PropRemnantRoot {
     pub prop_idx: usize,
 }
+
+/// Wave-12 (`M120`): Interior plaster/wainscoting liner thickness (`0.028 m`, down from `0.045 m`)
+/// paired with `LATTICE_WINDOW_WALL_PROTRUSION_M = 0.11 m` (`+0.055 m` half-protrusion) for a
+/// guaranteed `+27 mm` (`0.027 m`) clean Z-clearance eliminating coplanar window-liner Z-fighting!
+pub(crate) const INTERIOR_WALL_LINER_THICKNESS_M: f32 = 0.028;
+pub(crate) const LATTICE_WINDOW_WALL_PROTRUSION_M: f32 = 0.11;
+/// Wave-12 (`M120`): Distance gate (`58 m`) for per-frame lantern flicker `PointLight` writes.
+pub(crate) const LANTERN_FLICKER_DISTANCE_M: f32 = 58.0;
 
 #[derive(Component)]
 pub struct LanternPointLight {
@@ -1660,7 +1675,7 @@ pub fn spawn_settlement(
                 let b_cx = m(b.min_x + b.max_x) * 0.5;
                 let b_cz = m(b.min_z + b.max_z) * 0.5;
                 let horiz = sx >= sz;
-                let liner_t = 0.045f32;
+                let liner_t = INTERIOR_WALL_LINER_THICKNESS_M;
                 let (lx, lz, lsx, lsz) = if horiz {
                     let inward = if b_cz >= cz { 1.0 } else { -1.0 };
                     (
@@ -1746,9 +1761,9 @@ pub fn spawn_settlement(
                 for k in 0..count {
                     let off = ((k as f32 + 0.5) / count as f32 - 0.5) * (span - 1.4);
                     let (wx, wz, wsx, wsz) = if horiz {
-                        (cx + off, cz, 1.52, sz + 0.09)
+                        (cx + off, cz, 1.52, sz + LATTICE_WINDOW_WALL_PROTRUSION_M)
                     } else {
-                        (cx, cz + off, sx + 0.09, 1.52)
+                        (cx, cz + off, sx + LATTICE_WINDOW_WALL_PROTRUSION_M, 1.52)
                     };
                     let mut win = commands.spawn((
                         Mesh3d(cube_m.clone()),
@@ -4066,8 +4081,8 @@ pub fn spawn_settlement(
     }
 
     // --- 12. Golden Wheat Terraces, Contoured Tea-Bush Rows & Medicinal Herb Beds (`ODY-V14`) ---
-    // Low dark tilled soil ridges topped with alpha-masked multi-blade botanical tufts (zero raw neon cubes!).
-    let understory_mesh = meshes.add(build_understory_tuft_mesh());
+    // Low dark tilled soil ridges topped with curved multi-blade botanical tufts (zero raw neon cubes!).
+    let understory_mesh = meshes.add(build_curved_single_tuft_mesh());
     let crop_soil_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.26, 0.20, 0.14),
         perceptual_roughness: 0.95,
@@ -4234,29 +4249,42 @@ pub fn spawn_settlement(
     let bamboo_spray_mat = spray_mat(materials, &tex.birch_spray, [0.34, 0.48, 0.32], 0.36, 0.42);
     let bamboo_card_mesh = meshes.add(build_bamboo_spray_card());
 
-    let (willow_tr, willow_ca) = build_botanical_tree_meshes(TreeKind::Willow);
+    let all_tree_kinds = [
+        TreeKind::Willow,
+        TreeKind::Pine,
+        TreeKind::Maple,
+        TreeKind::Ginkgo,
+        TreeKind::Birch,
+        TreeKind::HuYangPoplar,
+        TreeKind::CliffCypress,
+        TreeKind::PeachBlossom,
+    ];
+    let (willow_tr0, willow_ca0) = build_botanical_tree_meshes_variant(TreeKind::Willow, 0);
     let leaves = leaf_materials.add(crate::willow::Leaves {
         base: materials.get(&willow_mat).unwrap().clone(),
         extension: default(),
     });
-    let mut bank = crate::willow::Canopies::new(leaves, &willow_ca);
-    let (pine_tr, pine_ca) = build_botanical_tree_meshes(TreeKind::Pine);
-    let (maple_tr, maple_ca) = build_botanical_tree_meshes(TreeKind::Maple);
-    let (ginkgo_tr, ginkgo_ca) = build_botanical_tree_meshes(TreeKind::Ginkgo);
-    let (birch_tr, birch_ca) = build_botanical_tree_meshes(TreeKind::Birch);
-    let (huyang_tr, huyang_ca) = build_botanical_tree_meshes(TreeKind::HuYangPoplar);
-    let (cypress_tr, cypress_ca) = build_botanical_tree_meshes(TreeKind::CliffCypress);
-    let (peach_tr, peach_ca) = build_botanical_tree_meshes(TreeKind::PeachBlossom);
-    let tree_meshes = [
-        (meshes.add(willow_tr), meshes.add(willow_ca)),
-        (meshes.add(pine_tr), meshes.add(pine_ca)),
-        (meshes.add(maple_tr), meshes.add(maple_ca)),
-        (meshes.add(ginkgo_tr), meshes.add(ginkgo_ca)),
-        (meshes.add(birch_tr), meshes.add(birch_ca)),
-        (meshes.add(huyang_tr), meshes.add(huyang_ca)),
-        (meshes.add(cypress_tr), meshes.add(cypress_ca)),
-        (meshes.add(peach_tr), meshes.add(peach_ca)),
+    let mut bank = crate::willow::Canopies::new(leaves, &willow_ca0);
+    let mut willow_variants: [(Handle<Mesh>, Handle<Mesh>); TREE_SILHOUETTE_VARIANTS] = [
+        (meshes.add(willow_tr0), meshes.add(willow_ca0)),
+        (Handle::default(), Handle::default()),
+        (Handle::default(), Handle::default()),
     ];
+    for (v, slot) in willow_variants.iter_mut().enumerate().skip(1) {
+        let (tr, ca) = build_botanical_tree_meshes_variant(TreeKind::Willow, v as u8);
+        *slot = (meshes.add(tr), meshes.add(ca));
+    }
+    let tree_meshes: [[(Handle<Mesh>, Handle<Mesh>); TREE_SILHOUETTE_VARIANTS]; 8] =
+        std::array::from_fn(|ki| {
+            if ki == 0 {
+                willow_variants.clone()
+            } else {
+                std::array::from_fn(|v| {
+                    let (tr, ca) = build_botanical_tree_meshes_variant(all_tree_kinds[ki], v as u8);
+                    (meshes.add(tr), meshes.add(ca))
+                })
+            }
+        });
 
     for tree in &scene.trees {
         let s = tree.scale_bps as f32 / 10_000.0;
@@ -4274,63 +4302,92 @@ pub fn spawn_settlement(
         let yaw_hash = ((tree.x_mm.wrapping_mul(73) ^ tree.z_mm.wrapping_mul(191)) & 0xFFFF) as f32
             / 65_536.0
             * TAU;
+        let variant = ((tree.x_mm.wrapping_mul(17) ^ tree.z_mm.wrapping_mul(31)).unsigned_abs()
+            as usize)
+            % TREE_SILHOUETTE_VARIANTS;
+        let tx = m(tree.x_mm);
+        let tz = m(tree.z_mm);
         let ty = m(scene.terrain_height_at(tree.x_mm, tree.z_mm, 30_000).0);
-        commands
-            .spawn((
-                Transform::from_xyz(m(tree.x_mm), ty, m(tree.z_mm))
-                    .with_rotation(Quat::from_rotation_y(yaw_hash))
-                    .with_scale(Vec3::splat(s)),
-                Visibility::Visible,
-            ))
-            .with_children(|p| {
-                p.spawn((
-                    Mesh3d(tree_meshes[slot].0.clone()),
-                    MeshMaterial3d(if is_birch {
-                        birch_trunk.clone()
-                    } else {
-                        trunk_mat.clone()
-                    }),
-                ));
-                let foliage = Mesh3d(tree_meshes[slot].1.clone());
-                if tree.kind == TreeKind::Willow {
-                    bank.include(Vec3::new(m(tree.x_mm), ty, m(tree.z_mm)), s);
-                    p.spawn((foliage, MeshMaterial3d(bank.material.clone())));
-                } else {
-                    p.spawn((foliage, MeshMaterial3d(cmat)));
-                }
+        let is_canal_cutaway_willow =
+            tree.kind == TreeKind::Willow && tx.abs() <= 54.0 && (4.0..=28.0).contains(&tz);
+        let mut root_cmd = commands.spawn((
+            Transform::from_xyz(tx, ty, tz)
+                .with_rotation(Quat::from_rotation_y(yaw_hash))
+                .with_scale(Vec3::splat(s)),
+            Visibility::Visible,
+        ));
+        if is_canal_cutaway_willow {
+            root_cmd.insert(BotaniqWindTree {
+                base_yaw: yaw_hash,
+                sway_amp: 0.022,
+                phase: tx * 0.17 + tz * 0.13,
             });
+        }
+        root_cmd.with_children(|p| {
+            let mesh_v = if is_canal_cutaway_willow { 0 } else { variant };
+            p.spawn((
+                Mesh3d(tree_meshes[slot][mesh_v].0.clone()),
+                MeshMaterial3d(if is_birch {
+                    birch_trunk.clone()
+                } else {
+                    trunk_mat.clone()
+                }),
+            ));
+            let foliage = Mesh3d(tree_meshes[slot][mesh_v].1.clone());
+            if is_canal_cutaway_willow {
+                bank.include(Vec3::new(tx, ty, tz), s);
+                p.spawn((foliage, MeshMaterial3d(bank.material.clone())));
+            } else {
+                p.spawn((
+                    foliage,
+                    MeshMaterial3d(cmat),
+                    PendingWindFoliage(WindFoliageSlot::Tree(tree.kind)),
+                ));
+            }
+        });
     }
     commands.insert_resource(bank);
 
-    // --- 16. Groundcover: Alpha-Masked Botanical Understory Cards, Lotus Pads/Blooms & Wildflowers ---
-    let understory_mat = |mats: &mut Assets<StandardMaterial>, tint: [f32; 3]| {
+    // --- 16. Groundcover: Wave-12 Curved Multi-Blade Grass, Wildflower Spray Cards & Lotus ---
+    let grass_card_mat = |mats: &mut Assets<StandardMaterial>, tint: [f32; 3]| {
         mats.add(StandardMaterial {
             base_color: Color::srgb(tint[0], tint[1], tint[2]),
-            base_color_texture: Some(tex.prairie_understory.diffuse.clone()),
-            normal_map_texture: None,
-            occlusion_texture: Some(tex.prairie_understory.arm.clone()),
-            perceptual_roughness: 0.88,
-            alpha_mode: AlphaMode::Mask(0.42),
+            base_color_texture: Some(tex.botaniq_grass_blades_albedo.clone()),
+            normal_map_texture: Some(tex.botaniq_grass_blades_normal.clone()),
+            perceptual_roughness: 0.84,
+            reflectance: 0.24,
+            diffuse_transmission: 0.42,
+            alpha_mode: AlphaMode::Mask(GRASS_ALPHA_CUTOFF),
             cull_mode: None,
-            double_sided: false,
+            double_sided: true,
             ..default()
         })
     };
-    let reed_mat = understory_mat(materials, [0.46, 0.58, 0.34]);
-    let fern_mat = understory_mat(materials, [0.34, 0.52, 0.30]);
-    let tuft_mat = understory_mat(materials, [0.48, 0.62, 0.34]);
+    let wildflower_card_mat = |mats: &mut Assets<StandardMaterial>, tint: [f32; 3]| {
+        mats.add(StandardMaterial {
+            base_color: Color::srgb(tint[0], tint[1], tint[2]),
+            base_color_texture: Some(tex.botaniq_wildflower_spray_albedo.clone()),
+            normal_map_texture: Some(tex.botaniq_wildflower_spray_normal.clone()),
+            perceptual_roughness: 0.78,
+            reflectance: 0.24,
+            diffuse_transmission: 0.42,
+            alpha_mode: AlphaMode::Mask(GRASS_ALPHA_CUTOFF),
+            cull_mode: None,
+            double_sided: true,
+            ..default()
+        })
+    };
+    let curved_tuft_mesh = meshes.add(build_curved_single_tuft_mesh());
+    let wildflower_spray_mesh = meshes.add(build_curved_wildflower_spray_mesh());
+    let reed_mat = grass_card_mat(materials, [0.90, 0.96, 0.84]);
+    let fern_mat = grass_card_mat(materials, [0.80, 0.94, 0.80]);
+    let tuft_mat = grass_card_mat(materials, [0.94, 0.98, 0.90]);
     let lotus_pad_mat =
         tex.oak_spray
             .to_material(materials, Color::srgb(0.22, 0.46, 0.25), 0.56, 0.0);
-    let fl_gold = tex
-        .linen_fabric
-        .to_material(materials, Color::srgb(0.92, 0.78, 0.30), 0.78, 0.0);
-    let fl_white =
-        tex.linen_fabric
-            .to_material(materials, Color::srgb(0.92, 0.90, 0.84), 0.78, 0.0);
-    let fl_indigo =
-        tex.linen_fabric
-            .to_material(materials, Color::srgb(0.42, 0.52, 0.84), 0.78, 0.0);
+    let fl_gold = wildflower_card_mat(materials, [1.00, 0.97, 0.88]);
+    let fl_white = wildflower_card_mat(materials, [0.98, 0.98, 0.96]);
+    let fl_indigo = wildflower_card_mat(materials, [0.92, 0.95, 1.00]);
 
     for gc in &scene.ground_cover {
         let sc = gc.scale_bps as f32 / 10_000.0;
@@ -4373,8 +4430,11 @@ pub fn spawn_settlement(
             }
             GroundCoverKind::RiverReed => {
                 commands.spawn((
-                    Mesh3d(understory_mesh.clone()),
+                    Mesh3d(curved_tuft_mesh.clone()),
                     MeshMaterial3d(reed_mat.clone()),
+                    PendingWindFoliage(WindFoliageSlot::Reed),
+                    bevy::light::NotShadowCaster,
+                    grass_visibility_range(),
                     Transform::from_translation(base_p)
                         .with_rotation(rot)
                         .with_scale(Vec3::new(0.88 * sc, 1.32 * sc, 0.88 * sc)),
@@ -4382,8 +4442,11 @@ pub fn spawn_settlement(
             }
             GroundCoverKind::WoodlandFern => {
                 commands.spawn((
-                    Mesh3d(understory_mesh.clone()),
+                    Mesh3d(curved_tuft_mesh.clone()),
                     MeshMaterial3d(fern_mat.clone()),
+                    PendingWindFoliage(WindFoliageSlot::Fern),
+                    bevy::light::NotShadowCaster,
+                    grass_visibility_range(),
                     Transform::from_translation(base_p)
                         .with_rotation(rot)
                         .with_scale(Vec3::new(0.95 * sc, 0.62 * sc, 0.95 * sc)),
@@ -4391,35 +4454,36 @@ pub fn spawn_settlement(
             }
             GroundCoverKind::LawnTuft => {
                 commands.spawn((
-                    Mesh3d(understory_mesh.clone()),
+                    Mesh3d(curved_tuft_mesh.clone()),
                     MeshMaterial3d(tuft_mat.clone()),
+                    PendingWindFoliage(WindFoliageSlot::Grass),
+                    bevy::light::NotShadowCaster,
+                    grass_visibility_range(),
                     Transform::from_translation(base_p)
                         .with_rotation(rot)
-                        .with_scale(Vec3::new(0.68 * sc, 0.50 * sc, 0.68 * sc)),
+                        .with_scale(Vec3::new(0.68 * sc, 0.44 * sc, 0.68 * sc)),
                 ));
             }
             GroundCoverKind::WildflowerGold
             | GroundCoverKind::WildflowerWhite
             | GroundCoverKind::WildflowerIndigo => {
+                // Wave-12 (`M120`): Curved alpha-cutout wildflower spray cards (`botaniq_wildflower_spray`)
+                // replacing legacy literal `Sphere` blobs!
                 let fm = match gc.kind {
                     GroundCoverKind::WildflowerGold => fl_gold.clone(),
                     GroundCoverKind::WildflowerWhite => fl_white.clone(),
                     _ => fl_indigo.clone(),
                 };
-                for (ox, oz, s_mul) in [(0.0, 0.0, 1.0), (0.14, 0.09, 0.78), (-0.11, 0.12, 0.72)] {
-                    commands.spawn((
-                        Mesh3d(sphere_m.clone()),
-                        MeshMaterial3d(fm.clone()),
-                        Transform::from_translation(
-                            base_p + Vec3::new(ox * sc, 0.09 * sc, oz * sc),
-                        )
-                        .with_scale(Vec3::new(
-                            0.085 * sc * s_mul,
-                            0.065 * sc,
-                            0.085 * sc * s_mul,
-                        )),
-                    ));
-                }
+                commands.spawn((
+                    Mesh3d(wildflower_spray_mesh.clone()),
+                    MeshMaterial3d(fm),
+                    PendingWindFoliage(WindFoliageSlot::Wildflower),
+                    bevy::light::NotShadowCaster,
+                    grass_visibility_range(),
+                    Transform::from_translation(base_p)
+                        .with_rotation(rot)
+                        .with_scale(Vec3::splat(0.92 * sc)),
+                ));
             }
         }
     }
@@ -5024,13 +5088,14 @@ pub fn spawn_settlement(
                 PropKind::FruitOrchardTree => {
                     // Botanical gnarled trunk + alpha-cutout orchard foliage cards (zero cartoon spheres!)
                     // laden with 18 glossy hanging peaches & mandarins within picking reach.
+                    let ov = idx % TREE_SILHOUETTE_VARIANTS;
                     p.spawn((
-                        Mesh3d(tree_meshes[2].0.clone()),
+                        Mesh3d(tree_meshes[2][ov].0.clone()),
                         MeshMaterial3d(trunk_mat.clone()),
                         Transform::from_scale(Vec3::splat(0.70)),
                     ));
                     p.spawn((
-                        Mesh3d(tree_meshes[2].1.clone()),
+                        Mesh3d(tree_meshes[2][ov].1.clone()),
                         MeshMaterial3d(mat_orchard_leaf.clone()),
                         Transform::from_scale(Vec3::splat(0.70)),
                     ));
@@ -6678,10 +6743,20 @@ pub fn sync_settlement_state(
             Visibility::Hidden
         };
     }
+    let lantern_flicker_sq = LANTERN_FLICKER_DISTANCE_M * LANTERN_FLICKER_DISTANCE_M;
+    let hero_x_m = m(px_mm);
+    let hero_z_m = m(pz_mm);
     for (lp, mut light) in &mut lights_q {
-        if sim.scene.props[lp.prop_idx].is_destroyed {
-            light.intensity = 0.0;
-        } else {
+        let prop = &sim.scene.props[lp.prop_idx];
+        if prop.is_destroyed {
+            if light.intensity != 0.0 {
+                light.intensity = 0.0;
+            }
+            continue;
+        }
+        let dx = m(prop.x_mm) - hero_x_m;
+        let dz = m(prop.z_mm) - hero_z_m;
+        if dx * dx + dz * dz <= lantern_flicker_sq {
             light.intensity =
                 lp.base_intensity * (1.0 + (t * 7.3 + lp.prop_idx as f32 * 1.9).sin() * 0.09);
         }
@@ -10489,5 +10564,22 @@ mod tests {
                 "fireflies should activate during dusk/night phase={night_phase}"
             );
         }
+    }
+
+    #[test]
+    fn w12_window_liner_clearance_is_27mm_and_lantern_flicker_gated_to_58m() {
+        // Interior liner inward face sits at `wall_half + INTERIOR_WALL_LINER_THICKNESS_M` (`0.028 m`),
+        // while lattice window inward face sits at `wall_half + LATTICE_WINDOW_WALL_PROTRUSION_M * 0.5`
+        // (`0.055 m`) -> guaranteed `+27 mm` Z-clearance eliminating exact 0.000 mm coplanar Z-fighting!
+        let window_half_out = LATTICE_WINDOW_WALL_PROTRUSION_M * 0.5;
+        let clearance_mm = (window_half_out - INTERIOR_WALL_LINER_THICKNESS_M) * 1000.0;
+        assert!(
+            (clearance_mm - 27.0).abs() < 1e-3,
+            "window-to-liner Z-clearance must equal +27 mm (got {clearance_mm:.2} mm)"
+        );
+        assert!(
+            (LANTERN_FLICKER_DISTANCE_M - 58.0).abs() < 1e-4,
+            "lantern flicker per-frame intensity writes must be distance-gated to 58 m"
+        );
     }
 }

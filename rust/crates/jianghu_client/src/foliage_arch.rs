@@ -564,16 +564,48 @@ fn append_arched_spray_card(
     }
 }
 
-/// Builds a shared GPU-instanced `(trunk_mesh, canopy_mesh)` pair for one Northern Song tree species.
+/// Number of deterministic silhouette variations generated per `TreeKind` (`Wave-12 M120`).
+pub const TREE_SILHOUETTE_VARIANTS: usize = 3;
+
+/// Builds a shared GPU-instanced `(trunk_mesh, canopy_mesh)` pair for one Northern Song tree species
+/// (variant `0` canonical silhouette).
 pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
+    build_botanical_tree_meshes_variant(kind, 0)
+}
+
+/// Wave-12 (`M120`): Builds a deterministic silhouette variant (`0..3`) for a Northern Song tree
+/// species so forests break up cloned silhouettes while sharing GPU-instanced mesh pools.
+pub fn build_botanical_tree_meshes_variant(kind: TreeKind, variant: u8) -> (Mesh, Mesh) {
+    let v = variant % TREE_SILHOUETTE_VARIANTS as u8;
+    let v_salt = (v as u32).wrapping_mul(0x9E37_79B9);
     let mut seed = match kind {
-        TreeKind::Willow | TreeKind::Ginkgo => 0u32,
-        TreeKind::Maple => 0x202,
-        TreeKind::Birch => 0x404,
-        TreeKind::Pine => 0x505,
-        TreeKind::HuYangPoplar => 0x606,
-        TreeKind::CliffCypress => 0x707,
-        TreeKind::PeachBlossom => 0x808,
+        TreeKind::Willow | TreeKind::Ginkgo => v_salt,
+        TreeKind::Maple => 0x202 ^ v_salt,
+        TreeKind::Birch => 0x404 ^ v_salt,
+        TreeKind::Pine => 0x505 ^ v_salt,
+        TreeKind::HuYangPoplar => 0x606 ^ v_salt,
+        TreeKind::CliffCypress => 0x707 ^ v_salt,
+        TreeKind::PeachBlossom => 0x808 ^ v_salt,
+    };
+    let v_yaw_off = match v {
+        0 => 0.0f32,
+        1 => 0.64,
+        _ => -0.78,
+    };
+    let v_h_scale = match v {
+        0 => 1.0f32,
+        1 => 0.94,
+        _ => 1.07,
+    };
+    let v_r_scale = match v {
+        0 => 1.0f32,
+        1 => 1.08,
+        _ => 0.93,
+    };
+    let v_lean = match v {
+        0 => Vec3::ZERO,
+        1 => Vec3::new(0.18, 0.0, -0.14),
+        _ => Vec3::new(-0.16, 0.0, 0.19),
     };
     let mut tp = Vec::new();
     let mut tn = Vec::new();
@@ -588,18 +620,54 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
     let mut ci = Vec::new();
 
     match kind {
-        TreeKind::Willow | TreeKind::Ginkgo => river::grow(
-            kind == TreeKind::Willow,
-            |path, sides| {
-                append_tapered_limb(&mut tp, &mut tn, &mut tu, &mut tc, &mut ti, path, sides)
-            },
-            |s| {
-                append_arched_spray_card(
-                    &mut cp, &mut cn, &mut cu, &mut cc, &mut ci, s.centre, s.rotation, s.size.x,
-                    s.size.y, s.bend, s.focus, s.radii, s.pigment, 0.39,
-                )
-            },
-        ),
+        TreeKind::Willow | TreeKind::Ginkgo => {
+            let v_rot = Quat::from_rotation_y(v_yaw_off);
+            let vary_pt = |p: Vec3| -> Vec3 {
+                if v == 0 {
+                    return p;
+                }
+                let t = (p.y / 4.0).clamp(0.0, 1.25);
+                let mut q = v_rot * Vec3::new(p.x * v_r_scale, p.y * v_h_scale, p.z * v_r_scale);
+                if v == 1 {
+                    q.x = -q.x;
+                }
+                q + v_lean * t
+            };
+            river::grow(
+                kind == TreeKind::Willow,
+                |path, sides| {
+                    if v == 0 {
+                        append_tapered_limb(
+                            &mut tp, &mut tn, &mut tu, &mut tc, &mut ti, path, sides,
+                        );
+                    } else {
+                        let varied: Vec<(Vec3, f32)> =
+                            path.iter().map(|&(p, r)| (vary_pt(p), r)).collect();
+                        append_tapered_limb(
+                            &mut tp, &mut tn, &mut tu, &mut tc, &mut ti, &varied, sides,
+                        );
+                    }
+                },
+                |s| {
+                    let centre = vary_pt(s.centre);
+                    let focus = vary_pt(s.focus);
+                    let rot = if v == 0 {
+                        s.rotation
+                    } else {
+                        v_rot * s.rotation
+                    };
+                    let size = if v == 0 {
+                        s.size
+                    } else {
+                        Vec2::new(s.size.x * v_r_scale, s.size.y * (0.96 + 0.06 * v as f32))
+                    };
+                    append_arched_spray_card(
+                        &mut cp, &mut cn, &mut cu, &mut cc, &mut ci, centre, rot, size.x, size.y,
+                        s.bend, focus, s.radii, s.pigment, 0.39,
+                    )
+                },
+            );
+        }
         TreeKind::Pine | TreeKind::CliffCypress => {
             append_tapered_limb(
                 &mut tp,
@@ -609,24 +677,34 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                 &mut ti,
                 &[
                     (Vec3::new(0.0, -0.08, 0.0), 0.34),
-                    (Vec3::new(-0.04, 1.1, 0.04), 0.24),
-                    (Vec3::new(0.08, 2.4, -0.04), 0.18),
-                    (Vec3::new(0.02, 3.85, 0.02), 0.12),
-                    (Vec3::new(-0.02, 5.25, 0.0), 0.055),
+                    (
+                        Vec3::new(-0.04, 1.1 * v_h_scale, 0.04) + v_lean * 0.25,
+                        0.24,
+                    ),
+                    (
+                        Vec3::new(0.08, 2.4 * v_h_scale, -0.04) + v_lean * 0.55,
+                        0.18,
+                    ),
+                    (
+                        Vec3::new(0.02, 3.85 * v_h_scale, 0.02) + v_lean * 0.85,
+                        0.12,
+                    ),
+                    (Vec3::new(-0.02, 5.25 * v_h_scale, 0.0) + v_lean, 0.055),
                 ],
                 8,
             );
             let tiers = [
-                (2.38f32, 1.72f32, 16usize, 2.05f32),
-                (3.38, 1.42, 15, 1.88),
-                (4.36, 1.04, 13, 1.66),
-                (5.22, 0.56, 10, 1.44),
+                (2.38f32 * v_h_scale, 1.72f32 * v_r_scale, 16usize, 2.05f32),
+                (3.38 * v_h_scale, 1.42 * v_r_scale, 15, 1.88),
+                (4.36 * v_h_scale, 1.04 * v_r_scale, 13, 1.66),
+                (5.22 * v_h_scale, 0.56 * v_r_scale, 10, 1.44),
             ];
-            let cc_pt = Vec3::new(0.0, 3.65, 0.0);
-            let cc_rad = Vec3::new(2.25, 2.15, 2.25);
+            let cc_pt = Vec3::new(0.0, 3.65 * v_h_scale, 0.0) + v_lean * 0.75;
+            let cc_rad = Vec3::new(2.25 * v_r_scale, 2.15 * v_h_scale, 2.25 * v_r_scale);
             for (ti_idx, &(ty, ring_r, count, card_sz)) in tiers.iter().enumerate() {
+                let tier_off = v_lean * (ty / 5.2).clamp(0.0, 1.1);
                 for b in 0..4 {
-                    let a = (b as f32 / 4.0) * TAU + ti_idx as f32 * 0.78;
+                    let a = (b as f32 / 4.0) * TAU + ti_idx as f32 * 0.78 + v_yaw_off;
                     let dir = Vec3::new(a.cos(), 0.0, a.sin());
                     append_tapered_limb(
                         &mut tp,
@@ -636,10 +714,13 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                         &mut ti,
                         &[
                             (
-                                Vec3::new(0.0, ty - 0.14, 0.0),
+                                Vec3::new(0.0, ty - 0.14, 0.0) + tier_off,
                                 0.085 - ti_idx as f32 * 0.014,
                             ),
-                            (dir * ring_r * 0.92 + Vec3::Y * (ty + 0.06), 0.028),
+                            (
+                                dir * ring_r * 0.92 + Vec3::Y * (ty + 0.06) + tier_off,
+                                0.028,
+                            ),
                         ],
                         5,
                     );
@@ -647,13 +728,14 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                 for k in 0..count {
                     let a = (k as f32 / count as f32) * TAU
                         + ti_idx as f32 * 0.61
+                        + v_yaw_off
                         + hash_range(&mut seed, -0.14, 0.14);
                     let r = ring_r * hash_range(&mut seed, 0.34, 1.02);
                     let pos = Vec3::new(
                         a.cos() * r,
                         ty + hash_range(&mut seed, -0.20, 0.22),
                         a.sin() * r,
-                    );
+                    ) + tier_off;
                     let rot = Quat::from_rotation_y(-a + hash_range(&mut seed, -0.4, 0.4))
                         * Quat::from_rotation_z(hash_range(&mut seed, -0.26, 0.14))
                         * Quat::from_rotation_x(hash_range(&mut seed, -0.22, 0.22));
@@ -680,43 +762,51 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
         }
         TreeKind::Birch => {
             // Graceful twin slender peeling white silver-birch trunks
+            let b_rot = Quat::from_rotation_y(v_yaw_off);
             for &(ox, oz, lean_x, lean_z, r0, top_y) in &[
-                (-0.14f32, -0.06f32, -0.34f32, -0.18f32, 0.16f32, 4.65f32),
-                (0.16, 0.08, 0.38, 0.22, 0.13, 4.20),
+                (
+                    -0.14f32,
+                    -0.06f32,
+                    -0.34f32 * v_r_scale,
+                    -0.18f32 * v_r_scale,
+                    0.16f32,
+                    4.65f32 * v_h_scale,
+                ),
+                (
+                    0.16,
+                    0.08,
+                    0.38 * v_r_scale,
+                    0.22 * v_r_scale,
+                    0.13,
+                    4.20 * v_h_scale,
+                ),
             ] {
+                let p0 = b_rot * Vec3::new(ox, -0.06, oz);
+                let p1 = b_rot * Vec3::new(ox + lean_x * 0.35, top_y * 0.34, oz + lean_z * 0.35);
+                let p2 = b_rot * Vec3::new(ox + lean_x * 0.72, top_y * 0.68, oz + lean_z * 0.72);
+                let p3 = b_rot * Vec3::new(ox + lean_x, top_y, oz + lean_z);
                 append_tapered_limb(
                     &mut tp,
                     &mut tn,
                     &mut tu,
                     &mut tc,
                     &mut ti,
-                    &[
-                        (Vec3::new(ox, -0.06, oz), r0 * 1.3),
-                        (
-                            Vec3::new(ox + lean_x * 0.35, top_y * 0.34, oz + lean_z * 0.35),
-                            r0,
-                        ),
-                        (
-                            Vec3::new(ox + lean_x * 0.72, top_y * 0.68, oz + lean_z * 0.72),
-                            r0 * 0.68,
-                        ),
-                        (Vec3::new(ox + lean_x, top_y, oz + lean_z), 0.036),
-                    ],
+                    &[(p0, r0 * 1.3), (p1, r0), (p2, r0 * 0.68), (p3, 0.036)],
                     7,
                 );
             }
-            let cc_pt = Vec3::new(0.0, 4.10, 0.0);
-            let cc_rad = Vec3::new(1.88, 1.52, 1.88);
+            let cc_pt = Vec3::new(0.0, 4.10 * v_h_scale, 0.0) + v_lean * 0.5;
+            let cc_rad = Vec3::new(1.88 * v_r_scale, 1.52 * v_h_scale, 1.88 * v_r_scale);
             for i in 0..52 {
-                let golden = i as f32 * 2.399_963;
+                let golden = i as f32 * 2.399_963 + v_yaw_off;
                 let u = (i as f32 + 0.5) / 52.0;
                 let theta = (1.0 - 2.0 * u).acos();
                 let rad = hash_range(&mut seed, 0.42, 1.04);
                 let pos = cc_pt
                     + Vec3::new(
-                        theta.sin() * golden.cos() * 1.56 * rad,
-                        theta.cos() * 1.24 * rad,
-                        theta.sin() * golden.sin() * 1.56 * rad,
+                        theta.sin() * golden.cos() * 1.56 * v_r_scale * rad,
+                        theta.cos() * 1.24 * v_h_scale * rad,
+                        theta.sin() * golden.sin() * 1.56 * v_r_scale * rad,
                     );
                 let rot = Quat::from_euler(
                     EulerRot::YXZ,
@@ -755,6 +845,7 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
             } else {
                 0.06
             };
+            let sign = if v == 1 { -1.0 } else { 1.0 };
             append_tapered_limb(
                 &mut tp,
                 &mut tn,
@@ -766,18 +857,29 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                         Vec3::new(0.0, -0.08, 0.0),
                         if is_huyang { 0.42 } else { 0.34 },
                     ),
-                    (Vec3::new(-lean, 0.72, 0.06), 0.24),
-                    (Vec3::new(lean * 1.15, 1.75, -0.08), 0.19),
-                    (Vec3::new(lean * 0.4, 2.85, 0.06), 0.13),
                     (
-                        Vec3::new(0.0, if is_peach { 3.35 } else { 3.85 }, 0.0),
+                        Vec3::new(-lean * sign, 0.72 * v_h_scale, 0.06 * sign) + v_lean * 0.25,
+                        0.24,
+                    ),
+                    (
+                        Vec3::new(lean * 1.15 * sign, 1.75 * v_h_scale, -0.08 * sign)
+                            + v_lean * 0.55,
+                        0.19,
+                    ),
+                    (
+                        Vec3::new(lean * 0.4 * sign, 2.85 * v_h_scale, 0.06 * sign) + v_lean * 0.85,
+                        0.13,
+                    ),
+                    (
+                        Vec3::new(0.0, (if is_peach { 3.35 } else { 3.85 }) * v_h_scale, 0.0)
+                            + v_lean,
                         0.06,
                     ),
                 ],
                 8,
             );
             for b in 0..5 {
-                let a = (b as f32 / 5.0) * TAU + 0.48;
+                let a = (b as f32 / 5.0) * TAU + 0.48 + v_yaw_off;
                 let dir = Vec3::new(a.cos(), 0.0, a.sin());
                 append_tapered_limb(
                     &mut tp,
@@ -786,26 +888,37 @@ pub fn build_botanical_tree_meshes(kind: TreeKind) -> (Mesh, Mesh) {
                     &mut tc,
                     &mut ti,
                     &[
-                        (Vec3::new(0.0, 2.05 + (b % 2) as f32 * 0.25, 0.0), 0.11),
-                        (dir * 0.84 + Vec3::Y * 2.95, 0.068),
-                        (dir * 1.48 + Vec3::Y * 3.45, 0.032),
+                        (
+                            Vec3::new(0.0, (2.05 + (b % 2) as f32 * 0.25) * v_h_scale, 0.0)
+                                + v_lean * 0.65,
+                            0.11,
+                        ),
+                        (
+                            dir * 0.84 * v_r_scale + Vec3::Y * (2.95 * v_h_scale) + v_lean * 0.8,
+                            0.068,
+                        ),
+                        (
+                            dir * 1.48 * v_r_scale + Vec3::Y * (3.45 * v_h_scale) + v_lean * 0.9,
+                            0.032,
+                        ),
                     ],
                     6,
                 );
             }
-            let cc_pt = Vec3::new(0.0, if is_peach { 3.25 } else { 3.68 }, 0.0);
-            let cc_rad = Vec3::new(2.05, 1.48, 2.05);
+            let cc_pt = Vec3::new(0.0, (if is_peach { 3.25 } else { 3.68 }) * v_h_scale, 0.0)
+                + v_lean * 0.75;
+            let cc_rad = Vec3::new(2.05 * v_r_scale, 1.48 * v_h_scale, 2.05 * v_r_scale);
             let is_maple = kind == TreeKind::Maple;
             for i in 0..56 {
-                let golden = i as f32 * 2.399_963;
+                let golden = i as f32 * 2.399_963 + v_yaw_off;
                 let u = (i as f32 + 0.5) / 56.0;
                 let theta = (1.0 - 2.0 * u).acos();
                 let rad = hash_range(&mut seed, 0.38, 1.05);
                 let pos = cc_pt
                     + Vec3::new(
-                        theta.sin() * golden.cos() * 1.76 * rad,
-                        theta.cos() * 1.18 * rad,
-                        theta.sin() * golden.sin() * 1.76 * rad,
+                        theta.sin() * golden.cos() * 1.76 * v_r_scale * rad,
+                        theta.cos() * 1.18 * v_h_scale * rad,
+                        theta.sin() * golden.sin() * 1.76 * v_r_scale * rad,
                     );
                 let rot = Quat::from_euler(
                     EulerRot::YXZ,
@@ -1551,4 +1664,53 @@ pub fn build_egret_wing_mesh(side: f32) -> Mesh {
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
     mesh.insert_indices(Indices::U32(idx));
     mesh
+}
+
+#[cfg(test)]
+mod w12_tree_variant_tests {
+    use super::*;
+    use bevy::mesh::VertexAttributeValues;
+
+    #[test]
+    fn w12_three_tree_silhouette_variants_differ_with_valid_normals_and_tangents() {
+        let all_kinds = [
+            TreeKind::Willow,
+            TreeKind::Pine,
+            TreeKind::Maple,
+            TreeKind::Ginkgo,
+            TreeKind::Birch,
+            TreeKind::HuYangPoplar,
+            TreeKind::CliffCypress,
+            TreeKind::PeachBlossom,
+        ];
+        for kind in all_kinds {
+            let mut centroids = Vec::with_capacity(TREE_SILHOUETTE_VARIANTS);
+            for v in 0..TREE_SILHOUETTE_VARIANTS as u8 {
+                let (trunk, canopy) = build_botanical_tree_meshes_variant(kind, v);
+                assert!(
+                    trunk.attribute(Mesh::ATTRIBUTE_TANGENT).is_some(),
+                    "{kind:?} variant {v} trunk must generate tangents"
+                );
+                let Some(VertexAttributeValues::Float32x3(pts)) =
+                    canopy.attribute(Mesh::ATTRIBUTE_POSITION)
+                else {
+                    panic!("missing canopy positions for {kind:?} v{v}");
+                };
+                let Some(VertexAttributeValues::Float32x3(nrms)) =
+                    canopy.attribute(Mesh::ATTRIBUTE_NORMAL)
+                else {
+                    panic!("missing canopy normals for {kind:?} v{v}");
+                };
+                assert!(nrms.iter().all(|n| Vec3::from(*n).is_normalized()));
+                let sum: Vec3 = pts.iter().map(|p| Vec3::from(*p)).sum();
+                centroids.push(sum / pts.len() as f32);
+            }
+            assert!(
+                centroids[0].distance(centroids[1]) > 0.05
+                    && centroids[1].distance(centroids[2]) > 0.05
+                    && centroids[0].distance(centroids[2]) > 0.05,
+                "{kind:?} must produce 3 distinct tree silhouette variants (centroids={centroids:?})"
+            );
+        }
+    }
 }

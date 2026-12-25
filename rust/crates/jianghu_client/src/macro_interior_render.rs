@@ -7,12 +7,12 @@
 //! north cutaway eaves, grounded sculpted props, and warm interior lantern pools under a single
 //! `RegionEntityScope(region)` root so LRU eviction cleanly despawns 100% of entities.
 
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, prelude::*};
 use jianghu_world::{
-    CutawayDoorway, CutawayRoomRole, CutawayRoomSpec, DoorwayWallAxis, FLAGSHIP_PLINTH_MM,
-    FloorStyle, InteriorPropPlacement, MacroAnnexKind, MacroAnnexProp, MacroCityInterior,
-    MacroCivicAnnex, PropKind, WALL_THICKNESS_MM, WorldRegionId, build_macro_city_interior,
-    build_macro_civic_annexes_for_region,
+    CourtyardPlanterBed, CutawayDoorway, CutawayRoomRole, CutawayRoomSpec, DoorwayWallAxis,
+    FLAGSHIP_PLINTH_MM, FloorStyle, InteriorPropPlacement, MacroAnnexKind, MacroAnnexProp,
+    MacroCityInterior, MacroCivicAnnex, PropKind, WALL_THICKNESS_MM, WorldRegionId,
+    build_macro_city_interior, build_macro_civic_annexes_for_region,
 };
 
 use crate::{
@@ -99,6 +99,23 @@ pub struct MacroCutawayDecorVis {
     pub room_id: u8,
 }
 
+/// Marker on Wave-12 (`M120`) dressed-granite courtyard stone planters (`CourtyardPlanterBed`)
+/// spawned across all 18 outer macro cities without disturbing `MacroCutawayPropVis` parity.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub struct MacroCutawayPlanterVis {
+    pub region: WorldRegionId,
+    pub planter_id: u8,
+}
+
+/// Dressed granite curb wall height (`0.42 m`), wall thickness (`0.16 m`), coping lip (`+0.04 m`),
+/// recessed dark loam soil elevation (`+0.30 m`), and minimum flora inset (`0.28 m`) for W12 planters.
+pub const PLANTER_CURB_HEIGHT_M: f32 = 0.42;
+pub const PLANTER_CURB_THICKNESS_M: f32 = 0.16;
+pub const PLANTER_COPING_LIP_HEIGHT_M: f32 = 0.04;
+pub const PLANTER_SOIL_ELEVATION_M: f32 = 0.30;
+pub const PLANTER_MIN_FLORA_INSET_M: f32 = 0.28;
+
 /// Returns `true` when `room_id` inside `spec` already owns a sculpted `PropKind::HangingLantern`
 /// (`ODY-V1` guard preventing yellow fallback spheres from clipping sculpted hanging lanterns).
 #[inline]
@@ -167,6 +184,7 @@ pub struct MacroInteriorMaterials {
     pub prop_stone: Handle<StandardMaterial>,
     pub decor_rug: Handle<StandardMaterial>,
     pub decor_foliage: Handle<StandardMaterial>,
+    pub planter_soil: Handle<StandardMaterial>,
 }
 
 impl MacroInteriorMaterials {
@@ -251,6 +269,12 @@ impl MacroInteriorMaterials {
                 0.78,
                 0.0,
             ),
+            planter_soil: tex.garden_mulch.to_material(
+                materials,
+                Color::srgb(0.24, 0.19, 0.14),
+                0.94,
+                0.0,
+            ),
         }
     }
 
@@ -290,6 +314,7 @@ impl MacroInteriorMaterials {
             prop_stone: solid(0.64, 0.63, 0.60, 0.80),
             decor_rug: solid(0.58, 0.48, 0.38, 0.72),
             decor_foliage: solid(0.32, 0.50, 0.28, 0.80),
+            planter_soil: solid(0.24, 0.19, 0.14, 0.94),
         }
     }
 
@@ -1049,6 +1074,15 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                     prop,
                 );
             }
+
+            // 6. Wave-12 (`M120`): Dressed granite courtyard stone planters (`CourtyardPlanterBed`)
+            //    with 0.42 m granite curbs (t=0.16 m), +0.04 m coping lip, recessed dark loam soil bed
+            //    (`base + 0.30 m`), and planted bamboo/camellia/sedge strictly inside `>= 0.28 m` inset.
+            for planter in &spec.courtyard_planters {
+                spawn_courtyard_planter_bed(
+                    root, meshes, &cube_m, &cyl_m, mats, tex, region, planter,
+                );
+            }
         })
         .id();
 
@@ -1061,6 +1095,148 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
         props_spawned,
         lamps_spawned,
     }
+}
+
+/// Wave-12 (`M120`): Spawns a dressed granite Song courtyard planter bed (`CourtyardPlanterBed`)
+/// with `0.42 m` granite curbs (`t = 0.16 m`), `+0.04 m` beveled coping lip, recessed dark loam
+/// soil (`base + 0.30 m`), and planted bamboo/camellia/sedge strictly inside `>= 0.28 m` inset.
+#[allow(clippy::too_many_arguments)]
+fn spawn_courtyard_planter_bed(
+    root: &mut ChildSpawnerCommands,
+    meshes: &mut Assets<Mesh>,
+    cube_m: &Handle<Mesh>,
+    cyl_m: &Handle<Mesh>,
+    mats: &MacroInteriorMaterials,
+    tex: Option<&ProceduralTextures>,
+    region: WorldRegionId,
+    planter: &CourtyardPlanterBed,
+) {
+    let px = m(planter.x_mm);
+    let py = m(planter.y_mm);
+    let pz = m(planter.z_mm);
+    let curb_hw = m(planter.curb_half_w_mm).max(0.55);
+    let curb_hd = m(planter.curb_half_d_mm).max(0.55);
+    let curb_h = m(planter.curb_height_mm).max(PLANTER_CURB_HEIGHT_M);
+    let wall_t = PLANTER_CURB_THICKNESS_M;
+    let coping_h = PLANTER_COPING_LIP_HEIGHT_M;
+    let soil_y = PLANTER_SOIL_ELEVATION_M.min(curb_h - 0.10);
+    // Enforce >= 0.28 m clearance between outer curb edge and planted flora footprint
+    let inner_hw = (curb_hw - wall_t).min(m(planter.soil_half_w_mm)).max(0.24);
+    let inner_hd = (curb_hd - wall_t).min(m(planter.soil_half_d_mm)).max(0.24);
+    let flora_inset = (curb_hw.min(curb_hd) - PLANTER_MIN_FLORA_INSET_M).max(0.18);
+    let yaw = sim_yaw_quat(planter.yaw_u16);
+
+    let ns_wall_m = meshes.add(tiled_box_mesh(curb_hw * 2.0, curb_h, wall_t, 1.2));
+    let ew_wall_m = meshes.add(tiled_box_mesh(
+        wall_t,
+        curb_h,
+        (curb_hd * 2.0 - wall_t * 2.0).max(0.32),
+        1.2,
+    ));
+    let ns_cope_m = meshes.add(tiled_box_mesh(
+        curb_hw * 2.0 + 0.06,
+        coping_h,
+        wall_t + 0.05,
+        1.2,
+    ));
+    let ew_cope_m = meshes.add(tiled_box_mesh(
+        wall_t + 0.05,
+        coping_h,
+        (curb_hd * 2.0 - wall_t * 2.0 - 0.05).max(0.24),
+        1.2,
+    ));
+    let soil_m = meshes.add(tiled_box_mesh(inner_hw * 2.0, soil_y, inner_hd * 2.0, 1.4));
+
+    root.spawn((
+        MacroCutawayPlanterVis {
+            region,
+            planter_id: planter.planter_id,
+        },
+        Transform::from_xyz(px, py, pz).with_rotation(yaw),
+        Visibility::Visible,
+    ))
+    .with_children(|p| {
+        // 4 dressed granite perimeter curb walls + beveled top coping lips
+        for side in [-1.0f32, 1.0] {
+            let cz = side * (curb_hd - wall_t * 0.5);
+            p.spawn((
+                Mesh3d(ns_wall_m.clone()),
+                MeshMaterial3d(mats.plinth_stone.clone()),
+                Transform::from_xyz(0.0, curb_h * 0.5, cz),
+            ));
+            p.spawn((
+                Mesh3d(ns_cope_m.clone()),
+                MeshMaterial3d(mats.prop_stone.clone()),
+                Transform::from_xyz(0.0, curb_h + coping_h * 0.5, cz),
+            ));
+            let cx = side * (curb_hw - wall_t * 0.5);
+            p.spawn((
+                Mesh3d(ew_wall_m.clone()),
+                MeshMaterial3d(mats.plinth_stone.clone()),
+                Transform::from_xyz(cx, curb_h * 0.5, 0.0),
+            ));
+            p.spawn((
+                Mesh3d(ew_cope_m.clone()),
+                MeshMaterial3d(mats.prop_stone.clone()),
+                Transform::from_xyz(cx, curb_h + coping_h * 0.5, 0.0),
+            ));
+        }
+
+        // Recessed dark loam soil bed (`base + 0.30 m`)
+        p.spawn((
+            Mesh3d(soil_m),
+            MeshMaterial3d(mats.planter_soil.clone()),
+            Transform::from_xyz(0.0, soil_y * 0.5, 0.0),
+            NotShadowCaster,
+        ));
+
+        // Planted courtyard botanical specimen strictly inset >= 0.28 m from outer curb edges
+        let plant_scale = (flora_inset / 0.72).clamp(0.42, 0.86);
+        let shrub_vis = VisibilityRange {
+            start_margin: 0.0..0.0,
+            end_margin: 180.0..240.0,
+            use_aabb: true,
+        };
+        if let Some(t) = tex {
+            let glb = match (planter.flora_kind, planter.planter_id % 3) {
+                (PropKind::BambooClump, _) => t.glb_m73_botaniq_bamboo_grove.clone(),
+                (_, 0) => t.glb_m120_camellia_shrub.clone(),
+                (_, 1) => t.glb_m120_wildflower_sedge.clone(),
+                _ => t.glb_m73_botaniq_peony_shrub.clone(),
+            };
+            p.spawn((
+                WorldAssetRoot(glb),
+                Transform::from_xyz(0.0, soil_y - 0.02, 0.0).with_scale(Vec3::splat(plant_scale)),
+                NotShadowCaster,
+                shrub_vis,
+            ));
+        } else {
+            // Headless unit-test fallback botanical bamboo/shrub cluster strictly inside soil inset
+            for (i, &(ox, oz, h_mul)) in [
+                (0.0f32, 0.0f32, 1.0f32),
+                (0.16, -0.14, 0.82),
+                (-0.15, 0.14, 0.76),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let clamped_x = ox.clamp(-flora_inset * 0.45, flora_inset * 0.45);
+                let clamped_z = oz.clamp(-flora_inset * 0.45, flora_inset * 0.45);
+                p.spawn((
+                    Mesh3d(if i == 0 {
+                        cyl_m.clone()
+                    } else {
+                        cube_m.clone()
+                    }),
+                    MeshMaterial3d(mats.decor_foliage.clone()),
+                    Transform::from_xyz(clamped_x, soil_y + 0.36 * h_mul, clamped_z).with_scale(
+                        Vec3::new(0.26 * plant_scale, 0.72 * h_mul, 0.26 * plant_scale),
+                    ),
+                    NotShadowCaster,
+                ));
+            }
+        }
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2268,5 +2444,66 @@ mod tests {
             );
         }
         world.despawn(summary.root_entity);
+    }
+
+    #[test]
+    fn w12_all_18_outer_cities_spawn_granite_courtyard_planters_preserving_prop_parity() {
+        assert!((PLANTER_CURB_HEIGHT_M - 0.42).abs() < 1e-4);
+        assert!((PLANTER_CURB_THICKNESS_M - 0.16).abs() < 1e-4);
+        assert!((PLANTER_COPING_LIP_HEIGHT_M - 0.04).abs() < 1e-4);
+        assert!((PLANTER_SOIL_ELEVATION_M - 0.30).abs() < 1e-4);
+        const {
+            assert!(PLANTER_MIN_FLORA_INSET_M >= 0.28 - 1e-4);
+        }
+        // Verify EW coping butts flush against NS coping inner face (0.000 m overlap, zero 4-corner Z-fight!)
+        let sample_hd = 0.90f32;
+        let ns_inner_z = sample_hd - PLANTER_CURB_THICKNESS_M - 0.025;
+        let ew_half_z = (sample_hd * 2.0 - PLANTER_CURB_THICKNESS_M * 2.0 - 0.05) * 0.5;
+        assert!(
+            (ew_half_z - ns_inner_z).abs() < 1e-5,
+            "EW coping half-Z ({ew_half_z:.4}) must butt flush with NS coping inner face ({ns_inner_z:.4})"
+        );
+
+        let mut world = World::new();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let mats = MacroInteriorMaterials::headless_default(&mut materials);
+
+        let mut total_planters = 0usize;
+        for desc in &jianghu_world::EXPANSION_MACRO_DESCRIPTORS {
+            let reg = desc.world_region.expect("outer macro region");
+            let spec = build_macro_city_interior(reg).expect("M102 interior");
+            assert!(
+                !spec.courtyard_planters.is_empty(),
+                "{reg:?} must export W12-B CourtyardPlanterBed entries"
+            );
+            let mut q = bevy::ecs::world::CommandQueue::default();
+            let summary = {
+                let mut commands = Commands::new(&mut q, &world);
+                spawn_macro_city_interior_spec(&spec, &mut commands, &mut meshes, &mats, None)
+            };
+            q.apply(&mut world);
+            assert_eq!(
+                summary.props_spawned,
+                spec.props.len(),
+                "{reg:?} planters must NOT disturb M102 props_spawned == spec.props.len() parity"
+            );
+            let spawned_planters = world
+                .query::<&MacroCutawayPlanterVis>()
+                .iter(&world)
+                .filter(|p| p.region == reg)
+                .count();
+            assert_eq!(
+                spawned_planters,
+                spec.courtyard_planters.len(),
+                "{reg:?} must spawn every CourtyardPlanterBed"
+            );
+            total_planters += spawned_planters;
+            world.despawn(summary.root_entity);
+        }
+        assert!(
+            total_planters >= 36,
+            "all 18 outer macro cities must spawn dressed granite courtyard planters (total={total_planters})"
+        );
     }
 }

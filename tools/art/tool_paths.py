@@ -31,10 +31,17 @@ SYSTEM_DRIVE = (
 PREFERRED_CAPTURE_DRIVES = ("E:", "H:")
 
 
+def _is_forbidden_drive(path: Path) -> bool:
+    """Charter Law 10: never probe or access D: on Windows."""
+    return os.name == "nt" and path.drive.upper() == "D:"
+
+
 def _is_valid_file(candidate: Path | str | None) -> Path | None:
     if not candidate:
         return None
     p = Path(candidate)
+    if _is_forbidden_drive(p):
+        return None
     try:
         if p.is_file():
             return p
@@ -64,6 +71,8 @@ def _path_entries_for_exe(name: str) -> list[Path]:
         if not entry:
             continue
         base = Path(entry)
+        if _is_forbidden_drive(base):
+            continue
         for ext in exts:
             cand = base / (name if name.lower().endswith(ext) or not ext else f"{name}{ext}")
             norm = os.path.normcase(str(cand))
@@ -101,7 +110,7 @@ def _iter_validation_roots() -> list[Path]:
             seen.add(norm)
             roots.append(p)
 
-    for drive in ("E:", "H:", "D:"):
+    for drive in ("E:", "H:"):
         base = Path(f"{drive}\\Jianghu\\validation")
         if base.is_dir():
             for child in sorted(base.iterdir(), key=lambda item: item.name, reverse=True):
@@ -110,18 +119,29 @@ def _iter_validation_roots() -> list[Path]:
     return roots
 
 
+def _first_path_exe(name: str) -> Path | None:
+    """Return the first PATH executable matching `name`, skipping forbidden drives."""
+    hits = _path_entries_for_exe(name)
+    return hits[0] if hits else None
+
+
 def find_blender() -> Path | None:
     """Locate Blender portably via env overrides, PATH, and standard local installs."""
+    explicit = _first_existing_file(
+        (
+            os.environ.get("BLENDER_EXE"),
+            os.environ.get("JIANGHU_BLENDER"),
+        )
+    )
+    if explicit is not None:
+        return explicit
+
     candidates: list[Path | str | None] = [
-        os.environ.get("BLENDER_EXE"),
-        os.environ.get("JIANGHU_BLENDER"),
-        shutil.which("blender"),
-        Path(r"D:\Program Files\Blender\blender.exe"),
+        _first_path_exe("blender"),
         Path(r"E:\Program Files\Blender\blender.exe"),
         Path(r"C:\Program Files\Blender\blender.exe"),
     ]
     for base in (
-        Path(r"D:\Program Files\Blender Foundation"),
         Path(r"E:\Program Files\Blender Foundation"),
         Path(r"C:\Program Files\Blender Foundation"),
     ):
@@ -134,16 +154,19 @@ def find_blender() -> Path | None:
 def find_ktx_tool(name: str) -> Path | None:
     """Locate a Khronos KTX-Software tool (`toktx`, `ktx`, `ktx2check`) portably."""
     ext = ".exe" if os.name == "nt" else ""
-    search_dirs: list[Path] = []
     env_dir = os.environ.get("KTX_BIN_DIR", "").strip()
     if env_dir:
-        search_dirs.append(Path(env_dir))
+        d = Path(env_dir)
+        explicit = _first_existing_file((d / f"{name}{ext}", d / name) if ext else (d / name,))
+        if explicit is not None:
+            return explicit
+
+    search_dirs: list[Path] = []
     for kit in _iter_validation_roots():
         search_dirs.append(kit / "v360" / "bin")
         search_dirs.append(kit / "bin")
     for std_dir in (
         Path(r"E:\Program Files\KTX-Software\bin"),
-        Path(r"D:\Program Files\KTX-Software\bin"),
         Path(r"C:\Program Files\KTX-Software\bin"),
     ):
         search_dirs.append(std_dir)
@@ -153,7 +176,7 @@ def find_ktx_tool(name: str) -> Path | None:
         if ext:
             candidates.append(d / f"{name}{ext}")
         candidates.append(d / name)
-    candidates.append(shutil.which(name))
+    candidates.append(_first_path_exe(name))
     return _first_existing_file(candidates)
 
 
@@ -168,7 +191,7 @@ def _ffmpeg_candidates(name: str, *, include_system_drive: bool) -> list[Path]:
     filename = f"{name}{ext}" if ext else name
     raw: list[Path] = []
 
-    # 1. Local validation kits on E:/H:/D: (newest kit first)
+    # 1. Local validation kits on E:/H: (newest kit first)
     for kit in _iter_validation_roots():
         raw.append(kit / "v360" / "bin" / filename)
         raw.append(kit / "bin" / filename)
@@ -178,16 +201,11 @@ def _ffmpeg_candidates(name: str, *, include_system_drive: bool) -> list[Path]:
         for std in (
             Path(rf"E:\Program Files\ffmpeg\bin\{filename}"),
             Path(rf"H:\Program Files\ffmpeg\bin\{filename}"),
-            Path(rf"D:\Program Files\ffmpeg\bin\{filename}"),
-            Path(rf"D:\Tools\ffmpeg\bin\{filename}"),
         ):
             raw.append(std)
 
     # 3. PATH entries (sorted so E:/H: and other off-C: entries beat C:)
     raw.extend(_path_entries_for_exe(name))
-    which_hit = shutil.which(name)
-    if which_hit:
-        raw.append(Path(which_hit))
 
     # Deduplicate existing files while preserving tier priority
     tiered: list[tuple[int, int, Path]] = []
@@ -269,7 +287,7 @@ def resolve_temp_dir(subdir: str = "jianghu") -> Path:
         if not raw:
             continue
         p = Path(raw)
-        if os.name == "nt" and p.drive.upper() == SYSTEM_DRIVE:
+        if os.name == "nt" and (p.drive.upper() == SYSTEM_DRIVE or _is_forbidden_drive(p)):
             continue
         if p.is_absolute():
             return p if (not subdir or p.name.lower() == subdir.lower()) else (p / subdir)

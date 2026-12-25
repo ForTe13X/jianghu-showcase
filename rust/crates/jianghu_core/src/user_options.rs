@@ -14,6 +14,7 @@
 //!   or temp directories, and a portable relative fallback (`saves/jianghu_user_options.json`);
 //!   writing to forbidden system volumes (`C:` or `D:`) is rejected by `validate_persistence_path`.
 
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use crate::{StateHash, UiLocale};
@@ -61,7 +62,8 @@ pub const SCREEN_SHAKE_DEFAULT_PCT: u8 = 100;
 pub const SCREEN_SHAKE_PRESETS_PCT: [u8; 5] = [0, 25, 50, 75, 100];
 
 /// Canonical camera / presentation mode (`[F10]` synced).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum ViewModeOption {
     /// Original Project Zomboid isometric-oblique cutaway gameplay mode (default).
@@ -124,7 +126,8 @@ impl ViewModeOption {
 }
 
 /// Zero-recompile selectable art-style presentation mode (`[F8]` / `[O]` synced).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum ArtStyleOption {
     /// *国漫绘卷* (Guoman / ACG wuxia scroll — default).
@@ -191,7 +194,8 @@ impl ArtStyleOption {
 }
 
 /// Canonical ArchViz camera eye height presets (pure integer millimeters).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum ArchVizEyePreset {
     /// Grounded Song pedestrian eye height (`1550 mm` = baseline `+0 mm` offset).
@@ -268,7 +272,8 @@ impl ArchVizEyePreset {
 }
 
 /// Visibility policy for the Housing-Agency ArchViz inspection card (`[F7]` synced).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum ArchVizCardPolicy {
     /// Shown automatically in `ArchVizDev` and hidden in `IsoPlay` (default).
@@ -351,7 +356,8 @@ impl ArchVizCardPolicy {
 }
 
 /// Atmospheric / weather override option.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum WeatherOption {
     /// Natural deterministic simulation weather cycle (default).
@@ -434,7 +440,8 @@ impl WeatherOption {
 }
 
 /// GPU crowd rendering budget preset.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum CrowdBudgetOption {
     /// Balanced 100k simulation crowd display (`<= 3` GPU-VAT batches / `<= 1,536` visible VAT).
@@ -506,6 +513,77 @@ impl CrowdBudgetOption {
             (Self::ArchVizClean, UiLocale::En) => "ArchViz Clean",
             (Self::ArchVizClean, UiLocale::Zh) => "建筑净景",
             (Self::ArchVizClean, UiLocale::Bilingual) => "ArchViz Clean · 净景",
+        }
+    }
+}
+
+/// Opt-in GPU compute PBD granular VFX quality tier (`Off` default to respect 12 GiB job caps).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum GpuPbdTier {
+    /// Disabled by default (falls back to CPU AVX2 XPBD shards; safe under 12 GiB RAM cap).
+    #[default]
+    Off = 0,
+    /// Opt-in 65,536-grain GPU compute `NeighborGrid3D` PBD tier.
+    Low64k = 1,
+    /// Opt-in 163,840-grain high-end GPU compute `NeighborGrid3D` PBD tier.
+    High160k = 2,
+}
+
+impl GpuPbdTier {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Low64k, Self::High160k];
+
+    #[inline]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Low64k,
+            Self::Low64k => Self::High160k,
+            Self::High160k => Self::Off,
+        }
+    }
+
+    #[inline]
+    pub const fn max_grains(self) -> u32 {
+        match self {
+            Self::Off => 0,
+            Self::Low64k => 65_536,
+            Self::High160k => 163_840,
+        }
+    }
+
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Low64k => "low_64k",
+            Self::High160k => "high_160k",
+        }
+    }
+
+    pub fn from_str_strict(s: &str) -> Result<Self, String> {
+        match s {
+            "off" => Ok(Self::Off),
+            "low_64k" => Ok(Self::Low64k),
+            "high_160k" => Ok(Self::High160k),
+            _ => Err(format!(
+                "invalid vfx_gpu_pbd_tier `{s}` (expected `off`, `low_64k`, or `high_160k`)"
+            )),
+        }
+    }
+
+    #[inline]
+    pub const fn label(self, locale: UiLocale) -> &'static str {
+        match (self, locale) {
+            (Self::Off, UiLocale::En) => "Off (CPU Fallback)",
+            (Self::Off, UiLocale::Zh) => "关闭（CPU回退）",
+            (Self::Off, UiLocale::Bilingual) => "Off · 关闭",
+            (Self::Low64k, UiLocale::En) => "Low (64k GPU)",
+            (Self::Low64k, UiLocale::Zh) => "标准（6.4万粒）",
+            (Self::Low64k, UiLocale::Bilingual) => "Low 64k · 6.4万粒",
+            (Self::High160k, UiLocale::En) => "High (160k GPU)",
+            (Self::High160k, UiLocale::Zh) => "极致（16万粒）",
+            (Self::High160k, UiLocale::Bilingual) => "High 160k · 16万粒",
         }
     }
 }
@@ -751,7 +829,7 @@ pub fn legacy_options_fallback_paths(primary: &Path) -> Vec<PathBuf> {
 /// Unified deterministic player & developer options Single Source of Truth (`SSOT`).
 ///
 /// Contains strictly integer/enum/bool fields (zero floats, zero SceneTree, zero global RNG).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct UserOptions {
     pub view_mode: ViewModeOption,
     pub art_style: ArtStyleOption,
@@ -773,6 +851,9 @@ pub struct UserOptions {
     pub reduce_motion: bool,
     /// WCAG 2.2 High-Contrast UI toggle (`false` default; elevates modal/HUD contrast to AAA).
     pub high_contrast_ui: bool,
+    /// Opt-in R4 GPU compute PBD granular VFX tier (`Off` default).
+    #[serde(default)]
+    pub vfx_gpu_pbd_tier: GpuPbdTier,
 }
 
 impl Default for UserOptions {
@@ -795,6 +876,7 @@ impl Default for UserOptions {
             screen_shake_pct: SCREEN_SHAKE_DEFAULT_PCT,
             reduce_motion: false,
             high_contrast_ui: false,
+            vfx_gpu_pbd_tier: GpuPbdTier::Off,
         }
     }
 }
@@ -956,7 +1038,8 @@ impl UserOptions {
             .u8(u8::from(self.spec_hot_reload))
             .u8(self.clamped_screen_shake_pct())
             .u8(u8::from(self.reduce_motion))
-            .u8(u8::from(self.high_contrast_ui));
+            .u8(u8::from(self.high_contrast_ui))
+            .u8(self.vfx_gpu_pbd_tier as u8);
         let digest = hb.finish();
         u64::from_le_bytes([
             digest.0[0],
@@ -996,7 +1079,8 @@ impl UserOptions {
              \x20 \"spec_hot_reload\": {},\n\
              \x20 \"screen_shake_pct\": {},\n\
              \x20 \"reduce_motion\": {},\n\
-             \x20 \"high_contrast_ui\": {}\n\
+             \x20 \"high_contrast_ui\": {},\n\
+             \x20 \"vfx_gpu_pbd_tier\": \"{}\"\n\
              }}\n",
             USER_OPTIONS_SCHEMA_VERSION,
             self.view_mode.as_str(),
@@ -1016,6 +1100,7 @@ impl UserOptions {
             self.clamped_screen_shake_pct(),
             self.reduce_motion,
             self.high_contrast_ui,
+            self.vfx_gpu_pbd_tier.as_str(),
         )
     }
 
@@ -1052,6 +1137,7 @@ impl UserOptions {
         let mut screen_shake_pct: Option<u8> = None;
         let mut reduce_motion: Option<bool> = None;
         let mut high_contrast_ui: Option<bool> = None;
+        let mut vfx_gpu_pbd_tier: Option<GpuPbdTier> = None;
 
         loop {
             cursor.skip_ws();
@@ -1182,6 +1268,13 @@ impl UserOptions {
                     }
                     high_contrast_ui = Some(cursor.parse_bool("high_contrast_ui")?);
                 }
+                "vfx_gpu_pbd_tier" => {
+                    if vfx_gpu_pbd_tier.is_some() {
+                        return Err("duplicate key `vfx_gpu_pbd_tier`".to_owned());
+                    }
+                    let s = cursor.parse_string()?;
+                    vfx_gpu_pbd_tier = Some(GpuPbdTier::from_str_strict(&s)?);
+                }
                 other => {
                     return Err(format!("unknown UserOptions JSON key `{other}`"));
                 }
@@ -1243,6 +1336,7 @@ impl UserOptions {
             screen_shake_pct: screen_shake_pct.unwrap_or(SCREEN_SHAKE_DEFAULT_PCT),
             reduce_motion: reduce_motion.unwrap_or(false),
             high_contrast_ui: high_contrast_ui.unwrap_or(false),
+            vfx_gpu_pbd_tier: vfx_gpu_pbd_tier.unwrap_or_default(),
         };
         opts.validate()?;
         Ok(opts)
@@ -1465,6 +1559,7 @@ mod tests {
         assert_eq!(opts.screen_shake_pct, 100);
         assert!(!opts.reduce_motion);
         assert!(!opts.high_contrast_ui);
+        assert_eq!(opts.vfx_gpu_pbd_tier, GpuPbdTier::Off);
         assert_eq!(opts.effective_audio_pct(), 85);
         assert_eq!(opts.effective_shake_pct(), 100);
         assert!((opts.effective_shake_scale() - 1.0).abs() < 1e-6);
@@ -1490,6 +1585,7 @@ mod tests {
         opts.screen_shake_pct = 25;
         opts.reduce_motion = true;
         opts.high_contrast_ui = true;
+        opts.vfx_gpu_pbd_tier = GpuPbdTier::High160k;
         assert_ne!(opts.state_hash(), default_hash);
 
         opts.reset_defaults();
@@ -1519,6 +1615,7 @@ mod tests {
                 screen_shake_pct: 50,
                 reduce_motion: false,
                 high_contrast_ui: true,
+                vfx_gpu_pbd_tier: GpuPbdTier::Low64k,
             },
             UserOptions {
                 view_mode: ViewModeOption::IsoPlay,
@@ -1538,6 +1635,7 @@ mod tests {
                 screen_shake_pct: 0,
                 reduce_motion: true,
                 high_contrast_ui: false,
+                vfx_gpu_pbd_tier: GpuPbdTier::High160k,
             },
         ];
 
@@ -1568,8 +1666,8 @@ mod tests {
             "[]",
             &format!("{valid} trailing"),
             &valid.replace(
-                "\"high_contrast_ui\": false",
-                "\"high_contrast_ui\": false,",
+                "\"vfx_gpu_pbd_tier\": \"off\"",
+                "\"vfx_gpu_pbd_tier\": \"off\",",
             ),
         ] {
             assert!(
@@ -1626,6 +1724,10 @@ mod tests {
             ("\"auto_in_archviz\"", "\"sometimes\""),
             ("\"dynamic\"", "\"meteor_shower\""),
             ("\"standard_100k\"", "\"ten_million\""),
+            (
+                "\"vfx_gpu_pbd_tier\": \"off\"",
+                "\"vfx_gpu_pbd_tier\": \"ultra_1m\"",
+            ),
         ];
         for (needle, replacement) in bad_enum_cases {
             let mutated = valid.replace(needle, replacement);
@@ -1668,7 +1770,7 @@ mod tests {
         let base = UserOptions::default();
         let base_hash = base.state_hash();
 
-        let single_mutations: [(&str, UserOptions); 17] = [
+        let single_mutations: [(&str, UserOptions); 18] = [
             (
                 "view_mode",
                 UserOptions {
@@ -1785,6 +1887,13 @@ mod tests {
                 "high_contrast_ui",
                 UserOptions {
                     high_contrast_ui: true,
+                    ..base
+                },
+            ),
+            (
+                "vfx_gpu_pbd_tier",
+                UserOptions {
+                    vfx_gpu_pbd_tier: GpuPbdTier::Low64k,
                     ..base
                 },
             ),

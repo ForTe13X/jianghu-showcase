@@ -25,9 +25,39 @@ struct BotaniqWindParams {
     // x = season_f (0=Spring, 1=Summer, 2=Autumn, 3=Winter),
     // y = wetness (0..1), z = bend_scale (1.0=grass, 1.45=reeds, 0.85=wildflowers), w = flower_preserve (0..1)
     season_params: vec4<f32>,
+    // Wave-12 (`M120`): x,y,z = hero/horse world position, w = radial trample radius in meters
+    trample_pos_radius: vec4<f32>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> wind_cfg: BotaniqWindParams;
+
+fn compute_trample_offset(world_pos: vec3<f32>, uv_y: f32) -> vec3<f32> {
+    let radius = wind_cfg.trample_pos_radius.w;
+    if radius <= 0.01 {
+        return vec3<f32>(0.0);
+    }
+    // Only ground-level grass/wildflower blades near hero/horse foot elevation react to trampling;
+    // overhead tree canopies remain untouched while blade roots (`uv_y == 1.0`) stay 100% locked!
+    let dy = world_pos.y - wind_cfg.trample_pos_radius.y;
+    if dy < -0.45 || dy > 1.35 {
+        return vec3<f32>(0.0);
+    }
+    let tip = pow(clamp(1.0 - uv_y, 0.0, 1.0), 1.55);
+    if tip <= 0.0001 {
+        return vec3<f32>(0.0);
+    }
+    let delta_xz = world_pos.xz - wind_cfg.trample_pos_radius.xz;
+    let dist_sq = dot(delta_xz, delta_xz);
+    if dist_sq >= radius * radius {
+        return vec3<f32>(0.0);
+    }
+    let dist = sqrt(max(dist_sq, 0.0004));
+    let push_dir = delta_xz / dist;
+    let falloff = smoothstep(radius, 0.14, dist);
+    let push_mag = falloff * 0.44 * tip;
+    let drop_y = -falloff * 0.24 * tip;
+    return vec3<f32>(push_dir.x * push_mag, drop_y, push_dir.y * push_mag);
+}
 
 fn compute_wind_offset(world_pos: vec3<f32>, uv_y: f32) -> vec3<f32> {
     // uv.y == 1.0 at ground root (strictly zero displacement!), uv.y == 0.0 at blade tip!
@@ -62,7 +92,8 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
         vec4<f32>(vertex.position, 1.0),
     );
 @if(VERTEX_UVS_A) {
-    let offset = compute_wind_offset(world_pos.xyz, vertex.uv.y);
+    let offset = compute_wind_offset(world_pos.xyz, vertex.uv.y)
+        + compute_trample_offset(world_pos.xyz, vertex.uv.y);
     world_pos = vec4<f32>(world_pos.xyz + offset, 1.0);
     out.uv = vertex.uv;
 }
@@ -113,8 +144,9 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, is_front);
-    // Strict AlphaMode::Mask cutout discard (eliminates square card quads on grass, ferns & reeds!)
-    if pbr.material.base_color.a < 0.34 {
+    // Strict AlphaMode::Mask cutout discard (honors 0.45 grass-blade cutoff & 0.34 foliage cutoff)
+    let mask_cutoff = max(pbr.material.alpha_cutoff, 0.34);
+    if pbr.material.base_color.a < mask_cutoff {
         discard;
     }
 

@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "runtime_loader_note": "Bevy 0.20.1 with features=['2d','3d','ui','audio','wav','jpeg'] natively enables bevy_image/png (via 3d->common_api->png) AND bevy_image/ktx2+zstd_rust (via 3d->3d_api). All pbr/vfx/*.png load 100% natively via AssetServer with is_srgb=false.",
+  "src_dir": "E:\\tmp\\jianghu\\vfx_src",
+  "out_dir": "E:\\Dev\\jianghu\\rust\\assets\\pbr\\vfx",
+  "elapsed_sec": 11.019,
+  "entries": [
+    {
+      "file": "water_slash_flow.png",
+      "asset_rel_path": "pbr/vfx/water_slash_flow.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\water_slash_flow.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "repeat",
+      "address_v": "clamp_to_edge",
+      "bytes": 381608,
+      "sha256": "2fb1b8e21aabb62ba834b361856670d7fb07af2f72e07a55f41ef0ac7b355f04",
+      "sobel_mean": 0.02211,
+      "channels": {
+        "R": "curl-warped directional water flow / wave height",
+        "G": "ridged whitewater foam tendrils",
+        "B": "normal-perturbation ridge field (dot-product reflection)",
+        "A": "sharp ink-water blade crescent mask"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      }
+    },
+    {
+      "file": "water_caustics.png",
+      "asset_rel_path": "pbr/vfx/water_caustics.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\water_caustics.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "repeat",
+      "address_v": "repeat",
+      "bytes": 617459,
+      "sha256": "6258f26bbdaf04c9efeba2bbe428befcf4ec2b3386da894a13d1f56e2a3b9a50",
+      "sobel_mean": 0.05903,
+      "channels": {
+        "R": "refractive Voronoi caustic web (+chromatic offset)",
+        "G": "refractive Voronoi caustic web (center)",
+        "B": "refractive Voronoi caustic web (-chromatic offset)",
+        "A": "scalar caustic intensity mask"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      }
+    },
+    {
+      "file": "fire_arc_noise.png",
+      "asset_rel_path": "pbr/vfx/fire_arc_noise.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\fire_arc_noise.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "repeat",
+      "address_v": "repeat",
+      "bytes": 405002,
+      "sha256": "edd28eb3508eb1d2a0c30b94982883fd198bbe70216966506f3bb6c74945d079",
+      "sobel_mean": 0.02373,
+      "channels": {
+        "R": "anisotropic directional flame streaks (+U)",
+        "G": "ridged incandescent plasma core filaments",
+        "B": "trailing billowing soot & ash erosion mask",
+        "A": "cohesive ribbon erosion alpha mask"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      }
+    },
+    {
+      "file": "pyro_flipbook_8x8.png",
+      "asset_rel_path": "pbr/vfx/pyro_flipbook_8x8.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_flipbook_8x8.png",
+      "width": 1024,
+      "height": 1024,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "bytes": 849256,
+      "sha256": "bcf6d9874582e7f0839d8674339ffbd81f093f73f05dffaaf783e7d3e7263bcb",
+      "sobel_mean": 0.01021,
+      "channels": {
+        "RGB": "64-frame radial detonation ring & billowing 3D-lit combustion plume",
+        "A": "volumetric optical density (zero cell-border clipping)"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "grid": [
+        8,
+        8
+      ],
+      "frame_count": 64
+    },
+    {
+      "file": "fissure_pom_height.png",
+      "asset_rel_path": "pbr/vfx/fissure_pom_height.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\fissure_pom_height.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "bytes": 175111,
+      "sha256": "b128a7589a49281070d56be270061bd79902ed3cfb28f2b82f9d0c4508cf9bbb",
+      "sobel_mean": 0.00561,
+      "channels": {
+        "R": "POM height field (1.0 intact stone -> 0.0 deep fissure)",
+        "G": "incandescent magma/plasma crack glow mask",
+        "B": "radial blast scorch / charred flagstone mask",
+        "A": "smooth radial decal boundary mask"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      }
+    },
+    {
+      "file": "fissure_pom_normal.png",
+      "asset_rel_path": "pbr/vfx/fissure_pom_normal.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\fissure_pom_normal.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "bytes": 128067,
+      "sha256": "353c840b689735229a8ae7fb3ee8b58b9d5dfbb95c00d10433717a4719d690df",
+      "sobel_mean": 0.00413,
+      "channels": {
+        "RGB": "tangent-space OpenGL (+X right, +Y up, +Z out) unit normal map",
+        "A": "255 opaque"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "normal_check": {
+        "unit_err_mean": 0.00034,
+        "positive_z_ratio": 1.0
+      }
+    },
+    {
+      "file": "wet_blood_decal.png",
+      "asset_rel_path": "pbr/vfx/wet_blood_decal.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\wet_blood_decal.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "bytes": 71092,
+      "sha256": "018ad920f65f8f20551941d75d9ee9fce88efcbf040ff2c93b2ffa17435f3343",
+      "sobel_mean": 0.00806,
+      "channels": {
+        "R": "arterial crimson pigment thickness",
+        "G": "wet liquid meniscus (roughness 0.025 interior -> 0.58 rim)",
+        "B": "capillary micro-ripple & dark drying rim",
+        "A": "crisp arterial splatter & satellite droplet mask"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      }
+    }
+  ]
+}

@@ -373,6 +373,9 @@ impl LaunchConfig {
                     cfg.showcase = Some(ShowcaseKind::LivingDayEcosystem);
                     cfg.show_hud = true;
                 }
+                "--showcase-sota-combat-vfx" => {
+                    cfg.showcase = Some(ShowcaseKind::SotaCombatVfx);
+                }
                 "--life-hud" => {
                     let tab = args
                         .next()
@@ -589,6 +592,17 @@ impl Default for PerfCounter {
             fps: 60.0,
         }
     }
+}
+
+/// Wave U1 ordered `Update` phase sets unlocking Bevy's multi-core `TaskPool` for
+/// independent visual/world/VFX/crowd/HUD readers while preserving deterministic causal order.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+enum ClientUpdatePhase {
+    SimStep,
+    ActorTransformSync,
+    CameraAndCutaway,
+    ParallelVisualReaders,
+    HudAndUi,
 }
 
 fn main() -> AppExit {
@@ -935,6 +949,17 @@ fn main() -> AppExit {
         wave1_render::west_lake::update_gangway
             .before(bevy::transform::TransformSystems::Propagate),
     );
+    app.configure_sets(
+        Update,
+        (
+            ClientUpdatePhase::SimStep,
+            ClientUpdatePhase::ActorTransformSync,
+            ClientUpdatePhase::CameraAndCutaway,
+            ClientUpdatePhase::ParallelVisualReaders,
+            ClientUpdatePhase::HudAndUi,
+        )
+            .chain(),
+    );
     if offscreen && is_guoman_shot {
         app.add_systems(
             Update,
@@ -1050,111 +1075,125 @@ fn main() -> AppExit {
             ),
         );
     } else if offscreen {
+        // Wave U1: Ordered phase sets replacing the serial 60-system `.chain()`, unlocking
+        // parallel execution across independent visual, VFX, crowd, atmosphere, and UI readers.
+        app.add_systems(
+            Update,
+            (
+                step_showcase_offscreen,
+                drain_and_spawn_vfx,
+                sync_settlement_state,
+                sync_raid_zones_and_chests,
+                sync_m3_atmosphere_and_traffic,
+                sync_dynamic_macro_region_streaming,
+                sync_active_region_residency,
+            )
+                .chain()
+                .in_set(ClientUpdatePhase::SimStep),
+        );
         app.add_systems(
             Update,
             (
                 (
-                    step_showcase_offscreen,
-                    drain_and_spawn_vfx,
-                    sync_settlement_state,
-                    sync_raid_zones_and_chests,
-                    sync_m3_atmosphere_and_traffic,
-                    sync_dynamic_macro_region_streaming,
-                    sync_active_region_residency,
+                    sync_player_and_telegraph,
+                    sync_hero_uniform_and_aura,
+                    sync_hero_skinned_animation,
+                    sku_anim_sfx::sync_sku_anim_state,
+                    sync_hero_activity_bones_and_weapons,
+                    sync_hero_sword_trail,
+                )
+                    .chain(),
+                (
                     sync_wave1_regional_citizens,
                     sync_empire_transit_convoys,
                     sync_convoy_ambush_raiders,
-                    sync_player_and_telegraph,
                     sync_mountain_trial_bosses_and_rim_light,
                     sync_wuxia_legend_bosses,
                     sync_m81_squads_and_lair_props,
-                    sync_hero_uniform_and_aura,
-                    sync_hero_skinned_animation,
-                    (
-                        sku_anim_sfx::sync_sku_anim_state,
-                        sync_hero_activity_bones_and_weapons,
-                    )
-                        .chain(),
                     sync_boss_skinned_animations,
                     sync_hm08_facs_and_npc_clips,
-                )
-                    .chain(),
-                (
-                    (
-                        sync_m85_biomech_v11_and_hand_props,
-                        chargen_v2::sync_chargen_v2_residents,
-                    )
-                        .chain(),
-                    interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
-                    companion_render::sync_m89_companions_and_auras,
-                    culinary_render::sync_m90_culinary_aroma,
-                    (
-                        banquet_render::sync_m92_banquet_celebration,
-                        bounty_render::sync_m95_bounty_seal_halo,
-                    ),
+                    sync_m85_biomech_v11_and_hand_props,
+                    chargen_v2::sync_chargen_v2_residents,
                     sync_npcs_and_projectiles,
                     sync_boss_telegraphs,
-                    sync_hero_sword_trail,
-                    (
-                        sku_vfx_cgi::sync_sku_vfx_and_cgi_props,
-                        tick_vfx_and_pools,
-                        tick_particle_pool,
-                    )
-                        .chain(),
-                    (
-                        update_camera,
-                        guoman_style::apply_art_style_preset,
-                        macro_streaming::macro_interior_render::sync_macro_interior_cutaway,
-                    )
-                        .chain(),
-                    sync_sky_cloud_dome,
-                    sync_continent_chunk_streamer,
-                    (sync_horizon_beacon_target, sync_distant_lod).chain(),
-                    sync_botaniq_wind_and_seasons,
-                    sync_m76_atmosphere_and_wildlife,
-                    sync_m82_song_festivals,
-                    sync_m83_citadel_raid,
-                    sync_song_crowd_vat,
-                    sync_character_preview_studio,
-                )
-                    .chain(),
-                (
-                    hud::systems(),
-                    guoman_story_ui::update_story_overlay_ui,
-                    sync_resource_nodes,
-                    sync_maze_mechanisms,
-                    sync_clue_nodes,
-                    sync_m18_ambient_vfx,
-                )
-                    .chain(),
-                (
-                    update_buff_tray,
-                    update_world_nameplates_and_popups,
-                    update_living_activity_tags,
-                    update_character_paperdoll,
-                    update_character_drawer_left,
-                    update_character_drawer_right,
-                    update_world_map_ui,
-                    sync_m35_overlays,
-                    sync_open_road_world,
-                    update_cinemascope_overlay,
-                    anatomy_hud::sync_song_anatomy_hud,
-                    options_menu::update_options_menu_ui,
-                    ktx2_runtime::bind_wave5_ktx2_materials,
-                    playtest_recorder::sync_playtest_recorder,
-                )
-                    .chain(),
-                (
-                    sync_m20_world_dynamics,
-                    sync_feilong_orbit_sentries,
-                    sync_substance_pools,
-                    sync_horse_mounts,
-                    sync_articulated_npc_and_creature_limbs,
-                    sync_tomb_dungeon_scene,
                 )
                     .chain(),
             )
-                .chain(),
+                .in_set(ClientUpdatePhase::ActorTransformSync),
+        );
+        app.add_systems(
+            Update,
+            (
+                update_camera,
+                guoman_style::apply_art_style_preset,
+                macro_streaming::macro_interior_render::sync_macro_interior_cutaway,
+            )
+                .chain()
+                .in_set(ClientUpdatePhase::CameraAndCutaway),
+        );
+        app.add_systems(
+            Update,
+            (
+                (
+                    sku_vfx_cgi::sync_sku_vfx_and_cgi_props,
+                    tick_vfx_and_pools,
+                    tick_particle_pool,
+                )
+                    .chain(),
+                interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
+                companion_render::sync_m89_companions_and_auras,
+                culinary_render::sync_m90_culinary_aroma,
+                banquet_render::sync_m92_banquet_celebration,
+                bounty_render::sync_m95_bounty_seal_halo,
+                sync_sky_cloud_dome,
+                sync_continent_chunk_streamer,
+                (sync_horizon_beacon_target, sync_distant_lod).chain(),
+                sync_botaniq_wind_and_seasons,
+                sync_m76_atmosphere_and_wildlife,
+                sync_m82_song_festivals,
+                sync_m83_citadel_raid,
+                sync_song_crowd_vat,
+                sync_character_preview_studio,
+            )
+                .in_set(ClientUpdatePhase::ParallelVisualReaders),
+        );
+        app.add_systems(
+            Update,
+            (
+                sync_resource_nodes,
+                sync_maze_mechanisms,
+                sync_clue_nodes,
+                sync_m18_ambient_vfx,
+                sync_m35_overlays,
+                sync_open_road_world,
+                ktx2_runtime::bind_wave5_ktx2_materials,
+                sync_m20_world_dynamics,
+                sync_feilong_orbit_sentries,
+                sync_substance_pools,
+                sync_horse_mounts,
+                sync_articulated_npc_and_creature_limbs,
+                sync_tomb_dungeon_scene,
+            )
+                .in_set(ClientUpdatePhase::ParallelVisualReaders),
+        );
+        app.add_systems(
+            Update,
+            (
+                hud::systems(),
+                guoman_story_ui::update_story_overlay_ui,
+                update_buff_tray,
+                update_world_nameplates_and_popups,
+                update_living_activity_tags,
+                update_character_paperdoll,
+                update_character_drawer_left,
+                update_character_drawer_right,
+                update_world_map_ui,
+                update_cinemascope_overlay,
+                anatomy_hud::sync_song_anatomy_hud,
+                options_menu::update_options_menu_ui,
+                playtest_recorder::sync_playtest_recorder,
+            )
+                .in_set(ClientUpdatePhase::HudAndUi),
         );
         app.add_systems(
             PostUpdate,
@@ -1172,123 +1211,137 @@ fn main() -> AppExit {
             ),
         );
     } else {
+        // Wave U1: Interactive phase sets preserving exact input/sim/hotkey ordering while
+        // unlocking multi-core parallel visual/world/VFX/HUD readers.
+        app.add_systems(
+            Update,
+            (
+                handle_world_map_input,
+                handle_character_drawer_clicks,
+                options_menu::handle_options_menu_input,
+                guoman_story_ui::handle_story_overlay_input,
+                options_menu::sync_options_to_live_systems,
+                step_interactive_live,
+                options_menu::sync_live_hotkeys_to_options,
+                spec_playback::sync_spec_hot_reload_and_playback,
+                play_live_audio_queue,
+                drain_and_spawn_vfx,
+                sync_settlement_state,
+                sync_m20_world_dynamics,
+                sync_raid_zones_and_chests,
+                sync_m3_atmosphere_and_traffic,
+                sync_dynamic_macro_region_streaming,
+                sync_active_region_residency,
+            )
+                .chain()
+                .in_set(ClientUpdatePhase::SimStep),
+        );
         app.add_systems(
             Update,
             (
                 (
-                    handle_world_map_input,
-                    handle_character_drawer_clicks,
-                    options_menu::handle_options_menu_input,
-                    guoman_story_ui::handle_story_overlay_input,
-                    options_menu::sync_options_to_live_systems,
-                    step_interactive_live,
-                    (
-                        options_menu::sync_live_hotkeys_to_options,
-                        spec_playback::sync_spec_hot_reload_and_playback,
-                    )
-                        .chain(),
-                    play_live_audio_queue,
-                    drain_and_spawn_vfx,
-                    sync_settlement_state,
-                    sync_m20_world_dynamics,
-                    sync_raid_zones_and_chests,
-                    sync_m3_atmosphere_and_traffic,
-                    sync_dynamic_macro_region_streaming,
-                    sync_active_region_residency,
+                    sync_player_and_telegraph,
+                    sync_hero_uniform_and_aura,
+                    sync_hero_skinned_animation,
+                    sku_anim_sfx::sync_sku_anim_state,
+                    sync_hero_activity_bones_and_weapons,
+                    sync_hero_sword_trail,
+                )
+                    .chain(),
+                (
                     sync_wave1_regional_citizens,
                     sync_empire_transit_convoys,
                     sync_convoy_ambush_raiders,
-                )
-                    .chain(),
-                (
-                    sync_player_and_telegraph,
                     sync_mountain_trial_bosses_and_rim_light,
                     sync_wuxia_legend_bosses,
                     sync_m81_squads_and_lair_props,
-                    sync_hero_uniform_and_aura,
-                    sync_hero_skinned_animation,
-                    (
-                        sku_anim_sfx::sync_sku_anim_state,
-                        sync_hero_activity_bones_and_weapons,
-                    )
-                        .chain(),
                     sync_boss_skinned_animations,
                     sync_hm08_facs_and_npc_clips,
-                    (
-                        sync_m85_biomech_v11_and_hand_props,
-                        chargen_v2::sync_chargen_v2_residents,
-                    )
-                        .chain(),
-                    interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
-                    companion_render::sync_m89_companions_and_auras,
-                    culinary_render::sync_m90_culinary_aroma,
-                    (
-                        banquet_render::sync_m92_banquet_celebration,
-                        bounty_render::sync_m95_bounty_seal_halo,
-                    ),
+                    sync_m85_biomech_v11_and_hand_props,
+                    chargen_v2::sync_chargen_v2_residents,
                     sync_npcs_and_projectiles,
                     sync_boss_telegraphs,
-                    sync_hero_sword_trail,
-                    sync_feilong_orbit_sentries,
-                    sync_substance_pools,
-                )
-                    .chain(),
-                (
-                    sync_horse_mounts,
-                    sync_articulated_npc_and_creature_limbs,
-                    sync_tomb_dungeon_scene,
-                    (
-                        sku_vfx_cgi::sync_sku_vfx_and_cgi_props,
-                        tick_vfx_and_pools,
-                        tick_particle_pool,
-                    )
-                        .chain(),
-                    (
-                        update_camera,
-                        guoman_style::apply_art_style_preset,
-                        macro_streaming::macro_interior_render::sync_macro_interior_cutaway,
-                    )
-                        .chain(),
-                    sync_sky_cloud_dome,
-                    sync_continent_chunk_streamer,
-                    (sync_horizon_beacon_target, sync_distant_lod).chain(),
-                    sync_botaniq_wind_and_seasons,
-                    sync_m76_atmosphere_and_wildlife,
-                    sync_m82_song_festivals,
-                    sync_m83_citadel_raid,
-                    sync_song_crowd_vat,
-                    options_menu::apply_crowd_budget_visibility,
-                    sync_character_preview_studio,
-                )
-                    .chain(),
-                (
-                    hud::systems(),
-                    guoman_story_ui::update_story_overlay_ui,
-                    sync_resource_nodes,
-                    sync_maze_mechanisms,
-                    sync_clue_nodes,
-                    sync_m18_ambient_vfx,
-                )
-                    .chain(),
-                (
-                    update_buff_tray,
-                    update_world_nameplates_and_popups,
-                    update_living_activity_tags,
-                    update_character_paperdoll,
-                    update_character_drawer_left,
-                    update_character_drawer_right,
-                    update_world_map_ui,
-                    sync_m35_overlays,
-                    sync_open_road_world,
-                    update_cinemascope_overlay,
-                    anatomy_hud::sync_song_anatomy_hud,
-                    options_menu::update_options_menu_ui,
-                    ktx2_runtime::bind_wave5_ktx2_materials,
-                    playtest_recorder::sync_playtest_recorder,
                 )
                     .chain(),
             )
-                .chain(),
+                .in_set(ClientUpdatePhase::ActorTransformSync),
+        );
+        app.add_systems(
+            Update,
+            (
+                update_camera,
+                guoman_style::apply_art_style_preset,
+                macro_streaming::macro_interior_render::sync_macro_interior_cutaway,
+            )
+                .chain()
+                .in_set(ClientUpdatePhase::CameraAndCutaway),
+        );
+        app.add_systems(
+            Update,
+            (
+                (
+                    sku_vfx_cgi::sync_sku_vfx_and_cgi_props,
+                    tick_vfx_and_pools,
+                    tick_particle_pool,
+                )
+                    .chain(),
+                interior_gi_m87::sync_m87_afterlight_gi_and_shafts,
+                companion_render::sync_m89_companions_and_auras,
+                culinary_render::sync_m90_culinary_aroma,
+                banquet_render::sync_m92_banquet_celebration,
+                bounty_render::sync_m95_bounty_seal_halo,
+                sync_sky_cloud_dome,
+                sync_continent_chunk_streamer,
+                (sync_horizon_beacon_target, sync_distant_lod).chain(),
+                sync_botaniq_wind_and_seasons,
+                sync_m76_atmosphere_and_wildlife,
+                sync_m82_song_festivals,
+                sync_m83_citadel_raid,
+                (
+                    sync_song_crowd_vat,
+                    options_menu::apply_crowd_budget_visibility,
+                )
+                    .chain(),
+                sync_character_preview_studio,
+            )
+                .in_set(ClientUpdatePhase::ParallelVisualReaders),
+        );
+        app.add_systems(
+            Update,
+            (
+                sync_resource_nodes,
+                sync_maze_mechanisms,
+                sync_clue_nodes,
+                sync_m18_ambient_vfx,
+                sync_m35_overlays,
+                sync_open_road_world,
+                ktx2_runtime::bind_wave5_ktx2_materials,
+                sync_feilong_orbit_sentries,
+                sync_substance_pools,
+                sync_horse_mounts,
+                sync_articulated_npc_and_creature_limbs,
+                sync_tomb_dungeon_scene,
+            )
+                .in_set(ClientUpdatePhase::ParallelVisualReaders),
+        );
+        app.add_systems(
+            Update,
+            (
+                hud::systems(),
+                guoman_story_ui::update_story_overlay_ui,
+                update_buff_tray,
+                update_world_nameplates_and_popups,
+                update_living_activity_tags,
+                update_character_paperdoll,
+                update_character_drawer_left,
+                update_character_drawer_right,
+                update_world_map_ui,
+                update_cinemascope_overlay,
+                anatomy_hud::sync_song_anatomy_hud,
+                options_menu::update_options_menu_ui,
+                playtest_recorder::sync_playtest_recorder,
+            )
+                .in_set(ClientUpdatePhase::HudAndUi),
         );
     }
 
@@ -1521,7 +1574,7 @@ fn setup_scene(
         commands.insert_resource(shot);
         RenderTarget::Image(handle.into())
     } else if let (Some(mp4), Some(dir)) = (&cfg.record_mp4, &director) {
-        let mut cap = OffscreenCapture::start(
+        let mut cap = capture::start_client_capture(
             &mut images,
             mp4.clone(),
             cfg.frames_dir.clone(),

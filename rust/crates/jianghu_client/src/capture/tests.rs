@@ -1,13 +1,19 @@
-//! No graphics device or player profile is opened by these tests.
+//! Client-side integration tests coupling `jianghu_capture` with `SimWorld`,
+//! `LifetimeTrackRecorder`, `ShowcaseAudioRecorder`, `FrameSimDelta`, and HM08 citizen rigs.
+//! Pure encoder/readback/readiness/clock unit tests live in `jianghu_capture`.
 use super::*;
 use jianghu_core::ContentRegistry;
 use jianghu_sim::SimWorld;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::{
+    fs,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 
-pub(super) struct Scratch(pub(super) PathBuf);
+struct Scratch(PathBuf);
 
 impl Scratch {
-    pub(super) fn new() -> Self {
+    fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
             "jianghu-capture-test-{}-{}",
@@ -18,7 +24,7 @@ impl Scratch {
         Self(root)
     }
 
-    pub(super) fn output(&self) -> PathBuf {
+    fn output(&self) -> PathBuf {
         self.0.join("previous good 清河.mp4")
     }
 
@@ -157,102 +163,6 @@ fn regional_motion_uses_travel_even_when_the_wait_timer_is_positive() {
 }
 
 #[test]
-fn requested_adapter_must_match_the_renderer() {
-    assert!(verify_adapter("NVIDIA GeForce RTX 4090", Some("rtx 4090")).is_ok());
-    assert!(verify_adapter("Integrated Adapter", Some("RTX 4090")).is_err());
-    assert!(verify_adapter("Software", Some("RTX 4090")).is_err());
-    assert!(verify_adapter("Default GPU", None).is_ok());
-}
-
-#[test]
-fn readiness_distinguishes_a_clear_field_with_isolated_ink_from_a_scene() {
-    let (w, h) = (640, 360);
-    let mut sparse = vec![0; w * h * 4];
-    let mut scene = pixels(w as u32, h as u32);
-    for y in 0..5 {
-        for x in 0..7 {
-            let p = (((26 + 11 * y) * h / 100) * w + (14 + 11 * x) * w / 100) * 4;
-            let key = 1 + y * 7 + x;
-            sparse[p..p + 4].copy_from_slice(&[
-                (key % 16 * 16) as u8,
-                (key / 16 * 16) as u8,
-                160,
-                255,
-            ]);
-            scene[p..p + 4].fill(0);
-        }
-    }
-    let detail = |buf: &[u8]| FrameDetail::measure(buf, w as u32, h as u32);
-    // Same display framing. A sparse grid can invert both verdicts.
-    let isolated = detail(&sparse);
-    let actual = detail(&scene);
-    assert!(isolated.sparse >= 14);
-    assert!(actual.sparse < 14);
-    assert!(!isolated.ready());
-    assert!(actual.ready());
-}
-
-#[test]
-fn readiness_rejects_detail_confined_to_a_single_panel() {
-    let mut image = pixels(640, 360);
-    for y in 0..360 {
-        for x in 0..640 {
-            if x >= 320 || y >= 180 {
-                let p = (640 * y + x) * 4;
-                image[p..p + 4].fill(0);
-            }
-        }
-    }
-    let stats = FrameDetail::measure(&image, 640, 360);
-    assert_eq!(stats.quarters, 1);
-    assert!(!stats.ready());
-}
-
-#[test]
-fn each_projection_requires_consecutive_views_and_has_a_local_deadline() {
-    let start = Instant::now();
-    let mut view = ReviewView::new(start);
-    assert!(!view.select(false, start));
-    for i in 1..=OffscreenCapture::LENS_SAMPLES {
-        assert_eq!(
-            view.accept(true, start).unwrap(),
-            i == OffscreenCapture::LENS_SAMPLES
-        );
-    }
-    let cut = start + READY_LIMIT * 5;
-    assert!(view.select(true, cut));
-    for _ in 0..2 {
-        for _ in 1..OffscreenCapture::LENS_SAMPLES {
-            assert!(!view.accept(true, cut).unwrap());
-        }
-        assert!(!view.accept(false, cut).unwrap());
-    }
-    assert!(!view.select(true, cut + READY_LIMIT));
-    assert!(view.accept(true, cut + READY_LIMIT).is_err());
-}
-
-#[test]
-fn readiness_requires_scene_detail_and_bounded_time() {
-    let flat = vec![0; 64 * 48 * 4];
-    assert!(!scene_has_detail(&flat, 64, 48));
-    assert!(scene_has_detail(&pixels(64, 48), 64, 48));
-    assert!(check_deadlines(false, READY_LIMIT, None).is_err());
-    assert!(check_deadlines(true, READY_LIMIT, Some(READBACK_LIMIT)).is_err());
-    assert!(check_deadlines(true, READY_LIMIT * 10, Some(Duration::ZERO)).is_ok());
-}
-
-#[test]
-fn readback_checks_row_alignment_and_size() {
-    let mut data = vec![0; 512];
-    data[256..260].copy_from_slice(&[9, 8, 7, 6]);
-    unpad_rgba(&mut data, 1, 2).unwrap();
-    assert_eq!(data, [0, 0, 0, 0, 9, 8, 7, 6]);
-    unpad_rgba(&mut data, 1, 2).unwrap();
-    data.pop();
-    assert!(unpad_rgba(&mut data, 1, 2).is_err());
-}
-
-#[test]
 fn track_rejects_skips_duplicates_incomplete_or_closed_streams() {
     let scratch = Scratch::new();
     let mut track = scratch.track();
@@ -274,48 +184,42 @@ fn bad_keyframe_and_readback_abort_before_spawning_an_encoder() {
     let scratch = Scratch::new();
     fs::write(scratch.output(), b"keep").unwrap();
     let mut track = scratch.track();
-    let mut cap = OffscreenCapture {
-        target: Handle::default(),
-        width: 4,
-        height: 2,
-        fps: 30,
-        total_frames: 1,
-        captured_frames: 0,
-        warmup_frames: 0,
-        assets_loaded_logged: true,
-        probes: 0,
-        scene_ready: true,
-        view: None,
-        in_flight: None,
-        finished: false,
-        pending_keyframe: None,
-        frames_dir: scratch.0.clone(),
-        output_mp4: scratch.output(),
-        ffmpeg: scratch.0.join("absent"),
-        started_at: Instant::now(),
-        audio: ShowcaseAudioRecorder::new(),
-        encoder: None,
-    };
+    let mut cap = OffscreenCapture::new_for_test(
+        4,
+        2,
+        30,
+        1,
+        scratch.0.clone(),
+        scratch.output(),
+        scratch.0.join("absent"),
+        ShowcaseAudioRecorder::new(),
+    );
     assert!(
-        cap.accept(vec![], &mut track)
+        cap.accept(vec![], |n| track.finish_capture(n))
             .unwrap_err()
             .contains("unsolicited")
     );
     cap.in_flight = Some(Instant::now());
-    assert!(cap.accept(vec![], &mut track).unwrap_err().contains("size"));
+    assert!(
+        cap.accept(vec![], |n| track.finish_capture(n))
+            .unwrap_err()
+            .contains("size")
+    );
     cap.in_flight = Some(Instant::now());
     cap.pending_keyframe = Some(("frame.png".into(), 1));
     assert!(
-        cap.accept(pixels(4, 2), &mut track)
+        cap.accept(pixels(4, 2), |n| track.finish_capture(n))
             .unwrap_err()
             .contains("stale")
     );
     cap.in_flight = Some(Instant::now());
     cap.pending_keyframe = Some(("missing/frame.png".into(), 0));
-    let error = cap.accept(pixels(4, 2), &mut track).unwrap_err();
+    let error = cap
+        .accept(pixels(4, 2), |n| track.finish_capture(n))
+        .unwrap_err();
     assert!(error.contains("save keyframe"));
     assert_eq!(cap.abort(&error), AppExit::error());
-    assert!(cap.finished && cap.encoder.is_none());
+    assert!(cap.finished && !cap.has_encoder());
     assert_eq!(cap.captured_frames, 0);
     assert_eq!(fs::read(scratch.output()).unwrap(), b"keep");
 }
@@ -327,7 +231,7 @@ fn synthetic_frames_use_the_production_audio_and_capture_path() {
     fs::write(scratch.output(), b"previous").unwrap();
     let mut track = scratch.track();
     let sim = SimWorld::new(42, 512, 24, &ContentRegistry::default());
-    let mut cap = OffscreenCapture::start(
+    let mut cap = start_client_capture(
         &mut Assets::default(),
         scratch.output(),
         scratch.0.clone(),
@@ -339,22 +243,26 @@ fn synthetic_frames_use_the_production_audio_and_capture_path() {
     .unwrap();
     let data = pixels(640, 360);
     cap.in_flight = Some(Instant::now());
-    cap.accept(data.clone(), &mut track).unwrap();
-    assert!(cap.scene_ready && cap.encoder.is_none());
+    cap.accept(data.clone(), |n| track.finish_capture(n))
+        .unwrap();
+    assert!(cap.scene_ready && !cap.has_encoder());
     cap.start_review_view();
     cap.observe_projection(false);
     cap.pending_keyframe = Some(("first.png".into(), 0));
     for _ in 0..2 {
         cap.in_flight = Some(Instant::now());
-        cap.accept(data.clone(), &mut track).unwrap();
+        cap.accept(data.clone(), |n| track.finish_capture(n))
+            .unwrap();
     }
     cap.in_flight = Some(Instant::now());
-    cap.accept(vec![116; data.len()], &mut track).unwrap();
+    cap.accept(vec![116; data.len()], |n| track.finish_capture(n))
+        .unwrap();
     for _ in 1..OffscreenCapture::LENS_SAMPLES {
         cap.in_flight = Some(Instant::now());
-        cap.accept(data.clone(), &mut track).unwrap();
+        cap.accept(data.clone(), |n| track.finish_capture(n))
+            .unwrap();
     }
-    assert!(cap.waiting_for_view() && cap.encoder.is_none() && cap.pending_keyframe.is_some());
+    assert!(cap.waiting_for_view() && !cap.has_encoder() && cap.pending_keyframe.is_some());
     assert_eq!(cap.captured_frames, 0);
     assert!(!scratch.0.join("first.png").exists());
     for frame in 0..6 {
@@ -374,8 +282,8 @@ fn synthetic_frames_use_the_production_audio_and_capture_path() {
                 } else {
                     data.clone()
                 };
-                cap.accept(test, &mut track).unwrap();
-                assert!(cap.waiting_for_view() && cap.encoder.is_some());
+                cap.accept(test, |n| track.finish_capture(n)).unwrap();
+                assert!(cap.waiting_for_view() && cap.has_encoder());
                 assert_eq!(cap.captured_frames, frame);
                 if frame == 2 {
                     assert!(!scratch.0.join("frame.png").exists());
@@ -386,10 +294,11 @@ fn synthetic_frames_use_the_production_audio_and_capture_path() {
             assert!(!cap.waiting_for_view())
         }
         cap.in_flight = Some(Instant::now());
-        cap.accept(data.clone(), &mut track).unwrap();
+        cap.accept(data.clone(), |n| track.finish_capture(n))
+            .unwrap();
     }
     assert_eq!(cap.captured_frames, 6);
-    assert!(cap.finished && cap.encoder.is_none());
+    assert!(cap.finished && !cap.has_encoder());
     assert!(scratch.0.join("first.png").is_file());
     assert!(!cap.waiting_for_view());
     assert_eq!(

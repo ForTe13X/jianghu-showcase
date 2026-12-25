@@ -45,11 +45,12 @@ pub use city_arch_critic::{
 };
 pub use continent_pcg::{
     CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, CONTINENT_PLAYABLE_HALF_MM,
-    ChunkRoadSlab, ChunkRockPlacement, ChunkStructureKind, ChunkStructurePlacement,
-    ChunkTravelerPlacement, ChunkTreePlacement, ContinentChunkSpec, HERO_HUB_HALF_M, HeroStampDef,
-    SONG_HERO_STAMPS, StampKind, continent_chunk_structure_aabbs_mm, east_west_imperial_road_z,
-    generate_song_continent_chunk, is_chunk_inside_hero_hub, macro_expansion_pad_elev,
-    nearest_regional_stamp, north_south_imperial_road_x, sample_continent_ground_height_m,
+    ChunkRoadSlab, ChunkRockPlacement, ChunkShrubKind, ChunkShrubPlacement, ChunkStructureKind,
+    ChunkStructurePlacement, ChunkTravelerPlacement, ChunkTreePlacement, ChunkVergeKind,
+    ChunkVergeZone, ContinentChunkSpec, HERO_HUB_HALF_M, HeroStampDef, SONG_HERO_STAMPS, StampKind,
+    continent_chunk_structure_aabbs_mm, east_west_imperial_road_z, generate_song_continent_chunk,
+    is_chunk_inside_hero_hub, macro_expansion_pad_elev, nearest_regional_stamp,
+    north_south_imperial_road_x, sample_continent_ground_height_m,
     sample_continent_ground_height_mm, sample_continent_vertex, sample_imperial_road,
     sample_unsuppressed_continent_pebbles_mm,
 };
@@ -64,7 +65,8 @@ pub use geology::{
     GEO_CELL_M, GEO_GRID_N, GEO_MAX_X_M, GEO_MAX_Z_M, GEO_MIN_X_M, GEO_MIN_Z_M, GEO_OASIS_CX_M,
     GEO_OASIS_CZ_M, GEO_OASIS_WATER_Y_M, GEO_RIVER_WATER_Y_M, GeoBiome, GeoEcologyMetrics,
     GeoTerrainField, HERO_HUB_STAMP_RADIUS_M, SONG_CONTINENT_HALF_M, SongLithology, SongMacroBiome,
-    SongMacroGeologySample, river_center_z, river_half_width, sample_song_macro_geology,
+    SongMacroGeologySample, pick_song_biome_tree_kind, river_center_z, river_half_width,
+    sample_forest_grove_density_bps, sample_song_macro_geology,
 };
 pub use horizon_waygraph::{
     ContinentBridgeSpan, ContinentWaygraph, HighwaySpurDef, HorizonRoutePlan, SpurRoadSample,
@@ -73,20 +75,21 @@ pub use horizon_waygraph::{
     sample_spur_road,
 };
 pub use macro_interiors::{
-    BUILDING_APRON_GUARD_MM, CutawayDoorway, CutawayRoomRole, CutawayRoomSpec, DoorwayWallAxis,
-    FLAGSHIP_PLINTH_MM, InteriorAuditDefect, InteriorPropPlacement, M102MacroInteriorsAuditReport,
-    M102NegativeControlSummary, MACRO_CIVIC_ANNEX_CLEARANCE_MM, MACRO_PAD_EXCLUSION_ZONES,
-    MIN_CEILING_HEIGHT_MM, MIN_CUTAWAY_ROOMS_PER_CITY, MIN_DOORWAY_EGRESS_CLEARANCE_MM,
-    MIN_DOORWAY_HEIGHT_MM, MIN_DOORWAY_WIDTH_MM, MIN_PROP_CLEARANCE_MM, MIN_ROOM_SPAN_MM,
-    MIN_WALL_INNER_CLEARANCE_MM, MacroAnnexKind, MacroAnnexProp, MacroCityInterior,
-    MacroCityInteriorAudit, MacroCivicAnnex, MacroPadExclusionZone, OUTER_MACRO_REGION_COUNT,
-    PAD_RIM_GUARD_MM, PadSuppressionResult, PebbleCandidateMm, WALL_THICKNESS_MM,
-    audit_macro_city_interior, build_all_macro_city_interiors, build_all_macro_civic_annexes,
-    build_macro_city_interior, build_macro_civic_annexes_for_region, compute_m102_state_hash,
-    count_pad_pebble_intrusions, filter_continent_pebbles, interior_prop_half_extents_mm,
-    macro_city_water_boxes_mm, macro_pad_exclusion_zones, matching_macro_pad_zone,
-    prop_aabb_clearance_mm, run_m102_macro_interiors_audit, run_m102_negative_controls,
-    suppresses_continent_pebble,
+    BUILDING_APRON_GUARD_MM, CourtyardPlanterBed, CutawayDoorway, CutawayRoomRole, CutawayRoomSpec,
+    DoorwayWallAxis, FLAGSHIP_PLINTH_MM, InteriorAuditDefect, InteriorPropPlacement,
+    M102MacroInteriorsAuditReport, M102NegativeControlSummary, MACRO_CIVIC_ANNEX_CLEARANCE_MM,
+    MACRO_PAD_EXCLUSION_ZONES, MIN_CEILING_HEIGHT_MM, MIN_CUTAWAY_ROOMS_PER_CITY,
+    MIN_DOORWAY_EGRESS_CLEARANCE_MM, MIN_DOORWAY_HEIGHT_MM, MIN_DOORWAY_WIDTH_MM,
+    MIN_PROP_CLEARANCE_MM, MIN_ROOM_SPAN_MM, MIN_WALL_INNER_CLEARANCE_MM, MacroAnnexKind,
+    MacroAnnexProp, MacroCityInterior, MacroCityInteriorAudit, MacroCivicAnnex,
+    MacroPadExclusionZone, OUTER_MACRO_REGION_COUNT, PAD_RIM_GUARD_MM, PadSuppressionResult,
+    PebbleCandidateMm, WALL_THICKNESS_MM, audit_macro_city_interior,
+    build_all_macro_city_interiors, build_all_macro_civic_annexes,
+    build_courtyard_planter_beds_for_region, build_macro_city_interior,
+    build_macro_civic_annexes_for_region, compute_m102_state_hash, count_pad_pebble_intrusions,
+    filter_continent_pebbles, interior_prop_half_extents_mm, macro_city_water_boxes_mm,
+    macro_pad_exclusion_zones, matching_macro_pad_zone, prop_aabb_clearance_mm,
+    run_m102_macro_interiors_audit, run_m102_negative_controls, suppresses_continent_pebble,
 };
 pub use outer_bosses_crypts::{
     BossCounterWeakness, BossPhaseSpec, BossTelegraphArchetype,
